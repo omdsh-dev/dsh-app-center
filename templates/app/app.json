@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "my-app",
+  "name": "我的 APP",
+  "description": "用一句话说明这个 APP 做什么。",
+  "version": "0.1.0",
+  "icon": "icon.svg"
+}

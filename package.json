@@ -1,0 +1,54 @@
+{
+  "name": "dsh-app-center",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "APP 中心：用于发现、创建和管理 DSH 原生桌面 APP 的 DSH Desktop 插件。",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/omdsh-dev/dsh-app-center.git"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "scripts": {
+    "check": "node scripts/check.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "docs",
+    "prompts",
+    "templates",
+    "scripts",
+    "README.md",
+    "AGENTS.md"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "platforms": ["darwin"]
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  }
+}

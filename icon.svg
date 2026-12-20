@@ -1,0 +1,24 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="7.5" y="7.5" width="11.5" height="11.5" rx="3.2" fill="url(#dsh-app-center-a)" />
+  <rect x="21.5" y="7.5" width="7.5" height="7.5" rx="2.2" fill="url(#dsh-app-center-b)" />
+  <rect x="7.5" y="21.5" width="7.5" height="7.5" rx="2.2" fill="url(#dsh-app-center-c)" />
+  <path d="M24.25 20.25V28.25M20.25 24.25H28.25" stroke="url(#dsh-app-center-d)" stroke-width="2.6" stroke-linecap="round" />
+  <defs>
+    <linearGradient id="dsh-app-center-a" x1="8.5" y1="8.5" x2="18" y2="18.5" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5CB7FF" />
+      <stop offset="1" stop-color="#3775E8" />
+    </linearGradient>
+    <linearGradient id="dsh-app-center-b" x1="22" y1="8" x2="28.5" y2="15" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7DD8E5" />
+      <stop offset="1" stop-color="#36A4CC" />
+    </linearGradient>
+    <linearGradient id="dsh-app-center-c" x1="8" y1="22" x2="15" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9DC0FF" />
+      <stop offset="1" stop-color="#5C89F2" />
+    </linearGradient>
+    <linearGradient id="dsh-app-center-d" x1="20.25" y1="20.25" x2="28.25" y2="28.25" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4DA5F8" />
+      <stop offset="1" stop-color="#2B62D4" />
+    </linearGradient>
+  </defs>
+</svg>
