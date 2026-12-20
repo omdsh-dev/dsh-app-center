@@ -1,0 +1,1551 @@
+/**
+ * Local DSH Capability Bridge (loopback HTTP + RFC 6455 WebSocket server).
+ *
+ * Binds `127.0.0.1:0`, writes `~/.dsh/app-center/runtime.json` (`0600`),
+ * authenticates every request with `Authorization: Bearer <appToken>` + `X-DSH-App-Id`,
+ * enforces manifest-declared + tiered permissions (`permissions.ts`),
+ * and forwards requests to DSH Host Cordis services.
+ */
+import { createHash, randomUUID } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { Duplex } from 'node:stream'
+import { dirname, join } from 'node:path'
+import type { AddressInfo } from 'node:net'
+import type {
+  AppCapabilityKey,
+  BridgeRuntimeFile,
+  BridgeStatusInfo,
+} from '../shared/types.ts'
+import type { AppRegistry } from './registry.ts'
+import type { PermissionManager } from './permissions.ts'
+import {
+  getHostService,
+  type DshComputerUseService,
+  type DshCuaAccessService,
+  type DshHostContext,
+  type DshMcpManagerService,
+  type DshScheduleService,
+  type DshSessionController,
+  type DshSkillService,
+  type DshSpeechController,
+  type DshTextToSpeechService,
+} from './types-dsh.ts'
+
+const WS_MAGIC_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
+const MAX_HTTP_BODY_BYTES = 16 * 1024 * 1024 // 16 MiB (supports base64 WAV audio)
+const MAX_WS_FRAME_BYTES = 2 * 1024 * 1024
+
+/* ---------------- Session Message & Stream Extraction Helpers ---------------- */
+
+export interface ExtractedSessionMessage {
+  role: 'user' | 'assistant'
+  text: string
+  content?: unknown
+  seq?: number
+  timestamp?: string
+}
+
+function extractTextFromContent(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) {
+    const parts: string[] = []
+    for (const block of content) {
+      if (typeof block === 'string') {
+        parts.push(block)
+      } else if (block && typeof block === 'object') {
+        const rec = block as Record<string, unknown>
+        if (rec.type === 'text' && typeof rec.text === 'string') {
+          parts.push(rec.text)
+        } else if (typeof rec.text === 'string' && rec.type !== 'thinking' && rec.type !== 'reasoning') {
+          parts.push(rec.text)
+        }
+      }
+    }
+    return parts.join('')
+  }
+  if (content && typeof content === 'object') {
+    const rec = content as Record<string, unknown>
+    if (typeof rec.text === 'string') return rec.text
+    if ('content' in rec) return extractTextFromContent(rec.content)
+  }
+  return ''
+}
+
+function unwrapSessionEvent(record: unknown): Record<string, unknown> | null {
+  if (!record || typeof record !== 'object') return null
+  const rec = record as Record<string, unknown>
+  if (rec.type === 'event' && rec.event && typeof rec.event === 'object') {
+    return rec.event as Record<string, unknown>
+  }
+  if (typeof rec.type === 'string') {
+    return rec
+  }
+  return null
+}
+
+function extractMessageFromEvent(ev: Record<string, unknown>): ExtractedSessionMessage | null {
+  const evType = ev.type
+  if (evType !== 'assistant/message' && evType !== 'user/message') return null
+  const role: 'user' | 'assistant' = evType === 'assistant/message' ? 'assistant' : 'user'
+  const data = (ev.data && typeof ev.data === 'object' ? ev.data : ev) as Record<string, unknown>
+  const messageObj = (data.message && typeof data.message === 'object' ? data.message : data) as Record<string, unknown>
+  const content = messageObj.content ?? data.content ?? ev.content
+  const text = extractTextFromContent(content)
+  const seq = typeof ev.seq === 'number' ? ev.seq : undefined
+  const tsRaw = ev.timestamp ?? ev.createdAt ?? data.timestamp
+  const timestamp =
+    typeof tsRaw === 'string'
+      ? tsRaw
+      : typeof tsRaw === 'number'
+        ? new Date(tsRaw).toISOString()
+        : undefined
+  return { role, text, content, seq, timestamp }
+}
+
+function extractMessagesFromRecords(records: unknown[] | undefined): {
+  messages: ExtractedSessionMessage[]
+  lastAssistantText: string
+} {
+  const messages: ExtractedSessionMessage[] = []
+  let lastAssistantText = ''
+  if (!Array.isArray(records)) {
+    return { messages, lastAssistantText }
+  }
+  for (const record of records) {
+    const ev = unwrapSessionEvent(record)
+    if (!ev) continue
+    const msg = extractMessageFromEvent(ev)
+    if (!msg) continue
+    messages.push(msg)
+    if (msg.role === 'assistant' && msg.text) {
+      lastAssistantText = msg.text
+    }
+  }
+  return { messages, lastAssistantText }
+}
+
+function extractStreamChunkText(chunk: unknown): string {
+  if (typeof chunk === 'string') return chunk
+  if (!chunk || typeof chunk !== 'object') return ''
+  const rec = chunk as Record<string, unknown>
+  if (typeof rec.delta === 'string') return rec.delta
+  if (typeof rec.text === 'string') return rec.text
+  if (rec.delta && typeof rec.delta === 'object') {
+    const d = rec.delta as Record<string, unknown>
+    if (typeof d.text === 'string') return d.text
+  }
+  if (typeof rec.content === 'string') return rec.content
+  return ''
+}
+
+/* ---------------- RFC 6455 Minimal WebSocket Helpers ---------------- */
+
+function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
+  const len = payload.length
+  let header: Buffer
+  if (len < 126) {
+    header = Buffer.alloc(2)
+    header[0] = 0x80 | (opcode & 0x0f)
+    header[1] = len
+  } else if (len < 65536) {
+    header = Buffer.alloc(4)
+    header[0] = 0x80 | (opcode & 0x0f)
+    header[1] = 126
+    header.writeUInt16BE(len, 2)
+  } else {
+    header = Buffer.alloc(10)
+    header[0] = 0x80 | (opcode & 0x0f)
+    header[1] = 127
+    header.writeBigUInt64BE(BigInt(len), 2)
+  }
+  return Buffer.concat([header, payload])
+}
+
+class WsClient {
+  readonly socket: Duplex
+  readonly appId: string
+  private buffer: Buffer = Buffer.alloc(0)
+  private fragmentedOpcode: number | null = null
+  private fragmentedChunks: Buffer[] = []
+  private closed = false
+  private readonly subscriptions = new Map<string, () => void>()
+
+  constructor(
+    socket: Duplex,
+    appId: string,
+    onMessage: (client: WsClient, text: string) => void,
+    onClose: (client: WsClient) => void,
+  ) {
+    this.socket = socket
+    this.appId = appId
+
+    socket.on('data', (chunk: Buffer) => {
+      if (this.closed) return
+      this.buffer = Buffer.concat([this.buffer, chunk])
+      this.drainFrames(onMessage)
+    })
+    const cleanup = () => {
+      if (this.closed) return
+      this.closed = true
+      this.clearSubscriptions()
+      onClose(this)
+    }
+    socket.on('close', cleanup)
+    socket.on('end', cleanup)
+    socket.on('error', cleanup)
+  }
+
+  sendJson(payload: unknown): void {
+    if (this.closed || this.socket.destroyed) return
+    try {
+      const data = Buffer.from(JSON.stringify(payload), 'utf8')
+      this.socket.write(encodeWsFrame(0x1, data))
+    } catch {
+      this.close()
+    }
+  }
+
+  hasSubscription(sessionId: string): boolean {
+    return this.subscriptions.has(sessionId)
+  }
+
+  setSubscription(sessionId: string, stopFn: () => void): void {
+    this.removeSubscription(sessionId)
+    this.subscriptions.set(sessionId, stopFn)
+  }
+
+  removeSubscription(sessionId: string): void {
+    const stop = this.subscriptions.get(sessionId)
+    if (stop) {
+      this.subscriptions.delete(sessionId)
+      try {
+        stop()
+      } catch {
+        // ignore cleanup error
+      }
+    }
+  }
+
+  clearSubscriptions(): void {
+    for (const stop of this.subscriptions.values()) {
+      try {
+        stop()
+      } catch {
+        // ignore
+      }
+    }
+    this.subscriptions.clear()
+  }
+
+  close(code = 1000): void {
+    if (this.closed) return
+    this.closed = true
+    this.clearSubscriptions()
+    try {
+      const buf = Buffer.alloc(2)
+      buf.writeUInt16BE(code, 0)
+      this.socket.write(encodeWsFrame(0x8, buf))
+    } catch {
+      // ignore
+    }
+    this.socket.destroy()
+  }
+
+  private drainFrames(onMessage: (client: WsClient, text: string) => void): void {
+    while (this.buffer.length >= 2) {
+      const b0 = this.buffer[0]
+      const b1 = this.buffer[1]
+      const fin = (b0 & 0x80) !== 0
+      const opcode = b0 & 0x0f
+      const masked = (b1 & 0x80) !== 0
+      let payloadLen = b1 & 0x7f
+      let offset = 2
+
+      if (payloadLen === 126) {
+        if (this.buffer.length < 4) return
+        payloadLen = this.buffer.readUInt16BE(2)
+        offset = 4
+      } else if (payloadLen === 127) {
+        if (this.buffer.length < 10) return
+        const bigLen = this.buffer.readBigUInt64BE(2)
+        if (bigLen > BigInt(MAX_WS_FRAME_BYTES)) {
+          this.close(1009)
+          return
+        }
+        payloadLen = Number(bigLen)
+        offset = 10
+      }
+
+      if (payloadLen > MAX_WS_FRAME_BYTES) {
+        this.close(1009)
+        return
+      }
+
+      const maskLen = masked ? 4 : 0
+      const totalLen = offset + maskLen + payloadLen
+      if (this.buffer.length < totalLen) return
+
+      let payload = Buffer.from(this.buffer.subarray(offset + maskLen, totalLen))
+      if (masked) {
+        const maskKey = this.buffer.subarray(offset, offset + 4)
+        for (let i = 0; i < payload.length; i += 1) {
+          payload[i] ^= maskKey[i & 3]
+        }
+      }
+      this.buffer = this.buffer.subarray(totalLen)
+
+      if (opcode === 0x8) {
+        this.close(1000)
+        return
+      }
+      if (opcode === 0x9) {
+        // Ping -> Pong
+        try {
+          this.socket.write(encodeWsFrame(0xA, payload))
+        } catch {
+          this.close()
+        }
+        continue
+      }
+      if (opcode === 0xA) {
+        continue
+      }
+
+      if (opcode === 0x1 || opcode === 0x2) {
+        if (fin) {
+          if (opcode === 0x1) onMessage(this, payload.toString('utf8'))
+        } else {
+          this.fragmentedOpcode = opcode
+          this.fragmentedChunks = [payload]
+        }
+      } else if (opcode === 0x0 && this.fragmentedOpcode !== null) {
+        this.fragmentedChunks.push(payload)
+        if (fin) {
+          const full = Buffer.concat(this.fragmentedChunks)
+          const op = this.fragmentedOpcode
+          this.fragmentedOpcode = null
+          this.fragmentedChunks = []
+          if (op === 0x1) onMessage(this, full.toString('utf8'))
+        }
+      }
+    }
+  }
+}
+
+/* ---------------- WAV Wrapper for Raw PCM16 TTS ---------------- */
+
+function wrapPcm16AsWav(pcm: Buffer, sampleRate = 24000, channels = 1): Buffer {
+  if (pcm.length >= 12 && pcm.subarray(0, 4).toString('ascii') === 'RIFF') {
+    return pcm
+  }
+  const bitsPerSample = 16
+  const byteRate = sampleRate * channels * (bitsPerSample / 8)
+  const blockAlign = channels * (bitsPerSample / 8)
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0, 'ascii')
+  header.writeUInt32LE(36 + pcm.length, 4)
+  header.write('WAVE', 8, 'ascii')
+  header.write('fmt ', 12, 'ascii')
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20) // PCM
+  header.writeUInt16LE(channels, 22)
+  header.writeUInt32LE(sampleRate, 24)
+  header.writeUInt32LE(byteRate, 28)
+  header.writeUInt16LE(blockAlign, 32)
+  header.writeUInt16LE(bitsPerSample, 34)
+  header.write('data', 36, 'ascii')
+  header.writeUInt32LE(pcm.length, 40)
+  return Buffer.concat([header, pcm])
+}
+
+async function collectTtsBytes(result: unknown): Promise<{ pcm: Buffer; sampleRate: number }> {
+  let sampleRate = 24000
+  if (result instanceof Uint8Array) {
+    return { pcm: Buffer.from(result), sampleRate }
+  }
+  if (result && typeof result === 'object') {
+    const obj = result as Record<string, unknown>
+    if (typeof obj.sampleRate === 'number' && obj.sampleRate > 0) {
+      sampleRate = obj.sampleRate
+    }
+    if (obj.audio instanceof Uint8Array) {
+      return { pcm: Buffer.from(obj.audio), sampleRate }
+    }
+    if (typeof obj.audioBase64 === 'string') {
+      return { pcm: Buffer.from(obj.audioBase64, 'base64'), sampleRate }
+    }
+    if (Symbol.asyncIterator in obj) {
+      const chunks: Buffer[] = []
+      for await (const item of obj as AsyncIterable<unknown>) {
+        if (item instanceof Uint8Array) {
+          chunks.push(Buffer.from(item))
+        } else if (item && typeof item === 'object') {
+          const rec = item as Record<string, unknown>
+          if (typeof rec.sampleRate === 'number' && rec.sampleRate > 0) {
+            sampleRate = rec.sampleRate
+          }
+          const bytes = rec.pcm ?? rec.audio ?? rec.chunk ?? rec.data
+          if (bytes instanceof Uint8Array) {
+            chunks.push(Buffer.from(bytes))
+          } else if (typeof bytes === 'string') {
+            chunks.push(Buffer.from(bytes, 'base64'))
+          }
+        }
+      }
+      return { pcm: Buffer.concat(chunks), sampleRate }
+    }
+  }
+  return { pcm: Buffer.alloc(0), sampleRate }
+}
+
+/* ---------------- Bridge Server ---------------- */
+
+export interface CapabilityBridgeOptions {
+  host?: string
+  port?: number
+  wsPollIntervalMs?: number
+}
+
+export class CapabilityBridge {
+  private readonly ctx: DshHostContext
+  private readonly registry: AppRegistry
+  private readonly permissions: PermissionManager
+  private readonly host: string
+  private readonly requestedPort: number
+  private readonly wsPollIntervalMs: number
+  private readonly runtimeFilePath: string
+  private readonly wsClients = new Set<WsClient>()
+
+  private server: Server | null = null
+  private boundPort = 0
+  private startedAt = ''
+  private stopped = false
+
+  constructor(
+    ctx: DshHostContext,
+    registry: AppRegistry,
+    permissions: PermissionManager,
+    options?: CapabilityBridgeOptions,
+  ) {
+    this.ctx = ctx
+    this.registry = registry
+    this.permissions = permissions
+    this.host = options?.host ?? '127.0.0.1'
+    this.requestedPort = options?.port ?? 0
+    this.wsPollIntervalMs = options?.wsPollIntervalMs ?? 750
+    this.runtimeFilePath = join(registry.dataDir, 'runtime.json')
+  }
+
+  getStatus(): BridgeStatusInfo | null {
+    if (!this.server || this.boundPort === 0 || this.stopped) return null
+    return {
+      running: true,
+      host: this.host,
+      port: this.boundPort,
+      httpUrl: `http://${this.host}:${this.boundPort}`,
+      wsUrl: `ws://${this.host}:${this.boundPort}/ws`,
+      startedAt: this.startedAt,
+      runtimeFile: this.runtimeFilePath,
+    }
+  }
+
+  async start(): Promise<BridgeStatusInfo> {
+    this.stopped = false
+    if (this.server && this.boundPort !== 0) {
+      return this.getStatus()!
+    }
+
+    const server = createServer((req, res) => {
+      void this.handleHttp(req, res)
+    })
+
+    server.on('upgrade', (req, socket) => {
+      this.handleUpgrade(req, socket)
+    })
+
+    this.server = server
+
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(this.requestedPort, this.host, () => {
+        server.removeListener('error', reject)
+        resolve()
+      })
+    })
+
+    // Handle race where stop() was called while listen() was still pending
+    if (this.stopped) {
+      this.server = null
+      this.boundPort = 0
+      server.closeAllConnections?.()
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve())
+      })
+      return {
+        running: false,
+        host: this.host,
+        port: 0,
+        httpUrl: '',
+        wsUrl: '',
+        startedAt: '',
+        runtimeFile: this.runtimeFilePath,
+      }
+    }
+
+    const addr = server.address() as AddressInfo
+    this.boundPort = addr.port
+    this.startedAt = new Date().toISOString()
+
+    const runtimeRecord: BridgeRuntimeFile = {
+      version: 1,
+      pid: process.pid,
+      host: this.host,
+      port: this.boundPort,
+      httpUrl: `http://${this.host}:${this.boundPort}`,
+      wsUrl: `ws://${this.host}:${this.boundPort}/ws`,
+      startedAt: this.startedAt,
+    }
+
+    mkdirSync(dirname(this.runtimeFilePath), { recursive: true })
+    writeFileSync(
+      this.runtimeFilePath,
+      JSON.stringify(runtimeRecord, null, 2) + '\n',
+      { encoding: 'utf8', mode: 0o600 },
+    )
+    try {
+      chmodSync(this.runtimeFilePath, 0o600)
+    } catch {
+      // ignore
+    }
+
+    return this.getStatus()!
+  }
+
+  async stop(): Promise<void> {
+    this.stopped = true
+    for (const client of this.wsClients) {
+      client.close(1001)
+    }
+    this.wsClients.clear()
+
+    if (this.server) {
+      const srv = this.server
+      this.server = null
+      this.boundPort = 0
+      srv.closeAllConnections?.()
+      await new Promise<void>((resolve) => {
+        srv.close(() => resolve())
+      })
+    }
+
+    // Remove runtime.json only if we wrote it (matching pid)
+    if (existsSync(this.runtimeFilePath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(this.runtimeFilePath, 'utf8')) as Partial<BridgeRuntimeFile>
+        if (parsed.pid === process.pid) {
+          unlinkSync(this.runtimeFilePath)
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  /* ---------------- Auth & HTTP Utilities ---------------- */
+
+  private authenticateRequest(req: IncomingMessage, url: URL): { appId: string } | null {
+    const headerAppId = typeof req.headers['x-dsh-app-id'] === 'string'
+      ? req.headers['x-dsh-app-id'].trim()
+      : ''
+    const appId = headerAppId || (url.searchParams.get('appId') ?? '').trim()
+
+    let token = ''
+    const authHeader = typeof req.headers.authorization === 'string'
+      ? req.headers.authorization.trim()
+      : ''
+    if (authHeader.toLowerCase().startsWith('bearer ')) {
+      token = authHeader.slice(7).trim()
+    } else {
+      token = (url.searchParams.get('token') ?? '').trim()
+    }
+
+    if (!appId || !token) return null
+    if (!this.registry.verifyToken(appId, token)) return null
+    return { appId }
+  }
+
+  private setCorsHeaders(res: ServerResponse): void {
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-DSH-App-Id')
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
+  }
+
+  private sendJson(res: ServerResponse, status: number, payload: unknown): void {
+    this.setCorsHeaders(res)
+    const body = JSON.stringify(payload)
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': Buffer.byteLength(body),
+      'Cache-Control': 'no-store',
+    })
+    res.end(body)
+  }
+
+  private async readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+    const chunks: Buffer[] = []
+    let total = 0
+    for await (const chunk of req) {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
+      total += buf.length
+      if (total > MAX_HTTP_BODY_BYTES) {
+        throw new Error('Request body too large')
+      }
+      chunks.push(buf)
+    }
+    if (total === 0) return {}
+    const text = Buffer.concat(chunks).toString('utf8').trim()
+    if (!text) return {}
+    const parsed = JSON.parse(text)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('JSON body must be an object')
+    }
+    return parsed as Record<string, unknown>
+  }
+
+  private async checkCapability(
+    res: ServerResponse,
+    appId: string,
+    capability: AppCapabilityKey,
+    action: string,
+    summary: string,
+    details?: Record<string, unknown>,
+  ): Promise<boolean> {
+    const verdict = await this.permissions.authorize({
+      appId,
+      capability,
+      action,
+      summary,
+      details,
+    })
+    if (!verdict.allowed) {
+      this.sendJson(res, verdict.status, { ok: false, error: verdict.error })
+      return false
+    }
+    return true
+  }
+
+  private async verifySessionBelongsToApp(appId: string, sessionId: string): Promise<boolean> {
+    const tag = this.registry.getSessionTag(sessionId)
+    if (tag && tag.appId === appId) return true
+    const sessions = await this.registry.listSessionsForApp(appId, this.ctx)
+    return (
+      sessions.runtime.some((s) => s.id === sessionId) ||
+      sessions.build.some((s) => s.id === sessionId)
+    )
+  }
+
+  /* ---------------- HTTP Router ---------------- */
+
+  private async handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const method = (req.method ?? 'GET').toUpperCase()
+    const url = new URL(req.url ?? '/', `http://${this.host}:${this.boundPort || 1}`)
+    const pathname = url.pathname
+
+    if (method === 'OPTIONS') {
+      this.setCorsHeaders(res)
+      res.writeHead(204)
+      res.end()
+      return
+    }
+
+    const reqAbort = new AbortController()
+    const onClose = () => {
+      if (!res.writableEnded) reqAbort.abort()
+    }
+    res.once('close', onClose)
+    const signal = reqAbort.signal
+
+    try {
+      // Public health endpoint for native shell auto-launch polling
+      if (method === 'GET' && pathname === '/v1/health') {
+        this.sendJson(res, 200, {
+          ok: true,
+          version: 1,
+          pid: process.pid,
+          startedAt: this.startedAt,
+          services: {
+            agent: Boolean(getHostService(this.ctx, 'sessionController')),
+            stt: Boolean(getHostService(this.ctx, 'speechController')),
+            tts: Boolean(getHostService(this.ctx, 'textToSpeech')),
+            schedule: Boolean(getHostService(this.ctx, 'schedule')),
+            cua: Boolean(
+              getHostService(this.ctx, 'cuaAccess') ||
+                getHostService<DshComputerUseService>(this.ctx, 'computerUse')?.providerName,
+            ),
+            skills: Boolean(
+              getHostService(this.ctx, 'skill') || getHostService(this.ctx, 'skills'),
+            ),
+            mcp: Boolean(getHostService(this.ctx, 'mcpManager')),
+          },
+        })
+        return
+      }
+
+      // All other endpoints require app token authentication
+      const auth = this.authenticateRequest(req, url)
+      if (!auth) {
+        this.sendJson(res, 401, {
+          ok: false,
+          error: 'Unauthorized: valid Authorization Bearer token and X-DSH-App-Id are required.',
+        })
+        return
+      }
+      const { appId } = auth
+
+      // GET /v1/app/me
+      if (method === 'GET' && pathname === '/v1/app/me') {
+        const manifest = this.registry.readManifest(appId)
+        if (!manifest) {
+          this.sendJson(res, 404, { ok: false, error: `App "${appId}" not found` })
+          return
+        }
+        this.sendJson(res, 200, {
+          ok: true,
+          app: {
+            id: manifest.id,
+            name: manifest.name,
+            description: manifest.description,
+            version: manifest.version,
+            appDir: this.registry.getAppDir(appId),
+            runtime: manifest.runtime,
+            capabilities: manifest.capabilities,
+            permissions: manifest.permissions,
+          },
+        })
+        return
+      }
+
+      /* -------- Agent Endpoints -------- */
+      if (pathname === '/v1/agent/sessions' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'agent', 'agent.createSession', 'Create agent session'))) {
+          return
+        }
+        const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+        if (!controller) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH sessionController is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const presetRaw = typeof body.preset === 'string' ? body.preset.trim() : 'ptc'
+        const allowedPresets = new Set(['ptc', 'standard', 'minimal'])
+        const preset = allowedPresets.has(presetRaw) ? presetRaw : 'ptc'
+        const appDir = this.registry.getAppDir(appId)
+
+        const created = await controller.create({ cwd: appDir, agentPreset: preset })
+        const sessionId = created.sessionId ?? created.id
+        if (!sessionId) {
+          this.sendJson(res, 500, { ok: false, error: 'Failed to obtain sessionId from DSH' })
+          return
+        }
+        this.registry.tagSession(sessionId, appId, 'runtime', preset)
+        if (typeof body.title === 'string' && body.title.trim() && controller.rename) {
+          try {
+            await controller.rename({ sessionId, title: body.title.trim() })
+          } catch {
+            // Optional rename
+          }
+        }
+        this.sendJson(res, 200, { ok: true, sessionId, cwd: appDir, preset })
+        return
+      }
+
+      if (pathname === '/v1/agent/sessions' && method === 'GET') {
+        if (!(await this.checkCapability(res, appId, 'agent', 'agent.listSessions', 'List agent sessions'))) {
+          return
+        }
+        const sessions = await this.registry.listSessionsForApp(appId, this.ctx)
+        this.sendJson(res, 200, { ok: true, sessions: sessions.runtime, all: sessions })
+        return
+      }
+
+      const agentSessionMatch = /^\/v1\/agent\/sessions\/([^/]+)\/(prompt|cancel|state|messages|wait)$/.exec(pathname)
+      if (agentSessionMatch) {
+        const sessionId = decodeURIComponent(agentSessionMatch[1])
+        const action = agentSessionMatch[2]
+        if (!(await this.checkCapability(res, appId, 'agent', `agent.${action}`, `Agent ${action}`))) {
+          return
+        }
+        const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+        if (!controller) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH sessionController is not available.' })
+          return
+        }
+        if (!(await this.verifySessionBelongsToApp(appId, sessionId))) {
+          this.sendJson(res, 403, { ok: false, error: `Session "${sessionId}" does not belong to app "${appId}".` })
+          return
+        }
+
+        const readSessionPage = async (opts?: {
+          maxMessages?: number
+          throughSeq?: number
+          beforeSeq?: number
+        }) => {
+          const reqObj = {
+            address: { kind: 'session' as const, sessionId },
+            maxMessages: opts?.maxMessages,
+            throughSeq: opts?.throughSeq,
+            beforeSeq: opts?.beforeSeq,
+          }
+          if (typeof controller.page === 'function') {
+            return await controller.page(reqObj, signal)
+          }
+          if (typeof controller.events === 'function') {
+            return await controller.events(reqObj, signal)
+          }
+          return { cursor: 0, records: [], hasMore: false }
+        }
+
+        if (action === 'prompt' && method === 'POST') {
+          const body = await this.readJsonBody(req)
+          let content: Array<{ type: string; text?: string; [key: string]: unknown }> = []
+          if (Array.isArray(body.content)) {
+            content = [...(body.content as Array<{ type: string; text?: string }>)]
+          } else if (typeof body.text === 'string' && body.text.trim()) {
+            content = [{ type: 'text', text: body.text }]
+          } else if (typeof body.content === 'string' && body.content.trim()) {
+            content = [{ type: 'text', text: body.content }]
+          }
+          if (Array.isArray(body.attachments)) {
+            for (const att of body.attachments) {
+              if (att && typeof att === 'object') {
+                const rec = att as Record<string, unknown>
+                content.push(
+                  typeof rec.type === 'string'
+                    ? (rec as { type: string; [key: string]: unknown })
+                    : { type: 'file', ...rec },
+                )
+              }
+            }
+          }
+          if (content.length === 0) {
+            this.sendJson(res, 400, { ok: false, error: 'Prompt requires non-empty text, content, or attachments.' })
+            return
+          }
+          const requestId =
+            typeof body.requestId === 'string' && body.requestId.trim()
+              ? body.requestId.trim()
+              : randomUUID()
+          const mode: 'queue' | 'steer' = body.mode === 'steer' ? 'steer' : 'queue'
+          const result = await controller.prompt(
+            {
+              sessionId,
+              requestId,
+              content,
+              mode,
+            },
+            signal,
+          )
+          this.sendJson(res, 200, { ok: true, sessionId, requestId, result })
+          return
+        }
+
+        if (action === 'cancel' && method === 'POST') {
+          await controller.cancel({ sessionId })
+          this.sendJson(res, 200, { ok: true, sessionId, cancelled: true })
+          return
+        }
+
+        if (action === 'state' && method === 'GET') {
+          const state = await controller.state({ sessionId }, signal)
+          let projections: Record<string, unknown> | undefined
+          if (controller.projections) {
+            try {
+              projections = await controller.projections({ sessionId }, signal)
+            } catch {
+              // optional
+            }
+          }
+          let lastAssistantText = ''
+          try {
+            const page = await readSessionPage({ maxMessages: 20 })
+            lastAssistantText = extractMessagesFromRecords(page.records).lastAssistantText
+          } catch {
+            // non-fatal enrichment
+          }
+          this.sendJson(res, 200, { ok: true, sessionId, state, projections, lastAssistantText })
+          return
+        }
+
+        if (action === 'messages' && method === 'GET') {
+          const maxMessagesParam = url.searchParams.get('maxMessages')
+          const throughSeqParam = url.searchParams.get('throughSeq')
+          const beforeSeqParam = url.searchParams.get('beforeSeq')
+          const maxMessages = maxMessagesParam ? Number(maxMessagesParam) : 50
+          const throughSeq = throughSeqParam ? Number(throughSeqParam) : undefined
+          const beforeSeq = beforeSeqParam ? Number(beforeSeqParam) : undefined
+
+          const page = await readSessionPage({
+            maxMessages: Number.isFinite(maxMessages) && maxMessages > 0 ? maxMessages : 50,
+            throughSeq: Number.isFinite(throughSeq) ? throughSeq : undefined,
+            beforeSeq: Number.isFinite(beforeSeq) ? beforeSeq : undefined,
+          })
+          const records = Array.isArray(page.records) ? page.records : []
+          const { messages, lastAssistantText } = extractMessagesFromRecords(records)
+          this.sendJson(res, 200, {
+            ok: true,
+            sessionId,
+            messages,
+            lastAssistantText,
+            cursor: page.cursor ?? 0,
+            hasMore: Boolean(page.hasMore),
+            records,
+          })
+          return
+        }
+
+        if (action === 'wait' && method === 'POST') {
+          const body = await this.readJsonBody(req)
+          const timeoutMs =
+            typeof body.timeoutMs === 'number' && Number.isFinite(body.timeoutMs) && body.timeoutMs > 0
+              ? body.timeoutMs
+              : 120_000
+          const afterSeq =
+            typeof body.afterSeq === 'number' && Number.isFinite(body.afterSeq)
+              ? body.afterSeq
+              : undefined
+          const maxMessages =
+            typeof body.maxMessages === 'number' && Number.isFinite(body.maxMessages) && body.maxMessages > 0
+              ? body.maxMessages
+              : 50
+
+          if (typeof controller.wait === 'function') {
+            const waited = await controller.wait(
+              { sessionId, timeoutMs, afterSeq, maxMessages },
+              signal,
+            )
+            let records = Array.isArray(waited?.output?.records) ? waited.output.records : []
+            let { messages, lastAssistantText } = extractMessagesFromRecords(records)
+            if (!lastAssistantText) {
+              try {
+                const page = await readSessionPage({ maxMessages })
+                const fallbackRecords = Array.isArray(page.records) ? page.records : []
+                const fallback = extractMessagesFromRecords(fallbackRecords)
+                if (fallback.lastAssistantText) {
+                  lastAssistantText = fallback.lastAssistantText
+                  if (messages.length === 0) {
+                    messages = fallback.messages
+                    records = fallbackRecords
+                  }
+                }
+              } catch {
+                // non-fatal
+              }
+            }
+            this.sendJson(res, 200, {
+              ok: true,
+              sessionId,
+              reason: waited?.reason ?? 'idle',
+              state: waited?.state ?? null,
+              replyText: lastAssistantText,
+              messages,
+              records,
+            })
+            return
+          }
+
+          // Fallback when controller.wait is unavailable: poll state until idle/timeout
+          const deadline = Date.now() + timeoutMs
+          let latestState: Record<string, unknown> = {}
+          let reason = 'timeout'
+          while (Date.now() < deadline && !signal.aborted) {
+            latestState = await controller.state({ sessionId }, signal)
+            const running = Boolean(latestState?.running ?? latestState?.busy ?? latestState?.active)
+            if (!running) {
+              reason = 'idle'
+              break
+            }
+            await new Promise((r) => setTimeout(r, 200))
+          }
+          const page = await readSessionPage({ maxMessages })
+          const records = Array.isArray(page.records) ? page.records : []
+          const { messages, lastAssistantText } = extractMessagesFromRecords(records)
+          this.sendJson(res, 200, {
+            ok: true,
+            sessionId,
+            reason,
+            state: latestState,
+            replyText: lastAssistantText,
+            messages,
+            records,
+          })
+          return
+        }
+      }
+
+      if (pathname === '/v1/agent/models' && method === 'GET') {
+        if (!(await this.checkCapability(res, appId, 'agent', 'agent.listModels', 'List available models'))) {
+          return
+        }
+        const llm = getHostService<{ listModels?: () => unknown; models?: unknown }>(this.ctx, 'llm')
+        let models: unknown = []
+        if (llm?.listModels) {
+          models = await llm.listModels()
+        } else if (Array.isArray(llm?.models)) {
+          models = llm.models
+        }
+        this.sendJson(res, 200, { ok: true, models })
+        return
+      }
+
+      /* -------- STT Endpoints -------- */
+      if (pathname === '/v1/stt/catalog' && method === 'GET') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'stt.catalog', 'Read STT catalog'))) {
+          return
+        }
+        const speech = getHostService<DshSpeechController>(this.ctx, 'speechController')
+        if (!speech) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH speechController (STT) is not available.' })
+          return
+        }
+        const catalog = await speech.catalog()
+        this.sendJson(res, 200, { ok: true, catalog })
+        return
+      }
+
+      if (pathname === '/v1/stt/transcribe' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'stt.transcribe', 'Transcribe audio'))) {
+          return
+        }
+        const speech = getHostService<DshSpeechController>(this.ctx, 'speechController')
+        if (!speech) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH speechController (STT) is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const audioBase64 =
+          typeof body.audioBase64 === 'string'
+            ? body.audioBase64
+            : typeof body.wavBase64 === 'string'
+              ? body.wavBase64
+              : ''
+        if (!audioBase64) {
+          this.sendJson(res, 400, { ok: false, error: 'audioBase64 (or wavBase64) is required.' })
+          return
+        }
+        const result = await speech.transcribe(
+          {
+            audioBase64,
+            language: typeof body.language === 'string' ? body.language : undefined,
+            provider: typeof body.provider === 'string' ? body.provider : undefined,
+          },
+          signal,
+        )
+        this.sendJson(res, 200, { ok: true, ...result })
+        return
+      }
+
+      /* -------- TTS Endpoint -------- */
+      if (pathname === '/v1/tts/synthesize' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'tts', 'tts.synthesize', 'Synthesize speech'))) {
+          return
+        }
+        const tts = getHostService<DshTextToSpeechService>(this.ctx, 'textToSpeech')
+        if (!tts) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH textToSpeech (TTS) is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const text = typeof body.text === 'string' ? body.text.trim() : ''
+        if (!text) {
+          this.sendJson(res, 400, { ok: false, error: 'text is required.' })
+          return
+        }
+        const voice = typeof body.voice === 'string' ? body.voice : undefined
+        const format = body.format === 'pcm' ? 'pcm' : 'wav'
+        const spec = tts.resolve({ text, voice })
+        const raw = await tts.synthesize(spec, signal)
+        const { pcm, sampleRate } = await collectTtsBytes(raw)
+        const outputBytes = format === 'pcm' ? pcm : wrapPcm16AsWav(pcm, sampleRate, 1)
+        this.sendJson(res, 200, {
+          ok: true,
+          audioBase64: outputBytes.toString('base64'),
+          mimeType: format === 'pcm' ? 'audio/pcm' : 'audio/wav',
+          sampleRate,
+          format,
+        })
+        return
+      }
+
+      /* -------- CUA Endpoints (High-Risk Tiered Approval) -------- */
+      if (pathname === '/v1/cua/status' && method === 'GET') {
+        const manifest = this.registry.readManifest(appId)
+        const computerUse = getHostService<DshComputerUseService>(this.ctx, 'computerUse')
+        const cuaAccess = getHostService<DshCuaAccessService>(this.ctx, 'cuaAccess')
+        this.sendJson(res, 200, {
+          ok: true,
+          available: Boolean(cuaAccess || computerUse?.providerName),
+          providerName: computerUse?.providerName ?? (cuaAccess ? 'cuaAccess' : null),
+          enabledInManifest: Boolean(manifest?.capabilities?.cua),
+          policy: manifest?.permissions?.cuaPolicy ?? 'ask',
+        })
+        return
+      }
+
+      if (pathname === '/v1/cua/run' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const actionName =
+          typeof body.action === 'string' && body.action.trim()
+            ? body.action.trim()
+            : 'cua_run_code'
+        const codePreview =
+          typeof body.code === 'string' ? body.code.trim().slice(0, 140) : actionName
+        const summary = `Requesting macOS GUI automation (${actionName}): ${codePreview}`
+
+        if (!(await this.checkCapability(res, appId, 'cua', actionName, summary, body))) {
+          return
+        }
+
+        const cuaAccess = getHostService<DshCuaAccessService>(this.ctx, 'cuaAccess')
+        const mcpManager = getHostService<DshMcpManagerService>(this.ctx, 'mcpManager')
+        if (cuaAccess?.runCode && typeof body.code === 'string') {
+          const result = await cuaAccess.runCode(body.code, body)
+          this.sendJson(res, 200, { ok: true, result })
+          return
+        }
+        if (cuaAccess?.run) {
+          const result = await cuaAccess.run(body)
+          this.sendJson(res, 200, { ok: true, result })
+          return
+        }
+        if (mcpManager?.callTool) {
+          const result = await mcpManager.callTool('cua', actionName, body)
+          this.sendJson(res, 200, { ok: true, result })
+          return
+        }
+        this.sendJson(res, 503, {
+          ok: false,
+          error: 'DSH CUA provider is not enabled or available in this Desktop session.',
+        })
+        return
+      }
+
+      /* -------- Schedule Endpoints -------- */
+      if (pathname === '/v1/schedule/list' && method === 'GET') {
+        if (!(await this.checkCapability(res, appId, 'schedule', 'schedule.list', 'List schedules'))) {
+          return
+        }
+        const schedule = getHostService<DshScheduleService>(this.ctx, 'schedule')
+        if (!schedule) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH schedule service is not available.' })
+          return
+        }
+        const schedules = await schedule.list({})
+        this.sendJson(res, 200, { ok: true, schedules })
+        return
+      }
+
+      if (pathname === '/v1/schedule/create' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'schedule', 'schedule.create', 'Create schedule'))) {
+          return
+        }
+        const schedule = getHostService<DshScheduleService>(this.ctx, 'schedule')
+        if (!schedule) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH schedule service is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const result = await schedule.create(body, `app-center:${appId}`, signal)
+        this.sendJson(res, 200, { ok: true, result })
+        return
+      }
+
+      if (pathname === '/v1/schedule/update' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'schedule', 'schedule.update', 'Update schedule'))) {
+          return
+        }
+        const schedule = getHostService<DshScheduleService>(this.ctx, 'schedule')
+        if (!schedule) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH schedule service is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const id = typeof body.id === 'string' ? body.id.trim() : ''
+        if (!id) {
+          this.sendJson(res, 400, { ok: false, error: 'Schedule update requires id.' })
+          return
+        }
+        let patch: Record<string, unknown>
+        if (body.patch && typeof body.patch === 'object' && !Array.isArray(body.patch)) {
+          patch = body.patch as Record<string, unknown>
+        } else {
+          const { id: _id, action: _action, ...rest } = body
+          patch = rest
+        }
+        if (Object.keys(patch).length === 0) {
+          this.sendJson(res, 400, { ok: false, error: 'Schedule update requires a non-empty patch.' })
+          return
+        }
+        const result = await schedule.edit(
+          { id, action: 'update', patch },
+          `app-center:${appId}`,
+          signal,
+        )
+        this.sendJson(res, 200, { ok: true, result })
+        return
+      }
+
+      const scheduleIdMatch = /^\/v1\/schedule\/([^/]+)$/.exec(pathname)
+      if (scheduleIdMatch && (method === 'DELETE' || method === 'PATCH')) {
+        const id = decodeURIComponent(scheduleIdMatch[1])
+        if (!(await this.checkCapability(res, appId, 'schedule', `schedule.${method.toLowerCase()}`, `Modify schedule ${id}`))) {
+          return
+        }
+        const schedule = getHostService<DshScheduleService>(this.ctx, 'schedule')
+        if (!schedule) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH schedule service is not available.' })
+          return
+        }
+        let result: unknown
+        if (method === 'DELETE') {
+          result = await schedule.edit(
+            { id, action: 'delete' },
+            `app-center:${appId}`,
+            signal,
+          )
+        } else {
+          const body = await this.readJsonBody(req)
+          const patch =
+            body.patch && typeof body.patch === 'object' && !Array.isArray(body.patch)
+              ? (body.patch as Record<string, unknown>)
+              : (() => {
+                  const { id: _id, action: _action, ...rest } = body
+                  return rest
+                })()
+          if (Object.keys(patch).length === 0) {
+            this.sendJson(res, 400, { ok: false, error: 'Schedule patch requires at least one field.' })
+            return
+          }
+          result = await schedule.edit(
+            { id, action: 'update', patch },
+            `app-center:${appId}`,
+            signal,
+          )
+        }
+        this.sendJson(res, 200, { ok: true, id, result })
+        return
+      }
+
+      /* -------- Skills & MCP Endpoints -------- */
+      if (pathname === '/v1/skills/list' && method === 'GET') {
+        if (!(await this.checkCapability(res, appId, 'skills', 'skills.list', 'List skills'))) {
+          return
+        }
+        const skillSvc =
+          getHostService<DshSkillService>(this.ctx, 'skill') ??
+          getHostService<DshSkillService>(this.ctx, 'skills')
+        const skills = skillSvc?.list
+          ? await skillSvc.list()
+          : skillSvc?.snapshot
+            ? await skillSvc.snapshot()
+            : []
+        this.sendJson(res, 200, { ok: true, skills })
+        return
+      }
+
+      if (pathname === '/v1/mcp/list' && method === 'GET') {
+        if (!(await this.checkCapability(res, appId, 'mcp', 'mcp.list', 'List MCP servers'))) {
+          return
+        }
+        const mcpManager = getHostService<DshMcpManagerService>(this.ctx, 'mcpManager')
+        const servers = mcpManager?.list
+          ? await mcpManager.list()
+          : mcpManager?.listServers
+            ? await mcpManager.listServers()
+            : (mcpManager?.servers ?? [])
+        this.sendJson(res, 200, { ok: true, servers })
+        return
+      }
+
+      this.sendJson(res, 404, { ok: false, error: `Route not found: ${method} ${pathname}` })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      this.sendJson(res, 500, { ok: false, error: message })
+    } finally {
+      res.removeListener('close', onClose)
+    }
+  }
+
+  /* ---------------- WebSocket Upgrade & Streaming ---------------- */
+
+  private handleUpgrade(req: IncomingMessage, socket: Duplex): void {
+    const url = new URL(req.url ?? '/', `http://${this.host}:${this.boundPort || 1}`)
+    if (url.pathname !== '/ws') {
+      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
+      socket.destroy()
+      return
+    }
+
+    const auth = this.authenticateRequest(req, url)
+    if (!auth) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
+      socket.destroy()
+      return
+    }
+
+    const wsKey = req.headers['sec-websocket-key']
+    if (typeof wsKey !== 'string' || !wsKey) {
+      socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
+      socket.destroy()
+      return
+    }
+
+    const accept = createHash('sha1')
+      .update(wsKey + WS_MAGIC_GUID)
+      .digest('base64')
+
+    socket.write(
+      [
+        'HTTP/1.1 101 Switching Protocols',
+        'Upgrade: websocket',
+        'Connection: Upgrade',
+        `Sec-WebSocket-Accept: ${accept}`,
+        '',
+        '',
+      ].join('\r\n'),
+    )
+
+    const client = new WsClient(
+      socket,
+      auth.appId,
+      (c, text) => {
+        void this.handleWsMessage(c, text)
+      },
+      (c) => {
+        this.wsClients.delete(c)
+      },
+    )
+    this.wsClients.add(client)
+    client.sendJson({ type: 'ready', appId: auth.appId })
+
+    const initialSessionId = (url.searchParams.get('sessionId') ?? '').trim()
+    if (initialSessionId) {
+      void this.handleWsMessage(
+        client,
+        JSON.stringify({ type: 'subscribe', sessionId: initialSessionId }),
+      )
+    }
+  }
+
+  private async handleWsMessage(client: WsClient, rawText: string): Promise<void> {
+    let msg: Record<string, unknown>
+    try {
+      msg = JSON.parse(rawText) as Record<string, unknown>
+    } catch {
+      client.sendJson({ type: 'error', error: 'Invalid JSON frame' })
+      return
+    }
+
+    if (msg.type === 'ping') {
+      client.sendJson({ type: 'pong', ts: Date.now() })
+      return
+    }
+
+    if (msg.type === 'unsubscribe' && typeof msg.sessionId === 'string') {
+      client.removeSubscription(msg.sessionId)
+      client.sendJson({ type: 'unsubscribed', sessionId: msg.sessionId })
+      return
+    }
+
+    if (msg.type === 'subscribe' && typeof msg.sessionId === 'string') {
+      const sessionId = msg.sessionId
+      if (client.hasSubscription(sessionId)) {
+        client.sendJson({ type: 'subscribed', sessionId })
+        return
+      }
+      const verdict = await this.permissions.authorize({
+        appId: client.appId,
+        capability: 'agent',
+        action: 'agent.subscribe',
+        summary: `Subscribe to session ${sessionId}`,
+      })
+      if (!verdict.allowed) {
+        client.sendJson({ type: 'error', sessionId, error: verdict.error })
+        return
+      }
+      if (!(await this.verifySessionBelongsToApp(client.appId, sessionId))) {
+        client.sendJson({
+          type: 'error',
+          sessionId,
+          error: `Session "${sessionId}" does not belong to app "${client.appId}".`,
+        })
+        return
+      }
+
+      const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+      if (!controller) {
+        client.sendJson({ type: 'error', sessionId, error: 'sessionController unavailable' })
+        return
+      }
+
+      const ac = new AbortController()
+      let timer: ReturnType<typeof setInterval> | null = null
+      client.setSubscription(sessionId, () => {
+        ac.abort()
+        if (timer) clearInterval(timer)
+      })
+
+      client.sendJson({ type: 'subscribed', sessionId })
+
+      // Push initial state snapshot
+      let lastSerialized = ''
+      const pushState = async () => {
+        if (ac.signal.aborted) return
+        try {
+          const state = await controller.state({ sessionId }, ac.signal)
+          const serialized = JSON.stringify(state)
+          if (serialized !== lastSerialized) {
+            lastSerialized = serialized
+            client.sendJson({ type: 'state', sessionId, state })
+          }
+        } catch {
+          // ignore transient state poll errors
+        }
+      }
+
+      const startPollingFallback = () => {
+        if (ac.signal.aborted || timer !== null) return
+        timer = setInterval(() => {
+          void pushState()
+        }, this.wsPollIntervalMs)
+        if (typeof timer.unref === 'function') timer.unref()
+      }
+
+      const emitSessionEvent = (ev: unknown) => {
+        client.sendJson({ type: 'event', sessionId, event: ev })
+        const unwrapped = unwrapSessionEvent(ev)
+        if (unwrapped && unwrapped.type === 'assistant/message') {
+          const extracted = extractMessageFromEvent(unwrapped)
+          if (extracted) {
+            client.sendJson({
+              type: 'message',
+              sessionId,
+              role: 'assistant',
+              text: extracted.text,
+              event: unwrapped,
+            })
+          }
+        }
+      }
+
+      await pushState()
+
+      // Primary path (DSH 0.3.0-rc.4): controller.follow with address + assistantStream
+      if (typeof controller.follow === 'function') {
+        void (async () => {
+          try {
+            for await (const frame of controller.follow!(
+              {
+                address: { kind: 'session', sessionId },
+                assistantStream: true,
+              },
+              ac.signal,
+            )) {
+              if (ac.signal.aborted) break
+              if (!frame || typeof frame !== 'object') continue
+              const fType = frame.type
+              if (fType === 'snapshot') {
+                const records = Array.isArray(frame.records) ? frame.records : []
+                const { messages, lastAssistantText } = extractMessagesFromRecords(records)
+                client.sendJson({
+                  type: 'snapshot',
+                  sessionId,
+                  cursor: frame.cursor ?? 0,
+                  records,
+                  projections: frame.projections,
+                  state: frame.state,
+                  messages,
+                  lastAssistantText,
+                })
+              } else if (fType === 'assistant-stream') {
+                const inner = (frame.frame && typeof frame.frame === 'object'
+                  ? frame.frame
+                  : frame) as Record<string, unknown>
+                const chunk = inner.chunk ?? frame.chunk
+                const text = extractStreamChunkText(chunk)
+                client.sendJson({
+                  type: 'delta',
+                  sessionId,
+                  frame: inner,
+                  chunk,
+                  text,
+                })
+              } else if (fType === 'event') {
+                emitSessionEvent(frame.event ?? frame)
+              } else {
+                client.sendJson({ type: 'event', sessionId, event: frame })
+              }
+            }
+          } catch {
+            // Stream ended or failed; fall back to state polling if still subscribed
+          } finally {
+            if (!ac.signal.aborted) {
+              startPollingFallback()
+            }
+          }
+        })()
+      } else {
+        let attachedStream = false
+        if (typeof controller.observeEvent === 'function') {
+          attachedStream = true
+          void (async () => {
+            try {
+              for await (const item of controller.observeEvent!(
+                { address: { kind: 'session', sessionId } },
+                ac.signal,
+              )) {
+                if (ac.signal.aborted) break
+                if (item && typeof item === 'object' && item.type === 'ready') continue
+                if (item && typeof item === 'object' && item.type === 'event' && 'event' in item) {
+                  emitSessionEvent(item.event)
+                } else {
+                  emitSessionEvent(item)
+                }
+              }
+            } catch {
+              // Stream ended or aborted
+            } finally {
+              if (!ac.signal.aborted) {
+                startPollingFallback()
+              }
+            }
+          })()
+        }
+        if (typeof controller.observeState === 'function') {
+          attachedStream = true
+          void (async () => {
+            try {
+              for await (const state of controller.observeState!({ sessionId }, ac.signal)) {
+                if (ac.signal.aborted) break
+                const serialized = JSON.stringify(state)
+                if (serialized !== lastSerialized) {
+                  lastSerialized = serialized
+                  client.sendJson({ type: 'state', sessionId, state })
+                }
+              }
+            } catch {
+              // Stream ended or aborted
+            } finally {
+              if (!ac.signal.aborted) {
+                startPollingFallback()
+              }
+            }
+          })()
+        }
+        if (!attachedStream) {
+          startPollingFallback()
+        }
+      }
+    }
+  }
+}

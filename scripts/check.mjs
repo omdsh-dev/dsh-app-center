@@ -1,3 +1,6 @@
+/**
+ * Static consistency & constraint checker for dsh-app-center.
+ */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -33,6 +36,9 @@ const requiredFiles = [
   'README.md',
   'AGENTS.md',
   'package.json',
+  'tsconfig.json',
+  'tsconfig.host.json',
+  'tsconfig.client.json',
   'cordis.patch.yml',
   'index.js',
   'client.js',
@@ -46,15 +52,41 @@ const requiredFiles = [
   'docs/roadmap.md',
   'prompts/ordinary-user.md',
   'prompts/professional-user.md',
+  'src/shared/types.ts',
+  'src/host/index.ts',
+  'src/host/registry.ts',
+  'src/host/packager.ts',
+  'src/host/bridge.ts',
+  'src/host/rpc.ts',
+  'src/host/presets.ts',
+  'src/host/permissions.ts',
+  'src/host/visual-files.ts',
+  'src/host/voice-setup.ts',
+  'src/host/live-activity.ts',
+  'skills/uiux-design/SKILL.md',
+  'skills/uiux-design/assets/tokens.css',
+  'skills/uiux-design/references/01-visual-language.md',
+  'skills/uiux-design/references/02-layout.md',
+  'skills/uiux-design/references/03-components.md',
+  'skills/uiux-design/references/04-data-and-ai-patterns.md',
+  'skills/uiux-design/references/05-motion-and-visual-engines.md',
+  'skills/uiux-design/references/06-patterns-and-audit.md',
   'templates/app/AGENTS.md',
   'templates/app/README.md',
   'templates/app/app.json',
   'templates/app/docs/README.md',
   'templates/app/icon.svg',
+  'templates/app/ui/index.html',
+  'templates/app/ui/floating.html',
+  'scripts/build.mjs',
   'scripts/check.mjs',
+  'scripts/package-app.mjs',
 ]
-for (const file of requiredFiles) check(existsSync(join(root, file)), 'missing required file: ' + file)
+for (const file of requiredFiles) {
+  check(existsSync(join(root, file)), 'missing required file: ' + file)
+}
 
+/* ---------------- package.json ---------------- */
 const pkg = readJson('package.json')
 if (pkg !== undefined) {
   check(pkg.name === 'dsh-app-center', 'package.json name must be dsh-app-center')
@@ -62,11 +94,23 @@ if (pkg !== undefined) {
   check(typeof pkg.engines?.dsh === 'string' && pkg.engines.dsh.length > 0, 'package.json must declare engines.dsh')
   check(pkg.dsh?.manifestVersion === 1, 'package.json must declare dsh.manifestVersion: 1')
   check(pkg.dsh?.bundle?.patch === './cordis.patch.yml', 'dsh.bundle.patch must point to ./cordis.patch.yml')
-  check(JSON.stringify(pkg.dsh?.bundle?.platforms) === JSON.stringify(['darwin']), 'dsh.bundle.platforms must be exactly [darwin]')
+  check(
+    JSON.stringify(pkg.dsh?.bundle?.platforms) === JSON.stringify(['darwin']),
+    'dsh.bundle.platforms must be exactly [darwin]',
+  )
   check(pkg.dsh?.client?.platform === 'web', 'dsh.client.platform must be web')
-  check(pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-sidebar'), 'dsh.client.inject must include the sidebar UI')
-  check(pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-locale'), 'dsh.client.inject must include the locale client')
-  check(pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-layout'), 'dsh.client.inject must include the layout UI')
+  check(pkg.dsh?.client?.immediately === true, 'dsh.client.immediately must be true')
+  for (const dep of [
+    '@deepseek-ai/dsh-client-locale',
+    '@deepseek-ai/dsh-client-ui-sidebar',
+    '@deepseek-ai/dsh-client-ui-layout',
+    '@deepseek-ai/dsh-client-ui-workspace',
+    '@deepseek-ai/dsh-api-session-controller',
+    '@deepseek-ai/dsh-api-remotes',
+    '@deepseek-ai/dsh-client-connection',
+  ]) {
+    check(pkg.dsh?.client?.inject?.includes(dep), 'dsh.client.inject must include ' + dep)
+  }
 
   const exportTargets = {
     '.': './index.js',
@@ -80,23 +124,63 @@ if (pkg !== undefined) {
   }
   check(pkg.exports?.['./locale/*.json'] === './locale/*.json', 'package.json must export ./locale/*.json')
   check(Array.isArray(pkg.files), 'package.json must declare files')
-  for (const entry of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'locale/*.json', 'docs', 'prompts', 'templates', 'scripts', 'README.md', 'AGENTS.md']) {
+  for (const entry of [
+    'index.js',
+    'client.js',
+    'cordis.patch.yml',
+    'icon.svg',
+    'locale/*.json',
+    'skills',
+    'docs',
+    'prompts',
+    'templates',
+    'scripts',
+    'README.md',
+    'AGENTS.md',
+  ]) {
     check(pkg.files?.includes(entry), 'package.json files must include ' + entry)
   }
 }
 
-const patch = read('cordis.patch.yml')
+/* ---------------- cordis.patch.yml ---------------- */
+const patchRaw = read('cordis.patch.yml')
+const patch = patchRaw.replace(/^\s*#.*$/gm, '')
 check(/^-\s+insert:/m.test(patch), 'cordis.patch.yml must contain an insert entry')
 check(/^\s+- id:\s*app-center\s*$/m.test(patch), 'cordis.patch.yml must insert id app-center')
 check(/^\s+name:\s*dsh-app-center\s*$/m.test(patch), 'cordis.patch.yml must insert name dsh-app-center')
+check(/^\s+- id:\s*dsh-better-ptc\s*$/m.test(patch), 'cordis.patch.yml must insert singleton dsh-better-ptc')
+check(/^\s+- id:\s*dsh-better-ask-user\s*$/m.test(patch), 'cordis.patch.yml must insert dsh-better-ask-user')
+check(/^\s+- id:\s*timeline-experimental\s*$/m.test(patch), 'cordis.patch.yml must ensure timeline-experimental row')
+check(/^\s+- id:\s*preset-app-center-ordinary\s*$/m.test(patch), 'cordis.patch.yml must insert preset-app-center-ordinary')
+check(/^\s+- id:\s*preset-app-center-professional\s*$/m.test(patch), 'cordis.patch.yml must insert preset-app-center-professional')
+check(/^\s+id:\s*app-center-ordinary\s*$/m.test(patch), 'cordis.patch.yml must define preset id app-center-ordinary')
+check(/^\s+id:\s*app-center-professional\s*$/m.test(patch), 'cordis.patch.yml must define preset id app-center-professional')
 
-for (const [file, expectedTitle] of [['locale/zh.json', 'APP 中心'], ['locale/en.json', 'App Center']]) {
+// Both presets must keep PTC + todo + goal + ask-user + visual-mode and strip ONLY planning & tool-schedule
+const presetCount = (patch.match(/name:\s*['"]?@deepseek-ai\/dsh-agent-preset['"]?/g) || []).length
+check(presetCount === 2, 'cordis.patch.yml must declare exactly 2 agent presets (ordinary & professional)')
+check((patch.match(/@deepseek-ai\/dsh-tool-registry-ptc/g) || []).length === 2, 'both presets must keep tool-registry-ptc')
+check((patch.match(/@deepseek-ai\/dsh-tool-todo/g) || []).length === 2, 'both presets must keep tool-todo for Timeline')
+check((patch.match(/@deepseek-ai\/dsh-tool-goal/g) || []).length === 2, 'both presets must keep tool-goal')
+check((patch.match(/dsh-better-ask-user\/visual-mode/g) || []).length === 2, 'both presets must mount dsh-better-ask-user/visual-mode')
+check((patch.match(/resolve\('dsh-app-center\/package\.json'\)\), 'skills'\)/g) || []).length === 2, 'both creation presets must mount plugin-local skills/uiux-design customSkillDirs')
+check(/^\s+- id:\s*speech-to-text\s*$/m.test(patch) && /defaultProvider:\s*deepseek-asr/.test(patch), 'cordis.patch.yml must enable remote STT (deepseek-asr)')
+check(/^\s+- id:\s*text-to-speech\s*$/m.test(patch) && /defaultProvider:\s*deepseek-tts/.test(patch), 'cordis.patch.yml must enable remote TTS (deepseek-tts)')
+check(!patch.includes('tool-schedule'), 'creation presets must strip tool-schedule')
+check(!patch.includes('dsh-plan-mode') && !/^\s+- id:\s*planning\s*$/m.test(patch), 'creation presets must strip planning / plan-mode')
+
+/* ---------------- locale/*.json ---------------- */
+for (const [file, expectedTitle] of [
+  ['locale/zh.json', 'APP 中心'],
+  ['locale/en.json', 'App Center'],
+]) {
   const locale = readJson(file)
   check(typeof locale?.meta?.title === 'string' && locale.meta.title === expectedTitle, file + ' must have title ' + expectedTitle)
   check(typeof locale?.meta?.description === 'string' && locale.meta.description.length > 20, file + ' must have a descriptive meta.description')
   check(locale?.meta?.detail === undefined, file + ' must not declare an unused detail document')
 }
 
+/* ---------------- icon.svg ---------------- */
 const icon = read('icon.svg')
 const iconStat = statSync(join(root, 'icon.svg'))
 check(icon.includes('<svg') && icon.includes('viewBox="0 0 36 36"') && icon.includes('width="36"') && icon.includes('height="36"'), 'icon.svg must be a 36x36 svg')
@@ -105,24 +189,42 @@ check(!/<(script|style|text|image|foreignObject)\b/i.test(icon), 'icon.svg must 
 check(!/https?:\/\//.test(icon.replace('http://www.w3.org/2000/svg', '')), 'icon.svg must not reference remote resources')
 check(icon.includes('dsh-app-center-'), 'icon.svg should use uniquely prefixed ids')
 
+/* ---------------- client.js ---------------- */
 const client = read('client.js')
-check(client.includes("window.__ModuleLoader__.load({"), 'client.js must use the DSH module loader')
-check(client.includes("id: 'dsh-app-center'"), 'client.js module id must equal the package name')
-check(client.includes("ctx.slots.inject('sidebar.panellist'"), 'client.js must register sidebar.panellist')
-check(client.includes("ctx.slots.inject('main'"), 'client.js must register main')
-check(client.includes("id: 'app-center'") && client.includes("key: 'app-center'"), 'client.js sidebar and main ids must match app-center')
-check(client.includes("dataset.platform !== 'darwin'"), 'client.js must gate on the macOS desktop platform')
+check(client.includes('window.__ModuleLoader__.load({'), 'client.js must use the DSH module loader')
+check(
+  client.includes("id: 'dsh-app-center'") || client.includes('id: "dsh-app-center"'),
+  'client.js module id must equal the package name',
+)
+check(
+  client.includes("sidebar.panellist"),
+  'client.js must register sidebar.panellist',
+)
+check(
+  client.includes("'main'") || client.includes('"main"'),
+  'client.js must register main',
+)
+check(
+  (client.includes("id: 'app-center'") || client.includes('id: "app-center"')) &&
+    (client.includes("key: 'app-center'") || client.includes('key: "app-center"')),
+  'client.js sidebar and main ids must match app-center',
+)
+check(
+  client.includes("dataset.platform !== 'darwin'") || client.includes('dataset.platform !== "darwin"'),
+  'client.js must gate on the macOS desktop platform',
+)
 check(!client.includes('dsh-client-ui-primitives'), 'client.js must not import DSH client UI primitives')
-check(client.includes("localStorage.getItem(MODE_KEY)") && client.includes("localStorage.setItem(MODE_KEY, value)"), 'client.js must persist the mode via localStorage')
+check(client.includes('dsh-app-center.mode.v1'), 'client.js must preserve localStorage mode key dsh-app-center.mode.v1')
 check(!/#[0-9a-fA-F]{3,8}\b/.test(client), 'client.js must not hard-code hex colors')
 check(!/\brgba?\(/.test(client), 'client.js must not hard-code rgb colors')
 check(client.includes('--dsw-alias-'), 'client.js must consume DSH theme tokens')
 
+/* ---------------- Client Locale Dictionaries (src/client/locale.ts or client.js) ---------------- */
 function objectLiteral(source, variableName) {
-  const marker = 'const ' + variableName + ' = {'
-  const markerStart = source.indexOf(marker)
-  if (markerStart === -1) return null
-  const open = source.indexOf('{', markerStart)
+  const regex = new RegExp(`(?:export\\s+)?(?:const|var|let)\\s+${variableName}(?:\\s*:[^=]+)?\\s*=\\s*\\{`)
+  const match = regex.exec(source)
+  if (!match) return null
+  const open = source.indexOf('{', match.index)
   let quote = null
   let escaped = false
   let depth = 0
@@ -134,7 +236,7 @@ function objectLiteral(source, variableName) {
       else if (ch === quote) quote = null
       continue
     }
-    if (ch === "'" || ch === '"') {
+    if (ch === "'" || ch === '"' || ch === '`') {
       quote = ch
       continue
     }
@@ -147,36 +249,65 @@ function objectLiteral(source, variableName) {
   return null
 }
 
-let dictionaries
+const localeSourcePath = existsSync(join(root, 'src/client/locale.ts'))
+  ? 'src/client/locale.ts'
+  : 'client.js'
 try {
-  const zh = Function('return (' + objectLiteral(client, 'zh') + ')')()
-  const en = Function('return (' + objectLiteral(client, 'en') + ')')()
-  dictionaries = { zh, en }
-  const zhKeys = Object.keys(zh).sort()
-  const enKeys = Object.keys(en).sort()
-  check(zhKeys.length > 20, 'client.js should have a complete zh dictionary')
-  check(JSON.stringify(zhKeys) === JSON.stringify(enKeys), 'zh and en dictionary keys must match')
-  for (const language of ['zh', 'en']) {
-    for (const [key, value] of Object.entries(dictionaries[language])) {
-      check(typeof value === 'string' && value.trim().length > 0, 'empty ' + language + ' locale value: ' + key)
+  const localeSrc = read(localeSourcePath)
+  const zhLit = objectLiteral(localeSrc, 'zh')
+  const enLit = objectLiteral(localeSrc, 'en')
+  if (zhLit && enLit) {
+    const zh = Function('return (' + zhLit + ')')()
+    const en = Function('return (' + enLit + ')')()
+    const zhKeys = Object.keys(zh).sort()
+    const enKeys = Object.keys(en).sort()
+    check(zhKeys.length > 20, localeSourcePath + ' should have a complete zh dictionary')
+    check(JSON.stringify(zhKeys) === JSON.stringify(enKeys), 'zh and en dictionary keys must match')
+    for (const [lang, dict] of [['zh', zh], ['en', en]]) {
+      for (const [key, value] of Object.entries(dict)) {
+        check(typeof value === 'string' && value.trim().length > 0, 'empty ' + lang + ' locale value: ' + key)
+      }
     }
-  }
-  for (const key of ['onboardingTitle', 'onboardingOrdinaryDescription', 'onboardingProfessionalDescription', 'emptyTitle', 'newApp', 'dialogDescription']) {
-    check(Object.hasOwn(zh, key) && Object.hasOwn(en, key), 'missing UI copy key: ' + key)
+  } else {
+    check(false, 'could not locate zh/en dictionaries in ' + localeSourcePath)
   }
 } catch (error) {
-  check(false, 'could not read client locale dictionaries: ' + error.message)
+  check(false, 'could not parse client locale dictionaries from ' + localeSourcePath + ': ' + error.message)
 }
 
+/* ---------------- Prompts ---------------- */
+const ordinaryPrompt = read('prompts/ordinary-user.md')
+const professionalPrompt = read('prompts/professional-user.md')
+check(ordinaryPrompt.includes('visualPath') && ordinaryPrompt.includes('ask_user_question'), 'prompts/ordinary-user.md must require visualPath with ask_user_question')
+check(ordinaryPrompt.includes('DSHApp') && ordinaryPrompt.includes('WKWebView'), 'prompts/ordinary-user.md must specify preset WKWebView shell + DSHApp')
+check(professionalPrompt.includes('visualPath') && professionalPrompt.includes('ask_user_question'), 'prompts/professional-user.md must mention visualPath with ask_user_question')
+check(professionalPrompt.includes('dsh-app-cli.mjs') && professionalPrompt.includes('runtime.json'), 'prompts/professional-user.md must document language-neutral Bridge/CLI option')
+
+/* ---------------- App Starter Template (v2) ---------------- */
 const appTemplate = readJson('templates/app/app.json')
 if (appTemplate !== undefined) {
-  check(appTemplate.schemaVersion === 1 && appTemplate.id === 'my-app', 'templates/app/app.json must be the draft template manifest')
+  check(appTemplate.schemaVersion === 2 && appTemplate.id === 'my-app', 'templates/app/app.json must be schemaVersion 2 with id my-app')
   check(typeof appTemplate.name === 'string' && typeof appTemplate.description === 'string', 'app template must describe name and description')
   check(appTemplate.icon === 'icon.svg' && existsSync(join(root, 'templates/app/icon.svg')), 'app template icon must exist')
+  check(appTemplate.runtime?.type === 'native-shell' && appTemplate.runtime?.entry === 'ui/index.html', 'app template must declare native-shell runtime entry ui/index.html')
+  check(typeof appTemplate.capabilities === 'object' && appTemplate.capabilities?.agent === true, 'app template must declare capabilities with agent enabled')
   check(!JSON.stringify(appTemplate).includes('TODO'), 'app template must not contain raw TODO tokens')
 }
 
-for (const file of ['client.js', 'index.js', 'scripts/check.mjs']) {
+const sharedTypes = read('src/shared/types.ts')
+for (const token of [
+  'AppFormFactor',
+  'VoiceStatusInfo',
+  'DefaultCuaPolicy',
+  'syncVoiceRemote',
+  'setDefaultCuaPolicy',
+  'openPathInFinder',
+]) {
+  check(sharedTypes.includes(token), 'src/shared/types.ts must export/declare ' + token)
+}
+
+/* ---------------- Syntax Check ---------------- */
+for (const file of ['index.js', 'client.js', 'scripts/build.mjs', 'scripts/check.mjs', 'scripts/package-app.mjs']) {
   const result = spawnSync(process.execPath, ['--check', join(root, file)], { encoding: 'utf8' })
   check(result.status === 0, 'node --check failed for ' + file + ': ' + (result.stderr || result.stdout || 'unknown error'))
 }

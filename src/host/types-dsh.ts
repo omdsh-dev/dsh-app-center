@@ -1,0 +1,270 @@
+/**
+ * Structural interfaces for DSH 0.3.0-rc.4 Host Cordis Context and Services.
+ * Kept self-contained so dsh-app-center builds with zero DSH npm peer dependencies.
+ */
+
+export interface DshRpcPeer {
+  principal?: {
+    kind?: string
+    [key: string]: unknown
+  }
+  [key: string]: unknown
+}
+
+export interface DshRpcService {
+  handle(
+    channel: string,
+    handler: (
+      method: string,
+      payload: unknown,
+      signal: AbortSignal,
+      peer: DshRpcPeer,
+    ) => unknown | Promise<unknown>,
+  ): (() => void) | void
+}
+
+export interface DshConnectionService {
+  rpc?: DshRpcService
+  [key: string]: unknown
+}
+
+export interface DshSessionListEntry {
+  id?: string
+  sessionId?: string
+  title?: string
+  name?: string
+  cwd?: string
+  running?: boolean
+  origin?: string
+  parentSessionId?: string
+  agentPreset?: string
+  preset?: string
+  createdAt?: string | number
+  updatedAt?: string | number
+  header?: {
+    cwd?: string
+    title?: string
+    origin?: string
+    parentSession?: string
+    agentPreset?: string
+    createdAt?: string | number
+    updatedAt?: string | number
+    [key: string]: unknown
+  }
+  [key: string]: unknown
+}
+
+export type DshScheduleEditRequest =
+  | {
+      id: string
+      action: 'update'
+      patch: Record<string, unknown>
+    }
+  | {
+      id: string
+      action: 'delete'
+    }
+
+export interface DshSessionAddress {
+  kind: 'session'
+  sessionId: string
+}
+
+export interface DshSessionPageResult {
+  cursor?: number
+  records?: unknown[]
+  hasMore?: boolean
+}
+
+export interface DshSessionWaitResult {
+  reason?: string
+  state?: Record<string, unknown>
+  output?: {
+    records?: unknown[]
+    truncated?: boolean
+  }
+}
+
+export interface DshSessionController {
+  create(request: {
+    cwd?: string
+    workspaceId?: string
+    sessionId?: string
+    agentPreset?: string
+  }): Promise<{ id?: string; sessionId?: string; [key: string]: unknown }>
+  list(
+    request: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<DshSessionListEntry[] | { sessions?: DshSessionListEntry[]; items?: DshSessionListEntry[] }>
+  prompt(
+    request: {
+      sessionId: string
+      requestId: string
+      content: Array<{ type: string; text?: string; [key: string]: unknown }>
+      mode: 'queue' | 'steer'
+    },
+    signal: AbortSignal,
+  ): Promise<unknown>
+  cancel(request: { sessionId: string }): Promise<unknown> | unknown
+  state(request: { sessionId: string }, signal: AbortSignal): Promise<Record<string, unknown>>
+  projections?(request: { sessionId: string }, signal: AbortSignal): Promise<Record<string, unknown>>
+  page?(
+    request: {
+      address: DshSessionAddress
+      throughSeq?: number
+      beforeSeq?: number
+      maxMessages?: number
+    },
+    signal: AbortSignal,
+  ): Promise<DshSessionPageResult>
+  events?(
+    request: {
+      address: DshSessionAddress
+      throughSeq?: number
+      beforeSeq?: number
+      maxMessages?: number
+    },
+    signal: AbortSignal,
+  ): Promise<DshSessionPageResult>
+  wait?(
+    request: {
+      sessionId: string
+      timeoutMs?: number
+      afterSeq?: number
+      maxMessages?: number
+    },
+    signal: AbortSignal,
+  ): Promise<DshSessionWaitResult>
+  follow?(
+    request: {
+      address: DshSessionAddress
+      assistantStream?: boolean
+      maxMessages?: number
+      throughSeq?: number
+      beforeSeq?: number
+      activate?: boolean
+    },
+    signal: AbortSignal,
+  ): AsyncIterable<Record<string, unknown>>
+  observeEvent?(
+    request: { address: DshSessionAddress },
+    signal: AbortSignal,
+  ): AsyncIterable<Record<string, unknown>>
+  observeState?(
+    request: { sessionId: string },
+    signal: AbortSignal,
+  ): AsyncIterable<Record<string, unknown>>
+  rename?(request: { sessionId: string; title: string }): Promise<unknown>
+  [key: string]: unknown
+}
+
+export interface DshSessionPersistence {
+  stat?(sessionId: string): Promise<{ cwd?: string; header?: { cwd?: string }; [key: string]: unknown } | null | undefined>
+  [key: string]: unknown
+}
+
+export interface DshSpeechController {
+  catalog(): Record<string, unknown> | Promise<Record<string, unknown>>
+  configure?(patch: { providerId?: string; language?: string }): Promise<unknown> | unknown
+  transcribe(
+    request: { audioBase64: string; language?: string; provider?: string },
+    signal: AbortSignal,
+  ): Promise<Record<string, unknown>>
+  [key: string]: unknown
+}
+
+export interface DshSpeechToTextService {
+  entryId?: string
+  snapshot?(): Record<string, unknown>
+  configure?(patch: { providerId?: string; language?: string }): Promise<unknown> | unknown
+  [key: string]: unknown
+}
+
+export interface DshTextToSpeechService {
+  entryId?: string
+  snapshot?(): Record<string, unknown>
+  configure?(patch: { voice?: string; defaultProvider?: string }): Promise<unknown> | unknown
+  resolve(request: { text: string; voice?: string }): unknown
+  synthesize(spec: unknown, signal: AbortSignal): Promise<unknown> | AsyncIterable<unknown>
+  [key: string]: unknown
+}
+
+export interface DshSettingsService {
+  update?(entryId: string, patch: Record<string, unknown>): Promise<unknown> | unknown
+  [key: string]: unknown
+}
+
+export interface DshScheduleService {
+  list(request?: Record<string, unknown>): Promise<unknown> | unknown
+  create(request: Record<string, unknown>, actorSessionId?: string, signal?: AbortSignal): Promise<unknown>
+  view?(request: Record<string, unknown>): Promise<unknown>
+  edit(request: DshScheduleEditRequest, actorSessionId?: string, signal?: AbortSignal): Promise<unknown>
+  [key: string]: unknown
+}
+
+export interface DshComputerUseService {
+  providerName?: string
+  [key: string]: unknown
+}
+
+export interface DshCuaAccessService {
+  runCode?(code: string, options?: Record<string, unknown>): Promise<unknown>
+  run?(payload: Record<string, unknown>): Promise<unknown>
+  [key: string]: unknown
+}
+
+export interface DshMcpManagerService {
+  list?(): unknown
+  listServers?(): unknown
+  servers?: unknown
+  callTool?(server: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>
+  [key: string]: unknown
+}
+
+export interface DshSkillService {
+  list?(): unknown
+  snapshot?(): unknown
+  [key: string]: unknown
+}
+
+export interface DshHostContext {
+  connection?: DshConnectionService
+  sessionController?: DshSessionController
+  sessionPersistence?: DshSessionPersistence
+  speechController?: DshSpeechController
+  textToSpeech?: DshTextToSpeechService
+  schedule?: DshScheduleService
+  computerUse?: DshComputerUseService
+  cuaAccess?: DshCuaAccessService
+  mcpManager?: DshMcpManagerService
+  skill?: DshSkillService
+  skills?: DshSkillService
+  agentPresets?: {
+    has?(id: string): boolean
+    get?(id: string): unknown
+    list?(): unknown[]
+    [key: string]: unknown
+  }
+  llm?: {
+    listModels?(): unknown
+    models?: unknown
+    [key: string]: unknown
+  }
+  get?<T = unknown>(name: string): T | undefined
+  on?(
+    event: string,
+    listener: (...args: any[]) => void,
+    options?: { global?: boolean; prepend?: boolean },
+  ): (() => void) | void
+  inject?(deps: string[], callback: (ctx: DshHostContext) => void): unknown
+  [key: string]: unknown
+}
+
+export function getHostService<T>(ctx: DshHostContext, serviceName: string): T | undefined {
+  // On real Cordis 4 contexts, `ctx.get(name)` is authoritative and NEVER
+  // triggers the strict `cannot get property "<name>" without inject` proxy trap.
+  if (typeof ctx.get === 'function') {
+    return ctx.get<T>(serviceName)
+  }
+  return ctx[serviceName] as T | undefined
+}

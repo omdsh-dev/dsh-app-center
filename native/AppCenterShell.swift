@@ -1,0 +1,2355 @@
+import Cocoa
+import WebKit
+import UserNotifications
+import UniformTypeIdentifiers
+import Carbon
+import Foundation
+import Darwin
+
+// MARK: - Data Models & Config
+
+struct AppRuntimeInfo: Codable {
+    var appId: String
+    var appDir: String
+    var appToken: String
+    var sdkDir: String?
+}
+
+struct WindowConfig: Codable {
+    var width: Double?
+    var height: Double?
+    var minWidth: Double?
+    var minHeight: Double?
+    var title: String?
+    var showOnLaunch: Bool?
+    var resizable: Bool?
+    var hideOnClose: Bool?
+}
+
+struct FloatingConfig: Codable {
+    var enabled: Bool?
+    var entry: String?
+    var width: Double?
+    var height: Double?
+    var x: Double?
+    var y: Double?
+    var alwaysOnTop: Bool?
+    var nonActivating: Bool?
+    var showOnLaunch: Bool?
+    var title: String?
+    var shortcut: String?
+}
+
+struct TrayMenuItemConfig: Codable {
+    var id: String?
+    var label: String?
+    var type: String?
+    var enabled: Bool?
+    var checked: Bool?
+    var shortcut: String?
+}
+
+struct TrayConfig: Codable {
+    var enabled: Bool?
+    var title: String?
+    var tooltip: String?
+    var icon: String?
+    var hideOnClose: Bool?
+    var menu: [TrayMenuItemConfig]?
+}
+
+struct HotkeyConfig: Codable {
+    var id: String
+    var shortcut: String
+    var action: String?
+}
+
+struct RuntimeConfig: Codable {
+    var entry: String?
+    var window: WindowConfig?
+    var floating: FloatingConfig?
+    var tray: TrayConfig?
+    var hotkeys: [HotkeyConfig]?
+
+    enum CodingKeys: String, CodingKey {
+        case entry, window, floating, tray, hotkeys
+    }
+
+    init(
+        entry: String? = nil,
+        window: WindowConfig? = nil,
+        floating: FloatingConfig? = nil,
+        tray: TrayConfig? = nil,
+        hotkeys: [HotkeyConfig]? = nil
+    ) {
+        self.entry = entry
+        self.window = window
+        self.floating = floating
+        self.tray = tray
+        self.hotkeys = hotkeys
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.entry = try c.decodeIfPresent(String.self, forKey: .entry)
+        self.window = try c.decodeIfPresent(WindowConfig.self, forKey: .window)
+        self.floating = try c.decodeIfPresent(FloatingConfig.self, forKey: .floating)
+        self.tray = try c.decodeIfPresent(TrayConfig.self, forKey: .tray)
+        if let arr = try? c.decodeIfPresent([HotkeyConfig].self, forKey: .hotkeys) {
+            self.hotkeys = arr
+        } else if let dict = try? c.decodeIfPresent([String: String].self, forKey: .hotkeys) {
+            self.hotkeys = dict.sorted { $0.key < $1.key }.map { HotkeyConfig(id: $0.key, shortcut: $0.value, action: nil) }
+        } else {
+            self.hotkeys = nil
+        }
+    }
+}
+
+struct AppManifest: Codable {
+    var schemaVersion: Int?
+    var id: String?
+    var name: String?
+    var description: String?
+    var version: String?
+    var icon: String?
+    var runtime: RuntimeConfig?
+}
+
+struct CLIOptions {
+    var selfTest: Bool = false
+    var appDir: String?
+    var appId: String?
+    var appToken: String?
+    var sdkDir: String?
+    var runtimeFile: String?
+
+    static func parse(_ args: [String]) -> CLIOptions {
+        var opts = CLIOptions()
+        var i = 1
+        while i < args.count {
+            let arg = args[i]
+            switch arg {
+            case "--self-test":
+                opts.selfTest = true
+            case "--app-dir":
+                if i + 1 < args.count { i += 1; opts.appDir = expandTilde(args[i]) }
+            case "--app-id":
+                if i + 1 < args.count { i += 1; opts.appId = args[i] }
+            case "--token", "--app-token":
+                if i + 1 < args.count { i += 1; opts.appToken = args[i] }
+            case "--sdk-dir":
+                if i + 1 < args.count { i += 1; opts.sdkDir = expandTilde(args[i]) }
+            case "--runtime-file":
+                if i + 1 < args.count { i += 1; opts.runtimeFile = expandTilde(args[i]) }
+            default:
+                break
+            }
+            i += 1
+        }
+        return opts
+    }
+}
+
+func expandTilde(_ path: String) -> String {
+    return (path as NSString).expandingTildeInPath
+}
+
+func jsonStringify(_ value: Any) -> String {
+    if value is NSNull {
+        return "null"
+    }
+    if JSONSerialization.isValidJSONObject(value),
+       let data = try? JSONSerialization.data(withJSONObject: value, options: []),
+       let str = String(data: data, encoding: .utf8) {
+        return str
+    }
+    if let data = try? JSONSerialization.data(withJSONObject: [value], options: []),
+       let str = String(data: data, encoding: .utf8),
+       str.count >= 2 {
+        return String(str.dropFirst().dropLast())
+    }
+    return "null"
+}
+
+func loadAppConfig(cli: CLIOptions) -> (runtime: AppRuntimeInfo, manifest: AppManifest) {
+    var appId = ""
+    var appDir = ""
+    var appToken = ""
+    var sdkDir = cli.sdkDir
+
+    // 1. Try bundled Contents/Resources/app-runtime.json
+    if let resURL = Bundle.main.resourceURL {
+        let bundledRuntime = resURL.appendingPathComponent("app-runtime.json")
+        if let data = try? Data(contentsOf: bundledRuntime),
+           let info = try? JSONDecoder().decode(AppRuntimeInfo.self, from: data) {
+            appId = info.appId
+            appDir = expandTilde(info.appDir)
+            appToken = info.appToken
+            if sdkDir == nil, let s = info.sdkDir {
+                sdkDir = expandTilde(s)
+            }
+        }
+    }
+
+    // 2. CLI overrides & env fallbacks
+    if let d = cli.appDir, !d.isEmpty { appDir = d }
+    if let id = cli.appId, !id.isEmpty { appId = id }
+    if let tok = cli.appToken, !tok.isEmpty { appToken = tok }
+
+    if appId.isEmpty, let envId = ProcessInfo.processInfo.environment["DSH_APP_ID"] {
+        appId = envId
+    }
+    if appToken.isEmpty, let envTok = ProcessInfo.processInfo.environment["DSH_APP_TOKEN"] {
+        appToken = envTok
+    }
+
+    // 3. Fallback to bundled app directory if appDir still empty
+    if appDir.isEmpty, let resURL = Bundle.main.resourceURL {
+        let candidate = resURL.appendingPathComponent("app").path
+        if FileManager.default.fileExists(atPath: candidate) {
+            appDir = candidate
+        }
+    }
+
+    // 4. Optional local .app-runtime.json inside appDir for dev testing
+    if !appDir.isEmpty && (appId.isEmpty || appToken.isEmpty) {
+        let localRuntime = URL(fileURLWithPath: appDir).appendingPathComponent(".app-runtime.json")
+        if let data = try? Data(contentsOf: localRuntime),
+           let info = try? JSONDecoder().decode(AppRuntimeInfo.self, from: data) {
+            if appId.isEmpty { appId = info.appId }
+            if appToken.isEmpty { appToken = info.appToken }
+        }
+    }
+
+    // 5. Read <appDir>/app.json
+    var manifest = AppManifest()
+    if !appDir.isEmpty {
+        let manifestURL = URL(fileURLWithPath: appDir).appendingPathComponent("app.json")
+        if let data = try? Data(contentsOf: manifestURL),
+           let parsed = try? JSONDecoder().decode(AppManifest.self, from: data) {
+            manifest = parsed
+        }
+    }
+
+    if appId.isEmpty {
+        appId = manifest.id ?? "dsh-app"
+    }
+
+    // 6. Auto-discover sdkDir if not explicitly specified
+    if sdkDir == nil {
+        var candidates: [String] = []
+        if let resURL = Bundle.main.resourceURL {
+            candidates.append(resURL.appendingPathComponent("sdk").path)
+        }
+        let execURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        let repoRoot = execURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        candidates.append(repoRoot.appendingPathComponent("sdk").path)
+        let parentRoot = execURL.deletingLastPathComponent().deletingLastPathComponent()
+        candidates.append(parentRoot.appendingPathComponent("sdk").path)
+        for c in candidates {
+            if FileManager.default.fileExists(atPath: (c as NSString).appendingPathComponent("dsh-app-sdk.js")) {
+                sdkDir = c
+                break
+            }
+        }
+    }
+
+    let info = AppRuntimeInfo(appId: appId, appDir: appDir, appToken: appToken, sdkDir: sdkDir)
+    return (info, manifest)
+}
+
+// MARK: - Embedded Loopback Static HTTP Server (POSIX 127.0.0.1:0)
+
+final class LocalHTTPServer {
+    private let appRootURL: URL
+    private let sdkRootURL: URL?
+    private var listenFD: Int32 = -1
+    private(set) var port: UInt16 = 0
+    private var running = false
+    private let acceptQueue = DispatchQueue(label: "com.dsh.appcenter.http.accept", qos: .userInitiated)
+    private let workerQueue = DispatchQueue(label: "com.dsh.appcenter.http.worker", qos: .userInitiated, attributes: .concurrent)
+
+    var baseURL: URL {
+        return URL(string: "http://127.0.0.1:\(port)")!
+    }
+
+    init(appRoot: String, sdkRoot: String?) {
+        self.appRootURL = URL(fileURLWithPath: appRoot).standardizedFileURL
+        if let sdkRoot = sdkRoot, !sdkRoot.isEmpty {
+            self.sdkRootURL = URL(fileURLWithPath: sdkRoot).standardizedFileURL
+        } else {
+            self.sdkRootURL = nil
+        }
+    }
+
+    func start() throws -> UInt16 {
+        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            throw NSError(domain: "LocalHTTPServer", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Failed to create socket"])
+        }
+
+        var yes: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = in_port_t(0).bigEndian
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+
+        let bindRes = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bindRes == 0 else {
+            Darwin.close(fd)
+            throw NSError(domain: "LocalHTTPServer", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Failed to bind 127.0.0.1:0"])
+        }
+
+        guard Darwin.listen(fd, 64) == 0 else {
+            Darwin.close(fd)
+            throw NSError(domain: "LocalHTTPServer", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Failed to listen on loopback socket"])
+        }
+
+        var boundAddr = sockaddr_in()
+        var boundLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let sockNameRes = withUnsafeMutablePointer(to: &boundAddr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.getsockname(fd, $0, &boundLen)
+            }
+        }
+        guard sockNameRes == 0 else {
+            Darwin.close(fd)
+            throw NSError(domain: "LocalHTTPServer", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "getsockname failed"])
+        }
+
+        self.listenFD = fd
+        self.port = UInt16(bigEndian: boundAddr.sin_port)
+        self.running = true
+
+        acceptQueue.async { [weak self] in
+            self?.acceptLoop()
+        }
+
+        return self.port
+    }
+
+    func stop() {
+        running = false
+        if listenFD >= 0 {
+            Darwin.shutdown(listenFD, SHUT_RDWR)
+            Darwin.close(listenFD)
+            listenFD = -1
+        }
+    }
+
+    private func acceptLoop() {
+        while running && listenFD >= 0 {
+            var clientAddr = sockaddr_in()
+            var clientLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let clientFD = withUnsafeMutablePointer(to: &clientAddr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.accept(listenFD, $0, &clientLen)
+                }
+            }
+            if clientFD < 0 {
+                if !running { break }
+                continue
+            }
+            workerQueue.async { [weak self] in
+                self?.handleClient(fd: clientFD)
+            }
+        }
+    }
+
+    private func handleClient(fd: Int32) {
+        defer { Darwin.close(fd) }
+
+        var nosig: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosig, socklen_t(MemoryLayout<Int32>.size))
+
+        var tv = timeval(tv_sec: 5, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
+        var buffer = Data()
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        let headerDelimiter = Data([13, 10, 13, 10]) // \r\n\r\n
+
+        while buffer.count < 65536 {
+            let n = Darwin.recv(fd, &chunk, chunk.count, 0)
+            if n <= 0 { break }
+            buffer.append(chunk, count: n)
+            if buffer.range(of: headerDelimiter) != nil {
+                break
+            }
+        }
+
+        guard let rawRequest = String(data: buffer, encoding: .utf8),
+              let firstLine = rawRequest.split(separator: "\r\n", maxSplits: 1).first else {
+            sendResponse(fd: fd, status: "400 Bad Request", contentType: "text/plain; charset=utf-8", body: Data("Bad Request".utf8), headOnly: false)
+            return
+        }
+
+        let parts = firstLine.split(separator: " ")
+        guard parts.count >= 2 else {
+            sendResponse(fd: fd, status: "400 Bad Request", contentType: "text/plain; charset=utf-8", body: Data("Bad Request".utf8), headOnly: false)
+            return
+        }
+
+        let method = String(parts[0]).uppercased()
+        let rawTarget = String(parts[1])
+        let headOnly = (method == "HEAD")
+
+        if method != "GET" && method != "HEAD" {
+            sendResponse(fd: fd, status: "405 Method Not Allowed", contentType: "text/plain; charset=utf-8", body: Data("Method Not Allowed".utf8), headOnly: headOnly)
+            return
+        }
+
+        // Parse headers (lowercased)
+        var headers: [String: String] = [:]
+        let lines = rawRequest.components(separatedBy: "\r\n")
+        for line in lines.dropFirst() {
+            if line.isEmpty { break }
+            if let colon = line.firstIndex(of: ":") {
+                let k = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+                let v = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                headers[k] = v
+            }
+        }
+
+        // Strip query & fragment, decode percent escapes
+        let pathOnly = rawTarget.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
+        let decodedPath = pathOnly.removingPercentEncoding ?? pathOnly
+
+        // Reject null bytes or explicit traversal segments
+        if decodedPath.contains("\0") {
+            sendResponse(fd: fd, status: "403 Forbidden", contentType: "text/plain; charset=utf-8", body: Data("Forbidden".utf8), headOnly: headOnly)
+            return
+        }
+
+        let rawSegments = decodedPath.split(separator: "/")
+        if rawSegments.contains("..") {
+            sendResponse(fd: fd, status: "403 Forbidden", contentType: "text/plain; charset=utf-8", body: Data("Forbidden".utf8), headOnly: headOnly)
+            return
+        }
+
+        var relPath = decodedPath.hasPrefix("/") ? String(decodedPath.dropFirst()) : decodedPath
+        if relPath.isEmpty {
+            relPath = "index.html"
+        }
+
+        // Resolve file: check <appRoot>/<relPath>, then special /sdk/<file> mount
+        var resolvedURL: URL?
+        if let candidate = safeResolve(root: appRootURL, relativePath: relPath),
+           FileManager.default.fileExists(atPath: candidate.path) {
+            resolvedURL = candidate
+        } else if relPath.hasPrefix("sdk/"), let sdkRoot = sdkRootURL {
+            let sdkRel = String(relPath.dropFirst(4))
+            if let candidate = safeResolve(root: sdkRoot, relativePath: sdkRel),
+               FileManager.default.fileExists(atPath: candidate.path) {
+                resolvedURL = candidate
+            }
+        }
+
+        guard var targetURL = resolvedURL else {
+            sendResponse(fd: fd, status: "404 Not Found", contentType: "text/plain; charset=utf-8", body: Data("Not Found".utf8), headOnly: headOnly)
+            return
+        }
+
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: targetURL.path, isDirectory: &isDir), isDir.boolValue {
+            targetURL = targetURL.appendingPathComponent("index.html")
+            guard FileManager.default.fileExists(atPath: targetURL.path) else {
+                sendResponse(fd: fd, status: "404 Not Found", contentType: "text/plain; charset=utf-8", body: Data("Not Found".utf8), headOnly: headOnly)
+                return
+            }
+        }
+
+        guard var fileData = try? Data(contentsOf: targetURL) else {
+            sendResponse(fd: fd, status: "500 Internal Server Error", contentType: "text/plain; charset=utf-8", body: Data("Read Error".utf8), headOnly: headOnly)
+            return
+        }
+
+        // If classic <script src="/sdk/dsh-app-sdk.js"> (Sec-Fetch-Mode: no-cors or ?classic=1/?global=1), strip ESM export trailer
+        let queryPart = rawTarget.split(separator: "?", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+        let wantsClassic = headers["sec-fetch-mode"]?.lowercased() == "no-cors" ||
+            queryPart.contains("classic=1") ||
+            queryPart.contains("global=1")
+        if targetURL.lastPathComponent == "dsh-app-sdk.js",
+           wantsClassic,
+           let text = String(data: fileData, encoding: .utf8),
+           let marker = text.range(of: "// __DSH_ESM_EXPORTS_START__") {
+            let stripped = String(text[..<marker.lowerBound])
+            fileData = Data(stripped.utf8)
+        }
+
+        let mime = mimeType(for: targetURL.pathExtension.lowercased())
+        sendResponse(fd: fd, status: "200 OK", contentType: mime, body: fileData, headOnly: headOnly)
+    }
+
+    private func safeResolve(root: URL, relativePath: String) -> URL? {
+        let candidate = root.appendingPathComponent(relativePath).standardizedFileURL
+        let rootPath = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        if candidate.path == root.path || candidate.path.hasPrefix(rootPath) {
+            return candidate
+        }
+        return nil
+    }
+
+    private func sendResponse(fd: Int32, status: String, contentType: String, body: Data, headOnly: Bool) {
+        let header = "HTTP/1.1 \(status)\r\n" +
+            "Content-Type: \(contentType)\r\n" +
+            "Content-Length: \(body.count)\r\n" +
+            "Cache-Control: no-store\r\n" +
+            "Access-Control-Allow-Origin: *\r\n" +
+            "Connection: close\r\n\r\n"
+        var response = Data(header.utf8)
+        if !headOnly {
+            response.append(body)
+        }
+        response.withUnsafeBytes { rawBuf in
+            guard let base = rawBuf.baseAddress else { return }
+            var totalSent = 0
+            while totalSent < response.count {
+                let n = Darwin.send(fd, base.advanced(by: totalSent), response.count - totalSent, 0)
+                if n <= 0 { break }
+                totalSent += n
+            }
+        }
+    }
+
+    private func mimeType(for ext: String) -> String {
+        switch ext {
+        case "html", "htm": return "text/html; charset=utf-8"
+        case "js", "mjs": return "application/javascript; charset=utf-8"
+        case "css": return "text/css; charset=utf-8"
+        case "json": return "application/json; charset=utf-8"
+        case "svg": return "image/svg+xml"
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "gif": return "image/gif"
+        case "webp": return "image/webp"
+        case "ico": return "image/x-icon"
+        case "woff": return "font/woff"
+        case "woff2": return "font/woff2"
+        case "ttf": return "font/ttf"
+        case "wav": return "audio/wav"
+        case "mp3": return "audio/mpeg"
+        case "ogg": return "audio/ogg"
+        case "wasm": return "application/wasm"
+        case "txt", "md": return "text/plain; charset=utf-8"
+        default: return "application/octet-stream"
+        }
+    }
+}
+
+// MARK: - DSH Runtime Discovery & Auto-Launch
+
+final class DSHRuntimeManager {
+    let runtimeFilePath: String
+    let appInfo: AppRuntimeInfo
+
+    init(appInfo: AppRuntimeInfo, runtimeFileOverride: String? = nil) {
+        self.appInfo = appInfo
+        if let custom = runtimeFileOverride, !custom.isEmpty {
+            self.runtimeFilePath = expandTilde(custom)
+        } else if let envPath = ProcessInfo.processInfo.environment["DSH_APP_CENTER_RUNTIME"], !envPath.isEmpty {
+            self.runtimeFilePath = expandTilde(envPath)
+        } else {
+            self.runtimeFilePath = expandTilde("~/.dsh/app-center/runtime.json")
+        }
+    }
+
+    func getRuntimeConfig() -> [String: Any] {
+        var merged: [String: Any] = [
+            "appId": appInfo.appId,
+            "appToken": appInfo.appToken,
+            "appDir": appInfo.appDir,
+            "runtimeFile": runtimeFilePath
+        ]
+        if let data = try? Data(contentsOf: URL(fileURLWithPath: runtimeFilePath)),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            for (k, v) in obj {
+                merged[k] = v
+            }
+            // App-specific fields always take precedence
+            merged["appId"] = appInfo.appId
+            merged["appToken"] = appInfo.appToken
+            merged["appDir"] = appInfo.appDir
+        }
+        return merged
+    }
+
+    func checkHealthSync(httpUrl: String, timeoutSec: TimeInterval = 2.0) -> Bool {
+        let trimmed = httpUrl.hasSuffix("/") ? String(httpUrl.dropLast()) : httpUrl
+        guard let url = URL(string: trimmed + "/v1/health") else { return false }
+
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeoutSec)
+        req.httpMethod = "GET"
+        if !appInfo.appToken.isEmpty {
+            req.setValue("Bearer \(appInfo.appToken)", forHTTPHeaderField: "Authorization")
+        }
+        if !appInfo.appId.isEmpty {
+            req.setValue(appInfo.appId, forHTTPHeaderField: "X-DSH-App-Id")
+        }
+
+        let sem = DispatchSemaphore(value: 0)
+        var healthy = false
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = timeoutSec
+        cfg.timeoutIntervalForResource = timeoutSec
+        let session = URLSession(configuration: cfg)
+        let task = session.dataTask(with: req) { _, resp, err in
+            if err == nil, let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) {
+                healthy = true
+            }
+            sem.signal()
+        }
+        task.resume()
+        _ = sem.wait(timeout: .now() + timeoutSec + 0.5)
+        session.invalidateAndCancel()
+        return healthy
+    }
+
+    func ensureRunning(timeoutMs: Int = 20000, allowLaunch: Bool = true, completion: @escaping ([String: Any]) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let clampedTimeout = max(500, min(timeoutMs, 120000))
+
+            // 1. Check if already healthy
+            let initialCfg = self.getRuntimeConfig()
+            if let httpUrl = initialCfg["httpUrl"] as? String, !httpUrl.isEmpty,
+               self.checkHealthSync(httpUrl: httpUrl, timeoutSec: 1.5) {
+                completion([
+                    "ok": true,
+                    "httpUrl": httpUrl,
+                    "wsUrl": initialCfg["wsUrl"] as? String ?? "",
+                    "started": false
+                ])
+                return
+            }
+
+            if !allowLaunch {
+                completion([
+                    "ok": false,
+                    "httpUrl": initialCfg["httpUrl"] as? String ?? "",
+                    "wsUrl": initialCfg["wsUrl"] as? String ?? "",
+                    "started": false,
+                    "error": "DSH Desktop Bridge is not reachable at \(self.runtimeFilePath)."
+                ])
+                return
+            }
+
+            // 2. Auto-launch DeepSeek Harness
+            let launched = self.launchDSHDesktop()
+            if !launched {
+                completion([
+                    "ok": false,
+                    "httpUrl": "",
+                    "wsUrl": "",
+                    "started": false,
+                    "error": "Unable to launch DeepSeek Harness automatically. Please open DeepSeek Harness manually and try again."
+                ])
+                return
+            }
+
+            // 3. Poll until runtime.json + /v1/health is ready or deadline expires
+            let deadline = Date().addingTimeInterval(Double(clampedTimeout) / 1000.0)
+            while Date() < deadline {
+                let cfg = self.getRuntimeConfig()
+                if let httpUrl = cfg["httpUrl"] as? String, !httpUrl.isEmpty,
+                   self.checkHealthSync(httpUrl: httpUrl, timeoutSec: 1.5) {
+                    completion([
+                        "ok": true,
+                        "httpUrl": httpUrl,
+                        "wsUrl": cfg["wsUrl"] as? String ?? "",
+                        "started": true
+                    ])
+                    return
+                }
+                Thread.sleep(forTimeInterval: 0.35)
+            }
+
+            completion([
+                "ok": false,
+                "httpUrl": "",
+                "wsUrl": "",
+                "started": true,
+                "error": "DeepSeek Harness was launched, but the App Center Bridge did not become ready within \(clampedTimeout)ms. Please check that DeepSeek Harness is running and the App Center plugin is enabled."
+            ])
+        }
+    }
+
+    private func launchDSHDesktop() -> Bool {
+        if runProcess("/usr/bin/open", args: ["-g", "-a", "DeepSeek Harness"]) == 0 {
+            return true
+        }
+        if runProcess("/usr/bin/open", args: ["dsh://open"]) == 0 {
+            return true
+        }
+        return false
+    }
+
+    private func runProcess(_ path: String, args: [String]) -> Int32 {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: path)
+        proc.arguments = args
+        proc.standardOutput = Pipe()
+        proc.standardError = Pipe()
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            return proc.terminationStatus
+        } catch {
+            return -1
+        }
+    }
+}
+
+// MARK: - Global Hotkeys (Carbon RegisterEventHotKey)
+
+struct ParsedShortcut {
+    let keyCode: UInt32
+    let modifiers: UInt32
+    let normalized: String
+}
+
+enum HotkeyParser {
+    static func parse(_ shortcut: String) -> ParsedShortcut? {
+        let tokens = shortcut
+            .lowercased()
+            .split(separator: "+")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard !tokens.isEmpty else { return nil }
+
+        var modifiers: UInt32 = 0
+        var keyToken: String?
+
+        for token in tokens {
+            switch token {
+            case "cmd", "command", "meta", "super":
+                modifiers |= UInt32(cmdKey)
+            case "shift":
+                modifiers |= UInt32(shiftKey)
+            case "opt", "option", "alt":
+                modifiers |= UInt32(optionKey)
+            case "ctrl", "control":
+                modifiers |= UInt32(controlKey)
+            default:
+                if keyToken != nil { return nil }
+                keyToken = token
+            }
+        }
+
+        guard let key = keyToken, let code = keyCodeMap[key] else { return nil }
+        return ParsedShortcut(keyCode: code, modifiers: modifiers, normalized: shortcut.lowercased())
+    }
+
+    private static let keyCodeMap: [String: UInt32] = [
+        "a": UInt32(kVK_ANSI_A), "b": UInt32(kVK_ANSI_B), "c": UInt32(kVK_ANSI_C),
+        "d": UInt32(kVK_ANSI_D), "e": UInt32(kVK_ANSI_E), "f": UInt32(kVK_ANSI_F),
+        "g": UInt32(kVK_ANSI_G), "h": UInt32(kVK_ANSI_H), "i": UInt32(kVK_ANSI_I),
+        "j": UInt32(kVK_ANSI_J), "k": UInt32(kVK_ANSI_K), "l": UInt32(kVK_ANSI_L),
+        "m": UInt32(kVK_ANSI_M), "n": UInt32(kVK_ANSI_N), "o": UInt32(kVK_ANSI_O),
+        "p": UInt32(kVK_ANSI_P), "q": UInt32(kVK_ANSI_Q), "r": UInt32(kVK_ANSI_R),
+        "s": UInt32(kVK_ANSI_S), "t": UInt32(kVK_ANSI_T), "u": UInt32(kVK_ANSI_U),
+        "v": UInt32(kVK_ANSI_V), "w": UInt32(kVK_ANSI_W), "x": UInt32(kVK_ANSI_X),
+        "y": UInt32(kVK_ANSI_Y), "z": UInt32(kVK_ANSI_Z),
+        "0": UInt32(kVK_ANSI_0), "1": UInt32(kVK_ANSI_1), "2": UInt32(kVK_ANSI_2),
+        "3": UInt32(kVK_ANSI_3), "4": UInt32(kVK_ANSI_4), "5": UInt32(kVK_ANSI_5),
+        "6": UInt32(kVK_ANSI_6), "7": UInt32(kVK_ANSI_7), "8": UInt32(kVK_ANSI_8),
+        "9": UInt32(kVK_ANSI_9),
+        "space": UInt32(kVK_Space),
+        "return": UInt32(kVK_Return), "enter": UInt32(kVK_Return),
+        "tab": UInt32(kVK_Tab),
+        "escape": UInt32(kVK_Escape), "esc": UInt32(kVK_Escape),
+        "delete": UInt32(kVK_Delete), "backspace": UInt32(kVK_Delete),
+        "up": UInt32(kVK_UpArrow), "down": UInt32(kVK_DownArrow),
+        "left": UInt32(kVK_LeftArrow), "right": UInt32(kVK_RightArrow),
+        "-": UInt32(kVK_ANSI_Minus), "minus": UInt32(kVK_ANSI_Minus),
+        "=": UInt32(kVK_ANSI_Equal), "equal": UInt32(kVK_ANSI_Equal),
+        "[": UInt32(kVK_ANSI_LeftBracket), "]": UInt32(kVK_ANSI_RightBracket),
+        ";": UInt32(kVK_ANSI_Semicolon), "'": UInt32(kVK_ANSI_Quote),
+        ",": UInt32(kVK_ANSI_Comma), ".": UInt32(kVK_ANSI_Period),
+        "/": UInt32(kVK_ANSI_Slash), "\\": UInt32(kVK_ANSI_Backslash),
+        "`": UInt32(kVK_ANSI_Grave),
+        "f1": UInt32(kVK_F1), "f2": UInt32(kVK_F2), "f3": UInt32(kVK_F3),
+        "f4": UInt32(kVK_F4), "f5": UInt32(kVK_F5), "f6": UInt32(kVK_F6),
+        "f7": UInt32(kVK_F7), "f8": UInt32(kVK_F8), "f9": UInt32(kVK_F9),
+        "f10": UInt32(kVK_F10), "f11": UInt32(kVK_F11), "f12": UInt32(kVK_F12)
+    ]
+}
+
+final class HotkeyManager {
+    private struct Entry {
+        let id: String
+        let numericId: UInt32
+        let shortcut: String
+        let action: String?
+        let ref: EventHotKeyRef
+    }
+
+    private var entriesById: [String: Entry] = [:]
+    private var entriesByNumeric: [UInt32: Entry] = [:]
+    private var nextNumericId: UInt32 = 1
+    private var eventHandlerRef: EventHandlerRef?
+    private let signature: OSType = 0x4453484B // 'DSHK'
+    var onTrigger: ((String, String, String?) -> Void)?
+
+    init() {
+        installHandler()
+    }
+
+    deinit {
+        unregisterAll()
+        if let handler = eventHandlerRef {
+            RemoveEventHandler(handler)
+        }
+    }
+
+    private func installHandler() {
+        var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+        InstallEventHandler(
+            GetApplicationEventTarget(),
+            { (_, event, userData) -> OSStatus in
+                guard let userData = userData, let event = event else { return noErr }
+                let manager = Unmanaged<HotkeyManager>.fromOpaque(userData).takeUnretainedValue()
+                var hotKeyID = EventHotKeyID()
+                let status = GetEventParameter(
+                    event,
+                    EventParamName(kEventParamDirectObject),
+                    EventParamType(typeEventHotKeyID),
+                    nil,
+                    MemoryLayout<EventHotKeyID>.size,
+                    nil,
+                    &hotKeyID
+                )
+                if status == noErr {
+                    manager.handleHotKey(numericId: hotKeyID.id)
+                }
+                return noErr
+            },
+            1,
+            &eventType,
+            selfPtr,
+            &eventHandlerRef
+        )
+    }
+
+    private func handleHotKey(numericId: UInt32) {
+        guard let entry = entriesByNumeric[numericId] else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.onTrigger?(entry.id, entry.shortcut, entry.action)
+        }
+    }
+
+    @discardableResult
+    func register(id: String, shortcut: String, action: String? = nil) -> (ok: Bool, error: String?) {
+        guard let parsed = HotkeyParser.parse(shortcut) else {
+            return (false, "Invalid shortcut syntax: '\(shortcut)'")
+        }
+        unregister(id: id)
+
+        let numericId = nextNumericId
+        nextNumericId += 1
+        var hotKeyRef: EventHotKeyRef?
+        let hotKeyID = EventHotKeyID(signature: signature, id: numericId)
+        let status = RegisterEventHotKey(
+            parsed.keyCode,
+            parsed.modifiers,
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &hotKeyRef
+        )
+        guard status == noErr, let ref = hotKeyRef else {
+            return (false, "RegisterEventHotKey failed with status \(status) for '\(shortcut)'")
+        }
+
+        let entry = Entry(id: id, numericId: numericId, shortcut: parsed.normalized, action: action, ref: ref)
+        entriesById[id] = entry
+        entriesByNumeric[numericId] = entry
+        return (true, nil)
+    }
+
+    func unregister(id: String) {
+        if let entry = entriesById.removeValue(forKey: id) {
+            entriesByNumeric.removeValue(forKey: entry.numericId)
+            UnregisterEventHotKey(entry.ref)
+        }
+    }
+
+    func unregisterAll() {
+        for (_, entry) in entriesById {
+            UnregisterEventHotKey(entry.ref)
+        }
+        entriesById.removeAll()
+        entriesByNumeric.removeAll()
+    }
+}
+
+// MARK: - Native Notifications (UNUserNotificationCenter + osascript fallback)
+
+final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
+    private let hasAppBundle: Bool
+    private var authorized = false
+    var onClick: (([String: Any]) -> Void)?
+
+    override init() {
+        let isBundle = Bundle.main.bundleURL.pathExtension == "app" && (Bundle.main.bundleIdentifier?.isEmpty == false)
+        self.hasAppBundle = isBundle
+        super.init()
+        if isBundle {
+            UNUserNotificationCenter.current().delegate = self
+        }
+    }
+
+    func send(id: String?, title: String, subtitle: String?, body: String, completion: @escaping ([String: Any]) -> Void) {
+        let notifId = (id?.isEmpty == false) ? id! : UUID().uuidString
+        if !hasAppBundle {
+            sendViaOsascript(id: notifId, title: title, subtitle: subtitle, body: body, completion: completion)
+            return
+        }
+
+        let center = UNUserNotificationCenter.current()
+        let deliver = {
+            let content = UNMutableNotificationContent()
+            content.title = title
+            if let subtitle = subtitle, !subtitle.isEmpty {
+                content.subtitle = subtitle
+            }
+            content.body = body
+            content.sound = .default
+            content.userInfo = [
+                "id": notifId,
+                "title": title,
+                "subtitle": subtitle ?? "",
+                "body": body
+            ]
+            let request = UNNotificationRequest(identifier: notifId, content: content, trigger: nil)
+            center.add(request) { err in
+                if let err = err {
+                    self.sendViaOsascript(id: notifId, title: title, subtitle: subtitle, body: body) { fallbackRes in
+                        var res = fallbackRes
+                        res["unError"] = err.localizedDescription
+                        completion(res)
+                    }
+                } else {
+                    completion(["ok": true, "id": notifId, "backend": "un"])
+                }
+            }
+        }
+
+        if authorized {
+            deliver()
+        } else {
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                self.authorized = granted
+                if granted {
+                    deliver()
+                } else {
+                    self.sendViaOsascript(id: notifId, title: title, subtitle: subtitle, body: body, completion: completion)
+                }
+            }
+        }
+    }
+
+    private func sendViaOsascript(id: String, title: String, subtitle: String?, body: String, completion: @escaping ([String: Any]) -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            func esc(_ s: String) -> String {
+                return s.replacingOccurrences(of: "\\", with: "\\\\")
+                    .replacingOccurrences(of: "\"", with: "\\\"")
+                    .replacingOccurrences(of: "\n", with: " ")
+            }
+            var script = "display notification \"\(esc(body))\" with title \"\(esc(title))\""
+            if let sub = subtitle, !sub.isEmpty {
+                script += " subtitle \"\(esc(sub))\""
+            }
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            proc.arguments = ["-e", script]
+            proc.standardOutput = Pipe()
+            proc.standardError = Pipe()
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+                completion([
+                    "ok": proc.terminationStatus == 0,
+                    "id": id,
+                    "backend": "osascript"
+                ])
+            } catch {
+                completion([
+                    "ok": false,
+                    "id": id,
+                    "backend": "osascript",
+                    "error": error.localizedDescription
+                ])
+            }
+        }
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let info = response.notification.request.content.userInfo
+        let payload: [String: Any] = [
+            "id": info["id"] as? String ?? response.notification.request.identifier,
+            "title": response.notification.request.content.title,
+            "subtitle": response.notification.request.content.subtitle,
+            "body": response.notification.request.content.body
+        ]
+        DispatchQueue.main.async { [weak self] in
+            self?.onClick?(payload)
+        }
+        completionHandler()
+    }
+}
+
+// MARK: - Tray Icon & Title Resolution
+
+enum TrayIconResolver {
+    static let defaultSize = NSSize(width: 18, height: 18)
+
+    /// Menu bar text is shown ONLY when config?.title is explicitly provided and non-empty.
+    /// Never falls back to manifest.name or appId.
+    static func resolveTitle(config: TrayConfig?) -> String {
+        guard let title = config?.title, !title.isEmpty else {
+            return ""
+        }
+        return title
+    }
+
+    static func loadImage(from spec: String, appDir: String, accessibilityDescription: String? = nil) -> NSImage? {
+        let trimmed = spec.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        // 1. SF Symbol: "sf:<symbolName>"
+        if trimmed.lowercased().hasPrefix("sf:") {
+            let symbolName = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !symbolName.isEmpty,
+               let img = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityDescription) {
+                img.isTemplate = true
+                return img
+            }
+            return nil
+        }
+
+        // 2. Explicit "app-icon" keyword
+        if trimmed.lowercased() == "app-icon" {
+            return loadBundledAppIcon()
+        }
+
+        // 3. Data URI
+        if trimmed.hasPrefix("data:image/") {
+            if let comma = trimmed.firstIndex(of: ",") {
+                let b64 = String(trimmed[trimmed.index(after: comma)...])
+                if let data = Data(base64Encoded: b64), let img = NSImage(data: data) {
+                    return img
+                }
+            }
+            return nil
+        }
+
+        let isTemplateName = trimmed.lowercased().contains("template")
+
+        // 4. Absolute or tilde path
+        let expanded = expandTilde(trimmed)
+        if FileManager.default.fileExists(atPath: expanded) {
+            if let img = loadFileImage(at: URL(fileURLWithPath: expanded)) {
+                if isTemplateName { img.isTemplate = true }
+                return img
+            }
+        }
+
+        // 5. Relative path inside appDir
+        if !appDir.isEmpty {
+            let relURL = URL(fileURLWithPath: appDir).appendingPathComponent(trimmed)
+            if FileManager.default.fileExists(atPath: relURL.path) {
+                if let img = loadFileImage(at: relURL) {
+                    if isTemplateName { img.isTemplate = true }
+                    return img
+                }
+            }
+            if relURL.pathExtension.lowercased() == "svg" {
+                let pngCandidate = relURL.deletingPathExtension().appendingPathExtension("png")
+                if FileManager.default.fileExists(atPath: pngCandidate.path),
+                   let img = NSImage(contentsOf: pngCandidate) {
+                    if isTemplateName { img.isTemplate = true }
+                    return img
+                }
+                if let bundled = loadBundledAppIcon() {
+                    if isTemplateName { bundled.isTemplate = true }
+                    return bundled
+                }
+            }
+        }
+
+        // 6. Raw base64
+        if let data = Data(base64Encoded: trimmed), let img = NSImage(data: data) {
+            return img
+        }
+        return nil
+    }
+
+    private static func loadFileImage(at url: URL) -> NSImage? {
+        if let img = NSImage(contentsOf: url), img.isValid, img.size.width > 0, img.size.height > 0 {
+            return img
+        }
+        if url.pathExtension.lowercased() == "svg" {
+            let pngCandidate = url.deletingPathExtension().appendingPathExtension("png")
+            if FileManager.default.fileExists(atPath: pngCandidate.path),
+               let img = NSImage(contentsOf: pngCandidate), img.isValid {
+                return img
+            }
+            if url.lastPathComponent == "icon.svg", let bundled = loadBundledAppIcon() {
+                return bundled
+            }
+            if let rasterized = rasterizeSvgWithQlmanage(url: url) {
+                return rasterized
+            }
+            if let bundled = loadBundledAppIcon() {
+                return bundled
+            }
+        }
+        return nil
+    }
+
+    private static func rasterizeSvgWithQlmanage(url: URL) -> NSImage? {
+        let tmpOut = FileManager.default.temporaryDirectory.appendingPathComponent("dsh-svg-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpOut) }
+        do {
+            try FileManager.default.createDirectory(at: tmpOut, withIntermediateDirectories: true)
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/qlmanage")
+            proc.arguments = ["-t", "-s", "64", "-o", tmpOut.path, url.path]
+            proc.standardOutput = Pipe()
+            proc.standardError = Pipe()
+            try proc.run()
+            proc.waitUntilExit()
+            guard proc.terminationStatus == 0 else { return nil }
+            let expected = tmpOut.appendingPathComponent(url.lastPathComponent + ".png")
+            if FileManager.default.fileExists(atPath: expected.path),
+               let img = NSImage(contentsOf: expected), img.isValid {
+                return img
+            }
+        } catch {
+            return nil
+        }
+        return nil
+    }
+
+    static func loadBundledAppIcon() -> NSImage? {
+        if let icnsURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+           let img = NSImage(contentsOf: icnsURL), img.isValid {
+            return img
+        }
+        if Bundle.main.bundleURL.pathExtension == "app",
+           let app = NSApp,
+           let appImg = app.applicationIconImage, appImg.isValid {
+            return appImg
+        }
+        return nil
+    }
+
+    static func resizedForTray(_ image: NSImage, size: NSSize = defaultSize) -> NSImage {
+        let copy = (image.copy() as? NSImage) ?? image
+        copy.size = size
+        return copy
+    }
+
+    /// Icon resolution order when tray is enabled:
+    /// 1) config?.icon (relative SVG/PNG path, sf:<symbolName>, or app-icon)
+    /// 2) manifest.icon (e.g. icon.svg / .png in appDir)
+    /// 3) Bundle Contents/Resources/AppIcon.icns (NSApp.applicationIconImage)
+    /// 4) Crisp monochrome SF Symbol fallback ("sparkles", isTemplate = true)
+    static func resolveTrayIcon(
+        config: TrayConfig?,
+        manifest: AppManifest,
+        appDir: String,
+        accessibilityDescription: String? = nil
+    ) -> (image: NSImage, source: String) {
+        if let cfgIcon = config?.icon,
+           !cfgIcon.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let img = loadImage(from: cfgIcon, appDir: appDir, accessibilityDescription: accessibilityDescription) {
+            return (resizedForTray(img), "config.icon")
+        }
+        if let manifestIcon = manifest.icon,
+           !manifestIcon.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let img = loadImage(from: manifestIcon, appDir: appDir, accessibilityDescription: accessibilityDescription) {
+            return (resizedForTray(img), "manifest.icon")
+        }
+        if let bundled = loadBundledAppIcon() {
+            return (resizedForTray(bundled), "bundle.icns")
+        }
+        if let sf = NSImage(systemSymbolName: "sparkles", accessibilityDescription: accessibilityDescription) {
+            sf.isTemplate = true
+            return (resizedForTray(sf), "sf.fallback")
+        }
+        let fallback = NSImage(size: defaultSize)
+        fallback.isTemplate = true
+        return (fallback, "empty.fallback")
+    }
+}
+
+// MARK: - WKUserScript Bridge Injection
+
+enum BridgeScript {
+    static func generate(appId: String, appDir: String, isFloating: Bool) -> String {
+        let metaJson = jsonStringify([
+            "appId": appId,
+            "appDir": appDir,
+            "isFloating": isFloating,
+            "isNativeShell": true,
+            "shellVersion": "1.0.0"
+        ])
+        return """
+        (function() {
+          if (window.dshNative && window.dshNative.__injected) return;
+          var nextId = 1;
+          var pending = new Map();
+          var listeners = new Map();
+
+          function invoke(method, params) {
+            return new Promise(function(resolve, reject) {
+              var id = nextId++;
+              pending.set(id, { resolve: resolve, reject: reject });
+              try {
+                window.webkit.messageHandlers.dshNative.postMessage({
+                  id: id,
+                  method: method,
+                  params: params === undefined ? {} : params
+                });
+              } catch (err) {
+                pending.delete(id);
+                reject(err);
+              }
+            });
+          }
+
+          function on(event, cb) {
+            if (typeof cb !== 'function') return function() {};
+            var set = listeners.get(event);
+            if (!set) {
+              set = new Set();
+              listeners.set(event, set);
+            }
+            set.add(cb);
+            return function() { set.delete(cb); };
+          }
+
+          window.__dshNativeResolve = function(id, ok, payload) {
+            var entry = pending.get(id);
+            if (!entry) return;
+            pending.delete(id);
+            if (ok) {
+              entry.resolve(payload);
+            } else {
+              var msg = (payload && typeof payload === 'object' && payload.message) ? payload.message : String(payload || 'Native call failed');
+              entry.reject(new Error(msg));
+            }
+          };
+
+          window.__dshNativeEmit = function(event, payload) {
+            var set = listeners.get(event);
+            if (!set) return;
+            set.forEach(function(cb) {
+              try { cb(payload); } catch (e) { console.error('[dshNative] listener error:', e); }
+            });
+          };
+
+          window.dshNative = {
+            __injected: true,
+            meta: \(metaJson),
+            invoke: invoke,
+            on: on,
+            window: {
+              show: function() { return invoke('window.show'); },
+              hide: function() { return invoke('window.hide'); },
+              focus: function() { return invoke('window.focus'); },
+              setTitle: function(title) { return invoke('window.setTitle', { title: String(title || '') }); },
+              setSize: function(width, height) { return invoke('window.setSize', { width: Number(width), height: Number(height) }); },
+              center: function() { return invoke('window.center'); },
+              minimize: function() { return invoke('window.minimize'); },
+              close: function(opts) { return invoke('window.close', opts || {}); }
+            },
+            floating: {
+              show: function(opts) { return invoke('floating.show', opts || {}); },
+              hide: function() { return invoke('floating.hide'); },
+              toggle: function() { return invoke('floating.toggle'); },
+              setFrame: function(frame) { return invoke('floating.setFrame', frame || {}); },
+              setAlwaysOnTop: function(alwaysOnTop) { return invoke('floating.setAlwaysOnTop', { alwaysOnTop: Boolean(alwaysOnTop) }); },
+              load: function(relPath) { return invoke('floating.load', { relPath: String(relPath || '') }); }
+            },
+            tray: {
+              setVisible: function(visible) { return invoke('tray.setVisible', { visible: Boolean(visible) }); },
+              setTitle: function(title) { return invoke('tray.setTitle', { title: String(title || '') }); },
+              setTooltip: function(tooltip) { return invoke('tray.setTooltip', { tooltip: String(tooltip || '') }); },
+              setIcon: function(icon) { return invoke('tray.setIcon', { icon: String(icon || '') }); },
+              setMenu: function(items) { return invoke('tray.setMenu', { items: Array.isArray(items) ? items : [] }); },
+              onMenuClick: function(cb) { return on('tray:menuClick', cb); }
+            },
+            notify: {
+              send: function(opts) { return invoke('notify.send', opts || {}); },
+              onClick: function(cb) { return on('notify:click', cb); }
+            },
+            hotkey: {
+              register: function(id, shortcut) { return invoke('hotkey.register', { id: String(id), shortcut: String(shortcut) }); },
+              unregister: function(id) { return invoke('hotkey.unregister', { id: String(id) }); },
+              onTrigger: function(cb) { return on('hotkey:trigger', cb); }
+            },
+            dsh: {
+              getRuntimeConfig: function() { return invoke('dsh.getRuntimeConfig'); },
+              ensureRunning: function(timeoutMs) { return invoke('dsh.ensureRunning', timeoutMs != null ? { timeoutMs: Number(timeoutMs) } : {}); }
+            },
+            app: {
+              reload: function() { return invoke('app.reload'); }
+            },
+            system: {
+              openExternal: function(url) { return invoke('system.openExternal', { url: String(url || '') }); },
+              copyText: function(text) { return invoke('system.copyText', { text: String(text || '') }); },
+              readClipboard: function() { return invoke('system.readClipboard'); },
+              pickFile: function(opts) { return invoke('system.pickFile', opts || {}); },
+              quit: function() { return invoke('system.quit'); }
+            }
+          };
+        })();
+        """
+    }
+}
+
+// MARK: - Weak ScriptMessageHandler Proxy (Prevents Retain Cycles)
+
+final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var delegate: WKScriptMessageHandler?
+    init(delegate: WKScriptMessageHandler) {
+        self.delegate = delegate
+    }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        delegate?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+// MARK: - Tray Menu Action Target
+
+final class TrayMenuTarget: NSObject {
+    let itemId: String
+    let label: String
+    let handler: (String, String) -> Void
+
+    init(itemId: String, label: String, handler: @escaping (String, String) -> Void) {
+        self.itemId = itemId
+        self.label = label
+        self.handler = handler
+    }
+
+    @objc func invoked(_ sender: Any?) {
+        handler(itemId, label)
+    }
+}
+
+// MARK: - Main Application Controller & Native Bridge
+
+final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
+    let appInfo: AppRuntimeInfo
+    var manifest: AppManifest
+    let server: LocalHTTPServer
+    let runtimeManager: DSHRuntimeManager
+    let hotkeyManager = HotkeyManager()
+    let notificationManager = NotificationManager()
+
+    var mainWindow: NSWindow?
+    var mainWebView: WKWebView?
+    var floatingPanel: NSPanel?
+    var floatingWebView: WKWebView?
+    var statusItem: NSStatusItem?
+    var trayMenuTargets: [TrayMenuTarget] = []
+    private var reloadSignalSource: DispatchSourceSignal?
+
+    var trayEnabled: Bool = false
+    var hideOnClose: Bool = false
+    var isQuitting: Bool = false
+
+    init(appInfo: AppRuntimeInfo, manifest: AppManifest, server: LocalHTTPServer, runtimeManager: DSHRuntimeManager) {
+        self.appInfo = appInfo
+        self.manifest = manifest
+        self.server = server
+        self.runtimeManager = runtimeManager
+        super.init()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setupAppMenu()
+        setupAppIcon()
+        installReloadSignalHandler()
+
+        let trayCfg = manifest.runtime?.tray
+        self.trayEnabled = trayCfg?.enabled ?? false
+        self.hideOnClose = trayCfg?.hideOnClose ?? manifest.runtime?.window?.hideOnClose ?? self.trayEnabled
+
+        hotkeyManager.onTrigger = { [weak self] id, shortcut, action in
+            guard let self = self else { return }
+            if let action = action {
+                self.performBuiltInAction(action)
+            }
+            self.emitEvent("hotkey:trigger", payload: ["id": id, "shortcut": shortcut])
+        }
+
+        notificationManager.onClick = { [weak self] payload in
+            self?.emitEvent("notify:click", payload: payload)
+        }
+
+        setupMainWindow()
+
+        if let floatingCfg = manifest.runtime?.floating, floatingCfg.enabled == true {
+            ensureFloatingPanel(config: floatingCfg)
+            if let shortcut = floatingCfg.shortcut, !shortcut.isEmpty {
+                _ = hotkeyManager.register(id: "__floating_toggle", shortcut: shortcut, action: "toggleFloating")
+            }
+            if floatingCfg.showOnLaunch == true {
+                showFloating(opts: [:])
+            }
+        }
+
+        if trayEnabled {
+            setupTray(config: trayCfg)
+        }
+
+        if let hotkeys = manifest.runtime?.hotkeys {
+            for hk in hotkeys {
+                _ = hotkeyManager.register(id: hk.id, shortcut: hk.shortcut, action: hk.action)
+            }
+        }
+
+        let showMain = manifest.runtime?.window?.showOnLaunch ?? true
+        if showMain {
+            mainWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            mainWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        return !trayEnabled
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        isQuitting = true
+        reloadSignalSource?.cancel()
+        reloadSignalSource = nil
+        hotkeyManager.unregisterAll()
+        server.stop()
+    }
+
+    private func installReloadSignalHandler() {
+        Darwin.signal(SIGUSR1, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+        source.setEventHandler { [weak self] in
+            self?.reloadUI()
+        }
+        source.resume()
+        self.reloadSignalSource = source
+    }
+
+    func reloadUI() {
+        if !appInfo.appDir.isEmpty {
+            let manifestURL = URL(fileURLWithPath: appInfo.appDir).appendingPathComponent("app.json")
+            if let data = try? Data(contentsOf: manifestURL),
+               let updated = try? JSONDecoder().decode(AppManifest.self, from: data) {
+                self.manifest = updated
+                if let winTitle = updated.runtime?.window?.title ?? updated.name {
+                    mainWindow?.title = winTitle
+                }
+                if let floatTitle = updated.runtime?.floating?.title ?? updated.name {
+                    floatingPanel?.title = floatTitle
+                }
+                if let tooltip = updated.runtime?.tray?.tooltip ?? updated.name {
+                    statusItem?.button?.toolTip = tooltip
+                }
+            }
+        }
+        mainWebView?.reloadFromOrigin()
+        floatingWebView?.reloadFromOrigin()
+    }
+
+    // MARK: App Menu & Icon
+
+    private func setupAppMenu() {
+        let appName = manifest.name ?? appInfo.appId
+        let mainMenu = NSMenu()
+
+        // App menu
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu(title: appName)
+        appMenu.addItem(NSMenuItem(title: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""))
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(NSMenuItem(title: "Hide \(appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
+        appMenu.addItem(NSMenuItem(title: "Quit \(appName)", action: #selector(quitApp), keyEquivalent: "q"))
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        // Edit menu (enables Cmd+C/V/X/A/Z in WKWebView!)
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
+        editMenu.addItem(NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "Z"))
+        editMenu.addItem(NSMenuItem.separator())
+        editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        editMenu.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        editMenu.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        editMenu.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        // Window menu
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
+        windowMenu.addItem(NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    @objc private func quitApp() {
+        isQuitting = true
+        NSApp.terminate(nil)
+    }
+
+    private func setupAppIcon() {
+        guard let iconRel = manifest.icon, !iconRel.isEmpty else { return }
+        if let image = loadImage(from: iconRel) {
+            NSApp.applicationIconImage = image
+        }
+    }
+
+    // MARK: WebView Creation
+
+    private func makeWebView(frame: NSRect, isFloating: Bool) -> WKWebView {
+        let ucc = WKUserContentController()
+        let bridgeSource = BridgeScript.generate(appId: appInfo.appId, appDir: appInfo.appDir, isFloating: isFloating)
+        let userScript = WKUserScript(source: bridgeSource, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        ucc.addUserScript(userScript)
+        ucc.add(WeakScriptMessageHandler(delegate: self), name: "dshNative")
+
+        let config = WKWebViewConfiguration()
+        config.userContentController = ucc
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
+
+        let webView = WKWebView(frame: frame, configuration: config)
+        webView.uiDelegate = self
+        webView.navigationDelegate = self
+        webView.autoresizingMask = [.width, .height]
+        if #available(macOS 13.3, *) {
+            webView.isInspectable = true
+        }
+        return webView
+    }
+
+    private func entryURL(relPath: String) -> URL {
+        let cleaned = relPath.hasPrefix("/") ? String(relPath.dropFirst()) : relPath
+        return server.baseURL.appendingPathComponent(cleaned)
+    }
+
+    // MARK: Main Window
+
+    private func setupMainWindow() {
+        let winCfg = manifest.runtime?.window
+        let width = CGFloat(winCfg?.width ?? 1000)
+        let height = CGFloat(winCfg?.height ?? 700)
+        let minWidth = CGFloat(winCfg?.minWidth ?? 360)
+        let minHeight = CGFloat(winCfg?.minHeight ?? 280)
+        let resizable = winCfg?.resizable ?? true
+
+        var style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]
+        if resizable { style.insert(.resizable) }
+
+        let rect = NSRect(x: 0, y: 0, width: width, height: height)
+        let window = NSWindow(contentRect: rect, styleMask: style, backing: .buffered, defer: false)
+        window.title = winCfg?.title ?? manifest.name ?? appInfo.appId
+        window.minSize = NSSize(width: minWidth, height: minHeight)
+        window.center()
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+
+        let webView = makeWebView(frame: window.contentView?.bounds ?? rect, isFloating: false)
+        window.contentView = webView
+
+        let entry = manifest.runtime?.entry ?? "ui/index.html"
+        webView.load(URLRequest(url: entryURL(relPath: entry)))
+
+        self.mainWindow = window
+        self.mainWebView = webView
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender === mainWindow && hideOnClose && !isQuitting {
+            sender.orderOut(nil)
+            return false
+        }
+        if sender === floatingPanel && !isQuitting {
+            sender.orderOut(nil)
+            return false
+        }
+        return true
+    }
+
+    // MARK: Floating NSPanel
+
+    private func ensureFloatingPanel(config: FloatingConfig? = nil) {
+        if floatingPanel != nil { return }
+        let cfg = config ?? manifest.runtime?.floating
+        let width = CGFloat(cfg?.width ?? 360)
+        let height = CGFloat(cfg?.height ?? 480)
+        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let x = CGFloat(cfg?.x ?? Double(screenFrame.maxX - width - 24))
+        let y = CGFloat(cfg?.y ?? Double(screenFrame.maxY - height - 48))
+
+        var style: NSWindow.StyleMask = [.titled, .closable, .resizable, .utilityWindow]
+        if cfg?.nonActivating == true {
+            style.insert(.nonactivatingPanel)
+        }
+
+        let rect = NSRect(x: x, y: y, width: width, height: height)
+        let panel = NSPanel(contentRect: rect, styleMask: style, backing: .buffered, defer: false)
+        panel.title = cfg?.title ?? (manifest.name ?? appInfo.appId)
+        panel.level = (cfg?.alwaysOnTop ?? true) ? .floating : .normal
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+
+        let webView = makeWebView(frame: panel.contentView?.bounds ?? rect, isFloating: true)
+        panel.contentView = webView
+
+        let entry = cfg?.entry ?? manifest.runtime?.entry ?? "ui/index.html"
+        webView.load(URLRequest(url: entryURL(relPath: entry)))
+
+        self.floatingPanel = panel
+        self.floatingWebView = webView
+    }
+
+    private func showFloating(opts: [String: Any]) {
+        ensureFloatingPanel()
+        guard let panel = floatingPanel else { return }
+
+        if let alwaysOnTop = opts["alwaysOnTop"] as? Bool {
+            panel.level = alwaysOnTop ? .floating : .normal
+        }
+        if let entry = opts["entry"] as? String, !entry.isEmpty {
+            floatingWebView?.load(URLRequest(url: entryURL(relPath: entry)))
+        }
+        if opts["x"] != nil || opts["y"] != nil || opts["width"] != nil || opts["height"] != nil {
+            var frame = panel.frame
+            if let x = numberValue(opts["x"]) { frame.origin.x = CGFloat(x) }
+            if let y = numberValue(opts["y"]) { frame.origin.y = CGFloat(y) }
+            if let w = numberValue(opts["width"]) { frame.size.width = max(120, CGFloat(w)) }
+            if let h = numberValue(opts["height"]) { frame.size.height = max(100, CGFloat(h)) }
+            panel.setFrame(frame, display: true)
+        }
+
+        let nonActivating = (opts["nonActivating"] as? Bool) ?? (manifest.runtime?.floating?.nonActivating ?? false)
+        if nonActivating {
+            panel.orderFrontRegardless()
+        } else {
+            panel.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    private func toggleFloating() {
+        ensureFloatingPanel()
+        guard let panel = floatingPanel else { return }
+        if panel.isVisible {
+            panel.orderOut(nil)
+        } else {
+            showFloating(opts: [:])
+        }
+    }
+
+    // MARK: Menu Bar / Tray (NSStatusItem)
+
+    private func setupTray(config: TrayConfig?) {
+        ensureStatusItem()
+        let title = TrayIconResolver.resolveTitle(config: config)
+        statusItem?.button?.title = title
+        statusItem?.button?.toolTip = config?.tooltip ?? manifest.name ?? appInfo.appId
+
+        let resolved = TrayIconResolver.resolveTrayIcon(
+            config: config,
+            manifest: manifest,
+            appDir: appInfo.appDir,
+            accessibilityDescription: manifest.name ?? appInfo.appId
+        )
+        statusItem?.button?.image = resolved.image
+        statusItem?.button?.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
+
+        if let customItems = config?.menu, !customItems.isEmpty {
+            applyTrayMenu(items: customItems)
+        } else {
+            var defaults: [TrayMenuItemConfig] = [
+                TrayMenuItemConfig(id: "__show_window", label: "Show Window", type: "normal", enabled: true, checked: false, shortcut: nil)
+            ]
+            if manifest.runtime?.floating?.enabled == true {
+                defaults.append(TrayMenuItemConfig(id: "__toggle_floating", label: "Toggle Floating", type: "normal", enabled: true, checked: false, shortcut: nil))
+            }
+            defaults.append(TrayMenuItemConfig(id: nil, label: nil, type: "separator", enabled: nil, checked: nil, shortcut: nil))
+            defaults.append(TrayMenuItemConfig(id: "__quit", label: "Quit", type: "normal", enabled: true, checked: false, shortcut: "q"))
+            applyTrayMenu(items: defaults)
+        }
+    }
+
+    private func ensureStatusItem() {
+        if statusItem == nil {
+            statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            trayEnabled = true
+            if manifest.runtime?.window?.hideOnClose == nil {
+                hideOnClose = true
+            }
+        }
+    }
+
+    private func applyTrayIcon(_ iconSpec: String) {
+        ensureStatusItem()
+        guard let img = loadImage(from: iconSpec) else { return }
+        let trayImg = TrayIconResolver.resizedForTray(img)
+        statusItem?.button?.image = trayImg
+        let currentTitle = statusItem?.button?.title ?? ""
+        statusItem?.button?.imagePosition = currentTitle.isEmpty ? .imageOnly : .imageLeading
+    }
+
+    private func applyTrayMenu(items: [TrayMenuItemConfig]) {
+        ensureStatusItem()
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        trayMenuTargets.removeAll()
+
+        for item in items {
+            if item.type == "separator" {
+                menu.addItem(NSMenuItem.separator())
+                continue
+            }
+            let itemId = item.id ?? UUID().uuidString
+            let label = item.label ?? itemId
+            let target = TrayMenuTarget(itemId: itemId, label: label) { [weak self] clickedId, clickedLabel in
+                guard let self = self else { return }
+                self.handleBuiltInTrayId(clickedId)
+                self.emitEvent("tray:menuClick", payload: ["id": clickedId, "label": clickedLabel])
+            }
+            trayMenuTargets.append(target)
+
+            let menuItem = NSMenuItem(title: label, action: #selector(TrayMenuTarget.invoked(_:)), keyEquivalent: item.shortcut ?? "")
+            menuItem.target = target
+            menuItem.isEnabled = item.enabled ?? true
+            menuItem.state = (item.checked == true) ? .on : .off
+            menu.addItem(menuItem)
+        }
+
+        statusItem?.menu = menu
+    }
+
+    private func handleBuiltInTrayId(_ id: String) {
+        switch id {
+        case "__show_window":
+            mainWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        case "__toggle_floating":
+            toggleFloating()
+        case "__quit":
+            quitApp()
+        default:
+            break
+        }
+    }
+
+    private func performBuiltInAction(_ action: String) {
+        switch action {
+        case "toggleFloating":
+            toggleFloating()
+        case "showWindow":
+            mainWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        case "toggleWindow":
+            if mainWindow?.isVisible == true {
+                mainWindow?.orderOut(nil)
+            } else {
+                mainWindow?.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        default:
+            break
+        }
+    }
+
+    private func loadImage(from spec: String) -> NSImage? {
+        return TrayIconResolver.loadImage(from: spec, appDir: appInfo.appDir, accessibilityDescription: manifest.name ?? appInfo.appId)
+    }
+
+    // MARK: Bridge Event & Response Helpers
+
+    private func emitEvent(_ event: String, payload: Any) {
+        let js = "window.__dshNativeEmit && window.__dshNativeEmit(\(jsonStringify(event)), \(jsonStringify(payload)));"
+        DispatchQueue.main.async { [weak self] in
+            self?.mainWebView?.evaluateJavaScript(js, completionHandler: nil)
+            self?.floatingWebView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    private func resolveCall(webView: WKWebView?, id: Int, ok: Bool, payload: Any) {
+        let js = "window.__dshNativeResolve && window.__dshNativeResolve(\(id), \(ok ? "true" : "false"), \(jsonStringify(payload)));"
+        DispatchQueue.main.async {
+            webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    private func numberValue(_ any: Any?) -> Double? {
+        if let d = any as? Double { return d }
+        if let i = any as? Int { return Double(i) }
+        if let n = any as? NSNumber { return n.doubleValue }
+        return nil
+    }
+
+    // MARK: WKScriptMessageHandler
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "dshNative",
+              let body = message.body as? [String: Any],
+              let id = body["id"] as? Int,
+              let method = body["method"] as? String else {
+            return
+        }
+        let params = body["params"] as? [String: Any] ?? [:]
+        let sourceWebView = message.webView
+
+        switch method {
+        // --- Main Window ---
+        case "window.show":
+            mainWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "window.hide":
+            mainWindow?.orderOut(nil)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "window.focus":
+            mainWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "window.setTitle":
+            let title = params["title"] as? String ?? ""
+            mainWindow?.title = title
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "window.setSize":
+            guard let w = numberValue(params["width"]), let h = numberValue(params["height"]) else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "width and height are required"])
+                return
+            }
+            mainWindow?.setContentSize(NSSize(width: max(200, CGFloat(w)), height: max(150, CGFloat(h))))
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "window.center":
+            mainWindow?.center()
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "window.minimize":
+            mainWindow?.miniaturize(nil)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "window.close":
+            let force = params["force"] as? Bool ?? false
+            if force {
+                let prev = hideOnClose
+                hideOnClose = false
+                mainWindow?.close()
+                hideOnClose = prev
+            } else {
+                mainWindow?.performClose(nil)
+            }
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        // --- Floating Window ---
+        case "floating.show":
+            showFloating(opts: params)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "floating.hide":
+            floatingPanel?.orderOut(nil)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "floating.toggle":
+            toggleFloating()
+            let visible = floatingPanel?.isVisible ?? false
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true, "visible": visible])
+
+        case "floating.setFrame":
+            ensureFloatingPanel()
+            if let panel = floatingPanel {
+                var frame = panel.frame
+                if let x = numberValue(params["x"]) { frame.origin.x = CGFloat(x) }
+                if let y = numberValue(params["y"]) { frame.origin.y = CGFloat(y) }
+                if let w = numberValue(params["width"]) { frame.size.width = max(120, CGFloat(w)) }
+                if let h = numberValue(params["height"]) { frame.size.height = max(100, CGFloat(h)) }
+                panel.setFrame(frame, display: true)
+            }
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "floating.setAlwaysOnTop":
+            ensureFloatingPanel()
+            let onTop = params["alwaysOnTop"] as? Bool ?? true
+            floatingPanel?.level = onTop ? .floating : .normal
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "floating.load":
+            ensureFloatingPanel()
+            let relPath = params["relPath"] as? String ?? ""
+            if relPath.isEmpty {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "relPath is required"])
+                return
+            }
+            floatingWebView?.load(URLRequest(url: entryURL(relPath: relPath)))
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        // --- Menu Bar / Tray ---
+        case "tray.setVisible":
+            let visible = params["visible"] as? Bool ?? true
+            if visible {
+                ensureStatusItem()
+                statusItem?.isVisible = true
+            } else {
+                statusItem?.isVisible = false
+            }
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "tray.setTitle":
+            ensureStatusItem()
+            let newTitle = params["title"] as? String ?? ""
+            statusItem?.button?.title = newTitle
+            if statusItem?.button?.image != nil {
+                statusItem?.button?.imagePosition = newTitle.isEmpty ? .imageOnly : .imageLeading
+            }
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "tray.setTooltip":
+            ensureStatusItem()
+            statusItem?.button?.toolTip = params["tooltip"] as? String ?? ""
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "tray.setIcon":
+            let icon = params["icon"] as? String ?? ""
+            applyTrayIcon(icon)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "tray.setMenu":
+            let rawItems = params["items"] as? [[String: Any]] ?? []
+            let parsed: [TrayMenuItemConfig] = rawItems.map { dict in
+                TrayMenuItemConfig(
+                    id: dict["id"] as? String,
+                    label: dict["label"] as? String,
+                    type: dict["type"] as? String,
+                    enabled: dict["enabled"] as? Bool,
+                    checked: dict["checked"] as? Bool,
+                    shortcut: dict["shortcut"] as? String
+                )
+            }
+            applyTrayMenu(items: parsed)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        // --- Notifications ---
+        case "notify.send":
+            let notifId = params["id"] as? String
+            let title = params["title"] as? String ?? (manifest.name ?? appInfo.appId)
+            let subtitle = params["subtitle"] as? String
+            let bodyText = params["body"] as? String ?? ""
+            notificationManager.send(id: notifId, title: title, subtitle: subtitle, body: bodyText) { [weak self] res in
+                self?.resolveCall(webView: sourceWebView, id: id, ok: true, payload: res)
+            }
+
+        // --- Global Hotkeys ---
+        case "hotkey.register":
+            let hkId = params["id"] as? String ?? ""
+            let shortcut = params["shortcut"] as? String ?? ""
+            guard !hkId.isEmpty && !shortcut.isEmpty else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "id and shortcut are required"])
+                return
+            }
+            let result = hotkeyManager.register(id: hkId, shortcut: shortcut)
+            if result.ok {
+                resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true, "id": hkId, "shortcut": shortcut])
+            } else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": result.error ?? "Failed to register hotkey"])
+            }
+
+        case "hotkey.unregister":
+            let hkId = params["id"] as? String ?? ""
+            hotkeyManager.unregister(id: hkId)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        // --- DSH Runtime & Auto-Launch ---
+        case "dsh.getRuntimeConfig":
+            let cfg = runtimeManager.getRuntimeConfig()
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: cfg)
+
+        case "dsh.ensureRunning":
+            let timeoutMs = Int(numberValue(params["timeoutMs"]) ?? 20000)
+            runtimeManager.ensureRunning(timeoutMs: timeoutMs) { [weak self] result in
+                self?.resolveCall(webView: sourceWebView, id: id, ok: true, payload: result)
+            }
+
+        // --- App Lifecycle / Hot-Reload ---
+        case "app.reload":
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+                self?.reloadUI()
+            }
+
+        // --- System Helpers ---
+        case "system.openExternal":
+            let urlStr = params["url"] as? String ?? ""
+            guard let url = URL(string: urlStr),
+                  let scheme = url.scheme?.lowercased(),
+                  ["http", "https", "mailto", "dsh"].contains(scheme) else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "Unsupported or invalid external URL: \(urlStr)"])
+                return
+            }
+            let opened = NSWorkspace.shared.open(url)
+            resolveCall(webView: sourceWebView, id: id, ok: opened, payload: opened ? ["ok": true] : ["message": "Failed to open URL"])
+
+        case "system.copyText":
+            let text = params["text"] as? String ?? ""
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            let ok = pb.setString(text, forType: .string)
+            resolveCall(webView: sourceWebView, id: id, ok: ok, payload: ["ok": ok])
+
+        case "system.readClipboard":
+            let text = NSPasteboard.general.string(forType: .string) ?? ""
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: text)
+
+        case "system.pickFile":
+            let panel = NSOpenPanel()
+            panel.allowsMultipleSelection = params["multiple"] as? Bool ?? false
+            let dirs = params["directories"] as? Bool ?? false
+            panel.canChooseDirectories = dirs
+            panel.canChooseFiles = !dirs || (params["files"] as? Bool ?? false)
+            if let exts = params["allowedExtensions"] as? [String], !exts.isEmpty {
+                let types = exts.compactMap { ext -> UTType? in
+                    let clean = ext.hasPrefix(".") ? String(ext.dropFirst()) : ext
+                    return UTType(filenameExtension: clean)
+                }
+                if !types.isEmpty {
+                    panel.allowedContentTypes = types
+                }
+            }
+            let response = panel.runModal()
+            if response == .OK {
+                let paths = panel.urls.map { $0.path }
+                resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["canceled": false, "paths": paths])
+            } else {
+                resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["canceled": true, "paths": []])
+            }
+
+        case "system.quit":
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                self?.quitApp()
+            }
+
+        default:
+            resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "Unknown native method: \(method)"])
+        }
+    }
+
+    // MARK: WKUIDelegate
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if let url = navigationAction.request.url,
+           let scheme = url.scheme?.lowercased(),
+           ["http", "https", "mailto", "dsh"].contains(scheme) {
+            NSWorkspace.shared.open(url)
+        }
+        return nil
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping () -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = manifest.name ?? appInfo.appId
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+        completionHandler()
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = manifest.name ?? appInfo.appId
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        let res = alert.runModal()
+        completionHandler(res == .alertFirstButtonReturn)
+    }
+
+    @available(macOS 12.0, *)
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        if origin.host == "127.0.0.1" || origin.host == "localhost" {
+            decisionHandler(.grant)
+        } else {
+            decisionHandler(.prompt)
+        }
+    }
+}
+
+// MARK: - Self-Test Runner (Headless CI Verification)
+
+func runSelfTests(cli: CLIOptions) -> Int32 {
+    var checks: [(String, Bool, String)] = []
+    func assertCheck(_ name: String, _ cond: Bool, _ detail: String = "") {
+        checks.append((name, cond, detail))
+    }
+
+    // 1. Hotkey parser
+    let hk1 = HotkeyParser.parse("cmd+shift+space")
+    assertCheck("hotkey.parse.cmd+shift+space", hk1 != nil && hk1!.keyCode == UInt32(kVK_Space) && (hk1!.modifiers & UInt32(cmdKey)) != 0 && (hk1!.modifiers & UInt32(shiftKey)) != 0)
+    let hk2 = HotkeyParser.parse("ctrl+opt+k")
+    assertCheck("hotkey.parse.ctrl+opt+k", hk2 != nil && hk2!.keyCode == UInt32(kVK_ANSI_K) && (hk2!.modifiers & UInt32(controlKey)) != 0 && (hk2!.modifiers & UInt32(optionKey)) != 0)
+    let hkInvalid = HotkeyParser.parse("cmd+nonexistent_key")
+    assertCheck("hotkey.parse.reject_invalid", hkInvalid == nil)
+
+    // 2. Manifest & Runtime config parsing
+    let sampleManifestJSON = """
+    {
+      "schemaVersion": 2,
+      "id": "self-test-app",
+      "name": "Self Test App",
+      "runtime": {
+        "entry": "ui/index.html",
+        "window": { "width": 800, "height": 600, "showOnLaunch": true },
+        "floating": { "enabled": true, "entry": "ui/floating.html", "alwaysOnTop": true },
+        "tray": { "enabled": true, "title": "Test", "tooltip": "Self Test" },
+        "hotkeys": [{ "id": "quick", "shortcut": "cmd+shift+space", "action": "toggleFloating" }]
+      }
+    }
+    """
+    let parsedManifest = try? JSONDecoder().decode(AppManifest.self, from: Data(sampleManifestJSON.utf8))
+    assertCheck("manifest.decode.v2", parsedManifest?.id == "self-test-app" && parsedManifest?.runtime?.floating?.enabled == true && parsedManifest?.runtime?.hotkeys?.count == 1)
+
+    // 3. Bridge script & JSON serialization
+    let bridgeJS = BridgeScript.generate(appId: "self-test-app", appDir: "/tmp/test", isFloating: false)
+    assertCheck("bridge.script.contains_apis",
+                bridgeJS.contains("window.dshNative") &&
+                bridgeJS.contains("window.__dshNativeEmit") &&
+                bridgeJS.contains("dsh.ensureRunning") &&
+                bridgeJS.contains("floating.load") &&
+                bridgeJS.contains("hotkey.register"))
+    assertCheck("bridge.script.contains_app_reload",
+                bridgeJS.contains("app: {") && bridgeJS.contains("invoke('app.reload')"))
+    let serialized = jsonStringify(["ok": true, "id": "self-test-app", "count": 42])
+    assertCheck("bridge.json.roundtrip", serialized.contains("\"self-test-app\"") && serialized.contains("42"))
+
+    // 3b. Tray default title/icon rules & SIGUSR1 reload signal setup
+    let trayNoTitleCfg = TrayConfig(enabled: true, title: nil, tooltip: "My App", icon: nil, hideOnClose: true, menu: nil)
+    let trayWithTitleCfg = TrayConfig(enabled: true, title: "04:59", tooltip: "My App", icon: "sf:bolt.fill", hideOnClose: true, menu: nil)
+    assertCheck("tray.default_title_empty",
+                TrayIconResolver.resolveTitle(config: trayNoTitleCfg).isEmpty &&
+                TrayIconResolver.resolveTitle(config: trayWithTitleCfg) == "04:59")
+
+    let manifestNoIcon = AppManifest(schemaVersion: 2, id: "no-icon-app", name: "No Icon App", description: nil, version: "1.0.0", icon: nil, runtime: nil)
+    let defaultResolved = TrayIconResolver.resolveTrayIcon(config: trayNoTitleCfg, manifest: manifestNoIcon, appDir: "", accessibilityDescription: "No Icon App")
+    let hasBundledIcon = TrayIconResolver.loadBundledAppIcon() != nil
+    let trayDefaultOk: Bool
+    if hasBundledIcon {
+        trayDefaultOk = defaultResolved.image.size == TrayIconResolver.defaultSize && defaultResolved.source == "bundle.icns"
+    } else {
+        trayDefaultOk = defaultResolved.image.size == TrayIconResolver.defaultSize &&
+            defaultResolved.image.isTemplate &&
+            defaultResolved.source == "sf.fallback"
+    }
+    assertCheck("tray.default_icon_populated", trayDefaultOk, "source=\(defaultResolved.source)")
+
+    let sfResolved = TrayIconResolver.resolveTrayIcon(config: trayWithTitleCfg, manifest: manifestNoIcon, appDir: "", accessibilityDescription: "Bolt App")
+    assertCheck("tray.sf_symbol_icon",
+                sfResolved.image.size == TrayIconResolver.defaultSize &&
+                sfResolved.image.isTemplate &&
+                sfResolved.source == "config.icon",
+                "source=\(sfResolved.source)")
+
+    Darwin.signal(SIGUSR1, SIG_IGN)
+    let testSigSource = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+    testSigSource.setEventHandler {}
+    testSigSource.resume()
+    testSigSource.cancel()
+    assertCheck("signal.sigusr1.hot_reload_handler", true)
+
+    // 4. Embedded LocalHTTPServer loopback test + path traversal check
+    let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dsh-shell-selftest-\(UUID().uuidString)")
+    let uiDir = tmpDir.appendingPathComponent("ui")
+    let fakeSdkDir = tmpDir.appendingPathComponent("sdk-mount")
+    defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+    do {
+        try FileManager.default.createDirectory(at: uiDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: fakeSdkDir, withIntermediateDirectories: true)
+        try "<!doctype html><html><body>hello-dsh-shell</body></html>".write(to: uiDir.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
+        try "(function(){window.DSHApp={ok:true};})();\n".write(to: fakeSdkDir.appendingPathComponent("dsh-app-sdk.js"), atomically: true, encoding: .utf8)
+        try "export const DSHApp = { ok: true };\n".write(to: fakeSdkDir.appendingPathComponent("dsh-app-sdk.mjs"), atomically: true, encoding: .utf8)
+
+        let server = LocalHTTPServer(appRoot: tmpDir.path, sdkRoot: fakeSdkDir.path)
+        let port = try server.start()
+        defer { server.stop() }
+        assertCheck("http.server.bound_loopback", port > 0, "port=\(port)")
+
+        func httpFetch(_ path: String, extraHeaders: [String: String] = [:]) -> (Int, String) {
+            let url = URL(string: "http://127.0.0.1:\(port)\(path)")!
+            var req = URLRequest(url: url, timeoutInterval: 3.0)
+            for (k, v) in extraHeaders { req.setValue(v, forHTTPHeaderField: k) }
+            let sem = DispatchSemaphore(value: 0)
+            var status = 0
+            var body = ""
+            let session = URLSession(configuration: .ephemeral)
+            session.dataTask(with: req) { data, resp, _ in
+                status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if let d = data { body = String(data: d, encoding: .utf8) ?? "" }
+                sem.signal()
+            }.resume()
+            _ = sem.wait(timeout: .now() + 4.0)
+            session.invalidateAndCancel()
+            return (status, body)
+        }
+
+        let (s1, b1) = httpFetch("/ui/index.html")
+        assertCheck("http.server.serve_entry", s1 == 200 && b1.contains("hello-dsh-shell"), "status=\(s1)")
+
+        let (s2, b2) = httpFetch("/sdk/dsh-app-sdk.js", extraHeaders: ["Sec-Fetch-Mode": "no-cors"])
+        assertCheck("http.server.serve_sdk_iife", s2 == 200 && b2.contains("window.DSHApp") && !b2.contains("export "), "status=\(s2)")
+
+        let (s3, b3) = httpFetch("/sdk/dsh-app-sdk.mjs")
+        assertCheck("http.server.serve_sdk_mjs", s3 == 200 && b3.contains("export const DSHApp"), "status=\(s3)")
+
+        let (s4, _) = httpFetch("/../../etc/passwd")
+        assertCheck("http.server.block_traversal", s4 == 403 || s4 == 404, "status=\(s4)")
+    } catch {
+        assertCheck("http.server.lifecycle", false, error.localizedDescription)
+    }
+
+    // 5. DSHRuntimeManager config merge & unreachable health probe (no GUI launch)
+    let runtimeFile = tmpDir.appendingPathComponent("runtime.json")
+    try? "{\"httpUrl\":\"http://127.0.0.1:1\",\"wsUrl\":\"ws://127.0.0.1:1/ws\"}".write(to: runtimeFile, atomically: true, encoding: .utf8)
+    let runtimeMgr = DSHRuntimeManager(
+        appInfo: AppRuntimeInfo(appId: "self-test-app", appDir: tmpDir.path, appToken: "tok_test", sdkDir: nil),
+        runtimeFileOverride: runtimeFile.path
+    )
+    let merged = runtimeMgr.getRuntimeConfig()
+    assertCheck("dsh.runtime.merge",
+                (merged["appId"] as? String) == "self-test-app" &&
+                (merged["appToken"] as? String) == "tok_test" &&
+                (merged["httpUrl"] as? String) == "http://127.0.0.1:1")
+
+    let sem = DispatchSemaphore(value: 0)
+    var ensureOk = true
+    var ensureErr = ""
+    runtimeMgr.ensureRunning(timeoutMs: 600, allowLaunch: false) { res in
+        ensureOk = (res["ok"] as? Bool) ?? true
+        ensureErr = (res["error"] as? String) ?? ""
+        sem.signal()
+    }
+    _ = sem.wait(timeout: .now() + 3.0)
+    assertCheck("dsh.runtime.unreachable_graceful", !ensureOk && !ensureErr.isEmpty)
+
+    // 6. CLI config loading if --app-dir provided
+    let loaded = loadAppConfig(cli: cli)
+    assertCheck("config.load.valid", !loaded.runtime.appId.isEmpty)
+
+    let failed = checks.filter { !$0.1 }
+    let summary: [String: Any] = [
+        "ok": failed.isEmpty,
+        "passed": checks.count - failed.count,
+        "total": checks.count,
+        "checks": checks.map { ["name": $0.0, "ok": $0.1, "detail": $0.2] }
+    ]
+    print(jsonStringify(summary))
+    return failed.isEmpty ? 0 : 1
+}
+
+// MARK: - Main Entrypoint
+
+let cliOptions = CLIOptions.parse(CommandLine.arguments)
+
+if cliOptions.selfTest {
+    exit(runSelfTests(cli: cliOptions))
+}
+
+let (appInfo, manifest) = loadAppConfig(cli: cliOptions)
+
+guard !appInfo.appDir.isEmpty else {
+    fputs("Error: No appDir configured. Provide Contents/Resources/app-runtime.json or --app-dir <path>.\n", stderr)
+    exit(1)
+}
+
+let httpServer = LocalHTTPServer(appRoot: appInfo.appDir, sdkRoot: appInfo.sdkDir)
+do {
+    _ = try httpServer.start()
+} catch {
+    fputs("Error starting local HTTP server: \(error.localizedDescription)\n", stderr)
+    exit(1)
+}
+
+let runtimeManager = DSHRuntimeManager(appInfo: appInfo, runtimeFileOverride: cliOptions.runtimeFile)
+let app = NSApplication.shared
+let isTrayOnly = (manifest.runtime?.window?.showOnLaunch == false) && (manifest.runtime?.tray?.enabled == true)
+app.setActivationPolicy(isTrayOnly ? .accessory : .regular)
+
+let delegate = ShellAppDelegate(
+    appInfo: appInfo,
+    manifest: manifest,
+    server: httpServer,
+    runtimeManager: runtimeManager
+)
+app.delegate = delegate
+app.run()

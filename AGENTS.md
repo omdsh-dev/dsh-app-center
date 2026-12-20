@@ -4,51 +4,82 @@
 
 ## 项目是什么
 
-**APP 中心**是一个 DSH Desktop 插件，负责发现、创建和管理「依附 DSH 本体、能调用 DSH 能力、拥有独立图标」的 macOS APP。APP 中心本身注册在 DSH 的左侧栏；每个 APP 不再额外占一个 DSH 侧栏入口。
+**APP 中心**是一个仅限 macOS 的 DSH Desktop 插件，用于发现、创建、打包和管理「依附 DSH 本体、能调用 DSH 能力、拥有独立图标」的 macOS APP。APP 中心本身注册在 DSH 的左侧栏；每个 APP 不再额外占一个 DSH 侧栏入口。
 
-当前处于**首期界面骨架**。已交付：可安装的插件外壳、首次模式选择与切换、APP 列表空态、新建 APP 占位弹层、文档、提示词和 APP 模板。不要把它当成可用的 APP 创建器。
+当前版本（`0.2.0`）已完成**完整首版实现**：TypeScript + esbuild 构建体系、Host 注册表/权限/本地能力桥/`.app` 打包器、双创建预设（`app-center-ordinary` / `app-center-professional`）、预编译 Swift/AppKit + WKWebView 通用原生外壳（`native/bin/dsh-app-shell`）、`DSHApp` SDK 与语言无关 CLI（`sdk/`）、极简 Creation Studio（Timeline 进度 + 本地 HTML 视觉原型 Ask + 长按语音输入）、APP 详情与统一会话列表（`build` / `runtime`）。静态校验、类型检查、构建与自动化单测均已通过；DSH Desktop 真机窗口里的端到端交互验收仍待用户执行。
 
 ## 先读什么
 
-- 产品定义与已确认决定：<code>docs/product.md</code>
-- 当前实现与目标边界：<code>docs/architecture.md</code>
-- 未来 APP 的目录与草案：<code>docs/app-format.md</code>
-- 首期范围、下一步和未决问题：<code>docs/roadmap.md</code>
-- 模式提示词：<code>prompts/ordinary-user.md</code>、<code>prompts/professional-user.md</code>
+- 产品定义与已确认决定：`docs/product.md`
+- 架构实现、Bridge 协议与边界：`docs/architecture.md`
+- APP 目录、`app.json` v2、SDK/CLI 与启动规范：`docs/app-format.md`
+- 完成项、后续路线图与未决问题：`docs/roadmap.md`
+- 模式提示词：`prompts/ordinary-user.md`、`prompts/professional-user.md`
+- 共享契约类型：`src/shared/types.ts`
 
-文档用简体中文写；界面文案同时提供简体中文和 English，统一通过客户端 locale 字典读取。
+文档用简体中文写；界面文案同时提供简体中文和 English，统一通过 `src/client/locale.ts`（并同步 `locale/zh.json`、`locale/en.json` 插件管理元数据）读取。
 
 ## 必须保留的约定
 
-- **仅 macOS、仅 DSH Desktop。** bundle 清单里的 <code>dsh.bundle.platforms</code> 是 <code>["darwin"]</code>，客户端在 <code>data-platform="darwin"</code> 之外不注册入口。不要顺手扩到 Windows、Linux 或普通 Web。
-- **APP 的定义**：依附 DSH、能调用 DSH 能力、独立图标的 macOS 应用，可以依赖 DSH 必须先启动。**它的具体实现形态还没有定**，不要把 .app、窗口、Web App 或某个运行时写成既成事实。
-- **管理模式**：APP 由 APP 中心发现、创建和管理；每个 APP 不占 DSH 侧栏。不要给 APP 增加自有的 DSH 侧栏注册。
-- **模式只影响新建 APP 的提示词**，不影响其他会话。普通用户由 DSH 直接替用户决策；专业用户先讲清方案、技术细节与取舍再确认。
-- **模式按 desktop profile 记住一次，可在 APP 中心页头切换。** 当前实现用客户端 localStorage 键 <code>dsh-app-center.mode.v1</code>，值为 <code>ordinary</code> / <code>professional</code>。不要未经要求改成 Host 配置或全局系统提示词。
-- **首期不接触真实 APP 数据**：列表是真实空态，不读 <code>~/.dsh/app-center/apps</code>，不写 <code>~/Applications</code>。这两个路径只是未来约定，写在 <code>docs/app-format.md</code> 里。
-- **未决问题不要自行拍板**：DSH 特色清单、独立 APP 的最终形态、正式 manifest schema、能力调用接口、签名与权限都还没有确认。不要悄悄引入依赖或扩大范围。
+- **仅 macOS、仅 DSH Desktop。** `package.json` 的 `dsh.bundle.platforms` 必须是 `["darwin"]`；Host 在 `process.platform !== 'darwin'` 时直接返回；客户端在 `document.documentElement.dataset.platform !== 'darwin'` 时不注册入口。不要顺手扩到 Windows、Linux 或普通 Web。
+- **管理模式**：APP 由 APP 中心发现、创建和管理；每个 APP 不占 DSH 侧栏，也不在插件内维护第二套 agent 循环。
+- **两种用户模式**：
+  - `ordinary`（普通用户）：默认使用预设 Swift/AppKit + WKWebView 外壳（`ui/index.html` + `window.DSHApp`），由 DSH 直接决策并静默处理轻量依赖。
+  - `professional`（专业用户）：先讲清目标范围、技术栈选型（预设外壳 或 自定义 Swift/Tauri/Electron/Python + DSH Bridge HTTP/WS / `sdk/dsh-app-cli.mjs`）、`capabilities` 与风险，再确认实现。
+  - 模式记忆：客户端保留 `localStorage` 键 `dsh-app-center.mode.v1`（值为 `ordinary` / `professional`），并通过 RPC 与 Host `state.json` 同步；可在**设置中心**（主界面右上角齿轮按钮）随时切换。
+- **双预设规则（`cordis.patch.yml`）**：
+  - 创建预设（`app-center-ordinary`、`app-center-professional`）：从 DSH `0.3.0-rc.4` 原版 `presets/ptc.patch.yml` 复制，**仅移除 `planning` 和 `tool-schedule`**，保留 `tool-registry-ptc`、`tool-todo`（驱动官方 Timeline）、`tool-goal`、`tool-ask-user`，并挂载 `dsh-better-ask-user/visual-mode`（且 Host 侧通过 `ctx.betterAskUser.requireVisualForPreset` 绑定强制视觉模式）。
+  - 创建模式专属设计规范：仅在双创建预设的 `skill-filesystem` `config.customSkillDirs` 中挂载内置 `skills/uiux-design/`（零影响其他 DSH 会话），引导所有 HTML 原型与最终 APP 界面遵循 `/uiux-design` 规范。
+  - 运行时预设（已打包 APP 通过 `POST /v1/agent/sessions` 创建会话时使用）：仅允许原版 `ptc`（默认）、`standard`、`minimal`，不得复用创建预设。
+- **远程语音默认配置（STT / TTS）**：`cordis.patch.yml` 声明单例行并将 `speech-to-text` 默认设为 `deepseek-asr`、`text-to-speech` 默认设为 `deepseek-tts`；Host 启动时由 `src/host/voice-setup.ts`（`bindRemoteVoiceSetup`）以 Cordis 4 安全方式自动探测并切换至远程 API 提供商。
+- **定位**：主打构建 **AI 原生 / Agentic 化的 macOS 桌面 APP**（复用 DSH Agent、远程 STT/TTS、CUA、Schedule、Skills/MCP），同时也欢迎不需要 AI 能力的纯功能/工具型 macOS APP（在 `app.json` 中关闭不用的 AI 能力）。
+- **视觉原型 Ask 仅走本地 HTML 文件引用**：`ask_user_question` 仅允许附加本地 `.html` / `.htm` 文件路径（`visualPath`、`visualLayout?: 'grid' | 'split' | 'tabs'`、`allowTextOnly?: boolean`），由 Host 做扩展名、`realpath` 防穿越/防符号链接逃逸与 256 KiB 体积限制后，在 `<iframe sandbox="allow-scripts" srcDoc={html} />` 中渲染。
+- **统一数据与产物路径**：
+  - APP 源码目录与清单：`~/.dsh/app-center/apps/<appId>/`（可用 `DSH_APP_CENTER_DIR` 覆盖数据根目录）。
+  - 运行态与凭据：`~/.dsh/app-center/runtime.json`（`0600`）、`tokens.json`（`0600`，`timingSafeEqual`）、`state.json`、`app-sessions.json`（区分 `build` / `runtime` 会话标签）。
+  - 打包产物：`~/Applications/<Name>.app`（可用 `DSH_APP_CENTER_APPLICATIONS_DIR` 覆盖）。
+- **能力声明与展示**：由创建 agent 在 `app.json` 中按需声明最小 `capabilities`；用户界面不再提供手动 8 项能力开关矩阵，仅在 APP 卡片与详情页以只读标签安静展示已启用的 AI 能力（省略 `workspace`，纯本地工具无标签行）。
+- **分级权限模型**：`app.json` 声明 `capabilities`（`agent` / `stt` / `tts` / `cua` / `schedule` / `mcp` / `skills` / `workspace`）。常规能力按清单开关放行；高风险能力 `cua` 额外受全局 `defaultCuaPolicy`（`ask` / `deny`，于设置中心配置，保存在 `state.json`）及单应用 `permissions.cuaPolicy`（`ask` / `allow_always` / `deny`）管控，默认 `ask` 并在 APP 中心内联弹卡审批（60 秒超时）；当全局为 `deny` 且未授予单应用 `allow_always` 时直接拒绝。
 
 ## 代码地图与 DSH 约束
 
-- <code>package.json</code> 是 DSH bundle 清单；<code>cordis.patch.yml</code> 插入 id 为 <code>app-center</code>、name 为 <code>dsh-app-center</code> 的插件行；<code>index.js</code> 是空 Host 入口。
-- <code>client.js</code> 是手写的 <code>window.__ModuleLoader__.load</code> 模块，id 必须等于包名 <code>dsh-app-center</code>。首期故意没有构建步骤和第三方依赖；不要为了顺手重构引入打包器。
-- 客户端只注册两个地方：<code>sidebar.panellist</code>（id <code>app-center</code>、order 20）和 keyed 的 <code>main</code>（key <code>app-center</code>）。二者 id 必须一致，由 DSH 自带布局完成切换。
-- 客户端 apply 要先确认 <code>document.documentElement.dataset.platform === "darwin"</code>。不要绕过这个判断。
-- 界面只能使用 DSH 的主题 token（<code>--dsw-alias-*</code>），不要写死颜色；所有 class 加 <code>dsh-app-center-</code> 前缀，样式用组件内 <code>&lt;style&gt;</code> 随组件卸载清理。不要改 DSH 本体或给 <code>document.body</code> 追加东西。
-- 不要 <code>require</code> 或 import DSH 的 Client UI primitives / 其他 Harness Client 包来做界面；需要按钮、弹层等就自己写最小语义实现（当前就是如此）。不要读别的插件的 DOM/CSS。
-- 所有可见文字都走 <code>ctx.locale.register(NS, { zh, en })</code>，两种语言同步修改。插件管理元数据在 <code>locale/en.json</code> 与 <code>locale/zh.json</code>。
-- 不要直接写用户 profile 的 <code>package.json</code> / <code>cordis.patch.yml</code>；需要安装或重载时用 <code>plugin_manager</code> 的 bundle 操作。
-- 不要为「以后可能用得上」加 Host 服务、工具、Agent 集成、状态管理库或通用组件库。保持 KISS。
+- `package.json`：DSH bundle 清单（`0.2.0`，`engines.dsh: "^0.3.0-rc.4"`，`dependencies` 声明 `dsh-better-ptc` / `dsh-better-ask-user`）；`cordis.patch.yml`：禁用默认 `ui-user-questions`，插入 `dsh-better-ptc`、`dsh-better-ask-user`、`timeline-experimental`（`@deepseek-ai/dsh-timeline`）、语音输入/朗读单例行（默认 `deepseek-asr` / `deepseek-tts`）、`app-center` 与双创建预设。
+- `skills/uiux-design/`：内嵌于创建预设的 UI/UX 生产设计规范（`SKILL.md`、`assets/tokens.css`、`references/01..06`）。
+- `src/shared/types.ts`：Host / Client / Bridge 共享类型与 16 个 `/app-center` RPC 契约（严格遵循 DSH `0.3.0-rc.4` Connection RPC `{ ok: true, value }` / `{ ok: false, error: { code, message, details } }` 信封）。
+- `src/host/` → 由 `scripts/build.mjs`（esbuild）打包为 `index.js`（ESM）：
+  - `index.ts`、`registry.ts`、`packager.ts`、`bridge.ts`、`permissions.ts`、`rpc.ts`、`presets.ts`、`voice-setup.ts`、`visual-files.ts`、`types-dsh.ts`、`host.test.mjs`。
+- `src/client/` → 由 `scripts/build.mjs`（esbuild）打包为 `client.js`（外层包裹 `window.__ModuleLoader__.load({ id: "dsh-app-center", ... })`，仅 external `react` 与 `react/jsx-runtime`）：
+  - `index.ts`、`AppCenterPage.tsx`、`Onboarding.tsx`、`AppList.tsx`、`AppDetail.tsx`、`SettingsView.tsx`、`StarterPreviewGrid.tsx`、`CreateStudio.tsx`、`VisualAskCard.tsx`、`TimelineView.tsx`、`VoiceHoldButton.tsx`、`PermissionBanner.tsx`、`rpc.ts`、`wav.ts`、`locale.ts`、`styles.ts`、`icons.tsx`、`types.ts`。
+- `native/`：`AppCenterShell.swift`、`build.sh`、预编译产物 `native/bin/dsh-app-shell`（零外部依赖 Swift/AppKit + WKWebView 通用外壳）。
+- `sdk/`：`dsh-app-sdk.js`（双模 Browser `window.DSHApp` + Node ESM）、`dsh-app-sdk.d.ts`、`dsh-app-cli.mjs`、`sdk.test.mjs`。
+- `scripts/`：`build.mjs`（构建）、`check.mjs`（静态一致性校验）、`package-app.mjs`（打包签名 `.app` CLI）。
+- `templates/app/`：新建 APP 的 schemaVersion 2 可复制骨架（`app.json`、`ui/index.html`、`ui/floating.html`、`icon.svg`、`AGENTS.md`、`README.md`、`docs/README.md`，内置 `/uiux-design` 视觉范例）。
+- 客户端只注册两个槽位：`sidebar.panellist`（`id: 'app-center'`，`order: 20`）和 keyed `main`（`key: 'app-center'`）。通过 `appCenterAskInterceptor` 服务与 `dsh-better-ask-user` 协作，确保 `CreateStudio` 仅在挂载期间确定性地接管 `activeSessionId` 的 `user-questions/request`，其余会话一律 `next()` 放行。
+- **Cordis 4 严格注入约束**：Host 与 Client 均禁止在未声明 `inject` 的前提下直接读取 `ctx.<service>`；可选服务统一通过 `ctx.get(...)` / `getHostService(...)` / `getClientService(...)` 或 `ctx.inject([...], ...)` 获取。
+- 界面遵循 `/uiux-design` 规范与 DSH 宿主令牌映射：只能使用 DSH 主题 token（`--dsw-alias-*`、`--dsw-radius-*`、`--dsw-elevation-*` 映射至作用域 `--ui-*`），禁止写死 hex / rgb 颜色；采用同心双托盘结构、零左侧彩条、无过冲克制动效与标准密度（`13.5px/20px`、`tabular-nums`）；class 统一加 `dsh-app-center-` 前缀；样式通过组件内 `<style>` 注入并随卸载清理；禁止导入 DSH Client UI primitives；禁止修改 DSH 本体或给 `document.body` 追加节点。
+- 不要直接写用户 profile 的 `package.json` / `cordis.patch.yml`；安装或重载应走 `plugin_manager` 的 bundle 操作。
+- 保持最小改动与 KISS，不要引入不必要的运行时依赖或状态管理框架。
+
+## 常用命令
+
+```sh
+npm run build         # esbuild 构建 index.js + client.js
+npm run typecheck     # tsc 分别校验 tsconfig.host.json 与 tsconfig.client.json
+npm run check         # 静态一致性与约束校验（含 node --check）
+npm test              # 运行 src/host/*.test.mjs 与 sdk/*.test.mjs 单测
+./native/build.sh     # 编译、ad-hoc 签名并自测 native/bin/dsh-app-shell
+node scripts/package-app.mjs <appId>   # 将指定 APP 组装并签名到 ~/Applications
+```
 
 ## 修改之后
 
-1. 运行 <code>npm run check</code>（内含 <code>node --check</code>）。
-2. 若改了界面，在 DSH Desktop 里实际验证：左侧栏入口 → 首次选择 → 列表空态 → 新建占位弹层 → 模式切换与重新打开后的记忆。
-3. 验证结束后清掉测试写入的 <code>dsh-app-center.mode.v1</code>，让下一位用户看到首次选择。
-4. 行为或边界有变化时，同步更新 <code>docs/</code>、<code>README.md</code> 和相关提示词/模板。
-5. 若需要新的产品决定，先问用户；不要自己补一个「合理」答案。
+1. 若修改了 `src/`，运行 `npm run build && npm run typecheck && npm run check && npm test`；若修改了 `native/`，额外运行 `./native/build.sh`。
+2. 行为、API、manifest 或目录边界有变化时，同步更新 `docs/`、`README.md`、`prompts/` 和 `templates/app/`。
+3. 若改了界面或端到端创建流程，在 DSH Desktop 真机窗口中核验：左侧栏入口 → 首次模式选择/切换 → 列表与详情 → Creation Studio（Timeline、视觉原型 Ask、语音输入）→ 打包启动与权限审批。
+4. 若需要新的产品决定（如跨平台支持、正式签名/公证、分发策略等），先与用户确认；不要自行拍板。
 
-## 当前验证限制
+## 当前验证状态与限制
 
-- 模式持久化用的是当前 Desktop 客户端 origin 的 localStorage，不是 Host profile 配置，不跨设备同步。改这一点需要用户明确同意。
-- 本期没有自动化的 DOM/组件测试；真实界面验证用 DSH Desktop 窗口进行。<code>scripts/check.mjs</code> 只检查清单、文件、字典一致性等静态约束。
+- 自动化校验已覆盖：Host/SDK 单元与集成测试（`npm test`）、TypeScript 类型检查、静态约束校验（`scripts/check.mjs`）、`dsh-app-shell --self-test` 与 ad-hoc 签名校验。
+- 尚无自动化 DOM/E2E 浏览器测试；DSH Desktop 窗口内的完整交互链路（特别是麦克风实测 STT、系统通知、全局快捷键与高风险 `cua` 真实弹窗审批）需在真实 macOS 桌面环境人工验收。
+- 本地打包当前使用 ad-hoc 签名（`codesign --force --deep --sign -`），不包含 Developer ID 正式签名与 Apple 公证。

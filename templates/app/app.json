@@ -1,8 +1,47 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "my-app",
   "name": "我的 APP",
   "description": "用一句话说明这个 APP 做什么。",
   "version": "0.1.0",
-  "icon": "icon.svg"
+  "icon": "icon.svg",
+  "runtime": {
+    "type": "native-shell",
+    "entry": "ui/index.html",
+    "window": {
+      "width": 960,
+      "height": 680,
+      "minWidth": 520,
+      "minHeight": 400,
+      "resizable": true,
+      "showOnLaunch": true,
+      "title": "我的 APP"
+    },
+    "floating": {
+      "enabled": true,
+      "entry": "ui/floating.html",
+      "width": 360,
+      "height": 260,
+      "alwaysOnTop": true
+    },
+    "tray": {
+      "enabled": true,
+      "tooltip": "我的 APP",
+      "hideOnClose": true
+    },
+    "hotkeys": []
+  },
+  "capabilities": {
+    "agent": true,
+    "stt": false,
+    "tts": false,
+    "cua": false,
+    "schedule": false,
+    "mcp": false,
+    "skills": false,
+    "workspace": true
+  },
+  "permissions": {
+    "cuaPolicy": "ask"
+  }
 }

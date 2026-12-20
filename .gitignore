@@ -1,4 +1,8 @@
-# Logs
+# OS & local build temp files
+.DS_Store
+.client.tmp.cjs
+*.app/
+
 logs
 *.log
 npm-debug.log*

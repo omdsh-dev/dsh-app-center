@@ -1,56 +1,137 @@
-# 架构：当前实现与未来目标
+# 架构：已实现系统设计与边界
 
-## 当前真实实现（已实现）
+## 整体分层（已实现）
 
-环境：DSH Desktop 0.3.0-rc.4，macOS。
+环境：macOS（`darwin`），DSH Desktop `^0.3.0-rc.4`，Node.js `>=22`。
 
-~~~
+```text
 DSH Desktop (macOS)
-└─ dsh-app-center bundle
-   ├─ index.js                      Host 入口：空 apply
-   ├─ client.js                     Client 模块（window.__ModuleLoader__）
-   │  ├─ sidebar.panellist          id: app-center，order: 20
-   │  ├─ main (keyed)               key: app-center
-   │  ├─ locale namespace           appCenter：zh / en
-   │  └─ localStorage               dsh-app-center.mode.v1
-   ├─ locale/*.json                 插件管理使用的 title / description
-   └─ icon.svg                      插件图标
-~~~
+├─ dsh-app-center (bundle)
+│  ├─ cordis.patch.yml
+│  │  ├─ 禁用 ui-user-questions
+│  │  ├─ 插入单例 dsh-better-ptc / dsh-better-ask-user / timeline-experimental / app-center
+│  │  ├─ 确保远程 STT/TTS 单例行（默认 deepseek-asr / deepseek-tts）
+│  │  └─ 插入双创建预设: app-center-ordinary / app-center-professional（仅挂载 skills/uiux-design/）
+│  ├─ index.js  (esbuild <- src/host/index.ts)
+│  │  ├─ AppRegistry        ~/.dsh/app-center/ (apps/, tokens.json, state.json, app-sessions.json)
+│  │  ├─ PermissionManager  manifest 能力开关 + cua 高风险交互审批 (60s timeout)
+│  │  ├─ CapabilityBridge   127.0.0.1:0 HTTP (/v1/*) + RFC 6455 WS (/ws), runtime.json (0600)
+│  │  ├─ Packager           组装 .app + Info.plist + AppIcon.icns + ad-hoc codesign
+│  │  ├─ Voice Setup        src/host/voice-setup.ts 自动切换远程 deepseek-asr / deepseek-tts
+│  │  ├─ /app-center RPC    16 个所有者鉴权 RPC 方法（Connection RPC { ok, value | error } 信封）
+│  │  └─ betterAskUser 钩子 requireVisualForPreset('app-center-ordinary' | 'app-center-professional')
+│  └─ client.js (esbuild <- src/client/index.ts, window.__ModuleLoader__.load)
+│     ├─ sidebar.panellist  id: 'app-center', order: 20
+│     ├─ main (keyed)       key: 'app-center'
+│     ├─ Views              Onboarding / AppList / StarterPreviewGrid / CreateStudio / AppDetail / SettingsView
+│     ├─ appCenterAskInterceptor  确定性接管 CreateStudio 当前会话提问
+│     ├─ locale namespace   appCenter (zh / en, src/client/locale.ts)
+│     └─ localStorage       dsh-app-center.mode.v1 (与 Host state.json 同步)
+├─ native/bin/dsh-app-shell (Swift/AppKit + WKWebView 通用外壳，零外部依赖)
+└─ sdk/                     dsh-app-sdk.js (Browser/Node ESM) + .d.ts + dsh-app-cli.mjs
+```
 
-- **没有 Host 服务。** 本期不读写文件、不调用 RPC、不注册工具，也不发网络请求。
-- **不加工 DSH 本体。** 插件只通过 DSH 的 <code>sidebar.panellist</code> 和 <code>main</code> 槽位贡献界面；点击侧栏后由 DSH 自带的布局把主面板切到 key 为 <code>app-center</code> 的条目。
-- **平台限制有两层。** manifest 的 <code>dsh.bundle.platforms</code> 限定 Node Host 为 <code>darwin</code>；客户端 apply 还会检查 <code>document.documentElement.dataset.platform === "darwin"</code>，普通 Web 页面就算加载了模块也不会注册入口。
-- **模式状态只在客户端。** 使用 localStorage 的 <code>dsh-app-center.mode.v1</code>；读取时只接受 <code>ordinary</code> 或 <code>professional</code>，其他值按「未选择」处理。它属于当前 Desktop 客户端 origin，不写进 DSH profile，不同步到其他设备。
-- **「我的 APP」是常量空态。** 没有读取目录或数据源，没有示例数据；「新建 APP」打开的是静态占位弹层。
-- **样式只用 DSH 主题 token。** <code>--dsw-alias-*</code>、<code>--dsw-radius-*</code>、<code>--dsw-elevation-*</code> 等变量由 DSH 主题提供，自动适配浅/深色；全部 class 带 <code>dsh-app-center-</code> 前缀，样式随页面组件卸载。
-- **不导入 DSH 客户端 UI 组件。** 按钮、单选卡片、模态按最小语义自行实现：原生 radio、<code>&lt;dialog&gt;</code> 的 showModal、Escape 与焦点归还、<code>aria-*</code>、focus-visible 描边。
+## 平台与样式硬约束
 
-## 未来目标（规划 / 草案，尚未实现）
+- **双层 macOS 门禁**：`package.json` 的 `dsh.bundle.platforms` 仅限 `["darwin"]`；Host 在 `process.platform !== 'darwin'` 时直接退出；Client 在 `document.documentElement.dataset.platform !== 'darwin'` 时不注册任何槽位。
+- **不侵入 DSH 本体**：仅注册 `sidebar.panellist`（`id: 'app-center'`，`order: 20`）与 keyed `main`（`key: 'app-center'`），不修改 DSH 源码、不向 `document.body` 追加节点、不引入 DSH Client UI primitives。
+- **纯主题 Token 与 `/uiux-design` 样式**：在 `.dsh-app-center-page` / `.dsh-app-center-dialog` 上将作用域 `--ui-*` 严格映射至 DSH `--dsw-alias-*` / `--dsw-radius-*` / `--dsw-elevation-*` 变量，禁止写死 hex / rgb 颜色；采用同心双托盘结构（`16px = 12px + 4px`）、零左侧彩条、无过冲克制动效（`cubic-bezier(0.22, 1, 0.36, 1)`）、`aspect-ratio` 防抖与 `tabular-nums`；class 均以 `dsh-app-center-` 为前缀，随组件内 `<style>` 挂载/卸载自动清理。
+- **Cordis 4 严格注入安全**：Host 与 Client 均禁止直接读取未声明 `inject` 的 `ctx.<service>`；可选服务一律经 `ctx.get(...)` / `getHostService(...)` / `getClientService(...)` 或 `ctx.inject([...], ...)` 获取，并通过 Cordis 4 严格代理回归测试校验。
+- **构建产物**：`scripts/build.mjs` 使用 esbuild 将 `src/host/index.ts` 打为 `index.js`（ESM），将 `src/client/index.ts` 打为 `client.js`（包裹 `window.__ModuleLoader__.load({ id: "dsh-app-center", ... })`，仅 external `react` 与 `react/jsx-runtime`）。
 
-~~~
-APP 中心（DSH Desktop 内）
-   ├─ 读取/校验 ~/.dsh/app-center/apps/<id>/app.json
-   ├─ 管理 APP 生命周期
-   └─ 打开 APP
-          ↓
-   独立图标的 macOS APP（形态未定）
-          ├─ 依赖 DSH；DSH 未运行时尝试自动启动，失败则提示
-          ├─ 通过 DSH 的能力接口使用会话、agent、工具、模型、权限等
-          └─ 生成物按约定放在 ~/Applications
-~~~
+## 双预设与视觉原型 Ask 机制（已实现）
 
-已确认但尚未实现的方向：
+### 1. 创建预设 vs 运行时预设
 
-- APP 源文件与清单放 <code>~/.dsh/app-center/apps/&lt;id&gt;/</code>，生成的 .app 放 <code>~/Applications</code>。
-- APP 不注册 DSH 侧栏入口；APP 中心是管理入口。
-- APP 启动时如 DSH 没运行，先尝试自动启动 DSH，失败后给用户明确提示。
-- 普通 / 专业模式的提示词只为新建 APP 使用，不影响其他会话。
+- **创建预设（`cordis.patch.yml`）**：`app-center-ordinary` 与 `app-center-professional` 均逐字源自 `0.3.0-rc.4` 的 `presets/ptc.patch.yml`，**仅移除 `planning` 与 `tool-schedule`**：
+  - 保留：`tool-registry-ptc`、`tool-todo`（`allowParallelInProgress: true`，驱动官方 Timeline）、`tool-goal`、`tool-ask-user`、`tool-bash`、`tool-fs`、`tool-web`、`tool-subagent` 等。
+  - 新增：`dsh-better-ask-user/visual-mode`（作用域严格限定在该 preset 的 `agentCtx` 内，不泄漏给其他会话）。
+  - 新增技能目录：仅在双创建预设的 `skill-filesystem` `config.customSkillDirs` 中追加 `dsh-app-center/skills`（内嵌 `skills/uiux-design/`，零影响其他 DSH 模式）。
+  - Host 同时通过 `ctx.inject(['betterAskUser'], ...)` 调用 `ctx.betterAskUser.requireVisualForPreset` 对这两个 preset 强制启用视觉原型约束。
+- **运行时预设**：已打包 APP 调用 `POST /v1/agent/sessions` 创建业务会话时，仅允许原版 `ptc`（默认）、`standard`、`minimal`，与创建预设彻底隔离。
 
-这些都是目标，不是 API 契约。以下问题还没有答案：独立 APP 的确切形态、调用 DSH 能力的接口与身份/权限模型、构建和签名方式、更新与卸载策略、正式 manifest schema。不要在实现中把它们当作已定事实。参见 [app-format.md](app-format.md) 和 [roadmap.md](roadmap.md)。
+### 2. 本地 HTML 文件引用视觉原型（`dsh-better-ask-user`）
+
+- 在 `ask_user_question` schema 中以增量可选字段扩展：
+  - 问题级：`visualPath?: string`、`visualLayout?: 'grid' | 'split' | 'tabs'`、`allowTextOnly?: boolean`
+  - 选项级：`visualPath?: string`
+- 启用强制视觉模式后，若问题与选项均未提供 `visualPath` 且未显式声明 `allowTextOnly: true`，工具校验会返回明确错误要求模型先写入 HTML 原型。
+- **安全边界**（`dsh-better-ask-user/src/visual.ts` 与本仓库 `src/host/visual-files.ts`）：
+  - 仅接受 `.html` / `.htm` 扩展名（`realpath` 前后双重校验）。
+  - 词法路径与符号链接解析后必须位于会话 `cwd` 或 `~/.dsh/app-center/` 内，严防路径穿越与符号链接逃逸。
+  - 仅允许常规文件，体积上限 **256 KiB**。
+  - 客户端渲染使用 `<iframe sandbox="allow-scripts" srcDoc={html} />`，隔离宿主源权限。
+- **确定性会话拦截（消除 FIFO 瀑布流竞争）**：`dsh-app-center` 在客户端加载时提供 `appCenterAskInterceptor` 服务并在 `ctx.inject(['remote'], ...)` 内监听 `user-questions/request`；`dsh-better-ask-user` 在 `answerQuestion` 中检查 `ctx.get('appCenterAskInterceptor')?.claims?.(sessionId)`，若当前会话已被 `CreateStudio` Stage 2 认领则先缓存视觉 HTML 再立即调用 `next()` 移交渲染；其余会话一律由 `dsh-better-ask-user` 正常处理，卸载或点击「查看完整会话」时先释放认领。
+- **冷缓存回退**：本仓库提供 `readVisualFile` RPC；`dsh-better-ask-user` 同时挂载鉴权路由 `GET /api/better-ask-user/visual`（`Cache-Control: no-store`、`X-Content-Type-Options: nosniff`）供历史回顾读取。
+
+## 远程语音默认配置（`src/host/voice-setup.ts`）
+
+- `cordis.patch.yml` 插入语音输入与朗读相关单例行，默认配置 `speech-to-text` 为 `defaultProvider: deepseek-asr`（`autoOrder: [deepseek-asr, sensevoice-local]`）以及 `text-to-speech` 为 `defaultProvider: deepseek-tts`。
+- Host 启动时通过 `bindRemoteVoiceSetup(ctx)`（内部严格使用 `ctx.inject(['speechController'], ...)` 与 `ctx.inject(['textToSpeech'], ...)`）自动检测当前提供商：若存在 `deepseek-asr` 且处于 `auto` 或本地提供商，则调用 `speechController.configure({ providerId: 'deepseek-asr' })`；若 `text-to-speech` 非 `deepseek-tts`，则通过 `settings.update` 切换；缺失服务时静默跳过，绝不修改用户 profile 的 `package.json`。
+
+## `/app-center` RPC 契约（16 个方法）
+
+定义在 `src/shared/types.ts`，由 `src/host/rpc.ts` 处理所有者鉴权；返回格式严格遵循 DSH `0.3.0-rc.4` Connection RPC 信封（成功 `{ ok: true, value: T }`，失败 `{ ok: false, error: { code, message, details } }`）：
+
+| 方法 | 用途 |
+|---|---|
+| `getState` | 返回当前 `mode`、`bridge` 状态、`apps`（含派生 `formFactor`/`primaryShortcut`）、`pendingApprovals`、`speechAvailable`、`voice`、`paths` 与 `defaultCuaPolicy` |
+| `setMode` | 持久化 `ordinary` / `professional` 至 `state.json` |
+| `listApps` | 扫描并返回 `AppSummary[]` |
+| `getApp` | 返回 `AppDetail`（含 manifest 及 `build` / `runtime` 会话列表） |
+| `startCreate` | 按模板初始化 APP 目录、写入初始清单并启动对应预设的创建会话 |
+| `startIterate` | 针对已有 APP 启动迭代会话 |
+| `launchApp` | 启动 `~/Applications/<Name>.app` |
+| `repackApp` | 重新组装并 ad-hoc 签名 `.app` |
+| `deleteApp` | 卸载 `.app`（可选同时删除源目录） |
+| `updateCapabilities` | 更新 `app.json` 的 `capabilities` 与 `permissions.cuaPolicy`（供程序化/维护调用，UI 仅作只读展示） |
+| `resolveApproval` | 响应高风险权限审批（`allow_once` / `allow_always` / `deny`） |
+| `readVisualFile` | 安全读取本地 HTML 原型文件内容 |
+| `getCreationPromptStatus` | 轮询创建会话运行状态、Timeline 投影、错误与打包状态 |
+| `syncVoiceRemote` | 重新检测并切换 STT/TTS 至远程 API（`deepseek-asr` / `deepseek-tts`），返回最新 `VoiceStatusInfo` |
+| `setDefaultCuaPolicy` | 持久化全局默认 `cua` 策略（`ask` / `deny`）至 `state.json` |
+| `openPathInFinder` | 仅限白名单目标（`appsDir` / `applicationsDir` / 已注册 `appDir` / `bundle`）在 Finder 打开，严拒任意路径 |
+
+## 本地 DSH Capability Bridge（`src/host/bridge.ts`）
+
+- 监听 `127.0.0.1:0`（随机空闲端口），启动后原子写入 `~/.dsh/app-center/runtime.json`（权限 `0600`），插件卸载时自动清理。
+- **鉴权**：除公开的 `GET /v1/health`（供原生外壳自动拉起轮询）外，所有 HTTP 与 WebSocket 请求必须携带有效 `Authorization: Bearer <appToken>` 与 `X-DSH-App-Id`（与 `~/.dsh/app-center/tokens.json` 中 `0600` token 通过 `timingSafeEqual` 比对）。
+
+| 路由 | 方法 | 能力要求 | 说明 |
+|---|---|---|---|
+| `/v1/health` | `GET` | 公开 | 服务健康检查与各 DSH 服务可用性探测 |
+| `/v1/app/me` | `GET` | 鉴权 | 返回当前 APP manifest、目录与权限配置 |
+| `/v1/agent/sessions` | `POST` | `agent` | 创建运行时会话（`ptc` / `standard` / `minimal`），标记 `role: 'runtime'` |
+| `/v1/agent/sessions` | `GET` | `agent` | 列出当前 APP 的会话 |
+| `/v1/agent/sessions/:id/prompt` | `POST` | `agent` | 向归属本 APP 的会话发送消息 |
+| `/v1/agent/sessions/:id/cancel` | `POST` | `agent` | 取消会话运行 |
+| `/v1/agent/sessions/:id/state` | `GET` | `agent` | 获取会话状态与投影 |
+| `/v1/agent/models` | `GET` | `agent` | 列出可用模型 |
+| `/ws` | `WS` | 鉴权 + 归属 | RFC 6455 WebSocket 实时订阅会话事件流（支持自动重连） |
+| `/v1/stt/catalog` | `GET` | `stt` | 查询 STT 模型/提供商目录 |
+| `/v1/stt/transcribe` | `POST` | `stt` | 转写 base64 WAV 音频（兼容 `audioBase64` / `wavBase64`） |
+| `/v1/tts/synthesize` | `POST` | `tts` | 合成语音（默认将 PCM16 封装为 `audio/wav`，也支持 `pcm`） |
+| `/v1/cua/status` | `GET` | 鉴权 | 查询 CUA 可用性、manifest 开关与当前 `cuaPolicy` |
+| `/v1/cua/run` | `POST` | `cua`（高风险） | 执行桌面自动化，按分级审批策略放行/阻断 |
+| `/v1/schedule/list` | `GET` | `schedule` | 列出定时任务 |
+| `/v1/schedule/create` | `POST` | `schedule` | 创建定时任务 |
+| `/v1/schedule/update` | `POST` | `schedule` | 更新定时任务（对接 DSH `schedule.edit`） |
+| `/v1/schedule/:id` | `PATCH` / `DELETE` | `schedule` | 修改或取消/删除定时任务 |
+| `/v1/skills/list` | `GET` | `skills` | 列出可用 Skills |
+| `/v1/mcp/list` | `GET` | `mcp` | 列出 MCP Servers |
+
+## 分级权限模型（`src/host/permissions.ts`）
+
+1. **清单显式声明**：8 项能力（`agent` / `stt` / `tts` / `cua` / `schedule` / `mcp` / `skills` / `workspace`）均需在 `app.json` 中显式为 `true`，未开启返回 `403`。
+2. **常规能力自动放行**：除 `cua` 外的 7 项能力在 `app.json` 开启后即可调用。
+3. **高风险能力（`cua`）交互审批（叠加全局默认策略）**：
+   - 单应用 `cuaPolicy: 'allow_always'`：直接放行（优先于全局默认策略）。
+   - 单应用 `cuaPolicy: 'deny'`：直接返回 `403`。
+   - 全局 `defaultCuaPolicy: 'deny'`（设置中心配置，默认 `'ask'`）且无单应用 `allow_always` 授权：直接返回 `403`，不弹卡打扰。
+   - `ask` 策略：挂起请求并在 APP 中心 `PermissionBanner` 显示审批卡片（`allow_once` / `allow_always` / `deny`）；选择 `allow_always` 会自动写回 `app.json`；超时 60 秒返回 `408`。
 
 ## 设计原则
 
-- **KISS：** 首期没有 Host 代码、构建器、依赖库或通用框架。
-- **复用 DSH，不复制 DSH：** 模型、会话、agent、工具与权限应由 DSH 本体提供；APP 中心不维护第二套 agent 循环。
-- **用户可见状态必须真实：** 空态就是空态；占位就明确说明尚未实现。
-- **先落到真实 DSH 槽位中验证：** 通过 DSH Desktop 窗口验证，不改 DSH 本体，也不把独立的 mock HTML 当作成品。
+- **复用 DSH，不复制 DSH**：会话、模型、STT/TTS、CUA、Schedule、Skills、MCP、Timeline 与视觉问答全部复用 DSH 本体与配套插件。
+- **最小权限与显式边界**：Token 分 APP 隔离、文件 `0600`、HTML 沙盒渲染、路径 `realpath` 防穿越。
+- **用户可见状态真实**：无伪造示例数据；未完成验证的真机环节明确标注。

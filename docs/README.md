@@ -2,13 +2,13 @@
 
 | 文档 | 内容 |
 |---|---|
-| [product.md](product.md) | APP 的定义、APP 中心、两种用户模式、首期流程和范围 |
-| [architecture.md](architecture.md) | 当前真实实现与未来目标架构、约束与数据边界 |
-| [app-format.md](app-format.md) | 未来 APP 目录、草案 manifest、图标、启动行为 |
-| [roadmap.md](roadmap.md) | 首期完成项、后续候选、未决问题 |
+| [product.md](product.md) | APP 定义、双用户模式、Creation Studio 流程、权限与范围 |
+| [architecture.md](architecture.md) | 已实现架构、Host/Client 契约、本地 Bridge API、双预设与视觉 Ask 机制 |
+| [app-format.md](app-format.md) | APP 源目录、`app.json` v2、打包产物、`window.dshNative`、`DSHApp` SDK 与 CLI |
+| [roadmap.md](roadmap.md) | 已完成项、待真机验收项、后续路线图与未决问题 |
 
-所有文档写简体中文。状态约定：
+所有文档使用简体中文编写。状态约定：
 
-- **已确认**：用户已经明确选择，可以直接作为后续设计和实现的依据。
-- **已实现**：当前仓库里已经有对应代码，并经过验证。
-- **规划 / 草案**：还没有实现，或者还需要技术验证；不能当成承诺或事实。
+- **已确认**：产品或架构决策已确定，作为设计与实现依据。
+- **已实现**：当前仓库已有对应代码，并通过构建与自动化检查/测试（真机窗口交互验收另行标注）。
+- **规划**：尚未实现，或需要进一步验证与产品拍板。

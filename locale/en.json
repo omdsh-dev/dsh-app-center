@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "App Center",
-    "description": "Discover, create, and manage DSH desktop apps. Open it from App Center in the left sidebar. This release provides first-use mode selection, an empty app list, and a new-app entry; app creation is not available yet."
+    "description": "Discover, create, and manage standalone macOS desktop apps with windows, floating panels, menu bar popovers, global hotkeys, voice input, read-aloud, and scheduled runs. Open it from App Center in the left sidebar."
   }
 }

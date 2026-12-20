@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>悬浮面板</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --ui-canvas: #F6F7F9;
+      --ui-tray: #EFF1F5;
+      --ui-surface: #FFFFFF;
+      --ui-surface-hover: #F2F4F8;
+      --ui-border: rgba(17, 18, 20, 0.08);
+      --ui-border-strong: rgba(17, 18, 20, 0.14);
+      --ui-ink: #111214;
+      --ui-ink-2: #525866;
+      --ui-accent: #4176E6;
+      --ui-accent-hover: #3566D1;
+      --ui-accent-fg: #FFFFFF;
+      --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ui-canvas: #111214;
+        --ui-tray: #17181B;
+        --ui-surface: #1E2024;
+        --ui-surface-hover: #25282E;
+        --ui-border: rgba(255, 255, 255, 0.08);
+        --ui-border-strong: rgba(255, 255, 255, 0.14);
+        --ui-ink: #EBEDF0;
+        --ui-ink-2: #A0A6B2;
+        --ui-accent: #7AAAFF;
+        --ui-accent-hover: #90B8FF;
+        --ui-accent-fg: #0D1117;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 8px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      font-size: 13.5px;
+      line-height: 20px;
+      background: var(--ui-canvas);
+      color: var(--ui-ink);
+      -webkit-font-smoothing: antialiased;
+    }
+    .tray {
+      padding: 4px;
+      border-radius: 16px;
+      background: var(--ui-tray);
+      border: 1px solid var(--ui-border);
+    }
+    .card {
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--ui-surface);
+      border: 1px solid var(--ui-border);
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    p { margin: 0 0 12px; font-size: 12.5px; line-height: 18px; color: var(--ui-ink-2); }
+    button {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid var(--ui-border-strong);
+      background: var(--ui-surface);
+      color: var(--ui-ink);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 110ms var(--ui-ease);
+    }
+    button:hover { background: var(--ui-surface-hover); }
+    button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+    button.primary {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+      border-color: transparent;
+    }
+    button.primary:hover { background: var(--ui-accent-hover); }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="tray">
+    <div class="card">
+      <div class="row">
+        <h2>快捷悬浮窗</h2>
+        <button id="btn-hide" type="button">收起</button>
+      </div>
+      <p>可置于所有桌面空间最上层，随时触发 DSH Agentic 或原生桌面能力。</p>
+      <button id="btn-main" type="button" class="primary">打开主窗口</button>
+    </div>
+  </div>
+
+  <script src="/sdk/dsh-app-sdk.js"></script>
+  <script>
+    document.getElementById('btn-hide').addEventListener('click', () => {
+      window.DSHApp.floating.hide().catch(() => {})
+    })
+    document.getElementById('btn-main').addEventListener('click', () => {
+      window.DSHApp.window.show().then(() => window.DSHApp.window.focus()).catch(() => {})
+    })
+  </script>
+</body>
+</html>

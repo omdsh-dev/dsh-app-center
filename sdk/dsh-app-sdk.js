@@ -1,0 +1,1006 @@
+/**
+ * DSH App Center SDK (Zero-dependency, pure classic-script IIFE / UMD)
+ *
+ * Usage (Browser / WKWebView classic <script>):
+ *   <script src="/sdk/dsh-app-sdk.js"></script>
+ *   -> window.DSHApp
+ *
+ * Usage (ESM — Node or Browser <script type="module">):
+ *   import DSHApp, { createDSHApp, encodePcm16Wav } from './dsh-app-sdk.mjs'
+ */
+
+;(function initDSHAppSDK(root) {
+  class DSHBridgeError extends Error {
+    constructor(code, message, status = 0, details = undefined) {
+      super(message || code)
+      this.name = 'DSHBridgeError'
+      this.code = code
+      this.status = status
+      this.details = details
+    }
+  }
+
+  function bytesToBase64(bytes) {
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
+    if (typeof Buffer !== 'undefined') {
+      return Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength).toString('base64')
+    }
+    let binary = ''
+    const chunkSize = 0x8000
+    for (let i = 0; i < arr.length; i += chunkSize) {
+      const sub = arr.subarray(i, Math.min(i + chunkSize, arr.length))
+      binary += String.fromCharCode.apply(null, sub)
+    }
+    return btoa(binary)
+  }
+
+  function base64ToBytes(base64) {
+    const clean = String(base64 || '').replace(/^data:[^;]+;base64,/, '').trim()
+    if (typeof Buffer !== 'undefined') {
+      const buf = Buffer.from(clean, 'base64')
+      return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+    }
+    const binary = atob(clean)
+    const out = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) {
+      out[i] = binary.charCodeAt(i)
+    }
+    return out
+  }
+
+  /**
+   * Downsample / resample mono Float32 PCM samples and encode to 16-bit PCM RIFF WAV.
+   * Default targetSampleRate is 16000 Hz (required by DSH STT).
+   */
+  function encodePcm16Wav(samples, inputSampleRate, targetSampleRate = 16000) {
+    const src = samples instanceof Float32Array ? samples : new Float32Array(samples || [])
+    const inRate = Math.max(1, Number(inputSampleRate) || targetSampleRate)
+    const outRate = Math.max(1, Number(targetSampleRate) || 16000)
+
+    let resampled
+    if (inRate === outRate || src.length === 0) {
+      resampled = src
+    } else {
+      const ratio = inRate / outRate
+      const outLen = Math.max(1, Math.round(src.length / ratio))
+      resampled = new Float32Array(outLen)
+      for (let i = 0; i < outLen; i++) {
+        const pos = i * ratio
+        const idx = Math.floor(pos)
+        const frac = pos - idx
+        const s0 = src[idx] ?? 0
+        const s1 = src[Math.min(idx + 1, src.length - 1)] ?? s0
+        resampled[i] = s0 + (s1 - s0) * frac
+      }
+    }
+
+    const numSamples = resampled.length
+    const dataBytes = numSamples * 2
+    const buffer = new ArrayBuffer(44 + dataBytes)
+    const view = new DataView(buffer)
+
+    function writeAscii(offset, str) {
+      for (let i = 0; i < str.length; i++) {
+        view.setUint8(offset + i, str.charCodeAt(i))
+      }
+    }
+
+    writeAscii(0, 'RIFF')
+    view.setUint32(4, 36 + dataBytes, true)
+    writeAscii(8, 'WAVE')
+    writeAscii(12, 'fmt ')
+    view.setUint32(16, 16, true) // PCM chunk size
+    view.setUint16(20, 1, true) // PCM format
+    view.setUint16(22, 1, true) // mono
+    view.setUint32(24, outRate, true)
+    view.setUint32(28, outRate * 2, true) // byte rate (sampleRate * channels * bytesPerSample)
+    view.setUint16(32, 2, true) // block align
+    view.setUint16(34, 16, true) // bits per sample
+    writeAscii(36, 'data')
+    view.setUint32(40, dataBytes, true)
+
+    let offset = 44
+    for (let i = 0; i < numSamples; i++) {
+      const clamped = Math.max(-1, Math.min(1, resampled[i]))
+      const int16 = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff)
+      view.setInt16(offset, int16, true)
+      offset += 2
+    }
+
+    return new Uint8Array(buffer)
+  }
+
+  function mixToMono(audioBuffer) {
+    const chCount = audioBuffer.numberOfChannels || 1
+    const len = audioBuffer.length
+    if (chCount === 1) {
+      return new Float32Array(audioBuffer.getChannelData(0))
+    }
+    const mono = new Float32Array(len)
+    for (let ch = 0; ch < chCount; ch++) {
+      const data = audioBuffer.getChannelData(ch)
+      for (let i = 0; i < len; i++) {
+        mono[i] += data[i] / chCount
+      }
+    }
+    return mono
+  }
+
+  async function readNodeRuntimeFile(customPath) {
+    if (typeof process === 'undefined' || !process.versions?.node) return null
+    try {
+      const fs = await import('node:fs')
+      const os = await import('node:os')
+      const path = await import('node:path')
+      const runtimePath =
+        customPath ||
+        process.env.DSH_APP_CENTER_RUNTIME ||
+        path.join(os.homedir(), '.dsh', 'app-center', 'runtime.json')
+      if (!fs.existsSync(runtimePath)) return null
+      const raw = fs.readFileSync(runtimePath, 'utf8')
+      return JSON.parse(raw)
+    } catch {
+      return null
+    }
+  }
+
+  function normalizeBaseUrl(url) {
+    return String(url || '').replace(/\/+$/, '')
+  }
+
+  function buildWsUrl(wsUrl, httpUrl, params) {
+    let base = wsUrl
+    if (!base && httpUrl) {
+      base = normalizeBaseUrl(httpUrl).replace(/^http/i, 'ws') + '/ws'
+    }
+    if (!base) {
+      throw new DSHBridgeError('BRIDGE_NOT_CONFIGURED', 'DSH Bridge wsUrl is not available. Call DSHApp.ensureDSH() first.')
+    }
+    const u = new URL(base)
+    if (!u.pathname || u.pathname === '/') {
+      u.pathname = '/ws'
+    }
+    for (const [k, v] of Object.entries(params || {})) {
+      if (v !== undefined && v !== null && v !== '') {
+        u.searchParams.set(k, String(v))
+      }
+    }
+    return u.toString()
+  }
+
+  function createDSHApp(initialOptions = {}) {
+    const state = {
+      httpUrl: initialOptions.httpUrl || '',
+      wsUrl: initialOptions.wsUrl || '',
+      appId: initialOptions.appId || '',
+      appToken: initialOptions.appToken || '',
+      appDir: initialOptions.appDir || '',
+      runtimeFile: initialOptions.runtimeFile || '',
+      fetchImpl: initialOptions.fetch || null,
+      WebSocketImpl: initialOptions.WebSocket || null,
+      nativeOverride: initialOptions.native || null,
+      configLoaded: false,
+    }
+
+    function getNative() {
+      if (state.nativeOverride) return state.nativeOverride
+      if (typeof globalThis !== 'undefined' && globalThis.dshNative) {
+        return globalThis.dshNative
+      }
+      return null
+    }
+
+    function getFetch() {
+      const fn = state.fetchImpl || (typeof globalThis !== 'undefined' ? globalThis.fetch : null)
+      if (!fn) {
+        throw new DSHBridgeError('FETCH_UNAVAILABLE', 'No fetch implementation available in this runtime.')
+      }
+      return fn
+    }
+
+    function getWebSocketCtor() {
+      const ctor = state.WebSocketImpl || (typeof globalThis !== 'undefined' ? globalThis.WebSocket : null)
+      if (!ctor) {
+        throw new DSHBridgeError('WEBSOCKET_UNAVAILABLE', 'No WebSocket implementation available in this runtime.')
+      }
+      return ctor
+    }
+
+    function configure(patch = {}) {
+      if (patch.httpUrl !== undefined) state.httpUrl = patch.httpUrl
+      if (patch.wsUrl !== undefined) state.wsUrl = patch.wsUrl
+      if (patch.appId !== undefined) state.appId = patch.appId
+      if (patch.appToken !== undefined) state.appToken = patch.appToken
+      if (patch.appDir !== undefined) state.appDir = patch.appDir
+      if (patch.runtimeFile !== undefined) state.runtimeFile = patch.runtimeFile
+      if (patch.fetch !== undefined) state.fetchImpl = patch.fetch
+      if (patch.WebSocket !== undefined) state.WebSocketImpl = patch.WebSocket
+      if (patch.native !== undefined) state.nativeOverride = patch.native
+      return getSnapshotConfig()
+    }
+
+    function getSnapshotConfig() {
+      return {
+        httpUrl: state.httpUrl,
+        wsUrl: state.wsUrl,
+        appId: state.appId,
+        appToken: state.appToken,
+        appDir: state.appDir,
+      }
+    }
+
+    async function resolveConfig(forceReload = false) {
+      if (forceReload || !state.configLoaded || !state.httpUrl) {
+        const native = getNative()
+        if (native?.dsh?.getRuntimeConfig) {
+          try {
+            const cfg = await native.dsh.getRuntimeConfig()
+            if (cfg && typeof cfg === 'object') {
+              if (cfg.httpUrl && (!state.httpUrl || forceReload)) state.httpUrl = cfg.httpUrl
+              if (cfg.wsUrl && (!state.wsUrl || forceReload)) state.wsUrl = cfg.wsUrl
+              if (cfg.appId && !state.appId) state.appId = cfg.appId
+              if (cfg.appToken && !state.appToken) state.appToken = cfg.appToken
+              if (cfg.appDir && !state.appDir) state.appDir = cfg.appDir
+            }
+          } catch {
+            // Fall through to other discovery sources
+          }
+        } else {
+          const fileCfg = await readNodeRuntimeFile(state.runtimeFile)
+          if (fileCfg && typeof fileCfg === 'object') {
+            if (fileCfg.httpUrl && (!state.httpUrl || forceReload)) state.httpUrl = fileCfg.httpUrl
+            if (fileCfg.wsUrl && (!state.wsUrl || forceReload)) state.wsUrl = fileCfg.wsUrl
+          }
+          if (typeof process !== 'undefined' && process.env) {
+            if (!state.appId && process.env.DSH_APP_ID) state.appId = process.env.DSH_APP_ID
+            if (!state.appToken && process.env.DSH_APP_TOKEN) state.appToken = process.env.DSH_APP_TOKEN
+            if (!state.httpUrl && process.env.DSH_BRIDGE_HTTP_URL) state.httpUrl = process.env.DSH_BRIDGE_HTTP_URL
+            if (!state.wsUrl && process.env.DSH_BRIDGE_WS_URL) state.wsUrl = process.env.DSH_BRIDGE_WS_URL
+          }
+        }
+        state.configLoaded = true
+      }
+      return getSnapshotConfig()
+    }
+
+    async function request(method, path, { body, query, auth = true, signal, expectBinary = false } = {}) {
+      const cfg = await resolveConfig(false)
+      if (!cfg.httpUrl) {
+        throw new DSHBridgeError(
+          'BRIDGE_NOT_RUNNING',
+          'DSH Desktop Bridge URL not found. Call DSHApp.ensureDSH() or ensure DeepSeek Harness is running.'
+        )
+      }
+
+      const base = normalizeBaseUrl(cfg.httpUrl)
+      const url = new URL(base + (path.startsWith('/') ? path : '/' + path))
+      if (query && typeof query === 'object') {
+        for (const [k, v] of Object.entries(query)) {
+          if (v !== undefined && v !== null && v !== '') {
+            url.searchParams.set(k, String(v))
+          }
+        }
+      }
+
+      const headers = { Accept: expectBinary ? '*/*' : 'application/json' }
+      if (auth) {
+        if (cfg.appToken) headers['Authorization'] = `Bearer ${cfg.appToken}`
+        if (cfg.appId) headers['X-DSH-App-Id'] = cfg.appId
+      }
+
+      let serializedBody
+      if (body !== undefined) {
+        headers['Content-Type'] = 'application/json'
+        serializedBody = JSON.stringify(body)
+      }
+
+      const fetchFn = getFetch()
+      let res
+      try {
+        res = await fetchFn(url.toString(), {
+          method,
+          headers,
+          body: serializedBody,
+          signal,
+        })
+      } catch (err) {
+        throw new DSHBridgeError(
+          'NETWORK_ERROR',
+          `Failed to connect to DSH Bridge (${url.origin}): ${err?.message || err}`,
+          0,
+          { cause: err }
+        )
+      }
+
+      const contentType = (res.headers?.get?.('content-type') || '').toLowerCase()
+
+      if (!res.ok) {
+        let errPayload
+        try {
+          errPayload = contentType.includes('application/json') ? await res.json() : await res.text()
+        } catch {
+          errPayload = res.statusText
+        }
+        const message =
+          (errPayload && typeof errPayload === 'object' && (errPayload.error || errPayload.message)) ||
+          (typeof errPayload === 'string' && errPayload) ||
+          `Bridge HTTP ${res.status}`
+        const code =
+          (errPayload && typeof errPayload === 'object' && errPayload.code) ||
+          (res.status === 401 ? 'UNAUTHORIZED' : res.status === 403 ? 'FORBIDDEN' : 'HTTP_ERROR')
+        throw new DSHBridgeError(code, message, res.status, errPayload)
+      }
+
+      if (expectBinary && !contentType.includes('application/json')) {
+        const ab = await res.arrayBuffer()
+        const bytes = new Uint8Array(ab)
+        return {
+          audioBase64: bytesToBase64(bytes),
+          mimeType: contentType || 'audio/wav',
+          byteLength: bytes.byteLength,
+        }
+      }
+
+      if (res.status === 204) return { ok: true }
+      if (contentType.includes('application/json')) {
+        return await res.json()
+      }
+      const text = await res.text()
+      try {
+        return JSON.parse(text)
+      } catch {
+        return { ok: true, text }
+      }
+    }
+
+    async function ensureDSH(opts = {}) {
+      const native = getNative()
+      if (native?.dsh?.ensureRunning) {
+        const res = await native.dsh.ensureRunning(opts.timeoutMs)
+        if (res && res.ok) {
+          if (res.httpUrl) state.httpUrl = res.httpUrl
+          if (res.wsUrl) state.wsUrl = res.wsUrl
+          await resolveConfig(true)
+        }
+        return res
+      }
+
+      // Non-native environment: reload runtime.json and probe /v1/health
+      const cfg = await resolveConfig(true)
+      if (!cfg.httpUrl) {
+        return {
+          ok: false,
+          httpUrl: '',
+          wsUrl: '',
+          started: false,
+          error: 'DSH Desktop Bridge runtime.json not found. Please start DeepSeek Harness.',
+        }
+      }
+      try {
+        const healthRes = await request('GET', '/v1/health', { auth: false })
+        return {
+          ok: true,
+          httpUrl: cfg.httpUrl,
+          wsUrl: cfg.wsUrl,
+          started: false,
+          health: healthRes,
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          httpUrl: cfg.httpUrl,
+          wsUrl: cfg.wsUrl,
+          started: false,
+          error: err.message,
+        }
+      }
+    }
+
+    async function health() {
+      return await request('GET', '/v1/health', { auth: false })
+    }
+
+    async function me() {
+      return await request('GET', '/v1/app/me')
+    }
+
+    // --- Agent Namespace ---
+    const agent = {
+      async createSession({ preset, title, cwd, model } = {}) {
+        return await request('POST', '/v1/agent/sessions', {
+          body: { preset, title, cwd, model },
+        })
+      },
+      async listSessions(query) {
+        return await request('GET', '/v1/agent/sessions', { query })
+      },
+      async prompt(sessionId, { text, attachments, mode } = {}) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await request('POST', `/v1/agent/sessions/${encodeURIComponent(sessionId)}/prompt`, {
+          body: { text, attachments, mode },
+        })
+      },
+      async cancel(sessionId) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await request('POST', `/v1/agent/sessions/${encodeURIComponent(sessionId)}/cancel`, {
+          body: {},
+        })
+      },
+      async getState(sessionId) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await request('GET', `/v1/agent/sessions/${encodeURIComponent(sessionId)}/state`)
+      },
+      async getMessages(sessionId, { maxMessages, throughSeq, beforeSeq } = {}) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await request('GET', `/v1/agent/sessions/${encodeURIComponent(sessionId)}/messages`, {
+          query: { maxMessages, throughSeq, beforeSeq },
+        })
+      },
+      async getLastReply(sessionId) {
+        const res = await agent.getMessages(sessionId, { maxMessages: 20 })
+        return typeof res?.lastAssistantText === 'string' ? res.lastAssistantText : ''
+      },
+      async wait(sessionId, { timeoutMs, afterSeq, maxMessages } = {}) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await request('POST', `/v1/agent/sessions/${encodeURIComponent(sessionId)}/wait`, {
+          body: { timeoutMs, afterSeq, maxMessages },
+        })
+      },
+      async askAndWait(sessionId, text, { attachments, mode, timeoutMs, maxMessages, afterSeq } = {}) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        if (!text || !String(text).trim()) {
+          throw new DSHBridgeError('INVALID_ARG', 'text is required for agent.askAndWait')
+        }
+        let cursorAfterSeq = afterSeq
+        if (cursorAfterSeq === undefined) {
+          try {
+            const pre = await agent.getMessages(sessionId, { maxMessages: 1 })
+            if (typeof pre?.cursor === 'number') cursorAfterSeq = pre.cursor
+          } catch {
+            // Optional baseline cursor
+          }
+        }
+        await agent.prompt(sessionId, { text: String(text), attachments, mode })
+        const waited = await agent.wait(sessionId, {
+          timeoutMs,
+          afterSeq: cursorAfterSeq,
+          maxMessages,
+        })
+        return {
+          ok: true,
+          sessionId,
+          reason: waited?.reason || 'idle',
+          state: waited?.state || null,
+          replyText: typeof waited?.replyText === 'string' ? waited.replyText : '',
+          messages: Array.isArray(waited?.messages) ? waited.messages : [],
+          records: Array.isArray(waited?.records) ? waited.records : [],
+        }
+      },
+      async listModels() {
+        return await request('GET', '/v1/agent/models')
+      },
+      subscribe(sessionId, onEvent, opts = {}) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        const autoReconnect = opts.autoReconnect !== false
+        const baseDelay = Math.max(100, Number(opts.reconnectDelayMs) || 500)
+        const maxDelay = Math.max(baseDelay, Number(opts.maxReconnectDelayMs) || 10000)
+
+        let closed = false
+        let ws = null
+        let attempt = 0
+        let reconnectTimer = null
+
+        const connect = async () => {
+          if (closed) return
+          try {
+            const cfg = await resolveConfig(false)
+            const WS = getWebSocketCtor()
+            const url = buildWsUrl(cfg.wsUrl, cfg.httpUrl, {
+              appId: cfg.appId,
+              token: cfg.appToken,
+              sessionId,
+            })
+            ws = new WS(url)
+
+            const handleOpen = () => {
+              attempt = 0
+              try {
+                ws.send(JSON.stringify({ type: 'subscribe', sessionId }))
+              } catch {
+                // ignore if closed immediately
+              }
+              if (typeof opts.onOpen === 'function') opts.onOpen()
+            }
+
+            const handleMessage = (ev) => {
+              const raw = typeof ev === 'string' ? ev : ev?.data
+              let parsed = raw
+              if (typeof raw === 'string') {
+                try {
+                  parsed = JSON.parse(raw)
+                } catch {
+                  parsed = { type: 'raw', data: raw }
+                }
+              }
+              if (parsed && typeof parsed === 'object' && parsed.sessionId && parsed.sessionId !== sessionId) {
+                return
+              }
+              if (typeof onEvent === 'function') {
+                onEvent(parsed)
+              }
+            }
+
+            const handleError = (err) => {
+              if (typeof opts.onError === 'function') opts.onError(err)
+            }
+
+            const handleClose = (ev) => {
+              if (typeof opts.onClose === 'function') opts.onClose(ev)
+              if (!closed && autoReconnect) {
+                const delay = Math.min(maxDelay, baseDelay * Math.pow(2, attempt))
+                attempt += 1
+                reconnectTimer = setTimeout(() => {
+                  connect()
+                }, delay)
+              }
+            }
+
+            if (typeof ws.addEventListener === 'function') {
+              ws.addEventListener('open', handleOpen)
+              ws.addEventListener('message', handleMessage)
+              ws.addEventListener('error', handleError)
+              ws.addEventListener('close', handleClose)
+            } else {
+              ws.onopen = handleOpen
+              ws.onmessage = handleMessage
+              ws.onerror = handleError
+              ws.onclose = handleClose
+            }
+          } catch (err) {
+            if (typeof opts.onError === 'function') opts.onError(err)
+            if (!closed && autoReconnect) {
+              const delay = Math.min(maxDelay, baseDelay * Math.pow(2, attempt))
+              attempt += 1
+              reconnectTimer = setTimeout(() => {
+                connect()
+              }, delay)
+            }
+          }
+        }
+
+        connect()
+
+        const unsubscribe = () => {
+          closed = true
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer)
+            reconnectTimer = null
+          }
+          if (ws) {
+            try {
+              if (ws.readyState === 1) {
+                ws.send(JSON.stringify({ type: 'unsubscribe', sessionId }))
+              }
+              ws.close()
+            } catch {
+              // ignore
+            }
+            ws = null
+          }
+        }
+
+        unsubscribe.close = unsubscribe
+        unsubscribe.unsubscribe = unsubscribe
+        Object.defineProperty(unsubscribe, 'readyState', {
+          get() {
+            return ws ? ws.readyState : 3
+          },
+        })
+        return unsubscribe
+      },
+    }
+
+    // --- STT Namespace ---
+    const stt = {
+      async catalog() {
+        return await request('GET', '/v1/stt/catalog')
+      },
+      async transcribe({ wavBase64, audioBase64, language, provider } = {}) {
+        const payloadBase64 = wavBase64 || audioBase64
+        if (!payloadBase64) {
+          throw new DSHBridgeError('INVALID_ARG', 'wavBase64 is required for stt.transcribe')
+        }
+        return await request('POST', '/v1/stt/transcribe', {
+          body: {
+            wavBase64: payloadBase64,
+            audioBase64: payloadBase64,
+            language,
+            provider,
+          },
+        })
+      },
+      async transcribeWav(wavDataOrBase64, opts = {}) {
+        const wavBase64 =
+          typeof wavDataOrBase64 === 'string'
+            ? wavDataOrBase64
+            : bytesToBase64(wavDataOrBase64)
+        return await stt.transcribe({
+          wavBase64,
+          language: opts?.language,
+          provider: opts?.provider,
+        })
+      },
+      async startRecording({ language, provider, targetSampleRate = 16000 } = {}) {
+        if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+          throw new DSHBridgeError('AUDIO_UNAVAILABLE', 'Microphone recording requires a browser/WebView with navigator.mediaDevices.getUserMedia.')
+        }
+        const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext
+        if (!AudioCtx) {
+          throw new DSHBridgeError('AUDIO_UNAVAILABLE', 'AudioContext is not available in this runtime.')
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        const audioCtx = new AudioCtx()
+        const source = audioCtx.createMediaStreamSource(stream)
+        const chunks = []
+        let recording = true
+
+        // Use MediaRecorder when supported, falling back to PCM capture
+        const useMediaRecorder = typeof globalThis.MediaRecorder === 'function'
+        let recorder = null
+        let processor = null
+
+        if (useMediaRecorder) {
+          recorder = new globalThis.MediaRecorder(stream)
+          recorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) chunks.push(ev.data)
+          }
+          recorder.start()
+        } else {
+          processor = audioCtx.createScriptProcessor(4096, 1, 1)
+          processor.onaudioprocess = (ev) => {
+            if (!recording) return
+            chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)))
+          }
+          source.connect(processor)
+          processor.connect(audioCtx.destination)
+        }
+
+        const cleanup = async () => {
+          recording = false
+          try {
+            stream.getTracks().forEach((t) => t.stop())
+          } catch {}
+          if (processor) {
+            try {
+              source.disconnect()
+              processor.disconnect()
+            } catch {}
+          }
+          try {
+            await audioCtx.close()
+          } catch {}
+        }
+
+        return {
+          get isRecording() {
+            return recording
+          },
+          async cancel() {
+            if (recorder && recorder.state !== 'inactive') {
+              try {
+                recorder.stop()
+              } catch {}
+            }
+            await cleanup()
+          },
+          async stop() {
+            if (!recording) {
+              throw new DSHBridgeError('INVALID_STATE', 'Recording is already stopped.')
+            }
+            recording = false
+            let wavBytes
+
+            if (useMediaRecorder && recorder) {
+              const blob = await new Promise((resolve, reject) => {
+                recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }))
+                recorder.onerror = (e) => reject(e.error || new Error('MediaRecorder error'))
+                if (recorder.state !== 'inactive') recorder.stop()
+                else resolve(new Blob(chunks))
+              })
+              const arrayBuf = await blob.arrayBuffer()
+              const decoded = await audioCtx.decodeAudioData(arrayBuf)
+              const mono = mixToMono(decoded)
+              wavBytes = encodePcm16Wav(mono, decoded.sampleRate, targetSampleRate)
+            } else {
+              let totalLen = 0
+              for (const c of chunks) totalLen += c.length
+              const merged = new Float32Array(totalLen)
+              let offset = 0
+              for (const c of chunks) {
+                merged.set(c, offset)
+                offset += c.length
+              }
+              wavBytes = encodePcm16Wav(merged, audioCtx.sampleRate, targetSampleRate)
+            }
+
+            await cleanup()
+            const wavBase64 = bytesToBase64(wavBytes)
+            return await stt.transcribe({ wavBase64, language, provider })
+          },
+        }
+      },
+      async recordAndTranscribe(opts = {}) {
+        const durationMs = opts.durationMs != null ? Number(opts.durationMs) : opts.signal ? 0 : 5000
+        const handle = await stt.startRecording(opts)
+        return await new Promise((resolve, reject) => {
+          let settled = false
+          const finish = async () => {
+            if (settled) return
+            settled = true
+            try {
+              resolve(await handle.stop())
+            } catch (err) {
+              reject(err)
+            }
+          }
+
+          if (opts.signal) {
+            if (opts.signal.aborted) {
+              finish()
+              return
+            }
+            opts.signal.addEventListener('abort', finish, { once: true })
+          }
+          if (durationMs > 0) {
+            setTimeout(finish, durationMs)
+          }
+        })
+      },
+    }
+
+    // --- TTS Namespace ---
+    const tts = {
+      async synthesize({ text, voice, format, provider, rate } = {}) {
+        if (!text || !String(text).trim()) {
+          throw new DSHBridgeError('INVALID_ARG', 'text is required for tts.synthesize')
+        }
+        return await request('POST', '/v1/tts/synthesize', {
+          body: { text: String(text), voice, format, provider, rate },
+          expectBinary: true,
+        })
+      },
+      async speak(text, opts = {}) {
+        const res = await tts.synthesize({
+          text,
+          voice: opts.voice,
+          format: opts.format || 'wav',
+          provider: opts.provider,
+          rate: opts.rate,
+        })
+        const audioBase64 = res?.audioBase64 || res?.wavBase64
+        if (!audioBase64) {
+          throw new DSHBridgeError('TTS_EMPTY', 'Bridge TTS response did not include audio data.')
+        }
+        const mimeType = res?.mimeType || (res?.format === 'mp3' ? 'audio/mpeg' : 'audio/wav')
+
+        if (typeof globalThis.Audio === 'function') {
+          const audio = new globalThis.Audio(`data:${mimeType};base64,${audioBase64}`)
+          if (opts.volume != null) audio.volume = Math.max(0, Math.min(1, Number(opts.volume)))
+          return await new Promise((resolve, reject) => {
+            const onAbort = () => {
+              try {
+                audio.pause()
+                audio.currentTime = 0
+              } catch {}
+              resolve({ ok: true, aborted: true })
+            }
+            if (opts.signal) {
+              if (opts.signal.aborted) return onAbort()
+              opts.signal.addEventListener('abort', onAbort, { once: true })
+            }
+            audio.onended = () => resolve({ ok: true, mimeType })
+            audio.onerror = () => reject(new DSHBridgeError('AUDIO_PLAYBACK_ERROR', 'Failed to play synthesized TTS audio.'))
+            const p = audio.play()
+            if (p && typeof p.catch === 'function') {
+              p.catch((err) => reject(new DSHBridgeError('AUDIO_PLAYBACK_ERROR', err?.message || 'Audio playback blocked.')))
+            }
+          })
+        }
+
+        const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext
+        if (AudioCtx) {
+          const ctx = new AudioCtx()
+          const bytes = base64ToBytes(audioBase64)
+          const decoded = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+          const src = ctx.createBufferSource()
+          src.buffer = decoded
+          src.connect(ctx.destination)
+          return await new Promise((resolve) => {
+            src.onended = () => {
+              ctx.close().catch(() => {})
+              resolve({ ok: true, mimeType })
+            }
+            src.start(0)
+          })
+        }
+
+        throw new DSHBridgeError('AUDIO_UNAVAILABLE', 'Audio playback is only supported in a browser or WKWebView environment.')
+      },
+    }
+
+    // --- CUA Namespace ---
+    const cua = {
+      async status() {
+        return await request('GET', '/v1/cua/status')
+      },
+      async run({ code, action, params } = {}) {
+        return await request('POST', '/v1/cua/run', {
+          body: { code, action, params },
+        })
+      },
+    }
+
+    // --- Schedule Namespace ---
+    const schedule = {
+      async list(query) {
+        return await request('GET', '/v1/schedule/list', { query })
+      },
+      async create(spec) {
+        return await request('POST', '/v1/schedule/create', { body: spec || {} })
+      },
+      async update(id, patch) {
+        if (!id) throw new DSHBridgeError('INVALID_ARG', 'schedule id is required')
+        return await request('POST', '/v1/schedule/update', {
+          body: { id, ...(patch || {}), patch: patch || {} },
+        })
+      },
+      async delete(id) {
+        if (!id) throw new DSHBridgeError('INVALID_ARG', 'schedule id is required')
+        return await request('DELETE', `/v1/schedule/${encodeURIComponent(id)}`)
+      },
+    }
+
+    // --- Skills & MCP ---
+    const skills = {
+      async list() {
+        return await request('GET', '/v1/skills/list')
+      },
+    }
+
+    const mcp = {
+      async list() {
+        return await request('GET', '/v1/mcp/list')
+      },
+    }
+
+    // --- Native Shell Proxy Helpers ---
+    function callNative(ns, method, args) {
+      const native = getNative()
+      const fn = native?.[ns]?.[method]
+      if (typeof fn === 'function') {
+        return fn.apply(native[ns], args)
+      }
+      return Promise.reject(
+        new DSHBridgeError(
+          'NATIVE_SHELL_UNAVAILABLE',
+          `DSHApp.${ns}.${method}() is only available inside the macOS DSH App native shell (window.dshNative not found).`
+        )
+      )
+    }
+
+    function listenNative(ns, method, cb) {
+      const native = getNative()
+      const fn = native?.[ns]?.[method]
+      if (typeof fn === 'function') {
+        return fn.call(native[ns], cb)
+      }
+      if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+        console.warn(`[DSHApp] ${ns}.${method}() called outside native shell; listener is a no-op.`)
+      }
+      return () => {}
+    }
+
+    const windowApi = {
+      show: () => callNative('window', 'show', []),
+      hide: () => callNative('window', 'hide', []),
+      focus: () => callNative('window', 'focus', []),
+      setTitle: (title) => callNative('window', 'setTitle', [title]),
+      setSize: (w, h) => callNative('window', 'setSize', [w, h]),
+      center: () => callNative('window', 'center', []),
+      minimize: () => callNative('window', 'minimize', []),
+      close: (opts) => callNative('window', 'close', [opts]),
+    }
+
+    const floatingApi = {
+      show: (opts) => callNative('floating', 'show', [opts]),
+      hide: () => callNative('floating', 'hide', []),
+      toggle: () => callNative('floating', 'toggle', []),
+      setFrame: (frame) => callNative('floating', 'setFrame', [frame]),
+      setAlwaysOnTop: (flag) => callNative('floating', 'setAlwaysOnTop', [flag]),
+      load: (relPath) => callNative('floating', 'load', [relPath]),
+    }
+
+    const trayApi = {
+      setVisible: (visible) => callNative('tray', 'setVisible', [visible]),
+      setTitle: (title) => callNative('tray', 'setTitle', [title]),
+      setTooltip: (tooltip) => callNative('tray', 'setTooltip', [tooltip]),
+      setIcon: (icon) => callNative('tray', 'setIcon', [icon]),
+      setMenu: (items) => callNative('tray', 'setMenu', [items]),
+      onMenuClick: (cb) => listenNative('tray', 'onMenuClick', cb),
+    }
+
+    const notifyApi = {
+      send: (opts) => callNative('notify', 'send', [opts]),
+      onClick: (cb) => listenNative('notify', 'onClick', cb),
+    }
+
+    const hotkeyApi = {
+      register: (id, shortcut) => callNative('hotkey', 'register', [id, shortcut]),
+      unregister: (id) => callNative('hotkey', 'unregister', [id]),
+      onTrigger: (cb) => listenNative('hotkey', 'onTrigger', cb),
+    }
+
+    const systemApi = {
+      openExternal: (url) => callNative('system', 'openExternal', [url]),
+      copyText: (text) => callNative('system', 'copyText', [text]),
+      readClipboard: () => callNative('system', 'readClipboard', []),
+      pickFile: (opts) => callNative('system', 'pickFile', [opts]),
+      quit: () => callNative('system', 'quit', []),
+    }
+
+    const appApi = {
+      reload: () => callNative('app', 'reload', []),
+    }
+
+    const client = {
+      get isNativeShell() {
+        return Boolean(getNative())
+      },
+      configure,
+      getRuntimeConfig: () => resolveConfig(false),
+      ensureDSH,
+      health,
+      me,
+      agent,
+      stt,
+      tts,
+      cua,
+      schedule,
+      skills,
+      mcp,
+      app: appApi,
+      window: windowApi,
+      floating: floatingApi,
+      tray: trayApi,
+      notify: notifyApi,
+      hotkey: hotkeyApi,
+      system: systemApi,
+      createDSHApp,
+      DSHBridgeError,
+      encodePcm16Wav,
+      bytesToBase64,
+      base64ToBytes,
+    }
+
+    return client
+  }
+
+  const DSHApp = createDSHApp()
+  const sdkExports = {
+    DSHApp,
+    createDSHApp,
+    DSHBridgeError,
+    encodePcm16Wav,
+    bytesToBase64,
+    base64ToBytes,
+  }
+
+  if (root && typeof root === 'object') {
+    root.DSHApp = DSHApp
+    root.__DSHAppSDK__ = sdkExports
+  }
+  if (typeof module !== 'undefined' && module && module.exports) {
+    module.exports = sdkExports
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this)

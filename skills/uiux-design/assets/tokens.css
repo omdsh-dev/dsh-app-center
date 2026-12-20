@@ -1,0 +1,388 @@
+/* ==========================================================================
+ * Universal Production Frontend Design Tokens (--ui-*)
+ *
+ * Covers: Web Apps / SaaS / Workbenches / Dashboards / AI UIs /
+ *         Marketing & Landing Pages / Docs & Content Feeds / Mobile Web
+ *
+ * Baseline contracts:
+ *   - Neutral monochrome surfaces (cool porcelain light / pure graphite dark)
+ *   - Default Accent: Light #4176E6 / Dark #7AAAFF (+ 5 curated selectable presets)
+ *   - Default Density: Standard (13.5px body / 32px row & control) + compact & editorial modes
+ *   - Critically damped ease-out motion: cubic-bezier(0.22, 1, 0.36, 1) — ZERO bounce
+ *   - NO left vertical accent stripes on rows, nav items, legends, or rounded cards
+ * ========================================================================== */
+
+:root {
+  /* ---------- Typography Families ---------- */
+  --ui-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --ui-font-display: var(--ui-font-sans);
+  --ui-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  /* ---------- App & UI Type Scale ---------- */
+  --ui-text-11: 11px;    --ui-leading-11: 16px;
+  --ui-text-12: 12px;    --ui-leading-12: 17px;
+  --ui-text-13: 13px;    --ui-leading-13: 20px;
+  --ui-text-14: 14px;    --ui-leading-14: 20px;
+  --ui-text-16: 16px;    --ui-leading-16: 24px;
+  --ui-text-20: 20px;    --ui-leading-20: 28px;
+
+  /* ---------- Editorial, Reading & Marketing Display Scale ---------- */
+  --ui-text-prose: 15.5px; --ui-leading-prose: 26px;
+  --ui-prose-width: 68ch;
+  --ui-display-sm: 24px;   --ui-display-sm-leading: 32px;
+  --ui-display-md: 32px;   --ui-display-md-leading: 40px;
+  --ui-display-lg: 44px;   --ui-display-lg-leading: 52px;
+  --ui-display-xl: 56px;   --ui-display-xl-leading: 64px;
+
+  --ui-weight-regular: 400;
+  --ui-weight-medium: 500;
+  --ui-weight-strong: 600;
+
+  /* ---------- Spacing Scale (4px grid) ---------- */
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-space-6: 24px;
+  --ui-space-8: 32px;
+  --ui-space-12: 48px;
+  --ui-space-16: 64px;
+  --ui-space-24: 96px;
+
+  /* ---------- Geometry & Density (Default: Standard Production) ---------- */
+  --ui-base-size: 13.5px;
+  --ui-base-leading: 20px;
+  --ui-row-h: 32px;
+  --ui-control-h: 32px;
+  --ui-control-sm-h: 26px;
+  --ui-control-lg-h: 40px;
+  --ui-header-h: 44px;
+  --ui-tabstrip-h: 38px;
+  --ui-content-width: 820px;
+  --ui-page-width: 1200px;
+  --ui-nav-width: 228px;
+
+  --ui-radius-xs: 5px;
+  --ui-radius-sm: 6px;
+  --ui-radius-md: 10px;
+  --ui-radius-lg: 12px;
+  --ui-radius-xl: 16px;
+  --ui-tray-pad: 4px;
+  --ui-icon: 16px;
+  --ui-icon-sm: 14px;
+  --ui-focus-ring: 2px;
+  --ui-focus-offset: 1px;
+  --ui-disabled-opacity: 0.42;
+
+  /* ---------- Surfaces (Light: Cool Porcelain + Pure White Elevation) ---------- */
+  --ui-bg-canvas: #f6f7f9;          /* page / stage canvas */
+  --ui-bg-base: #ffffff;            /* primary panel / elevated card surface */
+  --ui-bg-subtle: #f2f3f6;          /* recessed tray, stat tile, segment track */
+  --ui-bg-muted: #ebedf2;           /* deeper inset, code block, table head */
+  --ui-bg-hover: rgba(15, 23, 42, 0.042);
+  --ui-bg-active: rgba(15, 23, 42, 0.075);
+  --ui-bg-selected: rgba(15, 23, 42, 0.068);
+
+  /* ---------- Ink (Light) ---------- */
+  --ui-ink-1: #14161a;              /* primary text */
+  --ui-ink-2: #4c525f;              /* secondary text, icons */
+  --ui-ink-3: #767d8c;              /* tertiary: meta, labels, hints */
+  --ui-ink-4: #9ea5b3;              /* disabled / placeholder */
+
+  /* ---------- Hairline Borders (Light) ---------- */
+  --ui-line-1: rgba(15, 23, 42, 0.065);
+  --ui-line-2: rgba(15, 23, 42, 0.105);
+  --ui-line-3: rgba(15, 23, 42, 0.16);
+  --ui-line-4: rgba(15, 23, 42, 0.24);
+
+  /* ---------- Whisper-Quiet Shadows (Light — structural depth only) ---------- */
+  --ui-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ui-shadow-card: 0 0 0 1px var(--ui-line-1), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ui-shadow-card-hover: 0 0 0 1px var(--ui-line-2), 0 2px 6px -1px rgba(15, 23, 42, 0.07);
+  --ui-shadow-popover: 0 0 0 1px var(--ui-line-2), 0 8px 24px -4px rgba(15, 23, 42, 0.10);
+  --ui-shadow-dialog: 0 0 0 1px var(--ui-line-2), 0 20px 48px -8px rgba(15, 23, 42, 0.18);
+
+  /* ---------- Default Accent: Production Blue (#4176E6 Light / #7AAAFF Dark) ---------- */
+  --ui-accent: #4176e6;
+  --ui-accent-text: #3464cc;
+  --ui-accent-solid: #4176e6;
+  --ui-accent-solid-hover: #3464cc;
+  --ui-accent-soft: rgba(65, 118, 230, 0.10);
+  --ui-accent-ring: rgba(65, 118, 230, 0.36);
+  --ui-on-solid: #ffffff;
+
+  /* ---------- Semantic States (Strictly status, NEVER classification) ---------- */
+  --ui-success: #18794e;
+  --ui-success-soft: rgba(24, 121, 78, 0.09);
+  --ui-warn: #ad6707;
+  --ui-warn-soft: rgba(173, 103, 7, 0.10);
+  --ui-danger: #c6363c;
+  --ui-danger-soft: rgba(198, 54, 60, 0.09);
+
+  /* ---------- Systematic 6-Color Data Series (Light, distinct & color-blind conscious) ---------- */
+  --ui-series-1: #4176e6;           /* blue */
+  --ui-series-2: #158f73;           /* emerald */
+  --ui-series-3: #7658d8;           /* violet */
+  --ui-series-4: #c47616;           /* amber */
+  --ui-series-5: #cf4868;           /* rose */
+  --ui-series-6: #767d8c;           /* slate */
+
+  /* ---------- Motion (Critically damped ease-out — ZERO spring/bounce) ---------- */
+  --ui-dur-fast: 110ms;
+  --ui-dur: 180ms;
+  --ui-dur-collapse: 240ms;
+  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-ease-std: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ---------- Z-Index Ladder ---------- */
+  --ui-z-sticky: 10;
+  --ui-z-panel: 25;
+  --ui-z-popover: 40;
+  --ui-z-dialog: 60;
+  --ui-z-toast: 80;
+}
+
+/* Scene Mode Overrides: Compact (High-density sidebars/IDEs) & Editorial (Docs/Landing/Feeds) */
+:root[data-density="compact"] {
+  --ui-base-size: 13px;
+  --ui-row-h: 28px;
+  --ui-control-h: 30px;
+  --ui-header-h: 38px;
+}
+:root[data-density="editorial"] {
+  --ui-base-size: 15px;
+  --ui-base-leading: 24px;
+  --ui-row-h: 38px;
+  --ui-control-h: 38px;
+  --ui-header-h: 56px;
+}
+
+/* ==========================================================================
+ * Dark Theme — Pure Neutral Graphite (Zero blue/purple cast)
+ * ========================================================================== */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ui-bg-canvas: #111214;
+    --ui-bg-base: #17181b;
+    --ui-bg-subtle: #1e2024;
+    --ui-bg-muted: #25272d;
+    --ui-bg-hover: rgba(255, 255, 255, 0.048);
+    --ui-bg-active: rgba(255, 255, 255, 0.088);
+    --ui-bg-selected: rgba(255, 255, 255, 0.082);
+
+    --ui-ink-1: #ededf0;
+    --ui-ink-2: #a0a6b2;
+    --ui-ink-3: #6f7685;
+    --ui-ink-4: #4f5563;
+
+    --ui-line-1: rgba(255, 255, 255, 0.068);
+    --ui-line-2: rgba(255, 255, 255, 0.11);
+    --ui-line-3: rgba(255, 255, 255, 0.17);
+    --ui-line-4: rgba(255, 255, 255, 0.26);
+
+    --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.26);
+    --ui-shadow-card: 0 0 0 1px var(--ui-line-1), 0 1px 2px rgba(0, 0, 0, 0.22);
+    --ui-shadow-card-hover: 0 0 0 1px var(--ui-line-2), 0 3px 10px -2px rgba(0, 0, 0, 0.34);
+    --ui-shadow-popover: 0 0 0 1px var(--ui-line-2), 0 12px 32px -4px rgba(0, 0, 0, 0.48);
+    --ui-shadow-dialog: 0 0 0 1px var(--ui-line-2), 0 24px 56px -8px rgba(0, 0, 0, 0.62);
+
+    --ui-accent: #7aaaff;
+    --ui-accent-text: #7aaaff;
+    --ui-accent-solid: #4176e6;
+    --ui-accent-solid-hover: #5284ec;
+    --ui-accent-soft: rgba(122, 170, 255, 0.14);
+    --ui-accent-ring: rgba(122, 170, 255, 0.42);
+    --ui-on-solid: #ffffff;
+
+    --ui-success: #3cc984;
+    --ui-success-soft: rgba(60, 201, 132, 0.12);
+    --ui-warn: #e5a33c;
+    --ui-warn-soft: rgba(229, 163, 60, 0.13);
+    --ui-danger: #f0656d;
+    --ui-danger-soft: rgba(240, 101, 109, 0.13);
+
+    --ui-series-1: #7aaaff;
+    --ui-series-2: #3cc99e;
+    --ui-series-3: #9b85f5;
+    --ui-series-4: #e5a33c;
+    --ui-series-5: #f06d88;
+    --ui-series-6: #828a99;
+  }
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ui-bg-canvas: #111214;
+  --ui-bg-base: #17181b;
+  --ui-bg-subtle: #1e2024;
+  --ui-bg-muted: #25272d;
+  --ui-bg-hover: rgba(255, 255, 255, 0.048);
+  --ui-bg-active: rgba(255, 255, 255, 0.088);
+  --ui-bg-selected: rgba(255, 255, 255, 0.082);
+
+  --ui-ink-1: #ededf0;
+  --ui-ink-2: #a0a6b2;
+  --ui-ink-3: #6f7685;
+  --ui-ink-4: #4f5563;
+
+  --ui-line-1: rgba(255, 255, 255, 0.068);
+  --ui-line-2: rgba(255, 255, 255, 0.11);
+  --ui-line-3: rgba(255, 255, 255, 0.17);
+  --ui-line-4: rgba(255, 255, 255, 0.26);
+
+  --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.26);
+  --ui-shadow-card: 0 0 0 1px var(--ui-line-1), 0 1px 2px rgba(0, 0, 0, 0.22);
+  --ui-shadow-card-hover: 0 0 0 1px var(--ui-line-2), 0 3px 10px -2px rgba(0, 0, 0, 0.34);
+  --ui-shadow-popover: 0 0 0 1px var(--ui-line-2), 0 12px 32px -4px rgba(0, 0, 0, 0.48);
+  --ui-shadow-dialog: 0 0 0 1px var(--ui-line-2), 0 24px 56px -8px rgba(0, 0, 0, 0.62);
+
+  --ui-accent: #7aaaff;
+  --ui-accent-text: #7aaaff;
+  --ui-accent-solid: #4176e6;
+  --ui-accent-solid-hover: #5284ec;
+  --ui-accent-soft: rgba(122, 170, 255, 0.14);
+  --ui-accent-ring: rgba(122, 170, 255, 0.42);
+  --ui-on-solid: #ffffff;
+
+  --ui-success: #3cc984;
+  --ui-success-soft: rgba(60, 201, 132, 0.12);
+  --ui-warn: #e5a33c;
+  --ui-warn-soft: rgba(229, 163, 60, 0.13);
+  --ui-danger: #f0656d;
+  --ui-danger-soft: rgba(240, 101, 109, 0.13);
+
+  --ui-series-1: #7aaaff;
+  --ui-series-2: #3cc99e;
+  --ui-series-3: #9b85f5;
+  --ui-series-4: #e5a33c;
+  --ui-series-5: #f06d88;
+  --ui-series-6: #828a99;
+}
+
+/* ==========================================================================
+ * Curated Selectable Accent Presets (Default = "blue" #4176E6 / #7AAAFF)
+ * ========================================================================== */
+:root[data-accent="ink"] {
+  --ui-accent: #181a1f; --ui-accent-text: #14161a;
+  --ui-accent-solid: #181a1f; --ui-accent-solid-hover: #2d313a;
+  --ui-accent-soft: rgba(24, 26, 31, 0.08); --ui-accent-ring: rgba(24, 26, 31, 0.28);
+  --ui-on-solid: #ffffff;
+}
+:root[data-theme="dark"][data-accent="ink"] {
+  --ui-accent: #ededf0; --ui-accent-text: #ededf0;
+  --ui-accent-solid: #ededf0; --ui-accent-solid-hover: #ffffff;
+  --ui-accent-soft: rgba(237, 237, 240, 0.12); --ui-accent-ring: rgba(237, 237, 240, 0.36);
+  --ui-on-solid: #111214;
+}
+
+:root[data-accent="violet"] {
+  --ui-accent: #5e6ad2; --ui-accent-text: #4c57bd;
+  --ui-accent-solid: #5e6ad2; --ui-accent-solid-hover: #4f5bc2;
+  --ui-accent-soft: rgba(94, 106, 210, 0.10); --ui-accent-ring: rgba(94, 106, 210, 0.36);
+  --ui-on-solid: #ffffff;
+}
+:root[data-theme="dark"][data-accent="violet"] {
+  --ui-accent: #8a94f6; --ui-accent-text: #8a94f6;
+  --ui-accent-solid: #5e6ad2; --ui-accent-solid-hover: #6f7be0;
+  --ui-accent-soft: rgba(138, 148, 246, 0.14); --ui-accent-ring: rgba(138, 148, 246, 0.42);
+  --ui-on-solid: #ffffff;
+}
+
+:root[data-accent="emerald"] {
+  --ui-accent: #148564; --ui-accent-text: #0f6e52;
+  --ui-accent-solid: #148564; --ui-accent-solid-hover: #0f7053;
+  --ui-accent-soft: rgba(20, 133, 100, 0.10); --ui-accent-ring: rgba(20, 133, 100, 0.36);
+  --ui-on-solid: #ffffff;
+}
+:root[data-theme="dark"][data-accent="emerald"] {
+  --ui-accent: #42cf9c; --ui-accent-text: #42cf9c;
+  --ui-accent-solid: #168f6b; --ui-accent-solid-hover: #1da37b;
+  --ui-accent-soft: rgba(66, 207, 156, 0.14); --ui-accent-ring: rgba(66, 207, 156, 0.40);
+  --ui-on-solid: #ffffff;
+}
+
+:root[data-accent="amber"] {
+  --ui-accent: #b86614; --ui-accent-text: #9a520c;
+  --ui-accent-solid: #b86614; --ui-accent-solid-hover: #9f560e;
+  --ui-accent-soft: rgba(184, 102, 20, 0.10); --ui-accent-ring: rgba(184, 102, 20, 0.36);
+  --ui-on-solid: #ffffff;
+}
+:root[data-theme="dark"][data-accent="amber"] {
+  --ui-accent: #efb04a; --ui-accent-text: #efb04a;
+  --ui-accent-solid: #c47219; --ui-accent-solid-hover: #d68124;
+  --ui-accent-soft: rgba(239, 176, 74, 0.14); --ui-accent-ring: rgba(239, 176, 74, 0.42);
+  --ui-on-solid: #ffffff;
+}
+
+:root[data-accent="rose"] {
+  --ui-accent: #c93b60; --ui-accent-text: #ad2d4f;
+  --ui-accent-solid: #c93b60; --ui-accent-solid-hover: #b23052;
+  --ui-accent-soft: rgba(201, 59, 96, 0.10); --ui-accent-ring: rgba(201, 59, 96, 0.36);
+  --ui-on-solid: #ffffff;
+}
+:root[data-theme="dark"][data-accent="rose"] {
+  --ui-accent: #f47c96; --ui-accent-text: #f47c96;
+  --ui-accent-solid: #cc4166; --ui-accent-solid-hover: #dd5277;
+  --ui-accent-soft: rgba(244, 124, 150, 0.14); --ui-accent-ring: rgba(244, 124, 150, 0.42);
+  --ui-on-solid: #ffffff;
+}
+
+/* ==========================================================================
+ * Base Surface, Prose, Tabular Numbers, Focus Ring & Reduced Motion
+ * ========================================================================== */
+.ui-surface {
+  background: var(--ui-bg-canvas);
+  color: var(--ui-ink-1);
+  font-family: var(--ui-font-sans);
+  font-size: var(--ui-base-size);
+  line-height: var(--ui-base-leading);
+  letter-spacing: -0.006em;
+  accent-color: var(--ui-accent);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.ui-prose {
+  max-width: var(--ui-prose-width);
+  font-size: var(--ui-text-prose);
+  line-height: var(--ui-leading-prose);
+  color: var(--ui-ink-1);
+}
+
+.ui-num { font-variant-numeric: tabular-nums; }
+.ui-mono { font-family: var(--ui-font-mono); font-size: 12px; letter-spacing: 0; }
+
+.ui-surface :is(button, a, input, textarea, select, [role="button"], [tabindex]):focus-visible {
+  outline: var(--ui-focus-ring) solid var(--ui-accent);
+  outline-offset: var(--ui-focus-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+ * Host Design System Mapping Examples (Never hardcode hex when embedded)
+ *
+ * 1) shadcn / Tailwind CSS:
+ *    --ui-bg-canvas -> hsl(var(--background)) | --ui-bg-base -> hsl(var(--card))
+ *    --ui-bg-subtle -> hsl(var(--muted))      | --ui-ink-1 -> hsl(var(--foreground))
+ *    --ui-line-2 -> hsl(var(--border))        | --ui-accent -> hsl(var(--primary))
+ *
+ * 2) Host Workbench Systems (e.g. DSH --dsw-*):
+ *    --ui-bg-canvas -> var(--dsw-alias-bg-base)   | --ui-bg-base -> var(--dsw-alias-bg-layer-1)
+ *    --ui-bg-subtle -> var(--dsw-alias-bg-layer-2)| --ui-line-1 -> var(--dsw-alias-border-l2)
+ *    --ui-ink-1/-2/-3 -> var(--dsw-alias-label-primary/-secondary/-tertiary)
+ *    --ui-accent -> var(--dsw-alias-state-business-primary)
+ *
+ * 3) Self-Contained Agent UI Kits (e.g. --aui-*):
+ *    --ui-bg-base -> var(--aui-surface) | --ui-bg-subtle -> var(--aui-subtle)
+ *    --ui-ink-1 -> var(--aui-ink)       | --ui-ease -> var(--aui-ease)
+ * ========================================================================== */

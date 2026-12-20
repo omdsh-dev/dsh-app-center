@@ -1,6 +1,6 @@
 {
   "name": "dsh-app-center",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "APP 中心：用于发现、创建和管理 DSH 原生桌面 APP 的 DSH Desktop 插件。",
@@ -10,10 +10,15 @@
     "url": "https://github.com/omdsh-dev/dsh-app-center.git"
   },
   "engines": {
+    "node": ">=22",
     "dsh": "^0.3.0-rc.4"
   },
   "scripts": {
-    "check": "node scripts/check.mjs"
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "check": "node scripts/check.mjs",
+    "test": "node --test src/host/*.test.mjs sdk/*.test.mjs",
+    "test:host": "node --test src/host/*.test.mjs"
   },
   "exports": {
     ".": "./index.js",
@@ -28,6 +33,9 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
+    "native/bin/dsh-app-shell",
+    "sdk",
+    "skills",
     "docs",
     "prompts",
     "templates",
@@ -39,7 +47,9 @@
     "manifestVersion": 1,
     "bundle": {
       "patch": "./cordis.patch.yml",
-      "platforms": ["darwin"]
+      "platforms": [
+        "darwin"
+      ]
     },
     "client": {
       "platform": "web",
@@ -47,8 +57,22 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-layout"
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-connection"
       ]
     }
+  },
+  "dependencies": {
+    "dsh-better-ask-user": "link:../dsh-better-dsh/packages/dsh-better-ask-user",
+    "dsh-better-ptc": "link:../dsh-better-dsh/packages/dsh-better-ptc"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
   }
 }

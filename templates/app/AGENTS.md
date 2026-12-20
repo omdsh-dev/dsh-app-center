@@ -1,42 +1,42 @@
-# AGENTS.md — 【APP 名称】
+# AGENTS.md — DSH 桌面 APP 模板
 
-> 这是 APP 中心的新 APP 模板。复制后替换所有【】占位符，并删掉不适用的提示。
+> 这是 APP 中心的 v2 APP 模板。创建具体 APP 时，请将本文件更新为该 APP 的真实说明。
 
 ## 这个 APP 是什么
 
-【写清楚给谁用、要解决什么问题，以及完成后用户能得到什么。】
+说明给谁用、解决什么问题，以及它是 **AI 原生 / Agentic 桌面 APP**（调用 DSH Agent、远程 STT/TTS、CUA、定时任务、Skills/MCP）还是**纯功能 / 工具型 macOS APP**（无需 AI 能力时在 `app.json` 中关闭未使用的 `capabilities`）。
 
 ## 先读什么
 
-- 本目录的 README.md 与 docs/README.md。
-- APP 中心仓库的 docs/product.md 和 docs/app-format.md（了解依赖 DSH 的边界与目录约定）。
+- `app.json` — APP 身份、原生窗口/悬浮窗/托盘/快捷键配置与 DSH 能力权限清单（`schemaVersion: 2`）。
+- `README.md` 与 `docs/README.md` — 产品、交互与验证说明。
+- `ui/index.html` 与 `ui/floating.html` — 默认 macOS 原生外壳（Swift/AppKit + WKWebView）加载的界面入口。
+- `sdk/dsh-app-sdk.js` — 暴露 `window.DSHApp` 的零依赖 SDK。
+
+## UI/UX 设计基线（遵循内置 `uiux-design` Skill）
+
+- 浅色冷瓷灰画布（`#F6F7F9`）+ 纯白抬升面（`#FFFFFF`）；深色纯中性石墨灰（`#111214` / `#17181B` / `#1E2024`），自动响应 `prefers-color-scheme`。
+- 默认主色浅 `#4176E6` / 深 `#7AAAFF`，仅在主行动、激活与焦点处使用；重点区块使用同心圆角「外托盘 + 抬升内卡」结构。
+- 严禁左侧彩色高亮竖条（`border-left` / `::before` 彩条）、弹簧回弹过冲动效与廉价发光特效；动效统一使用无过冲 `cubic-bezier(0.22, 1, 0.36, 1)` 并尊重 `prefers-reduced-motion`。
+- 标准密度 `13.5px/20px`、`32px` 控件高度，数字/计时/计数统一 `tabular-nums`。
 
 ## 与 DSH 的边界
 
-- 这个 APP 依附 DSH 本体，可以调用 DSH 的能力；DSH 必须能够运行。
-- 不要复制或重写 DSH 已有的模型、会话、agent、工具、权限等能力，直接复用它们。
-- 不要改动 DSH 本体，也不要绕过它的权限与安全边界。
-- 不要自行注册 DSH 的左侧栏入口；APP 中心是管理入口。
-- 独立 APP 的最终实现形态与能力调用接口还没有确认。遇到这类选择时，先和用户确认。
+- 需要 DSH 能力的 APP 通过本地 Capability Bridge（`~/.dsh/app-center/runtime.json`）调用 DSH，并在启动时调用 `window.DSHApp.ensureDSH()`（若 DSH 未运行，原生外壳会自动尝试启动 DSH Desktop）。
+- 纯功能 / 工具型 APP 可仅使用原生 macOS 外壳能力（窗口、悬浮窗、菜单栏、系统通知、全局快捷键），并在 `app.json` 中关闭不需要的 AI 能力。
+- 不要复制或重写 DSH 的模型、会话、Agent、STT、TTS、CUA、定时任务等能力；不要改动 DSH 本体；不要绕过 `app.json` 的 `capabilities` 与高风险能力审批机制；不要自行注册 DSH 左侧栏入口。
 
-## 目录
+## 目录结构
 
-- app.json — 这个 APP 的身份与清单（草案）。
-- AGENTS.md — 本文件，给维护者与 agent 的说明。
-- README.md — 给用户和维护者看的入口说明。
-- docs/README.md — 这个 APP 自己的产品、交互与数据说明。
-- icon.svg — 可替换的图标。
+- `app.json` — APP 清单（`schemaVersion: 2`）
+- `ui/index.html` — 主窗口页面（加载 `/sdk/dsh-app-sdk.js`）
+- `ui/floating.html` — 可选悬浮窗页面
+- `sdk/dsh-app-sdk.js` — DSH App SDK 副本（打包时自动同步最新版）
+- `prototypes/*.html` — 与用户确认方案时生成的极简 HTML 原型
+- `icon.svg` — APP 图标（打包时自动生成 `.icns`）
+- `AGENTS.md` / `README.md` / `docs/README.md` — 文档
 
-## 待填写
+## 验证与打包
 
-- 目标用户：【】
-- 核心场景与流程：【】
-- 技术形态：【还没有确认前留空】
-- 数据与权限：【】
-- 不做什么：【】
-
-## 验证
-
-- 列出每次改动实际运行过的命令和结果。
-- 列出可以手动检查的步骤。
-- 明确哪些部分还没有验证。
+- 修改界面或 `app.json` 后，可在 APP 中心点击「重新打包到 ~/Applications」或运行打包脚本生成签名后的 `.app`。
+- 记录每次改动实际运行过的验证命令与手动检查步骤。
