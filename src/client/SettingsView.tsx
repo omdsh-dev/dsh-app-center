@@ -26,6 +26,7 @@ export interface SettingsViewProps {
   paths: { appsDir: string; applicationsDir: string } | null
   defaultCuaPolicy: DefaultCuaPolicy
   onBack: () => void
+  onOpenTroubleshoot: () => void
   onModeChange: (mode: UserMode) => void
   onVoiceUpdated: (voice: VoiceStatusInfo) => void
   onDefaultCuaPolicyUpdated: (policy: DefaultCuaPolicy) => void
@@ -40,6 +41,7 @@ export function SettingsView({
   paths,
   defaultCuaPolicy,
   onBack,
+  onOpenTroubleshoot,
   onModeChange,
   onVoiceUpdated,
   onDefaultCuaPolicyUpdated,
@@ -277,21 +279,30 @@ export function SettingsView({
               <div className="dsh-app-center-settings-row">
                 <div className="dsh-app-center-settings-row-info">
                   <div className="dsh-app-center-settings-row-title">{t('settingsBridgeTitle')}</div>
-                  <div className="dsh-app-center-settings-row-desc dsh-app-center-mono">
-                    {bridge?.httpUrl || '127.0.0.1'}
+                  <div className="dsh-app-center-settings-row-desc">
+                    {bridgeOnline ? t('settingsBridgeReady') : t('settingsBridgeOffline')}
                   </div>
                 </div>
-                <span
-                  className="dsh-app-center-status-inline"
-                  data-tone={bridgeOnline ? 'success' : 'muted'}
-                >
+                <div className="dsh-app-center-chip-row">
                   <span
-                    className="dsh-app-center-dot"
-                    data-state={bridgeOnline ? 'online' : 'idle'}
-                    aria-hidden="true"
-                  />
-                  <span>{bridgeOnline ? t('settingsBridgeReady') : t('settingsBridgeOffline')}</span>
-                </span>
+                    className="dsh-app-center-status-inline"
+                    data-tone={bridgeOnline ? 'success' : 'muted'}
+                  >
+                    <span
+                      className="dsh-app-center-dot"
+                      data-state={bridgeOnline ? 'online' : 'warn'}
+                      aria-hidden="true"
+                    />
+                    <span>{bridgeOnline ? t('settingsBridgeReady') : t('settingsBridgeOffline')}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                    onClick={onOpenTroubleshoot}
+                  >
+                    <span>{t('settingsOpenTroubleshoot')}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="dsh-app-center-settings-row">

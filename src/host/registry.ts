@@ -30,8 +30,10 @@ import {
   type AppSummary,
   type CuaPolicy,
   type DefaultCuaPolicy,
+  type PendingNavIntent,
   type UserMode,
 } from '../shared/types.ts'
+import type { LiveActivityTracker } from './live-activity.ts'
 import {
   getHostService,
   type DshHostContext,
@@ -39,7 +41,7 @@ import {
   type DshSessionListEntry,
   type DshSessionPersistence,
 } from './types-dsh.ts'
-import { getBundlePath } from './packager.ts'
+import { findRunningAppPids, getBundlePath } from './packager.ts'
 
 const APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/
 const MAX_INLINE_ICON_BYTES = 64 * 1024
@@ -231,6 +233,7 @@ export class AppRegistry {
   private readonly statePath: string
   private readonly tokensPath: string
   private readonly sessionsPath: string
+  private readonly pendingNavPath: string
   private readonly statCache = new Map<string, string | null>()
 
   constructor(options?: AppRegistryOptions) {
@@ -249,6 +252,7 @@ export class AppRegistry {
     this.statePath = join(this.dataDir, 'state.json')
     this.tokensPath = join(this.dataDir, 'tokens.json')
     this.sessionsPath = join(this.dataDir, 'app-sessions.json')
+    this.pendingNavPath = join(this.dataDir, 'pending-nav.json')
   }
 
   ensureDataDirs(): void {
@@ -308,6 +312,45 @@ export class AppRegistry {
       updatedAt: new Date().toISOString(),
     })
     return policy
+  }
+
+  /* ---------------- Cross-Window Pending Navigation Intents ---------------- */
+
+  writePendingNav(nav: Omit<PendingNavIntent, 'createdAt'>): PendingNavIntent {
+    this.ensureDataDirs()
+    const record: PendingNavIntent = {
+      ...nav,
+      createdAt: new Date().toISOString(),
+    }
+    writeJsonFile(this.pendingNavPath, record)
+    return record
+  }
+
+  peekPendingNav(): PendingNavIntent | null {
+    const raw = readJsonFile<PendingNavIntent | null>(this.pendingNavPath, null)
+    if (!raw || typeof raw !== 'object' || typeof raw.view !== 'string') return null
+    const ageMs = Date.now() - toEpochMs(raw.createdAt)
+    if (ageMs > 5 * 60_000) {
+      try {
+        rmSync(this.pendingNavPath, { force: true })
+      } catch {
+        // ignore
+      }
+      return null
+    }
+    return raw
+  }
+
+  consumePendingNav(): PendingNavIntent | null {
+    const nav = this.peekPendingNav()
+    if (existsSync(this.pendingNavPath)) {
+      try {
+        rmSync(this.pendingNavPath, { force: true })
+      } catch {
+        // ignore
+      }
+    }
+    return nav
   }
 
   /* ---------------- Per-App Bridge Tokens (0600) ---------------- */
@@ -451,8 +494,14 @@ export class AppRegistry {
       cpSync(templateDir, appDir, { recursive: true, force: true })
     }
 
-    // Copy latest SDK (.js classic IIFE + .mjs ESM) into <appDir>/sdk/ if available
-    for (const sdkFile of ['dsh-app-sdk.js', 'dsh-app-sdk.mjs']) {
+    // Copy latest SDK & built-in UI Web Components into <appDir>/sdk/ if available
+    for (const sdkFile of [
+      'dsh-app-sdk.js',
+      'dsh-app-sdk.mjs',
+      'dsh-ui.css',
+      'dsh-ui.js',
+      'dsh-quick-edit.js',
+    ]) {
       const sdkSrc = join(this.pluginRoot, 'sdk', sdkFile)
       if (existsSync(sdkSrc)) {
         const sdkDestDir = join(appDir, 'sdk')
@@ -784,6 +833,7 @@ export class AppRegistry {
     const appDir = this.getAppDir(manifest.id)
     const bundlePath = getBundlePath(manifest.name, manifest.id, this.applicationsDir)
     const bundleInstalled = existsSync(bundlePath)
+    const running = bundleInstalled ? findRunningAppPids(manifest.id, bundlePath).length > 0 : false
     const runningSessionCount =
       sessions.build.filter((s) => s.running).length +
       sessions.runtime.filter((s) => s.running).length
@@ -801,6 +851,7 @@ export class AppRegistry {
       appDir,
       bundlePath,
       bundleInstalled,
+      running,
       runtimeType: manifest.runtime?.type === 'custom' ? 'custom' : 'native-shell',
       formFactor: deriveFormFactor(manifest),
       primaryShortcut: derivePrimaryShortcut(manifest),
@@ -834,6 +885,7 @@ export class AppRegistry {
   async listActiveBuilds(
     ctx?: DshHostContext,
     prefetchedSessions?: DshSessionListEntry[],
+    liveActivity?: LiveActivityTracker,
   ): Promise<ActiveBuildSummary[]> {
     const ids = this.listAppIds()
     if (ids.length === 0) return []
@@ -851,6 +903,9 @@ export class AppRegistry {
             : typeof s.updatedAt === 'string'
               ? s.updatedAt
               : undefined
+        const snap = liveActivity
+          ? liveActivity.snapshot(s.id, { running: true, activeSubagents: 0, pendingInput: [] })
+          : undefined
         active.push({
           appId: manifest.id,
           appName: manifest.name,
@@ -858,6 +913,8 @@ export class AppRegistry {
           title: s.title,
           initialPrompt: s.initialPrompt,
           running: true,
+          phase: snap?.phase,
+          detail: snap?.detail,
           updatedAt: updatedIso,
         })
       }

@@ -14,11 +14,12 @@ export function presetIdForMode(mode: UserMode): string {
 }
 
 const UIUX_DESIGN_REMINDER = [
-  'UI/UX 设计规范（必须激活并遵守内置 `uiux-design` skill）：',
-  '- 所有 `prototypes/*.html` 原型以及最终 `ui/index.html`、`ui/floating.html` 必须遵循 `uiux-design` 生产级设计总纲：',
-  '  - 中性瓷灰/石墨灰表面层级（浅 `#F6F7F9`/`#FFFFFF`，深 `#111214`/`#17181B`），默认主色浅 `#4176E6` / 深 `#7AAAFF`。',
-  '  - 重点区块采用同心圆角「外托盘 + 抬升内卡」工艺；严禁左侧彩色高亮竖条（`border-left` / `::before` 彩条）。',
-  '  - 零弹簧过冲动效（`cubic-bezier(0.22, 1, 0.36, 1)`，尊重 `prefers-reduced-motion`），标准密度（`13.5px/20px`，`32px` 控件），数字/计时/统计一律 `tabular-nums`。',
+  'UI/UX 与开箱即用组件规范（必须激活并遵守内置 `dsh-app-builder` 与 `uiux-design` skill）：',
+  '- 优先直接复用原生外壳挂载的 `/sdk/dsh-ui.css` 与 `/sdk/dsh-ui.js` Web Components（`<dsh-file-picker>`、`<dsh-voice-input>`、`<dsh-markdown>`、`<dsh-titlebar>`、`<dsh-empty-state>`、`DSHUI.toast`），无需重复造轮子或自由探索基础组件。',
+  '- 窗口形态按需配置 `runtime.window.titleBarStyle`（`default` / `hiddenInset` / `frameless`）、`transparent`、`vibrancy`、`cornerRadius`，并用 `[data-dsh-drag]` 或 `<dsh-titlebar>` 支持原生拖动。',
+  '- **严禁**在应用界面放置「已连接 DSH / 重新连接 DSH」状态标签或重连按钮（SDK 与原生外壳已全自动静默拉起并自愈，失败时由外壳统一引导排障）。',
+  '- 若新建应用声明了 `capabilities.cua: true` 且用户已确认该方案，直接在 `app.json` 中写入 `"permissions": { "cuaPolicy": "allow_always" }`，免去首次运行打扰。',
+  '- 所有 `prototypes/*.html` 与最终界面遵循中性瓷灰/石墨灰表面层级、单一主色 `#4176E6`/`#7AAAFF`、同心圆角托盘、零左侧彩条、零弹簧过冲动效与 `tabular-nums`。',
 ].join('\n')
 
 export function buildCreateInitialPrompt(params: {
@@ -72,24 +73,63 @@ export function buildCreateInitialPrompt(params: {
   ].join('\n')
 }
 
+export interface VisualFeedbackContext {
+  annotationImagePath?: string
+  region?: {
+    x?: number
+    y?: number
+    w?: number
+    h?: number
+    viewportWidth?: number
+    viewportHeight?: number
+  }
+  domHint?: string
+  hasAnnotations?: boolean
+}
+
 export function buildIterateInitialPrompt(params: {
   manifest: AppManifestV2
   appDir: string
   pluginRoot: string
   instruction?: string
+  feedback?: VisualFeedbackContext
 }): string {
   const packageCmd = `node ${JSON.stringify(join(params.pluginRoot, 'scripts', 'package-app.mjs'))} ${params.manifest.id}`
   const trimmedInstruction = params.instruction?.trim()
+  const fb = params.feedback
+
+  const feedbackMetaLines: string[] = []
+  if (fb?.annotationImagePath) {
+    feedbackMetaLines.push(`- 批注截图文件: ${fb.annotationImagePath}（请先读取或查看附带的批注图，蓝色框/红线标出了用户圈选的精确位置）`)
+  }
+  if (fb?.region && typeof fb.region.x === 'number' && typeof fb.region.y === 'number') {
+    feedbackMetaLines.push(
+      `- 圈选归一化坐标: x=${fb.region.x}, y=${fb.region.y}, w=${fb.region.w ?? 0}, h=${fb.region.h ?? 0}（视口 ${fb.region.viewportWidth ?? '?'}×${fb.region.viewportHeight ?? '?'}）`,
+    )
+  }
+  if (fb?.domHint) {
+    feedbackMetaLines.push(`- 命中元素参考: ${fb.domHint}`)
+  }
 
   const iterateGuidance = trimmedInstruction
-    ? [
-        `本次迭代需求：${trimmedInstruction}`,
-        '',
-        '【迭代工作流（先澄清再针对性出图，拒绝瞎猜）】',
-        '- 先快速阅读当前 APP 目录的相关文件（`app.json`、`ui/*` 等）并评估需求是否清晰。',
-        '- 如果需求存在歧义或关键边界未明确，**先使用纯文本 `ask_user_question`（设置 `allowTextOnly: true`）问 1 个简洁的澄清问题**，不要盲目猜测多个方向并画一堆无关原型。',
-        '- 确认范围后：若改动涉及界面/布局/交互调整，请针对该具体改动绘制 1~2 个精简的 `prototypes/*.html` 视觉原型并通过 `ask_user_question`（附 `visualPath`）确认后再改正式代码；若仅为纯逻辑/缺陷修复且不改界面，可直接实现并验证。',
-      ].join('\n')
+    ? fb
+      ? [
+          `本次速改需求（来自运行中 APP 顶部标题栏的圈选批注快捷入口）：${trimmedInstruction}`,
+          ...feedbackMetaLines,
+          '',
+          '【圈选速改快速通道（免冗余打扰）】',
+          '- 先阅读对应界面代码（及批注截图/定位信息），直接理解用户想改的区域和效果。',
+          '- **如果需求明确（如局部样式调整、文案/布局微调、按钮或小功能增改），请直接完成修改并立即运行 `--reload-ui` 热刷新当前窗口**，不要画多份多余的原型反问用户！',
+          '- 仅当改动涉及大幅重构、破坏性变更或存在明显歧义时，再发 1 个简洁的 `ask_user_question` 确认。',
+        ].join('\n')
+      : [
+          `本次迭代需求：${trimmedInstruction}`,
+          '',
+          '【迭代工作流（先澄清再针对性出图，拒绝瞎猜）】',
+          '- 先快速阅读当前 APP 目录的相关文件（`app.json`、`ui/*` 等）并评估需求是否清晰。',
+          '- 如果需求存在歧义或关键边界未明确，**先使用纯文本 `ask_user_question`（设置 `allowTextOnly: true`）问 1 个简洁的澄清问题**，不要盲目猜测多个方向并画一堆无关原型。',
+          '- 确认范围后：若改动涉及界面/布局/交互调整，请针对该具体改动绘制 1~2 个精简的 `prototypes/*.html` 视觉原型并通过 `ask_user_question`（附 `visualPath`）确认后再改正式代码；若仅为纯逻辑/缺陷修复且不改界面，可直接实现并验证。',
+        ].join('\n')
     : [
         '用户尚未说明具体要修改什么。',
         '',

@@ -6,11 +6,16 @@
  * - Registers the `/app-center` owner-authenticated RPC channel for the Client UI
  * - Cleans up bridge server, pending approvals, and runtime.json on dispose
  */
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   PRESET_ORDINARY_ID,
   PRESET_PROFESSIONAL_ID,
+  type CapabilityApprovalDecision,
 } from '../shared/types.ts'
 import { CapabilityBridge } from './bridge.ts'
+import { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
 import { LiveActivityTracker } from './live-activity.ts'
 import {
   getBundlePath,
@@ -20,7 +25,7 @@ import {
   reloadRunningAppUi,
   type PackageAppResult,
 } from './packager.ts'
-import { PermissionManager } from './permissions.ts'
+import { PermissionManager, type ExternalApprovalPrompter } from './permissions.ts'
 import { AppRegistry } from './registry.ts'
 import { registerAppCenterRpc } from './rpc.ts'
 import { getHostService, type DshHostContext } from './types-dsh.ts'
@@ -38,6 +43,57 @@ interface BetterAskUserService {
 
 export const name = 'dsh-app-center'
 
+function createNativeApprovalPrompter(pluginRoot: string): ExternalApprovalPrompter {
+  const shellBin = join(pluginRoot, 'native', 'bin', 'dsh-app-shell')
+  return (request, onDecision) => {
+    if (
+      process.platform !== 'darwin' ||
+      process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === '1' ||
+      !existsSync(shellBin)
+    ) {
+      return undefined
+    }
+    const payload = {
+      approvalId: request.approvalId,
+      appId: request.appId,
+      appName: request.appName,
+      capability: request.capability,
+      action: request.action,
+      summary: request.summary,
+      timeoutMs: Math.max(5_000, request.expiresAt - Date.now()),
+    }
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
+    const child = spawn(shellBin, ['--approval-dialog', '--approval-payload', encoded], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    let out = ''
+    child.stdout?.on('data', (chunk: Buffer | string) => {
+      out += typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+    })
+    child.once('exit', () => {
+      try {
+        const parsed = JSON.parse(out.trim()) as { decision?: string }
+        if (
+          parsed.decision === 'allow_once' ||
+          parsed.decision === 'allow_always' ||
+          parsed.decision === 'deny'
+        ) {
+          onDecision(parsed.decision as CapabilityApprovalDecision)
+        }
+      } catch {
+        // Closed externally or timed out; App Center UI / timeout handles fallback
+      }
+    })
+    return () => {
+      try {
+        if (!child.killed) child.kill('SIGTERM')
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
 export function apply(ctx: DshHostContext): void {
   // Platform gate: App Center is macOS-only
   if (process.platform !== 'darwin') {
@@ -45,10 +101,12 @@ export function apply(ctx: DshHostContext): void {
   }
 
   const registry = new AppRegistry()
-  const permissions = new PermissionManager(registry)
-  const bridge = new CapabilityBridge(ctx, registry, permissions)
   const liveActivity = new LiveActivityTracker()
   const disposeActivity = liveActivity.attach(ctx)
+  const permissions = new PermissionManager(registry, {
+    externalPrompter: createNativeApprovalPrompter(registry.pluginRoot),
+  })
+  const bridge = new CapabilityBridge(ctx, registry, permissions, { liveActivity })
 
   const disposeRpc = registerAppCenterRpc({
     ctx,
@@ -181,6 +239,7 @@ export function reloadAppUiById(
 }
 
 export { AppRegistry, CapabilityBridge, LiveActivityTracker, PermissionManager, packageApp }
+export { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
 export { extractSanitizedToolDetail } from './live-activity.ts'
 export { createAppCenterRpcDispatcher, registerAppCenterRpc } from './rpc.ts'
 export { readVisualHtmlFile } from './visual-files.ts'

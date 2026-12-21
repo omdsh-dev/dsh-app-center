@@ -24,6 +24,7 @@ import {
   type UserMode,
 } from '../shared/types.ts'
 import type { CapabilityBridge } from './bridge.ts'
+import { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
 import type { LiveActivityTracker } from './live-activity.ts'
 import {
   getBundlePath,
@@ -132,7 +133,7 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
           const hostSessions = await registry.discoverAllHostSessions(ctx, effectiveSignal)
           const [apps, activeBuilds, voice] = await Promise.all([
             registry.listAppSummaries(ctx),
-            registry.listActiveBuilds(ctx, hostSessions),
+            registry.listActiveBuilds(ctx, hostSessions, deps.liveActivity),
             getVoiceStatus(ctx),
           ])
           return rpcOk<'getState'>({
@@ -141,6 +142,7 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             apps,
             activeBuilds,
             pendingApprovals: permissions.listPendingApprovals(),
+            pendingNav: registry.peekPendingNav(),
             speechAvailable: voice.sttAvailable,
             voice,
             paths: {
@@ -357,8 +359,23 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             })
             bundlePath = packed.bundlePath
           }
-          const result = launchBundle(bundlePath)
+          const result = (deps.launchBundle ?? launchBundle)(bundlePath)
           return rpcOk<'launchApp'>(result)
+        }
+
+        case 'quitApp': {
+          const appId = typeof body.appId === 'string' ? body.appId.trim() : ''
+          const manifest = registry.readManifest(appId)
+          if (!manifest) {
+            return rpcErr('app-center/not-found', `App not found: "${appId}"`, { appId })
+          }
+          const bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir)
+          const quitFn = deps.quitRunningApp ?? quitRunningApp
+          const res = quitFn(manifest.id, bundlePath) as { quitAttempted?: boolean; signaledPids?: number[] } | undefined
+          return rpcOk<'quitApp'>({
+            quitAttempted: Boolean(res?.quitAttempted ?? true),
+            signaledPids: Array.isArray(res?.signaledPids) ? res.signaledPids : [],
+          })
         }
 
         case 'deleteApp': {
@@ -589,6 +606,37 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             await execFileAsync('/usr/bin/open', openArgs)
           }
           return rpcOk<'openPathInFinder'>({ opened: true, path: resolvedPath })
+        }
+
+        case 'runDiagnostics': {
+          const report = await runDiagnostics({
+            ctx,
+            registry,
+            bridge,
+            shellBinaryPath: deps.shellBinaryPath,
+          })
+          return rpcOk<'runDiagnostics'>(report)
+        }
+
+        case 'autoFixDiagnostics': {
+          const checkIds = Array.isArray(body.checkIds)
+            ? body.checkIds.filter((x): x is string => typeof x === 'string')
+            : undefined
+          const result = await autoFixDiagnostics(
+            {
+              ctx,
+              registry,
+              bridge,
+              shellBinaryPath: deps.shellBinaryPath,
+            },
+            checkIds,
+          )
+          return rpcOk<'autoFixDiagnostics'>(result)
+        }
+
+        case 'consumePendingNav': {
+          const nav = registry.consumePendingNav()
+          return rpcOk<'consumePendingNav'>({ nav })
         }
 
         default:

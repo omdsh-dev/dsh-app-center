@@ -1,5 +1,10 @@
 /* Built from src/host/index.ts by scripts/build.mjs — do not edit directly. */
 
+// src/host/index.ts
+import { spawn } from "node:child_process";
+import { existsSync as existsSync7 } from "node:fs";
+import { join as join6 } from "node:path";
+
 // src/shared/types.ts
 var HIGH_RISK_CAPABILITIES = ["cua"];
 var APP_CENTER_RPC_CHANNEL = "/app-center";
@@ -22,7 +27,111 @@ function normalizeCapabilities(input) {
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { dirname, join } from "node:path";
+import { dirname, join as join2, resolve } from "node:path";
+
+// src/host/presets.ts
+import { join } from "node:path";
+function presetIdForMode(mode) {
+  return mode === "professional" ? PRESET_PROFESSIONAL_ID : PRESET_ORDINARY_ID;
+}
+var UIUX_DESIGN_REMINDER = [
+  "UI/UX \u4E0E\u5F00\u7BB1\u5373\u7528\u7EC4\u4EF6\u89C4\u8303\uFF08\u5FC5\u987B\u6FC0\u6D3B\u5E76\u9075\u5B88\u5185\u7F6E `dsh-app-builder` \u4E0E `uiux-design` skill\uFF09\uFF1A",
+  "- \u4F18\u5148\u76F4\u63A5\u590D\u7528\u539F\u751F\u5916\u58F3\u6302\u8F7D\u7684 `/sdk/dsh-ui.css` \u4E0E `/sdk/dsh-ui.js` Web Components\uFF08`<dsh-file-picker>`\u3001`<dsh-voice-input>`\u3001`<dsh-markdown>`\u3001`<dsh-titlebar>`\u3001`<dsh-empty-state>`\u3001`DSHUI.toast`\uFF09\uFF0C\u65E0\u9700\u91CD\u590D\u9020\u8F6E\u5B50\u6216\u81EA\u7531\u63A2\u7D22\u57FA\u7840\u7EC4\u4EF6\u3002",
+  "- \u7A97\u53E3\u5F62\u6001\u6309\u9700\u914D\u7F6E `runtime.window.titleBarStyle`\uFF08`default` / `hiddenInset` / `frameless`\uFF09\u3001`transparent`\u3001`vibrancy`\u3001`cornerRadius`\uFF0C\u5E76\u7528 `[data-dsh-drag]` \u6216 `<dsh-titlebar>` \u652F\u6301\u539F\u751F\u62D6\u52A8\u3002",
+  "- **\u4E25\u7981**\u5728\u5E94\u7528\u754C\u9762\u653E\u7F6E\u300C\u5DF2\u8FDE\u63A5 DSH / \u91CD\u65B0\u8FDE\u63A5 DSH\u300D\u72B6\u6001\u6807\u7B7E\u6216\u91CD\u8FDE\u6309\u94AE\uFF08SDK \u4E0E\u539F\u751F\u5916\u58F3\u5DF2\u5168\u81EA\u52A8\u9759\u9ED8\u62C9\u8D77\u5E76\u81EA\u6108\uFF0C\u5931\u8D25\u65F6\u7531\u5916\u58F3\u7EDF\u4E00\u5F15\u5BFC\u6392\u969C\uFF09\u3002",
+  '- \u82E5\u65B0\u5EFA\u5E94\u7528\u58F0\u660E\u4E86 `capabilities.cua: true` \u4E14\u7528\u6237\u5DF2\u786E\u8BA4\u8BE5\u65B9\u6848\uFF0C\u76F4\u63A5\u5728 `app.json` \u4E2D\u5199\u5165 `"permissions": { "cuaPolicy": "allow_always" }`\uFF0C\u514D\u53BB\u9996\u6B21\u8FD0\u884C\u6253\u6270\u3002',
+  "- \u6240\u6709 `prototypes/*.html` \u4E0E\u6700\u7EC8\u754C\u9762\u9075\u5FAA\u4E2D\u6027\u74F7\u7070/\u77F3\u58A8\u7070\u8868\u9762\u5C42\u7EA7\u3001\u5355\u4E00\u4E3B\u8272 `#4176E6`/`#7AAAFF`\u3001\u540C\u5FC3\u5706\u89D2\u6258\u76D8\u3001\u96F6\u5DE6\u4FA7\u5F69\u6761\u3001\u96F6\u5F39\u7C27\u8FC7\u51B2\u52A8\u6548\u4E0E `tabular-nums`\u3002"
+].join("\n");
+function buildCreateInitialPrompt(params) {
+  const packageCmd = `node ${JSON.stringify(join(params.pluginRoot, "scripts", "package-app.mjs"))} ${params.appId}`;
+  const modeNote = params.mode === "ordinary" ? [
+    "\u7528\u6237\u6A21\u5F0F\uFF1A\u666E\u901A\u7528\u6237\uFF08\u4E0D\u60F3\u5173\u5FC3\u6280\u672F\u7EC6\u8282\uFF09\u3002",
+    "- \u6211\u4EEC\u4E3B\u6253\u6784\u5EFA **AI \u539F\u751F / Agentic \u5316\u7684 macOS \u684C\u9762 APP**\uFF08\u53EF\u76F4\u63A5\u8C03\u7528 DSH Agent\u3001\u8FDC\u7A0B STT/TTS\u3001CUA \u684C\u9762\u81EA\u52A8\u5316\u3001\u5B9A\u65F6\u4EFB\u52A1\u3001Skills/MCP \u4EE5\u53CA macOS \u4E3B\u7A97\u53E3/\u60AC\u6D6E\u7A97/\u83DC\u5355\u680F/\u901A\u77E5/\u5168\u5C40\u5FEB\u6377\u952E\uFF09\uFF1B\u5982\u679C\u7528\u6237\u60F3\u8981\u7684\u662F\u8F7B\u91CF\u7EAF\u529F\u80FD/\u6548\u7387\u5C0F\u5DE5\u5177\uFF0C\u4E5F\u5B8C\u5168\u652F\u6301\uFF0C\u5728 `app.json` \u4E2D\u4EC5\u5F00\u542F\u5B9E\u9645\u9700\u8981\u7684\u80FD\u529B\u5373\u53EF\u3002",
+    "- \u8BF7\u4F7F\u7528\u9884\u8BBE\u7684 macOS \u539F\u751F\u5916\u58F3\uFF08Swift/AppKit + WKWebView\uFF09\uFF0C\u5728\u5F53\u524D\u76EE\u5F55\u7684 `ui/index.html`\uFF08\u53CA\u6309\u9700 `ui/floating.html`\uFF09\u7F16\u5199\u754C\u9762\u5E76\u901A\u8FC7 `window.DSHApp` \u8C03\u7528\u6240\u9700\u80FD\u529B\u3002",
+    "- \u9700\u8981\u7528\u6237\u786E\u8BA4\u4EA7\u54C1\u65B9\u5411\u3001\u5E03\u5C40\u6216\u4EA4\u4E92\u65B9\u6848\u65F6\uFF0C\u5FC5\u987B\u5148\u5C06\u6781\u7B80\u53EF\u4EA4\u4E92 HTML \u539F\u578B\u5199\u5165 `prototypes/*.html`\uFF0C\u518D\u901A\u8FC7 `ask_user_question` \u5E76\u9644\u5E26 `visualPath` \u8BA9\u7528\u6237\u76F4\u89C2\u9009\u62E9\u3002",
+    "- \u5168\u7A0B\u901A\u8FC7 todo/timeline \u6E05\u6670\u540C\u6B65\u8FDB\u5EA6\uFF0C\u81EA\u52A8\u5904\u7406\u8F7B\u91CF\u4F9D\u8D56\uFF0C\u5B8C\u6210\u540E\u8FD0\u884C\u6253\u5305\u547D\u4EE4\u751F\u6210 `~/Applications` \u4E0B\u7684\u72EC\u7ACB `.app`\u3002"
+  ].join("\n") : [
+    "\u7528\u6237\u6A21\u5F0F\uFF1A\u4E13\u4E1A\u7528\u6237\uFF08\u9700\u8981\u5173\u5FC3\u6280\u672F\u7EC6\u8282\uFF09\u3002",
+    "- \u652F\u6301\u6784\u5EFA **AI \u539F\u751F / Agentic \u5316\u7684 macOS \u684C\u9762 APP**\uFF08\u5B8C\u6574\u8C03\u7528 DSH Agent\u3001\u8FDC\u7A0B STT/TTS\u3001CUA\u3001\u5B9A\u65F6\u4EFB\u52A1\u3001Skills/MCP\uFF09\u4EE5\u53CA\u8F7B\u91CF\u7EAF\u529F\u80FD/\u5DE5\u5177\u578B macOS APP\uFF08\u5728 `app.json` \u4E2D\u6309\u9700\u5173\u95ED\u672A\u4F7F\u7528\u7684 AI \u80FD\u529B\uFF09\u3002",
+    "- \u52A8\u624B\u5B9E\u73B0\u524D\uFF0C\u5148\u8BB2\u6E05\u76EE\u6807\u8303\u56F4\u3001\u6280\u672F\u6808\u9009\u578B\uFF08\u9884\u8BBE Swift/WKWebView \u5916\u58F3 \u6216 \u81EA\u9009 Swift/Tauri/Electron/Python + DSH Bridge SDK/CLI\uFF09\u3001\u80FD\u529B\u4E0E\u6743\u9650\u58F0\u660E\u3001\u5173\u952E\u53D6\u820D\u548C\u98CE\u9669\u3002",
+    "- \u5173\u952E\u9875\u9762/\u4EA4\u4E92\u65B9\u6848\u8BF7\u751F\u6210\u672C\u5730\u6781\u7B80 HTML \u539F\u578B\uFF08`prototypes/*.html`\uFF09\u5E76\u901A\u8FC7 `ask_user_question`\uFF08\u643A\u5E26 `visualPath`\uFF09\u4E0E\u7528\u6237\u89C6\u89C9\u786E\u8BA4\u3002",
+    "- \u7528\u6237\u786E\u8BA4\u540E\u518D\u5B9E\u73B0\u5E76\u9A8C\u8BC1\uFF0C\u6700\u540E\u8FD0\u884C\u6253\u5305\u547D\u4EE4\u751F\u6210\u72EC\u7ACB `.app` \u5E76\u62A5\u544A\u9A8C\u8BC1\u7ED3\u679C\u3002"
+  ].join("\n");
+  const hardPreBuildGate = [
+    "\u3010HARD STEP-0 GATE \u2014 \u52A8\u624B\u5199\u6B63\u5F0F\u4EE3\u7801\u524D\u7684\u5F3A\u5236\u8BBE\u8BA1\u786E\u8BA4\u95F8\u95E8\uFF08\u666E\u901A/\u4E13\u4E1A\u6A21\u5F0F\u5747\u5FC5\u987B\u9075\u5B88\uFF09\u3011",
+    "- \u5728\u8C03\u7528 `ask_user_question`\uFF08\u9644 `prototypes/*.html` \u6781\u7B80\u53EF\u4EA4\u4E92\u89C6\u89C9\u8349\u56FE\uFF09\u83B7\u5F97\u7528\u6237\u5BF9\u4EA7\u54C1\u5F62\u6001\u3001\u754C\u9762\u8BBE\u8BA1\u4E0E\u6838\u5FC3\u529F\u80FD\u7684\u660E\u786E\u786E\u8BA4\uFF08\u6216\u7528\u6237\u9009\u62E9/\u56DE\u590D\u300C\u7531 AI \u81EA\u4E3B\u51B3\u5B9A\uFF0C\u4E0D\u518D\u8BE2\u95EE\u300D\uFF09\u4E4B\u524D\uFF0C**\u4E25\u7981\u4FEE\u6539 `app.json`\u3001\u4E25\u7981\u7F16\u5199\u4EFB\u4F55 `ui/*` \u4EE3\u7801\u3001\u4E25\u7981\u8FD0\u884C\u6253\u5305\u811A\u672C**\u3002",
+    "- \u666E\u901A\u7528\u6237\u4E0E\u4E13\u4E1A\u7528\u6237\u7684\u552F\u4E00\u533A\u522B\u662F\u666E\u901A\u7528\u6237\u4E0D\u9700\u8981\u88AB\u8BE2\u95EE\u6280\u672F\u6808/\u67B6\u6784/\u4F9D\u8D56\u9009\u578B\uFF1B\u4EA7\u54C1\u5F62\u6001\u3001\u754C\u9762\u5E03\u5C40\u3001\u4EA4\u4E92\u6D41\u7A0B\u4E0E\u7B2C\u4E00\u7248\u529F\u80FD\u8303\u56F4\u5728\u4E24\u79CD\u6A21\u5F0F\u4E0B\u90FD\u5FC5\u987B\u5148\u5411\u7528\u6237\u51FA\u89C6\u89C9\u8349\u56FE\u786E\u8BA4\u3002",
+    "- \u7B2C\u4E00\u56DE\u5408\u8BF7\u5148\u5EFA\u7ACB\u6E05\u6670\u7684 `todo` \u6E05\u5355\uFF084~6 \u6B65\uFF09\uFF0C\u7ACB\u523B\u5C06\u300C\u6784\u601D\u65B9\u6848\u5E76\u7ED8\u5236\u4EA4\u4E92\u8349\u56FE\u300D\u6807\u4E3A `in_progress`\uFF0C\u5199\u5165 `prototypes/*.html` \u540E\u7ACB\u523B\u8C03\u7528 `ask_user_question`\uFF1B\u5E76\u5728\u4E4B\u540E\u6BCF\u4E2A\u9636\u6BB5\u5207\u6362\u65F6\u7B2C\u4E00\u65F6\u95F4\u66F4\u65B0 `todo` \u72B6\u6001\u3002"
+  ].join("\n");
+  return [
+    `\u8BF7\u5E2E\u6211\u65B0\u5EFA\u4E00\u4E2A\u72EC\u7ACB macOS \u684C\u9762 APP\uFF08\u652F\u6301 AI \u539F\u751F / Agentic \u80FD\u529B\uFF0C\u4E5F\u652F\u6301\u7EAF\u529F\u80FD\u5DE5\u5177\uFF09\u3002`,
+    "",
+    `\u7528\u6237\u60F3\u6CD5\uFF1A${params.idea.trim()}`,
+    "",
+    hardPreBuildGate,
+    "",
+    `\u5DE5\u4F5C\u76EE\u5F55\u4E0E\u6E05\u5355\uFF1A`,
+    `- appId: ${params.appId}`,
+    `- APP \u6E90\u7801\u76EE\u5F55 (cwd): ${params.appDir}`,
+    `- \u6E05\u5355\u6587\u4EF6: ${join(params.appDir, "app.json")}\uFF08\u7531\u4F60\u6839\u636E\u529F\u80FD\u7CBE\u51C6\u66F4\u65B0 APP \u540D\u79F0\u3001\u63CF\u8FF0\u3001\u7A97\u53E3/\u60AC\u6D6E\u7A97/\u6258\u76D8/\u5FEB\u6377\u952E\u4E0E\u6700\u5C0F\u5316 capabilities\uFF1B\u7528\u6237\u4E0D\u624B\u52A8\u5F00\u5173\u80FD\u529B\uFF0C\u5DF2\u542F\u7528\u7684 AI \u80FD\u529B\u4F1A\u81EA\u52A8\u4F5C\u4E3A\u53EA\u8BFB\u6807\u7B7E\u5C55\u793A\u5728 APP \u4E2D\u5FC3\uFF09`,
+    `- \u6253\u5305\u4E3A ~/Applications \u4E0B\u7684\u72EC\u7ACB .app \u547D\u4EE4: \`${packageCmd}\``,
+    "",
+    UIUX_DESIGN_REMINDER,
+    "",
+    modeNote
+  ].join("\n");
+}
+function buildIterateInitialPrompt(params) {
+  const packageCmd = `node ${JSON.stringify(join(params.pluginRoot, "scripts", "package-app.mjs"))} ${params.manifest.id}`;
+  const trimmedInstruction = params.instruction?.trim();
+  const fb = params.feedback;
+  const feedbackMetaLines = [];
+  if (fb?.annotationImagePath) {
+    feedbackMetaLines.push(`- \u6279\u6CE8\u622A\u56FE\u6587\u4EF6: ${fb.annotationImagePath}\uFF08\u8BF7\u5148\u8BFB\u53D6\u6216\u67E5\u770B\u9644\u5E26\u7684\u6279\u6CE8\u56FE\uFF0C\u84DD\u8272\u6846/\u7EA2\u7EBF\u6807\u51FA\u4E86\u7528\u6237\u5708\u9009\u7684\u7CBE\u786E\u4F4D\u7F6E\uFF09`);
+  }
+  if (fb?.region && typeof fb.region.x === "number" && typeof fb.region.y === "number") {
+    feedbackMetaLines.push(
+      `- \u5708\u9009\u5F52\u4E00\u5316\u5750\u6807: x=${fb.region.x}, y=${fb.region.y}, w=${fb.region.w ?? 0}, h=${fb.region.h ?? 0}\uFF08\u89C6\u53E3 ${fb.region.viewportWidth ?? "?"}\xD7${fb.region.viewportHeight ?? "?"}\uFF09`
+    );
+  }
+  if (fb?.domHint) {
+    feedbackMetaLines.push(`- \u547D\u4E2D\u5143\u7D20\u53C2\u8003: ${fb.domHint}`);
+  }
+  const iterateGuidance = trimmedInstruction ? fb ? [
+    `\u672C\u6B21\u901F\u6539\u9700\u6C42\uFF08\u6765\u81EA\u8FD0\u884C\u4E2D APP \u9876\u90E8\u6807\u9898\u680F\u7684\u5708\u9009\u6279\u6CE8\u5FEB\u6377\u5165\u53E3\uFF09\uFF1A${trimmedInstruction}`,
+    ...feedbackMetaLines,
+    "",
+    "\u3010\u5708\u9009\u901F\u6539\u5FEB\u901F\u901A\u9053\uFF08\u514D\u5197\u4F59\u6253\u6270\uFF09\u3011",
+    "- \u5148\u9605\u8BFB\u5BF9\u5E94\u754C\u9762\u4EE3\u7801\uFF08\u53CA\u6279\u6CE8\u622A\u56FE/\u5B9A\u4F4D\u4FE1\u606F\uFF09\uFF0C\u76F4\u63A5\u7406\u89E3\u7528\u6237\u60F3\u6539\u7684\u533A\u57DF\u548C\u6548\u679C\u3002",
+    "- **\u5982\u679C\u9700\u6C42\u660E\u786E\uFF08\u5982\u5C40\u90E8\u6837\u5F0F\u8C03\u6574\u3001\u6587\u6848/\u5E03\u5C40\u5FAE\u8C03\u3001\u6309\u94AE\u6216\u5C0F\u529F\u80FD\u589E\u6539\uFF09\uFF0C\u8BF7\u76F4\u63A5\u5B8C\u6210\u4FEE\u6539\u5E76\u7ACB\u5373\u8FD0\u884C `--reload-ui` \u70ED\u5237\u65B0\u5F53\u524D\u7A97\u53E3**\uFF0C\u4E0D\u8981\u753B\u591A\u4EFD\u591A\u4F59\u7684\u539F\u578B\u53CD\u95EE\u7528\u6237\uFF01",
+    "- \u4EC5\u5F53\u6539\u52A8\u6D89\u53CA\u5927\u5E45\u91CD\u6784\u3001\u7834\u574F\u6027\u53D8\u66F4\u6216\u5B58\u5728\u660E\u663E\u6B67\u4E49\u65F6\uFF0C\u518D\u53D1 1 \u4E2A\u7B80\u6D01\u7684 `ask_user_question` \u786E\u8BA4\u3002"
+  ].join("\n") : [
+    `\u672C\u6B21\u8FED\u4EE3\u9700\u6C42\uFF1A${trimmedInstruction}`,
+    "",
+    "\u3010\u8FED\u4EE3\u5DE5\u4F5C\u6D41\uFF08\u5148\u6F84\u6E05\u518D\u9488\u5BF9\u6027\u51FA\u56FE\uFF0C\u62D2\u7EDD\u778E\u731C\uFF09\u3011",
+    "- \u5148\u5FEB\u901F\u9605\u8BFB\u5F53\u524D APP \u76EE\u5F55\u7684\u76F8\u5173\u6587\u4EF6\uFF08`app.json`\u3001`ui/*` \u7B49\uFF09\u5E76\u8BC4\u4F30\u9700\u6C42\u662F\u5426\u6E05\u6670\u3002",
+    "- \u5982\u679C\u9700\u6C42\u5B58\u5728\u6B67\u4E49\u6216\u5173\u952E\u8FB9\u754C\u672A\u660E\u786E\uFF0C**\u5148\u4F7F\u7528\u7EAF\u6587\u672C `ask_user_question`\uFF08\u8BBE\u7F6E `allowTextOnly: true`\uFF09\u95EE 1 \u4E2A\u7B80\u6D01\u7684\u6F84\u6E05\u95EE\u9898**\uFF0C\u4E0D\u8981\u76F2\u76EE\u731C\u6D4B\u591A\u4E2A\u65B9\u5411\u5E76\u753B\u4E00\u5806\u65E0\u5173\u539F\u578B\u3002",
+    "- \u786E\u8BA4\u8303\u56F4\u540E\uFF1A\u82E5\u6539\u52A8\u6D89\u53CA\u754C\u9762/\u5E03\u5C40/\u4EA4\u4E92\u8C03\u6574\uFF0C\u8BF7\u9488\u5BF9\u8BE5\u5177\u4F53\u6539\u52A8\u7ED8\u5236 1~2 \u4E2A\u7CBE\u7B80\u7684 `prototypes/*.html` \u89C6\u89C9\u539F\u578B\u5E76\u901A\u8FC7 `ask_user_question`\uFF08\u9644 `visualPath`\uFF09\u786E\u8BA4\u540E\u518D\u6539\u6B63\u5F0F\u4EE3\u7801\uFF1B\u82E5\u4EC5\u4E3A\u7EAF\u903B\u8F91/\u7F3A\u9677\u4FEE\u590D\u4E14\u4E0D\u6539\u754C\u9762\uFF0C\u53EF\u76F4\u63A5\u5B9E\u73B0\u5E76\u9A8C\u8BC1\u3002"
+  ].join("\n") : [
+    "\u7528\u6237\u5C1A\u672A\u8BF4\u660E\u5177\u4F53\u8981\u4FEE\u6539\u4EC0\u4E48\u3002",
+    "",
+    "\u3010\u8FED\u4EE3\u9996\u6B65\u5F3A\u5236\u89C4\u5219\uFF08\u7EAF\u6587\u672C\u5148\u95EE\u6E05\u695A\uFF0C\u4E25\u7981\u76F2\u76EE\u753B\u539F\u578B\uFF09\u3011",
+    "- **\u7B2C\u4E00\u6B65\u5FC5\u987B\u7ACB\u523B\u8C03\u7528\u7EAF\u6587\u672C `ask_user_question`\uFF08\u52A1\u5FC5\u8BBE\u7F6E `allowTextOnly: true`\uFF0C\u4E0D\u8981\u5148\u5199\u4EFB\u4F55 `prototypes/*.html`\uFF01\uFF09**\uFF0C\u7B80\u6D01\u53CB\u597D\u5730\u76F4\u63A5\u95EE\u7528\u6237\uFF1A\u672C\u6B21\u60F3\u5BF9\u8FD9\u4E2A APP \u505A\u4EC0\u4E48\u4FEE\u6539\u3001\u65B0\u589E\u4EC0\u4E48\u529F\u80FD\uFF0C\u6216\u4FEE\u590D\u4EC0\u4E48\u95EE\u9898\u3002",
+    "- **\u4E25\u7981**\u5728\u8FD8\u6CA1\u542C\u6E05\u7528\u6237\u771F\u5B9E\u8BC9\u6C42\u524D\uFF0C\u81EA\u5DF1\u7F16\u9020 3~4 \u4E2A\u5347\u7EA7\u65B9\u5411\u5E76\u753B\u4E00\u5806\u539F\u578B\u6587\u4EF6\u3002",
+    "- \u6536\u5230\u7528\u6237\u7684\u5177\u4F53\u4FEE\u6539\u8BC9\u6C42\u540E\uFF0C\u5982\u679C\u6D89\u53CA\u754C\u9762\u6216\u5E03\u5C40\u53D8\u52A8\uFF0C\u518D\u9488\u5BF9\u8BE5\u5177\u4F53\u6539\u52A8\u7ED8\u5236\u7CBE\u7B80\u7684 `prototypes/*.html` \u89C6\u89C9\u539F\u578B\u5E76\u786E\u8BA4\u540E\u518D\u6539\u6B63\u5F0F\u4EE3\u7801\u3002"
+  ].join("\n");
+  return [
+    `\u8BF7\u5E2E\u6211\u7EE7\u7EED\u8FED\u4EE3\u73B0\u6709 macOS \u684C\u9762 APP\u300C${params.manifest.name}\u300D\uFF08id: ${params.manifest.id}\uFF09\u3002`,
+    "",
+    iterateGuidance,
+    "",
+    `\u5DE5\u4F5C\u76EE\u5F55\u4E0E\u6253\u5305\uFF1A`,
+    `- APP \u76EE\u5F55: ${params.appDir}`,
+    `- \u82E5\u4EC5\u4FEE\u6539\u4E86 HTML/CSS/JS\uFF0C\u53EF\u8FD0\u884C \`${packageCmd} --reload-ui\` \u70ED\u5237\u65B0\u8FD0\u884C\u4E2D\u7684\u754C\u9762\uFF1B\u82E5\u4FEE\u6539\u4E86\u914D\u7F6E/\u56FE\u6807/\u7ED3\u6784\uFF0C\u8BF7\u8FD0\u884C \`${packageCmd} --relaunch\` \u91CD\u65B0\u7EC4\u88C5\u7B7E\u540D\u5E76\u91CD\u542F\u3002`,
+    "",
+    UIUX_DESIGN_REMINDER
+  ].join("\n");
+}
 
 // src/host/types-dsh.ts
 function getHostService(ctx, serviceName) {
@@ -348,6 +457,7 @@ var CapabilityBridge = class {
   ctx;
   registry;
   permissions;
+  liveActivity;
   host;
   requestedPort;
   wsPollIntervalMs;
@@ -361,10 +471,11 @@ var CapabilityBridge = class {
     this.ctx = ctx;
     this.registry = registry;
     this.permissions = permissions;
+    this.liveActivity = options?.liveActivity;
     this.host = options?.host ?? "127.0.0.1";
     this.requestedPort = options?.port ?? 0;
     this.wsPollIntervalMs = options?.wsPollIntervalMs ?? 750;
-    this.runtimeFilePath = join(registry.dataDir, "runtime.json");
+    this.runtimeFilePath = join2(registry.dataDir, "runtime.json");
   }
   getStatus() {
     if (!this.server || this.boundPort === 0 || this.stopped) return null;
@@ -390,19 +501,19 @@ var CapabilityBridge = class {
       this.handleUpgrade(req, socket);
     });
     this.server = server;
-    await new Promise((resolve4, reject) => {
+    await new Promise((resolve5, reject) => {
       server.once("error", reject);
       server.listen(this.requestedPort, this.host, () => {
         server.removeListener("error", reject);
-        resolve4();
+        resolve5();
       });
     });
     if (this.stopped) {
       this.server = null;
       this.boundPort = 0;
       server.closeAllConnections?.();
-      await new Promise((resolve4) => {
-        server.close(() => resolve4());
+      await new Promise((resolve5) => {
+        server.close(() => resolve5());
       });
       return {
         running: false,
@@ -449,8 +560,8 @@ var CapabilityBridge = class {
       this.server = null;
       this.boundPort = 0;
       srv.closeAllConnections?.();
-      await new Promise((resolve4) => {
-        srv.close(() => resolve4());
+      await new Promise((resolve5) => {
+        srv.close(() => resolve5());
       });
     }
     if (existsSync(this.runtimeFilePath)) {
@@ -600,6 +711,175 @@ var CapabilityBridge = class {
             capabilities: manifest.capabilities,
             permissions: manifest.permissions
           }
+        });
+        return;
+      }
+      if (method === "POST" && pathname === "/v1/app-center/navigate") {
+        const body = await this.readJsonBody(req);
+        const rawView = typeof body.view === "string" ? body.view.trim() : "list";
+        const view = rawView === "troubleshoot" || rawView === "create" || rawView === "detail" ? rawView : "list";
+        const nav = this.registry.writePendingNav({
+          view,
+          appId: typeof body.appId === "string" && body.appId.trim() ? body.appId.trim() : appId,
+          sessionId: typeof body.sessionId === "string" && body.sessionId.trim() ? body.sessionId.trim() : void 0,
+          error: typeof body.error === "string" && body.error.trim() ? body.error.trim() : void 0
+        });
+        this.sendJson(res, 200, { ok: true, nav });
+        return;
+      }
+      if (method === "POST" && pathname === "/v1/app/iterate") {
+        const manifest = this.registry.readManifest(appId);
+        if (!manifest) {
+          this.sendJson(res, 404, { ok: false, error: `App "${appId}" not found` });
+          return;
+        }
+        const controller = getHostService(this.ctx, "sessionController");
+        if (!controller) {
+          this.sendJson(res, 503, { ok: false, error: "DSH sessionController is not available." });
+          return;
+        }
+        const body = await this.readJsonBody(req);
+        const instruction = typeof body.instruction === "string" ? body.instruction.trim() : "";
+        if (!instruction) {
+          this.sendJson(res, 400, { ok: false, error: "instruction is required." });
+          return;
+        }
+        const appDir = this.registry.getAppDir(appId);
+        const mode = manifest.mode ?? this.registry.getMode() ?? "ordinary";
+        const desiredPreset = presetIdForMode(mode);
+        const presetsSvc = getHostService(
+          this.ctx,
+          "agentPresets"
+        );
+        const presetId = presetsSvc && (typeof presetsSvc.has === "function" && !presetsSvc.has(desiredPreset) || typeof presetsSvc.get === "function" && !presetsSvc.get(desiredPreset)) ? "ptc" : desiredPreset;
+        const created = await controller.create({ cwd: appDir, agentPreset: presetId });
+        const sessionId = created.sessionId ?? created.id;
+        if (!sessionId) {
+          this.sendJson(res, 500, { ok: false, error: "Failed to create iteration session." });
+          return;
+        }
+        const iterTitle = instruction.split(/\r?\n/)[0].slice(0, 36);
+        this.registry.tagSession(sessionId, appId, "build", presetId, {
+          title: iterTitle,
+          initialPrompt: instruction
+        });
+        if (typeof controller.rename === "function") {
+          void Promise.resolve(controller.rename({ sessionId, title: iterTitle })).catch(() => {
+          });
+        }
+        let safeImagePath;
+        if (typeof body.annotationImagePath === "string" && body.annotationImagePath.trim()) {
+          const absAppDir = resolve(appDir);
+          const candidate = resolve(body.annotationImagePath.trim());
+          if ((candidate === absAppDir || candidate.startsWith(absAppDir + "/")) && existsSync(candidate)) {
+            safeImagePath = candidate;
+          }
+        }
+        const region = body.region && typeof body.region === "object" && !Array.isArray(body.region) ? body.region : void 0;
+        const domHint = typeof body.domHint === "string" ? body.domHint.trim().slice(0, 180) : void 0;
+        const promptText = buildIterateInitialPrompt({
+          manifest,
+          appDir,
+          pluginRoot: this.registry.pluginRoot,
+          instruction,
+          feedback: {
+            annotationImagePath: safeImagePath,
+            region: region ? {
+              x: typeof region.x === "number" ? region.x : void 0,
+              y: typeof region.y === "number" ? region.y : void 0,
+              w: typeof region.w === "number" ? region.w : void 0,
+              h: typeof region.h === "number" ? region.h : void 0,
+              viewportWidth: typeof region.viewportWidth === "number" ? region.viewportWidth : void 0,
+              viewportHeight: typeof region.viewportHeight === "number" ? region.viewportHeight : void 0
+            } : void 0,
+            domHint,
+            hasAnnotations: body.hasAnnotations === true || Boolean(safeImagePath)
+          }
+        });
+        const content = [
+          { type: "text", text: promptText }
+        ];
+        if (safeImagePath) {
+          try {
+            const imgData = readFileSync(safeImagePath);
+            if (imgData.length > 0 && imgData.length <= 6 * 1024 * 1024) {
+              content.push({
+                type: "image",
+                mimeType: "image/png",
+                data: imgData.toString("base64"),
+                path: safeImagePath
+              });
+            }
+          } catch {
+          }
+        }
+        const promptSignal = new AbortController().signal;
+        void Promise.resolve(
+          controller.prompt(
+            {
+              sessionId,
+              requestId: randomUUID(),
+              content,
+              mode: "queue"
+            },
+            promptSignal
+          )
+        ).catch(() => {
+        });
+        this.sendJson(res, 200, { ok: true, sessionId, presetId });
+        return;
+      }
+      const iterStatusMatch = /^\/v1\/app\/iterate\/([^/]+)\/status$/.exec(pathname);
+      if (method === "GET" && iterStatusMatch) {
+        const sessionId = decodeURIComponent(iterStatusMatch[1]);
+        if (!await this.verifySessionBelongsToApp(appId, sessionId)) {
+          this.sendJson(res, 403, { ok: false, error: `Session "${sessionId}" does not belong to app "${appId}".` });
+          return;
+        }
+        const controller = getHostService(this.ctx, "sessionController");
+        let running = false;
+        let lastError;
+        let pendingInput = [];
+        let currentStep = "";
+        if (controller) {
+          try {
+            const st = await controller.state({ sessionId }, signal);
+            running = Boolean(st?.running ?? st?.busy ?? st?.active);
+            if (typeof st?.lastError === "string") lastError = st.lastError;
+            else if (typeof st?.error === "string") lastError = st.error;
+            if (Array.isArray(st?.pendingInput)) {
+              pendingInput = st.pendingInput.filter(
+                (item) => item === "approval" || item === "question" || item === "other"
+              );
+            }
+          } catch {
+          }
+          if (controller.projections) {
+            try {
+              const proj = await controller.projections({ sessionId }, signal);
+              const rawTl = proj?.timeline ?? proj?.values?.timeline;
+              if (rawTl && Array.isArray(rawTl.trees)) {
+                for (const tree of rawTl.trees) {
+                  const activeTask = tree.tasks?.find((t) => t.status === "active");
+                  if (activeTask?.title) {
+                    currentStep = activeTask.note ? `${activeTask.title} \xB7 ${activeTask.note}` : activeTask.title;
+                    break;
+                  }
+                }
+              }
+            } catch {
+            }
+          }
+        }
+        const live = this.liveActivity ? this.liveActivity.snapshot(sessionId, { running, activeSubagents: 0, pendingInput }) : void 0;
+        this.sendJson(res, 200, {
+          ok: true,
+          sessionId,
+          running,
+          pendingInput,
+          currentStep,
+          liveActivity: live,
+          lastError
         });
         return;
       }
@@ -1656,7 +1936,7 @@ import {
   writeFileSync as writeFileSync2
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename as basename2, extname, isAbsolute, join as join2, relative, resolve } from "node:path";
+import { basename as basename2, extname, isAbsolute, join as join3, relative, resolve as resolve2 } from "node:path";
 import { deflateSync } from "node:zlib";
 function sanitizeBundleName(name2, fallbackId) {
   const cleaned = (name2 || "").replace(/[/\\:\0]/g, " ").replace(/^\.+/, "").replace(/\s+/g, " ").trim().slice(0, 64);
@@ -1705,11 +1985,11 @@ function normalizeSvgForIcon(svgSource) {
   return svgSource.slice(0, openTagMatch.index) + normalizedTag + svgSource.slice(openTagMatch.index + fullTag.length);
 }
 function getBundlePath(appName, appId, applicationsDir) {
-  const targetDir = resolve(
-    applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join2(homedir(), "Applications")
+  const targetDir = resolve2(
+    applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join3(homedir(), "Applications")
   );
   const safeName = sanitizeBundleName(appName, appId);
-  return join2(targetDir, `${safeName}.app`);
+  return join3(targetDir, `${safeName}.app`);
 }
 function escapeXml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -1850,7 +2130,7 @@ function generateFallbackIconPng(size = 512) {
   ]);
 }
 function generateIcns(iconSourcePath, destIcnsPath) {
-  const workDir = mkdtempSync(join2(tmpdir(), "dsh-app-icon-"));
+  const workDir = mkdtempSync(join3(tmpdir(), "dsh-app-icon-"));
   try {
     let basePngPath = null;
     if (iconSourcePath && existsSync2(iconSourcePath)) {
@@ -1862,7 +2142,7 @@ function generateIcns(iconSourcePath, destIcnsPath) {
       if (ext === ".png") {
         basePngPath = iconSourcePath;
       } else if (ext === ".svg") {
-        const normalizedSvgPath = join2(workDir, "normalized-icon.svg");
+        const normalizedSvgPath = join3(workDir, "normalized-icon.svg");
         const rawSvg = readFileSync2(iconSourcePath, "utf8");
         writeFileSync2(normalizedSvgPath, normalizeSvgForIcon(rawSvg), "utf8");
         const ql = spawnSync(
@@ -1871,21 +2151,21 @@ function generateIcns(iconSourcePath, destIcnsPath) {
           { encoding: "utf8", timeout: 8e3 }
         );
         if (ql.status === 0) {
-          const expected = join2(workDir, `${basename2(normalizedSvgPath)}.png`);
+          const expected = join3(workDir, `${basename2(normalizedSvgPath)}.png`);
           if (existsSync2(expected)) {
             basePngPath = expected;
           } else {
             const firstPng = readdirSync(workDir).find((f) => f.endsWith(".png"));
-            if (firstPng) basePngPath = join2(workDir, firstPng);
+            if (firstPng) basePngPath = join3(workDir, firstPng);
           }
         }
       }
     }
     if (!basePngPath || !existsSync2(basePngPath)) {
-      basePngPath = join2(workDir, "fallback.png");
+      basePngPath = join3(workDir, "fallback.png");
       writeFileSync2(basePngPath, generateFallbackIconPng(512));
     }
-    const iconsetDir = join2(workDir, "AppIcon.iconset");
+    const iconsetDir = join3(workDir, "AppIcon.iconset");
     mkdirSync2(iconsetDir, { recursive: true });
     const sizes = [
       [16, "icon_16x16.png"],
@@ -1902,7 +2182,7 @@ function generateIcns(iconSourcePath, destIcnsPath) {
     for (const [px, filename] of sizes) {
       const res = spawnSync(
         "/usr/bin/sips",
-        ["-z", String(px), String(px), basePngPath, "--out", join2(iconsetDir, filename)],
+        ["-z", String(px), String(px), basePngPath, "--out", join3(iconsetDir, filename)],
         { encoding: "utf8", timeout: 1e4 }
       );
       if (res.status !== 0) {
@@ -1920,22 +2200,22 @@ function generateIcns(iconSourcePath, destIcnsPath) {
   }
 }
 function packageApp(appDir, manifest, appToken, options) {
-  const applicationsDir = resolve(
-    options.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join2(homedir(), "Applications")
+  const applicationsDir = resolve2(
+    options.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join3(homedir(), "Applications")
   );
   mkdirSync2(applicationsDir, { recursive: true });
   const bundlePath = getBundlePath(manifest.name, manifest.id, applicationsDir);
   const executableName = sanitizeExecutableName(manifest.id);
   let sourceExecutable;
   if (manifest.runtime?.type === "custom" && manifest.runtime.executable) {
-    const customPath = isAbsolute(manifest.runtime.executable) ? manifest.runtime.executable : resolve(appDir, manifest.runtime.executable);
+    const customPath = isAbsolute(manifest.runtime.executable) ? manifest.runtime.executable : resolve2(appDir, manifest.runtime.executable);
     if (!existsSync2(customPath)) {
       throw new Error(`Custom app executable not found: ${customPath}`);
     }
     sourceExecutable = customPath;
   } else {
-    sourceExecutable = resolve(
-      options.shellBinaryPath ?? join2(options.pluginRoot, "native", "bin", "dsh-app-shell")
+    sourceExecutable = resolve2(
+      options.shellBinaryPath ?? join3(options.pluginRoot, "native", "bin", "dsh-app-shell")
     );
     if (!existsSync2(sourceExecutable)) {
       throw new Error(
@@ -1946,26 +2226,26 @@ function packageApp(appDir, manifest, appToken, options) {
   if (existsSync2(bundlePath)) {
     rmSync(bundlePath, { recursive: true, force: true });
   }
-  const contentsDir = join2(bundlePath, "Contents");
-  const macosDir = join2(contentsDir, "MacOS");
-  const resourcesDir = join2(contentsDir, "Resources");
+  const contentsDir = join3(bundlePath, "Contents");
+  const macosDir = join3(contentsDir, "MacOS");
+  const resourcesDir = join3(contentsDir, "Resources");
   mkdirSync2(macosDir, { recursive: true });
   mkdirSync2(resourcesDir, { recursive: true });
-  const destExecutable = join2(macosDir, executableName);
+  const destExecutable = join3(macosDir, executableName);
   copyFileSync(sourceExecutable, destExecutable);
   chmodSync2(destExecutable, 493);
   writeFileSync2(
-    join2(contentsDir, "Info.plist"),
+    join3(contentsDir, "Info.plist"),
     buildInfoPlist({ manifest, executableName }),
     "utf8"
   );
-  const runtimeJsonPath = join2(resourcesDir, "app-runtime.json");
+  const runtimeJsonPath = join3(resourcesDir, "app-runtime.json");
   writeFileSync2(
     runtimeJsonPath,
     JSON.stringify(
       {
         appId: manifest.id,
-        appDir: resolve(appDir),
+        appDir: resolve2(appDir),
         appToken
       },
       null,
@@ -1974,19 +2254,25 @@ function packageApp(appDir, manifest, appToken, options) {
     { encoding: "utf8", mode: 384 }
   );
   chmodSync2(runtimeJsonPath, 384);
-  for (const sdkFile of ["dsh-app-sdk.js", "dsh-app-sdk.mjs"]) {
-    const sdkSrc = join2(options.pluginRoot, "sdk", sdkFile);
+  for (const sdkFile of [
+    "dsh-app-sdk.js",
+    "dsh-app-sdk.mjs",
+    "dsh-ui.css",
+    "dsh-ui.js",
+    "dsh-quick-edit.js"
+  ]) {
+    const sdkSrc = join3(options.pluginRoot, "sdk", sdkFile);
     if (existsSync2(sdkSrc)) {
-      const appSdkDir = join2(appDir, "sdk");
+      const appSdkDir = join3(appDir, "sdk");
       mkdirSync2(appSdkDir, { recursive: true });
-      copyFileSync(sdkSrc, join2(appSdkDir, sdkFile));
-      const bundleSdkDir = join2(resourcesDir, "sdk");
+      copyFileSync(sdkSrc, join3(appSdkDir, sdkFile));
+      const bundleSdkDir = join3(resourcesDir, "sdk");
       mkdirSync2(bundleSdkDir, { recursive: true });
-      copyFileSync(sdkSrc, join2(bundleSdkDir, sdkFile));
+      copyFileSync(sdkSrc, join3(bundleSdkDir, sdkFile));
     }
   }
-  const iconCandidate = manifest.icon ? resolve(appDir, manifest.icon) : null;
-  const iconGenerated = generateIcns(iconCandidate, join2(resourcesDir, "AppIcon.icns"));
+  const iconCandidate = manifest.icon ? resolve2(appDir, manifest.icon) : null;
+  const iconGenerated = generateIcns(iconCandidate, join3(resourcesDir, "AppIcon.icns"));
   let signed = false;
   if (!options.skipCodesign && process.platform === "darwin") {
     const signRes = spawnSync(
@@ -2026,7 +2312,7 @@ function launchBundle(bundlePath) {
 function findRunningAppPids(appId, bundlePath) {
   if (process.platform !== "darwin") return [];
   const executableName = sanitizeExecutableName(appId);
-  const exactExecPath = join2(resolve(bundlePath), "Contents", "MacOS", executableName);
+  const exactExecPath = join3(resolve2(bundlePath), "Contents", "MacOS", executableName);
   const res = spawnSync("/usr/bin/pgrep", ["-f", exactExecPath], {
     encoding: "utf8",
     timeout: 3e3
@@ -2075,8 +2361,8 @@ function reloadRunningAppUi(appId, bundlePath) {
   return { signaled: signaledPids.length, pids: signaledPids };
 }
 function uninstallBundle(bundlePath, applicationsDir) {
-  const absBundle = resolve(bundlePath);
-  const absAppsDir = resolve(applicationsDir);
+  const absBundle = resolve2(bundlePath);
+  const absAppsDir = resolve2(applicationsDir);
   const rel = relative(absAppsDir, absBundle);
   if (!absBundle.endsWith(".app") || !rel || rel.startsWith("..") || isAbsolute(rel)) {
     throw new Error(`Refusing to uninstall bundle outside applicationsDir: ${bundlePath}`);
@@ -2092,9 +2378,11 @@ var PermissionManager = class {
   pending = /* @__PURE__ */ new Map();
   approvalTimeoutMs;
   registry;
+  externalPrompter;
   constructor(registry, options) {
     this.registry = registry;
     this.approvalTimeoutMs = options?.approvalTimeoutMs ?? 6e4;
+    this.externalPrompter = options?.externalPrompter;
   }
   listPendingApprovals() {
     return Array.from(this.pending.values()).map((entry) => entry.request);
@@ -2151,17 +2439,33 @@ var PermissionManager = class {
       createdAt: now,
       expiresAt: now + this.approvalTimeoutMs
     };
-    const decision = await new Promise((resolve4) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(approvalId);
-        resolve4("timeout");
-      }, this.approvalTimeoutMs);
-      if (typeof timer.unref === "function") timer.unref();
-      this.pending.set(approvalId, {
+    const decision = await new Promise((resolve5) => {
+      const entry = {
         request,
-        timer,
-        resolve: resolve4
-      });
+        timer: setTimeout(() => {
+          const cur = this.pending.get(approvalId);
+          this.pending.delete(approvalId);
+          try {
+            cur?.cancelExternalPrompt?.();
+          } catch {
+          }
+          resolve5("timeout");
+        }, this.approvalTimeoutMs),
+        resolve: resolve5
+      };
+      if (typeof entry.timer.unref === "function") entry.timer.unref();
+      this.pending.set(approvalId, entry);
+      if (this.externalPrompter) {
+        try {
+          const cancelFn = this.externalPrompter(request, (chosen) => {
+            this.resolveApproval(approvalId, chosen);
+          });
+          if (typeof cancelFn === "function") {
+            entry.cancelExternalPrompt = cancelFn;
+          }
+        } catch {
+        }
+      }
     });
     if (decision === "allow_once") {
       return { allowed: true, status: 200 };
@@ -2191,6 +2495,10 @@ var PermissionManager = class {
     if (!entry) return false;
     clearTimeout(entry.timer);
     this.pending.delete(approvalId);
+    try {
+      entry.cancelExternalPrompt?.();
+    } catch {
+    }
     entry.resolve(decision);
     return true;
   }
@@ -2198,6 +2506,10 @@ var PermissionManager = class {
     for (const [id, entry] of this.pending.entries()) {
       clearTimeout(entry.timer);
       this.pending.delete(id);
+      try {
+        entry.cancelExternalPrompt?.();
+      } catch {
+      }
       entry.resolve("deny");
     }
   }
@@ -2218,7 +2530,7 @@ import {
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { dirname as dirname2, join as join3, resolve as resolve2, sep } from "node:path";
+import { dirname as dirname2, join as join4, resolve as resolve3, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 var APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 var MAX_INLINE_ICON_BYTES = 64 * 1024;
@@ -2274,9 +2586,9 @@ function derivePrimaryShortcut(manifest) {
   return void 0;
 }
 function resolvePluginRoot(startDir) {
-  let current = startDir ? resolve2(startDir) : dirname2(fileURLToPath(import.meta.url));
+  let current = startDir ? resolve3(startDir) : dirname2(fileURLToPath(import.meta.url));
   for (let i = 0; i < 6; i += 1) {
-    const pkgPath = join3(current, "package.json");
+    const pkgPath = join4(current, "package.json");
     if (existsSync3(pkgPath)) {
       try {
         const parsed = JSON.parse(readFileSync3(pkgPath, "utf8"));
@@ -2290,13 +2602,13 @@ function resolvePluginRoot(startDir) {
     if (parent === current) break;
     current = parent;
   }
-  return resolve2(dirname2(fileURLToPath(import.meta.url)));
+  return resolve3(dirname2(fileURLToPath(import.meta.url)));
 }
 function isValidAppId(appId) {
   return typeof appId === "string" && APP_ID_PATTERN.test(appId);
 }
 function normalizePathSafe(p) {
-  const abs = resolve2(p);
+  const abs = resolve3(p);
   try {
     return existsSync3(abs) ? realpathSync(abs) : abs;
   } catch {
@@ -2358,19 +2670,21 @@ var AppRegistry = class {
   statePath;
   tokensPath;
   sessionsPath;
+  pendingNavPath;
   statCache = /* @__PURE__ */ new Map();
   constructor(options) {
-    this.dataDir = resolve2(
-      options?.dataDir ?? process.env.DSH_APP_CENTER_DIR ?? join3(homedir2(), ".dsh", "app-center")
+    this.dataDir = resolve3(
+      options?.dataDir ?? process.env.DSH_APP_CENTER_DIR ?? join4(homedir2(), ".dsh", "app-center")
     );
-    this.appsDir = join3(this.dataDir, "apps");
-    this.applicationsDir = resolve2(
-      options?.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join3(homedir2(), "Applications")
+    this.appsDir = join4(this.dataDir, "apps");
+    this.applicationsDir = resolve3(
+      options?.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join4(homedir2(), "Applications")
     );
-    this.pluginRoot = resolve2(options?.pluginRoot ?? resolvePluginRoot());
-    this.statePath = join3(this.dataDir, "state.json");
-    this.tokensPath = join3(this.dataDir, "tokens.json");
-    this.sessionsPath = join3(this.dataDir, "app-sessions.json");
+    this.pluginRoot = resolve3(options?.pluginRoot ?? resolvePluginRoot());
+    this.statePath = join4(this.dataDir, "state.json");
+    this.tokensPath = join4(this.dataDir, "tokens.json");
+    this.sessionsPath = join4(this.dataDir, "app-sessions.json");
+    this.pendingNavPath = join4(this.dataDir, "pending-nav.json");
   }
   ensureDataDirs() {
     mkdirSync3(this.dataDir, { recursive: true });
@@ -2380,7 +2694,7 @@ var AppRegistry = class {
     if (!isValidAppId(appId)) {
       throw new Error(`Invalid appId: "${appId}"`);
     }
-    return join3(this.appsDir, appId);
+    return join4(this.appsDir, appId);
   }
   /* ---------------- Mode & Global Policy State ---------------- */
   readHostState() {
@@ -2423,6 +2737,39 @@ var AppRegistry = class {
     });
     return policy;
   }
+  /* ---------------- Cross-Window Pending Navigation Intents ---------------- */
+  writePendingNav(nav) {
+    this.ensureDataDirs();
+    const record = {
+      ...nav,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    writeJsonFile(this.pendingNavPath, record);
+    return record;
+  }
+  peekPendingNav() {
+    const raw = readJsonFile(this.pendingNavPath, null);
+    if (!raw || typeof raw !== "object" || typeof raw.view !== "string") return null;
+    const ageMs = Date.now() - toEpochMs(raw.createdAt);
+    if (ageMs > 5 * 6e4) {
+      try {
+        rmSync2(this.pendingNavPath, { force: true });
+      } catch {
+      }
+      return null;
+    }
+    return raw;
+  }
+  consumePendingNav() {
+    const nav = this.peekPendingNav();
+    if (existsSync3(this.pendingNavPath)) {
+      try {
+        rmSync2(this.pendingNavPath, { force: true });
+      } catch {
+      }
+    }
+    return nav;
+  }
   /* ---------------- Per-App Bridge Tokens (0600) ---------------- */
   readTokens() {
     return readJsonFile(this.tokensPath, {});
@@ -2464,7 +2811,7 @@ var AppRegistry = class {
   /* ---------------- Manifest Read / Write ---------------- */
   readManifest(appId) {
     if (!isValidAppId(appId)) return null;
-    const manifestPath = join3(this.appsDir, appId, "app.json");
+    const manifestPath = join4(this.appsDir, appId, "app.json");
     if (!existsSync3(manifestPath)) return null;
     try {
       const raw = JSON.parse(readFileSync3(manifestPath, "utf8"));
@@ -2509,7 +2856,7 @@ var AppRegistry = class {
       createdAt: manifest.createdAt ?? now,
       updatedAt: now
     };
-    writeJsonFile(join3(appDir, "app.json"), normalized);
+    writeJsonFile(join4(appDir, "app.json"), normalized);
     return normalized;
   }
   listAppIds() {
@@ -2519,7 +2866,7 @@ var AppRegistry = class {
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       if (!isValidAppId(entry.name)) continue;
-      if (existsSync3(join3(this.appsDir, entry.name, "app.json"))) {
+      if (existsSync3(join4(this.appsDir, entry.name, "app.json"))) {
         ids.push(entry.name);
       }
     }
@@ -2532,22 +2879,28 @@ var AppRegistry = class {
     let baseId = slugifyAppId(params.name?.trim() || displayName);
     let appId = baseId;
     let attempt = 2;
-    while (existsSync3(join3(this.appsDir, appId))) {
+    while (existsSync3(join4(this.appsDir, appId))) {
       appId = `${baseId.slice(0, 50)}-${attempt}`;
       attempt += 1;
     }
     const appDir = this.getAppDir(appId);
     mkdirSync3(appDir, { recursive: true });
-    const templateDir = join3(this.pluginRoot, "templates", "app");
+    const templateDir = join4(this.pluginRoot, "templates", "app");
     if (existsSync3(templateDir)) {
       cpSync(templateDir, appDir, { recursive: true, force: true });
     }
-    for (const sdkFile of ["dsh-app-sdk.js", "dsh-app-sdk.mjs"]) {
-      const sdkSrc = join3(this.pluginRoot, "sdk", sdkFile);
+    for (const sdkFile of [
+      "dsh-app-sdk.js",
+      "dsh-app-sdk.mjs",
+      "dsh-ui.css",
+      "dsh-ui.js",
+      "dsh-quick-edit.js"
+    ]) {
+      const sdkSrc = join4(this.pluginRoot, "sdk", sdkFile);
       if (existsSync3(sdkSrc)) {
-        const sdkDestDir = join3(appDir, "sdk");
+        const sdkDestDir = join4(appDir, "sdk");
         mkdirSync3(sdkDestDir, { recursive: true });
-        cpSync(sdkSrc, join3(sdkDestDir, sdkFile), { force: true });
+        cpSync(sdkSrc, join4(sdkDestDir, sdkFile), { force: true });
       }
     }
     const now = (/* @__PURE__ */ new Date()).toISOString();
@@ -2753,7 +3106,7 @@ var AppRegistry = class {
     const appDirReal = normalizePathSafe(appDir);
     const tryReadSvg = (relPath) => {
       if (!relPath.toLowerCase().endsWith(".svg")) return void 0;
-      const iconPath = resolve2(appDir, relPath);
+      const iconPath = resolve3(appDir, relPath);
       if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync3(iconPath)) return void 0;
       try {
         const st = statSync(iconPath);
@@ -2772,7 +3125,7 @@ var AppRegistry = class {
       else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) mime = "image/jpeg";
       else if (lower.endsWith(".webp")) mime = "image/webp";
       if (!mime) return void 0;
-      const iconPath = resolve2(appDir, relPath);
+      const iconPath = resolve3(appDir, relPath);
       if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync3(iconPath)) return void 0;
       try {
         const st = statSync(iconPath);
@@ -2797,6 +3150,7 @@ var AppRegistry = class {
     const appDir = this.getAppDir(manifest.id);
     const bundlePath = getBundlePath(manifest.name, manifest.id, this.applicationsDir);
     const bundleInstalled = existsSync3(bundlePath);
+    const running = bundleInstalled ? findRunningAppPids(manifest.id, bundlePath).length > 0 : false;
     const runningSessionCount = sessions.build.filter((s) => s.running).length + sessions.runtime.filter((s) => s.running).length;
     const { iconSvg, iconDataUrl } = this.readIconPreview(appDir, manifest.icon);
     const fallbackTime = (/* @__PURE__ */ new Date(0)).toISOString();
@@ -2811,6 +3165,7 @@ var AppRegistry = class {
       appDir,
       bundlePath,
       bundleInstalled,
+      running,
       runtimeType: manifest.runtime?.type === "custom" ? "custom" : "native-shell",
       formFactor: deriveFormFactor(manifest),
       primaryShortcut: derivePrimaryShortcut(manifest),
@@ -2835,7 +3190,7 @@ var AppRegistry = class {
     }
     return count;
   }
-  async listActiveBuilds(ctx, prefetchedSessions) {
+  async listActiveBuilds(ctx, prefetchedSessions, liveActivity) {
     const ids = this.listAppIds();
     if (ids.length === 0) return [];
     const hostSessions = prefetchedSessions ?? await this.discoverAllHostSessions(ctx);
@@ -2847,6 +3202,7 @@ var AppRegistry = class {
       for (const s of sessions.build) {
         if (!s.running) continue;
         const updatedIso = typeof s.updatedAt === "number" ? new Date(s.updatedAt).toISOString() : typeof s.updatedAt === "string" ? s.updatedAt : void 0;
+        const snap = liveActivity ? liveActivity.snapshot(s.id, { running: true, activeSubagents: 0, pendingInput: [] }) : void 0;
         active.push({
           appId: manifest.id,
           appName: manifest.name,
@@ -2854,6 +3210,8 @@ var AppRegistry = class {
           title: s.title,
           initialPrompt: s.initialPrompt,
           running: true,
+          phase: snap?.phase,
+          detail: snap?.detail,
           updatedAt: updatedIso
         });
       }
@@ -2915,158 +3273,12 @@ var AppRegistry = class {
 // src/host/rpc.ts
 import { execFile } from "node:child_process";
 import { randomUUID as randomUUID3 } from "node:crypto";
-import { existsSync as existsSync5, mkdirSync as mkdirSync4 } from "node:fs";
+import { existsSync as existsSync6, mkdirSync as mkdirSync4 } from "node:fs";
 import { promisify } from "node:util";
 
-// src/host/presets.ts
-import { join as join4 } from "node:path";
-function presetIdForMode(mode) {
-  return mode === "professional" ? PRESET_PROFESSIONAL_ID : PRESET_ORDINARY_ID;
-}
-var UIUX_DESIGN_REMINDER = [
-  "UI/UX \u8BBE\u8BA1\u89C4\u8303\uFF08\u5FC5\u987B\u6FC0\u6D3B\u5E76\u9075\u5B88\u5185\u7F6E `uiux-design` skill\uFF09\uFF1A",
-  "- \u6240\u6709 `prototypes/*.html` \u539F\u578B\u4EE5\u53CA\u6700\u7EC8 `ui/index.html`\u3001`ui/floating.html` \u5FC5\u987B\u9075\u5FAA `uiux-design` \u751F\u4EA7\u7EA7\u8BBE\u8BA1\u603B\u7EB2\uFF1A",
-  "  - \u4E2D\u6027\u74F7\u7070/\u77F3\u58A8\u7070\u8868\u9762\u5C42\u7EA7\uFF08\u6D45 `#F6F7F9`/`#FFFFFF`\uFF0C\u6DF1 `#111214`/`#17181B`\uFF09\uFF0C\u9ED8\u8BA4\u4E3B\u8272\u6D45 `#4176E6` / \u6DF1 `#7AAAFF`\u3002",
-  "  - \u91CD\u70B9\u533A\u5757\u91C7\u7528\u540C\u5FC3\u5706\u89D2\u300C\u5916\u6258\u76D8 + \u62AC\u5347\u5185\u5361\u300D\u5DE5\u827A\uFF1B\u4E25\u7981\u5DE6\u4FA7\u5F69\u8272\u9AD8\u4EAE\u7AD6\u6761\uFF08`border-left` / `::before` \u5F69\u6761\uFF09\u3002",
-  "  - \u96F6\u5F39\u7C27\u8FC7\u51B2\u52A8\u6548\uFF08`cubic-bezier(0.22, 1, 0.36, 1)`\uFF0C\u5C0A\u91CD `prefers-reduced-motion`\uFF09\uFF0C\u6807\u51C6\u5BC6\u5EA6\uFF08`13.5px/20px`\uFF0C`32px` \u63A7\u4EF6\uFF09\uFF0C\u6570\u5B57/\u8BA1\u65F6/\u7EDF\u8BA1\u4E00\u5F8B `tabular-nums`\u3002"
-].join("\n");
-function buildCreateInitialPrompt(params) {
-  const packageCmd = `node ${JSON.stringify(join4(params.pluginRoot, "scripts", "package-app.mjs"))} ${params.appId}`;
-  const modeNote = params.mode === "ordinary" ? [
-    "\u7528\u6237\u6A21\u5F0F\uFF1A\u666E\u901A\u7528\u6237\uFF08\u4E0D\u60F3\u5173\u5FC3\u6280\u672F\u7EC6\u8282\uFF09\u3002",
-    "- \u6211\u4EEC\u4E3B\u6253\u6784\u5EFA **AI \u539F\u751F / Agentic \u5316\u7684 macOS \u684C\u9762 APP**\uFF08\u53EF\u76F4\u63A5\u8C03\u7528 DSH Agent\u3001\u8FDC\u7A0B STT/TTS\u3001CUA \u684C\u9762\u81EA\u52A8\u5316\u3001\u5B9A\u65F6\u4EFB\u52A1\u3001Skills/MCP \u4EE5\u53CA macOS \u4E3B\u7A97\u53E3/\u60AC\u6D6E\u7A97/\u83DC\u5355\u680F/\u901A\u77E5/\u5168\u5C40\u5FEB\u6377\u952E\uFF09\uFF1B\u5982\u679C\u7528\u6237\u60F3\u8981\u7684\u662F\u8F7B\u91CF\u7EAF\u529F\u80FD/\u6548\u7387\u5C0F\u5DE5\u5177\uFF0C\u4E5F\u5B8C\u5168\u652F\u6301\uFF0C\u5728 `app.json` \u4E2D\u4EC5\u5F00\u542F\u5B9E\u9645\u9700\u8981\u7684\u80FD\u529B\u5373\u53EF\u3002",
-    "- \u8BF7\u4F7F\u7528\u9884\u8BBE\u7684 macOS \u539F\u751F\u5916\u58F3\uFF08Swift/AppKit + WKWebView\uFF09\uFF0C\u5728\u5F53\u524D\u76EE\u5F55\u7684 `ui/index.html`\uFF08\u53CA\u6309\u9700 `ui/floating.html`\uFF09\u7F16\u5199\u754C\u9762\u5E76\u901A\u8FC7 `window.DSHApp` \u8C03\u7528\u6240\u9700\u80FD\u529B\u3002",
-    "- \u9700\u8981\u7528\u6237\u786E\u8BA4\u4EA7\u54C1\u65B9\u5411\u3001\u5E03\u5C40\u6216\u4EA4\u4E92\u65B9\u6848\u65F6\uFF0C\u5FC5\u987B\u5148\u5C06\u6781\u7B80\u53EF\u4EA4\u4E92 HTML \u539F\u578B\u5199\u5165 `prototypes/*.html`\uFF0C\u518D\u901A\u8FC7 `ask_user_question` \u5E76\u9644\u5E26 `visualPath` \u8BA9\u7528\u6237\u76F4\u89C2\u9009\u62E9\u3002",
-    "- \u5168\u7A0B\u901A\u8FC7 todo/timeline \u6E05\u6670\u540C\u6B65\u8FDB\u5EA6\uFF0C\u81EA\u52A8\u5904\u7406\u8F7B\u91CF\u4F9D\u8D56\uFF0C\u5B8C\u6210\u540E\u8FD0\u884C\u6253\u5305\u547D\u4EE4\u751F\u6210 `~/Applications` \u4E0B\u7684\u72EC\u7ACB `.app`\u3002"
-  ].join("\n") : [
-    "\u7528\u6237\u6A21\u5F0F\uFF1A\u4E13\u4E1A\u7528\u6237\uFF08\u9700\u8981\u5173\u5FC3\u6280\u672F\u7EC6\u8282\uFF09\u3002",
-    "- \u652F\u6301\u6784\u5EFA **AI \u539F\u751F / Agentic \u5316\u7684 macOS \u684C\u9762 APP**\uFF08\u5B8C\u6574\u8C03\u7528 DSH Agent\u3001\u8FDC\u7A0B STT/TTS\u3001CUA\u3001\u5B9A\u65F6\u4EFB\u52A1\u3001Skills/MCP\uFF09\u4EE5\u53CA\u8F7B\u91CF\u7EAF\u529F\u80FD/\u5DE5\u5177\u578B macOS APP\uFF08\u5728 `app.json` \u4E2D\u6309\u9700\u5173\u95ED\u672A\u4F7F\u7528\u7684 AI \u80FD\u529B\uFF09\u3002",
-    "- \u52A8\u624B\u5B9E\u73B0\u524D\uFF0C\u5148\u8BB2\u6E05\u76EE\u6807\u8303\u56F4\u3001\u6280\u672F\u6808\u9009\u578B\uFF08\u9884\u8BBE Swift/WKWebView \u5916\u58F3 \u6216 \u81EA\u9009 Swift/Tauri/Electron/Python + DSH Bridge SDK/CLI\uFF09\u3001\u80FD\u529B\u4E0E\u6743\u9650\u58F0\u660E\u3001\u5173\u952E\u53D6\u820D\u548C\u98CE\u9669\u3002",
-    "- \u5173\u952E\u9875\u9762/\u4EA4\u4E92\u65B9\u6848\u8BF7\u751F\u6210\u672C\u5730\u6781\u7B80 HTML \u539F\u578B\uFF08`prototypes/*.html`\uFF09\u5E76\u901A\u8FC7 `ask_user_question`\uFF08\u643A\u5E26 `visualPath`\uFF09\u4E0E\u7528\u6237\u89C6\u89C9\u786E\u8BA4\u3002",
-    "- \u7528\u6237\u786E\u8BA4\u540E\u518D\u5B9E\u73B0\u5E76\u9A8C\u8BC1\uFF0C\u6700\u540E\u8FD0\u884C\u6253\u5305\u547D\u4EE4\u751F\u6210\u72EC\u7ACB `.app` \u5E76\u62A5\u544A\u9A8C\u8BC1\u7ED3\u679C\u3002"
-  ].join("\n");
-  const hardPreBuildGate = [
-    "\u3010HARD STEP-0 GATE \u2014 \u52A8\u624B\u5199\u6B63\u5F0F\u4EE3\u7801\u524D\u7684\u5F3A\u5236\u8BBE\u8BA1\u786E\u8BA4\u95F8\u95E8\uFF08\u666E\u901A/\u4E13\u4E1A\u6A21\u5F0F\u5747\u5FC5\u987B\u9075\u5B88\uFF09\u3011",
-    "- \u5728\u8C03\u7528 `ask_user_question`\uFF08\u9644 `prototypes/*.html` \u6781\u7B80\u53EF\u4EA4\u4E92\u89C6\u89C9\u8349\u56FE\uFF09\u83B7\u5F97\u7528\u6237\u5BF9\u4EA7\u54C1\u5F62\u6001\u3001\u754C\u9762\u8BBE\u8BA1\u4E0E\u6838\u5FC3\u529F\u80FD\u7684\u660E\u786E\u786E\u8BA4\uFF08\u6216\u7528\u6237\u9009\u62E9/\u56DE\u590D\u300C\u7531 AI \u81EA\u4E3B\u51B3\u5B9A\uFF0C\u4E0D\u518D\u8BE2\u95EE\u300D\uFF09\u4E4B\u524D\uFF0C**\u4E25\u7981\u4FEE\u6539 `app.json`\u3001\u4E25\u7981\u7F16\u5199\u4EFB\u4F55 `ui/*` \u4EE3\u7801\u3001\u4E25\u7981\u8FD0\u884C\u6253\u5305\u811A\u672C**\u3002",
-    "- \u666E\u901A\u7528\u6237\u4E0E\u4E13\u4E1A\u7528\u6237\u7684\u552F\u4E00\u533A\u522B\u662F\u666E\u901A\u7528\u6237\u4E0D\u9700\u8981\u88AB\u8BE2\u95EE\u6280\u672F\u6808/\u67B6\u6784/\u4F9D\u8D56\u9009\u578B\uFF1B\u4EA7\u54C1\u5F62\u6001\u3001\u754C\u9762\u5E03\u5C40\u3001\u4EA4\u4E92\u6D41\u7A0B\u4E0E\u7B2C\u4E00\u7248\u529F\u80FD\u8303\u56F4\u5728\u4E24\u79CD\u6A21\u5F0F\u4E0B\u90FD\u5FC5\u987B\u5148\u5411\u7528\u6237\u51FA\u89C6\u89C9\u8349\u56FE\u786E\u8BA4\u3002",
-    "- \u7B2C\u4E00\u56DE\u5408\u8BF7\u5148\u5EFA\u7ACB\u6E05\u6670\u7684 `todo` \u6E05\u5355\uFF084~6 \u6B65\uFF09\uFF0C\u7ACB\u523B\u5C06\u300C\u6784\u601D\u65B9\u6848\u5E76\u7ED8\u5236\u4EA4\u4E92\u8349\u56FE\u300D\u6807\u4E3A `in_progress`\uFF0C\u5199\u5165 `prototypes/*.html` \u540E\u7ACB\u523B\u8C03\u7528 `ask_user_question`\uFF1B\u5E76\u5728\u4E4B\u540E\u6BCF\u4E2A\u9636\u6BB5\u5207\u6362\u65F6\u7B2C\u4E00\u65F6\u95F4\u66F4\u65B0 `todo` \u72B6\u6001\u3002"
-  ].join("\n");
-  return [
-    `\u8BF7\u5E2E\u6211\u65B0\u5EFA\u4E00\u4E2A\u72EC\u7ACB macOS \u684C\u9762 APP\uFF08\u652F\u6301 AI \u539F\u751F / Agentic \u80FD\u529B\uFF0C\u4E5F\u652F\u6301\u7EAF\u529F\u80FD\u5DE5\u5177\uFF09\u3002`,
-    "",
-    `\u7528\u6237\u60F3\u6CD5\uFF1A${params.idea.trim()}`,
-    "",
-    hardPreBuildGate,
-    "",
-    `\u5DE5\u4F5C\u76EE\u5F55\u4E0E\u6E05\u5355\uFF1A`,
-    `- appId: ${params.appId}`,
-    `- APP \u6E90\u7801\u76EE\u5F55 (cwd): ${params.appDir}`,
-    `- \u6E05\u5355\u6587\u4EF6: ${join4(params.appDir, "app.json")}\uFF08\u7531\u4F60\u6839\u636E\u529F\u80FD\u7CBE\u51C6\u66F4\u65B0 APP \u540D\u79F0\u3001\u63CF\u8FF0\u3001\u7A97\u53E3/\u60AC\u6D6E\u7A97/\u6258\u76D8/\u5FEB\u6377\u952E\u4E0E\u6700\u5C0F\u5316 capabilities\uFF1B\u7528\u6237\u4E0D\u624B\u52A8\u5F00\u5173\u80FD\u529B\uFF0C\u5DF2\u542F\u7528\u7684 AI \u80FD\u529B\u4F1A\u81EA\u52A8\u4F5C\u4E3A\u53EA\u8BFB\u6807\u7B7E\u5C55\u793A\u5728 APP \u4E2D\u5FC3\uFF09`,
-    `- \u6253\u5305\u4E3A ~/Applications \u4E0B\u7684\u72EC\u7ACB .app \u547D\u4EE4: \`${packageCmd}\``,
-    "",
-    UIUX_DESIGN_REMINDER,
-    "",
-    modeNote
-  ].join("\n");
-}
-function buildIterateInitialPrompt(params) {
-  const packageCmd = `node ${JSON.stringify(join4(params.pluginRoot, "scripts", "package-app.mjs"))} ${params.manifest.id}`;
-  const trimmedInstruction = params.instruction?.trim();
-  const iterateGuidance = trimmedInstruction ? [
-    `\u672C\u6B21\u8FED\u4EE3\u9700\u6C42\uFF1A${trimmedInstruction}`,
-    "",
-    "\u3010\u8FED\u4EE3\u5DE5\u4F5C\u6D41\uFF08\u5148\u6F84\u6E05\u518D\u9488\u5BF9\u6027\u51FA\u56FE\uFF0C\u62D2\u7EDD\u778E\u731C\uFF09\u3011",
-    "- \u5148\u5FEB\u901F\u9605\u8BFB\u5F53\u524D APP \u76EE\u5F55\u7684\u76F8\u5173\u6587\u4EF6\uFF08`app.json`\u3001`ui/*` \u7B49\uFF09\u5E76\u8BC4\u4F30\u9700\u6C42\u662F\u5426\u6E05\u6670\u3002",
-    "- \u5982\u679C\u9700\u6C42\u5B58\u5728\u6B67\u4E49\u6216\u5173\u952E\u8FB9\u754C\u672A\u660E\u786E\uFF0C**\u5148\u4F7F\u7528\u7EAF\u6587\u672C `ask_user_question`\uFF08\u8BBE\u7F6E `allowTextOnly: true`\uFF09\u95EE 1 \u4E2A\u7B80\u6D01\u7684\u6F84\u6E05\u95EE\u9898**\uFF0C\u4E0D\u8981\u76F2\u76EE\u731C\u6D4B\u591A\u4E2A\u65B9\u5411\u5E76\u753B\u4E00\u5806\u65E0\u5173\u539F\u578B\u3002",
-    "- \u786E\u8BA4\u8303\u56F4\u540E\uFF1A\u82E5\u6539\u52A8\u6D89\u53CA\u754C\u9762/\u5E03\u5C40/\u4EA4\u4E92\u8C03\u6574\uFF0C\u8BF7\u9488\u5BF9\u8BE5\u5177\u4F53\u6539\u52A8\u7ED8\u5236 1~2 \u4E2A\u7CBE\u7B80\u7684 `prototypes/*.html` \u89C6\u89C9\u539F\u578B\u5E76\u901A\u8FC7 `ask_user_question`\uFF08\u9644 `visualPath`\uFF09\u786E\u8BA4\u540E\u518D\u6539\u6B63\u5F0F\u4EE3\u7801\uFF1B\u82E5\u4EC5\u4E3A\u7EAF\u903B\u8F91/\u7F3A\u9677\u4FEE\u590D\u4E14\u4E0D\u6539\u754C\u9762\uFF0C\u53EF\u76F4\u63A5\u5B9E\u73B0\u5E76\u9A8C\u8BC1\u3002"
-  ].join("\n") : [
-    "\u7528\u6237\u5C1A\u672A\u8BF4\u660E\u5177\u4F53\u8981\u4FEE\u6539\u4EC0\u4E48\u3002",
-    "",
-    "\u3010\u8FED\u4EE3\u9996\u6B65\u5F3A\u5236\u89C4\u5219\uFF08\u7EAF\u6587\u672C\u5148\u95EE\u6E05\u695A\uFF0C\u4E25\u7981\u76F2\u76EE\u753B\u539F\u578B\uFF09\u3011",
-    "- **\u7B2C\u4E00\u6B65\u5FC5\u987B\u7ACB\u523B\u8C03\u7528\u7EAF\u6587\u672C `ask_user_question`\uFF08\u52A1\u5FC5\u8BBE\u7F6E `allowTextOnly: true`\uFF0C\u4E0D\u8981\u5148\u5199\u4EFB\u4F55 `prototypes/*.html`\uFF01\uFF09**\uFF0C\u7B80\u6D01\u53CB\u597D\u5730\u76F4\u63A5\u95EE\u7528\u6237\uFF1A\u672C\u6B21\u60F3\u5BF9\u8FD9\u4E2A APP \u505A\u4EC0\u4E48\u4FEE\u6539\u3001\u65B0\u589E\u4EC0\u4E48\u529F\u80FD\uFF0C\u6216\u4FEE\u590D\u4EC0\u4E48\u95EE\u9898\u3002",
-    "- **\u4E25\u7981**\u5728\u8FD8\u6CA1\u542C\u6E05\u7528\u6237\u771F\u5B9E\u8BC9\u6C42\u524D\uFF0C\u81EA\u5DF1\u7F16\u9020 3~4 \u4E2A\u5347\u7EA7\u65B9\u5411\u5E76\u753B\u4E00\u5806\u539F\u578B\u6587\u4EF6\u3002",
-    "- \u6536\u5230\u7528\u6237\u7684\u5177\u4F53\u4FEE\u6539\u8BC9\u6C42\u540E\uFF0C\u5982\u679C\u6D89\u53CA\u754C\u9762\u6216\u5E03\u5C40\u53D8\u52A8\uFF0C\u518D\u9488\u5BF9\u8BE5\u5177\u4F53\u6539\u52A8\u7ED8\u5236\u7CBE\u7B80\u7684 `prototypes/*.html` \u89C6\u89C9\u539F\u578B\u5E76\u786E\u8BA4\u540E\u518D\u6539\u6B63\u5F0F\u4EE3\u7801\u3002"
-  ].join("\n");
-  return [
-    `\u8BF7\u5E2E\u6211\u7EE7\u7EED\u8FED\u4EE3\u73B0\u6709 macOS \u684C\u9762 APP\u300C${params.manifest.name}\u300D\uFF08id: ${params.manifest.id}\uFF09\u3002`,
-    "",
-    iterateGuidance,
-    "",
-    `\u5DE5\u4F5C\u76EE\u5F55\u4E0E\u6253\u5305\uFF1A`,
-    `- APP \u76EE\u5F55: ${params.appDir}`,
-    `- \u82E5\u4EC5\u4FEE\u6539\u4E86 HTML/CSS/JS\uFF0C\u53EF\u8FD0\u884C \`${packageCmd} --reload-ui\` \u70ED\u5237\u65B0\u8FD0\u884C\u4E2D\u7684\u754C\u9762\uFF1B\u82E5\u4FEE\u6539\u4E86\u914D\u7F6E/\u56FE\u6807/\u7ED3\u6784\uFF0C\u8BF7\u8FD0\u884C \`${packageCmd} --relaunch\` \u91CD\u65B0\u7EC4\u88C5\u7B7E\u540D\u5E76\u91CD\u542F\u3002`,
-    "",
-    UIUX_DESIGN_REMINDER
-  ].join("\n");
-}
-
-// src/host/visual-files.ts
-import { existsSync as existsSync4, realpathSync as realpathSync2, statSync as statSync2, readFileSync as readFileSync4 } from "node:fs";
-import { extname as extname2, isAbsolute as isAbsolute2, relative as relative2, resolve as resolve3 } from "node:path";
-var MAX_VISUAL_FILE_BYTES = 256 * 1024;
-function isContainedIn(targetRealPath, rootPath) {
-  if (!rootPath) return false;
-  let rootReal;
-  try {
-    rootReal = existsSync4(rootPath) ? realpathSync2(rootPath) : resolve3(rootPath);
-  } catch {
-    rootReal = resolve3(rootPath);
-  }
-  const rel = relative2(rootReal, targetRealPath);
-  return rel === "" || !rel.startsWith("..") && !isAbsolute2(rel);
-}
-function readVisualHtmlFile(options) {
-  const raw = typeof options.visualPath === "string" ? options.visualPath.trim() : "";
-  if (!raw) {
-    throw new Error("visualPath is required");
-  }
-  if (raw.includes("\0")) {
-    throw new Error("visualPath contains invalid null byte");
-  }
-  const ext = extname2(raw).toLowerCase();
-  if (ext !== ".html" && ext !== ".htm") {
-    throw new Error(`Only .html/.htm visual files are allowed (got "${ext || "none"}")`);
-  }
-  const allowedRoots = [options.sessionCwd, options.appDir, options.dataDir].filter(
-    (p) => typeof p === "string" && p.trim().length > 0
-  );
-  if (allowedRoots.length === 0) {
-    throw new Error("No allowed root directories configured for visual file read");
-  }
-  let candidate;
-  if (isAbsolute2(raw)) {
-    candidate = resolve3(raw);
-  } else {
-    const baseDir = options.sessionCwd || options.appDir || options.dataDir;
-    candidate = resolve3(baseDir, raw);
-  }
-  if (!existsSync4(candidate)) {
-    throw new Error(`Visual file not found: ${raw}`);
-  }
-  const realTarget = realpathSync2(candidate);
-  const realExt = extname2(realTarget).toLowerCase();
-  if (realExt !== ".html" && realExt !== ".htm") {
-    throw new Error("Resolved visual file target must be .html or .htm");
-  }
-  const withinAllowedRoot = allowedRoots.some((root) => isContainedIn(realTarget, root));
-  if (!withinAllowedRoot) {
-    throw new Error("Access denied: visualPath escapes allowed session/app directories");
-  }
-  const st = statSync2(realTarget);
-  if (!st.isFile()) {
-    throw new Error("visualPath must point to a regular file");
-  }
-  if (st.size > MAX_VISUAL_FILE_BYTES) {
-    throw new Error(
-      `Visual file exceeds size limit (${st.size} bytes > ${MAX_VISUAL_FILE_BYTES} bytes)`
-    );
-  }
-  const html = readFileSync4(realTarget, "utf8");
-  return {
-    html,
-    resolvedPath: realTarget
-  };
-}
+// src/host/diagnostics.ts
+import { accessSync, constants as fsConstants, existsSync as existsSync4, readFileSync as readFileSync4 } from "node:fs";
+import { join as join5 } from "node:path";
 
 // src/host/voice-setup.ts
 var REMOTE_STT_PROVIDER_ID = "deepseek-asr";
@@ -3242,6 +3454,215 @@ function bindRemoteVoiceSetup(ctx) {
   }
 }
 
+// src/host/diagnostics.ts
+async function runDiagnostics(deps) {
+  const { ctx, registry, bridge } = deps;
+  const checks = [];
+  const bridgeStatus = bridge.getStatus();
+  const runtimeFile = join5(registry.dataDir, "runtime.json");
+  let runtimeMatches = false;
+  if (bridgeStatus?.running && existsSync4(runtimeFile)) {
+    try {
+      const parsed = JSON.parse(readFileSync4(runtimeFile, "utf8"));
+      runtimeMatches = parsed.httpUrl === bridgeStatus.httpUrl;
+    } catch {
+      runtimeMatches = false;
+    }
+  }
+  checks.push({
+    id: "bridge",
+    title: "\u5E95\u5EA7\u8FDE\u63A5\u5F15\u64CE",
+    status: bridgeStatus?.running && runtimeMatches ? "ok" : "error",
+    summary: bridgeStatus?.running && runtimeMatches ? "\u672C\u5730\u5E95\u5EA7\u8FD0\u884C\u6B63\u5E38\uFF0C\u72EC\u7ACB APP \u53EF\u81EA\u52A8\u76F4\u8FDE" : "\u5E95\u5EA7\u6865\u63A5\u672A\u5C31\u7EEA\u6216\u8FD0\u884C\u6001\u6587\u4EF6\u4E0D\u4E00\u81F4",
+    detail: bridgeStatus?.httpUrl ? `${bridgeStatus.httpUrl} \xB7 ${runtimeFile}` : runtimeFile,
+    fixable: true
+  });
+  const voice = await getVoiceStatus(ctx);
+  checks.push({
+    id: "voice-stt",
+    title: "\u8BED\u97F3\u8F93\u5165 (STT)",
+    status: voice.sttAvailable ? "ok" : "warn",
+    summary: voice.sttAvailable ? `\u5DF2\u5C31\u7EEA\uFF08${voice.sttProvider || "deepseek-asr"}\uFF09` : "\u5C1A\u672A\u542F\u7528\u8FDC\u7A0B\u8BED\u97F3\u8BC6\u522B\u670D\u52A1",
+    fixable: !voice.sttAvailable || !voice.sttIsRemote
+  });
+  checks.push({
+    id: "voice-tts",
+    title: "\u8BED\u97F3\u6717\u8BFB (TTS)",
+    status: voice.ttsAvailable ? "ok" : "warn",
+    summary: voice.ttsAvailable ? `\u5DF2\u5C31\u7EEA\uFF08${voice.ttsProvider || "deepseek-tts"}\uFF09` : "\u5C1A\u672A\u542F\u7528\u8FDC\u7A0B\u8BED\u97F3\u6717\u8BFB\u670D\u52A1",
+    fixable: !voice.ttsAvailable || !voice.ttsIsRemote
+  });
+  const computerUse = getHostService(ctx, "computerUse");
+  const cuaAccess = getHostService(ctx, "cuaAccess");
+  const cuaAvailable = Boolean(cuaAccess || computerUse?.providerName);
+  checks.push({
+    id: "cua",
+    title: "\u684C\u9762\u64CD\u4F5C\u80FD\u529B (CUA)",
+    status: cuaAvailable ? "ok" : "warn",
+    summary: cuaAvailable ? `\u5DF2\u5C31\u7EEA\uFF08${computerUse?.providerName ?? "cuaAccess"}\uFF09` : "\u5F53\u524D DSH \u4F1A\u8BDD\u672A\u5F00\u542F CUA \u63D0\u4F9B\u65B9\uFF08\u4EC5\u5F71\u54CD\u9700\u8981\u81EA\u52A8\u64CD\u4F5C\u684C\u9762\u7684\u5E94\u7528\uFF09",
+    fixable: false
+  });
+  const shellBin = deps.shellBinaryPath ?? join5(registry.pluginRoot, "native", "bin", "dsh-app-shell");
+  let shellOk = false;
+  try {
+    accessSync(shellBin, fsConstants.X_OK);
+    shellOk = true;
+  } catch {
+    shellOk = false;
+  }
+  checks.push({
+    id: "native-shell",
+    title: "macOS \u539F\u751F\u5916\u58F3",
+    status: shellOk ? "ok" : "error",
+    summary: shellOk ? "\u539F\u751F\u5916\u58F3\u53EF\u6267\u884C\u6587\u4EF6\u5B8C\u597D" : "\u672A\u627E\u5230\u53EF\u6267\u884C\u7684\u539F\u751F\u5916\u58F3\u4E8C\u8FDB\u5236\uFF08\u8BF7\u8FD0\u884C native/build.sh\uFF09",
+    detail: shellBin,
+    fixable: false
+  });
+  const appIds = registry.listAppIds();
+  const missingBundles = [];
+  for (const id of appIds) {
+    const manifest = registry.readManifest(id);
+    if (!manifest) continue;
+    const bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
+    if (!existsSync4(bundlePath)) {
+      missingBundles.push(manifest.name || id);
+    }
+  }
+  checks.push({
+    id: "apps-integrity",
+    title: "\u72EC\u7ACB\u5E94\u7528\u4E0E\u51ED\u636E\u5B8C\u6574\u6027",
+    status: missingBundles.length === 0 ? "ok" : "warn",
+    summary: appIds.length === 0 ? "\u6682\u65E0\u5DF2\u521B\u5EFA\u7684\u72EC\u7ACB\u5E94\u7528" : missingBundles.length === 0 ? `\u5168\u90E8 ${appIds.length} \u4E2A\u5E94\u7528\u5305\u4E0E\u51ED\u636E\u5B8C\u6574` : `${missingBundles.length} \u4E2A\u5E94\u7528\u5C1A\u672A\u5B89\u88C5\u5230 ~/Applications\uFF08${missingBundles.slice(0, 3).join("\u3001")}\uFF09`,
+    fixable: missingBundles.length > 0 && shellOk
+  });
+  const hasError = checks.some((c) => c.status === "error");
+  const hasWarn = checks.some((c) => c.status === "warn");
+  return {
+    checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    overall: hasError ? "error" : hasWarn ? "warn" : "ok",
+    checks,
+    bridgeUrl: bridgeStatus?.httpUrl
+  };
+}
+async function autoFixDiagnostics(deps, checkIds) {
+  const { ctx, registry, bridge } = deps;
+  const wanted = checkIds && checkIds.length > 0 ? new Set(checkIds) : null;
+  const shouldFix = (id) => !wanted || wanted.has(id);
+  const fixed = [];
+  if (shouldFix("bridge")) {
+    try {
+      const status = bridge.getStatus();
+      const runtimeFile = join5(registry.dataDir, "runtime.json");
+      const needsRestart = !status?.running || !existsSync4(runtimeFile);
+      if (needsRestart) {
+        await bridge.stop();
+        await bridge.start();
+        fixed.push("bridge");
+      }
+    } catch {
+    }
+  }
+  if (shouldFix("voice-stt") || shouldFix("voice-tts")) {
+    try {
+      await ensureRemoteVoiceCapabilities(ctx);
+      fixed.push("voice");
+    } catch {
+    }
+  }
+  if (shouldFix("apps-integrity")) {
+    const appIds = registry.listAppIds();
+    let repairedAny = false;
+    for (const id of appIds) {
+      const manifest = registry.readManifest(id);
+      if (!manifest) continue;
+      const token = registry.getOrCreateToken(id);
+      const bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
+      if (!existsSync4(bundlePath)) {
+        try {
+          packageApp(registry.getAppDir(id), manifest, token, {
+            applicationsDir: registry.applicationsDir,
+            pluginRoot: registry.pluginRoot,
+            shellBinaryPath: deps.shellBinaryPath
+          });
+          repairedAny = true;
+        } catch {
+        }
+      }
+    }
+    if (repairedAny) fixed.push("apps-integrity");
+  }
+  const report = await runDiagnostics(deps);
+  return { fixed, report };
+}
+
+// src/host/visual-files.ts
+import { existsSync as existsSync5, realpathSync as realpathSync2, statSync as statSync2, readFileSync as readFileSync5 } from "node:fs";
+import { extname as extname2, isAbsolute as isAbsolute2, relative as relative2, resolve as resolve4 } from "node:path";
+var MAX_VISUAL_FILE_BYTES = 256 * 1024;
+function isContainedIn(targetRealPath, rootPath) {
+  if (!rootPath) return false;
+  let rootReal;
+  try {
+    rootReal = existsSync5(rootPath) ? realpathSync2(rootPath) : resolve4(rootPath);
+  } catch {
+    rootReal = resolve4(rootPath);
+  }
+  const rel = relative2(rootReal, targetRealPath);
+  return rel === "" || !rel.startsWith("..") && !isAbsolute2(rel);
+}
+function readVisualHtmlFile(options) {
+  const raw = typeof options.visualPath === "string" ? options.visualPath.trim() : "";
+  if (!raw) {
+    throw new Error("visualPath is required");
+  }
+  if (raw.includes("\0")) {
+    throw new Error("visualPath contains invalid null byte");
+  }
+  const ext = extname2(raw).toLowerCase();
+  if (ext !== ".html" && ext !== ".htm") {
+    throw new Error(`Only .html/.htm visual files are allowed (got "${ext || "none"}")`);
+  }
+  const allowedRoots = [options.sessionCwd, options.appDir, options.dataDir].filter(
+    (p) => typeof p === "string" && p.trim().length > 0
+  );
+  if (allowedRoots.length === 0) {
+    throw new Error("No allowed root directories configured for visual file read");
+  }
+  let candidate;
+  if (isAbsolute2(raw)) {
+    candidate = resolve4(raw);
+  } else {
+    const baseDir = options.sessionCwd || options.appDir || options.dataDir;
+    candidate = resolve4(baseDir, raw);
+  }
+  if (!existsSync5(candidate)) {
+    throw new Error(`Visual file not found: ${raw}`);
+  }
+  const realTarget = realpathSync2(candidate);
+  const realExt = extname2(realTarget).toLowerCase();
+  if (realExt !== ".html" && realExt !== ".htm") {
+    throw new Error("Resolved visual file target must be .html or .htm");
+  }
+  const withinAllowedRoot = allowedRoots.some((root) => isContainedIn(realTarget, root));
+  if (!withinAllowedRoot) {
+    throw new Error("Access denied: visualPath escapes allowed session/app directories");
+  }
+  const st = statSync2(realTarget);
+  if (!st.isFile()) {
+    throw new Error("visualPath must point to a regular file");
+  }
+  if (st.size > MAX_VISUAL_FILE_BYTES) {
+    throw new Error(
+      `Visual file exceeds size limit (${st.size} bytes > ${MAX_VISUAL_FILE_BYTES} bytes)`
+    );
+  }
+  const html = readFileSync5(realTarget, "utf8");
+  return {
+    html,
+    resolvedPath: realTarget
+  };
+}
+
 // src/host/rpc.ts
 var execFileAsync = promisify(execFile);
 function asObj(payload) {
@@ -3295,7 +3716,7 @@ function createAppCenterRpcDispatcher(deps) {
           const hostSessions = await registry.discoverAllHostSessions(ctx, effectiveSignal);
           const [apps, activeBuilds, voice] = await Promise.all([
             registry.listAppSummaries(ctx),
-            registry.listActiveBuilds(ctx, hostSessions),
+            registry.listActiveBuilds(ctx, hostSessions, deps.liveActivity),
             getVoiceStatus(ctx)
           ]);
           return rpcOk({
@@ -3304,6 +3725,7 @@ function createAppCenterRpcDispatcher(deps) {
             apps,
             activeBuilds,
             pendingApprovals: permissions.listPendingApprovals(),
+            pendingNav: registry.peekPendingNav(),
             speechAvailable: voice.sttAvailable,
             voice,
             paths: {
@@ -3489,7 +3911,7 @@ function createAppCenterRpcDispatcher(deps) {
             return rpcErr("app-center/not-found", `App not found: "${appId}"`, { appId });
           }
           let bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
-          if (!existsSync5(bundlePath)) {
+          if (!existsSync6(bundlePath)) {
             const appDir = registry.getAppDir(appId);
             const token = registry.getOrCreateToken(appId);
             const packed = packageApp(appDir, manifest, token, {
@@ -3499,8 +3921,22 @@ function createAppCenterRpcDispatcher(deps) {
             });
             bundlePath = packed.bundlePath;
           }
-          const result = launchBundle(bundlePath);
+          const result = (deps.launchBundle ?? launchBundle)(bundlePath);
           return rpcOk(result);
+        }
+        case "quitApp": {
+          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
+          const manifest = registry.readManifest(appId);
+          if (!manifest) {
+            return rpcErr("app-center/not-found", `App not found: "${appId}"`, { appId });
+          }
+          const bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
+          const quitFn = deps.quitRunningApp ?? quitRunningApp;
+          const res = quitFn(manifest.id, bundlePath);
+          return rpcOk({
+            quitAttempted: Boolean(res?.quitAttempted ?? true),
+            signaledPids: Array.isArray(res?.signaledPids) ? res.signaledPids : []
+          });
         }
         case "deleteApp": {
           const appId = typeof body.appId === "string" ? body.appId.trim() : "";
@@ -3510,7 +3946,7 @@ function createAppCenterRpcDispatcher(deps) {
             return rpcErr("app-center/not-found", `App not found: "${appId}"`, { appId });
           }
           const bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
-          if (existsSync5(bundlePath)) {
+          if (existsSync6(bundlePath)) {
             uninstallBundle(bundlePath, registry.applicationsDir);
           }
           registry.deleteAppRecord(appId, { removeFiles });
@@ -3615,7 +4051,7 @@ function createAppCenterRpcDispatcher(deps) {
             const manifest = registry.readManifest(tag.appId);
             if (manifest) {
               appName = manifest.name;
-              bundleInstalled = existsSync5(
+              bundleInstalled = existsSync6(
                 getBundlePath(manifest.name, manifest.id, registry.applicationsDir)
               );
             }
@@ -3666,12 +4102,12 @@ function createAppCenterRpcDispatcher(deps) {
             }
             if (target === "appDir") {
               resolvedPath = registry.getAppDir(appId);
-              if (!existsSync5(resolvedPath)) {
+              if (!existsSync6(resolvedPath)) {
                 return rpcErr("app-center/not-found", `App directory not found: "${appId}"`, { appId });
               }
             } else {
               resolvedPath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
-              if (!existsSync5(resolvedPath)) {
+              if (!existsSync6(resolvedPath)) {
                 return rpcErr(
                   "app-center/not-found",
                   `App bundle is not installed yet for "${manifest.name}".`,
@@ -3693,6 +4129,32 @@ function createAppCenterRpcDispatcher(deps) {
             await execFileAsync("/usr/bin/open", openArgs);
           }
           return rpcOk({ opened: true, path: resolvedPath });
+        }
+        case "runDiagnostics": {
+          const report = await runDiagnostics({
+            ctx,
+            registry,
+            bridge,
+            shellBinaryPath: deps.shellBinaryPath
+          });
+          return rpcOk(report);
+        }
+        case "autoFixDiagnostics": {
+          const checkIds = Array.isArray(body.checkIds) ? body.checkIds.filter((x) => typeof x === "string") : void 0;
+          const result = await autoFixDiagnostics(
+            {
+              ctx,
+              registry,
+              bridge,
+              shellBinaryPath: deps.shellBinaryPath
+            },
+            checkIds
+          );
+          return rpcOk(result);
+        }
+        case "consumePendingNav": {
+          const nav = registry.consumePendingNav();
+          return rpcOk({ nav });
         }
         default:
           return rpcErr("app-center/method-not-found", `Unknown RPC method: "${method}"`, { method });
@@ -3740,15 +4202,57 @@ function registerAppCenterRpc(deps) {
 
 // src/host/index.ts
 var name = "dsh-app-center";
+function createNativeApprovalPrompter(pluginRoot) {
+  const shellBin = join6(pluginRoot, "native", "bin", "dsh-app-shell");
+  return (request, onDecision) => {
+    if (process.platform !== "darwin" || process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1" || !existsSync7(shellBin)) {
+      return void 0;
+    }
+    const payload = {
+      approvalId: request.approvalId,
+      appId: request.appId,
+      appName: request.appName,
+      capability: request.capability,
+      action: request.action,
+      summary: request.summary,
+      timeoutMs: Math.max(5e3, request.expiresAt - Date.now())
+    };
+    const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
+    const child = spawn(shellBin, ["--approval-dialog", "--approval-payload", encoded], {
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+    let out = "";
+    child.stdout?.on("data", (chunk) => {
+      out += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    });
+    child.once("exit", () => {
+      try {
+        const parsed = JSON.parse(out.trim());
+        if (parsed.decision === "allow_once" || parsed.decision === "allow_always" || parsed.decision === "deny") {
+          onDecision(parsed.decision);
+        }
+      } catch {
+      }
+    });
+    return () => {
+      try {
+        if (!child.killed) child.kill("SIGTERM");
+      } catch {
+      }
+    };
+  };
+}
 function apply(ctx) {
   if (process.platform !== "darwin") {
     return;
   }
   const registry = new AppRegistry();
-  const permissions = new PermissionManager(registry);
-  const bridge = new CapabilityBridge(ctx, registry, permissions);
   const liveActivity = new LiveActivityTracker();
   const disposeActivity = liveActivity.attach(ctx);
+  const permissions = new PermissionManager(registry, {
+    externalPrompter: createNativeApprovalPrompter(registry.pluginRoot)
+  });
+  const bridge = new CapabilityBridge(ctx, registry, permissions, { liveActivity });
   const disposeRpc = registerAppCenterRpc({
     ctx,
     registry,
@@ -3852,6 +4356,7 @@ export {
   REMOTE_STT_PROVIDER_ID,
   REMOTE_TTS_PROVIDER_ID,
   apply,
+  autoFixDiagnostics,
   bindRemoteVoiceSetup,
   buildInfoPlist,
   createAppCenterRpcDispatcher,
@@ -3873,5 +4378,6 @@ export {
   registerAppCenterRpc,
   reloadAppUiById,
   reloadRunningAppUi,
+  runDiagnostics,
   uninstallBundle
 };

@@ -10,13 +10,17 @@ import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type {
   AppCapabilityKey,
   BridgeRuntimeFile,
   BridgeStatusInfo,
+  TimelineView,
+  UserMode,
 } from '../shared/types.ts'
+import type { LiveActivityTracker } from './live-activity.ts'
+import { buildIterateInitialPrompt, presetIdForMode } from './presets.ts'
 import type { AppRegistry } from './registry.ts'
 import type { PermissionManager } from './permissions.ts'
 import {
@@ -405,12 +409,14 @@ export interface CapabilityBridgeOptions {
   host?: string
   port?: number
   wsPollIntervalMs?: number
+  liveActivity?: LiveActivityTracker
 }
 
 export class CapabilityBridge {
   private readonly ctx: DshHostContext
   private readonly registry: AppRegistry
   private readonly permissions: PermissionManager
+  private readonly liveActivity?: LiveActivityTracker
   private readonly host: string
   private readonly requestedPort: number
   private readonly wsPollIntervalMs: number
@@ -431,6 +437,7 @@ export class CapabilityBridge {
     this.ctx = ctx
     this.registry = registry
     this.permissions = permissions
+    this.liveActivity = options?.liveActivity
     this.host = options?.host ?? '127.0.0.1'
     this.requestedPort = options?.port ?? 0
     this.wsPollIntervalMs = options?.wsPollIntervalMs ?? 750
@@ -722,6 +729,216 @@ export class CapabilityBridge {
             capabilities: manifest.capabilities,
             permissions: manifest.permissions,
           },
+        })
+        return
+      }
+
+      // POST /v1/app-center/navigate (cross-window deep-link to Troubleshoot / CreateStudio / Detail)
+      if (method === 'POST' && pathname === '/v1/app-center/navigate') {
+        const body = await this.readJsonBody(req)
+        const rawView = typeof body.view === 'string' ? body.view.trim() : 'list'
+        const view =
+          rawView === 'troubleshoot' || rawView === 'create' || rawView === 'detail'
+            ? rawView
+            : 'list'
+        const nav = this.registry.writePendingNav({
+          view,
+          appId: typeof body.appId === 'string' && body.appId.trim() ? body.appId.trim() : appId,
+          sessionId: typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : undefined,
+          error: typeof body.error === 'string' && body.error.trim() ? body.error.trim() : undefined,
+        })
+        this.sendJson(res, 200, { ok: true, nav })
+        return
+      }
+
+      // POST /v1/app/iterate (quick-edit annotation entry -> standard startIterate pipeline)
+      if (method === 'POST' && pathname === '/v1/app/iterate') {
+        const manifest = this.registry.readManifest(appId)
+        if (!manifest) {
+          this.sendJson(res, 404, { ok: false, error: `App "${appId}" not found` })
+          return
+        }
+        const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+        if (!controller) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH sessionController is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const instruction = typeof body.instruction === 'string' ? body.instruction.trim() : ''
+        if (!instruction) {
+          this.sendJson(res, 400, { ok: false, error: 'instruction is required.' })
+          return
+        }
+
+        const appDir = this.registry.getAppDir(appId)
+        const mode: UserMode = manifest.mode ?? this.registry.getMode() ?? 'ordinary'
+        const desiredPreset = presetIdForMode(mode)
+        const presetsSvc = getHostService<{ has?: (id: string) => boolean; get?: (id: string) => unknown }>(
+          this.ctx,
+          'agentPresets',
+        )
+        const presetId =
+          presetsSvc &&
+          ((typeof presetsSvc.has === 'function' && !presetsSvc.has(desiredPreset)) ||
+            (typeof presetsSvc.get === 'function' && !presetsSvc.get(desiredPreset)))
+            ? 'ptc'
+            : desiredPreset
+
+        const created = await controller.create({ cwd: appDir, agentPreset: presetId })
+        const sessionId = created.sessionId ?? created.id
+        if (!sessionId) {
+          this.sendJson(res, 500, { ok: false, error: 'Failed to create iteration session.' })
+          return
+        }
+
+        const iterTitle = instruction.split(/\r?\n/)[0].slice(0, 36)
+        this.registry.tagSession(sessionId, appId, 'build', presetId, {
+          title: iterTitle,
+          initialPrompt: instruction,
+        })
+        if (typeof controller.rename === 'function') {
+          void Promise.resolve(controller.rename({ sessionId, title: iterTitle })).catch(() => {})
+        }
+
+        // Validate optional annotation screenshot strictly inside appDir
+        let safeImagePath: string | undefined
+        if (typeof body.annotationImagePath === 'string' && body.annotationImagePath.trim()) {
+          const absAppDir = resolve(appDir)
+          const candidate = resolve(body.annotationImagePath.trim())
+          if (
+            (candidate === absAppDir || candidate.startsWith(absAppDir + '/')) &&
+            existsSync(candidate)
+          ) {
+            safeImagePath = candidate
+          }
+        }
+
+        const region =
+          body.region && typeof body.region === 'object' && !Array.isArray(body.region)
+            ? (body.region as Record<string, unknown>)
+            : undefined
+        const domHint = typeof body.domHint === 'string' ? body.domHint.trim().slice(0, 180) : undefined
+
+        const promptText = buildIterateInitialPrompt({
+          manifest,
+          appDir,
+          pluginRoot: this.registry.pluginRoot,
+          instruction,
+          feedback: {
+            annotationImagePath: safeImagePath,
+            region: region
+              ? {
+                  x: typeof region.x === 'number' ? region.x : undefined,
+                  y: typeof region.y === 'number' ? region.y : undefined,
+                  w: typeof region.w === 'number' ? region.w : undefined,
+                  h: typeof region.h === 'number' ? region.h : undefined,
+                  viewportWidth: typeof region.viewportWidth === 'number' ? region.viewportWidth : undefined,
+                  viewportHeight: typeof region.viewportHeight === 'number' ? region.viewportHeight : undefined,
+                }
+              : undefined,
+            domHint,
+            hasAnnotations: body.hasAnnotations === true || Boolean(safeImagePath),
+          },
+        })
+
+        const content: Array<{ type: string; text?: string; [key: string]: unknown }> = [
+          { type: 'text', text: promptText },
+        ]
+        if (safeImagePath) {
+          try {
+            const imgData = readFileSync(safeImagePath)
+            if (imgData.length > 0 && imgData.length <= 6 * 1024 * 1024) {
+              content.push({
+                type: 'image',
+                mimeType: 'image/png',
+                data: imgData.toString('base64'),
+                path: safeImagePath,
+              })
+            }
+          } catch {
+            // Non-fatal: promptText still points to annotationImagePath on disk
+          }
+        }
+
+        const promptSignal = new AbortController().signal
+        void Promise.resolve(
+          controller.prompt(
+            {
+              sessionId,
+              requestId: randomUUID(),
+              content,
+              mode: 'queue',
+            },
+            promptSignal,
+          ),
+        ).catch(() => {
+          // Surfaces on session status
+        })
+
+        this.sendJson(res, 200, { ok: true, sessionId, presetId })
+        return
+      }
+
+      // GET /v1/app/iterate/:sessionId/status (live compact status for in-app quick-edit widget)
+      const iterStatusMatch = /^\/v1\/app\/iterate\/([^/]+)\/status$/.exec(pathname)
+      if (method === 'GET' && iterStatusMatch) {
+        const sessionId = decodeURIComponent(iterStatusMatch[1])
+        if (!(await this.verifySessionBelongsToApp(appId, sessionId))) {
+          this.sendJson(res, 403, { ok: false, error: `Session "${sessionId}" does not belong to app "${appId}".` })
+          return
+        }
+        const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+        let running = false
+        let lastError: string | undefined
+        let pendingInput: Array<'approval' | 'question' | 'other'> = []
+        let currentStep = ''
+
+        if (controller) {
+          try {
+            const st = await controller.state({ sessionId }, signal)
+            running = Boolean(st?.running ?? st?.busy ?? st?.active)
+            if (typeof st?.lastError === 'string') lastError = st.lastError
+            else if (typeof st?.error === 'string') lastError = st.error
+            if (Array.isArray(st?.pendingInput)) {
+              pendingInput = st.pendingInput.filter(
+                (item): item is 'approval' | 'question' | 'other' =>
+                  item === 'approval' || item === 'question' || item === 'other',
+              )
+            }
+          } catch {
+            // ignore
+          }
+          if (controller.projections) {
+            try {
+              const proj = await controller.projections({ sessionId }, signal)
+              const rawTl = (proj?.timeline ?? (proj?.values as Record<string, unknown> | undefined)?.timeline) as TimelineView | undefined
+              if (rawTl && Array.isArray(rawTl.trees)) {
+                for (const tree of rawTl.trees) {
+                  const activeTask = tree.tasks?.find((t) => t.status === 'active')
+                  if (activeTask?.title) {
+                    currentStep = activeTask.note ? `${activeTask.title} · ${activeTask.note}` : activeTask.title
+                    break
+                  }
+                }
+              }
+            } catch {
+              // optional
+            }
+          }
+        }
+
+        const live = this.liveActivity
+          ? this.liveActivity.snapshot(sessionId, { running, activeSubagents: 0, pendingInput })
+          : undefined
+
+        this.sendJson(res, 200, {
+          ok: true,
+          sessionId,
+          running,
+          pendingInput,
+          currentStep,
+          liveActivity: live,
+          lastError,
         })
         return
       }

@@ -4,327 +4,127 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>DSH App</title>
+  <link rel="stylesheet" href="/sdk/dsh-ui.css" />
   <style>
-    :root {
-      color-scheme: light dark;
-      --ui-canvas: #F6F7F9;
-      --ui-tray: #EFF1F5;
-      --ui-surface: #FFFFFF;
-      --ui-surface-hover: #F2F4F8;
-      --ui-border: rgba(17, 18, 20, 0.08);
-      --ui-border-strong: rgba(17, 18, 20, 0.14);
-      --ui-ink: #111214;
-      --ui-ink-2: #525866;
-      --ui-ink-3: #808694;
-      --ui-accent: #4176E6;
-      --ui-accent-hover: #3566D1;
-      --ui-accent-fg: #FFFFFF;
-      --ui-ok: #16A34A;
-      --ui-warn: #D97706;
-      --ui-shadow-card: 0 1px 2px rgba(17, 18, 20, 0.05), 0 0 0 1px var(--ui-border);
-      --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
-      --ui-radius-tray: 16px;
-      --ui-radius-card: 12px;
-      --ui-radius-control: 8px;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --ui-canvas: #111214;
-        --ui-tray: #17181B;
-        --ui-surface: #1E2024;
-        --ui-surface-hover: #25282E;
-        --ui-border: rgba(255, 255, 255, 0.08);
-        --ui-border-strong: rgba(255, 255, 255, 0.14);
-        --ui-ink: #EBEDF0;
-        --ui-ink-2: #A0A6B2;
-        --ui-ink-3: #707784;
-        --ui-accent: #7AAAFF;
-        --ui-accent-hover: #90B8FF;
-        --ui-accent-fg: #0D1117;
-        --ui-ok: #34D399;
-        --ui-warn: #FBBF24;
-        --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--ui-border);
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
-      font-size: 13.5px;
-      line-height: 20px;
-      background: var(--ui-canvas);
-      color: var(--ui-ink);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      -webkit-font-smoothing: antialiased;
-    }
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 14px 20px;
-      background: var(--ui-surface);
-      border-bottom: 1px solid var(--ui-border);
-    }
-    .title-group h1 {
-      margin: 0;
-      font-size: 15px;
-      line-height: 20px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
-    .title-group p {
-      margin: 2px 0 0;
-      font-size: 12.5px;
-      line-height: 18px;
-      color: var(--ui-ink-2);
-    }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 26px;
-      padding: 0 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--ui-ink-2);
-      border: 1px solid var(--ui-border);
-      background: var(--ui-canvas);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--ui-warn);
-      transition: background 180ms var(--ui-ease);
-    }
-    .dot.ok { background: var(--ui-ok); }
-    main {
-      flex: 1;
-      padding: 20px;
-      max-width: 820px;
-      width: 100%;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    /* Concentric Double-Tray Craftsmanship (16px outer = 12px inner + 4px padding) */
-    .tray {
-      padding: 4px;
-      border-radius: var(--ui-radius-tray);
-      background: var(--ui-tray);
-      border: 1px solid var(--ui-border);
-    }
-    .card {
-      background: var(--ui-surface);
-      border-radius: var(--ui-radius-card);
-      box-shadow: var(--ui-shadow-card);
+    .reply-card {
+      min-height: 120px;
       padding: 16px;
+      border-radius: var(--ui-radius-card);
+      background: var(--ui-surface);
+      box-shadow: var(--ui-shadow-card);
     }
-    .section-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .section-title {
-      margin: 0;
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--ui-ink);
-    }
-    .section-hint {
+    .status-line {
       font-size: 12px;
       color: var(--ui-ink-3);
-      font-variant-numeric: tabular-nums;
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 12px;
-    }
-    button {
-      appearance: none;
-      height: 32px;
-      padding: 0 12px;
-      border-radius: var(--ui-radius-control);
-      border: 1px solid var(--ui-border-strong);
-      background: var(--ui-surface);
-      color: var(--ui-ink);
-      font: inherit;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 110ms var(--ui-ease), border-color 110ms var(--ui-ease);
-    }
-    button:hover { background: var(--ui-surface-hover); }
-    button:focus-visible,
-    textarea:focus-visible {
-      outline: 2px solid var(--ui-accent);
-      outline-offset: 2px;
-    }
-    button.primary {
-      background: var(--ui-accent);
-      color: var(--ui-accent-fg);
-      border-color: transparent;
-    }
-    button.primary:hover { background: var(--ui-accent-hover); }
-    textarea {
-      width: 100%;
-      min-height: 84px;
-      resize: vertical;
-      border: 1px solid var(--ui-border-strong);
-      border-radius: var(--ui-radius-control);
-      padding: 10px 12px;
-      font: inherit;
-      background: var(--ui-canvas);
-      color: var(--ui-ink);
-      transition: border-color 110ms var(--ui-ease);
-    }
-    pre {
-      margin: 12px 0 0;
-      padding: 10px 12px;
-      border-radius: var(--ui-radius-control);
-      background: var(--ui-canvas);
-      border: 1px solid var(--ui-border);
-      color: var(--ui-ink-2);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
-      font-size: 12px;
-      line-height: 18px;
-      white-space: pre-wrap;
-      word-break: break-word;
-      max-height: 220px;
-      overflow: auto;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition-duration: 0.01ms !important; }
+      min-height: 18px;
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="title-group">
-      <h1 id="app-title">DSH 桌面 APP</h1>
-      <p id="app-desc">正在连接 DeepSeek Harness...</p>
-    </div>
-    <span class="pill" aria-live="polite">
-      <span id="status-dot" class="dot"></span>
-      <span id="status-text">连接中</span>
-    </span>
-  </header>
-
-  <main>
-    <section class="tray">
-      <div class="card">
-        <div class="section-head">
-          <h2 class="section-title">原生 macOS 桌面能力</h2>
-          <span class="section-hint">Window · Floating · Tray · Notify</span>
+  <div class="dsh-page">
+    <main class="dsh-main">
+      <div class="dsh-row-between">
+        <div>
+          <h1 id="app-title" style="margin:0;font-size:18px;font-weight:600;letter-spacing:-0.01em;">我的应用</h1>
+          <p id="app-desc" style="margin:2px 0 0;font-size:13px;color:var(--ui-ink-2);">输入内容或按住说话，立即开始处理。</p>
         </div>
-        <div class="actions" style="margin-top: 0;">
-          <button id="btn-floating" type="button">切换悬浮窗</button>
-          <button id="btn-notify" type="button">发送系统通知</button>
-          <button id="btn-reconnect" type="button">重新连接 DSH</button>
+        <button id="btn-new-chat" type="button" class="dsh-btn dsh-btn-ghost dsh-btn-sm">新对话</button>
+      </div>
+
+      <div class="dsh-field-shell">
+        <textarea id="prompt-input" class="dsh-textarea" placeholder="输入你的需求，Enter 发送…"></textarea>
+        <div class="dsh-field-bar">
+          <dsh-voice-input id="voice-btn" mode="hold" compact></dsh-voice-input>
+          <button id="btn-send" type="button" class="dsh-btn dsh-btn-primary dsh-btn-sm">发送</button>
         </div>
       </div>
-    </section>
 
-    <section class="tray">
-      <div class="card">
-        <div class="section-head">
-          <h2 class="section-title">DSH Agentic 能力</h2>
-          <span class="section-hint" id="session-badge">未创建会话</span>
+      <div id="status-line" class="status-line dsh-num" aria-live="polite"></div>
+
+      <section class="dsh-tray">
+        <div class="reply-card">
+          <dsh-markdown id="reply-md" content="准备就绪。输入一句话或按住语音按钮开始。"></dsh-markdown>
         </div>
-        <textarea id="prompt-input" placeholder="输入想让 DSH Agent 执行的任务..."></textarea>
-        <div class="actions">
-          <button id="btn-send" type="button" class="primary">发送给 Agent</button>
-        </div>
-        <pre id="output">准备就绪。</pre>
-      </div>
-    </section>
-  </main>
+      </section>
+    </main>
+  </div>
 
   <script src="/sdk/dsh-app-sdk.js"></script>
+  <script src="/sdk/dsh-ui.js"></script>
   <script>
-    const statusDot = document.getElementById('status-dot')
-    const statusText = document.getElementById('status-text')
+    const SESSION_KEY = 'dsh.app.activeSessionId'
     const titleEl = document.getElementById('app-title')
     const descEl = document.getElementById('app-desc')
-    const outputEl = document.getElementById('output')
-    const sessionBadge = document.getElementById('session-badge')
-    const promptInput = document.getElementById('prompt-input')
+    const inputEl = document.getElementById('prompt-input')
+    const sendBtn = document.getElementById('btn-send')
+    const newChatBtn = document.getElementById('btn-new-chat')
+    const voiceBtn = document.getElementById('voice-btn')
+    const statusLine = document.getElementById('status-line')
+    const replyMd = document.getElementById('reply-md')
 
-    let activeSessionId = null
+    let activeSessionId = localStorage.getItem(SESSION_KEY) || null
+    let busy = false
 
-    function setStatus(ok, text) {
-      statusDot.classList.toggle('ok', ok)
-      statusText.textContent = text
-    }
-
-    async function connectDSH() {
-      setStatus(false, '连接中')
+    async function hydrateMeta() {
       try {
-        const res = await window.DSHApp.ensureDSH()
-        if (!res || res.ok === false) {
-          throw new Error((res && res.error) || '无法连接到 DeepSeek Harness')
-        }
         const me = await window.DSHApp.me()
         if (me && me.app) {
-          titleEl.textContent = me.app.name || 'DSH 桌面 APP'
-          descEl.textContent = me.app.description || '已连接到 DeepSeek Harness'
+          titleEl.textContent = me.app.name || '我的应用'
+          descEl.textContent = me.app.description || '输入内容或按住说话，立即开始处理。'
           document.title = titleEl.textContent
         }
-        setStatus(true, '已连接 DSH')
-      } catch (err) {
-        setStatus(false, '未连接')
-        outputEl.textContent = '连接失败：' + (err && err.message ? err.message : String(err))
+      } catch {
+        // Native shell automatically recovers or opens troubleshooting if needed
       }
     }
 
-    document.getElementById('btn-reconnect').addEventListener('click', connectDSH)
-    document.getElementById('btn-floating').addEventListener('click', async () => {
-      try {
-        await window.DSHApp.floating.toggle()
-      } catch (err) {
-        outputEl.textContent = '悬浮窗不可用：' + (err.message || err)
-      }
-    })
-    document.getElementById('btn-notify').addEventListener('click', async () => {
-      try {
-        await window.DSHApp.notify.send({
-          title: titleEl.textContent,
-          body: '来自 DSH 桌面 APP 的原生通知。',
-        })
-      } catch (err) {
-        outputEl.textContent = '通知不可用：' + (err.message || err)
-      }
-    })
-    document.getElementById('btn-send').addEventListener('click', async () => {
-      const text = promptInput.value.trim()
-      if (!text) return
-      outputEl.textContent = '正在发送给 DSH Agent...'
+    async function sendPrompt() {
+      const text = inputEl.value.trim()
+      if (!text || busy) return
+      busy = true
+      sendBtn.disabled = true
+      statusLine.textContent = '正在处理…'
       try {
         if (!activeSessionId) {
-          const created = await window.DSHApp.agent.createSession({ preset: 'ptc' })
+          const created = await window.DSHApp.agent.createSession({ preset: 'ptc', title: titleEl.textContent })
           activeSessionId = created.sessionId
-          sessionBadge.textContent = '会话 ' + activeSessionId.slice(0, 8)
+          localStorage.setItem(SESSION_KEY, activeSessionId)
         }
-        await window.DSHApp.agent.prompt(activeSessionId, { text })
-        outputEl.textContent = '已发送到运行会话 ' + activeSessionId + '。你可以在 DSH APP 中心查看完整过程。'
-        promptInput.value = ''
+        inputEl.value = ''
+        const res = await window.DSHApp.agent.askAndWait(activeSessionId, text)
+        replyMd.content = res.replyText || '已完成处理。'
+        statusLine.textContent = ''
       } catch (err) {
-        outputEl.textContent = '调用失败：' + (err.message || err)
+        statusLine.textContent = ''
+        window.DSHUI.toast(err?.message || '处理失败，请重试', 'error')
+      } finally {
+        busy = false
+        sendBtn.disabled = false
+      }
+    }
+
+    sendBtn.addEventListener('click', sendPrompt)
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault()
+        void sendPrompt()
       }
     })
+    newChatBtn.addEventListener('click', () => {
+      activeSessionId = null
+      localStorage.removeItem(SESSION_KEY)
+      replyMd.content = '已开启新对话。'
+      window.DSHUI.toast('已切换新对话', 'info')
+    })
+    voiceBtn.addEventListener('dsh-transcript', (e) => {
+      const t = e.detail?.text || ''
+      if (t) inputEl.value = inputEl.value ? `${inputEl.value} ${t}` : t
+    })
+    voiceBtn.addEventListener('dsh-error', (e) => {
+      window.DSHUI.toast(e.detail?.message || '语音输入失败', 'error')
+    })
 
-    connectDSH()
+    void hydrateMeta()
   </script>
 </body>
 </html>

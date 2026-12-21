@@ -263,53 +263,127 @@
       return getSnapshotConfig()
     }
 
-    async function request(method, path, { body, query, auth = true, signal, expectBinary = false } = {}) {
-      const cfg = await resolveConfig(false)
+    let ensureInFlight = null
+
+    function emitBridgeUnavailable(errMessage) {
+      if (typeof globalThis !== 'undefined' && typeof globalThis.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+        try {
+          globalThis.dispatchEvent(new globalThis.CustomEvent('dsh:bridge-unavailable', {
+            detail: { error: String(errMessage || 'Unable to connect to DeepSeek Harness') },
+          }))
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    async function silentEnsureOnce() {
+      if (ensureInFlight) return await ensureInFlight
+      ensureInFlight = (async () => {
+        try {
+          return await ensureDSH({ timeoutMs: 20000 })
+        } finally {
+          ensureInFlight = null
+        }
+      })()
+      return await ensureInFlight
+    }
+
+    async function request(method, path, { body, query, auth = true, signal, expectBinary = false, autoRecover = true, silentError = false } = {}) {
+      let cfg = await resolveConfig(false)
+      if (!cfg.httpUrl && autoRecover && getNative()?.dsh?.ensureRunning) {
+        const ensured = await silentEnsureOnce()
+        if (ensured && ensured.ok) {
+          cfg = await resolveConfig(true)
+        } else if (!silentError) {
+          emitBridgeUnavailable(ensured?.error)
+        }
+      }
       if (!cfg.httpUrl) {
-        throw new DSHBridgeError(
+        const err = new DSHBridgeError(
           'BRIDGE_NOT_RUNNING',
           'DSH Desktop Bridge URL not found. Call DSHApp.ensureDSH() or ensure DeepSeek Harness is running.'
         )
+        if (!silentError && getNative()) emitBridgeUnavailable(err.message)
+        throw err
       }
 
-      const base = normalizeBaseUrl(cfg.httpUrl)
-      const url = new URL(base + (path.startsWith('/') ? path : '/' + path))
-      if (query && typeof query === 'object') {
-        for (const [k, v] of Object.entries(query)) {
-          if (v !== undefined && v !== null && v !== '') {
-            url.searchParams.set(k, String(v))
+      const executeFetch = async (activeCfg) => {
+        const base = normalizeBaseUrl(activeCfg.httpUrl)
+        const url = new URL(base + (path.startsWith('/') ? path : '/' + path))
+        if (query && typeof query === 'object') {
+          for (const [k, v] of Object.entries(query)) {
+            if (v !== undefined && v !== null && v !== '') {
+              url.searchParams.set(k, String(v))
+            }
           }
         }
-      }
 
-      const headers = { Accept: expectBinary ? '*/*' : 'application/json' }
-      if (auth) {
-        if (cfg.appToken) headers['Authorization'] = `Bearer ${cfg.appToken}`
-        if (cfg.appId) headers['X-DSH-App-Id'] = cfg.appId
-      }
+        const headers = { Accept: expectBinary ? '*/*' : 'application/json' }
+        if (auth) {
+          if (activeCfg.appToken) headers['Authorization'] = `Bearer ${activeCfg.appToken}`
+          if (activeCfg.appId) headers['X-DSH-App-Id'] = activeCfg.appId
+        }
 
-      let serializedBody
-      if (body !== undefined) {
-        headers['Content-Type'] = 'application/json'
-        serializedBody = JSON.stringify(body)
-      }
+        let serializedBody
+        if (body !== undefined) {
+          headers['Content-Type'] = 'application/json'
+          serializedBody = JSON.stringify(body)
+        }
 
-      const fetchFn = getFetch()
-      let res
-      try {
-        res = await fetchFn(url.toString(), {
+        const fetchFn = getFetch()
+        return await fetchFn(url.toString(), {
           method,
           headers,
           body: serializedBody,
           signal,
         })
+      }
+
+      let res
+      try {
+        res = await executeFetch(cfg)
       } catch (err) {
-        throw new DSHBridgeError(
-          'NETWORK_ERROR',
-          `Failed to connect to DSH Bridge (${url.origin}): ${err?.message || err}`,
-          0,
-          { cause: err }
-        )
+        // Transparent auto-recovery: if DSH restarted on a new port or was closed, silently relaunch & retry once
+        if (autoRecover && !signal?.aborted && getNative()?.dsh?.ensureRunning) {
+          const ensured = await silentEnsureOnce()
+          if (ensured && ensured.ok) {
+            cfg = await resolveConfig(true)
+            if (cfg.httpUrl) {
+              try {
+                res = await executeFetch(cfg)
+              } catch (retryErr) {
+                const finalErr = new DSHBridgeError(
+                  'NETWORK_ERROR',
+                  `Failed to connect to DSH Bridge: ${retryErr?.message || retryErr}`,
+                  0,
+                  { cause: retryErr }
+                )
+                if (!silentError) emitBridgeUnavailable(finalErr.message)
+                throw finalErr
+              }
+            }
+          } else {
+            const failErr = new DSHBridgeError(
+              'BRIDGE_NOT_RUNNING',
+              ensured?.error || `Failed to connect to DSH Bridge: ${err?.message || err}`,
+              0,
+              { cause: err }
+            )
+            if (!silentError) emitBridgeUnavailable(failErr.message)
+            throw failErr
+          }
+        }
+        if (!res) {
+          const netErr = new DSHBridgeError(
+            'NETWORK_ERROR',
+            `Failed to connect to DSH Bridge (${cfg.httpUrl}): ${err?.message || err}`,
+            0,
+            { cause: err }
+          )
+          if (!silentError && getNative()) emitBridgeUnavailable(netErr.message)
+          throw netErr
+        }
       }
 
       const contentType = (res.headers?.get?.('content-type') || '').toLowerCase()
@@ -910,6 +984,8 @@
       center: () => callNative('window', 'center', []),
       minimize: () => callNative('window', 'minimize', []),
       close: (opts) => callNative('window', 'close', [opts]),
+      startDrag: () => callNative('window', 'startDrag', []),
+      setAlwaysOnTop: (flag) => callNative('window', 'setAlwaysOnTop', [flag]),
     }
 
     const floatingApi = {
@@ -946,12 +1022,35 @@
       copyText: (text) => callNative('system', 'copyText', [text]),
       readClipboard: () => callNative('system', 'readClipboard', []),
       pickFile: (opts) => callNative('system', 'pickFile', [opts]),
+      saveFile: (opts) => callNative('system', 'saveFile', [opts]),
+      readFile: (opts) => callNative('system', 'readFile', [opts]),
+      writeFile: (opts) => callNative('system', 'writeFile', [opts]),
+      revealInFinder: (path) => callNative('system', 'revealInFinder', [path]),
       quit: () => callNative('system', 'quit', []),
     }
 
     const appApi = {
       reload: () => callNative('app', 'reload', []),
+      captureScreenshot: () => callNative('app', 'captureScreenshot', []),
+      saveFeedbackScreenshot: (opts) => callNative('app', 'saveFeedbackScreenshot', [opts]),
+      async iterate(payload = {}) {
+        return await request('POST', '/v1/app/iterate', { body: payload })
+      },
+      async getIterateStatus(sessionId) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await request('GET', `/v1/app/iterate/${encodeURIComponent(sessionId)}/status`, {
+          silentError: true,
+        })
+      },
     }
+
+    const quickEditApi = {
+      setStatus: (opts) => callNative('quickEdit', 'setStatus', [opts]),
+      onToggle: (cb) => listenNative('quickEdit', 'onToggle', cb),
+    }
+
+    const openTroubleshoot = (opts) => callNative('dsh', 'openTroubleshoot', [opts || {}])
+    const openAppCenter = (opts) => callNative('dsh', 'openAppCenter', [opts || {}])
 
     const client = {
       get isNativeShell() {
@@ -960,6 +1059,8 @@
       configure,
       getRuntimeConfig: () => resolveConfig(false),
       ensureDSH,
+      openTroubleshoot,
+      openAppCenter,
       health,
       me,
       agent,
@@ -970,6 +1071,7 @@
       skills,
       mcp,
       app: appApi,
+      quickEdit: quickEditApi,
       window: windowApi,
       floating: floatingApi,
       tray: trayApi,

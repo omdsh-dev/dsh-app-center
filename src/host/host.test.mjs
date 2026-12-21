@@ -1623,3 +1623,141 @@ test('Live-test Host fixes: subagent exclusion + activeSubagents count, LiveActi
     dirs.cleanup()
   }
 })
+
+test('v0.3 UX: external floating CUA prompter, quick-edit iterate + status, pendingNav, diagnostics & quitApp', async () => {
+  const dirs = makeTempDirs()
+  const { ctx, prompts } = makeMockCtx()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+
+  let prompterCalled = 0
+  let prompterCanceled = false
+  const permissions = new PermissionManager(registry, {
+    approvalTimeoutMs: 5_000,
+    externalPrompter: (req, onDecision) => {
+      prompterCalled += 1
+      assert.equal(req.capability, 'cua')
+      setTimeout(() => onDecision('allow_once'), 25)
+      return () => {
+        prompterCanceled = true
+      }
+    },
+  })
+  const tracker = new LiveActivityTracker()
+  const bridge = new CapabilityBridge(ctx, registry, permissions, { liveActivity: tracker })
+
+  try {
+    const bridgeInfo = await bridge.start()
+    const draft = registry.createDraftApp({ idea: 'Quick Edit Demo', name: 'QuickDemo' })
+    registry.updateCapabilities(draft.appId, { cua: true }, 'ask')
+    const token = registry.getOrCreateToken(draft.appId)
+
+    // 1. Verify external floating prompter resolves CUA request without switching to App Center
+    const cuaVerdict = await permissions.authorize({
+      appId: draft.appId,
+      capability: 'cua',
+      action: 'click',
+      summary: 'Click Save button',
+    })
+    assert.equal(cuaVerdict.allowed, true)
+    assert.equal(prompterCalled, 1)
+    assert.equal(prompterCanceled, true)
+
+    // 2. Verify POST /v1/app/iterate with annotation screenshot + fast-track prompt + status polling
+    const feedbackDir = join(draft.appDir, '.dsh-feedback')
+    mkdirSync(feedbackDir, { recursive: true })
+    const pngPath = join(feedbackDir, 'shot.png')
+    writeFileSync(
+      pngPath,
+      Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
+    )
+    const iterRes = await fetch(`${bridgeInfo.httpUrl}/v1/app/iterate`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-DSH-App-Id': draft.appId,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        instruction: '把右上角按钮颜色改成浅灰色',
+        annotationImagePath: pngPath,
+        region: { x: 0.7, y: 0.1, w: 0.2, h: 0.1, viewportWidth: 960, viewportHeight: 680 },
+        domHint: 'button#btn-new-chat ("新对话")',
+        hasAnnotations: true,
+      }),
+    }).then((r) => r.json())
+    assert.equal(iterRes.ok, true)
+    assert.ok(iterRes.sessionId)
+    const lastPrompt = prompts.at(-1)?.req.content
+    assert.ok(Array.isArray(lastPrompt) && lastPrompt.length === 2, 'should attach text + PNG image block')
+    assert.ok(lastPrompt[0].text.includes('圈选速改快速通道'))
+    assert.equal(lastPrompt[1].type, 'image')
+
+    const statusRes = await fetch(`${bridgeInfo.httpUrl}/v1/app/iterate/${encodeURIComponent(iterRes.sessionId)}/status`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-DSH-App-Id': draft.appId,
+      },
+    }).then((r) => r.json())
+    assert.equal(statusRes.ok, true)
+    assert.equal(statusRes.sessionId, iterRes.sessionId)
+
+    // 3. Verify POST /v1/app-center/navigate + getState.pendingNav + consumePendingNav
+    const navRes = await fetch(`${bridgeInfo.httpUrl}/v1/app-center/navigate`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-DSH-App-Id': draft.appId,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ view: 'troubleshoot', error: 'Bridge unreachable test' }),
+    }).then((r) => r.json())
+    assert.equal(navRes.ok, true)
+
+    let quitCalled = false
+    const rpc = createAppCenterRpcDispatcher({
+      ctx,
+      registry,
+      permissions,
+      bridge,
+      liveActivity: tracker,
+      quitRunningApp: () => {
+        quitCalled = true
+        return { quitAttempted: true, signaledPids: [4242] }
+      },
+    })
+    const owner = { principal: { kind: 'owner' } }
+    const sig = new AbortController().signal
+
+    const stateRes = await rpc('getState', {}, sig, owner)
+    assert.equal(stateRes.ok, true)
+    assert.equal(stateRes.value.pendingNav?.view, 'troubleshoot')
+    const consumed = await rpc('consumePendingNav', {}, sig, owner)
+    assert.equal(consumed.ok, true)
+    assert.equal(consumed.value.nav?.view, 'troubleshoot')
+    const afterConsume = await rpc('consumePendingNav', {}, sig, owner)
+    assert.equal(afterConsume.value.nav, null)
+
+    // 4. Verify runDiagnostics, autoFixDiagnostics, and quitApp RPCs
+    const diag = await rpc('runDiagnostics', {}, sig, owner)
+    assert.equal(diag.ok, true)
+    assert.ok(Array.isArray(diag.value.checks) && diag.value.checks.length >= 5)
+    assert.equal(diag.value.checks.find((c) => c.id === 'bridge')?.status, 'ok')
+
+    const fixed = await rpc('autoFixDiagnostics', { checkIds: ['voice-stt'] }, sig, owner)
+    assert.equal(fixed.ok, true)
+    assert.ok(fixed.value.report)
+
+    const quitRes = await rpc('quitApp', { appId: draft.appId }, sig, owner)
+    assert.equal(quitRes.ok, true)
+    assert.equal(quitCalled, true)
+    assert.deepEqual(quitRes.value.signaledPids, [4242])
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})

@@ -75,6 +75,11 @@ export const zh = {
 
   // Active Build Banner (Studio Re-entry)
   activeBuildRunning: '正在构建中',
+  activeBuildPhaseThinking: '正在构思方案',
+  activeBuildPhaseTool: '正在编写与验证',
+  activeBuildPhaseSubagent: '后台并行构建中',
+  activeBuildPhaseQuestion: '等待你的确认',
+  activeBuildPhaseApproval: '等待你的审批',
   activeBuildReturn: '返回构建视图 →',
 
   // App Form Factors
@@ -84,7 +89,13 @@ export const zh = {
 
   // App Cards & Actions
   openApp: '打开',
+  focusApp: '切到前台',
   openingApp: '正在打开…',
+  quitApp: '退出',
+  quittingApp: '正在退出…',
+  quitSuccess: '已退出「{name}」。',
+  quitError: '退出应用失败：{error}',
+  runningBadge: '运行中',
   chatModify: '对话修改',
   continueChatModify: '继续对话修改',
   packagedBadge: '已安装',
@@ -138,13 +149,34 @@ export const zh = {
   settingsCuaAsk: '每次询问',
   settingsCuaDeny: '始终拒绝',
   settingsCuaSaved: '已更新桌面操控默认策略。',
-  settingsBridgeTitle: '本地能力桥接',
-  settingsBridgeReady: '运行中',
-  settingsBridgeOffline: '未启动',
+  settingsBridgeTitle: '系统健康与自动排障',
+  settingsBridgeReady: '运行正常',
+  settingsBridgeOffline: '需要排障',
+  settingsOpenTroubleshoot: '自动排障 →',
   settingsAppsDirTitle: '应用源码目录',
   settingsApplicationsDirTitle: '应用安装目录',
   settingsOpenInFinder: '在 Finder 打开',
   settingsOpenFinderError: '无法在 Finder 打开：{error}',
+
+  // Auto-Troubleshoot View
+  troubleshootTitle: '自动排障',
+  troubleshootChecking: '正在检测系统与底座状态…',
+  troubleshootRecheck: '重新检测',
+  troubleshootAutoFixAll: '一键自动修复',
+  troubleshootFixing: '正在修复…',
+  troubleshootFixOne: '修复',
+  troubleshootFixDone: '已完成自动修复并重新检测。',
+  troubleshootNothingToFix: '所有可自动修复项均已正常。',
+  troubleshootError: '排障执行失败：{error}',
+  troubleshootIncomingTitle: '来自独立应用的排障请求',
+  troubleshootOverallOk: '底座与全部服务运行正常',
+  troubleshootOverallAttention: '检测到以下项目需要处理',
+  troubleshootShowDetails: '查看技术详情',
+  troubleshootHideDetails: '收起技术详情',
+  troubleshootStatusOk: '正常',
+  troubleshootStatusWarn: '待优化',
+  troubleshootStatusError: '异常',
+  troubleshootAllGoodHint: '现在可以直接回到独立应用继续使用，底座会自动保持静默连接。',
 
   // App Detail
   moreActions: '更多',
@@ -371,6 +403,11 @@ export const en: Record<keyof typeof zh, string> = {
 
   // Active Build Banner (Studio Re-entry)
   activeBuildRunning: 'Building now',
+  activeBuildPhaseThinking: 'Planning & designing',
+  activeBuildPhaseTool: 'Coding & verifying',
+  activeBuildPhaseSubagent: 'Building in parallel',
+  activeBuildPhaseQuestion: 'Waiting for your input',
+  activeBuildPhaseApproval: 'Waiting for approval',
   activeBuildReturn: 'Open build view →',
 
   // App Form Factors
@@ -380,7 +417,13 @@ export const en: Record<keyof typeof zh, string> = {
 
   // App Cards & Actions
   openApp: 'Open',
+  focusApp: 'Focus',
   openingApp: 'Opening…',
+  quitApp: 'Quit',
+  quittingApp: 'Quitting…',
+  quitSuccess: 'Quit "{name}".',
+  quitError: 'Failed to quit app: {error}',
+  runningBadge: 'Running',
   chatModify: 'Edit via chat',
   continueChatModify: 'Continue editing via chat',
   packagedBadge: 'Installed',
@@ -434,13 +477,34 @@ export const en: Record<keyof typeof zh, string> = {
   settingsCuaAsk: 'Ask every time',
   settingsCuaDeny: 'Always deny',
   settingsCuaSaved: 'Updated default CUA policy.',
-  settingsBridgeTitle: 'Local capability bridge',
-  settingsBridgeReady: 'Running',
-  settingsBridgeOffline: 'Offline',
+  settingsBridgeTitle: 'System health & troubleshooting',
+  settingsBridgeReady: 'Healthy',
+  settingsBridgeOffline: 'Needs attention',
+  settingsOpenTroubleshoot: 'Auto-troubleshoot →',
   settingsAppsDirTitle: 'App source directory',
   settingsApplicationsDirTitle: 'Installed apps directory',
   settingsOpenInFinder: 'Open in Finder',
   settingsOpenFinderError: 'Could not open in Finder: {error}',
+
+  // Auto-Troubleshoot View
+  troubleshootTitle: 'Auto-Troubleshoot',
+  troubleshootChecking: 'Checking runtime and services…',
+  troubleshootRecheck: 'Recheck',
+  troubleshootAutoFixAll: 'Auto-fix all',
+  troubleshootFixing: 'Fixing…',
+  troubleshootFixOne: 'Fix',
+  troubleshootFixDone: 'Auto-fix completed and rechecked.',
+  troubleshootNothingToFix: 'Everything fixable is already healthy.',
+  troubleshootError: 'Troubleshooting failed: {error}',
+  troubleshootIncomingTitle: 'Troubleshooting request from standalone app',
+  troubleshootOverallOk: 'All core services are healthy',
+  troubleshootOverallAttention: 'Some items need attention',
+  troubleshootShowDetails: 'Technical details',
+  troubleshootHideDetails: 'Hide details',
+  troubleshootStatusOk: 'OK',
+  troubleshootStatusWarn: 'Warning',
+  troubleshootStatusError: 'Error',
+  troubleshootAllGoodHint: 'You can return to your standalone app now—it reconnects silently.',
 
   // App Detail
   moreActions: 'More',

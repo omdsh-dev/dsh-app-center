@@ -63,6 +63,7 @@ export interface AppListProps {
   onResumeBuild: (build: ActiveBuildSummary) => void
   onOpenDetail: (appId: string) => void
   onLaunchApp: (app: AppSummary) => Promise<void>
+  onQuitApp: (app: AppSummary) => Promise<void>
   onIterateApp: (app: AppSummary) => void
   onResolveApproval: (approvalId: string, decision: CapabilityApprovalDecision) => Promise<void>
 }
@@ -84,6 +85,7 @@ export function AppList({
   onResumeBuild,
   onOpenDetail,
   onLaunchApp,
+  onQuitApp,
   onIterateApp,
   onResolveApproval,
 }: AppListProps) {
@@ -107,6 +109,16 @@ export function AppList({
     setBusyAppId(app.id)
     try {
       await onLaunchApp(app)
+    } finally {
+      setBusyAppId(null)
+    }
+  }
+
+  const handleQuit = async (event: React.MouseEvent, app: AppSummary) => {
+    event.stopPropagation()
+    setBusyAppId(app.id)
+    try {
+      await onQuitApp(app)
     } finally {
       setBusyAppId(null)
     }
@@ -233,12 +245,29 @@ export function AppList({
                         <span className="dsh-app-center-active-build-name">
                           {build.appName || t('studioDraftFallback')}
                         </span>
-                        <span className="dsh-app-center-pill" data-tone="business">
-                          {t('activeBuildRunning')}
+                        <span
+                          className="dsh-app-center-pill"
+                          data-tone={
+                            build.phase === 'question' || build.phase === 'approval'
+                              ? 'warn'
+                              : 'business'
+                          }
+                        >
+                          {build.phase === 'question'
+                            ? t('activeBuildPhaseQuestion')
+                            : build.phase === 'approval'
+                              ? t('activeBuildPhaseApproval')
+                              : build.phase === 'subagent'
+                                ? t('activeBuildPhaseSubagent')
+                                : build.phase === 'tool'
+                                  ? t('activeBuildPhaseTool')
+                                  : build.phase === 'thinking'
+                                    ? t('activeBuildPhaseThinking')
+                                    : t('activeBuildRunning')}
                         </span>
-                        {(build.initialPrompt || build.title) && (
+                        {(build.detail || build.initialPrompt || build.title) && (
                           <span className="dsh-app-center-active-build-meta">
-                            {build.initialPrompt || build.title}
+                            {build.detail || build.initialPrompt || build.title}
                           </span>
                         )}
                       </div>
@@ -338,7 +367,7 @@ export function AppList({
                         onClick={(e) => void handleLaunch(e, app)}
                       >
                         <PlayIcon size={11} />
-                        <span>{isBusy ? t('openingApp') : t('openApp')}</span>
+                        <span>{isBusy ? t('openingApp') : (app.running ? t('focusApp') : t('openApp'))}</span>
                       </button>
                     </div>
 
@@ -364,13 +393,29 @@ export function AppList({
                       <span className="dsh-app-center-status-inline">
                         <span
                           className="dsh-app-center-dot"
-                          data-state={app.bundleInstalled ? 'online' : 'idle'}
+                          data-state={app.running ? 'active' : (app.bundleInstalled ? 'online' : 'idle')}
                           aria-hidden="true"
                         />
-                        <span>{app.bundleInstalled ? t('packagedBadge') : t('draftBadge')}</span>
+                        <span>
+                          {app.running
+                            ? t('runningBadge')
+                            : app.bundleInstalled
+                              ? t('packagedBadge')
+                              : t('draftBadge')}
+                        </span>
                       </span>
 
                       <div className="dsh-app-center-app-foot-actions">
+                        {app.running && (
+                          <button
+                            type="button"
+                            className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+                            disabled={isBusy}
+                            onClick={(e) => void handleQuit(e, app)}
+                          >
+                            {t('quitApp')}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"

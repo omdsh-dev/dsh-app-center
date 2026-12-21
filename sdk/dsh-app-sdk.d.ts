@@ -57,6 +57,9 @@ export interface NotifyOptions {
 }
 
 export interface PickFileOptions {
+  title?: string
+  buttonLabel?: string
+  defaultDir?: string
   multiple?: boolean
   directories?: boolean
   files?: boolean
@@ -66,6 +69,46 @@ export interface PickFileOptions {
 export interface PickFileResult {
   canceled: boolean
   paths: string[]
+}
+
+export interface SaveFileOptions {
+  title?: string
+  buttonLabel?: string
+  defaultName?: string
+  defaultDir?: string
+  allowedExtensions?: string[]
+}
+
+export interface SaveFileResult {
+  canceled: boolean
+  path: string
+}
+
+export interface ReadFileOptions {
+  path: string
+  encoding?: 'utf8' | 'base64'
+  maxBytes?: number
+}
+
+export interface ReadFileResult {
+  ok: boolean
+  path: string
+  name: string
+  size: number
+  encoding: 'utf8' | 'base64'
+  content: string
+}
+
+export interface WriteFileOptions {
+  path: string
+  content: string
+  encoding?: 'utf8' | 'base64'
+}
+
+export interface WriteFileResult {
+  ok: boolean
+  path: string
+  bytes: number
 }
 
 export type Unsubscribe = (() => void) & {
@@ -83,6 +126,8 @@ export interface DSHNativeWindowAPI {
   center(): Promise<{ ok: boolean }>
   minimize(): Promise<{ ok: boolean }>
   close(opts?: { force?: boolean }): Promise<{ ok: boolean }>
+  startDrag(): Promise<{ ok: boolean }>
+  setAlwaysOnTop(alwaysOnTop: boolean): Promise<{ ok: boolean }>
 }
 
 export interface DSHNativeFloatingAPI {
@@ -119,11 +164,30 @@ export interface DSHNativeSystemAPI {
   copyText(text: string): Promise<{ ok: boolean }>
   readClipboard(): Promise<string>
   pickFile(opts?: PickFileOptions): Promise<PickFileResult>
+  saveFile(opts?: SaveFileOptions): Promise<SaveFileResult>
+  readFile(opts: string | ReadFileOptions): Promise<ReadFileResult>
+  writeFile(opts: WriteFileOptions): Promise<WriteFileResult>
+  revealInFinder(path: string): Promise<{ ok: boolean; path: string }>
   quit(): Promise<{ ok: boolean }>
 }
 
 export interface DSHNativeAppAPI {
   reload(): Promise<{ ok: boolean }>
+  captureScreenshot(): Promise<{ ok: boolean; dataUrl: string; width: number; height: number }>
+  saveFeedbackScreenshot(opts: { dataUrl: string; filename?: string }): Promise<{ ok: boolean; path: string; relativePath: string; bytes: number }>
+  iterate?(payload: {
+    instruction: string
+    annotationImagePath?: string
+    region?: { x: number; y: number; w: number; h: number; viewportWidth?: number; viewportHeight?: number }
+    domHint?: string
+    hasAnnotations?: boolean
+  }): Promise<{ ok: boolean; sessionId: string; presetId: string }>
+  getIterateStatus?(sessionId: string): Promise<Record<string, unknown>>
+}
+
+export interface DSHNativeQuickEditAPI {
+  setStatus(opts: { state: 'idle' | 'running' | 'question' | 'done' | 'error'; label?: string }): Promise<{ ok: boolean }>
+  onToggle(cb: () => void): () => void
 }
 
 export interface DSHNativeBridge {
@@ -131,12 +195,15 @@ export interface DSHNativeBridge {
     appId: string
     appDir: string
     isFloating: boolean
+    titleBarStyle?: string
+    quickEditEnabled?: boolean
     isNativeShell: boolean
     shellVersion: string
   }
   invoke(method: string, params?: Record<string, unknown>): Promise<unknown>
   on(event: string, cb: (payload: unknown) => void): () => void
   app: DSHNativeAppAPI
+  quickEdit?: DSHNativeQuickEditAPI
   window: DSHNativeWindowAPI
   floating: DSHNativeFloatingAPI
   tray: DSHNativeTrayAPI
@@ -145,8 +212,9 @@ export interface DSHNativeBridge {
   dsh: {
     getRuntimeConfig(): Promise<DSHRuntimeConfig>
     ensureRunning(timeoutMs?: number): Promise<EnsureDSHResult>
+    openTroubleshoot(opts?: { error?: string }): Promise<{ ok: boolean; view: string }>
+    openAppCenter(opts?: { view?: string; sessionId?: string; error?: string }): Promise<{ ok: boolean; view: string }>
   }
-  app?: DSHNativeAppAPI
   system: DSHNativeSystemAPI
 }
 
@@ -263,6 +331,8 @@ export interface DSHAppClient {
   configure(patch: DSHAppOptions): DSHRuntimeConfig
   getRuntimeConfig(): Promise<DSHRuntimeConfig>
   ensureDSH(opts?: { timeoutMs?: number }): Promise<EnsureDSHResult>
+  openTroubleshoot(opts?: { error?: string }): Promise<{ ok: boolean; view: string }>
+  openAppCenter(opts?: { view?: string; sessionId?: string; error?: string }): Promise<{ ok: boolean; view: string }>
   health(): Promise<Record<string, unknown>>
   me(): Promise<Record<string, unknown>>
   agent: {
@@ -306,6 +376,7 @@ export interface DSHAppClient {
     list(): Promise<Record<string, unknown>>
   }
   app: DSHNativeAppAPI
+  quickEdit: DSHNativeQuickEditAPI
   window: DSHNativeWindowAPI
   floating: DSHNativeFloatingAPI
   tray: DSHNativeTrayAPI

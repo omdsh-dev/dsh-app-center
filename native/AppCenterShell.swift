@@ -24,6 +24,14 @@ struct WindowConfig: Codable {
     var showOnLaunch: Bool?
     var resizable: Bool?
     var hideOnClose: Bool?
+    var titleBarStyle: String?        // "default" | "hiddenInset" | "frameless"
+    var transparent: Bool?
+    var vibrancy: String?             // "none" | "hud" | "popover" | "sidebar" | "underWindow"
+    var cornerRadius: Double?
+    var shadow: Bool?
+    var alwaysOnTop: Bool?
+    var movableByBackground: Bool?
+    var quickEdit: Bool?
 }
 
 struct FloatingConfig: Codable {
@@ -38,6 +46,12 @@ struct FloatingConfig: Codable {
     var showOnLaunch: Bool?
     var title: String?
     var shortcut: String?
+    var titleBarStyle: String?        // "default" | "hiddenInset" | "frameless"
+    var transparent: Bool?
+    var vibrancy: String?
+    var cornerRadius: Double?
+    var shadow: Bool?
+    var movableByBackground: Bool?
 }
 
 struct TrayMenuItemConfig: Codable {
@@ -117,6 +131,8 @@ struct AppManifest: Codable {
 
 struct CLIOptions {
     var selfTest: Bool = false
+    var approvalDialog: Bool = false
+    var approvalPayloadBase64: String?
     var appDir: String?
     var appId: String?
     var appToken: String?
@@ -131,6 +147,10 @@ struct CLIOptions {
             switch arg {
             case "--self-test":
                 opts.selfTest = true
+            case "--approval-dialog":
+                opts.approvalDialog = true
+            case "--approval-payload":
+                if i + 1 < args.count { i += 1; opts.approvalPayloadBase64 = args[i] }
             case "--app-dir":
                 if i + 1 < args.count { i += 1; opts.appDir = expandTilde(args[i]) }
             case "--app-id":
@@ -682,6 +702,73 @@ final class DSHRuntimeManager {
         }
     }
 
+    func writePendingNav(view: String, appId: String? = nil, sessionId: String? = nil, error: String? = nil) {
+        let navURL = URL(fileURLWithPath: runtimeFilePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("pending-nav.json")
+        var payload: [String: Any] = [
+            "view": view,
+            "appId": appId ?? appInfo.appId,
+            "createdAt": ISO8601DateFormatter().string(from: Date())
+        ]
+        if let sid = sessionId, !sid.isEmpty {
+            payload["sessionId"] = sid
+        }
+        if let err = error, !err.isEmpty {
+            payload["error"] = err
+        }
+        let dir = navURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]) {
+            try? data.write(to: navURL, options: .atomic)
+        }
+    }
+
+    @discardableResult
+    func activateDSHDesktop() -> Bool {
+        if runProcess("/usr/bin/open", args: ["-a", "DeepSeek Harness"]) == 0 {
+            return true
+        }
+        if runProcess("/usr/bin/open", args: ["dsh://open"]) == 0 {
+            return true
+        }
+        return false
+    }
+
+    func openAppCenter(view: String, sessionId: String? = nil, error: String? = nil, completion: @escaping ([String: Any]) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            self.writePendingNav(view: view, appId: self.appInfo.appId, sessionId: sessionId, error: error)
+
+            // Best-effort notify live bridge so an already-open App Center tab navigates immediately
+            let cfg = self.getRuntimeConfig()
+            if let httpUrl = cfg["httpUrl"] as? String, !httpUrl.isEmpty,
+               let url = URL(string: (httpUrl.hasSuffix("/") ? String(httpUrl.dropLast()) : httpUrl) + "/v1/app-center/navigate") {
+                var req = URLRequest(url: url, timeoutInterval: 1.5)
+                req.httpMethod = "POST"
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                if !self.appInfo.appToken.isEmpty {
+                    req.setValue("Bearer \(self.appInfo.appToken)", forHTTPHeaderField: "Authorization")
+                }
+                if !self.appInfo.appId.isEmpty {
+                    req.setValue(self.appInfo.appId, forHTTPHeaderField: "X-DSH-App-Id")
+                }
+                var body: [String: Any] = ["view": view, "appId": self.appInfo.appId]
+                if let sid = sessionId, !sid.isEmpty { body["sessionId"] = sid }
+                if let err = error, !err.isEmpty { body["error"] = err }
+                req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+                let sem = DispatchSemaphore(value: 0)
+                let session = URLSession(configuration: .ephemeral)
+                session.dataTask(with: req) { _, _, _ in sem.signal() }.resume()
+                _ = sem.wait(timeout: .now() + 1.8)
+                session.invalidateAndCancel()
+            }
+
+            let opened = self.activateDSHDesktop()
+            completion(["ok": opened, "view": view])
+        }
+    }
+
     private func launchDSHDesktop() -> Bool {
         if runProcess("/usr/bin/open", args: ["-g", "-a", "DeepSeek Harness"]) == 0 {
             return true
@@ -1209,13 +1296,15 @@ enum TrayIconResolver {
 // MARK: - WKUserScript Bridge Injection
 
 enum BridgeScript {
-    static func generate(appId: String, appDir: String, isFloating: Bool) -> String {
+    static func generate(appId: String, appDir: String, isFloating: Bool, titleBarStyle: String, quickEditEnabled: Bool) -> String {
         let metaJson = jsonStringify([
             "appId": appId,
             "appDir": appDir,
             "isFloating": isFloating,
+            "titleBarStyle": titleBarStyle,
+            "quickEditEnabled": quickEditEnabled,
             "isNativeShell": true,
-            "shellVersion": "1.0.0"
+            "shellVersion": "1.1.0"
         ])
         return """
         (function() {
@@ -1272,6 +1361,17 @@ enum BridgeScript {
             });
           };
 
+          // Enable native window dragging on any [data-dsh-drag] element
+          document.addEventListener('mousedown', function(ev) {
+            if (ev.button !== 0 || ev.detail >= 2) return;
+            var target = ev.target;
+            if (!target || typeof target.closest !== 'function') return;
+            if (target.closest('button, a, input, textarea, select, [contenteditable="true"], [data-dsh-no-drag]')) return;
+            if (target.closest('[data-dsh-drag]')) {
+              invoke('window.startDrag').catch(function() {});
+            }
+          }, true);
+
           window.dshNative = {
             __injected: true,
             meta: \(metaJson),
@@ -1285,7 +1385,9 @@ enum BridgeScript {
               setSize: function(width, height) { return invoke('window.setSize', { width: Number(width), height: Number(height) }); },
               center: function() { return invoke('window.center'); },
               minimize: function() { return invoke('window.minimize'); },
-              close: function(opts) { return invoke('window.close', opts || {}); }
+              close: function(opts) { return invoke('window.close', opts || {}); },
+              startDrag: function() { return invoke('window.startDrag'); },
+              setAlwaysOnTop: function(alwaysOnTop) { return invoke('window.setAlwaysOnTop', { alwaysOnTop: Boolean(alwaysOnTop) }); }
             },
             floating: {
               show: function(opts) { return invoke('floating.show', opts || {}); },
@@ -1314,21 +1416,171 @@ enum BridgeScript {
             },
             dsh: {
               getRuntimeConfig: function() { return invoke('dsh.getRuntimeConfig'); },
-              ensureRunning: function(timeoutMs) { return invoke('dsh.ensureRunning', timeoutMs != null ? { timeoutMs: Number(timeoutMs) } : {}); }
+              ensureRunning: function(timeoutMs) { return invoke('dsh.ensureRunning', timeoutMs != null ? { timeoutMs: Number(timeoutMs) } : {}); },
+              openTroubleshoot: function(opts) { return invoke('dsh.openTroubleshoot', opts || {}); },
+              openAppCenter: function(opts) { return invoke('dsh.openAppCenter', opts || {}); }
             },
             app: {
-              reload: function() { return invoke('app.reload'); }
+              reload: function() { return invoke('app.reload'); },
+              captureScreenshot: function() { return invoke('app.captureScreenshot'); },
+              saveFeedbackScreenshot: function(opts) { return invoke('app.saveFeedbackScreenshot', opts || {}); }
+            },
+            quickEdit: {
+              setStatus: function(opts) { return invoke('quickEdit.setStatus', opts || {}); },
+              onToggle: function(cb) { return on('quickEdit:toggle', cb); }
             },
             system: {
               openExternal: function(url) { return invoke('system.openExternal', { url: String(url || '') }); },
               copyText: function(text) { return invoke('system.copyText', { text: String(text || '') }); },
               readClipboard: function() { return invoke('system.readClipboard'); },
               pickFile: function(opts) { return invoke('system.pickFile', opts || {}); },
+              saveFile: function(opts) { return invoke('system.saveFile', opts || {}); },
+              readFile: function(opts) { return invoke('system.readFile', typeof opts === 'string' ? { path: opts } : (opts || {})); },
+              writeFile: function(opts) { return invoke('system.writeFile', opts || {}); },
+              revealInFinder: function(path) { return invoke('system.revealInFinder', { path: String(path || '') }); },
               quit: function() { return invoke('system.quit'); }
             }
           };
         })();
         """
+    }
+
+    /// Auto-loads `/sdk/dsh-quick-edit.js` at document end for standard titled windows so
+    /// the top-right quick-edit annotation overlay & unified DSH failure banner work with zero app boilerplate.
+    static func generateShellEnhancerScript(enableQuickEdit: Bool) -> String {
+        return """
+        (function() {
+          if (window.__dshShellEnhancerLoaded) return;
+          window.__dshShellEnhancerLoaded = true;
+          function mountEnhancer() {
+            if (!document.head && !document.body) return;
+            var target = document.head || document.documentElement;
+            if (!window.DSHApp && !document.querySelector('script[src*="/sdk/dsh-app-sdk.js"]')) {
+              var sdkScript = document.createElement('script');
+              sdkScript.src = '/sdk/dsh-app-sdk.js?classic=1';
+              sdkScript.async = false;
+              target.appendChild(sdkScript);
+            }
+            if (\(enableQuickEdit ? "true" : "false") && !document.querySelector('script[src*="/sdk/dsh-quick-edit.js"]')) {
+              var qeScript = document.createElement('script');
+              qeScript.src = '/sdk/dsh-quick-edit.js';
+              qeScript.async = true;
+              target.appendChild(qeScript);
+            }
+          }
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', mountEnhancer, { once: true });
+          } else {
+            mountEnhancer();
+          }
+        })();
+        """
+    }
+}
+
+// MARK: - Native Titlebar Quick-Edit Accessory (Standard Titled Windows Only)
+
+final class TitlebarQuickEditAccessory: NSTitlebarAccessoryViewController {
+    private let onClick: () -> Void
+    private var button: NSButton!
+
+    init(onClick: @escaping () -> Void) {
+        self.onClick = onClick
+        super.init(nibName: nil, bundle: nil)
+        self.layoutAttribute = .trailing
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) not supported")
+    }
+
+    override func loadView() {
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 38, height: 28))
+        let btn = NSButton(frame: NSRect(x: 4, y: 3, width: 28, height: 22))
+        btn.bezelStyle = .texturedRounded
+        btn.isBordered = false
+        btn.wantsLayer = true
+        btn.layer?.cornerRadius = 6
+        btn.target = self
+        btn.action = #selector(handleTap)
+        btn.toolTip = "圈选批注快捷修改"
+        btn.title = ""
+        btn.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+        if let sym = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: "快捷修改") {
+            sym.isTemplate = true
+            btn.image = sym
+            btn.imagePosition = .imageOnly
+        } else {
+            btn.title = "✦"
+        }
+        container.addSubview(btn)
+        self.button = btn
+        self.view = container
+    }
+
+    @objc private func handleTap() {
+        onClick()
+    }
+
+    func updateStatus(state: String, label: String?) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let btn = self.button else { return }
+            let cleanLabel = (label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            switch state {
+            case "running":
+                let text = cleanLabel.isEmpty ? "修改中…" : cleanLabel
+                btn.title = " " + text
+                btn.imagePosition = .imageLeading
+                if let sym = NSImage(systemSymbolName: "sparkles", accessibilityDescription: text) {
+                    sym.isTemplate = true
+                    btn.image = sym
+                }
+                btn.contentTintColor = NSColor.controlAccentColor
+                btn.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.14).cgColor
+                self.resizeForTitle(text)
+            case "question":
+                let text = cleanLabel.isEmpty ? "待确认" : cleanLabel
+                btn.title = " " + text
+                btn.imagePosition = .imageLeading
+                if let sym = NSImage(systemSymbolName: "exclamationmark.bubble.fill", accessibilityDescription: text) {
+                    sym.isTemplate = true
+                    btn.image = sym
+                }
+                btn.contentTintColor = NSColor.systemOrange
+                btn.layer?.backgroundColor = NSColor.systemOrange.withAlphaComponent(0.16).cgColor
+                self.resizeForTitle(text)
+            case "done":
+                let text = cleanLabel.isEmpty ? "已更新" : cleanLabel
+                btn.title = " " + text
+                btn.imagePosition = .imageLeading
+                if let sym = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: text) {
+                    sym.isTemplate = true
+                    btn.image = sym
+                }
+                btn.contentTintColor = NSColor.systemGreen
+                btn.layer?.backgroundColor = NSColor.systemGreen.withAlphaComponent(0.15).cgColor
+                self.resizeForTitle(text)
+            default:
+                btn.title = ""
+                btn.imagePosition = .imageOnly
+                if let sym = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: "快捷修改") {
+                    sym.isTemplate = true
+                    btn.image = sym
+                }
+                btn.contentTintColor = nil
+                btn.layer?.backgroundColor = NSColor.clear.cgColor
+                btn.frame = NSRect(x: 4, y: 3, width: 28, height: 22)
+                self.view.frame = NSRect(x: 0, y: 0, width: 38, height: 28)
+            }
+        }
+    }
+
+    private func resizeForTitle(_ text: String) {
+        let attrs: [NSAttributedString.Key: Any] = [.font: button.font ?? NSFont.systemFont(ofSize: 11.5, weight: .medium)]
+        let textWidth = ceil((text as NSString).size(withAttributes: attrs).width)
+        let btnWidth = max(68, min(176, textWidth + 36))
+        button.frame = NSRect(x: 4, y: 3, width: btnWidth, height: 22)
+        view.frame = NSRect(x: 0, y: 0, width: btnWidth + 10, height: 28)
     }
 }
 
@@ -1378,7 +1630,10 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     var floatingWebView: WKWebView?
     var statusItem: NSStatusItem?
     var trayMenuTargets: [TrayMenuTarget] = []
+    var quickEditAccessory: TitlebarQuickEditAccessory?
     private var reloadSignalSource: DispatchSourceSignal?
+    private var allowedExternalFiles: Set<String> = []
+    private var allowedExternalDirs: Set<String> = []
 
     var trayEnabled: Bool = false
     var hideOnClose: Bool = false
@@ -1545,13 +1800,59 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }
     }
 
-    // MARK: WebView Creation
+    // MARK: WebView Creation & Window Styling
 
-    private func makeWebView(frame: NSRect, isFloating: Bool) -> WKWebView {
+    private func normalizeTitleBarStyle(_ raw: String?) -> String {
+        switch (raw ?? "default").lowercased() {
+        case "frameless", "borderless", "none":
+            return "frameless"
+        case "hiddeninset", "hidden-inset", "hidden":
+            return "hiddenInset"
+        default:
+            return "default"
+        }
+    }
+
+    private func resolveVibrancyMaterial(_ raw: String?) -> NSVisualEffectView.Material? {
+        switch (raw ?? "none").lowercased() {
+        case "hud", "hudwindow":
+            return .hudWindow
+        case "popover":
+            return .popover
+        case "sidebar":
+            return .sidebar
+        case "underwindow", "under-window", "background":
+            return .underWindowBackground
+        case "menu":
+            return .menu
+        case "sheet":
+            return .sheet
+        default:
+            return nil
+        }
+    }
+
+    private func makeWebView(frame: NSRect, isFloating: Bool, titleBarStyle: String, enableQuickEdit: Bool, transparent: Bool) -> WKWebView {
         let ucc = WKUserContentController()
-        let bridgeSource = BridgeScript.generate(appId: appInfo.appId, appDir: appInfo.appDir, isFloating: isFloating)
+        let bridgeSource = BridgeScript.generate(
+            appId: appInfo.appId,
+            appDir: appInfo.appDir,
+            isFloating: isFloating,
+            titleBarStyle: titleBarStyle,
+            quickEditEnabled: enableQuickEdit
+        )
         let userScript = WKUserScript(source: bridgeSource, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         ucc.addUserScript(userScript)
+
+        if !isFloating {
+            let enhancer = WKUserScript(
+                source: BridgeScript.generateShellEnhancerScript(enableQuickEdit: enableQuickEdit),
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true
+            )
+            ucc.addUserScript(enhancer)
+        }
+
         ucc.add(WeakScriptMessageHandler(delegate: self), name: "dshNative")
 
         let config = WKWebViewConfiguration()
@@ -1562,10 +1863,50 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         webView.uiDelegate = self
         webView.navigationDelegate = self
         webView.autoresizingMask = [.width, .height]
+        if transparent {
+            webView.setValue(false, forKey: "drawsBackground")
+        }
         if #available(macOS 13.3, *) {
             webView.isInspectable = true
         }
         return webView
+    }
+
+    private func mountWebView(
+        into window: NSWindow,
+        webView: WKWebView,
+        transparent: Bool,
+        vibrancy: String?,
+        cornerRadius: Double?
+    ) {
+        let radius = CGFloat(max(0, cornerRadius ?? 0))
+        if let material = resolveVibrancyMaterial(vibrancy) {
+            let effectView = NSVisualEffectView(frame: window.contentView?.bounds ?? window.frame)
+            effectView.material = material
+            effectView.blendingMode = .behindWindow
+            effectView.state = .active
+            effectView.autoresizingMask = [.width, .height]
+            if radius > 0 {
+                effectView.wantsLayer = true
+                effectView.layer?.cornerRadius = radius
+                effectView.layer?.masksToBounds = true
+            }
+            webView.frame = effectView.bounds
+            effectView.addSubview(webView)
+            window.contentView = effectView
+        } else if transparent && radius > 0 {
+            let container = NSView(frame: window.contentView?.bounds ?? window.frame)
+            container.autoresizingMask = [.width, .height]
+            container.wantsLayer = true
+            container.layer?.cornerRadius = radius
+            container.layer?.masksToBounds = true
+            container.layer?.backgroundColor = NSColor.clear.cgColor
+            webView.frame = container.bounds
+            container.addSubview(webView)
+            window.contentView = container
+        } else {
+            window.contentView = webView
+        }
     }
 
     private func entryURL(relPath: String) -> URL {
@@ -1582,20 +1923,66 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let minWidth = CGFloat(winCfg?.minWidth ?? 360)
         let minHeight = CGFloat(winCfg?.minHeight ?? 280)
         let resizable = winCfg?.resizable ?? true
+        let titleBarStyle = normalizeTitleBarStyle(winCfg?.titleBarStyle)
+        let hasVibrancy = resolveVibrancyMaterial(winCfg?.vibrancy) != nil
+        let transparent = (winCfg?.transparent ?? false) || hasVibrancy
+        let quickEditEnabled = (titleBarStyle != "frameless") && (winCfg?.quickEdit ?? true) && (winCfg?.showOnLaunch ?? true)
 
-        var style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]
-        if resizable { style.insert(.resizable) }
+        var style: NSWindow.StyleMask
+        if titleBarStyle == "frameless" {
+            style = [.borderless]
+            if resizable { style.insert(.resizable) }
+        } else {
+            style = [.titled, .closable, .miniaturizable]
+            if resizable { style.insert(.resizable) }
+            if titleBarStyle == "hiddenInset" {
+                style.insert(.fullSizeContentView)
+            }
+        }
 
         let rect = NSRect(x: 0, y: 0, width: width, height: height)
         let window = NSWindow(contentRect: rect, styleMask: style, backing: .buffered, defer: false)
         window.title = winCfg?.title ?? manifest.name ?? appInfo.appId
         window.minSize = NSSize(width: minWidth, height: minHeight)
+        if titleBarStyle == "hiddenInset" {
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+        }
+        if transparent {
+            window.isOpaque = false
+            window.backgroundColor = .clear
+        }
+        window.hasShadow = winCfg?.shadow ?? true
+        window.isMovableByWindowBackground = winCfg?.movableByBackground ?? (titleBarStyle == "frameless")
+        if winCfg?.alwaysOnTop == true {
+            window.level = .floating
+        }
         window.center()
         window.isReleasedWhenClosed = false
         window.delegate = self
 
-        let webView = makeWebView(frame: window.contentView?.bounds ?? rect, isFloating: false)
-        window.contentView = webView
+        let webView = makeWebView(
+            frame: window.contentView?.bounds ?? rect,
+            isFloating: false,
+            titleBarStyle: titleBarStyle,
+            enableQuickEdit: quickEditEnabled,
+            transparent: transparent
+        )
+        mountWebView(
+            into: window,
+            webView: webView,
+            transparent: transparent,
+            vibrancy: winCfg?.vibrancy,
+            cornerRadius: winCfg?.cornerRadius
+        )
+
+        if quickEditEnabled {
+            let accessory = TitlebarQuickEditAccessory { [weak self] in
+                self?.emitEvent("quickEdit:toggle", payload: [:])
+            }
+            window.addTitlebarAccessoryViewController(accessory)
+            self.quickEditAccessory = accessory
+        }
 
         let entry = manifest.runtime?.entry ?? "ui/index.html"
         webView.load(URLRequest(url: entryURL(relPath: entry)))
@@ -1627,7 +2014,19 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let x = CGFloat(cfg?.x ?? Double(screenFrame.maxX - width - 24))
         let y = CGFloat(cfg?.y ?? Double(screenFrame.maxY - height - 48))
 
-        var style: NSWindow.StyleMask = [.titled, .closable, .resizable, .utilityWindow]
+        let titleBarStyle = normalizeTitleBarStyle(cfg?.titleBarStyle)
+        let hasVibrancy = resolveVibrancyMaterial(cfg?.vibrancy) != nil
+        let transparent = (cfg?.transparent ?? false) || hasVibrancy
+
+        var style: NSWindow.StyleMask
+        if titleBarStyle == "frameless" {
+            style = [.borderless]
+        } else {
+            style = [.titled, .closable, .resizable, .utilityWindow]
+            if titleBarStyle == "hiddenInset" {
+                style.insert(.fullSizeContentView)
+            }
+        }
         if cfg?.nonActivating == true {
             style.insert(.nonactivatingPanel)
         }
@@ -1635,6 +2034,16 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let rect = NSRect(x: x, y: y, width: width, height: height)
         let panel = NSPanel(contentRect: rect, styleMask: style, backing: .buffered, defer: false)
         panel.title = cfg?.title ?? (manifest.name ?? appInfo.appId)
+        if titleBarStyle == "hiddenInset" {
+            panel.titlebarAppearsTransparent = true
+            panel.titleVisibility = .hidden
+        }
+        if transparent {
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+        }
+        panel.hasShadow = cfg?.shadow ?? true
+        panel.isMovableByWindowBackground = cfg?.movableByBackground ?? (titleBarStyle == "frameless")
         panel.level = (cfg?.alwaysOnTop ?? true) ? .floating : .normal
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isFloatingPanel = true
@@ -1642,8 +2051,20 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         panel.isReleasedWhenClosed = false
         panel.delegate = self
 
-        let webView = makeWebView(frame: panel.contentView?.bounds ?? rect, isFloating: true)
-        panel.contentView = webView
+        let webView = makeWebView(
+            frame: panel.contentView?.bounds ?? rect,
+            isFloating: true,
+            titleBarStyle: titleBarStyle,
+            enableQuickEdit: false,
+            transparent: transparent
+        )
+        mountWebView(
+            into: panel,
+            webView: webView,
+            transparent: transparent,
+            vibrancy: cfg?.vibrancy,
+            cornerRadius: cfg?.cornerRadius
+        )
 
         let entry = cfg?.entry ?? manifest.runtime?.entry ?? "ui/index.html"
         webView.load(URLRequest(url: entryURL(relPath: entry)))
@@ -1832,6 +2253,40 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         return nil
     }
 
+    private func resolveAllowedFileURL(_ rawPath: String) -> URL? {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\0") else { return nil }
+        let candidateURL: URL
+        if trimmed.hasPrefix("/") || trimmed.hasPrefix("~") {
+            candidateURL = URL(fileURLWithPath: expandTilde(trimmed)).standardizedFileURL
+        } else if !appInfo.appDir.isEmpty {
+            candidateURL = URL(fileURLWithPath: appInfo.appDir).appendingPathComponent(trimmed).standardizedFileURL
+        } else {
+            return nil
+        }
+
+        let targetPath = candidateURL.path
+        // 1. Inside appDir is always permitted
+        if !appInfo.appDir.isEmpty {
+            let appRoot = URL(fileURLWithPath: appInfo.appDir).standardizedFileURL.path
+            let appRootSlash = appRoot.hasSuffix("/") ? appRoot : appRoot + "/"
+            if targetPath == appRoot || targetPath.hasPrefix(appRootSlash) {
+                return candidateURL
+            }
+        }
+        // 2. Explicitly selected via pickFile / saveFile
+        if allowedExternalFiles.contains(targetPath) {
+            return candidateURL
+        }
+        for dir in allowedExternalDirs {
+            let dirSlash = dir.hasSuffix("/") ? dir : dir + "/"
+            if targetPath == dir || targetPath.hasPrefix(dirSlash) {
+                return candidateURL
+            }
+        }
+        return nil
+    }
+
     // MARK: WKScriptMessageHandler
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -1891,6 +2346,18 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             } else {
                 mainWindow?.performClose(nil)
             }
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "window.startDrag":
+            let targetWindow: NSWindow? = (sourceWebView === floatingWebView) ? floatingPanel : mainWindow
+            if let win = targetWindow, let event = NSApp.currentEvent {
+                win.performDrag(with: event)
+            }
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "window.setAlwaysOnTop":
+            let onTop = params["alwaysOnTop"] as? Bool ?? true
+            mainWindow?.level = onTop ? .floating : .normal
             resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
 
         // --- Floating Window ---
@@ -2021,12 +2488,92 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 self?.resolveCall(webView: sourceWebView, id: id, ok: true, payload: result)
             }
 
-        // --- App Lifecycle / Hot-Reload ---
+        case "dsh.openTroubleshoot":
+            let errText = params["error"] as? String
+            runtimeManager.openAppCenter(view: "troubleshoot", sessionId: nil, error: errText) { [weak self] result in
+                self?.resolveCall(webView: sourceWebView, id: id, ok: true, payload: result)
+            }
+
+        case "dsh.openAppCenter":
+            let view = params["view"] as? String ?? "list"
+            let sessionId = params["sessionId"] as? String
+            let errText = params["error"] as? String
+            runtimeManager.openAppCenter(view: view, sessionId: sessionId, error: errText) { [weak self] result in
+                self?.resolveCall(webView: sourceWebView, id: id, ok: true, payload: result)
+            }
+
+        // --- App Lifecycle / Hot-Reload / Feedback Capture ---
         case "app.reload":
             resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
                 self?.reloadUI()
             }
+
+        case "app.captureScreenshot":
+            guard let wv = sourceWebView ?? mainWebView else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "No active WebView to capture"])
+                return
+            }
+            let snapConfig = WKSnapshotConfiguration()
+            wv.takeSnapshot(with: snapConfig) { [weak self] image, error in
+                if let error = error {
+                    self?.resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": error.localizedDescription])
+                    return
+                }
+                guard let image = image,
+                      let tiff = image.tiffRepresentation,
+                      let rep = NSBitmapImageRep(data: tiff),
+                      let pngData = rep.representation(using: .png, properties: [:]) else {
+                    self?.resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "Failed to encode PNG screenshot"])
+                    return
+                }
+                let dataUrl = "data:image/png;base64," + pngData.base64EncodedString()
+                self?.resolveCall(webView: sourceWebView, id: id, ok: true, payload: [
+                    "ok": true,
+                    "dataUrl": dataUrl,
+                    "width": Int(image.size.width),
+                    "height": Int(image.size.height)
+                ])
+            }
+
+        case "app.saveFeedbackScreenshot":
+            let dataUrl = params["dataUrl"] as? String ?? ""
+            guard !dataUrl.isEmpty else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "dataUrl is required"])
+                return
+            }
+            let b64: String
+            if let comma = dataUrl.firstIndex(of: ",") {
+                b64 = String(dataUrl[dataUrl.index(after: comma)...])
+            } else {
+                b64 = dataUrl
+            }
+            guard let pngData = Data(base64Encoded: b64) else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "Invalid base64 image data"])
+                return
+            }
+            let feedbackDir = URL(fileURLWithPath: appInfo.appDir).appendingPathComponent(".dsh-feedback")
+            let rawName = (params["filename"] as? String ?? "").replacingOccurrences(of: "[^a-zA-Z0-9._-]", with: "-", options: .regularExpression)
+            let fileName = rawName.isEmpty ? "feedback-\(Int(Date().timeIntervalSince1970 * 1000)).png" : (rawName.hasSuffix(".png") ? rawName : rawName + ".png")
+            let destURL = feedbackDir.appendingPathComponent(fileName)
+            do {
+                try FileManager.default.createDirectory(at: feedbackDir, withIntermediateDirectories: true)
+                try pngData.write(to: destURL, options: .atomic)
+                resolveCall(webView: sourceWebView, id: id, ok: true, payload: [
+                    "ok": true,
+                    "path": destURL.path,
+                    "relativePath": ".dsh-feedback/\(fileName)",
+                    "bytes": pngData.count
+                ])
+            } catch {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": error.localizedDescription])
+            }
+
+        case "quickEdit.setStatus":
+            let state = params["state"] as? String ?? "idle"
+            let label = params["label"] as? String
+            quickEditAccessory?.updateStatus(state: state, label: label)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
 
         // --- System Helpers ---
         case "system.openExternal":
@@ -2053,6 +2600,15 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
         case "system.pickFile":
             let panel = NSOpenPanel()
+            if let title = params["title"] as? String, !title.isEmpty {
+                panel.title = title
+            }
+            if let prompt = params["buttonLabel"] as? String, !prompt.isEmpty {
+                panel.prompt = prompt
+            }
+            if let defDir = params["defaultDir"] as? String, !defDir.isEmpty {
+                panel.directoryURL = URL(fileURLWithPath: expandTilde(defDir))
+            }
             panel.allowsMultipleSelection = params["multiple"] as? Bool ?? false
             let dirs = params["directories"] as? Bool ?? false
             panel.canChooseDirectories = dirs
@@ -2068,10 +2624,140 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             }
             let response = panel.runModal()
             if response == .OK {
-                let paths = panel.urls.map { $0.path }
+                var paths: [String] = []
+                for url in panel.urls {
+                    let std = url.standardizedFileURL.path
+                    paths.append(std)
+                    var isDir: ObjCBool = false
+                    if FileManager.default.fileExists(atPath: std, isDirectory: &isDir), isDir.boolValue {
+                        allowedExternalDirs.insert(std)
+                    } else {
+                        allowedExternalFiles.insert(std)
+                    }
+                }
                 resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["canceled": false, "paths": paths])
             } else {
                 resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["canceled": true, "paths": []])
+            }
+
+        case "system.saveFile":
+            let panel = NSSavePanel()
+            if let title = params["title"] as? String, !title.isEmpty {
+                panel.title = title
+            }
+            if let prompt = params["buttonLabel"] as? String, !prompt.isEmpty {
+                panel.prompt = prompt
+            }
+            if let defaultName = params["defaultName"] as? String, !defaultName.isEmpty {
+                panel.nameFieldStringValue = defaultName
+            }
+            if let defDir = params["defaultDir"] as? String, !defDir.isEmpty {
+                panel.directoryURL = URL(fileURLWithPath: expandTilde(defDir))
+            }
+            if let exts = params["allowedExtensions"] as? [String], !exts.isEmpty {
+                let types = exts.compactMap { ext -> UTType? in
+                    let clean = ext.hasPrefix(".") ? String(ext.dropFirst()) : ext
+                    return UTType(filenameExtension: clean)
+                }
+                if !types.isEmpty {
+                    panel.allowedContentTypes = types
+                }
+            }
+            let response = panel.runModal()
+            if response == .OK, let url = panel.url {
+                let std = url.standardizedFileURL.path
+                allowedExternalFiles.insert(std)
+                resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["canceled": false, "path": std])
+            } else {
+                resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["canceled": true, "path": ""])
+            }
+
+        case "system.readFile":
+            let rawPath = params["path"] as? String ?? ""
+            guard let targetURL = resolveAllowedFileURL(rawPath) else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "File path not permitted. Only files inside the app directory or selected via pickFile/saveFile can be read."])
+                return
+            }
+            let encoding = (params["encoding"] as? String ?? "utf8").lowercased()
+            let maxBytes = Int(numberValue(params["maxBytes"]) ?? Double(20 * 1024 * 1024))
+            do {
+                let attrs = try FileManager.default.attributesOfItem(atPath: targetURL.path)
+                let size = (attrs[.size] as? NSNumber)?.intValue ?? 0
+                if size > maxBytes {
+                    resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "File exceeds maxBytes limit (\(size) > \(maxBytes))"])
+                    return
+                }
+                let data = try Data(contentsOf: targetURL)
+                if encoding == "base64" {
+                    resolveCall(webView: sourceWebView, id: id, ok: true, payload: [
+                        "ok": true,
+                        "path": targetURL.path,
+                        "name": targetURL.lastPathComponent,
+                        "size": data.count,
+                        "encoding": "base64",
+                        "content": data.base64EncodedString()
+                    ])
+                } else {
+                    let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                    resolveCall(webView: sourceWebView, id: id, ok: true, payload: [
+                        "ok": true,
+                        "path": targetURL.path,
+                        "name": targetURL.lastPathComponent,
+                        "size": data.count,
+                        "encoding": "utf8",
+                        "content": text
+                    ])
+                }
+            } catch {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": error.localizedDescription])
+            }
+
+        case "system.writeFile":
+            let rawPath = params["path"] as? String ?? ""
+            guard let targetURL = resolveAllowedFileURL(rawPath) else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "File path not permitted. Only files inside the app directory or selected via pickFile/saveFile can be written."])
+                return
+            }
+            let encoding = (params["encoding"] as? String ?? "utf8").lowercased()
+            let content = params["content"] as? String ?? ""
+            let data: Data
+            if encoding == "base64" {
+                guard let decoded = Data(base64Encoded: content) else {
+                    resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "Invalid base64 content"])
+                    return
+                }
+                data = decoded
+            } else {
+                data = Data(content.utf8)
+            }
+            do {
+                let parent = targetURL.deletingLastPathComponent()
+                try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+                try data.write(to: targetURL, options: .atomic)
+                resolveCall(webView: sourceWebView, id: id, ok: true, payload: [
+                    "ok": true,
+                    "path": targetURL.path,
+                    "bytes": data.count
+                ])
+            } catch {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": error.localizedDescription])
+            }
+
+        case "system.revealInFinder":
+            let rawPath = params["path"] as? String ?? ""
+            guard !rawPath.isEmpty else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "path is required"])
+                return
+            }
+            let expanded = rawPath.hasPrefix("/") || rawPath.hasPrefix("~")
+                ? expandTilde(rawPath)
+                : URL(fileURLWithPath: appInfo.appDir).appendingPathComponent(rawPath).standardizedFileURL.path
+            let url = URL(fileURLWithPath: expanded)
+            if FileManager.default.fileExists(atPath: url.path) {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+                resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true, "path": url.path])
+            } else {
+                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "Path does not exist: \(url.path)"])
             }
 
         case "system.quit":
@@ -2146,6 +2832,188 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 }
 
+// MARK: - Standalone Native Floating CUA Approval Dialog (--approval-dialog)
+
+struct ApprovalDialogPayload: Codable {
+    var approvalId: String?
+    var appId: String?
+    var appName: String?
+    var capability: String?
+    var action: String?
+    var summary: String?
+    var timeoutMs: Int?
+}
+
+final class ApprovalDialogDelegate: NSObject, NSApplicationDelegate {
+    let payload: ApprovalDialogPayload
+    var panel: NSPanel?
+    var countdownLabel: NSTextField?
+    var remainingSeconds: Int
+    var countdownTimer: Timer?
+    var decided = false
+
+    init(payload: ApprovalDialogPayload) {
+        self.payload = payload
+        let ms = max(5000, min(payload.timeoutMs ?? 60000, 300000))
+        self.remainingSeconds = Int(ceil(Double(ms) / 1000.0))
+        super.init()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let width: CGFloat = 396
+        let height: CGFloat = 204
+        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let origin = NSPoint(x: screenFrame.maxX - width - 20, y: screenFrame.maxY - height - 20)
+        let rect = NSRect(origin: origin, size: NSSize(width: width, height: height))
+
+        let panel = NSPanel(
+            contentRect: rect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.isMovableByWindowBackground = true
+
+        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        effect.material = .popover
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.wantsLayer = true
+        effect.layer?.cornerRadius = 16
+        effect.layer?.masksToBounds = true
+        effect.layer?.borderWidth = 1
+        effect.layer?.borderColor = NSColor.separatorColor.cgColor
+
+        // Top badge + icon + app name + countdown
+        let iconView = NSImageView(frame: NSRect(x: 18, y: height - 42, width: 20, height: 20))
+        if let shield = NSImage(systemSymbolName: "hand.raised.shield.fill", accessibilityDescription: "权限确认")
+            ?? NSImage(systemSymbolName: "exclamationmark.shield.fill", accessibilityDescription: "权限确认") {
+            shield.isTemplate = true
+            iconView.image = shield
+            iconView.contentTintColor = NSColor.systemOrange
+        }
+        effect.addSubview(iconView)
+
+        let titleField = NSTextField(labelWithString: "桌面操作确认 · \(payload.appName ?? payload.appId ?? "DSH APP")")
+        titleField.frame = NSRect(x: 44, y: height - 41, width: width - 110, height: 20)
+        titleField.font = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
+        titleField.textColor = NSColor.labelColor
+        titleField.lineBreakMode = .byTruncatingTail
+        effect.addSubview(titleField)
+
+        let countField = NSTextField(labelWithString: "\(remainingSeconds)s")
+        countField.frame = NSRect(x: width - 62, y: height - 40, width: 44, height: 18)
+        countField.alignment = .right
+        countField.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        countField.textColor = NSColor.secondaryLabelColor
+        effect.addSubview(countField)
+        self.countdownLabel = countField
+
+        let subtitle = NSTextField(labelWithString: "应用请求操作你的 macOS 界面（CUA），请确认是否放行：")
+        subtitle.frame = NSRect(x: 18, y: height - 66, width: width - 36, height: 16)
+        subtitle.font = NSFont.systemFont(ofSize: 12, weight: .regular)
+        subtitle.textColor = NSColor.secondaryLabelColor
+        effect.addSubview(subtitle)
+
+        // Action summary card
+        let summaryBox = NSView(frame: NSRect(x: 18, y: 64, width: width - 36, height: 66))
+        summaryBox.wantsLayer = true
+        summaryBox.layer?.cornerRadius = 10
+        summaryBox.layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.72).cgColor
+        summaryBox.layer?.borderWidth = 1
+        summaryBox.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.5).cgColor
+
+        let summaryText = (payload.summary?.isEmpty == false ? payload.summary! : (payload.action ?? "执行桌面自动化操作"))
+        let summaryField = NSTextField(wrappingLabelWithString: summaryText)
+        summaryField.frame = NSRect(x: 10, y: 8, width: width - 56, height: 50)
+        summaryField.font = NSFont.systemFont(ofSize: 12.5, weight: .regular)
+        summaryField.textColor = NSColor.labelColor
+        summaryField.maximumNumberOfLines = 3
+        summaryField.lineBreakMode = .byTruncatingTail
+        summaryBox.addSubview(summaryField)
+        effect.addSubview(summaryBox)
+
+        // Buttons: Deny (left) | Allow Always + Allow Once (right)
+        let denyBtn = NSButton(title: "拒绝", target: self, action: #selector(handleDeny))
+        denyBtn.bezelStyle = .rounded
+        denyBtn.frame = NSRect(x: 18, y: 18, width: 72, height: 30)
+        denyBtn.keyEquivalent = "\u{1b}"
+        effect.addSubview(denyBtn)
+
+        let alwaysBtn = NSButton(title: "始终允许", target: self, action: #selector(handleAllowAlways))
+        alwaysBtn.bezelStyle = .rounded
+        alwaysBtn.frame = NSRect(x: width - 196, y: 18, width: 86, height: 30)
+        effect.addSubview(alwaysBtn)
+
+        let onceBtn = NSButton(title: "允许一次", target: self, action: #selector(handleAllowOnce))
+        onceBtn.bezelStyle = .rounded
+        onceBtn.frame = NSRect(x: width - 104, y: 18, width: 86, height: 30)
+        onceBtn.keyEquivalent = "\r"
+        onceBtn.bezelColor = NSColor.controlAccentColor
+        effect.addSubview(onceBtn)
+
+        panel.contentView = effect
+        panel.orderFrontRegardless()
+        self.panel = panel
+
+        countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.remainingSeconds -= 1
+            if self.remainingSeconds <= 0 {
+                self.finish(decision: "timeout")
+            } else {
+                self.countdownLabel?.stringValue = "\(self.remainingSeconds)s"
+            }
+        }
+    }
+
+    @objc private func handleDeny() { finish(decision: "deny") }
+    @objc private func handleAllowOnce() { finish(decision: "allow_once") }
+    @objc private func handleAllowAlways() { finish(decision: "allow_always") }
+
+    private func finish(decision: String) {
+        guard !decided else { return }
+        decided = true
+        countdownTimer?.invalidate()
+        countdownTimer = nil
+        panel?.orderOut(nil)
+        print(jsonStringify([
+            "ok": true,
+            "approvalId": payload.approvalId ?? "",
+            "decision": decision
+        ]))
+        fflush(stdout)
+        NSApp.terminate(nil)
+    }
+}
+
+func runApprovalDialog(payloadBase64: String?) -> Int32 {
+    var rawData: Data?
+    if let b64 = payloadBase64, !b64.isEmpty {
+        rawData = Data(base64Encoded: b64)
+    } else {
+        rawData = FileHandle.standardInput.readDataToEndOfFile()
+    }
+    guard let data = rawData,
+          let payload = try? JSONDecoder().decode(ApprovalDialogPayload.self, from: data) else {
+        print(jsonStringify(["ok": false, "decision": "deny", "error": "Invalid approval payload"]))
+        return 1
+    }
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let delegate = ApprovalDialogDelegate(payload: payload)
+    app.delegate = delegate
+    app.run()
+    return 0
+}
+
 // MARK: - Self-Test Runner (Headless CI Verification)
 
 func runSelfTests(cli: CLIOptions) -> Int32 {
@@ -2162,7 +3030,7 @@ func runSelfTests(cli: CLIOptions) -> Int32 {
     let hkInvalid = HotkeyParser.parse("cmd+nonexistent_key")
     assertCheck("hotkey.parse.reject_invalid", hkInvalid == nil)
 
-    // 2. Manifest & Runtime config parsing
+    // 2. Manifest & Runtime config parsing (including frameless / vibrancy / quickEdit)
     let sampleManifestJSON = """
     {
       "schemaVersion": 2,
@@ -2170,26 +3038,57 @@ func runSelfTests(cli: CLIOptions) -> Int32 {
       "name": "Self Test App",
       "runtime": {
         "entry": "ui/index.html",
-        "window": { "width": 800, "height": 600, "showOnLaunch": true },
-        "floating": { "enabled": true, "entry": "ui/floating.html", "alwaysOnTop": true },
+        "window": {
+          "width": 800,
+          "height": 600,
+          "showOnLaunch": true,
+          "titleBarStyle": "hiddenInset",
+          "transparent": true,
+          "vibrancy": "hud",
+          "cornerRadius": 14,
+          "quickEdit": true
+        },
+        "floating": {
+          "enabled": true,
+          "entry": "ui/floating.html",
+          "alwaysOnTop": true,
+          "titleBarStyle": "frameless",
+          "transparent": true,
+          "cornerRadius": 16
+        },
         "tray": { "enabled": true, "title": "Test", "tooltip": "Self Test" },
         "hotkeys": [{ "id": "quick", "shortcut": "cmd+shift+space", "action": "toggleFloating" }]
       }
     }
     """
     let parsedManifest = try? JSONDecoder().decode(AppManifest.self, from: Data(sampleManifestJSON.utf8))
-    assertCheck("manifest.decode.v2", parsedManifest?.id == "self-test-app" && parsedManifest?.runtime?.floating?.enabled == true && parsedManifest?.runtime?.hotkeys?.count == 1)
+    assertCheck("manifest.decode.v2",
+                parsedManifest?.id == "self-test-app" &&
+                parsedManifest?.runtime?.window?.titleBarStyle == "hiddenInset" &&
+                parsedManifest?.runtime?.window?.vibrancy == "hud" &&
+                parsedManifest?.runtime?.floating?.titleBarStyle == "frameless" &&
+                parsedManifest?.runtime?.hotkeys?.count == 1)
 
     // 3. Bridge script & JSON serialization
-    let bridgeJS = BridgeScript.generate(appId: "self-test-app", appDir: "/tmp/test", isFloating: false)
+    let bridgeJS = BridgeScript.generate(appId: "self-test-app", appDir: "/tmp/test", isFloating: false, titleBarStyle: "default", quickEditEnabled: true)
     assertCheck("bridge.script.contains_apis",
                 bridgeJS.contains("window.dshNative") &&
                 bridgeJS.contains("window.__dshNativeEmit") &&
                 bridgeJS.contains("dsh.ensureRunning") &&
+                bridgeJS.contains("dsh.openTroubleshoot") &&
                 bridgeJS.contains("floating.load") &&
-                bridgeJS.contains("hotkey.register"))
+                bridgeJS.contains("hotkey.register") &&
+                bridgeJS.contains("window.startDrag") &&
+                bridgeJS.contains("system.saveFile") &&
+                bridgeJS.contains("system.readFile") &&
+                bridgeJS.contains("system.writeFile") &&
+                bridgeJS.contains("app.captureScreenshot") &&
+                bridgeJS.contains("quickEdit.setStatus"))
     assertCheck("bridge.script.contains_app_reload",
                 bridgeJS.contains("app: {") && bridgeJS.contains("invoke('app.reload')"))
+    let approvalSample = "{\"approvalId\":\"a1\",\"appId\":\"demo\",\"appName\":\"Demo\",\"summary\":\"Click button\",\"timeoutMs\":30000}"
+    let parsedApproval = try? JSONDecoder().decode(ApprovalDialogPayload.self, from: Data(approvalSample.utf8))
+    assertCheck("approval.payload.decode", parsedApproval?.approvalId == "a1" && parsedApproval?.timeoutMs == 30000)
     let serialized = jsonStringify(["ok": true, "id": "self-test-app", "count": 42])
     assertCheck("bridge.json.roundtrip", serialized.contains("\"self-test-app\"") && serialized.contains("42"))
 
@@ -2323,6 +3222,10 @@ let cliOptions = CLIOptions.parse(CommandLine.arguments)
 
 if cliOptions.selfTest {
     exit(runSelfTests(cli: cliOptions))
+}
+
+if cliOptions.approvalDialog {
+    exit(runApprovalDialog(payloadBase64: cliOptions.approvalPayloadBase64))
 }
 
 let (appInfo, manifest) = loadAppConfig(cli: cliOptions)

@@ -63,6 +63,14 @@ const requiredFiles = [
   'src/host/visual-files.ts',
   'src/host/voice-setup.ts',
   'src/host/live-activity.ts',
+  'src/host/diagnostics.ts',
+  'sdk/dsh-ui.css',
+  'sdk/dsh-ui.js',
+  'sdk/dsh-quick-edit.js',
+  'skills/dsh-app-builder/SKILL.md',
+  'skills/dsh-app-builder/references/01-windows-and-frameless.md',
+  'skills/dsh-app-builder/references/02-files-and-components.md',
+  'skills/dsh-app-builder/references/03-ai-voice-and-quick-edit.md',
   'skills/uiux-design/SKILL.md',
   'skills/uiux-design/assets/tokens.css',
   'skills/uiux-design/references/01-visual-language.md',
@@ -307,7 +315,7 @@ for (const token of [
 }
 
 /* ---------------- Syntax Check ---------------- */
-for (const file of ['index.js', 'client.js', 'scripts/build.mjs', 'scripts/check.mjs', 'scripts/package-app.mjs']) {
+for (const file of ['index.js', 'client.js', 'sdk/dsh-app-sdk.js', 'sdk/dsh-ui.js', 'sdk/dsh-quick-edit.js', 'scripts/build.mjs', 'scripts/check.mjs', 'scripts/package-app.mjs']) {
   const result = spawnSync(process.execPath, ['--check', join(root, file)], { encoding: 'utf8' })
   check(result.status === 0, 'node --check failed for ' + file + ': ' + (result.stderr || result.stdout || 'unknown error'))
 }

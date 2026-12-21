@@ -588,6 +588,34 @@ describe('DSH App SDK & CLI', () => {
     assert.deepEqual(calls[4], ['hotkey.register', 'quick', 'cmd+shift+space'])
   })
 
+  it('silently auto-recovers via ensureDSH when Bridge port changes on network error', async () => {
+    let ensureCalls = 0
+    let currentUrl = 'http://127.0.0.1:1' // initially dead port
+    const recoveringClient = createDSHApp({
+      appId: 'demo-app',
+      appToken: 'secret-tok-123',
+      httpUrl: currentUrl,
+      native: {
+        dsh: {
+          getRuntimeConfig: async () => ({
+            appId: 'demo-app',
+            appToken: 'secret-tok-123',
+            httpUrl: currentUrl,
+            wsUrl: bridge.wsUrl,
+          }),
+          ensureRunning: async () => {
+            ensureCalls += 1
+            currentUrl = bridge.httpUrl
+            return { ok: true, httpUrl: bridge.httpUrl, wsUrl: bridge.wsUrl, started: true }
+          },
+        },
+      },
+    })
+    const me = await recoveringClient.me()
+    assert.equal(me.appId, 'demo-app')
+    assert.equal(ensureCalls, 1)
+  })
+
   it('runs dsh-app-cli.mjs across Bridge commands with --app-dir and --runtime-file', async () => {
     const baseArgs = [CLI_PATH, '--app-dir', appDir, '--runtime-file', runtimeFile]
     const runCli = async (...args) => {

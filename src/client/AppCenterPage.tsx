@@ -16,6 +16,7 @@ import {
 } from './rpc'
 import { SettingsView } from './SettingsView'
 import { CSS } from './styles'
+import { TroubleshootView } from './TroubleshootView'
 import type {
   ActiveBuildSummary,
   AppCenterAskInterceptor,
@@ -25,6 +26,7 @@ import type {
   CapabilityApprovalRequest,
   DefaultCuaPolicy,
   DshClientContext,
+  PendingNavIntent,
   TranslateFn,
   UserMode,
   VoiceStatusInfo,
@@ -33,6 +35,7 @@ import type {
 type PageView =
   | { kind: 'list' }
   | { kind: 'settings' }
+  | { kind: 'troubleshoot'; initialError?: string; fromAppId?: string }
   | { kind: 'detail'; appId: string }
   | {
       kind: 'create'
@@ -88,6 +91,29 @@ export function AppCenterPage({ ctx, t, askInterceptor }: AppCenterPageProps) {
       }
       setPendingApprovals(Array.isArray(state.pendingApprovals) ? state.pendingApprovals : [])
       setSpeechAvailable(Boolean(state.speechAvailable))
+
+      // Consume cross-window pending navigation intent (e.g. from external APP Troubleshoot or Quick-Edit)
+      const incomingNav: PendingNavIntent | null | undefined = state.pendingNav
+      if (incomingNav && typeof incomingNav.view === 'string') {
+        void callAppCenterRpc(ctx, 'consumePendingNav', undefined).catch(() => {})
+        if (incomingNav.view === 'troubleshoot') {
+          setView({
+            kind: 'troubleshoot',
+            initialError: incomingNav.error,
+            fromAppId: incomingNav.appId,
+          })
+        } else if (incomingNav.view === 'create' && incomingNav.sessionId && incomingNav.appId) {
+          const matched = (state.apps || []).find((a) => a.id === incomingNav.appId)
+          setView({
+            kind: 'create',
+            appId: incomingNav.appId,
+            appName: matched?.name || incomingNav.appId,
+            sessionId: incomingNav.sessionId,
+          })
+        } else if (incomingNav.view === 'detail' && incomingNav.appId) {
+          setView({ kind: 'detail', appId: incomingNav.appId })
+        }
+      }
 
       // Sync mode between client localStorage and Host state cleanly
       const localMode = readStoredMode()
@@ -218,6 +244,17 @@ export function AppCenterPage({ ctx, t, askInterceptor }: AppCenterPageProps) {
     }
   }, [ctx, t, refreshState])
 
+  const handleQuitApp = useCallback(async (app: AppSummary) => {
+    try {
+      await callAppCenterRpc(ctx, 'quitApp', { appId: app.id })
+      setNotice({ kind: 'status', text: formatText(t, 'quitSuccess', { name: app.name }) })
+      void refreshState(true)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setNotice({ kind: 'error', text: formatText(t, 'quitError', { error: msg }) })
+    }
+  }, [ctx, t, refreshState])
+
   const handleIterateApp = useCallback((app: AppSummary) => {
     setView({
       kind: 'create',
@@ -285,6 +322,7 @@ export function AppCenterPage({ ctx, t, askInterceptor }: AppCenterPageProps) {
           onResumeBuild={handleResumeBuild}
           onOpenDetail={(appId) => setView({ kind: 'detail', appId })}
           onLaunchApp={handleLaunchApp}
+          onQuitApp={handleQuitApp}
           onIterateApp={handleIterateApp}
           onResolveApproval={handleResolveApproval}
         />
@@ -303,12 +341,29 @@ export function AppCenterPage({ ctx, t, askInterceptor }: AppCenterPageProps) {
             setView({ kind: 'list' })
             void refreshState(true)
           }}
+          onOpenTroubleshoot={() => setView({ kind: 'troubleshoot' })}
           onModeChange={chooseMode}
           onVoiceUpdated={(nextVoice) => {
             setVoice(nextVoice)
             setSpeechAvailable(nextVoice.sttAvailable)
           }}
           onDefaultCuaPolicyUpdated={(nextPolicy) => setDefaultCuaPolicy(nextPolicy)}
+        />
+      )}
+
+      {view.kind === 'troubleshoot' && (
+        <TroubleshootView
+          ctx={ctx}
+          t={t}
+          initialError={view.initialError}
+          fromAppId={view.fromAppId}
+          onBack={() => {
+            setView({ kind: 'list' })
+            void refreshState(true)
+          }}
+          onFixed={() => {
+            void refreshState(true)
+          }}
         />
       )}
 

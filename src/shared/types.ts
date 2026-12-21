@@ -42,6 +42,9 @@ export interface VoiceStatusInfo {
   ttsIsRemote: boolean
 }
 
+export type AppTitleBarStyle = 'default' | 'hiddenInset' | 'frameless'
+export type AppVibrancyStyle = 'none' | 'hud' | 'popover' | 'sidebar' | 'underWindow'
+
 export interface AppWindowConfig {
   width?: number
   height?: number
@@ -49,7 +52,16 @@ export interface AppWindowConfig {
   minHeight?: number
   resizable?: boolean
   showOnLaunch?: boolean
+  hideOnClose?: boolean
   title?: string
+  titleBarStyle?: AppTitleBarStyle
+  transparent?: boolean
+  vibrancy?: AppVibrancyStyle
+  cornerRadius?: number
+  shadow?: boolean
+  alwaysOnTop?: boolean
+  movableByBackground?: boolean
+  quickEdit?: boolean
 }
 
 export interface AppFloatingConfig {
@@ -57,8 +69,19 @@ export interface AppFloatingConfig {
   entry?: string
   width?: number
   height?: number
+  x?: number
+  y?: number
   alwaysOnTop?: boolean
+  nonActivating?: boolean
+  showOnLaunch?: boolean
+  title?: string
   shortcut?: string
+  titleBarStyle?: AppTitleBarStyle
+  transparent?: boolean
+  vibrancy?: AppVibrancyStyle
+  cornerRadius?: number
+  shadow?: boolean
+  movableByBackground?: boolean
 }
 
 export interface AppTrayConfig {
@@ -124,6 +147,8 @@ export interface ActiveBuildSummary {
   title?: string
   initialPrompt?: string
   running: boolean
+  phase?: LiveBuildActivity['phase']
+  detail?: string
   updatedAt?: string
 }
 
@@ -161,6 +186,7 @@ export interface AppSummary {
   appDir: string
   bundlePath: string
   bundleInstalled: boolean
+  running?: boolean
   runtimeType: 'native-shell' | 'custom'
   formFactor: AppFormFactor
   primaryShortcut?: string
@@ -299,12 +325,37 @@ export interface VisualAskRequestEvent {
 
 /* ---------------- Host <-> Client RPC Contract (`/app-center`) ---------------- */
 
+export interface PendingNavIntent {
+  view: 'troubleshoot' | 'create' | 'detail' | 'list'
+  appId?: string
+  sessionId?: string
+  error?: string
+  createdAt: string
+}
+
+export interface DiagnosticCheckItem {
+  id: string
+  title: string
+  status: 'ok' | 'warn' | 'error'
+  summary: string
+  detail?: string
+  fixable?: boolean
+}
+
+export interface DiagnosticsReport {
+  checkedAt: string
+  overall: 'ok' | 'warn' | 'error'
+  checks: DiagnosticCheckItem[]
+  bridgeUrl?: string
+}
+
 export interface AppCenterStatePayload {
   mode: UserMode | null
   bridge: BridgeStatusInfo | null
   apps: AppSummary[]
   activeBuilds?: ActiveBuildSummary[]
   pendingApprovals: CapabilityApprovalRequest[]
+  pendingNav?: PendingNavIntent | null
   speechAvailable: boolean
   voice: VoiceStatusInfo
   paths: {
@@ -322,6 +373,7 @@ export type AppCenterRpcMethod =
   | 'startCreate'
   | 'startIterate'
   | 'launchApp'
+  | 'quitApp'
   | 'repackApp'
   | 'deleteApp'
   | 'updateCapabilities'
@@ -331,6 +383,9 @@ export type AppCenterRpcMethod =
   | 'syncVoiceRemote'
   | 'setDefaultCuaPolicy'
   | 'openPathInFinder'
+  | 'runDiagnostics'
+  | 'autoFixDiagnostics'
+  | 'consumePendingNav'
 
 export interface AppCenterRpcParams {
   getState: Record<string, never> | undefined
@@ -340,6 +395,7 @@ export interface AppCenterRpcParams {
   startCreate: { idea: string; mode?: UserMode; name?: string }
   startIterate: { appId: string; instruction?: string }
   launchApp: { appId: string }
+  quitApp: { appId: string }
   repackApp: { appId: string; relaunch?: boolean }
   deleteApp: { appId: string; removeFiles?: boolean }
   updateCapabilities: {
@@ -367,6 +423,9 @@ export interface AppCenterRpcParams {
     target: 'appsDir' | 'applicationsDir' | 'appDir' | 'bundle'
     appId?: string
   }
+  runDiagnostics: Record<string, never> | undefined
+  autoFixDiagnostics: { checkIds?: string[] } | undefined
+  consumePendingNav: Record<string, never> | undefined
 }
 
 export interface AppCenterRpcResults {
@@ -387,6 +446,10 @@ export interface AppCenterRpcResults {
   launchApp: {
     bundlePath: string
     launched: boolean
+  }
+  quitApp: {
+    quitAttempted: boolean
+    signaledPids: number[]
   }
   repackApp: {
     bundlePath: string
@@ -416,6 +479,14 @@ export interface AppCenterRpcResults {
   openPathInFinder: {
     opened: boolean
     path: string
+  }
+  runDiagnostics: DiagnosticsReport
+  autoFixDiagnostics: {
+    fixed: string[]
+    report: DiagnosticsReport
+  }
+  consumePendingNav: {
+    nav: PendingNavIntent | null
   }
 }
 

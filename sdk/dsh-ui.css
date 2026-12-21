@@ -1,0 +1,270 @@
+/**
+ * DSH App Center Built-in UI Design Tokens & Primitives (/sdk/dsh-ui.css)
+ * Aligned with uiux-design: neutral porcelain/graphite surfaces, single accent,
+ * concentric double-tray cards, zero overshoot motion, standard 13.5px/20px density.
+ */
+:root {
+  color-scheme: light dark;
+  --ui-canvas: #F6F7F9;
+  --ui-tray: #EFF1F5;
+  --ui-surface: #FFFFFF;
+  --ui-surface-hover: #F2F4F8;
+  --ui-surface-muted: #F0F2F6;
+  --ui-border: rgba(17, 18, 20, 0.08);
+  --ui-border-strong: rgba(17, 18, 20, 0.14);
+  --ui-ink: #111214;
+  --ui-ink-2: #525866;
+  --ui-ink-3: #808694;
+  --ui-accent: #4176E6;
+  --ui-accent-hover: #3566D1;
+  --ui-accent-soft: rgba(65, 118, 230, 0.10);
+  --ui-accent-fg: #FFFFFF;
+  --ui-ok: #16A34A;
+  --ui-ok-soft: rgba(22, 163, 74, 0.12);
+  --ui-warn: #D97706;
+  --ui-warn-soft: rgba(217, 119, 6, 0.12);
+  --ui-danger: #DC2626;
+  --ui-danger-soft: rgba(220, 38, 38, 0.10);
+  --ui-shadow-card: 0 1px 2px rgba(17, 18, 20, 0.05), 0 0 0 1px var(--ui-border);
+  --ui-shadow-float: 0 12px 32px rgba(17, 18, 20, 0.14), 0 0 0 1px var(--ui-border);
+  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-radius-tray: 16px;
+  --ui-radius-card: 12px;
+  --ui-radius-control: 8px;
+  --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --ui-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ui-canvas: #111214;
+    --ui-tray: #17181B;
+    --ui-surface: #1E2024;
+    --ui-surface-hover: #25282E;
+    --ui-surface-muted: #22252B;
+    --ui-border: rgba(255, 255, 255, 0.08);
+    --ui-border-strong: rgba(255, 255, 255, 0.14);
+    --ui-ink: #EBEDF0;
+    --ui-ink-2: #A0A6B2;
+    --ui-ink-3: #707784;
+    --ui-accent: #7AAAFF;
+    --ui-accent-hover: #90B8FF;
+    --ui-accent-soft: rgba(122, 170, 255, 0.14);
+    --ui-accent-fg: #0D1117;
+    --ui-ok: #34D399;
+    --ui-ok-soft: rgba(52, 211, 153, 0.14);
+    --ui-warn: #FBBF24;
+    --ui-warn-soft: rgba(251, 191, 36, 0.14);
+    --ui-danger: #F87171;
+    --ui-danger-soft: rgba(248, 113, 113, 0.14);
+    --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--ui-border);
+    --ui-shadow-float: 0 16px 40px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--ui-border);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--ui-font);
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--ui-ink);
+  background: var(--ui-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+body.dsh-transparent,
+html.dsh-transparent {
+  background: transparent;
+}
+
+.dsh-num { font-variant-numeric: tabular-nums; }
+.dsh-mono { font-family: var(--ui-mono); }
+
+/* Layout containers */
+.dsh-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.dsh-main {
+  flex: 1;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 20px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Concentric Double-Tray & Elevated Card */
+.dsh-tray {
+  padding: 4px;
+  border-radius: var(--ui-radius-tray);
+  background: var(--ui-tray);
+  border: 1px solid var(--ui-border);
+}
+
+.dsh-card {
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  padding: 16px;
+}
+
+.dsh-frameless-shell {
+  width: 100%;
+  height: 100vh;
+  border-radius: 16px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border-strong);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.dsh-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.dsh-section-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+
+.dsh-section-hint {
+  font-size: 12px;
+  color: var(--ui-ink-3);
+}
+
+/* Buttons */
+.dsh-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--ui-radius-control);
+  border: 1px solid transparent;
+  background: var(--ui-surface-muted);
+  color: var(--ui-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms var(--ui-ease), color 120ms var(--ui-ease), opacity 120ms var(--ui-ease);
+}
+
+.dsh-btn:hover:not(:disabled) { background: var(--ui-surface-hover); }
+.dsh-btn:disabled { opacity: 0.48; cursor: not-allowed; }
+.dsh-btn:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+.dsh-btn-primary {
+  background: var(--ui-accent);
+  color: var(--ui-accent-fg);
+}
+.dsh-btn-primary:hover:not(:disabled) { background: var(--ui-accent-hover); }
+
+.dsh-btn-ghost {
+  background: transparent;
+  color: var(--ui-ink-2);
+}
+.dsh-btn-ghost:hover:not(:disabled) {
+  background: var(--ui-surface-muted);
+  color: var(--ui-ink);
+}
+
+.dsh-btn-danger {
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+}
+
+.dsh-btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+/* Clean outer-focus composer / input */
+.dsh-field-shell {
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  transition: box-shadow 140ms var(--ui-ease);
+}
+
+.dsh-field-shell:focus-within {
+  box-shadow: 0 0 0 2px var(--ui-accent-soft), 0 0 0 1px var(--ui-accent);
+}
+
+.dsh-input,
+.dsh-textarea {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ui-ink);
+  font: inherit;
+  padding: 10px 12px;
+}
+
+.dsh-textarea {
+  resize: none;
+  min-height: 76px;
+  line-height: 20px;
+}
+
+.dsh-field-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 10px;
+}
+
+/* Pills & rows */
+.dsh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ui-ink-2);
+  background: var(--ui-surface-muted);
+  white-space: nowrap;
+}
+
+.dsh-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dsh-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

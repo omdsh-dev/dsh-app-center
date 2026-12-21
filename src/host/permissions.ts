@@ -29,7 +29,13 @@ interface PendingApprovalEntry {
   request: CapabilityApprovalRequest
   timer: ReturnType<typeof setTimeout>
   resolve: (decision: CapabilityApprovalDecision | 'timeout') => void
+  cancelExternalPrompt?: () => void
 }
+
+export type ExternalApprovalPrompter = (
+  request: CapabilityApprovalRequest,
+  onDecision: (decision: CapabilityApprovalDecision) => void,
+) => (() => void) | void
 
 export interface PermissionRegistryAdapter {
   readManifest(appId: string): AppManifestV2 | null
@@ -41,13 +47,18 @@ export class PermissionManager {
   private readonly pending = new Map<string, PendingApprovalEntry>()
   private readonly approvalTimeoutMs: number
   private readonly registry: PermissionRegistryAdapter
+  private readonly externalPrompter?: ExternalApprovalPrompter
 
   constructor(
     registry: PermissionRegistryAdapter,
-    options?: { approvalTimeoutMs?: number },
+    options?: {
+      approvalTimeoutMs?: number
+      externalPrompter?: ExternalApprovalPrompter
+    },
   ) {
     this.registry = registry
     this.approvalTimeoutMs = options?.approvalTimeoutMs ?? 60_000
+    this.externalPrompter = options?.externalPrompter
   }
 
   listPendingApprovals(): CapabilityApprovalRequest[] {
@@ -122,17 +133,37 @@ export class PermissionManager {
     }
 
     const decision = await new Promise<CapabilityApprovalDecision | 'timeout'>((resolve) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(approvalId)
-        resolve('timeout')
-      }, this.approvalTimeoutMs)
-      if (typeof timer.unref === 'function') timer.unref()
-
-      this.pending.set(approvalId, {
+      const entry: PendingApprovalEntry = {
         request,
-        timer,
+        timer: setTimeout(() => {
+          const cur = this.pending.get(approvalId)
+          this.pending.delete(approvalId)
+          try {
+            cur?.cancelExternalPrompt?.()
+          } catch {
+            // ignore
+          }
+          resolve('timeout')
+        }, this.approvalTimeoutMs),
         resolve,
-      })
+      }
+      if (typeof entry.timer.unref === 'function') entry.timer.unref()
+
+      this.pending.set(approvalId, entry)
+
+      // Launch dedicated macOS floating approval popup so the user does not have to switch to DSH
+      if (this.externalPrompter) {
+        try {
+          const cancelFn = this.externalPrompter(request, (chosen) => {
+            this.resolveApproval(approvalId, chosen)
+          })
+          if (typeof cancelFn === 'function') {
+            entry.cancelExternalPrompt = cancelFn
+          }
+        } catch {
+          // Non-fatal: App Center inline banner still remains available
+        }
+      }
     })
 
     if (decision === 'allow_once') {
@@ -165,6 +196,11 @@ export class PermissionManager {
     if (!entry) return false
     clearTimeout(entry.timer)
     this.pending.delete(approvalId)
+    try {
+      entry.cancelExternalPrompt?.()
+    } catch {
+      // ignore
+    }
     entry.resolve(decision)
     return true
   }
@@ -173,6 +209,11 @@ export class PermissionManager {
     for (const [id, entry] of this.pending.entries()) {
       clearTimeout(entry.timer)
       this.pending.delete(id)
+      try {
+        entry.cancelExternalPrompt?.()
+      } catch {
+        // ignore
+      }
       entry.resolve('deny')
     }
   }

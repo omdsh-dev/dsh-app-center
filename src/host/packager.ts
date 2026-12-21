@@ -441,8 +441,14 @@ export function packageApp(
   )
   chmodSync(runtimeJsonPath, 0o600)
 
-  // 4. Sync SDK (both classic IIFE .js and ESM .mjs) into <appDir>/sdk/ and Contents/Resources/sdk/
-  for (const sdkFile of ['dsh-app-sdk.js', 'dsh-app-sdk.mjs']) {
+  // 4. Sync SDK & built-in UI Web Components into <appDir>/sdk/ and Contents/Resources/sdk/
+  for (const sdkFile of [
+    'dsh-app-sdk.js',
+    'dsh-app-sdk.mjs',
+    'dsh-ui.css',
+    'dsh-ui.js',
+    'dsh-quick-edit.js',
+  ]) {
     const sdkSrc = join(options.pluginRoot, 'sdk', sdkFile)
     if (existsSync(sdkSrc)) {
       const appSdkDir = join(appDir, 'sdk')

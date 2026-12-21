@@ -166,6 +166,21 @@ export function AppDetail({
     }
   }
 
+  const handleQuit = async () => {
+    if (!detail) return
+    setBusyAction('quit')
+    try {
+      await callAppCenterRpc(ctx, 'quitApp', { appId: detail.app.id })
+      setNotice({ kind: 'status', text: formatText(t, 'quitSuccess', { name: detail.app.name }) })
+      void loadDetail()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setNotice({ kind: 'error', text: formatText(t, 'quitError', { error: msg }) })
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
   const handleRepack = async (relaunch: boolean) => {
     if (!detail) return
     setMenuOpen(false)
@@ -370,9 +385,13 @@ export function AppDetail({
                       <h1 className="dsh-app-center-detail-title">{app.name}</h1>
                       <span
                         className="dsh-app-center-pill"
-                        data-tone={app.bundleInstalled ? 'success' : undefined}
+                        data-tone={app.running ? 'business' : (app.bundleInstalled ? 'success' : undefined)}
                       >
-                        {app.bundleInstalled ? t('packagedBadge') : t('draftBadge')}
+                        {app.running
+                          ? t('runningBadge')
+                          : app.bundleInstalled
+                            ? t('packagedBadge')
+                            : t('draftBadge')}
                       </span>
                       <span className="dsh-app-center-form-meta dsh-app-center-num">{formMeta}</span>
                     </div>
@@ -404,8 +423,24 @@ export function AppDetail({
                     onClick={() => void handleLaunch()}
                   >
                     <PlayIcon size={12} />
-                    <span>{busyAction === 'launch' ? t('openingApp') : t('openApp')}</span>
+                    <span>
+                      {busyAction === 'launch'
+                        ? t('openingApp')
+                        : app.running
+                          ? t('focusApp')
+                          : t('openApp')}
+                    </span>
                   </button>
+                  {app.running && (
+                    <button
+                      type="button"
+                      className="dsh-app-center-button dsh-app-center-button-subtle"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleQuit()}
+                    >
+                      <span>{busyAction === 'quit' ? t('quittingApp') : t('quitApp')}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="dsh-app-center-button dsh-app-center-button-subtle"
