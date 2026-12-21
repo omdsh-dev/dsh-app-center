@@ -2,7 +2,7 @@
 
 为 macOS DSH Desktop 打造的 APP 中心插件：在左侧栏提供统一入口，用来发现、创建、打包并管理「依附 DSH 本体、能调用 DSH 能力、拥有独立图标」的 **AI 原生 / Agentic 化 macOS APP**（同时也支持构建无需 AI 能力的纯功能 / 工具型 macOS APP）。
 
-当前版本 `0.2.0` 已完成插件 Host、Client UI（`/uiux-design` 生产级重构）、双创建预设（内嵌 `uiux-design` 技能）、远程语音输入/朗读自动配置（`deepseek-asr` / `deepseek-tts`）、预编译 Swift/AppKit + WKWebView 通用外壳、`DSHApp` SDK / CLI、本地能力桥以及 `.app` 打包签名的完整实现。
+当前版本 `0.3.0` 已发布至 npm（`dsh-app-center`），提供插件 Host、Client UI（`/uiux-design` 生产级实现）、双创建预设（内嵌 `uiux-design` 与 `dsh-app-builder` 技能）、远程语音输入/朗读自动配置（`deepseek-asr` / `deepseek-tts`）、预编译 Swift/AppKit + WKWebView 通用外壳（支持无边框/毛玻璃/标题栏快捷编辑/独立 CUA 浮窗审批）、内置 Web Components、`DSHApp` SDK / CLI、自动排障、本地能力桥以及 `.app` 打包签名。
 
 ## 架构总览
 
@@ -67,7 +67,7 @@ DSH Desktop (macOS)
 - DSH Desktop `^0.3.0-rc.4`
 - Node.js `>=22`（运行构建、测试、打包 CLI）
 
-通过 DSH 插件管理（Plugins → 添加插件 → 本地目录）选择本仓库根目录安装，或在可用环境里通过 `plugin_manager` 的 `install_bundle` 安装。安装后启用 `app-center` 行即可在左侧栏看到「APP 中心」入口。
+可通过 npm 包名 `dsh-app-center` 直接安装（在 DSH 插件管理中添加 `dsh-app-center`），或用于本地开发时选择本仓库根目录安装。安装后启用 `app-center` 行即可在左侧栏看到「APP 中心」入口。
 
 > 提示：本插件在 `cordis.patch.yml` 中依赖并声明了 `dsh-better-ptc`、`dsh-better-ask-user` 与 `@deepseek-ai/dsh-timeline`。
 
@@ -87,6 +87,17 @@ npm test              # 运行 Host 与 SDK 自动化测试
 node scripts/package-app.mjs <appId>
 ```
 
+### 发布流程（Tag 自动发布到 npm）
+
+仓库通过 `.github/workflows/release.yml` 与 npm Trusted Publishing (OIDC) 实现打 tag 自动发版（无需 `NPM_TOKEN`）：
+
+1. 修改 `package.json` 的 `version`，提交并推送到 `main`。
+2. 推送与版本号严格匹配的 `v<version>` tag：
+   ```sh
+   git tag v0.3.1 && git push origin v0.3.1
+   ```
+3. GitHub Actions 将在 `macos-latest` 自动重新编译/签名/自测 `native/bin/dsh-app-shell`、执行构建与全量测试、以 `--provenance --access public` 发布到 npm（含 `-` 预发布号走 `alpha`，正式版走 `latest`），并自动创建 GitHub Release。
+
 ### 当前验证状态
 
 - **已通过自动化验证**：TypeScript 类型检查（0 错误）、`npm run build`（`index.js` + `client.js`）、`npm run check`（静态一致性校验 535/535）、`npm test`（Host + SDK 单测 16/16）、重设计规范审计（13/13）、`native/bin/dsh-app-shell --self-test`（14/14）及 `codesign --verify`。
@@ -97,6 +108,7 @@ node scripts/package-app.mjs <appId>
 | 路径 | 作用 |
 |---|---|
 | `package.json`、`cordis.patch.yml` | DSH bundle 清单、插件挂载与双创建预设 |
+| `.github/workflows/` | macOS CI（`ci.yml`）与 Tag 自动发版 OIDC 工作流（`release.yml`） |
 | `src/shared/types.ts` | Host / Client / Bridge 共享类型与 RPC 契约 |
 | `src/host/` → `index.js` | Registry、Bridge、Permissions、Packager、Voice Setup、RPC 与 Host 单测 |
 | `src/client/` → `client.js` | `/uiux-design` DSH Client UI、Creation Studio、Timeline、VisualAsk、Voice 与样式 |

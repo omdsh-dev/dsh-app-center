@@ -6,7 +6,7 @@
 
 **APP 中心**是一个仅限 macOS 的 DSH Desktop 插件，用于发现、创建、打包和管理「依附 DSH 本体、能调用 DSH 能力、拥有独立图标」的 macOS APP。APP 中心本身注册在 DSH 的左侧栏；每个 APP 不再额外占一个 DSH 侧栏入口。
 
-当前版本（`0.2.0`）已完成**完整首版实现**：TypeScript + esbuild 构建体系、Host 注册表/权限/本地能力桥/`.app` 打包器、双创建预设（`app-center-ordinary` / `app-center-professional`）、预编译 Swift/AppKit + WKWebView 通用原生外壳（`native/bin/dsh-app-shell`）、`DSHApp` SDK 与语言无关 CLI（`sdk/`）、极简 Creation Studio（Timeline 进度 + 本地 HTML 视觉原型 Ask + 长按语音输入）、APP 详情与统一会话列表（`build` / `runtime`）。静态校验、类型检查、构建与自动化单测均已通过；DSH Desktop 真机窗口里的端到端交互验收仍待用户执行。
+当前版本（`0.3.0`）已完成**完整桌面应用体验升级与 npm 公开发布**：TypeScript + esbuild 构建体系、Host 注册表/权限/本地能力桥/自动排障/`.app` 打包器、双创建预设（`app-center-ordinary` / `app-center-professional`）、预编译 Swift/AppKit + WKWebView 通用原生外壳（`native/bin/dsh-app-shell`，支持无边框/毛玻璃/文件读写/标题栏快捷编辑/独立 CUA 浮窗审批）、内置 Web Components 与快捷编辑浮层（`sdk/`）、极简 Creation Studio、APP 详情与统一会话列表（`build` / `runtime`）。静态校验、类型检查、构建、自动化单测与 macOS CI 均已通过；DSH Desktop 真机窗口里的端到端交互验收仍待用户执行。
 
 ## 先读什么
 
@@ -43,7 +43,7 @@
 
 ## 代码地图与 DSH 约束
 
-- `package.json`：DSH bundle 清单（`0.2.0`，`engines.dsh: "^0.3.0-rc.4"`，`dependencies` 声明 `dsh-better-ptc` / `dsh-better-ask-user`）；`cordis.patch.yml`：禁用默认 `ui-user-questions`，插入 `dsh-better-ptc`、`dsh-better-ask-user`、`timeline-experimental`（`@deepseek-ai/dsh-timeline`）、语音输入/朗读单例行（默认 `deepseek-asr` / `deepseek-tts`）、`app-center` 与双创建预设。
+- `package.json`：DSH bundle 清单（`0.3.0`，`engines.dsh: "^0.3.0-rc.4"`，`dependencies` 声明已发布的 `dsh-better-ptc` / `dsh-better-ask-user`）；`cordis.patch.yml`：禁用默认 `ui-user-questions`，插入 `dsh-better-ptc`、`dsh-better-ask-user`、`timeline-experimental`（`@deepseek-ai/dsh-timeline`）、语音输入/朗读单例行（默认 `deepseek-asr` / `deepseek-tts`）、`app-center` 与双创建预设。
 - `skills/uiux-design/`：内嵌于创建预设的 UI/UX 生产设计规范（`SKILL.md`、`assets/tokens.css`、`references/01..06`）。
 - `src/shared/types.ts`：Host / Client / Bridge 共享类型与 16 个 `/app-center` RPC 契约（严格遵循 DSH `0.3.0-rc.4` Connection RPC `{ ok: true, value }` / `{ ok: false, error: { code, message, details } }` 信封）。
 - `src/host/` → 由 `scripts/build.mjs`（esbuild）打包为 `index.js`（ESM）：
@@ -66,10 +66,35 @@
 npm run build         # esbuild 构建 index.js + client.js
 npm run typecheck     # tsc 分别校验 tsconfig.host.json 与 tsconfig.client.json
 npm run check         # 静态一致性与约束校验（含 node --check）
-npm test              # 运行 src/host/*.test.mjs 与 sdk/*.test.mjs 单测
+DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL=1 npm test   # 运行 src/host/*.test.mjs 与 sdk/*.test.mjs 单测（无头模式禁止弹系统浮窗）
 ./native/build.sh     # 编译、ad-hoc 签名并自测 native/bin/dsh-app-shell
 node scripts/package-app.mjs <appId>   # 将指定 APP 组装并签名到 ~/Applications
 ```
+
+## CI 与 Tag 自动发版（npm Trusted Publishing / OIDC）
+
+仓库已配置两条 `macos-latest` GitHub Actions 工作流，并在 npmjs.com 绑定了 **Trusted Publisher (OIDC)**（`omdsh-dev/dsh-app-center` → `.github/workflows/release.yml`，无需配置 `NPM_TOKEN` Secret）：
+
+- **持续集成（`.github/workflows/ci.yml`）**：`main` push 与 PR 自动执行 `pnpm install --frozen-lockfile` → `./native/build.sh` → `pnpm run build` → `pnpm run typecheck` → `pnpm run check` → `DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL=1 pnpm test` → `npm pack --dry-run`。
+- **Tag 自动发版（`.github/workflows/release.yml`）**：推送 `v*` tag 自动触发，流程依次为：校验 tag 与 `package.json` 版本一致 → 在 `macos-latest` 重新编译/签名/自测 `native/bin/dsh-app-shell` 并跑完所有校验与测试 → 通过 OIDC 以 `--provenance --access public` 发布到 npm → 自动创建对应 GitHub Release。
+
+**标准发版步骤**：
+
+1. 若依赖的 `dsh-better-ask-user` 或 `dsh-better-ptc` 有本地新改动，**先发布对应依赖包到 npm**，并在本仓库执行 `pnpm install --registry=https://registry.npmjs.org` 刷新 `pnpm-lock.yaml`；禁止向 npm 发布含 `link:` / `file:` 的依赖。
+2. 更新 `package.json` 中的 `version`（如 `0.3.1` 或预发布号 `0.3.1-alpha.1`），确保 `src/` / `native/` 构建产物已同步且本地全量检查通过。
+3. 提交并推送到 `main`，等待 CI 变绿：
+   ```sh
+   git push origin main
+   ```
+4. 打与 `package.json` 版本号严格一致的 `v<version>` tag 并推送，自动触发发版：
+   ```sh
+   git tag v0.3.1 && git push origin v0.3.1
+   ```
+
+**发版约定**：
+- **Tag 与版本强校验**：tag 必须为 `v<package.json.version>`，否则工作流直接中止。
+- **Dist-tag 规则**：版本号包含 `-`（如 `0.3.1-alpha.1`）自动发布到 npm `alpha` dist-tag，并将 GitHub Release 标为 Prerelease；正式版本号自动发布到 `latest`。
+- **幂等与预演**：若该版本已存在于 npm，工作流会自动跳过 `npm publish`（仅补建缺失的 GitHub Release）；也可以在 GitHub Actions 页面通过 `workflow_dispatch`（默认 `dry_run: true`）预演发版打包。
 
 ## 修改之后
 
