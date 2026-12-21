@@ -1,0 +1,129 @@
+name: Release
+
+# Publishes `dsh-app-center` to npm via npm Trusted Publishing (OIDC) —
+# no NPM_TOKEN secret required, provenance is attached to the tarball.
+#
+# Trigger: pushing a git tag `vX.Y.Z` (e.g. `git tag v0.3.1 && git push origin v0.3.1`).
+# The tag MUST match `package.json` `version`.
+#
+# Dist-tag policy:
+#   - Prerelease versions (containing `-`, e.g. `0.3.1-alpha.1`) -> `alpha`
+#   - Stable versions (e.g. `0.3.1`)                             -> `latest`
+#
+# One-time setup on npmjs.com (after the first version is published):
+#   1. Package `dsh-app-center` -> Settings -> Publishing access
+#      -> Trusted Publishers -> "Add Trusted Publisher" -> GitHub Actions
+#   2. Organization or user: omdsh-dev
+#      Repository:           dsh-app-center
+#      Workflow filename:    release.yml
+#      Environment:          (blank)
+#   3. Save. No NPM_TOKEN secret is needed afterwards.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build, verify, and pack without publishing (default)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write  # create GitHub Release for pushed tag
+  id-token: write  # mint OIDC token for npm Trusted Publishing
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: macOS · verify · publish
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      # Node 24.22.3 ships npm >= 11.5.1, required for npm Trusted Publishing (OIDC).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+
+      - name: Verify tag matches package.json version
+        if: github.event_name == 'push'
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          expected="v${version}"
+          echo "package.json version: ${version}"
+          echo "git tag:              ${GITHUB_REF_NAME}"
+          if [ "${GITHUB_REF_NAME}" != "${expected}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${version} (expected ${expected})."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and self-test native shell
+        run: ./native/build.sh
+
+      - name: Build JS bundles
+        run: pnpm run build
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Static consistency checks
+        run: pnpm run check
+
+      - name: Run unit & integration tests
+        env:
+          DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL: '1'
+        run: pnpm test
+
+      - name: Dry-run pack (validation only)
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run != 'false'
+        run: npm pack --dry-run
+
+      - name: Publish to npm
+        if: github.event_name == 'push' || github.event.inputs.dry_run == 'false'
+        run: |
+          pkg_name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          case "$version" in
+            *-*) dist_tag="alpha" ;;
+            *) dist_tag="latest" ;;
+          esac
+
+          existing="$(npm view "${pkg_name}@${version}" version --registry=https://registry.npmjs.org 2>/dev/null || true)"
+          if [ "$existing" = "$version" ]; then
+            echo "::notice::${pkg_name}@${version} is already published on npm; skipping npm publish."
+            exit 0
+          fi
+
+          echo "Publishing ${pkg_name}@${version} to npm dist-tag: ${dist_tag}"
+          npm publish --provenance --access public --tag "$dist_tag"
+
+      - name: Create GitHub Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "::notice::GitHub Release ${GITHUB_REF_NAME} already exists."
+            exit 0
+          fi
+          flags=(--title "${GITHUB_REF_NAME}" --generate-notes)
+          case "$version" in
+            *-*) flags+=(--prerelease) ;;
+          esac
+          gh release create "${GITHUB_REF_NAME}" "${flags[@]}"

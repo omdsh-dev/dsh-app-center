@@ -1,20 +1,38 @@
 {
   "name": "dsh-app-center",
-  "version": "0.2.0",
-  "private": true,
+  "version": "0.3.0",
   "type": "module",
   "description": "APP 中心：用于发现、创建和管理 DSH 原生桌面 APP 的 DSH Desktop 插件。",
   "license": "MIT",
+  "homepage": "https://github.com/omdsh-dev/dsh-app-center#readme",
+  "bugs": {
+    "url": "https://github.com/omdsh-dev/dsh-app-center/issues"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/omdsh-dev/dsh-app-center.git"
+    "url": "git+https://github.com/omdsh-dev/dsh-app-center.git"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek-harness-plugin",
+    "app-center",
+    "macos",
+    "omdsh-dev"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
   },
   "engines": {
     "node": ">=22",
     "dsh": "^0.3.0-rc.4"
   },
+  "packageManager": "pnpm@11.15.1",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:native": "bash native/build.sh",
     "typecheck": "tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "check": "node scripts/check.mjs",
     "test": "node --test src/host/*.test.mjs sdk/*.test.mjs",
@@ -66,8 +84,8 @@
     }
   },
   "dependencies": {
-    "dsh-better-ask-user": "link:../dsh-better-dsh/packages/dsh-better-ask-user",
-    "dsh-better-ptc": "link:../dsh-better-dsh/packages/dsh-better-ptc"
+    "dsh-better-ask-user": "^0.3.11",
+    "dsh-better-ptc": "^0.2.6"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

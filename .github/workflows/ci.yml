@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: macOS · build · check · test
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and self-test native shell
+        run: ./native/build.sh
+
+      - name: Build JS bundles
+        run: pnpm run build
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Static consistency checks
+        run: pnpm run check
+
+      - name: Run unit & integration tests
+        env:
+          DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL: '1'
+        run: pnpm test
+
+      - name: Dry-run npm pack
+        run: npm pack --dry-run
