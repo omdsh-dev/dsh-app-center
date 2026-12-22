@@ -4683,6 +4683,24 @@ function VisualAskCard({
   const [errorText, setErrorText] = (0, import_react10.useState)(null);
   const [fullscreen, setFullscreen] = (0, import_react10.useState)(null);
   const fsTitleId = (0, import_react10.useId)();
+  const fsDialogRef = (0, import_react10.useRef)(null);
+  (0, import_react10.useEffect)(() => {
+    const dialog = fsDialogRef.current;
+    if (!dialog) return;
+    if (fullscreen) {
+      if (!dialog.open && typeof dialog.showModal === "function") {
+        try {
+          dialog.showModal();
+        } catch {
+        }
+      }
+    } else if (dialog.open && typeof dialog.close === "function") {
+      try {
+        dialog.close();
+      } catch {
+      }
+    }
+  }, [fullscreen]);
   (0, import_react10.useEffect)(() => {
     setStepIndex(0);
     setActiveTabIdx(0);
@@ -5170,12 +5188,16 @@ function VisualAskCard({
       ) })
     ] }),
     fullscreen && activeFsItem && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
-      "div",
+      "dialog",
       {
+        ref: fsDialogRef,
         className: "dsh-app-center-fs-overlay",
-        role: "dialog",
         "aria-modal": "true",
         "aria-labelledby": fsTitleId,
+        onCancel: (ev) => {
+          ev.preventDefault();
+          setFullscreen(null);
+        },
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dsh-app-center-fs-header", children: [
             /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dsh-app-center-fs-title-group", children: [
@@ -9284,7 +9306,7 @@ var CSS = `
   background: var(--ui-bg-base);
 }
 
-/* ---- True 100% Fullscreen Visual Ask Workbench ---- */
+/* ---- True 100% Fullscreen Visual Ask Workbench via Native <dialog> Top Layer ---- */
 .dsh-app-center-fs-overlay {
   position: fixed;
   inset: 0;
@@ -9292,11 +9314,20 @@ var CSS = `
   width: 100vw;
   height: 100vh;
   height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   display: flex;
   flex-direction: column;
   background: var(--ui-bg-base);
   color: var(--ui-ink-1);
   overflow: hidden;
+}
+
+.dsh-app-center-fs-overlay::backdrop {
+  background: transparent;
 }
 
 .dsh-app-center-fs-header {
@@ -9449,10 +9480,12 @@ var CSS = `
 }
 
 .dsh-app-center-fs-stage {
+  display: flex;
   min-width: 0;
   min-height: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   background: var(--ui-bg-base);
 }
 

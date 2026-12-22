@@ -2,7 +2,7 @@
 
 为 macOS DSH Desktop 打造的 APP 中心插件：在左侧栏提供统一入口，用来发现、创建、打包并管理「依附 DSH 本体、能调用 DSH 能力、拥有独立图标」的 **AI 原生 / Agentic 化 macOS APP**（同时也支持构建无需 AI 能力的纯功能 / 工具型 macOS APP）。
 
-当前版本 `0.4.0` 已发布至 npm（`dsh-app-center`），提供插件 Host、DSH 原生风格 Client UI（`/uiux-design` 规范 + 原生模型选择器 + 统一双模语音胶囊）、双创建预设（内嵌 `uiux-design` 与 `dsh-app-builder` 严格 TS+Git 脚手架技能）、100% 全屏可视化原型工作台、远程语音输入/朗读自动配置（`deepseek-asr` / `deepseek-tts`）、预编译 Swift/AppKit + WKWebView 通用外壳（38px 一体标题栏红绿灯对齐 / 无边框 / 菜单栏贴边 Popover / 贴桌置顶 / 纯图标快捷圈选速改 / 独立 CUA 审批浮窗 / 独立 `--build-panel` 悬浮构建面板与可视化提问自动放大回缩）、内置 Web Components、`DSHApp` SDK / CLI、自动排障、本地能力桥以及 `.app` 打包签名。
+当前版本 `0.4.1` 已发布至 npm（`dsh-app-center`），提供插件 Host、DSH 原生风格 Client UI（`/uiux-design` 规范 + 原生模型选择器 + 统一双模语音胶囊）、双创建预设（内嵌 `uiux-design` 与 `dsh-app-builder` 严格 TS+Git 脚手架技能）、100% 全屏可视化原型工作台、远程语音输入/朗读自动配置（`deepseek-asr` / `deepseek-tts`）、预编译 Swift/AppKit + WKWebView 通用外壳（38px 一体标题栏红绿灯对齐 / 无边框 / 菜单栏贴边 Popover / 贴桌置顶 / 纯图标快捷圈选速改 / 独立 CUA 审批浮窗 / 独立 `--build-panel` 悬浮构建面板与可视化提问自动放大回缩）、内置 Web Components、`DSHApp` SDK / CLI、自动排障、本地能力桥以及 `.app` 打包签名。
 
 ## 架构总览
 

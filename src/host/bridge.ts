@@ -679,7 +679,9 @@ export class CapabilityBridge {
   private readonly runtimeFilePath: string
   private readonly wsClients = new Set<WsClient>()
   private readonly buildPanels = new Map<string, { sessionId: string; proc: ChildProcess }>()
+  private readonly pendingBuildPanelSessions = new Map<string, string>() // sessionId -> appId (claimed before spawn)
   private readonly pendingPanelQuestions = new Map<string, PendingPanelQuestionEntry>()
+  private readonly rememberedPanelQuestions = new Map<string, { key: string; callId?: string; questions: unknown[] }>()
   private disposeQuestionListener: (() => void) | null = null
 
   private server: Server | null = null
@@ -701,6 +703,7 @@ export class CapabilityBridge {
     this.requestedPort = options?.port ?? 0
     this.wsPollIntervalMs = options?.wsPollIntervalMs ?? 750
     this.runtimeFilePath = join(registry.dataDir, 'runtime.json')
+    this.attachBuildPanelQuestionListener()
   }
 
   getStatus(): BridgeStatusInfo | null {
@@ -796,7 +799,7 @@ export class CapabilityBridge {
         return panelAppId
       }
     }
-    return undefined
+    return this.pendingBuildPanelSessions.get(sessionId)
   }
 
   private handoffPendingPanelQuestion(sessionId: string): void {
@@ -839,6 +842,16 @@ export class CapabilityBridge {
           ''
         if (!sessionId || !Array.isArray(reqObj.questions) || reqObj.questions.length === 0) {
           return next()
+        }
+        // Always remember full questions (with visualPath & resolved HTML) for any app session
+        // so late-opened build panels or post-timeout `continued` projections never lose HTML visuals.
+        if (this.registry.getSessionTag(sessionId) || this.findLiveBuildPanelAppId(sessionId)) {
+          const callId = typeof reqObj.wait?.callId === 'string' ? reqObj.wait.callId : undefined
+          this.rememberedPanelQuestions.set(sessionId, {
+            key: callId || randomUUID(),
+            callId,
+            questions: reqObj.questions,
+          })
         }
         const panelAppId = this.findLiveBuildPanelAppId(sessionId)
         if (!panelAppId) {
@@ -1093,6 +1106,7 @@ export class CapabilityBridge {
         }
       })
       this.buildPanels.set(appId, { sessionId, proc: child })
+      this.pendingBuildPanelSessions.delete(sessionId)
       return true
     } catch {
       return false
@@ -1421,6 +1435,11 @@ export class CapabilityBridge {
           }
         }
 
+        const wantsBuildPanel = body.openBuildPanel !== false
+        if (wantsBuildPanel) {
+          this.pendingBuildPanelSessions.set(sessionId, appId)
+        }
+
         const promptSignal = new AbortController().signal
         let imageFallbackUsed = false
         try {
@@ -1449,21 +1468,25 @@ export class CapabilityBridge {
                 promptSignal,
               )
             } catch (fallbackErr) {
+              this.pendingBuildPanelSessions.delete(sessionId)
               const msg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
               this.sendJson(res, 500, { ok: false, error: msg })
               return
             }
           } else {
+            this.pendingBuildPanelSessions.delete(sessionId)
             const msg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
             this.sendJson(res, 500, { ok: false, error: msg })
             return
           }
         }
 
-        const buildPanelOpened =
-          body.openBuildPanel !== false
-            ? this.openOrFocusBuildPanel(appId, sessionId, manifest.name)
-            : false
+        const buildPanelOpened = wantsBuildPanel
+          ? this.openOrFocusBuildPanel(appId, sessionId, manifest.name)
+          : false
+        if (!buildPanelOpened) {
+          this.pendingBuildPanelSessions.delete(sessionId)
+        }
 
         this.sendJson(res, 200, { ok: true, sessionId, presetId, buildPanelOpened, imageFallbackUsed })
         return
@@ -1541,6 +1564,7 @@ export class CapabilityBridge {
         const body = await this.readJsonBody(req)
         const liveEntry = this.pendingPanelQuestions.get(sessionId)
         if (liveEntry) {
+          this.rememberedPanelQuestions.delete(sessionId)
           if (body.cancel === true) {
             liveEntry.cancel()
             this.sendJson(res, 200, { ok: true, cancelled: true })
@@ -1568,6 +1592,7 @@ export class CapabilityBridge {
           try {
             const accepted = userQuestionsSvc.answer(agent, callId, { answers })
             if (accepted) {
+              this.rememberedPanelQuestions.delete(sessionId)
               this.sendJson(res, 200, { ok: true, answered: true, channel: 'rpc' })
               return
             }
@@ -1652,6 +1677,21 @@ export class CapabilityBridge {
         }
 
         const liveQuestion = this.pendingPanelQuestions.get(sessionId)
+        const remembered = this.rememberedPanelQuestions.get(sessionId)
+        const hydratedProjected = projectedPendingQuestion
+          ? {
+              ...projectedPendingQuestion,
+              // Hydrate visualPath/visual stripped by userQuestions projection when available
+              questions:
+                remembered &&
+                (!projectedPendingQuestion.callId ||
+                  !remembered.callId ||
+                  remembered.callId === projectedPendingQuestion.callId) &&
+                remembered.questions.length === projectedPendingQuestion.questions.length
+                  ? remembered.questions
+                  : projectedPendingQuestion.questions,
+            }
+          : null
         const pendingQuestion = liveQuestion
           ? {
               key: liveQuestion.key,
@@ -1659,12 +1699,17 @@ export class CapabilityBridge {
               questions: liveQuestion.questions,
               channel: 'waterfall' as const,
             }
-          : projectedPendingQuestion
+          : hydratedProjected
             ? {
-                ...projectedPendingQuestion,
+                ...hydratedProjected,
                 channel: 'rpc' as const,
               }
-            : null
+            : pendingInput.includes('question') && remembered
+              ? {
+                  ...remembered,
+                  channel: 'rpc' as const,
+                }
+              : null
 
         if (pendingQuestion && !pendingInput.includes('question')) {
           pendingInput = [...pendingInput, 'question']

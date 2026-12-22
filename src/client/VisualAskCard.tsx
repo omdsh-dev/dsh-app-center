@@ -202,6 +202,28 @@ export function VisualAskCard({
   } | null>(null)
 
   const fsTitleId = useId()
+  const fsDialogRef = useRef<HTMLDialogElement | null>(null)
+
+  // Open/close native <dialog> in Browser Top Layer (escapes any CSS transform/contain trap)
+  useEffect(() => {
+    const dialog = fsDialogRef.current
+    if (!dialog) return
+    if (fullscreen) {
+      if (!dialog.open && typeof dialog.showModal === 'function') {
+        try {
+          dialog.showModal()
+        } catch {
+          // ignore
+        }
+      }
+    } else if (dialog.open && typeof dialog.close === 'function') {
+      try {
+        dialog.close()
+      } catch {
+        // ignore
+      }
+    }
+  }, [fullscreen])
 
   // Reset state when a new ask arrives
   useEffect(() => {
@@ -770,13 +792,17 @@ export function VisualAskCard({
         </div>
       </div>
 
-      {/* True 100% Fullscreen Interactive Workbench (Single + Compare + Direct Submit) */}
+      {/* True 100% Fullscreen Interactive Workbench via Native <dialog> Top Layer */}
       {fullscreen && activeFsItem && (
-        <div
+        <dialog
+          ref={fsDialogRef}
           className="dsh-app-center-fs-overlay"
-          role="dialog"
           aria-modal="true"
           aria-labelledby={fsTitleId}
+          onCancel={(ev) => {
+            ev.preventDefault()
+            setFullscreen(null)
+          }}
         >
           <div className="dsh-app-center-fs-header">
             <div className="dsh-app-center-fs-title-group">
@@ -1056,7 +1082,7 @@ export function VisualAskCard({
               )}
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </section>
   )

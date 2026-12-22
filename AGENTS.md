@@ -6,7 +6,7 @@
 
 **APP 中心**是一个仅限 macOS 的 DSH Desktop 插件，用于发现、创建、打包和管理「依附 DSH 本体、能调用 DSH 能力、拥有独立图标」的 macOS APP。APP 中心本身注册在 DSH 的左侧栏；每个 APP 不再额外占一个 DSH 侧栏入口。
 
-当前版本（`0.4.0`）已完成**完整桌面应用体验、独立悬浮构建面板、DSH 原生输入与 100% 全屏可视化问答升级及 npm 公开发布**：TypeScript + esbuild 构建体系（`index.js` / `client.js` / `build-panel.js`）、Host 注册表/权限/本地能力桥/独立浮窗问答托管/自动排障/`.app` 打包器、双创建预设（`app-center-ordinary` / `app-center-professional`）、预编译 Swift/AppKit + WKWebView 通用原生外壳（`native/bin/dsh-app-shell`，支持 38px 紧凑一体标题栏对齐/无边框/菜单栏贴边 Popover/毛玻璃/文件读写/纯图标快捷圈选速改/独立 CUA 审批浮窗/独立 `--build-panel` 悬浮构建窗与可视化提问自动平滑放大回缩）、内置统一双模自包含语音组件与快捷编辑浮层（`sdk/`）、严格 TS+Git 脚手架技能（`skills/dsh-app-builder/scripts/init-app.mjs`）、DSH 原生模型选择器与 100% 全屏 VisualAskCard。静态校验、类型检查、构建、自动化单测与 macOS CI 均已通过。
+当前版本（`0.4.1`）已完成**完整桌面应用体验、独立悬浮构建面板、DSH 原生输入与 100% 全屏可视化问答升级及 npm 公开发布**：TypeScript + esbuild 构建体系（`index.js` / `client.js` / `build-panel.js`）、Host 注册表/权限/本地能力桥/独立浮窗问答托管/自动排障/`.app` 打包器、双创建预设（`app-center-ordinary` / `app-center-professional`）、预编译 Swift/AppKit + WKWebView 通用原生外壳（`native/bin/dsh-app-shell`，支持 38px 紧凑一体标题栏对齐/无边框/菜单栏贴边 Popover/毛玻璃/文件读写/纯图标快捷圈选速改/独立 CUA 审批浮窗/独立 `--build-panel` 悬浮构建窗与可视化提问自动平滑放大回缩）、内置统一双模自包含语音组件与快捷编辑浮层（`sdk/`）、严格 TS+Git 脚手架技能（`skills/dsh-app-builder/scripts/init-app.mjs`）、DSH 原生模型选择器与 100% 全屏 VisualAskCard。静态校验、类型检查、构建、自动化单测与 macOS CI 均已通过。
 
 ## 先读什么
 

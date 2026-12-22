@@ -1,4 +1,4 @@
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
-  - dsh-better-ask-user@0.3.11 || 0.3.12
+  - dsh-better-ask-user@0.3.11 || 0.3.12 || 0.3.13

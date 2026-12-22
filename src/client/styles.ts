@@ -2796,7 +2796,7 @@ export const CSS = `
   background: var(--ui-bg-base);
 }
 
-/* ---- True 100% Fullscreen Visual Ask Workbench ---- */
+/* ---- True 100% Fullscreen Visual Ask Workbench via Native <dialog> Top Layer ---- */
 .dsh-app-center-fs-overlay {
   position: fixed;
   inset: 0;
@@ -2804,11 +2804,20 @@ export const CSS = `
   width: 100vw;
   height: 100vh;
   height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   display: flex;
   flex-direction: column;
   background: var(--ui-bg-base);
   color: var(--ui-ink-1);
   overflow: hidden;
+}
+
+.dsh-app-center-fs-overlay::backdrop {
+  background: transparent;
 }
 
 .dsh-app-center-fs-header {
@@ -2961,10 +2970,12 @@ export const CSS = `
 }
 
 .dsh-app-center-fs-stage {
+  display: flex;
   min-width: 0;
   min-height: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   background: var(--ui-bg-base);
 }
 

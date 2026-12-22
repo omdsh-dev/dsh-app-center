@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       dsh-better-ask-user:
-        specifier: ^0.3.12
-        version: 0.3.12(7c684453e4c9dae4d2863cfcba6748fb)
+        specifier: ^0.3.13
+        version: 0.3.13(7c684453e4c9dae4d2863cfcba6748fb)
       dsh-better-ptc:
         specifier: ^0.2.6
         version: 0.2.6(@deepseek-ai/cordis@4.2.1)
@@ -345,8 +345,8 @@ packages:
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
-  dsh-better-ask-user@0.3.12:
-    resolution: {integrity: sha512-MG1DBaADCq3DBc5OH1kA5fXK4XqcGi18EV6NXVVDj2AOPKzdsZ7EhwHcuOGQAh3iLU+oa715kkQbqdbGqnYmkQ==}
+  dsh-better-ask-user@0.3.13:
+    resolution: {integrity: sha512-3ZraX7rBF11156J/ODeyy9kFATdLdn8Io0YbmrgpUXKJ9JjH6HjrMaQFdD8QW4cEeV/q5kyN4Tv25kT2inlTsw==}
     engines: {dsh: '>=0.3.0-rc.1 <0.4.0', node: ^24.22.3 || >=26.13.1}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.0
@@ -632,7 +632,7 @@ snapshots:
 
   csstype@3.2.4: {}
 
-  dsh-better-ask-user@0.3.12(7c684453e4c9dae4d2863cfcba6748fb):
+  dsh-better-ask-user@0.3.13(7c684453e4c9dae4d2863cfcba6748fb):
     dependencies:
       '@deepseek-ai/cordis': 4.2.1
       '@deepseek-ai/dsh-agent': 0.3.0-rc.4(b837ab07b38302c2a73119d75057c457)

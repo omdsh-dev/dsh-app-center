@@ -1207,7 +1207,10 @@ var CapabilityBridge = class {
   runtimeFilePath;
   wsClients = /* @__PURE__ */ new Set();
   buildPanels = /* @__PURE__ */ new Map();
+  pendingBuildPanelSessions = /* @__PURE__ */ new Map();
+  // sessionId -> appId (claimed before spawn)
   pendingPanelQuestions = /* @__PURE__ */ new Map();
+  rememberedPanelQuestions = /* @__PURE__ */ new Map();
   disposeQuestionListener = null;
   server = null;
   boundPort = 0;
@@ -1222,6 +1225,7 @@ var CapabilityBridge = class {
     this.requestedPort = options?.port ?? 0;
     this.wsPollIntervalMs = options?.wsPollIntervalMs ?? 750;
     this.runtimeFilePath = join3(registry.dataDir, "runtime.json");
+    this.attachBuildPanelQuestionListener();
   }
   getStatus() {
     if (!this.server || this.boundPort === 0 || this.stopped) return null;
@@ -1302,7 +1306,7 @@ var CapabilityBridge = class {
         return panelAppId;
       }
     }
-    return void 0;
+    return this.pendingBuildPanelSessions.get(sessionId);
   }
   handoffPendingPanelQuestion(sessionId) {
     const entry = this.pendingPanelQuestions.get(sessionId);
@@ -1326,6 +1330,14 @@ var CapabilityBridge = class {
         const sessionId = typeof reqObj.agent?.id === "string" && reqObj.agent.id || typeof reqObj.agent?.session?.id === "string" && reqObj.agent.session.id || typeof reqObj.sessionId === "string" && reqObj.sessionId || "";
         if (!sessionId || !Array.isArray(reqObj.questions) || reqObj.questions.length === 0) {
           return next();
+        }
+        if (this.registry.getSessionTag(sessionId) || this.findLiveBuildPanelAppId(sessionId)) {
+          const callId = typeof reqObj.wait?.callId === "string" ? reqObj.wait.callId : void 0;
+          this.rememberedPanelQuestions.set(sessionId, {
+            key: callId || randomUUID(),
+            callId,
+            questions: reqObj.questions
+          });
         }
         const panelAppId = this.findLiveBuildPanelAppId(sessionId);
         if (!panelAppId) {
@@ -1544,6 +1556,7 @@ var CapabilityBridge = class {
         }
       });
       this.buildPanels.set(appId, { sessionId, proc: child });
+      this.pendingBuildPanelSessions.delete(sessionId);
       return true;
     } catch {
       return false;
@@ -1819,6 +1832,10 @@ var CapabilityBridge = class {
           } catch {
           }
         }
+        const wantsBuildPanel = body.openBuildPanel !== false;
+        if (wantsBuildPanel) {
+          this.pendingBuildPanelSessions.set(sessionId, appId);
+        }
         const promptSignal = new AbortController().signal;
         let imageFallbackUsed = false;
         try {
@@ -1845,17 +1862,22 @@ var CapabilityBridge = class {
                 promptSignal
               );
             } catch (fallbackErr) {
+              this.pendingBuildPanelSessions.delete(sessionId);
               const msg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
               this.sendJson(res, 500, { ok: false, error: msg });
               return;
             }
           } else {
+            this.pendingBuildPanelSessions.delete(sessionId);
             const msg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
             this.sendJson(res, 500, { ok: false, error: msg });
             return;
           }
         }
-        const buildPanelOpened = body.openBuildPanel !== false ? this.openOrFocusBuildPanel(appId, sessionId, manifest.name) : false;
+        const buildPanelOpened = wantsBuildPanel ? this.openOrFocusBuildPanel(appId, sessionId, manifest.name) : false;
+        if (!buildPanelOpened) {
+          this.pendingBuildPanelSessions.delete(sessionId);
+        }
         this.sendJson(res, 200, { ok: true, sessionId, presetId, buildPanelOpened, imageFallbackUsed });
         return;
       }
@@ -1921,6 +1943,7 @@ var CapabilityBridge = class {
         const body = await this.readJsonBody(req);
         const liveEntry = this.pendingPanelQuestions.get(sessionId);
         if (liveEntry) {
+          this.rememberedPanelQuestions.delete(sessionId);
           if (body.cancel === true) {
             liveEntry.cancel();
             this.sendJson(res, 200, { ok: true, cancelled: true });
@@ -1940,6 +1963,7 @@ var CapabilityBridge = class {
           try {
             const accepted = userQuestionsSvc.answer(agent, callId, { answers });
             if (accepted) {
+              this.rememberedPanelQuestions.delete(sessionId);
               this.sendJson(res, 200, { ok: true, answered: true, channel: "rpc" });
               return;
             }
@@ -2015,13 +2039,22 @@ var CapabilityBridge = class {
           lastAssistantText = await readLastAssistantText(controller, sessionId, signal);
         }
         const liveQuestion = this.pendingPanelQuestions.get(sessionId);
+        const remembered = this.rememberedPanelQuestions.get(sessionId);
+        const hydratedProjected = projectedPendingQuestion ? {
+          ...projectedPendingQuestion,
+          // Hydrate visualPath/visual stripped by userQuestions projection when available
+          questions: remembered && (!projectedPendingQuestion.callId || !remembered.callId || remembered.callId === projectedPendingQuestion.callId) && remembered.questions.length === projectedPendingQuestion.questions.length ? remembered.questions : projectedPendingQuestion.questions
+        } : null;
         const pendingQuestion = liveQuestion ? {
           key: liveQuestion.key,
           callId: liveQuestion.callId,
           questions: liveQuestion.questions,
           channel: "waterfall"
-        } : projectedPendingQuestion ? {
-          ...projectedPendingQuestion,
+        } : hydratedProjected ? {
+          ...hydratedProjected,
+          channel: "rpc"
+        } : pendingInput.includes("question") && remembered ? {
+          ...remembered,
           channel: "rpc"
         } : null;
         if (pendingQuestion && !pendingInput.includes("question")) {
