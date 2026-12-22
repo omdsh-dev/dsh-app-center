@@ -112,6 +112,25 @@ export async function runDiagnostics(deps: DiagnosticsDeps): Promise<Diagnostics
     fixable: false,
   })
 
+  // 4b. Quick-Edit & Standalone Build Panel Artifacts
+  const quickEditFiles = [
+    join(registry.pluginRoot, 'build-panel.js'),
+    join(registry.pluginRoot, 'sdk', 'dsh-quick-edit.js'),
+    join(registry.pluginRoot, 'sdk', 'dsh-ui.js'),
+  ]
+  const missingQuickEdit = quickEditFiles.filter((p) => !existsSync(p))
+  checks.push({
+    id: 'quick-edit-artifacts',
+    title: '圈选速改与独立构建浮窗产物',
+    status: missingQuickEdit.length === 0 ? 'ok' : 'error',
+    summary:
+      missingQuickEdit.length === 0
+        ? 'build-panel.js 与 Quick-Edit/UI SDK 产物完好'
+        : `缺少 ${missingQuickEdit.length} 个构建产物（请运行 npm run build）`,
+    detail: missingQuickEdit.length > 0 ? missingQuickEdit.join(', ') : undefined,
+    fixable: false,
+  })
+
   // 5. Installed APPs & Tokens integrity
   const appIds = registry.listAppIds()
   const missingBundles: string[] = []

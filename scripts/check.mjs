@@ -1,6 +1,7 @@
 /**
  * Static consistency & constraint checker for dsh-app-center.
  */
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -42,6 +43,7 @@ const requiredFiles = [
   'cordis.patch.yml',
   'index.js',
   'client.js',
+  'build-panel.js',
   'icon.svg',
   'locale/en.json',
   'locale/zh.json',
@@ -68,6 +70,7 @@ const requiredFiles = [
   'sdk/dsh-ui.js',
   'sdk/dsh-quick-edit.js',
   'skills/dsh-app-builder/SKILL.md',
+  'skills/dsh-app-builder/scripts/init-app.mjs',
   'skills/dsh-app-builder/references/01-windows-and-frameless.md',
   'skills/dsh-app-builder/references/02-files-and-components.md',
   'skills/dsh-app-builder/references/03-ai-voice-and-quick-edit.md',
@@ -86,6 +89,10 @@ const requiredFiles = [
   'templates/app/icon.svg',
   'templates/app/ui/index.html',
   'templates/app/ui/floating.html',
+  'native/AppCenterShell.swift',
+  'native/build.sh',
+  'native/bin/dsh-app-shell',
+  'native/bin/dsh-app-shell.sha256',
   'scripts/build.mjs',
   'scripts/check.mjs',
   'scripts/package-app.mjs',
@@ -135,9 +142,13 @@ if (pkg !== undefined) {
   for (const entry of [
     'index.js',
     'client.js',
+    'build-panel.js',
     'cordis.patch.yml',
     'icon.svg',
     'locale/*.json',
+    'native/bin/dsh-app-shell',
+    'native/bin/dsh-app-shell.sha256',
+    'sdk',
     'skills',
     'docs',
     'prompts',
@@ -226,6 +237,10 @@ check(client.includes('dsh-app-center.mode.v1'), 'client.js must preserve localS
 check(!/#[0-9a-fA-F]{3,8}\b/.test(client), 'client.js must not hard-code hex colors')
 check(!/\brgba?\(/.test(client), 'client.js must not hard-code rgb colors')
 check(client.includes('--dsw-alias-'), 'client.js must consume DSH theme tokens')
+check(
+  !/(?<![`'"])\bremote(?:\?\.|\.)(session|speech|userQuestions)\b/.test(client),
+  'client.js must resolve dotted remote namespaces via getRemoteNamespace (Cordis 4 strict-inject)',
+)
 
 /* ---------------- Client Locale Dictionaries (src/client/locale.ts or client.js) ---------------- */
 function objectLiteral(source, variableName) {
@@ -314,8 +329,25 @@ for (const token of [
   check(sharedTypes.includes(token), 'src/shared/types.ts must export/declare ' + token)
 }
 
+/* ---------------- Swift Native Shell Freshness Check ---------------- */
+{
+  const swiftSrcPath = join(root, 'native/AppCenterShell.swift')
+  const swiftHashPath = join(root, 'native/bin/dsh-app-shell.sha256')
+  const swiftBinPath = join(root, 'native/bin/dsh-app-shell')
+  if (existsSync(swiftSrcPath) && existsSync(swiftHashPath) && existsSync(swiftBinPath)) {
+    const actualHash = createHash('sha256').update(readFileSync(swiftSrcPath)).digest('hex')
+    const recordedHash = readFileSync(swiftHashPath, 'utf8').trim()
+    check(
+      actualHash === recordedHash,
+      'native/bin/dsh-app-shell is stale (AppCenterShell.swift changed). Run `./native/build.sh` to recompile & sign!',
+    )
+    const binStat = statSync(swiftBinPath)
+    check(binStat.size > 10000, 'native/bin/dsh-app-shell binary appears empty or corrupted')
+  }
+}
+
 /* ---------------- Syntax Check ---------------- */
-for (const file of ['index.js', 'client.js', 'sdk/dsh-app-sdk.js', 'sdk/dsh-ui.js', 'sdk/dsh-quick-edit.js', 'scripts/build.mjs', 'scripts/check.mjs', 'scripts/package-app.mjs']) {
+for (const file of ['index.js', 'client.js', 'build-panel.js', 'sdk/dsh-app-sdk.js', 'sdk/dsh-ui.js', 'sdk/dsh-quick-edit.js', 'skills/dsh-app-builder/scripts/init-app.mjs', 'scripts/build.mjs', 'scripts/check.mjs', 'scripts/package-app.mjs']) {
   const result = spawnSync(process.execPath, ['--check', join(root, file)], { encoding: 'utf8' })
   check(result.status === 0, 'node --check failed for ' + file + ': ' + (result.stderr || result.stdout || 'unknown error'))
 }

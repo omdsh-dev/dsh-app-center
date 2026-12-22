@@ -27,8 +27,10 @@ DSH Desktop (macOS)
 │     ├─ appCenterAskInterceptor  确定性接管 CreateStudio 当前会话提问
 │     ├─ locale namespace   appCenter (zh / en, src/client/locale.ts)
 │     └─ localStorage       dsh-app-center.mode.v1 (与 Host state.json 同步)
-├─ native/bin/dsh-app-shell (Swift/AppKit + WKWebView 通用外壳，零外部依赖)
-└─ sdk/                     dsh-app-sdk.js (Browser/Node ESM) + .d.ts + dsh-app-cli.mjs
+├─ native/bin/dsh-app-shell (Swift/AppKit + WKWebView 通用外壳，含 --approval-dialog / --build-panel 独立原生浮窗模式)
+├─ native/bin/dsh-app-shell.sha256 (AppCenterShell.swift 源码哈希指纹，npm run check 强制防漏编)
+├─ build-panel.js           (esbuild <- src/client/build-panel-entry.tsx，由 Bridge /v1/ui/build-panel 托管给 Swift 独立构建浮窗，与 CreateStudio 100% 复用 BuildStreamView)
+└─ sdk/                     dsh-app-sdk.js + dsh-ui.{css,js} + dsh-quick-edit.js + .d.ts + dsh-app-cli.mjs
 ```
 
 ## 平台与样式硬约束
@@ -37,7 +39,9 @@ DSH Desktop (macOS)
 - **不侵入 DSH 本体**：仅注册 `sidebar.panellist`（`id: 'app-center'`，`order: 20`）与 keyed `main`（`key: 'app-center'`），不修改 DSH 源码、不向 `document.body` 追加节点、不引入 DSH Client UI primitives。
 - **纯主题 Token 与 `/uiux-design` 样式**：在 `.dsh-app-center-page` / `.dsh-app-center-dialog` 上将作用域 `--ui-*` 严格映射至 DSH `--dsw-alias-*` / `--dsw-radius-*` / `--dsw-elevation-*` 变量，禁止写死 hex / rgb 颜色；采用同心双托盘结构（`16px = 12px + 4px`）、零左侧彩条、无过冲克制动效（`cubic-bezier(0.22, 1, 0.36, 1)`）、`aspect-ratio` 防抖与 `tabular-nums`；class 均以 `dsh-app-center-` 为前缀，随组件内 `<style>` 挂载/卸载自动清理。
 - **Cordis 4 严格注入安全**：Host 与 Client 均禁止直接读取未声明 `inject` 的 `ctx.<service>`；可选服务一律经 `ctx.get(...)` / `getHostService(...)` / `getClientService(...)` 或 `ctx.inject([...], ...)` 获取，并通过 Cordis 4 严格代理回归测试校验。
-- **构建产物**：`scripts/build.mjs` 使用 esbuild 将 `src/host/index.ts` 打为 `index.js`（ESM），将 `src/client/index.ts` 打为 `client.js`（包裹 `window.__ModuleLoader__.load({ id: "dsh-app-center", ... })`，仅 external `react` 与 `react/jsx-runtime`）。
+- **构建产物与 Swift 编译防漏编门禁**：
+  - `scripts/build.mjs` 使用 esbuild 将 `src/host/index.ts` 打为 `index.js`（ESM）、将 `src/client/index.ts` 打为 `client.js`（`window.__ModuleLoader__.load`，external `react`）、并将 `src/client/build-panel-entry.tsx` 打为独立自包含 `build-panel.js`（供 Swift `--build-panel` 浮窗加载）。
+  - **Swift 独立浮窗与原生外壳编译**：`native/AppCenterShell.swift` 承载全部原生窗口能力、纯图标标题栏速改入口、独立 CUA 审批浮窗（`--approval-dialog`）与独立构建进度浮窗（`--build-panel`，独立进程运行 `NSPanel`，目标 APP `--reload-ui`/`--relaunch` 时完全存活）。每次改动 `native/AppCenterShell.swift` 后**必须执行 `./native/build.sh`**，脚本会自动写入 `native/bin/dsh-app-shell.sha256`；`scripts/check.mjs`（`npm run check`）会比对源码实时哈希与指纹文件，未重新编译直接阻断失败。
 
 ## 双预设与视觉原型 Ask 机制（已实现）
 
@@ -69,7 +73,24 @@ DSH Desktop (macOS)
 - `cordis.patch.yml` 插入语音输入与朗读相关单例行，默认配置 `speech-to-text` 为 `defaultProvider: deepseek-asr`（`autoOrder: [deepseek-asr, sensevoice-local]`）以及 `text-to-speech` 为 `defaultProvider: deepseek-tts`。
 - Host 启动时通过 `bindRemoteVoiceSetup(ctx)`（内部严格使用 `ctx.inject(['speechController'], ...)` 与 `ctx.inject(['textToSpeech'], ...)`）自动检测当前提供商：若存在 `deepseek-asr` 且处于 `auto` 或本地提供商，则调用 `speechController.configure({ providerId: 'deepseek-asr' })`；若 `text-to-speech` 非 `deepseek-tts`，则通过 `settings.update` 切换；缺失服务时静默跳过，绝不修改用户 profile 的 `package.json`。
 
-## `/app-center` RPC 契约（16 个方法）
+## Quick-Edit 构建产物、打包与热重载链路
+
+Quick-Edit（标题栏纯图标入口 + 全窗批注 + 独立 Swift 构建浮窗）横跨插件构建、npm 发包与独立 `.app` 组装三个阶段，完整链路与核对点如下：
+
+1. **插件侧构建产物（`npm run build` + `./native/build.sh`）**：
+   - `index.js`（Host Bridge 托管 `/v1/app/iterate`、`/v1/ui/build-panel`、`/v1/ui/build-panel.js`、`/v1/agent/model-catalog`）
+   - `client.js`（DSH Desktop 插件前端，复用 `BuildStreamView`）
+   - `build-panel.js`（由 `src/client/build-panel-entry.tsx` 打出的自包含 IIFE 包，内置 React 19 与同源 `BuildStreamView`，供独立 Swift `--build-panel` WKWebView 加载）
+   - `native/bin/dsh-app-shell` + `native/bin/dsh-app-shell.sha256`（编译进纯图标标题栏按钮、窗口防拖锁 `window.setMovable` 与独立 `--build-panel` 浮窗进程）
+   - `sdk/dsh-quick-edit.js` + `sdk/dsh-ui.{css,js}` + `sdk/dsh-app-sdk.{js,mjs,d.ts}`
+2. **npm 发包校验（`package.json` `files` + `scripts/check.mjs`）**：
+   - `scripts/check.mjs` 强校验 `build-panel.js`、`native/bin/dsh-app-shell`、`native/bin/dsh-app-shell.sha256`、`sdk`、`skills` 全部存在于 `package.json` `files` 且通过语法/SHA-256 校验；运行期「自动排障」（`src/host/diagnostics.ts`）也会校验 `quick-edit-artifacts` 完好性。
+3. **独立 `.app` 同步与重载隔离（`src/host/packager.ts` + `src/host/index.ts`）**：
+   - `createDraftApp`、`packageApp` 与 `reloadAppUiById` 统一调用 `syncSdkFiles` 将全部 6 个 SDK 文件（含 `dsh-quick-edit.js` 与 `dsh-app-sdk.d.ts`）同步到 `<appDir>/sdk/`（及 `.app/Contents/Resources/sdk/`），因为原生外壳 `LocalHTTPServer` 优先读取 `<appDir>/sdk/`，所以即使仅执行 `--reload-ui` 也能立即生效最新 Quick-Edit 与 UI 组件。
+   - 若应用目录下存在脚手架生成的 `scripts/build.mjs`，`packageAppById` 与 `reloadAppUiById` 会自动先编译 `src/*.ts` → `ui/dist/*.js`，防止忘记编译导致加载旧产物。
+   - `quitRunningApp` 仅按 `<bundlePath>/Contents/MacOS/<executableName>` 精确匹配目标 APP 进程，不会误杀由 `<pluginRoot>/native/bin/dsh-app-shell --build-panel` 启动的独立构建浮窗进程，因此无论 `--reload-ui` 还是 `--relaunch`，构建浮窗均全程存活。
+
+## `/app-center` RPC 契约
 
 定义在 `src/shared/types.ts`，由 `src/host/rpc.ts` 处理所有者鉴权；返回格式严格遵循 DSH `0.3.0-rc.4` Connection RPC 信封（成功 `{ ok: true, value: T }`，失败 `{ ok: false, error: { code, message, details } }`）：
 

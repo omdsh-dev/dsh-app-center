@@ -4,7 +4,7 @@
 
 `DSHApp` SDK 在每次调用 DSH 能力时会自动检测运行状态、静默后台拉起 DeepSeek Harness 并在端口变化后自动重试；若连续失败会由原生外壳弹出标准排障提示层。
 
-- **不要**在 UI 中放「连接中 / 已连接 DSH / 重新连接」按钮或状态点。
+- **严禁**在 UI 中放「连接中 / 已连接 DSH / 重新连接」按钮或状态点。
 - **直接调用能力即可**，做好业务层的 loading 与错误提示即可。
 
 ## 2. 复用单一 Runtime Session + 获取完整回复
@@ -62,12 +62,10 @@ await DSHApp.tts.speak('今日共有 3 项待办事项。')
 - 调用方式：`await DSHApp.cua.run({ action: '...', code: '...' })`。
 - 若策略为 `ask`，Host 会自动在屏幕右上角弹出原生悬浮审批卡，无需应用自己写审批 UI。
 
-## 5. 可复用的圈选速改小组件 (`<dsh-quick-edit>`)
+## 5. 标题栏纯图标圈选速改与独立 Swift 构建浮窗
 
-- 标准有框主窗口会自动在标题栏右侧注入速改图标并加载 `/sdk/dsh-quick-edit.js`，应用无需写任何代码。
-- 如需在页面内直接展示速改按钮与实时修改进度条，可直接嵌入复用组件：
-  ```html
-  <script src="/sdk/dsh-quick-edit.js"></script>
-  <dsh-quick-edit mode="inline"></dsh-quick-edit>
-  ```
+- **标准有框主窗（`default` / `hiddenInset`）默认自动启用**：原生外壳已在标题栏右上角挂载纯图标按钮（`wand.and.stars`）并自动加载 `/sdk/dsh-quick-edit.js`（支持框选/箭头/画笔批注 + 原生窗口防误拖锁定 + 语音/文字提交）。
+- **严禁在标准有框主窗页面内再手动放置 `<dsh-quick-edit mode="inline">` 或自己写「界面速改/圈选修改」按钮**，否则会出现重复入口！
+- 提交修改后，Host 自动拉起独立 Swift 浮窗进程（`dsh-app-shell --build-panel`），实时复用 APP 中心构建视图（显示最新正文、步骤、模型切换与追问），即使主 APP 执行 `--reload-ui` 或 `--relaunch` 重启也完全存活不丢失。
+- 无边框主窗（`frameless`）、悬浮窗（`floating`）与纯托盘小组件默认**不注入**速改入口；仅当无边框工具窗确实想显式提供速改图标时，才按需放入 `<dsh-quick-edit mode="inline"></dsh-quick-edit>`（会渲染为单个克制纯图标按钮）。
 - 主窗口与悬浮窗互通状态优先用浏览器原生 `new BroadcastChannel('my-app-sync')`。

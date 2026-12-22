@@ -102,6 +102,18 @@ export interface DshClientContext {
   slots: {
     inject(name: string, fn: () => (() => void) | void): () => void
     register(meta: Record<string, unknown>, component: unknown): () => void
+    entries?(key: string): ReadonlyArray<{
+      component: unknown
+      options?: Record<string, unknown>
+      inject?: (...args: unknown[]) => Record<string, unknown>
+      locale?: string
+    }>
+    entriesOfSlot?(key: string): ReadonlyArray<{
+      component: unknown
+      options?: Record<string, unknown>
+      inject?: (...args: unknown[]) => Record<string, unknown>
+      locale?: string
+    }>
   }
   connection?: {
     rpc: {
@@ -110,6 +122,9 @@ export interface DshClientContext {
   }
   uiWorkspace?: {
     openSession(target: string): void
+  }
+  layout?: {
+    selectPanel?(panelId: string | null): void
   }
   uiSession?: {
     pendingInteractions?: {
@@ -164,10 +179,21 @@ export interface DshClientContext {
       transcribe(
         request: { audioBase64: string; providerId?: string; language?: string },
         signal?: AbortSignal,
-      ): Promise<{ text: string; audioSeconds?: number; inferenceSeconds?: number }>
+      ): Promise<
+        | { ok: true; value: { text: string; audioSeconds?: number; inferenceSeconds?: number } }
+        | { ok: false; error?: { code?: string; message?: string } }
+        | { text: string; audioSeconds?: number; inferenceSeconds?: number }
+      >
     }
     session?: {
       cancel?(sessionId: string, signal?: AbortSignal): Promise<unknown>
+      modelCatalog?(): Promise<unknown>
+      selectModel?(request: {
+        sessionId: string
+        provider: string
+        model: string
+        reasoningEffort?: string
+      }): Promise<{ ok?: boolean; error?: { code?: string; message?: string } }>
     }
     userQuestions?: {
       attachWait?(

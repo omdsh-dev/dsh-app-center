@@ -364,6 +364,49 @@ function generateIcns(iconSourcePath: string | null, destIcnsPath: string): bool
   }
 }
 
+export const SDK_SYNC_FILES = [
+  'dsh-app-sdk.js',
+  'dsh-app-sdk.mjs',
+  'dsh-app-sdk.d.ts',
+  'dsh-ui.css',
+  'dsh-ui.js',
+  'dsh-quick-edit.js',
+] as const
+
+export function syncSdkFiles(pluginRoot: string, destDirs: readonly string[]): string[] {
+  const synced: string[] = []
+  for (const sdkFile of SDK_SYNC_FILES) {
+    const sdkSrc = join(pluginRoot, 'sdk', sdkFile)
+    if (!existsSync(sdkSrc)) continue
+    for (const destDir of destDirs) {
+      mkdirSync(destDir, { recursive: true })
+      copyFileSync(sdkSrc, join(destDir, sdkFile))
+    }
+    synced.push(sdkFile)
+  }
+  return synced
+}
+
+/**
+ * If an app uses the standard TypeScript build script (`scripts/build.mjs`),
+ * automatically compile `src/*.ts` -> `ui/dist/*.js` before packaging or UI reload.
+ */
+export function runAppBuildIfPresent(appDir: string): { ran: boolean } {
+  const buildScript = join(appDir, 'scripts', 'build.mjs')
+  if (!existsSync(buildScript)) return { ran: false }
+  const res = spawnSync(process.execPath, [buildScript], {
+    cwd: appDir,
+    encoding: 'utf8',
+    timeout: 60_000,
+  })
+  if (res.status !== 0) {
+    throw new Error(
+      `App TypeScript build failed (${buildScript}): ${(res.stderr || res.stdout || 'unknown error').trim()}`,
+    )
+  }
+  return { ran: true }
+}
+
 export function packageApp(
   appDir: string,
   manifest: AppManifestV2,
@@ -441,25 +484,8 @@ export function packageApp(
   )
   chmodSync(runtimeJsonPath, 0o600)
 
-  // 4. Sync SDK & built-in UI Web Components into <appDir>/sdk/ and Contents/Resources/sdk/
-  for (const sdkFile of [
-    'dsh-app-sdk.js',
-    'dsh-app-sdk.mjs',
-    'dsh-ui.css',
-    'dsh-ui.js',
-    'dsh-quick-edit.js',
-  ]) {
-    const sdkSrc = join(options.pluginRoot, 'sdk', sdkFile)
-    if (existsSync(sdkSrc)) {
-      const appSdkDir = join(appDir, 'sdk')
-      mkdirSync(appSdkDir, { recursive: true })
-      copyFileSync(sdkSrc, join(appSdkDir, sdkFile))
-
-      const bundleSdkDir = join(resourcesDir, 'sdk')
-      mkdirSync(bundleSdkDir, { recursive: true })
-      copyFileSync(sdkSrc, join(bundleSdkDir, sdkFile))
-    }
-  }
+  // 4. Sync SDK, type definitions, built-in UI Web Components & Quick-Edit into <appDir>/sdk/ and Contents/Resources/sdk/
+  syncSdkFiles(options.pluginRoot, [join(appDir, 'sdk'), join(resourcesDir, 'sdk')])
 
   // 5. Generate AppIcon.icns
   const iconCandidate = manifest.icon ? resolve(appDir, manifest.icon) : null

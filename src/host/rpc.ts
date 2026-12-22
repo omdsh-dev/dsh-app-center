@@ -23,7 +23,12 @@ import {
   type TimelineView,
   type UserMode,
 } from '../shared/types.ts'
-import type { CapabilityBridge } from './bridge.ts'
+import {
+  parseModelSelection,
+  readLastAssistantText,
+  resolveHostModelCatalog,
+  type CapabilityBridge,
+} from './bridge.ts'
 import { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
 import type { LiveActivityTracker } from './live-activity.ts'
 import {
@@ -196,6 +201,8 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
               ? body.mode
               : (registry.getMode() ?? 'ordinary')
           const name = typeof body.name === 'string' ? body.name.trim() : undefined
+          const skipSelfVerify = body.skipSelfVerify === true
+          const selectedModel = parseModelSelection(body.model)
 
           const draft = registry.createDraftApp({ idea, name, mode })
           const presetId = resolveCreationPresetId(ctx, mode)
@@ -206,6 +213,19 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
           const sessionId = created.sessionId ?? created.id
           if (!sessionId) {
             return rpcErr('app-center/internal', 'DSH failed to create a creation session.')
+          }
+
+          if (selectedModel && typeof controller.selectModel === 'function') {
+            try {
+              await controller.selectModel({
+                sessionId,
+                provider: selectedModel.provider,
+                model: selectedModel.model,
+                ...(selectedModel.reasoningEffort ? { reasoningEffort: selectedModel.reasoningEffort } : {}),
+              })
+            } catch {
+              // Non-fatal: fall back to session default model
+            }
           }
 
           const sessionTitle = `新建 ${draft.manifest.name}`
@@ -223,6 +243,7 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             appId: draft.appId,
             appDir: draft.appDir,
             pluginRoot: registry.pluginRoot,
+            skipSelfVerify,
           })
 
           // Trigger initial prompt with its own fresh AbortSignal (do not bind to short-lived RPC signal)
@@ -271,6 +292,20 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             return rpcErr('app-center/internal', 'DSH failed to create an iteration session.')
           }
           const instruction = typeof body.instruction === 'string' ? body.instruction.trim() : undefined
+          const skipSelfVerify = body.skipSelfVerify === true
+          const selectedModel = parseModelSelection(body.model)
+          if (selectedModel && typeof controller.selectModel === 'function') {
+            try {
+              await controller.selectModel({
+                sessionId,
+                provider: selectedModel.provider,
+                model: selectedModel.model,
+                ...(selectedModel.reasoningEffort ? { reasoningEffort: selectedModel.reasoningEffort } : {}),
+              })
+            } catch {
+              // Non-fatal
+            }
+          }
           const iterTitle = instruction
             ? instruction.split(/\r?\n/)[0].slice(0, 36)
             : `迭代 ${manifest.name}`
@@ -287,6 +322,7 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             appDir,
             pluginRoot: registry.pluginRoot,
             instruction,
+            skipSelfVerify,
           })
           const promptSignal = new AbortController().signal
           void Promise.resolve(
@@ -463,6 +499,7 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
           const controller = getHostService<DshSessionController>(ctx, 'sessionController')
           let running = false
           let lastError: string | undefined
+          let lastAssistantText: string | undefined
           let timeline: TimelineView | null = null
           let pendingInput: Array<'approval' | 'question' | 'other'> = []
 
@@ -488,6 +525,10 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
               } catch {
                 // Timeline projection optional
               }
+            }
+            const latestText = await readLastAssistantText(controller, sessionId, effectiveSignal)
+            if (latestText) {
+              lastAssistantText = latestText
             }
           }
 
@@ -532,6 +573,7 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             running,
             timeline,
             lastError,
+            lastAssistantText,
             appId: tag?.appId,
             appName,
             title: tag?.title,
@@ -637,6 +679,30 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
         case 'consumePendingNav': {
           const nav = registry.consumePendingNav()
           return rpcOk<'consumePendingNav'>({ nav })
+        }
+
+        case 'getModelCatalog': {
+          const catalog = await resolveHostModelCatalog(ctx)
+          return rpcOk<'getModelCatalog'>(catalog)
+        }
+
+        case 'selectSessionModel': {
+          const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
+          const selected = parseModelSelection(body)
+          if (!sessionId || !selected) {
+            return rpcErr('app-center/bad-request', 'sessionId, provider, and model are required.')
+          }
+          const controller = getHostService<DshSessionController>(ctx, 'sessionController')
+          if (typeof controller?.selectModel !== 'function') {
+            return rpcErr('app-center/unavailable', 'DSH sessionController.selectModel is unavailable.')
+          }
+          await controller.selectModel({
+            sessionId,
+            provider: selected.provider,
+            model: selected.model,
+            ...(selected.reasoningEffort ? { reasoningEffort: selected.reasoningEffort } : {}),
+          })
+          return rpcOk<'selectSessionModel'>({ ok: true })
         }
 
         default:

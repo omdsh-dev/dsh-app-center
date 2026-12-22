@@ -57,17 +57,73 @@ export function getClientService<T = unknown>(
   return (ctx as unknown as Record<string, unknown>)[name] as T | undefined
 }
 
+const injectedRemoteMap = new WeakMap<DshClientContext, Map<string, unknown>>()
+const remoteListenersMap = new WeakMap<DshClientContext, Set<() => void>>()
+
+/**
+ * Register a Cordis-injected remote namespace (captured inside `ctx.inject(['remote.<ns>'], ...)`)
+ * so child components like `ModelSelector` can call it without triggering Cordis 4's
+ * `cannot get property "remote.<ns>" without inject` error, and automatically re-fetch once ready.
+ */
+export function registerInjectedRemoteNamespace(
+  ctx: DshClientContext,
+  namespace: string,
+  service: unknown,
+): () => void {
+  let map = injectedRemoteMap.get(ctx)
+  if (!map) {
+    map = new Map()
+    injectedRemoteMap.set(ctx, map)
+  }
+  if (service !== undefined) {
+    map.set(namespace, service)
+  } else {
+    map.delete(namespace)
+  }
+  const listeners = remoteListenersMap.get(ctx)
+  if (listeners) {
+    for (const fn of listeners) fn()
+  }
+  return () => {
+    const cur = injectedRemoteMap.get(ctx)
+    if (cur && cur.get(namespace) === service) {
+      cur.delete(namespace)
+    }
+  }
+}
+
+export function subscribeRemoteNamespace(
+  ctx: DshClientContext | undefined,
+  listener: () => void,
+): () => void {
+  if (!ctx) return () => {}
+  let set = remoteListenersMap.get(ctx)
+  if (!set) {
+    set = new Set()
+    remoteListenersMap.set(ctx, set)
+  }
+  set.add(listener)
+  return () => {
+    set?.delete(listener)
+  }
+}
+
 /**
  * Safely read a dotted Remote namespace (e.g. `'speech'`, `'session'`, `'userQuestions'`)
- * trying `ctx.get('remote.<ns>')` first, then `remote.<ns>` inside try/catch.
+ * checking Cordis-injected captures first, then `ctx.get('remote.<ns>')`, then `remote.<ns>` inside try/catch.
  */
 export function getRemoteNamespace<K extends keyof NonNullable<DshClientContext['remote']>>(
   ctx: DshClientContext,
   namespace: K,
 ): NonNullable<DshClientContext['remote']>[K] | undefined {
+  const nsKey = String(namespace)
+  const injected = injectedRemoteMap.get(ctx)?.get(nsKey)
+  if (injected !== undefined) {
+    return injected as NonNullable<DshClientContext['remote']>[K]
+  }
   const direct = getClientService<NonNullable<DshClientContext['remote']>[K]>(
     ctx,
-    `remote.${String(namespace)}`,
+    `remote.${nsKey}`,
   )
   if (direct !== undefined) return direct
   const remote = getClientService<DshClientContext['remote']>(ctx, 'remote')
@@ -212,7 +268,7 @@ export function hasClientSpeechRemote(ctx: DshClientContext): boolean {
   return typeof speech?.transcribe === 'function'
 }
 
-/** Transcribe canonical 16 kHz mono PCM16 WAV base64 via DSH STT. */
+/** Transcribe canonical 16 kHz mono PCM16 WAV base64 via DSH STT (`RemoteResult<Transcript>` or raw `{ text }`). */
 export async function transcribeAudioBase64(
   ctx: DshClientContext,
   audioBase64: string,
@@ -222,8 +278,17 @@ export async function transcribeAudioBase64(
   if (typeof speech?.transcribe !== 'function') {
     throw new Error('SPEECH_UNAVAILABLE')
   }
-  const res = await speech.transcribe({ audioBase64 }, signal)
-  return typeof res?.text === 'string' ? res.text.trim() : ''
+  const res = await speech.transcribe({ audioBase64 }, signal ?? new AbortController().signal)
+  if (!res || typeof res !== 'object') return ''
+  const rec = res as Record<string, unknown>
+  if (rec.ok === false) {
+    throw new Error(extractErrorMessage(rec.error))
+  }
+  if (rec.ok === true && rec.value && typeof rec.value === 'object') {
+    const val = rec.value as Record<string, unknown>
+    return typeof val.text === 'string' ? val.text.trim() : ''
+  }
+  return typeof rec.text === 'string' ? rec.text.trim() : ''
 }
 
 /** Safely convert raw SVG markup to a data URL for <img> rendering without innerHTML. */

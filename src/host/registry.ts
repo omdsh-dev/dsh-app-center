@@ -494,10 +494,11 @@ export class AppRegistry {
       cpSync(templateDir, appDir, { recursive: true, force: true })
     }
 
-    // Copy latest SDK & built-in UI Web Components into <appDir>/sdk/ if available
+    // Copy latest SDK, type definitions & built-in UI Web Components into <appDir>/sdk/ if available
     for (const sdkFile of [
       'dsh-app-sdk.js',
       'dsh-app-sdk.mjs',
+      'dsh-app-sdk.d.ts',
       'dsh-ui.css',
       'dsh-ui.js',
       'dsh-quick-edit.js',

@@ -13,6 +13,7 @@
 
 1. **强制首步闸门（HARD GATE — 区分新建与迭代）**：
    - **新建 APP**：**在调用 `ask_user_question`（附带 `prototypes/*.html` 极简可交互 HTML 视觉原型，通过 `visualPath` 参数挂载）并收到用户的明确确认（或用户回复/点击「由 AI 自主决定，不再询问」）之前，严禁修改 `app.json`、严禁编写 `ui/*` 正式代码、严禁运行打包脚本！** 第一回合唯一允许的文件写操作是写入 `prototypes/*.html` 并立即调用 `ask_user_question`。
+   - **原型绑定规范**：多方案视觉对比时，必须给每个 `option` 绑定各自的 `visualPath`（选项即第一级切换 Tab），**严禁在单个选项 HTML 内再画「方案 A / 方案 B」切换 Tab 或确认按钮**；仅单页联动演示才用 `question.visualPath`。
    - **迭代现有 APP**：若用户还没说清想改什么，**第一步必须先用纯文本 `ask_user_question`（设置 `allowTextOnly: true`）直接问用户想做什么修改，严禁还没问清就瞎猜方向并画一堆原型！** 收到明确需求后，若涉及界面/布局改动，再针对该具体改动出精简 HTML 原型确认。
    - 围绕关键取舍自然提问，不套用僵化审讯模板；一旦用户选择或回复「由 AI 自主决定，不再询问」，立即推进实现与打包。
    - 对齐方案时涵盖：
@@ -36,7 +37,11 @@
    - 拆出 **4–6 个简短、具体、用户看得懂的里程碑**。
    - **第一回合画草图前**，先创建初始 `todo` 并立刻把「构思方案并绘制交互草图」标为 `in_progress`。
    - **每次切换阶段都立刻更新**：在开始下一批工具/文件操作**之前**，先把已完成步骤标为 `completed`、下一步标为 `in_progress` 并附上最新进展说明；严禁写完整个应用还把第 1 步停在 `0/5` 空转！
-5. **严格遵守 DSH 边界**：
+5. **强制代码可维护性规范（TypeScript + Git + 脚手架）**：
+   - 确认方案后，优先运行内置脚手架 `node <pluginRoot>/skills/dsh-app-builder/scripts/init-app.mjs --app-dir <appDir> --archetype <形态> --force` 一键建立严格 TypeScript + Git 初始工程。
+   - **强制 TypeScript，禁止手写 `.js` 业务代码**：所有 Web/Node 业务逻辑必须使用 `strict: true` 的 TypeScript（`src/*.ts` / `src/*.tsx`）编写并经 `tsc --noEmit` 校验通过，禁止在 HTML 内编写大段内联 `<script>`（自定义 Swift/Rust/Python 原生栈除外）。
+   - **有 `git` 必用 `git`**：项目初始化及每次里程碑/迭代改动后提交清晰的 commit。
+6. **严格遵守 DSH 边界**：
    - APP 源文件位于 `~/.dsh/app-center/apps/<appId>/`，打包产物位于 `~/Applications/<Name>.app`。
    - 复用 DSH 的 Agent、STT、TTS、CUA、Schedule、Skills、MCP 能力，不要重写 DSH 本体能力，不要注册独立 DSH 侧栏入口，不要绕过权限检查。
 

@@ -24,12 +24,14 @@ struct WindowConfig: Codable {
     var showOnLaunch: Bool?
     var resizable: Bool?
     var hideOnClose: Bool?
+    var hideOnBlur: Bool?
     var titleBarStyle: String?        // "default" | "hiddenInset" | "frameless"
     var transparent: Bool?
     var vibrancy: String?             // "none" | "hud" | "popover" | "sidebar" | "underWindow"
     var cornerRadius: Double?
     var shadow: Bool?
     var alwaysOnTop: Bool?
+    var windowLevel: String?          // "normal" | "floating" | "desktop"
     var movableByBackground: Bool?
     var quickEdit: Bool?
 }
@@ -42,8 +44,10 @@ struct FloatingConfig: Codable {
     var x: Double?
     var y: Double?
     var alwaysOnTop: Bool?
+    var windowLevel: String?          // "normal" | "floating" | "desktop"
     var nonActivating: Bool?
     var showOnLaunch: Bool?
+    var hideOnBlur: Bool?
     var title: String?
     var shortcut: String?
     var titleBarStyle: String?        // "default" | "hiddenInset" | "frameless"
@@ -69,6 +73,7 @@ struct TrayConfig: Codable {
     var tooltip: String?
     var icon: String?
     var hideOnClose: Bool?
+    var popover: Bool?
     var menu: [TrayMenuItemConfig]?
 }
 
@@ -133,6 +138,8 @@ struct CLIOptions {
     var selfTest: Bool = false
     var approvalDialog: Bool = false
     var approvalPayloadBase64: String?
+    var buildPanel: Bool = false
+    var buildPanelPayloadBase64: String?
     var appDir: String?
     var appId: String?
     var appToken: String?
@@ -151,6 +158,10 @@ struct CLIOptions {
                 opts.approvalDialog = true
             case "--approval-payload":
                 if i + 1 < args.count { i += 1; opts.approvalPayloadBase64 = args[i] }
+            case "--build-panel":
+                opts.buildPanel = true
+            case "--build-panel-payload":
+                if i + 1 < args.count { i += 1; opts.buildPanelPayloadBase64 = args[i] }
             case "--app-dir":
                 if i + 1 < args.count { i += 1; opts.appDir = expandTilde(args[i]) }
             case "--app-id":
@@ -1296,15 +1307,25 @@ enum TrayIconResolver {
 // MARK: - WKUserScript Bridge Injection
 
 enum BridgeScript {
+    static func titleBarHeight(for style: String) -> Int {
+        switch style {
+        case "hiddenInset": return 38
+        case "frameless": return 0
+        default: return 28
+        }
+    }
+
     static func generate(appId: String, appDir: String, isFloating: Bool, titleBarStyle: String, quickEditEnabled: Bool) -> String {
+        let barHeight = titleBarHeight(for: titleBarStyle)
         let metaJson = jsonStringify([
             "appId": appId,
             "appDir": appDir,
             "isFloating": isFloating,
             "titleBarStyle": titleBarStyle,
+            "titleBarHeight": barHeight,
             "quickEditEnabled": quickEditEnabled,
             "isNativeShell": true,
-            "shellVersion": "1.1.0"
+            "shellVersion": "1.2.0"
         ])
         return """
         (function() {
@@ -1312,6 +1333,14 @@ enum BridgeScript {
           var nextId = 1;
           var pending = new Map();
           var listeners = new Map();
+          var dragLocked = false;
+
+          try {
+            if (document.documentElement) {
+              document.documentElement.style.setProperty('--dsh-titlebar-height', '\(barHeight)px');
+              document.documentElement.dataset.dshTitlebarStyle = '\(titleBarStyle)';
+            }
+          } catch (e) {}
 
           function invoke(method, params) {
             return new Promise(function(resolve, reject) {
@@ -1361,9 +1390,9 @@ enum BridgeScript {
             });
           };
 
-          // Enable native window dragging on any [data-dsh-drag] element
+          // Enable native window dragging on any [data-dsh-drag] element (blocked while dragLocked)
           document.addEventListener('mousedown', function(ev) {
-            if (ev.button !== 0 || ev.detail >= 2) return;
+            if (dragLocked || ev.button !== 0 || ev.detail >= 2) return;
             var target = ev.target;
             if (!target || typeof target.closest !== 'function') return;
             if (target.closest('button, a, input, textarea, select, [contenteditable="true"], [data-dsh-no-drag]')) return;
@@ -1382,12 +1411,20 @@ enum BridgeScript {
               hide: function() { return invoke('window.hide'); },
               focus: function() { return invoke('window.focus'); },
               setTitle: function(title) { return invoke('window.setTitle', { title: String(title || '') }); },
-              setSize: function(width, height) { return invoke('window.setSize', { width: Number(width), height: Number(height) }); },
+              setSize: function(width, height, opts) {
+                var p = (width && typeof width === 'object') ? width : Object.assign({ width: Number(width), height: Number(height) }, opts || {});
+                return invoke('window.setSize', p);
+              },
               center: function() { return invoke('window.center'); },
               minimize: function() { return invoke('window.minimize'); },
               close: function(opts) { return invoke('window.close', opts || {}); },
-              startDrag: function() { return invoke('window.startDrag'); },
-              setAlwaysOnTop: function(alwaysOnTop) { return invoke('window.setAlwaysOnTop', { alwaysOnTop: Boolean(alwaysOnTop) }); }
+              startDrag: function() { return dragLocked ? Promise.resolve({ ok: true }) : invoke('window.startDrag'); },
+              setMovable: function(movable) {
+                dragLocked = !Boolean(movable);
+                return invoke('window.setMovable', { movable: Boolean(movable) });
+              },
+              setAlwaysOnTop: function(alwaysOnTop) { return invoke('window.setAlwaysOnTop', { alwaysOnTop: Boolean(alwaysOnTop) }); },
+              setLevel: function(level) { return invoke('window.setLevel', { level: String(level || 'normal') }); }
             },
             floating: {
               show: function(opts) { return invoke('floating.show', opts || {}); },
@@ -1478,13 +1515,15 @@ enum BridgeScript {
     }
 }
 
-// MARK: - Native Titlebar Quick-Edit Accessory (Standard Titled Windows Only)
+// MARK: - Native Titlebar Quick-Edit Accessory (Pure-Icon, Strictly Aligned to Titlebar Band)
 
 final class TitlebarQuickEditAccessory: NSTitlebarAccessoryViewController {
     private let onClick: () -> Void
+    private let barHeight: CGFloat
     private var button: NSButton!
 
-    init(onClick: @escaping () -> Void) {
+    init(barHeight: CGFloat = 38, onClick: @escaping () -> Void) {
+        self.barHeight = max(28, barHeight)
         self.onClick = onClick
         super.init(nibName: nil, bundle: nil)
         self.layoutAttribute = .trailing
@@ -1495,27 +1534,38 @@ final class TitlebarQuickEditAccessory: NSTitlebarAccessoryViewController {
     }
 
     override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 38, height: 28))
-        let btn = NSButton(frame: NSRect(x: 4, y: 3, width: 28, height: 22))
+        let btnSize: CGFloat = 26
+        let containerW: CGFloat = 38
+        let yOffset = floor((barHeight - btnSize) / 2.0)
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: containerW, height: barHeight))
+        let btn = NSButton(frame: NSRect(x: 4, y: yOffset, width: btnSize, height: btnSize))
         btn.bezelStyle = .texturedRounded
         btn.isBordered = false
         btn.wantsLayer = true
-        btn.layer?.cornerRadius = 6
+        btn.layer?.cornerRadius = 7
         btn.target = self
         btn.action = #selector(handleTap)
         btn.toolTip = "圈选批注快捷修改"
         btn.title = ""
-        btn.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
-        if let sym = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: "快捷修改") {
-            sym.isTemplate = true
+        btn.imagePosition = .imageOnly
+        if let sym = makeSymbol("wand.and.stars", description: "圈选批注快捷修改") {
             btn.image = sym
-            btn.imagePosition = .imageOnly
         } else {
             btn.title = "✦"
         }
         container.addSubview(btn)
         self.button = btn
         self.view = container
+    }
+
+    private func makeSymbol(_ name: String, description: String) -> NSImage? {
+        guard let base = NSImage(systemSymbolName: name, accessibilityDescription: description) else {
+            return nil
+        }
+        let cfg = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+        let img = base.withSymbolConfiguration(cfg) ?? base
+        img.isTemplate = true
+        return img
     }
 
     @objc private func handleTap() {
@@ -1526,61 +1576,36 @@ final class TitlebarQuickEditAccessory: NSTitlebarAccessoryViewController {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let btn = self.button else { return }
             let cleanLabel = (label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            btn.title = ""
+            btn.imagePosition = .imageOnly
             switch state {
             case "running":
-                let text = cleanLabel.isEmpty ? "修改中…" : cleanLabel
-                btn.title = " " + text
-                btn.imagePosition = .imageLeading
-                if let sym = NSImage(systemSymbolName: "sparkles", accessibilityDescription: text) {
-                    sym.isTemplate = true
-                    btn.image = sym
-                }
+                btn.image = self.makeSymbol("sparkles", description: "正在修改")
                 btn.contentTintColor = NSColor.controlAccentColor
-                btn.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.14).cgColor
-                self.resizeForTitle(text)
+                btn.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.16).cgColor
+                btn.toolTip = cleanLabel.isEmpty ? "正在修改 · 点击查看独立构建浮窗" : cleanLabel
             case "question":
-                let text = cleanLabel.isEmpty ? "待确认" : cleanLabel
-                btn.title = " " + text
-                btn.imagePosition = .imageLeading
-                if let sym = NSImage(systemSymbolName: "exclamationmark.bubble.fill", accessibilityDescription: text) {
-                    sym.isTemplate = true
-                    btn.image = sym
-                }
+                btn.image = self.makeSymbol("exclamationmark.bubble.fill", description: "等待确认")
                 btn.contentTintColor = NSColor.systemOrange
-                btn.layer?.backgroundColor = NSColor.systemOrange.withAlphaComponent(0.16).cgColor
-                self.resizeForTitle(text)
+                btn.layer?.backgroundColor = NSColor.systemOrange.withAlphaComponent(0.18).cgColor
+                btn.toolTip = cleanLabel.isEmpty ? "等待确认 · 点击查看" : cleanLabel
             case "done":
-                let text = cleanLabel.isEmpty ? "已更新" : cleanLabel
-                btn.title = " " + text
-                btn.imagePosition = .imageLeading
-                if let sym = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: text) {
-                    sym.isTemplate = true
-                    btn.image = sym
-                }
+                btn.image = self.makeSymbol("checkmark.circle.fill", description: "已更新")
                 btn.contentTintColor = NSColor.systemGreen
-                btn.layer?.backgroundColor = NSColor.systemGreen.withAlphaComponent(0.15).cgColor
-                self.resizeForTitle(text)
+                btn.layer?.backgroundColor = NSColor.systemGreen.withAlphaComponent(0.16).cgColor
+                btn.toolTip = cleanLabel.isEmpty ? "修改完成" : cleanLabel
+            case "error":
+                btn.image = self.makeSymbol("exclamationmark.triangle.fill", description: "修改失败")
+                btn.contentTintColor = NSColor.systemRed
+                btn.layer?.backgroundColor = NSColor.systemRed.withAlphaComponent(0.16).cgColor
+                btn.toolTip = cleanLabel.isEmpty ? "修改失败 · 点击查看详情" : cleanLabel
             default:
-                btn.title = ""
-                btn.imagePosition = .imageOnly
-                if let sym = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: "快捷修改") {
-                    sym.isTemplate = true
-                    btn.image = sym
-                }
+                btn.image = self.makeSymbol("wand.and.stars", description: "圈选批注快捷修改")
                 btn.contentTintColor = nil
                 btn.layer?.backgroundColor = NSColor.clear.cgColor
-                btn.frame = NSRect(x: 4, y: 3, width: 28, height: 22)
-                self.view.frame = NSRect(x: 0, y: 0, width: 38, height: 28)
+                btn.toolTip = "圈选批注快捷修改"
             }
         }
-    }
-
-    private func resizeForTitle(_ text: String) {
-        let attrs: [NSAttributedString.Key: Any] = [.font: button.font ?? NSFont.systemFont(ofSize: 11.5, weight: .medium)]
-        let textWidth = ceil((text as NSString).size(withAttributes: attrs).width)
-        let btnWidth = max(68, min(176, textWidth + 36))
-        button.frame = NSRect(x: 4, y: 3, width: btnWidth, height: 22)
-        view.frame = NSRect(x: 0, y: 0, width: btnWidth + 10, height: 28)
     }
 }
 
@@ -1629,11 +1654,16 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     var floatingPanel: NSPanel?
     var floatingWebView: WKWebView?
     var statusItem: NSStatusItem?
+    var trayMenu: NSMenu?
+    var trayPopoverMode: Bool = false
     var trayMenuTargets: [TrayMenuTarget] = []
     var quickEditAccessory: TitlebarQuickEditAccessory?
     private var reloadSignalSource: DispatchSourceSignal?
     private var allowedExternalFiles: Set<String> = []
     private var allowedExternalDirs: Set<String> = []
+    private var defaultMainMovableByBackground: Bool = false
+    private var defaultFloatingMovableByBackground: Bool = false
+    private var dragLocked: Bool = false
 
     var trayEnabled: Bool = false
     var hideOnClose: Bool = false
@@ -1813,6 +1843,19 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }
     }
 
+    private func resolveWindowLevel(_ raw: String?, alwaysOnTop: Bool?, defaultFloating: Bool = false) -> NSWindow.Level {
+        switch (raw ?? "").lowercased() {
+        case "desktop", "desktopicon":
+            return NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        case "floating", "top":
+            return .floating
+        case "normal":
+            return .normal
+        default:
+            return (alwaysOnTop ?? defaultFloating) ? .floating : .normal
+        }
+    }
+
     private func resolveVibrancyMaterial(_ raw: String?) -> NSVisualEffectView.Material? {
         switch (raw ?? "none").lowercased() {
         case "hud", "hudwindow":
@@ -1947,15 +1990,24 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         if titleBarStyle == "hiddenInset" {
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
+            let toolbar = NSToolbar(identifier: NSToolbar.Identifier("dsh.app.unified.toolbar"))
+            window.toolbar = toolbar
+            if #available(macOS 11.0, *) {
+                window.toolbarStyle = .unifiedCompact
+                window.titlebarSeparatorStyle = .none
+            }
         }
         if transparent {
             window.isOpaque = false
             window.backgroundColor = .clear
         }
         window.hasShadow = winCfg?.shadow ?? true
-        window.isMovableByWindowBackground = winCfg?.movableByBackground ?? (titleBarStyle == "frameless")
-        if winCfg?.alwaysOnTop == true {
-            window.level = .floating
+        let mainMovableBg = winCfg?.movableByBackground ?? (titleBarStyle == "frameless")
+        self.defaultMainMovableByBackground = mainMovableBg
+        window.isMovableByWindowBackground = mainMovableBg
+        window.level = resolveWindowLevel(winCfg?.windowLevel, alwaysOnTop: winCfg?.alwaysOnTop, defaultFloating: false)
+        if winCfg?.windowLevel?.lowercased() == "desktop" {
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         }
         window.center()
         window.isReleasedWhenClosed = false
@@ -1977,7 +2029,8 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         )
 
         if quickEditEnabled {
-            let accessory = TitlebarQuickEditAccessory { [weak self] in
+            let barHeight = CGFloat(BridgeScript.titleBarHeight(for: titleBarStyle))
+            let accessory = TitlebarQuickEditAccessory(barHeight: barHeight) { [weak self] in
                 self?.emitEvent("quickEdit:toggle", payload: [:])
             }
             window.addTitlebarAccessoryViewController(accessory)
@@ -2003,20 +2056,37 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         return true
     }
 
+    func windowDidResignKey(_ notification: Notification) {
+        guard let win = notification.object as? NSWindow else { return }
+        if win === floatingPanel {
+            let autoHide = manifest.runtime?.floating?.hideOnBlur ?? trayPopoverMode
+            if autoHide && !isQuitting {
+                floatingPanel?.orderOut(nil)
+            }
+        } else if win === mainWindow {
+            if manifest.runtime?.window?.hideOnBlur == true && !isQuitting {
+                mainWindow?.orderOut(nil)
+            }
+        }
+    }
+
     // MARK: Floating NSPanel
 
     private func ensureFloatingPanel(config: FloatingConfig? = nil) {
         if floatingPanel != nil { return }
         let cfg = config ?? manifest.runtime?.floating
-        let width = CGFloat(cfg?.width ?? 360)
-        let height = CGFloat(cfg?.height ?? 480)
+        let width = CGFloat(cfg?.width ?? (trayPopoverMode ? 340 : 360))
+        let height = CGFloat(cfg?.height ?? (trayPopoverMode ? 420 : 300))
         let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
         let x = CGFloat(cfg?.x ?? Double(screenFrame.maxX - width - 24))
         let y = CGFloat(cfg?.y ?? Double(screenFrame.maxY - height - 48))
 
-        let titleBarStyle = normalizeTitleBarStyle(cfg?.titleBarStyle)
-        let hasVibrancy = resolveVibrancyMaterial(cfg?.vibrancy) != nil
-        let transparent = (cfg?.transparent ?? false) || hasVibrancy
+        let defaultFloatStyle = trayPopoverMode ? "frameless" : "default"
+        let titleBarStyle = normalizeTitleBarStyle(cfg?.titleBarStyle ?? defaultFloatStyle)
+        let effectiveVibrancy = cfg?.vibrancy ?? (trayPopoverMode ? "popover" : nil)
+        let hasVibrancy = resolveVibrancyMaterial(effectiveVibrancy) != nil
+        let transparent = (cfg?.transparent ?? trayPopoverMode) || hasVibrancy
+        let effectiveRadius = cfg?.cornerRadius ?? (trayPopoverMode ? 14 : 0)
 
         var style: NSWindow.StyleMask
         if titleBarStyle == "frameless" {
@@ -2043,8 +2113,10 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             panel.backgroundColor = .clear
         }
         panel.hasShadow = cfg?.shadow ?? true
-        panel.isMovableByWindowBackground = cfg?.movableByBackground ?? (titleBarStyle == "frameless")
-        panel.level = (cfg?.alwaysOnTop ?? true) ? .floating : .normal
+        let floatMovableBg = cfg?.movableByBackground ?? (titleBarStyle == "frameless" && !trayPopoverMode)
+        self.defaultFloatingMovableByBackground = floatMovableBg
+        panel.isMovableByWindowBackground = floatMovableBg
+        panel.level = resolveWindowLevel(cfg?.windowLevel, alwaysOnTop: cfg?.alwaysOnTop, defaultFloating: true)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -2062,8 +2134,8 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             into: panel,
             webView: webView,
             transparent: transparent,
-            vibrancy: cfg?.vibrancy,
-            cornerRadius: cfg?.cornerRadius
+            vibrancy: effectiveVibrancy,
+            cornerRadius: effectiveRadius
         )
 
         let entry = cfg?.entry ?? manifest.runtime?.entry ?? "ui/index.html"
@@ -2115,6 +2187,7 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     private func setupTray(config: TrayConfig?) {
         ensureStatusItem()
+        self.trayPopoverMode = config?.popover ?? false
         let title = TrayIconResolver.resolveTitle(config: config)
         statusItem?.button?.title = title
         statusItem?.button?.toolTip = config?.tooltip ?? manifest.name ?? appInfo.appId
@@ -2131,16 +2204,59 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         if let customItems = config?.menu, !customItems.isEmpty {
             applyTrayMenu(items: customItems)
         } else {
-            var defaults: [TrayMenuItemConfig] = [
-                TrayMenuItemConfig(id: "__show_window", label: "Show Window", type: "normal", enabled: true, checked: false, shortcut: nil)
-            ]
-            if manifest.runtime?.floating?.enabled == true {
-                defaults.append(TrayMenuItemConfig(id: "__toggle_floating", label: "Toggle Floating", type: "normal", enabled: true, checked: false, shortcut: nil))
+            var defaults: [TrayMenuItemConfig] = []
+            if manifest.runtime?.window?.showOnLaunch != false || !trayPopoverMode {
+                defaults.append(TrayMenuItemConfig(id: "__show_window", label: "Show Window", type: "normal", enabled: true, checked: false, shortcut: nil))
+            }
+            if manifest.runtime?.floating?.enabled == true || trayPopoverMode {
+                defaults.append(TrayMenuItemConfig(id: "__toggle_floating", label: trayPopoverMode ? "Toggle Popover" : "Toggle Floating", type: "normal", enabled: true, checked: false, shortcut: nil))
             }
             defaults.append(TrayMenuItemConfig(id: nil, label: nil, type: "separator", enabled: nil, checked: nil, shortcut: nil))
             defaults.append(TrayMenuItemConfig(id: "__quit", label: "Quit", type: "normal", enabled: true, checked: false, shortcut: "q"))
             applyTrayMenu(items: defaults)
         }
+
+        if trayPopoverMode, let btn = statusItem?.button {
+            statusItem?.menu = nil
+            btn.target = self
+            btn.action = #selector(handleTrayButtonClick(_:))
+            btn.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+    }
+
+    @objc private func handleTrayButtonClick(_ sender: Any?) {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || (event?.modifierFlags.contains(.control) == true) {
+            if let menu = trayMenu, let btn = statusItem?.button {
+                statusItem?.menu = menu
+                btn.performClick(nil)
+                statusItem?.menu = nil
+            }
+            return
+        }
+        toggleTrayPopover()
+    }
+
+    private func toggleTrayPopover() {
+        ensureFloatingPanel()
+        guard let panel = floatingPanel else { return }
+        if panel.isVisible {
+            panel.orderOut(nil)
+            return
+        }
+        if let btn = statusItem?.button, let btnWin = btn.window {
+            let btnRect = btnWin.convertToScreen(btn.convert(btn.bounds, to: nil))
+            let screen = btnWin.screen ?? NSScreen.main
+            let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+            let w = panel.frame.width
+            let h = panel.frame.height
+            var x = btnRect.midX - w / 2.0
+            x = max(visible.minX + 8, min(x, visible.maxX - w - 8))
+            let y = max(visible.minY + 8, btnRect.minY - h - 6)
+            panel.setFrameOrigin(NSPoint(x: x, y: y))
+        }
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func ensureStatusItem() {
@@ -2189,7 +2305,10 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             menu.addItem(menuItem)
         }
 
-        statusItem?.menu = menu
+        self.trayMenu = menu
+        if !trayPopoverMode {
+            statusItem?.menu = menu
+        }
     }
 
     private func handleBuiltInTrayId(_ id: String) {
@@ -2325,11 +2444,23 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "width and height are required"])
                 return
             }
-            mainWindow?.setContentSize(NSSize(width: max(200, CGFloat(w)), height: max(150, CGFloat(h))))
+            let targetWin: NSWindow? = (sourceWebView === floatingWebView) ? floatingPanel : mainWindow
+            if let win = targetWin {
+                let minW: CGFloat = (win === floatingPanel) ? 160 : 200
+                let minH: CGFloat = (win === floatingPanel) ? 48 : 150
+                let newContent = NSSize(width: max(minW, CGFloat(w)), height: max(minH, CGFloat(h)))
+                var nextFrame = win.frameRect(forContentRect: NSRect(origin: .zero, size: newContent))
+                // Anchor top-left so expanding floating capsules grow smoothly downward
+                nextFrame.origin.x = win.frame.origin.x
+                nextFrame.origin.y = win.frame.maxY - nextFrame.size.height
+                let animate = params["animate"] as? Bool ?? false
+                win.setFrame(nextFrame, display: true, animate: animate)
+            }
             resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
 
         case "window.center":
-            mainWindow?.center()
+            let targetWin: NSWindow? = (sourceWebView === floatingWebView) ? floatingPanel : mainWindow
+            targetWin?.center()
             resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
 
         case "window.minimize":
@@ -2338,7 +2469,9 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
         case "window.close":
             let force = params["force"] as? Bool ?? false
-            if force {
+            if sourceWebView === floatingWebView {
+                floatingPanel?.orderOut(nil)
+            } else if force {
                 let prev = hideOnClose
                 hideOnClose = false
                 mainWindow?.close()
@@ -2349,16 +2482,39 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
 
         case "window.startDrag":
+            if dragLocked {
+                resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true, "locked": true])
+                return
+            }
             let targetWindow: NSWindow? = (sourceWebView === floatingWebView) ? floatingPanel : mainWindow
             if let win = targetWindow, let event = NSApp.currentEvent {
                 win.performDrag(with: event)
             }
             resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
 
+        case "window.setMovable":
+            let movable = params["movable"] as? Bool ?? true
+            self.dragLocked = !movable
+            let isFloat = (sourceWebView === floatingWebView)
+            if let win: NSWindow = isFloat ? floatingPanel : mainWindow {
+                win.isMovable = movable
+                win.isMovableByWindowBackground = movable
+                    ? (isFloat ? defaultFloatingMovableByBackground : defaultMainMovableByBackground)
+                    : false
+            }
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true, "movable": movable])
+
         case "window.setAlwaysOnTop":
             let onTop = params["alwaysOnTop"] as? Bool ?? true
-            mainWindow?.level = onTop ? .floating : .normal
+            let targetWin: NSWindow? = (sourceWebView === floatingWebView) ? floatingPanel : mainWindow
+            targetWin?.level = onTop ? .floating : .normal
             resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+
+        case "window.setLevel":
+            let levelStr = params["level"] as? String ?? "normal"
+            let targetWin: NSWindow? = (sourceWebView === floatingWebView) ? floatingPanel : mainWindow
+            targetWin?.level = resolveWindowLevel(levelStr, alwaysOnTop: nil, defaultFloating: false)
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true, "level": levelStr])
 
         // --- Floating Window ---
         case "floating.show":
@@ -3014,6 +3170,343 @@ func runApprovalDialog(payloadBase64: String?) -> Int32 {
     return 0
 }
 
+// MARK: - Standalone Native Floating Build Panel (--build-panel)
+
+struct BuildPanelPayload: Codable {
+    var url: String
+    var appId: String?
+    var appName: String?
+    var sessionId: String?
+    var token: String?
+    var width: Double?
+    var height: Double?
+    var alwaysOnTop: Bool?
+}
+
+final class BuildPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKUIDelegate {
+    let payload: BuildPanelPayload
+    var panel: NSPanel?
+    var webView: WKWebView?
+    private var expandedSize: NSSize
+    private var preVisualFrame: NSRect?
+    private var isCollapsed = false
+    private var focusSignalSource: DispatchSourceSignal?
+
+    init(payload: BuildPanelPayload) {
+        self.payload = payload
+        let w = CGFloat(max(300, min(payload.width ?? 420, 760)))
+        let h = CGFloat(max(240, min(payload.height ?? 560, 860)))
+        self.expandedSize = NSSize(width: w, height: h)
+        super.init()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let w = expandedSize.width
+        let h = expandedSize.height
+        let origin = NSPoint(x: screenFrame.maxX - w - 20, y: screenFrame.maxY - h - 24)
+        let rect = NSRect(origin: origin, size: NSSize(width: w, height: h))
+
+        let panel = NSPanel(
+            contentRect: rect,
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = payload.appName ?? "正在构建"
+        panel.titlebarAppearsTransparent = true
+        panel.titleVisibility = .hidden
+        let toolbar = NSToolbar(identifier: NSToolbar.Identifier("dsh.buildpanel.toolbar"))
+        panel.toolbar = toolbar
+        if #available(macOS 11.0, *) {
+            panel.toolbarStyle = .unifiedCompact
+            panel.titlebarSeparatorStyle = .none
+        }
+        panel.minSize = NSSize(width: 280, height: 110)
+        panel.level = (payload.alwaysOnTop ?? true) ? .floating : .normal
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+
+        let ucc = WKUserContentController()
+        let bridgeJS = """
+        (function() {
+          if (window.dshBuildPanel) return;
+          var nextId = 1;
+          var pending = new Map();
+          function invoke(method, params) {
+            return new Promise(function(resolve, reject) {
+              var id = nextId++;
+              pending.set(id, { resolve: resolve, reject: reject });
+              try {
+                window.webkit.messageHandlers.dshBuildPanel.postMessage({ id: id, method: method, params: params || {} });
+              } catch (err) {
+                pending.delete(id);
+                reject(err);
+              }
+            });
+          }
+          window.__dshBuildPanelResolve = function(id, ok, payload) {
+            var entry = pending.get(id);
+            if (!entry) return;
+            pending.delete(id);
+            if (ok) entry.resolve(payload);
+            else entry.reject(new Error((payload && payload.message) || String(payload || 'Error')));
+          };
+          document.addEventListener('mousedown', function(ev) {
+            if (ev.button !== 0 || ev.detail >= 2) return;
+            var target = ev.target;
+            if (!target || typeof target.closest !== 'function') return;
+            if (target.closest('button, a, input, textarea, select, [data-dsh-no-drag]')) return;
+            if (target.closest('[data-dsh-drag]')) {
+              invoke('startDrag').catch(function() {});
+            }
+          }, true);
+          window.dshBuildPanel = {
+            setAlwaysOnTop: function(v) { return invoke('setAlwaysOnTop', { alwaysOnTop: Boolean(v) }); },
+            setCollapsed: function(v) { return invoke('setCollapsed', { collapsed: Boolean(v) }); },
+            setSize: function(w, h) { return invoke('setSize', { width: Number(w), height: Number(h) }); },
+            expandForVisual: function(opts) { return invoke('expandForVisual', opts || {}); },
+            restoreFromVisual: function() { return invoke('restoreFromVisual', {}); },
+            openAppCenter: function(opts) { return invoke('openAppCenter', opts || {}); },
+            startDrag: function() { return invoke('startDrag'); },
+            close: function() { return invoke('close'); }
+          };
+        })();
+        """
+        ucc.addUserScript(WKUserScript(source: bridgeJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.add(WeakScriptMessageHandler(delegate: self), name: "dshBuildPanel")
+
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController = ucc
+        let wv = WKWebView(frame: NSRect(origin: .zero, size: rect.size), configuration: cfg)
+        wv.autoresizingMask = [.width, .height]
+        wv.uiDelegate = self
+        wv.setValue(false, forKey: "drawsBackground")
+
+        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: rect.size))
+        effect.material = .popover
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.autoresizingMask = [.width, .height]
+        effect.wantsLayer = true
+        effect.layer?.cornerRadius = 14
+        effect.layer?.masksToBounds = true
+        effect.addSubview(wv)
+        panel.contentView = effect
+
+        if let url = URL(string: payload.url) {
+            wv.load(URLRequest(url: url))
+        }
+
+        // SIGUSR2 brings an existing build panel back to front
+        Darwin.signal(SIGUSR2, SIG_IGN)
+        let sig = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
+        sig.setEventHandler { [weak self] in
+            self?.panel?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        sig.resume()
+        self.focusSignalSource = sig
+
+        self.panel = panel
+        self.webView = wv
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        focusSignalSource?.cancel()
+        focusSignalSource = nil
+        NSApp.terminate(nil)
+    }
+
+    @available(macOS 12.0, *)
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        if origin.host == "127.0.0.1" || origin.host == "localhost" {
+            decisionHandler(.grant)
+        } else {
+            decisionHandler(.prompt)
+        }
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "dshBuildPanel",
+              let body = message.body as? [String: Any],
+              let id = body["id"] as? Int,
+              let method = body["method"] as? String else { return }
+        let params = body["params"] as? [String: Any] ?? [:]
+
+        func resolve(_ ok: Bool, _ result: Any) {
+            let js = "window.__dshBuildPanelResolve && window.__dshBuildPanelResolve(\(id), \(ok ? "true" : "false"), \(jsonStringify(result)));"
+            DispatchQueue.main.async { [weak self] in
+                self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+            }
+        }
+
+        switch method {
+        case "startDrag":
+            if let win = panel, let ev = NSApp.currentEvent {
+                win.performDrag(with: ev)
+            }
+            resolve(true, ["ok": true])
+
+        case "setAlwaysOnTop":
+            let onTop = params["alwaysOnTop"] as? Bool ?? true
+            panel?.level = onTop ? .floating : .normal
+            resolve(true, ["ok": true, "alwaysOnTop": onTop])
+
+        case "setCollapsed":
+            let collapsed = params["collapsed"] as? Bool ?? !isCollapsed
+            if let win = panel {
+                if collapsed && !isCollapsed {
+                    expandedSize = win.frame.size
+                    let nextH: CGFloat = 122
+                    var frame = win.frame
+                    frame.origin.y = frame.maxY - nextH
+                    frame.size.height = nextH
+                    frame.size.width = min(frame.size.width, 340)
+                    win.setFrame(frame, display: true, animate: true)
+                    isCollapsed = true
+                } else if !collapsed && isCollapsed {
+                    var frame = win.frame
+                    frame.origin.y = frame.maxY - expandedSize.height
+                    frame.size = expandedSize
+                    win.setFrame(frame, display: true, animate: true)
+                    isCollapsed = false
+                }
+            }
+            resolve(true, ["ok": true, "collapsed": isCollapsed])
+
+        case "setSize":
+            if let win = panel,
+               let w = (params["width"] as? Double) ?? (params["width"] as? NSNumber)?.doubleValue,
+               let h = (params["height"] as? Double) ?? (params["height"] as? NSNumber)?.doubleValue {
+                let screen = (win.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+                var frame = win.frame
+                let nw = min(screen.width - 24, max(280, CGFloat(w)))
+                let nh = min(screen.height - 24, max(110, CGFloat(h)))
+                frame.origin.x = min(max(screen.minX + 12, frame.maxX - nw), screen.maxX - nw - 12)
+                frame.origin.y = min(max(screen.minY + 12, frame.maxY - nh), screen.maxY - nh - 12)
+                frame.size = NSSize(width: nw, height: nh)
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.22
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    win.animator().setFrame(frame, display: true)
+                }
+            }
+            resolve(true, ["ok": true])
+
+        case "expandForVisual":
+            if let win = panel {
+                let minW = CGFloat((params["minWidth"] as? Double) ?? (params["minWidth"] as? NSNumber)?.doubleValue ?? 820)
+                let minH = CGFloat((params["minHeight"] as? Double) ?? (params["minHeight"] as? NSNumber)?.doubleValue ?? 640)
+                if isCollapsed {
+                    isCollapsed = false
+                }
+                let current = win.frame
+                if current.width >= minW && current.height >= minH {
+                    resolve(true, ["ok": true, "expanded": false])
+                    return
+                }
+                if preVisualFrame == nil {
+                    preVisualFrame = current
+                }
+                let screen = (win.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+                let targetW = min(screen.width * 0.84, max(minW, 1020))
+                let targetH = min(screen.height * 0.84, max(minH, 740))
+                let targetX = min(max(screen.minX + 16, current.maxX - targetW), screen.maxX - targetW - 16)
+                let targetY = min(max(screen.minY + 16, current.maxY - targetH), screen.maxY - targetH - 16)
+                let nextFrame = NSRect(x: targetX, y: targetY, width: targetW, height: targetH)
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.24
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    win.animator().setFrame(nextFrame, display: true)
+                }
+                win.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                resolve(true, ["ok": true, "expanded": true])
+            } else {
+                resolve(true, ["ok": false, "expanded": false])
+            }
+
+        case "restoreFromVisual":
+            if let win = panel, let saved = preVisualFrame {
+                preVisualFrame = nil
+                let screen = (win.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+                var nextFrame = saved
+                nextFrame.size.width = min(screen.width - 24, max(280, nextFrame.size.width))
+                nextFrame.size.height = min(screen.height - 24, max(120, nextFrame.size.height))
+                nextFrame.origin.x = min(max(screen.minX + 12, nextFrame.origin.x), screen.maxX - nextFrame.size.width - 12)
+                nextFrame.origin.y = min(max(screen.minY + 12, nextFrame.origin.y), screen.maxY - nextFrame.size.height - 12)
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.22
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    win.animator().setFrame(nextFrame, display: true)
+                }
+                resolve(true, ["ok": true, "restored": true])
+            } else {
+                resolve(true, ["ok": true, "restored": false])
+            }
+
+        case "openAppCenter":
+            let view = params["view"] as? String ?? "create"
+            let sid = (params["sessionId"] as? String) ?? payload.sessionId
+            let info = AppRuntimeInfo(
+                appId: payload.appId ?? "app-center",
+                appDir: "",
+                appToken: payload.token ?? "",
+                sdkDir: nil
+            )
+            let mgr = DSHRuntimeManager(appInfo: info)
+            mgr.openAppCenter(view: view, sessionId: sid, error: nil) { res in
+                resolve(true, res)
+            }
+
+        case "close":
+            resolve(true, ["ok": true])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+                self?.panel?.close()
+            }
+
+        default:
+            resolve(false, ["message": "Unknown build panel method: \(method)"])
+        }
+    }
+}
+
+func runBuildPanel(payloadBase64: String?) -> Int32 {
+    var rawData: Data?
+    if let b64 = payloadBase64, !b64.isEmpty {
+        rawData = Data(base64Encoded: b64)
+    } else {
+        rawData = FileHandle.standardInput.readDataToEndOfFile()
+    }
+    guard let data = rawData,
+          let payload = try? JSONDecoder().decode(BuildPanelPayload.self, from: data),
+          !payload.url.isEmpty else {
+        fputs("Invalid build panel payload\n", stderr)
+        return 1
+    }
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let delegate = BuildPanelDelegate(payload: payload)
+    app.delegate = delegate
+    app.run()
+    return 0
+}
+
 // MARK: - Self-Test Runner (Headless CI Verification)
 
 func runSelfTests(cli: CLIOptions) -> Int32 {
@@ -3070,7 +3563,7 @@ func runSelfTests(cli: CLIOptions) -> Int32 {
                 parsedManifest?.runtime?.hotkeys?.count == 1)
 
     // 3. Bridge script & JSON serialization
-    let bridgeJS = BridgeScript.generate(appId: "self-test-app", appDir: "/tmp/test", isFloating: false, titleBarStyle: "default", quickEditEnabled: true)
+    let bridgeJS = BridgeScript.generate(appId: "self-test-app", appDir: "/tmp/test", isFloating: false, titleBarStyle: "hiddenInset", quickEditEnabled: true)
     assertCheck("bridge.script.contains_apis",
                 bridgeJS.contains("window.dshNative") &&
                 bridgeJS.contains("window.__dshNativeEmit") &&
@@ -3079,6 +3572,10 @@ func runSelfTests(cli: CLIOptions) -> Int32 {
                 bridgeJS.contains("floating.load") &&
                 bridgeJS.contains("hotkey.register") &&
                 bridgeJS.contains("window.startDrag") &&
+                bridgeJS.contains("window.setMovable") &&
+                bridgeJS.contains("window.setLevel") &&
+                bridgeJS.contains("--dsh-titlebar-height") &&
+                bridgeJS.contains("38px") &&
                 bridgeJS.contains("system.saveFile") &&
                 bridgeJS.contains("system.readFile") &&
                 bridgeJS.contains("system.writeFile") &&
@@ -3089,6 +3586,9 @@ func runSelfTests(cli: CLIOptions) -> Int32 {
     let approvalSample = "{\"approvalId\":\"a1\",\"appId\":\"demo\",\"appName\":\"Demo\",\"summary\":\"Click button\",\"timeoutMs\":30000}"
     let parsedApproval = try? JSONDecoder().decode(ApprovalDialogPayload.self, from: Data(approvalSample.utf8))
     assertCheck("approval.payload.decode", parsedApproval?.approvalId == "a1" && parsedApproval?.timeoutMs == 30000)
+    let buildPanelSample = "{\"url\":\"http://127.0.0.1:9999/v1/ui/build-panel\",\"appId\":\"demo\",\"appName\":\"Demo\",\"sessionId\":\"s1\",\"width\":420,\"height\":560}"
+    let parsedBuildPanel = try? JSONDecoder().decode(BuildPanelPayload.self, from: Data(buildPanelSample.utf8))
+    assertCheck("build_panel.payload.decode", parsedBuildPanel?.sessionId == "s1" && parsedBuildPanel?.width == 420)
     let serialized = jsonStringify(["ok": true, "id": "self-test-app", "count": 42])
     assertCheck("bridge.json.roundtrip", serialized.contains("\"self-test-app\"") && serialized.contains("42"))
 
@@ -3226,6 +3726,10 @@ if cliOptions.selfTest {
 
 if cliOptions.approvalDialog {
     exit(runApprovalDialog(payloadBase64: cliOptions.approvalPayloadBase64))
+}
+
+if cliOptions.buildPanel {
+    exit(runBuildPanel(payloadBase64: cliOptions.buildPanelPayloadBase64))
 }
 
 let (appInfo, manifest) = loadAppConfig(cli: cliOptions)

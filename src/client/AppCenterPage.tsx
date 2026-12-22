@@ -77,11 +77,37 @@ export function AppCenterPage({ ctx, t, askInterceptor }: AppCenterPageProps) {
   const focusHeadingRef = useRef(false)
   const headingId = useId()
 
+  const applyIncomingNav = useCallback(
+    (incomingNav: PendingNavIntent | null | undefined, appList: AppSummary[]) => {
+      if (!incomingNav || typeof incomingNav.view !== 'string') return
+      void callAppCenterRpc(ctx, 'consumePendingNav', undefined).catch(() => {})
+      if (incomingNav.view === 'troubleshoot') {
+        setView({
+          kind: 'troubleshoot',
+          initialError: incomingNav.error,
+          fromAppId: incomingNav.appId,
+        })
+      } else if (incomingNav.view === 'create' && incomingNav.sessionId && incomingNav.appId) {
+        const matched = appList.find((a) => a.id === incomingNav.appId)
+        setView({
+          kind: 'create',
+          appId: incomingNav.appId,
+          appName: matched?.name || incomingNav.appId,
+          sessionId: incomingNav.sessionId,
+        })
+      } else if (incomingNav.view === 'detail' && incomingNav.appId) {
+        setView({ kind: 'detail', appId: incomingNav.appId })
+      }
+    },
+    [ctx],
+  )
+
   const refreshState = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
       const state = await callAppCenterRpc(ctx, 'getState', undefined)
-      setApps(Array.isArray(state.apps) ? state.apps : [])
+      const nextApps = Array.isArray(state.apps) ? state.apps : []
+      setApps(nextApps)
       setActiveBuilds(Array.isArray(state.activeBuilds) ? state.activeBuilds : [])
       setBridge(state.bridge ?? null)
       setVoice(state.voice ?? null)
@@ -93,27 +119,7 @@ export function AppCenterPage({ ctx, t, askInterceptor }: AppCenterPageProps) {
       setSpeechAvailable(Boolean(state.speechAvailable))
 
       // Consume cross-window pending navigation intent (e.g. from external APP Troubleshoot or Quick-Edit)
-      const incomingNav: PendingNavIntent | null | undefined = state.pendingNav
-      if (incomingNav && typeof incomingNav.view === 'string') {
-        void callAppCenterRpc(ctx, 'consumePendingNav', undefined).catch(() => {})
-        if (incomingNav.view === 'troubleshoot') {
-          setView({
-            kind: 'troubleshoot',
-            initialError: incomingNav.error,
-            fromAppId: incomingNav.appId,
-          })
-        } else if (incomingNav.view === 'create' && incomingNav.sessionId && incomingNav.appId) {
-          const matched = (state.apps || []).find((a) => a.id === incomingNav.appId)
-          setView({
-            kind: 'create',
-            appId: incomingNav.appId,
-            appName: matched?.name || incomingNav.appId,
-            sessionId: incomingNav.sessionId,
-          })
-        } else if (incomingNav.view === 'detail' && incomingNav.appId) {
-          setView({ kind: 'detail', appId: incomingNav.appId })
-        }
-      }
+      applyIncomingNav(state.pendingNav, nextApps)
 
       // Sync mode between client localStorage and Host state cleanly
       const localMode = readStoredMode()
@@ -130,11 +136,24 @@ export function AppCenterPage({ ctx, t, askInterceptor }: AppCenterPageProps) {
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [ctx])
+  }, [ctx, applyIncomingNav])
 
   useEffect(() => {
     void refreshState(false)
   }, [refreshState])
+
+  // Receive instant cross-window deep-link events even when AppCenterPage is already on create/detail/settings
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const onPendingNav = (ev: Event) => {
+      const detail = (ev as CustomEvent<PendingNavIntent>).detail
+      if (detail) {
+        applyIncomingNav(detail, apps)
+      }
+    }
+    window.addEventListener('dsh-app-center:pending-nav', onPendingNav)
+    return () => window.removeEventListener('dsh-app-center:pending-nav', onPendingNav)
+  }, [applyIncomingNav, apps])
 
   // Background poll on list view so active builds, CUA approvals and newly created apps show up live
   useEffect(() => {
@@ -192,10 +211,18 @@ export function AppCenterPage({ ctx, t, askInterceptor }: AppCenterPageProps) {
     )
   }, [ctx, mode, t])
 
-  const handleInstantCreate = useCallback(async (idea: string) => {
+  const handleInstantCreate = useCallback(async (
+    idea: string,
+    opts?: { skipSelfVerify?: boolean; model?: { provider: string; model: string; reasoningEffort?: string } | null },
+  ) => {
     if (mode === null) return
     try {
-      const result = await callAppCenterRpc(ctx, 'startCreate', { idea, mode })
+      const result = await callAppCenterRpc(ctx, 'startCreate', {
+        idea,
+        mode,
+        skipSelfVerify: opts?.skipSelfVerify ?? false,
+        ...(opts?.model ? { model: opts.model } : {}),
+      })
       setView({
         kind: 'create',
         appId: result.appId,

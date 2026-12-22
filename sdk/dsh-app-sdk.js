@@ -704,7 +704,7 @@
           provider: opts?.provider,
         })
       },
-      async startRecording({ language, provider, targetSampleRate = 16000 } = {}) {
+      async startRecording({ language, provider, targetSampleRate = 16000, onLevel } = {}) {
         if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
           throw new DSHBridgeError('AUDIO_UNAVAILABLE', 'Microphone recording requires a browser/WebView with navigator.mediaDevices.getUserMedia.')
         }
@@ -715,9 +715,38 @@
 
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
         const audioCtx = new AudioCtx()
+        if (audioCtx.state === 'suspended') {
+          try { await audioCtx.resume() } catch {}
+        }
         const source = audioCtx.createMediaStreamSource(stream)
         const chunks = []
         let recording = true
+
+        // Optional live RMS audio level callback for visual waveform feedback
+        let analyser = null
+        let levelTimer = null
+        if (typeof onLevel === 'function' && typeof audioCtx.createAnalyser === 'function') {
+          try {
+            analyser = audioCtx.createAnalyser()
+            analyser.fftSize = 256
+            source.connect(analyser)
+            const samples = new Float32Array(analyser.fftSize)
+            levelTimer = setInterval(() => {
+              if (!recording || !analyser) return
+              try {
+                analyser.getFloatTimeDomainData(samples)
+                let sum = 0
+                for (let i = 0; i < samples.length; i += 1) {
+                  sum += samples[i] * samples[i]
+                }
+                const rms = Math.sqrt(sum / Math.max(1, samples.length))
+                onLevel(Math.min(1, rms * 5))
+              } catch {}
+            }, 65)
+          } catch {
+            analyser = null
+          }
+        }
 
         // Use MediaRecorder when supported, falling back to PCM capture
         const useMediaRecorder = typeof globalThis.MediaRecorder === 'function'
@@ -742,6 +771,14 @@
 
         const cleanup = async () => {
           recording = false
+          if (levelTimer) {
+            clearInterval(levelTimer)
+            levelTimer = null
+          }
+          if (analyser) {
+            try { analyser.disconnect() } catch {}
+            analyser = null
+          }
           try {
             stream.getTracks().forEach((t) => t.stop())
           } catch {}
@@ -775,30 +812,42 @@
             recording = false
             let wavBytes
 
-            if (useMediaRecorder && recorder) {
-              const blob = await new Promise((resolve, reject) => {
-                recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }))
-                recorder.onerror = (e) => reject(e.error || new Error('MediaRecorder error'))
-                if (recorder.state !== 'inactive') recorder.stop()
-                else resolve(new Blob(chunks))
-              })
-              const arrayBuf = await blob.arrayBuffer()
-              const decoded = await audioCtx.decodeAudioData(arrayBuf)
-              const mono = mixToMono(decoded)
-              wavBytes = encodePcm16Wav(mono, decoded.sampleRate, targetSampleRate)
-            } else {
-              let totalLen = 0
-              for (const c of chunks) totalLen += c.length
-              const merged = new Float32Array(totalLen)
-              let offset = 0
-              for (const c of chunks) {
-                merged.set(c, offset)
-                offset += c.length
+            try {
+              if (useMediaRecorder && recorder) {
+                const blob = await new Promise((resolve, reject) => {
+                  recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }))
+                  recorder.onerror = (e) => reject(e.error || new Error('MediaRecorder error'))
+                  if (recorder.state !== 'inactive') recorder.stop()
+                  else resolve(new Blob(chunks))
+                })
+                const arrayBuf = await blob.arrayBuffer()
+                if (arrayBuf.byteLength < 64) {
+                  throw new DSHBridgeError('RECORDING_TOO_SHORT', 'RECORDING_TOO_SHORT')
+                }
+                const decoded = await audioCtx.decodeAudioData(arrayBuf)
+                if (decoded.duration < 0.25) {
+                  throw new DSHBridgeError('RECORDING_TOO_SHORT', 'RECORDING_TOO_SHORT')
+                }
+                const mono = mixToMono(decoded)
+                wavBytes = encodePcm16Wav(mono, decoded.sampleRate, targetSampleRate)
+              } else {
+                let totalLen = 0
+                for (const c of chunks) totalLen += c.length
+                const merged = new Float32Array(totalLen)
+                let offset = 0
+                for (const c of chunks) {
+                  merged.set(c, offset)
+                  offset += c.length
+                }
+                if (merged.length / (audioCtx.sampleRate || 48000) < 0.25) {
+                  throw new DSHBridgeError('RECORDING_TOO_SHORT', 'RECORDING_TOO_SHORT')
+                }
+                wavBytes = encodePcm16Wav(merged, audioCtx.sampleRate, targetSampleRate)
               }
-              wavBytes = encodePcm16Wav(merged, audioCtx.sampleRate, targetSampleRate)
+            } finally {
+              await cleanup()
             }
 
-            await cleanup()
             const wavBase64 = bytesToBase64(wavBytes)
             return await stt.transcribe({ wavBase64, language, provider })
           },
@@ -980,12 +1029,14 @@
       hide: () => callNative('window', 'hide', []),
       focus: () => callNative('window', 'focus', []),
       setTitle: (title) => callNative('window', 'setTitle', [title]),
-      setSize: (w, h) => callNative('window', 'setSize', [w, h]),
+      setSize: (w, h, opts) => callNative('window', 'setSize', [w, h, opts]),
       center: () => callNative('window', 'center', []),
       minimize: () => callNative('window', 'minimize', []),
       close: (opts) => callNative('window', 'close', [opts]),
       startDrag: () => callNative('window', 'startDrag', []),
+      setMovable: (flag) => callNative('window', 'setMovable', [flag]),
       setAlwaysOnTop: (flag) => callNative('window', 'setAlwaysOnTop', [flag]),
+      setLevel: (level) => callNative('window', 'setLevel', [level]),
     }
 
     const floatingApi = {
@@ -1041,6 +1092,10 @@
         return await request('GET', `/v1/app/iterate/${encodeURIComponent(sessionId)}/status`, {
           silentError: true,
         })
+      },
+      async openBuildPanel(sessionId) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await request('POST', '/v1/app/build-panel/open', { body: { sessionId } })
       },
     }
 

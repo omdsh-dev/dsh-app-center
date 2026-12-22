@@ -44,6 +44,7 @@ export interface VoiceStatusInfo {
 
 export type AppTitleBarStyle = 'default' | 'hiddenInset' | 'frameless'
 export type AppVibrancyStyle = 'none' | 'hud' | 'popover' | 'sidebar' | 'underWindow'
+export type AppWindowLevel = 'normal' | 'floating' | 'desktop'
 
 export interface AppWindowConfig {
   width?: number
@@ -53,6 +54,7 @@ export interface AppWindowConfig {
   resizable?: boolean
   showOnLaunch?: boolean
   hideOnClose?: boolean
+  hideOnBlur?: boolean
   title?: string
   titleBarStyle?: AppTitleBarStyle
   transparent?: boolean
@@ -60,6 +62,7 @@ export interface AppWindowConfig {
   cornerRadius?: number
   shadow?: boolean
   alwaysOnTop?: boolean
+  windowLevel?: AppWindowLevel
   movableByBackground?: boolean
   quickEdit?: boolean
 }
@@ -72,8 +75,10 @@ export interface AppFloatingConfig {
   x?: number
   y?: number
   alwaysOnTop?: boolean
+  windowLevel?: AppWindowLevel
   nonActivating?: boolean
   showOnLaunch?: boolean
+  hideOnBlur?: boolean
   title?: string
   shortcut?: string
   titleBarStyle?: AppTitleBarStyle
@@ -90,6 +95,7 @@ export interface AppTrayConfig {
   tooltip?: string
   icon?: string
   hideOnClose?: boolean
+  popover?: boolean
 }
 
 export interface AppHotkeyConfig {
@@ -162,10 +168,54 @@ export interface LiveBuildActivity {
   recentActions?: string[]
 }
 
+export interface ModelReasoningEffort {
+  id: string
+  name: string
+  description?: string
+}
+
+export interface ModelReasoningSpec {
+  efforts: ModelReasoningEffort[]
+  defaultEffort?: string
+}
+
+export interface ModelCatalogItem {
+  id: string
+  name: string
+  description?: string
+  reasoning?: ModelReasoningSpec
+}
+
+export interface ModelProviderGroup {
+  id: string
+  name: string
+  models: ModelCatalogItem[]
+}
+
+export interface ModelCatalogFailure {
+  id: string
+  name: string
+  message: string
+}
+
+export interface ModelSelectionChoice {
+  provider: string
+  model: string
+  reasoningEffort?: string
+}
+
+export interface ModelCatalogPayload {
+  default: ModelSelectionChoice | null
+  routableProviders: string[]
+  groups: ModelProviderGroup[]
+  failures: ModelCatalogFailure[]
+}
+
 export interface CreationPromptStatus {
   running: boolean
   timeline: TimelineView | null
   lastError?: string
+  lastAssistantText?: string
   appId?: string
   appName?: string
   title?: string
@@ -386,14 +436,27 @@ export type AppCenterRpcMethod =
   | 'runDiagnostics'
   | 'autoFixDiagnostics'
   | 'consumePendingNav'
+  | 'getModelCatalog'
+  | 'selectSessionModel'
 
 export interface AppCenterRpcParams {
   getState: Record<string, never> | undefined
   setMode: { mode: UserMode }
   listApps: Record<string, never> | undefined
   getApp: { appId: string }
-  startCreate: { idea: string; mode?: UserMode; name?: string }
-  startIterate: { appId: string; instruction?: string }
+  startCreate: {
+    idea: string
+    mode?: UserMode
+    name?: string
+    skipSelfVerify?: boolean
+    model?: ModelSelectionChoice
+  }
+  startIterate: {
+    appId: string
+    instruction?: string
+    skipSelfVerify?: boolean
+    model?: ModelSelectionChoice
+  }
   launchApp: { appId: string }
   quitApp: { appId: string }
   repackApp: { appId: string; relaunch?: boolean }
@@ -426,6 +489,13 @@ export interface AppCenterRpcParams {
   runDiagnostics: Record<string, never> | undefined
   autoFixDiagnostics: { checkIds?: string[] } | undefined
   consumePendingNav: Record<string, never> | undefined
+  getModelCatalog: Record<string, never> | undefined
+  selectSessionModel: {
+    sessionId: string
+    provider: string
+    model: string
+    reasoningEffort?: string
+  }
 }
 
 export interface AppCenterRpcResults {
@@ -488,6 +558,10 @@ export interface AppCenterRpcResults {
   consumePendingNav: {
     nav: PendingNavIntent | null
   }
+  getModelCatalog: ModelCatalogPayload
+  selectSessionModel: {
+    ok: boolean
+  }
 }
 
 export interface AppCenterRpcError {
@@ -502,6 +576,8 @@ export type AppCenterRpcResponse<M extends AppCenterRpcMethod> =
 
 export const APP_CENTER_RPC_CHANNEL = '/app-center'
 export const APP_CENTER_MODE_STORAGE_KEY = 'dsh-app-center.mode.v1'
+export const APP_CENTER_SKIP_VERIFY_STORAGE_KEY = 'dsh-app-center.skipSelfVerify.v1'
+export const APP_CENTER_AUTO_VERIFY_STORAGE_KEY = 'dsh-app-center.autoVerify.v1'
 export const PRESET_ORDINARY_ID = 'app-center-ordinary'
 export const PRESET_PROFESSIONAL_ID = 'app-center-professional'
 

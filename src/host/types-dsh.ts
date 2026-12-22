@@ -155,6 +155,13 @@ export interface DshSessionController {
     signal: AbortSignal,
   ): AsyncIterable<Record<string, unknown>>
   rename?(request: { sessionId: string; title: string }): Promise<unknown>
+  modelCatalog?(): Promise<unknown>
+  selectModel?(request: {
+    sessionId: string
+    provider: string
+    model: string
+    reasoningEffort?: string
+  }): Promise<unknown>
   [key: string]: unknown
 }
 
@@ -246,8 +253,23 @@ export interface DshHostContext {
     [key: string]: unknown
   }
   llm?: {
-    listModels?(): unknown
+    listProviders?(): Array<{ id: string; name?: string }>
+    listModels?(providerId?: string): Promise<Array<{ id: string; name?: string; description?: string }>> | Array<{ id: string; name?: string; description?: string }>
+    resolveModelInfo?(
+      providerId: string,
+      modelId: string,
+    ): Promise<{
+      reasoning?: {
+        efforts?: Array<{ id: string; name?: string; description?: string }>
+        defaultEffort?: string
+      }
+      [key: string]: unknown
+    }>
     models?: unknown
+    [key: string]: unknown
+  }
+  agentDefaultModel?: {
+    currentSelection?(): { provider: string; model: string; reasoningEffort?: string } | null
     [key: string]: unknown
   }
   get?<T = unknown>(name: string): T | undefined

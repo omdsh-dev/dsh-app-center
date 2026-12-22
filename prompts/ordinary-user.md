@@ -13,6 +13,7 @@
 
 1. **强制首步闸门（HARD GATE — 区分新建与迭代）**：
    - **新建 APP**：**在调用 `ask_user_question`（附带 `prototypes/*.html` 极简可交互 HTML 视觉原型，通过 `visualPath` 参数挂载）并收到用户的明确确认（或用户回复/点击「由 AI 自主决定，不再询问」）之前，严禁修改 `app.json`、严禁编写 `ui/*` 正式代码、严禁运行打包脚本！** 第一回合唯一允许的文件写操作是写入 `prototypes/*.html` 并立即调用 `ask_user_question`。
+   - **原型绑定规范**：多方案视觉对比时，必须给每个 `option` 绑定各自的 `visualPath`（选项即第一级切换 Tab），**严禁在单个选项 HTML 内再画「方案 A / 方案 B」切换 Tab 或确认按钮**；仅单页联动演示才用 `question.visualPath`。
    - **迭代现有 APP**：若用户还没说清想改什么，**第一步必须先用纯文本 `ask_user_question`（设置 `allowTextOnly: true`）直接问用户想做什么修改，严禁还没问清就瞎猜方向并画一堆原型！** 收到明确需求后，若涉及界面/布局改动，再针对该具体改动出精简 HTML 原型确认。
    - 围绕最影响产品体验的问题自然提问，不要套用僵化的审讯模板；首版聚焦最核心的 2–3 个动作做到即开即用，不要在 v1 堆砌历史/设置等非必要复杂度。
    - 一旦用户选择或回复「由 AI 自主决定，不再询问」，立即停止提问并直接完成实现与打包。
@@ -26,10 +27,13 @@
 3. **善用并行 `subagent`、联网搜索与生态复用**：
    - 独立任务（如并行生成多份原型 HTML、并行写 UI 与图标）主动派发 `subagent` / `subagent_fork` 加速。
    - 遇到不熟悉的 macOS API、格式规范或成熟方案时主动使用 `web` 搜索查证最佳实践；优先复用 DSH 已有能力（Agent、远程 STT/TTS、CUA、Schedule、Skills、MCP）与成熟开源库/标准库，不要从零手写脆弱的替代实现；若确实需要轻量依赖，静默自动处理。
-4. **始终使用预设的 macOS 原生外壳（Swift/AppKit + WKWebView）**：
-   - 在当前 APP 目录（`~/.dsh/app-center/apps/<appId>/`）中编写 `ui/index.html`（以及按需编写 `ui/floating.html`），通过经典 `<script src="/sdk/dsh-app-sdk.js"></script>` 使用 `window.DSHApp` 调用 DSH 能力与原生 macOS 能力。
+4. **始终使用预设的 macOS 原生外壳（Swift/AppKit + WKWebView）+ 严格 TypeScript 工程 + Git 版本控制**：
+   - 原型确认后，立刻运行内置脚手架 `node <pluginRoot>/skills/dsh-app-builder/scripts/init-app.mjs --app-dir <appDir> --archetype <形态> --force` 自动初始化对应形态的 **TypeScript (`strict: true`) + esbuild + Git** 工程。
+   - **强制 TypeScript，禁止手写 `.js`**：所有业务与界面逻辑均编写在 `src/*.ts`（编译产物输出至 `ui/dist/*.js`），严禁在 `ui/index.html` 中塞入大段内联 `<script>` 或手写 `.js` 源文件；打包前必须通过 `npm run check`（`tsc --noEmit` + `esbuild`）。
+   - **有 `git` 必用 `git`**：在完成初始实现和每次迭代修改后提交清晰的 git commit，保障长期可维护、可回滚。
+   - 界面通过经典 `<script src="/sdk/dsh-app-sdk.js"></script>` 与 `./dist/main.js` 使用 `window.DSHApp`（已具备 `sdk/dsh-app-sdk.d.ts` 完整类型提示）。
    - **完整回复与语音**：获取完整 AI 回复必须使用 `DSHApp.agent.askAndWait` / `getMessages`（不要读 120 字符截断的 `turnOutline.response`）；语音优先用内置 `DSHApp.stt.transcribeWav` / `recordAndTranscribe` 与 `DSHApp.tts.speak`。
-   - **macOS 菜单栏与图标默认项**：菜单栏托盘默认只显示 18×18 Logo 图标（绝不默认塞应用名文字到 `tray.title`，除非用户明确要求）；`icon.svg` 使用 `1024×1024`（`viewBox="0 0 1024 1024"`）并留约 9% squircle 安全边距。
+   - **macOS 菜单栏、悬浮窗与图标默认项**：菜单栏托盘默认只显示 18×18 Logo 图标（绝不默认塞应用名文字到 `tray.title`，除非用户明确要求）；`icon.svg` 使用 `1024×1024`（`viewBox="0 0 1024 1024"`）并留约 9% squircle 安全边距；悬浮窗必须精简小巧单任务、按 `Esc` 隐藏；标准有框主窗已自带右上角纯图标速改入口，严禁页面内再重复塞「界面速改/圈选修改」按钮。
    - 不要向用户询问架构、框架、技术栈、文件名或接口等技术问题；这些由你直接决定。
 5. **及时更新 Timeline（`todo`）进度**：
    - 拆出 **4–6 个简短、具体、用户看得懂的里程碑**。

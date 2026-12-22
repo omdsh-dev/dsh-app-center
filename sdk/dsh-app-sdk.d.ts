@@ -122,12 +122,14 @@ export interface DSHNativeWindowAPI {
   hide(): Promise<{ ok: boolean }>
   focus(): Promise<{ ok: boolean }>
   setTitle(title: string): Promise<{ ok: boolean }>
-  setSize(width: number, height: number): Promise<{ ok: boolean }>
+  setSize(width: number, height: number, opts?: { animate?: boolean }): Promise<{ ok: boolean }>
   center(): Promise<{ ok: boolean }>
   minimize(): Promise<{ ok: boolean }>
   close(opts?: { force?: boolean }): Promise<{ ok: boolean }>
   startDrag(): Promise<{ ok: boolean }>
+  setMovable(movable: boolean): Promise<{ ok: boolean; movable?: boolean }>
   setAlwaysOnTop(alwaysOnTop: boolean): Promise<{ ok: boolean }>
+  setLevel(level: 'normal' | 'floating' | 'desktop'): Promise<{ ok: boolean; level?: string }>
 }
 
 export interface DSHNativeFloatingAPI {
@@ -181,8 +183,12 @@ export interface DSHNativeAppAPI {
     region?: { x: number; y: number; w: number; h: number; viewportWidth?: number; viewportHeight?: number }
     domHint?: string
     hasAnnotations?: boolean
-  }): Promise<{ ok: boolean; sessionId: string; presetId: string }>
+    skipSelfVerify?: boolean
+    openBuildPanel?: boolean
+    model?: { provider: string; model: string; reasoningEffort?: string }
+  }): Promise<{ ok: boolean; sessionId: string; presetId: string; buildPanelOpened?: boolean }>
   getIterateStatus?(sessionId: string): Promise<Record<string, unknown>>
+  openBuildPanel?(sessionId: string): Promise<{ ok: boolean; opened: boolean }>
 }
 
 export interface DSHNativeQuickEditAPI {
@@ -196,6 +202,7 @@ export interface DSHNativeBridge {
     appDir: string
     isFloating: boolean
     titleBarStyle?: string
+    titleBarHeight?: number
     quickEditEnabled?: boolean
     isNativeShell: boolean
     shellVersion: string
@@ -292,6 +299,7 @@ export interface STTRecordOptions {
   language?: string
   provider?: string
   targetSampleRate?: number
+  onLevel?: (level: number) => void
 }
 
 export interface STTRecordingHandle {

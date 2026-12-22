@@ -17,15 +17,11 @@
  *   handoff so only `active.sessionId` is intercepted while Stage 2 is mounted.
  */
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { BuildStreamView } from './BuildStreamView'
 import {
   ArrowLeftIcon,
-  ArrowUpIcon,
-  CheckIcon,
   ExternalLinkIcon,
-  PlayIcon,
   QuietSpinner,
-  SparklesIcon,
-  StopIcon,
 } from './icons'
 import { IdeaComposer } from './IdeaComposer'
 import { formatText } from './locale'
@@ -39,22 +35,22 @@ import {
 } from './rpc'
 import { SessionApprovalCard } from './SessionApprovalCard'
 import { StarterPreviewGrid } from './StarterPreviewGrid'
-import { TimelineView } from './TimelineView'
-import type {
-  AppCenterAskInterceptor,
-  AskAnswerBatch,
-  BetterAskUserEmbedService,
-  DshClientContext,
-  LiveBuildActivity,
-  PendingApprovalInteraction,
-  PendingInteractionLike,
-  PendingVisualAsk,
-  TranslateFn,
-  UserMode,
-  VisualAskQuestion,
+import {
+  APP_CENTER_AUTO_VERIFY_STORAGE_KEY,
+  type AppCenterAskInterceptor,
+  type AskAnswerBatch,
+  type BetterAskUserEmbedService,
+  type DshClientContext,
+  type LiveBuildActivity,
+  type ModelSelectionChoice,
+  type PendingApprovalInteraction,
+  type PendingInteractionLike,
+  type PendingVisualAsk,
+  type TranslateFn,
+  type UserMode,
+  type VisualAskQuestion,
 } from './types'
 import { VisualAskCard } from './VisualAskCard'
-import { VoiceHoldButton } from './VoiceHoldButton'
 
 export interface CreateStudioProps {
   ctx: DshClientContext
@@ -91,13 +87,6 @@ function deriveDraftName(idea: string, fallback: string): string {
   return cleaned.length > 26 ? `${cleaned.slice(0, 26)}…` : cleaned
 }
 
-function formatElapsedMmSs(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds))
-  const mins = Math.floor(safe / 60)
-  const secs = safe % 60
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
-}
-
 function isPendingApproval(
   item: PendingInteractionLike | undefined,
 ): item is PendingApprovalInteraction {
@@ -107,80 +96,6 @@ function isPendingApproval(
     && item.answerable === true
     && typeof item.answer === 'function',
   )
-}
-
-function formatLiveActivityLabel(
-  activity: LiveBuildActivity | null,
-  t: TranslateFn,
-): { primary: string; showSubagentPill: boolean } {
-  if (!activity) {
-    return { primary: t('activityThinking'), showSubagentPill: false }
-  }
-
-  const subCount = Math.max(0, Number(activity.activeSubagents) || 0)
-  const detail = activity.detail?.trim() || ''
-
-  if (activity.phase === 'tool' && activity.toolName) {
-    const rawTool = activity.toolName.trim()
-    const tool = rawTool.toLowerCase()
-    let primary: string
-
-    if (
-      tool.includes('write')
-      || tool.includes('edit')
-      || tool.includes('patch')
-      || tool.includes('create')
-    ) {
-      primary = detail
-        ? formatText(t, 'activityWriteFile', { detail })
-        : t('activityWriteFallback')
-    } else if (
-      tool.includes('read')
-      || tool.includes('glob')
-      || tool.includes('grep')
-      || tool.includes('find')
-      || tool.includes('list')
-      || tool.includes('ls')
-    ) {
-      primary = detail
-        ? formatText(t, 'activityReadFile', { detail })
-        : t('activityReadFallback')
-    } else if (tool.includes('bash') || tool.includes('shell') || tool.includes('exec')) {
-      primary = detail
-        ? formatText(t, 'activityRunBash', { detail })
-        : t('activityRunBashFallback')
-    } else if (tool.includes('web') || tool.includes('fetch') || tool.includes('search')) {
-      primary = detail
-        ? formatText(t, 'activityWebSearchDetail', { detail })
-        : t('activityWebSearch')
-    } else if (tool.includes('run_code') || tool.includes('ptc')) {
-      primary = detail
-        ? formatText(t, 'activityRunCodeDetail', { detail })
-        : t('activityRunCode')
-    } else if (tool.includes('subagent')) {
-      primary = subCount > 0
-        ? formatText(t, 'activitySubagentsRunning', { count: subCount })
-        : t('activitySubagent')
-      return { primary, showSubagentPill: false }
-    } else {
-      primary = detail
-        ? formatText(t, 'activityToolGenericDetail', { tool: rawTool, detail })
-        : formatText(t, 'activityToolGeneric', { tool: rawTool })
-    }
-
-    return { primary, showSubagentPill: subCount > 0 }
-  }
-
-  if (activity.phase === 'subagent' || subCount > 0) {
-    return {
-      primary: subCount > 0
-        ? formatText(t, 'activitySubagentsRunning', { count: subCount })
-        : t('activitySubagent'),
-      showSubagentPill: false,
-    }
-  }
-
-  return { primary: t('activityThinking'), showSubagentPill: false }
 }
 
 function resolveRequestSessionId(
@@ -222,6 +137,25 @@ export function CreateStudio({
   const [idea, setIdea] = useState(initialIdea ?? '')
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
+  const [skipSelfVerify, setSkipSelfVerify] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY)
+      // Default: auto-verify ON -> skipSelfVerify = false
+      return saved === 'false'
+    } catch {
+      return false
+    }
+  })
+  const [selectedModel, setSelectedModel] = useState<ModelSelectionChoice | null>(null)
+
+  const handleToggleSkipSelfVerify = (nextSkip: boolean) => {
+    setSkipSelfVerify(nextSkip)
+    try {
+      window.localStorage?.setItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY, String(!nextSkip))
+    } catch {
+      // ignore
+    }
+  }
 
   const [active, setActive] = useState<ActiveCreationState | null>(() =>
     initialSessionId && initialAppId
@@ -237,6 +171,7 @@ export function CreateStudio({
   const [pendingAsk, setPendingAsk] = useState<PendingVisualAsk | null>(null)
   const [pollRunning, setPollRunning] = useState<boolean>(Boolean(initialSessionId))
   const [fallbackTimeline, setFallbackTimeline] = useState<unknown>(undefined)
+  const [lastAssistantText, setLastAssistantText] = useState<string | undefined>(undefined)
   const [pendingInput, setPendingInput] = useState<Array<'approval' | 'question' | 'other'>>([])
   const [liveActivity, setLiveActivity] = useState<LiveBuildActivity | null>(null)
   const [bundleInstalled, setBundleInstalled] = useState<boolean>(false)
@@ -366,6 +301,9 @@ export function CreateStudio({
           if (statusRunning) setHadRunningTurn(true)
           if (status.timeline !== undefined && status.timeline !== null) {
             setFallbackTimeline(status.timeline)
+          }
+          if (typeof status.lastAssistantText === 'string' && status.lastAssistantText.trim()) {
+            setLastAssistantText(status.lastAssistantText)
           }
           setPendingInput(Array.isArray(status.pendingInput) ? status.pendingInput : [])
           setLiveActivity(status.liveActivity ?? null)
@@ -587,6 +525,8 @@ export function CreateStudio({
         const result = await callAppCenterRpc(ctx, 'startIterate', {
           appId: iterateApp.appId,
           instruction: trimmed,
+          skipSelfVerify,
+          ...(selectedModel ? { model: selectedModel } : {}),
         })
         runStartedAtRef.current = Date.now()
         setElapsedSec(0)
@@ -600,6 +540,8 @@ export function CreateStudio({
         const result = await callAppCenterRpc(ctx, 'startCreate', {
           idea: trimmed,
           mode,
+          skipSelfVerify,
+          ...(selectedModel ? { model: selectedModel } : {}),
         })
         runStartedAtRef.current = Date.now()
         setElapsedSec(0)
@@ -615,6 +557,7 @@ export function CreateStudio({
       setHadRunningTurn(true)
       setBundleInstalled(false)
       setFallbackTimeline(undefined)
+      setLastAssistantText(undefined)
       setPendingInput([])
       setLiveActivity(null)
       onAppCreated?.()
@@ -655,6 +598,8 @@ export function CreateStudio({
         await callAppCenterRpc(ctx, 'startIterate', {
           appId: active.appId,
           instruction: text,
+          skipSelfVerify,
+          ...(selectedModel ? { model: selectedModel } : {}),
         })
       }
       setSteerText('')
@@ -772,6 +717,10 @@ export function CreateStudio({
               submitting={starting}
               speechAvailable={speechAvailable}
               autoFocus
+              skipSelfVerify={skipSelfVerify}
+              onSkipSelfVerifyChange={handleToggleSkipSelfVerify}
+              selectedModel={selectedModel}
+              onModelChange={setSelectedModel}
               onChange={(next) => {
                 setIdea(next)
                 if (startError) setStartError(null)
@@ -842,15 +791,45 @@ export function CreateStudio({
           ? t('studioNarrativeWorking')
           : t('studioNarrativeIdle')
 
-  const showLiveActivityBar = isRunning && !hasAnyAsk && !hasAnyApproval
-  const activityDisplay = formatLiveActivityLabel(liveActivity, t)
-  const lastRecentAction =
-    liveActivity?.recentActions && liveActivity.recentActions.length > 0
-      ? liveActivity.recentActions[liveActivity.recentActions.length - 1]
-      : undefined
-  const activeSubagentsCount = Math.max(0, Number(liveActivity?.activeSubagents) || 0)
+  const approvalNode = hasAnyApproval ? (
+    <SessionApprovalCard
+      ctx={ctx}
+      t={t}
+      approval={pendingApproval}
+      onOpenFullSession={handleOpenFullSession}
+      onResolved={() => {
+        setPollRunning(true)
+        setHadRunningTurn(true)
+      }}
+    />
+  ) : undefined
 
-  const canSendSteer = !sendingSteer && steerText.trim().length > 0
+  const askNode =
+    hasEmbeddedAsk && embedService?.EmbeddedQuestionPanel ? (
+      <div className="dsh-app-center-embed-ask">
+        <embedService.EmbeddedQuestionPanel
+          sessionId={active.sessionId}
+          letAiDecideLabel={t('askLetAiDecide')}
+          letAiDecideMessage={t('askLetAiDecidePayload')}
+          onLetAiDecide={() => {
+            setPollRunning(true)
+            setHadRunningTurn(true)
+          }}
+        />
+      </div>
+    ) : pendingAsk ? (
+      <VisualAskCard
+        ctx={ctx}
+        t={t}
+        ask={pendingAsk}
+        appId={active.appId}
+        speechAvailable={speechAvailable}
+        onSubmitted={() => {
+          setPollRunning(true)
+          setHadRunningTurn(true)
+        }}
+      />
+    ) : undefined
 
   return (
     <div className="dsh-app-center-view">
@@ -903,211 +882,37 @@ export function CreateStudio({
         </div>
       </header>
 
-      {/* Scrollable Centered Editorial Build Stream */}
-      <div className="dsh-app-center-stream-scroll">
-        <div className="dsh-app-center-stream">
-          {lastError && (
-            <p className="dsh-app-center-notice" data-kind="error" role="alert">
-              {lastError}
-            </p>
-          )}
-
-          {studioNotice && (
-            <p
-              className="dsh-app-center-notice"
-              data-kind={studioNotice.kind}
-              role={studioNotice.kind === 'error' ? 'alert' : 'status'}
-            >
-              {studioNotice.text}
-            </p>
-          )}
-
-          {active.initialPrompt && (
-            <div className="dsh-app-center-user-bubble">{active.initialPrompt}</div>
-          )}
-
-          <div className="dsh-app-center-ai-block">
-            <div className="dsh-app-center-ai-head">
-              <span className="dsh-app-center-ai-mark" aria-hidden="true">
-                <SparklesIcon size={12} />
-              </span>
-              <span className="dsh-app-center-ai-name">{t('studioAiName')}</span>
-            </div>
-
-            <p className="dsh-app-center-ai-prose">{narrativeText}</p>
-
-            {/* Inline DSH Tool/Permission Approval Passthrough (above Timeline) */}
-            {hasAnyApproval && (
-              <SessionApprovalCard
-                ctx={ctx}
-                t={t}
-                approval={pendingApproval}
-                onOpenFullSession={handleOpenFullSession}
-                onResolved={() => {
-                  setPollRunning(true)
-                  setHadRunningTurn(true)
-                }}
-              />
-            )}
-
-            {hasEmbeddedAsk && embedService?.EmbeddedQuestionPanel ? (
-              <div className="dsh-app-center-embed-ask">
-                <embedService.EmbeddedQuestionPanel
-                  sessionId={active.sessionId}
-                  letAiDecideLabel={t('askLetAiDecide')}
-                  letAiDecideMessage={t('askLetAiDecidePayload')}
-                  onLetAiDecide={() => {
-                    setPollRunning(true)
-                    setHadRunningTurn(true)
-                  }}
-                />
-              </div>
-            ) : pendingAsk ? (
-              <VisualAskCard
-                ctx={ctx}
-                t={t}
-                ask={pendingAsk}
-                appId={active.appId}
-                speechAvailable={speechAvailable}
-                onSubmitted={() => {
-                  setPollRunning(true)
-                  setHadRunningTurn(true)
-                }}
-              />
-            ) : (
-              <>
-                {/* Live Working Activity Pulse */}
-                {showLiveActivityBar && (
-                  <div className="dsh-app-center-activity-bar" role="status" aria-live="polite">
-                    <div className="dsh-app-center-activity-top">
-                      <div className="dsh-app-center-activity-left">
-                        <QuietSpinner size={14} className="dsh-app-center-activity-spinner" />
-                        <span
-                          className="dsh-app-center-activity-label"
-                          title={activityDisplay.primary}
-                        >
-                          {activityDisplay.primary}
-                        </span>
-                        {activityDisplay.showSubagentPill && activeSubagentsCount > 0 && (
-                          <span className="dsh-app-center-pill" data-tone="business">
-                            {formatText(t, 'activitySubagentsPill', {
-                              count: activeSubagentsCount,
-                            })}
-                          </span>
-                        )}
-                      </div>
-                      <span className="dsh-app-center-activity-timer dsh-app-center-num">
-                        {formatElapsedMmSs(elapsedSec)}
-                      </span>
-                    </div>
-
-                    {lastRecentAction && (
-                      <div
-                        className="dsh-app-center-activity-recent"
-                        title={lastRecentAction}
-                      >
-                        {formatText(t, 'activityRecentLabel', { action: lastRecentAction })}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <TimelineView
-                  ctx={ctx}
-                  t={t}
-                  sessionId={active.sessionId}
-                  running={isRunning}
-                  fallbackTimeline={fallbackTimeline}
-                  suppressEmptyWorkingPill={showLiveActivityBar}
-                />
-
-                {isCompleted && (
-                  <div className="dsh-app-center-tray">
-                    <div className="dsh-app-center-tray-inner dsh-app-center-completion-inner">
-                      <div className="dsh-app-center-completion-left">
-                        <span className="dsh-app-center-completion-icon" aria-hidden="true">
-                          <CheckIcon size={16} />
-                        </span>
-                        <div>
-                          <h2 className="dsh-app-center-completion-title">
-                            {active.appName || t('studioCompletionTitle')}
-                          </h2>
-                          <p className="dsh-app-center-completion-desc">
-                            {t('studioCompletionDesc')}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="dsh-app-center-detail-actions">
-                        <button
-                          type="button"
-                          className="dsh-app-center-button dsh-app-center-button-primary"
-                          disabled={launching}
-                          onClick={() => void handleLaunchBuiltApp()}
-                        >
-                          <PlayIcon size={12} />
-                          <span>{launching ? t('openingApp') : t('studioLaunchNow')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="dsh-app-center-button dsh-app-center-button-subtle"
-                          onClick={() => onOpenAppDetail(active.appId)}
-                        >
-                          {t('studioViewDetail')}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Floating Docked Capsule Steer Bar */}
-      <div className="dsh-app-center-steer-dock">
-        <form
-          className="dsh-app-center-steer-bar"
-          onSubmit={(e) => void handleSendSteer(e)}
-        >
-          <input
-            type="text"
-            className="dsh-app-center-steer-input"
-            value={steerText}
-            placeholder={t('studioSteerPlaceholder')}
-            disabled={sendingSteer}
-            onChange={(e) => setSteerText(e.target.value)}
-          />
-          <VoiceHoldButton
-            ctx={ctx}
-            t={t}
-            speechAvailable={speechAvailable}
-            compact
-            disabled={sendingSteer}
-            onTranscript={appendSteerTranscript}
-          />
-          {isRunning && (
-            <button
-              type="button"
-              className="dsh-app-center-button dsh-app-center-button-danger dsh-app-center-button-sm"
-              disabled={stopping}
-              onClick={() => void handleStop()}
-            >
-              <StopIcon size={11} />
-              <span>{stopping ? t('studioStopping') : t('studioStopRun')}</span>
-            </button>
-          )}
-          <button
-            type="submit"
-            className="dsh-app-center-steer-send"
-            disabled={!canSendSteer}
-            aria-label={sendingSteer ? t('studioSteerSending') : t('studioSteerSend')}
-            title={sendingSteer ? t('studioSteerSending') : t('studioSteerSend')}
-          >
-            {sendingSteer ? <QuietSpinner size={13} /> : <ArrowUpIcon size={14} />}
-          </button>
-        </form>
-      </div>
+      <BuildStreamView
+        ctx={ctx}
+        t={t}
+        sessionId={active.sessionId}
+        appId={active.appId}
+        appName={active.appName}
+        initialPrompt={active.initialPrompt}
+        isRunning={isRunning}
+        isCompleted={isCompleted}
+        elapsedSec={elapsedSec}
+        lastError={lastError}
+        notice={studioNotice}
+        lastAssistantText={lastAssistantText}
+        fallbackNarrative={narrativeText}
+        liveActivity={liveActivity}
+        fallbackTimeline={fallbackTimeline}
+        approvalNode={approvalNode}
+        askNode={askNode}
+        steerText={steerText}
+        sendingSteer={sendingSteer}
+        stopping={stopping}
+        speechAvailable={speechAvailable}
+        onSteerChange={setSteerText}
+        onSendSteer={(e) => void handleSendSteer(e)}
+        onStop={() => void handleStop()}
+        selectedModel={selectedModel}
+        onModelChange={setSelectedModel}
+        launching={launching}
+        onLaunchBuiltApp={() => void handleLaunchBuiltApp()}
+        onOpenAppDetail={active.appId ? () => onOpenAppDetail(active.appId) : undefined}
+      />
     </div>
   )
 }

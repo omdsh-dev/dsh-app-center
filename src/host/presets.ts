@@ -16,11 +16,31 @@ export function presetIdForMode(mode: UserMode): string {
 const UIUX_DESIGN_REMINDER = [
   'UI/UX 与开箱即用组件规范（必须激活并遵守内置 `dsh-app-builder` 与 `uiux-design` skill）：',
   '- 优先直接复用原生外壳挂载的 `/sdk/dsh-ui.css` 与 `/sdk/dsh-ui.js` Web Components（`<dsh-file-picker>`、`<dsh-voice-input>`、`<dsh-markdown>`、`<dsh-titlebar>`、`<dsh-empty-state>`、`DSHUI.toast`），无需重复造轮子或自由探索基础组件。',
-  '- 窗口形态按需配置 `runtime.window.titleBarStyle`（`default` / `hiddenInset` / `frameless`）、`transparent`、`vibrancy`、`cornerRadius`，并用 `[data-dsh-drag]` 或 `<dsh-titlebar>` 支持原生拖动。',
-  '- **严禁**在应用界面放置「已连接 DSH / 重新连接 DSH」状态标签或重连按钮（SDK 与原生外壳已全自动静默拉起并自愈，失败时由外壳统一引导排障）。',
+  '- 窗口形态按需配置 `runtime.window` / `runtime.floating` / `runtime.tray`：`titleBarStyle`（`default` / `hiddenInset` 38px 紧凑一体栏 / `frameless`）、`transparent`、`vibrancy`、`cornerRadius`、`windowLevel`（`normal`/`floating`/`desktop`）、`hideOnBlur`、`tray.popover`，并用 `[data-dsh-drag]` 或 `<dsh-titlebar>` 支持原生拖动。',
+  '- **严禁**在应用界面放置「已连接 DSH / 重新连接 DSH」状态标签或重连按钮（SDK 与原生外壳已全自动静默拉起并自愈）；**严禁**在标准有框主窗内再重复放「界面速改/圈选修改」按钮（原生标题栏右上角已自带纯图标入口）。',
+  '- **常识性形态铁律**：悬浮窗必须尽可能精简、小巧、单任务、按 `Esc` 隐藏（可用 `DSHApp.window.setSize` 按内容动态伸缩高度），绝不把完整主窗或历史列表塞进悬浮窗。',
+  '- **可视化原型 `ask_user_question` 绑定铁律**：多方案对比时必须给每个 `option` 绑定各自的 `visualPath`（选项本身就是第一级切换 Tab），且**单个选项 HTML 内部严禁再绘制「方案 A / 方案 B」切换 Tab 或确认按钮**；仅单页联动演示时才把 `visualPath` 挂在 `question` 上。',
+  '- **工程可维护性铁律（强制 TypeScript + Git + 一键脚手架）**：',
+  '  - 确认原型后，第一步运行内置脚手架脚本建立对应形态的严格 TypeScript 工程并自动初始化 Git：`node <pluginRoot>/skills/dsh-app-builder/scripts/init-app.mjs --app-dir <appDir> --archetype <workbench|floating-capsule|menubar-popover|desktop-widget|compact-utility|dual-window> --name "<应用名>" --force`。',
+  '  - **强制使用 TypeScript（`src/*.ts` / `src/*.tsx`，`strict: true`），严禁手写难以维护的 `.js` 业务文件或在 HTML 里塞大段内联 `<script>`**；按需拆分模块，每次打包前运行 `npm run check`（`tsc --noEmit` + `esbuild` 编译到 `ui/dist/*.js`）。',
+  '  - **环境有 `git` 必须用 `git`**：初始化仓库并在完成核心功能或每次迭代修改后提交清晰的 commit（如 `feat: ...` / `fix: ...`），保障后续可追溯与可回滚。',
   '- 若新建应用声明了 `capabilities.cua: true` 且用户已确认该方案，直接在 `app.json` 中写入 `"permissions": { "cuaPolicy": "allow_always" }`，免去首次运行打扰。',
   '- 所有 `prototypes/*.html` 与最终界面遵循中性瓷灰/石墨灰表面层级、单一主色 `#4176E6`/`#7AAAFF`、同心圆角托盘、零左侧彩条、零弹簧过冲动效与 `tabular-nums`。',
 ].join('\n')
+
+function buildVerificationPolicyNote(skipSelfVerify: boolean): string {
+  if (skipSelfVerify) {
+    return [
+      '【校验策略：由用户亲自验收（已开启跳过耗时自动校验）】',
+      '- 实现完成后，**严禁**调用 CUA 桌面操控、截图点击或跑耗时的端到端自测循环来验证 UI。',
+      '- 仅需执行快速的静态/语法校验（如 `app.json` 合法性、脚本语法检查），通过后立刻打包（`--relaunch` 或 `--reload-ui`）并简洁汇报，交由用户亲自打开验收。',
+    ].join('\n')
+  }
+  return [
+    '【校验策略：允许完整自检验证】',
+    '- 实现并打包后，可按需执行轻量端到端验证或界面检查，确认核心交互正常后再汇报结果。',
+  ].join('\n')
+}
 
 export function buildCreateInitialPrompt(params: {
   idea: string
@@ -28,8 +48,10 @@ export function buildCreateInitialPrompt(params: {
   appId: string
   appDir: string
   pluginRoot: string
+  skipSelfVerify?: boolean
 }): string {
   const packageCmd = `node ${JSON.stringify(join(params.pluginRoot, 'scripts', 'package-app.mjs'))} ${params.appId}`
+  const scaffoldCmd = `node ${JSON.stringify(join(params.pluginRoot, 'skills', 'dsh-app-builder', 'scripts', 'init-app.mjs'))} --app-dir ${JSON.stringify(params.appDir)} --archetype <workbench|floating-capsule|menubar-popover|desktop-widget|compact-utility|dual-window> --force`
   const modeNote =
     params.mode === 'ordinary'
       ? [
@@ -54,6 +76,8 @@ export function buildCreateInitialPrompt(params: {
     '- 第一回合请先建立清晰的 `todo` 清单（4~6 步），立刻将「构思方案并绘制交互草图」标为 `in_progress`，写入 `prototypes/*.html` 后立刻调用 `ask_user_question`；并在之后每个阶段切换时第一时间更新 `todo` 状态。',
   ].join('\n')
 
+  const skipSelfVerify = params.skipSelfVerify === true
+
   return [
     `请帮我新建一个独立 macOS 桌面 APP（支持 AI 原生 / Agentic 能力，也支持纯功能工具）。`,
     '',
@@ -61,11 +85,14 @@ export function buildCreateInitialPrompt(params: {
     '',
     hardPreBuildGate,
     '',
+    buildVerificationPolicyNote(skipSelfVerify),
+    '',
     `工作目录与清单：`,
     `- appId: ${params.appId}`,
     `- APP 源码目录 (cwd): ${params.appDir}`,
+    `- 一键初始化 TypeScript + Git 工程命令（原型确认后立即运行）: \`${scaffoldCmd}\``,
     `- 清单文件: ${join(params.appDir, 'app.json')}（由你根据功能精准更新 APP 名称、描述、窗口/悬浮窗/托盘/快捷键与最小化 capabilities；用户不手动开关能力，已启用的 AI 能力会自动作为只读标签展示在 APP 中心）`,
-    `- 打包为 ~/Applications 下的独立 .app 命令: \`${packageCmd}\``,
+    `- 打包为 ~/Applications 下的独立 .app 命令: \`${packageCmd}\`（会自动先编译 TS 再打包）`,
     '',
     UIUX_DESIGN_REMINDER,
     '',
@@ -93,10 +120,12 @@ export function buildIterateInitialPrompt(params: {
   pluginRoot: string
   instruction?: string
   feedback?: VisualFeedbackContext
+  skipSelfVerify?: boolean
 }): string {
   const packageCmd = `node ${JSON.stringify(join(params.pluginRoot, 'scripts', 'package-app.mjs'))} ${params.manifest.id}`
   const trimmedInstruction = params.instruction?.trim()
   const fb = params.feedback
+  const skipSelfVerify = params.skipSelfVerify === true
 
   const feedbackMetaLines: string[] = []
   if (fb?.annotationImagePath) {
@@ -144,9 +173,11 @@ export function buildIterateInitialPrompt(params: {
     '',
     iterateGuidance,
     '',
+    buildVerificationPolicyNote(skipSelfVerify),
+    '',
     `工作目录与打包：`,
-    `- APP 目录: ${params.appDir}`,
-    `- 若仅修改了 HTML/CSS/JS，可运行 \`${packageCmd} --reload-ui\` 热刷新运行中的界面；若修改了配置/图标/结构，请运行 \`${packageCmd} --relaunch\` 重新组装签名并重启。`,
+    `- APP 目录: ${params.appDir}（若目录尚无 \`.git\` 且本机有 \`git\`，先 \`git init\` 并为每次迭代提交清晰 commit；所有业务代码统一用 TypeScript 写在 \`src/*.ts\`，禁止手写 \`.js\` 或大段内联 \`<script>\`）`,
+    `- 若仅修改了前端代码，可运行 \`npm run check && ${packageCmd} --reload-ui\` 热刷新运行中的界面；若修改了配置/图标/结构，请运行 \`npm run check && ${packageCmd} --relaunch\` 重新组装签名并重启（打包脚本也会自动编译 \`scripts/build.mjs\`）。`,
     '',
     UIUX_DESIGN_REMINDER,
   ].join('\n')

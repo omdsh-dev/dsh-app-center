@@ -1,24 +1,47 @@
 /**
- * Press-and-hold voice input button (`按住说话`) backed by 16 kHz mono PCM16 WAV
- * capture (`wav.ts`) and DSH `ctx.remote.speech.transcribe({ audioBase64 })`.
+ * Unified Modern Dual-Mode Voice Input (`VoiceHoldButton.tsx`).
+ *
+ * Supports BOTH Hold-to-Talk (按住说话) AND Press-to-Talk / Click-to-Talk (按下说话)
+ * in ONE seamless self-contained capsule (`mode?: 'hybrid' | 'hold' | 'toggle'`, default `'hybrid'`):
+ * - Quick tap (< 320ms release): locks into hands-free recording with inline「点击完成」+ `×` cancel.
+ * - Hold (>= 320ms) and release: stops immediately and transcribes.
+ *
+ * Strict containment guarantee:
+ * - ALL states (`idle`, `starting`, `recording`, `transcribing`, `error`, `unavailable`)
+ *   render strictly INSIDE the unified capsule — ZERO external error spans or overflow!
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { MicIcon } from './icons'
+import { CloseIcon, MicIcon, QuietSpinner, StopIcon } from './icons'
 import { formatText } from './locale'
-import { hasClientSpeechRemote, transcribeAudioBase64 } from './rpc'
+import {
+  hasClientSpeechRemote,
+  subscribeRemoteNamespace,
+  transcribeAudioBase64,
+} from './rpc'
 import type { DshClientContext, TranslateFn } from './types'
 import { startVoiceRecording, type VoiceRecorderSession } from './wav'
 
+export type VoiceInputMode = 'hybrid' | 'hold' | 'toggle'
+
 export interface VoiceHoldButtonProps {
-  ctx: DshClientContext
+  ctx?: DshClientContext
   t: TranslateFn
   speechAvailable: boolean
   disabled?: boolean
   compact?: boolean
+  mode?: VoiceInputMode
+  /** Kept for compatibility; unified capsule always shows icon + concise label. */
+  variant?: 'icon' | 'pill'
+  /** Optional standalone STT handler (used by Swift --build-panel without DSH Client ctx). */
+  transcribeAudioOverride?: (wavBase64: string) => Promise<string>
   onTranscript: (text: string) => void
 }
 
-type VoicePhase = 'idle' | 'recording' | 'transcribing'
+type VoicePhase = 'idle' | 'starting' | 'recording' | 'transcribing' | 'error'
+type RecordStyle = 'hold' | 'locked'
+
+const HOLD_THRESHOLD_MS = 320
+const ERROR_AUTO_CLEAR_MS = 2800
 
 export function VoiceHoldButton({
   ctx,
@@ -26,19 +49,36 @@ export function VoiceHoldButton({
   speechAvailable,
   disabled = false,
   compact = false,
+  mode = 'hybrid',
+  transcribeAudioOverride,
   onTranscript,
 }: VoiceHoldButtonProps) {
   const [phase, setPhase] = useState<VoicePhase>('idle')
+  const [recordStyle, setRecordStyle] = useState<RecordStyle>('hold')
   const [level, setLevel] = useState(0)
   const [elapsedSec, setElapsedSec] = useState(0)
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [errorState, setErrorState] = useState<{ short: string; detail: string } | null>(null)
+  const [speechRemoteTick, setSpeechRemoteTick] = useState(0)
 
   const sessionRef = useRef<VoiceRecorderSession | null>(null)
-  const holdingRef = useRef(false)
+  const phaseRef = useRef<VoicePhase>('idle')
+  const recordStyleRef = useRef<RecordStyle>('hold')
+  const pressStartedAtRef = useRef<number>(0)
+  const releasedDuringStartRef = useRef<'none' | 'lock' | 'finish' | 'cancel'>('none')
   const timerRef = useRef<number | null>(null)
-  const startedAtRef = useRef<number>(0)
+  const errorTimerRef = useRef<number | null>(null)
+  const recStartedAtRef = useRef<number>(0)
 
-  const canUseSpeech = speechAvailable && hasClientSpeechRemote(ctx)
+  phaseRef.current = phase
+  recordStyleRef.current = recordStyle
+
+  useEffect(() => {
+    if (!ctx) return undefined
+    return subscribeRemoteNamespace(ctx, () => setSpeechRemoteTick((n) => n + 1))
+  }, [ctx])
+
+  void speechRemoteTick
+  const canUseSpeech = speechAvailable && (Boolean(transcribeAudioOverride) || (ctx ? hasClientSpeechRemote(ctx) : false))
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -47,173 +87,337 @@ export function VoiceHoldButton({
     }
   }, [])
 
+  const clearErrorTimer = useCallback(() => {
+    if (errorTimerRef.current !== null) {
+      window.clearTimeout(errorTimerRef.current)
+      errorTimerRef.current = null
+    }
+  }, [])
+
+  const showInlineError = useCallback(
+    (short: string, detail?: string) => {
+      clearErrorTimer()
+      setErrorState({ short, detail: detail || short })
+      setPhase('error')
+      errorTimerRef.current = window.setTimeout(() => {
+        setErrorState(null)
+        setPhase((cur) => (cur === 'error' ? 'idle' : cur))
+      }, ERROR_AUTO_CLEAR_MS)
+    },
+    [clearErrorTimer],
+  )
+
   useEffect(() => {
     return () => {
       clearTimer()
+      clearErrorTimer()
       sessionRef.current?.cancel()
       sessionRef.current = null
     }
-  }, [clearTimer])
-
-  useEffect(() => {
-    if (!errorMsg) return undefined
-    const timer = window.setTimeout(() => setErrorMsg(null), 5000)
-    return () => window.clearTimeout(timer)
-  }, [errorMsg])
-
-  const beginRecording = useCallback(async () => {
-    if (disabled || !canUseSpeech || phase !== 'idle' || holdingRef.current) return
-    holdingRef.current = true
-    setErrorMsg(null)
-    setLevel(0)
-    setElapsedSec(0)
-    try {
-      const rec = await startVoiceRecording((rms) => {
-        setLevel(rms)
-      })
-      if (!holdingRef.current) {
-        rec.cancel()
-        return
-      }
-      sessionRef.current = rec
-      startedAtRef.current = Date.now()
-      setPhase('recording')
-      clearTimer()
-      timerRef.current = window.setInterval(() => {
-        setElapsedSec((Date.now() - startedAtRef.current) / 1000)
-      }, 100)
-    } catch (err) {
-      holdingRef.current = false
-      setPhase('idle')
-      const msg = err instanceof Error ? err.message : String(err)
-      if (/Permission|NotAllowed|denied/i.test(msg)) {
-        setErrorMsg(t('voicePermissionDenied'))
-      } else {
-        setErrorMsg(formatText(t, 'voiceError', { error: msg }))
-      }
-    }
-  }, [disabled, canUseSpeech, phase, clearTimer, t])
+  }, [clearTimer, clearErrorTimer])
 
   const finishRecording = useCallback(async () => {
-    if (!holdingRef.current) return
-    holdingRef.current = false
     clearTimer()
     const rec = sessionRef.current
     sessionRef.current = null
     if (!rec) {
       setPhase('idle')
+      setElapsedSec(0)
+      setLevel(0)
       return
     }
     setPhase('transcribing')
     setLevel(0)
     try {
       const wav = await rec.stop()
-      const text = await transcribeAudioBase64(ctx, wav.audioBase64)
+      const text = transcribeAudioOverride
+        ? await transcribeAudioOverride(wav.audioBase64)
+        : ctx
+          ? await transcribeAudioBase64(ctx, wav.audioBase64)
+          : ''
       if (!text) {
-        setErrorMsg(t('voiceEmptyResult'))
+        showInlineError(t('voiceEmptyResult'))
       } else {
+        setErrorState(null)
+        setPhase('idle')
         onTranscript(text)
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       if (msg === 'RECORDING_TOO_SHORT') {
-        setErrorMsg(t('voiceTooShort'))
+        showInlineError(t('voiceTooShort'))
       } else if (msg === 'SPEECH_UNAVAILABLE') {
-        setErrorMsg(t('voiceUnavailable'))
+        showInlineError(t('voiceUnavailable'))
       } else {
-        setErrorMsg(formatText(t, 'voiceError', { error: msg }))
+        showInlineError(t('voiceErrorShort'), formatText(t, 'voiceError', { error: msg }))
       }
     } finally {
-      setPhase('idle')
       setElapsedSec(0)
     }
-  }, [clearTimer, ctx, onTranscript, t])
+  }, [clearTimer, ctx, onTranscript, showInlineError, t, transcribeAudioOverride])
 
   const cancelRecording = useCallback(() => {
-    if (!holdingRef.current) return
-    holdingRef.current = false
     clearTimer()
+    clearErrorTimer()
+    if (phaseRef.current === 'starting') {
+      releasedDuringStartRef.current = 'cancel'
+    }
     sessionRef.current?.cancel()
     sessionRef.current = null
+    setErrorState(null)
     setPhase('idle')
     setLevel(0)
     setElapsedSec(0)
-  }, [clearTimer])
+  }, [clearErrorTimer, clearTimer])
 
-  const onPointerDown = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0 && event.pointerType === 'mouse') return
-    event.preventDefault()
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId)
-    } catch {
-      /* ignore capture errors */
-    }
-    void beginRecording()
-  }, [beginRecording])
+  const beginRecording = useCallback(
+    async (initialStyle: RecordStyle) => {
+      if (disabled || !canUseSpeech) return
+      if (phaseRef.current !== 'idle' && phaseRef.current !== 'error') return
+      clearErrorTimer()
+      setErrorState(null)
+      setLevel(0)
+      setElapsedSec(0)
+      setRecordStyle(initialStyle)
+      recordStyleRef.current = initialStyle
+      releasedDuringStartRef.current = 'none'
+      pressStartedAtRef.current = Date.now()
+      setPhase('starting')
 
-  const onPointerUp = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
-    try {
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId)
+      try {
+        const rec = await startVoiceRecording((rms) => {
+          setLevel(rms)
+        })
+
+        const pendingAction = releasedDuringStartRef.current as 'none' | 'lock' | 'finish' | 'cancel'
+        releasedDuringStartRef.current = 'none'
+
+        if (pendingAction === 'cancel') {
+          rec.cancel()
+          setPhase('idle')
+          return
+        }
+
+        sessionRef.current = rec
+        recStartedAtRef.current = Date.now()
+
+        if (pendingAction === 'finish') {
+          await finishRecording()
+          return
+        }
+
+        if (pendingAction === 'lock') {
+          setRecordStyle('locked')
+          recordStyleRef.current = 'locked'
+        }
+
+        setPhase('recording')
+        clearTimer()
+        timerRef.current = window.setInterval(() => {
+          setElapsedSec((Date.now() - recStartedAtRef.current) / 1000)
+        }, 100)
+      } catch (err) {
+        releasedDuringStartRef.current = 'none'
+        const msg = err instanceof Error ? err.message : String(err)
+        if (/Permission|NotAllowed|denied/i.test(msg)) {
+          showInlineError(t('voicePermissionDenied'), msg)
+        } else {
+          showInlineError(t('voiceErrorShort'), formatText(t, 'voiceError', { error: msg }))
+        }
       }
-    } catch {
-      /* ignore */
-    }
-    void finishRecording()
-  }, [finishRecording])
+    },
+    [canUseSpeech, clearErrorTimer, clearTimer, disabled, finishRecording, showInlineError, t],
+  )
 
-  const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
-    if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+  // Support Esc / Enter while locked recording is active
+  useEffect(() => {
+    if (phase !== 'recording' || recordStyle !== 'locked') return undefined
+    const onGlobalKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        cancelRecording()
+      }
+    }
+    window.addEventListener('keydown', onGlobalKey)
+    return () => window.removeEventListener('keydown', onGlobalKey)
+  }, [phase, recordStyle, cancelRecording])
+
+  const handleMainPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0 && event.pointerType === 'mouse') return
       event.preventDefault()
-      void beginRecording()
-    } else if (event.key === 'Escape') {
-      cancelRecording()
-    }
-  }, [beginRecording, cancelRecording])
+      if (disabled || !canUseSpeech || phaseRef.current === 'transcribing') return
 
-  const onKeyUp = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === ' ' || event.key === 'Enter') {
-      event.preventDefault()
-      void finishRecording()
-    }
-  }, [finishRecording])
+      // If already in locked click-to-talk recording, clicking finishes & transcribes
+      if (phaseRef.current === 'recording' && recordStyleRef.current === 'locked') {
+        void finishRecording()
+        return
+      }
+      if (phaseRef.current === 'starting' && recordStyleRef.current === 'locked') {
+        cancelRecording()
+        return
+      }
 
-  const label = !canUseSpeech
-    ? t('voiceUnavailable')
-    : phase === 'recording'
-      ? t('voiceReleaseLabel')
-      : phase === 'transcribing'
-        ? t('voiceTranscribing')
+      if (mode === 'toggle') {
+        void beginRecording('locked')
+        return
+      }
+
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId)
+      } catch {
+        /* ignore capture errors */
+      }
+      void beginRecording('hold')
+    },
+    [beginRecording, cancelRecording, canUseSpeech, disabled, finishRecording, mode],
+  )
+
+  const handleMainPointerUp = useCallback(
+    (event: React.PointerEvent<HTMLButtonElement>) => {
+      try {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId)
+        }
+      } catch {
+        /* ignore */
+      }
+      if (mode === 'toggle') return
+      if (recordStyleRef.current === 'locked') return
+
+      const heldMs = Date.now() - pressStartedAtRef.current
+
+      if (phaseRef.current === 'starting') {
+        if (mode === 'hybrid' && heldMs < HOLD_THRESHOLD_MS) {
+          // Quick tap while mic is warming up -> lock into click-to-talk!
+          releasedDuringStartRef.current = 'lock'
+          setRecordStyle('locked')
+          recordStyleRef.current = 'locked'
+        } else {
+          releasedDuringStartRef.current = 'cancel'
+        }
+        return
+      }
+
+      if (phaseRef.current === 'recording') {
+        if (mode === 'hybrid' && heldMs < HOLD_THRESHOLD_MS) {
+          // Quick tap (< 320ms) -> stay recording in hands-free locked mode!
+          setRecordStyle('locked')
+          recordStyleRef.current = 'locked'
+        } else {
+          // Hold-to-talk release -> stop & transcribe immediately
+          void finishRecording()
+        }
+      }
+    },
+    [finishRecording, mode],
+  )
+
+  const handleMainKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key === 'Escape' && (phaseRef.current === 'recording' || phaseRef.current === 'starting')) {
+        event.preventDefault()
+        cancelRecording()
+        return
+      }
+      if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+        event.preventDefault()
+        if (phaseRef.current === 'recording') {
+          void finishRecording()
+        } else if (phaseRef.current === 'idle' || phaseRef.current === 'error') {
+          void beginRecording(mode === 'hold' ? 'hold' : 'locked')
+        }
+      }
+    },
+    [beginRecording, cancelRecording, finishRecording, mode],
+  )
+
+  const handleMainKeyUp = useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (mode === 'hold' && (event.key === ' ' || event.key === 'Enter')) {
+        event.preventDefault()
+        if (phaseRef.current === 'recording') {
+          void finishRecording()
+        }
+      }
+    },
+    [finishRecording, mode],
+  )
+
+  const idleLabel =
+    mode === 'hold'
+      ? t('voiceHoldOnlyLabel')
+      : mode === 'toggle'
+        ? t('voiceToggleOnlyLabel')
         : t('voiceHoldLabel')
 
-  const barMultipliers = [0.55, 0.95, 0.75, 1, 0.6]
+  const isLockedRecording = phase === 'recording' && recordStyle === 'locked'
+  const isHoldRecording = phase === 'recording' && recordStyle === 'hold'
+  const capsuleState = !canUseSpeech
+    ? 'unavailable'
+    : phase === 'recording'
+      ? isLockedRecording
+        ? 'recording-locked'
+        : 'recording'
+      : phase
+
+  const tooltip = !canUseSpeech
+    ? t('voiceUnavailable')
+    : phase === 'error' && errorState
+      ? errorState.detail
+      : isLockedRecording
+        ? t('voiceTapStopLabel')
+        : isHoldRecording
+          ? t('voiceReleaseLabel')
+          : mode === 'hybrid'
+            ? t('voiceHybridHint')
+            : idleLabel
+
+  const barMultipliers = [0.55, 0.95, 0.72, 1, 0.6]
 
   return (
-    <span className="dsh-app-center-voice-wrap">
+    <span
+      className={
+        compact
+          ? 'dsh-app-center-voice-capsule dsh-app-center-voice-capsule-compact'
+          : 'dsh-app-center-voice-capsule'
+      }
+      data-state={capsuleState}
+      title={tooltip}
+    >
       <button
         type="button"
-        className={
-          compact
-            ? 'dsh-app-center-voice-btn dsh-app-center-voice-btn-compact'
-            : 'dsh-app-center-voice-btn'
-        }
-        data-state={!canUseSpeech ? 'unavailable' : phase}
+        className="dsh-app-center-voice-main"
         disabled={disabled || !canUseSpeech || phase === 'transcribing'}
-        aria-label={label}
-        title={label}
-        onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
-        onPointerCancel={cancelRecording}
-        onKeyDown={onKeyDown}
-        onKeyUp={onKeyUp}
+        aria-label={tooltip}
+        aria-pressed={phase === 'recording'}
+        onPointerDown={handleMainPointerDown}
+        onPointerUp={handleMainPointerUp}
+        onPointerCancel={() => {
+          if (recordStyleRef.current !== 'locked') cancelRecording()
+        }}
+        onKeyDown={handleMainKeyDown}
+        onKeyUp={handleMainKeyUp}
       >
-        <MicIcon size={compact ? 14 : 15} />
-        <span>{label}</span>
-        {phase === 'recording' && (
+        {phase === 'starting' || phase === 'transcribing' ? (
           <>
+            <QuietSpinner size={13} />
+            <span className="dsh-app-center-voice-text">
+              {phase === 'starting' ? t('voiceStartingLabel') : t('voiceTranscribing')}
+            </span>
+          </>
+        ) : phase === 'recording' ? (
+          <>
+            {isLockedRecording ? (
+              <span className="dsh-app-center-voice-stop-dot" aria-hidden="true">
+                <StopIcon size={9} />
+              </span>
+            ) : (
+              <span className="dsh-app-center-voice-rec-dot" aria-hidden="true" />
+            )}
             <span className="dsh-app-center-voice-bars" aria-hidden="true">
               {barMultipliers.map((mult, idx) => {
-                const px = Math.round(4 + Math.min(1, level * mult + 0.12) * 10)
+                const px = Math.round(4 + Math.min(1, level * mult + 0.14) * 10)
                 return (
                   <span
                     key={idx}
@@ -223,14 +427,56 @@ export function VoiceHoldButton({
                 )
               })}
             </span>
-            <span className="dsh-app-center-voice-timer">{elapsedSec.toFixed(1)}s</span>
+            <span className="dsh-app-center-voice-timer dsh-app-center-num">
+              {elapsedSec.toFixed(1)}s
+            </span>
+            <span className="dsh-app-center-voice-hint">
+              {isLockedRecording ? t('voiceTapStopLabel') : t('voiceReleaseLabel')}
+            </span>
+          </>
+        ) : phase === 'error' && errorState ? (
+          <>
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 5v3.5M8 11h.01" />
+            </svg>
+            <span className="dsh-app-center-voice-text" role="alert">
+              {errorState.short}
+            </span>
+          </>
+        ) : (
+          <>
+            <MicIcon size={14} />
+            <span className="dsh-app-center-voice-text">
+              {!canUseSpeech ? t('voiceUnavailable') : idleLabel}
+            </span>
           </>
         )}
       </button>
-      {errorMsg && (
-        <span className="dsh-app-center-voice-error" role="alert">
-          {errorMsg}
-        </span>
+
+      {isLockedRecording && (
+        <button
+          type="button"
+          className="dsh-app-center-voice-cancel"
+          aria-label={t('voiceCancelLabel')}
+          title={t('voiceCancelLabel')}
+          onClick={(e) => {
+            e.stopPropagation()
+            cancelRecording()
+          }}
+        >
+          <CloseIcon size={11} />
+        </button>
       )}
     </span>
   )

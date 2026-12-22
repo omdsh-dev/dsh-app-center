@@ -103,21 +103,45 @@
 - `Contents/Info.plist`：包含 Bundle ID、版本、显示名称、`LSUIElement`（按需）与 `NSMicrophoneUsageDescription`（麦克风权限说明）。
 - `Contents/Resources/AppIcon.icns`：从 `icon.svg` 自动转换生成（`qlmanage` / `sips` / `iconutil`，含纯 JS PNG 回退）。
 - `Contents/Resources/app-runtime.json`（`0600`）：注入 `appId`、`appDir`、Bridge 发现路径与该 APP 专属 Bearer token。
-- 同步 `sdk/dsh-app-sdk.js`，由原生外壳回环 HTTP 服务统一挂载在 `/sdk/dsh-app-sdk.js`。
+- 同步全部 6 个 SDK 文件（`dsh-app-sdk.js`、`dsh-app-sdk.mjs`、`dsh-app-sdk.d.ts`、`dsh-ui.css`、`dsh-ui.js`、`dsh-quick-edit.js`）到 `<appDir>/sdk/` 与 `Contents/Resources/sdk/`，由原生外壳回环 HTTP 服务挂载在 `/sdk/*`（`--reload-ui` 也会先同步 `<appDir>/sdk/` 并自动运行 `<appDir>/scripts/build.mjs` 编译 TypeScript 后再发送 `SIGUSR1`）。
+
+## TypeScript + Git 工程脚手架（`skills/dsh-app-builder/scripts/init-app.mjs`）
+
+所有由 APP 中心创建的桌面应用强制采用严格 TypeScript（`src/*.ts`，`strict: true`，禁用手写 `.js` 业务文件）与 Git 版本控制。原型确认后运行内置脚手架即可一键生成对应形态工程并初始化 Git 仓库：
+
+```sh
+node <pluginRoot>/skills/dsh-app-builder/scripts/init-app.mjs \
+  --app-dir ~/.dsh/app-center/apps/<appId> \
+  --archetype <workbench|floating-capsule|menubar-popover|desktop-widget|compact-utility|dual-window> \
+  --name "<应用名>" [--cua] --force
+```
+
+生成内容包含 `tsconfig.json`、`package.json`、`scripts/build.mjs`（自动复用插件或本地 `esbuild`/`tsc`，编译 `src/*.ts` → `ui/dist/*.js`）、`src/types.d.ts`、`src/main.ts`（及按需 `src/floating.ts`）、`ui/*.html`、`.gitignore` 与初始 Git commit。
+
+## 原生外壳编译与独立浮窗模式（`native/AppCenterShell.swift`）
+
+`native/bin/dsh-app-shell` 由 Swift/AppKit + WKWebView 编译而成（零外部依赖），同时支持三种运行模式：
+1. **默认 APP 外壳模式**：托管主窗口（`default` / `hiddenInset` 38px 紧凑一体栏 / `frameless`、`vibrancy`、`windowLevel`、`hideOnBlur`）、悬浮窗（`NSPanel`）、菜单栏图标与贴边 Popover 弹层（`tray.popover: true`）、全局快捷键、系统通知与作用域文件读写。
+2. **`--approval-dialog` 模式**：独立 macOS 悬浮审批 `NSPanel`，用于运行期 `cua` 权限一键审批。
+3. **`--build-panel` 模式**：独立 macOS 悬浮构建 `NSPanel` 进程，加载 Host Bridge `/v1/ui/build-panel` 呈现与 `CreateStudio` 同源的响应式 `BuildStreamView`（在目标 APP 执行 `--reload-ui` 或 `--relaunch` 时完全不中断）。
+
+> **编译必做约定**：凡修改 `native/AppCenterShell.swift`，必须运行 `./native/build.sh`（执行 `swiftc -O -whole-module-optimization -warnings-as-errors` 编译、ad-hoc 签名、写入 `native/bin/dsh-app-shell.sha256` 并运行 `--self-test`）。`npm run check` 会自动核对 `AppCenterShell.swift` 的 SHA-256，防止源码改动后漏编译。
 
 ## 原生外壳桥接：`window.dshNative`
 
-`native/AppCenterShell.swift` 在主窗口与悬浮窗 `NSPanel` 的 WKWebView 文档加载起始阶段自动注入 `window.dshNative`：
+`native/AppCenterShell.swift` 在主窗口与悬浮窗 `NSPanel` 的 WKWebView 文档加载起始阶段自动注入 `window.dshNative` 与 `--dsh-titlebar-height`（`hiddenInset` 为 `38px`）：
 
 | 命名空间 | 方法 |
 |---|---|
-| `window` | `show()`, `hide()`, `focus()`, `setTitle(title)`, `setSize(w, h)`, `center()`, `minimize()`, `close()` |
+| `window` | `show()`, `hide()`, `focus()`, `setTitle(title)`, `setSize(w, h, opts?)`, `center()`, `minimize()`, `close(opts?)`, `startDrag()`, `setMovable(bool)`, `setAlwaysOnTop(bool)`, `setLevel('normal'\|'floating'\|'desktop')` |
 | `floating` | `show(opts?)`, `hide()`, `toggle()`, `setFrame(rect)`, `setAlwaysOnTop(bool)`, `load(relPath)` |
 | `tray` | `setVisible(bool)`, `setTitle(title)`, `setTooltip(text)`, `setIcon(pathOrSvg)`, `setMenu(items)`, `onMenuClick(cb)` |
 | `notify` | `send({ id?, title, subtitle?, body })`, `onClick(cb)`（`.app` 内使用 `UNUserNotificationCenter`，非 `.app` 回退 `osascript`） |
 | `hotkey` | `register(id, shortcut)`, `unregister(id)`, `onTrigger(cb)`（Carbon `RegisterEventHotKey`，如 `cmd+shift+space`、`ctrl+opt+k`） |
-| `dsh` | `getRuntimeConfig()`, `ensureRunning(timeoutMs?)`（探测 `runtime.json` + `/v1/health`，未运行时自动执行 `open -g -a "DeepSeek Harness"` / `open dsh://open` 并有界轮询） |
-| `system` | `openExternal(url)`, `copyText(text)`, `readClipboard()`, `pickFile(opts?)`, `quit()` |
+| `dsh` | `getRuntimeConfig()`, `ensureRunning(timeoutMs?)`, `openTroubleshoot(opts?)`, `openAppCenter(opts?)` |
+| `app` | `reload()`, `captureScreenshot()`, `saveFeedbackScreenshot(opts)`, `iterate(opts)`, `getIterateStatus(sessionId)`, `openBuildPanel(sessionId)` |
+| `quickEdit` | `setStatus(opts)`, `onToggle(cb)` |
+| `system` | `openExternal(url)`, `copyText(text)`, `readClipboard()`, `pickFile(opts?)`, `saveFile(opts?)`, `readFile(opts)`, `writeFile(opts)`, `revealInFinder(path)`, `quit()` |
 
 内置 POSIX 回环静态 HTTP 服务监听 `127.0.0.1:0`，严格校验规范化路径防目录穿越，并同时支持经典 `<script>` 与 ESM 方式提供 `/sdk/dsh-app-sdk.js`。
 

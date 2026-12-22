@@ -1761,3 +1761,327 @@ test('v0.3 UX: external floating CUA prompter, quick-edit iterate + status, pend
     dirs.cleanup()
   }
 })
+
+test('v0.4 features: skipSelfVerify toggle, native modelCatalog/selectModel, lastAssistantText, and /v1/ui/build-panel endpoints', async () => {
+  const dirs = makeTempDirs()
+  const { ctx, prompts } = makeMockCtx()
+  const modelSwitches = []
+
+  // Augment mock sessionController with modelCatalog, selectModel, and assistant text history
+  ctx.sessionController.modelCatalog = async () => ({
+    default: { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'medium' },
+    routableProviders: ['deepseek'],
+    groups: [
+      {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        models: [
+          {
+            id: 'deepseek-chat',
+            name: 'DeepSeek Chat',
+            reasoning: {
+              defaultEffort: 'medium',
+              efforts: [
+                { id: 'low', name: 'Low' },
+                { id: 'medium', name: 'Medium' },
+                { id: 'high', name: 'High' },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+    failures: [],
+  })
+  ctx.sessionController.selectModel = async (req) => {
+    modelSwitches.push(req)
+    return { ok: true }
+  }
+  ctx.sessionController.page = async () => ({
+    records: [
+      {
+        type: 'event',
+        event: {
+          type: 'assistant/message',
+          data: { message: { content: [{ type: 'text', text: '已完成标题栏对齐并打包热重载。' }] } },
+        },
+      },
+    ],
+  })
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  try {
+    const info = await bridge.start()
+    const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge })
+    const owner = { principal: { kind: 'owner' } }
+    const sig = new AbortController().signal
+
+    // 1. getModelCatalog RPC returns full provider groups & reasoning efforts
+    const catRes = await rpc('getModelCatalog', undefined, sig, owner)
+    assert.equal(catRes.ok, true)
+    assert.equal(catRes.value.groups[0].id, 'deepseek')
+    assert.equal(catRes.value.groups[0].models[0].reasoning.efforts.length, 3)
+
+    // 1b. Cordis 4 caller-ctx fallback: when sessionController.modelCatalog() throws without inject,
+    // resolveHostModelCatalog seamlessly builds the catalog via ctx.get('llm') + ctx.get('agentDefaultModel')
+    const savedCatalogFn = ctx.sessionController.modelCatalog
+    ctx.sessionController.modelCatalog = async () => {
+      throw new Error('cannot get property "agentDefaultModel" without inject')
+    }
+    ctx.llm = {
+      listProviders: () => [{ id: 'deepseek-official', name: 'DeepSeek' }],
+      listModels: async () => [{ id: 'deepseek-v4', name: 'DeepSeek V4' }],
+      resolveModelInfo: async () => ({
+        reasoning: {
+          defaultEffort: 'high',
+          efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }],
+        },
+      }),
+    }
+    ctx.agentDefaultModel = {
+      currentSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-v4', reasoningEffort: 'high' }),
+    }
+    const fallbackCatRes = await rpc('getModelCatalog', undefined, sig, owner)
+    assert.equal(fallbackCatRes.ok, true)
+    assert.equal(fallbackCatRes.value.default?.model, 'deepseek-v4')
+    assert.equal(fallbackCatRes.value.groups[0].id, 'deepseek-official')
+    assert.equal(fallbackCatRes.value.groups[0].models[0].reasoning.efforts.length, 2)
+    ctx.sessionController.modelCatalog = savedCatalogFn
+
+    // 2. startCreate with default (auto-verify ON -> skipSelfVerify=false) vs explicit skipSelfVerify=true
+    const autoVerifyCreated = await rpc(
+      'startCreate',
+      {
+        idea: '极简桌面剪贴板',
+        mode: 'ordinary',
+      },
+      sig,
+      owner,
+    )
+    assert.equal(autoVerifyCreated.ok, true)
+    const defaultPromptText = prompts.at(-1)?.req.content[0].text ?? ''
+    assert.ok(!defaultPromptText.includes('跳过耗时自动校验'))
+
+    // 2b. startCreate with explicit skipSelfVerify=true (user turned OFF auto-verify) + explicit model selection
+    const created = await rpc(
+      'startCreate',
+      {
+        idea: '极简番茄钟悬浮胶囊',
+        mode: 'ordinary',
+        skipSelfVerify: true,
+        model: { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' },
+      },
+      sig,
+      owner,
+    )
+    assert.equal(created.ok, true)
+    assert.equal(modelSwitches.length, 1)
+    assert.equal(modelSwitches[0].reasoningEffort, 'high')
+    const createPromptText = prompts.at(-1)?.req.content[0].text ?? ''
+    assert.ok(createPromptText.includes('跳过耗时自动校验'))
+    assert.ok(createPromptText.includes('严禁') && createPromptText.includes('CUA'))
+
+    // 3. getCreationPromptStatus surfaces lastAssistantText
+    const statusRes = await rpc('getCreationPromptStatus', { sessionId: created.value.sessionId }, sig, owner)
+    assert.equal(statusRes.ok, true)
+    assert.equal(statusRes.value.lastAssistantText, '已完成标题栏对齐并打包热重载。')
+
+    // 4. Bridge /v1/ui/build-panel + /v1/ui/build-panel.js + /v1/agent/model-catalog + /v1/app/iterate/:id/steer
+    const token = registry.getOrCreateToken(created.value.appId)
+    const htmlRes = await fetch(
+      `${info.httpUrl}/v1/ui/build-panel?appId=${encodeURIComponent(created.value.appId)}&sessionId=${encodeURIComponent(created.value.sessionId)}&token=${encodeURIComponent(token)}`,
+    )
+    assert.equal(htmlRes.status, 200)
+    const htmlBody = await htmlRes.text()
+    assert.ok(htmlBody.includes('__DSH_BUILD_PANEL_CONFIG__'))
+    assert.ok(htmlBody.includes('/v1/ui/build-panel.js'))
+
+    const jsRes = await fetch(
+      `${info.httpUrl}/v1/ui/build-panel.js?appId=${encodeURIComponent(created.value.appId)}&token=${encodeURIComponent(token)}`,
+    )
+    assert.equal(jsRes.status, 200)
+
+    const bridgeCat = await fetch(`${info.httpUrl}/v1/agent/model-catalog`, {
+      headers: { Authorization: `Bearer ${token}`, 'X-DSH-App-Id': created.value.appId },
+    }).then((r) => r.json())
+    assert.equal(bridgeCat.ok, true)
+    assert.equal(bridgeCat.catalog.groups[0].id, 'deepseek')
+
+    const iterStatus = await fetch(
+      `${info.httpUrl}/v1/app/iterate/${encodeURIComponent(created.value.sessionId)}/status`,
+      { headers: { Authorization: `Bearer ${token}`, 'X-DSH-App-Id': created.value.appId } },
+    ).then((r) => r.json())
+    assert.equal(iterStatus.ok, true)
+    assert.equal(iterStatus.lastAssistantText, '已完成标题栏对齐并打包热重载。')
+
+    const steerRes = await fetch(
+      `${info.httpUrl}/v1/app/iterate/${encodeURIComponent(created.value.sessionId)}/steer`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-DSH-App-Id': created.value.appId,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ text: '把倒计时字体加大一号', mode: 'steer' }),
+      },
+    ).then((r) => r.json())
+    assert.equal(steerRes.ok, true)
+
+    // 5. Verify diagnostics checks quick-edit-artifacts
+    const diagRes = await rpc('runDiagnostics', undefined, sig, owner)
+    assert.equal(diagRes.ok, true)
+    assert.equal(diagRes.value.checks.find((c) => c.id === 'quick-edit-artifacts')?.status, 'ok')
+
+    // 6. Verify Skill TypeScript + Git scaffold script & full 6-file SDK sync during packaging
+    const scaffoldAppDir = join(dirs.dataDir, 'apps', 'ts-scaffold-demo')
+    const initRes = spawnSync(
+      process.execPath,
+      [
+        join(PLUGIN_ROOT, 'skills', 'dsh-app-builder', 'scripts', 'init-app.mjs'),
+        '--app-dir', scaffoldAppDir,
+        '--archetype', 'menubar-popover',
+        '--name', 'TS Popover Demo',
+        '--force',
+      ],
+      { encoding: 'utf8', timeout: 30_000 },
+    )
+    assert.equal(initRes.status, 0, `init-app.mjs failed: ${initRes.stderr || initRes.stdout}`)
+    assert.ok(existsSync(join(scaffoldAppDir, 'tsconfig.json')))
+    assert.ok(existsSync(join(scaffoldAppDir, 'src', 'main.ts')))
+    assert.ok(existsSync(join(scaffoldAppDir, 'src', 'floating.ts')))
+    assert.ok(existsSync(join(scaffoldAppDir, 'ui', 'dist', 'main.js')))
+    assert.ok(existsSync(join(scaffoldAppDir, 'ui', 'dist', 'floating.js')))
+    assert.ok(existsSync(join(scaffoldAppDir, 'sdk', 'dsh-app-sdk.d.ts')))
+    assert.ok(existsSync(join(scaffoldAppDir, 'sdk', 'dsh-quick-edit.js')))
+
+    const scaffoldManifest = JSON.parse(readFileSync(join(scaffoldAppDir, 'app.json'), 'utf8'))
+    assert.equal(scaffoldManifest.runtime?.tray?.popover, true)
+    assert.equal(scaffoldManifest.runtime?.floating?.hideOnBlur, true)
+
+    const packedTs = packageApp(scaffoldAppDir, scaffoldManifest, 'tok_ts_demo', {
+      applicationsDir: dirs.applicationsDir,
+      pluginRoot: PLUGIN_ROOT,
+      skipCodesign: true,
+    })
+    assert.ok(existsSync(join(packedTs.bundlePath, 'Contents', 'Resources', 'sdk', 'dsh-quick-edit.js')))
+    assert.ok(existsSync(join(packedTs.bundlePath, 'Contents', 'Resources', 'sdk', 'dsh-app-sdk.d.ts')))
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})
+
+test('Quick-Edit regression: mediaType image block + non-vision model fallback + build-panel visual/question/stt APIs', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+  const promptCalls = []
+
+  // Simulate a text-only model (like DeepSeek-V4.1-Flash) that rejects image input parts
+  ctx.sessionController.prompt = async (req) => {
+    promptCalls.push(req)
+    const hasImg = Array.isArray(req.content) && req.content.some((c) => c.type === 'image')
+    if (hasImg) {
+      const imgPart = req.content.find((c) => c.type === 'image')
+      assert.equal(imgPart.mediaType, 'image/png')
+      assert.equal('mimeType' in imgPart, false)
+      throw new Error('Model "deepseek-v4.1-flash" does not support image input.')
+    }
+    return { accepted: true }
+  }
+  ctx.speechController = {
+    transcribe: async () => ({ text: '把这里改成圆角' }),
+  }
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  try {
+    const info = await bridge.start()
+    const draft = registry.createDraftApp({ idea: '笔迹测试应用', name: '笔迹测试应用' })
+    const appDir = draft.appDir
+    const token = registry.getOrCreateToken(draft.manifest.id)
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      'X-DSH-App-Id': draft.manifest.id,
+      'Content-Type': 'application/json',
+    }
+
+    // Write a fake PNG annotation & a visual prototype HTML inside appDir
+    const shotDir = join(appDir, '.dsh-feedback')
+    mkdirSync(shotDir, { recursive: true })
+    const shotPath = join(shotDir, 'shot.png')
+    writeFileSync(shotPath, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    const protoDir = join(appDir, 'prototypes')
+    mkdirSync(protoDir, { recursive: true })
+    writeFileSync(join(protoDir, 'option-a.html'), '<!doctype html><h1>Option A</h1>', 'utf8')
+
+    // 1. POST /v1/app/iterate with annotation screenshot -> tries mediaType image first, falls back cleanly to text-only!
+    const iterRes = await fetch(`${info.httpUrl}/v1/app/iterate`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        instruction: '把这个按钮改成蓝色',
+        annotationImagePath: shotPath,
+        hasAnnotations: true,
+        openBuildPanel: false,
+      }),
+    }).then((r) => r.json())
+
+    assert.equal(iterRes.ok, true)
+    assert.equal(iterRes.imageFallbackUsed, true)
+    assert.equal(promptCalls.length, 2)
+    assert.equal(promptCalls[0].content.some((c) => c.type === 'image' && c.mediaType === 'image/png'), true)
+    assert.equal(promptCalls[1].content.every((c) => c.type === 'text'), true)
+    assert.ok(promptCalls[1].content[0].text.includes('把这个按钮改成蓝色'))
+    assert.ok(promptCalls[1].content[0].text.includes(shotPath))
+
+    // 2. GET /v1/app/iterate/:sessionId/visual safely reads HTML prototype & blocks traversal
+    const visOk = await fetch(
+      `${info.httpUrl}/v1/app/iterate/${encodeURIComponent(iterRes.sessionId)}/visual?path=${encodeURIComponent('prototypes/option-a.html')}`,
+      { headers: { Authorization: `Bearer ${token}`, 'X-DSH-App-Id': draft.manifest.id } },
+    ).then((r) => r.json())
+    assert.equal(visOk.ok, true)
+    assert.ok(visOk.html.includes('Option A'))
+
+    const visBad = await fetch(
+      `${info.httpUrl}/v1/app/iterate/${encodeURIComponent(iterRes.sessionId)}/visual?path=${encodeURIComponent('../../etc/passwd')}`,
+      { headers: { Authorization: `Bearer ${token}`, 'X-DSH-App-Id': draft.manifest.id } },
+    )
+    assert.equal(visBad.status, 400)
+
+    // 3. POST /v1/app/iterate/stt works for build-panel voice input even without app capabilities.stt
+    const sttRes = await fetch(`${info.httpUrl}/v1/app/iterate/stt`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ audioBase64: Buffer.from('wav').toString('base64') }),
+    }).then((r) => r.json())
+    assert.equal(sttRes.ok, true)
+    assert.equal(sttRes.text, '把这里改成圆角')
+
+    // 4. GET /v1/app/iterate/:sessionId/status reports speechAvailable: true
+    const stRes = await fetch(
+      `${info.httpUrl}/v1/app/iterate/${encodeURIComponent(iterRes.sessionId)}/status`,
+      { headers: { Authorization: `Bearer ${token}`, 'X-DSH-App-Id': draft.manifest.id } },
+    ).then((r) => r.json())
+    assert.equal(stRes.ok, true)
+    assert.equal(stRes.speechAvailable, true)
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})

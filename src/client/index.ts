@@ -14,11 +14,12 @@ import React from 'react'
 import { AppCenterPage } from './AppCenterPage'
 import { SidebarIcon } from './icons'
 import { en, NS, zh } from './locale'
-import { getClientService } from './rpc'
+import { callAppCenterRpc, getClientService, registerInjectedRemoteNamespace } from './rpc'
 import type {
   AppCenterAskInterceptor,
   AskWaterfallHandler,
   DshClientContext,
+  PendingNavIntent,
   TranslateFn,
 } from './types'
 
@@ -128,13 +129,88 @@ export function apply(ctx: DshClientContext): void {
     return typeof dispose === 'function' ? dispose : undefined
   }
 
+  let layoutService: { selectPanel?: (panelId: string | null) => void } | null = null
+
   if (typeof ctx.inject === 'function') {
     ctx.inject(['remote'], (remoteCtx) => {
       remoteCtx.effect(() => attachRemoteWaterfall(remoteCtx), 'app-center: visual ask waterfall')
     })
+    ctx.inject(['remote.session'], (sessionRemoteCtx) => {
+      const sessionRemote = getClientService(sessionRemoteCtx, 'remote.session')
+      if (sessionRemote !== undefined) {
+        sessionRemoteCtx.effect(
+          () => registerInjectedRemoteNamespace(ctx, 'session', sessionRemote),
+          'app-center: session remote capture',
+        )
+      }
+    })
+    ctx.inject(['remote.speech'], (speechRemoteCtx) => {
+      const speechRemote = getClientService(speechRemoteCtx, 'remote.speech')
+      if (speechRemote !== undefined) {
+        speechRemoteCtx.effect(
+          () => registerInjectedRemoteNamespace(ctx, 'speech', speechRemote),
+          'app-center: speech remote capture',
+        )
+      }
+    })
+    ctx.inject(['layout'], (layoutCtx) => {
+      const svc = getClientService<{ selectPanel?: (panelId: string | null) => void }>(layoutCtx, 'layout')
+      if (svc) {
+        layoutCtx.effect(() => {
+          layoutService = svc
+          return () => {
+            if (layoutService === svc) layoutService = null
+          }
+        }, 'app-center: layout service capture')
+      }
+    })
   } else {
     ctx.effect(() => attachRemoteWaterfall(ctx), 'app-center: visual ask waterfall')
   }
+
+  // Global cross-window navigation bridge (external APP / Swift build panel -> DSH APP Center)
+  ctx.effect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined
+    let checking = false
+    let disposed = false
+    const checkPendingNav = async () => {
+      if (checking || disposed) return
+      checking = true
+      try {
+        const state = await callAppCenterRpc(ctx, 'getState', undefined)
+        const nav: PendingNavIntent | null | undefined = state.pendingNav
+        if (!nav || typeof nav.view !== 'string' || disposed) return
+        const layout = layoutService ?? getClientService<{ selectPanel?: (panelId: string | null) => void }>(ctx, 'layout')
+        try {
+          layout?.selectPanel?.('app-center')
+        } catch {
+          // ignore if main panel not yet registered
+        }
+        window.dispatchEvent(new CustomEvent('dsh-app-center:pending-nav', { detail: nav }))
+      } catch {
+        // ignore transient RPC unavailability
+      } finally {
+        checking = false
+      }
+    }
+    const onFocus = () => {
+      void checkPendingNav()
+    }
+    const onVisibility = () => {
+      if (!document.hidden) void checkPendingNav()
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void checkPendingNav()
+    }, 3000)
+    return () => {
+      disposed = true
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.clearInterval(timer)
+    }
+  }, 'app-center: cross-window navigation')
 
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register(

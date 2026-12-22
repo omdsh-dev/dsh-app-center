@@ -85,9 +85,33 @@ async function buildClient() {
   }
 }
 
+async function buildBuildPanel() {
+  const entry = join(root, 'src/client/build-panel-entry.tsx')
+  if (!existsSync(entry)) {
+    console.log('[build] skipping build-panel: src/client/build-panel-entry.tsx not found')
+    return
+  }
+  await esbuildBuild({
+    entryPoints: [entry],
+    outfile: join(root, 'build-panel.js'),
+    bundle: true,
+    minify: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2022',
+    jsx: 'automatic',
+    define: {
+      'process.env.NODE_ENV': '"production"',
+    },
+    logLevel: 'info',
+  })
+  console.log('[build] built build-panel.js')
+}
+
 if (!buildClientOnly) {
   await buildHost()
 }
 if (!buildHostOnly) {
   await buildClient()
+  await buildBuildPanel()
 }

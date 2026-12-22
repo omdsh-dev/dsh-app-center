@@ -26,12 +26,18 @@
 - 纯功能 / 工具型 APP 可仅使用原生 macOS 外壳能力（窗口、悬浮窗、菜单栏、系统通知、全局快捷键），并在 `app.json` 中关闭不需要的 AI 能力。
 - 不要复制或重写 DSH 的模型、会话、Agent、STT、TTS、CUA、定时任务等能力；不要改动 DSH 本体；不要绕过 `app.json` 的 `capabilities` 与高风险能力审批机制；不要自行注册 DSH 左侧栏入口。
 
+## 代码规范与可维护性（强制 TypeScript + Git）
+
+- **强制 TypeScript**：所有应用业务逻辑与界面代码必须写在 `src/*.ts` / `src/*.tsx`（启用 `strict: true`），通过 `npm run check` / `npm run build` 编译到 `ui/dist/*.js`；**严禁手写难以维护的 `.js` 业务文件或在 HTML 中塞入大段内联 `<script>`**。
+- **使用 Git 版本控制**：若本机安装了 `git`，项目初始化与每次迭代修改完成后均应提交清晰的 commit（`git add -A && git commit -m "..."`），保证改动可追踪、可回滚。
+
 ## 目录结构
 
 - `app.json` — APP 清单（`schemaVersion: 2`）
-- `ui/index.html` — 主窗口页面（加载 `/sdk/dsh-app-sdk.js`）
-- `ui/floating.html` — 可选悬浮窗页面
-- `sdk/dsh-app-sdk.js` — DSH App SDK 副本（打包时自动同步最新版）
+- `tsconfig.json` / `package.json` / `scripts/build.mjs` — 严格 TypeScript 类型检查与 esbuild 构建配置
+- `src/main.ts`（及按需 `src/floating.ts`、`src/types.d.ts`）— 应用 TypeScript 源码
+- `ui/index.html` / `ui/floating.html` / `ui/styles.css` — 原生外壳页面壳（引用 `./dist/*.js` 与 `/sdk/dsh-ui.*`）
+- `sdk/` — DSH App SDK、内置组件与 `.d.ts` 类型声明（打包与热重载时自动同步最新版）
 - `prototypes/*.html` — 与用户确认方案时生成的极简 HTML 原型
 - `icon.svg` — APP 图标（打包时自动生成 `.icns`）
 - `AGENTS.md` / `README.md` / `docs/README.md` — 文档

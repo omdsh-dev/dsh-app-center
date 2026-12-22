@@ -6,6 +6,7 @@
  * enforces manifest-declared + tiered permissions (`permissions.ts`),
  * and forwards requests to DSH Host Cordis services.
  */
+import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -16,13 +17,17 @@ import type {
   AppCapabilityKey,
   BridgeRuntimeFile,
   BridgeStatusInfo,
+  ModelCatalogPayload,
+  ModelSelectionChoice,
   TimelineView,
   UserMode,
 } from '../shared/types.ts'
 import type { LiveActivityTracker } from './live-activity.ts'
+import { getBundlePath } from './packager.ts'
 import { buildIterateInitialPrompt, presetIdForMode } from './presets.ts'
 import type { AppRegistry } from './registry.ts'
 import type { PermissionManager } from './permissions.ts'
+import { readVisualHtmlFile } from './visual-files.ts'
 import {
   getHostService,
   type DshComputerUseService,
@@ -107,7 +112,7 @@ function extractMessageFromEvent(ev: Record<string, unknown>): ExtractedSessionM
   return { role, text, content, seq, timestamp }
 }
 
-function extractMessagesFromRecords(records: unknown[] | undefined): {
+export function extractMessagesFromRecords(records: unknown[] | undefined): {
   messages: ExtractedSessionMessage[]
   lastAssistantText: string
 } {
@@ -127,6 +132,246 @@ function extractMessagesFromRecords(records: unknown[] | undefined): {
     }
   }
   return { messages, lastAssistantText }
+}
+
+export async function readLastAssistantText(
+  controller: DshSessionController,
+  sessionId: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const address = { kind: 'session' as const, sessionId }
+  try {
+    if (typeof controller.page === 'function') {
+      const page = await controller.page({ address, maxMessages: 30 }, signal)
+      const { lastAssistantText } = extractMessagesFromRecords(page?.records)
+      if (lastAssistantText) return lastAssistantText
+    }
+  } catch {
+    // fallback to events
+  }
+  try {
+    if (typeof controller.events === 'function') {
+      const page = await controller.events({ address, maxMessages: 30 }, signal)
+      const { lastAssistantText } = extractMessagesFromRecords(page?.records)
+      if (lastAssistantText) return lastAssistantText
+    }
+  } catch {
+    // ignore
+  }
+  return ''
+}
+
+export function normalizeModelCatalog(raw: unknown): ModelCatalogPayload {
+  const empty: ModelCatalogPayload = {
+    default: null,
+    routableProviders: [],
+    groups: [],
+    failures: [],
+  }
+  if (!raw || typeof raw !== 'object') return empty
+  const rec = raw as Record<string, unknown>
+  const defRaw = rec.default && typeof rec.default === 'object' ? (rec.default as Record<string, unknown>) : null
+  const defaultSel: ModelSelectionChoice | null =
+    defRaw && typeof defRaw.provider === 'string' && typeof defRaw.model === 'string'
+      ? {
+          provider: defRaw.provider,
+          model: defRaw.model,
+          ...(typeof defRaw.reasoningEffort === 'string' ? { reasoningEffort: defRaw.reasoningEffort } : {}),
+        }
+      : null
+  const groups: ModelCatalogPayload['groups'] = Array.isArray(rec.groups)
+    ? rec.groups
+        .filter((g): g is Record<string, unknown> => Boolean(g && typeof g === 'object'))
+        .map((g) => ({
+          id: String(g.id ?? ''),
+          name: String(g.name ?? g.id ?? ''),
+          models: Array.isArray(g.models)
+            ? g.models
+                .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+                .map((m) => {
+                  const rRaw = m.reasoning && typeof m.reasoning === 'object'
+                    ? (m.reasoning as Record<string, unknown>)
+                    : null
+                  const efforts = rRaw && Array.isArray(rRaw.efforts)
+                    ? rRaw.efforts
+                        .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === 'object'))
+                        .map((e) => ({
+                          id: String(e.id ?? ''),
+                          name: String(e.name ?? e.id ?? ''),
+                          ...(typeof e.description === 'string' ? { description: e.description } : {}),
+                        }))
+                        .filter((e) => e.id.length > 0)
+                    : []
+                  return {
+                    id: String(m.id ?? ''),
+                    name: String(m.name ?? m.id ?? ''),
+                    ...(typeof m.description === 'string' ? { description: m.description } : {}),
+                    ...(efforts.length > 0
+                      ? {
+                          reasoning: {
+                            efforts,
+                            ...(typeof rRaw?.defaultEffort === 'string'
+                              ? { defaultEffort: rRaw.defaultEffort }
+                              : {}),
+                          },
+                        }
+                      : {}),
+                  }
+                })
+                .filter((m) => m.id.length > 0)
+            : [],
+        }))
+        .filter((g) => g.id.length > 0 && g.models.length > 0)
+    : []
+  const failures: ModelCatalogPayload['failures'] = Array.isArray(rec.failures)
+    ? rec.failures
+        .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === 'object'))
+        .map((f) => ({
+          id: String(f.id ?? ''),
+          name: String(f.name ?? f.id ?? ''),
+          message: String(f.message ?? 'Load failed'),
+        }))
+        .filter((f) => f.id.length > 0)
+    : []
+  const routableProviders = Array.isArray(rec.routableProviders)
+    ? rec.routableProviders.filter((p): p is string => typeof p === 'string')
+    : groups.map((g) => g.id)
+  return { default: defaultSel, routableProviders, groups, failures }
+}
+
+export async function resolveHostModelCatalog(ctx: DshHostContext): Promise<ModelCatalogPayload> {
+  const empty: ModelCatalogPayload = {
+    default: null,
+    routableProviders: [],
+    groups: [],
+    failures: [],
+  }
+
+  // 1. Try sessionController.modelCatalog() when available (and works without caller-ctx inject error)
+  const controller = getHostService<DshSessionController>(ctx, 'sessionController')
+  if (typeof controller?.modelCatalog === 'function') {
+    try {
+      const normalized = normalizeModelCatalog(await controller.modelCatalog())
+      if (normalized.groups.length > 0 || normalized.failures.length > 0) {
+        return normalized
+      }
+    } catch {
+      // In Cordis 4, calling a Service method directly binds `this.ctx` to the caller's ctx;
+      // fall through to direct Cordis-safe `ctx.get('llm')` + `ctx.get('agentDefaultModel')`.
+    }
+  }
+
+  // 2. Direct Cordis-safe assembly mirroring `@deepseek-ai/dsh-api-session-controller/src/catalog.ts`
+  const llm = getHostService<DshHostContext['llm']>(ctx, 'llm')
+  if (!llm || typeof llm.listProviders !== 'function' || typeof llm.listModels !== 'function') {
+    return empty
+  }
+
+  let defaultSel: ModelSelectionChoice | null = null
+  const defaultModelSvc = getHostService<DshHostContext['agentDefaultModel']>(ctx, 'agentDefaultModel')
+  if (typeof defaultModelSvc?.currentSelection === 'function') {
+    try {
+      const rawDef = defaultModelSvc.currentSelection()
+      if (rawDef && typeof rawDef.provider === 'string' && typeof rawDef.model === 'string') {
+        defaultSel = {
+          provider: rawDef.provider,
+          model: rawDef.model,
+          ...(typeof rawDef.reasoningEffort === 'string' ? { reasoningEffort: rawDef.reasoningEffort } : {}),
+        }
+      }
+    } catch {
+      // ignore default selection read error
+    }
+  }
+
+  let providers: Array<{ id: string; name?: string }> = []
+  try {
+    const rawProviders = llm.listProviders()
+    if (Array.isArray(rawProviders)) providers = rawProviders
+  } catch {
+    return { ...empty, default: defaultSel }
+  }
+
+  const groups: ModelCatalogPayload['groups'] = []
+  const failures: ModelCatalogPayload['failures'] = []
+
+  await Promise.all(
+    providers.map(async (provider) => {
+      if (!provider || typeof provider.id !== 'string' || !provider.id) return
+      const providerName = typeof provider.name === 'string' && provider.name ? provider.name : provider.id
+      try {
+        const rawModels = await llm.listModels!(provider.id)
+        const modelList = Array.isArray(rawModels) ? rawModels : []
+        const entries = await Promise.all(
+          modelList
+            .filter((m): m is { id: string; name?: string; description?: string } => Boolean(m && typeof m.id === 'string' && m.id))
+            .map(async (model) => {
+              let reasoning: ModelCatalogPayload['groups'][number]['models'][number]['reasoning'] | undefined
+              if (typeof llm.resolveModelInfo === 'function') {
+                try {
+                  const info = await llm.resolveModelInfo(provider.id, model.id)
+                  const rawEfforts = info?.reasoning?.efforts
+                  if (Array.isArray(rawEfforts) && rawEfforts.length > 0) {
+                    const efforts = rawEfforts
+                      .filter((e): e is { id: string; name?: string; description?: string } => Boolean(e && typeof e.id === 'string' && e.id))
+                      .map((e) => ({
+                        id: e.id,
+                        name: typeof e.name === 'string' && e.name ? e.name : e.id,
+                        ...(typeof e.description === 'string' ? { description: e.description } : {}),
+                      }))
+                    if (efforts.length > 0) {
+                      reasoning = {
+                        efforts,
+                        ...(typeof info?.reasoning?.defaultEffort === 'string'
+                          ? { defaultEffort: info.reasoning.defaultEffort }
+                          : {}),
+                      }
+                    }
+                  }
+                } catch {
+                  // keep model without reasoning metadata if resolveModelInfo fails
+                }
+              }
+              return {
+                id: model.id,
+                name: typeof model.name === 'string' && model.name ? model.name : model.id,
+                ...(typeof model.description === 'string' ? { description: model.description } : {}),
+                ...(reasoning ? { reasoning } : {}),
+              }
+            }),
+        )
+        if (entries.length > 0) {
+          groups.push({ id: provider.id, name: providerName, models: entries })
+        }
+      } catch (err) {
+        failures.push({
+          id: provider.id,
+          name: providerName,
+          message: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }),
+  )
+
+  return {
+    default: defaultSel,
+    routableProviders: groups.map((g) => g.id),
+    groups,
+    failures,
+  }
+}
+
+export function parseModelSelection(raw: unknown): ModelSelectionChoice | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const rec = raw as Record<string, unknown>
+  const provider = typeof rec.provider === 'string' ? rec.provider.trim() : ''
+  const model = typeof rec.model === 'string' ? rec.model.trim() : ''
+  if (!provider || !model) return undefined
+  const reasoningEffort =
+    typeof rec.reasoningEffort === 'string' && rec.reasoningEffort.trim()
+      ? rec.reasoningEffort.trim()
+      : undefined
+  return { provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) }
 }
 
 function extractStreamChunkText(chunk: unknown): string {
@@ -412,6 +657,17 @@ export interface CapabilityBridgeOptions {
   liveActivity?: LiveActivityTracker
 }
 
+interface PendingPanelQuestionEntry {
+  key: string
+  sessionId: string
+  appId: string
+  callId?: string
+  questions: unknown[]
+  answer: (payload: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => void
+  handoff: () => void
+  cancel: () => void
+}
+
 export class CapabilityBridge {
   private readonly ctx: DshHostContext
   private readonly registry: AppRegistry
@@ -422,6 +678,9 @@ export class CapabilityBridge {
   private readonly wsPollIntervalMs: number
   private readonly runtimeFilePath: string
   private readonly wsClients = new Set<WsClient>()
+  private readonly buildPanels = new Map<string, { sessionId: string; proc: ChildProcess }>()
+  private readonly pendingPanelQuestions = new Map<string, PendingPanelQuestionEntry>()
+  private disposeQuestionListener: (() => void) | null = null
 
   private server: Server | null = null
   private boundPort = 0
@@ -526,15 +785,151 @@ export class CapabilityBridge {
       // ignore
     }
 
+    this.attachBuildPanelQuestionListener()
+
     return this.getStatus()!
+  }
+
+  private findLiveBuildPanelAppId(sessionId: string): string | undefined {
+    for (const [panelAppId, entry] of this.buildPanels.entries()) {
+      if (entry.sessionId === sessionId && !entry.proc.killed && entry.proc.exitCode === null) {
+        return panelAppId
+      }
+    }
+    return undefined
+  }
+
+  private handoffPendingPanelQuestion(sessionId: string): void {
+    const entry = this.pendingPanelQuestions.get(sessionId)
+    if (entry) {
+      entry.handoff()
+    }
+  }
+
+  private attachBuildPanelQuestionListener(): void {
+    if (this.disposeQuestionListener) return
+    const ctxOn = (this.ctx as unknown as {
+      on?: (
+        event: string,
+        listener: (...args: unknown[]) => unknown,
+        options?: { global?: boolean; prepend?: boolean },
+      ) => (() => void) | void
+    }).on
+    if (typeof ctxOn !== 'function') return
+
+    const dispose = ctxOn.call(
+      this.ctx,
+      'user-questions/request',
+      (rawRequest: unknown, rawNext: unknown) => {
+        const next = typeof rawNext === 'function' ? (rawNext as () => Promise<unknown>) : () => Promise.resolve(undefined)
+        if (!rawRequest || typeof rawRequest !== 'object') {
+          return next()
+        }
+        const reqObj = rawRequest as {
+          agent?: { id?: string; session?: { id?: string } }
+          sessionId?: string
+          questions?: unknown[]
+          wait?: { callId?: string }
+          signal?: AbortSignal
+        }
+        const sessionId =
+          (typeof reqObj.agent?.id === 'string' && reqObj.agent.id) ||
+          (typeof reqObj.agent?.session?.id === 'string' && reqObj.agent.session.id) ||
+          (typeof reqObj.sessionId === 'string' && reqObj.sessionId) ||
+          ''
+        if (!sessionId || !Array.isArray(reqObj.questions) || reqObj.questions.length === 0) {
+          return next()
+        }
+        const panelAppId = this.findLiveBuildPanelAppId(sessionId)
+        if (!panelAppId) {
+          return next()
+        }
+        if (reqObj.signal?.aborted) {
+          return next()
+        }
+
+        return new Promise((resolvePromise, rejectPromise) => {
+          let settled = false
+          const cleanup = () => {
+            reqObj.signal?.removeEventListener('abort', onAbort)
+            if (this.pendingPanelQuestions.get(sessionId)?.key === entryKey) {
+              this.pendingPanelQuestions.delete(sessionId)
+            }
+          }
+          const onAbort = () => {
+            if (settled) return
+            settled = true
+            cleanup()
+            const err = new Error('ask_user_question was aborted before the user answered') as Error & { code?: string }
+            err.name = 'UserQuestionError'
+            err.code = 'ASK_ABORTED'
+            rejectPromise(err)
+          }
+          const entryKey = randomUUID()
+          reqObj.signal?.addEventListener('abort', onAbort, { once: true })
+          this.pendingPanelQuestions.set(sessionId, {
+            key: entryKey,
+            sessionId,
+            appId: panelAppId,
+            callId: typeof reqObj.wait?.callId === 'string' ? reqObj.wait.callId : undefined,
+            questions: reqObj.questions ?? [],
+            answer: (payload) => {
+              if (settled) return
+              settled = true
+              cleanup()
+              resolvePromise(payload)
+            },
+            handoff: () => {
+              if (settled) return
+              settled = true
+              cleanup()
+              void Promise.resolve(next()).then(resolvePromise, rejectPromise)
+            },
+            cancel: () => {
+              if (settled) return
+              settled = true
+              cleanup()
+              const err = new Error('the user cancelled ask_user_question') as Error & { code?: string }
+              err.name = 'UserQuestionError'
+              err.code = 'ASK_CANCELLED'
+              rejectPromise(err)
+            },
+          })
+        })
+      },
+      { global: true, prepend: true },
+    )
+    if (typeof dispose === 'function') {
+      this.disposeQuestionListener = dispose
+    }
   }
 
   async stop(): Promise<void> {
     this.stopped = true
+    if (this.disposeQuestionListener) {
+      try {
+        this.disposeQuestionListener()
+      } catch {
+        // ignore
+      }
+      this.disposeQuestionListener = null
+    }
+    for (const entry of [...this.pendingPanelQuestions.values()]) {
+      entry.handoff()
+    }
+    this.pendingPanelQuestions.clear()
     for (const client of this.wsClients) {
       client.close(1001)
     }
     this.wsClients.clear()
+    for (const entry of this.buildPanels.values()) {
+      try {
+        if (!entry.proc.killed) entry.proc.kill('SIGTERM')
+      } catch {
+        // ignore
+      }
+    }
+    this.buildPanels.clear()
 
     if (this.server) {
       const srv = this.server
@@ -642,6 +1037,99 @@ export class CapabilityBridge {
     return true
   }
 
+  private openOrFocusBuildPanel(appId: string, sessionId: string, appName?: string): boolean {
+    if (
+      process.platform !== 'darwin' ||
+      process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === '1' ||
+      !this.boundPort
+    ) {
+      return false
+    }
+    const existing = this.buildPanels.get(appId)
+    if (existing && !existing.proc.killed && existing.proc.exitCode === null) {
+      if (existing.sessionId === sessionId) {
+        try {
+          existing.proc.kill('SIGUSR2')
+          return true
+        } catch {
+          // fall through to respawn
+        }
+      } else {
+        try {
+          existing.proc.kill('SIGTERM')
+        } catch {
+          // ignore
+        }
+        this.buildPanels.delete(appId)
+      }
+    }
+    const shellBin = join(this.registry.pluginRoot, 'native', 'bin', 'dsh-app-shell')
+    if (!existsSync(shellBin)) return false
+    const token = this.registry.getOrCreateToken(appId)
+    const panelUrl =
+      `http://${this.host}:${this.boundPort}/v1/ui/build-panel` +
+      `?appId=${encodeURIComponent(appId)}&sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(token)}`
+    const payload = {
+      url: panelUrl,
+      appId,
+      appName: appName || this.registry.readManifest(appId)?.name || appId,
+      sessionId,
+      token,
+      width: 420,
+      height: 560,
+      alwaysOnTop: true,
+    }
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
+    try {
+      const child = spawn(shellBin, ['--build-panel', '--build-panel-payload', encoded], {
+        stdio: 'ignore',
+        detached: false,
+      })
+      child.once('exit', () => {
+        const cur = this.buildPanels.get(appId)
+        if (cur?.proc === child) {
+          this.buildPanels.delete(appId)
+          this.handoffPendingPanelQuestion(sessionId)
+        }
+      })
+      this.buildPanels.set(appId, { sessionId, proc: child })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private renderBuildPanelHtml(appId: string, sessionId: string, token: string): string {
+    const manifest = this.registry.readManifest(appId)
+    const appName = manifest?.name || appId
+    const configJson = JSON.stringify({
+      appId,
+      appName,
+      sessionId,
+      token,
+      httpUrl: `http://${this.host}:${this.boundPort}`,
+    }).replace(/</g, '\\u003c')
+    const scriptSrc = `/v1/ui/build-panel.js?appId=${encodeURIComponent(appId)}&token=${encodeURIComponent(token)}`
+    return [
+      '<!doctype html>',
+      '<html lang="zh-CN">',
+      '<head>',
+      '  <meta charset="utf-8" />',
+      '  <meta name="viewport" content="width=device-width, initial-scale=1" />',
+      `  <title>${appName.replace(/[<>&"]/g, '')} · 构建进度</title>`,
+      '  <style>',
+      '    html, body, #root { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }',
+      '  </style>',
+      '</head>',
+      '<body>',
+      '  <div id="root"></div>',
+      `  <script>window.__DSH_BUILD_PANEL_CONFIG__ = ${configJson};</script>`,
+      `  <script src="${scriptSrc}"></script>`,
+      '</body>',
+      '</html>',
+    ].join('\n')
+  }
+
   private async verifySessionBelongsToApp(appId: string, sessionId: string): Promise<boolean> {
     const tag = this.registry.getSessionTag(sessionId)
     if (tag && tag.appId === appId) return true
@@ -741,17 +1229,71 @@ export class CapabilityBridge {
           rawView === 'troubleshoot' || rawView === 'create' || rawView === 'detail'
             ? rawView
             : 'list'
+        const navSessionId =
+          typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : undefined
         const nav = this.registry.writePendingNav({
           view,
           appId: typeof body.appId === 'string' && body.appId.trim() ? body.appId.trim() : appId,
-          sessionId: typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : undefined,
+          sessionId: navSessionId,
           error: typeof body.error === 'string' && body.error.trim() ? body.error.trim() : undefined,
         })
+        if (navSessionId) {
+          this.handoffPendingPanelQuestion(navSessionId)
+        }
         this.sendJson(res, 200, { ok: true, nav })
         return
       }
 
-      // POST /v1/app/iterate (quick-edit annotation entry -> standard startIterate pipeline)
+      // GET /v1/ui/build-panel & /v1/ui/build-panel.js (Standalone Swift floating Build Panel UI)
+      if (method === 'GET' && pathname === '/v1/ui/build-panel') {
+        const sessionId = (url.searchParams.get('sessionId') ?? '').trim()
+        const token = (url.searchParams.get('token') ?? '').trim()
+        if (!sessionId) {
+          this.sendJson(res, 400, { ok: false, error: 'sessionId is required' })
+          return
+        }
+        const html = this.renderBuildPanelHtml(appId, sessionId, token)
+        this.setCorsHeaders(res)
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Length': Buffer.byteLength(html),
+          'Cache-Control': 'no-store',
+        })
+        res.end(html)
+        return
+      }
+
+      if (method === 'GET' && pathname === '/v1/ui/build-panel.js') {
+        const bundlePath = join(this.registry.pluginRoot, 'build-panel.js')
+        if (!existsSync(bundlePath)) {
+          this.sendJson(res, 404, { ok: false, error: 'build-panel.js bundle not found. Run npm run build.' })
+          return
+        }
+        const js = readFileSync(bundlePath, 'utf8')
+        this.setCorsHeaders(res)
+        res.writeHead(200, {
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Content-Length': Buffer.byteLength(js),
+          'Cache-Control': 'no-store',
+        })
+        res.end(js)
+        return
+      }
+
+      // POST /v1/app/build-panel/open (focus or spawn standalone Swift build panel)
+      if (method === 'POST' && pathname === '/v1/app/build-panel/open') {
+        const body = await this.readJsonBody(req)
+        const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
+        if (!sessionId) {
+          this.sendJson(res, 400, { ok: false, error: 'sessionId is required' })
+          return
+        }
+        const opened = this.openOrFocusBuildPanel(appId, sessionId)
+        this.sendJson(res, 200, { ok: true, opened })
+        return
+      }
+
+      // POST /v1/app/iterate (quick-edit annotation entry -> standard startIterate pipeline + Swift build panel)
       if (method === 'POST' && pathname === '/v1/app/iterate') {
         const manifest = this.registry.readManifest(appId)
         if (!manifest) {
@@ -769,6 +1311,8 @@ export class CapabilityBridge {
           this.sendJson(res, 400, { ok: false, error: 'instruction is required.' })
           return
         }
+        const skipSelfVerify = body.skipSelfVerify === true
+        const selectedModel = parseModelSelection(body.model)
 
         const appDir = this.registry.getAppDir(appId)
         const mode: UserMode = manifest.mode ?? this.registry.getMode() ?? 'ordinary'
@@ -789,6 +1333,19 @@ export class CapabilityBridge {
         if (!sessionId) {
           this.sendJson(res, 500, { ok: false, error: 'Failed to create iteration session.' })
           return
+        }
+
+        if (selectedModel && typeof controller.selectModel === 'function') {
+          try {
+            await controller.selectModel({
+              sessionId,
+              provider: selectedModel.provider,
+              model: selectedModel.model,
+              ...(selectedModel.reasoningEffort ? { reasoningEffort: selectedModel.reasoningEffort } : {}),
+            })
+          } catch {
+            // Non-fatal: continue with default model
+          }
         }
 
         const iterTitle = instruction.split(/\r?\n/)[0].slice(0, 36)
@@ -824,6 +1381,7 @@ export class CapabilityBridge {
           appDir,
           pluginRoot: this.registry.pluginRoot,
           instruction,
+          skipSelfVerify,
           feedback: {
             annotationImagePath: safeImagePath,
             region: region
@@ -841,8 +1399,11 @@ export class CapabilityBridge {
           },
         })
 
-        const content: Array<{ type: string; text?: string; [key: string]: unknown }> = [
+        const textOnlyContent: Array<{ type: string; text?: string; [key: string]: unknown }> = [
           { type: 'text', text: promptText },
+        ]
+        const content: Array<{ type: string; text?: string; [key: string]: unknown }> = [
+          ...textOnlyContent,
         ]
         if (safeImagePath) {
           try {
@@ -850,9 +1411,9 @@ export class CapabilityBridge {
             if (imgData.length > 0 && imgData.length <= 6 * 1024 * 1024) {
               content.push({
                 type: 'image',
-                mimeType: 'image/png',
+                mediaType: 'image/png',
                 data: imgData.toString('base64'),
-                path: safeImagePath,
+                name: 'quick-edit-annotation.png',
               })
             }
           } catch {
@@ -861,8 +1422,9 @@ export class CapabilityBridge {
         }
 
         const promptSignal = new AbortController().signal
-        void Promise.resolve(
-          controller.prompt(
+        let imageFallbackUsed = false
+        try {
+          await controller.prompt(
             {
               sessionId,
               requestId: randomUUID(),
@@ -870,16 +1432,158 @@ export class CapabilityBridge {
               mode: 'queue',
             },
             promptSignal,
-          ),
-        ).catch(() => {
-          // Surfaces on session status
-        })
+          )
+        } catch (primaryErr) {
+          if (content.length > 1) {
+            // Current model may not accept image input modality (e.g. text-only model):
+            // retry cleanly with text-only prompt which still carries the saved annotationImagePath & DOM/region hints.
+            imageFallbackUsed = true
+            try {
+              await controller.prompt(
+                {
+                  sessionId,
+                  requestId: randomUUID(),
+                  content: textOnlyContent,
+                  mode: 'queue',
+                },
+                promptSignal,
+              )
+            } catch (fallbackErr) {
+              const msg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
+              this.sendJson(res, 500, { ok: false, error: msg })
+              return
+            }
+          } else {
+            const msg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
+            this.sendJson(res, 500, { ok: false, error: msg })
+            return
+          }
+        }
 
-        this.sendJson(res, 200, { ok: true, sessionId, presetId })
+        const buildPanelOpened =
+          body.openBuildPanel !== false
+            ? this.openOrFocusBuildPanel(appId, sessionId, manifest.name)
+            : false
+
+        this.sendJson(res, 200, { ok: true, sessionId, presetId, buildPanelOpened, imageFallbackUsed })
         return
       }
 
-      // GET /v1/app/iterate/:sessionId/status (live compact status for in-app quick-edit widget)
+      // POST /v1/app/iterate/stt (builder voice input inside standalone Swift build panel)
+      if (method === 'POST' && pathname === '/v1/app/iterate/stt') {
+        const speech = getHostService<DshSpeechController>(this.ctx, 'speechController')
+        if (!speech) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH speechController (STT) is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const audioBase64 =
+          typeof body.audioBase64 === 'string'
+            ? body.audioBase64
+            : typeof body.wavBase64 === 'string'
+              ? body.wavBase64
+              : ''
+        if (!audioBase64) {
+          this.sendJson(res, 400, { ok: false, error: 'audioBase64 is required.' })
+          return
+        }
+        const result = await speech.transcribe(
+          {
+            audioBase64,
+            language: typeof body.language === 'string' ? body.language : undefined,
+            provider: typeof body.provider === 'string' ? body.provider : undefined,
+          },
+          signal,
+        )
+        this.sendJson(res, 200, { ok: true, ...result })
+        return
+      }
+
+      // GET /v1/app/iterate/:sessionId/visual?path=... (safe local HTML prototype read for build panel)
+      const iterVisualMatch = /^\/v1\/app\/iterate\/([^/]+)\/visual$/.exec(pathname)
+      if (method === 'GET' && iterVisualMatch) {
+        const sessionId = decodeURIComponent(iterVisualMatch[1])
+        if (!(await this.verifySessionBelongsToApp(appId, sessionId))) {
+          this.sendJson(res, 403, { ok: false, error: `Session "${sessionId}" does not belong to app "${appId}".` })
+          return
+        }
+        const visualPath = (url.searchParams.get('path') ?? '').trim()
+        if (!visualPath) {
+          this.sendJson(res, 400, { ok: false, error: 'path query parameter is required.' })
+          return
+        }
+        try {
+          const appDir = this.registry.getAppDir(appId)
+          const loaded = readVisualHtmlFile({
+            visualPath,
+            sessionCwd: appDir,
+            appDir,
+            dataDir: this.registry.dataDir,
+          })
+          this.sendJson(res, 200, { ok: true, html: loaded.html, resolvedPath: loaded.resolvedPath })
+        } catch (err) {
+          this.sendJson(res, 400, {
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+        return
+      }
+
+      // POST /v1/app/iterate/:sessionId/answer-question (answer/cancel pending ask_user_question from build panel)
+      const iterAnswerMatch = /^\/v1\/app\/iterate\/([^/]+)\/answer-question$/.exec(pathname)
+      if (method === 'POST' && iterAnswerMatch) {
+        const sessionId = decodeURIComponent(iterAnswerMatch[1])
+        if (!(await this.verifySessionBelongsToApp(appId, sessionId))) {
+          this.sendJson(res, 403, { ok: false, error: `Session "${sessionId}" does not belong to app "${appId}".` })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const liveEntry = this.pendingPanelQuestions.get(sessionId)
+        if (liveEntry) {
+          if (body.cancel === true) {
+            liveEntry.cancel()
+            this.sendJson(res, 200, { ok: true, cancelled: true })
+            return
+          }
+          const answers = Array.isArray(body.answers)
+            ? (body.answers as Array<{ id: string; selected: string[]; custom?: string }>)
+            : []
+          liveEntry.answer({ answers })
+          this.sendJson(res, 200, { ok: true, answered: true, channel: 'waterfall' })
+          return
+        }
+
+        // Fallback: answer a timed-out `continued` question via Host userQuestions service
+        const callId = typeof body.callId === 'string' ? body.callId.trim() : ''
+        const answers = Array.isArray(body.answers)
+          ? (body.answers as Array<{ id: string; selected: string[]; custom?: string }>)
+          : []
+        const userQuestionsSvc = getHostService<{
+          answer?: (agent: unknown, callId: string, ans: { answers: unknown[] }) => boolean
+        }>(this.ctx, 'userQuestions')
+        const agentsSvc = getHostService<{ get?: (id: string) => unknown }>(this.ctx, 'agents')
+        const agent = agentsSvc?.get?.(sessionId)
+        if (userQuestionsSvc?.answer && agent && callId) {
+          try {
+            const accepted = userQuestionsSvc.answer(agent, callId, { answers })
+            if (accepted) {
+              this.sendJson(res, 200, { ok: true, answered: true, channel: 'rpc' })
+              return
+            }
+          } catch (err) {
+            this.sendJson(res, 400, {
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            })
+            return
+          }
+        }
+        this.sendJson(res, 404, { ok: false, error: 'No pending question found for this session.' })
+        return
+      }
+
+      // GET /v1/app/iterate/:sessionId/status (live full status for standalone Swift build panel & quick-edit)
       const iterStatusMatch = /^\/v1\/app\/iterate\/([^/]+)\/status$/.exec(pathname)
       if (method === 'GET' && iterStatusMatch) {
         const sessionId = decodeURIComponent(iterStatusMatch[1])
@@ -892,6 +1596,9 @@ export class CapabilityBridge {
         let lastError: string | undefined
         let pendingInput: Array<'approval' | 'question' | 'other'> = []
         let currentStep = ''
+        let timeline: TimelineView | null = null
+        let lastAssistantText = ''
+        let projectedPendingQuestion: { key: string; callId?: string; questions: unknown[] } | null = null
 
         if (controller) {
           try {
@@ -911,8 +1618,10 @@ export class CapabilityBridge {
           if (controller.projections) {
             try {
               const proj = await controller.projections({ sessionId }, signal)
-              const rawTl = (proj?.timeline ?? (proj?.values as Record<string, unknown> | undefined)?.timeline) as TimelineView | undefined
+              const projValues = (proj?.values as Record<string, unknown> | undefined) ?? (proj as Record<string, unknown>)
+              const rawTl = (proj?.timeline ?? projValues?.timeline) as TimelineView | undefined
               if (rawTl && Array.isArray(rawTl.trees)) {
+                timeline = rawTl
                 for (const tree of rawTl.trees) {
                   const activeTask = tree.tasks?.find((t) => t.status === 'active')
                   if (activeTask?.title) {
@@ -921,25 +1630,125 @@ export class CapabilityBridge {
                   }
                 }
               }
+              const uqProj = projValues?.userQuestions as
+                | { questions?: { active?: Array<{ callId?: string; questions?: unknown[]; state?: string }> }; active?: Array<{ callId?: string; questions?: unknown[]; state?: string }> }
+                | undefined
+              const activeList = uqProj?.questions?.active ?? uqProj?.active
+              if (Array.isArray(activeList) && activeList.length > 0) {
+                const latest = activeList[activeList.length - 1]
+                if (latest && Array.isArray(latest.questions) && latest.questions.length > 0) {
+                  projectedPendingQuestion = {
+                    key: latest.callId || `proj-${sessionId}`,
+                    callId: latest.callId,
+                    questions: latest.questions,
+                  }
+                }
+              }
             } catch {
               // optional
             }
           }
+          lastAssistantText = await readLastAssistantText(controller, sessionId, signal)
+        }
+
+        const liveQuestion = this.pendingPanelQuestions.get(sessionId)
+        const pendingQuestion = liveQuestion
+          ? {
+              key: liveQuestion.key,
+              callId: liveQuestion.callId,
+              questions: liveQuestion.questions,
+              channel: 'waterfall' as const,
+            }
+          : projectedPendingQuestion
+            ? {
+                ...projectedPendingQuestion,
+                channel: 'rpc' as const,
+              }
+            : null
+
+        if (pendingQuestion && !pendingInput.includes('question')) {
+          pendingInput = [...pendingInput, 'question']
         }
 
         const live = this.liveActivity
           ? this.liveActivity.snapshot(sessionId, { running, activeSubagents: 0, pendingInput })
           : undefined
+        const tag = this.registry.getSessionTag(sessionId)
+        const manifest = this.registry.readManifest(appId)
+        const bundleInstalled = manifest
+          ? existsSync(getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir))
+          : undefined
 
         this.sendJson(res, 200, {
           ok: true,
           sessionId,
+          appId,
+          appName: manifest?.name ?? appId,
+          title: tag?.title,
+          initialPrompt: tag?.initialPrompt,
+          bundleInstalled,
           running,
+          timeline,
           pendingInput,
+          pendingQuestion,
+          speechAvailable: Boolean(getHostService(this.ctx, 'speechController')),
           currentStep,
+          lastAssistantText: lastAssistantText || undefined,
           liveActivity: live,
           lastError,
         })
+        return
+      }
+
+      // POST /v1/app/iterate/:sessionId/steer (follow-up message from standalone Swift build panel)
+      const iterSteerMatch = /^\/v1\/app\/iterate\/([^/]+)\/steer$/.exec(pathname)
+      if (method === 'POST' && iterSteerMatch) {
+        const sessionId = decodeURIComponent(iterSteerMatch[1])
+        if (!(await this.verifySessionBelongsToApp(appId, sessionId))) {
+          this.sendJson(res, 403, { ok: false, error: `Session "${sessionId}" does not belong to app "${appId}".` })
+          return
+        }
+        const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+        if (!controller) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH sessionController is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const text = typeof body.text === 'string' ? body.text.trim() : ''
+        if (!text) {
+          this.sendJson(res, 400, { ok: false, error: 'text is required.' })
+          return
+        }
+        const steerMode = body.mode === 'steer' ? 'steer' : 'queue'
+        const promptSignal = new AbortController().signal
+        void Promise.resolve(
+          controller.prompt(
+            {
+              sessionId,
+              requestId: randomUUID(),
+              content: [{ type: 'text', text }],
+              mode: steerMode,
+            },
+            promptSignal,
+          ),
+        ).catch(() => {})
+        this.sendJson(res, 200, { ok: true, sessionId })
+        return
+      }
+
+      // POST /v1/app/iterate/:sessionId/cancel (stop active build from standalone Swift build panel)
+      const iterCancelMatch = /^\/v1\/app\/iterate\/([^/]+)\/cancel$/.exec(pathname)
+      if (method === 'POST' && iterCancelMatch) {
+        const sessionId = decodeURIComponent(iterCancelMatch[1])
+        if (!(await this.verifySessionBelongsToApp(appId, sessionId))) {
+          this.sendJson(res, 403, { ok: false, error: `Session "${sessionId}" does not belong to app "${appId}".` })
+          return
+        }
+        const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+        if (controller) {
+          await Promise.resolve(controller.cancel({ sessionId })).catch(() => {})
+        }
+        this.sendJson(res, 200, { ok: true, sessionId })
         return
       }
 
@@ -1198,6 +2007,40 @@ export class CapabilityBridge {
           })
           return
         }
+      }
+
+      if (pathname === '/v1/agent/model-catalog' && method === 'GET') {
+        const catalog = await resolveHostModelCatalog(this.ctx)
+        this.sendJson(res, 200, { ok: true, catalog })
+        return
+      }
+
+      const selectModelMatch = /^\/v1\/agent\/sessions\/([^/]+)\/select-model$/.exec(pathname)
+      if (method === 'POST' && selectModelMatch) {
+        const sessionId = decodeURIComponent(selectModelMatch[1])
+        if (!(await this.verifySessionBelongsToApp(appId, sessionId))) {
+          this.sendJson(res, 403, { ok: false, error: `Session "${sessionId}" does not belong to app "${appId}".` })
+          return
+        }
+        const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+        const body = await this.readJsonBody(req)
+        const selected = parseModelSelection(body)
+        if (!selected) {
+          this.sendJson(res, 400, { ok: false, error: 'provider and model are required.' })
+          return
+        }
+        if (typeof controller?.selectModel !== 'function') {
+          this.sendJson(res, 503, { ok: false, error: 'DSH sessionController.selectModel is not available.' })
+          return
+        }
+        await controller.selectModel({
+          sessionId,
+          provider: selected.provider,
+          model: selected.model,
+          ...(selected.reasoningEffort ? { reasoningEffort: selected.reasoningEffort } : {}),
+        })
+        this.sendJson(res, 200, { ok: true, model: selected })
+        return
       }
 
       if (pathname === '/v1/agent/models' && method === 'GET') {

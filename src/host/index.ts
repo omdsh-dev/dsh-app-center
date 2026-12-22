@@ -23,6 +23,8 @@ import {
   packageApp,
   quitRunningApp,
   reloadRunningAppUi,
+  runAppBuildIfPresent,
+  syncSdkFiles,
   type PackageAppResult,
 } from './packager.ts'
 import { PermissionManager, type ExternalApprovalPrompter } from './permissions.ts'
@@ -187,8 +189,9 @@ export function packageAppById(
     pluginRoot?: string
     shellBinaryPath?: string
     relaunch?: boolean
+    skipBuild?: boolean
   },
-): PackageAppResult & { relaunched?: boolean } {
+): PackageAppResult & { relaunched?: boolean; built?: boolean } {
   const registry = new AppRegistry({
     dataDir: options?.dataDir,
     applicationsDir: options?.applicationsDir,
@@ -199,6 +202,7 @@ export function packageAppById(
     throw new Error(`App "${appId}" not found in ${registry.appsDir}`)
   }
   const appDir = registry.getAppDir(appId)
+  const buildRes = options?.skipBuild ? { ran: false } : runAppBuildIfPresent(appDir)
   const appToken = registry.getOrCreateToken(appId)
   if (options?.relaunch) {
     const existingBundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir)
@@ -211,9 +215,9 @@ export function packageAppById(
   })
   if (options?.relaunch) {
     launchBundle(packed.bundlePath)
-    return { ...packed, relaunched: true }
+    return { ...packed, relaunched: true, built: buildRes.ran }
   }
-  return packed
+  return { ...packed, built: buildRes.ran }
 }
 
 export function reloadAppUiById(
@@ -222,8 +226,9 @@ export function reloadAppUiById(
     dataDir?: string
     applicationsDir?: string
     pluginRoot?: string
+    skipBuild?: boolean
   },
-): { appId: string; bundlePath: string; signaled: number; pids: number[] } {
+): { appId: string; bundlePath: string; signaled: number; pids: number[]; built?: boolean } {
   const registry = new AppRegistry({
     dataDir: options?.dataDir,
     applicationsDir: options?.applicationsDir,
@@ -233,9 +238,12 @@ export function reloadAppUiById(
   if (!manifest) {
     throw new Error(`App "${appId}" not found in ${registry.appsDir}`)
   }
+  const appDir = registry.getAppDir(appId)
+  const buildRes = options?.skipBuild ? { ran: false } : runAppBuildIfPresent(appDir)
+  syncSdkFiles(registry.pluginRoot, [join(appDir, 'sdk')])
   const bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir)
   const res = reloadRunningAppUi(manifest.id, bundlePath)
-  return { appId: manifest.id, bundlePath, ...res }
+  return { appId: manifest.id, bundlePath, ...res, built: buildRes.ran }
 }
 
 export { AppRegistry, CapabilityBridge, LiveActivityTracker, PermissionManager, packageApp }
@@ -252,6 +260,9 @@ export {
   normalizeSvgForIcon,
   quitRunningApp,
   reloadRunningAppUi,
+  runAppBuildIfPresent,
+  SDK_SYNC_FILES,
+  syncSdkFiles,
   uninstallBundle,
 } from './packager.ts'
 export {

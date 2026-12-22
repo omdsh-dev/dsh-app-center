@@ -6,7 +6,7 @@
 
 **APP 中心**是一个仅限 macOS 的 DSH Desktop 插件，用于发现、创建、打包和管理「依附 DSH 本体、能调用 DSH 能力、拥有独立图标」的 macOS APP。APP 中心本身注册在 DSH 的左侧栏；每个 APP 不再额外占一个 DSH 侧栏入口。
 
-当前版本（`0.3.0`）已完成**完整桌面应用体验升级与 npm 公开发布**：TypeScript + esbuild 构建体系、Host 注册表/权限/本地能力桥/自动排障/`.app` 打包器、双创建预设（`app-center-ordinary` / `app-center-professional`）、预编译 Swift/AppKit + WKWebView 通用原生外壳（`native/bin/dsh-app-shell`，支持无边框/毛玻璃/文件读写/标题栏快捷编辑/独立 CUA 浮窗审批）、内置 Web Components 与快捷编辑浮层（`sdk/`）、极简 Creation Studio、APP 详情与统一会话列表（`build` / `runtime`）。静态校验、类型检查、构建、自动化单测与 macOS CI 均已通过；DSH Desktop 真机窗口里的端到端交互验收仍待用户执行。
+当前版本（`0.4.0`）已完成**完整桌面应用体验、独立悬浮构建面板、DSH 原生输入与 100% 全屏可视化问答升级及 npm 公开发布**：TypeScript + esbuild 构建体系（`index.js` / `client.js` / `build-panel.js`）、Host 注册表/权限/本地能力桥/独立浮窗问答托管/自动排障/`.app` 打包器、双创建预设（`app-center-ordinary` / `app-center-professional`）、预编译 Swift/AppKit + WKWebView 通用原生外壳（`native/bin/dsh-app-shell`，支持 38px 紧凑一体标题栏对齐/无边框/菜单栏贴边 Popover/毛玻璃/文件读写/纯图标快捷圈选速改/独立 CUA 审批浮窗/独立 `--build-panel` 悬浮构建窗与可视化提问自动平滑放大回缩）、内置统一双模自包含语音组件与快捷编辑浮层（`sdk/`）、严格 TS+Git 脚手架技能（`skills/dsh-app-builder/scripts/init-app.mjs`）、DSH 原生模型选择器与 100% 全屏 VisualAskCard。静态校验、类型检查、构建、自动化单测与 macOS CI 均已通过。
 
 ## 先读什么
 
@@ -50,8 +50,15 @@
   - `index.ts`、`registry.ts`、`packager.ts`、`bridge.ts`、`permissions.ts`、`rpc.ts`、`presets.ts`、`voice-setup.ts`、`visual-files.ts`、`types-dsh.ts`、`host.test.mjs`。
 - `src/client/` → 由 `scripts/build.mjs`（esbuild）打包为 `client.js`（外层包裹 `window.__ModuleLoader__.load({ id: "dsh-app-center", ... })`，仅 external `react` 与 `react/jsx-runtime`）：
   - `index.ts`、`AppCenterPage.tsx`、`Onboarding.tsx`、`AppList.tsx`、`AppDetail.tsx`、`SettingsView.tsx`、`StarterPreviewGrid.tsx`、`CreateStudio.tsx`、`VisualAskCard.tsx`、`TimelineView.tsx`、`VoiceHoldButton.tsx`、`PermissionBanner.tsx`、`rpc.ts`、`wav.ts`、`locale.ts`、`styles.ts`、`icons.tsx`、`types.ts`。
-- `native/`：`AppCenterShell.swift`、`build.sh`、预编译产物 `native/bin/dsh-app-shell`（零外部依赖 Swift/AppKit + WKWebView 通用外壳）。
-- `sdk/`：`dsh-app-sdk.js`（双模 Browser `window.DSHApp` + Node ESM）、`dsh-app-sdk.d.ts`、`dsh-app-cli.mjs`、`sdk.test.mjs`。
+- `native/`：`AppCenterShell.swift`、`build.sh`、预编译产物 `native/bin/dsh-app-shell` 与源码 SHA-256 指纹 `native/bin/dsh-app-shell.sha256`（零外部依赖 Swift/AppKit + WKWebView 通用外壳，内含 `hiddenInset` 38px 紧凑一体栏对齐、纯图标速改按钮、窗口防拖锁 `window.setMovable`、菜单栏贴边 Popover、`windowLevel` 贴桌/置顶、独立 CUA 浮窗 `--approval-dialog` 以及独立构建进度浮窗 `--build-panel`）。
+- **Swift 编译强约束（防漏编）**：每次修改 `native/AppCenterShell.swift` 后**必须运行 `./native/build.sh`** 重新编译、ad-hoc 签名并刷新 `native/bin/dsh-app-shell.sha256`；`npm run check` 会自动校验 Swift 源码 SHA-256 与记录指纹一致，未重新编译会直接报错拦截！
+- `src/client/` → 由 `scripts/build.mjs`（esbuild）打包为 `client.js`（DSH 插件包）与 `build-panel.js`（供独立 Swift `--build-panel` 浮窗复用的同源 React 构建视图）：
+  - `BuildStreamView.tsx`、`ModelSelector.tsx`、`build-panel-entry.tsx`、`CreateStudio.tsx`、`IdeaComposer.tsx`、`TimelineView.tsx`、`VisualAskCard.tsx` 等。
+- `sdk/`：`dsh-app-sdk.js`（双模 Browser `window.DSHApp` + Node ESM）、`dsh-app-sdk.mjs`、`dsh-app-sdk.d.ts`、`dsh-ui.css`、`dsh-ui.js`、`dsh-quick-edit.js`、`dsh-app-cli.mjs`、`sdk.test.mjs`。
+- `skills/dsh-app-builder/`：`SKILL.md`、`references/01..03` 与一键 TypeScript + Git 脚手架脚本 `scripts/init-app.mjs`（新建 APP 原型确认后运行，按形态自动初始化 `strict: true` TS 工程、esbuild 构建脚本与 Git 仓库；创建 Agent 强制写 TS 禁用手写 JS）。
+- **Quick-Edit 构建产物与打包链路（必核对）**：
+  - 插件侧产物（全部列入 `package.json` `files` 并由 `scripts/check.mjs` 强制门禁）：`index.js`、`client.js`、`build-panel.js`（独立 Swift `--build-panel` 浮窗复用的自包含 React 构建视图包）、`native/bin/dsh-app-shell`、`native/bin/dsh-app-shell.sha256`、`sdk/*`（含 `dsh-quick-edit.js`、`dsh-ui.*`、`dsh-app-sdk.d.ts`）。
+  - 独立 APP 打包与热重载链路：`packageApp` 与 `reloadAppUiById` 会自动将全部 6 个 SDK 文件同步至 `<appDir>/sdk/`（及 `.app/Contents/Resources/sdk/`），并在检测到 `<appDir>/scripts/build.mjs` 时自动先编译 `src/*.ts` → `ui/dist/*.js`；`--relaunch` 重启主 APP 时不会终止由 `<pluginRoot>/native/bin/dsh-app-shell --build-panel` 运行的独立构建浮窗进程。
 - `scripts/`：`build.mjs`（构建）、`check.mjs`（静态一致性校验）、`package-app.mjs`（打包签名 `.app` CLI）。
 - `templates/app/`：新建 APP 的 schemaVersion 2 可复制骨架（`app.json`、`ui/index.html`、`ui/floating.html`、`icon.svg`、`AGENTS.md`、`README.md`、`docs/README.md`，内置 `/uiux-design` 视觉范例）。
 - 客户端只注册两个槽位：`sidebar.panellist`（`id: 'app-center'`，`order: 20`）和 keyed `main`（`key: 'app-center'`）。通过 `appCenterAskInterceptor` 服务与 `dsh-better-ask-user` 协作，确保 `CreateStudio` 仅在挂载期间确定性地接管 `activeSessionId` 的 `user-questions/request`，其余会话一律 `next()` 放行。
@@ -63,11 +70,11 @@
 ## 常用命令
 
 ```sh
-npm run build         # esbuild 构建 index.js + client.js
+npm run build         # esbuild 构建 index.js + client.js + build-panel.js
 npm run typecheck     # tsc 分别校验 tsconfig.host.json 与 tsconfig.client.json
-npm run check         # 静态一致性与约束校验（含 node --check）
+npm run check         # 静态一致性与约束校验（含 Swift 源码 SHA-256 防漏编校验与 node --check）
 DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL=1 npm test   # 运行 src/host/*.test.mjs 与 sdk/*.test.mjs 单测（无头模式禁止弹系统浮窗）
-./native/build.sh     # 编译、ad-hoc 签名并自测 native/bin/dsh-app-shell
+./native/build.sh     # 编译、ad-hoc 签名、刷新 dsh-app-shell.sha256 并自测 native/bin/dsh-app-shell
 node scripts/package-app.mjs <appId>   # 将指定 APP 组装并签名到 ~/Applications
 ```
 
@@ -98,7 +105,8 @@ node scripts/package-app.mjs <appId>   # 将指定 APP 组装并签名到 ~/Appl
 
 ## 修改之后
 
-1. 若修改了 `src/`，运行 `npm run build && npm run typecheck && npm run check && npm test`；若修改了 `native/`，额外运行 `./native/build.sh`。
+1. 若修改了 `native/AppCenterShell.swift`，**必须先运行 `./native/build.sh`**（编译、签名、更新 `native/bin/dsh-app-shell.sha256` 并运行 `--self-test`），避免出现源码改了却忘记重新编译 Swift 二进制的问题。
+2. 若修改了 `src/` 或 `sdk/`，运行 `npm run build && npm run typecheck && npm run check && DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL=1 npm test`。
 2. 行为、API、manifest 或目录边界有变化时，同步更新 `docs/`、`README.md`、`prompts/` 和 `templates/app/`。
 3. 若改了界面或端到端创建流程，在 DSH Desktop 真机窗口中核验：左侧栏入口 → 首次模式选择/切换 → 列表与详情 → Creation Studio（Timeline、视觉原型 Ask、语音输入）→ 打包启动与权限审批。
 4. 若需要新的产品决定（如跨平台支持、正式签名/公证、分发策略等），先与用户确认；不要自行拍板。

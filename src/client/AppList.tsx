@@ -25,6 +25,7 @@ import { PermissionBanner } from './PermissionBanner'
 import { resolveAppIconUrl } from './rpc'
 import { StarterPreviewGrid } from './StarterPreviewGrid'
 import {
+  APP_CENTER_AUTO_VERIFY_STORAGE_KEY,
   HIGH_RISK_CAPABILITIES,
   type ActiveBuildSummary,
   type AppCapabilityKey,
@@ -32,6 +33,7 @@ import {
   type CapabilityApprovalDecision,
   type CapabilityApprovalRequest,
   type DshClientContext,
+  type ModelSelectionChoice,
   type TranslateFn,
 } from './types'
 
@@ -59,7 +61,10 @@ export interface AppListProps {
   notice: { kind: 'status' | 'error'; text: string } | null
   onOpenSettings: () => void
   onStartCreate: (initialIdea?: string) => void
-  onInstantCreate: (idea: string) => Promise<void>
+  onInstantCreate: (
+    idea: string,
+    opts?: { skipSelfVerify?: boolean; model?: ModelSelectionChoice | null },
+  ) => Promise<void>
   onResumeBuild: (build: ActiveBuildSummary) => void
   onOpenDetail: (appId: string) => void
   onLaunchApp: (app: AppSummary) => Promise<void>
@@ -93,6 +98,25 @@ export function AppList({
   const [busyAppId, setBusyAppId] = useState<string | null>(null)
   const [instantIdea, setInstantIdea] = useState('')
   const [instantStarting, setInstantStarting] = useState(false)
+  const [skipSelfVerify, setSkipSelfVerify] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY)
+      // Default: auto-verify ON -> skipSelfVerify = false
+      return saved === 'false'
+    } catch {
+      return false
+    }
+  })
+  const [selectedModel, setSelectedModel] = useState<ModelSelectionChoice | null>(null)
+
+  const handleToggleSkipSelfVerify = (nextSkip: boolean) => {
+    setSkipSelfVerify(nextSkip)
+    try {
+      window.localStorage?.setItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY, String(!nextSkip))
+    } catch {
+      // ignore
+    }
+  }
 
   const filteredApps = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -134,7 +158,7 @@ export function AppList({
     if (!trimmed || instantStarting) return
     setInstantStarting(true)
     try {
-      await onInstantCreate(trimmed)
+      await onInstantCreate(trimmed, { skipSelfVerify, model: selectedModel })
     } finally {
       setInstantStarting(false)
     }
@@ -308,6 +332,10 @@ export function AppList({
                 submittingLabel={t('emptyStudioStarting')}
                 submitting={instantStarting}
                 speechAvailable={speechAvailable}
+                skipSelfVerify={skipSelfVerify}
+                onSkipSelfVerifyChange={handleToggleSkipSelfVerify}
+                selectedModel={selectedModel}
+                onModelChange={setSelectedModel}
                 onChange={setInstantIdea}
                 onSubmit={() => void handleInstantSubmit()}
               />

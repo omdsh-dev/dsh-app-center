@@ -166,11 +166,15 @@ function PrototypeFrame({ t, title, state, tall = false, onZoom }: PrototypeFram
 }
 
 export interface VisualAskCardProps {
-  ctx: DshClientContext
+  ctx?: DshClientContext
   t: TranslateFn
   ask: PendingVisualAsk
   appId?: string
   speechAvailable: boolean
+  /** Optional standalone visual HTML loader (used by Swift --build-panel). */
+  loadVisualOverride?: (visualPath: string) => Promise<string>
+  /** Optional standalone STT handler (used by Swift --build-panel). */
+  transcribeAudioOverride?: (wavBase64: string) => Promise<string>
   onSubmitted?: () => void
 }
 
@@ -180,6 +184,8 @@ export function VisualAskCard({
   ask,
   appId,
   speechAvailable,
+  loadVisualOverride,
+  transcribeAudioOverride,
   onSubmitted,
 }: VisualAskCardProps) {
   const [stepIndex, setStepIndex] = useState(0)
@@ -189,14 +195,13 @@ export function VisualAskCard({
   const [visualCache, setVisualCache] = useState<Record<string, ResolvedVisualState>>({})
   const [submitting, setSubmitting] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
-  const [zoomed, setZoomed] = useState<{ title: string; html: string } | null>(null)
-  const [compareOpen, setCompareOpen] = useState(false)
-  const [compareFitMode, setCompareFitMode] = useState<'fit' | 'actual'>('fit')
+  const [fullscreen, setFullscreen] = useState<{
+    activeId: string
+    mode: 'single' | 'compare'
+    fitMode: 'fit' | 'actual'
+  } | null>(null)
 
-  const lightboxRef = useRef<HTMLDialogElement | null>(null)
-  const compareRef = useRef<HTMLDialogElement | null>(null)
-  const lightboxTitleId = useId()
-  const compareTitleId = useId()
+  const fsTitleId = useId()
 
   // Reset state when a new ask arrives
   useEffect(() => {
@@ -206,30 +211,26 @@ export function VisualAskCard({
     setCustomNotes({})
     setSubmitting(false)
     setErrorText(null)
-    setZoomed(null)
-    setCompareOpen(false)
-    setCompareFitMode('fit')
+    setFullscreen(null)
   }, [ask.key])
 
   useEffect(() => {
     setActiveTabIdx(0)
+    setFullscreen(null)
   }, [stepIndex])
 
-  // Open/close single lightbox modal
+  // Escape key closes fullscreen workbench
   useEffect(() => {
-    const dialog = lightboxRef.current
-    if (!dialog) return
-    if (zoomed && !dialog.open) dialog.showModal()
-    if (!zoomed && dialog.open) dialog.close()
-  }, [zoomed])
-
-  // Open/close side-by-side compare modal
-  useEffect(() => {
-    const dialog = compareRef.current
-    if (!dialog) return
-    if (compareOpen && !dialog.open) dialog.showModal()
-    if (!compareOpen && dialog.open) dialog.close()
-  }, [compareOpen])
+    if (!fullscreen) return undefined
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        setFullscreen(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [fullscreen])
 
   // Collect and resolve all visual paths needed across all questions
   const pathsToFetch = useMemo(() => {
@@ -256,11 +257,16 @@ export function VisualAskCard({
         if (prev[visualPath]) return prev
         return { ...prev, [visualPath]: { status: 'loading' } }
       })
-      void callAppCenterRpc(ctx, 'readVisualFile', {
-        sessionId: ask.sessionId,
-        ...(appId ? { appId } : {}),
-        visualPath,
-      })
+      const loader = loadVisualOverride
+        ? loadVisualOverride(visualPath).then((html) => ({ html }))
+        : ctx
+          ? callAppCenterRpc(ctx, 'readVisualFile', {
+              sessionId: ask.sessionId,
+              ...(appId ? { appId } : {}),
+              visualPath,
+            })
+          : Promise.reject(new Error('Visual loader unavailable'))
+      void loader
         .then((res) => {
           if (cancelled) return
           setVisualCache((prev) => ({
@@ -280,7 +286,7 @@ export function VisualAskCard({
     return () => {
       cancelled = true
     }
-  }, [ctx, ask.sessionId, appId, pathsToFetch])
+  }, [ctx, ask.sessionId, appId, loadVisualOverride, pathsToFetch])
 
   const resolveVisualState = useCallback(
     (visual?: VisualFilePayload, directPath?: string, directHtml?: string): ResolvedVisualState | undefined => {
@@ -400,6 +406,55 @@ export function VisualAskCard({
     }
   }
 
+  const previewItems = useMemo(() => {
+    const items: Array<{
+      id: string
+      title: string
+      optionLabel?: string
+      optionIndex?: number
+      state: ResolvedVisualState
+    }> = []
+    if (questionVisualState !== undefined) {
+      items.push({
+        id: 'question-visual',
+        title: currentQuestion.header || currentQuestion.question,
+        state: questionVisualState,
+      })
+    }
+    options.forEach((opt, idx) => {
+      const st = optionVisualStates[idx]
+      if (st !== undefined) {
+        items.push({
+          id: `option-${idx}`,
+          title: opt.label,
+          optionLabel: opt.label,
+          optionIndex: idx,
+          state: st,
+        })
+      }
+    })
+    return items
+  }, [currentQuestion.header, currentQuestion.question, options, optionVisualStates, questionVisualState])
+
+  const openFullscreen = (activeId?: string, mode: 'single' | 'compare' = 'single') => {
+    const fallbackId =
+      hasOptionVisuals && previewItems.some((it) => it.id === `option-${activeTabIdx}`)
+        ? `option-${activeTabIdx}`
+        : previewItems[0]?.id
+    const resolvedId = activeId || fallbackId
+    if (!resolvedId) return
+    setFullscreen({ activeId: resolvedId, mode, fitMode: 'fit' })
+  }
+
+  const handleFullscreenPickOption = (opt: VisualAskOption, idx: number) => {
+    const targetId = `option-${idx}`
+    if (previewItems.some((it) => it.id === targetId)) {
+      setActiveTabIdx(idx)
+      setFullscreen((curr) => (curr ? { ...curr, activeId: targetId } : null))
+    }
+    toggleOption(opt.label)
+  }
+
   const renderOptions = () => (
     <div
       className={
@@ -449,7 +504,7 @@ export function VisualAskCard({
                 t={t}
                 title={opt.label}
                 state={optVisual}
-                onZoom={(title, html) => setZoomed({ title, html })}
+                onZoom={() => openFullscreen(`option-${idx}`, 'single')}
               />
             )}
           </div>
@@ -459,9 +514,9 @@ export function VisualAskCard({
   )
 
   const effectiveLayout: 'grid' | 'split' | 'tabs' =
-    currentQuestion.visualLayout === 'tabs' && hasOptionVisuals
+    hasOptionVisuals
       ? 'tabs'
-      : currentQuestion.visualLayout === 'split' || (questionVisualState !== undefined && !hasOptionVisuals)
+      : currentQuestion.visualLayout === 'split' || questionVisualState !== undefined
         ? 'split'
         : 'grid'
 
@@ -470,7 +525,6 @@ export function VisualAskCard({
     const activeOpt = options[safeIdx]
     const activeVisual = optionVisualStates[safeIdx]
     if (!activeOpt) return null
-    const selected = currentSelected.includes(activeOpt.label)
 
     return (
       <div className="dsh-app-center-ask-option-list">
@@ -484,59 +538,57 @@ export function VisualAskCard({
                 role="tab"
                 aria-selected={idx === safeIdx}
                 className="dsh-app-center-tab"
-                onClick={() => setActiveTabIdx(idx)}
+                data-selected={isPicked ? 'true' : undefined}
+                onClick={() => {
+                  setActiveTabIdx(idx)
+                  if (!isMulti) {
+                    toggleOption(opt.label)
+                  }
+                }}
               >
+                {isMulti && (
+                  <span
+                    role="checkbox"
+                    aria-checked={isPicked}
+                    className="dsh-app-center-ask-check"
+                    data-multi="true"
+                    data-selected={isPicked ? 'true' : undefined}
+                    onClick={(ev) => {
+                      ev.stopPropagation()
+                      setActiveTabIdx(idx)
+                      toggleOption(opt.label)
+                    }}
+                  >
+                    {isPicked && <CheckIcon size={10} />}
+                  </span>
+                )}
                 <span>{opt.label}</span>
-                {isPicked && <CheckIcon size={11} />}
+                {!isMulti && isPicked && <CheckIcon size={11} />}
               </button>
             )
           })}
         </div>
 
-        <div
-          role={isMulti ? 'checkbox' : 'radio'}
-          aria-checked={selected}
-          tabIndex={0}
-          className="dsh-app-center-ask-option-card"
-          data-selected={selected ? 'true' : undefined}
-          onClick={() => toggleOption(activeOpt.label)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              toggleOption(activeOpt.label)
-            }
-          }}
-        >
-          <div className="dsh-app-center-ask-option-head">
-            <div>
-              <div className="dsh-app-center-ask-option-label">{activeOpt.label}</div>
-              {activeOpt.description && (
-                <p className="dsh-app-center-ask-option-desc">{activeOpt.description}</p>
-              )}
-            </div>
-            <span
-              className="dsh-app-center-ask-check"
-              data-multi={isMulti ? 'true' : undefined}
-              data-selected={selected ? 'true' : undefined}
-              aria-hidden="true"
-            >
-              {selected && <CheckIcon size={11} />}
-            </span>
-          </div>
+        {activeOpt.description && (
+          <p className="dsh-app-center-ask-option-desc">{activeOpt.description}</p>
+        )}
 
-          {activeVisual && (
-            <PrototypeFrame
-              t={t}
-              title={activeOpt.label}
-              state={activeVisual}
-              tall
-              onZoom={(title, html) => setZoomed({ title, html })}
-            />
-          )}
-        </div>
+        {activeVisual && (
+          <PrototypeFrame
+            t={t}
+            title={activeOpt.label}
+            state={activeVisual}
+            tall
+            onZoom={() => openFullscreen(`option-${safeIdx}`, 'single')}
+          />
+        )}
       </div>
     )
   }
+
+  const activeFsItem = fullscreen
+    ? previewItems.find((it) => it.id === fullscreen.activeId) ?? previewItems[0]
+    : undefined
 
   return (
     <section className="dsh-app-center-ask-section" aria-live="polite">
@@ -554,11 +606,21 @@ export function VisualAskCard({
         </div>
 
         <div className="dsh-app-center-ask-nav">
+          {previewItems.length > 0 && (
+            <button
+              type="button"
+              className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+              onClick={() => openFullscreen(undefined, 'single')}
+            >
+              <ExpandIcon size={12} />
+              <span>{t('askZoomIn')}</span>
+            </button>
+          )}
           {comparableItems.length >= 2 && (
             <button
               type="button"
               className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-              onClick={() => setCompareOpen(true)}
+              onClick={() => openFullscreen(undefined, 'compare')}
             >
               <ExpandIcon size={12} />
               <span>{t('askCompareAll')}</span>
@@ -582,7 +644,31 @@ export function VisualAskCard({
         )}
       </div>
 
-      {/* Layout: tabs, split (question-level visual + options), or grid (option-level visual cards) */}
+      {/* Narrow (<560px) adaptive action bar */}
+      {previewItems.length > 0 && (
+        <div className="dsh-app-center-ask-narrow-bar">
+          <button
+            type="button"
+            className="dsh-app-center-button dsh-app-center-button-primary"
+            style={{ flex: '1 1 auto' }}
+            onClick={() => openFullscreen(undefined, 'single')}
+          >
+            <ExpandIcon size={12} />
+            <span>{t('askOpenFullscreen')}</span>
+          </button>
+          {comparableItems.length >= 2 && (
+            <button
+              type="button"
+              className="dsh-app-center-button dsh-app-center-button-subtle"
+              onClick={() => openFullscreen(undefined, 'compare')}
+            >
+              <span>{t('askCompareAll')}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Layout: tabs (Scheme B default for option visuals), split (question-level visual + options), or plain list */}
       {effectiveLayout === 'tabs' ? (
         renderTabsView()
       ) : effectiveLayout === 'split' && questionVisualState ? (
@@ -592,7 +678,7 @@ export function VisualAskCard({
             title={currentQuestion.header || t('askZoomTitle')}
             state={questionVisualState}
             tall
-            onZoom={(title, html) => setZoomed({ title, html })}
+            onZoom={() => openFullscreen('question-visual', 'single')}
           />
           {renderOptions()}
         </div>
@@ -604,7 +690,7 @@ export function VisualAskCard({
               title={currentQuestion.header || t('askZoomTitle')}
               state={questionVisualState}
               tall
-              onZoom={(title, html) => setZoomed({ title, html })}
+              onZoom={() => openFullscreen('question-visual', 'single')}
             />
           )}
           {options.length > 0 && renderOptions()}
@@ -620,14 +706,17 @@ export function VisualAskCard({
           placeholder={t('askCustomPlaceholder')}
           onChange={(e) => updateCustom(e.target.value)}
         />
-        <VoiceHoldButton
-          ctx={ctx}
-          t={t}
-          speechAvailable={speechAvailable}
-          compact
-          disabled={submitting}
-          onTranscript={appendVoiceCustom}
-        />
+        {(ctx || transcribeAudioOverride) && (
+          <VoiceHoldButton
+            ctx={ctx}
+            t={t}
+            speechAvailable={speechAvailable}
+            compact
+            disabled={submitting}
+            transcribeAudioOverride={transcribeAudioOverride}
+            onTranscript={appendVoiceCustom}
+          />
+        )}
       </div>
 
       {errorText && (
@@ -681,90 +770,88 @@ export function VisualAskCard({
         </div>
       </div>
 
-      {/* Lightbox Modal for single zoomed prototype preview */}
-      <dialog
-        ref={lightboxRef}
-        className="dsh-app-center-dialog dsh-app-center-dialog-lightbox"
-        aria-modal="true"
-        aria-labelledby={lightboxTitleId}
-        onCancel={(event) => {
-          event.preventDefault()
-          setZoomed(null)
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) setZoomed(null)
-        }}
-      >
-        {zoomed && (
-          <>
-            <div className="dsh-app-center-dialog-header">
-              <h3 id={lightboxTitleId} className="dsh-app-center-dialog-title">
-                {zoomed.title}
+      {/* True 100% Fullscreen Interactive Workbench (Single + Compare + Direct Submit) */}
+      {fullscreen && activeFsItem && (
+        <div
+          className="dsh-app-center-fs-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={fsTitleId}
+        >
+          <div className="dsh-app-center-fs-header">
+            <div className="dsh-app-center-fs-title-group">
+              <span className="dsh-app-center-pill" data-tone="warn">
+                {t('askVisualBadge')}
+              </span>
+              <h3 id={fsTitleId} className="dsh-app-center-fs-title" title={currentQuestion.question}>
+                {currentQuestion.question}
               </h3>
+              {questions.length > 1 && (
+                <span className="dsh-app-center-pill dsh-app-center-num">
+                  {stepIndex + 1} / {questions.length}
+                </span>
+              )}
+            </div>
+
+            <div className="dsh-app-center-dialog-header-actions">
+              {fullscreen.mode === 'compare' && (
+                <button
+                  type="button"
+                  className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                  onClick={() =>
+                    setFullscreen((curr) =>
+                      curr ? { ...curr, fitMode: curr.fitMode === 'fit' ? 'actual' : 'fit' } : null,
+                    )
+                  }
+                >
+                  {fullscreen.fitMode === 'fit' ? t('askCompareActual') : t('askCompareFit')}
+                </button>
+              )}
+              {previewItems.length > 1 && (
+                <button
+                  type="button"
+                  className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                  onClick={() =>
+                    setFullscreen((curr) =>
+                      curr ? { ...curr, mode: curr.mode === 'compare' ? 'single' : 'compare' } : null,
+                    )
+                  }
+                >
+                  {fullscreen.mode === 'compare' ? t('askSingleView') : t('askCompareAll')}
+                </button>
+              )}
               <button
                 type="button"
                 className="dsh-app-center-icon-button"
                 aria-label={t('dialogClose')}
                 title={t('dialogClose')}
-                onClick={() => setZoomed(null)}
+                onClick={() => setFullscreen(null)}
               >
                 <CloseIcon size={16} />
               </button>
             </div>
-            <iframe
-              className="dsh-app-center-lightbox-iframe"
-              sandbox="allow-scripts"
-              srcDoc={zoomed.html}
-              title={zoomed.title}
-            />
-          </>
-        )}
-      </dialog>
+          </div>
 
-      {/* Max 2-Column Side-by-Side Compare Modal with Scaled Viewport Fitting */}
-      <dialog
-        ref={compareRef}
-        className="dsh-app-center-dialog dsh-app-center-dialog-lightbox"
-        aria-modal="true"
-        aria-labelledby={compareTitleId}
-        onCancel={(event) => {
-          event.preventDefault()
-          setCompareOpen(false)
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) setCompareOpen(false)
-        }}
-      >
-        {compareOpen && (
-          <>
-            <div className="dsh-app-center-dialog-header">
-              <h3 id={compareTitleId} className="dsh-app-center-dialog-title">
-                {t('askCompareTitle')}
-              </h3>
-              <div className="dsh-app-center-dialog-header-actions">
-                <button
-                  type="button"
-                  className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                  onClick={() =>
-                    setCompareFitMode((prev) => (prev === 'fit' ? 'actual' : 'fit'))
-                  }
-                >
-                  {compareFitMode === 'fit' ? t('askCompareActual') : t('askCompareFit')}
-                </button>
-                <button
-                  type="button"
-                  className="dsh-app-center-icon-button"
-                  aria-label={t('dialogClose')}
-                  title={t('dialogClose')}
-                  onClick={() => setCompareOpen(false)}
-                >
-                  <CloseIcon size={16} />
-                </button>
-              </div>
-            </div>
-
-            <div className="dsh-app-center-compare-body">
-              <div className="dsh-app-center-compare-grid">
+          {fullscreen.mode === 'compare' ? (
+            <div
+              className={
+                comparableItems.length <= 3
+                  ? 'dsh-app-center-compare-body dsh-app-center-compare-body-fill'
+                  : 'dsh-app-center-compare-body'
+              }
+            >
+              <div
+                className={
+                  comparableItems.length <= 3
+                    ? 'dsh-app-center-compare-grid dsh-app-center-compare-grid-fill'
+                    : 'dsh-app-center-compare-grid'
+                }
+                style={
+                  {
+                    '--compare-cols': String(Math.max(1, Math.min(comparableItems.length, 3))),
+                  } as React.CSSProperties
+                }
+              >
                 {comparableItems.map(({ opt, state }) => {
                   const selected = currentSelected.includes(opt.label)
                   return (
@@ -792,7 +879,6 @@ export function VisualAskCard({
                           </span>
                         </button>
                       </div>
-
                       {!state || state.status === 'loading' ? (
                         <div className="dsh-app-center-visual-placeholder">
                           {t('askLoadingVisual')}
@@ -806,7 +892,7 @@ export function VisualAskCard({
                           html={state.html}
                           title={opt.label}
                           variant="compare"
-                          fitMode={compareFitMode}
+                          fitMode={fullscreen.fitMode}
                         />
                       )}
                     </div>
@@ -814,9 +900,164 @@ export function VisualAskCard({
                 })}
               </div>
             </div>
-          </>
-        )}
-      </dialog>
+          ) : (
+            <div className="dsh-app-center-fs-single">
+              {options.length > 0 && (
+                <>
+                  {/* Narrow (<720px): Full-width equal-stretch highlighted option switcher */}
+                  <div className="dsh-app-center-fs-top-strip" role={isMulti ? 'group' : 'radiogroup'}>
+                    {options.map((opt, idx) => {
+                      const selected = currentSelected.includes(opt.label)
+                      const viewing = activeFsItem.id === `option-${idx}`
+                      return (
+                        <button
+                          key={`fs-top-${opt.label}`}
+                          type="button"
+                          role={isMulti ? 'checkbox' : 'radio'}
+                          aria-checked={selected}
+                          className="dsh-app-center-fs-top-btn"
+                          data-viewing={viewing ? 'true' : undefined}
+                          data-selected={selected ? 'true' : undefined}
+                          onClick={() => handleFullscreenPickOption(opt, idx)}
+                        >
+                          <span
+                            className="dsh-app-center-ask-check"
+                            data-multi={isMulti ? 'true' : undefined}
+                            data-selected={selected ? 'true' : undefined}
+                            aria-hidden="true"
+                          >
+                            {selected && <CheckIcon size={10} />}
+                          </span>
+                          <span className="dsh-app-center-fs-top-label">{opt.label}</span>
+                          {selected && (
+                            <span className="dsh-app-center-fs-chip">{t('askSelectedOption')}</span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {/* Wide (>=720px): Left 260px Prominent Option Sidebar */}
+                  <aside className="dsh-app-center-fs-sidebar" aria-label={t('askOptionsHeading')}>
+                    <div className="dsh-app-center-fs-sidebar-head">
+                      <span>{t('askOptionsHeading')}</span>
+                      <span className="dsh-app-center-num">{options.length}</span>
+                    </div>
+                    {currentQuestion.detail && (
+                      <p className="dsh-app-center-fs-sidebar-detail">{currentQuestion.detail}</p>
+                    )}
+                    <div className="dsh-app-center-fs-option-list" role={isMulti ? 'group' : 'radiogroup'}>
+                      {options.map((opt, idx) => {
+                        const selected = currentSelected.includes(opt.label)
+                        const viewing = activeFsItem.id === `option-${idx}`
+                        return (
+                          <button
+                            key={`fs-side-${opt.label}`}
+                            type="button"
+                            role={isMulti ? 'checkbox' : 'radio'}
+                            aria-checked={selected}
+                            className="dsh-app-center-fs-option-card"
+                            data-viewing={viewing ? 'true' : undefined}
+                            data-selected={selected ? 'true' : undefined}
+                            onClick={() => handleFullscreenPickOption(opt, idx)}
+                          >
+                            <div className="dsh-app-center-fs-option-top">
+                              <span
+                                className="dsh-app-center-ask-check"
+                                data-multi={isMulti ? 'true' : undefined}
+                                data-selected={selected ? 'true' : undefined}
+                                aria-hidden="true"
+                              >
+                                {selected && <CheckIcon size={10} />}
+                              </span>
+                              <span className="dsh-app-center-fs-option-title">{opt.label}</span>
+                              {selected && (
+                                <span className="dsh-app-center-fs-chip">{t('askSelectedOption')}</span>
+                              )}
+                            </div>
+                            {opt.description && (
+                              <p className="dsh-app-center-fs-option-desc">{opt.description}</p>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </aside>
+                </>
+              )}
+
+              <div className="dsh-app-center-fs-stage">
+                {activeFsItem.state.status === 'ready' && activeFsItem.state.html ? (
+                  <iframe
+                    className="dsh-app-center-lightbox-iframe"
+                    sandbox="allow-scripts"
+                    srcDoc={activeFsItem.state.html}
+                    title={activeFsItem.title}
+                  />
+                ) : (
+                  <div className="dsh-app-center-visual-placeholder">
+                    {activeFsItem.state.status === 'error'
+                      ? formatText(t, 'askVisualLoadError', { error: activeFsItem.state.error ?? 'empty' })
+                      : t('askLoadingVisual')}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="dsh-app-center-fs-footer">
+            <div className="dsh-app-center-ask-custom-row" style={{ flex: '1 1 220px' }}>
+              <input
+                type="text"
+                className="dsh-app-center-steer-input"
+                value={currentCustom}
+                placeholder={t('askCustomPlaceholder')}
+                onChange={(e) => updateCustom(e.target.value)}
+              />
+              {(ctx || transcribeAudioOverride) && (
+                <VoiceHoldButton
+                  ctx={ctx}
+                  t={t}
+                  speechAvailable={speechAvailable}
+                  compact
+                  disabled={submitting}
+                  transcribeAudioOverride={transcribeAudioOverride}
+                  onTranscript={appendVoiceCustom}
+                />
+              )}
+            </div>
+            <div className="dsh-app-center-ask-nav">
+              <button
+                type="button"
+                className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-ask-skip"
+                disabled={submitting}
+                onClick={handleLetAiDecide}
+              >
+                {t('askLetAiDecide')}
+              </button>
+              {questions.length > 1 && stepIndex < questions.length - 1 ? (
+                <button
+                  type="button"
+                  className="dsh-app-center-button dsh-app-center-button-primary"
+                  disabled={!canProceedCurrent}
+                  onClick={() => setStepIndex((i) => Math.min(questions.length - 1, i + 1))}
+                >
+                  {t('askNext')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="dsh-app-center-button dsh-app-center-button-primary"
+                  disabled={submitting || !canProceedCurrent}
+                  onClick={() => void handleSubmitAll()}
+                >
+                  {submitting ? t('askSubmitting') : t('askSubmit')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }

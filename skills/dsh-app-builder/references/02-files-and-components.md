@@ -73,22 +73,21 @@ await DSHApp.system.writeFile({ path: 'data/notes.json', content: JSON.stringify
 const loaded = await DSHApp.system.readFile({ path: 'data/notes.json' })
 ```
 
-## 2. 按住说话语音输入 (`<dsh-voice-input>`)
+## 2. 统一双模语音输入组件 (`<dsh-voice-input>`)
 
-自动完成麦克风采集、16 kHz PCM16 WAV 编码、防松手竞态清理与 DSH 远端 STT 转写：
+内置统一现代语音胶囊，默认 `mode="hybrid"` **同时支持「按住说话」（长按 ≥ 320ms 松手即转写）与「按下说话」（轻点锁定连续录音，点击完成 / `×` 或 `Esc` 取消）**；实时波形、计时、识别中与所有错误提示均**严格内聚显示在胶囊内部**，不会撑坏或溢出外部布局，无需在页面外再写错误提示条：
 
 ```html
-<dsh-voice-input id="mic" mode="hold" label="按住说话"></dsh-voice-input>
-<!-- 也支持 mode="toggle" 点击开始/停止，及 compact 紧凑尺寸 -->
+<!-- 默认 hybrid 双模：按住说话 + 点按说话二合一，支持 compact 紧凑高度 -->
+<dsh-voice-input id="mic" compact></dsh-voice-input>
+<!-- 也可显式锁定单一模式：mode="hold"（仅按住说话）或 mode="toggle"（仅点击开关） -->
 
 <script>
   const mic = document.getElementById('mic')
   mic.addEventListener('dsh-transcript', (e) => {
     inputEl.value = (inputEl.value ? inputEl.value + ' ' : '') + e.detail.text
   })
-  mic.addEventListener('dsh-error', (e) => {
-    DSHUI.toast(e.detail.message, 'error')
-  })
+  // 错误已自动在语音胶囊内展示并自动恢复，仅需记录日志时才监听 dsh-error
 </script>
 ```
 

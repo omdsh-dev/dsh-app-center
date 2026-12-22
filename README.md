@@ -2,29 +2,30 @@
 
 为 macOS DSH Desktop 打造的 APP 中心插件：在左侧栏提供统一入口，用来发现、创建、打包并管理「依附 DSH 本体、能调用 DSH 能力、拥有独立图标」的 **AI 原生 / Agentic 化 macOS APP**（同时也支持构建无需 AI 能力的纯功能 / 工具型 macOS APP）。
 
-当前版本 `0.3.0` 已发布至 npm（`dsh-app-center`），提供插件 Host、Client UI（`/uiux-design` 生产级实现）、双创建预设（内嵌 `uiux-design` 与 `dsh-app-builder` 技能）、远程语音输入/朗读自动配置（`deepseek-asr` / `deepseek-tts`）、预编译 Swift/AppKit + WKWebView 通用外壳（支持无边框/毛玻璃/标题栏快捷编辑/独立 CUA 浮窗审批）、内置 Web Components、`DSHApp` SDK / CLI、自动排障、本地能力桥以及 `.app` 打包签名。
+当前版本 `0.4.0` 已发布至 npm（`dsh-app-center`），提供插件 Host、DSH 原生风格 Client UI（`/uiux-design` 规范 + 原生模型选择器 + 统一双模语音胶囊）、双创建预设（内嵌 `uiux-design` 与 `dsh-app-builder` 严格 TS+Git 脚手架技能）、100% 全屏可视化原型工作台、远程语音输入/朗读自动配置（`deepseek-asr` / `deepseek-tts`）、预编译 Swift/AppKit + WKWebView 通用外壳（38px 一体标题栏红绿灯对齐 / 无边框 / 菜单栏贴边 Popover / 贴桌置顶 / 纯图标快捷圈选速改 / 独立 CUA 审批浮窗 / 独立 `--build-panel` 悬浮构建面板与可视化提问自动放大回缩）、内置 Web Components、`DSHApp` SDK / CLI、自动排障、本地能力桥以及 `.app` 打包签名。
 
 ## 架构总览
 
 ```text
 DSH Desktop (macOS)
-├─ dsh-app-center Client (client.js)
-│  ├─ 侧栏入口 (sidebar.panellist) + 主面板 (main: app-center)
+├─ dsh-app-center Client (client.js + build-panel.js)
+│  ├─ 侧栏入口 (sidebar.panellist) + 主面板 (main: app-center) + 跨窗自动切回 (layout.selectPanel)
 │  ├─ Onboarding / AppList (空态即兴创作 + 桌面微缩预览 / 已装应用库) / AppDetail / SettingsView / PermissionBanner
-│  └─ Creation Studio: StarterPreviewGrid + TimelineView + VisualAskCard + VoiceHoldButton
-│         ↕  /app-center RPC  +  user-questions/request (仅 activeSessionId)
+│  └─ Creation Studio: IdeaComposer (DSH 原生 ModelSelect + 自动校验开关 + 统一双模语音胶囊)
+│        + BuildStreamView (复用至独立 Swift --build-panel) + TimelineView + 100% 全屏 VisualAskCard
+│         ↕  /app-center RPC  +  user-questions/request (仅 activeSessionId / 活跃构建浮窗)
 ├─ dsh-app-center Host (index.js)
 │  ├─ AppRegistry (~/.dsh/app-center/apps/<id>/, tokens.json, state.json, app-sessions.json)
-│  ├─ PermissionManager (manifest 声明 + cua 高风险交互审批)
-│  ├─ CapabilityBridge (127.0.0.1:0 HTTP /v1/* + WS /ws, runtime.json)
-│  ├─ Packager (assembly + ad-hoc codesign -> ~/Applications/<Name>.app)
+│  ├─ PermissionManager (manifest 声明 + cua 高风险交互审批 / 独立原生审批浮窗)
+│  ├─ CapabilityBridge (127.0.0.1:0 HTTP /v1/* + WS /ws + /v1/ui/build-panel + 独立浮窗问答托管, runtime.json)
+│  ├─ Packager (自动编译 TS 源码 + 6 文件 SDK 同步 + ad-hoc codesign -> ~/Applications/<Name>.app)
 │  └─ 预设钩子: ctx.betterAskUser.requireVisualForPreset(...)
 ├─ 双创建预设 (cordis.patch.yml)
-│  ├─ app-center-ordinary      (PTC 去 planning/tool-schedule + Timeline + visual-mode)
+│  ├─ app-center-ordinary      (PTC 去 planning/tool-schedule + Timeline + visual-mode + uiux-design/dsh-app-builder)
 │  └─ app-center-professional  (同上，先讲方案与取舍再确认)
 └─ 独立 macOS .app (~/Applications/<Name>.app)
-   ├─ 预设外壳: native/bin/dsh-app-shell (Swift/AppKit + WKWebView + window.dshNative)
-   │   └─ UI (ui/index.html, ui/floating.html) + /sdk/dsh-app-sdk.js (window.DSHApp)
+   ├─ 预设外壳: native/bin/dsh-app-shell (Swift/AppKit + WKWebView + window.dshNative + 独立 --build-panel/--approval-dialog)
+   │   └─ UI (ui/index.html, ui/floating.html, ui/dist/*.js) + /sdk/{dsh-app-sdk,dsh-ui,dsh-quick-edit}.js
    └─ 或自定义技术栈: Swift/Tauri/Electron/Python + sdk/dsh-app-cli.mjs 或 HTTP/WS Bridge
 ```
 
@@ -40,16 +41,17 @@ DSH Desktop (macOS)
   - **应用库网格**：已有 APP 时展示 macOS squircle 圆角图标卡片、形态与快捷键信息（`window` / `floating` / `tray`）、2 行简介与只读 AI 能力标签，支持即时搜索。
 - **独立设置中心（`SettingsView`）**：
   - 集中管理普通 / 专业协作模式切换、远程语音输入/朗读状态与一键检测同步（`deepseek-asr` / `deepseek-tts`）、全局默认桌面操控（`cua`）策略（`每次询问` / `始终拒绝`）、本地能力桥状态，以及源码目录 / 应用安装目录「在 Finder 打开」。
-- **极简 Creation Studio**：
-  - **官方 Timeline 进度视图**：复用 `@deepseek-ai/dsh-timeline` 投影，平铺展示总览进度条、阶段子任务、串行折线与并行泳道。
-  - **强制视觉 HTML 原型 Ask**：联动 `dsh-better-ask-user` 的 `visual-mode` 与 Host `requireVisualForPreset` 钩子；模型写入本地 `prototypes/*.html` 后通过 `visualPath` 在沙盒 `<iframe>`（`sandbox="allow-scripts"`）中预览、单/多选及放大对比。
-  - **内嵌 `/uiux-design` 生产设计规范**：创建预设专属挂载 `skills/uiux-design/`（零影响其他 DSH 会话），APP 中心自身 UI 与创建出的 APP 原型/成品界面均采用 DSH 宿主令牌映射、同心双托盘结构、零左侧彩条、无过冲克制动效与 `tabular-nums`。
-  - **长按语音输入与远程 STT/TTS**：基于浏览器 Web Audio 采集并下采样为 16 kHz 单声道 PCM16 WAV 调用 STT；插件默认声明并自动将 DSH 语音输入与朗读切换至远程 API（`deepseek-asr` / `deepseek-tts`）。
-  - **AI 原生 + 纯工具双场景示例**：既支持悬浮窗语音助手、CUA 自动化工具、定时简报菜单栏等 Agentic APP，也欢迎极简菜单栏番茄钟/剪贴板等纯功能 macOS 工具。
-  - **查看完整会话**：随时一键跳转 DSH 原生对话界面。
-- **预编译通用 macOS 原生外壳（`native/bin/dsh-app-shell`）**：
-  - 零外部依赖的 Swift/AppKit + WKWebView 单二进制（arm64，已 ad-hoc 签名），内置回环静态 HTTP 服务（挂载 `/sdk/*`）并注入 `window.dshNative`。
-  - 原生支持主窗口、可置顶悬浮窗（`NSPanel`）、菜单栏常驻托盘、系统通知、全局快捷键，并在 DSH 未启动时自动拉起 `DeepSeek Harness` 并轮询 `/v1/health`。
+- **极简 Creation Studio 与 DSH 原生体验**：
+  - **DSH 原生输入体验**：复用 DSH 原生 `ModelSelect` 完整模型与思考深度选择器、原生 `InputBar` 卡片与「让 Agent 自动校验 APP 功能」滑动开关（默认开启，关闭可跳过耗时 CUA 自检加快交付）。
+  - **官方 Timeline 与响应式构建流（`BuildStreamView`）**：复用 `@deepseek-ai/dsh-timeline` 投影并始终呈现助手最新回复文本，响应式适配全屏、侧栏与独立悬浮构建窗。
+  - **100% 全屏可视化 HTML 原型工作台**：联动 `dsh-better-ask-user`（`visual-mode` + `requireVisualForPreset`），桌面内联采用「选项 Tab + 单图预览」防裁切，`< 560px` 窄屏自动切紧凑摘要卡；展开 / 并排对比直接铺满 100% 全屏（宽屏左侧 260px 醒目方案卡栏 + 右侧全高画布，窄屏顶部等分铺满切换条，底部通栏可直接写意见与提交）。
+  - **统一双模自包含语音胶囊（`VoiceHoldButton` / `<dsh-voice-input>`）**：同时支持**按住说话**（长按松开即识别）与**点按说话**（短按锁定免提录音，带实时声波、`×` 取消），全部状态与错误严格内收胶囊内不外溢，在 APP 中心、独立构建浮窗、Quick-Edit 与生成的独立 APP 内保持一致体验；插件默认声明并自动将 DSH 语音切换至远程 API（`deepseek-asr` / `deepseek-tts`）。
+  - **强制 TypeScript + Git 脚手架与 `/uiux-design` 规范**：双创建预设专属挂载 `skills/uiux-design/` 与 `skills/dsh-app-builder/`（含 `scripts/init-app.mjs` 一键生成 `strict: true` TS + esbuild + Git 工程，零影响其他 DSH 会话）。
+  - **AI 原生 + 纯工具双场景示例**与**一键跳转完整会话**。
+- **预编译通用 macOS 原生外壳（`native/bin/dsh-app-shell`）与 Quick-Edit 速改闭环**：
+  - 零外部依赖的 Swift/AppKit + WKWebView 单二进制（arm64，已 ad-hoc 签名，配合 `dsh-app-shell.sha256` 源码指纹防漏编门禁），内置回环静态 HTTP 服务（挂载 `/sdk/*`）并注入 `window.dshNative`。
+  - 原生支持 `hiddenInset` 38px 紧凑一体标题栏（与系统红绿灯精准对齐）、无边框/悬浮窗（`NSPanel`）、菜单栏贴边 Popover、`windowLevel` 贴桌/置顶、系统通知、全局快捷键，以及无感拉起 DSH 与自动排障。
+  - **标题栏纯图标 Quick-Edit 圈选批注 + 独立悬浮构建面板（`--build-panel`）**：支持矩形框选 / 箭头指向 / 自由画笔批注（自动锁定原生窗口防拖动，纯文本模型自动降级保留磁盘标注图与选区提示）；提交后由独立 Swift 进程承载同源 `BuildStreamView`（主 APP 热重载或重启时不中断），支持直接承接纯文本与可视化 HTML 提问（带 HTML 原型时窗口自动平滑放大，提交后自动平滑回缩），并可一键跳回 DSH APP 中心。
 - **本地 DSH 能力桥与分级权限**：
   - `127.0.0.1:0` 回环 HTTP + RFC 6455 WebSocket，按 APP 独立 `0600` Bearer token + `X-DSH-App-Id` 鉴权。
   - 封装 `agent`、`stt`、`tts`、`cua`、`schedule`、`skills`、`mcp`、`workspace` 能力；常规能力由 `app.json` 开关控制，高风险 `cua` 支持 `ask`（默认，APP 中心内联审批弹卡，60s 超时）/ `allow_always` / `deny`。
@@ -74,11 +76,11 @@ DSH Desktop (macOS)
 ## 开发、构建与测试
 
 ```sh
-npm run build         # esbuild 构建 index.js 与 client.js
+npm run build         # esbuild 构建 index.js、client.js 与 build-panel.js
 npm run typecheck     # TypeScript 类型检查（Host + Client）
-npm run check         # 静态一致性与约束校验（含 node --check）
-npm test              # 运行 Host 与 SDK 自动化测试
-./native/build.sh     # 重新编译、ad-hoc 签名并自测 native/bin/dsh-app-shell
+npm run check         # 静态一致性与约束校验（含 Swift 源码 SHA-256 防漏编校验与 node --check）
+DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL=1 npm test   # 运行 Host 与 SDK 自动化测试
+./native/build.sh     # 重新编译、ad-hoc 签名、刷新 SHA-256 并自测 native/bin/dsh-app-shell
 ```
 
 手动打包指定 APP 到 `~/Applications`：
@@ -100,8 +102,8 @@ node scripts/package-app.mjs <appId>
 
 ### 当前验证状态
 
-- **已通过自动化验证**：TypeScript 类型检查（0 错误）、`npm run build`（`index.js` + `client.js`）、`npm run check`（静态一致性校验 535/535）、`npm test`（Host + SDK 单测 16/16）、重设计规范审计（13/13）、`native/bin/dsh-app-shell --self-test`（14/14）及 `codesign --verify`。
-- **待真机交互验收**：DSH Desktop 窗口内的完整端到端流程（创建真实 APP、视觉原型选择、实时 STT 语音输入、悬浮窗/托盘/快捷键实测、高风险 `cua` 审批弹卡）。
+- **已通过自动化验证**：TypeScript 类型检查（0 错误）、`npm run build`（`index.js` + `client.js` + `build-panel.js`）、`npm run check`（静态一致性与 Swift SHA-256 校验 786/786）、`DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL=1 npm test`（Host + SDK 单测 22/22）、`native/bin/dsh-app-shell --self-test`（21/21）及 `codesign --verify`。
+- **待真机持续回归**：DSH Desktop 窗口内的麦克风实测 STT、系统通知、全局快捷键与高风险 `cua` 真实弹窗审批需在真实 macOS 桌面环境人工复核。
 
 ## 仓库结构
 
@@ -110,11 +112,11 @@ node scripts/package-app.mjs <appId>
 | `package.json`、`cordis.patch.yml` | DSH bundle 清单、插件挂载与双创建预设 |
 | `.github/workflows/` | macOS CI（`ci.yml`）与 Tag 自动发版 OIDC 工作流（`release.yml`） |
 | `src/shared/types.ts` | Host / Client / Bridge 共享类型与 RPC 契约 |
-| `src/host/` → `index.js` | Registry、Bridge、Permissions、Packager、Voice Setup、RPC 与 Host 单测 |
-| `src/client/` → `client.js` | `/uiux-design` DSH Client UI、Creation Studio、Timeline、VisualAsk、Voice 与样式 |
-| `skills/uiux-design/` | 仅挂载于双创建预设的生产级 UI/UX 设计规范技能 |
-| `native/` | Swift/AppKit + WKWebView 通用原生外壳与预编译产物 `bin/dsh-app-shell` |
-| `sdk/` | 双模 `dsh-app-sdk.js`、`.d.ts`、`dsh-app-cli.mjs` 与测试 |
+| `src/host/` → `index.js` | Registry、Bridge（含独立浮窗问答托管）、Permissions、Packager、Voice Setup、RPC 与 Host 单测 |
+| `src/client/` → `client.js` + `build-panel.js` | `/uiux-design` DSH Client UI、BuildStreamView、ModelSelector、100% 全屏 VisualAskCard、统一双模语音胶囊与独立浮窗入口 |
+| `skills/uiux-design/`、`skills/dsh-app-builder/` | 创建预设专属设计规范与严格 TS + Git 脚手架技能（`scripts/init-app.mjs`） |
+| `native/` | Swift/AppKit + WKWebView 通用原生外壳、预编译产物 `bin/dsh-app-shell` 与源码指纹 `.sha256` |
+| `sdk/` | 双模 `dsh-app-sdk.js`、`.d.ts`、`dsh-ui.{css,js}`、`dsh-quick-edit.js`、`dsh-app-cli.mjs` 与测试 |
 | `scripts/` | `build.mjs`、`check.mjs`、`package-app.mjs` |
 | `prompts/` | 普通 / 专业模式提示词 |
 | `templates/app/` | `schemaVersion: 2` 新 APP 可复制模板 |
