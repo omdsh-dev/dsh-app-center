@@ -4,11 +4,25 @@
 
 export {
   AgentOutputView,
+  buildWorkStepsSummary,
   formatElapsedMmSs,
   formatLiveActivityLabel,
   formatRelativeTime,
+  groupChatTurns,
+  normalizeAgentSessionMessages,
+  stripSystemReminders,
   type AgentOutputViewProps,
+  type WorkStepsSummaryInfo,
 } from './AgentOutputView'
+
+export {
+  SessionHistoryPanel,
+  formatSessionTitle,
+  groupHistorySessions,
+  type SessionDateGroupKey,
+  type SessionHistoryGroup,
+  type SessionHistoryPanelProps,
+} from './SessionHistoryPanel'
 
 export {
   CompactChatDock,

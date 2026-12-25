@@ -54,6 +54,8 @@ export interface VisualBlockPayload {
   aspectRatio?: string
   height?: number
   rawLanguage?: string
+  /** True when the fenced block has a matching closing fence; false while still streaming. */
+  closed?: boolean
 }
 
 export interface CitationTarget {
@@ -85,7 +87,58 @@ export interface ChatMessage {
   visuals?: VisualBlockPayload[]
   citations?: CitationTarget[]
   error?: string
+  reasoning?: string
+  isMeta?: boolean
 }
+
+export type AgentStepDisplayMode = 'concise' | 'detailed'
+
+export type AgentCollapsedReplyMode = 'final-only' | 'all'
+
+export type TurnWorkStep =
+  | {
+      id: string
+      kind: 'reasoning'
+      text: string
+      streaming?: boolean
+    }
+  | {
+      id: string
+      kind: 'thought'
+      text: string
+      createdAt?: string | number
+    }
+  | {
+      id: string
+      kind: 'tool'
+      trace: ChatToolTrace
+    }
+
+export type GroupedChatEntry =
+  | {
+      kind: 'user'
+      id: string
+      message: ChatMessage
+      text: string
+    }
+  | {
+      kind: 'system'
+      id: string
+      message: ChatMessage
+      text: string
+    }
+  | {
+      kind: 'assistant-turn'
+      id: string
+      streaming: boolean
+      error?: string
+      createdAt?: string | number
+      workSteps: TurnWorkStep[]
+      timeline?: TimelineData | unknown
+      finalText: string
+      finalVisuals: VisualBlockPayload[]
+      messages: ChatMessage[]
+    }
 
 export interface HistorySessionItem {
   id: string
@@ -96,6 +149,12 @@ export interface HistorySessionItem {
   scopeLabel?: string
   messageCount?: number
   active?: boolean
+  pinned?: boolean
+}
+
+export interface HistoryScopeFilterOption {
+  id: string
+  label: string
 }
 
 export interface ContextChipItem {

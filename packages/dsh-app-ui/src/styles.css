@@ -482,14 +482,24 @@
   top: calc(100% + 6px);
   right: 0;
   z-index: 40;
-  width: min(320px, calc(100vw - 24px));
-  max-height: 380px;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(460px, 72vh);
   display: flex;
   flex-direction: column;
   border-radius: var(--dui-radius-lg);
   background: var(--dui-bg-base);
   box-shadow: var(--dui-shadow-popover);
   overflow: hidden;
+}
+
+.dui-history-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  height: 100%;
+  background: var(--dui-bg-base);
+  color: var(--dui-ink-1);
 }
 
 .dui-history-drawer-head {
@@ -502,10 +512,96 @@
   border-bottom: 1px solid var(--dui-line-hairline);
 }
 
+.dui-history-drawer-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .dui-history-drawer-title {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--dui-ink-2);
+}
+
+.dui-history-controls {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--dui-line-hairline);
+  background: var(--dui-bg-base);
+}
+
+.dui-history-search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--dui-radius-sm);
+  background: var(--dui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  transition: box-shadow var(--dui-dur-fast) var(--dui-ease), background-color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-history-search-box:focus-within {
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--dui-accent), 0 0 0 3px var(--dui-accent-soft);
+}
+
+.dui-history-search-icon {
+  flex: none;
+  color: var(--dui-ink-3);
+}
+
+.dui-history-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--dui-ink-1);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.dui-history-search-input::placeholder {
+  color: var(--dui-ink-4);
+}
+
+.dui-history-scopes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dui-history-scope-pill {
+  appearance: none;
+  border: 0;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dui-ink-3);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-history-scope-pill:hover {
+  background: var(--dui-bg-hover);
+  color: var(--dui-ink-1);
+}
+
+.dui-history-scope-pill[data-active="true"] {
+  background: var(--dui-bg-selected);
+  color: var(--dui-ink-1);
 }
 
 .dui-history-list {
@@ -515,14 +611,43 @@
   padding: 6px;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.dui-history-group {
+  display: flex;
+  flex-direction: column;
   gap: 2px;
 }
 
+.dui-history-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dui-ink-3);
+}
+
+.dui-history-group-count {
+  font-size: 11px;
+  color: var(--dui-ink-4);
+}
+
 .dui-history-empty {
-  padding: 20px 12px;
+  padding: 22px 12px;
   text-align: center;
   font-size: 12.5px;
   color: var(--dui-ink-3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.dui-history-empty-text {
+  margin: 0;
 }
 
 .dui-history-item {
@@ -533,7 +658,8 @@
   transition: background-color var(--dui-dur-fast) var(--dui-ease);
 }
 
-.dui-history-item:hover {
+.dui-history-item:hover,
+.dui-history-item[data-highlighted="true"] {
   background: var(--dui-bg-hover);
 }
 
@@ -564,6 +690,19 @@
   gap: 8px;
 }
 
+.dui-history-item-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dui-history-pin-badge {
+  flex: none;
+  color: var(--dui-accent);
+}
+
 .dui-history-item-title {
   font-size: 13px;
   font-weight: 500;
@@ -575,6 +714,21 @@
 
 .dui-history-item[data-active="true"] .dui-history-item-title {
   font-weight: 600;
+}
+
+.dui-history-item-meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dui-history-item-count {
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--dui-bg-subtle);
+  color: var(--dui-ink-3);
 }
 
 .dui-history-item-time {
@@ -607,16 +761,62 @@
   white-space: nowrap;
 }
 
-.dui-history-delete {
+.dui-history-item-actions {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   margin-right: 4px;
   opacity: 0;
-  transition: opacity var(--dui-dur-fast) var(--dui-ease), background-color var(--dui-dur-fast) var(--dui-ease);
+  transition: opacity var(--dui-dur-fast) var(--dui-ease);
 }
 
-.dui-history-item:hover .dui-history-delete,
-.dui-history-item:focus-within .dui-history-delete {
+.dui-history-item:hover .dui-history-item-actions,
+.dui-history-item:focus-within .dui-history-item-actions,
+.dui-history-item[data-active="true"] .dui-history-item-actions,
+.dui-history-item[data-highlighted="true"] .dui-history-item-actions {
   opacity: 1;
+}
+
+.dui-history-rename-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+}
+
+.dui-history-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--dui-accent), 0 0 0 2.5px var(--dui-accent-soft);
+  color: var(--dui-ink-1);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.dui-history-delete-confirm {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+}
+
+.dui-history-more-wrap {
+  padding: 4px 2px 2px;
+}
+
+.dui-history-more-btn {
+  width: 100%;
+  justify-content: center;
 }
 
 /* ---------- Stream Stage & Messages ---------- */
@@ -906,6 +1106,168 @@
   gap: 8px;
 }
 
+/* ---------- DSH-Aligned Work Steps Folding & Per-Turn Traces ---------- */
+
+.dui-work-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dui-work-summary {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--dui-radius-md);
+  background: var(--dui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  color: var(--dui-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-work-summary:hover {
+  background: var(--dui-bg-hover);
+  color: var(--dui-ink-1);
+}
+
+.dui-work-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dui-work-summary-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dui-ink-3);
+  flex: none;
+}
+
+.dui-work-summary-label {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-work-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  color: var(--dui-ink-3);
+}
+
+.dui-work-steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--dui-radius-md);
+  background: var(--dui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+}
+
+.dui-work-steps-list .dui-tool-card {
+  background: var(--dui-bg-base);
+}
+
+.dui-reasoning-card {
+  border-radius: var(--dui-radius-sm);
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  overflow: hidden;
+}
+
+.dui-reasoning-head {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--dui-ink-2);
+  padding: 6px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dui-reasoning-head:hover {
+  background: var(--dui-bg-hover);
+}
+
+.dui-reasoning-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dui-reasoning-label {
+  flex: none;
+  font-weight: 500;
+  color: var(--dui-ink-2);
+}
+
+.dui-reasoning-preview {
+  color: var(--dui-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-reasoning-body {
+  padding: 8px 10px;
+  border-top: 1px solid var(--dui-line-hairline);
+}
+
+.dui-reasoning-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--dui-ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dui-step-thought {
+  padding: 8px 10px;
+  border-radius: var(--dui-radius-sm);
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dui-step-thought-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dui-turn-final {
+  min-width: 0;
+}
+
 /* ---------- Per-Turn Collapsible Tool Traces ---------- */
 
 .dui-tool-list {
@@ -1008,6 +1370,50 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.dui-step-compact-strip {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--dui-radius-md);
+  background: var(--dui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  color: var(--dui-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-step-compact-strip:hover {
+  background: var(--dui-bg-hover);
+  color: var(--dui-ink-1);
+}
+
+.dui-step-compact-title {
+  font-weight: 500;
+  color: var(--dui-ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-step-compact-sep {
+  color: var(--dui-ink-4);
+  flex: none;
+}
+
+.dui-progress-track-inline {
+  width: 56px;
+  flex: none;
 }
 
 .dui-step-overview {
@@ -1401,6 +1807,44 @@
 .dui-md-math-inline {
   display: inline-block;
   vertical-align: baseline;
+}
+
+.dui-md-katex {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* Streaming-Safe Visual Skeleton */
+.dui-visual-skeleton-inner {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dui-visual-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dui-visual-skeleton-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dui-ink-2);
+}
+
+.dui-visual-skeleton-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dui-skeleton-line {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--dui-bg-muted);
 }
 
 /* Clickable [p.N] / [[note]] Citation Pill */
@@ -2111,6 +2555,10 @@
   .dui-agent-header {
     min-height: 38px;
     padding: 4px 10px;
+  }
+
+  .dui-history-drawer {
+    width: min(320px, calc(100cqi - 16px));
   }
 
   .dui-stream-scroll {

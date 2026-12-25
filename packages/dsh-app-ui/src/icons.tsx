@@ -232,3 +232,44 @@ export function SparklesIcon({ size = 13, className }: IconProps) {
     </svg>
   )
 }
+
+export function SearchIcon({ size = 13, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <circle cx={7.25} cy={7.25} r={4.5} stroke="currentColor" strokeWidth={1.4} />
+      <path d="M10.75 10.75L13.5 13.5" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function PinIcon({ size = 12, className, filled = false }: IconProps & { filled?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path
+        d="M5.75 2.75h4.5l-.6 3.6 1.85 1.85v1.05H4.5V8.2l1.85-1.85-.6-3.6z"
+        fill={filled ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth={1.3}
+        strokeLinejoin="round"
+      />
+      <path d="M8 9.25V13.5" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function PencilIcon({ size = 12, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M11.2 2.6a1.45 1.45 0 0 1 2.05 2.05L6.1 11.8l-2.85.75.75-2.85 7.2-7.1z" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function LayersIcon({ size = 12, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M8 2.5L2.5 5.5 8 8.5l5.5-3L8 2.5z" stroke="currentColor" strokeWidth={1.3} strokeLinejoin="round" />
+      <path d="M2.5 8.25L8 11.25l5.5-3M2.5 10.75L8 13.75l5.5-3" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}

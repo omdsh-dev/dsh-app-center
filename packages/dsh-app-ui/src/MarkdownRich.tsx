@@ -1,14 +1,16 @@
 /**
  * Zero-dependency Rich Markdown renderer (`MarkdownRich.tsx`):
  * - Supports headings, paragraphs, lists, tables, blockquotes (neutral inset, zero left stripe),
- *   fenced code blocks, display & inline LaTeX math (`renderMath` KaTeX hook),
- *   visual fenced blocks (`visual-svg`, `visual-html`, `visual-diagram`, `visual-chart`, `visual`
- *   via `renderVisualBlock` hook for `dsh-visual-chat`), and clickable `[p.N]` / `[[note]]` citations.
+ *   fenced code blocks, full LaTeX display & inline math (`$$...$$`, `\[...\]`, `$...$`, `\(...\)`)
+ *   with automatic global `katex.renderToString` fallback (neutral `<code>` on error, never red HTML),
+ *   streaming-safe visual fenced blocks (`dsh-ui`, `visual-svg`, `visual-html`, `visual-diagram`,
+ *   `visual-chart`, `visual` via `renderVisualBlock`), clickable `[p.N]` / `[p.3, p.5]` / `[第N页]` /
+ *   `[[note]]` citations, markdown links, and bare `https://` URLs.
  * - Pure parser exports (`parseRichMarkdown`, `parseInlineTokens`, `extractVisualFences`,
  *   `extractCitations`) for unit testing and non-React consumers.
  */
 import React, { useMemo, useState } from 'react'
-import { CheckIcon, CopyIcon } from './icons'
+import { CheckIcon, CopyIcon, QuietSpinner } from './icons'
 import type { CitationTarget, DuiLocale, VisualBlockPayload } from './types'
 
 export type InlineToken =
@@ -24,7 +26,7 @@ export type InlineToken =
 export type MarkdownBlock =
   | { type: 'heading'; level: 1 | 2 | 3 | 4; text: string }
   | { type: 'paragraph'; text: string }
-  | { type: 'code'; lang: string; code: string }
+  | { type: 'code'; lang: string; code: string; closed?: boolean }
   | { type: 'visual'; payload: VisualBlockPayload }
   | { type: 'math'; latex: string }
   | { type: 'ul'; items: string[] }
@@ -35,6 +37,8 @@ export type MarkdownBlock =
 
 const VISUAL_FENCE_RE = /^(?:(dsh-ui)|visual(?:-(svg|html|diagram|chart|dsh-ui))?)(?:\s+(.*))?$/i
 const SAFE_HREF_RE = /^(?:https?:\/\/|mailto:|#|\/(?!\/))/i
+const PAGE_GROUP_RE =
+  /^\[((?:p\.?\s*|第\s*)\d+(?:\s*页)?(?:\s*[,，、;；]\s*(?:p\.?\s*|第\s*)?\d+(?:\s*页)?)*)\]$/i
 
 function parseFenceMeta(metaRaw: string | undefined): { title?: string; caption?: string; height?: number } {
   if (!metaRaw) return {}
@@ -52,6 +56,7 @@ function buildVisualPayload(
   langSuffix: string | undefined,
   metaRaw: string | undefined,
   body: string,
+  closed: boolean,
 ): VisualBlockPayload {
   const meta = parseFenceMeta(metaRaw)
   const rawBody = body.trim()
@@ -73,6 +78,7 @@ function buildVisualPayload(
           aspectRatio: typeof parsed.aspectRatio === 'string' ? parsed.aspectRatio : undefined,
           height: typeof parsed.height === 'number' ? parsed.height : meta.height,
           rawLanguage: 'visual',
+          closed,
         }
       }
     } catch {
@@ -106,6 +112,7 @@ function buildVisualPayload(
         : langSuffix
           ? `visual-${langSuffix.toLowerCase()}`
           : 'visual',
+    closed,
   }
 }
 
@@ -123,8 +130,42 @@ function isTableSeparator(line: string): boolean {
   return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c))
 }
 
+function trimBareUrlTrailing(rawUrl: string): { url: string; trailing: string } {
+  let url = rawUrl
+  let trailing = ''
+  while (url.length > 0) {
+    const last = url[url.length - 1]
+    if (/[.,;:!?'"，。；：！？、]/.test(last)) {
+      trailing = last + trailing
+      url = url.slice(0, -1)
+      continue
+    }
+    if (last === ')') {
+      const opens = (url.match(/\(/g) || []).length
+      const closes = (url.match(/\)/g) || []).length
+      if (closes > opens) {
+        trailing = last + trailing
+        url = url.slice(0, -1)
+        continue
+      }
+    }
+    if (last === ']') {
+      const opens = (url.match(/\[/g) || []).length
+      const closes = (url.match(/\]/g) || []).length
+      if (closes > opens) {
+        trailing = last + trailing
+        url = url.slice(0, -1)
+        continue
+      }
+    }
+    break
+  }
+  return { url, trailing }
+}
+
 /**
- * Parse markdown source into structured blocks including visual fences & display math.
+ * Parse markdown source into structured blocks including streaming-safe visual fences
+ * and both `$$...$$` and `\[...\]` display math blocks.
  */
 export function parseRichMarkdown(text: string): MarkdownBlock[] {
   const lines = String(text ?? '').replace(/\r\n/g, '\n').split('\n')
@@ -140,7 +181,7 @@ export function parseRichMarkdown(text: string): MarkdownBlock[] {
       continue
     }
 
-    // Fenced code / visual block
+    // Fenced code / visual block (tracks whether closing fence was seen)
     const fenceMatch = /^(`{3,}|~{3,})\s*(.*)$/.exec(trimmed)
     if (fenceMatch) {
       const fence = fenceMatch[1]
@@ -148,10 +189,12 @@ export function parseRichMarkdown(text: string): MarkdownBlock[] {
       const fenceLen = fence.length
       const info = (fenceMatch[2] ?? '').trim()
       const codeLines: string[] = []
+      let closed = false
       i += 1
       while (i < lines.length) {
         const cur = (lines[i] ?? '').trim()
         if (cur.startsWith(fenceChar.repeat(fenceLen)) && cur.replace(new RegExp(`\\${fenceChar}`, 'g'), '').trim() === '') {
+          closed = true
           i += 1
           break
         }
@@ -164,13 +207,14 @@ export function parseRichMarkdown(text: string): MarkdownBlock[] {
         const metaRaw = visualMatch[3]
         blocks.push({
           type: 'visual',
-          payload: buildVisualPayload(langSuffix, metaRaw, codeLines.join('\n')),
+          payload: buildVisualPayload(langSuffix, metaRaw, codeLines.join('\n'), closed),
         })
       } else {
         blocks.push({
           type: 'code',
           lang: info.split(/\s+/)[0] || '',
           code: codeLines.join('\n'),
+          closed,
         })
       }
       continue
@@ -191,6 +235,33 @@ export function parseRichMarkdown(text: string): MarkdownBlock[] {
       while (i < lines.length) {
         const cur = (lines[i] ?? '').trim()
         if (cur.endsWith('$$')) {
+          const before = cur.slice(0, -2).trim()
+          if (before) mathLines.push(before)
+          i += 1
+          break
+        }
+        mathLines.push(lines[i] ?? '')
+        i += 1
+      }
+      blocks.push({ type: 'math', latex: mathLines.join('\n').trim() })
+      continue
+    }
+
+    // Display math block: \[ ... \]
+    if (trimmed.startsWith('\\[')) {
+      const singleLine = /^\\\[(.+)\\\]$/.exec(trimmed)
+      if (singleLine) {
+        blocks.push({ type: 'math', latex: singleLine[1].trim() })
+        i += 1
+        continue
+      }
+      const mathLines: string[] = []
+      const restFirst = trimmed.slice(2).trim()
+      if (restFirst) mathLines.push(restFirst)
+      i += 1
+      while (i < lines.length) {
+        const cur = (lines[i] ?? '').trim()
+        if (cur.endsWith('\\]')) {
           const before = cur.slice(0, -2).trim()
           if (before) mathLines.push(before)
           i += 1
@@ -280,6 +351,7 @@ export function parseRichMarkdown(text: string): MarkdownBlock[] {
         !nextTrimmed ||
         /^(`{3,}|~{3,})/.test(nextTrimmed) ||
         nextTrimmed.startsWith('$$') ||
+        nextTrimmed.startsWith('\\[') ||
         /^(#{1,4})\s+/.test(nextTrimmed) ||
         /^>\s?/.test(nextTrimmed) ||
         /^\s*[-*•]\s+/.test(next) ||
@@ -298,13 +370,14 @@ export function parseRichMarkdown(text: string): MarkdownBlock[] {
 }
 
 /**
- * Parse inline markdown tokens including `[p.N]`, `[第N页]`, `[[note]]` citations,
- * inline `$math$`, `` `code` ``, `**bold**`, `*italic*`, `~~strike~~`, and safe links.
+ * Parse inline markdown tokens including `[p.N]`, `[p.3, p.5]`, `[第N页]`, `[[note]]` citations,
+ * inline `$math$` & `\(math\)`, `` `code` ``, `**bold**`, `*italic*`, `~~strike~~`,
+ * safe `[text](url)` links, and bare `https://...` URLs.
  */
 export function parseInlineTokens(text: string): InlineToken[] {
   const tokens: InlineToken[] = []
   const pattern =
-    /(`[^`\n]+`|\[\[[^\]\n]+?\]\]|\[(?:p\.?\s*|第\s*)\d+(?:\s*页)?\]|\[[^\]\n]+\]\([^)\n]+\)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*(?!\s)[^*\n]+?(?<!\s)\*|\$(?!\$)(?!\s)[^$\n]+?(?<!\s)\$)/gi
+    /(`[^`\n]+`|\[\[[^\]\n]+?\]\]|\[(?:p\.?\s*|第\s*)\d+(?:\s*页)?(?:\s*[,，、;；]\s*(?:p\.?\s*|第\s*)?\d+(?:\s*页)?)*\]|\[[^\]\n]+\]\([^)\n]+\)|\\\((?:[^\\\n]|\\(?!\)))+?\\\)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*(?!\s)[^*\n]+?(?<!\s)\*|\$(?!\$)(?!\s)[^$\n]+?(?<!\s)\$|https?:\/\/[^\s<>"\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]+)/gi
 
   let lastIndex = 0
   let match: RegExpExecArray | null
@@ -330,13 +403,29 @@ export function parseInlineTokens(text: string): InlineToken[] {
       } else {
         tokens.push({ type: 'text', value: raw })
       }
-    } else if (/^\[(?:p\.?\s*|第\s*)(\d+)(?:\s*页)?\]$/i.test(raw)) {
-      const numMatch = /(\d+)/.exec(raw)
-      const page = numMatch ? Number(numMatch[1]) : 1
-      tokens.push({
-        type: 'citation',
-        citation: { kind: 'page', raw, page, label: `p.${page}` },
-      })
+    } else if (PAGE_GROUP_RE.test(raw)) {
+      const inner = raw.slice(1, -1)
+      const parts = inner.split(/\s*[,，、;；]\s*/).filter(Boolean)
+      const pages: number[] = []
+      for (const part of parts) {
+        const numMatch = /(\d+)/.exec(part)
+        if (numMatch) pages.push(Number(numMatch[1]))
+      }
+      if (pages.length === 1) {
+        tokens.push({
+          type: 'citation',
+          citation: { kind: 'page', raw, page: pages[0], label: `p.${pages[0]}` },
+        })
+      } else if (pages.length > 1) {
+        for (const page of pages) {
+          tokens.push({
+            type: 'citation',
+            citation: { kind: 'page', raw: `[p.${page}]`, page, label: `p.${page}` },
+          })
+        }
+      } else {
+        tokens.push({ type: 'text', value: raw })
+      }
     } else if (raw.startsWith('[') && raw.includes('](') && raw.endsWith(')')) {
       const splitIdx = raw.indexOf('](')
       const label = raw.slice(1, splitIdx)
@@ -345,6 +434,13 @@ export function parseInlineTokens(text: string): InlineToken[] {
         tokens.push({ type: 'link', label, href })
       } else {
         tokens.push({ type: 'text', value: label })
+      }
+    } else if (raw.startsWith('\\(') && raw.endsWith('\\)')) {
+      const inner = raw.slice(2, -2).trim()
+      if (inner) {
+        tokens.push({ type: 'math', value: inner })
+      } else {
+        tokens.push({ type: 'text', value: raw })
       }
     } else if (raw.startsWith('**') && raw.endsWith('**')) {
       tokens.push({ type: 'bold', value: raw.slice(2, -2) })
@@ -360,6 +456,14 @@ export function parseInlineTokens(text: string): InlineToken[] {
       } else {
         tokens.push({ type: 'math', value: inner })
       }
+    } else if (/^https?:\/\//i.test(raw)) {
+      const { url, trailing } = trimBareUrlTrailing(raw)
+      if (url && SAFE_HREF_RE.test(url)) {
+        tokens.push({ type: 'link', label: url, href: url })
+        if (trailing) tokens.push({ type: 'text', value: trailing })
+      } else {
+        tokens.push({ type: 'text', value: raw })
+      }
     } else {
       tokens.push({ type: 'text', value: raw })
     }
@@ -374,7 +478,7 @@ export function parseInlineTokens(text: string): InlineToken[] {
   return tokens
 }
 
-/** Extract all visual fenced blocks (`visual-svg`, `visual-html`, etc.) from markdown text. */
+/** Extract all visual fenced blocks (`dsh-ui`, `visual-svg`, `visual-html`, etc.) from markdown text. */
 export function extractVisualFences(text: string): VisualBlockPayload[] {
   const blocks = parseRichMarkdown(text)
   const out: VisualBlockPayload[] = []
@@ -384,13 +488,18 @@ export function extractVisualFences(text: string): VisualBlockPayload[] {
   return out
 }
 
-/** Extract all `[p.N]` / `[第N页]` / `[[note]]` citations from markdown text. */
+/** Extract all `[p.N]` / `[p.3, p.5]` / `[第N页]` / `[[note]]` citations from markdown text. */
 export function extractCitations(text: string): CitationTarget[] {
   const blocks = parseRichMarkdown(text)
   const out: CitationTarget[] = []
-  const collect = (str: string) => {
+  const collect = (str: string, depth = 0) => {
+    if (depth > 3) return
     for (const tok of parseInlineTokens(str)) {
-      if (tok.type === 'citation') out.push(tok.citation)
+      if (tok.type === 'citation') {
+        out.push(tok.citation)
+      } else if (tok.type === 'bold' || tok.type === 'italic' || tok.type === 'strike') {
+        collect(tok.value, depth + 1)
+      }
     }
   }
   for (const block of blocks) {
@@ -410,12 +519,65 @@ export function extractCitations(text: string): CitationTarget[] {
   return out
 }
 
+function renderWithGlobalKatex(latex: string, displayMode: boolean): string | null {
+  const katex = (
+    globalThis as unknown as {
+      katex?: { renderToString?: (tex: string, opts?: Record<string, unknown>) => string }
+    }
+  )?.katex
+  if (!katex || typeof katex.renderToString !== 'function') return null
+  try {
+    const html = katex.renderToString(latex, {
+      displayMode,
+      throwOnError: true,
+      strict: false,
+    })
+    if (typeof html === 'string' && html.length > 0 && !html.includes('katex-error')) {
+      return html
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
 function sanitizeFallbackSvg(svg: string): string {
   return svg
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/javascript\s*:/gi, '')
+}
+
+function StreamingVisualSkeleton({
+  payload,
+  locale,
+}: {
+  payload: VisualBlockPayload
+  locale: DuiLocale
+}) {
+  return (
+    <div className="dui-tray dui-visual-skeleton" role="status" aria-live="polite">
+      <div className="dui-tray-inner dui-visual-skeleton-inner">
+        <div className="dui-visual-skeleton-row">
+          <QuietSpinner size={13} className="dui-activity-spinner" />
+          <span className="dui-visual-skeleton-label">
+            {payload.title
+              ? locale === 'en'
+                ? `Generating visual view: ${payload.title}…`
+                : `正在生成可视化视图：${payload.title}…`
+              : locale === 'en'
+                ? 'Generating visual view…'
+                : '正在生成可视化视图…'}
+          </span>
+        </div>
+        <div className="dui-visual-skeleton-bars" aria-hidden="true">
+          <span className="dui-skeleton-line" style={{ width: '78%' }} />
+          <span className="dui-skeleton-line" style={{ width: '54%' }} />
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function DefaultVisualFallback({
@@ -518,9 +680,11 @@ export interface MarkdownRichProps {
   text: string
   className?: string
   locale?: DuiLocale
-  /** Optional KaTeX/math renderer prop: `(latex, displayMode) => ReactNode`. */
+  /** True while content is still streaming; protects unclosed visual fences (`dsh-ui`) from premature mount. */
+  streaming?: boolean
+  /** Optional KaTeX/math renderer prop: `(latex, displayMode) => ReactNode`. Falls back to `globalThis.katex` then neutral `<code>`. */
   renderMath?: (latex: string, displayMode: boolean) => React.ReactNode
-  /** Optional visual block renderer prop (e.g., `VisualCard` from `dsh-visual-chat`). */
+  /** Optional visual block renderer prop (e.g., `GenuiBlock` from `@changfenhuang/dsh-genui/embed`). */
   renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
   /** Called when a user clicks a `[p.N]` or `[[note]]` citation pill. */
   onCitationClick?: (citation: CitationTarget) => void
@@ -530,13 +694,43 @@ export function MarkdownRich({
   text,
   className,
   locale = 'zh',
+  streaming = false,
   renderMath,
   renderVisualBlock,
   onCitationClick,
 }: MarkdownRichProps) {
   const blocks = useMemo(() => parseRichMarkdown(text), [text])
 
-  const renderInline = (source: string): React.ReactNode[] => {
+  const renderMathContent = (latex: string, displayMode: boolean): React.ReactNode => {
+    if (renderMath) {
+      try {
+        const custom = renderMath(latex, displayMode)
+        if (custom !== null && custom !== undefined) return custom
+      } catch {
+        // Fall through to neutral code fallback
+      }
+    } else {
+      const katexHtml = renderWithGlobalKatex(latex, displayMode)
+      if (katexHtml) {
+        return (
+          <span
+            className="dui-md-katex"
+            // Rendered by KaTeX with throwOnError: true and verified free of katex-error
+            dangerouslySetInnerHTML={{ __html: katexHtml }}
+          />
+        )
+      }
+    }
+    return displayMode ? (
+      <pre className="dui-md-pre">
+        <code>{latex}</code>
+      </pre>
+    ) : (
+      <code className="dui-md-code">{latex}</code>
+    )
+  }
+
+  const renderInline = (source: string, depth = 0): React.ReactNode[] => {
     const tokens = parseInlineTokens(source)
     return tokens.map((tok, idx) => {
       switch (tok.type) {
@@ -549,15 +743,15 @@ export function MarkdownRich({
             </code>
           )
         case 'bold':
-          return <strong key={idx}>{tok.value}</strong>
+          return <strong key={idx}>{depth < 3 ? renderInline(tok.value, depth + 1) : tok.value}</strong>
         case 'italic':
-          return <em key={idx}>{tok.value}</em>
+          return <em key={idx}>{depth < 3 ? renderInline(tok.value, depth + 1) : tok.value}</em>
         case 'strike':
-          return <del key={idx}>{tok.value}</del>
+          return <del key={idx}>{depth < 3 ? renderInline(tok.value, depth + 1) : tok.value}</del>
         case 'math':
           return (
             <span key={idx} className="dui-md-math-inline">
-              {renderMath ? renderMath(tok.value, false) : <code className="dui-md-code">{tok.value}</code>}
+              {renderMathContent(tok.value, false)}
             </span>
           )
         case 'link':
@@ -615,6 +809,13 @@ export function MarkdownRich({
             return <CodeBlock key={idx} lang={block.lang} code={block.code} locale={locale} />
           case 'visual': {
             const curVisualIdx = visualIdx++
+            if (streaming && block.payload.closed === false) {
+              return (
+                <div key={idx} className="dui-md-visual">
+                  <StreamingVisualSkeleton payload={block.payload} locale={locale} />
+                </div>
+              )
+            }
             return (
               <div key={idx} className="dui-md-visual">
                 {renderVisualBlock ? (
@@ -628,13 +829,7 @@ export function MarkdownRich({
           case 'math':
             return (
               <div key={idx} className="dui-md-math-block">
-                {renderMath ? (
-                  renderMath(block.latex, true)
-                ) : (
-                  <pre className="dui-md-pre">
-                    <code>{block.latex}</code>
-                  </pre>
-                )}
+                {renderMathContent(block.latex, true)}
               </div>
             )
           case 'ul':

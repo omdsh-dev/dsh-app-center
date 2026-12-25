@@ -5,7 +5,7 @@
  *   smooth `grid-template-rows` stage collapse, parallel lanes, tabular counts.
  * - Optional collapsible outer header for inline chat turn traces.
  */
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BranchIcon, CheckIcon, ChevronRightIcon, QuietSpinner } from './icons'
 import type { DuiLocale, TimelineData, TimelineTask, TimelineTaskStatus, TimelineTree } from './types'
 
@@ -196,6 +196,8 @@ export interface TimelineViewProps {
   locale?: DuiLocale
   collapsible?: boolean
   defaultCollapsed?: boolean
+  /** Automatically collapse into a single compact hairline strip once finished (`running: true -> false` or mounted completed). */
+  autoCollapseOnComplete?: boolean
   suppressEmptyWorkingPill?: boolean
   className?: string
 }
@@ -207,12 +209,12 @@ export function TimelineView({
   locale = 'zh',
   collapsible = false,
   defaultCollapsed = false,
+  autoCollapseOnComplete = false,
   suppressEmptyWorkingPill = false,
   className,
 }: TimelineViewProps) {
   const view = useMemo(() => parseTimelineData(timeline), [timeline])
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
-  const [outerCollapsed, setOuterCollapsed] = useState(defaultCollapsed)
 
   const activeTree = useMemo<TimelineTree | null>(() => {
     if (!view || view.trees.length === 0) return null
@@ -275,6 +277,44 @@ export function TimelineView({
     }
     return { cache, allDone, allTotal }
   }, [activeTasks, childrenByParent])
+
+  const isAllDone =
+    activeTasks.length > 0 &&
+    ((measures.get(null)?.status === 'done') ||
+      (leafCounts.allTotal > 0 && leafCounts.allDone >= leafCounts.allTotal))
+
+  const [outerCollapsed, setOuterCollapsed] = useState<boolean>(
+    () => collapsible && (defaultCollapsed || (autoCollapseOnComplete && !running && isAllDone)),
+  )
+  const prevRunningRef = useRef(running)
+  const prevAllDoneRef = useRef(isAllDone)
+  const userToggledRef = useRef(false)
+
+  useEffect(() => {
+    const wasRunning = prevRunningRef.current
+    const wasAllDone = prevAllDoneRef.current
+    prevRunningRef.current = running
+    prevAllDoneRef.current = isAllDone
+
+    if (!collapsible || !autoCollapseOnComplete) return
+
+    if (wasRunning && !running) {
+      setOuterCollapsed(true)
+      return
+    }
+    if (!wasRunning && running && !userToggledRef.current) {
+      setOuterCollapsed(false)
+      return
+    }
+    if (!running && !wasAllDone && isAllDone) {
+      setOuterCollapsed(true)
+    }
+  }, [running, isAllDone, collapsible, autoCollapseOnComplete])
+
+  const handleToggleOuter = useCallback(() => {
+    userToggledRef.current = true
+    setOuterCollapsed((v) => !v)
+  }, [])
 
   const toggleCollapse = useCallback((taskId: string) => {
     setCollapsedIds((prev) => {
@@ -476,72 +516,116 @@ export function TimelineView({
       ? `${leafCounts.allDone}/${leafCounts.allTotal} steps`
       : `${leafCounts.allDone}/${leafCounts.allTotal} 步`
 
+  const isCompactCollapsed = collapsible && outerCollapsed
+
   return (
     <div
       className={className ? `dui-step-wrap ${className}` : 'dui-step-wrap'}
+      data-collapsed={isCompactCollapsed ? 'true' : undefined}
       role="region"
       aria-label={headingTitle}
     >
-      <div className="dui-step-overview">
-        {collapsible ? (
-          <button
-            type="button"
-            className="dui-step-overview-toggle"
-            aria-expanded={!outerCollapsed}
-            onClick={() => setOuterCollapsed((v) => !v)}
-          >
-            <span className="dui-step-overview-left">
-              <span className="dui-step-caret" data-open={!outerCollapsed ? 'true' : undefined} aria-hidden="true">
-                <ChevronRightIcon size={12} />
-              </span>
-              <span className="dui-step-plan-title" title={headingTitle}>
-                {headingTitle}
-              </span>
+      {isCompactCollapsed ? (
+        <button
+          type="button"
+          className="dui-step-compact-strip"
+          aria-expanded={false}
+          onClick={handleToggleOuter}
+        >
+          <span className="dui-step-overview-left">
+            <span className="dui-step-caret" aria-hidden="true">
+              <ChevronRightIcon size={12} />
             </span>
-            <span className="dui-step-overview-stat dui-num">
-              {stepsLabel} · {overallPct}%
-            </span>
-          </button>
-        ) : (
-          <div className="dui-step-overview-top">
-            <span className="dui-step-plan-title" title={headingTitle}>
+            <span className="dui-step-compact-title" title={headingTitle}>
               {headingTitle}
             </span>
+            <span className="dui-step-compact-sep" aria-hidden="true">·</span>
             <span className="dui-step-overview-stat dui-num">
               {stepsLabel} · {overallPct}%
             </span>
-          </div>
-        )}
+          </span>
+          <span
+            className="dui-progress-track dui-progress-track-inline"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={overallPct}
+            aria-label={headingTitle}
+          >
+            {PROGRESS_PARTS.map((part) => (
+              <span
+                key={part}
+                className="dui-progress-seg"
+                data-part={part}
+                style={{ width: `${Math.max(0, Math.min(1, rootMeasure.parts[part])) * 100}%` }}
+              />
+            ))}
+          </span>
+        </button>
+      ) : (
+        <>
+          <div className="dui-step-overview">
+            {collapsible ? (
+              <button
+                type="button"
+                className="dui-step-overview-toggle"
+                aria-expanded={true}
+                onClick={handleToggleOuter}
+              >
+                <span className="dui-step-overview-left">
+                  <span className="dui-step-caret" data-open="true" aria-hidden="true">
+                    <ChevronRightIcon size={12} />
+                  </span>
+                  <span className="dui-step-plan-title" title={headingTitle}>
+                    {headingTitle}
+                  </span>
+                </span>
+                <span className="dui-step-overview-stat dui-num">
+                  {stepsLabel} · {overallPct}%
+                </span>
+              </button>
+            ) : (
+              <div className="dui-step-overview-top">
+                <span className="dui-step-plan-title" title={headingTitle}>
+                  {headingTitle}
+                </span>
+                <span className="dui-step-overview-stat dui-num">
+                  {stepsLabel} · {overallPct}%
+                </span>
+              </div>
+            )}
 
-        <div
-          className="dui-progress-track"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={overallPct}
-          aria-label={headingTitle}
-        >
-          {PROGRESS_PARTS.map((part) => (
-            <span
-              key={part}
-              className="dui-progress-seg"
-              data-part={part}
-              style={{ width: `${Math.max(0, Math.min(1, rootMeasure.parts[part])) * 100}%` }}
-            />
-          ))}
-          {(rootMeasure.status === 'active' || running) && shimmerWidth > 0 && (
-            <span className="dui-progress-shimmer" style={{ width: `${shimmerWidth * 100}%` }} />
-          )}
-        </div>
-      </div>
-
-      <div className="dui-collapse" data-open={!collapsible || !outerCollapsed ? 'true' : undefined}>
-        <div className="dui-collapse-body">
-          <div className="dui-step-list" role="tree" aria-label={headingTitle}>
-            {roots.map((root) => renderTask(root, 0, false))}
+            <div
+              className="dui-progress-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={overallPct}
+              aria-label={headingTitle}
+            >
+              {PROGRESS_PARTS.map((part) => (
+                <span
+                  key={part}
+                  className="dui-progress-seg"
+                  data-part={part}
+                  style={{ width: `${Math.max(0, Math.min(1, rootMeasure.parts[part])) * 100}%` }}
+                />
+              ))}
+              {(rootMeasure.status === 'active' || running) && shimmerWidth > 0 && (
+                <span className="dui-progress-shimmer" style={{ width: `${shimmerWidth * 100}%` }} />
+              )}
+            </div>
           </div>
-        </div>
-      </div>
+
+          <div className="dui-collapse" data-open="true">
+            <div className="dui-collapse-body">
+              <div className="dui-step-list" role="tree" aria-label={headingTitle}>
+                {roots.map((root) => renderTask(root, 0, false))}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }

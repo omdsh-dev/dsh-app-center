@@ -33,6 +33,7 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
   it('exports all core components and utilities from dist/index.js', () => {
     const required = [
       'AgentOutputView',
+      'SessionHistoryPanel',
       'CompactChatDock',
       'QuickEditOverlay',
       'MarkdownRich',
@@ -52,6 +53,12 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
       'formatElapsedMmSs',
       'formatLiveActivityLabel',
       'formatRelativeTime',
+      'stripSystemReminders',
+      'formatSessionTitle',
+      'normalizeAgentSessionMessages',
+      'groupChatTurns',
+      'buildWorkStepsSummary',
+      'groupHistorySessions',
       'encodePcm16Wav',
     ]
     for (const key of required) {
@@ -167,6 +174,371 @@ describe('MarkdownRich parser: markdown, math, citations, visual fences', () => 
     assert.deepEqual(blocks[1].headers, ['Name', 'Latency'])
     assert.deepEqual(blocks[1].rows, [['Primary', '120ms']])
     assert.equal(blocks[2].lang, 'ts')
+  })
+
+  it('supports all 4 LaTeX math delimiters (\\( \\), \\[ \\], $, $$), math inside bold/lists/tables, multi-page citations, and bare URLs', () => {
+    const md = [
+      '\\[',
+      '\\alpha + \\beta = \\gamma',
+      '\\]',
+      '',
+      '\\[ E = mc^2 \\]',
+      '',
+      'Inline \\(x^2 + y^2\\) and \\(\\frac{QK^T}{\\sqrt{d_k}}\\) and **bold \\(a+b\\) with $c+d$**, see [p.3, p.5] and [p. 7, 8] or 参考 https://deepseek.com/docs，继续阅读。',
+      '',
+      '- Item with \\(f(x) = 2x\\)',
+      '',
+      '| Formula | Ref |',
+      '| --- | --- |',
+      '| \\(O(n \\log n)\\) | [p.1, p.2] |',
+    ].join('\n')
+
+    const blocks = ui.parseRichMarkdown(md)
+    assert.equal(blocks[0].type, 'math')
+    assert.equal(blocks[0].latex, '\\alpha + \\beta = \\gamma')
+    assert.equal(blocks[1].type, 'math')
+    assert.equal(blocks[1].latex, 'E = mc^2')
+
+    const tokens = ui.parseInlineTokens(blocks[2].text)
+    assert.ok(tokens.some((t) => t.type === 'math' && t.value === 'x^2 + y^2'))
+    assert.ok(tokens.some((t) => t.type === 'math' && t.value === '\\frac{QK^T}{\\sqrt{d_k}}'))
+    const links = tokens.filter((t) => t.type === 'link')
+    assert.equal(links.length, 1)
+    assert.equal(links[0].href, 'https://deepseek.com/docs')
+
+    const cits = ui.extractCitations(md)
+    assert.deepEqual(
+      cits.map((c) => c.page),
+      [3, 5, 7, 8, 1, 2],
+    )
+
+    // Render with custom renderMath verifying nested math inside bold, list, table
+    const renderedMath = []
+    const html = renderToStaticMarkup(
+      React.createElement(ui.MarkdownRich, {
+        text: md,
+        renderMath: (latex, displayMode) => {
+          renderedMath.push({ latex, displayMode })
+          return React.createElement('span', { className: 'math-ok' }, latex)
+        },
+      }),
+    )
+    assert.ok(renderedMath.some((m) => m.displayMode && m.latex === 'E = mc^2'))
+    assert.ok(renderedMath.some((m) => !m.displayMode && m.latex === 'a+b'))
+    assert.ok(renderedMath.some((m) => !m.displayMode && m.latex === 'c+d'))
+    assert.ok(renderedMath.some((m) => !m.displayMode && m.latex === 'f(x) = 2x'))
+    assert.ok(renderedMath.some((m) => !m.displayMode && m.latex === 'O(n \\log n)'))
+    assert.match(html, /https:\/\/deepseek\.com\/docs/)
+    assert.match(html, /p\.3/)
+    assert.match(html, /p\.5/)
+  })
+
+  it('auto-renders math via globalThis.katex when renderMath is omitted and falls back cleanly on katex-error', () => {
+    const prevKatex = globalThis.katex
+    try {
+      globalThis.katex = {
+        renderToString(tex) {
+          if (tex.includes('BAD')) return '<span class="katex-error">red error</span>'
+          if (tex.includes('THROW')) throw new Error('parse error')
+          return `<span class="katex-rendered">${tex}</span>`
+        },
+      }
+      const html = renderToStaticMarkup(
+        React.createElement(ui.MarkdownRich, {
+          text: 'Good \\(x+1\\), error $BAD$, throw $THROW$.',
+        }),
+      )
+      assert.match(html, /katex-rendered/)
+      assert.doesNotMatch(html, /katex-error/)
+      assert.match(html, /<code class="dui-md-code">BAD<\/code>/)
+      assert.match(html, /<code class="dui-md-code">THROW<\/code>/)
+    } finally {
+      if (prevKatex === undefined) delete globalThis.katex
+      else globalThis.katex = prevKatex
+    }
+  })
+
+  it('tracks closed flag on visual fences and protects unclosed dsh-ui blocks while streaming', () => {
+    const partial = 'Intro\n\n```dsh-ui title="Chart"\n{"type":"echarts","data":[1,2'
+    const blocks = ui.parseRichMarkdown(partial)
+    const visualBlock = blocks.find((b) => b.type === 'visual')
+    assert.ok(visualBlock)
+    assert.equal(visualBlock.payload.closed, false)
+
+    let calledWhileStreaming = 0
+    const streamingHtml = renderToStaticMarkup(
+      React.createElement(ui.MarkdownRich, {
+        text: partial,
+        streaming: true,
+        renderVisualBlock: () => {
+          calledWhileStreaming += 1
+          return React.createElement('div', null, 'SHOULD_NOT_MOUNT')
+        },
+      }),
+    )
+    assert.equal(calledWhileStreaming, 0, 'unclosed visual fence must not mount renderVisualBlock while streaming')
+    assert.match(streamingHtml, /正在生成可视化视图/)
+    assert.doesNotMatch(streamingHtml, /SHOULD_NOT_MOUNT/)
+
+    const complete = `${partial}]}\n\`\`\``
+    const closedBlocks = ui.parseRichMarkdown(complete)
+    const closedVisual = closedBlocks.find((b) => b.type === 'visual')
+    assert.equal(closedVisual.payload.closed, true)
+
+    let seenClosed = null
+    const doneHtml = renderToStaticMarkup(
+      React.createElement(ui.MarkdownRich, {
+        text: complete,
+        streaming: true,
+        renderVisualBlock: (payload) => {
+          seenClosed = payload.closed
+          return React.createElement('div', { className: 'genui-mounted' }, payload.title)
+        },
+      }),
+    )
+    assert.equal(seenClosed, true)
+    assert.match(doneHtml, /genui-mounted/)
+  })
+})
+
+describe('Message normalization, turn grouping, and DSH concise folding', () => {
+  it('stripSystemReminders removes system tags, unclosed reminders, and unwraps 【用户问题】', () => {
+    const raw = [
+      '<system-reminder>internal prompt</system-reminder>',
+      '<skill_content>skill docs</skill_content>',
+      '<command-message>cmd</command-message>',
+      '<local-command-stdout>out</local-command-stdout>',
+      '【当前文档】Paper.pdf',
+      '【用户问题】',
+      '请对比方法 A 和方法 B',
+      '<system-reminder>unclosed trailing reminder',
+    ].join('\n')
+    assert.equal(ui.stripSystemReminders(raw), '请对比方法 A 和方法 B')
+    assert.equal(ui.stripSystemReminders('<system-reminder>only reminder</system-reminder>'), '')
+  })
+
+  it('normalizeAgentSessionMessages filters reminder-only user messages and merges tool results', () => {
+    const normalized = ui.normalizeAgentSessionMessages([
+      { id: 'u0', role: 'user', text: '<system-reminder>hidden context</system-reminder>' },
+      { id: 'u1', role: 'user', text: '【当前页面】第 3 页\n【用户问题】\n解释公式 (1)' },
+      {
+        id: 'a1',
+        role: 'assistant',
+        reasoning: '先读第 3 页内容',
+        content: [
+          { type: 'text', text: '我来查看第 3 页。' },
+          { type: 'tool_use', id: 'tc1', name: 'read_page', input: { page: 3 } },
+        ],
+      },
+      {
+        role: 'tool',
+        toolCallId: 'tc1',
+        output: 'Equation (1): Attention(Q, K, V)',
+        durationMs: 42,
+      },
+      {
+        id: 'a2',
+        role: 'assistant',
+        text: '最终结论：公式 (1) 是缩放点积注意力。',
+      },
+    ])
+
+    assert.equal(normalized.length, 3)
+    assert.equal(normalized[0].role, 'user')
+    assert.equal(normalized[0].text, '解释公式 (1)')
+    assert.equal(normalized[1].reasoning, '先读第 3 页内容')
+    assert.equal(normalized[1].tools.length, 1)
+    assert.equal(normalized[1].tools[0].name, 'read_page')
+    assert.equal(normalized[1].tools[0].output, 'Equation (1): Attention(Q, K, V)')
+    assert.equal(normalized[1].tools[0].durationMs, 42)
+    assert.equal(normalized[2].text, '最终结论：公式 (1) 是缩放点积注意力。')
+  })
+
+  it('groupChatTurns folds 10 run_code steps into 1 concise summary bar showing only final answer until expanded', () => {
+    const messages = [
+      { id: 'u-meta', role: 'user', text: '<system-reminder>meta injection</system-reminder>' },
+      { id: 'u1', role: 'user', text: '分析整篇论文的实验表格' },
+      ...Array.from({ length: 10 }, (_, idx) => ({
+        id: `a-step-${idx + 1}`,
+        role: 'assistant',
+        text: idx < 2 ? `中间步骤说明 #${idx + 1}` : '',
+        tools: [
+          {
+            id: `tool-${idx + 1}`,
+            name: 'run_code',
+            summary: `step_${idx + 1}.py`,
+            status: 'done',
+            durationMs: 120,
+            input: `print(${idx + 1})`,
+            output: `${idx + 1}`,
+          },
+        ],
+      })),
+      {
+        id: 'a-final',
+        role: 'assistant',
+        text: '最终回答：Table 2 显示准确率提升 4.2%。',
+      },
+    ]
+
+    const grouped = ui.groupChatTurns(messages)
+    assert.equal(grouped.length, 2)
+    assert.equal(grouped[0].kind, 'user')
+    assert.equal(grouped[1].kind, 'assistant-turn')
+    assert.equal(grouped[1].workSteps.filter((s) => s.kind === 'tool').length, 10)
+    assert.equal(grouped[1].workSteps.filter((s) => s.kind === 'thought').length, 2)
+    assert.equal(grouped[1].finalText, '最终回答：Table 2 显示准确率提升 4.2%。')
+
+    // Default DSH concise + final-only mode: collapsed to 1 summary bar, intermediate steps hidden!
+    const conciseHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        messages,
+      }),
+    )
+    assert.match(conciseHtml, /已完成 10 步 · run_code ×10/)
+    assert.match(conciseHtml, /最终回答：Table 2 显示准确率提升 4\.2%。/)
+    assert.doesNotMatch(conciseHtml, /system-reminder/)
+    assert.doesNotMatch(conciseHtml, /meta injection/)
+    assert.doesNotMatch(conciseHtml, /中间步骤说明 #1/)
+    assert.doesNotMatch(conciseHtml, /step_1\.py/)
+
+    // Detailed mode: expanded work steps show intermediate thoughts + expandable tool inspector
+    const detailedHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        stepDisplayMode: 'detailed',
+        messages,
+      }),
+    )
+    assert.match(detailedHtml, /中间步骤说明 #1/)
+    assert.match(detailedHtml, /step_1\.py/)
+    assert.match(detailedHtml, /print\(1\)/)
+  })
+})
+
+describe('TimelineView autoCollapseOnComplete & SessionHistoryPanel', () => {
+  it('TimelineView auto-collapses into compact hairline strip when mounted completed, and stays expanded while running', () => {
+    const doneTimeline = {
+      activeTreeId: 't1',
+      trees: [
+        {
+          id: 't1',
+          title: '执行步骤',
+          tasks: [
+            { id: '1', parent: null, title: '读取文件', status: 'done', done: [1, 1] },
+            { id: '2', parent: null, title: '生成结论', status: 'done', done: [1, 1] },
+          ],
+        },
+      ],
+    }
+
+    const collapsedHtml = renderToStaticMarkup(
+      React.createElement(ui.TimelineView, {
+        timeline: doneTimeline,
+        running: false,
+        collapsible: true,
+        autoCollapseOnComplete: true,
+      }),
+    )
+    assert.match(collapsedHtml, /data-collapsed="true"/)
+    assert.match(collapsedHtml, /dui-step-compact-strip/)
+    assert.match(collapsedHtml, /2\/2 步 · 100%/)
+    assert.doesNotMatch(collapsedHtml, /读取文件/)
+
+    const runningHtml = renderToStaticMarkup(
+      React.createElement(ui.TimelineView, {
+        timeline: doneTimeline,
+        running: true,
+        collapsible: true,
+        autoCollapseOnComplete: true,
+      }),
+    )
+    assert.doesNotMatch(runningHtml, /data-collapsed="true"/)
+    assert.match(runningHtml, /读取文件/)
+
+    // Top-level timeline in AgentOutputView mode="chat" auto-collapses when done
+    const chatWithTimelineHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        isRunning: false,
+        timeline: doneTimeline,
+        messages: [
+          { id: 'u1', role: 'user', text: '总结要点' },
+          { id: 'a1', role: 'assistant', text: '要点如下。' },
+        ],
+      }),
+    )
+    assert.match(chatWithTimelineHtml, /dui-step-compact-strip/)
+    assert.match(chatWithTimelineHtml, /2\/2 步 · 100%/)
+  })
+
+  it('formatSessionTitle strips dsh-ui fences, markdown, and reminder tags into <= 48 char titles', () => {
+    assert.equal(
+      ui.formatSessionTitle('<system-reminder>x</system-reminder>\n```dsh-ui\n{"a":1}\n```\n## **Attention** 总结'),
+      'Attention 总结',
+    )
+    const longTitle = ui.formatSessionTitle('A'.repeat(80))
+    assert.ok(longTitle.length <= 48)
+    assert.ok(longTitle.endsWith('…'))
+    assert.equal(ui.formatSessionTitle('```dsh-ui\n{"chart":true}\n```', '默认标题'), '默认标题')
+  })
+
+  it('groupHistorySessions groups into Pinned / Today / Yesterday / Last 7 days / Older and paginates 100+ items', () => {
+    const nowMs = new Date(2026, 4, 15, 14, 0, 0).getTime()
+    const day = 86_400_000
+    const sample = [
+      { id: 'p1', title: '置顶会话', updatedAt: nowMs - 20 * day, pinned: true, messageCount: 8 },
+      { id: 't1', title: '今天的讨论', updatedAt: nowMs - 60_000, messageCount: 4 },
+      { id: 'y1', title: '昨天的讨论', updatedAt: nowMs - day, messageCount: 3 },
+      { id: 'w1', title: '三天前的讨论', updatedAt: nowMs - 3 * day, messageCount: 5 },
+      { id: 'o1', title: '上个月的讨论', updatedAt: nowMs - 30 * day, messageCount: 12 },
+    ]
+    const groups = ui.groupHistorySessions(sample, { locale: 'zh', nowMs })
+    assert.deepEqual(
+      groups.map((g) => g.key),
+      ['pinned', 'today', 'yesterday', 'last7days', 'older'],
+    )
+    assert.deepEqual(
+      groups.map((g) => g.label),
+      ['置顶', '今天', '昨天', '近 7 天', '更早'],
+    )
+
+    // 120 sessions pagination SSR test
+    const manySessions = Array.from({ length: 120 }, (_, i) => ({
+      id: `s-${i + 1}`,
+      title: i === 0 ? '```dsh-ui\n{}\n```\n核心实验总结' : `历史对话 #${i + 1}`,
+      preview: `Preview ${i + 1}`,
+      updatedAt: nowMs - i * 3600_000,
+      messageCount: (i % 9) + 1,
+      pinned: i === 0,
+    }))
+
+    const panelHtml = renderToStaticMarkup(
+      React.createElement(ui.SessionHistoryPanel, {
+        sessions: manySessions,
+        activeSessionId: 's-1',
+        nowMs,
+        scopeFilters: [
+          { id: 'current', label: '当前' },
+          { id: 'all', label: '全部' },
+        ],
+        activeScopeFilter: 'all',
+        onSelectSession: () => {},
+        onNewSession: () => {},
+        onRenameSession: () => {},
+        onTogglePinSession: () => {},
+        onDeleteSession: () => {},
+      }),
+    )
+    assert.match(panelHtml, /搜索历史对话/)
+    assert.match(panelHtml, /置顶/)
+    assert.match(panelHtml, /今天/)
+    assert.match(panelHtml, /核心实验总结/)
+    assert.doesNotMatch(panelHtml, /```dsh-ui/)
+    assert.match(panelHtml, /加载更多（剩余 95 条）/)
+    assert.match(panelHtml, /当前/)
+    assert.match(panelHtml, /全部/)
   })
 })
 
