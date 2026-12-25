@@ -8,7 +8,13 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BuildStreamView } from './BuildStreamView'
+import { normalizeAgentSessionMessages } from '../../packages/dsh-app-ui/src/index'
+import type { ChatMessage } from '../../packages/dsh-app-ui/src/types'
+import {
+  BuildStreamView,
+  resolvePolledMessages,
+  type OptimisticUserState,
+} from './BuildStreamView'
 import { ExternalLinkIcon, QuietSpinner } from './icons'
 import { zh } from './locale'
 import { CSS } from './styles'
@@ -248,6 +254,7 @@ function BuildPanelApp({ cfg }: { cfg: BuildPanelBootConfig }) {
   const [timeline, setTimeline] = useState<unknown>(undefined)
   const [liveActivity, setLiveActivity] = useState<LiveBuildActivity | null>(null)
   const [lastAssistantText, setLastAssistantText] = useState<string | undefined>(undefined)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [pendingInput, setPendingInput] = useState<Array<'approval' | 'question' | 'other'>>([])
   const [pendingQuestion, setPendingQuestion] = useState<RawPanelPendingQuestion | null>(null)
   const [speechAvailable, setSpeechAvailable] = useState(false)
@@ -262,6 +269,7 @@ function BuildPanelApp({ cfg }: { cfg: BuildPanelBootConfig }) {
   const [collapsed, setCollapsed] = useState(false)
   const startedAtRef = useRef<number>(Date.now())
   const visualExpandedRef = useRef<boolean>(false)
+  const optimisticUserRef = useRef<OptimisticUserState | null>(null)
 
   const bridgeFetch = useCallback(
     async (path: string, init?: RequestInit) => {
@@ -310,6 +318,18 @@ function BuildPanelApp({ cfg }: { cfg: BuildPanelBootConfig }) {
         setLiveActivity((st.liveActivity as LiveBuildActivity | undefined) ?? null)
         if (typeof st.lastAssistantText === 'string' && st.lastAssistantText.trim()) {
           setLastAssistantText(st.lastAssistantText)
+        }
+        if (Array.isArray(st.messages)) {
+          const normalized = normalizeAgentSessionMessages(
+            st.messages as unknown as ReadonlyArray<Record<string, unknown>>,
+          )
+          const resolved = resolvePolledMessages(
+            normalized,
+            isRun,
+            optimisticUserRef.current,
+          )
+          optimisticUserRef.current = resolved.nextOptimistic
+          setMessages(resolved.messages)
         }
         setPendingInput(
           Array.isArray(st.pendingInput)
@@ -456,6 +476,12 @@ function BuildPanelApp({ cfg }: { cfg: BuildPanelBootConfig }) {
       await bridgeFetch(`/v1/app/iterate/${encodeURIComponent(cfg.sessionId)}/steer`, {
         method: 'POST',
         body: JSON.stringify({ text, mode: running ? 'steer' : 'queue' }),
+      })
+      const optId = `bp-opt-${Date.now()}`
+      setMessages((prev) => {
+        const nextMinCount = prev.length + 1
+        optimisticUserRef.current = { id: optId, text, minCount: nextMinCount }
+        return [...prev, { id: optId, role: 'user', text, createdAt: Date.now() }]
       })
       setSteerText('')
       startedAtRef.current = Date.now()
@@ -642,6 +668,7 @@ function BuildPanelApp({ cfg }: { cfg: BuildPanelBootConfig }) {
             elapsedSec={elapsedSec}
             lastError={lastError}
             notice={notice}
+            messages={messages}
             lastAssistantText={lastAssistantText}
             fallbackNarrative={
               isCompleted

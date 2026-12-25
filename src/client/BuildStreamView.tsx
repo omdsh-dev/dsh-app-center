@@ -15,7 +15,7 @@ import {
   formatLiveActivityLabel as formatDuiLiveActivityLabel,
 } from '../../packages/dsh-app-ui/src/AgentOutputView'
 import { MarkdownRich } from '../../packages/dsh-app-ui/src/MarkdownRich'
-import type { LiveActivityState } from '../../packages/dsh-app-ui/src/types'
+import type { ChatMessage, LiveActivityState } from '../../packages/dsh-app-ui/src/types'
 import { formatText } from './locale'
 import { ModelSelector } from './ModelSelector'
 import { TimelineView } from './TimelineView'
@@ -42,6 +42,54 @@ function toDuiLiveActivity(activity: LiveBuildActivity | null): LiveActivityStat
 }
 
 export { AgentOutputView, formatElapsedMmSs }
+
+export interface OptimisticUserState {
+  id: string
+  text: string
+  minCount: number
+}
+
+/**
+ * Reconcile normalized polled session messages with any pending optimistic user bubble
+ * and mark the tail assistant message as `streaming: true` while the session is actively
+ * running so `AgentOutputView` renders live 4-layer `TextShimmer` progress without flicker.
+ */
+export function resolvePolledMessages(
+  normalized: ChatMessage[],
+  isRunning: boolean,
+  optimistic: OptimisticUserState | null,
+): { messages: ChatMessage[]; nextOptimistic: OptimisticUserState | null } {
+  if (optimistic && normalized.length < optimistic.minCount) {
+    if (isRunning) {
+      return {
+        messages: [
+          ...normalized,
+          { id: optimistic.id, role: 'user', text: optimistic.text },
+        ],
+        nextOptimistic: optimistic,
+      }
+    }
+    return {
+      messages:
+        normalized.length > 0
+          ? normalized
+          : [{ id: optimistic.id, role: 'user', text: optimistic.text }],
+      nextOptimistic: null,
+    }
+  }
+
+  if (isRunning && normalized.length > 0) {
+    const lastIdx = normalized.length - 1
+    const last = normalized[lastIdx]
+    if (last.role === 'assistant' && !last.streaming) {
+      const next = normalized.slice()
+      next[lastIdx] = { ...last, streaming: true }
+      return { messages: next, nextOptimistic: null }
+    }
+  }
+
+  return { messages: normalized, nextOptimistic: null }
+}
 
 export function formatLiveActivityLabel(
   activity: LiveBuildActivity | null,
@@ -133,6 +181,8 @@ export interface BuildStreamViewProps {
   elapsedSec: number
   lastError: string | null
   notice?: { kind: 'status' | 'error'; text: string } | null
+  /** Unified multi-turn messages for DSH native 4-layer rendering. */
+  messages?: ChatMessage[]
   lastAssistantText?: string
   fallbackNarrative: string
   liveActivity: LiveBuildActivity | null
@@ -175,6 +225,7 @@ export function BuildStreamView({
   elapsedSec,
   lastError,
   notice,
+  messages,
   lastAssistantText,
   fallbackNarrative,
   liveActivity,
@@ -277,10 +328,13 @@ export function BuildStreamView({
         mode="build"
         locale={locale}
         compactMode={compactMode}
+        stepDisplayMode="concise"
+        collapsedReplyMode="final-only"
         timelineAutoCollapse={true}
         showHeader={false}
         appName={appName}
         initialPrompt={initialPrompt}
+        messages={messages}
         lastAssistantText={lastAssistantText}
         fallbackNarrative={fallbackNarrative}
         liveActivity={toDuiLiveActivity(liveActivity)}

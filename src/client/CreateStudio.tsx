@@ -17,7 +17,13 @@
  *   handoff so only `active.sessionId` is intercepted while Stage 2 is mounted.
  */
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { BuildStreamView } from './BuildStreamView'
+import { normalizeAgentSessionMessages } from '../../packages/dsh-app-ui/src/index'
+import type { ChatMessage } from '../../packages/dsh-app-ui/src/types'
+import {
+  BuildStreamView,
+  resolvePolledMessages,
+  type OptimisticUserState,
+} from './BuildStreamView'
 import {
   ArrowLeftIcon,
   ExternalLinkIcon,
@@ -172,6 +178,12 @@ export function CreateStudio({
   const [pollRunning, setPollRunning] = useState<boolean>(Boolean(initialSessionId))
   const [fallbackTimeline, setFallbackTimeline] = useState<unknown>(undefined)
   const [lastAssistantText, setLastAssistantText] = useState<string | undefined>(undefined)
+  const [sessionMessages, setSessionMessages] = useState<ChatMessage[]>(() => {
+    const seed = (initialPrompt || initialIdea || '').trim()
+    return initialSessionId && seed
+      ? [{ id: `studio-init-${initialSessionId}`, role: 'user', text: seed }]
+      : []
+  })
   const [pendingInput, setPendingInput] = useState<Array<'approval' | 'question' | 'other'>>([])
   const [liveActivity, setLiveActivity] = useState<LiveBuildActivity | null>(null)
   const [bundleInstalled, setBundleInstalled] = useState<boolean>(false)
@@ -188,6 +200,15 @@ export function CreateStudio({
   const delegatePendingRef = useRef<(() => void) | null>(null)
   const runStartedAtRef = useRef<number | null>(null)
   const isRunningRef = useRef<boolean>(Boolean(initialSessionId))
+  const optimisticUserRef = useRef<OptimisticUserState | null>(
+    initialSessionId && (initialPrompt || initialIdea || '').trim()
+      ? {
+          id: `studio-init-${initialSessionId}`,
+          text: (initialPrompt || initialIdea || '').trim(),
+          minCount: 1,
+        }
+      : null,
+  )
 
   // Live session running flag from ctx.sessions.list (strict Cordis 4 via getClientService)
   const sessionsService = getClientService<DshClientContext['sessions']>(ctx, 'sessions')
@@ -304,6 +325,18 @@ export function CreateStudio({
           }
           if (typeof status.lastAssistantText === 'string' && status.lastAssistantText.trim()) {
             setLastAssistantText(status.lastAssistantText)
+          }
+          if (Array.isArray(status.messages)) {
+            const normalized = normalizeAgentSessionMessages(
+              status.messages as unknown as ReadonlyArray<Record<string, unknown>>,
+            )
+            const resolved = resolvePolledMessages(
+              normalized,
+              statusRunning,
+              optimisticUserRef.current,
+            )
+            optimisticUserRef.current = resolved.nextOptimistic
+            setSessionMessages(resolved.messages)
           }
           setPendingInput(Array.isArray(status.pendingInput) ? status.pendingInput : [])
           setLiveActivity(status.liveActivity ?? null)
@@ -553,6 +586,9 @@ export function CreateStudio({
           initialPrompt: trimmed,
         })
       }
+      const optId = `studio-opt-${Date.now()}`
+      optimisticUserRef.current = { id: optId, text: trimmed, minCount: 1 }
+      setSessionMessages([{ id: optId, role: 'user', text: trimmed, createdAt: Date.now() }])
       setPollRunning(true)
       setHadRunningTurn(true)
       setBundleInstalled(false)
@@ -594,12 +630,22 @@ export function CreateStudio({
     setStudioNotice(null)
     try {
       const sent = await steerDshSession(ctx, active.sessionId, text)
+      const optId = `studio-opt-${Date.now()}`
       if (!sent) {
-        await callAppCenterRpc(ctx, 'startIterate', {
+        const nextRes = await callAppCenterRpc(ctx, 'startIterate', {
           appId: active.appId,
           instruction: text,
           skipSelfVerify,
           ...(selectedModel ? { model: selectedModel } : {}),
+        })
+        optimisticUserRef.current = { id: optId, text, minCount: 1 }
+        setSessionMessages([{ id: optId, role: 'user', text, createdAt: Date.now() }])
+        setActive((prev) => (prev ? { ...prev, sessionId: nextRes.sessionId } : prev))
+      } else {
+        setSessionMessages((prev) => {
+          const nextMinCount = prev.length + 1
+          optimisticUserRef.current = { id: optId, text, minCount: nextMinCount }
+          return [...prev, { id: optId, role: 'user', text, createdAt: Date.now() }]
         })
       }
       setSteerText('')
@@ -894,6 +940,7 @@ export function CreateStudio({
         elapsedSec={elapsedSec}
         lastError={lastError}
         notice={studioNotice}
+        messages={sessionMessages}
         lastAssistantText={lastAssistantText}
         fallbackNarrative={narrativeText}
         liveActivity={liveActivity}

@@ -786,7 +786,7 @@
   var require_react_dom_production = __commonJS({
     "node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
-      var React10 = require_react();
+      var React11 = require_react();
       function formatProdErrorMessage(code) {
         var url = "https://react.dev/errors/" + code;
         if (1 < arguments.length) {
@@ -828,7 +828,7 @@
           implementation
         };
       }
-      var ReactSharedInternals = React10.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+      var ReactSharedInternals = React11.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
       function getCrossOriginStringAs(as, input) {
         if ("font" === as) return "";
         if ("string" === typeof input)
@@ -970,7 +970,7 @@
     "node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
-      var React10 = require_react();
+      var React11 = require_react();
       var ReactDOM = require_react_dom();
       function formatProdErrorMessage(code) {
         var url = "https://react.dev/errors/" + code;
@@ -1263,7 +1263,7 @@
         return null;
       }
       var isArrayImpl = Array.isArray;
-      var ReactSharedInternals = React10.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+      var ReactSharedInternals = React11.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
       var ReactDOMSharedInternals = ReactDOM.__DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
       var sharedNotPendingObject = {
         pending: false,
@@ -14412,7 +14412,7 @@
           0 === i && attemptExplicitHydrationTarget(target);
         }
       };
-      var isomorphicReactPackageVersion$jscomp$inline_2043 = React10.version;
+      var isomorphicReactPackageVersion$jscomp$inline_2043 = React11.version;
       if ("19.3.1" !== isomorphicReactPackageVersion$jscomp$inline_2043)
         throw Error(
           formatProdErrorMessage(
@@ -14660,11 +14660,301 @@
   });
 
   // builtin-apps/knowledge-studio/src/floating.tsx
-  var import_react51 = __toESM(require_react(), 1);
+  var import_react52 = __toESM(require_react(), 1);
   var import_client = __toESM(require_client(), 1);
 
   // packages/dsh-app-ui/src/AgentOutputView.tsx
-  var import_react4 = __toESM(require_react(), 1);
+  var import_react5 = __toESM(require_react(), 1);
+
+  // packages/dsh-app-ui/src/dsh-process.ts
+  var import_react = __toESM(require_react(), 1);
+  function activityOf(toolName) {
+    const name = String(toolName ?? "").trim().toLowerCase();
+    if (!name) return "tools";
+    if (name === "read_image") return "readImage";
+    if (name === "read" || name === "read_file") return "read";
+    if (name === "grep" || name === "glob" || name.endsWith("_inspect")) return "search";
+    if (name === "write" || name === "write_file") return "write";
+    if (name === "edit" || name === "edit_file" || name === "apply_patch") return "edit";
+    if (name === "bash" || name === "pwsh" || name === "exec_command" || name === "write_stdin" || name.startsWith("terminal_")) {
+      return "commands";
+    }
+    if (name === "run_code") return "code";
+    if (name === "web_search") return "webSearch";
+    if (name === "web_fetch") return "webFetch";
+    if (name === "subagent" || name.startsWith("subagent_")) return "subagents";
+    if (name === "todo_write" || name === "create_goal" || name === "update_goal" || name === "get_goal") {
+      return "plan";
+    }
+    if (name === "ask_user_question" || name === "request_user_input") return "questions";
+    return "tools";
+  }
+  function truncateDetail(text2, maxLen = 64) {
+    const clean = text2.replace(/\s+/g, " ").trim();
+    if (!clean) return "";
+    return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}\u2026` : clean;
+  }
+  function shortenPath(rawPath) {
+    const normalized = rawPath.trim().replace(/^\/Users\/[^/]+\//, "~/");
+    if (normalized.length <= 56) return normalized;
+    const parts = normalized.split("/").filter(Boolean);
+    if (parts.length <= 3) return truncateDetail(normalized, 56);
+    return `\u2026/${parts.slice(-3).join("/")}`;
+  }
+  function shortenUrl(rawUrl) {
+    const trimmed2 = rawUrl.trim();
+    try {
+      const u = new URL(trimmed2);
+      const path2 = u.pathname && u.pathname !== "/" ? u.pathname : "";
+      return truncateDetail(`${u.host}${path2}`, 56);
+    } catch {
+      return truncateDetail(trimmed2, 56);
+    }
+  }
+  function parseMaybeJsonObject(raw) {
+    if (!raw) return null;
+    if (typeof raw === "object" && !Array.isArray(raw)) {
+      return raw;
+    }
+    if (typeof raw === "string") {
+      const trimmed2 = raw.trim();
+      if (trimmed2.startsWith("{") && trimmed2.endsWith("}")) {
+        try {
+          const parsed = JSON.parse(trimmed2);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            return parsed;
+          }
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+  function pickString(rec, keys) {
+    for (const k of keys) {
+      const val = rec[k];
+      if (typeof val === "string" && val.trim()) return val.trim();
+    }
+    return void 0;
+  }
+  function liveToolDetail(toolName, inputOrSummary) {
+    if (inputOrSummary === void 0 || inputOrSummary === null) return void 0;
+    const activity = activityOf(toolName);
+    const obj2 = parseMaybeJsonObject(inputOrSummary);
+    if (obj2) {
+      if (activity === "read" || activity === "readImage" || activity === "write" || activity === "edit") {
+        const p = pickString(obj2, ["file_path", "filePath", "path", "target_file", "filename", "file"]);
+        if (p) return shortenPath(p);
+      }
+      if (activity === "search") {
+        const q = pickString(obj2, ["pattern", "query", "glob", "path", "dir", "directory"]);
+        if (q) return truncateDetail(q);
+      }
+      if (activity === "commands") {
+        const cmd = pickString(obj2, ["command", "cmd", "script", "chars", "input"]);
+        if (cmd) return truncateDetail(cmd);
+      }
+      if (activity === "code") {
+        const desc = pickString(obj2, ["description", "title", "label", "summary"]);
+        if (desc) return truncateDetail(desc);
+        const code = pickString(obj2, ["code", "script", "source"]);
+        if (code) {
+          const firstLine = code.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#") && !l.startsWith("//") && !l.startsWith("/*"));
+          if (firstLine) return truncateDetail(firstLine);
+        }
+      }
+      if (activity === "webSearch") {
+        const q = pickString(obj2, ["query", "q", "search_term"]);
+        if (q) return truncateDetail(q);
+      }
+      if (activity === "webFetch") {
+        const u = pickString(obj2, ["url", "uri", "href"]);
+        if (u) return shortenUrl(u);
+      }
+      if (activity === "subagents") {
+        const t2 = pickString(obj2, ["description", "task", "title", "name", "prompt"]);
+        if (t2) return truncateDetail(t2);
+      }
+      if (activity === "plan") {
+        const t2 = pickString(obj2, ["title", "goal", "summary", "description"]);
+        if (t2) return truncateDetail(t2);
+      }
+      if (activity === "questions") {
+        const q = pickString(obj2, ["question", "title", "header", "prompt"]);
+        if (q) return truncateDetail(q);
+      }
+      const fallback = pickString(obj2, [
+        "file_path",
+        "filePath",
+        "path",
+        "query",
+        "pattern",
+        "command",
+        "cmd",
+        "url",
+        "description",
+        "title",
+        "name",
+        "summary"
+      ]);
+      if (fallback) {
+        if (fallback.startsWith("http://") || fallback.startsWith("https://")) return shortenUrl(fallback);
+        if (fallback.includes("/") && !fallback.includes(" ")) return shortenPath(fallback);
+        return truncateDetail(fallback);
+      }
+      return void 0;
+    }
+    if (typeof inputOrSummary === "string") {
+      const trimmed2 = inputOrSummary.trim();
+      if (!trimmed2) return void 0;
+      if ((activity === "read" || activity === "readImage" || activity === "write" || activity === "edit") && trimmed2.includes("/") && !trimmed2.includes(" ")) {
+        return shortenPath(trimmed2);
+      }
+      if (activity === "webFetch" && (trimmed2.startsWith("http://") || trimmed2.startsWith("https://"))) {
+        return shortenUrl(trimmed2);
+      }
+      return truncateDetail(trimmed2);
+    }
+    return void 0;
+  }
+  function shortenHomePath(p) {
+    return p.trim().replace(/^\/Users\/[^/]+\//, "~/");
+  }
+  function extractInstructionFileTags(content) {
+    const found = [];
+    const seen = /* @__PURE__ */ new Set();
+    const re = /(?:~\/|\/[^\s"'`<>()[\],;:]+\/)?(?:AGENTS|CLAUDE)\.md\b/gi;
+    let match;
+    while ((match = re.exec(content)) !== null) {
+      const normalized = shortenHomePath(match[0]);
+      if (!seen.has(normalized)) {
+        seen.add(normalized);
+        found.push(normalized);
+      }
+    }
+    return found;
+  }
+  function classifyContextBlock(rawBody, index, explicitTag) {
+    const content = rawBody.trim();
+    if (!content) return null;
+    const tagLower = (explicitTag ?? "").toLowerCase();
+    if (tagLower === "runtime-context") {
+      return {
+        id: `ctx-${index}-runtime-context`,
+        label: "runtime-context",
+        tags: ["runtime-context"],
+        content
+      };
+    }
+    if (tagLower === "skill-catalog" || tagLower === "available_skills" || tagLower === "skills") {
+      return {
+        id: `ctx-${index}-skill-catalog`,
+        label: "skill-catalog",
+        tags: ["skill-catalog"],
+        content
+      };
+    }
+    if (tagLower === "time-context") {
+      return {
+        id: `ctx-${index}-time-context`,
+        label: "time-context",
+        tags: ["time-context"],
+        content
+      };
+    }
+    const instructionTags = extractInstructionFileTags(content);
+    if (instructionTags.length > 0) {
+      return {
+        id: `ctx-${index}-agents`,
+        label: instructionTags.join(", "),
+        tags: instructionTags,
+        content
+      };
+    }
+    const lower = content.toLowerCase();
+    if (lower.includes("runtime-context") || lower.includes("runtime context") || lower.includes("working directory") && (lower.includes("platform") || lower.includes("shell") || lower.includes("os")) || lower.includes("operating system") && lower.includes("workspace")) {
+      return {
+        id: `ctx-${index}-runtime-context`,
+        label: "runtime-context",
+        tags: ["runtime-context"],
+        content
+      };
+    }
+    if (lower.includes("skill-catalog") || lower.includes("available skills") || lower.includes("skill.md")) {
+      return {
+        id: `ctx-${index}-skill-catalog`,
+        label: "skill-catalog",
+        tags: ["skill-catalog"],
+        content
+      };
+    }
+    if (lower.includes("time-context") || /\b(?:current\s+(?:date|time)|today'?s\s+date|local\s+time)\b/i.test(content)) {
+      return {
+        id: `ctx-${index}-time-context`,
+        label: "time-context",
+        tags: ["time-context"],
+        content
+      };
+    }
+    const label = explicitTag ? explicitTag.trim() : "system-reminder";
+    return {
+      id: `ctx-${index}-${label.replace(/[^a-z0-9_-]/gi, "").toLowerCase() || "context"}`,
+      label,
+      content
+    };
+  }
+  function extractContextInjectionsFromText(rawText) {
+    const text2 = String(rawText ?? "");
+    if (!text2) return [];
+    const items = [];
+    let seq = 0;
+    const knownSubTagsRe = /<(runtime-context|skill-catalog|time-context|available_skills)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+    const blockRe = /<(system-reminder|skill_content)\b([^>]*)>([\s\S]*?)(?:<\/\1>|$)/gi;
+    let match;
+    while ((match = blockRe.exec(text2)) !== null) {
+      const outerTag = match[1].toLowerCase();
+      const attrs = match[2] ?? "";
+      const inner2 = (match[3] ?? "").trim();
+      if (!inner2) continue;
+      if (outerTag === "skill_content") {
+        const nameMatch = /\bname\s*=\s*["']([^"']+)["']/i.exec(attrs);
+        const skillName = nameMatch?.[1]?.trim() || "skill-content";
+        items.push({
+          id: `ctx-${seq++}-skill`,
+          label: skillName,
+          tags: [skillName],
+          content: inner2
+        });
+        continue;
+      }
+      let subFound = false;
+      knownSubTagsRe.lastIndex = 0;
+      let subMatch;
+      const consumedRanges = [];
+      while ((subMatch = knownSubTagsRe.exec(inner2)) !== null) {
+        subFound = true;
+        consumedRanges.push([subMatch.index, subMatch.index + subMatch[0].length]);
+        const subItem = classifyContextBlock(subMatch[2], seq++, subMatch[1]);
+        if (subItem) items.push(subItem);
+      }
+      if (subFound) {
+        let remainder = "";
+        let cursor = 0;
+        for (const [start, end] of consumedRanges) {
+          remainder += inner2.slice(cursor, start);
+          cursor = end;
+        }
+        remainder += inner2.slice(cursor);
+        const remItem = classifyContextBlock(remainder, seq++);
+        if (remItem) items.push(remItem);
+      } else {
+        const item = classifyContextBlock(inner2, seq++);
+        if (item) items.push(item);
+      }
+    }
+    return items;
+  }
 
   // packages/dsh-app-ui/src/icons.tsx
   var import_jsx_runtime = __toESM(require_jsx_runtime(), 1);
@@ -14743,7 +15033,7 @@
   }
 
   // packages/dsh-app-ui/src/MarkdownRich.tsx
-  var import_react = __toESM(require_react(), 1);
+  var import_react2 = __toESM(require_react(), 1);
   var import_jsx_runtime2 = __toESM(require_jsx_runtime(), 1);
   var VISUAL_FENCE_RE = /^(?:(dsh-ui)|visual(?:-(svg|html|diagram|chart|dsh-ui))?)(?:\s+(.*))?$/i;
   var SAFE_HREF_RE = /^(?:https?:\/\/|mailto:|#|\/(?!\/))/i;
@@ -15149,8 +15439,8 @@
     payload,
     locale
   }) {
-    const [copied, setCopied] = (0, import_react.useState)(false);
-    const safeSvg = (0, import_react.useMemo)(
+    const [copied, setCopied] = (0, import_react2.useState)(false);
+    const safeSvg = (0, import_react2.useMemo)(
       () => payload.kind === "svg" ? sanitizeFallbackSvg(payload.content) : "",
       [payload.kind, payload.content]
     );
@@ -15202,7 +15492,7 @@
     ] });
   }
   function CodeBlock({ lang, code, locale }) {
-    const [copied, setCopied] = (0, import_react.useState)(false);
+    const [copied, setCopied] = (0, import_react2.useState)(false);
     const copy = () => {
       if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
         void navigator.clipboard.writeText(code).then(() => {
@@ -15240,7 +15530,7 @@
     renderVisualBlock,
     onCitationClick
   }) {
-    const blocks = (0, import_react.useMemo)(() => parseRichMarkdown(text2), [text2]);
+    const blocks = (0, import_react2.useMemo)(() => parseRichMarkdown(text2), [text2]);
     const renderMathContent = (latex, displayMode) => {
       if (renderMath) {
         try {
@@ -15267,7 +15557,7 @@
       return tokens.map((tok, idx) => {
         switch (tok.type) {
           case "text":
-            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_react.default.Fragment, { children: tok.value }, idx);
+            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_react2.default.Fragment, { children: tok.value }, idx);
           case "code":
             return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("code", { className: "dui-md-code", children: tok.value }, idx);
           case "bold":
@@ -15346,7 +15636,7 @@
   }
 
   // packages/dsh-app-ui/src/SessionHistoryPanel.tsx
-  var import_react2 = __toESM(require_react(), 1);
+  var import_react3 = __toESM(require_react(), 1);
   var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
   function formatSessionTitle(raw, fallback = "\u65B0\u5BF9\u8BDD") {
     let text2 = String(raw ?? "");
@@ -15364,7 +15654,7 @@
   }
 
   // packages/dsh-app-ui/src/VoiceButton.tsx
-  var import_react3 = __toESM(require_react(), 1);
+  var import_react4 = __toESM(require_react(), 1);
 
   // packages/dsh-app-ui/src/wav.ts
   var TARGET_SAMPLE_RATE = 16e3;
@@ -15568,20 +15858,20 @@
     locale = "zh",
     className
   }) {
-    const [phase, setPhase] = (0, import_react3.useState)("idle");
-    const [recordStyle, setRecordStyle] = (0, import_react3.useState)("hold");
-    const [level, setLevel] = (0, import_react3.useState)(0);
-    const [elapsedSec, setElapsedSec] = (0, import_react3.useState)(0);
-    const [errorState, setErrorState] = (0, import_react3.useState)(null);
-    const handleRef = (0, import_react3.useRef)(null);
-    const phaseRef = (0, import_react3.useRef)("idle");
-    const recordStyleRef = (0, import_react3.useRef)("hold");
-    const pressStartedAtRef = (0, import_react3.useRef)(0);
-    const recStartedAtRef = (0, import_react3.useRef)(0);
-    const releasedDuringStartRef = (0, import_react3.useRef)("none");
-    const timerRef = (0, import_react3.useRef)(null);
-    const levelTimerRef = (0, import_react3.useRef)(null);
-    const errorTimerRef = (0, import_react3.useRef)(null);
+    const [phase, setPhase] = (0, import_react4.useState)("idle");
+    const [recordStyle, setRecordStyle] = (0, import_react4.useState)("hold");
+    const [level, setLevel] = (0, import_react4.useState)(0);
+    const [elapsedSec, setElapsedSec] = (0, import_react4.useState)(0);
+    const [errorState, setErrorState] = (0, import_react4.useState)(null);
+    const handleRef = (0, import_react4.useRef)(null);
+    const phaseRef = (0, import_react4.useRef)("idle");
+    const recordStyleRef = (0, import_react4.useRef)("hold");
+    const pressStartedAtRef = (0, import_react4.useRef)(0);
+    const recStartedAtRef = (0, import_react4.useRef)(0);
+    const releasedDuringStartRef = (0, import_react4.useRef)("none");
+    const timerRef = (0, import_react4.useRef)(null);
+    const levelTimerRef = (0, import_react4.useRef)(null);
+    const errorTimerRef = (0, import_react4.useRef)(null);
     phaseRef.current = phase;
     recordStyleRef.current = recordStyle;
     const resolvedStt = getGlobalStt(sttHelper);
@@ -15589,7 +15879,7 @@
     const hasSdkStartRecording = Boolean(resolvedStt?.startRecording);
     const hasBrowserFallback = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia) && Boolean(transcribeAudio || resolvedStt?.transcribe);
     const canUseSpeech = available !== void 0 ? available : hasHelperMic || hasSdkStartRecording || hasBrowserFallback;
-    const clearTimers = (0, import_react3.useCallback)(() => {
+    const clearTimers = (0, import_react4.useCallback)(() => {
       if (timerRef.current !== null) {
         window.clearInterval(timerRef.current);
         timerRef.current = null;
@@ -15599,13 +15889,13 @@
         levelTimerRef.current = null;
       }
     }, []);
-    const clearErrorTimer = (0, import_react3.useCallback)(() => {
+    const clearErrorTimer = (0, import_react4.useCallback)(() => {
       if (errorTimerRef.current !== null) {
         window.clearTimeout(errorTimerRef.current);
         errorTimerRef.current = null;
       }
     }, []);
-    const showInlineError = (0, import_react3.useCallback)(
+    const showInlineError = (0, import_react4.useCallback)(
       (short, detail) => {
         clearErrorTimer();
         setErrorState({ short, detail: detail || short });
@@ -15617,7 +15907,7 @@
       },
       [clearErrorTimer]
     );
-    (0, import_react3.useEffect)(() => {
+    (0, import_react4.useEffect)(() => {
       return () => {
         clearTimers();
         clearErrorTimer();
@@ -15626,7 +15916,7 @@
         handleRef.current = null;
       };
     }, [clearTimers, clearErrorTimer]);
-    const startUnifiedRecording = (0, import_react3.useCallback)(async () => {
+    const startUnifiedRecording = (0, import_react4.useCallback)(async () => {
       const stt = getGlobalStt(sttHelper);
       if (stt?.recordStart && stt?.recordStop) {
         const startRes = await stt.recordStart();
@@ -15696,7 +15986,7 @@
         }
       };
     }, [sttHelper, transcribeAudio]);
-    const finishRecording = (0, import_react3.useCallback)(async () => {
+    const finishRecording = (0, import_react4.useCallback)(async () => {
       clearTimers();
       const handle = handleRef.current;
       handleRef.current = null;
@@ -15730,7 +16020,7 @@
         setElapsedSec(0);
       }
     }, [clearTimers, locale, onTranscript, showInlineError]);
-    const cancelRecording = (0, import_react3.useCallback)(() => {
+    const cancelRecording = (0, import_react4.useCallback)(() => {
       clearTimers();
       clearErrorTimer();
       if (phaseRef.current === "starting") {
@@ -15747,7 +16037,7 @@
       setLevel(0);
       setElapsedSec(0);
     }, [clearErrorTimer, clearTimers]);
-    const beginRecording = (0, import_react3.useCallback)(
+    const beginRecording = (0, import_react4.useCallback)(
       async (initialStyle) => {
         if (disabled || !canUseSpeech) return;
         if (phaseRef.current !== "idle" && phaseRef.current !== "error") return;
@@ -15798,7 +16088,7 @@
       },
       [canUseSpeech, clearErrorTimer, clearTimers, disabled, finishRecording, locale, showInlineError, startUnifiedRecording]
     );
-    (0, import_react3.useEffect)(() => {
+    (0, import_react4.useEffect)(() => {
       if (phase !== "recording" || recordStyle !== "locked") return void 0;
       const onGlobalKey = (ev) => {
         if (ev.key === "Escape") {
@@ -15809,7 +16099,7 @@
       window.addEventListener("keydown", onGlobalKey);
       return () => window.removeEventListener("keydown", onGlobalKey);
     }, [phase, recordStyle, cancelRecording]);
-    const handlePointerDown = (0, import_react3.useCallback)(
+    const handlePointerDown = (0, import_react4.useCallback)(
       (event) => {
         if (event.button !== 0 && event.pointerType === "mouse") return;
         event.preventDefault();
@@ -15834,7 +16124,7 @@
       },
       [beginRecording, cancelRecording, canUseSpeech, disabled, finishRecording, mode]
     );
-    const handlePointerUp = (0, import_react3.useCallback)(
+    const handlePointerUp = (0, import_react4.useCallback)(
       (event) => {
         try {
           if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -15865,7 +16155,7 @@
       },
       [finishRecording, mode]
     );
-    const handleKeyDown = (0, import_react3.useCallback)(
+    const handleKeyDown = (0, import_react4.useCallback)(
       (event) => {
         if (event.key === "Escape" && (phaseRef.current === "recording" || phaseRef.current === "starting")) {
           event.preventDefault();
@@ -15883,7 +16173,7 @@
       },
       [beginRecording, cancelRecording, finishRecording, mode]
     );
-    const handleKeyUp = (0, import_react3.useCallback)(
+    const handleKeyUp = (0, import_react4.useCallback)(
       (event) => {
         if (mode === "hold" && (event.key === " " || event.key === "Enter")) {
           event.preventDefault();
@@ -15992,21 +16282,7 @@
     return "done";
   }
   function deriveToolSummary(name, inputObj) {
-    if (!inputObj || typeof inputObj !== "object" || Array.isArray(inputObj)) return void 0;
-    const rec = inputObj;
-    const candidateKeys = ["path", "file_path", "filePath", "query", "command", "cmd", "url", "title", "pattern", "name"];
-    for (const key of candidateKeys) {
-      const v = rec[key];
-      if (typeof v === "string" && v.trim()) {
-        const compact = v.trim().replace(/\s+/g, " ");
-        return compact.length > 72 ? `${compact.slice(0, 71)}\u2026` : compact;
-      }
-    }
-    if (name.toLowerCase().includes("run_code") && typeof rec.code === "string") {
-      const firstLine = rec.code.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#") && !l.startsWith("//"));
-      if (firstLine) return firstLine.length > 72 ? `${firstLine.slice(0, 71)}\u2026` : firstLine;
-    }
-    return void 0;
+    return liveToolDetail(name, inputObj);
   }
   function normalizeToolRecord(raw, fallbackId) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -16028,6 +16304,38 @@
       ...rawInput !== void 0 ? { input: stringifyStructuredField(rawInput) } : {},
       ...rawOutput !== void 0 ? { output: stringifyStructuredField(rawOutput) } : {}
     };
+  }
+  function normalizeContextInjectionList(raw) {
+    if (!Array.isArray(raw) || raw.length === 0) return [];
+    const out = [];
+    raw.forEach((item, idx) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return;
+      const rec = item;
+      const content = typeof rec.content === "string" ? rec.content.trim() : "";
+      const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : "";
+      if (!content && !label) return;
+      const tags = Array.isArray(rec.tags) ? rec.tags.filter((t2) => typeof t2 === "string" && t2.trim().length > 0) : void 0;
+      out.push({
+        id: typeof rec.id === "string" && rec.id || `ctx-rec-${idx}`,
+        label: label || (tags?.[0] ?? "context"),
+        ...tags && tags.length > 0 ? { tags } : {},
+        content
+      });
+    });
+    return out;
+  }
+  function mergeContextInjections(existing, incoming) {
+    if (incoming.length === 0) return existing;
+    const seen = new Set(existing.map((c) => `${c.label}::${c.content}`));
+    const next = [...existing];
+    for (const item of incoming) {
+      const key = `${item.label}::${item.content}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        next.push(item);
+      }
+    }
+    return next;
   }
   function normalizeVisualList(raw) {
     if (!Array.isArray(raw) || raw.length === 0) return void 0;
@@ -16054,6 +16362,7 @@
   function normalizeAgentSessionMessages(records) {
     const result = [];
     const toolIndexById = /* @__PURE__ */ new Map();
+    let pendingContextInjections = [];
     records.forEach((rec, idx) => {
       if (!rec || typeof rec !== "object") return;
       const rawRole = typeof rec.role === "string" ? rec.role.toLowerCase().trim() : "";
@@ -16123,6 +16432,9 @@
         });
       }
       const joinedRawText = textParts.join("\n");
+      const explicitInjections = normalizeContextInjectionList(rec.contextInjections ?? rec.context_injections);
+      const extractedInjections = extractContextInjectionsFromText(joinedRawText);
+      const combinedInjections = mergeContextInjections(explicitInjections, extractedInjections);
       const cleanText = stripSystemReminders(joinedRawText, {
         unwrapUserWrapper: rawRole === "user"
       });
@@ -16131,14 +16443,38 @@
       const visuals = normalizeVisualList(rec.visuals);
       const error = typeof rec.error === "string" && rec.error.trim() ? rec.error.trim() : void 0;
       const streaming = Boolean(rec.streaming);
-      if (rawRole === "user") {
-        if (isMeta || !cleanText) return;
-      } else if (rawRole === "system") {
+      const durationRaw = rec.durationMs ?? rec.duration_ms ?? rec.elapsedMs ?? rec.turnDurationMs;
+      const durationMs = typeof durationRaw === "number" && Number.isFinite(durationRaw) && durationRaw >= 0 ? durationRaw : void 0;
+      if (rawRole === "user" || rawRole === "system") {
+        if (combinedInjections.length > 0) {
+          pendingContextInjections = mergeContextInjections(pendingContextInjections, combinedInjections);
+        }
         if (isMeta || !cleanText) return;
       } else {
-        if (!cleanText && !reasoning && tools.length === 0 && !timeline && (!visuals || visuals.length === 0) && !error && !streaming) {
+        const turnInjections = mergeContextInjections(pendingContextInjections, combinedInjections);
+        pendingContextInjections = [];
+        if (!cleanText && !reasoning && tools.length === 0 && turnInjections.length === 0 && !timeline && (!visuals || visuals.length === 0) && !error && !streaming) {
           return;
         }
+        const createdRaw2 = rec.createdAt ?? rec.created_at ?? rec.timestamp;
+        const createdAt2 = typeof createdRaw2 === "string" || typeof createdRaw2 === "number" ? createdRaw2 : void 0;
+        const id2 = typeof rec.id === "string" && rec.id || typeof rec.messageId === "string" && rec.messageId || `msg-${idx}`;
+        result.push({
+          id: id2,
+          role: "assistant",
+          text: cleanText,
+          ...createdAt2 !== void 0 ? { createdAt: createdAt2 } : {},
+          ...streaming ? { streaming: true } : {},
+          ...tools.length > 0 ? { tools } : {},
+          ...turnInjections.length > 0 ? { contextInjections: turnInjections } : {},
+          ...durationMs !== void 0 ? { durationMs } : {},
+          ...timeline !== void 0 && timeline !== null ? { timeline } : {},
+          ...visuals ? { visuals } : {},
+          ...error ? { error } : {},
+          ...reasoning ? { reasoning } : {},
+          ...isMeta ? { isMeta: true } : {}
+        });
+        return;
       }
       const createdRaw = rec.createdAt ?? rec.created_at ?? rec.timestamp;
       const createdAt = typeof createdRaw === "string" || typeof createdRaw === "number" ? createdRaw : void 0;
@@ -16148,12 +16484,6 @@
         role: rawRole,
         text: cleanText,
         ...createdAt !== void 0 ? { createdAt } : {},
-        ...streaming ? { streaming: true } : {},
-        ...tools.length > 0 ? { tools } : {},
-        ...timeline !== void 0 && timeline !== null ? { timeline } : {},
-        ...visuals ? { visuals } : {},
-        ...error ? { error } : {},
-        ...reasoning ? { reasoning } : {},
         ...isMeta ? { isMeta: true } : {}
       });
     });
@@ -16161,7 +16491,7 @@
   }
 
   // packages/dsh-app-ui/src/CompactChatDock.tsx
-  var import_react5 = __toESM(require_react(), 1);
+  var import_react6 = __toESM(require_react(), 1);
   var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
   var MIN_TEXTAREA_H = 34;
   var DEFAULT_MAX_TEXTAREA_H = 128;
@@ -16196,20 +16526,20 @@
     renderMath,
     renderVisualBlock
   }) {
-    const [internalValue, setInternalValue] = (0, import_react5.useState)(defaultValue);
+    const [internalValue, setInternalValue] = (0, import_react6.useState)(defaultValue);
     const isControlled = value !== void 0;
     const text2 = isControlled ? value : internalValue;
-    const textareaRef = (0, import_react5.useRef)(null);
+    const textareaRef = (0, import_react6.useRef)(null);
     const setText = (next) => {
       if (!isControlled) setInternalValue(next);
       onChange?.(next);
     };
-    (0, import_react5.useEffect)(() => {
+    (0, import_react6.useEffect)(() => {
       if (autoFocus) {
         textareaRef.current?.focus();
       }
     }, [autoFocus]);
-    (0, import_react5.useEffect)(() => {
+    (0, import_react6.useEffect)(() => {
       const el = textareaRef.current;
       if (!el) return;
       el.style.height = "auto";
@@ -16522,10 +16852,10 @@ ${trimmed2}`;
   }
 
   // builtin-apps/knowledge-studio/src/components/GenuiVisualBlock.tsx
-  var import_react50 = __toESM(require_react(), 1);
+  var import_react51 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
-  var import_react7 = __toESM(require_react(), 1);
+  var import_react8 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.mjs
   var ParseError = class _ParseError extends Error {
@@ -31025,7 +31355,7 @@ ${trimmed2}`;
     __domTree
   };
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
   var GenuiBlock_default = { "block": "g_a5a567_block", "panel": "g_a5a567_panel", "banner": "g_a5a567_banner", "nodeGate": "g_a5a567_nodeGate", "nodeGateReason": "g_a5a567_nodeGateReason", "col": "g_a5a567_col", "row": "g_a5a567_row", "wrap": "g_a5a567_wrap", "card": "g_a5a567_card", "stat": "g_a5a567_stat", "echartWrap": "g_a5a567_echartWrap", "grid": "g_a5a567_grid", "gridSpan": "g_a5a567_gridSpan", "spacer": "g_a5a567_spacer", "divider": "g_a5a567_divider", "label": "g_a5a567_label", "dividerLabeled": "g_a5a567_dividerLabeled", "dividerLabelText": "g_a5a567_dividerLabelText", "chart": "g_a5a567_chart", "lineChart": "g_a5a567_lineChart", "donut": "g_a5a567_donut", "hbars": "g_a5a567_hbars", "cardTitle": "g_a5a567_cardTitle", "eyebrow": "g_a5a567_eyebrow", "cardEyebrow": "g_a5a567_cardEyebrow", "text": "g_a5a567_text", "h1": "g_a5a567_h1", "h2": "g_a5a567_h2", "h3": "g_a5a567_h3", "body": "g_a5a567_body", "muted": "g_a5a567_muted", "caption": "g_a5a567_caption", "display": "g_a5a567_display", "center": "g_a5a567_center", "left": "g_a5a567_left", "right": "g_a5a567_right", "button": "g_a5a567_button", "primary": "g_a5a567_primary", "danger": "g_a5a567_danger", "success": "g_a5a567_success", "ghost": "g_a5a567_ghost", "full": "g_a5a567_full", "small": "g_a5a567_small", "field": "g_a5a567_field", "input": "g_a5a567_input", "select": "g_a5a567_select", "radio": "g_a5a567_radio", "checkbox": "g_a5a567_checkbox", "link": "g_a5a567_link", "linkText": "g_a5a567_linkText", "media": "g_a5a567_media", "mediaLabel": "g_a5a567_mediaLabel", "mediaCaption": "g_a5a567_mediaCaption", "mediaPlayer": "g_a5a567_mediaPlayer", "videoPlayer": "g_a5a567_videoPlayer", "mediaError": "g_a5a567_mediaError", "hero": "g_a5a567_hero", "heroSuccess": "g_a5a567_heroSuccess", "heroWarning": "g_a5a567_heroWarning", "heroDanger": "g_a5a567_heroDanger", "heroLabel": "g_a5a567_heroLabel", "heroTop": "g_a5a567_heroTop", "heroValue": "g_a5a567_heroValue", "heroUnit": "g_a5a567_heroUnit", "heroSpark": "g_a5a567_heroSpark", "heroTitle": "g_a5a567_heroTitle", "heroSubtitle": "g_a5a567_heroSubtitle", "ts": "g_a5a567_ts", "inlineCode": "g_a5a567_inlineCode", "inlineStrong": "g_a5a567_inlineStrong", "inlineMark": "g_a5a567_inlineMark", "inlineLink": "g_a5a567_inlineLink", "inlineFileLink": "g_a5a567_inlineFileLink", "badge": "g_a5a567_badge", "warn": "g_a5a567_warn", "accent": "g_a5a567_accent", "statSpark": "g_a5a567_statSpark", "statHero": "g_a5a567_statHero", "statValue": "g_a5a567_statValue", "statLabel": "g_a5a567_statLabel", "statUnit": "g_a5a567_statUnit", "statDelta": "g_a5a567_statDelta", "up": "g_a5a567_up", "down": "g_a5a567_down", "progress": "g_a5a567_progress", "progressRow": "g_a5a567_progressRow", "track": "g_a5a567_track", "fill": "g_a5a567_fill", "list": "g_a5a567_list", "li": "g_a5a567_li", "liTitle": "g_a5a567_liTitle", "liDesc": "g_a5a567_liDesc", "tableWrap": "g_a5a567_tableWrap", "table": "g_a5a567_table", "tableWrapProse": "g_a5a567_tableWrapProse", "tdNum": "g_a5a567_tdNum", "tdNumNowrap": "g_a5a567_tdNumNowrap", "thNum": "g_a5a567_thNum", "tdDelta": "g_a5a567_tdDelta", "tdDeltaUp": "g_a5a567_tdDeltaUp", "tdDeltaDown": "g_a5a567_tdDeltaDown", "tdMultiline": "g_a5a567_tdMultiline", "tdCode": "g_a5a567_tdCode", "markdown": "g_a5a567_markdown", "detailRow": "g_a5a567_detailRow", "calloutBody": "g_a5a567_calloutBody", "kvValue": "g_a5a567_kvValue", "tlDesc": "g_a5a567_tlDesc", "detailBody": "g_a5a567_detailBody", "accBody": "g_a5a567_accBody", "ringLabel": "g_a5a567_ringLabel", "ringSub": "g_a5a567_ringSub", "calloutTitle": "g_a5a567_calloutTitle", "stepTitle": "g_a5a567_stepTitle", "stepDesc": "g_a5a567_stepDesc", "kvKey": "g_a5a567_kvKey", "tlTitle": "g_a5a567_tlTitle", "tlTime": "g_a5a567_tlTime", "accTitle": "g_a5a567_accTitle", "fieldLabel": "g_a5a567_fieldLabel", "switchLabel": "g_a5a567_switchLabel", "tab": "g_a5a567_tab", "badgeLabel": "g_a5a567_badgeLabel", "gradeQ": "g_a5a567_gradeQ", "gradeAns": "g_a5a567_gradeAns", "gradeRight": "g_a5a567_gradeRight", "gradeExp": "g_a5a567_gradeExp", "quizQuestion": "g_a5a567_quizQuestion", "quizFeedback": "g_a5a567_quizFeedback", "quizExplanation": "g_a5a567_quizExplanation", "thSort": "g_a5a567_thSort", "thSortMark": "g_a5a567_thSortMark", "chartBody": "g_a5a567_chartBody", "chartYAxis": "g_a5a567_chartYAxis", "chartYTick": "g_a5a567_chartYTick", "chartPlot": "g_a5a567_chartPlot", "baseline": "g_a5a567_baseline", "gridline": "g_a5a567_gridline", "chartLabels": "g_a5a567_chartLabels", "chartLegend": "g_a5a567_chartLegend", "legendItem": "g_a5a567_legendItem", "legendSwatch": "g_a5a567_legendSwatch", "lineArea": "g_a5a567_lineArea", "chartTip": "g_a5a567_chartTip", "chartTipRow": "g_a5a567_chartTipRow", "chartTipValue": "g_a5a567_chartTipValue", "stackValue": "g_a5a567_stackValue", "barCol": "g_a5a567_barCol", "barValue": "g_a5a567_barValue", "stack": "g_a5a567_stack", "stackSeg": "g_a5a567_stackSeg", "barFill": "g_a5a567_barFill", "barLabel": "g_a5a567_barLabel", "tabs": "g_a5a567_tabs", "tabBar": "g_a5a567_tabBar", "tabActive": "g_a5a567_tabActive", "avatar": "g_a5a567_avatar", "callout": "g_a5a567_callout", "calloutInfo": "g_a5a567_calloutInfo", "calloutSuccess": "g_a5a567_calloutSuccess", "calloutWarning": "g_a5a567_calloutWarning", "calloutError": "g_a5a567_calloutError", "steps": "g_a5a567_steps", "step": "g_a5a567_step", "stepDone": "g_a5a567_stepDone", "stepActive": "g_a5a567_stepActive", "stepMarker": "g_a5a567_stepMarker", "stepContent": "g_a5a567_stepContent", "keyvalue": "g_a5a567_keyvalue", "kvRow": "g_a5a567_kvRow", "jsonScalar": "g_a5a567_jsonScalar", "linePath": "g_a5a567_linePath", "lineDot": "g_a5a567_lineDot", "lineGrid": "g_a5a567_lineGrid", "lineGridAxis": "g_a5a567_lineGridAxis", "lineTick": "g_a5a567_lineTick", "lineLabel": "g_a5a567_lineLabel", "lineLabels": "g_a5a567_lineLabels", "groupedBars": "g_a5a567_groupedBars", "groupedBar": "g_a5a567_groupedBar", "groupValue": "g_a5a567_groupValue", "groupedFill": "g_a5a567_groupedFill", "donutTrack": "g_a5a567_donutTrack", "donutSeg": "g_a5a567_donutSeg", "donutTotal": "g_a5a567_donutTotal", "donutTotalLabel": "g_a5a567_donutTotalLabel", "donutLegend": "g_a5a567_donutLegend", "donutPct": "g_a5a567_donutPct", "ring": "g_a5a567_ring", "ringTrack": "g_a5a567_ringTrack", "ringFill": "g_a5a567_ringFill", "ringValue": "g_a5a567_ringValue", "ringMeta": "g_a5a567_ringMeta", "targetMark": "g_a5a567_targetMark", "filterRow": "g_a5a567_filterRow", "filterHint": "g_a5a567_filterHint", "export": "g_a5a567_export", "tableTools": "g_a5a567_tableTools", "tableTool": "g_a5a567_tableTool", "details": "g_a5a567_details", "detailCell": "g_a5a567_detailCell", "detailToggle": "g_a5a567_detailToggle", "detailContent": "g_a5a567_detailContent", "detailChevron": "g_a5a567_detailChevron", "groupRow": "g_a5a567_groupRow", "groupToggle": "g_a5a567_groupToggle", "groupLabel": "g_a5a567_groupLabel", "groupChevron": "g_a5a567_groupChevron", "groupCount": "g_a5a567_groupCount", "groupChild": "g_a5a567_groupChild", "cardInfo": "g_a5a567_cardInfo", "cardSuccess": "g_a5a567_cardSuccess", "cardWarning": "g_a5a567_cardWarning", "cardDanger": "g_a5a567_cardDanger", "horizontal": "g_a5a567_horizontal", "hbarRow": "g_a5a567_hbarRow", "hbarLabel": "g_a5a567_hbarLabel", "hbarTracks": "g_a5a567_hbarTracks", "hbarSeg": "g_a5a567_hbarSeg", "hbarTrack": "g_a5a567_hbarTrack", "hbarFill": "g_a5a567_hbarFill", "hbarValue": "g_a5a567_hbarValue", "tsx": "g_a5a567_tsx", "cellBadge": "g_a5a567_cellBadge", "cellSpark": "g_a5a567_cellSpark", "cellRing": "g_a5a567_cellRing", "cellRingText": "g_a5a567_cellRingText", "cellIndex": "g_a5a567_cellIndex", "cellBar": "g_a5a567_cellBar", "cellBarFill": "g_a5a567_cellBarFill", "cellBarText": "g_a5a567_cellBarText", "fieldGroup": "g_a5a567_fieldGroup", "submitRow": "g_a5a567_submitRow", "submit": "g_a5a567_submit", "submitHint": "g_a5a567_submitHint", "btnSent": "g_a5a567_btnSent", "gradeWrap": "g_a5a567_gradeWrap", "gradeScore": "g_a5a567_gradeScore", "gradeScoreValue": "g_a5a567_gradeScoreValue", "gradeScoreLabel": "g_a5a567_gradeScoreLabel", "gradeList": "g_a5a567_gradeList", "gradeItem": "g_a5a567_gradeItem", "gradeItemOk": "g_a5a567_gradeItemOk", "gradeItemNo": "g_a5a567_gradeItemNo", "gradeTag": "g_a5a567_gradeTag", "switchRow": "g_a5a567_switchRow", "switch": "g_a5a567_switch", "switchOn": "g_a5a567_switchOn", "switchKnob": "g_a5a567_switchKnob", "sliderRow": "g_a5a567_sliderRow", "sliderInput": "g_a5a567_sliderInput", "sliderValue": "g_a5a567_sliderValue", "textarea": "g_a5a567_textarea", "accordion": "g_a5a567_accordion", "accItem": "g_a5a567_accItem", "accHead": "g_a5a567_accHead", "accChevron": "g_a5a567_accChevron", "copyChip": "g_a5a567_copyChip", "copyChipDone": "g_a5a567_copyChipDone", "copyExpandable": "g_a5a567_copyExpandable", "copyControls": "g_a5a567_copyControls", "copyPreview": "g_a5a567_copyPreview", "copyPreviewHint": "g_a5a567_copyPreviewHint", "mermaid": "g_a5a567_mermaid", "mermaidFallback": "g_a5a567_mermaidFallback", "mermaidErr": "g_a5a567_mermaidErr", "mermaidHint": "g_a5a567_mermaidHint", "diagramNode": "g_a5a567_diagramNode", "diagramDetails": "g_a5a567_diagramDetails", "diagramDetailsHeading": "g_a5a567_diagramDetailsHeading", "scene3dWrap": "g_a5a567_scene3dWrap", "echartTitle": "g_a5a567_echartTitle", "echartCanvas": "g_a5a567_echartCanvas", "echartHint": "g_a5a567_echartHint", "echartFallback": "g_a5a567_echartFallback", "echartErr": "g_a5a567_echartErr", "scene3dTitle": "g_a5a567_scene3dTitle", "scene3dCanvas": "g_a5a567_scene3dCanvas", "scene3dHint": "g_a5a567_scene3dHint", "timeline": "g_a5a567_timeline", "tlItem": "g_a5a567_tlItem", "tlRail": "g_a5a567_tlRail", "tlDot": "g_a5a567_tlDot", "tlLine": "g_a5a567_tlLine", "tlBody": "g_a5a567_tlBody", "tlHead": "g_a5a567_tlHead", "fileTree": "g_a5a567_fileTree", "ftChildren": "g_a5a567_ftChildren", "ftRow": "g_a5a567_ftRow", "ftGuide": "g_a5a567_ftGuide", "ftChevron": "g_a5a567_ftChevron", "ftGlyph": "g_a5a567_ftGlyph", "ftGlyphDir": "g_a5a567_ftGlyphDir", "ftName": "g_a5a567_ftName", "ftDir": "g_a5a567_ftDir", "ftNameBtn": "g_a5a567_ftNameBtn", "breadcrumb": "g_a5a567_breadcrumb", "bcItem": "g_a5a567_bcItem", "bcText": "g_a5a567_bcText", "bcCurrent": "g_a5a567_bcCurrent", "bcSep": "g_a5a567_bcSep", "skeleton": "g_a5a567_skeleton", "skeletonTitle": "g_a5a567_skeletonTitle", "skeletonBars": "g_a5a567_skeletonBars", "skeletonBlock": "g_a5a567_skeletonBlock", "skeletonHeading": "g_a5a567_skeletonHeading", "skeletonRows": "g_a5a567_skeletonRows", "skeletonTable": "g_a5a567_skeletonTable", "skeletonRowHead": "g_a5a567_skeletonRowHead", "skeletonRow": "g_a5a567_skeletonRow", "skeletonChart": "g_a5a567_skeletonChart", "skeletonAxis": "g_a5a567_skeletonAxis", "skeletonStat": "g_a5a567_skeletonStat", "skeletonDiagram": "g_a5a567_skeletonDiagram", "skeletonLink": "g_a5a567_skeletonLink", "skeletonMedia": "g_a5a567_skeletonMedia", "skeletonInline": "g_a5a567_skeletonInline", "skeletonDonut": "g_a5a567_skeletonDonut", "skeletonRing": "g_a5a567_skeletonRing", "skeletonLegend": "g_a5a567_skeletonLegend", "skeletonControl": "g_a5a567_skeletonControl", "skeletonRule": "g_a5a567_skeletonRule", "reveal": "g_a5a567_reveal", "panelBody": "g_a5a567_panelBody", "visuallyHidden": "g_a5a567_visuallyHidden", "quiz": "g_a5a567_quiz", "quizOptions": "g_a5a567_quizOptions", "quizOpt": "g_a5a567_quizOpt", "quizRetry": "g_a5a567_quizRetry", "resetBtn": "g_a5a567_resetBtn", "playBtn": "g_a5a567_playBtn", "panelToggle": "g_a5a567_panelToggle", "panelTpl": "g_a5a567_panelTpl", "panelClose": "g_a5a567_panelClose", "quizOptCorrect": "g_a5a567_quizOptCorrect", "quizOptWrong": "g_a5a567_quizOptWrong", "quizOptReveal": "g_a5a567_quizOptReveal", "quizMarker": "g_a5a567_quizMarker", "quizResult": "g_a5a567_quizResult", "quizCorrectMsg": "g_a5a567_quizCorrectMsg", "quizWrongMsg": "g_a5a567_quizWrongMsg", "tool": "g_a5a567_tool", "toolFallback": "g_a5a567_toolFallback", "toolFallbackTitle": "g_a5a567_toolFallbackTitle", "toolFallbackMeta": "g_a5a567_toolFallbackMeta", "panelHeader": "g_a5a567_panelHeader", "panelTplActive": "g_a5a567_panelTplActive", "panelOnboard": "g_a5a567_panelOnboard", "panelOnboardText": "g_a5a567_panelOnboardText", "panelFlash": "g_a5a567_panelFlash", "panelHint": "g_a5a567_panelHint", "achToasts": "g_a5a567_achToasts", "achToast": "g_a5a567_achToast", "achToastBadge": "g_a5a567_achToastBadge", "achToastBody": "g_a5a567_achToastBody", "achToastName": "g_a5a567_achToastName", "achToastDesc": "g_a5a567_achToastDesc", "panelBadge": "g_a5a567_panelBadge", "panelTitle": "g_a5a567_panelTitle", "panelChevron": "g_a5a567_panelChevron", "panelResizeHandle": "g_a5a567_panelResizeHandle", "panelResizeHandleActive": "g_a5a567_panelResizeHandleActive", "inlineMath": "g_a5a567_inlineMath", "iconNode": "g_a5a567_iconNode", "iconDot": "g_a5a567_iconDot", "blocksFigure": "g_a5a567_blocksFigure", "blocksTitle": "g_a5a567_blocksTitle", "blocksRows": "g_a5a567_blocksRows", "blocksRowLabel": "g_a5a567_blocksRowLabel", "blocksRow": "g_a5a567_blocksRow", "blocksCells": "g_a5a567_blocksCells", "blocksCell": "g_a5a567_blocksCell", "blocksGap": "g_a5a567_blocksGap", "blocksGapPad": "g_a5a567_blocksGapPad", "blocksCaption": "g_a5a567_blocksCaption", "blocksCellWrap": "g_a5a567_blocksCellWrap", "blocksSub": "g_a5a567_blocksSub", "blocksCellOutline": "g_a5a567_blocksCellOutline", "justify": "g_a5a567_justify", "justifyCenter": "g_a5a567_justifyCenter", "justifyEnd": "g_a5a567_justifyEnd", "justifyBetween": "g_a5a567_justifyBetween", "flat": "g_a5a567_flat", "cardFlat": "g_a5a567_cardFlat", "cardFlatText": "g_a5a567_cardFlatText", "mono": "g_a5a567_mono", "textMono": "g_a5a567_textMono", "tone": "g_a5a567_tone", "arrow": "g_a5a567_arrow", "arrowLabel": "g_a5a567_arrowLabel", "blocksCellPlain": "g_a5a567_blocksCellPlain" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
@@ -31102,12 +31432,12 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
-  var import_react6 = __toESM(require_react(), 1);
-  var FileLinkOpenContext = (0, import_react6.createContext)(void 0);
+  var import_react7 = __toESM(require_react(), 1);
+  var FileLinkOpenContext = (0, import_react7.createContext)(void 0);
   function FileLink({ path: path2, line, label, children }) {
-    const open2 = (0, import_react6.useContext)(FileLinkOpenContext);
-    if (open2 === void 0) return (0, import_react6.createElement)("span", { title: path2 }, children);
-    return (0, import_react6.createElement)("button", {
+    const open2 = (0, import_react7.useContext)(FileLinkOpenContext);
+    if (open2 === void 0) return (0, import_react7.createElement)("span", { title: path2 }, children);
+    return (0, import_react7.createElement)("button", {
       type: "button",
       className: GenuiBlock_default.inlineFileLink,
       title: path2,
@@ -31121,8 +31451,8 @@ ${trimmed2}`;
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
   function InlineMath({ source, display }) {
-    const ref = (0, import_react7.useRef)(null);
-    (0, import_react7.useLayoutEffect)(() => {
+    const ref = (0, import_react8.useRef)(null);
+    (0, import_react8.useLayoutEffect)(() => {
       if (ref.current === null) return;
       katex.render(source, ref.current, {
         displayMode: display,
@@ -31133,7 +31463,7 @@ ${trimmed2}`;
         output: "htmlAndMathml"
       });
     }, [source, display]);
-    return (0, import_react7.createElement)("span", { ref, className: GenuiBlock_default.inlineMath });
+    return (0, import_react8.createElement)("span", { ref, className: GenuiBlock_default.inlineMath });
   }
   var INLINE = new RegExp("(?<!`)`[^`\\n]+`(?!`)|\\\\\\\\|\\\\\\$|(?<![\\\\$])\\$\\$(?:\\\\.|[^\\\\])*?\\$\\$|\\\\\\[(?:\\\\(?!\\])[^]|[^\\\\])*?\\\\\\]|\\\\\\((?:\\\\(?!\\))[^]|[^\\\\])*?\\\\\\)|(?<![\\\\$])\\$(?!\\s|\\$)(?:\\\\.|[^$\\\\\\n])+(?<!\\s)\\$(?!\\d|\\$)|\\*\\*[\\s\\S]+?\\*\\*|==[\\s\\S]+?==|\\[[^\\]\\n]+\\]\\([^)\\s]+\\)|\\r?\\n", "g");
   var FENCE_MARKER = /`{3,}|~{3,}/g;
@@ -31175,16 +31505,16 @@ ${trimmed2}`;
       if (token === "\n" || token === "\r\n") {
         out.push("\n");
       } else if (token.startsWith("`")) {
-        out.push((0, import_react7.createElement)("code", { key: key++, className: GenuiBlock_default.inlineCode }, token.slice(1, -1)));
+        out.push((0, import_react8.createElement)("code", { key: key++, className: GenuiBlock_default.inlineCode }, token.slice(1, -1)));
       } else if (token === "\\$" || token === "\\\\") {
         out.push(token.slice(1));
       } else if (token.startsWith("$") || token.startsWith("\\(") || token.startsWith("\\[")) {
         const display = token.startsWith("$$") || token.startsWith("\\[");
         const width = token.startsWith("$") && !display ? 1 : 2;
-        out.push((0, import_react7.createElement)(InlineMath, { key: key++, source: token.slice(width, -width), display }));
+        out.push((0, import_react8.createElement)(InlineMath, { key: key++, source: token.slice(width, -width), display }));
       } else if (token.startsWith("**") || token.startsWith("==")) {
         const bold = token.startsWith("**");
-        out.push((0, import_react7.createElement)(bold ? "strong" : "mark", {
+        out.push((0, import_react8.createElement)(bold ? "strong" : "mark", {
           key: key++,
           className: bold ? GenuiBlock_default.inlineStrong : GenuiBlock_default.inlineMark
         }, renderInline(token.slice(2, -2), allowLinks, depth + 1)));
@@ -31196,7 +31526,7 @@ ${trimmed2}`;
           const target = classifyLinkTarget(parts[2]);
           const label = renderInline(parts[1], false, depth + 1);
           if (target.type === "external" && allowLinks === true) {
-            out.push((0, import_react7.createElement)("a", {
+            out.push((0, import_react8.createElement)("a", {
               key: key++,
               className: GenuiBlock_default.inlineLink,
               href: target.href,
@@ -31204,7 +31534,7 @@ ${trimmed2}`;
               rel: "noreferrer noopener"
             }, label));
           } else if (target.type === "file" && allowLinks !== false) {
-            out.push((0, import_react7.createElement)(FileLink, {
+            out.push((0, import_react8.createElement)(FileLink, {
               key: key++,
               path: target.file.path,
               label: parts[1],
@@ -31222,7 +31552,7 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
-  var import_react8 = __toESM(require_react(), 1);
+  var import_react9 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
   var GENUI_LIMITS = {
@@ -32012,23 +32342,23 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
-  var CopyPreviewContext = (0, import_react8.createContext)(void 0);
+  var CopyPreviewContext = (0, import_react9.createContext)(void 0);
   function useCopyPreviewState(spec) {
-    const paths = (0, import_react8.useMemo)(() => {
+    const paths = (0, import_react9.useMemo)(() => {
       const result = /* @__PURE__ */ new Set();
       walkGenuiNodes(spec, (node, path2) => {
         if (node.type === "copy" && node.expandable === true) result.add(path2);
       });
       return result;
     }, [spec]);
-    const [expanded, setExpanded] = (0, import_react8.useState)(/* @__PURE__ */ new Set());
-    (0, import_react8.useEffect)(() => {
+    const [expanded, setExpanded] = (0, import_react9.useState)(/* @__PURE__ */ new Set());
+    (0, import_react9.useEffect)(() => {
       setExpanded((previous) => {
         const next = new Set([...previous].filter((path2) => paths.has(path2)));
         return next.size === previous.size ? previous : next;
       });
     }, [paths]);
-    const toggle = (0, import_react8.useCallback)((path2) => {
+    const toggle = (0, import_react9.useCallback)((path2) => {
       setExpanded((previous) => {
         const next = new Set(previous);
         if (next.has(path2)) next.delete(path2);
@@ -32036,22 +32366,22 @@ ${trimmed2}`;
         return next;
       });
     }, []);
-    return (0, import_react8.useMemo)(() => ({ expanded, toggle }), [expanded, toggle]);
+    return (0, import_react9.useMemo)(() => ({ expanded, toggle }), [expanded, toggle]);
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
-  var import_react48 = __toESM(require_react(), 1);
+  var import_react49 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
-  var import_react9 = __toESM(require_react(), 1);
-  var localContext = (0, import_react9.createContext)(void 0);
+  var import_react10 = __toESM(require_react(), 1);
+  var localContext = (0, import_react10.createContext)(void 0);
   var GenuiActionContext = localContext;
   function useGenuiAction() {
-    return (0, import_react9.useContext)(GenuiActionContext);
+    return (0, import_react10.useContext)(GenuiActionContext);
   }
-  var GenuiSessionContext = (0, import_react9.createContext)(void 0);
+  var GenuiSessionContext = (0, import_react10.createContext)(void 0);
   function useGenuiSessionId() {
-    return (0, import_react9.useContext)(GenuiSessionContext);
+    return (0, import_react10.useContext)(GenuiSessionContext);
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
@@ -32173,7 +32503,7 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
-  var import_react10 = __toESM(require_react(), 1);
+  var import_react11 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
   var EN = {
@@ -33340,11 +33670,11 @@ ${trimmed2}`;
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
   function useT() {
-    (0, import_react10.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
+    (0, import_react11.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
     return t;
   }
   function useLocaleRevision() {
-    return (0, import_react10.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
+    return (0, import_react11.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
@@ -33489,7 +33819,7 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
-  var import_react47 = __toESM(require_react(), 1);
+  var import_react48 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
   function readValue(field, state) {
@@ -33638,7 +33968,7 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
-  var import_react11 = __toESM(require_react(), 1);
+  var import_react12 = __toESM(require_react(), 1);
   var import_jsx_runtime7 = __toESM(require_jsx_runtime(), 1);
   var AVATAR_COLORS = [
     "var(--dsw-static-deepseek-400)",
@@ -33657,9 +33987,9 @@ ${trimmed2}`;
   }
   function ClickFeedbackButton({ className, disabled, onClick, children }) {
     const t2 = useT();
-    const [sent, setSent] = (0, import_react11.useState)(false);
-    const timer2 = (0, import_react11.useRef)(null);
-    (0, import_react11.useEffect)(() => {
+    const [sent, setSent] = (0, import_react12.useState)(false);
+    const timer2 = (0, import_react12.useRef)(null);
+    (0, import_react12.useEffect)(() => {
       return () => {
         if (timer2.current !== null) clearTimeout(timer2.current);
       };
@@ -33686,9 +34016,9 @@ ${trimmed2}`;
       /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.visuallyHidden, role: "status", children: sent ? t2("block.triggeredPlain") : "" })
     ] });
   }
-  var AudioNode = (0, import_react11.memo)(function AudioNode2({ node }) {
+  var AudioNode = (0, import_react12.memo)(function AudioNode2({ node }) {
     const t2 = useT();
-    const [failed, setFailed] = (0, import_react11.useState)(false);
+    const [failed, setFailed] = (0, import_react12.useState)(false);
     return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("figure", { className: GenuiBlock_default.media, children: [
       node.alt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("figcaption", { className: GenuiBlock_default.mediaLabel, children: renderInline(node.alt) }),
       failed ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: GenuiBlock_default.mediaError, role: "alert", children: t2("block.audioError") }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
@@ -33705,9 +34035,9 @@ ${trimmed2}`;
       )
     ] });
   });
-  var VideoNode = (0, import_react11.memo)(function VideoNode2({ node }) {
+  var VideoNode = (0, import_react12.memo)(function VideoNode2({ node }) {
     const t2 = useT();
-    const [failed, setFailed] = (0, import_react11.useState)(false);
+    const [failed, setFailed] = (0, import_react12.useState)(false);
     return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("figure", { className: GenuiBlock_default.media, children: [
       node.alt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("figcaption", { className: GenuiBlock_default.mediaLabel, children: renderInline(node.alt) }),
       failed ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: GenuiBlock_default.mediaError, role: "alert", children: t2("block.videoError") }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
@@ -33730,13 +34060,13 @@ ${trimmed2}`;
   });
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
-  var import_react12 = __toESM(require_react(), 1);
-  var CardResult = (0, import_react12.createContext)(() => {
+  var import_react13 = __toESM(require_react(), 1);
+  var CardResult = (0, import_react13.createContext)(() => {
   });
-  var useCardResult = () => (0, import_react12.useContext)(CardResult);
+  var useCardResult = () => (0, import_react13.useContext)(CardResult);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
-  var import_react13 = __toESM(require_react(), 1);
+  var import_react14 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
   function tableCellText(value) {
@@ -33894,7 +34224,7 @@ ${trimmed2}`;
   }
   function TableExportChips({ columns, rows }) {
     useT();
-    const [copied, setCopied] = (0, import_react13.useState)(null);
+    const [copied, setCopied] = (0, import_react14.useState)(null);
     const outcome = useCardResult();
     const copy = (kind) => {
       const text2 = kind === "md" ? tableToMarkdown(columns, rows) : tableToCsv(rows);
@@ -33918,14 +34248,14 @@ ${trimmed2}`;
       /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.cellBarText, children: renderInline(tableCellText(cell), false) })
     ] });
   }
-  var TableNode = (0, import_react13.memo)(function TableNode2({ node, renderDetail, filterValue, sortValue }) {
+  var TableNode = (0, import_react14.memo)(function TableNode2({ node, renderDetail, filterValue, sortValue }) {
     useT();
     const columns = node.columns.slice(0, GENUI_LIMITS.maxTableCols);
     const rows = tableRowsForDetails(node);
     const types = node.types ?? [];
-    const [sort, setSort] = (0, import_react13.useState)(null);
-    const [collapsed, setCollapsed] = (0, import_react13.useState)(() => /* @__PURE__ */ new Set());
-    const [expanded, setExpanded] = (0, import_react13.useState)(() => /* @__PURE__ */ new Set());
+    const [sort, setSort] = (0, import_react14.useState)(null);
+    const [collapsed, setCollapsed] = (0, import_react14.useState)(() => /* @__PURE__ */ new Set());
+    const [expanded, setExpanded] = (0, import_react14.useState)(() => /* @__PURE__ */ new Set());
     const compare = (a, b, col, dir) => {
       const an = parseSortableNumber(a[col]);
       const bn = parseSortableNumber(b[col]);
@@ -34028,7 +34358,7 @@ ${trimmed2}`;
           const headerIndex = section.header?.index ?? si;
           const groupLabel = section.header === null ? "" : tableCellText(section.header.row[0]);
           const isCollapsed = collapsed.has(headerIndex);
-          return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_react13.Fragment, { children: [
+          return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_react14.Fragment, { children: [
             section.header !== null && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { className: GenuiBlock_default.groupRow, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("td", { colSpan: columns.length, className: cellWrapClass(groupLabel), children: [
               /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
                 "button",
@@ -34054,7 +34384,7 @@ ${trimmed2}`;
             !isCollapsed && section.children.map((child) => {
               const detail = node.details?.[child.index] ?? null;
               const open2 = expanded.has(child.index);
-              return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_react13.Fragment, { children: [
+              return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_react14.Fragment, { children: [
                 /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { className: section.header === null ? void 0 : GenuiBlock_default.groupChild, children: child.row.slice(0, columns.length).map((cell, j) => j === 0 && detail !== null ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("td", { className: GenuiBlock_default.detailCell, children: [
                   /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
                     "button",
@@ -34085,8 +34415,8 @@ ${trimmed2}`;
     ] });
   });
   function useChartTip() {
-    const [tip, setTip] = (0, import_react13.useState)(null);
-    const show = (0, import_react13.useCallback)((event, rows) => {
+    const [tip, setTip] = (0, import_react14.useState)(null);
+    const show = (0, import_react14.useCallback)((event, rows) => {
       const target = event.currentTarget;
       const host = target.closest("[data-genui-chart], [data-genui-line], [data-genui-donut]");
       if (host === null) return;
@@ -34098,7 +34428,7 @@ ${trimmed2}`;
         rows
       });
     }, []);
-    const hide = (0, import_react13.useCallback)(() => setTip(null), []);
+    const hide = (0, import_react14.useCallback)(() => setTip(null), []);
     return { tip, show, hide };
   }
   function ChartTip({ tip }) {
@@ -34109,9 +34439,9 @@ ${trimmed2}`;
     ] }, `${label}-${i}`)) });
   }
   function useMeasuredWidth() {
-    const ref = (0, import_react13.useRef)(null);
-    const [width, setWidth] = (0, import_react13.useState)(560);
-    (0, import_react13.useLayoutEffect)(() => {
+    const ref = (0, import_react14.useRef)(null);
+    const [width, setWidth] = (0, import_react14.useState)(560);
+    (0, import_react14.useLayoutEffect)(() => {
       const el = ref.current;
       if (el === null) return;
       const measure = () => {
@@ -34164,8 +34494,8 @@ ${trimmed2}`;
   function YAxis({ ticks, lo, span }) {
     return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.chartYAxis, style: { height: 160 }, children: ticks.map((t2) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.chartYTick, style: { bottom: `${(t2 - lo) / span * 100}%` }, children: formatTick(t2) }, t2)) });
   }
-  var ChartNode = (0, import_react13.memo)(function ChartNode2({ chart, filterValue }) {
-    const filtered = (0, import_react13.useMemo)(() => applyChartFilter(chart, filterValue), [chart, filterValue]);
+  var ChartNode = (0, import_react14.memo)(function ChartNode2({ chart, filterValue }) {
+    const filtered = (0, import_react14.useMemo)(() => applyChartFilter(chart, filterValue), [chart, filterValue]);
     const kind = filtered.kind ?? "bars";
     if (kind === "donut") return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(DonutNode, { chart: filtered });
     if (kind === "line") return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(LineChartNode, { chart: filtered });
@@ -34219,7 +34549,7 @@ ${trimmed2}`;
       values: valuesBySeries.map((values) => categoryKeys.map((key) => values.get(key) ?? null))
     };
   }
-  var BarsNode = (0, import_react13.memo)(function BarsNode2({ chart }) {
+  var BarsNode = (0, import_react14.memo)(function BarsNode2({ chart }) {
     useT();
     const { tip, show, hide } = useChartTip();
     const grouped = chart.series !== void 0 ? chart.series.slice(0, GENUI_LIMITS.maxPlotSeries) : void 0;
@@ -34363,11 +34693,11 @@ ${trimmed2}`;
       ] }, si)) })
     ] });
   });
-  var LineChartNode = (0, import_react13.memo)(function LineChartNode2({ chart }) {
+  var LineChartNode = (0, import_react14.memo)(function LineChartNode2({ chart }) {
     useT();
     const [ref, measured] = useMeasuredWidth();
     const { tip, show, hide } = useChartTip();
-    const gradientId = `genui-line-${(0, import_react13.useId)().replace(/:/g, "")}`;
+    const gradientId = `genui-line-${(0, import_react14.useId)().replace(/:/g, "")}`;
     const grouped = chart.series !== void 0 && chart.series.length > 0 ? chart.series.slice(0, GENUI_LIMITS.maxPlotSeries) : void 0;
     const data = chart.data.slice(0, GENUI_LIMITS.maxChartPoints);
     const aligned = grouped !== void 0 ? alignChartSeries(grouped) : void 0;
@@ -34452,7 +34782,7 @@ ${trimmed2}`;
       ] }, si)) })
     ] });
   });
-  var DonutNode = (0, import_react13.memo)(function DonutNode2({ chart }) {
+  var DonutNode = (0, import_react14.memo)(function DonutNode2({ chart }) {
     useT();
     const { tip, show, hide } = useChartTip();
     const data = chart.data.slice(0, GENUI_LIMITS.maxChartPoints);
@@ -34510,7 +34840,7 @@ ${trimmed2}`;
   });
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
-  var import_react14 = __toESM(require_react(), 1);
+  var import_react15 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
   var SAFE_MATH_LIMITS = {
@@ -34945,10 +35275,10 @@ ${trimmed2}`;
     const grouped = group !== void 0;
     const options = node.options.slice(0, GENUI_LIMITS.maxOptions);
     const restoredIndex = group !== void 0 && answers?.answers[group] !== void 0 ? options.indexOf(answers.answers[group]) : -1;
-    const [selected, setSelected] = (0, import_react14.useState)(restoredIndex >= 0 ? restoredIndex : node.selected ?? null);
-    const uid = (0, import_react14.useId)();
+    const [selected, setSelected] = (0, import_react15.useState)(restoredIndex >= 0 ? restoredIndex : node.selected ?? null);
+    const uid = (0, import_react15.useId)();
     const locked = grouped && answers?.locked === true;
-    (0, import_react14.useEffect)(() => {
+    (0, import_react15.useEffect)(() => {
       if (group === void 0) return;
       if (node.selected !== void 0 && options[node.selected] !== void 0 && answers?.answers[group] === void 0) {
         answers?.setAnswer(group, options[node.selected]);
@@ -35110,7 +35440,7 @@ ${trimmed2}`;
     ] });
   }
   function SwitchNode({ node, onAction }) {
-    const [on, setOn] = (0, import_react14.useState)(node.checked === true);
+    const [on, setOn] = (0, import_react15.useState)(node.checked === true);
     const action = node.action;
     return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("label", { className: GenuiBlock_default.switchRow, children: [
       /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.switchLabel, children: renderInline(node.label, false) }),
@@ -35136,9 +35466,9 @@ ${trimmed2}`;
     const id = node.id;
     const restored = id !== void 0 && answers?.fields !== void 0 && Object.hasOwn(answers.fields, id) ? Number(answers.fields[id]) : NaN;
     const initial = Number.isFinite(restored) ? restored : node.value ?? node.min ?? 0;
-    const [value, setValue] = (0, import_react14.useState)(initial);
-    const mounted = (0, import_react14.useRef)(false);
-    (0, import_react14.useEffect)(() => {
+    const [value, setValue] = (0, import_react15.useState)(initial);
+    const mounted = (0, import_react15.useRef)(false);
+    (0, import_react15.useEffect)(() => {
       if (mounted.current) return;
       mounted.current = true;
       if (id !== void 0) answers?.setField(id, String(initial));
@@ -35172,9 +35502,9 @@ ${trimmed2}`;
     ] });
   }
   function useImeComposing() {
-    const composing = (0, import_react14.useRef)(false);
-    const timer2 = (0, import_react14.useRef)(null);
-    (0, import_react14.useEffect)(() => {
+    const composing = (0, import_react15.useRef)(false);
+    const timer2 = (0, import_react15.useRef)(null);
+    (0, import_react15.useEffect)(() => {
       return () => {
         if (timer2.current !== null) clearTimeout(timer2.current);
       };
@@ -35207,9 +35537,9 @@ ${trimmed2}`;
     const options = node.options.slice(0, GENUI_LIMITS.maxOptions);
     const restored = id !== void 0 && answers?.fields !== void 0 && Object.hasOwn(answers.fields, id) ? options.indexOf(answers.fields[id]) : -1;
     const defaultValue = restored >= 0 ? options[restored] : node.selected !== void 0 && options[node.selected] !== void 0 ? options[node.selected] : null;
-    const [value, setValue] = (0, import_react14.useState)(defaultValue);
-    const mounted = (0, import_react14.useRef)(false);
-    (0, import_react14.useEffect)(() => {
+    const [value, setValue] = (0, import_react15.useState)(defaultValue);
+    const mounted = (0, import_react15.useRef)(false);
+    (0, import_react15.useEffect)(() => {
       if (mounted.current) return;
       mounted.current = true;
       if (id !== void 0 && defaultValue !== null) {
@@ -35249,11 +35579,11 @@ ${trimmed2}`;
     const secret = node.inputType === "password";
     const numeric = node.inputType === "number";
     const restored = !secret && id !== void 0 && answers?.fields !== void 0 && Object.hasOwn(answers.fields, id) ? answers.fields[id] : void 0;
-    const [value, setValue] = (0, import_react14.useState)(() => {
+    const [value, setValue] = (0, import_react15.useState)(() => {
       const initial = secret ? "" : restored ?? node.value ?? "";
       return node.inputType === "color" ? /^#[0-9a-f]{6}$/i.test(initial) ? initial.toLowerCase() : "#000000" : initial;
     });
-    const lastSent = (0, import_react14.useRef)(value);
+    const lastSent = (0, import_react15.useRef)(value);
     const setField = answers?.setField;
     const send = (submit) => {
       if (numeric && value.trim() !== "" && parseDecimalNumber(value) === void 0) return;
@@ -35263,7 +35593,7 @@ ${trimmed2}`;
       }
     };
     const ime = useImeComposing();
-    (0, import_react14.useEffect)(() => {
+    (0, import_react15.useEffect)(() => {
       if (!secret && id !== void 0 && value.trim() !== "") setField?.(id, value);
     }, [id, value, secret, setField]);
     return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("label", { className: GenuiBlock_default.field, children: [
@@ -35309,8 +35639,8 @@ ${trimmed2}`;
     const action = node.action;
     const id = node.id;
     const restored = id !== void 0 && answers?.fields !== void 0 && Object.hasOwn(answers.fields, id) ? answers.fields[id] : void 0;
-    const [value, setValue] = (0, import_react14.useState)(() => restored ?? node.value ?? "");
-    const lastSent = (0, import_react14.useRef)(value);
+    const [value, setValue] = (0, import_react15.useState)(() => restored ?? node.value ?? "");
+    const lastSent = (0, import_react15.useRef)(value);
     const send = (submit) => {
       if (action !== void 0 && onAction !== void 0) {
         lastSent.current = value;
@@ -35318,8 +35648,8 @@ ${trimmed2}`;
       }
     };
     const ime = useImeComposing();
-    const mounted = (0, import_react14.useRef)(false);
-    (0, import_react14.useEffect)(() => {
+    const mounted = (0, import_react15.useRef)(false);
+    (0, import_react15.useEffect)(() => {
       if (mounted.current) return;
       mounted.current = true;
       if (id !== void 0 && value.trim() !== "") {
@@ -35357,7 +35687,7 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
-  var import_react15 = __toESM(require_react(), 1);
+  var import_react16 = __toESM(require_react(), 1);
   var import_jsx_runtime10 = __toESM(require_jsx_runtime(), 1);
   function CheckboxNode({ node, onAction, answers }) {
     const group = node.group;
@@ -35366,8 +35696,8 @@ ${trimmed2}`;
     const hasRecordedGroup = group !== void 0 && Object.prototype.hasOwnProperty.call(answers?.multiAnswers ?? {}, group);
     const recorded = group === void 0 ? void 0 : answers?.multiAnswers[group];
     const groupChecked = hasRecordedGroup ? Array.isArray(recorded) && recorded.includes(value) : node.checked === true;
-    const [checked, setChecked] = (0, import_react15.useState)(node.checked === true);
-    (0, import_react15.useEffect)(() => {
+    const [checked, setChecked] = (0, import_react16.useState)(node.checked === true);
+    (0, import_react16.useEffect)(() => {
       if (group === void 0 || node.checked !== true || hasRecordedGroup) return;
       answers?.setMultiAnswer(group, value, true);
     }, [group, node.checked, value, hasRecordedGroup]);
@@ -35393,13 +35723,13 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
-  var import_react19 = __toESM(require_react(), 1);
+  var import_react20 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
   var mermaid_zoom_default = { "host": "g_bda4da_host", "markdown": "g_bda4da_markdown", "surface": "g_bda4da_surface", "frame": "g_bda4da_frame", "diagram": "g_bda4da_diagram", "module": "g_bda4da_module", "css": "g_bda4da_css", "mermaid": "g_bda4da_mermaid", "opener": "g_bda4da_opener", "expand": "g_bda4da_expand", "dialog": "g_bda4da_dialog", "fullscreenHost": "g_bda4da_fullscreenHost", "shell": "g_bda4da_shell", "fullscreen": "g_bda4da_fullscreen", "head": "g_bda4da_head", "stage": "g_bda4da_stage", "hint": "g_bda4da_hint", "title": "g_bda4da_title", "tools": "g_bda4da_tools", "tool": "g_bda4da_tool", "close": "g_bda4da_close" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
-  var import_react16 = __toESM(require_react(), 1);
+  var import_react17 = __toESM(require_react(), 1);
   var import_jsx_runtime11 = __toESM(require_jsx_runtime(), 1);
   var STEP = 1.25;
   var WHEEL_PIXELS_PER_STEP = 120;
@@ -35414,25 +35744,25 @@ ${trimmed2}`;
   var MAX_SCALE = 8;
   function MermaidZoomDialog({ html, open: open2, onClose }) {
     const t2 = useT();
-    const id = (0, import_react16.useId)();
-    const dialogRef = (0, import_react16.useRef)(null);
-    const shellRef = (0, import_react16.useRef)(null);
-    const closeRef = (0, import_react16.useRef)(null);
-    const fullscreenButtonRef = (0, import_react16.useRef)(null);
-    const stageRef = (0, import_react16.useRef)(null);
-    const drag = (0, import_react16.useRef)(null);
-    const [scale, setScale] = (0, import_react16.useState)(1);
-    const [offset2, setOffset] = (0, import_react16.useState)({ x: 0, y: 0 });
-    const [fullscreen, setFullscreen] = (0, import_react16.useState)(false);
-    const [fullscreenSupported] = (0, import_react16.useState)(() => typeof document !== "undefined" && typeof document.documentElement.requestFullscreen === "function" && typeof Element !== "undefined" && "requestFullscreen" in Element.prototype);
-    const reset = (0, import_react16.useCallback)(() => {
+    const id = (0, import_react17.useId)();
+    const dialogRef = (0, import_react17.useRef)(null);
+    const shellRef = (0, import_react17.useRef)(null);
+    const closeRef = (0, import_react17.useRef)(null);
+    const fullscreenButtonRef = (0, import_react17.useRef)(null);
+    const stageRef = (0, import_react17.useRef)(null);
+    const drag = (0, import_react17.useRef)(null);
+    const [scale, setScale] = (0, import_react17.useState)(1);
+    const [offset2, setOffset] = (0, import_react17.useState)({ x: 0, y: 0 });
+    const [fullscreen, setFullscreen] = (0, import_react17.useState)(false);
+    const [fullscreenSupported] = (0, import_react17.useState)(() => typeof document !== "undefined" && typeof document.documentElement.requestFullscreen === "function" && typeof Element !== "undefined" && "requestFullscreen" in Element.prototype);
+    const reset = (0, import_react17.useCallback)(() => {
       setScale(1);
       setOffset({ x: 0, y: 0 });
     }, []);
-    const zoomBy = (0, import_react16.useCallback)((factor) => {
+    const zoomBy = (0, import_react17.useCallback)((factor) => {
       setScale((previous) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, previous * factor)));
     }, []);
-    (0, import_react16.useLayoutEffect)(() => {
+    (0, import_react17.useLayoutEffect)(() => {
       if (!open2) return;
       const dialog = dialogRef.current;
       if (dialog === null) return;
@@ -35443,7 +35773,7 @@ ${trimmed2}`;
       reset();
       closeRef.current?.focus({ preventScroll: true });
     }, [open2, reset]);
-    (0, import_react16.useEffect)(() => {
+    (0, import_react17.useEffect)(() => {
       const shell = shellRef.current;
       if (shell === null) return;
       const onFullscreenChange = () => {
@@ -35456,7 +35786,7 @@ ${trimmed2}`;
       document.addEventListener("fullscreenchange", onFullscreenChange);
       return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
     }, []);
-    (0, import_react16.useEffect)(() => {
+    (0, import_react17.useEffect)(() => {
       if (open2) return;
       setFullscreen(false);
       const shell = shellRef.current;
@@ -35465,7 +35795,7 @@ ${trimmed2}`;
         });
       }
     }, [open2]);
-    (0, import_react16.useEffect)(() => {
+    (0, import_react17.useEffect)(() => {
       const shell = shellRef.current;
       if (shell === null) return;
       return () => {
@@ -35475,7 +35805,7 @@ ${trimmed2}`;
         }
       };
     }, []);
-    (0, import_react16.useEffect)(() => {
+    (0, import_react17.useEffect)(() => {
       const stage = stageRef.current;
       if (stage === null || !open2) return;
       let lastPixelWheelAt = -Infinity;
@@ -35751,9 +36081,9 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
-  var import_react17 = __toESM(require_react(), 1);
+  var import_react18 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
   var PlotBlock_default = { "module": "g_a03e72_module", "css": "g_a03e72_css", "block": "g_a03e72_block", "title": "g_a03e72_title", "gridLine": "g_a03e72_gridLine", "axis": "g_a03e72_axis", "tick": "g_a03e72_tick", "line": "g_a03e72_line", "area": "g_a03e72_area", "scatterDot": "g_a03e72_scatterDot", "legend": "g_a03e72_legend", "legendItem": "g_a03e72_legendItem", "legendSwatch": "g_a03e72_legendSwatch", "empty": "g_a03e72_empty", "emptyRow": "g_a03e72_emptyRow", "surface": "g_a03e72_surface", "plotTools": "g_a03e72_plotTools", "plotHint": "g_a03e72_plotHint", "plotReset": "g_a03e72_plotReset", "sliders": "g_a03e72_sliders", "sliderRow": "g_a03e72_sliderRow", "sliderName": "g_a03e72_sliderName", "slider": "g_a03e72_slider", "sliderValue": "g_a03e72_sliderValue", "animBar": "g_a03e72_animBar", "playBtn": "g_a03e72_playBtn", "animTrack": "g_a03e72_animTrack", "animFill": "g_a03e72_animFill", "resetBtn": "g_a03e72_resetBtn", "slidersHead": "g_a03e72_slidersHead", "slidersTitle": "g_a03e72_slidersTitle" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
@@ -35820,7 +36150,7 @@ ${trimmed2}`;
       key
     );
   }
-  var PlotBlock = (0, import_react17.memo)(function PlotBlock2({
+  var PlotBlock = (0, import_react18.memo)(function PlotBlock2({
     series,
     xMin: propXMin = -5,
     xMax: propXMax = 5,
@@ -35829,7 +36159,7 @@ ${trimmed2}`;
     title
   }) {
     const t2 = useT();
-    const [view, setView] = (0, import_react17.useState)(() => {
+    const [view, setView] = (0, import_react18.useState)(() => {
       const defaults = {};
       for (const [si, s] of series.entries()) {
         for (const p of s.params ?? []) {
@@ -35852,8 +36182,8 @@ ${trimmed2}`;
         yMax: yMax ?? autoHi
       };
     });
-    const dragRef = (0, import_react17.useRef)(null);
-    const [params, setParams] = (0, import_react17.useState)(() => ({}));
+    const dragRef = (0, import_react18.useRef)(null);
+    const [params, setParams] = (0, import_react18.useState)(() => ({}));
     const animParam = (() => {
       for (const [si, s] of series.entries()) {
         for (const p of s.params ?? []) {
@@ -35864,10 +36194,10 @@ ${trimmed2}`;
       }
       return null;
     })();
-    const [playing, setPlaying] = (0, import_react17.useState)(false);
-    const [animProgress, setAnimProgress] = (0, import_react17.useState)(0);
-    const animRef = (0, import_react17.useRef)(null);
-    (0, import_react17.useEffect)(() => {
+    const [playing, setPlaying] = (0, import_react18.useState)(false);
+    const [animProgress, setAnimProgress] = (0, import_react18.useState)(0);
+    const animRef = (0, import_react18.useRef)(null);
+    (0, import_react18.useEffect)(() => {
       if (!playing || animParam === null) return;
       const key = `${animParam.si}:${animParam.param.name}`;
       let cycleFrom = params[key] ?? animParam.param.value;
@@ -35969,8 +36299,8 @@ ${trimmed2}`;
     const onPointerUp = () => {
       dragRef.current = null;
     };
-    const svgRef = (0, import_react17.useRef)(null);
-    (0, import_react17.useEffect)(() => {
+    const svgRef = (0, import_react18.useRef)(null);
+    (0, import_react18.useEffect)(() => {
       const el = svgRef.current;
       if (el === null) return;
       const onWheel = (e) => {
@@ -35988,7 +36318,7 @@ ${trimmed2}`;
       return () => el.removeEventListener("wheel", onWheel);
     }, [xMin, xMax, fromX]);
     const hasParams = series.some((s) => (s.params?.length ?? 0) > 0);
-    const initialX = (0, import_react17.useRef)({ min: propXMin, max: propXMax });
+    const initialX = (0, import_react18.useRef)({ min: propXMin, max: propXMax });
     const viewMoved = Math.abs(xMin - initialX.current.min) > 1e-6 || Math.abs(xMax - initialX.current.max) > 1e-6;
     const resetView = () => {
       setView((prev) => ({ ...prev, xMin: initialX.current.min, xMax: initialX.current.max }));
@@ -36156,7 +36486,7 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
-  var import_react18 = __toESM(require_react(), 1);
+  var import_react19 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
   var DEFAULT_MERMAID_HEIGHT_MODE = "auto";
@@ -36174,7 +36504,7 @@ ${trimmed2}`;
   var current = DEFAULT_MERMAID_SIZE;
   var listeners3 = /* @__PURE__ */ new Set();
   function useMermaidSizeConfig() {
-    return (0, import_react18.useSyncExternalStore)(
+    return (0, import_react19.useSyncExternalStore)(
       (listener) => {
         listeners3.add(listener);
         return () => listeners3.delete(listener);
@@ -36192,7 +36522,7 @@ ${trimmed2}`;
     warning: GenuiBlock_default.calloutWarning,
     error: GenuiBlock_default.calloutError
   };
-  var CalloutNode = (0, import_react19.memo)(function CalloutNode2({ node }) {
+  var CalloutNode = (0, import_react20.memo)(function CalloutNode2({ node }) {
     const tone = node.tone ?? "info";
     const toneClass = CALLOUT_TONES2[tone] ?? GenuiBlock_default.calloutInfo;
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: `${GenuiBlock_default.callout} ${toneClass}`, "data-genui-callout": true, children: [
@@ -36200,7 +36530,7 @@ ${trimmed2}`;
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.calloutBody, children: renderInline(node.content) })
     ] });
   });
-  var StepsNode = (0, import_react19.memo)(function StepsNode2({ steps }) {
+  var StepsNode = (0, import_react20.memo)(function StepsNode2({ steps }) {
     const list = steps.steps.slice(0, GENUI_LIMITS.maxSteps);
     const current2 = steps.current;
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("ol", { className: GenuiBlock_default.steps, children: list.map((step, i) => {
@@ -36215,15 +36545,15 @@ ${trimmed2}`;
       ] }, i);
     }) });
   });
-  var KeyValueNode = (0, import_react19.memo)(function KeyValueNode2({ node }) {
+  var KeyValueNode = (0, import_react20.memo)(function KeyValueNode2({ node }) {
     const pairs = node.pairs.slice(0, GENUI_LIMITS.maxKeyValuePairs);
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("dl", { className: GenuiBlock_default.keyvalue, children: pairs.map((pair, i) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.kvRow, children: [
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("dt", { className: GenuiBlock_default.kvKey, children: renderInline(pair.key) }),
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("dd", { className: GenuiBlock_default.kvValue, children: renderInline(pair.value) })
     ] }, i)) });
   });
-  var PlotNode = (0, import_react19.memo)(function PlotNode2({ plot }) {
-    const series = (0, import_react19.useMemo)(
+  var PlotNode = (0, import_react20.memo)(function PlotNode2({ plot }) {
+    const series = (0, import_react20.useMemo)(
       () => plot.series.slice(0, GENUI_LIMITS.maxPlotSeries).map((s) => ({ expr: s.expr, label: s.label, color: s.color, kind: s.kind, params: s.params })),
       [plot]
     );
@@ -36239,11 +36569,11 @@ ${trimmed2}`;
       }
     );
   });
-  var DiffNode = (0, import_react19.memo)(function DiffNode2({ node }) {
+  var DiffNode = (0, import_react20.memo)(function DiffNode2({ node }) {
     useT();
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DiffBlock2, { diffs: node.diffs, labels: diffBlockLabels() });
   });
-  var JsonNode = (0, import_react19.memo)(function JsonNode2({ node }) {
+  var JsonNode = (0, import_react20.memo)(function JsonNode2({ node }) {
     useT();
     const data = node.value;
     if (typeof data !== "object" || data === null) {
@@ -36251,17 +36581,17 @@ ${trimmed2}`;
     }
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(JsonTree2, { data, label: "JSON", labels: jsonTreeLabels(), copyable: true });
   });
-  var CodeNode = (0, import_react19.memo)(function CodeNode2({ node }) {
+  var CodeNode = (0, import_react20.memo)(function CodeNode2({ node }) {
     useT();
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(CodeBlock3, { ...codeBlockLabels(), code: node.code.slice(0, GENUI_LIMITS.maxCode), lang: node.lang });
   });
   function TabsNode({ tabs, onAction, depth = 0, answers, path: path2 = "" }) {
-    const [active3, setActive] = (0, import_react19.useState)(0);
-    const uid = (0, import_react19.useId)();
+    const [active3, setActive] = (0, import_react20.useState)(0);
+    const uid = (0, import_react20.useId)();
     const list = tabs.tabs.slice(0, GENUI_LIMITS.maxTabs);
     const safeActive = list.length === 0 ? 0 : Math.min(active3, list.length - 1);
     const current2 = list[safeActive];
-    (0, import_react19.useEffect)(() => {
+    (0, import_react20.useEffect)(() => {
       if (safeActive !== active3) setActive(safeActive);
     }, [active3, safeActive]);
     const move = (next) => {
@@ -36313,8 +36643,8 @@ ${trimmed2}`;
     ] });
   }
   function AccordionNode({ node, onAction, depth = 0, answers, path: path2 = "" }) {
-    const [open2, setOpen] = (0, import_react19.useState)(0);
-    const uid = (0, import_react19.useId)();
+    const [open2, setOpen] = (0, import_react20.useState)(0);
+    const uid = (0, import_react20.useId)();
     const items = node.items.slice(0, GENUI_LIMITS.maxAccordionItems);
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.accordion, children: items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.accItem, children: [
       /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
@@ -36363,14 +36693,14 @@ ${trimmed2}`;
     }
     return text2;
   }
-  var CopyNode = (0, import_react19.memo)(function CopyNode2({ node, path: path2 }) {
+  var CopyNode = (0, import_react20.memo)(function CopyNode2({ node, path: path2 }) {
     const t2 = useT();
-    const [copied, setCopied] = (0, import_react19.useState)(false);
+    const [copied, setCopied] = (0, import_react20.useState)(false);
     const outcome = useCardResult();
-    const [localExpanded, setLocalExpanded] = (0, import_react19.useState)(false);
-    const previewState = (0, import_react19.useContext)(CopyPreviewContext);
+    const [localExpanded, setLocalExpanded] = (0, import_react20.useState)(false);
+    const previewState = (0, import_react20.useContext)(CopyPreviewContext);
     const expanded = path2 === void 0 || previewState === void 0 ? localExpanded : previewState.expanded.has(path2);
-    const previewId = (0, import_react19.useId)();
+    const previewId = (0, import_react20.useId)();
     const chip = /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         "button",
@@ -36418,31 +36748,31 @@ ${trimmed2}`;
       visible && preview.length < node.text.length && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.copyPreviewHint, children: t2("label.copyPreviewTruncated") })
     ] });
   });
-  var MermaidNode = (0, import_react19.memo)(function MermaidNode2({ node }) {
+  var MermaidNode = (0, import_react20.memo)(function MermaidNode2({ node }) {
     const t2 = useT();
     const size2 = useMermaidSizeConfig();
-    const [state, setState] = (0, import_react19.useState)({ status: "loading" });
-    const [zoomed, setZoomed] = (0, import_react19.useState)(false);
-    const ref = (0, import_react19.useRef)(null);
-    const openerRef = (0, import_react19.useRef)(null);
-    const zoomedRef = (0, import_react19.useRef)(false);
+    const [state, setState] = (0, import_react20.useState)({ status: "loading" });
+    const [zoomed, setZoomed] = (0, import_react20.useState)(false);
+    const ref = (0, import_react20.useRef)(null);
+    const openerRef = (0, import_react20.useRef)(null);
+    const zoomedRef = (0, import_react20.useRef)(false);
     const code = node.code.slice(0, GENUI_LIMITS.maxMermaid);
     zoomedRef.current = zoomed;
-    const restoreFocus = (0, import_react19.useCallback)(() => {
+    const restoreFocus = (0, import_react20.useCallback)(() => {
       const opener = openerRef.current;
       openerRef.current = null;
       if (opener?.isConnected === true) opener.focus({ preventScroll: true });
     }, []);
-    const closeZoom = (0, import_react19.useCallback)(() => {
+    const closeZoom = (0, import_react20.useCallback)(() => {
       setZoomed(false);
       restoreFocus();
     }, [restoreFocus]);
-    const openZoom = (0, import_react19.useCallback)((opener) => {
+    const openZoom = (0, import_react20.useCallback)((opener) => {
       track("mermaid.preview");
       openerRef.current = opener;
       setZoomed(true);
     }, []);
-    const onDiagramClick = (0, import_react19.useCallback)((event) => {
+    const onDiagramClick = (0, import_react20.useCallback)((event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (target.closest("a") !== null) return;
@@ -36450,8 +36780,8 @@ ${trimmed2}`;
       const opener = event.currentTarget.parentElement?.querySelector('button[aria-haspopup="dialog"]');
       if (opener !== null && opener !== void 0) openZoom(opener);
     }, [openZoom]);
-    (0, import_react19.useEffect)(() => restoreFocus, [restoreFocus]);
-    (0, import_react19.useEffect)(() => {
+    (0, import_react20.useEffect)(() => restoreFocus, [restoreFocus]);
+    (0, import_react20.useEffect)(() => {
       let alive = true;
       let visible = typeof IntersectionObserver === "undefined";
       let finished = false;
@@ -36598,12 +36928,12 @@ ${trimmed2}`;
       state.status === "ready" && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(MermaidZoomDialog, { html: state.html, open: zoomed, onClose: closeZoom })
     ] });
   });
-  var Scene3DNode = (0, import_react19.memo)(function Scene3DNode2({ node }) {
+  var Scene3DNode = (0, import_react20.memo)(function Scene3DNode2({ node }) {
     const t2 = useT();
-    const [status, setStatus] = (0, import_react19.useState)("loading");
-    const ref = (0, import_react19.useRef)(null);
+    const [status, setStatus] = (0, import_react20.useState)("loading");
+    const ref = (0, import_react20.useRef)(null);
     const scene = node.meshes.length > GENUI_LIMITS.maxMeshes ? { ...node, meshes: node.meshes.slice(0, GENUI_LIMITS.maxMeshes) } : node;
-    (0, import_react19.useEffect)(() => {
+    (0, import_react20.useEffect)(() => {
       let alive = true;
       let dispose;
       void Promise.resolve().then(() => (init_scene3d_lazy(), scene3d_lazy_exports)).then(async (m) => {
@@ -36627,7 +36957,7 @@ ${trimmed2}`;
       status === "error" && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.scene3dHint, children: t2("block.scene3dError") })
     ] });
   });
-  var TimelineNode = (0, import_react19.memo)(function TimelineNode2({ node }) {
+  var TimelineNode = (0, import_react20.memo)(function TimelineNode2({ node }) {
     const items = node.items.slice(0, GENUI_LIMITS.maxTimelineItems);
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.timeline, children: items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.tlItem, children: [
       /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.tlRail, children: [
@@ -36652,8 +36982,8 @@ ${trimmed2}`;
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("path", { d: "M8.7 1.7v4.3h4.2", fill: "none", stroke: "currentColor", strokeWidth: "1.2" })
     ] });
   }
-  var FileTreeNode = (0, import_react19.memo)(function FileTreeNode2({ node }) {
-    const [collapsed, setCollapsed] = (0, import_react19.useState)(/* @__PURE__ */ new Set());
+  var FileTreeNode = (0, import_react20.memo)(function FileTreeNode2({ node }) {
+    const [collapsed, setCollapsed] = (0, import_react20.useState)(/* @__PURE__ */ new Set());
     const toggle = (k) => {
       setCollapsed((prev) => {
         const next = new Set(prev);
@@ -36697,11 +37027,11 @@ ${trimmed2}`;
     };
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.fileTree, children: node.items.slice(0, GENUI_LIMITS.maxListItems).map((n, i) => renderNode2(n, 0, String(i))) });
   });
-  var QuizNode = (0, import_react19.memo)(function QuizNode2({ node, onAction }) {
+  var QuizNode = (0, import_react20.memo)(function QuizNode2({ node, onAction }) {
     const t2 = useT();
     const outcome = useCardResult();
-    const [selected, setSelected] = (0, import_react19.useState)(null);
-    const [prevId, setPrevId] = (0, import_react19.useState)(node.id);
+    const [selected, setSelected] = (0, import_react20.useState)(null);
+    const [prevId, setPrevId] = (0, import_react20.useState)(node.id);
     if (node.id !== prevId) {
       setPrevId(node.id);
       setSelected(null);
@@ -36752,7 +37082,7 @@ ${trimmed2}`;
       ] })
     ] });
   });
-  var BreadcrumbNode = (0, import_react19.memo)(function BreadcrumbNode2({ node }) {
+  var BreadcrumbNode = (0, import_react20.memo)(function BreadcrumbNode2({ node }) {
     const items = node.items.slice(0, GENUI_LIMITS.maxBreadcrumbItems);
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("nav", { className: GenuiBlock_default.breadcrumb, "aria-label": "breadcrumb", children: items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: GenuiBlock_default.bcItem, children: [
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: `${GenuiBlock_default.bcText} ${i === items.length - 1 ? GenuiBlock_default.bcCurrent : ""}`, children: renderInline(item) }),
@@ -36761,7 +37091,7 @@ ${trimmed2}`;
   });
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
-  var import_react20 = __toESM(require_react(), 1);
+  var import_react21 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
   var R = 8;
@@ -37683,23 +38013,23 @@ ${trimmed2}`;
     return `genui-diagram-${uidCounter}`;
   }
   function DiagramNode({ node, answers }) {
-    const uid = (0, import_react20.useMemo)(nextUid, []);
-    const [localSelection, setLocalSelection] = (0, import_react20.useState)({ scope: node.id, id: "" });
+    const uid = (0, import_react21.useMemo)(nextUid, []);
+    const [localSelection, setLocalSelection] = (0, import_react21.useState)({ scope: node.id, id: "" });
     const storedSelection = node.id === void 0 ? void 0 : answers?.fields[node.id];
     const scopedSelection = localSelection.scope === node.id ? localSelection.id : "";
     const candidate = storedSelection ?? scopedSelection;
     const selectableNodes = node.nodes.slice(0, GENUI_LIMITS.maxDiagramNodes);
     const selected = selectableNodes.some((item) => item.id === candidate) ? candidate : "";
     const selectedNode = selectableNodes.find((item) => item.id === selected);
-    const palette = (0, import_react20.useMemo)(() => resolvePalette(node.variant, node.theme), [node.variant, node.theme]);
-    const layout = (0, import_react20.useMemo)(() => resolveLayout(node, buildParentMap(node.edges ?? [])), [node]);
+    const palette = (0, import_react21.useMemo)(() => resolvePalette(node.variant, node.theme), [node.variant, node.theme]);
+    const layout = (0, import_react21.useMemo)(() => resolveLayout(node, buildParentMap(node.edges ?? [])), [node]);
     const titleId = `${uid}-title`;
     const captionId = `${uid}-caption`;
     const descId = `${uid}-desc`;
     const nodes = layout.nodes.slice(0, GENUI_LIMITS.maxDiagramNodes);
     const edges = layout.edges.slice(0, GENUI_LIMITS.maxDiagramEdges);
     const zones = (node.zones ?? []).slice(0, GENUI_LIMITS.maxDiagramZones);
-    (0, import_react20.useEffect)(() => {
+    (0, import_react21.useEffect)(() => {
       if (node.id !== void 0 && storedSelection === void 0 && localSelection.scope === void 0 && localSelection.id !== "") {
         answers?.setField(node.id, localSelection.id);
         setLocalSelection({ scope: node.id, id: localSelection.id });
@@ -37796,27 +38126,27 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
-  var import_react21 = __toESM(require_react(), 1);
+  var import_react22 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
   var image_default = { "module": "g_5eb441_module", "css": "g_5eb441_css", "zoom": "g_5eb441_zoom", "expand": "g_5eb441_expand", "dialog": "g_5eb441_dialog", "dialogHead": "g_5eb441_dialogHead", "dialogTitle": "g_5eb441_dialogTitle", "dialogClose": "g_5eb441_dialogClose", "frame": "g_5eb441_frame", "image": "g_5eb441_image", "dialogCaption": "g_5eb441_dialogCaption" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_jsx_runtime15 = __toESM(require_jsx_runtime(), 1);
   function ImageNode({ node }) {
     const t2 = useT();
-    const id = (0, import_react21.useId)();
-    const [failed, setFailed] = (0, import_react21.useState)(false);
-    const [zoomed, setZoomed] = (0, import_react21.useState)(false);
-    const dialogRef = (0, import_react21.useRef)(null);
-    const closeRef = (0, import_react21.useRef)(null);
-    const openerRef = (0, import_react21.useRef)(null);
-    const restoreFocus = (0, import_react21.useCallback)(() => {
+    const id = (0, import_react22.useId)();
+    const [failed, setFailed] = (0, import_react22.useState)(false);
+    const [zoomed, setZoomed] = (0, import_react22.useState)(false);
+    const dialogRef = (0, import_react22.useRef)(null);
+    const closeRef = (0, import_react22.useRef)(null);
+    const openerRef = (0, import_react22.useRef)(null);
+    const restoreFocus = (0, import_react22.useCallback)(() => {
       const opener = openerRef.current;
       openerRef.current = null;
       if (opener?.isConnected === true) opener.focus({ preventScroll: true });
     }, []);
-    const close2 = (0, import_react21.useCallback)(() => {
+    const close2 = (0, import_react22.useCallback)(() => {
       setZoomed(false);
       const dialog = dialogRef.current;
       if (dialog !== null) {
@@ -37825,7 +38155,7 @@ ${trimmed2}`;
       }
       restoreFocus();
     }, [restoreFocus]);
-    (0, import_react21.useLayoutEffect)(() => {
+    (0, import_react22.useLayoutEffect)(() => {
       if (!zoomed) return;
       const dialog = dialogRef.current;
       if (dialog === null || dialog.open) return;
@@ -37833,7 +38163,7 @@ ${trimmed2}`;
       else dialog.setAttribute("open", "");
       closeRef.current?.focus({ preventScroll: true });
     }, [zoomed]);
-    (0, import_react21.useEffect)(() => restoreFocus, [restoreFocus]);
+    (0, import_react22.useEffect)(() => restoreFocus, [restoreFocus]);
     const onDialogKeyDown = (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key !== "Escape") return;
@@ -37914,10 +38244,10 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
-  var import_react23 = __toESM(require_react(), 1);
+  var import_react24 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/qrcode.react@4.2.0_react@19.3.1/node_modules/qrcode.react/lib/esm/index.js
-  var import_react22 = __toESM(require_react(), 1);
+  var import_react23 = __toESM(require_react(), 1);
   var __defProp2 = Object.defineProperty;
   var __getOwnPropSymbols = Object.getOwnPropertySymbols;
   var __hasOwnProp2 = Object.prototype.hasOwnProperty;
@@ -38750,7 +39080,7 @@ ${trimmed2}`;
     size: size2,
     boostLevel
   }) {
-    let qrcode = import_react22.default.useMemo(() => {
+    let qrcode = import_react23.default.useMemo(() => {
       const values = Array.isArray(value) ? value : [value];
       const segments = values.reduce((accum, v) => {
         accum.push(...qrcodegen_default.QrSegment.makeSegments(v));
@@ -38765,7 +39095,7 @@ ${trimmed2}`;
         boostLevel
       );
     }, [value, level, minVersion, boostLevel]);
-    const { cells, margin, numCells, calculatedImageSettings } = import_react22.default.useMemo(() => {
+    const { cells, margin, numCells, calculatedImageSettings } = import_react23.default.useMemo(() => {
       let cells2 = qrcode.getModules();
       const margin2 = getMarginSize(includeMargin, marginSize);
       const numCells2 = cells2.length + margin2 * 2;
@@ -38798,7 +39128,7 @@ ${trimmed2}`;
     }
     return true;
   }();
-  var QRCodeCanvas = import_react22.default.forwardRef(
+  var QRCodeCanvas = import_react23.default.forwardRef(
     function QRCodeCanvas2(props, forwardedRef) {
       const _a = props, {
         value,
@@ -38825,9 +39155,9 @@ ${trimmed2}`;
       ]);
       const _b = extraProps, { style } = _b, otherProps = __objRest(_b, ["style"]);
       const imgSrc = imageSettings == null ? void 0 : imageSettings.src;
-      const _canvas = import_react22.default.useRef(null);
-      const _image = import_react22.default.useRef(null);
-      const setCanvasRef = import_react22.default.useCallback(
+      const _canvas = import_react23.default.useRef(null);
+      const _image = import_react23.default.useRef(null);
+      const setCanvasRef = import_react23.default.useCallback(
         (node) => {
           _canvas.current = node;
           if (typeof forwardedRef === "function") {
@@ -38838,7 +39168,7 @@ ${trimmed2}`;
         },
         [forwardedRef]
       );
-      const [isImgLoaded, setIsImageLoaded] = import_react22.default.useState(false);
+      const [isImgLoaded, setIsImageLoaded] = import_react23.default.useState(false);
       const { margin, cells, numCells, calculatedImageSettings } = useQRCode({
         value,
         level,
@@ -38849,7 +39179,7 @@ ${trimmed2}`;
         imageSettings,
         size: size2
       });
-      import_react22.default.useEffect(() => {
+      import_react23.default.useEffect(() => {
         if (_canvas.current != null) {
           const canvas = _canvas.current;
           const ctx = canvas.getContext("2d");
@@ -38899,13 +39229,13 @@ ${trimmed2}`;
           }
         }
       });
-      import_react22.default.useEffect(() => {
+      import_react23.default.useEffect(() => {
         setIsImageLoaded(false);
       }, [imgSrc]);
       const canvasStyle = __spreadValues({ height: size2, width: size2 }, style);
       let img = null;
       if (imgSrc != null) {
-        img = /* @__PURE__ */ import_react22.default.createElement(
+        img = /* @__PURE__ */ import_react23.default.createElement(
           "img",
           {
             src: imgSrc,
@@ -38919,7 +39249,7 @@ ${trimmed2}`;
           }
         );
       }
-      return /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement(
+      return /* @__PURE__ */ import_react23.default.createElement(import_react23.default.Fragment, null, /* @__PURE__ */ import_react23.default.createElement(
         "canvas",
         __spreadValues({
           style: canvasStyle,
@@ -38932,7 +39262,7 @@ ${trimmed2}`;
     }
   );
   QRCodeCanvas.displayName = "QRCodeCanvas";
-  var QRCodeSVG = import_react22.default.forwardRef(
+  var QRCodeSVG = import_react23.default.forwardRef(
     function QRCodeSVG2(props, forwardedRef) {
       const _a = props, {
         value,
@@ -38978,7 +39308,7 @@ ${trimmed2}`;
             calculatedImageSettings.excavation
           );
         }
-        image = /* @__PURE__ */ import_react22.default.createElement(
+        image = /* @__PURE__ */ import_react23.default.createElement(
           "image",
           {
             href: imageSettings.src,
@@ -38993,7 +39323,7 @@ ${trimmed2}`;
         );
       }
       const fgPath = generatePath(cellsToDraw, margin);
-      return /* @__PURE__ */ import_react22.default.createElement(
+      return /* @__PURE__ */ import_react23.default.createElement(
         "svg",
         __spreadValues({
           height: size2,
@@ -39002,8 +39332,8 @@ ${trimmed2}`;
           ref: forwardedRef,
           role: "img"
         }, otherProps),
-        !!title && /* @__PURE__ */ import_react22.default.createElement("title", null, title),
-        /* @__PURE__ */ import_react22.default.createElement(
+        !!title && /* @__PURE__ */ import_react23.default.createElement("title", null, title),
+        /* @__PURE__ */ import_react23.default.createElement(
           "path",
           {
             fill: bgColor,
@@ -39011,14 +39341,14 @@ ${trimmed2}`;
             shapeRendering: "crispEdges"
           }
         ),
-        /* @__PURE__ */ import_react22.default.createElement("path", { fill: fgColor, d: fgPath, shapeRendering: "crispEdges" }),
+        /* @__PURE__ */ import_react23.default.createElement("path", { fill: fgColor, d: fgPath, shapeRendering: "crispEdges" }),
         image
       );
     }
   );
   QRCodeSVG.displayName = "QRCodeSVG";
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
   var qrcode_default = { "figure": "g_796dcb_figure", "frame": "g_796dcb_frame", "svg": "g_796dcb_svg", "loading": "g_796dcb_loading", "locked": "g_796dcb_locked", "note": "g_796dcb_note", "error": "g_796dcb_error", "message": "g_796dcb_message", "approve": "g_796dcb_approve" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
@@ -39034,9 +39364,9 @@ ${trimmed2}`;
     const scanOnce = scan?.once !== false;
     const size2 = Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(node.size ?? 180)));
     const scanKey = scan === void 0 || sessionId === void 0 || scanMessage === void 0 ? void 0 : JSON.stringify([sessionId, scanMessage, scanOnce]);
-    const [approved, setApproved] = (0, import_react23.useState)();
-    const [minted, setMinted] = (0, import_react23.useState)(void 0);
-    (0, import_react23.useEffect)(() => {
+    const [approved, setApproved] = (0, import_react24.useState)();
+    const [minted, setMinted] = (0, import_react24.useState)(void 0);
+    (0, import_react24.useEffect)(() => {
       if (scanKey === void 0 || sessionId === void 0 || scanMessage === void 0 || approved !== scanKey) return;
       const controller = new AbortController();
       setMinted({ key: scanKey, state: { status: "idle" } });
@@ -39098,26 +39428,26 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
-  var import_react24 = __toESM(require_react(), 1);
+  var import_react25 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
   var gallery_default = { "gallery": "g_477e83_gallery", "header": "g_477e83_header", "lightboxFooter": "g_477e83_lightboxFooter", "title": "g_477e83_title", "controls": "g_477e83_controls", "carouselControls": "g_477e83_carouselControls", "trackWrap": "g_477e83_trackWrap", "control": "g_477e83_control", "carouselControl": "g_477e83_carouselControl", "previous": "g_477e83_previous", "next": "g_477e83_next", "thumbnail": "g_477e83_thumbnail", "track": "g_477e83_track", "slide": "g_477e83_slide", "empty": "g_477e83_empty", "position": "g_477e83_position", "imageGrid": "g_477e83_imageGrid", "imageTile": "g_477e83_imageTile", "thumbnailImage": "g_477e83_thumbnailImage", "expandHint": "g_477e83_expandHint", "caption": "g_477e83_caption", "imageError": "g_477e83_imageError", "dialog": "g_477e83_dialog", "expandedFigure": "g_477e83_expandedFigure", "expandedFrame": "g_477e83_expandedFrame", "expandedImage": "g_477e83_expandedImage" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_jsx_runtime17 = __toESM(require_jsx_runtime(), 1);
   function CarouselNode({ node, children }) {
     const t2 = useT();
-    const id = (0, import_react24.useId)();
-    const trackRef = (0, import_react24.useRef)(null);
-    const previousRef = (0, import_react24.useRef)(null);
-    const nextRef = (0, import_react24.useRef)(null);
-    const [edges, setEdges] = (0, import_react24.useState)({ previous: false, next: false });
-    const [hasOverflow, setHasOverflow] = (0, import_react24.useState)(false);
+    const id = (0, import_react25.useId)();
+    const trackRef = (0, import_react25.useRef)(null);
+    const previousRef = (0, import_react25.useRef)(null);
+    const nextRef = (0, import_react25.useRef)(null);
+    const [edges, setEdges] = (0, import_react25.useState)({ previous: false, next: false });
+    const [hasOverflow, setHasOverflow] = (0, import_react25.useState)(false);
     const slides = children.slice(0, GENUI_LIMITS.maxCarouselItems);
     const itemWidth = num(node.itemWidth, 80, 640) ?? 240;
     const rawGap = num(node.gap, 0, Number.MAX_SAFE_INTEGER / 4);
     const gap = rawGap === void 0 ? 12 : rawGap * 4;
-    const measure = (0, import_react24.useCallback)(() => {
+    const measure = (0, import_react25.useCallback)(() => {
       const track2 = trackRef.current;
       if (track2 === null) return;
       const maximum = Math.max(0, track2.scrollWidth - track2.clientWidth);
@@ -39127,7 +39457,7 @@ ${trimmed2}`;
       setHasOverflow((current2) => current2 === maximum > 1 ? current2 : maximum > 1);
       setEdges((current2) => current2.previous === next.previous && current2.next === next.next ? current2 : next);
     }, []);
-    (0, import_react24.useLayoutEffect)(() => {
+    (0, import_react25.useLayoutEffect)(() => {
       const track2 = trackRef.current;
       if (track2 === null) return;
       measure();
@@ -39222,7 +39552,7 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
-  var import_react25 = __toESM(require_react(), 1);
+  var import_react26 = __toESM(require_react(), 1);
   var import_jsx_runtime18 = __toESM(require_jsx_runtime(), 1);
   function entriesOf(items) {
     const occurrences = /* @__PURE__ */ new Map();
@@ -39236,7 +39566,7 @@ ${trimmed2}`;
   }
   function GalleryImage({ entry, expanded = false, onRatio }) {
     const t2 = useT();
-    const [failed, setFailed] = (0, import_react25.useState)(false);
+    const [failed, setFailed] = (0, import_react26.useState)(false);
     if (entry.src === void 0 || failed) return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: gallery_default.imageError, role: expanded ? "alert" : void 0, children: t2("block.imageError") });
     return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
       "img",
@@ -39257,7 +39587,7 @@ ${trimmed2}`;
   }
   function Thumbnail({ entry, position, onOpen }) {
     const t2 = useT();
-    const [ratio, setRatio] = (0, import_react25.useState)(4 / 3);
+    const [ratio, setRatio] = (0, import_react26.useState)(4 / 3);
     return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("figure", { className: gallery_default.imageTile, style: { "--gallery-image-ratio": Math.max(0.6, Math.min(2.4, ratio)) }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
         "button",
@@ -39278,23 +39608,23 @@ ${trimmed2}`;
   }
   function ImageGroupNode({ node }) {
     const t2 = useT();
-    const id = (0, import_react25.useId)();
-    const rootRef = (0, import_react25.useRef)(null);
-    const dialogRef = (0, import_react25.useRef)(null);
-    const closeRef = (0, import_react25.useRef)(null);
-    const openerRef = (0, import_react25.useRef)(null);
-    const [selectedKey, setSelectedKey] = (0, import_react25.useState)(null);
+    const id = (0, import_react26.useId)();
+    const rootRef = (0, import_react26.useRef)(null);
+    const dialogRef = (0, import_react26.useRef)(null);
+    const closeRef = (0, import_react26.useRef)(null);
+    const openerRef = (0, import_react26.useRef)(null);
+    const [selectedKey, setSelectedKey] = (0, import_react26.useState)(null);
     const entries = entriesOf(node.items);
     const selectedIndex = entries.findIndex((entry) => entry.key === selectedKey);
     const selected = entries[selectedIndex];
-    const restoreFocus = (0, import_react25.useCallback)(() => {
+    const restoreFocus = (0, import_react26.useCallback)(() => {
       const opener = openerRef.current;
       openerRef.current = null;
       if (opener === null) return;
       if (opener.isConnected) opener.focus({ preventScroll: true });
       else rootRef.current?.focus({ preventScroll: true });
     }, []);
-    const close2 = (0, import_react25.useCallback)(() => {
+    const close2 = (0, import_react26.useCallback)(() => {
       setSelectedKey(null);
       const dialog = dialogRef.current;
       if (dialog?.open) {
@@ -39303,7 +39633,7 @@ ${trimmed2}`;
       }
       restoreFocus();
     }, [restoreFocus]);
-    (0, import_react25.useLayoutEffect)(() => {
+    (0, import_react26.useLayoutEffect)(() => {
       if (selectedKey === null) return;
       if (selectedIndex < 0) {
         close2();
@@ -39315,7 +39645,7 @@ ${trimmed2}`;
       else dialog.setAttribute("open", "");
       closeRef.current?.focus({ preventScroll: true });
     }, [selectedKey, selectedIndex, close2]);
-    (0, import_react25.useEffect)(() => restoreFocus, [restoreFocus]);
+    (0, import_react26.useEffect)(() => restoreFocus, [restoreFocus]);
     const select = (index) => {
       const entry = entries[index];
       if (entry !== void 0) setSelectedKey(entry.key);
@@ -39403,9 +39733,9 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
-  var import_react26 = __toESM(require_react(), 1);
+  var import_react27 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
   var compare_default = { "compare": "g_bff19b_compare", "title": "g_bff19b_title", "grid": "g_bff19b_grid", "stack": "g_bff19b_stack", "panel": "g_bff19b_panel", "frame": "g_bff19b_frame", "slider": "g_bff19b_slider", "hit": "g_bff19b_hit", "image": "g_bff19b_image", "broken": "g_bff19b_broken", "chip": "g_bff19b_chip", "chipLeft": "g_bff19b_chipLeft", "chipRight": "g_bff19b_chipRight", "expand": "g_bff19b_expand", "caption": "g_bff19b_caption", "srOnly": "g_bff19b_srOnly", "captions": "g_bff19b_captions", "sliderImage": "g_bff19b_sliderImage", "divider": "g_bff19b_divider", "knob": "g_bff19b_knob", "range": "g_bff19b_range", "dialog": "g_bff19b_dialog", "dialogHead": "g_bff19b_dialogHead", "close": "g_bff19b_close", "expandedFrame": "g_bff19b_expandedFrame" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
@@ -39424,7 +39754,7 @@ ${trimmed2}`;
   }
   function Frame({ side, height, onOpen, expanded = false }) {
     const t2 = useT();
-    const [failed, setFailed] = (0, import_react26.useState)(false);
+    const [failed, setFailed] = (0, import_react27.useState)(false);
     const broken = side.src === void 0 || failed;
     const image = broken ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.broken, role: expanded ? "alert" : void 0, children: t2("block.imageError") }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
       "img",
@@ -39458,7 +39788,7 @@ ${trimmed2}`;
   }
   function Slider({ before, after, height }) {
     const t2 = useT();
-    const [pos, setPos] = (0, import_react26.useState)(50);
+    const [pos, setPos] = (0, import_react27.useState)(50);
     const broken = before.src === void 0 || after.src === void 0;
     return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: compare_default.slider, style: { height }, children: [
       broken ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.broken, children: t2("block.imageError") }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(import_jsx_runtime19.Fragment, { children: [
@@ -39495,22 +39825,22 @@ ${trimmed2}`;
   }
   function CompareNode({ node }) {
     const t2 = useT();
-    const id = (0, import_react26.useId)();
+    const id = (0, import_react27.useId)();
     const mode = node.mode ?? "side";
     const height = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.round(node.height ?? DEFAULT_HEIGHT)));
     const before = panelOf(node.before, t2("block.compareBefore"));
     const after = panelOf(node.after, t2("block.compareAfter"));
-    const dialogRef = (0, import_react26.useRef)(null);
-    const closeRef = (0, import_react26.useRef)(null);
-    const openerRef = (0, import_react26.useRef)(null);
-    const [zoom, setZoom] = (0, import_react26.useState)(null);
+    const dialogRef = (0, import_react27.useRef)(null);
+    const closeRef = (0, import_react27.useRef)(null);
+    const openerRef = (0, import_react27.useRef)(null);
+    const [zoom, setZoom] = (0, import_react27.useState)(null);
     const zoomed = zoom === "before" ? before : zoom === "after" ? after : void 0;
-    const restoreFocus = (0, import_react26.useCallback)(() => {
+    const restoreFocus = (0, import_react27.useCallback)(() => {
       const opener = openerRef.current;
       openerRef.current = null;
       if (opener?.isConnected === true) opener.focus({ preventScroll: true });
     }, []);
-    const close2 = (0, import_react26.useCallback)(() => {
+    const close2 = (0, import_react27.useCallback)(() => {
       setZoom(null);
       const dialog = dialogRef.current;
       if (dialog?.open === true) {
@@ -39519,7 +39849,7 @@ ${trimmed2}`;
       }
       restoreFocus();
     }, [restoreFocus]);
-    (0, import_react26.useLayoutEffect)(() => {
+    (0, import_react27.useLayoutEffect)(() => {
       if (zoom === null) return;
       const dialog = dialogRef.current;
       if (dialog === null || dialog.open) return;
@@ -39527,7 +39857,7 @@ ${trimmed2}`;
       else dialog.setAttribute("open", "");
       closeRef.current?.focus({ preventScroll: true });
     }, [zoom]);
-    (0, import_react26.useEffect)(() => restoreFocus, [restoreFocus]);
+    (0, import_react27.useEffect)(() => restoreFocus, [restoreFocus]);
     const onDialogKeyDown = (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "Escape") {
@@ -39583,9 +39913,9 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
-  var import_react27 = __toESM(require_react(), 1);
+  var import_react28 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
   var choices_default = { "choices": "g_5c0a8e_choices", "title": "g_5c0a8e_title", "prompt": "g_5c0a8e_prompt", "list": "g_5c0a8e_list", "row": "g_5c0a8e_row", "rowActive": "g_5c0a8e_rowActive", "rowDisabled": "g_5c0a8e_rowDisabled", "control": "g_5c0a8e_control", "body": "g_5c0a8e_body", "labelLine": "g_5c0a8e_labelLine", "label": "g_5c0a8e_label", "hint": "g_5c0a8e_hint", "meta": "g_5c0a8e_meta", "recommended": "g_5c0a8e_recommended", "unavailable": "g_5c0a8e_unavailable", "footer": "g_5c0a8e_footer", "submit": "g_5c0a8e_submit", "status": "g_5c0a8e_status", "localWarning": "g_5c0a8e_localWarning" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
@@ -39595,20 +39925,20 @@ ${trimmed2}`;
     const t2 = useT();
     const contextAction = useGenuiAction();
     const send = onAction ?? contextAction;
-    const name = (0, import_react27.useId)();
+    const name = (0, import_react28.useId)();
     const group = node.group;
     const grouped = group !== void 0 && answers !== void 0;
     const localOnly = !grouped && (node.action === void 0 || node.action.trim() === "");
     const locked = grouped && answers.locked;
     const single = node.mode !== "multi" || group !== void 0 && !isGroupedMultiChoice(node);
     const max = single ? 1 : Math.max(1, Math.min(node.max ?? node.items.length, node.items.length));
-    const items = (0, import_react27.useMemo)(() => node.items.slice(0, MAX_OPTIONS), [node.items]);
-    const [localSelected, setLocalSelected] = (0, import_react27.useState)([]);
-    const [submitted, setSubmitted] = (0, import_react27.useState)(false);
+    const items = (0, import_react28.useMemo)(() => node.items.slice(0, MAX_OPTIONS), [node.items]);
+    const [localSelected, setLocalSelected] = (0, import_react28.useState)([]);
+    const [submitted, setSubmitted] = (0, import_react28.useState)(false);
     const recorded = grouped && Object.hasOwn(answers.answers, group) ? answers.answers[group] : void 0;
     const groupedMulti = grouped && Object.hasOwn(answers.multiAnswers, group) ? answers.multiAnswers[group] : void 0;
     const selected = !grouped ? localSelected : single ? recorded === void 0 ? [] : [recorded] : groupedMulti ?? [];
-    const toggle = (0, import_react27.useCallback)((label) => {
+    const toggle = (0, import_react28.useCallback)((label) => {
       if (locked) return;
       if (grouped) {
         if (single) answers.setAnswer(group, label);
@@ -39688,7 +40018,7 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
-  var import_react28 = __toESM(require_react(), 1);
+  var import_react29 = __toESM(require_react(), 1);
   var import_jsx_runtime21 = __toESM(require_jsx_runtime(), 1);
   var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
   function parseSvgRoot(code) {
@@ -39715,8 +40045,8 @@ ${trimmed2}`;
   }
   function SvgNode2({ node }) {
     const oversized = node.code.length > GENUI_LIMITS.maxCode;
-    const src = (0, import_react28.useMemo)(() => oversized ? null : imageSource(node.code), [node.code, oversized]);
-    const [failedSource, setFailedSource] = (0, import_react28.useState)(null);
+    const src = (0, import_react29.useMemo)(() => oversized ? null : imageSource(node.code), [node.code, oversized]);
+    const [failedSource, setFailedSource] = (0, import_react29.useState)(null);
     return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { "data-genui-svg": true, children: [
       node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: GenuiBlock_default.echartTitle, children: renderInline(node.title) }),
       src === null || failedSource === src ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { children: [
@@ -39742,7 +40072,7 @@ ${trimmed2}`;
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
-  var import_react29 = __toESM(require_react(), 1);
+  var import_react30 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
   var VISUAL_BRIDGE = "dsh-genui:visual";
@@ -39808,19 +40138,19 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
 <body><iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="${escapeAttribute(label)}" srcdoc="${escapeAttribute(content)}"></iframe><script>${relay}<\/script></body></html>`;
   }
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
   var visual_default = { "frame": "g_3a856e_frame" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
   var import_jsx_runtime22 = __toESM(require_jsx_runtime(), 1);
   function VisualFrame({ html, title }) {
-    const frameRef = (0, import_react29.useRef)(null);
-    const [height, setHeight] = (0, import_react29.useState)();
-    const [error, setError] = (0, import_react29.useState)("");
+    const frameRef = (0, import_react30.useRef)(null);
+    const [height, setHeight] = (0, import_react30.useState)();
+    const [error, setError] = (0, import_react30.useState)("");
     const locale = getLocale();
     const genericLabel = t("block.visualLabel");
-    const doc = (0, import_react29.useMemo)(() => buildVisualDocument(html, genericLabel, locale), [html, genericLabel, locale]);
-    (0, import_react29.useLayoutEffect)(() => {
+    const doc = (0, import_react30.useMemo)(() => buildVisualDocument(html, genericLabel, locale), [html, genericLabel, locale]);
+    (0, import_react30.useLayoutEffect)(() => {
       const frame = frameRef.current;
       const owner = frame.ownerDocument;
       const view = owner.defaultView;
@@ -39880,7 +40210,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
-  var import_react30 = __toESM(require_react(), 1);
+  var import_react31 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   init_asset_loader();
@@ -40407,7 +40737,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
   var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
   function renderShape(shape, index) {
-    return (0, import_react30.createElement)(shape.tag, { ...shape.attrs, key: index });
+    return (0, import_react31.createElement)(shape.tag, { ...shape.attrs, key: index });
   }
   var SIZES = [16, 20, 24, 32];
   function clampSize(size2) {
@@ -40415,8 +40745,8 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return SIZES.reduce((best, s) => Math.abs(s - size2) < Math.abs(best - size2) ? s : best, 20);
   }
   function useIcon(name) {
-    const [glyph, setGlyph] = (0, import_react30.useState)(() => resolveIcon(name));
-    (0, import_react30.useEffect)(() => {
+    const [glyph, setGlyph] = (0, import_react31.useState)(() => resolveIcon(name));
+    (0, import_react31.useEffect)(() => {
       const immediate = resolveIcon(name);
       if (immediate !== void 0) {
         setGlyph(immediate);
@@ -40440,7 +40770,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }, [name]);
     return glyph;
   }
-  var IconNode = (0, import_react30.memo)(function IconNode2({ node }) {
+  var IconNode = (0, import_react31.memo)(function IconNode2({ node }) {
     const icon = useIcon(node.name);
     const size2 = clampSize(node.size);
     const tone = node.tone ?? "default";
@@ -40460,7 +40790,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   });
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
-  var import_react32 = __toESM(require_react(), 1);
+  var import_react33 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
   var MAP_MERCATOR_LATITUDE = 85.051129;
@@ -40552,13 +40882,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
-  var import_react31 = __toESM(require_react(), 1);
-  var GenuiMapContext = (0, import_react31.createContext)(void 0);
+  var import_react32 = __toESM(require_react(), 1);
+  var GenuiMapContext = (0, import_react32.createContext)(void 0);
   var hostConfig;
   var listeners5 = /* @__PURE__ */ new Set();
   function useGenuiMapConfig() {
-    const context = (0, import_react31.useContext)(GenuiMapContext);
-    const fallback = (0, import_react31.useSyncExternalStore)(
+    const context = (0, import_react32.useContext)(GenuiMapContext);
+    const fallback = (0, import_react32.useSyncExternalStore)(
       (listener) => {
         listeners5.add(listener);
         return () => listeners5.delete(listener);
@@ -40575,24 +40905,24 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return loadGenuiAsset("maplibre");
   }
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
   var map_default = { "map": "g_28a0d7_map", "canvas": "g_28a0d7_canvas", "controls": "g_28a0d7_controls", "location": "g_28a0d7_location", "locations": "g_28a0d7_locations", "description": "g_28a0d7_description", "status": "g_28a0d7_status", "routes": "g_28a0d7_routes" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
   var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
   function MapNode({ node: raw, answers }) {
     const t2 = useT();
-    const node = (0, import_react32.useMemo)(() => repairMap(raw) ?? { type: "map", locations: [] }, [raw]);
+    const node = (0, import_react33.useMemo)(() => repairMap(raw) ?? { type: "map", locations: [] }, [raw]);
     const config = useGenuiMapConfig();
-    const [localSelection, setLocalSelection] = (0, import_react32.useState)(node.selected ?? "");
+    const [localSelection, setLocalSelection] = (0, import_react33.useState)(node.selected ?? "");
     const stored = node.id !== void 0 && answers !== void 0 && Object.hasOwn(answers.fields, node.id) ? answers.fields[node.id] : void 0;
     const candidate = stored ?? localSelection;
     const selected = node.locations.some((location) => location.id === candidate) ? candidate : "";
-    const [status, setStatus] = (0, import_react32.useState)("loading");
-    const canvas = (0, import_react32.useRef)(null);
-    const controller = (0, import_react32.useRef)();
-    const uid = (0, import_react32.useId)();
-    const latest = (0, import_react32.useRef)({ node, selected, answers, t: t2 });
+    const [status, setStatus] = (0, import_react33.useState)("loading");
+    const canvas = (0, import_react33.useRef)(null);
+    const controller = (0, import_react33.useRef)();
+    const uid = (0, import_react33.useId)();
+    const latest = (0, import_react33.useRef)({ node, selected, answers, t: t2 });
     latest.current = { node, selected, answers, t: t2 };
     function choose(id) {
       const current2 = latest.current;
@@ -40601,13 +40931,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       if (current2.node.id !== void 0) current2.answers?.setField(current2.node.id, id);
       controller.current?.select(id);
     }
-    (0, import_react32.useEffect)(() => {
+    (0, import_react33.useEffect)(() => {
       if (candidate !== selected) setLocalSelection("");
       if (node.id !== void 0 && answers !== void 0 && stored !== selected && (stored !== void 0 || selected !== "")) {
         answers.setField(node.id, selected);
       }
     }, [node.id, selected, candidate, stored, answers]);
-    (0, import_react32.useEffect)(() => {
+    (0, import_react33.useEffect)(() => {
       let cancelled = false;
       let failed = false;
       let mounted;
@@ -40643,7 +40973,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         controller.current = void 0;
       };
     }, [config]);
-    (0, import_react32.useEffect)(() => {
+    (0, import_react33.useEffect)(() => {
       controller.current?.update(node, selected);
     }, [node, selected]);
     const hasPolarCoordinates = node.locations.some((location) => !isMapProjectable(location.coordinates)) || node.routes?.some((route) => route.coordinates.some((point) => !isMapProjectable(point))) || node.center !== void 0 && !isMapProjectable(node.center);
@@ -40677,7 +41007,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
-  var import_react33 = __toESM(require_react(), 1);
+  var import_react34 = __toESM(require_react(), 1);
   var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
   function readableOn(color2) {
     const fill = (color2 ?? "").trim();
@@ -40702,7 +41032,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const luminance = 0.2126 * channel(channels[0]) + 0.7152 * channel(channels[1]) + 0.0722 * channel(channels[2]);
     return luminance > 0.179 ? "#0d0d0d" : "#ffffff";
   }
-  var BlocksNode = (0, import_react33.memo)(function BlocksNode2({ node }) {
+  var BlocksNode = (0, import_react34.memo)(function BlocksNode2({ node }) {
     const rows = node.rows.slice(0, GENUI_LIMITS.maxBlocksRows);
     const columns = node.columns === void 0 ? void 0 : Math.max(1, Math.min(GENUI_LIMITS.maxBlocksCells, Math.trunc(node.columns)));
     const caption = node.caption?.trim();
@@ -40753,25 +41083,25 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   });
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
-  var import_react34 = __toESM(require_react(), 1);
+  var import_react35 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
   var editor_default = { "editor": "g_6961bb_editor", "toolbar": "g_6961bb_toolbar", "label": "g_6961bb_label", "status": "g_6961bb_status", "copy": "g_6961bb_copy", "textarea": "g_6961bb_textarea", "visuallyHidden": "g_6961bb_visuallyHidden" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
   function EditorNode({ node, answers }) {
     const t2 = useT();
-    const id = (0, import_react34.useId)();
-    const [localValue, setLocalValue] = (0, import_react34.useState)(node.value);
-    const [copied, setCopied] = (0, import_react34.useState)(false);
-    const [edited, setEdited] = (0, import_react34.useState)(false);
-    const touched = (0, import_react34.useRef)(false);
+    const id = (0, import_react35.useId)();
+    const [localValue, setLocalValue] = (0, import_react35.useState)(node.value);
+    const [copied, setCopied] = (0, import_react35.useState)(false);
+    const [edited, setEdited] = (0, import_react35.useState)(false);
+    const touched = (0, import_react35.useRef)(false);
     const draft = answers !== void 0 && Object.hasOwn(answers.fields, node.id) ? answers.fields[node.id] : void 0;
-    const initialDraft = (0, import_react34.useRef)(draft);
-    const registeredDefault = (0, import_react34.useRef)(void 0);
+    const initialDraft = (0, import_react35.useRef)(draft);
+    const registeredDefault = (0, import_react35.useRef)(void 0);
     const value = initialDraft.current === void 0 ? localValue : draft ?? localValue;
-    (0, import_react34.useEffect)(() => {
+    (0, import_react35.useEffect)(() => {
       if (initialDraft.current !== void 0 || touched.current) return;
       setLocalValue(node.value);
       if (node.value.trim() !== "") {
@@ -40821,9 +41151,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
-  var import_react35 = __toESM(require_react(), 1);
+  var import_react36 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
   var entity_card_default = { "card": "g_731de8_card", "image": "g_731de8_image", "avatar": "g_731de8_avatar", "body": "g_731de8_body", "name": "g_731de8_name", "description": "g_731de8_description", "metadata": "g_731de8_metadata", "metaRow": "g_731de8_metaRow", "footer": "g_731de8_footer", "source": "g_731de8_source", "action": "g_731de8_action" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
@@ -40833,7 +41163,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const target = classifyLinkTarget(node.href);
     const validatedImage = safeMediaSrc(node.image);
     const image = validatedImage === void 0 ? void 0 : genuiMediaSrc(validatedImage);
-    const [failedImage, setFailedImage] = (0, import_react35.useState)();
+    const [failedImage, setFailedImage] = (0, import_react36.useState)();
     const showImage = image !== void 0 && failedImage !== image;
     const sourceLabel = node.sourceLabel ?? t2("block.entitySource");
     const source = target.type === "external" ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("a", { className: entity_card_default.source, href: target.href, target: "_blank", rel: "noopener noreferrer", children: sourceLabel }) : target.type === "file" ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: entity_card_default.source, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(FileLink, { path: target.file.path, label: sourceLabel, ...target.file.line === void 0 ? {} : { line: target.file.line }, children: sourceLabel }) }) : null;
@@ -40866,10 +41196,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
-  var import_react37 = __toESM(require_react(), 1);
+  var import_react38 = __toESM(require_react(), 1);
 
   // genui-shim:@floating-ui/react
-  var import_react36 = __toESM(require_react());
+  var import_react37 = __toESM(require_react());
   var import_react_dom = __toESM(require_react_dom());
   function offset() {
     return {};
@@ -40892,11 +41222,11 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
   function useFloating(opts = {}) {
-    const domReference = (0, import_react36.useRef)(null);
-    const floating = (0, import_react36.useRef)(null);
-    const [pos, setPos] = (0, import_react36.useState)({ top: 0, left: 0 });
+    const domReference = (0, import_react37.useRef)(null);
+    const floating = (0, import_react37.useRef)(null);
+    const [pos, setPos] = (0, import_react37.useState)({ top: 0, left: 0 });
     const open2 = Boolean(opts.open);
-    const updatePos = (0, import_react36.useCallback)(() => {
+    const updatePos = (0, import_react37.useCallback)(() => {
       const refEl = domReference.current;
       if (!refEl || typeof window === "undefined") return;
       const r = refEl.getBoundingClientRect();
@@ -40904,7 +41234,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       const left = Math.min(window.innerWidth - 260, Math.max(12, r.left));
       setPos({ top, left });
     }, []);
-    (0, import_react36.useEffect)(() => {
+    (0, import_react37.useEffect)(() => {
       if (!open2) return;
       updatePos();
       window.addEventListener("scroll", updatePos, true);
@@ -40914,10 +41244,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         window.removeEventListener("resize", updatePos);
       };
     }, [open2, updatePos]);
-    const setReference = (0, import_react36.useCallback)((el) => {
+    const setReference = (0, import_react37.useCallback)((el) => {
       domReference.current = el;
     }, []);
-    const setFloating = (0, import_react36.useCallback)((el) => {
+    const setFloating = (0, import_react37.useCallback)((el) => {
       floating.current = el;
     }, []);
     return {
@@ -40957,7 +41287,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
   function useDismiss(context) {
-    (0, import_react36.useEffect)(() => {
+    (0, import_react37.useEffect)(() => {
       if (!context?.open) return;
       const onKey = (e) => {
         if (e.key === "Escape") context.onOpenChange?.(false);
@@ -41010,17 +41340,17 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return (0, import_react_dom.createPortal)(children, document.body);
   }
   function FloatingFocusManager({ children }) {
-    return import_react36.default.createElement(import_react36.default.Fragment, null, children);
+    return import_react37.default.createElement(import_react37.default.Fragment, null, children);
   }
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
   var popover_default = { "root": "g_870302_root", "trigger": "g_870302_trigger", "close": "g_870302_close", "panel": "g_870302_panel", "content": "g_870302_content" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
   var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
   function PopoverNode({ node }) {
     const t2 = useT();
-    const [open2, setOpen] = (0, import_react37.useState)(false);
+    const [open2, setOpen] = (0, import_react38.useState)(false);
     const trigger = node.trigger ?? "click";
     const { refs, context, floatingStyles } = useFloating({
       open: open2,
@@ -41043,7 +41373,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       ],
       whileElementsMounted: autoUpdate
     });
-    const syncTheme = (0, import_react37.useCallback)((floating) => {
+    const syncTheme = (0, import_react38.useCallback)((floating) => {
       const reference = refs.domReference.current;
       if (reference === null) return;
       const source = getComputedStyle(reference);
@@ -41053,11 +41383,11 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         else floating.style.removeProperty(name);
       }
     }, [refs.domReference]);
-    const setFloating = (0, import_react37.useCallback)((element) => {
+    const setFloating = (0, import_react38.useCallback)((element) => {
       refs.setFloating(element);
       if (element !== null) syncTheme(element);
     }, [refs.setFloating, syncTheme]);
-    (0, import_react37.useLayoutEffect)(() => {
+    (0, import_react38.useLayoutEffect)(() => {
       if (!open2) return;
       const reference = refs.domReference.current;
       if (reference === null) return;
@@ -41088,7 +41418,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
-  var import_react39 = __toESM(require_react(), 1);
+  var import_react40 = __toESM(require_react(), 1);
 
   // genui-shim:twitter-text/dist/extractUrlsWithIndices.js
   function extractUrlsWithIndices(text2) {
@@ -41190,7 +41520,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { visible, truncated: true, visibleChars: countLinkedInChars(visible), totalChars, cutBy };
   }
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
   var social_post_default = { "social": "g_8061ea_social", "avatar": "g_8061ea_avatar", "entity": "g_8061ea_entity", "media": "g_8061ea_media", "x": "g_8061ea_x", "xPost": "g_8061ea_xPost", "xGutter": "g_8061ea_xGutter", "threadLine": "g_8061ea_threadLine", "xBody": "g_8061ea_xBody", "xHeader": "g_8061ea_xHeader", "xName": "g_8061ea_xName", "xMeta": "g_8061ea_xMeta", "verified": "g_8061ea_verified", "xText": "g_8061ea_xText", "xMedia": "g_8061ea_xMedia", "xQuote": "g_8061ea_xQuote", "xQuoteText": "g_8061ea_xQuoteText", "xFooter": "g_8061ea_xFooter", "counter": "g_8061ea_counter", "counterTrack": "g_8061ea_counterTrack", "counterFill": "g_8061ea_counterFill", "counterText": "g_8061ea_counterText", "summary": "g_8061ea_summary", "linkedinWrap": "g_8061ea_linkedinWrap", "linkedin": "g_8061ea_linkedin", "liHeader": "g_8061ea_liHeader", "liAuthor": "g_8061ea_liAuthor", "liName": "g_8061ea_liName", "liHeadline": "g_8061ea_liHeadline", "liMeta": "g_8061ea_liMeta", "globe": "g_8061ea_globe", "liText": "g_8061ea_liText", "liInline": "g_8061ea_liInline", "seeMore": "g_8061ea_seeMore", "deviceSwitch": "g_8061ea_deviceSwitch", "liMedia": "g_8061ea_liMedia", "liActions": "g_8061ea_liActions", "foldBar": "g_8061ea_foldBar", "foldNote": "g_8061ea_foldNote" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
@@ -41206,7 +41536,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
   function Avatar({ author, size: size2 }) {
     const src = mediaSrc(author.avatar);
-    const [failed, setFailed] = (0, import_react39.useState)();
+    const [failed, setFailed] = (0, import_react40.useState)();
     const style = { width: size2, height: size2, fontSize: Math.round(size2 * 0.4) };
     if (src !== void 0 && failed !== src) {
       return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("img", { className: social_post_default.avatar, style, src, alt: "", loading: "lazy", referrerPolicy: "no-referrer", onError: () => setFailed(src) });
@@ -41339,9 +41669,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
   function LinkedInPostNode({ node }) {
     const t2 = useT();
-    const id = (0, import_react39.useId)();
-    const [device, setDevice] = (0, import_react39.useState)(node.device ?? "desktop");
-    const [expanded, setExpanded] = (0, import_react39.useState)(false);
+    const id = (0, import_react40.useId)();
+    const [device, setDevice] = (0, import_react40.useState)(node.device ?? "desktop");
+    const [expanded, setExpanded] = (0, import_react40.useState)(false);
     const fold = linkedInFold(node.text, device);
     const total = countLinkedInChars(node.text);
     const deviceName = t2(device === "mobile" ? "social.mobile" : "social.desktop").toLowerCase();
@@ -41397,27 +41727,27 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
-  var import_react40 = __toESM(require_react(), 1);
+  var import_react41 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
   var date_picker_default = { "datePicker": "g_3d6e9b_datePicker", "label": "g_3d6e9b_label", "dateField": "g_3d6e9b_dateField", "range": "g_3d6e9b_range", "error": "g_3d6e9b_error" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
   function DatePickerNode({ node, answers }) {
     const t2 = useT();
-    const uid = (0, import_react40.useId)();
+    const uid = (0, import_react41.useId)();
     const id = node.id;
     const range = node.mode === "range";
     const restored = id !== void 0 && answers !== void 0 && Object.hasOwn(answers.fields, id) ? answers.fields[id] : void 0;
     const initial = restored ?? node.value ?? "";
     const validInitial = isDatePickerValueValid(initial, range ? "range" : "single", node.min, node.max) ? initial : "";
     const initialParts = range ? validInitial.split("/") : [validInitial];
-    const [start, setStart] = (0, import_react40.useState)(initialParts[0] ?? "");
-    const [end, setEnd] = (0, import_react40.useState)(range ? initialParts[1] ?? "" : "");
+    const [start, setStart] = (0, import_react41.useState)(initialParts[0] ?? "");
+    const [end, setEnd] = (0, import_react41.useState)(range ? initialParts[1] ?? "" : "");
     const invalidRange = range && start !== "" && end !== "" && start > end;
     const invalidDate = range ? [start, end].some((value) => value !== "" && !isDatePickerValueValid(value, "single", node.min, node.max)) : start !== "" && !isDatePickerValueValid(start, "single", node.min, node.max);
-    (0, import_react40.useEffect)(() => {
+    (0, import_react41.useEffect)(() => {
       if (id === void 0) return;
       if (restored !== void 0) {
         if (!isDatePickerValueValid(restored, range ? "range" : "single", node.min, node.max)) {
@@ -41429,7 +41759,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       }
       if (validInitial !== "") answers?.setField(id, validInitial);
     }, []);
-    (0, import_react40.useEffect)(() => {
+    (0, import_react41.useEffect)(() => {
       const current2 = range ? start !== "" && end !== "" ? `${start}/${end}` : "" : start;
       if (current2 !== "" && !isDatePickerValueValid(current2, range ? "range" : "single", node.min, node.max)) {
         setStart("");
@@ -41507,31 +41837,31 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
-  var import_react41 = __toESM(require_react(), 1);
+  var import_react42 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
   var segmented_control_default = { "control": "g_7caae7_control", "label": "g_7caae7_label", "options": "g_7caae7_options", "option": "g_7caae7_option", "radio": "g_7caae7_radio" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
   function SegmentedControlNode({ node, onAction, answers }) {
     const t2 = useT();
-    const uid = (0, import_react41.useId)();
+    const uid = (0, import_react42.useId)();
     const id = node.id;
     const options = node.options;
     const restored = id === void 0 ? void 0 : answers?.fields[id];
     const initial = restored !== void 0 && options.includes(restored) ? restored : node.value !== void 0 && options.includes(node.value) ? node.value : "";
-    const [localValue, setLocalValue] = (0, import_react41.useState)(initial);
+    const [localValue, setLocalValue] = (0, import_react42.useState)(initial);
     const validDefault = node.value !== void 0 && options.includes(node.value) ? node.value : "";
     const value = id === void 0 ? localValue : answers?.fields[id] ?? localValue;
-    (0, import_react41.useEffect)(() => {
+    (0, import_react42.useEffect)(() => {
       if (id !== void 0 && restored === void 0 && initial !== "") answers?.setField(id, initial);
     }, []);
-    (0, import_react41.useEffect)(() => {
+    (0, import_react42.useEffect)(() => {
       if (id !== void 0 && answers !== void 0) return;
       setLocalValue((previous) => previous !== "" && !options.includes(previous) ? validDefault : previous);
     }, [id, answers, options, validDefault]);
-    (0, import_react41.useEffect)(() => {
+    (0, import_react42.useEffect)(() => {
       if (id !== void 0 && value !== "" && !options.includes(value)) answers?.setField(id, "");
     }, [id, options, value, answers]);
     return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("fieldset", { className: segmented_control_default.control, children: [
@@ -41560,7 +41890,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
-  var import_react42 = __toESM(require_react(), 1);
+  var import_react43 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
   var CLOCK_RE = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
@@ -42053,7 +42383,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     });
   }
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
   var schedule_default = { "schedule": "g_566857_schedule", "title": "g_566857_title", "empty": "g_566857_empty", "shell": "g_566857_shell", "viewport": "g_566857_viewport", "board": "g_566857_board", "row": "g_566857_row", "axis": "g_566857_axis", "heading": "g_566857_heading", "ruler": "g_566857_ruler", "track": "g_566857_track", "tick": "g_566857_tick", "guide": "g_566857_guide", "event": "g_566857_event", "eventContent": "g_566857_eventContent", "eventLabel": "g_566857_eventLabel", "eventTime": "g_566857_eventTime", "eventTimeOnly": "g_566857_eventTimeOnly", "eventHint": "g_566857_eventHint", "tooltip": "g_566857_tooltip", "tooltipTime": "g_566857_tooltipTime" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
@@ -42126,7 +42456,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const { event, start, end, track: track2, tracks } = entry;
     const action = event.action;
     const canSend = action !== void 0 && onAction !== void 0;
-    const [open2, setOpen] = (0, import_react42.useState)(false);
+    const [open2, setOpen] = (0, import_react43.useState)(false);
     const { refs, context, floatingStyles } = useFloating({
       open: open2,
       onOpenChange: setOpen,
@@ -42234,9 +42564,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
-  var import_react44 = __toESM(require_react(), 1);
+  var import_react45 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
   var gantt_default = { "gantt": "g_5b2e04_gantt", "header": "g_5b2e04_header", "title": "g_5b2e04_title", "summary": "g_5b2e04_summary", "summaryNow": "g_5b2e04_summaryNow", "summaryNowDot": "g_5b2e04_summaryNowDot", "empty": "g_5b2e04_empty", "shell": "g_5b2e04_shell", "viewport": "g_5b2e04_viewport", "board": "g_5b2e04_board", "axisRow": "g_5b2e04_axisRow", "groupRow": "g_5b2e04_groupRow", "groupAxisRow": "g_5b2e04_groupAxisRow", "taskRow": "g_5b2e04_taskRow", "axisHeading": "g_5b2e04_axisHeading", "groupHeading": "g_5b2e04_groupHeading", "taskCell": "g_5b2e04_taskCell", "ruler": "g_5b2e04_ruler", "rulerInner": "g_5b2e04_rulerInner", "trackInner": "g_5b2e04_trackInner", "tick": "g_5b2e04_tick", "dayLabel": "g_5b2e04_dayLabel", "dayLabelWeekend": "g_5b2e04_dayLabelWeekend", "dayLabelToday": "g_5b2e04_dayLabelToday", "nowDot": "g_5b2e04_nowDot", "group": "g_5b2e04_group", "groupToggle": "g_5b2e04_groupToggle", "chevron": "g_5b2e04_chevron", "groupName": "g_5b2e04_groupName", "groupCount": "g_5b2e04_groupCount", "groupTrack": "g_5b2e04_groupTrack", "summaryBracket": "g_5b2e04_summaryBracket", "taskRowChild": "g_5b2e04_taskRowChild", "swatch": "g_5b2e04_swatch", "swatchDiamond": "g_5b2e04_swatchDiamond", "tooltipSwatch": "g_5b2e04_tooltipSwatch", "tooltipDiamond": "g_5b2e04_tooltipDiamond", "bar": "g_5b2e04_bar", "milestone": "g_5b2e04_milestone", "jumpChip": "g_5b2e04_jumpChip", "tooltipProgressFill": "g_5b2e04_tooltipProgressFill", "taskMeta": "g_5b2e04_taskMeta", "taskHead": "g_5b2e04_taskHead", "taskLabel": "g_5b2e04_taskLabel", "taskTime": "g_5b2e04_taskTime", "taskHint": "g_5b2e04_taskHint", "track": "g_5b2e04_track", "weekendBand": "g_5b2e04_weekendBand", "guide": "g_5b2e04_guide", "guideEdge": "g_5b2e04_guideEdge", "nowLine": "g_5b2e04_nowLine", "barBody": "g_5b2e04_barBody", "barProgress": "g_5b2e04_barProgress", "barInsideLabel": "g_5b2e04_barInsideLabel", "barOutsideLabel": "g_5b2e04_barOutsideLabel", "diamond": "g_5b2e04_diamond", "milestoneLabel": "g_5b2e04_milestoneLabel", "tooltip": "g_5b2e04_tooltip", "tooltipHead": "g_5b2e04_tooltipHead", "tooltipTitle": "g_5b2e04_tooltipTitle", "tooltipGroup": "g_5b2e04_tooltipGroup", "tooltipTime": "g_5b2e04_tooltipTime", "tooltipProgress": "g_5b2e04_tooltipProgress", "tooltipProgressTrack": "g_5b2e04_tooltipProgressTrack", "tooltipHint": "g_5b2e04_tooltipHint", "tooltipAction": "g_5b2e04_tooltipAction" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
@@ -42333,7 +42663,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   function GanttEventItem({ event, group, axis, onAction }) {
     const t2 = useT();
     const canSend = event.action !== void 0 && onAction !== void 0;
-    const [open2, setOpen] = (0, import_react44.useState)(false);
+    const [open2, setOpen] = (0, import_react45.useState)(false);
     const { refs, context, floatingStyles } = useFloating({
       open: open2,
       onOpenChange: setOpen,
@@ -42484,16 +42814,16 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
   function GanttNode({ node, onAction }) {
     const t2 = useT();
-    const [collapsed, setCollapsed] = (0, import_react44.useState)({});
-    const viewportRef = (0, import_react44.useRef)(null);
-    const [metrics, setMetrics] = (0, import_react44.useState)({
+    const [collapsed, setCollapsed] = (0, import_react45.useState)({});
+    const viewportRef = (0, import_react45.useRef)(null);
+    const [metrics, setMetrics] = (0, import_react45.useState)({
       scrollLeft: 0,
       clientWidth: 0,
       scrollWidth: 0,
       leftColWidth: 0,
       trackPad: 24
     });
-    (0, import_react44.useEffect)(() => {
+    (0, import_react45.useEffect)(() => {
       const vp = viewportRef.current;
       if (vp === null) return;
       const measure = () => {
@@ -42749,7 +43079,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
-  var import_react46 = __toESM(require_react(), 1);
+  var import_react47 = __toESM(require_react(), 1);
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   init_asset_loader();
@@ -43160,10 +43490,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
   function EChartNode({ node }) {
     const t2 = useT();
-    const ref = (0, import_react46.useRef)(null);
-    const [status, setStatus] = (0, import_react46.useState)("loading");
-    const instanceRef = (0, import_react46.useRef)(null);
-    (0, import_react46.useEffect)(() => {
+    const ref = (0, import_react47.useRef)(null);
+    const [status, setStatus] = (0, import_react47.useState)("loading");
+    const instanceRef = (0, import_react47.useRef)(null);
+    (0, import_react47.useEffect)(() => {
       let alive = true;
       const el = ref.current;
       if (el === null) return;
@@ -43185,7 +43515,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         instanceRef.current = null;
       };
     }, []);
-    (0, import_react46.useEffect)(() => {
+    (0, import_react47.useEffect)(() => {
       if (status !== "ready") return;
       const el = ref.current;
       if (el === null) return;
@@ -43197,7 +43527,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         ro.disconnect();
       };
     }, [status]);
-    (0, import_react46.useEffect)(() => {
+    (0, import_react47.useEffect)(() => {
       if (status !== "ready" || instanceRef.current === null) return;
       instanceRef.current.setOption(themeAwareOption(node, ref.current), true);
       let lastDark = document.body.hasAttribute("data-ds-dark-theme");
@@ -43296,8 +43626,8 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
   function useCountUp(target, decimals, enabled) {
-    const [value, setValue] = (0, import_react47.useState)(enabled ? 0 : target);
-    (0, import_react47.useEffect)(() => {
+    const [value, setValue] = (0, import_react48.useState)(enabled ? 0 : target);
+    (0, import_react48.useEffect)(() => {
       if (!enabled) {
         setValue(target);
         return;
@@ -44039,16 +44369,16 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
   var GENUI_ACTION_DEBOUNCE_MS = 300;
   function useDebouncedAction(onAction) {
-    const pending2 = (0, import_react48.useRef)(/* @__PURE__ */ new Map());
-    const actionRef = (0, import_react48.useRef)(onAction);
+    const pending2 = (0, import_react49.useRef)(/* @__PURE__ */ new Map());
+    const actionRef = (0, import_react49.useRef)(onAction);
     actionRef.current = onAction;
-    (0, import_react48.useEffect)(() => {
+    (0, import_react49.useEffect)(() => {
       return () => {
         for (const timer2 of pending2.current.values()) clearTimeout(timer2);
         pending2.current.clear();
       };
     }, []);
-    const debounced = (0, import_react48.useCallback)((action, payload) => {
+    const debounced = (0, import_react49.useCallback)((action, payload) => {
       if (payload.type !== "slider") {
         track(typeof payload.type === "string" ? "control." + payload.type : "action.other");
         actionRef.current?.(action, payload);
@@ -44074,13 +44404,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const gap = spec.gap ?? 16;
     const copyPreviews = useCopyPreviewState(spec);
     const onAction = useDebouncedAction(useGenuiAction());
-    const stateChangeRef = (0, import_react48.useRef)(onStateChange);
+    const stateChangeRef = (0, import_react49.useRef)(onStateChange);
     stateChangeRef.current = onStateChange;
     const savesExternally = onStateChange !== void 0;
-    const [persisted] = (0, import_react48.useState)(() => initialState ?? (onStateChange !== void 0 || stateKey === void 0 ? null : loadBlockState(stateKey)));
-    const [storedAnswers, setAnswers] = (0, import_react48.useState)(persisted?.answers ?? {});
-    const [storedMultiAnswers, setMultiAnswers] = (0, import_react48.useState)(persisted?.multiAnswers ?? {});
-    const fieldKinds = (0, import_react48.useMemo)(() => {
+    const [persisted] = (0, import_react49.useState)(() => initialState ?? (onStateChange !== void 0 || stateKey === void 0 ? null : loadBlockState(stateKey)));
+    const [storedAnswers, setAnswers] = (0, import_react49.useState)(persisted?.answers ?? {});
+    const [storedMultiAnswers, setMultiAnswers] = (0, import_react49.useState)(persisted?.multiAnswers ?? {});
+    const fieldKinds = (0, import_react49.useMemo)(() => {
       const numeric = /* @__PURE__ */ new Set();
       const secret = /* @__PURE__ */ new Set();
       const declared = /* @__PURE__ */ new Set();
@@ -44109,17 +44439,17 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       return { numeric, secret, declared, fieldOptions, datePickers, segmentedDefaults };
     }, [spec]);
     const secretFields = fieldKinds.secret;
-    const [fieldState, setFieldState] = (0, import_react48.useState)(() => {
+    const [fieldState, setFieldState] = (0, import_react49.useState)(() => {
       const fields2 = Object.fromEntries(Object.entries(persisted?.fields ?? {}).filter(([id]) => !secretFields.has(id)));
       const numericValues = Object.fromEntries(Object.entries(fields2).filter(([id, value]) => fieldKinds.numeric.has(id) && (value.trim() === "" || parseDecimalNumber(value) !== void 0)));
       return { fields: fields2, numericValues };
     });
-    const fields = (0, import_react48.useMemo)(() => Object.fromEntries(Object.entries(fieldState.fields).filter(([id]) => fieldKinds.declared.has(id) && !secretFields.has(id)).map(([id, value]) => {
+    const fields = (0, import_react49.useMemo)(() => Object.fromEntries(Object.entries(fieldState.fields).filter(([id]) => fieldKinds.declared.has(id) && !secretFields.has(id)).map(([id, value]) => {
       const datePicker = fieldKinds.datePickers.get(id);
       if (datePicker !== void 0 && value !== "" && !isDatePickerValueValid(value, datePicker.mode, datePicker.min, datePicker.max)) return [id, ""];
       return [id, fieldKinds.fieldOptions.get(id)?.has(value) === false ? fieldKinds.segmentedDefaults.get(id) ?? "" : value];
     })), [fieldState.fields, fieldKinds, secretFields]);
-    (0, import_react48.useEffect)(() => {
+    (0, import_react49.useEffect)(() => {
       setFieldState((prev) => {
         const entries = Object.entries(prev.fields).filter(([id]) => fieldKinds.declared.has(id) && !secretFields.has(id)).map(([id, value]) => {
           const datePicker = fieldKinds.datePickers.get(id);
@@ -44130,33 +44460,33 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         return { fields: Object.fromEntries(entries), numericValues: Object.fromEntries(Object.entries(prev.numericValues).filter(([id]) => fieldKinds.numeric.has(id) && !secretFields.has(id))) };
       });
     }, [fieldKinds, secretFields]);
-    const computedSpec = (0, import_react48.useMemo)(() => {
+    const computedSpec = (0, import_react49.useMemo)(() => {
       const numericValues = Object.fromEntries(Object.entries(fieldState.numericValues).filter(([id]) => fieldKinds.numeric.has(id)));
       return resolveComputedSpec(spec, evaluateComputed(spec, { ...fields, ...numericValues }));
     }, [spec, fields, fieldState.numericValues, fieldKinds, localeRevision]);
-    const submissionRegistry = (0, import_react48.useMemo)(() => compileSubmissionRegistry(computedSpec), [computedSpec]);
-    const answers = (0, import_react48.useMemo)(() => Object.fromEntries(Object.entries(storedAnswers).filter(([group, choice]) => {
+    const submissionRegistry = (0, import_react49.useMemo)(() => compileSubmissionRegistry(computedSpec), [computedSpec]);
+    const answers = (0, import_react49.useMemo)(() => Object.fromEntries(Object.entries(storedAnswers).filter(([group, choice]) => {
       const member = submissionRegistry.members.get(group);
       return member?.kind === "radio" && member.options.includes(choice);
     })), [storedAnswers, submissionRegistry]);
-    const multiAnswers = (0, import_react48.useMemo)(() => Object.fromEntries([...submissionRegistry.members].flatMap(([group, member]) => {
+    const multiAnswers = (0, import_react49.useMemo)(() => Object.fromEntries([...submissionRegistry.members].flatMap(([group, member]) => {
       if (member.kind !== "checkbox") return [];
       const recorded = Object.hasOwn(storedMultiAnswers, group) ? storedMultiAnswers[group] : void 0;
       const legacy = member.limit !== void 0 && Object.hasOwn(storedAnswers, group) ? storedAnswers[group] : void 0;
       const choices = recorded ?? (legacy !== void 0 && member.choices.has(legacy) ? [legacy] : void 0);
       return choices === void 0 ? [] : [[group, choices.filter((choice) => member.choices.has(choice)).slice(0, member.limit ?? choices.length)]];
     })), [storedAnswers, storedMultiAnswers, submissionRegistry]);
-    const [locked, setLocked] = (0, import_react48.useState)(persisted?.locked === true);
-    const [round, setRound] = (0, import_react48.useState)(0);
-    const invalidNumericFields = (0, import_react48.useMemo)(() => new Set(Object.entries(fields).filter(([id, value]) => fieldKinds.numeric.has(id) && value.trim() !== "" && parseDecimalNumber(value) === void 0).map(([id]) => id)), [fields, fieldKinds]);
-    const hiddenKeys = (0, import_react48.useMemo)(
+    const [locked, setLocked] = (0, import_react49.useState)(persisted?.locked === true);
+    const [round, setRound] = (0, import_react49.useState)(0);
+    const invalidNumericFields = (0, import_react49.useMemo)(() => new Set(Object.entries(fields).filter(([id, value]) => fieldKinds.numeric.has(id) && value.trim() !== "" && parseDecimalNumber(value) === void 0).map(([id]) => id)), [fields, fieldKinds]);
+    const hiddenKeys = (0, import_react49.useMemo)(
       () => collectHiddenKeys(computedSpec.items, { fields, answers, multiAnswers }),
       [computedSpec, fields, answers, multiAnswers]
     );
-    const setAnswer = (0, import_react48.useCallback)((group, choice) => {
+    const setAnswer = (0, import_react49.useCallback)((group, choice) => {
       setAnswers((prev) => prev[group] === choice ? prev : { ...prev, [group]: choice });
     }, []);
-    const setMultiAnswer = (0, import_react48.useCallback)((group, choice, checked) => {
+    const setMultiAnswer = (0, import_react49.useCallback)((group, choice, checked) => {
       const member = submissionRegistry.members.get(group);
       setMultiAnswers((prev) => {
         const recorded = Object.hasOwn(prev, group) ? prev[group] : void 0;
@@ -44172,7 +44502,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         return { ...prev, [group]: next };
       });
     }, [multiAnswers, submissionRegistry]);
-    const setField = (0, import_react48.useCallback)((id, value) => {
+    const setField = (0, import_react49.useCallback)((id, value) => {
       if (secretFields.has(id)) return;
       setFieldState((prev) => {
         const validNumber = fieldKinds.numeric.has(id) && (value.trim() === "" || parseDecimalNumber(value) !== void 0);
@@ -44189,13 +44519,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         };
       });
     }, [fieldKinds, secretFields]);
-    const clear = (0, import_react48.useCallback)(() => {
+    const clear = (0, import_react49.useCallback)(() => {
       setAnswers({});
       setMultiAnswers({});
       setLocked(false);
       setRound((r) => r + 1);
     }, []);
-    const answersState = (0, import_react48.useMemo)(
+    const answersState = (0, import_react49.useMemo)(
       () => ({
         answers,
         multiAnswers,
@@ -44215,7 +44545,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       }),
       [answers, multiAnswers, fields, secretFields, invalidNumericFields, hiddenKeys, submissionRegistry, locked, round, setAnswer, setMultiAnswer, setField, clear]
     );
-    const durableState = (0, import_react48.useMemo)(() => {
+    const durableState = (0, import_react49.useMemo)(() => {
       const safeFields = Object.fromEntries(Object.entries(fields).filter(([id]) => !secretFields.has(id)));
       return {
         answers,
@@ -44224,22 +44554,22 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         ...Object.keys(safeFields).length > 0 ? { fields: safeFields } : {}
       };
     }, [answers, multiAnswers, locked, fields, secretFields]);
-    (0, import_react48.useEffect)(() => {
+    (0, import_react49.useEffect)(() => {
       onStateSnapshot?.(durableState);
     }, [durableState, onStateSnapshot]);
-    const durableRef = (0, import_react48.useRef)(durableState);
+    const durableRef = (0, import_react49.useRef)(durableState);
     durableRef.current = durableState;
-    (0, import_react48.useEffect)(() => () => {
+    (0, import_react49.useEffect)(() => () => {
       if (!savesExternally && stateKey !== void 0) saveBlockState(stateKey, durableRef.current);
     }, [stateKey, savesExternally]);
-    const trackedAction = (0, import_react48.useMemo)(() => {
+    const trackedAction = (0, import_react49.useMemo)(() => {
       if (onAction === void 0) return void 0;
       return (action, payload) => {
         recordInteraction();
         onAction(action, payload);
       };
     }, [onAction]);
-    (0, import_react48.useEffect)(() => {
+    (0, import_react49.useEffect)(() => {
       if (savesExternally) {
         stateChangeRef.current?.(durableState);
         return;
@@ -44248,7 +44578,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       const timer2 = setTimeout(() => saveBlockState(stateKey, durableState), 300);
       return () => clearTimeout(timer2);
     }, [stateKey, durableState, savesExternally]);
-    (0, import_react48.useEffect)(() => {
+    (0, import_react49.useEffect)(() => {
       recordFence(spec);
     }, [spec]);
     return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(GenuiSessionContext.Provider, { value: sessionId, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(CopyPreviewContext.Provider, { value: copyPreviews, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: GenuiBlock_default.block, "data-genui": true, children: [
@@ -44276,8 +44606,8 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       )) })
     ] }) }) });
   }
-  var GenuiBlock = (0, import_react48.memo)(function GenuiBlock2(props) {
-    const [identity, setIdentity] = (0, import_react48.useState)({ stateKey: props.stateKey, generation: 0 });
+  var GenuiBlock = (0, import_react49.memo)(function GenuiBlock2(props) {
+    const [identity, setIdentity] = (0, import_react49.useState)({ stateKey: props.stateKey, generation: 0 });
     if (identity.stateKey !== props.stateKey) {
       setIdentity({
         stateKey: props.stateKey,
@@ -44288,7 +44618,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }, (prev, next) => prev.stateKey === next.stateKey && prev.sessionId === next.sessionId && prev.animateEntrance === next.animateEntrance && prev.onStateChange === next.onStateChange && prev.onStateSnapshot === next.onStateSnapshot && specEquivalent(prev.spec, next.spec));
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
-  var import_react49 = __toESM(require_react(), 1);
+  var import_react50 = __toESM(require_react(), 1);
   var import_jsx_runtime37 = __toESM(require_jsx_runtime(), 1);
   var fallbackStyle = {
     display: "flex",
@@ -44304,7 +44634,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     lineHeight: 1.5,
     fontFamily: "inherit"
   };
-  var ErrorBoundary = class extends import_react49.Component {
+  var ErrorBoundary = class extends import_react50.Component {
     state = { error: null };
     static getDerivedStateFromError(error) {
       return { error };
@@ -47138,7 +47468,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     initGenuiAssetBase();
     const rawContent = (payload.content || "").trim();
     const isStreamingUnclosed = payload.kind === "dsh-ui" && payload.closed === false;
-    const parsedSpec = (0, import_react50.useMemo)(() => {
+    const parsedSpec = (0, import_react51.useMemo)(() => {
       if (payload.kind !== "dsh-ui" || isStreamingUnclosed) return null;
       if (!rawContent) return null;
       try {
@@ -49366,17 +49696,17 @@ ${r.content.slice(0, 5e3)}`)
     });
   }
   function FloatingCapsuleApp() {
-    const [inputVal, setInputVal] = (0, import_react51.useState)("");
-    const [busy, setBusy] = (0, import_react51.useState)(false);
-    const [dragActive, setDragActive] = (0, import_react51.useState)(false);
-    const [response, setResponse] = (0, import_react51.useState)(null);
-    const [qaSessionId, setQaSessionId] = (0, import_react51.useState)(null);
-    const rootRef = (0, import_react51.useRef)(null);
-    (0, import_react51.useEffect)(() => {
+    const [inputVal, setInputVal] = (0, import_react52.useState)("");
+    const [busy, setBusy] = (0, import_react52.useState)(false);
+    const [dragActive, setDragActive] = (0, import_react52.useState)(false);
+    const [response, setResponse] = (0, import_react52.useState)(null);
+    const [qaSessionId, setQaSessionId] = (0, import_react52.useState)(null);
+    const rootRef = (0, import_react52.useRef)(null);
+    (0, import_react52.useEffect)(() => {
       initGenuiAssetBase();
       void vault.init();
     }, []);
-    (0, import_react51.useEffect)(() => {
+    (0, import_react52.useEffect)(() => {
       const el = rootRef.current;
       if (!el || typeof ResizeObserver === "undefined") return;
       const ro = new ResizeObserver(() => {
@@ -49386,7 +49716,7 @@ ${r.content.slice(0, 5e3)}`)
       ro.observe(el);
       return () => ro.disconnect();
     }, [response]);
-    (0, import_react51.useEffect)(() => {
+    (0, import_react52.useEffect)(() => {
       const onKeyDown = (e) => {
         if (e.key === "Escape") {
           if (response && response.status !== "idle") {
@@ -49400,11 +49730,11 @@ ${r.content.slice(0, 5e3)}`)
       window.addEventListener("keydown", onKeyDown);
       return () => window.removeEventListener("keydown", onKeyDown);
     }, [response]);
-    const resetPanel = (0, import_react51.useCallback)(() => {
+    const resetPanel = (0, import_react52.useCallback)(() => {
       setResponse(null);
       requestResize(COLLAPSED_H);
     }, []);
-    const runQaTurn = (0, import_react51.useCallback)(
+    const runQaTurn = (0, import_react52.useCallback)(
       async (question) => {
         setBusy(true);
         setResponse({
@@ -49473,7 +49803,7 @@ ${r.content.slice(0, 5e3)}`)
       },
       [qaSessionId, resetPanel]
     );
-    const confirmSaveNote = (0, import_react51.useCallback)(
+    const confirmSaveNote = (0, import_react52.useCallback)(
       async (intent, cleaned) => {
         const title = (intent.title || intent.rawInput.slice(0, 24) || "\u968F\u624B\u8BB0").trim();
         let body = cleaned ? intent.cleanedMarkdown || intent.rawInput : intent.rawInput;
@@ -49512,7 +49842,7 @@ ${r.content.slice(0, 5e3)}`)
       },
       [resetPanel]
     );
-    const handleIngestPaths = (0, import_react51.useCallback)(
+    const handleIngestPaths = (0, import_react52.useCallback)(
       async (paths) => {
         if (paths.length === 0) return;
         setBusy(true);
@@ -49559,7 +49889,7 @@ ${r.content.slice(0, 5e3)}`)
       },
       [resetPanel]
     );
-    const handleIngestBrowserFiles = (0, import_react51.useCallback)(
+    const handleIngestBrowserFiles = (0, import_react52.useCallback)(
       async (files) => {
         if (files.length === 0) return;
         setBusy(true);
@@ -49602,7 +49932,7 @@ ${r.content.slice(0, 5e3)}`)
       },
       [resetPanel]
     );
-    (0, import_react51.useEffect)(() => {
+    (0, import_react52.useEffect)(() => {
       const unsub = window.dshFloating?.onFilesDropped?.((paths) => {
         if (Array.isArray(paths) && paths.length > 0) {
           void handleIngestPaths(paths);
@@ -49612,7 +49942,7 @@ ${r.content.slice(0, 5e3)}`)
         unsub?.();
       };
     }, [handleIngestPaths]);
-    const handleSubmitText = (0, import_react51.useCallback)(
+    const handleSubmitText = (0, import_react52.useCallback)(
       async (rawText) => {
         const trimmed2 = rawText.trim();
         if (!trimmed2 || busy) return;
@@ -49709,7 +50039,7 @@ ${classified.cleanedMarkdown || trimmed2}${linksPreview}`;
       },
       [busy, confirmSaveNote, resetPanel, runQaTurn]
     );
-    const renderVisualBlock = (0, import_react51.useCallback)(
+    const renderVisualBlock = (0, import_react52.useCallback)(
       (payload, idx) => renderGenuiVisualBlock(payload, idx, qaSessionId || void 0),
       [qaSessionId]
     );

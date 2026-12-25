@@ -15,8 +15,18 @@
  *     reloads the iframe as soon as the iteration build finishes!
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AgentOutputView, QuickEditOverlay, ResizablePanel } from '../../packages/dsh-app-ui/src/index'
-import type { LiveActivityState, QuickEditSubmitPayload } from '../../packages/dsh-app-ui/src/types'
+import {
+  AgentOutputView,
+  QuickEditOverlay,
+  ResizablePanel,
+  normalizeAgentSessionMessages,
+} from '../../packages/dsh-app-ui/src/index'
+import type {
+  ChatMessage,
+  LiveActivityState,
+  QuickEditSubmitPayload,
+} from '../../packages/dsh-app-ui/src/types'
+import { resolvePolledMessages, type OptimisticUserState } from './BuildStreamView'
 import {
   AppFallbackIcon,
   AppWindowIcon,
@@ -106,6 +116,7 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
 
   const [drawerSessionId, setDrawerSessionId] = useState<string | null>(null)
   const [drawerPrompt, setDrawerPrompt] = useState<string>('')
+  const [drawerMessages, setDrawerMessages] = useState<ChatMessage[]>([])
   const [drawerRunning, setDrawerRunning] = useState(false)
   const [drawerHadRun, setDrawerHadRun] = useState(false)
   const [drawerElapsedSec, setDrawerElapsedSec] = useState(0)
@@ -119,6 +130,7 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
 
   const drawerStartedAtRef = useRef<number | null>(null)
   const prevDrawerRunningRef = useRef<boolean>(false)
+  const drawerOptimisticRef = useRef<OptimisticUserState | null>(null)
 
   const locale = useMemo<'zh' | 'en'>(
     () => (t('cancel') === 'Cancel' ? 'en' : 'zh'),
@@ -222,6 +234,18 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
           if (typeof st.lastAssistantText === 'string' && st.lastAssistantText.trim()) {
             setDrawerAssistantText(st.lastAssistantText)
           }
+          if (Array.isArray(st.messages)) {
+            const normalized = normalizeAgentSessionMessages(
+              st.messages as unknown as ReadonlyArray<Record<string, unknown>>,
+            )
+            const resolved = resolvePolledMessages(
+              normalized,
+              nextRunning,
+              drawerOptimisticRef.current,
+            )
+            drawerOptimisticRef.current = resolved.nextOptimistic
+            setDrawerMessages(resolved.messages)
+          }
           setDrawerActivity(st.liveActivity ?? null)
           setDrawerError(st.lastError ?? null)
 
@@ -313,9 +337,18 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
         instruction: fullInstruction,
         skipSelfVerify: payload.skipSelfVerify,
       })
+      const cleanPrompt = payload.instruction.trim()
+      const optId = `qe-opt-${Date.now()}`
       setQuickEditOpen(false)
       setDrawerSessionId(res.sessionId)
-      setDrawerPrompt(payload.instruction.trim())
+      setDrawerPrompt(cleanPrompt)
+      if (cleanPrompt) {
+        drawerOptimisticRef.current = { id: optId, text: cleanPrompt, minCount: 1 }
+        setDrawerMessages([{ id: optId, role: 'user', text: cleanPrompt, createdAt: Date.now() }])
+      } else {
+        drawerOptimisticRef.current = null
+        setDrawerMessages([])
+      }
       setDrawerRunning(true)
       setDrawerHadRun(true)
       prevDrawerRunningRef.current = true
@@ -334,17 +367,27 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
   }
 
   const handleDrawerSendSteer = async (text: string) => {
-    if (!drawerSessionId || !text.trim() || drawerSendingSteer) return
+    const cleanText = text.trim()
+    if (!drawerSessionId || !cleanText || drawerSendingSteer) return
     setDrawerSendingSteer(true)
     try {
-      const sent = await steerDshSession(ctx, drawerSessionId, text.trim())
+      const sent = await steerDshSession(ctx, drawerSessionId, cleanText)
+      const optId = `qe-opt-${Date.now()}`
       if (!sent) {
         const nextRes = await callAppCenterRpc(ctx, 'startIterate', {
           appId: app.id,
-          instruction: text.trim(),
+          instruction: cleanText,
           skipSelfVerify: true,
         })
+        drawerOptimisticRef.current = { id: optId, text: cleanText, minCount: 1 }
+        setDrawerMessages([{ id: optId, role: 'user', text: cleanText, createdAt: Date.now() }])
         setDrawerSessionId(nextRes.sessionId)
+      } else {
+        setDrawerMessages((prev) => {
+          const nextMinCount = prev.length + 1
+          drawerOptimisticRef.current = { id: optId, text: cleanText, minCount: nextMinCount }
+          return [...prev, { id: optId, role: 'user', text: cleanText, createdAt: Date.now() }]
+        })
       }
       setDrawerSteerText('')
       setDrawerRunning(true)
@@ -583,7 +626,11 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
                   className="dsh-app-center-embed-icon-btn"
                   aria-label={t('dialogClose')}
                   title={t('dialogClose')}
-                  onClick={() => setDrawerSessionId(null)}
+                  onClick={() => {
+                    setDrawerSessionId(null)
+                    setDrawerMessages([])
+                    drawerOptimisticRef.current = null
+                  }}
                 >
                   <CloseIcon size={13} />
                 </button>
@@ -595,9 +642,13 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
                 mode="build"
                 locale={locale}
                 compactMode
+                stepDisplayMode="concise"
+                collapsedReplyMode="final-only"
+                timelineAutoCollapse={true}
                 showHeader={false}
                 appName={app.name}
                 initialPrompt={drawerPrompt}
+                messages={drawerMessages}
                 lastAssistantText={drawerAssistantText}
                 fallbackNarrative={
                   drawerCompleted

@@ -1043,14 +1043,410 @@
 .dui-inline-working {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--dui-bg-subtle);
-  color: var(--dui-ink-2);
-  font-size: 12.5px;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 0;
+  color: var(--dui-ink-3);
+  font-size: 13px;
   align-self: flex-start;
+}
+
+/* ---------- Exact DSH TextShimmer Loading Sweep ---------- */
+
+@keyframes dui-shimmer-sweep {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+.dui-shimmer {
+  display: inline-block;
+  color: var(--dui-ink-2);
+}
+
+.dui-shimmer[data-active="true"] {
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--dui-ink-3) 0%,
+    var(--dui-ink-3) 34%,
+    var(--dui-ink-1) 50%,
+    var(--dui-ink-3) 66%,
+    var(--dui-ink-3) 100%
+  );
+  background-size: 240% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: dui-shimmer-sweep 1.85s linear infinite;
+}
+
+/* ---------- DSH Native 4-Layer Agent Process Hierarchy ---------- */
+
+/* Layer 1: Frameless Turn Process Outer Toggle */
+.dui-l1-turn-process {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dui-l1-toggle {
+  appearance: none;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--dui-radius-xs);
+  background: transparent;
+  color: var(--dui-ink-3);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  cursor: pointer;
+  transition: color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-l1-toggle:hover {
+  color: var(--dui-ink-1);
+}
+
+.dui-l1-label {
+  white-space: nowrap;
+}
+
+.dui-l1-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+
+.dui-l1-body {
+  margin-top: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--dui-line-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Layer 2: Process Stage Group Toggle */
+.dui-l2-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dui-l1-body .dui-l2-group {
+  padding-left: 4px;
+}
+
+.dui-l2-toggle {
+  appearance: none;
+  align-self: flex-start;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--dui-radius-xs);
+  background: transparent;
+  color: var(--dui-ink-2);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-l2-toggle:hover:not(:disabled) {
+  color: var(--dui-ink-1);
+}
+
+.dui-l2-toggle:disabled {
+  cursor: default;
+}
+
+.dui-l2-icon-slot {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dui-ink-3);
+  flex: none;
+}
+
+.dui-l2-chevron,
+.dui-l2-icon-live,
+.dui-l2-icon-hover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dui-l2-icon-slot[data-live-swap="true"] .dui-l2-icon-hover {
+  display: none;
+}
+
+.dui-l2-toggle:hover:not(:disabled) .dui-l2-icon-slot[data-live-swap="true"] .dui-l2-icon-live {
+  display: none;
+}
+
+.dui-l2-toggle:hover:not(:disabled) .dui-l2-icon-slot[data-live-swap="true"] .dui-l2-icon-hover {
+  display: inline-flex;
+}
+
+.dui-l2-title-wrap {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-l2-label,
+.dui-l2-shimmer {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.dui-l2-timer {
+  flex: none;
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--dui-ink-3);
+}
+
+.dui-l2-recent {
+  padding-left: 22px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--dui-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Layer 3: Frameless Inline Step Rows */
+.dui-l3-list {
+  padding-left: 18px;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dui-l3-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dui-l3-row {
+  appearance: none;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 6px 3px 2px;
+  border: 0;
+  border-radius: var(--dui-radius-xs);
+  background: transparent;
+  color: var(--dui-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 19px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: color var(--dui-dur-fast) var(--dui-ease), background-color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-l3-row:hover:not(:disabled) {
+  color: var(--dui-ink-1);
+  background: var(--dui-bg-hover);
+}
+
+.dui-l3-row:disabled {
+  cursor: default;
+}
+
+.dui-l3-icon-slot {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dui-ink-3);
+  flex: none;
+}
+
+.dui-l3-icon-default {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dui-l3-icon-chevron {
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.dui-l3-row:hover:not(:disabled) .dui-l3-icon-slot[data-expandable="true"] .dui-l3-icon-default,
+.dui-l3-step[data-open="true"] .dui-l3-icon-slot[data-expandable="true"] .dui-l3-icon-default {
+  display: none;
+}
+
+.dui-l3-row:hover:not(:disabled) .dui-l3-icon-slot[data-expandable="true"] .dui-l3-icon-chevron,
+.dui-l3-step[data-open="true"] .dui-l3-icon-slot[data-expandable="true"] .dui-l3-icon-chevron {
+  display: inline-flex;
+}
+
+.dui-l3-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.dui-l3-primary {
+  flex: none;
+  color: var(--dui-ink-2);
+}
+
+.dui-l3-row:hover:not(:disabled) .dui-l3-primary,
+.dui-l3-step[data-open="true"] .dui-l3-primary {
+  color: var(--dui-ink-1);
+}
+
+.dui-l3-sep {
+  flex: none;
+  color: var(--dui-ink-4);
+}
+
+.dui-l3-detail {
+  min-width: 0;
+  color: var(--dui-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-l3-shimmer {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-l3-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+}
+
+.dui-l3-dur {
+  font-size: 11.5px;
+  color: var(--dui-ink-3);
+}
+
+/* Layer 4: Indented Soft Neutral Detail Well (Zero Border Clutter) */
+.dui-l4-well {
+  margin: 4px 0 8px 20px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--dui-bg-subtle);
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dui-l4-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--dui-line-hairline);
+}
+
+.dui-l4-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--dui-ink-2);
+}
+
+.dui-l4-tag-name {
+  font-family: var(--dui-font-mono);
+  font-size: 11.5px;
+  color: var(--dui-ink-2);
+}
+
+.dui-l4-tag-status {
+  font-size: 11px;
+  color: var(--dui-ink-3);
+}
+
+.dui-l4-pre {
+  margin: 0;
+  font-family: var(--dui-font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dui-ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dui-l4-prose {
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--dui-ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dui-l4-tool {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dui-l4-tool-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dui-l4-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dui-l4-section-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dui-ink-3);
 }
 
 /* ---------- Completion Card ---------- */
@@ -1380,22 +1776,22 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 30px;
-  padding: 5px 10px;
+  min-height: 28px;
+  padding: 5px 2px;
   border: 0;
-  border-radius: var(--dui-radius-md);
-  background: var(--dui-bg-subtle);
-  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
-  color: var(--dui-ink-2);
+  border-top: 1px solid var(--dui-line-hairline);
+  border-bottom: 1px solid var(--dui-line-hairline);
+  border-radius: 0;
+  background: transparent;
+  color: var(--dui-ink-3);
   font: inherit;
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+  transition: color var(--dui-dur-fast) var(--dui-ease), background-color var(--dui-dur-fast) var(--dui-ease);
 }
 
 .dui-step-compact-strip:hover {
-  background: var(--dui-bg-hover);
   color: var(--dui-ink-1);
 }
 
@@ -2680,6 +3076,12 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .dui-shimmer[data-active="true"] {
+    background-image: none;
+    color: var(--dui-ink-2);
+    -webkit-text-fill-color: currentColor;
   }
 }
 
