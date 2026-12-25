@@ -378,8 +378,9 @@ export class PdfPaperViewer {
   private pageErrors = new Map<number, string>()
   private translateQueue: number[] = []
   private inFlightPages = new Set<number>()
-  private maxTranslateConcurrency = 4
-  private concurrencyResolved = false
+  private maxTranslateConcurrency = 20
+  private concurrencySynced = false
+  private concurrencySyncPromise: Promise<void> | null = null
   private translateGeneration = 0
   private saveChainPromise: Promise<void> = Promise.resolve()
   private savePending = false
@@ -577,7 +578,7 @@ export class PdfPaperViewer {
     if (initialMode) this.mode = initialMode
     this.zoomMode = 'fit-width'
 
-    void this.ensureTranslateConcurrency()
+    void this.syncMaxConcurrencyFromBridge(true)
 
     const pdfjs = await loadPdfJs()
     const dataCopy = new Uint8Array(pdfBytes.byteLength)
@@ -868,8 +869,7 @@ export class PdfPaperViewer {
 
     this.notifyTranslatingCount()
     if (added > 0 || this.translateQueue.length > 0) {
-      void this.ensureTranslateConcurrency().then(() => this.drainTranslationQueue())
-      this.drainTranslationQueue()
+      void this.syncMaxConcurrencyFromBridge(true).then(() => this.drainTranslationQueue())
     }
     return added
   }
@@ -1840,19 +1840,31 @@ export class PdfPaperViewer {
 
   /* ---------------- 100% Pure Direct LLM Concurrent Translation Pool (ZERO DSH SESSIONS!) ---------------- */
 
-  private async ensureTranslateConcurrency(): Promise<void> {
-    if (this.concurrencyResolved) return
-    this.concurrencyResolved = true
-    try {
-      const res = await window.DSHApp?.llm?.getModels?.()
-      const maxQ = res?.llmQueue?.maxConcurrency
-      const next = Math.min(6, Math.max(3, Math.floor((typeof maxQ === 'number' && Number.isFinite(maxQ) && maxQ > 0 ? maxQ : 12) / 3)))
-      this.maxTranslateConcurrency = next
-      if (this.translateQueue.length > 0 && this.inFlightPages.size < this.maxTranslateConcurrency) {
-        this.drainTranslationQueue()
+  private async syncMaxConcurrencyFromBridge(force = false): Promise<void> {
+    if (!force && this.concurrencySynced) return
+    if (this.concurrencySyncPromise) return this.concurrencySyncPromise
+    const pending = (async () => {
+      try {
+        const res = await window.DSHApp?.llm?.getModels?.()
+        const bridgeMax = res?.llmQueue?.maxConcurrency
+        if (typeof bridgeMax === 'number' && Number.isFinite(bridgeMax) && bridgeMax > 0) {
+          this.maxTranslateConcurrency = Math.max(1, Math.min(100, Math.floor(bridgeMax)))
+        }
+        this.concurrencySynced = true
+        if (this.translateQueue.length > 0 && this.inFlightPages.size < this.maxTranslateConcurrency) {
+          this.drainTranslationQueue()
+        }
+      } catch {
+        // Keep current maxTranslateConcurrency (defaults to 20, matching App Center's llmMaxConcurrency)
       }
-    } catch {
-      this.maxTranslateConcurrency = 4
+    })()
+    this.concurrencySyncPromise = pending
+    try {
+      await pending
+    } finally {
+      if (this.concurrencySyncPromise === pending) {
+        this.concurrencySyncPromise = null
+      }
     }
   }
 
@@ -1895,9 +1907,16 @@ export class PdfPaperViewer {
 
   private schedulePageTranslation(page: number): void {
     if (!this.currentPaper || !this.translationStore) return
-    const windowPages = [page, page + 1, page + 2, page + 3, page - 1, page + 4].filter(
-      (p) => p >= 1 && p <= this.numPages,
-    )
+    const prefetchLimit = Math.max(1, Math.min(this.maxTranslateConcurrency, 8))
+    const candidateOffsets = [0, 1, 2, 3, 4, 5, -1, 6, 7]
+    const windowPages: number[] = []
+    for (const offset of candidateOffsets) {
+      if (windowPages.length >= prefetchLimit) break
+      const p = page + offset
+      if (p >= 1 && p <= this.numPages && !windowPages.includes(p)) {
+        windowPages.push(p)
+      }
+    }
     const prioritized: number[] = []
     for (const p of windowPages) {
       const existing = this.translationStore.pages[p]
@@ -1925,8 +1944,11 @@ export class PdfPaperViewer {
     }
 
     this.notifyTranslatingCount()
-    void this.ensureTranslateConcurrency().then(() => this.drainTranslationQueue())
-    this.drainTranslationQueue()
+    if (!this.concurrencySynced) {
+      void this.syncMaxConcurrencyFromBridge().then(() => this.drainTranslationQueue())
+    } else {
+      this.drainTranslationQueue()
+    }
   }
 
   private enqueueTranslation(page: number, highPriority: boolean): void {
@@ -1947,8 +1969,11 @@ export class PdfPaperViewer {
     this.updateSlotStatusBadge(page)
     this.notifyTranslatingCount()
 
-    void this.ensureTranslateConcurrency().then(() => this.drainTranslationQueue())
-    this.drainTranslationQueue()
+    if (!this.concurrencySynced) {
+      void this.syncMaxConcurrencyFromBridge().then(() => this.drainTranslationQueue())
+    } else {
+      this.drainTranslationQueue()
+    }
   }
 
   private async capturePageJpegForVlm(pageNum: number): Promise<string | null> {
