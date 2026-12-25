@@ -36,7 +36,7 @@ export interface PaperRecord {
   lastPage: number
 }
 
-export const CURRENT_LAYOUT_VERSION = 3
+export const CURRENT_LAYOUT_VERSION = 4
 
 export type LayoutBlockKind =
   | 'title'

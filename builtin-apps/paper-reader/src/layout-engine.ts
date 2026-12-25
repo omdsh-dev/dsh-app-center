@@ -20,7 +20,7 @@
  *     ONE clean `formula` block and inline radicals never float off prose lines.
  *   - **Alignment & Indentation Preservation**: emits `align: 'left' | 'center' | 'right'`,
  *     `boxed` / `boxRect`, and `frameless` / `subtype` metadata.
- *   - **Hybrid VLM Layout Assist Hooks**: exports `CURRENT_LAYOUT_VERSION = 3`,
+ *   - **Hybrid VLM Layout Assist Hooks**: exports `CURRENT_LAYOUT_VERSION = 4`,
  *     `shouldUseVlmLayoutAssist`, and `applyVlmLayoutRefinement`.
  *   - **Horizontal-Overlap-Aware Vertical Solver**: `resolveVerticalOverlaps` + `resolveOverlayPositions`.
  */
@@ -112,6 +112,9 @@ const PURE_CITATION_RE = /^\[\d+(?:\s*[,–-]\s*\d+)*\][.,;:]?$/
 const CAPTION_START_RE = /^(?:fig(?:ure)?\.?\s*\d+|table\s*\d+|tab\.?\s*\d+|algorithm\s*\d+|listing\s*\d+|图\s*\d+|表\s*\d+)(?:\s*[:：.|—–-]|\s*$)/i
 const TABLE_CAPTION_RE = /^(?:table\s*\d+|tab\.?\s*\d+|表\s*\d+)(?:\s*[:：.|—–-]|\s*$)/i
 const FIGURE_CAPTION_RE = /^(?:fig(?:ure)?\.?\s*\d+|图\s*\d+)(?:\s*[:：.|—–-]|\s*$)/i
+const ALGORITHM_HEADER_RE = /^algorithm\s+\d+\b/i
+const PSEUDOCODE_LINE_RE = /^(?:\d+:\s|(?:input|output|require|ensure|parameters?|initialize)\s*:|[⊲▷]|(?:return|for|while|if|else|elif|end\s+(?:for|if|while)|repeat|until|procedure|function)\b)/i
+const PSEUDOCODE_TOKEN_RE = /(?:←|⊲|▷|\breturn\b|\bfor\b.*\bdo\b|\bwhile\b.*\bdo\b|\bif\b.*\bthen\b)/i
 const MATH_FUNC_EQ_RE = /\b(?:sin|cos|tan|exp|log|ln|softmax|sigmoid|relu|tanh|concat|attention|multihead|head|ffn|layernorm|argmax|argmin|clip|mean|std)\s*\(/i
 const PROSE_STOPWORD_RE = /\b(?:the|and|for|with|that|this|from|are|was|were|have|has|into|our|we|can|each|which|these|those|their|between|using|within|during|question|model|training|performance)\b/gi
 const HEADING_START_RE = /^(?:abstract|introduction|related\s+work|background|preliminaries|method(?:ology|s)?|approach|architecture|model|experiments?|evaluation|results?|discussion|limitations?|conclusion(?:s)?|acknowledg(?:e)?ments?|references|appendix|ethical\s+statement|broader\s+impact|\d+(?:\.\d+)*\.?\s+[A-Z]|[A-Z]\.\d+\s+[A-Z])/
@@ -159,6 +162,15 @@ function rectIntersectionArea(a: Rect, b: Rect): number {
   const ix = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
   const iy = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
   return ix * iy
+}
+
+function verticalOverlapRatioRect(
+  a: { y: number; height: number },
+  b: { y: number; height: number },
+): number {
+  const overlap = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+  const minH = Math.max(1, Math.min(a.height, b.height))
+  return overlap / minH
 }
 
 function isRotatedItem(item: RawTextItem): boolean {
@@ -218,6 +230,7 @@ function extractGraphicsFigures(
   const quickRows = buildRawRows(horizontalItems)
   const protectedItems = new Set<RawTextItem>()
   const captionRowIndices = new Set<number>()
+  const proseRowIndices = new Set<number>()
   for (let i = 0; i < quickRows.length; i += 1) {
     const r = quickRows[i]
     const plain = r.plainText
@@ -231,6 +244,7 @@ function extractGraphicsFigures(
       captionRowIndices.add(i)
       for (const it of r.items) protectedItems.add(it)
     } else if (isBodyProseLine) {
+      proseRowIndices.add(i)
       for (const it of r.items) protectedItems.add(it)
     }
   }
@@ -252,6 +266,24 @@ function extractGraphicsFigures(
     }
   }
 
+  // Collect barrier rows (captions + multi-line body prose starts) that a figure MUST NEVER cross
+  const figureBarrierRows: RawRowGroup[] = []
+  for (let i = 0; i < quickRows.length; i += 1) {
+    if (captionRowIndices.has(i)) {
+      figureBarrierRows.push(quickRows[i])
+    } else if (
+      proseRowIndices.has(i) &&
+      ((i + 1 < quickRows.length &&
+        proseRowIndices.has(i + 1) &&
+        quickRows[i + 1].y - quickRows[i].bottom <= Math.max(roughMedian * 1.2, 14)) ||
+        (i > 0 &&
+          proseRowIndices.has(i - 1) &&
+          quickRows[i].y - quickRows[i - 1].bottom <= Math.max(roughMedian * 1.2, 14)))
+    ) {
+      figureBarrierRows.push(quickRows[i])
+    }
+  }
+
   let idx = 1
   for (const cluster of graphicClusters) {
     const isLogo = cluster.kind === 'logo'
@@ -260,11 +292,29 @@ function extractGraphicsFigures(
     let maxX = cluster.x + cluster.width
     let maxY = cluster.y + cluster.height
 
+    // HARD GEOMETRIC INVARIANT: A figure cluster MUST NEVER cross through a caption (`Figure N` /
+    // `Table N` / `Algorithm N`) or multi-line body prose block! Clamp bottom BEFORE text absorption
+    // so text below a caption (e.g. Algorithm lines) is NEVER swallowed into the figure crop.
+    let hardBottomLimit = pageHeight
+    if (!isLogo) {
+      for (const br of figureBarrierRows) {
+        const brWidth = Math.max(1, br.right - br.x)
+        const horizOverlap = Math.min(maxX, br.right) - Math.max(minX, br.x)
+        if (horizOverlap < Math.min(cluster.width, brWidth) * 0.2) continue
+        if (br.y > cluster.y + 20 && br.y < maxY + 26) {
+          hardBottomLimit = Math.min(hardBottomLimit, br.y - 3)
+        }
+      }
+      if (maxY > hardBottomLimit) {
+        maxY = Math.max(cluster.y + 8, hardBottomLimit)
+      }
+    }
+
     const clusterRect: Rect = {
       x: cluster.x,
       y: cluster.y,
       width: cluster.width,
-      height: cluster.height,
+      height: Math.max(8, maxY - cluster.y),
     }
 
     let absorbedTextCount = 0
@@ -281,6 +331,10 @@ function extractGraphicsFigures(
       }
       const cx = itRect.x + itRect.width * 0.5
       const cy = itRect.y + itRect.height * 0.5
+      // Never absorb any text item at or below a caption/prose barrier
+      if (!isLogo && (itRect.y + itRect.height > hardBottomLimit + 1 || cy >= hardBottomLimit)) {
+        continue
+      }
       const strictlyInside =
         cx >= clusterRect.x - 4 &&
         cx <= clusterRect.x + clusterRect.width + 4 &&
@@ -296,7 +350,7 @@ function extractGraphicsFigures(
         cx >= clusterRect.x - 28 &&
         cx <= clusterRect.x + clusterRect.width + 24 &&
         cy >= clusterRect.y - 14 &&
-        cy <= clusterRect.y + clusterRect.height + 22
+        cy <= Math.min(hardBottomLimit - 1, clusterRect.y + clusterRect.height + 22)
 
       if (strictlyInside || inHalo) {
         absorbedItems.add(it)
@@ -305,7 +359,7 @@ function extractGraphicsFigures(
         minX = Math.min(minX, itRect.x)
         minY = Math.min(minY, itRect.y)
         maxX = Math.max(maxX, itRect.x + itRect.width)
-        maxY = Math.max(maxY, itRect.y + itRect.height)
+        maxY = Math.max(maxY, Math.min(hardBottomLimit, itRect.y + itRect.height))
       }
     }
 
@@ -320,6 +374,7 @@ function extractGraphicsFigures(
         }
         // Reject far-left margin arXiv watermarks (x < 48 and tall vertical string spanning outside figure)
         if (itRect.x < 45 && itRect.height > clusterRect.height * 1.15) continue
+        if (itRect.y >= hardBottomLimit) continue
         if (rectsOverlap(clusterRect, itRect, 26, 12)) {
           absorbedItems.add(it)
           absorbedTextCount += 1
@@ -327,18 +382,18 @@ function extractGraphicsFigures(
           minX = Math.min(minX, itRect.x)
           minY = Math.min(minY, itRect.y)
           maxX = Math.max(maxX, itRect.x + itRect.width)
-          maxY = Math.max(maxY, itRect.y + itRect.height)
+          maxY = Math.max(maxY, Math.min(hardBottomLimit, itRect.y + itRect.height))
         }
       }
     }
 
-    // Pad slightly while clamping to [0, pageWidth] x [0, pageHeight] (NO 6% top clipping!)
+    // Pad slightly while clamping to [0, pageWidth] x [0, hardBottomLimit] (NO 6% top clipping, NEVER bleeding into caption!)
     const padX = isLogo ? 4 : 6
     const padY = isLogo ? 4 : 5
     const fx = Math.max(0, round1(minX - padX))
     const fy = Math.max(0, round1(minY - padY))
     const fRight = Math.min(pageWidth, round1(maxX + padX))
-    const fBottom = Math.min(pageHeight, round1(maxY + padY))
+    const fBottom = Math.min(pageHeight, hardBottomLimit, round1(maxY + padY))
 
     let subtype: NonTextRegionSubtype = 'diagram'
     if (isLogo) {
@@ -614,17 +669,46 @@ interface DetectedTableBand {
   bottom: number
   rows: RawRowGroup[]
   itemSet: Set<RawTextItem>
+  isAlgorithm?: boolean
+}
+
+interface SideBySideFrameBand {
+  y: number
+  bottom: number
+  splitXs: number[]
 }
 
 interface TableAndBoxDetectionResult {
   tableBands: DetectedTableBand[]
   boxedProseFrames: Rect[]
+  sideBySideFrameBands: SideBySideFrameBand[]
+}
+
+function isAlgorithmFrameRows(frameRows: RawRowGroup[]): boolean {
+  if (frameRows.length < 2) return false
+  const hasAlgoHeader = frameRows
+    .slice(0, 2)
+    .some((r) => ALGORITHM_HEADER_RE.test(r.plainText))
+  let pseudoRows = 0
+  let numberedStepRows = 0
+  for (const r of frameRows) {
+    const plain = r.plainText
+    if (/^\d+:\s/.test(plain)) numberedStepRows += 1
+    if (PSEUDOCODE_LINE_RE.test(plain) || PSEUDOCODE_TOKEN_RE.test(plain)) {
+      pseudoRows += 1
+    }
+  }
+  if (hasAlgoHeader && (pseudoRows >= 2 || frameRows.length >= 3)) return true
+  if (numberedStepRows >= 3 && pseudoRows >= 3) return true
+  return false
 }
 
 /**
  * Classifies `table-frame` / `callout-box` clusters from `PageGraphicsData` into:
- *   1. Numeric / multi-column data tables (`DetectedTableBand` -> `kind: 'table'`, HiDPI crop)
+ *   1. Numeric / multi-column data tables & Algorithm pseudocode plates (`DetectedTableBand` -> `kind: 'table'`, HiDPI crop)
  *   2. Single-column boxed text/prompt/dialogue frames (`boxedProseFrames` -> translatable `boxed: true` prose!)
+ * Also detects side-by-side frame pairs (`sideBySideFrameBands`) so text items are strictly
+ * isolated per-frame and NEVER merged horizontally across side-by-side frames on 1-column pages.
  * Then runs guarded heuristic `detectTableBands` ONLY on unframed rows, strictly preventing
  * display equations, Page-1 author grids, and caption continuation lines from being misclassified!
  */
@@ -641,7 +725,8 @@ function detectTablesAndBoxedFrames(
   const splitX = columnSplitX ?? pageWidth * 0.5
   const tableBands: DetectedTableBand[] = []
   const boxedProseFrames: Rect[] = []
-  const framedRowIndices = new Set<number>()
+  const sideBySideFrameBands: SideBySideFrameBand[] = []
+  const framedItems = new Set<RawTextItem>()
 
   const frameClusters: GraphicCluster[] = graphics
     ? graphics.clusters.filter((c) => c.kind === 'table-frame' || c.kind === 'callout-box')
@@ -659,28 +744,108 @@ function detectTablesAndBoxedFrames(
       })
     : []
 
-  // 1. Graphics-guided frame classification (exact top/bottom rule bounds!)
-  for (const frame of frameClusters) {
-    const insideIndices: number[] = []
-    for (let i = 0; i < rows.length; i += 1) {
-      if (framedRowIndices.has(i)) continue
-      const r = rows[i]
-      const midY = (r.y + r.bottom) * 0.5
-      if (
-        midY >= frame.y - 4 &&
-        midY <= frame.y + frame.height + 4 &&
-        r.right >= frame.x - 16 &&
-        r.x <= frame.x + frame.width + 16
-      ) {
-        const plain = r.plainText
-        // Never absorb a Table N / Figure N caption sitting on/just outside top edge
-        if (CAPTION_START_RE.test(plain) && r.y < frame.y + 2) continue
-        insideIndices.push(i)
+  // Pre-compute horizontal clipping bounds for each frame cluster so side-by-side frames
+  // (e.g. Mamba p.6 Algorithm 1 & Algorithm 2, or side-by-side tables/callouts) NEVER steal each other's items!
+  const frameXBounds = frameClusters.map((frame, fi) => {
+    let minX = frame.x - 16
+    let maxX = frame.x + frame.width + 16
+    let hasHorizontalSibling = false
+
+    for (let fj = 0; fj < frameClusters.length; fj += 1) {
+      if (fi === fj) continue
+      const other = frameClusters[fj]
+      if (verticalOverlapRatioRect(frame, other) < 0.45) continue
+      const frameRight = frame.x + frame.width
+      const otherRight = other.x + other.width
+      if (other.x >= frameRight - 4) {
+        // Sibling to the right: split cleanly at midpoint gutter
+        const gutter = (frameRight + other.x) * 0.5
+        maxX = Math.min(maxX, gutter)
+        hasHorizontalSibling = true
+      } else if (frame.x >= otherRight - 4) {
+        // Sibling to the left: split cleanly at midpoint gutter
+        const gutter = (otherRight + frame.x) * 0.5
+        minX = Math.max(minX, gutter)
+        hasHorizontalSibling = true
       }
     }
+    return { minX, maxX, hasHorizontalSibling }
+  })
 
-    if (insideIndices.length === 0) continue
-    const frameRows = insideIndices.map((idx) => rows[idx])
+  // Record side-by-side frame vertical bands + gutter split X positions for `buildVisualLines` guard
+  for (let fi = 0; fi < frameClusters.length; fi += 1) {
+    for (let fj = fi + 1; fj < frameClusters.length; fj += 1) {
+      const a = frameClusters[fi]
+      const b = frameClusters[fj]
+      if (verticalOverlapRatioRect(a, b) < 0.45) continue
+      const left = a.x <= b.x ? a : b
+      const right = a.x <= b.x ? b : a
+      if (right.x < left.x + left.width - 4) continue
+      const gutterX = round1((left.x + left.width + right.x) * 0.5)
+      const bandY = Math.min(left.y, right.y) - 22
+      const bandBottom = Math.max(left.y + left.height, right.y + right.height) + 6
+      const existing = sideBySideFrameBands.find(
+        (band) => Math.min(band.bottom, bandBottom) - Math.max(band.y, bandY) >= 20,
+      )
+      if (existing) {
+        existing.y = Math.min(existing.y, bandY)
+        existing.bottom = Math.max(existing.bottom, bandBottom)
+        if (!existing.splitXs.some((sx) => Math.abs(sx - gutterX) <= 4)) {
+          existing.splitXs.push(gutterX)
+          existing.splitXs.sort((u, v) => u - v)
+        }
+      } else {
+        sideBySideFrameBands.push({ y: bandY, bottom: bandBottom, splitXs: [gutterX] })
+      }
+    }
+  }
+
+  // 1. Graphics-guided frame classification (exact top/bottom rule bounds + per-frame item slicing!)
+  for (let fi = 0; fi < frameClusters.length; fi += 1) {
+    const frame = frameClusters[fi]
+    const xBound = frameXBounds[fi]
+    const frameItemList: RawTextItem[] = []
+
+    for (const r of rows) {
+      const midY = (r.y + r.bottom) * 0.5
+      const inVerticalFrame = midY >= frame.y - 4 && midY <= frame.y + frame.height + 4
+      const inAlgoHeaderBand = r.y >= frame.y - 20 && r.bottom <= frame.y + 6
+      if (!inVerticalFrame && !inAlgoHeaderBand) continue
+
+      const slicedItems = r.items.filter((it) => {
+        if (framedItems.has(it)) return false
+        const itMidX = it.x + it.width * 0.5
+        return itMidX >= xBound.minX && itMidX <= xBound.maxX
+      })
+      if (slicedItems.length === 0) continue
+
+      const slicedPlain = slicedItems
+        .map((it) => sanitizePdfText(it.str))
+        .filter(Boolean)
+        .join(' ')
+        .trim()
+      if (!slicedPlain) continue
+
+      if (inAlgoHeaderBand && !inVerticalFrame) {
+        // Only pull a row sitting immediately above `frame.y` if it is an `Algorithm N` header!
+        if (!ALGORITHM_HEADER_RE.test(slicedPlain)) continue
+      } else {
+        // Never absorb a Table N / Figure N caption sitting on/just outside top edge,
+        // nor any Figure N / Table N caption row (but DO keep `Algorithm N` headers inside Algorithm frames!)
+        if (
+          (FIGURE_CAPTION_RE.test(slicedPlain) || TABLE_CAPTION_RE.test(slicedPlain)) ||
+          (CAPTION_START_RE.test(slicedPlain) && !ALGORITHM_HEADER_RE.test(slicedPlain) && r.y < frame.y + 2)
+        ) {
+          continue
+        }
+      }
+
+      for (const it of slicedItems) frameItemList.push(it)
+    }
+
+    if (frameItemList.length === 0) continue
+    const frameRows = buildRawRows(frameItemList)
+    if (frameRows.length === 0) continue
 
     // Guard: Page 1 title frame (e.g. NeurIPS thick top bar + thin bottom bar around title!)
     if (pageNumber === 1 && frame.y < pageHeight * 0.25) {
@@ -689,6 +854,9 @@ function detectTablesAndBoxedFrames(
         continue
       }
     }
+
+    // Check for Algorithm pseudocode block first!
+    const isAlgorithm = isAlgorithmFrameRows(frameRows)
 
     // Measure whether this frame holds a multi-column/numeric data table vs boxed text/prompt/dialogue
     const substantiveRows = frameRows.filter((r) => {
@@ -724,21 +892,19 @@ function detectTablesAndBoxedFrames(
     // Note: some tables (e.g. Attention Table 4 "Parser | Training | WSJ 23 F1") have long text in col 1
     // separated by vertical rules + a numeric last column -> interiorVrules >= 2 OR numericRatio >= 0.35
     const isNumericDataTable =
-      (multiCellRatio >= 0.42 && proseRatio < 0.5) ||
-      (numericRatio >= 0.38 && substantiveRows.length >= 2 && proseRatio < 0.5) ||
-      (interiorVrules >= 2 && proseRatio < 0.55)
+      !isAlgorithm &&
+      ((multiCellRatio >= 0.42 && proseRatio < 0.5) ||
+        (numericRatio >= 0.38 && substantiveRows.length >= 2 && proseRatio < 0.5) ||
+        (interiorVrules >= 2 && proseRatio < 0.55))
 
-    for (const idx of insideIndices) framedRowIndices.add(idx)
+    for (const it of frameItemList) framedItems.add(it)
 
-    if (isNumericDataTable) {
+    if (isAlgorithm || isNumericDataTable) {
       const x = Math.min(frame.x, ...frameRows.map((r) => r.x))
       const y = Math.min(frame.y, ...frameRows.map((r) => r.y))
       const right = Math.max(frame.x + frame.width, ...frameRows.map((r) => r.right))
       const bottom = Math.max(frame.y + frame.height, ...frameRows.map((r) => r.bottom))
-      const itemSet = new Set<RawTextItem>()
-      for (const r of frameRows) {
-        for (const it of r.items) itemSet.add(it)
-      }
+      const itemSet = new Set<RawTextItem>(frameItemList)
       let col: -1 | 0 | 1 = 0
       if (columnCount === 2) {
         if (right <= splitX + 6) col = 0
@@ -753,6 +919,7 @@ function detectTablesAndBoxedFrames(
         bottom,
         rows: frameRows,
         itemSet,
+        isAlgorithm,
       })
     } else if (frame.kind === 'callout-box' || proseRatio >= 0.25 || substantiveRows.length >= 2) {
       // Single-column boxed prompt/dialogue template (e.g. DeepSeek-R1 Table 1 & Table 2):
@@ -763,6 +930,56 @@ function detectTablesAndBoxedFrames(
         width: round1(frame.width),
         height: round1(frame.height),
       })
+    }
+  }
+
+  // Consolidate side-by-side Algorithm pairs (e.g. Mamba p.6 Algorithm 1 & Algorithm 2) into
+  // ONE seamless full-width high-DPI plate with clean sequential per-algorithm text (ZERO cross-merging!)
+  for (let i = 0; i < tableBands.length; i += 1) {
+    const a = tableBands[i]
+    if (!a.isAlgorithm) continue
+    for (let j = i + 1; j < tableBands.length; j += 1) {
+      const b = tableBands[j]
+      if (!b.isAlgorithm) continue
+      const vOverlap = verticalOverlapRatioRect(
+        { y: a.y, height: a.bottom - a.y },
+        { y: b.y, height: b.bottom - b.y },
+      )
+      if (vOverlap < 0.65) continue
+      const left = a.x <= b.x ? a : b
+      const right = a.x <= b.x ? b : a
+      const hGap = right.x - left.right
+      if (hGap >= -4 && hGap <= 28) {
+        const mergedItems = new Set<RawTextItem>([...left.itemSet, ...right.itemSet])
+        const mergedX = Math.min(left.x, right.x)
+        const mergedRight = Math.max(left.right, right.right)
+        let mergedCol: -1 | 0 | 1 = 0
+        if (columnCount === 2) {
+          if (mergedRight <= splitX + 6) mergedCol = 0
+          else if (mergedX >= splitX - 6) mergedCol = 1
+          else mergedCol = -1
+        }
+        tableBands[i] = {
+          column: mergedCol,
+          x: mergedX,
+          y: Math.min(left.y, right.y),
+          right: mergedRight,
+          bottom: Math.max(left.bottom, right.bottom),
+          rows: [...left.rows, ...right.rows],
+          itemSet: mergedItems,
+          isAlgorithm: true,
+        }
+        tableBands.splice(j, 1)
+        j -= 1
+      }
+    }
+  }
+
+  // Track whole rows whose items were claimed by framed regions (tables, algorithms, or boxed prose)
+  const framedRowIndices = new Set<number>()
+  for (let i = 0; i < rows.length; i += 1) {
+    if (rows[i].items.some((it) => framedItems.has(it))) {
+      framedRowIndices.add(i)
     }
   }
 
@@ -942,7 +1159,7 @@ function detectTablesAndBoxedFrames(
     flushBand()
   }
 
-  return { tableBands, boxedProseFrames }
+  return { tableBands, boxedProseFrames, sideBySideFrameBands }
 }
 
 function buildVisualLines(
@@ -951,6 +1168,7 @@ function buildVisualLines(
   pageWidth: number,
   columnCount: 1 | 2,
   columnSplitX: number | undefined,
+  sideBySideFrameBands: SideBySideFrameBand[] = [],
 ): VisualLine[] {
   const lines: VisualLine[] = []
   const splitX = columnSplitX ?? pageWidth * 0.5
@@ -1022,6 +1240,29 @@ function buildVisualLines(
 
     const ordered = [...remaining].sort((a, b) => a.x - b.x)
     if (columnCount === 1) {
+      // General side-by-side frame guard: on a 1-column page, NEVER merge text items horizontally
+      // across two distinct side-by-side `table-frame` / `callout-box` frames!
+      const rowMidY = (row.y + row.bottom) * 0.5
+      const matchingBand = sideBySideFrameBands.find(
+        (band) => rowMidY >= band.y && rowMidY <= band.bottom && band.splitXs.length > 0,
+      )
+      if (matchingBand) {
+        const buckets: RawTextItem[][] = Array.from({ length: matchingBand.splitXs.length + 1 }, () => [])
+        for (const it of ordered) {
+          const itMidX = it.x + it.width * 0.5
+          let lane = 0
+          while (lane < matchingBand.splitXs.length && itMidX >= matchingBand.splitXs[lane]) {
+            lane += 1
+          }
+          buckets[lane].push(it)
+        }
+        for (const bucket of buckets) {
+          const seg = finalizeSegment(bucket, 0)
+          if (seg) lines.push(seg)
+        }
+        continue
+      }
+
       const line = finalizeSegment(ordered, 0)
       if (line) lines.push(line)
       continue
@@ -1791,29 +2032,50 @@ function detectNonTextRegions(
   )
   for (let bi = 0; bi < formulaAndTableBlocks.length; bi += 1) {
     const b = formulaAndTableBlocks[bi]
-    const padX = b.kind === 'table' ? 8 : 6
+    let padLeft = b.kind === 'table' ? 8 : 6
+    let padRight = b.kind === 'table' ? 8 : 6
     let padTop = b.kind === 'table' ? 6 : 5
     let padBottom = b.kind === 'table' ? 6 : 5
 
-    // Clamp top/bottom padding against adjacent formulas/tables in the same column so
-    // tightly stacked equations (e.g. Eq (8)/(9)/(10)) NEVER emit overlapping crop regions!
+    // Clamp padding against adjacent formulas/tables vertically AND horizontally so tightly
+    // stacked equations (e.g. Eq (8)/(9)/(10)) or side-by-side tables NEVER emit overlapping crops!
     for (let bj = 0; bj < formulaAndTableBlocks.length; bj += 1) {
       if (bj === bi) continue
       const other = formulaAndTableBlocks[bj]
-      if (other.column !== b.column && other.column !== -1 && b.column !== -1) continue
-      const gapAbove = b.y - (other.y + other.height)
-      if (gapAbove >= 0 && gapAbove < padTop * 2 + 1) {
-        padTop = Math.min(padTop, Math.max(0.5, (gapAbove - 0.5) * 0.5))
+      const horizOverlap =
+        Math.min(b.x + b.width, other.x + other.width) - Math.max(b.x, other.x)
+      const vertOverlap =
+        Math.min(b.y + b.height, other.y + other.height) - Math.max(b.y, other.y)
+
+      if (
+        (other.column === b.column || other.column === -1 || b.column === -1) &&
+        horizOverlap > 1
+      ) {
+        const gapAbove = b.y - (other.y + other.height)
+        if (gapAbove >= 0 && gapAbove < padTop * 2 + 1) {
+          padTop = Math.min(padTop, Math.max(0.5, (gapAbove - 0.5) * 0.5))
+        }
+        const gapBelow = other.y - (b.y + b.height)
+        if (gapBelow >= 0 && gapBelow < padBottom * 2 + 1) {
+          padBottom = Math.min(padBottom, Math.max(0.5, (gapBelow - 0.5) * 0.5))
+        }
       }
-      const gapBelow = other.y - (b.y + b.height)
-      if (gapBelow >= 0 && gapBelow < padBottom * 2 + 1) {
-        padBottom = Math.min(padBottom, Math.max(0.5, (gapBelow - 0.5) * 0.5))
+
+      if (vertOverlap > 1) {
+        const gapLeft = b.x - (other.x + other.width)
+        if (gapLeft >= 0 && gapLeft < padLeft * 2 + 1) {
+          padLeft = Math.min(padLeft, Math.max(0.5, (gapLeft - 0.5) * 0.5))
+        }
+        const gapRight = other.x - (b.x + b.width)
+        if (gapRight >= 0 && gapRight < padRight * 2 + 1) {
+          padRight = Math.min(padRight, Math.max(0.5, (gapRight - 0.5) * 0.5))
+        }
       }
     }
 
-    const rx = Math.max(0, round1(b.x - padX))
+    const rx = Math.max(0, round1(b.x - padLeft))
     const ry = Math.max(0, round1(b.y - padTop))
-    const rw = Math.min(pageWidth - rx, round1(b.width + padX * 2))
+    const rw = Math.min(pageWidth - rx, round1(b.width + padLeft + padRight))
     const rh = Math.min(pageHeight - ry, round1(b.height + padTop + padBottom))
     regions.push({
       id: `nt-${b.page}-${idx++}`,
@@ -2007,8 +2269,8 @@ export function analyzePageLayout(
     medianFontSize,
   )
 
-  // Stage 3: Smart numeric table & boxed-prose frame detection
-  const { tableBands, boxedProseFrames } = detectTablesAndBoxedFrames(
+  // Stage 3: Smart numeric table, algorithm plate, & boxed-prose frame detection
+  const { tableBands, boxedProseFrames, sideBySideFrameBands } = detectTablesAndBoxedFrames(
     rawRows,
     safeW,
     safeH,
@@ -2026,7 +2288,7 @@ export function analyzePageLayout(
 
   // Stage 4: Visual lines, radical/subscript merging, and fraction-bar unification
   const lines = mergeOrphanMathFragments(
-    buildVisualLines(rawRows, excludedItems, safeW, columnCount, columnSplitX),
+    buildVisualLines(rawRows, excludedItems, safeW, columnCount, columnSplitX, sideBySideFrameBands),
     medianFontSize,
     safeW,
   )
@@ -2083,7 +2345,40 @@ export function analyzePageLayout(
   }
 
   if (columnCount === 1) {
-    pushClusters(0, lines)
+    // If side-by-side boxed prose frames exist on a 1-column page, cluster each side-by-side
+    // frame's lines independently so interleaved left/right Y baselines stay grouped per box!
+    const sideBySideBoxes = boxedProseFrames.filter((box, i) =>
+      boxedProseFrames.some(
+        (other, j) =>
+          i !== j &&
+          verticalOverlapRatioRect(box, other) >= 0.45 &&
+          (other.x >= box.x + box.width - 4 || box.x >= other.x + other.width - 4),
+      ),
+    )
+    if (sideBySideBoxes.length >= 2) {
+      const boxLineGroups = new Map<Rect, VisualLine[]>()
+      for (const box of sideBySideBoxes) boxLineGroups.set(box, [])
+      const regularLines: VisualLine[] = []
+      for (const l of lines) {
+        const owner = isLineInsideAnyRect(l, sideBySideBoxes)
+        if (owner) boxLineGroups.get(owner)!.push(l)
+        else regularLines.push(l)
+      }
+      pushClusters(0, regularLines)
+      for (const [box, bLines] of boxLineGroups) {
+        if (bLines.length === 0) continue
+        const boxBound: ColumnBound = {
+          left: box.x,
+          right: box.x + box.width,
+          width: box.width,
+        }
+        const groups = clusterColumnLines(bLines, medianFontSize, boxBound, [box])
+        for (const g of groups) orderedClusters.push({ column: 0, lines: g })
+      }
+      orderedClusters.sort((a, b) => a.lines[0].y - b.lines[0].y || a.lines[0].x - b.lines[0].x)
+    } else {
+      pushClusters(0, lines)
+    }
   } else {
     pushClusters(-1, topFullLines)
     pushClusters(0, leftLines)
@@ -2208,9 +2503,11 @@ export function analyzePageLayout(
 
   const blocks = mergeAdjacentFormulaBlocks(rawBlocks, medianFontSize)
 
-  // Emit consolidated `kind: 'table'` blocks
+  // Emit consolidated `kind: 'table'` blocks (numeric tables & preserved Algorithm plates)
   for (const tb of tableBands) {
-    const text = tb.rows.map((r) => r.text).join('\n')
+    const text = tb.isAlgorithm
+      ? tb.rows.map((r) => r.plainText).join('\n')
+      : tb.rows.map((r) => r.text).join('\n')
     const width = Math.max(40, tb.right - tb.x)
     const height = Math.max(20, tb.bottom - tb.y)
     const avgFont = tb.rows.reduce((s, r) => s + r.fontSize, 0) / Math.max(1, tb.rows.length)
@@ -2279,6 +2576,35 @@ export function analyzePageLayout(
     absorbedFigureHeaderIds.size > 0
       ? blocks.filter((b) => !absorbedFigureHeaderIds.has(b.id))
       : blocks
+
+  // Final HARD GEOMETRIC INVARIANT guard: ensure NO non-logo `figure` region crosses through
+  // a `caption` (`Figure N` / `Table N` / `Algorithm N`) or multi-line body prose / heading block!
+  for (const fig of nonTextRegions) {
+    if (fig.kind !== 'figure' || fig.subtype === 'logo') continue
+    let figBottom = fig.y + fig.height
+    for (const b of finalBlocks) {
+      const isMultiLineBodyProse =
+        b.kind === 'paragraph' &&
+        b.lineCount >= 2 &&
+        b.width >= safeW * 0.30 &&
+        b.fontSize >= medianFontSize * 0.88
+      const isBarrier =
+        b.kind === 'caption' ||
+        b.kind === 'heading' ||
+        b.kind === 'table' ||
+        isMultiLineBodyProse
+      if (!isBarrier) continue
+      const horizOverlap = Math.min(fig.x + fig.width, b.x + b.width) - Math.max(fig.x, b.x)
+      if (horizOverlap < Math.min(fig.width, b.width) * 0.2) continue
+      if (b.y > fig.y + 20 && b.y < figBottom + 2) {
+        figBottom = Math.min(figBottom, b.y - 3)
+      }
+    }
+    const clampedHeight = Math.max(8, round1(figBottom - fig.y))
+    if (clampedHeight < fig.height) {
+      fig.height = clampedHeight
+    }
+  }
 
   return {
     page: pageNumber,
@@ -2402,7 +2728,59 @@ export function shouldUseVlmLayoutAssist(
   const reasons: string[] = []
   const contentBlocks = layout.blocks.filter((b) => b.kind !== 'header-footer')
 
-  // 1. Residual tiny/fragmented single-line paragraph clusters (usually uncaptured diagram/chart/table fragments)
+  // 1. Any non-logo figure / chart / diagram region OR dense non-logo graphic cluster
+  const nonLogoFigures = layout.nonTextRegions.filter(
+    (r) => r.kind === 'figure' && r.subtype !== 'logo',
+  )
+  if (nonLogoFigures.length >= 1) {
+    reasons.push(`has-figure:${nonLogoFigures.length}`)
+  } else if (graphics) {
+    const denseGraphicClusters = graphics.clusters.filter(
+      (c) => c.kind === 'figure' && (c.primitiveCount >= 10 || c.hasImage),
+    )
+    if (denseGraphicClusters.length >= 1) {
+      reasons.push(`dense-graphic-cluster:${denseGraphicClusters.length}`)
+    }
+  }
+
+  // 2. Any table / table-frame region OR >= 2 display formula regions
+  const tableRegions = layout.nonTextRegions.filter((r) => r.kind === 'table')
+  const tableFrames = graphics ? graphics.clusters.filter((c) => c.kind === 'table-frame') : []
+  if (tableRegions.length >= 1 || tableFrames.length >= 1) {
+    reasons.push(`has-table:${Math.max(tableRegions.length, tableFrames.length)}`)
+  }
+
+  const formulaCount = Math.max(
+    layout.nonTextRegions.filter((r) => r.kind === 'formula').length,
+    layout.blocks.filter((b) => b.kind === 'formula').length,
+  )
+  if (formulaCount >= 2) {
+    reasons.push(`multi-formula:${formulaCount}`)
+  }
+
+  // 3. Any NonTextRegion overlapping a translatable text block (excluding a formula's own linked block)
+  let regionTextOverlaps = 0
+  for (const r of layout.nonTextRegions) {
+    for (const b of contentBlocks) {
+      if (!b.translatable) continue
+      if (r.blockId && r.blockId === b.id) continue
+      if (rectIntersectionArea(r, b) > 16) {
+        regionTextOverlaps += 1
+        break
+      }
+    }
+  }
+  if (regionTextOverlaps >= 1) {
+    reasons.push(`region-text-overlap:${regionTextOverlaps}`)
+  }
+
+  // 4. 2-column layout with mixed non-text regions (excluding top logos)
+  const nonLogoNonTextCount = layout.nonTextRegions.filter((r) => r.subtype !== 'logo').length
+  if (layout.columnCount === 2 && nonLogoNonTextCount >= 1) {
+    reasons.push(`two-col-non-text:${nonLogoNonTextCount}`)
+  }
+
+  // 5. Residual tiny/fragmented single-line paragraph clusters (usually uncaptured diagram/chart/table fragments)
   const tinyFragments = contentBlocks.filter(
     (b) =>
       b.kind === 'paragraph' &&
@@ -2417,32 +2795,16 @@ export function shouldUseVlmLayoutAssist(
     reasons.push(`residual-tiny-fragments:${tinyFragments.length}`)
   }
 
-  // 2. Dense vector/raster graphics present, yet ZERO figure regions were emitted
+  // 6. Dense vector/raster graphics present, yet ZERO figure regions were emitted
   if (graphics) {
     const figureCount = layout.nonTextRegions.filter((r) => r.kind === 'figure').length
     const nonRuleVectors = graphics.vectors.length + graphics.images.length
     if (figureCount === 0 && (graphics.images.length >= 1 || nonRuleVectors >= 15)) {
       reasons.push(`unanchored-graphics:images=${graphics.images.length},vectors=${graphics.vectors.length}`)
     }
-
-    // 3. Remaining prose blocks directly overlapping dense graphic figure clusters
-    const denseClusters = graphics.clusters.filter((c) => c.kind === 'figure')
-    let overlappingProse = 0
-    for (const b of contentBlocks) {
-      if (b.kind === 'caption' || b.kind === 'table' || b.kind === 'formula') continue
-      for (const c of denseClusters) {
-        if (rectIntersectionArea(b, c) > 40) {
-          overlappingProse += 1
-          break
-        }
-      }
-    }
-    if (overlappingProse >= 2) {
-      reasons.push(`graphics-text-overlap:${overlappingProse}`)
-    }
   }
 
-  // 4. Overlapping non-text regions (potential mis-split chart/table/formula ambiguity)
+  // 7. Overlapping non-text regions (potential mis-split chart/table/formula ambiguity)
   let overlappingRegions = 0
   for (let i = 0; i < layout.nonTextRegions.length; i += 1) {
     for (let j = i + 1; j < layout.nonTextRegions.length; j += 1) {
@@ -2457,15 +2819,6 @@ export function shouldUseVlmLayoutAssist(
   }
   if (overlappingRegions >= 1) {
     reasons.push(`overlapping-regions:${overlappingRegions}`)
-  }
-
-  // 5. High mixed structural complexity on one page (e.g. >= 2 tables/figures AND >= 2 formulas)
-  const figOrTableCount = layout.nonTextRegions.filter(
-    (r) => (r.kind === 'figure' && r.subtype !== 'logo') || r.kind === 'table',
-  ).length
-  const formulaCount = layout.blocks.filter((b) => b.kind === 'formula').length
-  if (figOrTableCount >= 2 && formulaCount >= 2) {
-    reasons.push(`mixed-complex:figsOrTables=${figOrTableCount},formulas=${formulaCount}`)
   }
 
   return { needed: reasons.length > 0, reasons }

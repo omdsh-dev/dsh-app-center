@@ -604,7 +604,7 @@ test('layout engine v3 handles rotated watermarks, chart absorption, Unicode mat
 })
 
 test('horizontal-overlap-aware vertical solver, overlay collision guard, and VLM layout assist hooks', () => {
-  assert.equal(CURRENT_LAYOUT_VERSION, 3)
+  assert.equal(CURRENT_LAYOUT_VERSION, 4)
 
   // Side-by-side blocks in column 0 (1-column page) must NOT forcibly stack vertically!
   const sideBySideAuthors = [
@@ -672,6 +672,7 @@ test('horizontal-overlap-aware vertical solver, overlay collision guard, and VLM
 // Real-PDF regression tests (run whenever local test PDFs exist on disk; skip gracefully in clean CI)
 const DEEPSEEK_R1_PDF = '/Users/menghuan/.dsh/app-center/apps/paper-reader/library/arxiv-2501-12948-1czk8/paper.pdf'
 const ATTENTION_PDF = '/Users/menghuan/.dsh/app-center/apps/paper-reader/library/arxiv-1706-03762-vhi7k/paper.pdf'
+const MAMBA_PDF = '/Users/menghuan/.dsh/app-center/apps/paper-reader/library/arxiv-2312-00752-30teg/paper.pdf'
 
 async function loadRealPdfPageLayout(pdfjs, doc, pageNum) {
   const page = await doc.getPage(pageNum)
@@ -722,7 +723,7 @@ test(
       assert.equal(p3.layout.blocks.find((b) => b.text.startsWith('Table 1 |'))?.kind, 'caption')
       assert.ok(p3.layout.blocks.some((b) => b.boxed && b.text.includes('A conversation between User and Assistant')), 'p.3 Table 1 prompt must be boxed translatable prose')
 
-      // Page 4: Figure 1 dual Matplotlib plot -> ONE figure region, ZERO leaked tick/axis prose, pipe caption
+      // Page 4: Figure 1 dual Matplotlib plot -> ONE figure region, ZERO leaked tick/axis prose, pipe caption, VLM assist triggered
       const p4 = await loadRealPdfPageLayout(pdfjs, doc, 4)
       const p4Figs = p4.layout.nonTextRegions.filter((r) => r.kind === 'figure')
       assert.equal(p4Figs.length, 1, 'p.4 Figure 1 must emit ONE unified figure region')
@@ -732,6 +733,7 @@ test(
         'p.4 must leak ZERO chart tick/axis labels into prose blocks',
       )
       assert.equal(p4.layout.blocks.find((b) => b.text.startsWith('Figure 1 |'))?.kind, 'caption')
+      assert.equal(shouldUseVlmLayoutAssist(p4.layout, p4.gfx).needed, true, 'p.4 Figure 1 chart page must trigger VLM assist')
 
       // Page 5: Table 2 | caption, boxed dialogue, ZERO floating √ formula crops
       const p5 = await loadRealPdfPageLayout(pdfjs, doc, 5)
@@ -739,7 +741,7 @@ test(
       assert.equal(p5.layout.blocks.filter((b) => b.kind === 'formula').length, 0, 'p.5 must have ZERO detached floating √ formula crops')
       assert.ok(p5.layout.blocks.some((b) => b.boxed && b.text.includes('Question:')), 'p.5 Table 2 must be boxed translatable prose')
 
-      // Page 6: Figure 2 multi-stage flowchart -> ONE unified figure, ZERO table, ZERO leaked node prose
+      // Page 6: Figure 2 multi-stage flowchart -> ONE unified figure, ZERO table, ZERO leaked node prose, VLM assist triggered
       const p6 = await loadRealPdfPageLayout(pdfjs, doc, 6)
       const p6Figs = p6.layout.nonTextRegions.filter((r) => r.kind === 'figure')
       assert.equal(p6Figs.length, 1, 'p.6 Figure 2 must emit ONE unified figure region')
@@ -747,6 +749,7 @@ test(
       assert.equal(p6.layout.blocks.filter((b) => b.kind === 'table').length, 0, 'p.6 must NOT misclassify flowchart as table')
       assert.ok(!p6.layout.blocks.some((b) => /\bSampling\b.*\bPrompts\b|\bCold Start\b/i.test(b.text)), 'p.6 must leak ZERO flowchart node labels')
       assert.equal(p6.layout.blocks.find((b) => b.text.startsWith('Figure 2 |'))?.kind, 'caption')
+      assert.equal(shouldUseVlmLayoutAssist(p6.layout, p6.gfx).needed, true, 'p.6 Figure 2 flowchart page must trigger VLM assist')
 
       // Page 7: Eq (7) unified into ONE formula block (NO footnote numerator, NO paragraph denominator)
       const p7 = await loadRealPdfPageLayout(pdfjs, doc, 7)
@@ -825,6 +828,191 @@ test(
       const p10 = await loadRealPdfPageLayout(pdfjs, doc, 10)
       const tab4 = p10.layout.blocks.find((b) => b.kind === 'table')
       assert.ok(tab4 && tab4.text.includes('Parser') && tab4.text.includes('88.3'), 'Attention p.10 Table 4 must include header and Row 1 (88.3)')
+    } finally {
+      await doc.destroy()
+    }
+  },
+)
+
+test('v4 layout invariants: figure never crosses caption, side-by-side Algorithm plates, general side-by-side frame guard, and VLM triggers', () => {
+  const W = 612
+  const H = 792
+
+  // 1. Hard geometric invariant: even if a figure graphic cluster extends past a caption, figure bottom MUST clamp strictly above caption.y
+  const figOverflowPrims = [
+    { kind: 'box', x: 70, y: 65, width: 470, height: 215, paintOp: 'stroke' },
+    { kind: 'vector', x: 90, y: 90, width: 120, height: 80, paintOp: 'fill' },
+    { kind: 'vector', x: 260, y: 90, width: 120, height: 80, paintOp: 'fill' },
+    // Side-by-side Algorithm 1 & Algorithm 2 booktabs frames below caption
+    { kind: 'hrule', x: 72, y: 281, width: 240, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 72, y: 295, width: 240, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 72, y: 390, width: 240, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 315, y: 281, width: 240, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 315, y: 295, width: 240, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 315, y: 390, width: 240, height: 0, paintOp: 'stroke' },
+  ]
+  const algoGfx = {
+    page: 6,
+    width: W,
+    height: H,
+    primitives: figOverflowPrims,
+    hrules: figOverflowPrims.filter((p) => p.kind === 'hrule'),
+    vrules: [],
+    boxes: figOverflowPrims.filter((p) => p.kind === 'box'),
+    images: [],
+    vectors: figOverflowPrims.filter((p) => p.kind === 'vector'),
+    clusters: clusterGraphicPrimitives(figOverflowPrims, W, H),
+  }
+  const algoItems = [
+    { str: 'Figure 2: (Left) Standard Copying task and (Right) Selective Copying task.', x: 72, y: 200, width: 470, height: 10, fontSize: 9.5, fontName: 'f1' },
+    { str: 'Algorithm 1 SSM (S4)', x: 72, y: 281, width: 110, height: 10, fontSize: 10, fontName: 'Times-Bold' },
+    { str: 'Algorithm 2 SSM + Selection (S6)', x: 315, y: 281, width: 160, height: 10, fontSize: 10, fontName: 'Times-Bold' },
+    { str: 'Input: x : (B, L, D)', x: 72, y: 298, width: 90, height: 9, fontSize: 9, fontName: 'f1' },
+    { str: 'Input: x : (B, L, D)', x: 315, y: 298, width: 90, height: 9, fontSize: 9, fontName: 'f1' },
+    { str: '1: A : (D, N) ← Parameter', x: 77, y: 314, width: 120, height: 9, fontSize: 9, fontName: 'f1' },
+    { str: '1: A : (D, N) ← Parameter', x: 320, y: 314, width: 120, height: 9, fontSize: 9, fontName: 'f1' },
+    { str: '2: return y', x: 77, y: 332, width: 65, height: 9, fontSize: 9, fontName: 'f1' },
+    { str: '2: return y', x: 320, y: 332, width: 65, height: 9, fontSize: 9, fontName: 'f1' },
+    { str: '3.3 Efficient Implementation', x: 72, y: 420, width: 180, height: 12, fontSize: 12, fontName: 'Times-Bold' },
+    { str: 'Hardware-friendly primitives such as convolutions and attention enable fast training.', x: 72, y: 444, width: 460, height: 10, fontSize: 10, fontName: 'f1' },
+  ]
+  const algoLayout = analyzePageLayout(algoItems, W, H, 6, algoGfx)
+  const fig2 = algoLayout.nonTextRegions.find((r) => r.kind === 'figure')
+  const fig2Cap = algoLayout.blocks.find((b) => b.kind === 'caption' && b.text.startsWith('Figure 2:'))
+  assert.ok(fig2 && fig2Cap, 'must detect both Figure 2 region and Figure 2 caption')
+  assert.ok(fig2.y + fig2.height <= fig2Cap.y + 1, `Figure 2 bottom (${fig2.y + fig2.height}) must stay above caption.y (${fig2Cap.y})`)
+  assert.equal(fig2Cap.translatable, true)
+
+  const algoPlates = algoLayout.blocks.filter((b) => b.kind === 'table')
+  assert.equal(algoPlates.length, 1, 'side-by-side Algorithm 1 & 2 should consolidate into one crisp table plate')
+  assert.equal(algoPlates[0].translatable, false)
+  assert.ok(algoPlates[0].text.includes('Algorithm 1 SSM (S4)') && algoPlates[0].text.includes('Algorithm 2 SSM + Selection (S6)'))
+  assert.ok(!algoPlates[0].text.includes('Algorithm 1 SSM (S4) Algorithm 2'), 'Algorithm plate text must NOT cross-merge left & right lines')
+  assert.ok(!algoLayout.blocks.some((b) => b.translatable && /Algorithm 1.*Algorithm 2|return y.*return y/i.test(b.text)))
+  assert.ok(
+    algoLayout.nonTextRegions.some((r) => r.kind === 'table' && r.blockId === algoPlates[0].id && r.frameless === true && r.subtype === 'table'),
+    'Algorithm plate must link to a frameless high-DPI table NonTextRegion',
+  )
+  assert.equal(shouldUseVlmLayoutAssist(algoLayout, algoGfx).needed, true, 'page with figure + algorithm table must trigger VLM assist')
+
+  // 2. General side-by-side frame guard: non-algorithm side-by-side callout boxes on a 1-column page NEVER merge text horizontally!
+  const dualBoxPrims = [
+    { kind: 'hrule', x: 72, y: 120, width: 220, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 72, y: 210, width: 220, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 320, y: 120, width: 220, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 320, y: 210, width: 220, height: 0, paintOp: 'stroke' },
+  ]
+  const dualBoxGfx = {
+    page: 2,
+    width: W,
+    height: H,
+    primitives: dualBoxPrims,
+    hrules: dualBoxPrims,
+    vrules: [],
+    boxes: [],
+    images: [],
+    vectors: [],
+    clusters: clusterGraphicPrimitives(dualBoxPrims, W, H),
+  }
+  const dualBoxItems = [
+    { str: 'Prompt A describes the baseline instruction for the model.', x: 78, y: 135, width: 205, height: 10, fontSize: 10, fontName: 'f1' },
+    { str: 'Prompt B describes the improved reasoning instruction.', x: 326, y: 135, width: 205, height: 10, fontSize: 10, fontName: 'f1' },
+    { str: 'It focuses on direct factual answers without chain of thought.', x: 78, y: 150, width: 205, height: 10, fontSize: 10, fontName: 'f1' },
+    { str: 'It encourages step by step verification before answering.', x: 326, y: 150, width: 205, height: 10, fontSize: 10, fontName: 'f1' },
+    { str: 'This full-width body paragraph below confirms the page is a single-column layout across the center.', x: 72, y: 260, width: 468, height: 10, fontSize: 10, fontName: 'f1' },
+    { str: 'Another full-width body paragraph line continuing smoothly across the entire page width without splitting.', x: 72, y: 276, width: 468, height: 10, fontSize: 10, fontName: 'f1' },
+    { str: 'Third full-width body paragraph line verifying single-column detection stays stable below side-by-side boxes.', x: 72, y: 292, width: 468, height: 10, fontSize: 10, fontName: 'f1' },
+    { str: 'Fourth full-width body paragraph line verifying single-column detection stays stable below side-by-side boxes.', x: 72, y: 308, width: 468, height: 10, fontSize: 10, fontName: 'f1' },
+    { str: 'Fifth full-width body paragraph line verifying single-column detection stays stable below side-by-side boxes.', x: 72, y: 324, width: 468, height: 10, fontSize: 10, fontName: 'f1' },
+    { str: 'Sixth full-width body paragraph line verifying single-column detection stays stable below side-by-side boxes.', x: 72, y: 340, width: 468, height: 10, fontSize: 10, fontName: 'f1' },
+  ]
+  const dualBoxLayout = analyzePageLayout(dualBoxItems, W, H, 2, dualBoxGfx)
+  assert.equal(dualBoxLayout.columnCount, 1)
+  assert.ok(
+    !dualBoxLayout.blocks.some((b) => b.text.includes('Prompt A') && b.text.includes('Prompt B')),
+    'side-by-side callout frames on 1-column page must NEVER merge left & right lines horizontally',
+  )
+  assert.ok(dualBoxLayout.blocks.some((b) => b.boxed && b.text.includes('Prompt A') && b.text.includes('direct factual')))
+  assert.ok(dualBoxLayout.blocks.some((b) => b.boxed && b.text.includes('Prompt B') && b.text.includes('step by step')))
+})
+
+test(
+  'real-PDF regression: Mamba (arxiv-2312-00752) Page 6 geometry, Algorithm 1/2 plates, Figure 1/2/3 captions, and VLM trigger accuracy',
+  { skip: !existsSync(MAMBA_PDF) },
+  async () => {
+    const pdfjs = await import(pathToFileURL(join(ROOT, 'ui/vendor/pdf.min.mjs')).href)
+    pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(join(ROOT, 'ui/vendor/pdf.worker.min.mjs')).href
+    const doc = await pdfjs.getDocument({
+      data: new Uint8Array(readFileSync(MAMBA_PDF)),
+      useSystemFonts: true,
+      isEvalSupported: false,
+      verbosity: 0,
+    }).promise
+
+    try {
+      // Page 2: Clean pure-prose page -> VLM assist MUST skip with 0 latency
+      const p2 = await loadRealPdfPageLayout(pdfjs, doc, 2)
+      assert.equal(shouldUseVlmLayoutAssist(p2.layout, p2.gfx).needed, false, 'Mamba p.2 pure prose must NOT trigger VLM assist')
+
+      // Page 3 & Page 8: Figure 1 and Figure 3 must stay strictly above their captions
+      for (const [pageNum, capPrefix] of [
+        [3, 'Figure 1:'],
+        [8, 'Figure 3:'],
+      ]) {
+        const res = await loadRealPdfPageLayout(pdfjs, doc, pageNum)
+        const fig = res.layout.nonTextRegions.find((r) => r.kind === 'figure')
+        const cap = res.layout.blocks.find((b) => b.kind === 'caption' && b.text.startsWith(capPrefix))
+        assert.ok(fig && cap, `Mamba p.${pageNum} must detect both figure and ${capPrefix} caption`)
+        assert.ok(
+          fig.y + fig.height <= cap.y + 1,
+          `Mamba p.${pageNum} figure bottom (${fig.y + fig.height}) must stay above ${capPrefix} (${cap.y})`,
+        )
+      }
+
+      // Page 6: Figure 2 strictly above caption, caption translatable, Algorithm 1 & 2 preserved cleanly as table plate, VLM assist triggered
+      const p6 = await loadRealPdfPageLayout(pdfjs, doc, 6)
+      const fig2Regions = p6.layout.nonTextRegions.filter((r) => r.kind === 'figure')
+      assert.equal(fig2Regions.length, 1, 'Mamba p.6 must emit ONE Figure 2 region')
+      const fig2 = fig2Regions[0]
+
+      const fig2Cap = p6.layout.blocks.find((b) => b.text.startsWith('Figure 2:'))
+      assert.ok(fig2Cap, 'Mamba p.6 must keep Figure 2: caption block')
+      assert.equal(fig2Cap.kind, 'caption', 'Figure 2: must have kind="caption"')
+      assert.equal(fig2Cap.translatable, true, 'Figure 2: caption must be translatable')
+      assert.ok(
+        fig2.y + fig2.height <= fig2Cap.y + 1,
+        `Mamba p.6 Figure 2 bottom (${fig2.y + fig2.height}) must stay strictly above Figure 2: caption (${fig2Cap.y})`,
+      )
+
+      const algoTableBlocks = p6.layout.blocks.filter((b) => b.kind === 'table')
+      assert.ok(algoTableBlocks.length >= 1, 'Mamba p.6 Algorithm 1 & 2 must be preserved as table/algorithm plate(s)')
+      for (const tb of algoTableBlocks) {
+        assert.equal(tb.translatable, false, 'Algorithm plate must have translatable=false')
+        const linked = p6.layout.nonTextRegions.find(
+          (r) => r.kind === 'table' && r.blockId === tb.id && r.frameless === true && r.subtype === 'table',
+        )
+        assert.ok(linked, 'Algorithm plate must link to a frameless subtype="table" NonTextRegion')
+        assert.ok(
+          fig2.y + fig2.height < linked.y,
+          `Mamba p.6 Figure 2 (${fig2.y + fig2.height}) must NOT overlap Algorithm plate (${linked.y})`,
+        )
+      }
+      const combinedAlgoText = algoTableBlocks.map((b) => b.text).join('\n')
+      assert.ok(combinedAlgoText.includes('Algorithm 1 SSM (S4)'), 'Algorithm plate must include Algorithm 1 header')
+      assert.ok(combinedAlgoText.includes('Algorithm 2 SSM + Selection (S6)'), 'Algorithm plate must include Algorithm 2 header')
+      assert.ok(
+        !combinedAlgoText.includes('Algorithm 1 SSM (S4) Algorithm 2'),
+        'Algorithm plate text must NOT cross-merge Algorithm 1 & 2 headers',
+      )
+      assert.ok(
+        !p6.layout.blocks.some(
+          (b) =>
+            b.translatable &&
+            (/Algorithm 1\s+SSM.*Algorithm 2/i.test(b.text) || /7:\s*return.*7:\s*return/i.test(b.text)),
+        ),
+        'ZERO mangled cross-merged Algorithm 1/2 lines may appear in translatable blocks',
+      )
+      assert.equal(shouldUseVlmLayoutAssist(p6.layout, p6.gfx).needed, true, 'Mamba p.6 must trigger VLM layout assist')
     } finally {
       await doc.destroy()
     }

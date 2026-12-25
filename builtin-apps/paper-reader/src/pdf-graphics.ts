@@ -58,6 +58,11 @@ export interface PdfOpsLike {
   paintFormXObjectEnd?: number
   beginGroup?: number
   endGroup?: number
+  setFillRGBColor?: number
+  setFillGray?: number
+  setFillCMYKColor?: number
+  setFillColor?: number
+  setFillColorN?: number
 }
 
 export interface PdfViewportLike {
@@ -383,29 +388,109 @@ function isPureRectanglePath(
   return false
 }
 
+function intersectRects(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): { x: number; y: number; width: number; height: number } | null {
+  const x0 = Math.max(a.x, b.x)
+  const y0 = Math.max(a.y, b.y)
+  const x1 = Math.min(a.x + a.width, b.x + b.width)
+  const y1 = Math.min(a.y + a.height, b.y + b.height)
+  if (x1 < x0 || y1 < y0) return null
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
+}
+
+function isNearWhiteRgb(r: number, g: number, b: number): boolean {
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return false
+  if (r > 1 || g > 1 || b > 1) {
+    return r >= 250 && g >= 250 && b >= 250
+  }
+  return r >= 0.98 && g >= 0.98 && b >= 0.98
+}
+
+function isWhiteFillColorOp(fn: number, args: unknown, ops: PdfOpsLike): boolean | null {
+  if (ops.setFillRGBColor !== undefined && fn === ops.setFillRGBColor) {
+    if (!args) return false
+    if (typeof args === 'string') {
+      return /^#(?:fff|ffffff|fefefe|fdfdfd|fcfcfc)$/i.test(args.trim())
+    }
+    const raw = Array.isArray(args) && args.length === 1 && (Array.isArray(args[0]) || ArrayBuffer.isView(args[0]) || typeof args[0] === 'string')
+      ? args[0]
+      : args
+    if (typeof raw === 'string') {
+      return /^#(?:fff|ffffff|fefefe|fdfdfd|fcfcfc)$/i.test(raw.trim())
+    }
+    if (Array.isArray(raw) || ArrayBuffer.isView(raw)) {
+      const arr = raw as ArrayLike<number>
+      if (arr.length >= 3) {
+        return isNearWhiteRgb(Number(arr[0]), Number(arr[1]), Number(arr[2]))
+      }
+    }
+    return false
+  }
+  if (ops.setFillGray !== undefined && fn === ops.setFillGray) {
+    const arr = (Array.isArray(args) || ArrayBuffer.isView(args)) ? (args as ArrayLike<number>) : null
+    const g = arr && arr.length >= 1 ? Number(arr[0]) : Number(args)
+    if (!Number.isFinite(g)) return false
+    return g > 1 ? g >= 250 : g >= 0.98
+  }
+  if (ops.setFillCMYKColor !== undefined && fn === ops.setFillCMYKColor) {
+    const arr = (Array.isArray(args) || ArrayBuffer.isView(args)) ? (args as ArrayLike<number>) : null
+    if (arr && arr.length >= 4) {
+      return (
+        Number(arr[0]) <= 0.02 &&
+        Number(arr[1]) <= 0.02 &&
+        Number(arr[2]) <= 0.02 &&
+        Number(arr[3]) <= 0.02
+      )
+    }
+    return false
+  }
+  if (
+    (ops.setFillColor !== undefined && fn === ops.setFillColor) ||
+    (ops.setFillColorN !== undefined && fn === ops.setFillColorN)
+  ) {
+    const arr = (Array.isArray(args) || ArrayBuffer.isView(args)) ? (args as ArrayLike<number>) : null
+    if (arr && arr.length === 1 && typeof arr[0] === 'number') {
+      const g = Number(arr[0])
+      return g > 1 ? g >= 250 : g >= 0.98
+    }
+    if (arr && arr.length === 3 && typeof arr[0] === 'number') {
+      return isNearWhiteRgb(Number(arr[0]), Number(arr[1]), Number(arr[2]))
+    }
+    return false
+  }
+  return null
+}
+
 function classifyPathPrimitive(
   bbox: { x: number; y: number; width: number; height: number },
   isRect: boolean,
   pageWidth: number,
   pageHeight: number,
   paintOp: 'fill' | 'stroke' | 'fillStroke',
+  clipRect: { x: number; y: number; width: number; height: number } | null = null,
+  fillIsWhite = false,
 ): GraphicPrimitive | null {
+  const effectiveBbox = clipRect ? intersectRects(bbox, clipRect) : bbox
+  if (!effectiveBbox) return null
+
   // Discard primitives completely outside the page
   if (
-    bbox.x + bbox.width < -4 ||
-    bbox.y + bbox.height < -4 ||
-    bbox.x > pageWidth + 4 ||
-    bbox.y > pageHeight + 4
+    effectiveBbox.x + effectiveBbox.width < -4 ||
+    effectiveBbox.y + effectiveBbox.height < -4 ||
+    effectiveBbox.x > pageWidth + 4 ||
+    effectiveBbox.y > pageHeight + 4
   ) {
     return null
   }
   // Discard degenerate sub-pixel dots
-  if (bbox.width < 0.6 && bbox.height < 0.6) return null
+  if (effectiveBbox.width < 0.6 && effectiveBbox.height < 0.6) return null
 
-  const x = Math.max(0, Math.min(pageWidth, bbox.x))
-  const y = Math.max(0, Math.min(pageHeight, bbox.y))
-  const right = Math.max(0, Math.min(pageWidth, bbox.x + bbox.width))
-  const bottom = Math.max(0, Math.min(pageHeight, bbox.y + bbox.height))
+  const x = Math.max(0, Math.min(pageWidth, effectiveBbox.x))
+  const y = Math.max(0, Math.min(pageHeight, effectiveBbox.y))
+  const right = Math.max(0, Math.min(pageWidth, effectiveBbox.x + effectiveBbox.width))
+  const bottom = Math.max(0, Math.min(pageHeight, effectiveBbox.y + effectiveBbox.height))
   const w = Math.max(0, right - x)
   const h = Math.max(0, bottom - y)
 
@@ -419,6 +504,12 @@ function classifyPathPrimitive(
     kind = 'vrule'
   } else if (isRect && w >= 8 && h >= 8) {
     kind = 'box'
+  }
+
+  // Discard large unstroked pure-white canvas background rectangles exported from slide/vector editors
+  // (e.g. Keynote/PowerPoint/Matplotlib figure exports whose blank white margin extends below the graphic)
+  if (kind === 'box' && paintOp === 'fill' && fillIsWhite && w >= pageWidth * 0.45 && h >= 40) {
+    return null
   }
 
   return {
@@ -458,7 +549,47 @@ export function extractPageGraphicsFromOperatorList(
 ): PageGraphicsData {
   const baseCtm = toMatrix6(viewportTransform)
   let ctm: Matrix6 = [...baseCtm]
-  const stack: Matrix6[] = []
+  let clipRect: { x: number; y: number; width: number; height: number } | null = null
+  let fillIsWhite = false
+  let currentFormGroupId: number | null = null
+  let nextFormGroupId = 1
+  const formGroups = new WeakMap<GraphicPrimitive, number>()
+  const stack: Array<{
+    ctm: Matrix6
+    clipRect: { x: number; y: number; width: number; height: number } | null
+    fillIsWhite: boolean
+    formGroupId: number | null
+  }> = []
+
+  const pushState = () => {
+    stack.push({
+      ctm: [...ctm],
+      clipRect: clipRect ? { ...clipRect } : null,
+      fillIsWhite,
+      formGroupId: currentFormGroupId,
+    })
+  }
+  const popState = () => {
+    const prev = stack.pop()
+    if (prev) {
+      ctm = prev.ctm
+      clipRect = prev.clipRect
+      fillIsWhite = prev.fillIsWhite
+      currentFormGroupId = prev.formGroupId
+    } else {
+      ctm = [...baseCtm]
+      clipRect = null
+      fillIsWhite = false
+      currentFormGroupId = null
+    }
+  }
+  const recordPrimitive = (prim: GraphicPrimitive | null) => {
+    if (!prim) return
+    if (currentFormGroupId !== null) {
+      formGroups.set(prim, currentFormGroupId)
+    }
+    primitives.push(prim)
+  }
 
   let pendingPath: {
     bbox: { x: number; y: number; width: number; height: number }
@@ -493,11 +624,11 @@ export function extractPageGraphicsFromOperatorList(
     const args = opList.argsArray[i] as unknown[] | undefined
 
     if (fn === ops.save) {
-      stack.push([...ctm])
+      pushState()
       continue
     }
     if (fn === ops.restore) {
-      ctm = stack.pop() ?? [...baseCtm]
+      popState()
       continue
     }
     if (fn === ops.transform) {
@@ -507,19 +638,33 @@ export function extractPageGraphicsFromOperatorList(
       continue
     }
     if (ops.paintFormXObjectBegin !== undefined && fn === ops.paintFormXObjectBegin) {
-      stack.push([...ctm])
+      pushState()
       const mat = args?.[0]
       if (Array.isArray(mat) && mat.length >= 6) {
         ctm = mulMatrix(ctm, mat as number[])
       }
+      const formMinMax = asMinMax4(args?.[1])
+      if (formMinMax) {
+        const formBox = transformBbox(ctm, formMinMax[0], formMinMax[1], formMinMax[2], formMinMax[3])
+        if (formBox && formBox.width >= 2 && formBox.height >= 2) {
+          clipRect = clipRect ? (intersectRects(clipRect, formBox) ?? clipRect) : formBox
+          // Tag embedded figure/logo Form XObjects (smaller than a full page) so all primitives
+          // belonging to one `\includegraphics` stay grouped together and never leak internal
+          // rules into external page-level table/algorithm frames!
+          const isFullPageForm = formBox.width >= pageWidth * 0.92 && formBox.height >= pageHeight * 0.85
+          if (currentFormGroupId === null && !isFullPageForm && formBox.width >= 12 && formBox.height >= 8) {
+            currentFormGroupId = nextFormGroupId++
+          }
+        }
+      }
       continue
     }
     if (ops.paintFormXObjectEnd !== undefined && fn === ops.paintFormXObjectEnd) {
-      ctm = stack.pop() ?? [...baseCtm]
+      popState()
       continue
     }
     if (ops.beginGroup !== undefined && fn === ops.beginGroup) {
-      stack.push([...ctm])
+      pushState()
       const grp = args?.[0] as { matrix?: number[] } | undefined
       if (grp?.matrix && grp.matrix.length >= 6) {
         ctm = mulMatrix(ctm, grp.matrix)
@@ -527,7 +672,13 @@ export function extractPageGraphicsFromOperatorList(
       continue
     }
     if (ops.endGroup !== undefined && fn === ops.endGroup) {
-      ctm = stack.pop() ?? [...baseCtm]
+      popState()
+      continue
+    }
+
+    const whiteFlag = isWhiteFillColorOp(fn, args, ops)
+    if (whiteFlag !== null) {
+      fillIsWhite = whiteFlag
       continue
     }
 
@@ -569,8 +720,7 @@ export function extractPageGraphicsFromOperatorList(
         if (paintOp && minMax) {
           const b = transformBbox(ctm, minMax[0], minMax[1], minMax[2], minMax[3])
           if (b) {
-            const prim = classifyPathPrimitive(b, false, pageWidth, pageHeight, paintOp)
-            if (prim) primitives.push(prim)
+            recordPrimitive(classifyPathPrimitive(b, false, pageWidth, pageHeight, paintOp, clipRect, fillIsWhite))
           }
         }
       }
@@ -616,14 +766,17 @@ export function extractPageGraphicsFromOperatorList(
     if (paintOp) {
       if (!pendingPath && directOps.length > 0) flushDirectPathToPending()
       if (pendingPath) {
-        const prim = classifyPathPrimitive(
-          pendingPath.bbox,
-          pendingPath.isRect,
-          pageWidth,
-          pageHeight,
-          paintOp,
+        recordPrimitive(
+          classifyPathPrimitive(
+            pendingPath.bbox,
+            pendingPath.isRect,
+            pageWidth,
+            pageHeight,
+            paintOp,
+            clipRect,
+            fillIsWhite,
+          ),
         )
-        if (prim) primitives.push(prim)
         pendingPath = null
       }
       continue
@@ -636,7 +789,8 @@ export function extractPageGraphicsFromOperatorList(
       (ops.paintImageMaskXObject !== undefined && fn === ops.paintImageMaskXObject) ||
       (ops.paintSolidColorImageMask !== undefined && fn === ops.paintSolidColorImageMask)
     ) {
-      const b = transformBbox(ctm, 0, 0, 1, 1)
+      const rawB = transformBbox(ctm, 0, 0, 1, 1)
+      const b = rawB && clipRect ? intersectRects(rawB, clipRect) : rawB
       if (b) {
         const x = Math.max(0, Math.min(pageWidth, b.x))
         const y = Math.max(0, Math.min(pageHeight, b.y))
@@ -645,7 +799,7 @@ export function extractPageGraphicsFromOperatorList(
         const w = right - x
         const h = bottom - y
         if (w >= 4 && h >= 4 && !(w >= pageWidth * 0.96 && h >= pageHeight * 0.96)) {
-          primitives.push({
+          recordPrimitive({
             kind: 'image',
             x: round1(x),
             y: round1(y),
@@ -670,7 +824,7 @@ export function extractPageGraphicsFromOperatorList(
           const m = mulMatrix(ctm, [sx, 0, 0, sy, positions[p], positions[p + 1]])
           const b = transformBbox(m, 0, 0, 1, 1)
           if (b && b.width >= 4 && b.height >= 4) {
-            primitives.push({
+            recordPrimitive({
               kind: 'image',
               x: round1(Math.max(0, b.x)),
               y: round1(Math.max(0, b.y)),
@@ -689,7 +843,7 @@ export function extractPageGraphicsFromOperatorList(
   const boxes = primitives.filter((p) => p.kind === 'box')
   const images = primitives.filter((p) => p.kind === 'image')
   const vectors = primitives.filter((p) => p.kind === 'vector')
-  const clusters = clusterGraphicPrimitives(primitives, pageWidth, pageHeight)
+  const clusters = clusterGraphicPrimitives(primitives, pageWidth, pageHeight, formGroups)
 
   return {
     page: pageNumber,
@@ -759,6 +913,7 @@ export function clusterGraphicPrimitives(
   primitives: GraphicPrimitive[],
   pageWidth: number,
   pageHeight: number,
+  formGroups?: WeakMap<GraphicPrimitive, number>,
 ): GraphicCluster[] {
   const clusters: GraphicCluster[] = []
   const nonRules = primitives.filter((p) => p.kind === 'image' || p.kind === 'vector' || p.kind === 'box')
@@ -787,8 +942,14 @@ export function clusterGraphicPrimitives(
 
     for (let i = 0; i < nonRules.length; i += 1) {
       const a = nonRules[i]
+      const aFormId = formGroups?.get(a)
       for (let j = i + 1; j < nonRules.length; j += 1) {
         const b = nonRules[j]
+        // Primitives belonging to the same embedded figure Form XObject ALWAYS belong to the same cluster
+        if (aFormId !== undefined && aFormId === formGroups?.get(b)) {
+          union(i, j)
+          continue
+        }
         // Standard proximity merge for chart/diagram/logo primitives
         if (boxesClose(a, b, 26, 20)) {
           union(i, j)
@@ -864,6 +1025,15 @@ export function clusterGraphicPrimitives(
         r.width >= pageWidth * 0.65 &&
         (r.y <= pageHeight * 0.095 || r.y >= pageHeight * 0.89)
 
+      // Snapshot original non-rule bounds so absorbed rules never chain-pull distant booktabs rules
+      const baseBox = { x: comp.x, y: comp.y, width: comp.width, height: comp.height }
+      const compFormIds = new Set<number>()
+      if (formGroups) {
+        for (const p of comp.items) {
+          const fid = formGroups.get(p)
+          if (fid !== undefined) compFormIds.add(fid)
+        }
+      }
       let minX = comp.x
       let minY = comp.y
       let maxX = comp.x + comp.width
@@ -873,7 +1043,25 @@ export function clusterGraphicPrimitives(
 
       for (const r of [...hrules, ...vrules]) {
         if (isPageHeaderOrFooterRule(r)) continue
-        if (boxesClose({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, r, 12, 10)) {
+        const rFormId = formGroups?.get(r)
+        let shouldAbsorb = false
+        if (rFormId !== undefined && compFormIds.has(rFormId)) {
+          // Rule painted inside the same embedded figure Form XObject ALWAYS belongs to this figure
+          shouldAbsorb = true
+        } else if (rFormId === undefined && compFormIds.size > 0 && r.kind === 'hrule' && r.width >= pageWidth * 0.30) {
+          // Never suck a wide page-level LaTeX rule (e.g. table/algorithm \toprule) into an embedded figure!
+          shouldAbsorb = false
+        } else if (r.kind === 'hrule' && r.width >= pageWidth * 0.30) {
+          // Wide horizontal rules (candidate booktabs/algorithm top/bottom rules) are ONLY absorbed
+          // into a figure component when they lie strictly inside or within 3pt of the component's
+          // non-rule vertical span — never pulling a table/algorithm rule across a caption gap!
+          const horizOverlap = r.x <= baseBox.x + baseBox.width + 6 && r.x + r.width >= baseBox.x - 6
+          const tightlyWithinY = r.y >= baseBox.y - 3 && r.y + r.height <= baseBox.y + baseBox.height + 3
+          shouldAbsorb = horizOverlap && tightlyWithinY
+        } else {
+          shouldAbsorb = boxesClose(baseBox, r, 10, 6)
+        }
+        if (shouldAbsorb) {
           consumedRules.add(r)
           if (r.kind === 'hrule') hruleCount += 1
           else vruleCount += 1
@@ -955,9 +1143,10 @@ export function clusterGraphicPrimitives(
     for (let j = i + 1; j < remainingHrules.length; j += 1) {
       const cand = remainingHrules[j]
       if (usedHrule.has(cand)) continue
+      if (formGroups && formGroups.get(cand) !== formGroups.get(seed)) continue
       const candRight = cand.x + cand.width
       const aligned =
-        Math.abs(cand.x - seed.x) <= 14 && Math.abs(candRight - seedRight) <= 14
+        Math.abs(cand.x - seed.x) <= 6 && Math.abs(candRight - seedRight) <= 6
       const subRuleInside =
         cand.x >= seed.x - 6 && candRight <= seedRight + 6 && cand.width >= seed.width * 0.22
       const vGap = cand.y - lastY
