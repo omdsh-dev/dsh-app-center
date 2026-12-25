@@ -1,42 +1,60 @@
 /**
  * Unified Agent Output & Interactive Chat View (`AgentOutputView.tsx`):
  *
- * Serves BOTH:
- *   1. **Build / Iteration Stream Mode** (`mode="build"`):
- *      initial prompt, live activity strip (`MM:SS` tabular timer), auto-collapsing
- *      `TimelineView`, inline Ask & Approval nodes, completion double-tray card,
- *      and docked composer.
- *   2. **Interactive Multi-Turn Chat Mode** (`mode="chat"`):
- *      DSH-aligned turn grouping (`groupChatTurns`) with aggressive concise step folding
- *      (`stepDisplayMode="concise"` + `collapsedReplyMode="final-only"` by default),
- *      expandable tool inspector (`Input`/`Output`/`Duration`/`Status`), collapsible
- *      auto-collapsing `TimelineView`, full LaTeX math + streaming-safe visual blocks,
- *      and defensive `<system-reminder>` stripping.
+ * Replicates DSH Desktop's native 4-layer frameless Agent process hierarchy
+ * and `TextShimmer` loading behavior across BOTH interactive chat AND
+ * build / quick-edit streams in ONE single universal component:
  *
- * Includes:
- *   - Scalable `SessionHistoryPanel` popover (search, date grouping, pin/unpin,
- *     inline rename, 2-step delete confirmation, scope filters, pagination for 100+ sessions).
- *   - Context Chips Bar above composer (dragged notes, text snippets, PDF region crops).
- *   - Smart non-hijacking auto-scroll with subtle floating `"回到底部"` button.
- *   - Container-query responsive scaling across full desktop, sidebar, and floating widths.
+ *   Layer 1 (`.dui-l1-turn-process`) — Frameless Turn Process Outer Toggle
+ *     (`已完成，用时 4 秒  ⌄`, auto-open while streaming)
+ *   Layer 2 (`.dui-l2-group`)        — Process Stage Group Toggle
+ *     (settled `doneActivityTitle`, live `<TextShimmer active>` via `useStableLiveProcessTitle`)
+ *   Layer 3 (`.dui-l3-step`)         — Frameless Inline Step Rows
+ *     (Context Injection, Thinking, Tool Call, Intermediate Analysis)
+ *   Layer 4 (`.dui-l4-well`)         — Indented Soft Neutral Detail Well
+ *     (tags + monospace content, Input/Output sections, formatted prose)
+ *
+ * Followed cleanly by collapsible `TimelineView`, frameless `MarkdownRich` final answer
+ * (with full LaTeX & streaming-safe GenUI), inline `askNode`/`approvalNode`, optional
+ * build completion card, and docked composer with Context Chips & Voice input.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  activityOf,
+  doneActivityTitle,
+  extractContextInjectionsFromText,
+  formatTurnHeaderLabel,
+  humanizeToolAction,
+  liveActivityLabel,
+  liveToolDetail,
+  TextShimmer,
+  useStableLiveProcessTitle,
+  type ProcessActivity,
+} from './dsh-process'
 import {
   ArrowDownIcon,
   ArrowUpIcon,
   CheckIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
+  ChevronUpIcon,
   CloseIcon,
+  CodeIcon,
+  ContextInjectIcon,
+  EditIcon,
   FileTextIcon,
+  GlobeIcon,
   HistoryIcon,
   ImageIcon,
   LayersIcon,
+  MessageSquareIcon,
   PlayIcon,
   PlusIcon,
   QuietSpinner,
+  SearchIcon,
   SparklesIcon,
   StopIcon,
+  TerminalIcon,
+  ThinkingIcon,
   WrenchIcon,
 } from './icons'
 import { MarkdownRich } from './MarkdownRich'
@@ -49,6 +67,7 @@ import type {
   ChatToolTrace,
   CitationTarget,
   ContextChipItem,
+  ContextInjectionItem,
   DuiLocale,
   GroupedChatEntry,
   HistoryScopeFilterOption,
@@ -119,24 +138,7 @@ function normalizeToolStatus(raw: unknown, isError?: boolean): ChatToolTrace['st
 }
 
 function deriveToolSummary(name: string, inputObj: unknown): string | undefined {
-  if (!inputObj || typeof inputObj !== 'object' || Array.isArray(inputObj)) return undefined
-  const rec = inputObj as Record<string, unknown>
-  const candidateKeys = ['path', 'file_path', 'filePath', 'query', 'command', 'cmd', 'url', 'title', 'pattern', 'name']
-  for (const key of candidateKeys) {
-    const v = rec[key]
-    if (typeof v === 'string' && v.trim()) {
-      const compact = v.trim().replace(/\s+/g, ' ')
-      return compact.length > 72 ? `${compact.slice(0, 71)}…` : compact
-    }
-  }
-  if (name.toLowerCase().includes('run_code') && typeof rec.code === 'string') {
-    const firstLine = rec.code
-      .split('\n')
-      .map((l) => l.trim())
-      .find((l) => l && !l.startsWith('#') && !l.startsWith('//'))
-    if (firstLine) return firstLine.length > 72 ? `${firstLine.slice(0, 71)}…` : firstLine
-  }
-  return undefined
+  return liveToolDetail(name, inputObj)
 }
 
 function normalizeToolRecord(raw: unknown, fallbackId: string): ChatToolTrace | null {
@@ -179,6 +181,45 @@ function normalizeToolRecord(raw: unknown, fallbackId: string): ChatToolTrace | 
   }
 }
 
+function normalizeContextInjectionList(raw: unknown): ContextInjectionItem[] {
+  if (!Array.isArray(raw) || raw.length === 0) return []
+  const out: ContextInjectionItem[] = []
+  raw.forEach((item, idx) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return
+    const rec = item as Record<string, unknown>
+    const content = typeof rec.content === 'string' ? rec.content.trim() : ''
+    const label = typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : ''
+    if (!content && !label) return
+    const tags = Array.isArray(rec.tags)
+      ? rec.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+      : undefined
+    out.push({
+      id: (typeof rec.id === 'string' && rec.id) || `ctx-rec-${idx}`,
+      label: label || (tags?.[0] ?? 'context'),
+      ...(tags && tags.length > 0 ? { tags } : {}),
+      content,
+    })
+  })
+  return out
+}
+
+function mergeContextInjections(
+  existing: ContextInjectionItem[],
+  incoming: readonly ContextInjectionItem[],
+): ContextInjectionItem[] {
+  if (incoming.length === 0) return existing
+  const seen = new Set(existing.map((c) => `${c.label}::${c.content}`))
+  const next = [...existing]
+  for (const item of incoming) {
+    const key = `${item.label}::${item.content}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      next.push(item)
+    }
+  }
+  return next
+}
+
 function normalizeVisualList(raw: unknown): VisualBlockPayload[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0) return undefined
   const out: VisualBlockPayload[] = []
@@ -207,18 +248,20 @@ function normalizeVisualList(raw: unknown): VisualBlockPayload[] | undefined {
 
 /**
  * Universal normalizer for raw agent session message records (usable across Paper Reader,
- * Knowledge Studio, Build Studio, and third-party DSH APPs):
- * - Filters `<system-reminder>`-only / `<skill_content>`-only / `isMeta` user messages.
+ * Knowledge Studio, Build Studio, Quick-Edit, and third-party DSH APPs):
+ * - Extracts `<system-reminder>` / `<skill_content>` blocks into structured `ContextInjectionItem`s
+ *   and attaches them to the following assistant turn instead of rendering ugly user bubbles.
  * - Unwraps `【用户问题】` user prompt wrappers.
- * - Extracts structured `tools` (with `input`/`output`/`summary`/`status`/`durationMs`),
- *   `reasoning`, `timeline`, and `visuals`, and merges trailing `role: "tool"` result records
- *   into matching preceding tool calls.
+ * - Extracts structured `tools` (`input`/`output`/`summary`/`status`/`durationMs`),
+ *   `reasoning`, `timeline`, `visuals`, `contextInjections`, and `durationMs`, and merges
+ *   trailing `role: "tool"` result records into matching preceding tool calls.
  */
 export function normalizeAgentSessionMessages(
   records: ReadonlyArray<Record<string, unknown>>,
 ): ChatMessage[] {
   const result: ChatMessage[] = []
   const toolIndexById = new Map<string, ChatToolTrace>()
+  let pendingContextInjections: ContextInjectionItem[] = []
 
   records.forEach((rec, idx) => {
     if (!rec || typeof rec !== 'object') return
@@ -319,6 +362,10 @@ export function normalizeAgentSessionMessages(
     }
 
     const joinedRawText = textParts.join('\n')
+    const explicitInjections = normalizeContextInjectionList(rec.contextInjections ?? rec.context_injections)
+    const extractedInjections = extractContextInjectionsFromText(joinedRawText)
+    const combinedInjections = mergeContextInjections(explicitInjections, extractedInjections)
+
     const cleanText = stripSystemReminders(joinedRawText, {
       unwrapUserWrapper: rawRole === 'user',
     })
@@ -328,16 +375,27 @@ export function normalizeAgentSessionMessages(
     const error = typeof rec.error === 'string' && rec.error.trim() ? rec.error.trim() : undefined
     const streaming = Boolean(rec.streaming)
 
-    if (rawRole === 'user') {
-      if (isMeta || !cleanText) return
-    } else if (rawRole === 'system') {
+    const durationRaw = rec.durationMs ?? rec.duration_ms ?? rec.elapsedMs ?? rec.turnDurationMs
+    const durationMs =
+      typeof durationRaw === 'number' && Number.isFinite(durationRaw) && durationRaw >= 0
+        ? durationRaw
+        : undefined
+
+    if (rawRole === 'user' || rawRole === 'system') {
+      if (combinedInjections.length > 0) {
+        pendingContextInjections = mergeContextInjections(pendingContextInjections, combinedInjections)
+      }
       if (isMeta || !cleanText) return
     } else {
+      const turnInjections = mergeContextInjections(pendingContextInjections, combinedInjections)
+      pendingContextInjections = []
+
       // Drop completely empty non-streaming assistant placeholders
       if (
         !cleanText &&
         !reasoning &&
         tools.length === 0 &&
+        turnInjections.length === 0 &&
         !timeline &&
         (!visuals || visuals.length === 0) &&
         !error &&
@@ -345,6 +403,31 @@ export function normalizeAgentSessionMessages(
       ) {
         return
       }
+
+      const createdRaw = rec.createdAt ?? rec.created_at ?? rec.timestamp
+      const createdAt =
+        typeof createdRaw === 'string' || typeof createdRaw === 'number' ? createdRaw : undefined
+      const id =
+        (typeof rec.id === 'string' && rec.id) ||
+        (typeof rec.messageId === 'string' && rec.messageId) ||
+        `msg-${idx}`
+
+      result.push({
+        id,
+        role: 'assistant',
+        text: cleanText,
+        ...(createdAt !== undefined ? { createdAt } : {}),
+        ...(streaming ? { streaming: true } : {}),
+        ...(tools.length > 0 ? { tools } : {}),
+        ...(turnInjections.length > 0 ? { contextInjections: turnInjections } : {}),
+        ...(durationMs !== undefined ? { durationMs } : {}),
+        ...(timeline !== undefined && timeline !== null ? { timeline } : {}),
+        ...(visuals ? { visuals } : {}),
+        ...(error ? { error } : {}),
+        ...(reasoning ? { reasoning } : {}),
+        ...(isMeta ? { isMeta: true } : {}),
+      })
+      return
     }
 
     const createdRaw = rec.createdAt ?? rec.created_at ?? rec.timestamp
@@ -360,12 +443,6 @@ export function normalizeAgentSessionMessages(
       role: rawRole,
       text: cleanText,
       ...(createdAt !== undefined ? { createdAt } : {}),
-      ...(streaming ? { streaming: true } : {}),
-      ...(tools.length > 0 ? { tools } : {}),
-      ...(timeline !== undefined && timeline !== null ? { timeline } : {}),
-      ...(visuals ? { visuals } : {}),
-      ...(error ? { error } : {}),
-      ...(reasoning ? { reasoning } : {}),
       ...(isMeta ? { isMeta: true } : {}),
     })
   })
@@ -375,13 +452,16 @@ export function normalizeAgentSessionMessages(
 
 /**
  * Group consecutive `assistant` messages between user turns into ONE unified `assistant-turn`
- * entry containing chronological `workSteps` (reasoning, intermediate assistant thoughts, tools),
- * turn `timeline`, `finalText`, and deduplicated `finalVisuals`.
- * Defensively strips `<system-reminder>` and drops empty/meta user bubbles without splitting turns.
+ * entry containing chronological `workSteps` (context injections, reasoning, intermediate
+ * assistant thoughts, tools), turn `timeline`, `durationMs`, `finalText`, and deduplicated
+ * `finalVisuals`.
+ * Defensively extracts `<system-reminder>` context injections and drops empty/meta user bubbles
+ * without splitting turns.
  */
 export function groupChatTurns(messages: readonly ChatMessage[]): GroupedChatEntry[] {
   const entries: GroupedChatEntry[] = []
   let assistantBuf: ChatMessage[] = []
+  let pendingContextInjections: ContextInjectionItem[] = []
 
   const flushAssistant = () => {
     if (assistantBuf.length === 0) return
@@ -415,8 +495,32 @@ export function groupChatTurns(messages: readonly ChatMessage[]): GroupedChatEnt
     let turnTimeline: unknown = undefined
     let turnError: string | undefined = undefined
     let turnCreatedAt: string | number | undefined = undefined
+    let msgDurationSum = 0
+    let hasMsgDuration = false
+    let toolDurationSum = 0
+    let hasToolDuration = false
     const seenVisualKeys = new Set<string>()
     const finalVisuals: VisualBlockPayload[] = []
+    const seenContextKeys = new Set<string>()
+
+    const pushContextItem = (item: ContextInjectionItem, keyPrefix: string, index: number) => {
+      const dedupeKey = `${item.label}::${item.content}`
+      if (seenContextKeys.has(dedupeKey)) return
+      seenContextKeys.add(dedupeKey)
+      workSteps.push({
+        id: `${keyPrefix}:ctx:${item.id || index}`,
+        kind: 'context',
+        item,
+      })
+    }
+
+    // Attach any context injections captured from preceding `<system-reminder>` messages
+    if (pendingContextInjections.length > 0) {
+      pendingContextInjections.forEach((item, cIdx) => {
+        pushContextItem(item, batch[0].id, cIdx)
+      })
+      pendingContextInjections = []
+    }
 
     const addVisuals = (list: VisualBlockPayload[] | undefined) => {
       if (!list) return
@@ -433,6 +537,22 @@ export function groupChatTurns(messages: readonly ChatMessage[]): GroupedChatEnt
       if (msg.createdAt !== undefined) turnCreatedAt = msg.createdAt
       if (msg.timeline !== undefined && msg.timeline !== null) turnTimeline = msg.timeline
       if (msg.error) turnError = msg.error
+      if (typeof msg.durationMs === 'number' && Number.isFinite(msg.durationMs) && msg.durationMs >= 0) {
+        msgDurationSum += msg.durationMs
+        hasMsgDuration = true
+      }
+
+      if (msg.contextInjections && msg.contextInjections.length > 0) {
+        msg.contextInjections.forEach((item, cIdx) => {
+          pushContextItem(item, msg.id, cIdx)
+        })
+      }
+      const inlineInjections = extractContextInjectionsFromText(msg.text)
+      if (inlineInjections.length > 0) {
+        inlineInjections.forEach((item, cIdx) => {
+          pushContextItem(item, `${msg.id}:inline`, cIdx)
+        })
+      }
 
       const cleanReasoning = msg.reasoning
         ? stripSystemReminders(msg.reasoning, { unwrapUserWrapper: false })
@@ -459,6 +579,10 @@ export function groupChatTurns(messages: readonly ChatMessage[]): GroupedChatEnt
 
       if (msg.tools && msg.tools.length > 0) {
         msg.tools.forEach((trace, tIdx) => {
+          if (typeof trace.durationMs === 'number' && Number.isFinite(trace.durationMs) && trace.durationMs >= 0) {
+            toolDurationSum += trace.durationMs
+            hasToolDuration = true
+          }
           workSteps.push({
             id: `${msg.id}:tool:${trace.id || tIdx}`,
             kind: 'tool',
@@ -478,6 +602,11 @@ export function groupChatTurns(messages: readonly ChatMessage[]): GroupedChatEnt
     })
 
     const finalText = finalTextIdx >= 0 ? cleanedTexts[finalTextIdx] : ''
+    const turnDurationMs = hasMsgDuration
+      ? msgDurationSum
+      : hasToolDuration
+        ? toolDurationSum
+        : undefined
 
     if (
       !finalText &&
@@ -496,6 +625,7 @@ export function groupChatTurns(messages: readonly ChatMessage[]): GroupedChatEnt
       streaming: turnStreaming,
       ...(turnError ? { error: turnError } : {}),
       ...(turnCreatedAt !== undefined ? { createdAt: turnCreatedAt } : {}),
+      ...(turnDurationMs !== undefined ? { durationMs: turnDurationMs } : {}),
       workSteps,
       ...(turnTimeline !== undefined ? { timeline: turnTimeline } : {}),
       finalText,
@@ -506,12 +636,26 @@ export function groupChatTurns(messages: readonly ChatMessage[]): GroupedChatEnt
 
   for (const msg of messages) {
     if (msg.role === 'user') {
+      const extracted = mergeContextInjections(
+        msg.contextInjections ? [...msg.contextInjections] : [],
+        extractContextInjectionsFromText(msg.text),
+      )
+      if (extracted.length > 0) {
+        pendingContextInjections = mergeContextInjections(pendingContextInjections, extracted)
+      }
       const clean = stripSystemReminders(msg.text, { unwrapUserWrapper: true })
       // Defensively skip empty/meta reminder-only user messages without breaking turn grouping
       if (msg.isMeta || !clean) continue
       flushAssistant()
       entries.push({ kind: 'user', id: msg.id, message: msg, text: clean })
     } else if (msg.role === 'system') {
+      const extracted = mergeContextInjections(
+        msg.contextInjections ? [...msg.contextInjections] : [],
+        extractContextInjectionsFromText(msg.text),
+      )
+      if (extracted.length > 0) {
+        pendingContextInjections = mergeContextInjections(pendingContextInjections, extracted)
+      }
       const clean = stripSystemReminders(msg.text, { unwrapUserWrapper: false })
       if (msg.isMeta || !clean) continue
       flushAssistant()
@@ -535,88 +679,60 @@ export interface WorkStepsSummaryInfo {
 }
 
 /**
- * Build a concise DSH-style summary label for a turn's work steps, e.g.:
- * - `已完成 10 步 · run_code ×10`
- * - `已完成 4 步 · read_file ×2, run_code ×2`
- * - `正在执行 · 已完成 3 步`
+ * Build a DSH-style natural language summary for a turn's work steps using
+ * `doneActivityTitle` / `liveActivityLabel` (no raw `run_code ×26` clutter).
  */
 export function buildWorkStepsSummary(
   workSteps: readonly TurnWorkStep[],
   streaming: boolean,
   locale: DuiLocale = 'zh',
 ): WorkStepsSummaryInfo {
-  const en = locale === 'en'
-  const toolCounts = new Map<string, number>()
-  let toolTotal = 0
-  let doneTools = 0
+  const toolNames: string[] = []
+  const completedToolNames: string[] = []
   let runningCount = 0
   let errorCount = 0
-  let reasoningCount = 0
-  let thoughtCount = 0
+  let nonToolCount = 0
   let durationSum = 0
   let hasDuration = false
-  let activeToolName = ''
+  let activeTool: ChatToolTrace | null = null
 
   for (const step of workSteps) {
     if (step.kind === 'tool') {
-      toolTotal += 1
       const name = step.trace.name || 'tool'
-      toolCounts.set(name, (toolCounts.get(name) ?? 0) + 1)
+      toolNames.push(name)
       if (step.trace.status === 'running') {
         runningCount += 1
-        activeToolName = name
+        activeTool = step.trace
       } else {
-        doneTools += 1
+        completedToolNames.push(name)
       }
       if (step.trace.status === 'error') errorCount += 1
       if (typeof step.trace.durationMs === 'number' && Number.isFinite(step.trace.durationMs)) {
         durationSum += step.trace.durationMs
         hasDuration = true
       }
-    } else if (step.kind === 'reasoning') {
-      reasoningCount += 1
-    } else if (step.kind === 'thought') {
-      thoughtCount += 1
+    } else {
+      nonToolCount += 1
     }
   }
 
-  const totalSteps = toolTotal > 0 ? toolTotal : reasoningCount + thoughtCount
-  const breakdown = [...toolCounts.entries()]
-    .slice(0, 3)
-    .map(([name, count]) => (count > 1 ? `${name} ×${count}` : name))
-    .join(', ')
-  const extraTools = toolCounts.size > 3 ? (en ? ` +${toolCounts.size - 3}` : ` 等 ${toolCounts.size} 项`) : ''
-
+  const totalSteps = toolNames.length > 0 ? toolNames.length : nonToolCount
   let label: string
   if (streaming || runningCount > 0) {
-    const doneSteps = toolTotal > 0 ? doneTools : thoughtCount
-    if (activeToolName && doneSteps > 0) {
-      label = en
-        ? `Working · ${doneSteps} steps done · ${activeToolName}`
-        : `正在执行 · 已完成 ${doneSteps} 步 · ${activeToolName}`
-    } else if (doneSteps > 0) {
-      label = en ? `Working · ${doneSteps} steps done` : `正在执行 · 已完成 ${doneSteps} 步`
-    } else if (activeToolName) {
-      label = en ? `Working · ${activeToolName}` : `正在执行 · ${activeToolName}`
+    if (activeTool) {
+      const detail = liveToolDetail(activeTool.name, activeTool.summary ?? activeTool.input)
+      label = liveActivityLabel(activityOf(activeTool.name), detail, false, completedToolNames, locale)
     } else {
-      label = en ? 'Thinking…' : '正在思考…'
+      label = liveActivityLabel('thinking', undefined, false, completedToolNames, locale)
     }
-  } else if (toolTotal > 0) {
-    label = en
-      ? `Completed ${toolTotal} ${toolTotal === 1 ? 'step' : 'steps'}${breakdown ? ` · ${breakdown}${extraTools}` : ''}`
-      : `已完成 ${toolTotal} 步${breakdown ? ` · ${breakdown}${extraTools}` : ''}`
-  } else if (thoughtCount > 0) {
-    label = en
-      ? `Completed ${thoughtCount} intermediate ${thoughtCount === 1 ? 'step' : 'steps'}`
-      : `已完成 ${thoughtCount} 个中间步骤`
   } else {
-    label = en ? 'Thought process' : '已思考过程'
+    label = doneActivityTitle(toolNames, locale)
   }
 
   return {
     label,
     totalSteps,
-    toolCount: toolTotal,
+    toolCount: toolNames.length,
     runningCount,
     errorCount,
     totalDurationMs: hasDuration ? durationSum : null,
@@ -651,107 +767,60 @@ export function formatRelativeTime(value: string | number | undefined, locale: D
   return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-export function formatLiveActivityLabel(
+function resolveLiveActivityInfo(
   activity: LiveActivityState | null | undefined,
-  locale: DuiLocale = 'zh',
-): { primary: string; showSubagentPill: boolean } {
-  const en = locale === 'en'
+  priorToolNames: readonly string[],
+  locale: DuiLocale,
+): { label: string; activityKind: ProcessActivity; showSubagentPill: boolean } {
   if (!activity) {
-    return { primary: en ? 'Thinking…' : '正在思考…', showSubagentPill: false }
-  }
-
-  const subCount = Math.max(0, Number(activity.activeSubagents) || 0)
-  const detail = activity.detail?.trim() || ''
-
-  if (activity.phase === 'tool' && activity.toolName) {
-    const rawTool = activity.toolName.trim()
-    const tool = rawTool.toLowerCase()
-    let primary: string
-
-    if (tool.includes('write') || tool.includes('edit') || tool.includes('patch') || tool.includes('create')) {
-      primary = detail
-        ? en
-          ? `Writing ${detail}`
-          : `正在写入 ${detail}`
-        : en
-          ? 'Writing files…'
-          : '正在编写文件…'
-    } else if (
-      tool.includes('read') ||
-      tool.includes('glob') ||
-      tool.includes('grep') ||
-      tool.includes('find') ||
-      tool.includes('list')
-    ) {
-      primary = detail
-        ? en
-          ? `Reading ${detail}`
-          : `正在读取 ${detail}`
-        : en
-          ? 'Reading project files…'
-          : '正在读取文件…'
-    } else if (tool.includes('bash') || tool.includes('shell') || tool.includes('exec')) {
-      primary = detail
-        ? en
-          ? `Running ${detail}`
-          : `正在执行 ${detail}`
-        : en
-          ? 'Running command…'
-          : '正在执行命令…'
-    } else if (tool.includes('web') || tool.includes('fetch') || tool.includes('search')) {
-      primary = detail
-        ? en
-          ? `Searching ${detail}`
-          : `正在检索 ${detail}`
-        : en
-          ? 'Searching web…'
-          : '正在联网检索…'
-    } else if (tool.includes('run_code') || tool.includes('ptc')) {
-      primary = detail
-        ? en
-          ? `Running code: ${detail}`
-          : `正在运行代码：${detail}`
-        : en
-          ? 'Running code…'
-          : '正在运行代码…'
-    } else if (tool.includes('subagent')) {
-      primary =
-        subCount > 0
-          ? en
-            ? `${subCount} subagent(s) running`
-            : `${subCount} 个子代理协同执行中`
-          : en
-            ? 'Running subagent…'
-            : '正在调用子代理…'
-      return { primary, showSubagentPill: false }
-    } else {
-      primary = detail
-        ? en
-          ? `${rawTool}: ${detail}`
-          : `调用 ${rawTool}：${detail}`
-        : en
-          ? `Running ${rawTool}`
-          : `正在调用 ${rawTool}`
-    }
-
-    return { primary, showSubagentPill: subCount > 0 }
-  }
-
-  if (activity.phase === 'subagent' || subCount > 0) {
     return {
-      primary:
-        subCount > 0
-          ? en
-            ? `${subCount} subagent(s) running`
-            : `${subCount} 个子代理协同执行中`
-          : en
-            ? 'Running subagent…'
-            : '正在调用子代理…',
+      label: liveActivityLabel('thinking', undefined, false, priorToolNames, locale),
+      activityKind: 'thinking',
       showSubagentPill: false,
     }
   }
 
-  return { primary: en ? 'Thinking…' : '正在思考…', showSubagentPill: false }
+  const subCount = Math.max(0, Number(activity.activeSubagents) || 0)
+  const rawDetail = activity.detail?.trim() || undefined
+
+  if (activity.phase === 'tool' && activity.toolName) {
+    const actKind = activityOf(activity.toolName)
+    const detail = liveToolDetail(activity.toolName, rawDetail) ?? rawDetail
+    return {
+      label: liveActivityLabel(actKind, detail, false, priorToolNames, locale),
+      activityKind: actKind,
+      showSubagentPill: actKind !== 'subagents' && subCount > 0,
+    }
+  }
+
+  if (activity.phase === 'subagent' || subCount > 0) {
+    const detail =
+      rawDetail ||
+      (subCount > 0
+        ? locale === 'en'
+          ? `${subCount} active`
+          : `${subCount} 个并行`
+        : undefined)
+    return {
+      label: liveActivityLabel('subagents', detail, false, priorToolNames, locale),
+      activityKind: 'subagents',
+      showSubagentPill: false,
+    }
+  }
+
+  return {
+    label: liveActivityLabel('thinking', undefined, false, priorToolNames, locale),
+    activityKind: 'thinking',
+    showSubagentPill: false,
+  }
+}
+
+export function formatLiveActivityLabel(
+  activity: LiveActivityState | null | undefined,
+  locale: DuiLocale = 'zh',
+): { primary: string; showSubagentPill: boolean } {
+  const info = resolveLiveActivityInfo(activity, [], locale)
+  return { primary: info.label, showSubagentPill: info.showSubagentPill }
 }
 
 function formatDurationBadge(ms: number): string {
@@ -759,75 +828,216 @@ function formatDurationBadge(ms: number): string {
 }
 
 /* -------------------------------------------------------------------------- *
- * Expandable Tool Trace Row & Work Steps Folding Block
+ * DSH 4-Layer Process Components (Layers 1 -> 2 -> 3 -> 4)
  * -------------------------------------------------------------------------- */
 
-function ToolTraceRow({ trace, locale }: { trace: ChatToolTrace; locale: DuiLocale }) {
-  const defaultOpen = trace.status === 'error'
+function ActivityStepIcon({ activity, size = 14 }: { activity: ProcessActivity; size?: number }) {
+  switch (activity) {
+    case 'context':
+      return <ContextInjectIcon size={size} />
+    case 'thinking':
+      return <ThinkingIcon size={size} />
+    case 'read':
+      return <FileTextIcon size={size} />
+    case 'readImage':
+      return <ImageIcon size={size} />
+    case 'search':
+      return <SearchIcon size={size} />
+    case 'write':
+    case 'edit':
+      return <EditIcon size={size} />
+    case 'commands':
+      return <TerminalIcon size={size} />
+    case 'code':
+      return <CodeIcon size={size} />
+    case 'webSearch':
+    case 'webFetch':
+      return <GlobeIcon size={size} />
+    case 'subagents':
+      return <LayersIcon size={size} />
+    case 'plan':
+      return <CheckIcon size={size} />
+    case 'questions':
+      return <MessageSquareIcon size={size} />
+    default:
+      return <WrenchIcon size={size} />
+  }
+}
+
+/**
+ * Layer 3 (`.dui-l3-step`) + Layer 4 (`.dui-l4-well`)
+ * Frameless inline step row that expands smoothly into a soft neutral detail well.
+ */
+function ProcessStepRow({
+  step,
+  locale,
+  renderMath,
+  renderVisualBlock,
+  onCitationClick,
+}: {
+  step: TurnWorkStep
+  locale: DuiLocale
+  renderMath?: (latex: string, displayMode: boolean) => React.ReactNode
+  renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
+  onCitationClick?: (citation: CitationTarget) => void
+}) {
+  const defaultOpen = step.kind === 'tool' && step.trace.status === 'error'
   const [open, setOpen] = useState(defaultOpen)
-  const hasDetails = Boolean(trace.input || trace.output)
+  const en = locale === 'en'
+
+  let iconNode: React.ReactNode
+  let titlePrimary = ''
+  let titleDetail = ''
+  let shimmerActive = false
+  let statusAttr: string | undefined = undefined
+  let durationMs: number | undefined = undefined
+  let hasDetail = false
+
+  if (step.kind === 'context') {
+    iconNode = <ContextInjectIcon size={14} />
+    titlePrimary = en ? 'Context injection' : '上下文注入'
+    titleDetail = step.item.label
+    hasDetail = Boolean(step.item.content || (step.item.tags && step.item.tags.length > 0))
+  } else if (step.kind === 'reasoning') {
+    iconNode = <ThinkingIcon size={14} />
+    titlePrimary = en ? 'Thinking' : '思考'
+    shimmerActive = Boolean(step.streaming)
+    hasDetail = step.text.trim().length > 0
+  } else if (step.kind === 'thought') {
+    iconNode = <MessageSquareIcon size={14} />
+    titlePrimary = en ? 'Intermediate analysis' : '中间分析'
+    const compact = step.text.replace(/\s+/g, ' ').trim()
+    titleDetail = compact.length > 56 ? `${compact.slice(0, 55)}…` : compact
+    hasDetail = step.text.trim().length > 0
+  } else {
+    const act = activityOf(step.trace.name)
+    iconNode = <ActivityStepIcon activity={act} size={14} />
+    titlePrimary = humanizeToolAction(step.trace.name, locale)
+    titleDetail = liveToolDetail(step.trace.name, step.trace.summary ?? step.trace.input) ?? ''
+    shimmerActive = step.trace.status === 'running'
+    statusAttr = step.trace.status || 'done'
+    durationMs = step.trace.durationMs
+    hasDetail = Boolean(step.trace.input || step.trace.output)
+  }
 
   return (
-    <div className="dui-tool-card" data-status={trace.status || 'done'}>
+    <div
+      className="dui-l3-step"
+      data-kind={step.kind}
+      data-status={statusAttr}
+      data-open={open ? 'true' : undefined}
+    >
       <button
         type="button"
-        className="dui-tool-head"
-        disabled={!hasDetails}
-        aria-expanded={hasDetails ? open : undefined}
-        onClick={() => hasDetails && setOpen((v) => !v)}
+        className="dui-l3-row"
+        disabled={!hasDetail}
+        aria-expanded={hasDetail ? open : undefined}
+        onClick={() => hasDetail && setOpen((v) => !v)}
       >
-        <span className="dui-tool-head-left">
-          <span className="dui-tool-icon" aria-hidden="true">
-            {trace.status === 'running' ? <QuietSpinner size={11} /> : <WrenchIcon size={11} />}
+        <span className="dui-l3-icon-slot" data-expandable={hasDetail ? 'true' : undefined} aria-hidden="true">
+          <span className="dui-l3-icon-default">{iconNode}</span>
+          {hasDetail && (
+            <span className="dui-l3-icon-chevron">
+              {open ? <ChevronUpIcon size={13} /> : <ChevronDownIcon size={13} />}
+            </span>
+          )}
+        </span>
+
+        <span className="dui-l3-copy">
+          {shimmerActive ? (
+            <TextShimmer active className="dui-l3-shimmer">
+              {titleDetail ? `${titlePrimary} · ${titleDetail}` : titlePrimary}
+            </TextShimmer>
+          ) : (
+            <>
+              <span className="dui-l3-primary">{titlePrimary}</span>
+              {titleDetail && (
+                <>
+                  <span className="dui-l3-sep" aria-hidden="true">·</span>
+                  <span className="dui-l3-detail" title={titleDetail}>
+                    {titleDetail}
+                  </span>
+                </>
+              )}
+            </>
+          )}
+        </span>
+
+        {(statusAttr === 'error' || durationMs !== undefined) && (
+          <span className="dui-l3-meta dui-num">
+            {statusAttr === 'error' && (
+              <span className="dui-dot" data-state="error" aria-label={en ? 'Error' : '失败'} />
+            )}
+            {durationMs !== undefined && (
+              <span className="dui-l3-dur">{formatDurationBadge(durationMs)}</span>
+            )}
           </span>
-          <span className="dui-mono dui-tool-name">{trace.name}</span>
-          {trace.summary && (
-            <span className="dui-tool-summary" title={trace.summary}>
-              {trace.summary}
-            </span>
-          )}
-        </span>
-        <span className="dui-tool-head-right dui-num">
-          {typeof trace.durationMs === 'number' && (
-            <span className="dui-tool-dur">{formatDurationBadge(trace.durationMs)}</span>
-          )}
-          <span
-            className="dui-dot"
-            data-state={
-              trace.status === 'error'
-                ? 'error'
-                : trace.status === 'running'
-                  ? 'accent'
-                  : 'ok'
-            }
-            aria-label={trace.status || 'done'}
-          />
-          {hasDetails && (
-            <span className="dui-step-caret" data-open={open ? 'true' : undefined} aria-hidden="true">
-              <ChevronRightIcon size={11} />
-            </span>
-          )}
-        </span>
+        )}
       </button>
 
-      {hasDetails && (
+      {hasDetail && (
         <div className="dui-collapse" data-open={open ? 'true' : undefined}>
           <div className="dui-collapse-body">
-            <div className="dui-tool-body">
-              {trace.input && (
-                <div className="dui-tool-section">
-                  <div className="dui-tool-section-label">{locale === 'en' ? 'Input' : '输入'}</div>
-                  <pre className="dui-md-pre">
-                    <code>{trace.input}</code>
-                  </pre>
-                </div>
+            <div className="dui-l4-well" data-kind={step.kind}>
+              {step.kind === 'context' && (
+                <>
+                  {step.item.tags && step.item.tags.length > 0 && (
+                    <div className="dui-l4-tags">
+                      {step.item.tags.map((tag) => (
+                        <span key={tag} className="dui-l4-tag">
+                          <span className="dui-l4-tag-name">{tag}</span>
+                          <span className="dui-l4-tag-status">{en ? 'loaded' : '已载入'}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {step.item.content && (
+                    <pre className="dui-l4-pre">{step.item.content}</pre>
+                  )}
+                </>
               )}
-              {trace.output && (
-                <div className="dui-tool-section">
-                  <div className="dui-tool-section-label">{locale === 'en' ? 'Output' : '输出'}</div>
-                  <pre className="dui-md-pre">
-                    <code>{trace.output}</code>
-                  </pre>
+
+              {step.kind === 'reasoning' && (
+                <div className="dui-l4-prose">{step.text}</div>
+              )}
+
+              {step.kind === 'thought' && (
+                <MarkdownRich
+                  text={step.text}
+                  locale={locale}
+                  renderMath={renderMath}
+                  renderVisualBlock={renderVisualBlock}
+                  onCitationClick={onCitationClick}
+                />
+              )}
+
+              {step.kind === 'tool' && (
+                <div className="dui-l4-tool">
+                  {typeof step.trace.durationMs === 'number' && (
+                    <div className="dui-l4-tool-meta dui-num">
+                      <span className="dui-pill">
+                        {en
+                          ? `Duration ${formatDurationBadge(step.trace.durationMs)}`
+                          : `耗时 ${formatDurationBadge(step.trace.durationMs)}`}
+                      </span>
+                    </div>
+                  )}
+                  {step.trace.input && (
+                    <div className="dui-l4-section">
+                      <div className="dui-l4-section-label">{en ? 'Input' : '输入'}</div>
+                      <pre className="dui-l4-pre">
+                        <code>{step.trace.input}</code>
+                      </pre>
+                    </div>
+                  )}
+                  {step.trace.output && (
+                    <div className="dui-l4-section">
+                      <div className="dui-l4-section-label">{en ? 'Output' : '输出'}</div>
+                      <pre className="dui-l4-pre">
+                        <code>{step.trace.output}</code>
+                      </pre>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -838,42 +1048,176 @@ function ToolTraceRow({ trace, locale }: { trace: ChatToolTrace; locale: DuiLoca
   )
 }
 
-function ReasoningStepCard({
-  text,
+/**
+ * Layer 2 (`.dui-l2-group`) — Process Stage Group Toggle.
+ * Shows settled `doneActivityTitle` or live `<TextShimmer active>` (with anti-flicker hold),
+ * expanding cleanly into Layer 3 step rows.
+ */
+function ProcessStageGroup({
+  steps,
+  live,
+  desiredLiveTitle,
+  liveActivityKind = 'thinking',
+  subagentCount = 0,
+  elapsedSec = 0,
+  recentAction,
+  defaultOpen,
   locale,
+  renderMath,
+  renderVisualBlock,
+  onCitationClick,
 }: {
-  text: string
+  steps: readonly TurnWorkStep[]
+  live: boolean
+  desiredLiveTitle?: string
+  liveActivityKind?: ProcessActivity
+  subagentCount?: number
+  elapsedSec?: number
+  recentAction?: string
+  defaultOpen: boolean
   locale: DuiLocale
+  renderMath?: (latex: string, displayMode: boolean) => React.ReactNode
+  renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
+  onCitationClick?: (citation: CitationTarget) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const preview = text.replace(/\s+/g, ' ').trim()
+  const [open, setOpen] = useState(defaultOpen)
+
+  useEffect(() => {
+    if (defaultOpen) setOpen(true)
+  }, [defaultOpen])
+
+  const toolNames = useMemo(
+    () =>
+      steps
+        .filter((s): s is Extract<TurnWorkStep, { kind: 'tool' }> => s.kind === 'tool')
+        .map((s) => s.trace.name),
+    [steps],
+  )
+
+  const settledTitle = useMemo(() => doneActivityTitle(toolNames, locale), [toolNames, locale])
+  const fallbackLive = useMemo(
+    () => liveActivityLabel('thinking', undefined, false, toolNames, locale),
+    [toolNames, locale],
+  )
+  const stableLiveTitle = useStableLiveProcessTitle(desiredLiveTitle || fallbackLive, live, 500)
+
+  const canExpand = steps.length > 0
+  const isExpanded = canExpand && open
+
   return (
-    <div className="dui-reasoning-card">
+    <div
+      className="dui-l2-group"
+      data-live={live ? 'true' : undefined}
+      data-open={isExpanded ? 'true' : undefined}
+    >
       <button
         type="button"
-        className="dui-reasoning-head"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        className="dui-l2-toggle"
+        disabled={!canExpand}
+        aria-expanded={canExpand ? isExpanded : undefined}
+        onClick={() => canExpand && setOpen((v) => !v)}
       >
-        <span className="dui-reasoning-head-left">
-          <span className="dui-step-caret" data-open={open ? 'true' : undefined} aria-hidden="true">
-            <ChevronRightIcon size={11} />
-          </span>
-          <span className="dui-reasoning-label">
-            {locale === 'en' ? 'Reasoning' : '思考过程'}
-          </span>
-          {!open && preview && (
-            <span className="dui-reasoning-preview" title={preview}>
-              {preview}
+        <span
+          className="dui-l2-icon-slot"
+          data-live-swap={live && canExpand ? 'true' : undefined}
+          aria-hidden="true"
+        >
+          {live ? (
+            <>
+              <span className="dui-l2-icon-live">
+                <ActivityStepIcon activity={liveActivityKind} size={14} />
+              </span>
+              {canExpand && (
+                <span className="dui-l2-icon-hover">
+                  {isExpanded ? <ChevronUpIcon size={13} /> : <ChevronDownIcon size={13} />}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="dui-l2-chevron">
+              {isExpanded ? <ChevronUpIcon size={13} /> : <ChevronDownIcon size={13} />}
             </span>
           )}
         </span>
+
+        <span className="dui-l2-title-wrap">
+          {live ? (
+            <TextShimmer active className="dui-l2-shimmer">
+              {stableLiveTitle}
+            </TextShimmer>
+          ) : (
+            <span className="dui-l2-label">{settledTitle}</span>
+          )}
+        </span>
+
+        {live && subagentCount > 0 && (
+          <span className="dui-pill dui-num" data-tone="accent">
+            {locale === 'en' ? `${subagentCount} subagents` : `${subagentCount} 个子代理`}
+          </span>
+        )}
+
+        {live && elapsedSec > 0 && (
+          <span className="dui-l2-timer dui-num">{formatElapsedMmSs(elapsedSec)}</span>
+        )}
       </button>
-      {open && (
-        <div className="dui-reasoning-body">
-          <p className="dui-reasoning-text">{text}</p>
+
+      {live && recentAction && steps.length === 0 && (
+        <div className="dui-l2-recent" title={recentAction}>
+          {locale === 'en' ? `Recent: ${recentAction}` : `最近步骤：${recentAction}`}
         </div>
       )}
+
+      {isExpanded && (
+        <div className="dui-l3-list">
+          {steps.map((step) => (
+            <ProcessStepRow
+              key={step.id}
+              step={step}
+              locale={locale}
+              renderMath={renderMath}
+              renderVisualBlock={renderVisualBlock}
+              onCitationClick={onCitationClick}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Unified Live Process Header used when a turn is actively running before any assistant
+ * message chunk has arrived (both `mode="build"` initial state and `mode="chat"` pending state).
+ */
+function LiveProcessPlaceholder({
+  liveActivity,
+  elapsedSec,
+  locale,
+}: {
+  liveActivity?: LiveActivityState | null
+  elapsedSec: number
+  locale: DuiLocale
+}) {
+  const liveInfo = resolveLiveActivityInfo(liveActivity, [], locale)
+  const subCount = Math.max(0, Number(liveActivity?.activeSubagents) || 0)
+  const lastRecentAction =
+    liveActivity?.recentActions && liveActivity.recentActions.length > 0
+      ? liveActivity.recentActions[liveActivity.recentActions.length - 1]
+      : undefined
+
+  return (
+    <div className="dui-l1-turn-process" data-live="true" data-open="true" role="status" aria-live="polite">
+      <ProcessStageGroup
+        steps={[]}
+        live={true}
+        desiredLiveTitle={liveInfo.label}
+        liveActivityKind={liveInfo.activityKind}
+        subagentCount={liveInfo.showSubagentPill ? subCount : 0}
+        elapsedSec={elapsedSec}
+        recentAction={lastRecentAction}
+        defaultOpen={false}
+        locale={locale}
+      />
     </div>
   )
 }
@@ -881,40 +1225,77 @@ function ReasoningStepCard({
 function AssistantTurnView({
   turn,
   locale,
-  stepDisplayMode,
+  foldCompletedTurns,
   collapsedReplyMode,
   timelineAutoCollapse,
+  liveActivity,
+  elapsedSec,
   renderMath,
   renderVisualBlock,
   onCitationClick,
 }: {
   turn: Extract<GroupedChatEntry, { kind: 'assistant-turn' }>
   locale: DuiLocale
-  stepDisplayMode: AgentStepDisplayMode
+  foldCompletedTurns: boolean
   collapsedReplyMode: AgentCollapsedReplyMode
   timelineAutoCollapse: boolean
+  liveActivity?: LiveActivityState | null
+  elapsedSec?: number
   renderMath?: (latex: string, displayMode: boolean) => React.ReactNode
   renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
   onCitationClick?: (citation: CitationTarget) => void
 }) {
-  const [stepsExpanded, setStepsExpanded] = useState(() => stepDisplayMode === 'detailed')
+  const [l1Open, setL1Open] = useState(() => turn.streaming || !foldCompletedTurns)
 
-  // Sync if caller switches between concise and detailed display modes
+  // Sync if caller switches between concise/detailed or foldCompletedTurns changes
   useEffect(() => {
-    setStepsExpanded(stepDisplayMode === 'detailed')
-  }, [stepDisplayMode])
-
-  const summaryInfo = useMemo(
-    () => buildWorkStepsSummary(turn.workSteps, turn.streaming, locale),
-    [turn.workSteps, turn.streaming, locale],
-  )
+    if (turn.streaming) {
+      setL1Open(true)
+    } else {
+      setL1Open(!foldCompletedTurns)
+    }
+  }, [foldCompletedTurns, turn.streaming])
 
   const hasSteps = turn.workSteps.length > 0
-  const isWorkingSummary = turn.streaming || summaryInfo.runningCount > 0
 
-  // In `collapsedReplyMode === 'all'`, intermediate thoughts remain visible even when steps are collapsed.
+  // Compute live activity title & kind when streaming
+  const liveMeta = useMemo(() => {
+    if (!turn.streaming) return null
+    const completedToolNames: string[] = []
+    let activeTool: ChatToolTrace | null = null
+    for (const step of turn.workSteps) {
+      if (step.kind === 'tool') {
+        if (step.trace.status === 'running') activeTool = step.trace
+        else completedToolNames.push(step.trace.name)
+      }
+    }
+    if (activeTool) {
+      const act = activityOf(activeTool.name)
+      const detail = liveToolDetail(activeTool.name, activeTool.summary ?? activeTool.input)
+      return {
+        label: liveActivityLabel(act, detail, false, completedToolNames, locale),
+        activityKind: act,
+        showSubagentPill: false,
+      }
+    }
+    return resolveLiveActivityInfo(liveActivity, completedToolNames, locale)
+  }, [turn.streaming, turn.workSteps, liveActivity, locale])
+
+  const turnHeaderLabel = useMemo(
+    () =>
+      formatTurnHeaderLabel({
+        durationMs: turn.durationMs,
+        error: turn.error,
+        locale,
+      }),
+    [turn.durationMs, turn.error, locale],
+  )
+
+  const subCount = Math.max(0, Number(liveActivity?.activeSubagents) || 0)
+
+  // In `collapsedReplyMode === 'all'`, intermediate thoughts remain visible even when Layer 1 is collapsed.
   const externalThoughts =
-    !stepsExpanded && collapsedReplyMode === 'all'
+    !l1Open && !turn.streaming && collapsedReplyMode === 'all'
       ? turn.workSteps.filter(
           (s): s is Extract<TurnWorkStep, { kind: 'thought' }> => s.kind === 'thought',
         )
@@ -922,75 +1303,58 @@ function AssistantTurnView({
 
   return (
     <div className="dui-ai-turn" data-streaming={turn.streaming ? 'true' : undefined}>
-      {/* DSH-Aligned Concise Work Steps Summary Bar */}
-      {hasSteps && (
-        <div className="dui-work-steps" data-expanded={stepsExpanded ? 'true' : undefined}>
+      {/* Layer 1 + Layer 2 + Layer 3 + Layer 4: DSH Native Turn Process */}
+      {turn.streaming ? (
+        <div
+          className="dui-l1-turn-process"
+          data-live="true"
+          data-open="true"
+          role="status"
+          aria-live="polite"
+        >
+          <ProcessStageGroup
+            steps={turn.workSteps}
+            live={true}
+            desiredLiveTitle={liveMeta?.label}
+            liveActivityKind={liveMeta?.activityKind ?? 'thinking'}
+            subagentCount={liveMeta?.showSubagentPill ? subCount : 0}
+            elapsedSec={elapsedSec}
+            defaultOpen={!foldCompletedTurns}
+            locale={locale}
+            renderMath={renderMath}
+            renderVisualBlock={renderVisualBlock}
+            onCitationClick={onCitationClick}
+          />
+        </div>
+      ) : hasSteps ? (
+        <div className="dui-l1-turn-process" data-open={l1Open ? 'true' : undefined}>
           <button
             type="button"
-            className="dui-work-summary"
-            aria-expanded={stepsExpanded}
-            onClick={() => setStepsExpanded((v) => !v)}
+            className="dui-l1-toggle"
+            aria-expanded={l1Open}
+            onClick={() => setL1Open((v) => !v)}
           >
-            <span className="dui-work-summary-left">
-              <span className="dui-work-summary-icon" aria-hidden="true">
-                {isWorkingSummary ? (
-                  <QuietSpinner size={12} className="dui-activity-spinner" />
-                ) : (
-                  <LayersIcon size={12} />
-                )}
-              </span>
-              <span className="dui-work-summary-label" title={summaryInfo.label}>
-                {summaryInfo.label}
-              </span>
-            </span>
-
-            <span className="dui-work-summary-right dui-num">
-              {summaryInfo.errorCount > 0 && (
-                <span className="dui-dot" data-state="error" aria-label="error" />
-              )}
-              {summaryInfo.totalDurationMs !== null && (
-                <span className="dui-tool-dur">{formatDurationBadge(summaryInfo.totalDurationMs)}</span>
-              )}
-              <span className="dui-step-caret" data-open={stepsExpanded ? 'true' : undefined} aria-hidden="true">
-                <ChevronRightIcon size={11} />
-              </span>
+            <span className="dui-l1-label dui-num">{turnHeaderLabel}</span>
+            <span className="dui-l1-chevron" aria-hidden="true">
+              {l1Open ? <ChevronUpIcon size={13} /> : <ChevronDownIcon size={13} />}
             </span>
           </button>
 
-          {stepsExpanded && (
-            <div className="dui-collapse" data-open="true">
-              <div className="dui-collapse-body">
-                <div className="dui-work-steps-list">
-                  {turn.workSteps.map((step) => {
-                    if (step.kind === 'reasoning') {
-                      return <ReasoningStepCard key={step.id} text={step.text} locale={locale} />
-                    }
-                    if (step.kind === 'thought') {
-                      return (
-                        <div key={step.id} className="dui-step-thought">
-                          <div className="dui-step-thought-head">
-                            <span className="dui-pill">
-                              {locale === 'en' ? 'Intermediate step' : '中间步骤'}
-                            </span>
-                          </div>
-                          <MarkdownRich
-                            text={step.text}
-                            locale={locale}
-                            renderMath={renderMath}
-                            renderVisualBlock={renderVisualBlock}
-                            onCitationClick={onCitationClick}
-                          />
-                        </div>
-                      )
-                    }
-                    return <ToolTraceRow key={step.id} trace={step.trace} locale={locale} />
-                  })}
-                </div>
-              </div>
+          {l1Open && (
+            <div className="dui-l1-body">
+              <ProcessStageGroup
+                steps={turn.workSteps}
+                live={false}
+                defaultOpen={true}
+                locale={locale}
+                renderMath={renderMath}
+                renderVisualBlock={renderVisualBlock}
+                onCitationClick={onCitationClick}
+              />
             </div>
           )}
         </div>
-      )}
+      ) : null}
 
       {/* Optional Intermediate Thoughts if collapsedReplyMode === 'all' */}
       {externalThoughts.map((thought) => (
@@ -1057,13 +1421,6 @@ function AssistantTurnView({
           {turn.error}
         </p>
       )}
-
-      {turn.streaming && !turn.finalText.trim() && !hasSteps && (
-        <div className="dui-inline-working" role="status" aria-live="polite">
-          <QuietSpinner size={12} />
-          <span>{locale === 'en' ? 'Generating…' : '正在生成…'}</span>
-        </div>
-      )}
     </div>
   )
 }
@@ -1079,10 +1436,12 @@ export interface AgentOutputViewProps {
   compactMode?: boolean
   className?: string
 
-  /* ---- DSH-Aligned Step Folding & History Management ---- */
-  /** `'concise'` (default, DSH-aligned) folds all work steps into one compact summary bar; `'detailed'` starts expanded. */
+  /* ---- DSH-Aligned 4-Layer Process Folding & History Management ---- */
+  /** `'concise'` (default, DSH-aligned) folds completed turns into Layer 1 (`已完成，用时 4 秒 ⌄`); `'detailed'` starts expanded. */
   stepDisplayMode?: AgentStepDisplayMode
-  /** `'final-only'` (default, DSH-aligned) shows only the final answer when steps are collapsed; `'all'` keeps intermediate notes visible. */
+  /** Explicit override for folding completed turns (defaults to `stepDisplayMode !== 'detailed'`). */
+  foldCompletedTurns?: boolean
+  /** `'final-only'` (default, DSH-aligned) shows only the final answer when Layer 1 is collapsed; `'all'` keeps intermediate notes visible. */
   collapsedReplyMode?: AgentCollapsedReplyMode
   /** Auto-collapse `TimelineView` into a single compact hairline strip once finished (default `true`). */
   timelineAutoCollapse?: boolean
@@ -1103,7 +1462,7 @@ export interface AgentOutputViewProps {
   onHistoryScopeFilterChange?: (scopeId: string) => void
   headerActions?: React.ReactNode
 
-  /* ---- Interactive Multi-Turn Chat Props ---- */
+  /* ---- Unified Multi-Turn Messages (works in BOTH `chat` and `build` modes!) ---- */
   messages?: ChatMessage[]
   emptyTitle?: string
   emptyDescription?: string
@@ -1166,6 +1525,7 @@ export function AgentOutputView({
   className,
 
   stepDisplayMode = 'concise',
+  foldCompletedTurns,
   collapsedReplyMode = 'final-only',
   timelineAutoCollapse = true,
 
@@ -1233,6 +1593,8 @@ export function AgentOutputView({
 }: AgentOutputViewProps) {
   const effectiveMode: 'build' | 'chat' =
     mode ?? (Array.isArray(messages) ? 'chat' : 'build')
+  const effectiveFoldCompleted =
+    foldCompletedTurns !== undefined ? foldCompletedTurns : stepDisplayMode !== 'detailed'
 
   const [internalInput, setInternalInput] = useState(defaultInputValue)
   const isControlledInput = inputValue !== undefined
@@ -1283,19 +1645,20 @@ export function AgentOutputView({
     hadAskRef.current = hasAsk
   }, [askNode, scrollToBottom])
 
+  const hasUnifiedMessages = Array.isArray(messages) && messages.length > 0
   const groupedEntries = useMemo(
-    () => (effectiveMode === 'chat' ? groupChatTurns(messages ?? []) : []),
-    [effectiveMode, messages],
+    () => (hasUnifiedMessages ? groupChatTurns(messages) : []),
+    [hasUnifiedMessages, messages],
   )
 
   // Smart streaming follow: stick to bottom ONLY if user has not scrolled away
   const msgTailKey = useMemo(() => {
-    if (effectiveMode === 'chat' && messages) {
+    if (hasUnifiedMessages && messages) {
       const last = messages[messages.length - 1]
-      return `${messages.length}:${last?.id ?? ''}:${last?.text.length ?? 0}:${last?.tools?.length ?? 0}`
+      return `${messages.length}:${last?.id ?? ''}:${last?.text.length ?? 0}:${last?.tools?.length ?? 0}:${isRunning}:${isCompleted}`
     }
     return `${(lastAssistantText ?? '').length}:${isRunning}:${isCompleted}`
-  }, [effectiveMode, messages, lastAssistantText, isRunning, isCompleted])
+  }, [hasUnifiedMessages, messages, lastAssistantText, isRunning, isCompleted])
 
   useEffect(() => {
     if (!userScrolledUp) {
@@ -1355,12 +1718,6 @@ export function AgentOutputView({
   )
 
   const showLiveActivityBar = isRunning && !askNode && !approvalNode
-  const activityDisplay = formatLiveActivityLabel(liveActivity, locale)
-  const lastRecentAction =
-    liveActivity?.recentActions && liveActivity.recentActions.length > 0
-      ? liveActivity.recentActions[liveActivity.recentActions.length - 1]
-      : undefined
-  const activeSubagentsCount = Math.max(0, Number(liveActivity?.activeSubagents) || 0)
   const trimmedAssistant = stripSystemReminders(lastAssistantText ?? '', {
     unwrapUserWrapper: false,
   })
@@ -1386,34 +1743,81 @@ export function AgentOutputView({
     textareaRef.current?.focus()
   }
 
-  const renderLiveActivityStrip = () => (
-    <div className="dui-running-strip" role="status" aria-live="polite">
-      <div className="dui-running-divider" aria-hidden="true" />
-      <div className="dui-running-row">
-        <div className="dui-running-left">
-          <QuietSpinner size={13} className="dui-activity-spinner" />
-          <span className="dui-running-label" title={activityDisplay.primary}>
-            {activityDisplay.primary}
-          </span>
-          {activityDisplay.showSubagentPill && activeSubagentsCount > 0 && (
-            <span className="dui-pill dui-num" data-tone="accent">
-              {locale === 'en'
-                ? `${activeSubagentsCount} subagents`
-                : `${activeSubagentsCount} 个子代理`}
+  const lastEntry = groupedEntries.length > 0 ? groupedEntries[groupedEntries.length - 1] : null
+  const lastEntryIsStreamingTurn =
+    lastEntry !== null && lastEntry.kind === 'assistant-turn' && lastEntry.streaming
+
+  const renderCompletionCard = () => {
+    if (!isCompleted || !onLaunchBuiltApp) return null
+    return (
+      <div className="dui-tray">
+        <div className="dui-tray-inner dui-completion-inner">
+          <div className="dui-completion-left">
+            <span className="dui-completion-icon" aria-hidden="true">
+              <CheckIcon size={15} />
             </span>
-          )}
+            <div className="dui-completion-copy">
+              <h2 className="dui-completion-title">
+                {completionTitle || appName || (locale === 'en' ? 'Ready to launch' : '构建完成')}
+              </h2>
+              <p className="dui-completion-desc">
+                {completionDescription ||
+                  (locale === 'en'
+                    ? 'Your app is built and ready to open.'
+                    : '应用已完成构建，可以立即打开体验。')}
+              </p>
+            </div>
+          </div>
+          <div className="dui-completion-actions">
+            <button
+              type="button"
+              className="dui-btn dui-btn-primary"
+              disabled={launching}
+              onClick={onLaunchBuiltApp}
+            >
+              <PlayIcon size={11} />
+              <span>
+                {launching
+                  ? locale === 'en'
+                    ? 'Opening…'
+                    : '正在打开…'
+                  : locale === 'en'
+                    ? 'Open app'
+                    : '立即打开'}
+              </span>
+            </button>
+            {onOpenAppDetail && (
+              <button
+                type="button"
+                className="dui-btn dui-btn-subtle"
+                onClick={onOpenAppDetail}
+              >
+                {locale === 'en' ? 'Details' : '查看详情'}
+              </button>
+            )}
+          </div>
         </div>
-        {elapsedSec > 0 && (
-          <span className="dui-activity-timer dui-num">{formatElapsedMmSs(elapsedSec)}</span>
-        )}
       </div>
-      {lastRecentAction && (
-        <div className="dui-activity-recent" title={lastRecentAction}>
-          {locale === 'en' ? `Recent: ${lastRecentAction}` : `最近步骤：${lastRecentAction}`}
-        </div>
-      )}
-    </div>
-  )
+    )
+  }
+
+  const renderTopLevelTimeline = () => {
+    if (customTimelineNode) return customTimelineNode
+    if (timeline !== undefined && timeline !== null) {
+      return (
+        <TimelineView
+          timeline={timeline}
+          running={isRunning}
+          locale={locale}
+          collapsible={timelineAutoCollapse}
+          autoCollapseOnComplete={timelineAutoCollapse}
+          defaultCollapsed={timelineAutoCollapse && !isRunning}
+          suppressEmptyWorkingPill
+        />
+      )
+    }
+    return null
+  }
 
   return (
     <div
@@ -1517,7 +1921,63 @@ export function AgentOutputView({
               </p>
             )}
 
-            {effectiveMode === 'build' ? (
+            {hasUnifiedMessages ? (
+              /* Unified 4-Layer Multi-Turn Stream (shared by BOTH chat & build / quick-edit!) */
+              <div className="dui-chat-messages">
+                {groupedEntries.map((entry, idx) => {
+                  if (entry.kind === 'user') {
+                    return (
+                      <div key={entry.id} className="dui-user-row">
+                        <div className="dui-user-bubble">{entry.text}</div>
+                      </div>
+                    )
+                  }
+                  if (entry.kind === 'system') {
+                    return (
+                      <div key={entry.id} className="dui-system-note" role="note">
+                        {entry.text}
+                      </div>
+                    )
+                  }
+                  const isTailTurn = idx === groupedEntries.length - 1
+                  return (
+                    <AssistantTurnView
+                      key={entry.id}
+                      turn={entry}
+                      locale={locale}
+                      foldCompletedTurns={effectiveFoldCompleted}
+                      collapsedReplyMode={collapsedReplyMode}
+                      timelineAutoCollapse={timelineAutoCollapse}
+                      liveActivity={isTailTurn ? liveActivity : undefined}
+                      elapsedSec={isTailTurn ? elapsedSec : undefined}
+                      renderMath={renderMath}
+                      renderVisualBlock={renderVisualBlock}
+                      onCitationClick={onCitationClick}
+                    />
+                  )
+                })}
+
+                {showLiveActivityBar && !lastEntryIsStreamingTurn && (
+                  <LiveProcessPlaceholder
+                    liveActivity={liveActivity}
+                    elapsedSec={elapsedSec}
+                    locale={locale}
+                  />
+                )}
+
+                {approvalNode}
+
+                {askNode ? (
+                  askNode
+                ) : (
+                  <>
+                    {renderTopLevelTimeline()}
+                    {renderCompletionCard()}
+                  </>
+                )}
+              </div>
+            ) : effectiveMode === 'build' ? (
+              /* Initial Build Stream before first polled messages arrive (uses exact same 4-layer DSH primitives) */
               <>
                 {cleanInitialPrompt && (
                   <div className="dui-user-row">
@@ -1526,24 +1986,13 @@ export function AgentOutputView({
                 )}
 
                 <div className="dui-ai-block">
-                  {trimmedAssistant ? (
-                    <div
-                      className="dui-latest-text"
-                      role="region"
-                      aria-label={locale === 'en' ? 'Latest reply' : '最新回复'}
-                    >
-                      <MarkdownRich
-                        text={trimmedAssistant}
-                        locale={locale}
-                        streaming={isRunning}
-                        renderMath={renderMath}
-                        renderVisualBlock={renderVisualBlock}
-                        onCitationClick={onCitationClick}
-                      />
-                    </div>
-                  ) : fallbackNarrative ? (
-                    <p className="dui-ai-prose">{fallbackNarrative}</p>
-                  ) : null}
+                  {showLiveActivityBar && (
+                    <LiveProcessPlaceholder
+                      liveActivity={liveActivity}
+                      elapsedSec={elapsedSec}
+                      locale={locale}
+                    />
+                  )}
 
                   {approvalNode}
 
@@ -1551,161 +2000,73 @@ export function AgentOutputView({
                     askNode
                   ) : (
                     <>
-                      {customTimelineNode ? (
-                        customTimelineNode
-                      ) : timeline !== undefined && timeline !== null ? (
-                        <TimelineView
-                          timeline={timeline}
-                          running={isRunning}
-                          locale={locale}
-                          collapsible={timelineAutoCollapse}
-                          autoCollapseOnComplete={timelineAutoCollapse}
-                          suppressEmptyWorkingPill={showLiveActivityBar || Boolean(trimmedAssistant)}
-                        />
+                      {renderTopLevelTimeline()}
+
+                      {trimmedAssistant ? (
+                        <div
+                          className="dui-latest-text"
+                          role="region"
+                          aria-label={locale === 'en' ? 'Latest reply' : '最新回复'}
+                        >
+                          <MarkdownRich
+                            text={trimmedAssistant}
+                            locale={locale}
+                            streaming={isRunning}
+                            renderMath={renderMath}
+                            renderVisualBlock={renderVisualBlock}
+                            onCitationClick={onCitationClick}
+                          />
+                        </div>
+                      ) : fallbackNarrative ? (
+                        <p className="dui-ai-prose">{fallbackNarrative}</p>
                       ) : null}
 
-                      {showLiveActivityBar && renderLiveActivityStrip()}
-
-                      {isCompleted && onLaunchBuiltApp && (
-                        <div className="dui-tray">
-                          <div className="dui-tray-inner dui-completion-inner">
-                            <div className="dui-completion-left">
-                              <span className="dui-completion-icon" aria-hidden="true">
-                                <CheckIcon size={15} />
-                              </span>
-                              <div className="dui-completion-copy">
-                                <h2 className="dui-completion-title">
-                                  {completionTitle || appName || (locale === 'en' ? 'Ready to launch' : '构建完成')}
-                                </h2>
-                                <p className="dui-completion-desc">
-                                  {completionDescription ||
-                                    (locale === 'en'
-                                      ? 'Your app is built and ready to open.'
-                                      : '应用已完成构建，可以立即打开体验。')}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="dui-completion-actions">
-                              <button
-                                type="button"
-                                className="dui-btn dui-btn-primary"
-                                disabled={launching}
-                                onClick={onLaunchBuiltApp}
-                              >
-                                <PlayIcon size={11} />
-                                <span>
-                                  {launching
-                                    ? locale === 'en'
-                                      ? 'Opening…'
-                                      : '正在打开…'
-                                    : locale === 'en'
-                                      ? 'Open app'
-                                      : '立即打开'}
-                                </span>
-                              </button>
-                              {onOpenAppDetail && (
-                                <button
-                                  type="button"
-                                  className="dui-btn dui-btn-subtle"
-                                  onClick={onOpenAppDetail}
-                                >
-                                  {locale === 'en' ? 'Details' : '查看详情'}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      )}
+                      {renderCompletionCard()}
                     </>
                   )}
                 </div>
               </>
+            ) : isRunning ? (
+              <div className="dui-chat-messages">
+                {showLiveActivityBar && (
+                  <LiveProcessPlaceholder
+                    liveActivity={liveActivity}
+                    elapsedSec={elapsedSec}
+                    locale={locale}
+                  />
+                )}
+                {renderTopLevelTimeline()}
+                {approvalNode}
+                {askNode}
+              </div>
+            ) : emptyState ? (
+              emptyState
             ) : (
-              /* Interactive Multi-Turn Chat Mode (DSH-Aligned Grouped Turns) */
-              <>
-                {groupedEntries.length === 0 && !isRunning ? (
-                  emptyState ? (
-                    emptyState
-                  ) : (
-                    <div className="dui-chat-empty">
-                      <span className="dui-chat-empty-badge" aria-hidden="true">
-                        <SparklesIcon size={16} />
-                      </span>
-                      <p className="dui-chat-empty-title">
-                        {emptyTitle || (locale === 'en' ? 'Ask anything' : '开始对话')}
-                      </p>
-                      {emptyDescription && (
-                        <p className="dui-chat-empty-desc">{emptyDescription}</p>
-                      )}
-                      {quickPrompts && quickPrompts.length > 0 && onSend && (
-                        <div className="dui-quick-prompts">
-                          {quickPrompts.map((qp) => (
-                            <button
-                              key={qp.id}
-                              type="button"
-                              className="dui-quick-prompt-btn"
-                              onClick={() => void onSend(qp.prompt)}
-                            >
-                              {qp.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )
-                ) : (
-                  <div className="dui-chat-messages">
-                    {groupedEntries.map((entry) => {
-                      if (entry.kind === 'user') {
-                        return (
-                          <div key={entry.id} className="dui-user-row">
-                            <div className="dui-user-bubble">{entry.text}</div>
-                          </div>
-                        )
-                      }
-                      if (entry.kind === 'system') {
-                        return (
-                          <div key={entry.id} className="dui-system-note" role="note">
-                            {entry.text}
-                          </div>
-                        )
-                      }
-                      return (
-                        <AssistantTurnView
-                          key={entry.id}
-                          turn={entry}
-                          locale={locale}
-                          stepDisplayMode={stepDisplayMode}
-                          collapsedReplyMode={collapsedReplyMode}
-                          timelineAutoCollapse={timelineAutoCollapse}
-                          renderMath={renderMath}
-                          renderVisualBlock={renderVisualBlock}
-                          onCitationClick={onCitationClick}
-                        />
-                      )
-                    })}
-
-                    {/* Optional top-level Timeline for active streaming turn */}
-                    {customTimelineNode ? (
-                      customTimelineNode
-                    ) : timeline !== undefined && timeline !== null ? (
-                      <TimelineView
-                        timeline={timeline}
-                        running={isRunning}
-                        locale={locale}
-                        collapsible
-                        autoCollapseOnComplete={timelineAutoCollapse}
-                        defaultCollapsed={timelineAutoCollapse && !isRunning}
-                        suppressEmptyWorkingPill
-                      />
-                    ) : null}
-
-                    {approvalNode}
-                    {askNode}
-                    {showLiveActivityBar && renderLiveActivityStrip()}
+              <div className="dui-chat-empty">
+                <span className="dui-chat-empty-badge" aria-hidden="true">
+                  <SparklesIcon size={16} />
+                </span>
+                <p className="dui-chat-empty-title">
+                  {emptyTitle || (locale === 'en' ? 'Ask anything' : '开始对话')}
+                </p>
+                {emptyDescription && (
+                  <p className="dui-chat-empty-desc">{emptyDescription}</p>
+                )}
+                {quickPrompts && quickPrompts.length > 0 && onSend && (
+                  <div className="dui-quick-prompts">
+                    {quickPrompts.map((qp) => (
+                      <button
+                        key={qp.id}
+                        type="button"
+                        className="dui-quick-prompt-btn"
+                        onClick={() => void onSend(qp.prompt)}
+                      >
+                        {qp.label}
+                      </button>
+                    ))}
                   </div>
                 )}
-              </>
+              </div>
             )}
           </div>
         </div>

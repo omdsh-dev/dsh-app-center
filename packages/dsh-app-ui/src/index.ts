@@ -16,6 +16,22 @@ export {
 } from './AgentOutputView'
 
 export {
+  TextShimmer,
+  activityOf,
+  doneActivityTitle,
+  extractContextInjections,
+  extractContextInjectionsFromText,
+  formatTurnDuration,
+  formatTurnHeaderLabel,
+  humanizeToolAction,
+  liveActivityLabel,
+  liveToolDetail,
+  useStableLiveProcessTitle,
+  type ProcessActivity,
+  type TextShimmerProps,
+} from './dsh-process'
+
+export {
   SessionHistoryPanel,
   formatSessionTitle,
   groupHistorySessions,

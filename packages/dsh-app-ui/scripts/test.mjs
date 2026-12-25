@@ -60,6 +60,25 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
       'buildWorkStepsSummary',
       'groupHistorySessions',
       'encodePcm16Wav',
+      'activityOf',
+      'liveToolDetail',
+      'doneActivityTitle',
+      'liveActivityLabel',
+      'humanizeToolAction',
+      'formatTurnDuration',
+      'formatTurnHeaderLabel',
+      'extractContextInjections',
+      'extractContextInjectionsFromText',
+      'useStableLiveProcessTitle',
+      'TextShimmer',
+      'ContextInjectIcon',
+      'ThinkingIcon',
+      'TerminalIcon',
+      'CodeIcon',
+      'SearchIcon',
+      'EditIcon',
+      'GlobeIcon',
+      'ChevronUpIcon',
     ]
     for (const key of required) {
       assert.equal(typeof ui[key], 'function', `expected export "${key}" to be a function`)
@@ -389,21 +408,23 @@ describe('Message normalization, turn grouping, and DSH concise folding', () => 
     assert.equal(grouped[1].workSteps.filter((s) => s.kind === 'thought').length, 2)
     assert.equal(grouped[1].finalText, '最终回答：Table 2 显示准确率提升 4.2%。')
 
-    // Default DSH concise + final-only mode: collapsed to 1 summary bar, intermediate steps hidden!
+    // Default DSH concise + final-only mode: collapsed to Layer 1 (`已完成，用时 1 秒`), intermediate steps hidden!
     const conciseHtml = renderToStaticMarkup(
       React.createElement(ui.AgentOutputView, {
         mode: 'chat',
         messages,
       }),
     )
-    assert.match(conciseHtml, /已完成 10 步 · run_code ×10/)
+    assert.match(conciseHtml, /dui-l1-turn-process/)
+    assert.match(conciseHtml, /已完成，用时 1 秒/)
+    assert.doesNotMatch(conciseHtml, /run_code ×10/)
     assert.match(conciseHtml, /最终回答：Table 2 显示准确率提升 4\.2%。/)
     assert.doesNotMatch(conciseHtml, /system-reminder/)
     assert.doesNotMatch(conciseHtml, /meta injection/)
     assert.doesNotMatch(conciseHtml, /中间步骤说明 #1/)
     assert.doesNotMatch(conciseHtml, /step_1\.py/)
 
-    // Detailed mode: expanded work steps show intermediate thoughts + expandable tool inspector
+    // Detailed mode: expanded 4-layer hierarchy shows Layer 2 (`运行了代码`), Layer 3 steps, and Layer 4 wells
     const detailedHtml = renderToStaticMarkup(
       React.createElement(ui.AgentOutputView, {
         mode: 'chat',
@@ -411,9 +432,222 @@ describe('Message normalization, turn grouping, and DSH concise folding', () => 
         messages,
       }),
     )
+    assert.match(detailedHtml, /dui-l1-turn-process/)
+    assert.match(detailedHtml, /dui-l2-group/)
+    assert.match(detailedHtml, /运行了代码/)
+    assert.match(detailedHtml, /dui-l3-step/)
+    assert.match(detailedHtml, /dui-l4-well/)
     assert.match(detailedHtml, /中间步骤说明 #1/)
     assert.match(detailedHtml, /step_1\.py/)
     assert.match(detailedHtml, /print\(1\)/)
+  })
+})
+
+describe('DSH native process activity, title synthesis, context extraction & 4-layer SSR', () => {
+  it('activityOf maps verbatim DSH tool names to exact ProcessActivity categories', () => {
+    assert.equal(ui.activityOf('read'), 'read')
+    assert.equal(ui.activityOf('read_image'), 'readImage')
+    assert.equal(ui.activityOf('grep'), 'search')
+    assert.equal(ui.activityOf('glob'), 'search')
+    assert.equal(ui.activityOf('repo_inspect'), 'search')
+    assert.equal(ui.activityOf('write'), 'write')
+    assert.equal(ui.activityOf('edit'), 'edit')
+    assert.equal(ui.activityOf('apply_patch'), 'edit')
+    assert.equal(ui.activityOf('bash'), 'commands')
+    assert.equal(ui.activityOf('pwsh'), 'commands')
+    assert.equal(ui.activityOf('exec_command'), 'commands')
+    assert.equal(ui.activityOf('write_stdin'), 'commands')
+    assert.equal(ui.activityOf('terminal_run'), 'commands')
+    assert.equal(ui.activityOf('run_code'), 'code')
+    assert.equal(ui.activityOf('web_search'), 'webSearch')
+    assert.equal(ui.activityOf('web_fetch'), 'webFetch')
+    assert.equal(ui.activityOf('subagent'), 'subagents')
+    assert.equal(ui.activityOf('subagent_spawn'), 'subagents')
+    assert.equal(ui.activityOf('todo_write'), 'plan')
+    assert.equal(ui.activityOf('create_goal'), 'plan')
+    assert.equal(ui.activityOf('update_goal'), 'plan')
+    assert.equal(ui.activityOf('get_goal'), 'plan')
+    assert.equal(ui.activityOf('ask_user_question'), 'questions')
+    assert.equal(ui.activityOf('request_user_input'), 'questions')
+    assert.equal(ui.activityOf('custom_mcp_tool'), 'tools')
+  })
+
+  it('doneActivityTitle synthesizes exact DSH Chinese & English settled titles without raw tool counts', () => {
+    assert.equal(ui.doneActivityTitle([], 'zh'), '已完成分析')
+    assert.equal(ui.doneActivityTitle([], 'en'), 'Finished analyzing')
+
+    // 26 run_code calls -> clean natural label, never `run_code ×26`
+    assert.equal(ui.doneActivityTitle(Array(26).fill('run_code'), 'zh'), '运行了代码')
+
+    // 2 categories both starting with `已` -> strip `已` from second and join with `和`
+    assert.equal(ui.doneActivityTitle(['read', 'read', 'grep'], 'zh'), '已读取文件和搜索代码')
+
+    // 2 categories without shared `已` prefix -> join with `、`
+    assert.equal(ui.doneActivityTitle(['read', 'run_code'], 'zh'), '已读取文件、运行了代码')
+
+    // 3 categories -> join with `、`
+    assert.equal(ui.doneActivityTitle(['read', 'grep', 'edit'], 'zh'), '已读取文件、已搜索代码、修改了文件')
+
+    // >3 distinct categories -> top 3 ranked by count desc (ties by first appearance) + `等`
+    assert.equal(
+      ui.doneActivityTitle(['bash', 'run_code', 'run_code', 'read', 'read', 'read', 'web_search', 'edit'], 'zh'),
+      '已读取文件、运行了代码、执行了命令等',
+    )
+    assert.equal(ui.doneActivityTitle(['read', 'grep'], 'en'), 'Read files and searched code')
+  })
+
+  it('liveActivityLabel and formatTurnDuration match exact DSH live wording & duration format', () => {
+    assert.equal(ui.liveActivityLabel('tools', undefined, true, undefined, 'zh'), '准备调用工具')
+    assert.equal(ui.liveActivityLabel('read', 'src/index.ts', true, undefined, 'zh'), '准备读取文件 · src/index.ts')
+    assert.equal(ui.liveActivityLabel('code', 'analyze.py', false, undefined, 'zh'), '正在运行代码 · analyze.py')
+    assert.equal(ui.liveActivityLabel('thinking', undefined, false, undefined, 'zh'), '思考中')
+    assert.equal(
+      ui.liveActivityLabel('thinking', undefined, false, ['read', 'grep'], 'zh'),
+      '已读取文件和搜索代码，思考下一步',
+    )
+    assert.equal(ui.liveActivityLabel('commands', 'npm test', false, undefined, 'en'), 'Running command · npm test')
+
+    assert.equal(ui.formatTurnDuration(450, 'zh'), '不到 1 秒')
+    assert.equal(ui.formatTurnDuration(450, 'en'), '<1s')
+    assert.equal(ui.formatTurnDuration(4000, 'zh'), '4 秒')
+    assert.equal(ui.formatTurnDuration(4000, 'en'), '4s')
+    assert.equal(ui.formatTurnDuration(65000, 'zh'), '1 分 5 秒')
+    assert.equal(ui.formatTurnDuration(65000, 'en'), '1m 5s')
+
+    assert.equal(ui.formatTurnHeaderLabel({ durationMs: 4000, locale: 'zh' }), '已完成，用时 4 秒')
+    assert.equal(ui.formatTurnHeaderLabel({ durationMs: 4000, locale: 'en' }), 'Completed in 4s')
+    assert.equal(ui.formatTurnHeaderLabel({ locale: 'zh' }), '已完成')
+    assert.equal(ui.formatTurnHeaderLabel({ error: 'boom', locale: 'zh' }), '处理失败')
+  })
+
+  it('extractContextInjectionsFromText parses AGENTS.md, runtime-context, skill-catalog, and time-context', () => {
+    const raw = [
+      '<system-reminder>',
+      'Contents of /Users/alice/.dsh/AGENTS.md:\nGlobal instructions\n\nContents of AGENTS.md:\nProject instructions',
+      '</system-reminder>',
+      '<system-reminder>',
+      '<runtime-context>OS: macOS, workspace: /repo</runtime-context>',
+      '<skill-catalog>uiux-design, dsh-app-builder</skill-catalog>',
+      '<time-context>2026-05-01T10:00:00Z</time-context>',
+      '</system-reminder>',
+    ].join('\n')
+
+    const items = ui.extractContextInjectionsFromText(raw)
+    assert.equal(items.length, 4)
+    assert.equal(items[0].label, '~/.dsh/AGENTS.md, AGENTS.md')
+    assert.deepEqual(items[0].tags, ['~/.dsh/AGENTS.md', 'AGENTS.md'])
+    assert.equal(items[1].label, 'runtime-context')
+    assert.equal(items[2].label, 'skill-catalog')
+    assert.equal(items[3].label, 'time-context')
+
+    // End-to-end attachment in normalizeAgentSessionMessages (never leaks as a user bubble!)
+    const normalized = ui.normalizeAgentSessionMessages([
+      { id: 'u-ctx', role: 'user', text: raw },
+      { id: 'u-real', role: 'user', text: '帮我检查构建配置' },
+      { id: 'a1', role: 'assistant', reasoning: '先检查 package.json', text: '配置一切正常。', durationMs: 4000 },
+    ])
+    assert.equal(normalized.length, 2)
+    assert.equal(normalized[0].role, 'user')
+    assert.equal(normalized[0].text, '帮我检查构建配置')
+    assert.equal(normalized[1].role, 'assistant')
+    assert.equal(normalized[1].contextInjections.length, 4)
+    assert.equal(normalized[1].durationMs, 4000)
+  })
+
+  it('renders all 4 nested DSH layers, TextShimmer live loading, and unified mode="build" with messages', () => {
+    const messages = [
+      { id: 'u1', role: 'user', text: '把顶栏改成极简风格' },
+      {
+        id: 'a1',
+        role: 'assistant',
+        durationMs: 4000,
+        contextInjections: [
+          {
+            id: 'ctx-1',
+            label: '~/.dsh/AGENTS.md, AGENTS.md',
+            tags: ['~/.dsh/AGENTS.md', 'AGENTS.md'],
+            content: 'Always use --dsw-alias-* tokens.',
+          },
+        ],
+        reasoning: '需要检查当前顶栏高度与令牌。',
+        tools: [
+          {
+            id: 't1',
+            name: 'read',
+            input: JSON.stringify({ file_path: '/Users/alice/repo/src/Header.tsx' }),
+            output: 'export function Header() {}',
+            status: 'done',
+            durationMs: 48,
+          },
+        ],
+        text: '已完成顶栏极简改造。',
+      },
+      { id: 'u2', role: 'user', text: '顺便把按钮也调小一点' },
+      {
+        id: 'a2',
+        role: 'assistant',
+        streaming: true,
+        tools: [
+          {
+            id: 't2',
+            name: 'edit',
+            summary: 'src/Header.tsx',
+            status: 'running',
+          },
+        ],
+        text: '',
+      },
+    ]
+
+    // Unified mode="build" with messages renders completed 4-layer turn + live shimmer turn + completion card
+    const buildUnifiedHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'build',
+        appName: 'Notes Studio',
+        foldCompletedTurns: false,
+        isRunning: true,
+        isCompleted: true,
+        onLaunchBuiltApp: () => {},
+        messages,
+      }),
+    )
+
+    // Layer 1, 2, 3, 4 on completed turn
+    assert.match(buildUnifiedHtml, /dui-l1-turn-process/)
+    assert.match(buildUnifiedHtml, /已完成，用时 4 秒/)
+    assert.match(buildUnifiedHtml, /dui-l2-group/)
+    assert.match(buildUnifiedHtml, /已读取文件/)
+    assert.match(buildUnifiedHtml, /dui-l3-step/)
+    assert.match(buildUnifiedHtml, /上下文注入/)
+    assert.match(buildUnifiedHtml, /~\/\.dsh\/AGENTS\.md, AGENTS\.md/)
+    assert.match(buildUnifiedHtml, /已载入/)
+    assert.match(buildUnifiedHtml, /思考/)
+    assert.match(buildUnifiedHtml, /读取文件/)
+    assert.match(buildUnifiedHtml, /dui-l4-well/)
+    assert.match(buildUnifiedHtml, /已完成顶栏极简改造。/)
+
+    // Live streaming turn uses exact DSH TextShimmer (ZERO ugly dui-running-strip)
+    assert.match(buildUnifiedHtml, /dui-shimmer/)
+    assert.match(buildUnifiedHtml, /data-active="true"/)
+    assert.match(buildUnifiedHtml, /正在修改文件 · src\/Header\.tsx/)
+    assert.doesNotMatch(buildUnifiedHtml, /dui-running-strip/)
+
+    // Multi-turn steer bubble & completion card preserved in build mode
+    assert.match(buildUnifiedHtml, /顺便把按钮也调小一点/)
+    assert.match(buildUnifiedHtml, /Notes Studio/)
+    assert.match(buildUnifiedHtml, /立即打开/)
+
+    // Collapsed completed turn hides Layer 2/3/4 cleanly
+    const collapsedBuildHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'build',
+        foldCompletedTurns: true,
+        messages: messages.slice(0, 2),
+      }),
+    )
+    assert.match(collapsedBuildHtml, /已完成，用时 4 秒/)
+    assert.doesNotMatch(collapsedBuildHtml, /dui-l3-step/)
+    assert.doesNotMatch(collapsedBuildHtml, /dui-l4-well/)
   })
 })
 
@@ -622,10 +856,11 @@ describe('React component SSR rendering', () => {
     assert.match(html, /vc-mock/)
     assert.match(html, /p\.3/)
     assert.match(html, /Transformer 笔记/)
-    assert.match(html, /search_notes/)
+    assert.match(html, /dui-l1-turn-process/)
+    assert.match(html, /已完成/)
   })
 
-  it('renders AgentOutputView in build mode with live activity, timeline, and completion card', () => {
+  it('renders AgentOutputView in build mode with live TextShimmer process header, timeline, and completion card', () => {
     const html = renderToStaticMarkup(
       React.createElement(ui.AgentOutputView, {
         mode: 'build',
@@ -641,9 +876,12 @@ describe('React component SSR rendering', () => {
       }),
     )
     assert.match(html, /Create a Pomodoro timer/)
+    assert.match(html, /dui-shimmer/)
+    assert.match(html, /正在写入文件 · src\/main\.ts/)
     assert.match(html, /01:05/)
     assert.match(html, /Focus Timer/)
     assert.match(html, /立即打开/)
+    assert.doesNotMatch(html, /dui-running-strip/)
   })
 
   it('renders CompactChatDock with expandable confirmation card and VoiceButton', () => {

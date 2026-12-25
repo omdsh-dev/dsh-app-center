@@ -6,6 +6,7 @@
  * - Optional collapsible outer header for inline chat turn traces.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { TextShimmer } from './dsh-process'
 import { BranchIcon, CheckIcon, ChevronRightIcon, QuietSpinner } from './icons'
 import type { DuiLocale, TimelineData, TimelineTask, TimelineTaskStatus, TimelineTree } from './types'
 
@@ -330,8 +331,7 @@ export function TimelineView({
       if (suppressEmptyWorkingPill) return null
       return (
         <div className="dui-inline-working" role="status" aria-live="polite">
-          <QuietSpinner size={13} />
-          <span>{locale === 'en' ? 'Working…' : '正在处理中…'}</span>
+          <TextShimmer active>{locale === 'en' ? 'Thinking' : '思考中'}</TextShimmer>
         </div>
       )
     }

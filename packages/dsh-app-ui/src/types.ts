@@ -66,6 +66,13 @@ export interface CitationTarget {
   noteRef?: string
 }
 
+export interface ContextInjectionItem {
+  id: string
+  label: string
+  tags?: string[]
+  content: string
+}
+
 export interface ChatToolTrace {
   id: string
   name: string
@@ -89,6 +96,8 @@ export interface ChatMessage {
   error?: string
   reasoning?: string
   isMeta?: boolean
+  contextInjections?: ContextInjectionItem[]
+  durationMs?: number
 }
 
 export type AgentStepDisplayMode = 'concise' | 'detailed'
@@ -96,6 +105,11 @@ export type AgentStepDisplayMode = 'concise' | 'detailed'
 export type AgentCollapsedReplyMode = 'final-only' | 'all'
 
 export type TurnWorkStep =
+  | {
+      id: string
+      kind: 'context'
+      item: ContextInjectionItem
+    }
   | {
       id: string
       kind: 'reasoning'
@@ -133,6 +147,7 @@ export type GroupedChatEntry =
       streaming: boolean
       error?: string
       createdAt?: string | number
+      durationMs?: number
       workSteps: TurnWorkStep[]
       timeline?: TimelineData | unknown
       finalText: string

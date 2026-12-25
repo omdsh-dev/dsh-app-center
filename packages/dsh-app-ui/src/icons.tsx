@@ -103,6 +103,14 @@ export function ChevronDownIcon({ size = 12, className }: IconProps) {
   )
 }
 
+export function ChevronUpIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M3.75 10L8 5.75 12.25 10" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export function PlusIcon({ size = 13, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
@@ -270,6 +278,69 @@ export function LayersIcon({ size = 12, className }: IconProps) {
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
       <path d="M8 2.5L2.5 5.5 8 8.5l5.5-3L8 2.5z" stroke="currentColor" strokeWidth={1.3} strokeLinejoin="round" />
       <path d="M2.5 8.25L8 11.25l5.5-3M2.5 10.75L8 13.75l5.5-3" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function ContextInjectIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M2.75 9.75v2.5a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5v-2.5" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8 2.5v6.75M5.5 6.75L8 9.25l2.5-2.5" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function ThinkingIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <circle cx={8} cy={8} r={2} stroke="currentColor" strokeWidth={1.4} />
+      <ellipse cx={8} cy={8} rx={5.75} ry={2.75} transform="rotate(-30 8 8)" stroke="currentColor" strokeWidth={1.35} />
+      <ellipse cx={8} cy={8} rx={5.75} ry={2.75} transform="rotate(30 8 8)" stroke="currentColor" strokeWidth={1.35} />
+    </svg>
+  )
+}
+
+export function TerminalIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <rect x={2.25} y={3} width={11.5} height={10} rx={2} stroke="currentColor" strokeWidth={1.45} />
+      <path d="M4.75 6.5L7 8.25 4.75 10M8.25 10h2.75" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function CodeIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M5.25 5L2.5 8l2.75 3M10.75 5L13.5 8l-2.75 3M9.1 3.75L6.9 12.25" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function EditIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M11.35 2.65a1.5 1.5 0 0 1 2.1 2.1L6.2 12l-3 .75.75-3 7.4-7.1z" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.75 4.25l2 2" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function GlobeIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <circle cx={8} cy={8} r={5.75} stroke="currentColor" strokeWidth={1.4} />
+      <ellipse cx={8} cy={8} rx={2.6} ry={5.75} stroke="currentColor" strokeWidth={1.3} />
+      <path d="M2.5 8h11" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function MessageSquareIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M3 4a1.5 1.5 0 0 1 1.5-1.5h7A1.5 1.5 0 0 1 13 4v5.25a1.5 1.5 0 0 1-1.5 1.5H6.5L3.5 13v-2.25A1.5 1.5 0 0 1 3 9.25V4z" stroke="currentColor" strokeWidth={1.4} strokeLinejoin="round" />
     </svg>
   )
 }
