@@ -604,7 +604,7 @@ test('layout engine v3 handles rotated watermarks, chart absorption, Unicode mat
 })
 
 test('horizontal-overlap-aware vertical solver, overlay collision guard, and VLM layout assist hooks', () => {
-  assert.equal(CURRENT_LAYOUT_VERSION, 4)
+  assert.equal(CURRENT_LAYOUT_VERSION, 5)
 
   // Side-by-side blocks in column 0 (1-column page) must NOT forcibly stack vertically!
   const sideBySideAuthors = [
@@ -1400,6 +1400,196 @@ test('Wave 2: layoutVersion cache invalidation resets stale v2 translations with
     assert.equal(fromStaleLs.layoutVersion, CURRENT_LAYOUT_VERSION)
     assert.deepEqual(fromStaleLs.pages, {})
     assert.equal(lsMap.has('dsh-paper-reader.trans.v1.paper-abc'), false)
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+    if (prevLocalStorage === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = prevLocalStorage
+  }
+})
+
+test('Issue 1 regression: persisting & replaying vlmRefinement produces 100% identical layout across 1st and 2nd visits, and v5 invalidates stale v4 caches', async () => {
+  assert.equal(CURRENT_LAYOUT_VERSION, 5)
+
+  const prevWindow = globalThis.window
+  const prevLocalStorage = globalThis.localStorage
+
+  const lsMap = new Map()
+  const mockLocalStorage = {
+    getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+    setItem: (k, v) => lsMap.set(k, String(v)),
+    removeItem: (k) => lsMap.delete(k),
+  }
+
+  const diskFiles = new Map([
+    [
+      'library/index.json',
+      JSON.stringify([
+        {
+          id: 'paper-vlm-replay',
+          title: 'DeepSeek-R1',
+          authors: ['DeepSeek-AI'],
+          abstract: 'RL reasoning.',
+          source: 'arxiv',
+          pdfRelPath: 'library/paper-vlm-replay/paper.pdf',
+          pageCount: 22,
+          addedAt: '2026-01-01T00:00:00Z',
+          lastOpenedAt: '2026-01-01T00:00:00Z',
+          lastPage: 3,
+        },
+      ]),
+    ],
+    [
+      'library/paper-vlm-replay/qa.json',
+      JSON.stringify([{ id: 'qa-1', role: 'user', text: 'Table 1 prompt?', createdAt: '2026-01-01T00:00:00Z' }]),
+    ],
+    // Stale v4 cache that saved `vlmRefined: true` WITHOUT `vlmRefinement`!
+    [
+      'library/paper-vlm-replay/translations.json',
+      JSON.stringify({
+        paperId: 'paper-vlm-replay',
+        layoutVersion: 4,
+        updatedAt: '2026-05-01T00:00:00Z',
+        pages: {
+          3: {
+            page: 3,
+            layoutVersion: 4,
+            translatedAt: '2026-05-01T00:00:00Z',
+            vlmRefined: true,
+            blocks: { 'p3-b1': '旧版缺失 refinement 的译文' },
+          },
+        },
+      }),
+    ],
+  ])
+
+  lsMap.set(
+    'dsh-paper-reader.trans.v1.paper-vlm-replay',
+    diskFiles.get('library/paper-vlm-replay/translations.json'),
+  )
+
+  try {
+    globalThis.localStorage = mockLocalStorage
+    globalThis.window = {
+      DSHApp: {
+        system: {
+          async readFile({ path }) {
+            const content = diskFiles.get(path)
+            return content !== undefined
+              ? { ok: true, path, name: path, size: content.length, encoding: 'utf8', content }
+              : { ok: false, path, name: path, size: 0, encoding: 'utf8', content: '' }
+          },
+          async writeFile({ path, content }) {
+            diskFiles.set(path, content)
+            return { ok: true, path, bytes: content.length }
+          },
+        },
+      },
+    }
+
+    // 1. Stale v4 cache (lacking vlmRefinement) MUST be invalidated cleanly while preserving index.json & qa.json
+    const store1 = await loadTranslationStore('paper-vlm-replay')
+    assert.equal(store1.layoutVersion, 5)
+    assert.deepEqual(store1.pages, {})
+    assert.equal(lsMap.has('dsh-paper-reader.trans.v1.paper-vlm-replay'), false)
+    assert.equal((await loadLibraryIndex()).length, 1)
+    assert.equal((await loadQaHistory('paper-vlm-replay')).length, 1)
+
+    // 2. Simulate 1st visit on a complex page (like DeepSeek-R1 Page 3 with equations + Table 1 + VLM figure/table/reclassify/merge/drop)
+    const W = 595
+    const H = 842
+    const rawItems = [
+      { str: '2.2.1 Reinforcement Learning Algorithm', x: 71, y: 82, width: 220, height: 12, fontSize: 12, fontName: 'Times-Bold' },
+      { str: 'In order to save the training costs of RL, we adopt Group Relative Policy Optimization.', x: 71, y: 112, width: 452, height: 11, fontSize: 11, fontName: 'Times-Roman' },
+      { str: 'Part 1 of split caption line.', x: 71, y: 240, width: 160, height: 10, fontSize: 10, fontName: 'Times-Roman' },
+      { str: 'Part 2 of split caption line.', x: 71, y: 270, width: 160, height: 10, fontSize: 10, fontName: 'Times-Roman' },
+      { str: 'Table 1 | Template for DeepSeek-R1-Zero.', x: 71, y: 420, width: 240, height: 10, fontSize: 10, fontName: 'Times-Roman' },
+      { str: 'A conversation between User and Assistant. The user asks a question, and the Assistant solves it.', x: 84, y: 450, width: 420, height: 10, fontSize: 10, fontName: 'Times-Roman' },
+      { str: 'Stray diagram label inside figure', x: 180, y: 310, width: 140, height: 9, fontSize: 9, fontName: 'Times-Roman' },
+      { str: 'Spurious OCR noise token', x: 71, y: 600, width: 120, height: 10, fontSize: 10, fontName: 'Times-Roman' },
+    ]
+    const emptyGraphics = {
+      page: 3,
+      width: W,
+      height: H,
+      primitives: [],
+      hrules: [],
+      vrules: [],
+      boxes: [],
+      images: [],
+      vectors: [],
+      clusters: [],
+    }
+
+    const firstVisitRaw = analyzePageLayout(rawItems, W, H, 3, emptyGraphics)
+    const part1Block = firstVisitRaw.blocks.find((b) => b.text.includes('Part 1'))
+    const part2Block = firstVisitRaw.blocks.find((b) => b.text.includes('Part 2'))
+    const tableBodyBlock = firstVisitRaw.blocks.find((b) => b.text.includes('A conversation between User'))
+    const noiseBlock = firstVisitRaw.blocks.find((b) => b.text.includes('Spurious OCR noise'))
+    const tableCapBlock = firstVisitRaw.blocks.find((b) => b.text.startsWith('Table 1 |'))
+    assert.ok(part1Block && part2Block && tableBodyBlock && noiseBlock && tableCapBlock)
+
+    const vlmRefinement = {
+      regions: [
+        { kind: 'figure', xNorm: 0.12, yNorm: 0.34, wNorm: 0.76, hNorm: 0.12, captionBlockId: tableCapBlock.id },
+        { kind: 'table', xNorm: 0.12, yNorm: 0.52, wNorm: 0.76, hNorm: 0.11, captionBlockId: tableCapBlock.id },
+      ],
+      mergeBlockIds: [[part1Block.id, part2Block.id]],
+      reclassify: [
+        { blockId: part1Block.id, kind: 'caption', align: 'center' },
+        { blockId: tableCapBlock.id, kind: 'caption', align: 'center' },
+      ],
+      dropBlockIds: [noiseBlock.id],
+    }
+
+    const firstVisitRefined = applyVlmLayoutRefinement(firstVisitRaw, vlmRefinement)
+    assert.ok(
+      firstVisitRefined.nonTextRegions.some((r) => r.id.includes('-vlm-') && r.kind === 'figure'),
+      '1st visit should contain VLM-added figure region',
+    )
+    assert.ok(
+      firstVisitRefined.nonTextRegions.some((r) => r.id.includes('-vlm-') && r.kind === 'table'),
+      '1st visit should contain VLM-added table region',
+    )
+    assert.ok(
+      !firstVisitRefined.blocks.some((b) => b.id === noiseBlock.id),
+      '1st visit should drop noise block',
+    )
+
+    // Save v5 translation cache WITH vlmRefinement
+    const pageTranslations = {}
+    for (const b of firstVisitRefined.blocks) {
+      if (b.translatable) pageTranslations[b.id] = `译文:${b.id}`
+    }
+    store1.pages[3] = {
+      page: 3,
+      translatedAt: '2026-12-25T12:00:00Z',
+      layoutVersion: CURRENT_LAYOUT_VERSION,
+      vlmRefined: true,
+      vlmRefinement,
+      blocks: pageTranslations,
+    }
+    await saveTranslationStore(store1)
+
+    // 3. Simulate 2nd visit (reopen paper -> loadTranslationStore -> fresh analyzePageLayout -> replay saved vlmRefinement)
+    const store2 = await loadTranslationStore('paper-vlm-replay')
+    assert.equal(store2.layoutVersion, 5)
+    assert.equal(store2.pages[3]?.vlmRefined, true)
+    assert.deepEqual(store2.pages[3]?.vlmRefinement, vlmRefinement)
+
+    const secondVisitRaw = analyzePageLayout(rawItems, W, H, 3, emptyGraphics)
+    const secondVisitReplayed = applyVlmLayoutRefinement(secondVisitRaw, store2.pages[3]?.vlmRefinement)
+
+    // 100% identical blocks & nonTextRegions across 1st and 2nd visit!
+    assert.deepEqual(secondVisitReplayed.blocks, firstVisitRefined.blocks)
+    assert.deepEqual(secondVisitReplayed.nonTextRegions, firstVisitRefined.nonTextRegions)
+
+    // Every translatable block on 2nd visit matches its cached translation key 1-to-1!
+    for (const b of secondVisitReplayed.blocks) {
+      if (b.translatable) {
+        assert.equal(store2.pages[3].blocks[b.id], `译文:${b.id}`)
+      }
+    }
   } finally {
     if (prevWindow === undefined) delete globalThis.window
     else globalThis.window = prevWindow

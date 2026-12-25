@@ -36,7 +36,7 @@ export interface PaperRecord {
   lastPage: number
 }
 
-export const CURRENT_LAYOUT_VERSION = 4
+export const CURRENT_LAYOUT_VERSION = 5
 
 export type LayoutBlockKind =
   | 'title'
@@ -206,6 +206,7 @@ export interface PageTranslationCache {
   translatedAt: string
   layoutVersion?: number
   vlmRefined?: boolean
+  vlmRefinement?: VlmLayoutRefinement
   blocks: Record<string, string>
 }
 

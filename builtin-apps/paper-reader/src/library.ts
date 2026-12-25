@@ -289,9 +289,24 @@ function validateVersionedStore(
   const filteredPages: Record<number, PageTranslationCache> = {}
   for (const [k, entry] of Object.entries(parsed.pages)) {
     const pNum = Number(k)
-    if (!Number.isFinite(pNum) || pNum <= 0 || !entry || typeof entry.blocks !== 'object') continue
+    if (
+      !Number.isFinite(pNum) ||
+      pNum <= 0 ||
+      !entry ||
+      !entry.blocks ||
+      typeof entry.blocks !== 'object'
+    ) {
+      continue
+    }
     if ((entry.layoutVersion ?? parsed.layoutVersion ?? 0) !== CURRENT_LAYOUT_VERSION) continue
-    filteredPages[pNum] = entry
+    const cleanEntry: PageTranslationCache = { ...entry }
+    if (
+      cleanEntry.vlmRefinement !== undefined &&
+      (cleanEntry.vlmRefinement === null || typeof cleanEntry.vlmRefinement !== 'object')
+    ) {
+      delete cleanEntry.vlmRefinement
+    }
+    filteredPages[pNum] = cleanEntry
   }
   return {
     ...parsed,

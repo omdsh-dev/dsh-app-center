@@ -49,6 +49,7 @@ import type {
   PaperTranslationStore,
   ReadingMode,
   TextSelectionContext,
+  VlmLayoutRefinement,
   ZoomMode,
 } from './types.ts'
 
@@ -369,6 +370,7 @@ export class PdfPaperViewer {
   private slots = new Map<number, RenderedPageSlot>()
   private layouts = new Map<number, PageLayout>()
   private pageGraphics = new Map<number, PageGraphicsData>()
+  private pageVlmRefinements = new Map<number, VlmLayoutRefinement>()
   private vlmRefinedPages = new Set<number>()
   private vlmActivePages = new Set<number>()
   private vlmModelByPage = new Map<number, string>()
@@ -547,6 +549,7 @@ export class PdfPaperViewer {
     this.translateGeneration += 1
     this.translateQueue = []
     this.inFlightPages.clear()
+    this.pageVlmRefinements.clear()
     this.vlmActivePages.clear()
     this.vlmModelByPage.clear()
     this.notifyTranslatingCount()
@@ -568,6 +571,7 @@ export class PdfPaperViewer {
     this.slots.clear()
     this.layouts.clear()
     this.pageGraphics.clear()
+    this.pageVlmRefinements.clear()
     this.vlmRefinedPages.clear()
     this.pageDims.clear()
     this.translationVersions.clear()
@@ -599,7 +603,10 @@ export class PdfPaperViewer {
     for (const [pageStr, entry] of Object.entries(this.translationStore.pages)) {
       const pNum = Number(pageStr)
       if (pNum > 0 && entry) {
-        if (entry.vlmRefined) {
+        if (entry.vlmRefinement) {
+          this.pageVlmRefinements.set(pNum, entry.vlmRefinement)
+          this.vlmRefinedPages.add(pNum)
+        } else if (entry.vlmRefined) {
           this.vlmRefinedPages.add(pNum)
         }
         if (Object.keys(entry.blocks).length > 0) {
@@ -830,8 +837,11 @@ export class PdfPaperViewer {
   public translatePage(page: number, force = false): void {
     if (!this.pdfDoc || !this.currentPaper) return
     const clamped = Math.max(1, Math.min(this.numPages, page))
-    if (force && this.translationStore) {
-      delete this.translationStore.pages[clamped]
+    if (force) {
+      if (this.translationStore) {
+        delete this.translationStore.pages[clamped]
+      }
+      this.pageVlmRefinements.delete(clamped)
       this.vlmRefinedPages.delete(clamped)
       this.vlmActivePages.delete(clamped)
       this.vlmModelByPage.delete(clamped)
@@ -878,6 +888,7 @@ export class PdfPaperViewer {
     this.translateGeneration += 1
     this.translateQueue = []
     this.inFlightPages.clear()
+    this.pageVlmRefinements.clear()
     this.vlmActivePages.clear()
     this.notifyTranslatingCount()
     if (this.zoomRenderTimer) clearTimeout(this.zoomRenderTimer)
@@ -986,6 +997,7 @@ export class PdfPaperViewer {
     if (bestVisiblePx > 0 && bestPage !== this.currentPage) {
       this.currentPage = bestPage
       this.callbacks.onCurrentPageChange?.(bestPage)
+      void this.renderVisibleWindow(bestPage)
       if (this.mode !== 'original') {
         this.schedulePageTranslation(bestPage)
       }
@@ -1006,7 +1018,7 @@ export class PdfPaperViewer {
     const scrollViewport = this.containerEl.parentElement
     if (scrollViewport) {
       const vRect = scrollViewport.getBoundingClientRect()
-      const margin = 420
+      const margin = 600
       for (const slot of this.slots.values()) {
         const r = slot.rowEl.getBoundingClientRect()
         if (r.bottom >= vRect.top - margin && r.top <= vRect.bottom + margin) {
@@ -1053,7 +1065,14 @@ export class PdfPaperViewer {
       }
     }
 
-    const layout = analyzePageLayout(rawItems, viewport.width, viewport.height, pageNum, graphics)
+    let layout = analyzePageLayout(rawItems, viewport.width, viewport.height, pageNum, graphics)
+    const savedRefinement =
+      this.pageVlmRefinements.get(pageNum) ?? this.translationStore?.pages[pageNum]?.vlmRefinement
+    if (savedRefinement) {
+      this.pageVlmRefinements.set(pageNum, savedRefinement)
+      layout = applyVlmLayoutRefinement(layout, savedRefinement)
+      this.vlmRefinedPages.add(pageNum)
+    }
     this.layouts.set(pageNum, layout)
     return layout
   }
@@ -1552,8 +1571,10 @@ export class PdfPaperViewer {
     surface.style.minHeight = `${pageH}px`
 
     const hasTranslations = Object.keys(translations).length > 0
+    const hasRenderableSheet =
+      hasTranslations || (status === 'done' && layout.nonTextRegions.length > 0)
 
-    if (!hasTranslations) {
+    if (!hasRenderableSheet) {
       surface.classList.add('is-sheet-empty')
       const stateWrap = document.createElement('div')
       stateWrap.className = 'pr-sheet-state'
@@ -1577,8 +1598,15 @@ export class PdfPaperViewer {
 
     // 1. Place razor-sharp HiDPI cropped Table plates, Display Equation plates (+ sanitized condition note), and Figure/Logo plates!
     for (const region of layout.nonTextRegions) {
-      // Trust graphics-backed / blockId-linked / frameless regions directly; only ink-gate blind whitespace-gap fallbacks!
-      const isTrustedRegion = Boolean(region.blockId || region.frameless || region.subtype)
+      // Trust ALL VLM-added, graphics-backed, blockId-linked, frameless, or subtyped regions directly;
+      // only ink-gate blind whitespace-gap fallbacks so valid crops are NEVER silently dropped!
+      const isTrustedRegion = Boolean(
+        region.blockId ||
+          region.id.includes('-vlm-') ||
+          region.id.includes('-fig') ||
+          region.frameless ||
+          region.subtype,
+      )
       if (!isTrustedRegion && !regionHasVisualInk(origCanvas, region, scale, dpr)) continue
       const cropUrl = cropCanvasRegionDataUrl(origCanvas, region, scale, dpr)
       if (!cropUrl) continue
@@ -1598,12 +1626,16 @@ export class PdfPaperViewer {
       if (region.blockId) {
         fig.dataset.blockId = region.blockId
       }
+      const boxW = Math.max(1, Math.round(region.width * scale))
+      const boxH = Math.max(1, Math.round(region.height * scale))
       fig.style.left = `${region.x * scale}px`
       fig.style.top = `${region.y * scale}px`
       fig.style.width = `${region.width * scale}px`
 
       const img = document.createElement('img')
       img.src = cropUrl
+      img.width = boxW
+      img.height = boxH
       img.style.width = '100%'
       img.style.height = 'auto'
       img.alt =
@@ -1651,15 +1683,19 @@ export class PdfPaperViewer {
       }
 
       const zh = translations[block.id]
-      if (!zh) continue
+      const isFallbackOriginal = !zh
+      if (isFallbackOriginal && (!block.translatable || !block.text.trim())) {
+        continue
+      }
+      const displayText = zh || block.text
 
       const rect = this.computeBlockRenderRect(block, layout, scale, 'side-by-side')
-      const rendered = renderTranslatedBlockHtml(zh)
       const el = document.createElement('div')
       el.className = `pr-trans-block pr-kind-${block.kind}`
       if (block.align === 'center') el.classList.add('pr-align-center')
       else if (block.align === 'right') el.classList.add('pr-align-right')
       if (block.boxed) el.classList.add('pr-trans-boxed')
+      if (isFallbackOriginal) el.classList.add('is-untranslated')
 
       el.dataset.blockId = block.id
       el.dataset.flowId = `b:${block.id}`
@@ -1671,13 +1707,18 @@ export class PdfPaperViewer {
       el.style.top = `${block.y * scale}px`
       el.style.width = `${rect.width}px`
 
-      const fittedPx = fitTranslatedFontSize(block, zh, rect.width, scale, 'side-by-side')
+      const fittedPx = fitTranslatedFontSize(block, displayText, rect.width, scale, 'side-by-side')
       el.style.fontSize = `${fittedPx}px`
       el.style.lineHeight = `${Math.round(fittedPx * 1.36 * 10) / 10}px`
 
       const span = document.createElement('span')
       span.className = 'pr-trans-text'
-      span.innerHTML = rendered.html
+      if (isFallbackOriginal) {
+        span.textContent = displayText
+      } else {
+        const rendered = renderTranslatedBlockHtml(displayText)
+        span.innerHTML = rendered.html
+      }
       el.appendChild(span)
       el.appendChild(this.createBlockAskButton(block, '追问'))
 
@@ -2048,6 +2089,8 @@ export class PdfPaperViewer {
 
       // On-demand Hybrid VLM Layout Assist (ONLY on genuinely complex/ambiguous pages!)
       let vlmRefined = this.vlmRefinedPages.has(page)
+      let vlmRefinement =
+        this.pageVlmRefinements.get(page) ?? this.translationStore.pages[page]?.vlmRefinement
       const graphics = this.pageGraphics.get(page)
       const assist = shouldUseVlmLayoutAssist(layout, graphics)
       if (assist.needed && getVlmCapabilityState() !== 'unsupported' && !vlmRefined) {
@@ -2065,6 +2108,8 @@ export class PdfPaperViewer {
             })
             if (gen !== this.translateGeneration) return
             if (vlmRes.status === 'applied' && vlmRes.refinement) {
+              vlmRefinement = vlmRes.refinement
+              this.pageVlmRefinements.set(page, vlmRes.refinement)
               layout = applyVlmLayoutRefinement(layout, vlmRes.refinement)
               this.layouts.set(page, layout)
               this.vlmRefinedPages.add(page)
@@ -2086,9 +2131,25 @@ export class PdfPaperViewer {
 
       const targets = layout.blocks.filter((b) => b.translatable && b.text.length >= 3)
       if (targets.length === 0) {
+        if (vlmRefinement || vlmRefined) {
+          this.translationStore.pages[page] = {
+            page,
+            translatedAt: new Date().toISOString(),
+            layoutVersion: CURRENT_LAYOUT_VERSION,
+            ...(vlmRefined ? { vlmRefined: true } : {}),
+            ...(vlmRefinement ? { vlmRefinement } : {}),
+            blocks: {},
+          }
+          await this.enqueueSaveTranslationStore()
+          if (gen !== this.translateGeneration || !this.translationStore) return
+        }
+        this.translationVersions.set(page, (this.translationVersions.get(page) ?? 0) + 1)
         this.pageStatuses.set(page, 'done')
         this.callbacks.onTranslateStatusChange?.(page, 'done')
         this.updateSlotStatusBadge(page)
+        if (this.isPageNearViewport(page)) {
+          await this.renderPage(page, true)
+        }
         return
       }
 
@@ -2105,6 +2166,7 @@ export class PdfPaperViewer {
         translatedAt: new Date().toISOString(),
         layoutVersion: CURRENT_LAYOUT_VERSION,
         ...(vlmRefined ? { vlmRefined: true } : {}),
+        ...(vlmRefinement ? { vlmRefinement } : {}),
         blocks: parsedMap,
       }
       await this.enqueueSaveTranslationStore()
