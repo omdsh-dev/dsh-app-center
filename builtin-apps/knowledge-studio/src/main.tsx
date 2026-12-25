@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ResizablePanel,
+  formatSessionTitle,
   type ChatMessage,
   type CitationTarget,
   type HistorySessionItem,
@@ -112,6 +113,7 @@ function SuijiApp() {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
   const [threadTitle, setThreadTitle] = useState('随记 AI 对话')
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+  const [chatTimeline, setChatTimeline] = useState<unknown>(null)
   const [chatRunning, setChatRunning] = useState(false)
   const [elapsedSec, setElapsedSec] = useState(0)
   const [chatError, setChatError] = useState<string | null>(null)
@@ -159,7 +161,8 @@ function SuijiApp() {
         const loaded = await sessionMgr.loadSessionMessages(targetSid)
         if (!cancelled) {
           setChatMessages(loaded.messages)
-          if (loaded.title) setThreadTitle(loaded.title)
+          setChatTimeline(loaded.timeline ?? null)
+          if (loaded.title) setThreadTitle(formatSessionTitle(loaded.title, '随记 AI 对话'))
           setSessions((prev) => prev.map((s) => ({ ...s, active: s.id === targetSid })))
         }
       }
@@ -772,17 +775,39 @@ function SuijiApp() {
     setChatError(null)
     const loaded = await sessionMgr.loadSessionMessages(sid)
     setChatMessages(loaded.messages)
-    if (loaded.title) setThreadTitle(loaded.title)
+    setChatTimeline(loaded.timeline ?? null)
+    if (loaded.title) setThreadTitle(formatSessionTitle(loaded.title, '随记 AI 对话'))
     setSessions((prev) => prev.map((s) => ({ ...s, active: s.id === sid })))
   }, [])
 
   const handleNewSession = useCallback(() => {
     setActiveSessionId(null)
     setChatMessages([])
+    setChatTimeline(null)
     setChatError(null)
     setThreadTitle('随记 AI 对话')
     setSessions((prev) => prev.map((s) => ({ ...s, active: false })))
   }, [])
+
+  const handleRenameSession = useCallback(
+    async (sid: string, nextTitle: string) => {
+      const clean = formatSessionTitle(nextTitle, '随记对话')
+      await sessionMgr.renameSession(sid, clean)
+      if (activeSessionId === sid) {
+        setThreadTitle(clean)
+      }
+      await refreshSessions(activeSessionId)
+    },
+    [activeSessionId, refreshSessions],
+  )
+
+  const handleTogglePinSession = useCallback(
+    async (sid: string, pinned: boolean) => {
+      await sessionMgr.togglePinSession(sid, pinned)
+      await refreshSessions(activeSessionId)
+    },
+    [activeSessionId, refreshSessions],
+  )
 
   const handleDeleteSession = useCallback(
     async (sid: string) => {
@@ -824,7 +849,8 @@ function SuijiApp() {
         })
         setActiveSessionId(res.sessionId)
         setChatMessages(res.messages)
-        if (!activeSessionId) setThreadTitle(trimmed.slice(0, 28))
+        setChatTimeline(res.timeline ?? null)
+        if (!activeSessionId) setThreadTitle(formatSessionTitle(trimmed, '随记 AI 对话'))
         await refreshSessions(res.sessionId)
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
@@ -1131,6 +1157,7 @@ function SuijiApp() {
             activeSessionId={activeSessionId}
             threadTitle={threadTitle}
             messages={chatMessages}
+            timeline={chatTimeline}
             isRunning={chatRunning}
             elapsedSec={elapsedSec}
             lastError={chatError}
@@ -1138,6 +1165,8 @@ function SuijiApp() {
             onSelectSession={(sid) => void handleSelectSession(sid)}
             onNewSession={handleNewSession}
             onDeleteSession={(sid) => void handleDeleteSession(sid)}
+            onRenameSession={(sid, nextTitle) => void handleRenameSession(sid, nextTitle)}
+            onTogglePinSession={(sid, pinned) => void handleTogglePinSession(sid, pinned)}
             onSend={handleSendChat}
             onStop={handleStopChat}
             onRemoveAttachment={(id) => setAttachments((prev) => prev.filter((a) => a.id !== id))}

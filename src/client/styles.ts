@@ -5294,16 +5294,47 @@ export const CSS = `
 .dsh-app-center-page .dui-md-table th { background: var(--dui-bg-subtle); font-weight: 600; color: var(--dui-ink-2); }
 
 .dsh-app-center-page .dui-step-wrap { display: flex; flex-direction: column; gap: 8px; }
+.dsh-app-center-page .dui-step-compact-strip {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--dui-radius-md);
+  background: var(--dui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  color: var(--dui-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+.dsh-app-center-page .dui-step-compact-strip:hover { background: var(--dui-bg-hover); color: var(--dui-ink-1); }
+.dsh-app-center-page .dui-step-compact-title { font-weight: 500; color: var(--dui-ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-app-center-page .dui-step-compact-sep { color: var(--dui-ink-4); flex: none; }
 .dsh-app-center-page .dui-step-overview { display: flex; flex-direction: column; gap: 6px; }
 .dsh-app-center-page .dui-step-overview-top,
 .dsh-app-center-page .dui-step-overview-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--dui-ink-3); border: 0; background: transparent; padding: 2px 0; font: inherit; cursor: pointer; }
 .dsh-app-center-page .dui-step-overview-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dsh-app-center-page .dui-step-overview-stat { flex: none; font-size: 12px; color: var(--dui-ink-3); }
 .dsh-app-center-page .dui-step-plan-title { font-weight: 500; color: var(--dui-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsh-app-center-page .dui-progress-track { position: relative; height: 4px; border-radius: 999px; background: var(--dui-bg-subtle); display: flex; overflow: hidden; }
+.dsh-app-center-page .dui-progress-track-inline { width: 56px; flex: none; }
 .dsh-app-center-page .dui-progress-seg { height: 100%; transition: width var(--dui-dur) var(--dui-ease); }
 .dsh-app-center-page .dui-progress-seg[data-part='done'] { background: var(--dui-success); }
 .dsh-app-center-page .dui-progress-seg[data-part='active'] { background: var(--dui-accent); }
 .dsh-app-center-page .dui-progress-seg[data-part='blocked'] { background: var(--dui-danger); }
+.dsh-app-center-page .dui-progress-shimmer { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, transparent, var(--dui-accent-soft), transparent); pointer-events: none; }
+.dsh-app-center-page .dui-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--dui-ink-4); display: inline-block; flex: none; }
+.dsh-app-center-page .dui-dot[data-state='ok'] { background: var(--dui-success); }
+.dsh-app-center-page .dui-dot[data-state='accent'] { background: var(--dui-accent); }
+.dsh-app-center-page .dui-dot[data-state='warn'] { background: var(--dui-warn); }
+.dsh-app-center-page .dui-dot[data-state='error'] { background: var(--dui-danger); }
 .dsh-app-center-page .dui-step-list,
 .dsh-app-center-page .dui-step-group { display: flex; flex-direction: column; gap: 2px; }
 .dsh-app-center-page .dui-step-row { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: var(--dui-radius-sm); }
@@ -5321,6 +5352,9 @@ export const CSS = `
 .dsh-app-center-page .dui-step-caret { display: inline-flex; align-items: center; transition: transform var(--dui-dur) var(--dui-ease); }
 .dsh-app-center-page .dui-step-caret[data-open='true'] { transform: rotate(90deg); }
 .dsh-app-center-page .dui-step-children { padding-left: 20px; display: flex; flex-direction: column; gap: 2px; }
+.dsh-app-center-page .dui-step-parallel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; padding: 4px 0 4px 20px; }
+.dsh-app-center-page .dui-step-lane { padding: 6px; border-radius: var(--dui-radius-sm); background: var(--dui-bg-subtle); }
+.dsh-app-center-page .dui-step-lane-caption { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dui-ink-3); margin-bottom: 4px; padding: 0 4px; }
 
 .dsh-app-center-page .dui-composer-dock { flex: none; padding: 6px clamp(12px, 3vw, 24px) 12px; background: var(--dui-bg-base); }
 .dsh-app-center-page .dui-composer-card {

@@ -28,13 +28,16 @@ export interface RightAgentPaneProps {
   activeSessionId: string | null
   threadTitle: string
   messages: ChatMessage[]
+  timeline?: unknown
   isRunning: boolean
   elapsedSec: number
   lastError: string | null
   attachments: ContextAttachment[]
   onSelectSession: (sessionId: string) => void
   onNewSession: () => void
-  onDeleteSession: (sessionId: string) => void
+  onDeleteSession: (sessionId: string) => void | Promise<void>
+  onRenameSession?: (sessionId: string, nextTitle: string) => void | Promise<void>
+  onTogglePinSession?: (sessionId: string, pinned: boolean) => void | Promise<void>
   onSend: (text: string) => void | Promise<void>
   onStop: () => void
   onRemoveAttachment: (id: string) => void
@@ -74,6 +77,7 @@ export function RightAgentPane({
   activeSessionId,
   threadTitle,
   messages,
+  timeline,
   isRunning,
   elapsedSec,
   lastError,
@@ -81,6 +85,8 @@ export function RightAgentPane({
   onSelectSession,
   onNewSession,
   onDeleteSession,
+  onRenameSession,
+  onTogglePinSession,
   onSend,
   onStop,
   onRemoveAttachment,
@@ -154,6 +160,9 @@ export function RightAgentPane({
           mode="chat"
           locale="zh"
           compactMode
+          stepDisplayMode="concise"
+          collapsedReplyMode="final-only"
+          timelineAutoCollapse={true}
           showHeader
           threadTitle={threadTitle}
           scopeLabel={scopeHint}
@@ -162,7 +171,10 @@ export function RightAgentPane({
           onSelectSession={onSelectSession}
           onNewSession={onNewSession}
           onDeleteSession={onDeleteSession}
+          onRenameSession={onRenameSession}
+          onTogglePinSession={onTogglePinSession}
           messages={messages}
+          timeline={timeline}
           emptyTitle="随时检索全库或撰写文档"
           emptyDescription="将左侧任意笔记拖到这里，或在正文划词「丢给右侧 AI」附加重点上下文。"
           quickPrompts={QUICK_PROMPTS}

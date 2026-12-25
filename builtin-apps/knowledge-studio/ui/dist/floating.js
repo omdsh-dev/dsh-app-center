@@ -33,9 +33,9 @@
     mod
   ));
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js
+  // node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js
   var require_react_production = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js"(exports) {
+    "node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_PORTAL_TYPE = Symbol.for("react.portal");
@@ -485,9 +485,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/index.js
+  // node_modules/.pnpm/react@19.3.1/node_modules/react/index.js
   var require_react = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/index.js"(exports, module) {
+    "node_modules/.pnpm/react@19.3.1/node_modules/react/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_production();
@@ -497,9 +497,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js
+  // node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js
   var require_scheduler_production = __commonJS({
-    "../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
+    "node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
       "use strict";
       function push(heap, node) {
         var index = heap.length;
@@ -770,9 +770,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js
+  // node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js
   var require_scheduler = __commonJS({
-    "../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js"(exports, module) {
+    "node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_scheduler_production();
@@ -782,11 +782,11 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js
+  // node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js
   var require_react_dom_production = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
+    "node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
-      var React8 = require_react();
+      var React10 = require_react();
       function formatProdErrorMessage(code) {
         var url = "https://react.dev/errors/" + code;
         if (1 < arguments.length) {
@@ -828,7 +828,7 @@
           implementation
         };
       }
-      var ReactSharedInternals = React8.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+      var ReactSharedInternals = React10.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
       function getCrossOriginStringAs(as, input) {
         if ("font" === as) return "";
         if ("string" === typeof input)
@@ -939,9 +939,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js
+  // node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js
   var require_react_dom = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js"(exports, module) {
+    "node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -965,12 +965,12 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js
+  // node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js
   var require_react_dom_client_production = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
+    "node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
-      var React8 = require_react();
+      var React10 = require_react();
       var ReactDOM = require_react_dom();
       function formatProdErrorMessage(code) {
         var url = "https://react.dev/errors/" + code;
@@ -1263,7 +1263,7 @@
         return null;
       }
       var isArrayImpl = Array.isArray;
-      var ReactSharedInternals = React8.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+      var ReactSharedInternals = React10.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
       var ReactDOMSharedInternals = ReactDOM.__DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
       var sharedNotPendingObject = {
         pending: false,
@@ -14412,7 +14412,7 @@
           0 === i && attemptExplicitHydrationTarget(target);
         }
       };
-      var isomorphicReactPackageVersion$jscomp$inline_2043 = React8.version;
+      var isomorphicReactPackageVersion$jscomp$inline_2043 = React10.version;
       if ("19.3.1" !== isomorphicReactPackageVersion$jscomp$inline_2043)
         throw Error(
           formatProdErrorMessage(
@@ -14511,9 +14511,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js
+  // node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js
   var require_client = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js"(exports, module) {
+    "node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -14537,9 +14537,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js
+  // node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js
   var require_react_jsx_runtime_production = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
+    "node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
@@ -14567,9 +14567,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js
+  // node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js
   var require_jsx_runtime = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js"(exports, module) {
+    "node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_jsx_runtime_production();
@@ -14579,7 +14579,7 @@
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts
   function loadAssetScript(owner, src, file, key) {
     return new Promise((resolve, reject) => {
       const script2 = owner.createElement("script");
@@ -14604,11 +14604,11 @@
     return frame.contentDocument;
   }
   var init_asset_script = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts"() {
+    "node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts"() {
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts
   function setGenuiAssetBase(baseURL) {
     embeddedAssetBase = new URL(baseURL, document.baseURI).href.replace(/\/?$/, "/");
   }
@@ -14636,7 +14636,7 @@
   }
   var PLUGIN_ID, ASSET_DIR, embeddedAssetBase, pending;
   var init_asset_loader = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts"() {
+    "node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts"() {
       init_asset_script();
       PLUGIN_ID = "@changfenhuang/dsh-genui";
       ASSET_DIR = `/plugins/${PLUGIN_ID}/assets`;
@@ -14644,7 +14644,7 @@
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts
   var scene3d_lazy_exports = {};
   __export(scene3d_lazy_exports, {
     mountScene: () => mountScene
@@ -14654,16 +14654,19 @@
     return api.mountScene(container, scene);
   }
   var init_scene3d_lazy = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts"() {
+    "node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts"() {
       init_asset_loader();
     }
   });
 
-  // src/floating.tsx
-  var import_react49 = __toESM(require_react(), 1);
+  // builtin-apps/knowledge-studio/src/floating.tsx
+  var import_react51 = __toESM(require_react(), 1);
   var import_client = __toESM(require_client(), 1);
 
-  // ../../packages/dsh-app-ui/src/icons.tsx
+  // packages/dsh-app-ui/src/AgentOutputView.tsx
+  var import_react4 = __toESM(require_react(), 1);
+
+  // packages/dsh-app-ui/src/icons.tsx
   var import_jsx_runtime = __toESM(require_jsx_runtime(), 1);
   function QuietSpinner({ size: size2 = 14, className }) {
     const rays = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
@@ -14739,11 +14742,12 @@
     ] });
   }
 
-  // ../../packages/dsh-app-ui/src/MarkdownRich.tsx
+  // packages/dsh-app-ui/src/MarkdownRich.tsx
   var import_react = __toESM(require_react(), 1);
   var import_jsx_runtime2 = __toESM(require_jsx_runtime(), 1);
   var VISUAL_FENCE_RE = /^(?:(dsh-ui)|visual(?:-(svg|html|diagram|chart|dsh-ui))?)(?:\s+(.*))?$/i;
   var SAFE_HREF_RE = /^(?:https?:\/\/|mailto:|#|\/(?!\/))/i;
+  var PAGE_GROUP_RE = /^\[((?:p\.?\s*|第\s*)\d+(?:\s*页)?(?:\s*[,，、;；]\s*(?:p\.?\s*|第\s*)?\d+(?:\s*页)?)*)\]$/i;
   function parseFenceMeta(metaRaw) {
     if (!metaRaw) return {};
     const out = {};
@@ -14755,7 +14759,7 @@
     if (heightMatch) out.height = Number(heightMatch[1]);
     return out;
   }
-  function buildVisualPayload(langSuffix, metaRaw, body) {
+  function buildVisualPayload(langSuffix, metaRaw, body, closed) {
     const meta = parseFenceMeta(metaRaw);
     const rawBody = body.trim();
     const normalizedKind = langSuffix ? langSuffix.toLowerCase() : void 0;
@@ -14771,7 +14775,8 @@
             content: parsed.content,
             aspectRatio: typeof parsed.aspectRatio === "string" ? parsed.aspectRatio : void 0,
             height: typeof parsed.height === "number" ? parsed.height : meta.height,
-            rawLanguage: "visual"
+            rawLanguage: "visual",
+            closed
           };
         }
       } catch {
@@ -14794,7 +14799,8 @@
       ...caption ? { caption } : {},
       content: rawBody,
       ...meta.height ? { height: meta.height } : {},
-      rawLanguage: normalizedKind === "dsh-ui" ? "dsh-ui" : langSuffix ? `visual-${langSuffix.toLowerCase()}` : "visual"
+      rawLanguage: normalizedKind === "dsh-ui" ? "dsh-ui" : langSuffix ? `visual-${langSuffix.toLowerCase()}` : "visual",
+      closed
     };
   }
   function splitTableRow(line) {
@@ -14808,6 +14814,38 @@
     if (!trimmed2.includes("-")) return false;
     const cells = splitTableRow(trimmed2);
     return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+  }
+  function trimBareUrlTrailing(rawUrl) {
+    let url = rawUrl;
+    let trailing = "";
+    while (url.length > 0) {
+      const last = url[url.length - 1];
+      if (/[.,;:!?'"，。；：！？、]/.test(last)) {
+        trailing = last + trailing;
+        url = url.slice(0, -1);
+        continue;
+      }
+      if (last === ")") {
+        const opens = (url.match(/\(/g) || []).length;
+        const closes = (url.match(/\)/g) || []).length;
+        if (closes > opens) {
+          trailing = last + trailing;
+          url = url.slice(0, -1);
+          continue;
+        }
+      }
+      if (last === "]") {
+        const opens = (url.match(/\[/g) || []).length;
+        const closes = (url.match(/\]/g) || []).length;
+        if (closes > opens) {
+          trailing = last + trailing;
+          url = url.slice(0, -1);
+          continue;
+        }
+      }
+      break;
+    }
+    return { url, trailing };
   }
   function parseRichMarkdown(text2) {
     const lines = String(text2 ?? "").replace(/\r\n/g, "\n").split("\n");
@@ -14827,10 +14865,12 @@
         const fenceLen = fence.length;
         const info = (fenceMatch[2] ?? "").trim();
         const codeLines = [];
+        let closed = false;
         i += 1;
         while (i < lines.length) {
           const cur = (lines[i] ?? "").trim();
           if (cur.startsWith(fenceChar.repeat(fenceLen)) && cur.replace(new RegExp(`\\${fenceChar}`, "g"), "").trim() === "") {
+            closed = true;
             i += 1;
             break;
           }
@@ -14843,13 +14883,14 @@
           const metaRaw = visualMatch[3];
           blocks.push({
             type: "visual",
-            payload: buildVisualPayload(langSuffix, metaRaw, codeLines.join("\n"))
+            payload: buildVisualPayload(langSuffix, metaRaw, codeLines.join("\n"), closed)
           });
         } else {
           blocks.push({
             type: "code",
             lang: info.split(/\s+/)[0] || "",
-            code: codeLines.join("\n")
+            code: codeLines.join("\n"),
+            closed
           });
         }
         continue;
@@ -14868,6 +14909,31 @@
         while (i < lines.length) {
           const cur = (lines[i] ?? "").trim();
           if (cur.endsWith("$$")) {
+            const before = cur.slice(0, -2).trim();
+            if (before) mathLines.push(before);
+            i += 1;
+            break;
+          }
+          mathLines.push(lines[i] ?? "");
+          i += 1;
+        }
+        blocks.push({ type: "math", latex: mathLines.join("\n").trim() });
+        continue;
+      }
+      if (trimmed2.startsWith("\\[")) {
+        const singleLine = /^\\\[(.+)\\\]$/.exec(trimmed2);
+        if (singleLine) {
+          blocks.push({ type: "math", latex: singleLine[1].trim() });
+          i += 1;
+          continue;
+        }
+        const mathLines = [];
+        const restFirst = trimmed2.slice(2).trim();
+        if (restFirst) mathLines.push(restFirst);
+        i += 1;
+        while (i < lines.length) {
+          const cur = (lines[i] ?? "").trim();
+          if (cur.endsWith("\\]")) {
             const before = cur.slice(0, -2).trim();
             if (before) mathLines.push(before);
             i += 1;
@@ -14939,7 +15005,7 @@
       while (i < lines.length) {
         const next = lines[i] ?? "";
         const nextTrimmed = next.trim();
-        if (!nextTrimmed || /^(`{3,}|~{3,})/.test(nextTrimmed) || nextTrimmed.startsWith("$$") || /^(#{1,4})\s+/.test(nextTrimmed) || /^>\s?/.test(nextTrimmed) || /^\s*[-*•]\s+/.test(next) || /^\s*\d+[.)]\s+/.test(next) || /^(?:---+|\*\*\*+|___+)$/.test(nextTrimmed)) {
+        if (!nextTrimmed || /^(`{3,}|~{3,})/.test(nextTrimmed) || nextTrimmed.startsWith("$$") || nextTrimmed.startsWith("\\[") || /^(#{1,4})\s+/.test(nextTrimmed) || /^>\s?/.test(nextTrimmed) || /^\s*[-*•]\s+/.test(next) || /^\s*\d+[.)]\s+/.test(next) || /^(?:---+|\*\*\*+|___+)$/.test(nextTrimmed)) {
           break;
         }
         paraLines.push(next);
@@ -14951,7 +15017,7 @@
   }
   function parseInlineTokens(text2) {
     const tokens = [];
-    const pattern = new RegExp("(`[^`\\n]+`|\\[\\[[^\\]\\n]+?\\]\\]|\\[(?:p\\.?\\s*|\u7B2C\\s*)\\d+(?:\\s*\u9875)?\\]|\\[[^\\]\\n]+\\]\\([^)\\n]+\\)|\\*\\*[^*\\n]+\\*\\*|~~[^~\\n]+~~|\\*(?!\\s)[^*\\n]+?(?<!\\s)\\*|\\$(?!\\$)(?!\\s)[^$\\n]+?(?<!\\s)\\$)", "gi");
+    const pattern = new RegExp('(`[^`\\n]+`|\\[\\[[^\\]\\n]+?\\]\\]|\\[(?:p\\.?\\s*|\u7B2C\\s*)\\d+(?:\\s*\u9875)?(?:\\s*[,\uFF0C\u3001;\uFF1B]\\s*(?:p\\.?\\s*|\u7B2C\\s*)?\\d+(?:\\s*\u9875)?)*\\]|\\[[^\\]\\n]+\\]\\([^)\\n]+\\)|\\\\\\((?:[^\\\\\\n]|\\\\(?!\\)))+?\\\\\\)|\\*\\*[^*\\n]+\\*\\*|~~[^~\\n]+~~|\\*(?!\\s)[^*\\n]+?(?<!\\s)\\*|\\$(?!\\$)(?!\\s)[^$\\n]+?(?<!\\s)\\$|https?:\\/\\/[^\\s<>"\\u3000-\\u303f\\uff00-\\uffef\\u4e00-\\u9fff]+)', "gi");
     let lastIndex = 0;
     let match;
     while ((match = pattern.exec(text2)) !== null) {
@@ -14974,13 +15040,29 @@
         } else {
           tokens.push({ type: "text", value: raw });
         }
-      } else if (/^\[(?:p\.?\s*|第\s*)(\d+)(?:\s*页)?\]$/i.test(raw)) {
-        const numMatch = /(\d+)/.exec(raw);
-        const page = numMatch ? Number(numMatch[1]) : 1;
-        tokens.push({
-          type: "citation",
-          citation: { kind: "page", raw, page, label: `p.${page}` }
-        });
+      } else if (PAGE_GROUP_RE.test(raw)) {
+        const inner2 = raw.slice(1, -1);
+        const parts = inner2.split(/\s*[,，、;；]\s*/).filter(Boolean);
+        const pages = [];
+        for (const part of parts) {
+          const numMatch = /(\d+)/.exec(part);
+          if (numMatch) pages.push(Number(numMatch[1]));
+        }
+        if (pages.length === 1) {
+          tokens.push({
+            type: "citation",
+            citation: { kind: "page", raw, page: pages[0], label: `p.${pages[0]}` }
+          });
+        } else if (pages.length > 1) {
+          for (const page of pages) {
+            tokens.push({
+              type: "citation",
+              citation: { kind: "page", raw: `[p.${page}]`, page, label: `p.${page}` }
+            });
+          }
+        } else {
+          tokens.push({ type: "text", value: raw });
+        }
       } else if (raw.startsWith("[") && raw.includes("](") && raw.endsWith(")")) {
         const splitIdx = raw.indexOf("](");
         const label = raw.slice(1, splitIdx);
@@ -14989,6 +15071,13 @@
           tokens.push({ type: "link", label, href });
         } else {
           tokens.push({ type: "text", value: label });
+        }
+      } else if (raw.startsWith("\\(") && raw.endsWith("\\)")) {
+        const inner2 = raw.slice(2, -2).trim();
+        if (inner2) {
+          tokens.push({ type: "math", value: inner2 });
+        } else {
+          tokens.push({ type: "text", value: raw });
         }
       } else if (raw.startsWith("**") && raw.endsWith("**")) {
         tokens.push({ type: "bold", value: raw.slice(2, -2) });
@@ -15003,6 +15092,14 @@
         } else {
           tokens.push({ type: "math", value: inner2 });
         }
+      } else if (/^https?:\/\//i.test(raw)) {
+        const { url, trailing } = trimBareUrlTrailing(raw);
+        if (url && SAFE_HREF_RE.test(url)) {
+          tokens.push({ type: "link", label: url, href: url });
+          if (trailing) tokens.push({ type: "text", value: trailing });
+        } else {
+          tokens.push({ type: "text", value: raw });
+        }
       } else {
         tokens.push({ type: "text", value: raw });
       }
@@ -15013,8 +15110,40 @@
     }
     return tokens;
   }
+  function renderWithGlobalKatex(latex, displayMode) {
+    const katex2 = globalThis?.katex;
+    if (!katex2 || typeof katex2.renderToString !== "function") return null;
+    try {
+      const html = katex2.renderToString(latex, {
+        displayMode,
+        throwOnError: true,
+        strict: false
+      });
+      if (typeof html === "string" && html.length > 0 && !html.includes("katex-error")) {
+        return html;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
   function sanitizeFallbackSvg(svg) {
     return svg.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "").replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/javascript\s*:/gi, "");
+  }
+  function StreamingVisualSkeleton({
+    payload,
+    locale
+  }) {
+    return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dui-tray dui-visual-skeleton", role: "status", "aria-live": "polite", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dui-tray-inner dui-visual-skeleton-inner", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dui-visual-skeleton-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(QuietSpinner, { size: 13, className: "dui-activity-spinner" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dui-visual-skeleton-label", children: payload.title ? locale === "en" ? `Generating visual view: ${payload.title}\u2026` : `\u6B63\u5728\u751F\u6210\u53EF\u89C6\u5316\u89C6\u56FE\uFF1A${payload.title}\u2026` : locale === "en" ? "Generating visual view\u2026" : "\u6B63\u5728\u751F\u6210\u53EF\u89C6\u5316\u89C6\u56FE\u2026" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dui-visual-skeleton-bars", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dui-skeleton-line", style: { width: "78%" } }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dui-skeleton-line", style: { width: "54%" } })
+      ] })
+    ] }) });
   }
   function DefaultVisualFallback({
     payload,
@@ -15106,12 +15235,34 @@
     text: text2,
     className,
     locale = "zh",
+    streaming = false,
     renderMath,
     renderVisualBlock,
     onCitationClick
   }) {
     const blocks = (0, import_react.useMemo)(() => parseRichMarkdown(text2), [text2]);
-    const renderInline2 = (source) => {
+    const renderMathContent = (latex, displayMode) => {
+      if (renderMath) {
+        try {
+          const custom = renderMath(latex, displayMode);
+          if (custom !== null && custom !== void 0) return custom;
+        } catch {
+        }
+      } else {
+        const katexHtml = renderWithGlobalKatex(latex, displayMode);
+        if (katexHtml) {
+          return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "span",
+            {
+              className: "dui-md-katex",
+              dangerouslySetInnerHTML: { __html: katexHtml }
+            }
+          );
+        }
+      }
+      return displayMode ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("pre", { className: "dui-md-pre", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("code", { children: latex }) }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("code", { className: "dui-md-code", children: latex });
+    };
+    const renderInline2 = (source, depth = 0) => {
       const tokens = parseInlineTokens(source);
       return tokens.map((tok, idx) => {
         switch (tok.type) {
@@ -15120,13 +15271,13 @@
           case "code":
             return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("code", { className: "dui-md-code", children: tok.value }, idx);
           case "bold":
-            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: tok.value }, idx);
+            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: depth < 3 ? renderInline2(tok.value, depth + 1) : tok.value }, idx);
           case "italic":
-            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("em", { children: tok.value }, idx);
+            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("em", { children: depth < 3 ? renderInline2(tok.value, depth + 1) : tok.value }, idx);
           case "strike":
-            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("del", { children: tok.value }, idx);
+            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("del", { children: depth < 3 ? renderInline2(tok.value, depth + 1) : tok.value }, idx);
           case "math":
-            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dui-md-math-inline", children: renderMath ? renderMath(tok.value, false) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("code", { className: "dui-md-code", children: tok.value }) }, idx);
+            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dui-md-math-inline", children: renderMathContent(tok.value, false) }, idx);
           case "link":
             return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "a",
@@ -15170,10 +15321,13 @@
           return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(CodeBlock, { lang: block.lang, code: block.code, locale }, idx);
         case "visual": {
           const curVisualIdx = visualIdx++;
+          if (streaming && block.payload.closed === false) {
+            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dui-md-visual", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(StreamingVisualSkeleton, { payload: block.payload, locale }) }, idx);
+          }
           return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dui-md-visual", children: renderVisualBlock ? renderVisualBlock(block.payload, curVisualIdx) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(DefaultVisualFallback, { payload: block.payload, locale }) }, idx);
         }
         case "math":
-          return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dui-md-math-block", children: renderMath ? renderMath(block.latex, true) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("pre", { className: "dui-md-pre", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("code", { children: block.latex }) }) }, idx);
+          return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dui-md-math-block", children: renderMathContent(block.latex, true) }, idx);
         case "ul":
           return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ul", { className: "dui-md-list", children: block.items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("li", { children: renderInline2(item) }, i)) }, idx);
         case "ol":
@@ -15191,10 +15345,28 @@
     }) });
   }
 
-  // ../../packages/dsh-app-ui/src/VoiceButton.tsx
+  // packages/dsh-app-ui/src/SessionHistoryPanel.tsx
   var import_react2 = __toESM(require_react(), 1);
+  var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
+  function formatSessionTitle(raw, fallback = "\u65B0\u5BF9\u8BDD") {
+    let text2 = String(raw ?? "");
+    if (!text2.trim()) return fallback;
+    text2 = text2.replace(/<system-reminder\b[^>]*>[\s\S]*?<\/system-reminder>/gi, " ").replace(/<system-reminder\b[^>]*>[\s\S]*$/gi, " ").replace(/<skill_content\b[^>]*>[\s\S]*?<\/skill_content>/gi, " ").replace(/<command-message\b[^>]*>[\s\S]*?<\/command-message>/gi, " ").replace(/<local-command-stdout\b[^>]*>[\s\S]*?<\/local-command-stdout>/gi, " ");
+    const userQ = /(?:^|\n)\s*【用户问题】\s*[:：]?\s*([\s\S]+)$/.exec(text2);
+    if (userQ && userQ[1].trim()) {
+      text2 = userQ[1];
+    }
+    text2 = text2.replace(/(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:`{3,}|~{3,})/g, " ").replace(/(?:`{3,}|~{3,})[^\n]*[\s\S]*$/g, " ");
+    text2 = text2.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2").replace(/\[\[([^\]]+)\]\]/g, "$1").replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/`([^`]+)`/g, "$1").replace(/^[#>\s\-*•]+/gm, "").replace(/^\s*\d+[.)]\s+/gm, "").replace(/(\*\*|__|~~|\*|_)/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    if (!text2) return fallback;
+    if (text2.length <= 48) return text2;
+    return `${text2.slice(0, 47).trimEnd()}\u2026`;
+  }
 
-  // ../../packages/dsh-app-ui/src/wav.ts
+  // packages/dsh-app-ui/src/VoiceButton.tsx
+  var import_react3 = __toESM(require_react(), 1);
+
+  // packages/dsh-app-ui/src/wav.ts
   var TARGET_SAMPLE_RATE = 16e3;
   var MIN_DURATION_SECONDS = 0.25;
   function downsampleFloat32(input, inputRate, targetRate = TARGET_SAMPLE_RATE) {
@@ -15366,8 +15538,8 @@
     };
   }
 
-  // ../../packages/dsh-app-ui/src/VoiceButton.tsx
-  var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
+  // packages/dsh-app-ui/src/VoiceButton.tsx
+  var import_jsx_runtime4 = __toESM(require_jsx_runtime(), 1);
   var HOLD_THRESHOLD_MS = 320;
   var ERROR_AUTO_CLEAR_MS = 2800;
   var BAR_MULTIPLIERS = [0.55, 0.95, 0.72, 1, 0.6];
@@ -15396,20 +15568,20 @@
     locale = "zh",
     className
   }) {
-    const [phase, setPhase] = (0, import_react2.useState)("idle");
-    const [recordStyle, setRecordStyle] = (0, import_react2.useState)("hold");
-    const [level, setLevel] = (0, import_react2.useState)(0);
-    const [elapsedSec, setElapsedSec] = (0, import_react2.useState)(0);
-    const [errorState, setErrorState] = (0, import_react2.useState)(null);
-    const handleRef = (0, import_react2.useRef)(null);
-    const phaseRef = (0, import_react2.useRef)("idle");
-    const recordStyleRef = (0, import_react2.useRef)("hold");
-    const pressStartedAtRef = (0, import_react2.useRef)(0);
-    const recStartedAtRef = (0, import_react2.useRef)(0);
-    const releasedDuringStartRef = (0, import_react2.useRef)("none");
-    const timerRef = (0, import_react2.useRef)(null);
-    const levelTimerRef = (0, import_react2.useRef)(null);
-    const errorTimerRef = (0, import_react2.useRef)(null);
+    const [phase, setPhase] = (0, import_react3.useState)("idle");
+    const [recordStyle, setRecordStyle] = (0, import_react3.useState)("hold");
+    const [level, setLevel] = (0, import_react3.useState)(0);
+    const [elapsedSec, setElapsedSec] = (0, import_react3.useState)(0);
+    const [errorState, setErrorState] = (0, import_react3.useState)(null);
+    const handleRef = (0, import_react3.useRef)(null);
+    const phaseRef = (0, import_react3.useRef)("idle");
+    const recordStyleRef = (0, import_react3.useRef)("hold");
+    const pressStartedAtRef = (0, import_react3.useRef)(0);
+    const recStartedAtRef = (0, import_react3.useRef)(0);
+    const releasedDuringStartRef = (0, import_react3.useRef)("none");
+    const timerRef = (0, import_react3.useRef)(null);
+    const levelTimerRef = (0, import_react3.useRef)(null);
+    const errorTimerRef = (0, import_react3.useRef)(null);
     phaseRef.current = phase;
     recordStyleRef.current = recordStyle;
     const resolvedStt = getGlobalStt(sttHelper);
@@ -15417,7 +15589,7 @@
     const hasSdkStartRecording = Boolean(resolvedStt?.startRecording);
     const hasBrowserFallback = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia) && Boolean(transcribeAudio || resolvedStt?.transcribe);
     const canUseSpeech = available !== void 0 ? available : hasHelperMic || hasSdkStartRecording || hasBrowserFallback;
-    const clearTimers = (0, import_react2.useCallback)(() => {
+    const clearTimers = (0, import_react3.useCallback)(() => {
       if (timerRef.current !== null) {
         window.clearInterval(timerRef.current);
         timerRef.current = null;
@@ -15427,13 +15599,13 @@
         levelTimerRef.current = null;
       }
     }, []);
-    const clearErrorTimer = (0, import_react2.useCallback)(() => {
+    const clearErrorTimer = (0, import_react3.useCallback)(() => {
       if (errorTimerRef.current !== null) {
         window.clearTimeout(errorTimerRef.current);
         errorTimerRef.current = null;
       }
     }, []);
-    const showInlineError = (0, import_react2.useCallback)(
+    const showInlineError = (0, import_react3.useCallback)(
       (short, detail) => {
         clearErrorTimer();
         setErrorState({ short, detail: detail || short });
@@ -15445,7 +15617,7 @@
       },
       [clearErrorTimer]
     );
-    (0, import_react2.useEffect)(() => {
+    (0, import_react3.useEffect)(() => {
       return () => {
         clearTimers();
         clearErrorTimer();
@@ -15454,7 +15626,7 @@
         handleRef.current = null;
       };
     }, [clearTimers, clearErrorTimer]);
-    const startUnifiedRecording = (0, import_react2.useCallback)(async () => {
+    const startUnifiedRecording = (0, import_react3.useCallback)(async () => {
       const stt = getGlobalStt(sttHelper);
       if (stt?.recordStart && stt?.recordStop) {
         const startRes = await stt.recordStart();
@@ -15524,7 +15696,7 @@
         }
       };
     }, [sttHelper, transcribeAudio]);
-    const finishRecording = (0, import_react2.useCallback)(async () => {
+    const finishRecording = (0, import_react3.useCallback)(async () => {
       clearTimers();
       const handle = handleRef.current;
       handleRef.current = null;
@@ -15558,7 +15730,7 @@
         setElapsedSec(0);
       }
     }, [clearTimers, locale, onTranscript, showInlineError]);
-    const cancelRecording = (0, import_react2.useCallback)(() => {
+    const cancelRecording = (0, import_react3.useCallback)(() => {
       clearTimers();
       clearErrorTimer();
       if (phaseRef.current === "starting") {
@@ -15575,7 +15747,7 @@
       setLevel(0);
       setElapsedSec(0);
     }, [clearErrorTimer, clearTimers]);
-    const beginRecording = (0, import_react2.useCallback)(
+    const beginRecording = (0, import_react3.useCallback)(
       async (initialStyle) => {
         if (disabled || !canUseSpeech) return;
         if (phaseRef.current !== "idle" && phaseRef.current !== "error") return;
@@ -15626,7 +15798,7 @@
       },
       [canUseSpeech, clearErrorTimer, clearTimers, disabled, finishRecording, locale, showInlineError, startUnifiedRecording]
     );
-    (0, import_react2.useEffect)(() => {
+    (0, import_react3.useEffect)(() => {
       if (phase !== "recording" || recordStyle !== "locked") return void 0;
       const onGlobalKey = (ev) => {
         if (ev.key === "Escape") {
@@ -15637,7 +15809,7 @@
       window.addEventListener("keydown", onGlobalKey);
       return () => window.removeEventListener("keydown", onGlobalKey);
     }, [phase, recordStyle, cancelRecording]);
-    const handlePointerDown = (0, import_react2.useCallback)(
+    const handlePointerDown = (0, import_react3.useCallback)(
       (event) => {
         if (event.button !== 0 && event.pointerType === "mouse") return;
         event.preventDefault();
@@ -15662,7 +15834,7 @@
       },
       [beginRecording, cancelRecording, canUseSpeech, disabled, finishRecording, mode]
     );
-    const handlePointerUp = (0, import_react2.useCallback)(
+    const handlePointerUp = (0, import_react3.useCallback)(
       (event) => {
         try {
           if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -15693,7 +15865,7 @@
       },
       [finishRecording, mode]
     );
-    const handleKeyDown = (0, import_react2.useCallback)(
+    const handleKeyDown = (0, import_react3.useCallback)(
       (event) => {
         if (event.key === "Escape" && (phaseRef.current === "recording" || phaseRef.current === "starting")) {
           event.preventDefault();
@@ -15711,7 +15883,7 @@
       },
       [beginRecording, cancelRecording, finishRecording, mode]
     );
-    const handleKeyUp = (0, import_react2.useCallback)(
+    const handleKeyUp = (0, import_react3.useCallback)(
       (event) => {
         if (mode === "hold" && (event.key === " " || event.key === "Enter")) {
           event.preventDefault();
@@ -15733,8 +15905,8 @@
       iconOnly && phase === "idle" ? "dui-voice-capsule-icon" : "",
       className || ""
     ].filter(Boolean).join(" ");
-    return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: rootClasses, "data-state": capsuleState, title: tooltip, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: rootClasses, "data-state": capsuleState, title: tooltip, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
         "button",
         {
           type: "button",
@@ -15749,30 +15921,30 @@
           },
           onKeyDown: handleKeyDown,
           onKeyUp: handleKeyUp,
-          children: phase === "starting" || phase === "transcribing" ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(QuietSpinner, { size: 13 }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dui-voice-text", children: phase === "starting" ? locale === "en" ? "Starting\u2026" : "\u51C6\u5907\u4E2D\u2026" : locale === "en" ? "Transcribing\u2026" : "\u8BC6\u522B\u4E2D\u2026" })
-          ] }) : phase === "recording" ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
-            isLocked ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dui-voice-stop-dot", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(StopIcon, { size: 8 }) }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dui-voice-rec-dot", "aria-hidden": "true" }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dui-voice-bars", "aria-hidden": "true", children: BAR_MULTIPLIERS.map((mult, idx) => {
+          children: phase === "starting" || phase === "transcribing" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(QuietSpinner, { size: 13 }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-voice-text", children: phase === "starting" ? locale === "en" ? "Starting\u2026" : "\u51C6\u5907\u4E2D\u2026" : locale === "en" ? "Transcribing\u2026" : "\u8BC6\u522B\u4E2D\u2026" })
+          ] }) : phase === "recording" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+            isLocked ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-voice-stop-dot", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(StopIcon, { size: 8 }) }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-voice-rec-dot", "aria-hidden": "true" }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-voice-bars", "aria-hidden": "true", children: BAR_MULTIPLIERS.map((mult, idx) => {
               const px = Math.round(4 + Math.min(1, level * mult + 0.14) * 10);
-              return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dui-voice-bar", style: { height: `${px}px` } }, idx);
+              return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-voice-bar", style: { height: `${px}px` } }, idx);
             }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dui-voice-timer dui-num", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dui-voice-timer dui-num", children: [
               elapsedSec.toFixed(1),
               "s"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dui-voice-hint", children: isLocked ? locale === "en" ? "Done" : "\u70B9\u51FB\u5B8C\u6210" : locale === "en" ? "Release" : "\u677E\u5F00\u5B8C\u6210" })
-          ] }) : phase === "error" && errorState ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(AlertCircleIcon, { size: 13 }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dui-voice-text", role: "alert", children: errorState.short })
-          ] }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(MicIcon, { size: 14 }),
-            !iconOnly && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dui-voice-text", children: !canUseSpeech ? locale === "en" ? "No mic" : "\u8BED\u97F3\u4E0D\u53EF\u7528" : idleLabel })
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-voice-hint", children: isLocked ? locale === "en" ? "Done" : "\u70B9\u51FB\u5B8C\u6210" : locale === "en" ? "Release" : "\u677E\u5F00\u5B8C\u6210" })
+          ] }) : phase === "error" && errorState ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(AlertCircleIcon, { size: 13 }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-voice-text", role: "alert", children: errorState.short })
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(MicIcon, { size: 14 }),
+            !iconOnly && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-voice-text", children: !canUseSpeech ? locale === "en" ? "No mic" : "\u8BED\u97F3\u4E0D\u53EF\u7528" : idleLabel })
           ] })
         }
       ),
-      isLocked && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      isLocked && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
         "button",
         {
           type: "button",
@@ -15783,15 +15955,214 @@
             e.stopPropagation();
             cancelRecording();
           },
-          children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(CloseIcon, { size: 11 })
+          children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CloseIcon, { size: 11 })
         }
       )
     ] });
   }
 
-  // ../../packages/dsh-app-ui/src/CompactChatDock.tsx
-  var import_react3 = __toESM(require_react(), 1);
-  var import_jsx_runtime4 = __toESM(require_jsx_runtime(), 1);
+  // packages/dsh-app-ui/src/AgentOutputView.tsx
+  var import_jsx_runtime5 = __toESM(require_jsx_runtime(), 1);
+  function stripSystemReminders(text2, options) {
+    let out = String(text2 ?? "");
+    if (!out) return "";
+    out = out.replace(/<system-reminder\b[^>]*>[\s\S]*?<\/system-reminder>/gi, "").replace(/<skill_content\b[^>]*>[\s\S]*?<\/skill_content>/gi, "").replace(/<command-message\b[^>]*>[\s\S]*?<\/command-message>/gi, "").replace(/<local-command-stdout\b[^>]*>[\s\S]*?<\/local-command-stdout>/gi, "").replace(/<system-reminder\b[^>]*>[\s\S]*$/gi, "").replace(/<skill_content\b[^>]*>[\s\S]*$/gi, "").replace(/<command-message\b[^>]*>[\s\S]*$/gi, "").replace(/<local-command-stdout\b[^>]*>[\s\S]*$/gi, "");
+    if (options?.unwrapUserWrapper !== false) {
+      const match = /(?:^|\n)\s*【用户问题】\s*[:：]?\s*\n?([\s\S]+)$/.exec(out);
+      if (match && match[1].trim().length > 0) {
+        out = match[1];
+      }
+    }
+    return out.replace(/\n{3,}/g, "\n\n").trim();
+  }
+  function stringifyStructuredField(value) {
+    if (value === void 0 || value === null || value === "") return void 0;
+    if (typeof value === "string") return value;
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch {
+      return String(value);
+    }
+  }
+  function normalizeToolStatus(raw, isError) {
+    if (isError) return "error";
+    const s = typeof raw === "string" ? raw.toLowerCase().trim() : "";
+    if (s === "running" || s === "pending" || s === "in_progress" || s === "executing") return "running";
+    if (s === "error" || s === "failed" || s === "rejected") return "error";
+    return "done";
+  }
+  function deriveToolSummary(name, inputObj) {
+    if (!inputObj || typeof inputObj !== "object" || Array.isArray(inputObj)) return void 0;
+    const rec = inputObj;
+    const candidateKeys = ["path", "file_path", "filePath", "query", "command", "cmd", "url", "title", "pattern", "name"];
+    for (const key of candidateKeys) {
+      const v = rec[key];
+      if (typeof v === "string" && v.trim()) {
+        const compact = v.trim().replace(/\s+/g, " ");
+        return compact.length > 72 ? `${compact.slice(0, 71)}\u2026` : compact;
+      }
+    }
+    if (name.toLowerCase().includes("run_code") && typeof rec.code === "string") {
+      const firstLine = rec.code.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#") && !l.startsWith("//"));
+      if (firstLine) return firstLine.length > 72 ? `${firstLine.slice(0, 71)}\u2026` : firstLine;
+    }
+    return void 0;
+  }
+  function normalizeToolRecord(raw, fallbackId) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const t2 = raw;
+    const fnObj = t2.function && typeof t2.function === "object" && !Array.isArray(t2.function) ? t2.function : null;
+    const name = typeof t2.name === "string" && t2.name.trim() || typeof t2.toolName === "string" && t2.toolName.trim() || typeof fnObj?.name === "string" && fnObj.name.trim() || "tool";
+    const id = typeof t2.id === "string" && t2.id || typeof t2.callId === "string" && t2.callId || typeof t2.toolCallId === "string" && t2.toolCallId || typeof t2.tool_call_id === "string" && t2.tool_call_id || fallbackId;
+    const rawInput = t2.input ?? t2.args ?? t2.arguments ?? fnObj?.arguments;
+    const rawOutput = t2.output ?? t2.result ?? t2.content ?? t2.error;
+    const durationRaw = t2.durationMs ?? t2.duration_ms ?? t2.elapsedMs;
+    const durationMs = typeof durationRaw === "number" && Number.isFinite(durationRaw) ? durationRaw : void 0;
+    const summary = typeof t2.summary === "string" && t2.summary.trim() || deriveToolSummary(name, rawInput);
+    return {
+      id,
+      name,
+      ...summary ? { summary } : {},
+      status: normalizeToolStatus(t2.status, Boolean(t2.isError ?? t2.is_error ?? t2.error)),
+      ...durationMs !== void 0 ? { durationMs } : {},
+      ...rawInput !== void 0 ? { input: stringifyStructuredField(rawInput) } : {},
+      ...rawOutput !== void 0 ? { output: stringifyStructuredField(rawOutput) } : {}
+    };
+  }
+  function normalizeVisualList(raw) {
+    if (!Array.isArray(raw) || raw.length === 0) return void 0;
+    const out = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const v = item;
+      const kind = v.kind;
+      if ((kind === "svg" || kind === "html" || kind === "diagram" || kind === "chart" || kind === "dsh-ui") && typeof v.content === "string") {
+        out.push({
+          kind,
+          content: v.content,
+          ...typeof v.title === "string" ? { title: v.title } : {},
+          ...typeof v.caption === "string" ? { caption: v.caption } : {},
+          ...typeof v.aspectRatio === "string" ? { aspectRatio: v.aspectRatio } : {},
+          ...typeof v.height === "number" ? { height: v.height } : {},
+          ...typeof v.rawLanguage === "string" ? { rawLanguage: v.rawLanguage } : {},
+          ...typeof v.closed === "boolean" ? { closed: v.closed } : {}
+        });
+      }
+    }
+    return out.length > 0 ? out : void 0;
+  }
+  function normalizeAgentSessionMessages(records) {
+    const result = [];
+    const toolIndexById = /* @__PURE__ */ new Map();
+    records.forEach((rec, idx) => {
+      if (!rec || typeof rec !== "object") return;
+      const rawRole = typeof rec.role === "string" ? rec.role.toLowerCase().trim() : "";
+      const isMeta = Boolean(rec.isMeta ?? rec.is_meta ?? rec.meta);
+      if (rawRole === "tool" || rawRole === "tool_result") {
+        const callId = typeof rec.toolCallId === "string" && rec.toolCallId || typeof rec.tool_call_id === "string" && rec.tool_call_id || typeof rec.tool_use_id === "string" && rec.tool_use_id || typeof rec.callId === "string" && rec.callId || "";
+        const matched = callId ? toolIndexById.get(callId) : void 0;
+        if (matched) {
+          const outputStr = stringifyStructuredField(rec.output ?? rec.content ?? rec.result ?? rec.text);
+          if (outputStr) matched.output = outputStr;
+          if (rec.isError || rec.is_error || rec.error) matched.status = "error";
+          else if (matched.status === "running") matched.status = "done";
+          const dur = rec.durationMs ?? rec.duration_ms;
+          if (typeof dur === "number" && Number.isFinite(dur)) matched.durationMs = dur;
+        }
+        return;
+      }
+      if (rawRole !== "user" && rawRole !== "assistant" && rawRole !== "system") return;
+      const textParts = [];
+      const reasoningParts = [];
+      const tools = [];
+      const rawContent = rec.text !== void 0 ? rec.text : rec.content;
+      if (typeof rawContent === "string") {
+        textParts.push(rawContent);
+      } else if (Array.isArray(rawContent)) {
+        rawContent.forEach((part, pIdx) => {
+          if (typeof part === "string") {
+            textParts.push(part);
+            return;
+          }
+          if (!part || typeof part !== "object") return;
+          const block = part;
+          const bType = typeof block.type === "string" ? block.type.toLowerCase() : "";
+          if (bType === "text" || bType === "output_text" || bType === "input_text") {
+            if (typeof block.text === "string") textParts.push(block.text);
+          } else if (bType === "thinking" || bType === "reasoning") {
+            const rText = typeof block.thinking === "string" && block.thinking || typeof block.reasoning === "string" && block.reasoning || typeof block.text === "string" && block.text || "";
+            if (rText) reasoningParts.push(rText);
+          } else if (bType === "tool_use" || bType === "tool-call" || bType === "tool_call") {
+            const normalized = normalizeToolRecord(block, `tool-${idx}-${pIdx}`);
+            if (normalized) {
+              tools.push(normalized);
+              toolIndexById.set(normalized.id, normalized);
+            }
+          } else if (bType === "tool_result" || bType === "tool-result") {
+            const callId = typeof block.tool_use_id === "string" && block.tool_use_id || typeof block.toolCallId === "string" && block.toolCallId || typeof block.tool_call_id === "string" && block.tool_call_id || "";
+            const target = callId ? toolIndexById.get(callId) : void 0;
+            if (target) {
+              const outStr = stringifyStructuredField(block.output ?? block.content ?? block.result);
+              if (outStr) target.output = outStr;
+              if (block.is_error || block.isError) target.status = "error";
+              else if (target.status === "running") target.status = "done";
+            }
+          }
+        });
+      }
+      const topReasoning = typeof rec.reasoning === "string" && rec.reasoning || typeof rec.thinking === "string" && rec.thinking || typeof rec.reasoning_content === "string" && rec.reasoning_content || typeof rec.reasoningContent === "string" && rec.reasoningContent || "";
+      if (topReasoning) reasoningParts.push(topReasoning);
+      const rawToolsList = rec.tools ?? rec.toolCalls ?? rec.tool_calls;
+      if (Array.isArray(rawToolsList)) {
+        rawToolsList.forEach((rawTool, tIdx) => {
+          const normalized = normalizeToolRecord(rawTool, `tool-${idx}-t${tIdx}`);
+          if (normalized) {
+            tools.push(normalized);
+            toolIndexById.set(normalized.id, normalized);
+          }
+        });
+      }
+      const joinedRawText = textParts.join("\n");
+      const cleanText = stripSystemReminders(joinedRawText, {
+        unwrapUserWrapper: rawRole === "user"
+      });
+      const reasoning = reasoningParts.join("\n\n").trim() || void 0;
+      const timeline = rec.timeline ?? rec.todoTimeline;
+      const visuals = normalizeVisualList(rec.visuals);
+      const error = typeof rec.error === "string" && rec.error.trim() ? rec.error.trim() : void 0;
+      const streaming = Boolean(rec.streaming);
+      if (rawRole === "user") {
+        if (isMeta || !cleanText) return;
+      } else if (rawRole === "system") {
+        if (isMeta || !cleanText) return;
+      } else {
+        if (!cleanText && !reasoning && tools.length === 0 && !timeline && (!visuals || visuals.length === 0) && !error && !streaming) {
+          return;
+        }
+      }
+      const createdRaw = rec.createdAt ?? rec.created_at ?? rec.timestamp;
+      const createdAt = typeof createdRaw === "string" || typeof createdRaw === "number" ? createdRaw : void 0;
+      const id = typeof rec.id === "string" && rec.id || typeof rec.messageId === "string" && rec.messageId || `msg-${idx}`;
+      result.push({
+        id,
+        role: rawRole,
+        text: cleanText,
+        ...createdAt !== void 0 ? { createdAt } : {},
+        ...streaming ? { streaming: true } : {},
+        ...tools.length > 0 ? { tools } : {},
+        ...timeline !== void 0 && timeline !== null ? { timeline } : {},
+        ...visuals ? { visuals } : {},
+        ...error ? { error } : {},
+        ...reasoning ? { reasoning } : {},
+        ...isMeta ? { isMeta: true } : {}
+      });
+    });
+    return result;
+  }
+
+  // packages/dsh-app-ui/src/CompactChatDock.tsx
+  var import_react5 = __toESM(require_react(), 1);
+  var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
   var MIN_TEXTAREA_H = 34;
   var DEFAULT_MAX_TEXTAREA_H = 128;
   function CompactChatDock({
@@ -15825,20 +16196,20 @@
     renderMath,
     renderVisualBlock
   }) {
-    const [internalValue, setInternalValue] = (0, import_react3.useState)(defaultValue);
+    const [internalValue, setInternalValue] = (0, import_react5.useState)(defaultValue);
     const isControlled = value !== void 0;
     const text2 = isControlled ? value : internalValue;
-    const textareaRef = (0, import_react3.useRef)(null);
+    const textareaRef = (0, import_react5.useRef)(null);
     const setText = (next) => {
       if (!isControlled) setInternalValue(next);
       onChange?.(next);
     };
-    (0, import_react3.useEffect)(() => {
+    (0, import_react5.useEffect)(() => {
       if (autoFocus) {
         textareaRef.current?.focus();
       }
     }, [autoFocus]);
-    (0, import_react3.useEffect)(() => {
+    (0, import_react5.useEffect)(() => {
       const el = textareaRef.current;
       if (!el) return;
       el.style.height = "auto";
@@ -15861,7 +16232,7 @@
     };
     const hasResponse = Boolean(response && response.status !== "idle");
     const showFooter = Boolean(footerLeft || footerRight);
-    const responseCard = /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dui-collapse", "data-open": hasResponse ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dui-collapse-body", children: hasResponse && response && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+    const responseCard = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse", "data-open": hasResponse ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse-body", children: hasResponse && response && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "div",
       {
         className: "dui-dock-response",
@@ -15869,25 +16240,25 @@
         "data-placement": responsePlacement,
         role: response.status === "error" ? "alert" : "status",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dui-dock-response-head", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dui-dock-response-title-row", children: [
-              response.status === "streaming" && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(QuietSpinner, { size: 12 }),
-              response.status === "confirm" && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-dock-status-icon", "data-tone": "success", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckIcon, { size: 11 }) }),
-              response.status === "error" && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-dock-status-icon", "data-tone": "danger", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(AlertCircleIcon, { size: 12 }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-dock-response-title", children: response.title || (response.status === "streaming" ? locale === "en" ? "Thinking\u2026" : "\u6B63\u5728\u56DE\u590D\u2026" : response.status === "confirm" ? locale === "en" ? "Saved" : "\u5DF2\u5B8C\u6210" : response.status === "error" ? locale === "en" ? "Something went wrong" : "\u6267\u884C\u5931\u8D25" : locale === "en" ? "Reply" : "\u56DE\u590D") })
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-dock-response-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-dock-response-title-row", children: [
+              response.status === "streaming" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(QuietSpinner, { size: 12 }),
+              response.status === "confirm" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-dock-status-icon", "data-tone": "success", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CheckIcon, { size: 11 }) }),
+              response.status === "error" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-dock-status-icon", "data-tone": "danger", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(AlertCircleIcon, { size: 12 }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-dock-response-title", children: response.title || (response.status === "streaming" ? locale === "en" ? "Thinking\u2026" : "\u6B63\u5728\u56DE\u590D\u2026" : response.status === "confirm" ? locale === "en" ? "Saved" : "\u5DF2\u5B8C\u6210" : response.status === "error" ? locale === "en" ? "Something went wrong" : "\u6267\u884C\u5931\u8D25" : locale === "en" ? "Reply" : "\u56DE\u590D") })
             ] }),
-            response.onDismiss && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            response.onDismiss && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "button",
               {
                 type: "button",
                 className: "dui-icon-btn dui-icon-btn-xs",
                 "aria-label": locale === "en" ? "Dismiss" : "\u6536\u8D77",
                 onClick: response.onDismiss,
-                children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CloseIcon, { size: 12 })
+                children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CloseIcon, { size: 12 })
               }
             )
           ] }),
-          response.text && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dui-dock-response-body", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          response.text && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-dock-response-body", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             MarkdownRich,
             {
               text: response.text,
@@ -15897,8 +16268,8 @@
               renderVisualBlock
             }
           ) }),
-          response.detail && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "dui-dock-response-detail", children: response.detail }),
-          response.actions && response.actions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dui-dock-response-actions", children: response.actions.map((act) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          response.detail && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "dui-dock-response-detail", children: response.detail }),
+          response.actions && response.actions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-dock-response-actions", children: response.actions.map((act) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -15912,7 +16283,7 @@
         ]
       }
     ) }) });
-    return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "div",
       {
         className: [
@@ -15923,24 +16294,24 @@
         ].filter(Boolean).join(" "),
         children: [
           responsePlacement === "above" && responseCard,
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("form", { className: "dui-dock-shell", onSubmit: handleSubmit, children: [
-            contextChips && contextChips.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dui-context-bar dui-context-bar-compact", role: "list", "aria-label": locale === "en" ? "Attached context" : "\u5DF2\u9644\u52A0\u5185\u5BB9", children: contextChips.map((chip) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dui-context-chip", role: "listitem", title: chip.preview || chip.label, children: [
-              chip.imageUrl ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("img", { className: "dui-context-chip-thumb", src: chip.imageUrl, alt: "" }) : chip.kind === "image" || chip.kind === "region" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ImageIcon, { size: 12, className: "dui-context-chip-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(FileTextIcon, { size: 12, className: "dui-context-chip-icon" }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dui-context-chip-label", children: chip.label }),
-              onRemoveContextChip && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("form", { className: "dui-dock-shell", onSubmit: handleSubmit, children: [
+            contextChips && contextChips.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-context-bar dui-context-bar-compact", role: "list", "aria-label": locale === "en" ? "Attached context" : "\u5DF2\u9644\u52A0\u5185\u5BB9", children: contextChips.map((chip) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dui-context-chip", role: "listitem", title: chip.preview || chip.label, children: [
+              chip.imageUrl ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("img", { className: "dui-context-chip-thumb", src: chip.imageUrl, alt: "" }) : chip.kind === "image" || chip.kind === "region" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ImageIcon, { size: 12, className: "dui-context-chip-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(FileTextIcon, { size: 12, className: "dui-context-chip-icon" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-context-chip-label", children: chip.label }),
+              onRemoveContextChip && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "button",
                 {
                   type: "button",
                   className: "dui-context-chip-remove",
                   "aria-label": `${locale === "en" ? "Remove" : "\u79FB\u9664"} ${chip.label}`,
                   onClick: () => onRemoveContextChip(chip.id),
-                  children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CloseIcon, { size: 10 })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CloseIcon, { size: 10 })
                 }
               )
             ] }, chip.id)) }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dui-dock-input-row", children: [
-              leading && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dui-dock-leading", children: leading }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-dock-input-row", children: [
+              leading && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-dock-leading", children: leading }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "textarea",
                 {
                   ref: textareaRef,
@@ -15959,9 +16330,9 @@
                   }
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dui-dock-trailing", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-dock-trailing", children: [
                 trailingExtra,
-                showVoice && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                showVoice && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   VoiceButton,
                   {
                     compact: true,
@@ -15971,7 +16342,7 @@
                     onTranscript: handleVoiceTranscript
                   }
                 ),
-                isRunning && canSubmit && onStop && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                isRunning && canSubmit && onStop && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   "button",
                   {
                     type: "button",
@@ -15980,10 +16351,10 @@
                     "aria-label": locale === "en" ? "Stop" : "\u505C\u6B62",
                     title: locale === "en" ? "Stop" : "\u505C\u6B62",
                     onClick: onStop,
-                    children: stopping ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(StopIcon, { size: 10 })
+                    children: stopping ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StopIcon, { size: 10 })
                   }
                 ),
-                isRunning && !canSubmit && onStop ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                isRunning && !canSubmit && onStop ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   "button",
                   {
                     type: "button",
@@ -15992,9 +16363,9 @@
                     "aria-label": locale === "en" ? "Stop" : "\u505C\u6B62\u751F\u6210",
                     title: locale === "en" ? "Stop" : "\u505C\u6B62\u751F\u6210",
                     onClick: onStop,
-                    children: stopping ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(QuietSpinner, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(StopIcon, { size: 11 })
+                    children: stopping ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(QuietSpinner, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StopIcon, { size: 11 })
                   }
-                ) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   "button",
                   {
                     type: "submit",
@@ -16003,16 +16374,16 @@
                     "aria-busy": submitting || void 0,
                     "aria-label": locale === "en" ? "Send" : "\u53D1\u9001",
                     title: locale === "en" ? "Send (Enter)" : "\u53D1\u9001 (Enter)",
-                    children: submitting ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(QuietSpinner, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ArrowUpIcon, { size: 15 })
+                    children: submitting ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(QuietSpinner, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ArrowUpIcon, { size: 15 })
                   }
                 )
               ] })
             ] }),
-            showFooter && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dui-dock-footer", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dui-dock-footer-left", children: footerLeft }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dui-dock-footer-right", children: footerRight })
+            showFooter && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-dock-footer", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-dock-footer-left", children: footerLeft }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-dock-footer-right", children: footerRight })
             ] }),
-            error && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "dui-dock-error", role: "alert", children: error })
+            error && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "dui-dock-error", role: "alert", children: error })
           ] }),
           responsePlacement === "below" && responseCard
         ]
@@ -16020,7 +16391,7 @@
     );
   }
 
-  // src/capsule-intent.ts
+  // builtin-apps/knowledge-studio/src/capsule-intent.ts
   var QUESTION_PATTERNS = [
     /[?？]\s*$/,
     /^(什么|怎么|如何|为什么|哪些|哪个|能否|可以帮我|帮我|请帮我|查一下|搜一下|对比|总结|分析|写一份|生成)/,
@@ -16150,13 +16521,13 @@ ${trimmed2}`;
     }
   }
 
-  // src/components/GenuiVisualBlock.tsx
-  var import_react48 = __toESM(require_react(), 1);
+  // builtin-apps/knowledge-studio/src/components/GenuiVisualBlock.tsx
+  var import_react50 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
-  var import_react5 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
+  var import_react7 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.mjs
+  // node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.mjs
   var ParseError = class _ParseError extends Error {
     // The underlying error message without any context added.
     constructor(message, token) {
@@ -30654,10 +31025,10 @@ ${trimmed2}`;
     __domTree
   };
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
   var GenuiBlock_default = { "block": "g_a5a567_block", "panel": "g_a5a567_panel", "banner": "g_a5a567_banner", "nodeGate": "g_a5a567_nodeGate", "nodeGateReason": "g_a5a567_nodeGateReason", "col": "g_a5a567_col", "row": "g_a5a567_row", "wrap": "g_a5a567_wrap", "card": "g_a5a567_card", "stat": "g_a5a567_stat", "echartWrap": "g_a5a567_echartWrap", "grid": "g_a5a567_grid", "gridSpan": "g_a5a567_gridSpan", "spacer": "g_a5a567_spacer", "divider": "g_a5a567_divider", "label": "g_a5a567_label", "dividerLabeled": "g_a5a567_dividerLabeled", "dividerLabelText": "g_a5a567_dividerLabelText", "chart": "g_a5a567_chart", "lineChart": "g_a5a567_lineChart", "donut": "g_a5a567_donut", "hbars": "g_a5a567_hbars", "cardTitle": "g_a5a567_cardTitle", "eyebrow": "g_a5a567_eyebrow", "cardEyebrow": "g_a5a567_cardEyebrow", "text": "g_a5a567_text", "h1": "g_a5a567_h1", "h2": "g_a5a567_h2", "h3": "g_a5a567_h3", "body": "g_a5a567_body", "muted": "g_a5a567_muted", "caption": "g_a5a567_caption", "display": "g_a5a567_display", "center": "g_a5a567_center", "left": "g_a5a567_left", "right": "g_a5a567_right", "button": "g_a5a567_button", "primary": "g_a5a567_primary", "danger": "g_a5a567_danger", "success": "g_a5a567_success", "ghost": "g_a5a567_ghost", "full": "g_a5a567_full", "small": "g_a5a567_small", "field": "g_a5a567_field", "input": "g_a5a567_input", "select": "g_a5a567_select", "radio": "g_a5a567_radio", "checkbox": "g_a5a567_checkbox", "link": "g_a5a567_link", "linkText": "g_a5a567_linkText", "media": "g_a5a567_media", "mediaLabel": "g_a5a567_mediaLabel", "mediaCaption": "g_a5a567_mediaCaption", "mediaPlayer": "g_a5a567_mediaPlayer", "videoPlayer": "g_a5a567_videoPlayer", "mediaError": "g_a5a567_mediaError", "hero": "g_a5a567_hero", "heroSuccess": "g_a5a567_heroSuccess", "heroWarning": "g_a5a567_heroWarning", "heroDanger": "g_a5a567_heroDanger", "heroLabel": "g_a5a567_heroLabel", "heroTop": "g_a5a567_heroTop", "heroValue": "g_a5a567_heroValue", "heroUnit": "g_a5a567_heroUnit", "heroSpark": "g_a5a567_heroSpark", "heroTitle": "g_a5a567_heroTitle", "heroSubtitle": "g_a5a567_heroSubtitle", "ts": "g_a5a567_ts", "inlineCode": "g_a5a567_inlineCode", "inlineStrong": "g_a5a567_inlineStrong", "inlineMark": "g_a5a567_inlineMark", "inlineLink": "g_a5a567_inlineLink", "inlineFileLink": "g_a5a567_inlineFileLink", "badge": "g_a5a567_badge", "warn": "g_a5a567_warn", "accent": "g_a5a567_accent", "statSpark": "g_a5a567_statSpark", "statHero": "g_a5a567_statHero", "statValue": "g_a5a567_statValue", "statLabel": "g_a5a567_statLabel", "statUnit": "g_a5a567_statUnit", "statDelta": "g_a5a567_statDelta", "up": "g_a5a567_up", "down": "g_a5a567_down", "progress": "g_a5a567_progress", "progressRow": "g_a5a567_progressRow", "track": "g_a5a567_track", "fill": "g_a5a567_fill", "list": "g_a5a567_list", "li": "g_a5a567_li", "liTitle": "g_a5a567_liTitle", "liDesc": "g_a5a567_liDesc", "tableWrap": "g_a5a567_tableWrap", "table": "g_a5a567_table", "tableWrapProse": "g_a5a567_tableWrapProse", "tdNum": "g_a5a567_tdNum", "tdNumNowrap": "g_a5a567_tdNumNowrap", "thNum": "g_a5a567_thNum", "tdDelta": "g_a5a567_tdDelta", "tdDeltaUp": "g_a5a567_tdDeltaUp", "tdDeltaDown": "g_a5a567_tdDeltaDown", "tdMultiline": "g_a5a567_tdMultiline", "tdCode": "g_a5a567_tdCode", "markdown": "g_a5a567_markdown", "detailRow": "g_a5a567_detailRow", "calloutBody": "g_a5a567_calloutBody", "kvValue": "g_a5a567_kvValue", "tlDesc": "g_a5a567_tlDesc", "detailBody": "g_a5a567_detailBody", "accBody": "g_a5a567_accBody", "ringLabel": "g_a5a567_ringLabel", "ringSub": "g_a5a567_ringSub", "calloutTitle": "g_a5a567_calloutTitle", "stepTitle": "g_a5a567_stepTitle", "stepDesc": "g_a5a567_stepDesc", "kvKey": "g_a5a567_kvKey", "tlTitle": "g_a5a567_tlTitle", "tlTime": "g_a5a567_tlTime", "accTitle": "g_a5a567_accTitle", "fieldLabel": "g_a5a567_fieldLabel", "switchLabel": "g_a5a567_switchLabel", "tab": "g_a5a567_tab", "badgeLabel": "g_a5a567_badgeLabel", "gradeQ": "g_a5a567_gradeQ", "gradeAns": "g_a5a567_gradeAns", "gradeRight": "g_a5a567_gradeRight", "gradeExp": "g_a5a567_gradeExp", "quizQuestion": "g_a5a567_quizQuestion", "quizFeedback": "g_a5a567_quizFeedback", "quizExplanation": "g_a5a567_quizExplanation", "thSort": "g_a5a567_thSort", "thSortMark": "g_a5a567_thSortMark", "chartBody": "g_a5a567_chartBody", "chartYAxis": "g_a5a567_chartYAxis", "chartYTick": "g_a5a567_chartYTick", "chartPlot": "g_a5a567_chartPlot", "baseline": "g_a5a567_baseline", "gridline": "g_a5a567_gridline", "chartLabels": "g_a5a567_chartLabels", "chartLegend": "g_a5a567_chartLegend", "legendItem": "g_a5a567_legendItem", "legendSwatch": "g_a5a567_legendSwatch", "lineArea": "g_a5a567_lineArea", "chartTip": "g_a5a567_chartTip", "chartTipRow": "g_a5a567_chartTipRow", "chartTipValue": "g_a5a567_chartTipValue", "stackValue": "g_a5a567_stackValue", "barCol": "g_a5a567_barCol", "barValue": "g_a5a567_barValue", "stack": "g_a5a567_stack", "stackSeg": "g_a5a567_stackSeg", "barFill": "g_a5a567_barFill", "barLabel": "g_a5a567_barLabel", "tabs": "g_a5a567_tabs", "tabBar": "g_a5a567_tabBar", "tabActive": "g_a5a567_tabActive", "avatar": "g_a5a567_avatar", "callout": "g_a5a567_callout", "calloutInfo": "g_a5a567_calloutInfo", "calloutSuccess": "g_a5a567_calloutSuccess", "calloutWarning": "g_a5a567_calloutWarning", "calloutError": "g_a5a567_calloutError", "steps": "g_a5a567_steps", "step": "g_a5a567_step", "stepDone": "g_a5a567_stepDone", "stepActive": "g_a5a567_stepActive", "stepMarker": "g_a5a567_stepMarker", "stepContent": "g_a5a567_stepContent", "keyvalue": "g_a5a567_keyvalue", "kvRow": "g_a5a567_kvRow", "jsonScalar": "g_a5a567_jsonScalar", "linePath": "g_a5a567_linePath", "lineDot": "g_a5a567_lineDot", "lineGrid": "g_a5a567_lineGrid", "lineGridAxis": "g_a5a567_lineGridAxis", "lineTick": "g_a5a567_lineTick", "lineLabel": "g_a5a567_lineLabel", "lineLabels": "g_a5a567_lineLabels", "groupedBars": "g_a5a567_groupedBars", "groupedBar": "g_a5a567_groupedBar", "groupValue": "g_a5a567_groupValue", "groupedFill": "g_a5a567_groupedFill", "donutTrack": "g_a5a567_donutTrack", "donutSeg": "g_a5a567_donutSeg", "donutTotal": "g_a5a567_donutTotal", "donutTotalLabel": "g_a5a567_donutTotalLabel", "donutLegend": "g_a5a567_donutLegend", "donutPct": "g_a5a567_donutPct", "ring": "g_a5a567_ring", "ringTrack": "g_a5a567_ringTrack", "ringFill": "g_a5a567_ringFill", "ringValue": "g_a5a567_ringValue", "ringMeta": "g_a5a567_ringMeta", "targetMark": "g_a5a567_targetMark", "filterRow": "g_a5a567_filterRow", "filterHint": "g_a5a567_filterHint", "export": "g_a5a567_export", "tableTools": "g_a5a567_tableTools", "tableTool": "g_a5a567_tableTool", "details": "g_a5a567_details", "detailCell": "g_a5a567_detailCell", "detailToggle": "g_a5a567_detailToggle", "detailContent": "g_a5a567_detailContent", "detailChevron": "g_a5a567_detailChevron", "groupRow": "g_a5a567_groupRow", "groupToggle": "g_a5a567_groupToggle", "groupLabel": "g_a5a567_groupLabel", "groupChevron": "g_a5a567_groupChevron", "groupCount": "g_a5a567_groupCount", "groupChild": "g_a5a567_groupChild", "cardInfo": "g_a5a567_cardInfo", "cardSuccess": "g_a5a567_cardSuccess", "cardWarning": "g_a5a567_cardWarning", "cardDanger": "g_a5a567_cardDanger", "horizontal": "g_a5a567_horizontal", "hbarRow": "g_a5a567_hbarRow", "hbarLabel": "g_a5a567_hbarLabel", "hbarTracks": "g_a5a567_hbarTracks", "hbarSeg": "g_a5a567_hbarSeg", "hbarTrack": "g_a5a567_hbarTrack", "hbarFill": "g_a5a567_hbarFill", "hbarValue": "g_a5a567_hbarValue", "tsx": "g_a5a567_tsx", "cellBadge": "g_a5a567_cellBadge", "cellSpark": "g_a5a567_cellSpark", "cellRing": "g_a5a567_cellRing", "cellRingText": "g_a5a567_cellRingText", "cellIndex": "g_a5a567_cellIndex", "cellBar": "g_a5a567_cellBar", "cellBarFill": "g_a5a567_cellBarFill", "cellBarText": "g_a5a567_cellBarText", "fieldGroup": "g_a5a567_fieldGroup", "submitRow": "g_a5a567_submitRow", "submit": "g_a5a567_submit", "submitHint": "g_a5a567_submitHint", "btnSent": "g_a5a567_btnSent", "gradeWrap": "g_a5a567_gradeWrap", "gradeScore": "g_a5a567_gradeScore", "gradeScoreValue": "g_a5a567_gradeScoreValue", "gradeScoreLabel": "g_a5a567_gradeScoreLabel", "gradeList": "g_a5a567_gradeList", "gradeItem": "g_a5a567_gradeItem", "gradeItemOk": "g_a5a567_gradeItemOk", "gradeItemNo": "g_a5a567_gradeItemNo", "gradeTag": "g_a5a567_gradeTag", "switchRow": "g_a5a567_switchRow", "switch": "g_a5a567_switch", "switchOn": "g_a5a567_switchOn", "switchKnob": "g_a5a567_switchKnob", "sliderRow": "g_a5a567_sliderRow", "sliderInput": "g_a5a567_sliderInput", "sliderValue": "g_a5a567_sliderValue", "textarea": "g_a5a567_textarea", "accordion": "g_a5a567_accordion", "accItem": "g_a5a567_accItem", "accHead": "g_a5a567_accHead", "accChevron": "g_a5a567_accChevron", "copyChip": "g_a5a567_copyChip", "copyChipDone": "g_a5a567_copyChipDone", "copyExpandable": "g_a5a567_copyExpandable", "copyControls": "g_a5a567_copyControls", "copyPreview": "g_a5a567_copyPreview", "copyPreviewHint": "g_a5a567_copyPreviewHint", "mermaid": "g_a5a567_mermaid", "mermaidFallback": "g_a5a567_mermaidFallback", "mermaidErr": "g_a5a567_mermaidErr", "mermaidHint": "g_a5a567_mermaidHint", "diagramNode": "g_a5a567_diagramNode", "diagramDetails": "g_a5a567_diagramDetails", "diagramDetailsHeading": "g_a5a567_diagramDetailsHeading", "scene3dWrap": "g_a5a567_scene3dWrap", "echartTitle": "g_a5a567_echartTitle", "echartCanvas": "g_a5a567_echartCanvas", "echartHint": "g_a5a567_echartHint", "echartFallback": "g_a5a567_echartFallback", "echartErr": "g_a5a567_echartErr", "scene3dTitle": "g_a5a567_scene3dTitle", "scene3dCanvas": "g_a5a567_scene3dCanvas", "scene3dHint": "g_a5a567_scene3dHint", "timeline": "g_a5a567_timeline", "tlItem": "g_a5a567_tlItem", "tlRail": "g_a5a567_tlRail", "tlDot": "g_a5a567_tlDot", "tlLine": "g_a5a567_tlLine", "tlBody": "g_a5a567_tlBody", "tlHead": "g_a5a567_tlHead", "fileTree": "g_a5a567_fileTree", "ftChildren": "g_a5a567_ftChildren", "ftRow": "g_a5a567_ftRow", "ftGuide": "g_a5a567_ftGuide", "ftChevron": "g_a5a567_ftChevron", "ftGlyph": "g_a5a567_ftGlyph", "ftGlyphDir": "g_a5a567_ftGlyphDir", "ftName": "g_a5a567_ftName", "ftDir": "g_a5a567_ftDir", "ftNameBtn": "g_a5a567_ftNameBtn", "breadcrumb": "g_a5a567_breadcrumb", "bcItem": "g_a5a567_bcItem", "bcText": "g_a5a567_bcText", "bcCurrent": "g_a5a567_bcCurrent", "bcSep": "g_a5a567_bcSep", "skeleton": "g_a5a567_skeleton", "skeletonTitle": "g_a5a567_skeletonTitle", "skeletonBars": "g_a5a567_skeletonBars", "skeletonBlock": "g_a5a567_skeletonBlock", "skeletonHeading": "g_a5a567_skeletonHeading", "skeletonRows": "g_a5a567_skeletonRows", "skeletonTable": "g_a5a567_skeletonTable", "skeletonRowHead": "g_a5a567_skeletonRowHead", "skeletonRow": "g_a5a567_skeletonRow", "skeletonChart": "g_a5a567_skeletonChart", "skeletonAxis": "g_a5a567_skeletonAxis", "skeletonStat": "g_a5a567_skeletonStat", "skeletonDiagram": "g_a5a567_skeletonDiagram", "skeletonLink": "g_a5a567_skeletonLink", "skeletonMedia": "g_a5a567_skeletonMedia", "skeletonInline": "g_a5a567_skeletonInline", "skeletonDonut": "g_a5a567_skeletonDonut", "skeletonRing": "g_a5a567_skeletonRing", "skeletonLegend": "g_a5a567_skeletonLegend", "skeletonControl": "g_a5a567_skeletonControl", "skeletonRule": "g_a5a567_skeletonRule", "reveal": "g_a5a567_reveal", "panelBody": "g_a5a567_panelBody", "visuallyHidden": "g_a5a567_visuallyHidden", "quiz": "g_a5a567_quiz", "quizOptions": "g_a5a567_quizOptions", "quizOpt": "g_a5a567_quizOpt", "quizRetry": "g_a5a567_quizRetry", "resetBtn": "g_a5a567_resetBtn", "playBtn": "g_a5a567_playBtn", "panelToggle": "g_a5a567_panelToggle", "panelTpl": "g_a5a567_panelTpl", "panelClose": "g_a5a567_panelClose", "quizOptCorrect": "g_a5a567_quizOptCorrect", "quizOptWrong": "g_a5a567_quizOptWrong", "quizOptReveal": "g_a5a567_quizOptReveal", "quizMarker": "g_a5a567_quizMarker", "quizResult": "g_a5a567_quizResult", "quizCorrectMsg": "g_a5a567_quizCorrectMsg", "quizWrongMsg": "g_a5a567_quizWrongMsg", "tool": "g_a5a567_tool", "toolFallback": "g_a5a567_toolFallback", "toolFallbackTitle": "g_a5a567_toolFallbackTitle", "toolFallbackMeta": "g_a5a567_toolFallbackMeta", "panelHeader": "g_a5a567_panelHeader", "panelTplActive": "g_a5a567_panelTplActive", "panelOnboard": "g_a5a567_panelOnboard", "panelOnboardText": "g_a5a567_panelOnboardText", "panelFlash": "g_a5a567_panelFlash", "panelHint": "g_a5a567_panelHint", "achToasts": "g_a5a567_achToasts", "achToast": "g_a5a567_achToast", "achToastBadge": "g_a5a567_achToastBadge", "achToastBody": "g_a5a567_achToastBody", "achToastName": "g_a5a567_achToastName", "achToastDesc": "g_a5a567_achToastDesc", "panelBadge": "g_a5a567_panelBadge", "panelTitle": "g_a5a567_panelTitle", "panelChevron": "g_a5a567_panelChevron", "panelResizeHandle": "g_a5a567_panelResizeHandle", "panelResizeHandleActive": "g_a5a567_panelResizeHandleActive", "inlineMath": "g_a5a567_inlineMath", "iconNode": "g_a5a567_iconNode", "iconDot": "g_a5a567_iconDot", "blocksFigure": "g_a5a567_blocksFigure", "blocksTitle": "g_a5a567_blocksTitle", "blocksRows": "g_a5a567_blocksRows", "blocksRowLabel": "g_a5a567_blocksRowLabel", "blocksRow": "g_a5a567_blocksRow", "blocksCells": "g_a5a567_blocksCells", "blocksCell": "g_a5a567_blocksCell", "blocksGap": "g_a5a567_blocksGap", "blocksGapPad": "g_a5a567_blocksGapPad", "blocksCaption": "g_a5a567_blocksCaption", "blocksCellWrap": "g_a5a567_blocksCellWrap", "blocksSub": "g_a5a567_blocksSub", "blocksCellOutline": "g_a5a567_blocksCellOutline", "justify": "g_a5a567_justify", "justifyCenter": "g_a5a567_justifyCenter", "justifyEnd": "g_a5a567_justifyEnd", "justifyBetween": "g_a5a567_justifyBetween", "flat": "g_a5a567_flat", "cardFlat": "g_a5a567_cardFlat", "cardFlatText": "g_a5a567_cardFlatText", "mono": "g_a5a567_mono", "textMono": "g_a5a567_textMono", "tone": "g_a5a567_tone", "arrow": "g_a5a567_arrow", "arrowLabel": "g_a5a567_arrowLabel", "blocksCellPlain": "g_a5a567_blocksCellPlain" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
   function inEnum(value, values) {
     return typeof value === "string" && values.includes(value);
   }
@@ -30701,7 +31072,7 @@ ${trimmed2}`;
     return value === void 0 ? {} : { [key]: value };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/file-link.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/file-link.ts
   function parseFileLink(value) {
     if (value.length > 2048) return void 0;
     const hash = value.indexOf("#");
@@ -30730,13 +31101,13 @@ ${trimmed2}`;
     return file === void 0 ? { type: "invalid" } : { type: "file", file };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
-  var import_react4 = __toESM(require_react(), 1);
-  var FileLinkOpenContext = (0, import_react4.createContext)(void 0);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
+  var import_react6 = __toESM(require_react(), 1);
+  var FileLinkOpenContext = (0, import_react6.createContext)(void 0);
   function FileLink({ path: path2, line, label, children }) {
-    const open2 = (0, import_react4.useContext)(FileLinkOpenContext);
-    if (open2 === void 0) return (0, import_react4.createElement)("span", { title: path2 }, children);
-    return (0, import_react4.createElement)("button", {
+    const open2 = (0, import_react6.useContext)(FileLinkOpenContext);
+    if (open2 === void 0) return (0, import_react6.createElement)("span", { title: path2 }, children);
+    return (0, import_react6.createElement)("button", {
       type: "button",
       className: GenuiBlock_default.inlineFileLink,
       title: path2,
@@ -30748,10 +31119,10 @@ ${trimmed2}`;
     }, children);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
   function InlineMath({ source, display }) {
-    const ref = (0, import_react5.useRef)(null);
-    (0, import_react5.useLayoutEffect)(() => {
+    const ref = (0, import_react7.useRef)(null);
+    (0, import_react7.useLayoutEffect)(() => {
       if (ref.current === null) return;
       katex.render(source, ref.current, {
         displayMode: display,
@@ -30762,7 +31133,7 @@ ${trimmed2}`;
         output: "htmlAndMathml"
       });
     }, [source, display]);
-    return (0, import_react5.createElement)("span", { ref, className: GenuiBlock_default.inlineMath });
+    return (0, import_react7.createElement)("span", { ref, className: GenuiBlock_default.inlineMath });
   }
   var INLINE = new RegExp("(?<!`)`[^`\\n]+`(?!`)|\\\\\\\\|\\\\\\$|(?<![\\\\$])\\$\\$(?:\\\\.|[^\\\\])*?\\$\\$|\\\\\\[(?:\\\\(?!\\])[^]|[^\\\\])*?\\\\\\]|\\\\\\((?:\\\\(?!\\))[^]|[^\\\\])*?\\\\\\)|(?<![\\\\$])\\$(?!\\s|\\$)(?:\\\\.|[^$\\\\\\n])+(?<!\\s)\\$(?!\\d|\\$)|\\*\\*[\\s\\S]+?\\*\\*|==[\\s\\S]+?==|\\[[^\\]\\n]+\\]\\([^)\\s]+\\)|\\r?\\n", "g");
   var FENCE_MARKER = /`{3,}|~{3,}/g;
@@ -30804,16 +31175,16 @@ ${trimmed2}`;
       if (token === "\n" || token === "\r\n") {
         out.push("\n");
       } else if (token.startsWith("`")) {
-        out.push((0, import_react5.createElement)("code", { key: key++, className: GenuiBlock_default.inlineCode }, token.slice(1, -1)));
+        out.push((0, import_react7.createElement)("code", { key: key++, className: GenuiBlock_default.inlineCode }, token.slice(1, -1)));
       } else if (token === "\\$" || token === "\\\\") {
         out.push(token.slice(1));
       } else if (token.startsWith("$") || token.startsWith("\\(") || token.startsWith("\\[")) {
         const display = token.startsWith("$$") || token.startsWith("\\[");
         const width = token.startsWith("$") && !display ? 1 : 2;
-        out.push((0, import_react5.createElement)(InlineMath, { key: key++, source: token.slice(width, -width), display }));
+        out.push((0, import_react7.createElement)(InlineMath, { key: key++, source: token.slice(width, -width), display }));
       } else if (token.startsWith("**") || token.startsWith("==")) {
         const bold = token.startsWith("**");
-        out.push((0, import_react5.createElement)(bold ? "strong" : "mark", {
+        out.push((0, import_react7.createElement)(bold ? "strong" : "mark", {
           key: key++,
           className: bold ? GenuiBlock_default.inlineStrong : GenuiBlock_default.inlineMark
         }, renderInline(token.slice(2, -2), allowLinks, depth + 1)));
@@ -30825,7 +31196,7 @@ ${trimmed2}`;
           const target = classifyLinkTarget(parts[2]);
           const label = renderInline(parts[1], false, depth + 1);
           if (target.type === "external" && allowLinks === true) {
-            out.push((0, import_react5.createElement)("a", {
+            out.push((0, import_react7.createElement)("a", {
               key: key++,
               className: GenuiBlock_default.inlineLink,
               href: target.href,
@@ -30833,7 +31204,7 @@ ${trimmed2}`;
               rel: "noreferrer noopener"
             }, label));
           } else if (target.type === "file" && allowLinks !== false) {
-            out.push((0, import_react5.createElement)(FileLink, {
+            out.push((0, import_react7.createElement)(FileLink, {
               key: key++,
               path: target.file.path,
               label: parts[1],
@@ -30850,10 +31221,10 @@ ${trimmed2}`;
     return out.length === 0 ? text2 : out;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
-  var import_react6 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
+  var import_react8 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
   var GENUI_LIMITS = {
     /** Maximum nesting depth of the component tree. */
     maxDepth: 8,
@@ -30939,7 +31310,7 @@ ${trimmed2}`;
     maxJsonDepth: 32
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/schema.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/schema.ts
   var WHEN_OPS = ["eq", "neq", "in", "not-in", "gt", "gte", "lt", "lte", "empty", "not-empty", "checked"];
   var TEXT_SIZES = ["display", "h1", "h2", "h3", "body", "muted", "caption"];
   var TEXT_ALIGNS = ["left", "center", "right"];
@@ -31447,7 +31818,7 @@ ${trimmed2}`;
     return Object.hasOwn(COMPONENT_SCHEMAS, type) ? COMPONENT_SCHEMAS[type] : void 0;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/spec.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/spec.ts
   var GENUI_COMPUTED_CELL = Symbol("dsh-genui-computed-cell");
   var GENUI_CHECKBOX_VALUE = Symbol("dsh-genui-checkbox-value");
   function isComponentRoot(value) {
@@ -31473,7 +31844,7 @@ ${trimmed2}`;
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/table-details.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/table-details.ts
   function prepareTableRows(table, onRowsTruncated) {
     const declaredColumns = table.columns;
     const columnsSpecified = Array.isArray(declaredColumns) && declaredColumns.length > 0;
@@ -31596,7 +31967,7 @@ ${trimmed2}`;
     return JSON.stringify(value);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/walk-spec.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/walk-spec.ts
   function walkGenuiNodes(spec, visitor) {
     const walk = (nodes, path2, depth, ancestorConditions) => {
       if (depth > GENUI_LIMITS.maxDepth) return;
@@ -31640,24 +32011,24 @@ ${trimmed2}`;
     walk(spec.items, "items", 0, []);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
-  var CopyPreviewContext = (0, import_react6.createContext)(void 0);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
+  var CopyPreviewContext = (0, import_react8.createContext)(void 0);
   function useCopyPreviewState(spec) {
-    const paths = (0, import_react6.useMemo)(() => {
+    const paths = (0, import_react8.useMemo)(() => {
       const result = /* @__PURE__ */ new Set();
       walkGenuiNodes(spec, (node, path2) => {
         if (node.type === "copy" && node.expandable === true) result.add(path2);
       });
       return result;
     }, [spec]);
-    const [expanded, setExpanded] = (0, import_react6.useState)(/* @__PURE__ */ new Set());
-    (0, import_react6.useEffect)(() => {
+    const [expanded, setExpanded] = (0, import_react8.useState)(/* @__PURE__ */ new Set());
+    (0, import_react8.useEffect)(() => {
       setExpanded((previous) => {
         const next = new Set([...previous].filter((path2) => paths.has(path2)));
         return next.size === previous.size ? previous : next;
       });
     }, [paths]);
-    const toggle = (0, import_react6.useCallback)((path2) => {
+    const toggle = (0, import_react8.useCallback)((path2) => {
       setExpanded((previous) => {
         const next = new Set(previous);
         if (next.has(path2)) next.delete(path2);
@@ -31665,25 +32036,25 @@ ${trimmed2}`;
         return next;
       });
     }, []);
-    return (0, import_react6.useMemo)(() => ({ expanded, toggle }), [expanded, toggle]);
+    return (0, import_react8.useMemo)(() => ({ expanded, toggle }), [expanded, toggle]);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
-  var import_react46 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
+  var import_react48 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
-  var import_react7 = __toESM(require_react(), 1);
-  var localContext = (0, import_react7.createContext)(void 0);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
+  var import_react9 = __toESM(require_react(), 1);
+  var localContext = (0, import_react9.createContext)(void 0);
   var GenuiActionContext = localContext;
   function useGenuiAction() {
-    return (0, import_react7.useContext)(GenuiActionContext);
+    return (0, import_react9.useContext)(GenuiActionContext);
   }
-  var GenuiSessionContext = (0, import_react7.createContext)(void 0);
+  var GenuiSessionContext = (0, import_react9.createContext)(void 0);
   function useGenuiSessionId() {
-    return (0, import_react7.useContext)(GenuiSessionContext);
+    return (0, import_react9.useContext)(GenuiSessionContext);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
   var STORE_KEY = "dsh.genui.interaction";
   var MAX_BLOCKS = 200;
   function emptyStore() {
@@ -31726,7 +32097,7 @@ ${trimmed2}`;
     writeStore({ order, blocks });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/shared/usage.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/shared/usage.ts
   var CLIENT_METRICS = /* @__PURE__ */ new Set([
     "effect.visible",
     "effect.streamed",
@@ -31795,16 +32166,16 @@ ${trimmed2}`;
     ...Array.from(GENUI_NATIVE_TYPES, (type) => "control." + type)
   ]);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/usage.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/usage.ts
   var record;
   function track(metric) {
     if (record && CLIENT_METRICS.has(metric)) record(metric);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
-  var import_react8 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
+  var import_react10 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
   var EN = {
     "map.title": "Locations",
     "map.canvas": "Interactive map",
@@ -32364,7 +32735,7 @@ ${trimmed2}`;
     "settings.mermaidSizeInvalid": "Height must be {minHeight}\u2013{maxHeight} px and max width {minWidth}\u2013{maxWidth} px."
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/i18n/zh.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/zh.ts
   var ZH = {
     "map.title": "\u5730\u70B9",
     "map.canvas": "\u4EA4\u4E92\u5730\u56FE",
@@ -32921,7 +33292,7 @@ ${trimmed2}`;
     "settings.mermaidSizeInvalid": "\u9AD8\u5EA6\u9700\u5728 {minHeight}\u2013{maxHeight} px\u3001\u6700\u5927\u5BBD\u5EA6\u9700\u5728 {minWidth}\u2013{maxWidth} px \u4E4B\u95F4\u3002"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/i18n/runtime.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/runtime.ts
   var FALLBACK_LOCALE = "en";
   var LOCALE_IDS = ["en", "zh"];
   var DICTS = { en: EN, zh: ZH };
@@ -32967,16 +33338,16 @@ ${trimmed2}`;
     return interpolate(template, params);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
   function useT() {
-    (0, import_react8.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
+    (0, import_react10.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
     return t;
   }
   function useLocaleRevision() {
-    return (0, import_react8.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
+    return (0, import_react10.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
   function emptyState() {
     return { fences: 0, panels: 0, interactions: 0, templates: 0, charts: 0, advanced: 0 };
   }
@@ -33039,7 +33410,7 @@ ${trimmed2}`;
     return ACHIEVEMENTS.filter((a) => unlocked[a.id] === void 0 && a.check(state));
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/achievement-store.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/achievement-store.ts
   var STORE_KEY2 = "dsh.genui.achievements";
   var SEEN_KEY = "dsh.genui.achievements.seen";
   var SEEN_MAX = 200;
@@ -33117,10 +33488,10 @@ ${trimmed2}`;
     applyDelta({ interactions: store.state.interactions + 1 });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
-  var import_react45 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
+  var import_react47 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
   function readValue(field, state) {
     if (state.conditionHidden?.has(field)) return void 0;
     const inFields = Object.hasOwn(state.fields, field) ? state.fields[field] : void 0;
@@ -33260,15 +33631,15 @@ ${trimmed2}`;
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/media-overrides.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/media-overrides.ts
   var overrides;
   function genuiMediaSrc(src) {
     return overrides?.get(src) ?? src;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
-  var import_react9 = __toESM(require_react(), 1);
-  var import_jsx_runtime5 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
+  var import_react11 = __toESM(require_react(), 1);
+  var import_jsx_runtime7 = __toESM(require_jsx_runtime(), 1);
   var AVATAR_COLORS = [
     "var(--dsw-static-deepseek-400)",
     "var(--dsw-static-deepseek-450)",
@@ -33286,15 +33657,15 @@ ${trimmed2}`;
   }
   function ClickFeedbackButton({ className, disabled, onClick, children }) {
     const t2 = useT();
-    const [sent, setSent] = (0, import_react9.useState)(false);
-    const timer2 = (0, import_react9.useRef)(null);
-    (0, import_react9.useEffect)(() => {
+    const [sent, setSent] = (0, import_react11.useState)(false);
+    const timer2 = (0, import_react11.useRef)(null);
+    (0, import_react11.useEffect)(() => {
       return () => {
         if (timer2.current !== null) clearTimeout(timer2.current);
       };
     }, []);
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(import_jsx_runtime7.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
         "button",
         {
           type: "button",
@@ -33308,19 +33679,19 @@ ${trimmed2}`;
           },
           children: [
             children,
-            sent && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: GenuiBlock_default.btnSent, "aria-hidden": true, children: t2("block.triggered") })
+            sent && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.btnSent, "aria-hidden": true, children: t2("block.triggered") })
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: GenuiBlock_default.visuallyHidden, role: "status", children: sent ? t2("block.triggeredPlain") : "" })
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.visuallyHidden, role: "status", children: sent ? t2("block.triggeredPlain") : "" })
     ] });
   }
-  var AudioNode = (0, import_react9.memo)(function AudioNode2({ node }) {
+  var AudioNode = (0, import_react11.memo)(function AudioNode2({ node }) {
     const t2 = useT();
-    const [failed, setFailed] = (0, import_react9.useState)(false);
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("figure", { className: GenuiBlock_default.media, children: [
-      node.alt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("figcaption", { className: GenuiBlock_default.mediaLabel, children: renderInline(node.alt) }),
-      failed ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: GenuiBlock_default.mediaError, role: "alert", children: t2("block.audioError") }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    const [failed, setFailed] = (0, import_react11.useState)(false);
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("figure", { className: GenuiBlock_default.media, children: [
+      node.alt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("figcaption", { className: GenuiBlock_default.mediaLabel, children: renderInline(node.alt) }),
+      failed ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: GenuiBlock_default.mediaError, role: "alert", children: t2("block.audioError") }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
         "audio",
         {
           className: GenuiBlock_default.mediaPlayer,
@@ -33334,12 +33705,12 @@ ${trimmed2}`;
       )
     ] });
   });
-  var VideoNode = (0, import_react9.memo)(function VideoNode2({ node }) {
+  var VideoNode = (0, import_react11.memo)(function VideoNode2({ node }) {
     const t2 = useT();
-    const [failed, setFailed] = (0, import_react9.useState)(false);
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("figure", { className: GenuiBlock_default.media, children: [
-      node.alt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("figcaption", { className: GenuiBlock_default.mediaLabel, children: renderInline(node.alt) }),
-      failed ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: GenuiBlock_default.mediaError, role: "alert", children: t2("block.videoError") }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    const [failed, setFailed] = (0, import_react11.useState)(false);
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("figure", { className: GenuiBlock_default.media, children: [
+      node.alt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("figcaption", { className: GenuiBlock_default.mediaLabel, children: renderInline(node.alt) }),
+      failed ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: GenuiBlock_default.mediaError, role: "alert", children: t2("block.videoError") }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
         "video",
         {
           className: `${GenuiBlock_default.mediaPlayer} ${GenuiBlock_default.videoPlayer}`,
@@ -33358,16 +33729,16 @@ ${trimmed2}`;
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
-  var import_react10 = __toESM(require_react(), 1);
-  var CardResult = (0, import_react10.createContext)(() => {
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
+  var import_react12 = __toESM(require_react(), 1);
+  var CardResult = (0, import_react12.createContext)(() => {
   });
-  var useCardResult = () => (0, import_react10.useContext)(CardResult);
+  var useCardResult = () => (0, import_react12.useContext)(CardResult);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
-  var import_react11 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
+  var import_react13 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
   function tableCellText(value) {
     if (value !== null && typeof value === "object" && Object.hasOwn(value, GENUI_COMPUTED_CELL)) {
       return value.formatted;
@@ -33389,8 +33760,8 @@ ${trimmed2}`;
     return rows.map((row) => row.map(cell).join(",")).join("\n");
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
-  var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
+  var import_jsx_runtime8 = __toESM(require_jsx_runtime(), 1);
   var CHART_COLORS = [
     "var(--dsw-static-deepseek-400)",
     "var(--dsw-static-green-400)",
@@ -33477,7 +33848,7 @@ ${trimmed2}`;
   function CellSpark({ cell }) {
     const display = tableCellText(cell);
     const values = display.split(/[\s,;]+/).map(Number).filter(Number.isFinite);
-    if (values.length < 2) return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(import_jsx_runtime6.Fragment, { children: renderInline(display, false) });
+    if (values.length < 2) return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(import_jsx_runtime8.Fragment, { children: renderInline(display, false) });
     const W = 88;
     const H = 22;
     const pad2 = 2;
@@ -33489,10 +33860,10 @@ ${trimmed2}`;
     const points = coords.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
     const last = coords[coords.length - 1];
     const area = `M ${pad2},${H - pad2} L ${points.split(" ").join(" L ")} L ${last[0].toFixed(1)},${H - pad2} Z`;
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("svg", { className: GenuiBlock_default.cellSpark, viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: area, fill: "var(--dsl-g-accent)", opacity: "0.14" }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("polyline", { points, fill: "none", stroke: "var(--dsl-g-accent)", strokeWidth: "1.5", strokeLinejoin: "round", strokeLinecap: "round", vectorEffect: "non-scaling-stroke" }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: `M ${last[0].toFixed(1)} ${last[1].toFixed(1)} L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`, stroke: "var(--dsl-g-accent)", strokeWidth: 4, strokeLinecap: "round", vectorEffect: "non-scaling-stroke", fill: "none" })
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("svg", { className: GenuiBlock_default.cellSpark, viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: area, fill: "var(--dsl-g-accent)", opacity: "0.14" }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("polyline", { points, fill: "none", stroke: "var(--dsl-g-accent)", strokeWidth: "1.5", strokeLinejoin: "round", strokeLinecap: "round", vectorEffect: "non-scaling-stroke" }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: `M ${last[0].toFixed(1)} ${last[1].toFixed(1)} L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`, stroke: "var(--dsl-g-accent)", strokeWidth: 4, strokeLinecap: "round", vectorEffect: "non-scaling-stroke", fill: "none" })
     ] });
   }
   function CellRing({ cell }) {
@@ -33500,10 +33871,10 @@ ${trimmed2}`;
     const pct = Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
     const R2 = 11;
     const C = 2 * Math.PI * R2;
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: GenuiBlock_default.cellRing, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("svg", { width: 28, height: 28, viewBox: "0 0 28 28", "aria-hidden": "true", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("circle", { cx: 14, cy: 14, r: R2, fill: "none", strokeWidth: 4, className: GenuiBlock_default.ringTrack }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: GenuiBlock_default.cellRing, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("svg", { width: 28, height: 28, viewBox: "0 0 28 28", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("circle", { cx: 14, cy: 14, r: R2, fill: "none", strokeWidth: 4, className: GenuiBlock_default.ringTrack }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
           "circle",
           {
             cx: 14,
@@ -33518,12 +33889,12 @@ ${trimmed2}`;
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.cellRingText, children: renderInline(tableCellText(cell), false) })
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.cellRingText, children: renderInline(tableCellText(cell), false) })
     ] });
   }
   function TableExportChips({ columns, rows }) {
     useT();
-    const [copied, setCopied] = (0, import_react11.useState)(null);
+    const [copied, setCopied] = (0, import_react13.useState)(null);
     const outcome = useCardResult();
     const copy = (kind) => {
       const text2 = kind === "md" ? tableToMarkdown(columns, rows) : tableToCsv(rows);
@@ -33534,27 +33905,27 @@ ${trimmed2}`;
         window.setTimeout(() => setCopied(null), 1200);
       });
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: GenuiBlock_default.tableTools, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: GenuiBlock_default.tableTool, onClick: () => copy("md"), children: copied === "md" ? t("label.copiedDone") : t("block.copyMarkdown") }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: GenuiBlock_default.tableTool, onClick: () => copy("csv"), children: copied === "csv" ? t("label.copiedDone") : t("block.copyCsv") })
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: GenuiBlock_default.tableTools, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("button", { type: "button", className: GenuiBlock_default.tableTool, onClick: () => copy("md"), children: copied === "md" ? t("label.copiedDone") : t("block.copyMarkdown") }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("button", { type: "button", className: GenuiBlock_default.tableTool, onClick: () => copy("csv"), children: copied === "csv" ? t("label.copiedDone") : t("block.copyCsv") })
     ] });
   }
   function CellBar({ cell }) {
     const n = parseSortableNumber(cell);
     const pct = Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: GenuiBlock_default.cellBar, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.cellBarFill, style: { width: `${pct}%` } }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.cellBarText, children: renderInline(tableCellText(cell), false) })
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: GenuiBlock_default.cellBar, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.cellBarFill, style: { width: `${pct}%` } }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.cellBarText, children: renderInline(tableCellText(cell), false) })
     ] });
   }
-  var TableNode = (0, import_react11.memo)(function TableNode2({ node, renderDetail, filterValue, sortValue }) {
+  var TableNode = (0, import_react13.memo)(function TableNode2({ node, renderDetail, filterValue, sortValue }) {
     useT();
     const columns = node.columns.slice(0, GENUI_LIMITS.maxTableCols);
     const rows = tableRowsForDetails(node);
     const types = node.types ?? [];
-    const [sort, setSort] = (0, import_react11.useState)(null);
-    const [collapsed, setCollapsed] = (0, import_react11.useState)(() => /* @__PURE__ */ new Set());
-    const [expanded, setExpanded] = (0, import_react11.useState)(() => /* @__PURE__ */ new Set());
+    const [sort, setSort] = (0, import_react13.useState)(null);
+    const [collapsed, setCollapsed] = (0, import_react13.useState)(() => /* @__PURE__ */ new Set());
+    const [expanded, setExpanded] = (0, import_react13.useState)(() => /* @__PURE__ */ new Set());
     const compare = (a, b, col, dir) => {
       const an = parseSortableNumber(a[col]);
       const bn = parseSortableNumber(b[col]);
@@ -33629,37 +34000,37 @@ ${trimmed2}`;
       const keepTogether = node.wrap === true && !wrap && (isNumeric || isDate);
       const tone = type === "delta" ? tableCellText(cell).trim().startsWith("-") ? "down" : "up" : deltaTone(tableCellText(cell));
       const pillTone = type === "badge" ? badgeTone(tableCellText(cell)) : null;
-      return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
         "td",
         {
           className: [isNumeric ? GenuiBlock_default.tdNum : void 0, keepTogether ? GenuiBlock_default.tdNumNowrap : void 0, wrap].filter((part) => part !== void 0).join(" ") || void 0,
-          children: type === "badge" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: [GenuiBlock_default.cellBadge, pillTone === null ? void 0 : GenuiBlock_default[pillTone]].filter((part) => part !== void 0).join(" "), children: renderInline(tableCellText(cell), true) }) : type === "bar" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CellBar, { cell }) : type === "spark" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CellSpark, { cell }) : type === "ring" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CellRing, { cell }) : type === "index" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.cellIndex, children: rowIndex + 1 }) : tone === null ? renderInline(tableCellText(cell), true) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: `${GenuiBlock_default.tdDelta} ${tone === "up" ? GenuiBlock_default.tdDeltaUp : GenuiBlock_default.tdDeltaDown}`, children: renderInline(tableCellText(cell), true) })
+          children: type === "badge" ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: [GenuiBlock_default.cellBadge, pillTone === null ? void 0 : GenuiBlock_default[pillTone]].filter((part) => part !== void 0).join(" "), children: renderInline(tableCellText(cell), true) }) : type === "bar" ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(CellBar, { cell }) : type === "spark" ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(CellSpark, { cell }) : type === "ring" ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(CellRing, { cell }) : type === "index" ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.cellIndex, children: rowIndex + 1 }) : tone === null ? renderInline(tableCellText(cell), true) : /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: `${GenuiBlock_default.tdDelta} ${tone === "up" ? GenuiBlock_default.tdDeltaUp : GenuiBlock_default.tdDeltaDown}`, children: renderInline(tableCellText(cell), true) })
         },
         j
       );
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: `${GenuiBlock_default.tableWrap}${node.wrap === true ? ` ${GenuiBlock_default.tableWrapProse}` : ""}`, children: [
-      node.export === true && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TableExportChips, { columns, rows }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("table", { className: GenuiBlock_default.table, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tr", { children: columns.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: `${GenuiBlock_default.tableWrap}${node.wrap === true ? ` ${GenuiBlock_default.tableWrapProse}` : ""}`, children: [
+      node.export === true && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(TableExportChips, { columns, rows }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("table", { className: GenuiBlock_default.table, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { children: columns.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
           "th",
           {
             className: [numeric[i] || types[i] === "num" ? GenuiBlock_default.thNum : void 0, cellWrapClass(c)].filter((part) => part !== void 0).join(" ") || void 0,
             "aria-sort": sort !== null && sort.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none",
-            children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("button", { type: "button", className: GenuiBlock_default.thSort, onClick: () => clickHeader(i), children: [
+            children: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("button", { type: "button", className: GenuiBlock_default.thSort, onClick: () => clickHeader(i), children: [
               renderInline(c, false),
-              sort !== null && sort.col === i && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.thSortMark, "aria-hidden": true, children: sort.dir === 1 ? " \u25B2" : " \u25BC" })
+              sort !== null && sort.col === i && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.thSortMark, "aria-hidden": true, children: sort.dir === 1 ? " \u25B2" : " \u25BC" })
             ] })
           },
           i
         )) }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tbody", { children: sortedSections.map((section, si) => {
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tbody", { children: sortedSections.map((section, si) => {
           const headerIndex = section.header?.index ?? si;
           const groupLabel = section.header === null ? "" : tableCellText(section.header.row[0]);
           const isCollapsed = collapsed.has(headerIndex);
-          return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_react11.Fragment, { children: [
-            section.header !== null && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tr", { className: GenuiBlock_default.groupRow, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("td", { colSpan: columns.length, className: cellWrapClass(groupLabel), children: [
-              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_react13.Fragment, { children: [
+            section.header !== null && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { className: GenuiBlock_default.groupRow, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("td", { colSpan: columns.length, className: cellWrapClass(groupLabel), children: [
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
                 "button",
                 {
                   type: "button",
@@ -33669,23 +34040,23 @@ ${trimmed2}`;
                   }),
                   "aria-expanded": !isCollapsed,
                   onClick: () => toggleSection(headerIndex),
-                  children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.groupChevron, "aria-hidden": true, children: isCollapsed ? "\u25B8" : "\u25BE" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.groupChevron, "aria-hidden": true, children: isCollapsed ? "\u25B8" : "\u25BE" })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: GenuiBlock_default.groupLabel, onClick: (event) => {
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: GenuiBlock_default.groupLabel, onClick: (event) => {
                 if (event.target instanceof Element && event.target.closest("a, button")) return;
                 toggleSection(headerIndex);
               }, children: [
                 renderInline(groupLabel, true),
-                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.groupCount, children: section.children.length })
+                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.groupCount, children: section.children.length })
               ] })
             ] }) }),
             !isCollapsed && section.children.map((child) => {
               const detail = node.details?.[child.index] ?? null;
               const open2 = expanded.has(child.index);
-              return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_react11.Fragment, { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tr", { className: section.header === null ? void 0 : GenuiBlock_default.groupChild, children: child.row.slice(0, columns.length).map((cell, j) => j === 0 && detail !== null ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("td", { className: GenuiBlock_default.detailCell, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_react13.Fragment, { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { className: section.header === null ? void 0 : GenuiBlock_default.groupChild, children: child.row.slice(0, columns.length).map((cell, j) => j === 0 && detail !== null ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("td", { className: GenuiBlock_default.detailCell, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
                     "button",
                     {
                       type: "button",
@@ -33695,27 +34066,27 @@ ${trimmed2}`;
                       }),
                       "aria-expanded": open2,
                       onClick: () => toggleDetail(child.index),
-                      children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.detailChevron, "data-open": open2, "aria-hidden": true, children: "\u25B8" })
+                      children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.detailChevron, "data-open": open2, "aria-hidden": true, children: "\u25B8" })
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.detailContent, onClick: (event) => {
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.detailContent, onClick: (event) => {
                     if (event.target instanceof Element && event.target.closest("a, button")) return;
                     toggleDetail(child.index);
                   }, children: renderInline(tableCellText(cell), true) })
                 ] }, j) : renderCell(cell, j, child.visibleIndex)) }),
-                open2 && detail !== null && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tr", { className: GenuiBlock_default.detailRow, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { colSpan: columns.length, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.detailBody, children: renderDetail === void 0 ? null : renderDetail(detail, child.index) }) }) })
+                open2 && detail !== null && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { className: GenuiBlock_default.detailRow, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { colSpan: columns.length, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.detailBody, children: renderDetail === void 0 ? null : renderDetail(detail, child.index) }) }) })
               ] }, child.index);
             })
           ] }, section.header === null ? `s-${si}` : `g-${section.header.index}`);
         }) }),
-        hiddenCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tfoot", { children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tr", { className: GenuiBlock_default.filterRow, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { colSpan: columns.length, children: t("block.filteredRows", { visible: visibleRows.length, total: rows.length }) }) }) }),
-        hasTotals && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tfoot", { children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tr", { children: columns.map((_c, j) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { className: numeric[j] ? GenuiBlock_default.tdNum : void 0, children: j === 0 ? t("block.total") : totals[j] === null ? "" : formatTotal(totals[j]) }, j)) }) })
+        hiddenCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tfoot", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { className: GenuiBlock_default.filterRow, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { colSpan: columns.length, children: t("block.filteredRows", { visible: visibleRows.length, total: rows.length }) }) }) }),
+        hasTotals && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tfoot", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { children: columns.map((_c, j) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { className: numeric[j] ? GenuiBlock_default.tdNum : void 0, children: j === 0 ? t("block.total") : totals[j] === null ? "" : formatTotal(totals[j]) }, j)) }) })
       ] })
     ] });
   });
   function useChartTip() {
-    const [tip, setTip] = (0, import_react11.useState)(null);
-    const show = (0, import_react11.useCallback)((event, rows) => {
+    const [tip, setTip] = (0, import_react13.useState)(null);
+    const show = (0, import_react13.useCallback)((event, rows) => {
       const target = event.currentTarget;
       const host = target.closest("[data-genui-chart], [data-genui-line], [data-genui-donut]");
       if (host === null) return;
@@ -33727,20 +34098,20 @@ ${trimmed2}`;
         rows
       });
     }, []);
-    const hide = (0, import_react11.useCallback)(() => setTip(null), []);
+    const hide = (0, import_react13.useCallback)(() => setTip(null), []);
     return { tip, show, hide };
   }
   function ChartTip({ tip }) {
     if (tip === null) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.chartTip, style: { left: `${tip.x}px`, top: `${tip.y}px` }, role: "tooltip", children: tip.rows.map(([label, value], i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: GenuiBlock_default.chartTipRow, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: renderInline(label) }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.chartTipValue, children: renderInline(String(value)) })
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.chartTip, style: { left: `${tip.x}px`, top: `${tip.y}px` }, role: "tooltip", children: tip.rows.map(([label, value], i) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: GenuiBlock_default.chartTipRow, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: renderInline(label) }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.chartTipValue, children: renderInline(String(value)) })
     ] }, `${label}-${i}`)) });
   }
   function useMeasuredWidth() {
-    const ref = (0, import_react11.useRef)(null);
-    const [width, setWidth] = (0, import_react11.useState)(560);
-    (0, import_react11.useLayoutEffect)(() => {
+    const ref = (0, import_react13.useRef)(null);
+    const [width, setWidth] = (0, import_react13.useState)(560);
+    (0, import_react13.useLayoutEffect)(() => {
       const el = ref.current;
       if (el === null) return;
       const measure = () => {
@@ -33791,14 +34162,14 @@ ${trimmed2}`;
     return formatted.includes(".") ? formatted.replace(/\.?0+$/, "") : formatted;
   }
   function YAxis({ ticks, lo, span }) {
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.chartYAxis, style: { height: 160 }, children: ticks.map((t2) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.chartYTick, style: { bottom: `${(t2 - lo) / span * 100}%` }, children: formatTick(t2) }, t2)) });
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.chartYAxis, style: { height: 160 }, children: ticks.map((t2) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.chartYTick, style: { bottom: `${(t2 - lo) / span * 100}%` }, children: formatTick(t2) }, t2)) });
   }
-  var ChartNode = (0, import_react11.memo)(function ChartNode2({ chart, filterValue }) {
-    const filtered = (0, import_react11.useMemo)(() => applyChartFilter(chart, filterValue), [chart, filterValue]);
+  var ChartNode = (0, import_react13.memo)(function ChartNode2({ chart, filterValue }) {
+    const filtered = (0, import_react13.useMemo)(() => applyChartFilter(chart, filterValue), [chart, filterValue]);
     const kind = filtered.kind ?? "bars";
-    if (kind === "donut") return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(DonutNode, { chart: filtered });
-    if (kind === "line") return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(LineChartNode, { chart: filtered });
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(BarsNode, { chart: filtered });
+    if (kind === "donut") return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(DonutNode, { chart: filtered });
+    if (kind === "line") return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(LineChartNode, { chart: filtered });
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(BarsNode, { chart: filtered });
   });
   function applyChartFilter(chart, filterValue) {
     const needle = filterValue?.trim().toLowerCase();
@@ -33848,7 +34219,7 @@ ${trimmed2}`;
       values: valuesBySeries.map((values) => categoryKeys.map((key) => values.get(key) ?? null))
     };
   }
-  var BarsNode = (0, import_react11.memo)(function BarsNode2({ chart }) {
+  var BarsNode = (0, import_react13.memo)(function BarsNode2({ chart }) {
     useT();
     const { tip, show, hide } = useChartTip();
     const grouped = chart.series !== void 0 ? chart.series.slice(0, GENUI_LIMITS.maxPlotSeries) : void 0;
@@ -33866,19 +34237,19 @@ ${trimmed2}`;
     const positiveMax = stacked ? Math.max(...categoryTotals, 0) : Math.max(...flat, 0);
     if (chart.horizontal === true) {
       const scale = Math.max(positiveMax, 1);
-      const legend = isGrouped ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.chartLegend, children: grouped.map((entry, si) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: GenuiBlock_default.legendItem, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.legendSwatch, style: { background: colors[si] } }),
+      const legend = isGrouped ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.chartLegend, children: grouped.map((entry, si) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: GenuiBlock_default.legendItem, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.legendSwatch, style: { background: colors[si] } }),
         renderInline(entry.label)
       ] }, si)) }) : null;
-      return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: GenuiBlock_default.chart, "data-genui-chart": "bars", role: "img", "aria-label": t("block.chart.barsAria", { count: labels.length }), onMouseLeave: hide, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.hbars, children: labels.map((label, i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: GenuiBlock_default.hbarRow, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.hbarLabel, title: label, children: renderInline(label) }),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.hbarTracks, children: stacked ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.hbarTrack, title: `${label}: ${formatChartValue(categoryTotals[i] ?? 0, categoryFractionDigits[i] ?? 0)}`, children: seriesValues.map((values, si) => {
+      return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: GenuiBlock_default.chart, "data-genui-chart": "bars", role: "img", "aria-label": t("block.chart.barsAria", { count: labels.length }), onMouseLeave: hide, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.hbars, children: labels.map((label, i) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: GenuiBlock_default.hbarRow, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.hbarLabel, title: label, children: renderInline(label) }),
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.hbarTracks, children: stacked ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.hbarTrack, title: `${label}: ${formatChartValue(categoryTotals[i] ?? 0, categoryFractionDigits[i] ?? 0)}`, children: seriesValues.map((values, si) => {
             if (values[i] === null) return null;
             const v = Math.max(0, values[i] ?? 0);
             const total = categoryTotals[i] ?? 0;
             const width = total === 0 ? 0 : v / total * Math.max(0, Math.min(100, total / scale * 100));
-            return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
               "div",
               {
                 className: GenuiBlock_default.hbarSeg,
@@ -33889,10 +34260,10 @@ ${trimmed2}`;
               si
             );
           }) }) : seriesValues.map((values, si) => {
-            if (values[i] === null) return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.hbarTrack }, si);
+            if (values[i] === null) return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.hbarTrack }, si);
             const v = values[i] ?? 0;
             const width = Math.max(0, Math.min(100, Math.max(0, v) / scale * 100));
-            return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.hbarTrack, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.hbarTrack, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
               "div",
               {
                 className: GenuiBlock_default.hbarFill,
@@ -33902,10 +34273,10 @@ ${trimmed2}`;
               }
             ) }, si);
           }) }),
-          showValues && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.hbarValue, children: isGrouped ? formatChartValue(categoryTotals[i] ?? 0, categoryFractionDigits[i] ?? 0) : String(data[i]?.value ?? "") })
+          showValues && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.hbarValue, children: isGrouped ? formatChartValue(categoryTotals[i] ?? 0, categoryFractionDigits[i] ?? 0) : String(data[i]?.value ?? "") })
         ] }, i)) }),
         legend,
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ChartTip, { tip })
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(ChartTip, { tip })
       ] });
     }
     const ticks = niceTicks(isGrouped ? 0 : Math.min(...flat, 0), positiveMax, 4);
@@ -33915,40 +34286,40 @@ ${trimmed2}`;
     const pct = (v) => (v - lo) / span * 100;
     const zero = pct(0);
     const summary = t("block.chart.barsSummary", { count: labels.length, max: formatTick(Math.max(...flat, 0)) });
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: GenuiBlock_default.chart, "data-genui-chart": "bars", role: "img", "aria-label": summary, onMouseLeave: hide, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ChartTip, { tip }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: GenuiBlock_default.chartBody, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(YAxis, { ticks, lo, span }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: GenuiBlock_default.chartPlot, children: [
-          ticks.map((t2) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: t2 === 0 ? GenuiBlock_default.baseline : GenuiBlock_default.gridline, style: { bottom: `${pct(t2)}%` } }, t2)),
-          labels.map((label, i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.barCol, children: stacked ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
-            showValues && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.barValue, style: { bottom: `calc(${pct(categoryTotals[i] ?? 0)}% + 4px)` }, children: formatChartValue(categoryTotals[i] ?? 0, categoryFractionDigits[i] ?? 0) }),
-            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.stack, style: { height: `${Math.max(0, pct(categoryTotals[i] ?? 0))}%` }, children: grouped.map((entry, si) => {
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: GenuiBlock_default.chart, "data-genui-chart": "bars", role: "img", "aria-label": summary, onMouseLeave: hide, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(ChartTip, { tip }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: GenuiBlock_default.chartBody, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(YAxis, { ticks, lo, span }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: GenuiBlock_default.chartPlot, children: [
+          ticks.map((t2) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: t2 === 0 ? GenuiBlock_default.baseline : GenuiBlock_default.gridline, style: { bottom: `${pct(t2)}%` } }, t2)),
+          labels.map((label, i) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.barCol, children: stacked ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
+            showValues && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.barValue, style: { bottom: `calc(${pct(categoryTotals[i] ?? 0)}% + 4px)` }, children: formatChartValue(categoryTotals[i] ?? 0, categoryFractionDigits[i] ?? 0) }),
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.stack, style: { height: `${Math.max(0, pct(categoryTotals[i] ?? 0))}%` }, children: grouped.map((entry, si) => {
               const raw = seriesValues[si]?.[i];
               if (raw === null || raw === void 0) return null;
               const v = Math.max(0, raw);
               const total = categoryTotals[i] ?? 0;
               const segHeight = total === 0 ? 0 : v / total * pct(total);
               const rows = [[entry.label, String(raw)], [t("block.total"), formatChartValue(total, categoryFractionDigits[i] ?? 0)]];
-              return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
                 "div",
                 {
                   className: GenuiBlock_default.stackSeg,
                   style: { height: total === 0 ? "0%" : `${v / total * 100}%`, background: colors[si] },
                   onMouseEnter: (event) => show(event, rows),
                   onMouseMove: (event) => show(event, rows),
-                  children: segHeight >= 11 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.stackValue, children: raw })
+                  children: segHeight >= 11 && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.stackValue, children: raw })
                 },
                 si
               );
             }) })
-          ] }) : isGrouped ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.groupedBars, children: grouped.map((entry, si) => {
+          ] }) : isGrouped ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.groupedBars, children: grouped.map((entry, si) => {
             const value = seriesValues[si]?.[i];
-            if (value === null || value === void 0) return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.groupedBar }, si);
+            if (value === null || value === void 0) return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.groupedBar }, si);
             const v = value;
-            return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: GenuiBlock_default.groupedBar, children: [
-              showValues && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.groupValue, children: String(value) }),
-              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: GenuiBlock_default.groupedBar, children: [
+              showValues && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.groupValue, children: String(value) }),
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
                 "div",
                 {
                   className: GenuiBlock_default.groupedFill,
@@ -33965,9 +34336,9 @@ ${trimmed2}`;
             const v = seriesValues[0][i] ?? 0;
             const top = Math.max(pct(v), zero);
             const bottom = Math.min(pct(v), zero);
-            return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
-              showValues && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.barValue, style: { bottom: `calc(${top}% + 4px)` }, children: String(data[i]?.value ?? "") }),
-              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
+              showValues && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.barValue, style: { bottom: `calc(${top}% + 4px)` }, children: String(data[i]?.value ?? "") }),
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
                 "div",
                 {
                   className: GenuiBlock_default.barFill,
@@ -33985,18 +34356,18 @@ ${trimmed2}`;
           })() }, i))
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.chartLabels, children: labels.map((label, i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.barLabel, children: renderInline(label) }, `${label}-${i}`)) }),
-      isGrouped && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.chartLegend, children: grouped.map((entry, si) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: GenuiBlock_default.legendItem, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.legendSwatch, style: { background: colors[si] } }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.chartLabels, children: labels.map((label, i) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.barLabel, children: renderInline(label) }, `${label}-${i}`)) }),
+      isGrouped && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.chartLegend, children: grouped.map((entry, si) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: GenuiBlock_default.legendItem, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.legendSwatch, style: { background: colors[si] } }),
         renderInline(entry.label)
       ] }, si)) })
     ] });
   });
-  var LineChartNode = (0, import_react11.memo)(function LineChartNode2({ chart }) {
+  var LineChartNode = (0, import_react13.memo)(function LineChartNode2({ chart }) {
     useT();
     const [ref, measured] = useMeasuredWidth();
     const { tip, show, hide } = useChartTip();
-    const gradientId = `genui-line-${(0, import_react11.useId)().replace(/:/g, "")}`;
+    const gradientId = `genui-line-${(0, import_react13.useId)().replace(/:/g, "")}`;
     const grouped = chart.series !== void 0 && chart.series.length > 0 ? chart.series.slice(0, GENUI_LIMITS.maxPlotSeries) : void 0;
     const data = chart.data.slice(0, GENUI_LIMITS.maxChartPoints);
     const aligned = grouped !== void 0 ? alignChartSeries(grouped) : void 0;
@@ -34040,26 +34411,26 @@ ${trimmed2}`;
       min: formatTick(Math.min(...flat, 0)),
       max: formatTick(Math.max(...flat, 0))
     });
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: GenuiBlock_default.lineChart, "data-genui-chart": "line", "data-genui-line": true, ref, role: "img", "aria-label": summary, onMouseLeave: hide, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ChartTip, { tip }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("svg", { width: "100%", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("linearGradient", { id: gradientId, x1: "0", y1: "0", x2: "0", y2: "1", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("stop", { offset: "0%", stopColor: "var(--dsl-g-accent)", stopOpacity: "0.22" }),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("stop", { offset: "100%", stopColor: "var(--dsl-g-accent)", stopOpacity: "0.02" })
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: GenuiBlock_default.lineChart, "data-genui-chart": "line", "data-genui-line": true, ref, role: "img", "aria-label": summary, onMouseLeave: hide, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(ChartTip, { tip }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("svg", { width: "100%", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("linearGradient", { id: gradientId, x1: "0", y1: "0", x2: "0", y2: "1", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("stop", { offset: "0%", stopColor: "var(--dsl-g-accent)", stopOpacity: "0.22" }),
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("stop", { offset: "100%", stopColor: "var(--dsl-g-accent)", stopOpacity: "0.02" })
         ] }) }),
         ticks.map((t2, i) => {
           const ty = y(t2);
-          return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("g", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("line", { x1: padL, x2: W - padR, y1: ty, y2: ty, className: i === 0 ? GenuiBlock_default.lineGridAxis : GenuiBlock_default.lineGrid }),
-            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("text", { x: padL - 8, y: ty + 4, textAnchor: "end", className: GenuiBlock_default.lineTick, children: formatTick(t2) })
+          return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("g", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("line", { x1: padL, x2: W - padR, y1: ty, y2: ty, className: i === 0 ? GenuiBlock_default.lineGridAxis : GenuiBlock_default.lineGrid }),
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("text", { x: padL - 8, y: ty + 4, textAnchor: "end", className: GenuiBlock_default.lineTick, children: formatTick(t2) })
           ] }, t2);
         }),
-        area !== null && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: area, fill: `url(#${gradientId})` }),
-        paths.map((d, si) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d, className: GenuiBlock_default.linePath, style: { stroke: colors[si] } }, si)),
+        area !== null && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: area, fill: `url(#${gradientId})` }),
+        paths.map((d, si) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d, className: GenuiBlock_default.linePath, style: { stroke: colors[si] } }, si)),
         seriesValues.map((values, si) => values.map((v, i) => {
           if (v === null) return null;
           const rows = multi ? [[grouped[si].label, String(v)], [t("block.chart.node"), labels[i] ?? ""]] : [[labels[i] ?? "", String(v)]];
-          return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "circle",
             {
               cx: x(i),
@@ -34073,15 +34444,15 @@ ${trimmed2}`;
             `${si}-${i}`
           );
         })),
-        labels.map((label, i) => i % labelStep === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("text", { x: x(i), y: H - 8, textAnchor: "middle", className: GenuiBlock_default.lineLabel, children: label }, `l-${i}`) : null)
+        labels.map((label, i) => i % labelStep === 0 ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("text", { x: x(i), y: H - 8, textAnchor: "middle", className: GenuiBlock_default.lineLabel, children: label }, `l-${i}`) : null)
       ] }),
-      multi && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.chartLegend, children: grouped.map((entry, si) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: GenuiBlock_default.legendItem, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.legendSwatch, style: { background: colors[si] } }),
+      multi && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.chartLegend, children: grouped.map((entry, si) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: GenuiBlock_default.legendItem, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.legendSwatch, style: { background: colors[si] } }),
         renderInline(entry.label)
       ] }, si)) })
     ] });
   });
-  var DonutNode = (0, import_react11.memo)(function DonutNode2({ chart }) {
+  var DonutNode = (0, import_react13.memo)(function DonutNode2({ chart }) {
     useT();
     const { tip, show, hide } = useChartTip();
     const data = chart.data.slice(0, GENUI_LIMITS.maxChartPoints);
@@ -34094,14 +34465,14 @@ ${trimmed2}`;
     const C = 2 * Math.PI * R2;
     let offset2 = 0;
     const summary = t("block.chart.donutSummary", { count: clamped.length, total: totalText });
-    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: GenuiBlock_default.donut, "data-genui-chart": "donut", "data-genui-donut": true, role: "img", "aria-label": summary, onMouseLeave: hide, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ChartTip, { tip }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("svg", { width: SIZE, height: SIZE, viewBox: `0 0 ${SIZE} ${SIZE}`, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("circle", { cx: SIZE / 2, cy: SIZE / 2, r: R2, fill: "none", strokeWidth: STROKE, className: GenuiBlock_default.donutTrack }),
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: GenuiBlock_default.donut, "data-genui-chart": "donut", "data-genui-donut": true, role: "img", "aria-label": summary, onMouseLeave: hide, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(ChartTip, { tip }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("svg", { width: SIZE, height: SIZE, viewBox: `0 0 ${SIZE} ${SIZE}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("circle", { cx: SIZE / 2, cy: SIZE / 2, r: R2, fill: "none", strokeWidth: STROKE, className: GenuiBlock_default.donutTrack }),
         clamped.map((d, i) => {
           const frac = d.v / total;
           const len = frac * C;
-          const el = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          const el = /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "circle",
             {
               cx: SIZE / 2,
@@ -34122,13 +34493,13 @@ ${trimmed2}`;
           offset2 += len;
           return el;
         }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("text", { x: SIZE / 2, y: SIZE / 2 - 2, textAnchor: "middle", className: GenuiBlock_default.donutTotal, children: totalText }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("text", { x: SIZE / 2, y: SIZE / 2 + 16, textAnchor: "middle", className: GenuiBlock_default.donutTotalLabel, children: t("block.total") })
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("text", { x: SIZE / 2, y: SIZE / 2 - 2, textAnchor: "middle", className: GenuiBlock_default.donutTotal, children: totalText }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("text", { x: SIZE / 2, y: SIZE / 2 + 16, textAnchor: "middle", className: GenuiBlock_default.donutTotalLabel, children: t("block.total") })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: GenuiBlock_default.donutLegend, children: clamped.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: GenuiBlock_default.legendItem, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: GenuiBlock_default.legendSwatch, style: { background: seriesColor(i, data.length, d.color, chart.palette) ?? "var(--dsw-alias-state-business-primary, #4f8ef7)" } }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: renderInline(d.label) }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: GenuiBlock_default.donutPct, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: GenuiBlock_default.donutLegend, children: clamped.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: GenuiBlock_default.legendItem, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: GenuiBlock_default.legendSwatch, style: { background: seriesColor(i, data.length, d.color, chart.palette) ?? "var(--dsw-alias-state-business-primary, #4f8ef7)" } }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: renderInline(d.label) }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: GenuiBlock_default.donutPct, children: [
           String(d.value),
           " \xB7 ",
           (d.v / total * 100).toFixed(1),
@@ -34138,10 +34509,10 @@ ${trimmed2}`;
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
-  var import_react12 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
+  var import_react14 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
   var SAFE_MATH_LIMITS = {
     maxExpressionLength: 512,
     maxDepth: 32
@@ -34412,7 +34783,7 @@ ${trimmed2}`;
     return points;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/date-picker.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/date-picker.ts
   function isIsoDate(value) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000-")) return false;
     const parsed = /* @__PURE__ */ new Date(`${value}T00:00:00.000Z`);
@@ -34428,7 +34799,7 @@ ${trimmed2}`;
     return true;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/submission-registry.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/submission-registry.ts
   function isGroupedMultiChoice(node) {
     return node.group !== void 0 && node.mode === "multi" && node.answer === void 0;
   }
@@ -34566,27 +34937,27 @@ ${trimmed2}`;
     return { scope, answered, total, localGradeEligible, hasOutOfScopePayload };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
-  var import_jsx_runtime7 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
+  var import_jsx_runtime9 = __toESM(require_jsx_runtime(), 1);
   function RadioNode({ node, onAction, answers }) {
     const action = node.action;
     const group = node.group;
     const grouped = group !== void 0;
     const options = node.options.slice(0, GENUI_LIMITS.maxOptions);
     const restoredIndex = group !== void 0 && answers?.answers[group] !== void 0 ? options.indexOf(answers.answers[group]) : -1;
-    const [selected, setSelected] = (0, import_react12.useState)(restoredIndex >= 0 ? restoredIndex : node.selected ?? null);
-    const uid = (0, import_react12.useId)();
+    const [selected, setSelected] = (0, import_react14.useState)(restoredIndex >= 0 ? restoredIndex : node.selected ?? null);
+    const uid = (0, import_react14.useId)();
     const locked = grouped && answers?.locked === true;
-    (0, import_react12.useEffect)(() => {
+    (0, import_react14.useEffect)(() => {
       if (group === void 0) return;
       if (node.selected !== void 0 && options[node.selected] !== void 0 && answers?.answers[group] === void 0) {
         answers?.setAnswer(group, options[node.selected]);
       }
     }, [group, node.label, node.answer, node.explanation, node.options, node.selected]);
-    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: GenuiBlock_default.fieldGroup, role: "radiogroup", "aria-label": node.label, children: [
-      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.fieldLabel, children: renderInline(node.label, false) }),
-      options.map((opt2, i) => /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("label", { className: GenuiBlock_default.radio, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: GenuiBlock_default.fieldGroup, role: "radiogroup", "aria-label": node.label, children: [
+      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.fieldLabel, children: renderInline(node.label, false) }),
+      options.map((opt2, i) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("label", { className: GenuiBlock_default.radio, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
           "input",
           {
             type: "radio",
@@ -34603,7 +34974,7 @@ ${trimmed2}`;
             }
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { children: renderInline(opt2, false) })
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: renderInline(opt2, false) })
       ] }, i))
     ] });
   }
@@ -34654,48 +35025,48 @@ ${trimmed2}`;
     if (submitted) {
       const graded = scope.filter((member) => member.kind === "radio" && recorded[member.key] !== void 0 && member.answer !== void 0);
       const score = graded.filter((member) => recorded[member.key] === correctLabelOf(member)).length;
-      return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: GenuiBlock_default.gradeWrap, "data-genui-grade": true, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: GenuiBlock_default.gradeScore, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: GenuiBlock_default.gradeScoreValue, children: [
+      return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: GenuiBlock_default.gradeWrap, "data-genui-grade": true, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: GenuiBlock_default.gradeScore, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: GenuiBlock_default.gradeScoreValue, children: [
             score,
             " / ",
             graded.length
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: GenuiBlock_default.gradeScoreLabel, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: GenuiBlock_default.gradeScoreLabel, children: [
             t2("block.score"),
             graded.length < scope.length ? t2("block.scoreUngraded", { count: scope.length - graded.length }) : ""
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: GenuiBlock_default.gradeList, children: scope.map((m) => {
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: GenuiBlock_default.gradeList, children: scope.map((m) => {
           if (m.kind !== "radio") return null;
           const entry = recorded[m.key];
           if (entry === void 0) return null;
           const correct = correctLabelOf(m);
           if (correct === void 0) {
-            return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: GenuiBlock_default.gradeItem, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.gradeQ, children: renderInline(m.label) }),
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: GenuiBlock_default.gradeAns, children: [
+            return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: GenuiBlock_default.gradeItem, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.gradeQ, children: renderInline(m.label) }),
+              /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: GenuiBlock_default.gradeAns, children: [
                 t2("block.yourAnswer"),
                 renderInline(entry)
               ] })
             ] }, m.key);
           }
           const isCorrect = entry === correct;
-          return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: `${GenuiBlock_default.gradeItem} ${isCorrect ? GenuiBlock_default.gradeItemOk : GenuiBlock_default.gradeItemNo}`, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.gradeQ, children: renderInline(m.label) }),
-            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.gradeTag, children: isCorrect ? "\u2713" : "\u2717" }),
-            /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: GenuiBlock_default.gradeAns, children: [
+          return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: `${GenuiBlock_default.gradeItem} ${isCorrect ? GenuiBlock_default.gradeItemOk : GenuiBlock_default.gradeItemNo}`, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.gradeQ, children: renderInline(m.label) }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.gradeTag, children: isCorrect ? "\u2713" : "\u2717" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: GenuiBlock_default.gradeAns, children: [
               t2("block.yourAnswer"),
               renderInline(entry),
-              !isCorrect && /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: GenuiBlock_default.gradeRight, children: [
+              !isCorrect && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: GenuiBlock_default.gradeRight, children: [
                 t2("block.correctAnswer"),
                 renderInline(correct ?? "")
               ] })
             ] }),
-            m.explanation !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.gradeExp, children: renderInline(m.explanation) })
+            m.explanation !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.gradeExp, children: renderInline(m.explanation) })
           ] }, m.key);
         }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
           "button",
           {
             type: "button",
@@ -34711,8 +35082,8 @@ ${trimmed2}`;
         )
       ] });
     }
-    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: GenuiBlock_default.submitRow, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: GenuiBlock_default.submitRow, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         "button",
         {
           type: "button",
@@ -34735,15 +35106,15 @@ ${trimmed2}`;
           children: renderInline(node.label, false)
         }
       ),
-      total > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.submitHint, "aria-live": "polite", children: t2("block.selectedCount", { answered, total }) })
+      total > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.submitHint, "aria-live": "polite", children: t2("block.selectedCount", { answered, total }) })
     ] });
   }
   function SwitchNode({ node, onAction }) {
-    const [on, setOn] = (0, import_react12.useState)(node.checked === true);
+    const [on, setOn] = (0, import_react14.useState)(node.checked === true);
     const action = node.action;
-    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("label", { className: GenuiBlock_default.switchRow, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.switchLabel, children: renderInline(node.label, false) }),
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("label", { className: GenuiBlock_default.switchRow, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.switchLabel, children: renderInline(node.label, false) }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         "button",
         {
           type: "button",
@@ -34755,7 +35126,7 @@ ${trimmed2}`;
             setOn(next);
             if (action !== void 0 && onAction !== void 0) onAction(action, { type: "switch", checked: next });
           },
-          children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.switchKnob })
+          children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.switchKnob })
         }
       )
     ] });
@@ -34765,9 +35136,9 @@ ${trimmed2}`;
     const id = node.id;
     const restored = id !== void 0 && answers?.fields !== void 0 && Object.hasOwn(answers.fields, id) ? Number(answers.fields[id]) : NaN;
     const initial = Number.isFinite(restored) ? restored : node.value ?? node.min ?? 0;
-    const [value, setValue] = (0, import_react12.useState)(initial);
-    const mounted = (0, import_react12.useRef)(false);
-    (0, import_react12.useEffect)(() => {
+    const [value, setValue] = (0, import_react14.useState)(initial);
+    const mounted = (0, import_react14.useRef)(false);
+    (0, import_react14.useEffect)(() => {
       if (mounted.current) return;
       mounted.current = true;
       if (id !== void 0) answers?.setField(id, String(initial));
@@ -34777,9 +35148,9 @@ ${trimmed2}`;
         onAction(action, { type: "slider", value: v, ...id !== void 0 ? { id } : {} });
       }
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("label", { className: GenuiBlock_default.sliderRow, children: [
-      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.fieldLabel, children: renderInline(node.label, false) }),
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("label", { className: GenuiBlock_default.sliderRow, children: [
+      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.fieldLabel, children: renderInline(node.label, false) }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         "input",
         {
           type: "range",
@@ -34797,13 +35168,13 @@ ${trimmed2}`;
           }
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: GenuiBlock_default.sliderValue, children: value })
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: GenuiBlock_default.sliderValue, children: value })
     ] });
   }
   function useImeComposing() {
-    const composing = (0, import_react12.useRef)(false);
-    const timer2 = (0, import_react12.useRef)(null);
-    (0, import_react12.useEffect)(() => {
+    const composing = (0, import_react14.useRef)(false);
+    const timer2 = (0, import_react14.useRef)(null);
+    (0, import_react14.useEffect)(() => {
       return () => {
         if (timer2.current !== null) clearTimeout(timer2.current);
       };
@@ -34836,9 +35207,9 @@ ${trimmed2}`;
     const options = node.options.slice(0, GENUI_LIMITS.maxOptions);
     const restored = id !== void 0 && answers?.fields !== void 0 && Object.hasOwn(answers.fields, id) ? options.indexOf(answers.fields[id]) : -1;
     const defaultValue = restored >= 0 ? options[restored] : node.selected !== void 0 && options[node.selected] !== void 0 ? options[node.selected] : null;
-    const [value, setValue] = (0, import_react12.useState)(defaultValue);
-    const mounted = (0, import_react12.useRef)(false);
-    (0, import_react12.useEffect)(() => {
+    const [value, setValue] = (0, import_react14.useState)(defaultValue);
+    const mounted = (0, import_react14.useRef)(false);
+    (0, import_react14.useEffect)(() => {
       if (mounted.current) return;
       mounted.current = true;
       if (id !== void 0 && defaultValue !== null) {
@@ -34850,9 +35221,9 @@ ${trimmed2}`;
         onAction(action, { type: "select", value: v, ...id !== void 0 ? { id } : {} });
       }
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("label", { className: GenuiBlock_default.field, children: [
-      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { children: renderInline(node.label, false) }),
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("label", { className: GenuiBlock_default.field, children: [
+      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: renderInline(node.label, false) }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
         "select",
         {
           className: GenuiBlock_default.select,
@@ -34864,8 +35235,8 @@ ${trimmed2}`;
             send(v);
           },
           children: [
-            value === null && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("option", { value: "", hidden: true, disabled: true, children: t2("block.selectPlaceholder") }),
-            options.map((o, i) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("option", { value: o, children: o }, i))
+            value === null && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("option", { value: "", hidden: true, disabled: true, children: t2("block.selectPlaceholder") }),
+            options.map((o, i) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("option", { value: o, children: o }, i))
           ]
         }
       )
@@ -34878,11 +35249,11 @@ ${trimmed2}`;
     const secret = node.inputType === "password";
     const numeric = node.inputType === "number";
     const restored = !secret && id !== void 0 && answers?.fields !== void 0 && Object.hasOwn(answers.fields, id) ? answers.fields[id] : void 0;
-    const [value, setValue] = (0, import_react12.useState)(() => {
+    const [value, setValue] = (0, import_react14.useState)(() => {
       const initial = secret ? "" : restored ?? node.value ?? "";
       return node.inputType === "color" ? /^#[0-9a-f]{6}$/i.test(initial) ? initial.toLowerCase() : "#000000" : initial;
     });
-    const lastSent = (0, import_react12.useRef)(value);
+    const lastSent = (0, import_react14.useRef)(value);
     const setField = answers?.setField;
     const send = (submit) => {
       if (numeric && value.trim() !== "" && parseDecimalNumber(value) === void 0) return;
@@ -34892,12 +35263,12 @@ ${trimmed2}`;
       }
     };
     const ime = useImeComposing();
-    (0, import_react12.useEffect)(() => {
+    (0, import_react14.useEffect)(() => {
       if (!secret && id !== void 0 && value.trim() !== "") setField?.(id, value);
     }, [id, value, secret, setField]);
-    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("label", { className: GenuiBlock_default.field, children: [
-      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { children: renderInline(node.label, false) }),
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("label", { className: GenuiBlock_default.field, children: [
+      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: renderInline(node.label, false) }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         "input",
         {
           className: GenuiBlock_default.input,
@@ -34931,15 +35302,15 @@ ${trimmed2}`;
           }
         }
       ),
-      numeric && value.trim() !== "" && parseDecimalNumber(value) === void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { role: "alert", children: t2("block.invalidNumber") })
+      numeric && value.trim() !== "" && parseDecimalNumber(value) === void 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { role: "alert", children: t2("block.invalidNumber") })
     ] });
   }
   function TextareaNode({ node, onAction, answers }) {
     const action = node.action;
     const id = node.id;
     const restored = id !== void 0 && answers?.fields !== void 0 && Object.hasOwn(answers.fields, id) ? answers.fields[id] : void 0;
-    const [value, setValue] = (0, import_react12.useState)(() => restored ?? node.value ?? "");
-    const lastSent = (0, import_react12.useRef)(value);
+    const [value, setValue] = (0, import_react14.useState)(() => restored ?? node.value ?? "");
+    const lastSent = (0, import_react14.useRef)(value);
     const send = (submit) => {
       if (action !== void 0 && onAction !== void 0) {
         lastSent.current = value;
@@ -34947,17 +35318,17 @@ ${trimmed2}`;
       }
     };
     const ime = useImeComposing();
-    const mounted = (0, import_react12.useRef)(false);
-    (0, import_react12.useEffect)(() => {
+    const mounted = (0, import_react14.useRef)(false);
+    (0, import_react14.useEffect)(() => {
       if (mounted.current) return;
       mounted.current = true;
       if (id !== void 0 && value.trim() !== "") {
         answers?.setField(id, value);
       }
     }, []);
-    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("label", { className: GenuiBlock_default.field, children: [
-      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { children: renderInline(node.label, false) }),
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("label", { className: GenuiBlock_default.field, children: [
+      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: renderInline(node.label, false) }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         "textarea",
         {
           className: GenuiBlock_default.textarea,
@@ -34985,9 +35356,9 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
-  var import_react13 = __toESM(require_react(), 1);
-  var import_jsx_runtime8 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
+  var import_react15 = __toESM(require_react(), 1);
+  var import_jsx_runtime10 = __toESM(require_jsx_runtime(), 1);
   function CheckboxNode({ node, onAction, answers }) {
     const group = node.group;
     const value = node[GENUI_CHECKBOX_VALUE] ?? node.label;
@@ -34995,13 +35366,13 @@ ${trimmed2}`;
     const hasRecordedGroup = group !== void 0 && Object.prototype.hasOwnProperty.call(answers?.multiAnswers ?? {}, group);
     const recorded = group === void 0 ? void 0 : answers?.multiAnswers[group];
     const groupChecked = hasRecordedGroup ? Array.isArray(recorded) && recorded.includes(value) : node.checked === true;
-    const [checked, setChecked] = (0, import_react13.useState)(node.checked === true);
-    (0, import_react13.useEffect)(() => {
+    const [checked, setChecked] = (0, import_react15.useState)(node.checked === true);
+    (0, import_react15.useEffect)(() => {
       if (group === void 0 || node.checked !== true || hasRecordedGroup) return;
       answers?.setMultiAnswer(group, value, true);
     }, [group, node.checked, value, hasRecordedGroup]);
-    return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("label", { className: GenuiBlock_default.checkbox, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("label", { className: GenuiBlock_default.checkbox, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
         "input",
         {
           type: "checkbox",
@@ -35017,19 +35388,19 @@ ${trimmed2}`;
           }
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: renderInline(node.label, false) })
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: renderInline(node.label, false) })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
-  var import_react17 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
+  var import_react19 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
   var mermaid_zoom_default = { "host": "g_bda4da_host", "markdown": "g_bda4da_markdown", "surface": "g_bda4da_surface", "frame": "g_bda4da_frame", "diagram": "g_bda4da_diagram", "module": "g_bda4da_module", "css": "g_bda4da_css", "mermaid": "g_bda4da_mermaid", "opener": "g_bda4da_opener", "expand": "g_bda4da_expand", "dialog": "g_bda4da_dialog", "fullscreenHost": "g_bda4da_fullscreenHost", "shell": "g_bda4da_shell", "fullscreen": "g_bda4da_fullscreen", "head": "g_bda4da_head", "stage": "g_bda4da_stage", "hint": "g_bda4da_hint", "title": "g_bda4da_title", "tools": "g_bda4da_tools", "tool": "g_bda4da_tool", "close": "g_bda4da_close" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
-  var import_react14 = __toESM(require_react(), 1);
-  var import_jsx_runtime9 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
+  var import_react16 = __toESM(require_react(), 1);
+  var import_jsx_runtime11 = __toESM(require_jsx_runtime(), 1);
   var STEP = 1.25;
   var WHEEL_PIXELS_PER_STEP = 120;
   var MAX_WHEEL_PIXELS = 240;
@@ -35043,25 +35414,25 @@ ${trimmed2}`;
   var MAX_SCALE = 8;
   function MermaidZoomDialog({ html, open: open2, onClose }) {
     const t2 = useT();
-    const id = (0, import_react14.useId)();
-    const dialogRef = (0, import_react14.useRef)(null);
-    const shellRef = (0, import_react14.useRef)(null);
-    const closeRef = (0, import_react14.useRef)(null);
-    const fullscreenButtonRef = (0, import_react14.useRef)(null);
-    const stageRef = (0, import_react14.useRef)(null);
-    const drag = (0, import_react14.useRef)(null);
-    const [scale, setScale] = (0, import_react14.useState)(1);
-    const [offset2, setOffset] = (0, import_react14.useState)({ x: 0, y: 0 });
-    const [fullscreen, setFullscreen] = (0, import_react14.useState)(false);
-    const [fullscreenSupported] = (0, import_react14.useState)(() => typeof document !== "undefined" && typeof document.documentElement.requestFullscreen === "function" && typeof Element !== "undefined" && "requestFullscreen" in Element.prototype);
-    const reset = (0, import_react14.useCallback)(() => {
+    const id = (0, import_react16.useId)();
+    const dialogRef = (0, import_react16.useRef)(null);
+    const shellRef = (0, import_react16.useRef)(null);
+    const closeRef = (0, import_react16.useRef)(null);
+    const fullscreenButtonRef = (0, import_react16.useRef)(null);
+    const stageRef = (0, import_react16.useRef)(null);
+    const drag = (0, import_react16.useRef)(null);
+    const [scale, setScale] = (0, import_react16.useState)(1);
+    const [offset2, setOffset] = (0, import_react16.useState)({ x: 0, y: 0 });
+    const [fullscreen, setFullscreen] = (0, import_react16.useState)(false);
+    const [fullscreenSupported] = (0, import_react16.useState)(() => typeof document !== "undefined" && typeof document.documentElement.requestFullscreen === "function" && typeof Element !== "undefined" && "requestFullscreen" in Element.prototype);
+    const reset = (0, import_react16.useCallback)(() => {
       setScale(1);
       setOffset({ x: 0, y: 0 });
     }, []);
-    const zoomBy = (0, import_react14.useCallback)((factor) => {
+    const zoomBy = (0, import_react16.useCallback)((factor) => {
       setScale((previous) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, previous * factor)));
     }, []);
-    (0, import_react14.useLayoutEffect)(() => {
+    (0, import_react16.useLayoutEffect)(() => {
       if (!open2) return;
       const dialog = dialogRef.current;
       if (dialog === null) return;
@@ -35072,7 +35443,7 @@ ${trimmed2}`;
       reset();
       closeRef.current?.focus({ preventScroll: true });
     }, [open2, reset]);
-    (0, import_react14.useEffect)(() => {
+    (0, import_react16.useEffect)(() => {
       const shell = shellRef.current;
       if (shell === null) return;
       const onFullscreenChange = () => {
@@ -35085,7 +35456,7 @@ ${trimmed2}`;
       document.addEventListener("fullscreenchange", onFullscreenChange);
       return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
     }, []);
-    (0, import_react14.useEffect)(() => {
+    (0, import_react16.useEffect)(() => {
       if (open2) return;
       setFullscreen(false);
       const shell = shellRef.current;
@@ -35094,7 +35465,7 @@ ${trimmed2}`;
         });
       }
     }, [open2]);
-    (0, import_react14.useEffect)(() => {
+    (0, import_react16.useEffect)(() => {
       const shell = shellRef.current;
       if (shell === null) return;
       return () => {
@@ -35104,7 +35475,7 @@ ${trimmed2}`;
         }
       };
     }, []);
-    (0, import_react14.useEffect)(() => {
+    (0, import_react16.useEffect)(() => {
       const stage = stageRef.current;
       if (stage === null || !open2) return;
       let lastPixelWheelAt = -Infinity;
@@ -35227,7 +35598,7 @@ ${trimmed2}`;
       }
       onClose();
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
       "dialog",
       {
         ref: dialogRef,
@@ -35238,14 +35609,14 @@ ${trimmed2}`;
         onClose: onDialogClose,
         onKeyDown,
         onClick: onDialogClick,
-        children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { ref: shellRef, className: `${mermaid_zoom_default.shell}${fullscreen ? ` ${mermaid_zoom_default.fullscreen}` : ""}`, "data-genui-mermaid-shell": true, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: mermaid_zoom_default.head, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("h3", { className: mermaid_zoom_default.title, id: `${id}-title`, children: t2("block.mermaidZoom") }),
-            /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: mermaid_zoom_default.tools, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: mermaid_zoom_default.tool, "aria-label": t2("block.mermaidZoomOut"), onClick: () => zoomBy(1 / STEP), children: "\u2212" }),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: mermaid_zoom_default.tool, "aria-label": t2("block.mermaidZoomIn"), onClick: () => zoomBy(STEP), children: "+" }),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: mermaid_zoom_default.tool, "aria-label": t2("block.mermaidZoomReset"), onClick: reset, children: t2("block.mermaidZoomReset") }),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+        children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { ref: shellRef, className: `${mermaid_zoom_default.shell}${fullscreen ? ` ${mermaid_zoom_default.fullscreen}` : ""}`, "data-genui-mermaid-shell": true, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: mermaid_zoom_default.head, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("h3", { className: mermaid_zoom_default.title, id: `${id}-title`, children: t2("block.mermaidZoom") }),
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: mermaid_zoom_default.tools, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("button", { type: "button", className: mermaid_zoom_default.tool, "aria-label": t2("block.mermaidZoomOut"), onClick: () => zoomBy(1 / STEP), children: "\u2212" }),
+              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("button", { type: "button", className: mermaid_zoom_default.tool, "aria-label": t2("block.mermaidZoomIn"), onClick: () => zoomBy(STEP), children: "+" }),
+              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("button", { type: "button", className: mermaid_zoom_default.tool, "aria-label": t2("block.mermaidZoomReset"), onClick: reset, children: t2("block.mermaidZoomReset") }),
+              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
                 "button",
                 {
                   ref: fullscreenButtonRef,
@@ -35258,10 +35629,10 @@ ${trimmed2}`;
                   children: fullscreen ? t2("block.mermaidFullscreenExit") : t2("block.mermaidFullscreen")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { ref: closeRef, type: "button", className: mermaid_zoom_default.close, "aria-label": t2("block.mermaidClose"), onClick: closeDialog, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { "aria-hidden": "true", children: "\xD7" }) })
+              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("button", { ref: closeRef, type: "button", className: mermaid_zoom_default.close, "aria-label": t2("block.mermaidClose"), onClick: closeDialog, children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { "aria-hidden": "true", children: "\xD7" }) })
             ] })
           ] }),
-          open2 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+          open2 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
             "div",
             {
               ref: stageRef,
@@ -35272,7 +35643,7 @@ ${trimmed2}`;
               onPointerUp,
               onPointerCancel: onPointerUp,
               onLostPointerCapture,
-              children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+              children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
                 "div",
                 {
                   className: mermaid_zoom_default.surface,
@@ -35283,13 +35654,13 @@ ${trimmed2}`;
               )
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: mermaid_zoom_default.hint, children: t2(fullscreen ? "block.mermaidZoomHintFullscreen" : "block.mermaidZoomHint") })
+          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("p", { className: mermaid_zoom_default.hint, children: t2(fullscreen ? "block.mermaidZoomHintFullscreen" : "block.mermaidZoomHint") })
         ] })
       }
     );
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-lazy.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-lazy.ts
   init_asset_loader();
   var jobs = [];
   var active2 = false;
@@ -35379,14 +35750,14 @@ ${trimmed2}`;
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
-  var import_react15 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
+  var import_react17 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
   var PlotBlock_default = { "module": "g_a03e72_module", "css": "g_a03e72_css", "block": "g_a03e72_block", "title": "g_a03e72_title", "gridLine": "g_a03e72_gridLine", "axis": "g_a03e72_axis", "tick": "g_a03e72_tick", "line": "g_a03e72_line", "area": "g_a03e72_area", "scatterDot": "g_a03e72_scatterDot", "legend": "g_a03e72_legend", "legendItem": "g_a03e72_legendItem", "legendSwatch": "g_a03e72_legendSwatch", "empty": "g_a03e72_empty", "emptyRow": "g_a03e72_emptyRow", "surface": "g_a03e72_surface", "plotTools": "g_a03e72_plotTools", "plotHint": "g_a03e72_plotHint", "plotReset": "g_a03e72_plotReset", "sliders": "g_a03e72_sliders", "sliderRow": "g_a03e72_sliderRow", "sliderName": "g_a03e72_sliderName", "slider": "g_a03e72_slider", "sliderValue": "g_a03e72_sliderValue", "animBar": "g_a03e72_animBar", "playBtn": "g_a03e72_playBtn", "animTrack": "g_a03e72_animTrack", "animFill": "g_a03e72_animFill", "resetBtn": "g_a03e72_resetBtn", "slidersHead": "g_a03e72_slidersHead", "slidersTitle": "g_a03e72_slidersTitle" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
-  var import_jsx_runtime10 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
+  var import_jsx_runtime12 = __toESM(require_jsx_runtime(), 1);
   var PLOT_COLORS = [
     "var(--dsw-static-deepseek-400)",
     "var(--dsw-static-green-400)",
@@ -35439,7 +35810,7 @@ ${trimmed2}`;
   }
   function Polyline({ points, className, color: color2 }) {
     const key = points.length > 40 ? `${points.slice(0, 16)}|${points.slice(-16)}` : points;
-    return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
       "polyline",
       {
         points,
@@ -35449,7 +35820,7 @@ ${trimmed2}`;
       key
     );
   }
-  var PlotBlock = (0, import_react15.memo)(function PlotBlock2({
+  var PlotBlock = (0, import_react17.memo)(function PlotBlock2({
     series,
     xMin: propXMin = -5,
     xMax: propXMax = 5,
@@ -35458,7 +35829,7 @@ ${trimmed2}`;
     title
   }) {
     const t2 = useT();
-    const [view, setView] = (0, import_react15.useState)(() => {
+    const [view, setView] = (0, import_react17.useState)(() => {
       const defaults = {};
       for (const [si, s] of series.entries()) {
         for (const p of s.params ?? []) {
@@ -35481,8 +35852,8 @@ ${trimmed2}`;
         yMax: yMax ?? autoHi
       };
     });
-    const dragRef = (0, import_react15.useRef)(null);
-    const [params, setParams] = (0, import_react15.useState)(() => ({}));
+    const dragRef = (0, import_react17.useRef)(null);
+    const [params, setParams] = (0, import_react17.useState)(() => ({}));
     const animParam = (() => {
       for (const [si, s] of series.entries()) {
         for (const p of s.params ?? []) {
@@ -35493,10 +35864,10 @@ ${trimmed2}`;
       }
       return null;
     })();
-    const [playing, setPlaying] = (0, import_react15.useState)(false);
-    const [animProgress, setAnimProgress] = (0, import_react15.useState)(0);
-    const animRef = (0, import_react15.useRef)(null);
-    (0, import_react15.useEffect)(() => {
+    const [playing, setPlaying] = (0, import_react17.useState)(false);
+    const [animProgress, setAnimProgress] = (0, import_react17.useState)(0);
+    const animRef = (0, import_react17.useRef)(null);
+    (0, import_react17.useEffect)(() => {
       if (!playing || animParam === null) return;
       const key = `${animParam.si}:${animParam.param.name}`;
       let cycleFrom = params[key] ?? animParam.param.value;
@@ -35569,17 +35940,17 @@ ${trimmed2}`;
           const [x, y] = pt.split(",");
           return [Number(x), Number(y)];
         });
-        return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("g", { children: coords.map(([cx, cy], k) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("circle", { cx, cy, r: 2.6, className: PlotBlock_default.scatterDot, style: { fill: color2 } }, k)) }, i);
+        return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("g", { children: coords.map(([cx, cy], k) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("circle", { cx, cy, r: 2.6, className: PlotBlock_default.scatterDot, style: { fill: color2 } }, k)) }, i);
       }
       if (kind === "area") {
-        if (points === "") return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Polyline, { points: "", className: PlotBlock_default.line, color: color2 }, i);
+        if (points === "") return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Polyline, { points: "", className: PlotBlock_default.line, color: color2 }, i);
         const firstX = points.slice(0, points.indexOf(" ")).split(",")[0];
         const lastX = points.slice(points.lastIndexOf(" ") + 1).split(",")[0];
         const baseY = toY(lo);
         const poly = `${firstX},${baseY.toFixed(2)} ${points} ${lastX},${baseY.toFixed(2)}`;
-        return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("polygon", { points: poly, className: PlotBlock_default.area, style: { fill: color2 } }, i);
+        return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("polygon", { points: poly, className: PlotBlock_default.area, style: { fill: color2 } }, i);
       }
-      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Polyline, { points, className: PlotBlock_default.line, color: color2 }, i);
+      return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Polyline, { points, className: PlotBlock_default.line, color: color2 }, i);
     };
     const onPointerDown = (e) => {
       dragRef.current = { startX: e.clientX, startY: e.clientY, xMin, xMax };
@@ -35598,8 +35969,8 @@ ${trimmed2}`;
     const onPointerUp = () => {
       dragRef.current = null;
     };
-    const svgRef = (0, import_react15.useRef)(null);
-    (0, import_react15.useEffect)(() => {
+    const svgRef = (0, import_react17.useRef)(null);
+    (0, import_react17.useEffect)(() => {
       const el = svgRef.current;
       if (el === null) return;
       const onWheel = (e) => {
@@ -35617,18 +35988,18 @@ ${trimmed2}`;
       return () => el.removeEventListener("wheel", onWheel);
     }, [xMin, xMax, fromX]);
     const hasParams = series.some((s) => (s.params?.length ?? 0) > 0);
-    const initialX = (0, import_react15.useRef)({ min: propXMin, max: propXMax });
+    const initialX = (0, import_react17.useRef)({ min: propXMin, max: propXMax });
     const viewMoved = Math.abs(xMin - initialX.current.min) > 1e-6 || Math.abs(xMax - initialX.current.max) > 1e-6;
     const resetView = () => {
       setView((prev) => ({ ...prev, xMin: initialX.current.min, xMax: initialX.current.max }));
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: PlotBlock_default.block, "data-genui-plot": true, children: [
-      title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: PlotBlock_default.title, children: renderInline(title) }),
-      hasData && hasValidRange && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: PlotBlock_default.plotTools, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: PlotBlock_default.plotHint, children: viewMoved ? `x \u2208 [${formatTick2(xMin)}, ${formatTick2(xMax)}]` : t2("plot.hint") }),
-        viewMoved && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("button", { type: "button", className: PlotBlock_default.plotReset, onClick: resetView, children: t2("plot.resetView") })
+    return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: PlotBlock_default.block, "data-genui-plot": true, children: [
+      title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: PlotBlock_default.title, children: renderInline(title) }),
+      hasData && hasValidRange && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: PlotBlock_default.plotTools, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: PlotBlock_default.plotHint, children: viewMoved ? `x \u2208 [${formatTick2(xMin)}, ${formatTick2(xMax)}]` : t2("plot.hint") }),
+        viewMoved && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: PlotBlock_default.plotReset, onClick: resetView, children: t2("plot.resetView") })
       ] }),
-      hasData && hasValidRange ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+      hasData && hasValidRange ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
         "svg",
         {
           width: "100%",
@@ -35642,24 +36013,24 @@ ${trimmed2}`;
           onPointerUp,
           onPointerLeave: onPointerUp,
           children: [
-            yTicks.map((t3) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("g", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("line", { x1: PAD_L, x2: WIDTH - PAD_R, y1: toY(t3), y2: toY(t3), className: PlotBlock_default.gridLine }),
-              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("text", { x: PAD_L - 6, y: toY(t3) + 4, className: PlotBlock_default.tick, textAnchor: "end", children: formatTick2(t3) })
+            yTicks.map((t3) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("g", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("line", { x1: PAD_L, x2: WIDTH - PAD_R, y1: toY(t3), y2: toY(t3), className: PlotBlock_default.gridLine }),
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("text", { x: PAD_L - 6, y: toY(t3) + 4, className: PlotBlock_default.tick, textAnchor: "end", children: formatTick2(t3) })
             ] }, `y${t3}`)),
-            xTicks.map((t3) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("g", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("line", { x1: toX(t3), x2: toX(t3), y1: PAD_T, y2: HEIGHT - PAD_B, className: PlotBlock_default.gridLine }),
-              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("text", { x: toX(t3), y: HEIGHT - PAD_B + 14, className: PlotBlock_default.tick, textAnchor: "middle", children: formatTick2(t3) })
+            xTicks.map((t3) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("g", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("line", { x1: toX(t3), x2: toX(t3), y1: PAD_T, y2: HEIGHT - PAD_B, className: PlotBlock_default.gridLine }),
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("text", { x: toX(t3), y: HEIGHT - PAD_B + 14, className: PlotBlock_default.tick, textAnchor: "middle", children: formatTick2(t3) })
             ] }, `x${t3}`)),
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("line", { x1: PAD_L, x2: WIDTH - PAD_R, y1: HEIGHT - PAD_B, y2: HEIGHT - PAD_B, className: PlotBlock_default.axis }),
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("line", { x1: PAD_L, x2: PAD_L, y1: PAD_T, y2: HEIGHT - PAD_B, className: PlotBlock_default.axis }),
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("line", { x1: PAD_L, x2: WIDTH - PAD_R, y1: HEIGHT - PAD_B, y2: HEIGHT - PAD_B, className: PlotBlock_default.axis }),
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("line", { x1: PAD_L, x2: PAD_L, y1: PAD_T, y2: HEIGHT - PAD_B, className: PlotBlock_default.axis }),
             sampled.map(({ series: s, points }, i) => renderSeries(s, i, points))
           ]
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: PlotBlock_default.empty, children: series.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: PlotBlock_default.emptyRow, children: t2("plot.cannotDraw", { expr: s.expr }) }, i)) }),
-      hasParams && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: PlotBlock_default.sliders, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: PlotBlock_default.slidersHead, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: PlotBlock_default.slidersTitle, children: t2("plot.params") }),
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      ) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: PlotBlock_default.empty, children: series.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: PlotBlock_default.emptyRow, children: t2("plot.cannotDraw", { expr: s.expr }) }, i)) }),
+      hasParams && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: PlotBlock_default.sliders, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: PlotBlock_default.slidersHead, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: PlotBlock_default.slidersTitle, children: t2("plot.params") }),
+          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
             "button",
             {
               type: "button",
@@ -35683,13 +36054,13 @@ ${trimmed2}`;
           if (p === null || p === void 0) return null;
           const key = `${si}:${p.name}`;
           const value = params[key] ?? p.value;
-          return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("label", { className: PlotBlock_default.sliderRow, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: PlotBlock_default.sliderName, children: [
+          return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("label", { className: PlotBlock_default.sliderRow, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: PlotBlock_default.sliderName, children: [
               s.label ?? s.expr,
               " \xB7 ",
               p.name
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
               "input",
               {
                 type: "range",
@@ -35704,12 +36075,12 @@ ${trimmed2}`;
                 }
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: PlotBlock_default.sliderValue, children: Math.round(value * 100) / 100 })
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: PlotBlock_default.sliderValue, children: Math.round(value * 100) / 100 })
           ] }, key);
         }))
       ] }),
-      animParam !== null && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: PlotBlock_default.animBar, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      animParam !== null && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: PlotBlock_default.animBar, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
           "button",
           {
             type: "button",
@@ -35726,16 +36097,16 @@ ${trimmed2}`;
             children: playing ? t2("plot.pause") : t2("plot.play")
           }
         ),
-        playing && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: PlotBlock_default.animTrack, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: PlotBlock_default.animFill, style: { width: `${animProgress * 100}%` } }) })
+        playing && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: PlotBlock_default.animTrack, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: PlotBlock_default.animFill, style: { width: `${animProgress * 100}%` } }) })
       ] }),
-      (series.length > 1 || hasParams) && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: PlotBlock_default.legend, children: series.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: PlotBlock_default.legendItem, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: PlotBlock_default.legendSwatch, style: { background: seriesColor2(i, series.length, s.color) ?? "var(--dsw-alias-state-business-primary, #4f8ef7)" } }),
+      (series.length > 1 || hasParams) && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: PlotBlock_default.legend, children: series.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: PlotBlock_default.legendItem, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: PlotBlock_default.legendSwatch, style: { background: seriesColor2(i, series.length, s.color) ?? "var(--dsw-alias-state-business-primary, #4f8ef7)" } }),
         s.label ?? s.expr
       ] }, i)) })
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/primitive-labels.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/primitive-labels.ts
   function diffBlockLabels() {
     const labels = {
       copy: t("label.copy"),
@@ -35784,10 +36155,10 @@ ${trimmed2}`;
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
-  var import_react16 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
+  var import_react18 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
   var DEFAULT_MERMAID_HEIGHT_MODE = "auto";
   var DEFAULT_MERMAID_HEIGHT = 520;
   var DEFAULT_MERMAID_OVERFLOW = "scroll";
@@ -35799,11 +36170,11 @@ ${trimmed2}`;
     maxWidth: DEFAULT_MERMAID_MAX_WIDTH
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
   var current = DEFAULT_MERMAID_SIZE;
   var listeners3 = /* @__PURE__ */ new Set();
   function useMermaidSizeConfig() {
-    return (0, import_react16.useSyncExternalStore)(
+    return (0, import_react18.useSyncExternalStore)(
       (listener) => {
         listeners3.add(listener);
         return () => listeners3.delete(listener);
@@ -35813,50 +36184,50 @@ ${trimmed2}`;
     );
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
-  var import_jsx_runtime11 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
+  var import_jsx_runtime13 = __toESM(require_jsx_runtime(), 1);
   var CALLOUT_TONES2 = {
     info: GenuiBlock_default.calloutInfo,
     success: GenuiBlock_default.calloutSuccess,
     warning: GenuiBlock_default.calloutWarning,
     error: GenuiBlock_default.calloutError
   };
-  var CalloutNode = (0, import_react17.memo)(function CalloutNode2({ node }) {
+  var CalloutNode = (0, import_react19.memo)(function CalloutNode2({ node }) {
     const tone = node.tone ?? "info";
     const toneClass = CALLOUT_TONES2[tone] ?? GenuiBlock_default.calloutInfo;
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: `${GenuiBlock_default.callout} ${toneClass}`, "data-genui-callout": true, children: [
-      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.calloutTitle, children: renderInline(node.title) }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.calloutBody, children: renderInline(node.content) })
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: `${GenuiBlock_default.callout} ${toneClass}`, "data-genui-callout": true, children: [
+      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.calloutTitle, children: renderInline(node.title) }),
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.calloutBody, children: renderInline(node.content) })
     ] });
   });
-  var StepsNode = (0, import_react17.memo)(function StepsNode2({ steps }) {
+  var StepsNode = (0, import_react19.memo)(function StepsNode2({ steps }) {
     const list = steps.steps.slice(0, GENUI_LIMITS.maxSteps);
     const current2 = steps.current;
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("ol", { className: GenuiBlock_default.steps, children: list.map((step, i) => {
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("ol", { className: GenuiBlock_default.steps, children: list.map((step, i) => {
       const done = current2 !== void 0 && i < current2;
       const active3 = i === current2;
-      return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("li", { className: `${GenuiBlock_default.step} ${done ? GenuiBlock_default.stepDone : ""} ${active3 ? GenuiBlock_default.stepActive : ""}`, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.stepMarker, children: done ? "\u2713" : String(i + 1) }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { className: GenuiBlock_default.stepContent, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.stepTitle, children: renderInline(step.title) }),
-          step.desc !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.stepDesc, children: renderInline(step.desc) })
+      return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("li", { className: `${GenuiBlock_default.step} ${done ? GenuiBlock_default.stepDone : ""} ${active3 ? GenuiBlock_default.stepActive : ""}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.stepMarker, children: done ? "\u2713" : String(i + 1) }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: GenuiBlock_default.stepContent, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.stepTitle, children: renderInline(step.title) }),
+          step.desc !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.stepDesc, children: renderInline(step.desc) })
         ] })
       ] }, i);
     }) });
   });
-  var KeyValueNode = (0, import_react17.memo)(function KeyValueNode2({ node }) {
+  var KeyValueNode = (0, import_react19.memo)(function KeyValueNode2({ node }) {
     const pairs = node.pairs.slice(0, GENUI_LIMITS.maxKeyValuePairs);
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("dl", { className: GenuiBlock_default.keyvalue, children: pairs.map((pair, i) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.kvRow, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("dt", { className: GenuiBlock_default.kvKey, children: renderInline(pair.key) }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("dd", { className: GenuiBlock_default.kvValue, children: renderInline(pair.value) })
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("dl", { className: GenuiBlock_default.keyvalue, children: pairs.map((pair, i) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.kvRow, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("dt", { className: GenuiBlock_default.kvKey, children: renderInline(pair.key) }),
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("dd", { className: GenuiBlock_default.kvValue, children: renderInline(pair.value) })
     ] }, i)) });
   });
-  var PlotNode = (0, import_react17.memo)(function PlotNode2({ plot }) {
-    const series = (0, import_react17.useMemo)(
+  var PlotNode = (0, import_react19.memo)(function PlotNode2({ plot }) {
+    const series = (0, import_react19.useMemo)(
       () => plot.series.slice(0, GENUI_LIMITS.maxPlotSeries).map((s) => ({ expr: s.expr, label: s.label, color: s.color, kind: s.kind, params: s.params })),
       [plot]
     );
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
       PlotBlock,
       {
         series,
@@ -35868,29 +36239,29 @@ ${trimmed2}`;
       }
     );
   });
-  var DiffNode = (0, import_react17.memo)(function DiffNode2({ node }) {
+  var DiffNode = (0, import_react19.memo)(function DiffNode2({ node }) {
     useT();
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(DiffBlock2, { diffs: node.diffs, labels: diffBlockLabels() });
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DiffBlock2, { diffs: node.diffs, labels: diffBlockLabels() });
   });
-  var JsonNode = (0, import_react17.memo)(function JsonNode2({ node }) {
+  var JsonNode = (0, import_react19.memo)(function JsonNode2({ node }) {
     useT();
     const data = node.value;
     if (typeof data !== "object" || data === null) {
-      return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.jsonScalar, children: String(data) });
+      return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.jsonScalar, children: String(data) });
     }
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(JsonTree2, { data, label: "JSON", labels: jsonTreeLabels(), copyable: true });
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(JsonTree2, { data, label: "JSON", labels: jsonTreeLabels(), copyable: true });
   });
-  var CodeNode = (0, import_react17.memo)(function CodeNode2({ node }) {
+  var CodeNode = (0, import_react19.memo)(function CodeNode2({ node }) {
     useT();
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(CodeBlock3, { ...codeBlockLabels(), code: node.code.slice(0, GENUI_LIMITS.maxCode), lang: node.lang });
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(CodeBlock3, { ...codeBlockLabels(), code: node.code.slice(0, GENUI_LIMITS.maxCode), lang: node.lang });
   });
   function TabsNode({ tabs, onAction, depth = 0, answers, path: path2 = "" }) {
-    const [active3, setActive] = (0, import_react17.useState)(0);
-    const uid = (0, import_react17.useId)();
+    const [active3, setActive] = (0, import_react19.useState)(0);
+    const uid = (0, import_react19.useId)();
     const list = tabs.tabs.slice(0, GENUI_LIMITS.maxTabs);
     const safeActive = list.length === 0 ? 0 : Math.min(active3, list.length - 1);
     const current2 = list[safeActive];
-    (0, import_react17.useEffect)(() => {
+    (0, import_react19.useEffect)(() => {
       if (safeActive !== active3) setActive(safeActive);
     }, [active3, safeActive]);
     const move = (next) => {
@@ -35899,8 +36270,8 @@ ${trimmed2}`;
       setActive(n);
       document.getElementById(`${uid}-tab-${n}`)?.focus();
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.tabs, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.tabs, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         "div",
         {
           className: GenuiBlock_default.tabBar,
@@ -35921,7 +36292,7 @@ ${trimmed2}`;
               move(list.length - 1);
             }
           },
-          children: list.map((tab, i) => /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+          children: list.map((tab, i) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
             "button",
             {
               id: `${uid}-tab-${i}`,
@@ -35938,15 +36309,15 @@ ${trimmed2}`;
           ))
         }
       ),
-      current2 !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.col, role: "tabpanel", id: `${uid}-panel-${safeActive}`, "aria-labelledby": `${uid}-tab-${safeActive}`, children: current2.items.map((c, i) => renderNode(c, i, onAction, depth + 1, answers, `${path2}.tabs[${safeActive}].items[${i}]`)) })
+      current2 !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.col, role: "tabpanel", id: `${uid}-panel-${safeActive}`, "aria-labelledby": `${uid}-tab-${safeActive}`, children: current2.items.map((c, i) => renderNode(c, i, onAction, depth + 1, answers, `${path2}.tabs[${safeActive}].items[${i}]`)) })
     ] });
   }
   function AccordionNode({ node, onAction, depth = 0, answers, path: path2 = "" }) {
-    const [open2, setOpen] = (0, import_react17.useState)(0);
-    const uid = (0, import_react17.useId)();
+    const [open2, setOpen] = (0, import_react19.useState)(0);
+    const uid = (0, import_react19.useId)();
     const items = node.items.slice(0, GENUI_LIMITS.maxAccordionItems);
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.accordion, children: items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.accItem, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.accordion, children: items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.accItem, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
         "button",
         {
           type: "button",
@@ -35956,12 +36327,12 @@ ${trimmed2}`;
           "aria-controls": `${uid}-body-${i}`,
           onClick: () => setOpen(open2 === i ? null : i),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.accTitle, children: renderInline(item.title, false) }),
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.accChevron, "data-open": open2 === i, "aria-hidden": true, children: "\u25B8" })
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.accTitle, children: renderInline(item.title, false) }),
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.accChevron, "data-open": open2 === i, "aria-hidden": true, children: "\u25B8" })
           ]
         }
       ),
-      open2 === i && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.accBody, id: `${uid}-body-${i}`, "aria-labelledby": `${uid}-head-${i}`, children: item.items.map((c, ci) => renderNode(c, ci, onAction, depth + 1, answers, `${path2}.items[${i}].items[${ci}]`)) })
+      open2 === i && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.accBody, id: `${uid}-body-${i}`, "aria-labelledby": `${uid}-head-${i}`, children: item.items.map((c, ci) => renderNode(c, ci, onAction, depth + 1, answers, `${path2}.items[${i}].items[${ci}]`)) })
     ] }, i)) });
   }
   async function writeCopyText(text2) {
@@ -35992,16 +36363,16 @@ ${trimmed2}`;
     }
     return text2;
   }
-  var CopyNode = (0, import_react17.memo)(function CopyNode2({ node, path: path2 }) {
+  var CopyNode = (0, import_react19.memo)(function CopyNode2({ node, path: path2 }) {
     const t2 = useT();
-    const [copied, setCopied] = (0, import_react17.useState)(false);
+    const [copied, setCopied] = (0, import_react19.useState)(false);
     const outcome = useCardResult();
-    const [localExpanded, setLocalExpanded] = (0, import_react17.useState)(false);
-    const previewState = (0, import_react17.useContext)(CopyPreviewContext);
+    const [localExpanded, setLocalExpanded] = (0, import_react19.useState)(false);
+    const previewState = (0, import_react19.useContext)(CopyPreviewContext);
     const expanded = path2 === void 0 || previewState === void 0 ? localExpanded : previewState.expanded.has(path2);
-    const previewId = (0, import_react17.useId)();
-    const chip = /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(import_jsx_runtime11.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+    const previewId = (0, import_react19.useId)();
+    const chip = /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         "button",
         {
           type: "button",
@@ -36018,17 +36389,17 @@ ${trimmed2}`;
           children: copied ? t2("label.copiedShort") : renderInline(node.label ?? t2("label.copy"), false)
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.visuallyHidden, role: "status", children: copied ? t2("label.copiedToClipboard") : "" })
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.visuallyHidden, role: "status", children: copied ? t2("label.copiedToClipboard") : "" })
     ] });
     if (node.expandable !== true) return chip;
     const lines = Math.max(0, Math.min(GENUI_LIMITS.maxCopyPreviewLines, Math.trunc(node.previewLines ?? 0)));
     const bounded = Array.from(node.text).slice(0, GENUI_LIMITS.maxCopyPreview).join("");
     const preview = expanded ? bounded : lines > 0 ? firstCopyLines(bounded, lines) : "";
     const visible = expanded || lines > 0;
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.copyExpandable, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.copyControls, children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.copyExpandable, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.copyControls, children: [
         chip,
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
           "button",
           {
             type: "button",
@@ -36043,35 +36414,35 @@ ${trimmed2}`;
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("pre", { id: previewId, className: GenuiBlock_default.copyPreview, hidden: !visible, tabIndex: 0, children: preview }),
-      visible && preview.length < node.text.length && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.copyPreviewHint, children: t2("label.copyPreviewTruncated") })
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("pre", { id: previewId, className: GenuiBlock_default.copyPreview, hidden: !visible, tabIndex: 0, children: preview }),
+      visible && preview.length < node.text.length && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.copyPreviewHint, children: t2("label.copyPreviewTruncated") })
     ] });
   });
-  var MermaidNode = (0, import_react17.memo)(function MermaidNode2({ node }) {
+  var MermaidNode = (0, import_react19.memo)(function MermaidNode2({ node }) {
     const t2 = useT();
     const size2 = useMermaidSizeConfig();
-    const [state, setState] = (0, import_react17.useState)({ status: "loading" });
-    const [zoomed, setZoomed] = (0, import_react17.useState)(false);
-    const ref = (0, import_react17.useRef)(null);
-    const openerRef = (0, import_react17.useRef)(null);
-    const zoomedRef = (0, import_react17.useRef)(false);
+    const [state, setState] = (0, import_react19.useState)({ status: "loading" });
+    const [zoomed, setZoomed] = (0, import_react19.useState)(false);
+    const ref = (0, import_react19.useRef)(null);
+    const openerRef = (0, import_react19.useRef)(null);
+    const zoomedRef = (0, import_react19.useRef)(false);
     const code = node.code.slice(0, GENUI_LIMITS.maxMermaid);
     zoomedRef.current = zoomed;
-    const restoreFocus = (0, import_react17.useCallback)(() => {
+    const restoreFocus = (0, import_react19.useCallback)(() => {
       const opener = openerRef.current;
       openerRef.current = null;
       if (opener?.isConnected === true) opener.focus({ preventScroll: true });
     }, []);
-    const closeZoom = (0, import_react17.useCallback)(() => {
+    const closeZoom = (0, import_react19.useCallback)(() => {
       setZoomed(false);
       restoreFocus();
     }, [restoreFocus]);
-    const openZoom = (0, import_react17.useCallback)((opener) => {
+    const openZoom = (0, import_react19.useCallback)((opener) => {
       track("mermaid.preview");
       openerRef.current = opener;
       setZoomed(true);
     }, []);
-    const onDiagramClick = (0, import_react17.useCallback)((event) => {
+    const onDiagramClick = (0, import_react19.useCallback)((event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (target.closest("a") !== null) return;
@@ -36079,8 +36450,8 @@ ${trimmed2}`;
       const opener = event.currentTarget.parentElement?.querySelector('button[aria-haspopup="dialog"]');
       if (opener !== null && opener !== void 0) openZoom(opener);
     }, [openZoom]);
-    (0, import_react17.useEffect)(() => restoreFocus, [restoreFocus]);
-    (0, import_react17.useEffect)(() => {
+    (0, import_react19.useEffect)(() => restoreFocus, [restoreFocus]);
+    (0, import_react19.useEffect)(() => {
       let alive = true;
       let visible = typeof IntersectionObserver === "undefined";
       let finished = false;
@@ -36182,15 +36553,15 @@ ${trimmed2}`;
         scheme?.removeEventListener("change", onTheme);
       };
     }, [code]);
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(import_jsx_runtime11.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         "div",
         {
           ref,
           tabIndex: -1,
           className: `${state.status === "ready" ? GenuiBlock_default.mermaid : GenuiBlock_default.mermaidFallback} ${mermaid_zoom_default.host}`,
           "data-genui-mermaid": state.status === "ready" ? "" : void 0,
-          children: state.status === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+          children: state.status === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
             "div",
             {
               className: mermaid_zoom_default.frame,
@@ -36201,8 +36572,8 @@ ${trimmed2}`;
                 ...size2.mode === "fixed" ? { height: size2.height } : {}
               },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: mermaid_zoom_default.diagram, onClick: onDiagramClick, dangerouslySetInnerHTML: { __html: state.html } }),
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: mermaid_zoom_default.diagram, onClick: onDiagramClick, dangerouslySetInnerHTML: { __html: state.html } }),
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
                   "button",
                   {
                     type: "button",
@@ -36210,29 +36581,29 @@ ${trimmed2}`;
                     "aria-label": t2("block.mermaidOpen"),
                     "aria-haspopup": "dialog",
                     onClick: (event) => openZoom(event.currentTarget),
-                    children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: mermaid_zoom_default.expand, "aria-hidden": "true", children: "\u2922" })
+                    children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: mermaid_zoom_default.expand, "aria-hidden": "true", children: "\u2922" })
                   }
                 )
               ]
             }
-          ) : state.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(import_jsx_runtime11.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("pre", { children: code }),
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.mermaidErr, children: t2("block.mermaidError") })
-          ] }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(import_jsx_runtime11.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("pre", { children: code }),
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.mermaidHint, children: t2("block.mermaidLoading") })
+          ) : state.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("pre", { children: code }),
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.mermaidErr, children: t2("block.mermaidError") })
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("pre", { children: code }),
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.mermaidHint, children: t2("block.mermaidLoading") })
           ] })
         }
       ),
-      state.status === "ready" && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(MermaidZoomDialog, { html: state.html, open: zoomed, onClose: closeZoom })
+      state.status === "ready" && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(MermaidZoomDialog, { html: state.html, open: zoomed, onClose: closeZoom })
     ] });
   });
-  var Scene3DNode = (0, import_react17.memo)(function Scene3DNode2({ node }) {
+  var Scene3DNode = (0, import_react19.memo)(function Scene3DNode2({ node }) {
     const t2 = useT();
-    const [status, setStatus] = (0, import_react17.useState)("loading");
-    const ref = (0, import_react17.useRef)(null);
+    const [status, setStatus] = (0, import_react19.useState)("loading");
+    const ref = (0, import_react19.useRef)(null);
     const scene = node.meshes.length > GENUI_LIMITS.maxMeshes ? { ...node, meshes: node.meshes.slice(0, GENUI_LIMITS.maxMeshes) } : node;
-    (0, import_react17.useEffect)(() => {
+    (0, import_react19.useEffect)(() => {
       let alive = true;
       let dispose;
       void Promise.resolve().then(() => (init_scene3d_lazy(), scene3d_lazy_exports)).then(async (m) => {
@@ -36249,40 +36620,40 @@ ${trimmed2}`;
         dispose?.();
       };
     }, [scene]);
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.scene3dWrap, "data-genui-scene3d": true, children: [
-      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.scene3dTitle, children: renderInline(node.title) }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { ref, className: GenuiBlock_default.scene3dCanvas }),
-      status === "loading" && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.scene3dHint, children: t2("block.scene3dLoading") }),
-      status === "error" && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.scene3dHint, children: t2("block.scene3dError") })
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.scene3dWrap, "data-genui-scene3d": true, children: [
+      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.scene3dTitle, children: renderInline(node.title) }),
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { ref, className: GenuiBlock_default.scene3dCanvas }),
+      status === "loading" && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.scene3dHint, children: t2("block.scene3dLoading") }),
+      status === "error" && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.scene3dHint, children: t2("block.scene3dError") })
     ] });
   });
-  var TimelineNode = (0, import_react17.memo)(function TimelineNode2({ node }) {
+  var TimelineNode = (0, import_react19.memo)(function TimelineNode2({ node }) {
     const items = node.items.slice(0, GENUI_LIMITS.maxTimelineItems);
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.timeline, children: items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.tlItem, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.tlRail, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.tlDot }),
-        i < items.length - 1 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.tlLine })
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.timeline, children: items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.tlItem, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.tlRail, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.tlDot }),
+        i < items.length - 1 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.tlLine })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.tlBody, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.tlHead, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.tlTitle, children: renderInline(item.title, false) }),
-          item.time !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.tlTime, children: renderInline(item.time) })
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.tlBody, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.tlHead, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.tlTitle, children: renderInline(item.title, false) }),
+          item.time !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.tlTime, children: renderInline(item.time) })
         ] }),
-        item.desc !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.tlDesc, children: renderInline(item.desc) })
+        item.desc !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.tlDesc, children: renderInline(item.desc) })
       ] })
     ] }, i)) });
   });
   function FolderGlyph() {
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("path", { d: "M1.6 3.4h4.1l1.3 1.7h7.4v7.2a1 1 0 0 1-1 1H2.6a1 1 0 0 1-1-1z", fill: "currentColor", opacity: "0.85" }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("path", { d: "M1.6 3.4h4.1l1.3 1.7h7.4v7.2a1 1 0 0 1-1 1H2.6a1 1 0 0 1-1-1z", fill: "currentColor", opacity: "0.85" }) });
   }
   function FileGlyph() {
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("path", { d: "M3.8 1.6h4.9L13 5.9v8.5a1 1 0 0 1-1 1H4.8a1 1 0 0 1-1-1z", fill: "none", stroke: "currentColor", strokeWidth: "1.2" }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("path", { d: "M8.7 1.7v4.3h4.2", fill: "none", stroke: "currentColor", strokeWidth: "1.2" })
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("path", { d: "M3.8 1.6h4.9L13 5.9v8.5a1 1 0 0 1-1 1H4.8a1 1 0 0 1-1-1z", fill: "none", stroke: "currentColor", strokeWidth: "1.2" }),
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("path", { d: "M8.7 1.7v4.3h4.2", fill: "none", stroke: "currentColor", strokeWidth: "1.2" })
     ] });
   }
-  var FileTreeNode = (0, import_react17.memo)(function FileTreeNode2({ node }) {
-    const [collapsed, setCollapsed] = (0, import_react17.useState)(/* @__PURE__ */ new Set());
+  var FileTreeNode = (0, import_react19.memo)(function FileTreeNode2({ node }) {
+    const [collapsed, setCollapsed] = (0, import_react19.useState)(/* @__PURE__ */ new Set());
     const toggle = (k) => {
       setCollapsed((prev) => {
         const next = new Set(prev);
@@ -36295,10 +36666,10 @@ ${trimmed2}`;
       if (depth > GENUI_LIMITS.maxTreeDepth) return null;
       const isDir = n.type === "dir" || n.children !== void 0 && n.children.length > 0;
       const folded = isDir && collapsed.has(path2);
-      return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.ftRow, style: { paddingLeft: `${depth * 14 + 4}px` }, children: [
-          Array.from({ length: depth }, (_v, i) => /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.ftGuide, style: { left: `${4 + i * 14 + 6}px` }, "aria-hidden": true }, i)),
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+      return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.ftRow, style: { paddingLeft: `${depth * 14 + 4}px` }, children: [
+          Array.from({ length: depth }, (_v, i) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.ftGuide, style: { left: `${4 + i * 14 + 6}px` }, "aria-hidden": true }, i)),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
             "button",
             {
               type: "button",
@@ -36306,7 +36677,7 @@ ${trimmed2}`;
               "aria-expanded": isDir ? !folded : void 0,
               onClick: isDir ? () => toggle(path2) : void 0,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
                   "span",
                   {
                     className: GenuiBlock_default.ftChevron,
@@ -36315,22 +36686,22 @@ ${trimmed2}`;
                     children: isDir ? "\u25B8" : ""
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: `${GenuiBlock_default.ftGlyph} ${isDir ? GenuiBlock_default.ftGlyphDir : ""}`, "aria-hidden": true, children: isDir ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(FolderGlyph, {}) : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(FileGlyph, {}) }),
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: `${GenuiBlock_default.ftName} ${isDir ? GenuiBlock_default.ftDir : ""}`, children: n.name })
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: `${GenuiBlock_default.ftGlyph} ${isDir ? GenuiBlock_default.ftGlyphDir : ""}`, "aria-hidden": true, children: isDir ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(FolderGlyph, {}) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(FileGlyph, {}) }),
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: `${GenuiBlock_default.ftName} ${isDir ? GenuiBlock_default.ftDir : ""}`, children: n.name })
               ]
             }
           )
         ] }),
-        isDir && !folded && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.ftChildren, children: (n.children ?? []).map((c, ci) => renderNode2(c, depth + 1, `${path2}/${ci}`)) })
+        isDir && !folded && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.ftChildren, children: (n.children ?? []).map((c, ci) => renderNode2(c, depth + 1, `${path2}/${ci}`)) })
       ] }, path2);
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.fileTree, children: node.items.slice(0, GENUI_LIMITS.maxListItems).map((n, i) => renderNode2(n, 0, String(i))) });
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.fileTree, children: node.items.slice(0, GENUI_LIMITS.maxListItems).map((n, i) => renderNode2(n, 0, String(i))) });
   });
-  var QuizNode = (0, import_react17.memo)(function QuizNode2({ node, onAction }) {
+  var QuizNode = (0, import_react19.memo)(function QuizNode2({ node, onAction }) {
     const t2 = useT();
     const outcome = useCardResult();
-    const [selected, setSelected] = (0, import_react17.useState)(null);
-    const [prevId, setPrevId] = (0, import_react17.useState)(node.id);
+    const [selected, setSelected] = (0, import_react19.useState)(null);
+    const [prevId, setPrevId] = (0, import_react19.useState)(node.id);
     if (node.id !== prevId) {
       setPrevId(node.id);
       setSelected(null);
@@ -36340,12 +36711,12 @@ ${trimmed2}`;
     const chosen = selected === null ? void 0 : options[selected];
     const correct = chosen?.correct === true;
     const action = node.action;
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.quiz, "data-genui-quiz": true, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.quizQuestion, children: renderInline(node.question) }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.quizOptions, children: options.map((opt2, i) => {
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.quiz, "data-genui-quiz": true, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.quizQuestion, children: renderInline(node.question) }),
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.quizOptions, children: options.map((opt2, i) => {
         const isChosen = selected === i;
         const cls = answered ? isChosen ? opt2.correct === true ? GenuiBlock_default.quizOptCorrect : GenuiBlock_default.quizOptWrong : opt2.correct === true ? GenuiBlock_default.quizOptReveal : GenuiBlock_default.quizOpt : GenuiBlock_default.quizOpt;
-        return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
           "button",
           {
             type: "button",
@@ -36364,35 +36735,35 @@ ${trimmed2}`;
               }
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.quizMarker, "aria-hidden": "true", children: answered ? opt2.correct === true ? "\u2713" : isChosen ? "\u2717" : "" : isChosen ? "\u25CF" : "\u25CB" }),
+              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.quizMarker, "aria-hidden": "true", children: answered ? opt2.correct === true ? "\u2713" : isChosen ? "\u2717" : "" : isChosen ? "\u25CF" : "\u25CB" }),
               renderInline(opt2.label, false)
             ]
           },
           i
         );
       }) }),
-      answered && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: GenuiBlock_default.quizResult, "aria-live": "polite", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: correct ? GenuiBlock_default.quizCorrectMsg : GenuiBlock_default.quizWrongMsg, children: [
+      answered && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: GenuiBlock_default.quizResult, "aria-live": "polite", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: correct ? GenuiBlock_default.quizCorrectMsg : GenuiBlock_default.quizWrongMsg, children: [
           correct ? t2("block.quizCorrect") : t2("block.quizWrong"),
-          chosen?.feedback !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.quizFeedback, children: renderInline(chosen.feedback) })
+          chosen?.feedback !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.quizFeedback, children: renderInline(chosen.feedback) })
         ] }),
-        node.explanation !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: GenuiBlock_default.quizExplanation, children: renderInline(node.explanation) }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("button", { type: "button", className: GenuiBlock_default.quizRetry, onClick: () => setSelected(null), children: t2("block.quizRetry") })
+        node.explanation !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.quizExplanation, children: renderInline(node.explanation) }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: GenuiBlock_default.quizRetry, onClick: () => setSelected(null), children: t2("block.quizRetry") })
       ] })
     ] });
   });
-  var BreadcrumbNode = (0, import_react17.memo)(function BreadcrumbNode2({ node }) {
+  var BreadcrumbNode = (0, import_react19.memo)(function BreadcrumbNode2({ node }) {
     const items = node.items.slice(0, GENUI_LIMITS.maxBreadcrumbItems);
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("nav", { className: GenuiBlock_default.breadcrumb, "aria-label": "breadcrumb", children: items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { className: GenuiBlock_default.bcItem, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: `${GenuiBlock_default.bcText} ${i === items.length - 1 ? GenuiBlock_default.bcCurrent : ""}`, children: renderInline(item) }),
-      i < items.length - 1 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: GenuiBlock_default.bcSep, children: "/" })
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("nav", { className: GenuiBlock_default.breadcrumb, "aria-label": "breadcrumb", children: items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: GenuiBlock_default.bcItem, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: `${GenuiBlock_default.bcText} ${i === items.length - 1 ? GenuiBlock_default.bcCurrent : ""}`, children: renderInline(item) }),
+      i < items.length - 1 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: GenuiBlock_default.bcSep, children: "/" })
     ] }, i)) });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
-  var import_react18 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
+  var import_react20 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
   var R = 8;
   var EDGE_LABEL_FONT_SIZE = 8;
   var EDGE_LABEL_LETTER_SPACING = 0.5;
@@ -36600,7 +36971,7 @@ ${trimmed2}`;
     return { d: roundedPath(points), labelCx: (a.x + b.x) / 2, labelCy: (a.y + b.y) / 2 };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/layout.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/layout.ts
   var COORDINATE_KINDS = [
     "architecture",
     "it-state",
@@ -37008,7 +37379,7 @@ ${trimmed2}`;
     return { nodes: placed, edges: edgesOut, width, height };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/theme.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/theme.ts
   var LIGHT = {
     paper: "#f5f5f5",
     paper2: "#ececec",
@@ -37108,8 +37479,8 @@ ${trimmed2}`;
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
-  var import_jsx_runtime12 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
+  var import_jsx_runtime14 = __toESM(require_jsx_runtime(), 1);
   var FONT_SANS = "'Geist', -apple-system, 'Segoe UI', sans-serif";
   var FONT_MONO = "'Geist Mono', ui-monospace, 'SF Mono', monospace";
   var LEGEND_COL_W = 150;
@@ -37143,10 +37514,10 @@ ${trimmed2}`;
     const top = box.y + (box.h - contentHeight * scale) / 2;
     const nameY = top + (tagHeight + 12) * scale;
     const tagW = Math.min(innerW, (tagLine?.width ?? 0) + 6);
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("g", { children: [
-      (nameLines.at(-1)?.text.endsWith("\u2026") || subLine?.text.endsWith("\u2026") || tagLine?.text.endsWith("\u2026")) && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("title", { children: [tag, label, sub2].filter(Boolean).join(" \xB7 ") }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("rect", { x: box.x, y: box.y, width: box.w, height: box.h, rx: 6, fill: palette.paper }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("g", { children: [
+      (nameLines.at(-1)?.text.endsWith("\u2026") || subLine?.text.endsWith("\u2026") || tagLine?.text.endsWith("\u2026")) && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("title", { children: [tag, label, sub2].filter(Boolean).join(" \xB7 ") }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("rect", { x: box.x, y: box.y, width: box.w, height: box.h, rx: 6, fill: palette.paper }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
         "rect",
         {
           x: box.x,
@@ -37160,8 +37531,8 @@ ${trimmed2}`;
           strokeDasharray: treatment.dashed === true ? "5,4" : void 0
         }
       ),
-      tagLine && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("g", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+      tagLine && /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("g", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
           "rect",
           {
             x: box.x + 6,
@@ -37174,7 +37545,7 @@ ${trimmed2}`;
             strokeWidth: 0.8
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
           "text",
           {
             x: box.x + 6 + tagW * scale / 2,
@@ -37187,7 +37558,7 @@ ${trimmed2}`;
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
         "text",
         {
           x: cx,
@@ -37197,7 +37568,7 @@ ${trimmed2}`;
           fontWeight: 600,
           fontFamily: FONT_SANS,
           textAnchor: "middle",
-          children: nameLines.map((line, index) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+          children: nameLines.map((line, index) => /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
             "tspan",
             {
               x: cx,
@@ -37210,7 +37581,7 @@ ${trimmed2}`;
           ))
         }
       ),
-      subLine && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+      subLine && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
         "text",
         {
           x: cx,
@@ -37230,7 +37601,7 @@ ${trimmed2}`;
     const stroke = edgeStroke(kind, palette);
     const dashed = kind === "dashed";
     const width = kind === "accent" ? 1.4 : 1.2;
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       "path",
       {
         d,
@@ -37244,9 +37615,9 @@ ${trimmed2}`;
     );
   }
   function renderEdgeLabel(box, label, key, palette) {
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("g", { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("rect", { x: box.x, y: box.y, width: box.w, height: box.h, rx: 2, fill: palette.paper }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("g", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("rect", { x: box.x, y: box.y, width: box.w, height: box.h, rx: 2, fill: palette.paper }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
         "text",
         {
           x: box.x + box.w / 2,
@@ -37264,39 +37635,39 @@ ${trimmed2}`;
     ] }, key);
   }
   function renderMarkers(uid, palette) {
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("defs", { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("marker", { id: `${uid}-arrow`, markerWidth: 8, markerHeight: 6, refX: 7, refY: 3, orient: "auto", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("polygon", { points: "0 0, 8 3, 0 6", fill: palette.muted }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("marker", { id: `${uid}-arrow-accent`, markerWidth: 8, markerHeight: 6, refX: 7, refY: 3, orient: "auto", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("polygon", { points: "0 0, 8 3, 0 6", fill: palette.accent }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("marker", { id: `${uid}-arrow-link`, markerWidth: 8, markerHeight: 6, refX: 7, refY: 3, orient: "auto", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("polygon", { points: "0 0, 8 3, 0 6", fill: palette.link }) })
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("defs", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("marker", { id: `${uid}-arrow`, markerWidth: 8, markerHeight: 6, refX: 7, refY: 3, orient: "auto", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("polygon", { points: "0 0, 8 3, 0 6", fill: palette.muted }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("marker", { id: `${uid}-arrow-accent`, markerWidth: 8, markerHeight: 6, refX: 7, refY: 3, orient: "auto", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("polygon", { points: "0 0, 8 3, 0 6", fill: palette.accent }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("marker", { id: `${uid}-arrow-link`, markerWidth: 8, markerHeight: 6, refX: 7, refY: 3, orient: "auto", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("polygon", { points: "0 0, 8 3, 0 6", fill: palette.link }) })
     ] });
   }
   function renderGround(uid, palette) {
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(import_jsx_runtime12.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("pattern", { id: `${uid}-dots`, width: 22, height: 22, patternUnits: "userSpaceOnUse", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("circle", { cx: 1, cy: 1, r: 0.9, fill: inkAt(palette.ink, 0.1) }) }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("rect", { width: "100%", height: "100%", fill: palette.paper }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("rect", { width: "100%", height: "100%", fill: `url(#${uid}-dots)`, opacity: 0.55 })
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(import_jsx_runtime14.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("pattern", { id: `${uid}-dots`, width: 22, height: 22, patternUnits: "userSpaceOnUse", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("circle", { cx: 1, cy: 1, r: 0.9, fill: inkAt(palette.ink, 0.1) }) }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("rect", { width: "100%", height: "100%", fill: palette.paper }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("rect", { width: "100%", height: "100%", fill: `url(#${uid}-dots)`, opacity: 0.55 })
     ] });
   }
   function renderZone(z, palette) {
     const title = zoneTitleBox(z);
     const cx = z.x + z.w / 2;
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("g", { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("rect", { x: z.x, y: z.y, width: z.w, height: z.h, rx: 8, fill: inkAt(palette.ink, 0.02), stroke: inkAt(palette.ink, 0.1), strokeWidth: 0.8 }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("rect", { x: title.x, y: title.y, width: title.w, height: title.h, rx: 2, fill: palette.paper }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("text", { x: cx, y: z.y + 13, fill: inkAt(palette.ink, 0.4), fontSize: 7, fontFamily: FONT_MONO, textAnchor: "middle", letterSpacing: 1.2, children: z.label })
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("g", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("rect", { x: z.x, y: z.y, width: z.w, height: z.h, rx: 8, fill: inkAt(palette.ink, 0.02), stroke: inkAt(palette.ink, 0.1), strokeWidth: 0.8 }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("rect", { x: title.x, y: title.y, width: title.w, height: title.h, rx: 2, fill: palette.paper }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("text", { x: cx, y: z.y + 13, fill: inkAt(palette.ink, 0.4), fontSize: 7, fontFamily: FONT_MONO, textAnchor: "middle", letterSpacing: 1.2, children: z.label })
     ] });
   }
   function renderLegend(palette, items, width, cols) {
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("g", { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("line", { x1: 40, y1: 0, x2: Math.max(120, width - 40), y2: 0, stroke: inkAt(palette.ink, 0.1), strokeWidth: 0.8 }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("text", { x: 40, y: 16, fill: palette.soft, fontSize: 8, fontFamily: FONT_MONO, letterSpacing: 1.6, children: t("dgm.legend") }),
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("g", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("line", { x1: 40, y1: 0, x2: Math.max(120, width - 40), y2: 0, stroke: inkAt(palette.ink, 0.1), strokeWidth: 0.8 }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("text", { x: 40, y: 16, fill: palette.soft, fontSize: 8, fontFamily: FONT_MONO, letterSpacing: 1.6, children: t("dgm.legend") }),
       items.map((item, i) => {
         const t2 = nodeTreatment(item.type, palette);
         const x = 40 + i % cols * LEGEND_COL_W;
         const y = 32 + Math.floor(i / cols) * LEGEND_ROW_H;
-        return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("g", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("rect", { x, y, width: 14, height: 10, rx: 2, fill: t2.fill, stroke: t2.stroke, strokeWidth: 1, strokeDasharray: t2.dashed === true ? "3,2" : void 0 }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("text", { x: x + 20, y: y + 9, fill: palette.soft, fontSize: 8.5, fontFamily: FONT_SANS, children: item.label })
+        return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("g", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("rect", { x, y, width: 14, height: 10, rx: 2, fill: t2.fill, stroke: t2.stroke, strokeWidth: 1, strokeDasharray: t2.dashed === true ? "3,2" : void 0 }),
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("text", { x: x + 20, y: y + 9, fill: palette.soft, fontSize: 8.5, fontFamily: FONT_SANS, children: item.label })
         ] }, item.label);
       })
     ] });
@@ -37312,23 +37683,23 @@ ${trimmed2}`;
     return `genui-diagram-${uidCounter}`;
   }
   function DiagramNode({ node, answers }) {
-    const uid = (0, import_react18.useMemo)(nextUid, []);
-    const [localSelection, setLocalSelection] = (0, import_react18.useState)({ scope: node.id, id: "" });
+    const uid = (0, import_react20.useMemo)(nextUid, []);
+    const [localSelection, setLocalSelection] = (0, import_react20.useState)({ scope: node.id, id: "" });
     const storedSelection = node.id === void 0 ? void 0 : answers?.fields[node.id];
     const scopedSelection = localSelection.scope === node.id ? localSelection.id : "";
     const candidate = storedSelection ?? scopedSelection;
     const selectableNodes = node.nodes.slice(0, GENUI_LIMITS.maxDiagramNodes);
     const selected = selectableNodes.some((item) => item.id === candidate) ? candidate : "";
     const selectedNode = selectableNodes.find((item) => item.id === selected);
-    const palette = (0, import_react18.useMemo)(() => resolvePalette(node.variant, node.theme), [node.variant, node.theme]);
-    const layout = (0, import_react18.useMemo)(() => resolveLayout(node, buildParentMap(node.edges ?? [])), [node]);
+    const palette = (0, import_react20.useMemo)(() => resolvePalette(node.variant, node.theme), [node.variant, node.theme]);
+    const layout = (0, import_react20.useMemo)(() => resolveLayout(node, buildParentMap(node.edges ?? [])), [node]);
     const titleId = `${uid}-title`;
     const captionId = `${uid}-caption`;
     const descId = `${uid}-desc`;
     const nodes = layout.nodes.slice(0, GENUI_LIMITS.maxDiagramNodes);
     const edges = layout.edges.slice(0, GENUI_LIMITS.maxDiagramEdges);
     const zones = (node.zones ?? []).slice(0, GENUI_LIMITS.maxDiagramZones);
-    (0, import_react18.useEffect)(() => {
+    (0, import_react20.useEffect)(() => {
       if (node.id !== void 0 && storedSelection === void 0 && localSelection.scope === void 0 && localSelection.id !== "") {
         answers?.setField(node.id, localSelection.id);
         setLocalSelection({ scope: node.id, id: localSelection.id });
@@ -37363,9 +37734,9 @@ ${trimmed2}`;
     const legendRows = Math.max(1, Math.ceil(legendItems.length / legendCols));
     const legendH = 24 + legendRows * LEGEND_ROW_H;
     const canvasH = contentH + legendH + 12;
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("figure", { className: "genui-diagram", "data-genui-diagram": true, children: [
-      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("figcaption", { id: captionId, style: { fontFamily: "inherit", fontSize: "var(--dsl-g-font-h3)", fontWeight: 600, lineHeight: 1.4, marginBottom: 10, color: palette.ink }, children: renderInline(node.title) }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("figure", { className: "genui-diagram", "data-genui-diagram": true, children: [
+      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("figcaption", { id: captionId, style: { fontFamily: "inherit", fontSize: "var(--dsl-g-font-h3)", fontWeight: 600, lineHeight: 1.4, marginBottom: 10, color: palette.ink }, children: renderInline(node.title) }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
         "svg",
         {
           role: "group",
@@ -37386,17 +37757,17 @@ ${trimmed2}`;
             border: "1px solid var(--dsl-g-border)"
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("title", { id: titleId, children: node.title ?? node.kind }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("desc", { id: descId, children: `${node.kind} diagram with ${nodes.length} nodes and ${edges.length} connectors` }),
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("title", { id: titleId, children: node.title ?? node.kind }),
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("desc", { id: descId, children: `${node.kind} diagram with ${nodes.length} nodes and ${edges.length} connectors` }),
             renderMarkers(uid, palette),
             renderGround(uid, palette),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("g", { children: zones.map((z, i) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("g", { children: renderZone({ label: z.label, x: z.x ?? 0, y: z.y ?? 0, w: z.w ?? 100, h: z.h ?? 100 }, palette) }, `zone-${i}`)) }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("g", { children: edges.map((e, i) => e.path && renderEdgePath(e.path, e.edge.kind, i, palette, markerFor(e.edge.kind, uid))) }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("g", { children: edges.map((e, i) => e.labelBox && e.edge.label && renderEdgeLabel(e.labelBox, e.edge.label, i, palette)) }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("g", { children: nodes.map((l) => {
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("g", { children: zones.map((z, i) => /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("g", { children: renderZone({ label: z.label, x: z.x ?? 0, y: z.y ?? 0, w: z.w ?? 100, h: z.h ?? 100 }, palette) }, `zone-${i}`)) }),
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("g", { children: edges.map((e, i) => e.path && renderEdgePath(e.path, e.edge.kind, i, palette, markerFor(e.edge.kind, uid))) }),
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("g", { children: edges.map((e, i) => e.labelBox && e.edge.label && renderEdgeLabel(e.labelBox, e.edge.label, i, palette)) }),
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("g", { children: nodes.map((l) => {
               const effectiveType = l.node.type === "focal" && focalSeen >= focalBudget ? void 0 : l.node.type;
               if (l.node.type === "focal") focalSeen += 1;
-              return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+              return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
                 "g",
                 {
                   className: GenuiBlock_default.diagramNode,
@@ -37412,40 +37783,40 @@ ${trimmed2}`;
                 l.node.id
               );
             }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("g", { transform: `translate(0, ${contentH + 8})`, children: renderLegend(palette, legendItems, layout.width, legendCols) })
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("g", { transform: `translate(0, ${contentH + 8})`, children: renderLegend(palette, legendItems, layout.width, legendCols) })
           ]
         }
       ),
-      selectedNode !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("section", { className: GenuiBlock_default.diagramDetails, "aria-live": "polite", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: GenuiBlock_default.diagramDetailsHeading, children: t("dgm.details") }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("strong", { children: selectedNode.label }),
-        (selectedNode.description ?? selectedNode.sub) !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { children: renderInline(selectedNode.description ?? selectedNode.sub ?? "") })
+      selectedNode !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("section", { className: GenuiBlock_default.diagramDetails, "aria-live": "polite", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: GenuiBlock_default.diagramDetailsHeading, children: t("dgm.details") }),
+        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("strong", { children: selectedNode.label }),
+        (selectedNode.description ?? selectedNode.sub) !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { children: renderInline(selectedNode.description ?? selectedNode.sub ?? "") })
       ] })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
-  var import_react19 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
+  var import_react21 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
   var image_default = { "module": "g_5eb441_module", "css": "g_5eb441_css", "zoom": "g_5eb441_zoom", "expand": "g_5eb441_expand", "dialog": "g_5eb441_dialog", "dialogHead": "g_5eb441_dialogHead", "dialogTitle": "g_5eb441_dialogTitle", "dialogClose": "g_5eb441_dialogClose", "frame": "g_5eb441_frame", "image": "g_5eb441_image", "dialogCaption": "g_5eb441_dialogCaption" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
-  var import_jsx_runtime13 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
+  var import_jsx_runtime15 = __toESM(require_jsx_runtime(), 1);
   function ImageNode({ node }) {
     const t2 = useT();
-    const id = (0, import_react19.useId)();
-    const [failed, setFailed] = (0, import_react19.useState)(false);
-    const [zoomed, setZoomed] = (0, import_react19.useState)(false);
-    const dialogRef = (0, import_react19.useRef)(null);
-    const closeRef = (0, import_react19.useRef)(null);
-    const openerRef = (0, import_react19.useRef)(null);
-    const restoreFocus = (0, import_react19.useCallback)(() => {
+    const id = (0, import_react21.useId)();
+    const [failed, setFailed] = (0, import_react21.useState)(false);
+    const [zoomed, setZoomed] = (0, import_react21.useState)(false);
+    const dialogRef = (0, import_react21.useRef)(null);
+    const closeRef = (0, import_react21.useRef)(null);
+    const openerRef = (0, import_react21.useRef)(null);
+    const restoreFocus = (0, import_react21.useCallback)(() => {
       const opener = openerRef.current;
       openerRef.current = null;
       if (opener?.isConnected === true) opener.focus({ preventScroll: true });
     }, []);
-    const close2 = (0, import_react19.useCallback)(() => {
+    const close2 = (0, import_react21.useCallback)(() => {
       setZoomed(false);
       const dialog = dialogRef.current;
       if (dialog !== null) {
@@ -37454,7 +37825,7 @@ ${trimmed2}`;
       }
       restoreFocus();
     }, [restoreFocus]);
-    (0, import_react19.useLayoutEffect)(() => {
+    (0, import_react21.useLayoutEffect)(() => {
       if (!zoomed) return;
       const dialog = dialogRef.current;
       if (dialog === null || dialog.open) return;
@@ -37462,7 +37833,7 @@ ${trimmed2}`;
       else dialog.setAttribute("open", "");
       closeRef.current?.focus({ preventScroll: true });
     }, [zoomed]);
-    (0, import_react19.useEffect)(() => restoreFocus, [restoreFocus]);
+    (0, import_react21.useEffect)(() => restoreFocus, [restoreFocus]);
     const onDialogKeyDown = (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key !== "Escape") return;
@@ -37471,9 +37842,9 @@ ${trimmed2}`;
       close2();
     };
     const name = node.alt ?? t2("block.image");
-    return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("figure", { className: GenuiBlock_default.media, children: [
-      node.alt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("figcaption", { className: GenuiBlock_default.mediaLabel, children: renderInline(node.alt) }),
-      failed ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: GenuiBlock_default.mediaError, role: "alert", children: t2("block.imageError") }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("figure", { className: GenuiBlock_default.media, children: [
+      node.alt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("figcaption", { className: GenuiBlock_default.mediaLabel, children: renderInline(node.alt) }),
+      failed ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: GenuiBlock_default.mediaError, role: "alert", children: t2("block.imageError") }) : /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(
         "button",
         {
           type: "button",
@@ -37485,7 +37856,7 @@ ${trimmed2}`;
             setZoomed(true);
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
               "img",
               {
                 className: GenuiBlock_default.mediaPlayer,
@@ -37498,12 +37869,12 @@ ${trimmed2}`;
                 onError: () => setFailed(true)
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: image_default.expand, "aria-hidden": "true", children: "\u2922" })
+            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: image_default.expand, "aria-hidden": "true", children: "\u2922" })
           ]
         }
       ),
-      node.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("figcaption", { className: GenuiBlock_default.mediaCaption, children: renderInline(node.caption) }),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
+      node.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("figcaption", { className: GenuiBlock_default.mediaCaption, children: renderInline(node.caption) }),
+      /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(
         "dialog",
         {
           ref: dialogRef,
@@ -37518,12 +37889,12 @@ ${trimmed2}`;
           },
           onKeyDown: onDialogKeyDown,
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: image_default.dialogHead, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("h3", { className: image_default.dialogTitle, id: `${id}-dialog-title`, children: renderInline(name, false) }),
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { ref: closeRef, type: "button", className: image_default.dialogClose, "aria-label": t2("block.imageClose"), onClick: close2, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { "aria-hidden": "true", children: "\xD7" }) })
+            /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: image_default.dialogHead, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("h3", { className: image_default.dialogTitle, id: `${id}-dialog-title`, children: renderInline(name, false) }),
+              /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("button", { ref: closeRef, type: "button", className: image_default.dialogClose, "aria-label": t2("block.imageClose"), onClick: close2, children: /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { "aria-hidden": "true", children: "\xD7" }) })
             ] }),
-            zoomed && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: image_default.frame, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+            zoomed && /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(import_jsx_runtime15.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: image_default.frame, children: /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
                 "img",
                 {
                   className: image_default.image,
@@ -37534,7 +37905,7 @@ ${trimmed2}`;
                   referrerPolicy: "no-referrer"
                 }
               ) }),
-              node.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("p", { className: image_default.dialogCaption, children: renderInline(node.caption) })
+              node.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("p", { className: image_default.dialogCaption, children: renderInline(node.caption) })
             ] })
           ]
         }
@@ -37542,11 +37913,11 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
-  var import_react21 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
+  var import_react23 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/qrcode.react@4.2.0_react@19.3.1/node_modules/qrcode.react/lib/esm/index.js
-  var import_react20 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/qrcode.react@4.2.0_react@19.3.1/node_modules/qrcode.react/lib/esm/index.js
+  var import_react22 = __toESM(require_react(), 1);
   var __defProp2 = Object.defineProperty;
   var __getOwnPropSymbols = Object.getOwnPropertySymbols;
   var __hasOwnProp2 = Object.prototype.hasOwnProperty;
@@ -38379,7 +38750,7 @@ ${trimmed2}`;
     size: size2,
     boostLevel
   }) {
-    let qrcode = import_react20.default.useMemo(() => {
+    let qrcode = import_react22.default.useMemo(() => {
       const values = Array.isArray(value) ? value : [value];
       const segments = values.reduce((accum, v) => {
         accum.push(...qrcodegen_default.QrSegment.makeSegments(v));
@@ -38394,7 +38765,7 @@ ${trimmed2}`;
         boostLevel
       );
     }, [value, level, minVersion, boostLevel]);
-    const { cells, margin, numCells, calculatedImageSettings } = import_react20.default.useMemo(() => {
+    const { cells, margin, numCells, calculatedImageSettings } = import_react22.default.useMemo(() => {
       let cells2 = qrcode.getModules();
       const margin2 = getMarginSize(includeMargin, marginSize);
       const numCells2 = cells2.length + margin2 * 2;
@@ -38427,7 +38798,7 @@ ${trimmed2}`;
     }
     return true;
   }();
-  var QRCodeCanvas = import_react20.default.forwardRef(
+  var QRCodeCanvas = import_react22.default.forwardRef(
     function QRCodeCanvas2(props, forwardedRef) {
       const _a = props, {
         value,
@@ -38454,9 +38825,9 @@ ${trimmed2}`;
       ]);
       const _b = extraProps, { style } = _b, otherProps = __objRest(_b, ["style"]);
       const imgSrc = imageSettings == null ? void 0 : imageSettings.src;
-      const _canvas = import_react20.default.useRef(null);
-      const _image = import_react20.default.useRef(null);
-      const setCanvasRef = import_react20.default.useCallback(
+      const _canvas = import_react22.default.useRef(null);
+      const _image = import_react22.default.useRef(null);
+      const setCanvasRef = import_react22.default.useCallback(
         (node) => {
           _canvas.current = node;
           if (typeof forwardedRef === "function") {
@@ -38467,7 +38838,7 @@ ${trimmed2}`;
         },
         [forwardedRef]
       );
-      const [isImgLoaded, setIsImageLoaded] = import_react20.default.useState(false);
+      const [isImgLoaded, setIsImageLoaded] = import_react22.default.useState(false);
       const { margin, cells, numCells, calculatedImageSettings } = useQRCode({
         value,
         level,
@@ -38478,7 +38849,7 @@ ${trimmed2}`;
         imageSettings,
         size: size2
       });
-      import_react20.default.useEffect(() => {
+      import_react22.default.useEffect(() => {
         if (_canvas.current != null) {
           const canvas = _canvas.current;
           const ctx = canvas.getContext("2d");
@@ -38528,13 +38899,13 @@ ${trimmed2}`;
           }
         }
       });
-      import_react20.default.useEffect(() => {
+      import_react22.default.useEffect(() => {
         setIsImageLoaded(false);
       }, [imgSrc]);
       const canvasStyle = __spreadValues({ height: size2, width: size2 }, style);
       let img = null;
       if (imgSrc != null) {
-        img = /* @__PURE__ */ import_react20.default.createElement(
+        img = /* @__PURE__ */ import_react22.default.createElement(
           "img",
           {
             src: imgSrc,
@@ -38548,7 +38919,7 @@ ${trimmed2}`;
           }
         );
       }
-      return /* @__PURE__ */ import_react20.default.createElement(import_react20.default.Fragment, null, /* @__PURE__ */ import_react20.default.createElement(
+      return /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement(
         "canvas",
         __spreadValues({
           style: canvasStyle,
@@ -38561,7 +38932,7 @@ ${trimmed2}`;
     }
   );
   QRCodeCanvas.displayName = "QRCodeCanvas";
-  var QRCodeSVG = import_react20.default.forwardRef(
+  var QRCodeSVG = import_react22.default.forwardRef(
     function QRCodeSVG2(props, forwardedRef) {
       const _a = props, {
         value,
@@ -38607,7 +38978,7 @@ ${trimmed2}`;
             calculatedImageSettings.excavation
           );
         }
-        image = /* @__PURE__ */ import_react20.default.createElement(
+        image = /* @__PURE__ */ import_react22.default.createElement(
           "image",
           {
             href: imageSettings.src,
@@ -38622,7 +38993,7 @@ ${trimmed2}`;
         );
       }
       const fgPath = generatePath(cellsToDraw, margin);
-      return /* @__PURE__ */ import_react20.default.createElement(
+      return /* @__PURE__ */ import_react22.default.createElement(
         "svg",
         __spreadValues({
           height: size2,
@@ -38631,8 +39002,8 @@ ${trimmed2}`;
           ref: forwardedRef,
           role: "img"
         }, otherProps),
-        !!title && /* @__PURE__ */ import_react20.default.createElement("title", null, title),
-        /* @__PURE__ */ import_react20.default.createElement(
+        !!title && /* @__PURE__ */ import_react22.default.createElement("title", null, title),
+        /* @__PURE__ */ import_react22.default.createElement(
           "path",
           {
             fill: bgColor,
@@ -38640,18 +39011,18 @@ ${trimmed2}`;
             shapeRendering: "crispEdges"
           }
         ),
-        /* @__PURE__ */ import_react20.default.createElement("path", { fill: fgColor, d: fgPath, shapeRendering: "crispEdges" }),
+        /* @__PURE__ */ import_react22.default.createElement("path", { fill: fgColor, d: fgPath, shapeRendering: "crispEdges" }),
         image
       );
     }
   );
   QRCodeSVG.displayName = "QRCodeSVG";
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
   var qrcode_default = { "figure": "g_796dcb_figure", "frame": "g_796dcb_frame", "svg": "g_796dcb_svg", "loading": "g_796dcb_loading", "locked": "g_796dcb_locked", "note": "g_796dcb_note", "error": "g_796dcb_error", "message": "g_796dcb_message", "approve": "g_796dcb_approve" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
-  var import_jsx_runtime14 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
+  var import_jsx_runtime16 = __toESM(require_jsx_runtime(), 1);
   var MINT_ROUTE = "/api/genui/qr/mint";
   var MIN_SIZE = 64;
   var MAX_SIZE = 512;
@@ -38663,9 +39034,9 @@ ${trimmed2}`;
     const scanOnce = scan?.once !== false;
     const size2 = Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(node.size ?? 180)));
     const scanKey = scan === void 0 || sessionId === void 0 || scanMessage === void 0 ? void 0 : JSON.stringify([sessionId, scanMessage, scanOnce]);
-    const [approved, setApproved] = (0, import_react21.useState)();
-    const [minted, setMinted] = (0, import_react21.useState)(void 0);
-    (0, import_react21.useEffect)(() => {
+    const [approved, setApproved] = (0, import_react23.useState)();
+    const [minted, setMinted] = (0, import_react23.useState)(void 0);
+    (0, import_react23.useEffect)(() => {
       if (scanKey === void 0 || sessionId === void 0 || scanMessage === void 0 || approved !== scanKey) return;
       const controller = new AbortController();
       setMinted({ key: scanKey, state: { status: "idle" } });
@@ -38699,13 +39070,13 @@ ${trimmed2}`;
     const label = node.alt ?? node.caption ?? t2("block.qrcode");
     const pending2 = scanKey !== void 0 && current2.status === "idle";
     const tooLong = !pending2 && new TextEncoder().encode(payload).length > 2331;
-    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("figure", { className: `${GenuiBlock_default.media} ${qrcode_default.figure}`, "data-qrcode": true, children: [
-      node.alt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("figcaption", { className: GenuiBlock_default.mediaLabel, children: renderInline(node.alt) }),
-      scanKey && /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: qrcode_default.note, children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("figure", { className: `${GenuiBlock_default.media} ${qrcode_default.figure}`, "data-qrcode": true, children: [
+      node.alt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("figcaption", { className: GenuiBlock_default.mediaLabel, children: renderInline(node.alt) }),
+      scanKey && /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: qrcode_default.note, children: [
         t2(scanOnce ? "block.qrcodeOnce" : "block.qrcodeRepeat"),
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: qrcode_default.message, children: scanMessage })
+        /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { className: qrcode_default.message, children: scanMessage })
       ] }),
-      tooLong ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { role: "alert", className: qrcode_default.error, children: t2("block.qrcodeLong") }) : pending2 && approved !== scanKey ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: qrcode_default.approve, onClick: () => setApproved(scanKey), children: t2("block.qrcodeApprove") }) : pending2 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: `${qrcode_default.loading} ${qrcode_default.locked}`, style: { width: size2, height: size2 }, role: "status", children: t2("block.qrcodeLoading") }) : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: qrcode_default.frame, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+      tooLong ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { role: "alert", className: qrcode_default.error, children: t2("block.qrcodeLong") }) : pending2 && approved !== scanKey ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("button", { type: "button", className: qrcode_default.approve, onClick: () => setApproved(scanKey), children: t2("block.qrcodeApprove") }) : pending2 ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { className: `${qrcode_default.loading} ${qrcode_default.locked}`, style: { width: size2, height: size2 }, role: "status", children: t2("block.qrcodeLoading") }) : /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { className: qrcode_default.frame, children: /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
         QRCodeSVG,
         {
           className: qrcode_default.svg,
@@ -38720,33 +39091,33 @@ ${trimmed2}`;
           "aria-label": label
         }
       ) }),
-      node.caption !== void 0 && node.caption !== node.alt && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("figcaption", { className: GenuiBlock_default.mediaCaption, children: renderInline(node.caption) }),
-      scanUnavailable && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: qrcode_default.note, role: "status", children: t2("block.qrcodeUnavailable") }),
-      scanFailed && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: `${qrcode_default.note} ${qrcode_default.error}`, role: "alert", children: t2("block.qrcodeError") })
+      node.caption !== void 0 && node.caption !== node.alt && /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("figcaption", { className: GenuiBlock_default.mediaCaption, children: renderInline(node.caption) }),
+      scanUnavailable && /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { className: qrcode_default.note, role: "status", children: t2("block.qrcodeUnavailable") }),
+      scanFailed && /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { className: `${qrcode_default.note} ${qrcode_default.error}`, role: "alert", children: t2("block.qrcodeError") })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
-  var import_react22 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
+  var import_react24 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
   var gallery_default = { "gallery": "g_477e83_gallery", "header": "g_477e83_header", "lightboxFooter": "g_477e83_lightboxFooter", "title": "g_477e83_title", "controls": "g_477e83_controls", "carouselControls": "g_477e83_carouselControls", "trackWrap": "g_477e83_trackWrap", "control": "g_477e83_control", "carouselControl": "g_477e83_carouselControl", "previous": "g_477e83_previous", "next": "g_477e83_next", "thumbnail": "g_477e83_thumbnail", "track": "g_477e83_track", "slide": "g_477e83_slide", "empty": "g_477e83_empty", "position": "g_477e83_position", "imageGrid": "g_477e83_imageGrid", "imageTile": "g_477e83_imageTile", "thumbnailImage": "g_477e83_thumbnailImage", "expandHint": "g_477e83_expandHint", "caption": "g_477e83_caption", "imageError": "g_477e83_imageError", "dialog": "g_477e83_dialog", "expandedFigure": "g_477e83_expandedFigure", "expandedFrame": "g_477e83_expandedFrame", "expandedImage": "g_477e83_expandedImage" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
-  var import_jsx_runtime15 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
+  var import_jsx_runtime17 = __toESM(require_jsx_runtime(), 1);
   function CarouselNode({ node, children }) {
     const t2 = useT();
-    const id = (0, import_react22.useId)();
-    const trackRef = (0, import_react22.useRef)(null);
-    const previousRef = (0, import_react22.useRef)(null);
-    const nextRef = (0, import_react22.useRef)(null);
-    const [edges, setEdges] = (0, import_react22.useState)({ previous: false, next: false });
-    const [hasOverflow, setHasOverflow] = (0, import_react22.useState)(false);
+    const id = (0, import_react24.useId)();
+    const trackRef = (0, import_react24.useRef)(null);
+    const previousRef = (0, import_react24.useRef)(null);
+    const nextRef = (0, import_react24.useRef)(null);
+    const [edges, setEdges] = (0, import_react24.useState)({ previous: false, next: false });
+    const [hasOverflow, setHasOverflow] = (0, import_react24.useState)(false);
     const slides = children.slice(0, GENUI_LIMITS.maxCarouselItems);
     const itemWidth = num(node.itemWidth, 80, 640) ?? 240;
     const rawGap = num(node.gap, 0, Number.MAX_SAFE_INTEGER / 4);
     const gap = rawGap === void 0 ? 12 : rawGap * 4;
-    const measure = (0, import_react22.useCallback)(() => {
+    const measure = (0, import_react24.useCallback)(() => {
       const track2 = trackRef.current;
       if (track2 === null) return;
       const maximum = Math.max(0, track2.scrollWidth - track2.clientWidth);
@@ -38756,7 +39127,7 @@ ${trimmed2}`;
       setHasOverflow((current2) => current2 === maximum > 1 ? current2 : maximum > 1);
       setEdges((current2) => current2.previous === next.previous && current2.next === next.next ? current2 : next);
     }, []);
-    (0, import_react22.useLayoutEffect)(() => {
+    (0, import_react24.useLayoutEffect)(() => {
       const track2 = trackRef.current;
       if (track2 === null) return;
       measure();
@@ -38790,11 +39161,11 @@ ${trimmed2}`;
       if (track2 === null) return;
       scrollTo(track2.scrollLeft + direction * track2.clientWidth * 0.85);
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("section", { className: gallery_default.gallery, "aria-labelledby": `${id}-title`, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: gallery_default.header, children: /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("h3", { className: gallery_default.title, id: `${id}-title`, children: renderInline(node.title ?? t2("block.carousel")) }) }),
-      slides.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("p", { className: gallery_default.empty, children: t2("block.galleryEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: gallery_default.trackWrap, children: [
-        hasOverflow && /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: gallery_default.carouselControls, children: [
-          edges.previous && /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("section", { className: gallery_default.gallery, "aria-labelledby": `${id}-title`, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { className: gallery_default.header, children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("h3", { className: gallery_default.title, id: `${id}-title`, children: renderInline(node.title ?? t2("block.carousel")) }) }),
+      slides.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("p", { className: gallery_default.empty, children: t2("block.galleryEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: gallery_default.trackWrap, children: [
+        hasOverflow && /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: gallery_default.carouselControls, children: [
+          edges.previous && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
             "button",
             {
               ref: previousRef,
@@ -38803,10 +39174,10 @@ ${trimmed2}`;
               "aria-label": t2("block.carouselPrevious"),
               "aria-controls": `${id}-track`,
               onClick: () => page(-1),
-              children: /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { "aria-hidden": "true", children: "\u2190" })
+              children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { "aria-hidden": "true", children: "\u2190" })
             }
           ),
-          edges.next && /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
+          edges.next && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
             "button",
             {
               ref: nextRef,
@@ -38815,11 +39186,11 @@ ${trimmed2}`;
               "aria-label": t2("block.carouselNext"),
               "aria-controls": `${id}-track`,
               onClick: () => page(1),
-              children: /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { "aria-hidden": "true", children: "\u2192" })
+              children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { "aria-hidden": "true", children: "\u2192" })
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
           "div",
           {
             ref: trackRef,
@@ -38842,7 +39213,7 @@ ${trimmed2}`;
             children: slides.map((child, index) => (
               // The runtime identifies children by path/index. Do not key by
               // streamed content: that would remount inputs on every token.
-              /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: gallery_default.slide, role: "group", "aria-label": t2("block.carouselPosition", { current: index + 1, total: slides.length }), children: child }, index)
+              /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { className: gallery_default.slide, role: "group", "aria-label": t2("block.carouselPosition", { current: index + 1, total: slides.length }), children: child }, index)
             ))
           }
         )
@@ -38850,9 +39221,9 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
-  var import_react23 = __toESM(require_react(), 1);
-  var import_jsx_runtime16 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
+  var import_react25 = __toESM(require_react(), 1);
+  var import_jsx_runtime18 = __toESM(require_jsx_runtime(), 1);
   function entriesOf(items) {
     const occurrences = /* @__PURE__ */ new Map();
     return items.slice(0, GENUI_LIMITS.maxImageGroupItems).map((item) => {
@@ -38865,9 +39236,9 @@ ${trimmed2}`;
   }
   function GalleryImage({ entry, expanded = false, onRatio }) {
     const t2 = useT();
-    const [failed, setFailed] = (0, import_react23.useState)(false);
-    if (entry.src === void 0 || failed) return /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: gallery_default.imageError, role: expanded ? "alert" : void 0, children: t2("block.imageError") });
-    return /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
+    const [failed, setFailed] = (0, import_react25.useState)(false);
+    if (entry.src === void 0 || failed) return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: gallery_default.imageError, role: expanded ? "alert" : void 0, children: t2("block.imageError") });
+    return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
       "img",
       {
         className: expanded ? gallery_default.expandedImage : gallery_default.thumbnailImage,
@@ -38886,9 +39257,9 @@ ${trimmed2}`;
   }
   function Thumbnail({ entry, position, onOpen }) {
     const t2 = useT();
-    const [ratio, setRatio] = (0, import_react23.useState)(4 / 3);
-    return /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("figure", { className: gallery_default.imageTile, style: { "--gallery-image-ratio": Math.max(0.6, Math.min(2.4, ratio)) }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)(
+    const [ratio, setRatio] = (0, import_react25.useState)(4 / 3);
+    return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("figure", { className: gallery_default.imageTile, style: { "--gallery-image-ratio": Math.max(0.6, Math.min(2.4, ratio)) }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
         "button",
         {
           type: "button",
@@ -38897,33 +39268,33 @@ ${trimmed2}`;
           "aria-haspopup": "dialog",
           onClick: (event) => onOpen(event.currentTarget),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(GalleryImage, { entry, onRatio: setRatio }),
-            /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: gallery_default.expandHint, "aria-hidden": "true", children: "\u2922" })
+            /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(GalleryImage, { entry, onRatio: setRatio }),
+            /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: gallery_default.expandHint, "aria-hidden": "true", children: "\u2922" })
           ]
         }
       ),
-      entry.item.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("figcaption", { className: gallery_default.caption, children: renderInline(entry.item.caption) })
+      entry.item.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("figcaption", { className: gallery_default.caption, children: renderInline(entry.item.caption) })
     ] });
   }
   function ImageGroupNode({ node }) {
     const t2 = useT();
-    const id = (0, import_react23.useId)();
-    const rootRef = (0, import_react23.useRef)(null);
-    const dialogRef = (0, import_react23.useRef)(null);
-    const closeRef = (0, import_react23.useRef)(null);
-    const openerRef = (0, import_react23.useRef)(null);
-    const [selectedKey, setSelectedKey] = (0, import_react23.useState)(null);
+    const id = (0, import_react25.useId)();
+    const rootRef = (0, import_react25.useRef)(null);
+    const dialogRef = (0, import_react25.useRef)(null);
+    const closeRef = (0, import_react25.useRef)(null);
+    const openerRef = (0, import_react25.useRef)(null);
+    const [selectedKey, setSelectedKey] = (0, import_react25.useState)(null);
     const entries = entriesOf(node.items);
     const selectedIndex = entries.findIndex((entry) => entry.key === selectedKey);
     const selected = entries[selectedIndex];
-    const restoreFocus = (0, import_react23.useCallback)(() => {
+    const restoreFocus = (0, import_react25.useCallback)(() => {
       const opener = openerRef.current;
       openerRef.current = null;
       if (opener === null) return;
       if (opener.isConnected) opener.focus({ preventScroll: true });
       else rootRef.current?.focus({ preventScroll: true });
     }, []);
-    const close2 = (0, import_react23.useCallback)(() => {
+    const close2 = (0, import_react25.useCallback)(() => {
       setSelectedKey(null);
       const dialog = dialogRef.current;
       if (dialog?.open) {
@@ -38932,7 +39303,7 @@ ${trimmed2}`;
       }
       restoreFocus();
     }, [restoreFocus]);
-    (0, import_react23.useLayoutEffect)(() => {
+    (0, import_react25.useLayoutEffect)(() => {
       if (selectedKey === null) return;
       if (selectedIndex < 0) {
         close2();
@@ -38944,7 +39315,7 @@ ${trimmed2}`;
       else dialog.setAttribute("open", "");
       closeRef.current?.focus({ preventScroll: true });
     }, [selectedKey, selectedIndex, close2]);
-    (0, import_react23.useEffect)(() => restoreFocus, [restoreFocus]);
+    (0, import_react25.useEffect)(() => restoreFocus, [restoreFocus]);
     const select = (index) => {
       const entry = entries[index];
       if (entry !== void 0) setSelectedKey(entry.key);
@@ -38979,9 +39350,9 @@ ${trimmed2}`;
       event.preventDefault();
       event.stopPropagation();
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("section", { ref: rootRef, className: gallery_default.gallery, tabIndex: -1, "aria-labelledby": `${id}-title`, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("h3", { className: gallery_default.title, id: `${id}-title`, children: renderInline(node.title ?? t2("block.imageGroup")) }),
-      entries.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("p", { className: gallery_default.empty, children: t2("block.galleryEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { className: gallery_default.imageGrid, children: entries.map((entry, index) => /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("section", { ref: rootRef, className: gallery_default.gallery, tabIndex: -1, "aria-labelledby": `${id}-title`, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("h3", { className: gallery_default.title, id: `${id}-title`, children: renderInline(node.title ?? t2("block.imageGroup")) }),
+      entries.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("p", { className: gallery_default.empty, children: t2("block.galleryEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: gallery_default.imageGrid, children: entries.map((entry, index) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
         Thumbnail,
         {
           entry,
@@ -38993,7 +39364,7 @@ ${trimmed2}`;
         },
         entry.key
       )) }),
-      /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
         "dialog",
         {
           ref: dialogRef,
@@ -39008,20 +39379,20 @@ ${trimmed2}`;
           },
           onKeyDown: onDialogKeyDown,
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: gallery_default.header, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("h3", { className: gallery_default.title, id: `${id}-dialog-title`, children: renderInline(node.title ?? t2("block.imageGroup"), false) }),
-              /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("button", { ref: closeRef, type: "button", className: gallery_default.control, "aria-label": t2("block.imageClose"), onClick: close2, children: /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { "aria-hidden": "true", children: "\xD7" }) })
+            /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: gallery_default.header, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("h3", { className: gallery_default.title, id: `${id}-dialog-title`, children: renderInline(node.title ?? t2("block.imageGroup"), false) }),
+              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("button", { ref: closeRef, type: "button", className: gallery_default.control, "aria-label": t2("block.imageClose"), onClick: close2, children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { "aria-hidden": "true", children: "\xD7" }) })
             ] }),
-            selected !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)(import_jsx_runtime16.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("figure", { className: gallery_default.expandedFigure, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { className: gallery_default.expandedFrame, children: /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(GalleryImage, { entry: selected, expanded: true }, selected.key) }),
-                selected.item.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("figcaption", { className: gallery_default.caption, children: renderInline(selected.item.caption) })
+            selected !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(import_jsx_runtime18.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("figure", { className: gallery_default.expandedFigure, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: gallery_default.expandedFrame, children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(GalleryImage, { entry: selected, expanded: true }, selected.key) }),
+                selected.item.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("figcaption", { className: gallery_default.caption, children: renderInline(selected.item.caption) })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: gallery_default.lightboxFooter, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: gallery_default.position, role: "status", "aria-live": "polite", "aria-atomic": "true", children: t2("block.imagePosition", { current: selectedIndex + 1, total: entries.length }) }),
-                entries.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: gallery_default.controls, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("button", { type: "button", className: gallery_default.control, "aria-label": t2("block.imagePrevious"), "aria-disabled": selectedIndex === 0, onClick: () => select(selectedIndex - 1), children: /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { "aria-hidden": "true", children: "\u2190" }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("button", { type: "button", className: gallery_default.control, "aria-label": t2("block.imageNext"), "aria-disabled": selectedIndex === entries.length - 1, onClick: () => select(selectedIndex + 1), children: /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { "aria-hidden": "true", children: "\u2192" }) })
+              /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: gallery_default.lightboxFooter, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: gallery_default.position, role: "status", "aria-live": "polite", "aria-atomic": "true", children: t2("block.imagePosition", { current: selectedIndex + 1, total: entries.length }) }),
+                entries.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: gallery_default.controls, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("button", { type: "button", className: gallery_default.control, "aria-label": t2("block.imagePrevious"), "aria-disabled": selectedIndex === 0, onClick: () => select(selectedIndex - 1), children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { "aria-hidden": "true", children: "\u2190" }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("button", { type: "button", className: gallery_default.control, "aria-label": t2("block.imageNext"), "aria-disabled": selectedIndex === entries.length - 1, onClick: () => select(selectedIndex + 1), children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { "aria-hidden": "true", children: "\u2192" }) })
                 ] })
               ] })
             ] })
@@ -39031,14 +39402,14 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
-  var import_react24 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
+  var import_react26 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
   var compare_default = { "compare": "g_bff19b_compare", "title": "g_bff19b_title", "grid": "g_bff19b_grid", "stack": "g_bff19b_stack", "panel": "g_bff19b_panel", "frame": "g_bff19b_frame", "slider": "g_bff19b_slider", "hit": "g_bff19b_hit", "image": "g_bff19b_image", "broken": "g_bff19b_broken", "chip": "g_bff19b_chip", "chipLeft": "g_bff19b_chipLeft", "chipRight": "g_bff19b_chipRight", "expand": "g_bff19b_expand", "caption": "g_bff19b_caption", "srOnly": "g_bff19b_srOnly", "captions": "g_bff19b_captions", "sliderImage": "g_bff19b_sliderImage", "divider": "g_bff19b_divider", "knob": "g_bff19b_knob", "range": "g_bff19b_range", "dialog": "g_bff19b_dialog", "dialogHead": "g_bff19b_dialogHead", "close": "g_bff19b_close", "expandedFrame": "g_bff19b_expandedFrame" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
-  var import_jsx_runtime17 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
+  var import_jsx_runtime19 = __toESM(require_jsx_runtime(), 1);
   var MIN_HEIGHT = 120;
   var MAX_HEIGHT = 640;
   var DEFAULT_HEIGHT = 260;
@@ -39053,9 +39424,9 @@ ${trimmed2}`;
   }
   function Frame({ side, height, onOpen, expanded = false }) {
     const t2 = useT();
-    const [failed, setFailed] = (0, import_react24.useState)(false);
+    const [failed, setFailed] = (0, import_react26.useState)(false);
     const broken = side.src === void 0 || failed;
-    const image = broken ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: compare_default.broken, role: expanded ? "alert" : void 0, children: t2("block.imageError") }) : /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+    const image = broken ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.broken, role: expanded ? "alert" : void 0, children: t2("block.imageError") }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
       "img",
       {
         className: compare_default.image,
@@ -39067,8 +39438,8 @@ ${trimmed2}`;
         onError: () => setFailed(true)
       }
     );
-    if (expanded) return /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { className: compare_default.expandedFrame, children: image });
-    return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(
+    if (expanded) return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: compare_default.expandedFrame, children: image });
+    return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
       "button",
       {
         type: "button",
@@ -39079,20 +39450,20 @@ ${trimmed2}`;
         onClick: (event) => onOpen?.(event.currentTarget),
         children: [
           image,
-          /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: compare_default.chip, children: side.label }),
-          /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: compare_default.expand, "aria-hidden": "true", children: "\u2922" })
+          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.chip, children: side.label }),
+          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.expand, "aria-hidden": "true", children: "\u2922" })
         ]
       }
     );
   }
   function Slider({ before, after, height }) {
     const t2 = useT();
-    const [pos, setPos] = (0, import_react24.useState)(50);
+    const [pos, setPos] = (0, import_react26.useState)(50);
     const broken = before.src === void 0 || after.src === void 0;
-    return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: compare_default.slider, style: { height }, children: [
-      broken ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: compare_default.broken, children: t2("block.imageError") }) : /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(import_jsx_runtime17.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("img", { className: compare_default.sliderImage, src: before.src, alt: before.panel.alt ?? before.label, referrerPolicy: "no-referrer", decoding: "async" }),
-        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: compare_default.slider, style: { height }, children: [
+      broken ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.broken, children: t2("block.imageError") }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(import_jsx_runtime19.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("img", { className: compare_default.sliderImage, src: before.src, alt: before.panel.alt ?? before.label, referrerPolicy: "no-referrer", decoding: "async" }),
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
           "img",
           {
             className: compare_default.sliderImage,
@@ -39104,10 +39475,10 @@ ${trimmed2}`;
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: `${compare_default.chip} ${compare_default.chipLeft}`, children: before.label }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: `${compare_default.chip} ${compare_default.chipRight}`, children: after.label }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: compare_default.divider, style: { left: `${pos}%` }, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: compare_default.knob, "aria-hidden": "true", children: "\u2194" }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: `${compare_default.chip} ${compare_default.chipLeft}`, children: before.label }),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: `${compare_default.chip} ${compare_default.chipRight}`, children: after.label }),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.divider, style: { left: `${pos}%` }, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.knob, "aria-hidden": "true", children: "\u2194" }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
         "input",
         {
           type: "range",
@@ -39124,22 +39495,22 @@ ${trimmed2}`;
   }
   function CompareNode({ node }) {
     const t2 = useT();
-    const id = (0, import_react24.useId)();
+    const id = (0, import_react26.useId)();
     const mode = node.mode ?? "side";
     const height = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.round(node.height ?? DEFAULT_HEIGHT)));
     const before = panelOf(node.before, t2("block.compareBefore"));
     const after = panelOf(node.after, t2("block.compareAfter"));
-    const dialogRef = (0, import_react24.useRef)(null);
-    const closeRef = (0, import_react24.useRef)(null);
-    const openerRef = (0, import_react24.useRef)(null);
-    const [zoom, setZoom] = (0, import_react24.useState)(null);
+    const dialogRef = (0, import_react26.useRef)(null);
+    const closeRef = (0, import_react26.useRef)(null);
+    const openerRef = (0, import_react26.useRef)(null);
+    const [zoom, setZoom] = (0, import_react26.useState)(null);
     const zoomed = zoom === "before" ? before : zoom === "after" ? after : void 0;
-    const restoreFocus = (0, import_react24.useCallback)(() => {
+    const restoreFocus = (0, import_react26.useCallback)(() => {
       const opener = openerRef.current;
       openerRef.current = null;
       if (opener?.isConnected === true) opener.focus({ preventScroll: true });
     }, []);
-    const close2 = (0, import_react24.useCallback)(() => {
+    const close2 = (0, import_react26.useCallback)(() => {
       setZoom(null);
       const dialog = dialogRef.current;
       if (dialog?.open === true) {
@@ -39148,7 +39519,7 @@ ${trimmed2}`;
       }
       restoreFocus();
     }, [restoreFocus]);
-    (0, import_react24.useLayoutEffect)(() => {
+    (0, import_react26.useLayoutEffect)(() => {
       if (zoom === null) return;
       const dialog = dialogRef.current;
       if (dialog === null || dialog.open) return;
@@ -39156,7 +39527,7 @@ ${trimmed2}`;
       else dialog.setAttribute("open", "");
       closeRef.current?.focus({ preventScroll: true });
     }, [zoom]);
-    (0, import_react24.useEffect)(() => restoreFocus, [restoreFocus]);
+    (0, import_react26.useEffect)(() => restoreFocus, [restoreFocus]);
     const onDialogKeyDown = (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "Escape") {
@@ -39165,10 +39536,10 @@ ${trimmed2}`;
         close2();
       }
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("section", { className: compare_default.compare, "data-genui-compare": true, "data-compare-mode": mode, "aria-labelledby": `${id}-title`, children: [
-      node.title !== void 0 ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("h3", { className: compare_default.title, id: `${id}-title`, children: renderInline(node.title) }) : /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: compare_default.srOnly, id: `${id}-title`, children: t2("block.compare") }),
-      mode === "slider" ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Slider, { before, after, height }) : /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { className: `${compare_default.grid} ${mode === "stack" ? compare_default.stack : ""}`, children: [before, after].map((side, index) => /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("figure", { className: compare_default.panel, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { className: compare_default.frame, children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("section", { className: compare_default.compare, "data-genui-compare": true, "data-compare-mode": mode, "aria-labelledby": `${id}-title`, children: [
+      node.title !== void 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("h3", { className: compare_default.title, id: `${id}-title`, children: renderInline(node.title) }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.srOnly, id: `${id}-title`, children: t2("block.compare") }),
+      mode === "slider" ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Slider, { before, after, height }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: `${compare_default.grid} ${mode === "stack" ? compare_default.stack : ""}`, children: [before, after].map((side, index) => /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("figure", { className: compare_default.panel, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: compare_default.frame, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
           Frame,
           {
             side,
@@ -39179,13 +39550,13 @@ ${trimmed2}`;
             }
           }
         ) }),
-        side.panel.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("figcaption", { className: compare_default.caption, children: renderInline(side.panel.caption) })
+        side.panel.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("figcaption", { className: compare_default.caption, children: renderInline(side.panel.caption) })
       ] }, index === 0 ? "before" : "after")) }),
-      mode === "slider" && (before.panel.caption !== void 0 || after.panel.caption !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: compare_default.captions, children: [
-        before.panel.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: compare_default.caption, children: renderInline(before.panel.caption) }),
-        after.panel.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: compare_default.caption, children: renderInline(after.panel.caption) })
+      mode === "slider" && (before.panel.caption !== void 0 || after.panel.caption !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: compare_default.captions, children: [
+        before.panel.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.caption, children: renderInline(before.panel.caption) }),
+        after.panel.caption !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: compare_default.caption, children: renderInline(after.panel.caption) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
         "dialog",
         {
           ref: dialogRef,
@@ -39200,44 +39571,44 @@ ${trimmed2}`;
           },
           onKeyDown: onDialogKeyDown,
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: compare_default.dialogHead, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("h3", { className: compare_default.title, id: `${id}-dialog-title`, children: zoomed?.label ?? t2("block.compare") }),
-              /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("button", { ref: closeRef, type: "button", className: compare_default.close, "aria-label": t2("block.imageClose"), onClick: close2, children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { "aria-hidden": "true", children: "\xD7" }) })
+            /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: compare_default.dialogHead, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("h3", { className: compare_default.title, id: `${id}-dialog-title`, children: zoomed?.label ?? t2("block.compare") }),
+              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("button", { ref: closeRef, type: "button", className: compare_default.close, "aria-label": t2("block.imageClose"), onClick: close2, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { "aria-hidden": "true", children: "\xD7" }) })
             ] }),
-            zoomed !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Frame, { side: zoomed, height, expanded: true })
+            zoomed !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Frame, { side: zoomed, height, expanded: true })
           ]
         }
       )
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
-  var import_react25 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
+  var import_react27 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
   var choices_default = { "choices": "g_5c0a8e_choices", "title": "g_5c0a8e_title", "prompt": "g_5c0a8e_prompt", "list": "g_5c0a8e_list", "row": "g_5c0a8e_row", "rowActive": "g_5c0a8e_rowActive", "rowDisabled": "g_5c0a8e_rowDisabled", "control": "g_5c0a8e_control", "body": "g_5c0a8e_body", "labelLine": "g_5c0a8e_labelLine", "label": "g_5c0a8e_label", "hint": "g_5c0a8e_hint", "meta": "g_5c0a8e_meta", "recommended": "g_5c0a8e_recommended", "unavailable": "g_5c0a8e_unavailable", "footer": "g_5c0a8e_footer", "submit": "g_5c0a8e_submit", "status": "g_5c0a8e_status", "localWarning": "g_5c0a8e_localWarning" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
-  var import_jsx_runtime18 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
+  var import_jsx_runtime20 = __toESM(require_jsx_runtime(), 1);
   var MAX_OPTIONS = 8;
   function ChoicesNode({ node, onAction, answers }) {
     const t2 = useT();
     const contextAction = useGenuiAction();
     const send = onAction ?? contextAction;
-    const name = (0, import_react25.useId)();
+    const name = (0, import_react27.useId)();
     const group = node.group;
     const grouped = group !== void 0 && answers !== void 0;
     const localOnly = !grouped && (node.action === void 0 || node.action.trim() === "");
     const locked = grouped && answers.locked;
     const single = node.mode !== "multi" || group !== void 0 && !isGroupedMultiChoice(node);
     const max = single ? 1 : Math.max(1, Math.min(node.max ?? node.items.length, node.items.length));
-    const items = (0, import_react25.useMemo)(() => node.items.slice(0, MAX_OPTIONS), [node.items]);
-    const [localSelected, setLocalSelected] = (0, import_react25.useState)([]);
-    const [submitted, setSubmitted] = (0, import_react25.useState)(false);
+    const items = (0, import_react27.useMemo)(() => node.items.slice(0, MAX_OPTIONS), [node.items]);
+    const [localSelected, setLocalSelected] = (0, import_react27.useState)([]);
+    const [submitted, setSubmitted] = (0, import_react27.useState)(false);
     const recorded = grouped && Object.hasOwn(answers.answers, group) ? answers.answers[group] : void 0;
     const groupedMulti = grouped && Object.hasOwn(answers.multiAnswers, group) ? answers.multiAnswers[group] : void 0;
     const selected = !grouped ? localSelected : single ? recorded === void 0 ? [] : [recorded] : groupedMulti ?? [];
-    const toggle = (0, import_react25.useCallback)((label) => {
+    const toggle = (0, import_react27.useCallback)((label) => {
       if (locked) return;
       if (grouped) {
         if (single) answers.setAnswer(group, label);
@@ -39262,19 +39633,19 @@ ${trimmed2}`;
       });
     };
     const hint = single ? t2("block.choices.singleHint") : node.max !== void 0 ? t2("block.choices.maxHint", { max: String(max) }) : t2("block.choices.multiHint");
-    return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("section", { className: choices_default.choices, "data-genui-choices": true, "data-choice-mode": single ? "single" : "multi", "aria-labelledby": `${name}-title`, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("h3", { className: choices_default.title, id: `${name}-title`, children: renderInline(node.title ?? t2("block.choices")) }),
-      node.prompt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("p", { className: choices_default.prompt, children: renderInline(node.prompt) }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: choices_default.list, role: single ? "radiogroup" : "group", "aria-labelledby": `${name}-title`, children: items.map((item, index) => {
+    return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("section", { className: choices_default.choices, "data-genui-choices": true, "data-choice-mode": single ? "single" : "multi", "aria-labelledby": `${name}-title`, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("h3", { className: choices_default.title, id: `${name}-title`, children: renderInline(node.title ?? t2("block.choices")) }),
+      node.prompt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { className: choices_default.prompt, children: renderInline(node.prompt) }),
+      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: choices_default.list, role: single ? "radiogroup" : "group", "aria-labelledby": `${name}-title`, children: items.map((item, index) => {
         const active3 = selected.includes(item.label);
         const unavailable = item.disabled === true || locked;
-        return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(
           "label",
           {
             className: [choices_default.row, active3 ? choices_default.rowActive : "", unavailable ? choices_default.rowDisabled : ""].filter(Boolean).join(" "),
             "data-selected": active3 ? "" : void 0,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
                 "input",
                 {
                   className: choices_default.control,
@@ -39285,22 +39656,22 @@ ${trimmed2}`;
                   onChange: () => toggle(item.label)
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("span", { className: choices_default.body, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("span", { className: choices_default.labelLine, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: choices_default.label, children: renderInline(item.label) }),
-                  item.recommended === true && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: choices_default.recommended, children: t2("block.choices.recommended") }),
-                  unavailable && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: choices_default.unavailable, children: t2("block.choices.unavailable") })
+              /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: choices_default.body, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: choices_default.labelLine, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: choices_default.label, children: renderInline(item.label) }),
+                  item.recommended === true && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: choices_default.recommended, children: t2("block.choices.recommended") }),
+                  unavailable && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: choices_default.unavailable, children: t2("block.choices.unavailable") })
                 ] }),
-                (unavailable ? item.reason : item.hint) !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: choices_default.hint, children: renderInline(unavailable ? item.reason : item.hint) })
+                (unavailable ? item.reason : item.hint) !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: choices_default.hint, children: renderInline(unavailable ? item.reason : item.hint) })
               ] }),
-              item.meta !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: choices_default.meta, children: renderInline(item.meta) })
+              item.meta !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: choices_default.meta, children: renderInline(item.meta) })
             ]
           },
           `${index}-${item.label}`
         );
       }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: choices_default.footer, children: [
-        !grouped && node.submit !== void 0 && node.submit !== "" && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: choices_default.footer, children: [
+        !grouped && node.submit !== void 0 && node.submit !== "" && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
           "button",
           {
             type: "button",
@@ -39310,15 +39681,15 @@ ${trimmed2}`;
             children: node.submit
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: choices_default.status, role: "status", "aria-live": "polite", children: submitted ? node.action === void 0 || node.action === "" ? t2("block.choices.localOnly") : t2("block.choices.sent") : selected.length === 0 ? hint : `${t2("block.choices.count", { count: String(selected.length) })} \xB7 ${hint}` }),
-        localOnly && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: choices_default.localWarning, role: "note", children: t2("block.choices.noAction") })
+        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: choices_default.status, role: "status", "aria-live": "polite", children: submitted ? node.action === void 0 || node.action === "" ? t2("block.choices.localOnly") : t2("block.choices.sent") : selected.length === 0 ? hint : `${t2("block.choices.count", { count: String(selected.length) })} \xB7 ${hint}` }),
+        localOnly && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: choices_default.localWarning, role: "note", children: t2("block.choices.noAction") })
       ] })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
-  var import_react26 = __toESM(require_react(), 1);
-  var import_jsx_runtime19 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
+  var import_react28 = __toESM(require_react(), 1);
+  var import_jsx_runtime21 = __toESM(require_jsx_runtime(), 1);
   var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
   function parseSvgRoot(code) {
     const doc = new DOMParser().parseFromString(code, "image/svg+xml");
@@ -39344,17 +39715,17 @@ ${trimmed2}`;
   }
   function SvgNode2({ node }) {
     const oversized = node.code.length > GENUI_LIMITS.maxCode;
-    const src = (0, import_react26.useMemo)(() => oversized ? null : imageSource(node.code), [node.code, oversized]);
-    const [failedSource, setFailedSource] = (0, import_react26.useState)(null);
-    return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { "data-genui-svg": true, children: [
-      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: GenuiBlock_default.echartTitle, children: renderInline(node.title) }),
-      src === null || failedSource === src ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { role: "status", children: oversized ? t("block.svgTooLong", { actual: node.code.length, max: GENUI_LIMITS.maxCode }) : t("block.svgError") }),
-        !oversized && /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("pre", { style: { overflow: "auto", maxHeight: 400 }, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("code", { children: node.code }) })
+    const src = (0, import_react28.useMemo)(() => oversized ? null : imageSource(node.code), [node.code, oversized]);
+    const [failedSource, setFailedSource] = (0, import_react28.useState)(null);
+    return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { "data-genui-svg": true, children: [
+      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: GenuiBlock_default.echartTitle, children: renderInline(node.title) }),
+      src === null || failedSource === src ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { role: "status", children: oversized ? t("block.svgTooLong", { actual: node.code.length, max: GENUI_LIMITS.maxCode }) : t("block.svgError") }),
+        !oversized && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("pre", { style: { overflow: "auto", maxHeight: 400 }, children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("code", { children: node.code }) })
       ] }) : (
         // SVG stays in image mode: never inject model markup into the host DOM
         // or expose this URL through a link, iframe, object, or embed.
-        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
           "img",
           {
             src,
@@ -39370,10 +39741,10 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
-  var import_react27 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
+  var import_react29 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
   var VISUAL_BRIDGE = "dsh-genui:visual";
   var LOCAL_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   function escapeAttribute(text2) {
@@ -39437,19 +39808,19 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
 <body><iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="${escapeAttribute(label)}" srcdoc="${escapeAttribute(content)}"></iframe><script>${relay}<\/script></body></html>`;
   }
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
   var visual_default = { "frame": "g_3a856e_frame" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
-  var import_jsx_runtime20 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
+  var import_jsx_runtime22 = __toESM(require_jsx_runtime(), 1);
   function VisualFrame({ html, title }) {
-    const frameRef = (0, import_react27.useRef)(null);
-    const [height, setHeight] = (0, import_react27.useState)();
-    const [error, setError] = (0, import_react27.useState)("");
+    const frameRef = (0, import_react29.useRef)(null);
+    const [height, setHeight] = (0, import_react29.useState)();
+    const [error, setError] = (0, import_react29.useState)("");
     const locale = getLocale();
     const genericLabel = t("block.visualLabel");
-    const doc = (0, import_react27.useMemo)(() => buildVisualDocument(html, genericLabel, locale), [html, genericLabel, locale]);
-    (0, import_react27.useLayoutEffect)(() => {
+    const doc = (0, import_react29.useMemo)(() => buildVisualDocument(html, genericLabel, locale), [html, genericLabel, locale]);
+    (0, import_react29.useLayoutEffect)(() => {
       const frame = frameRef.current;
       const owner = frame.ownerDocument;
       const view = owner.defaultView;
@@ -39485,8 +39856,8 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         view.removeEventListener("message", receive);
       };
     }, []);
-    return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(import_jsx_runtime20.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
         "iframe",
         {
           ref: frameRef,
@@ -39498,23 +39869,23 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           style: { height }
         }
       ),
-      error && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { role: "alert", children: t("block.visualError", { message: error }) })
+      error && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { role: "alert", children: t("block.visualError", { message: error }) })
     ] });
   }
   function VisualNode({ node }) {
-    return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { "data-genui-visual": true, children: [
-      node.title && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: GenuiBlock_default.echartTitle, children: renderInline(node.title) }),
-      typeof node.html === "string" && node.html.length <= GENUI_LIMITS.maxCode && node.html.trim() ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(VisualFrame, { html: node.html, title: node.title || t("block.visualLabel") }, node.html) : /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { role: "alert", children: t("block.visualInvalid", { max: GENUI_LIMITS.maxCode }) })
+    return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { "data-genui-visual": true, children: [
+      node.title && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: GenuiBlock_default.echartTitle, children: renderInline(node.title) }),
+      typeof node.html === "string" && node.html.length <= GENUI_LIMITS.maxCode && node.html.trim() ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(VisualFrame, { html: node.html, title: node.title || t("block.visualLabel") }, node.html) : /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { role: "alert", children: t("block.visualInvalid", { max: GENUI_LIMITS.maxCode }) })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
-  var import_react28 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
+  var import_react30 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-data.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-data.ts
   var ICONS = {
     "Check": {
       viewBox: "0 0 24 24",
@@ -39995,10 +40366,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-names-full.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-names-full.ts
   var ICON_NAMES_FULL = ["AddMember", "AddSources", "Agent", "AgentMode", "AllGizmos", "AllProductsExplore", "Analytics", "AnalyzeData", "ApiKey", "ApiKeyAdmin", "ApiKeyServiceAccount", "ApiKeys", "Archive", "Array", "ArrowBottomLeftSm", "ArrowBottomRightSm", "ArrowCurved", "ArrowCurvedLeft", "ArrowCurvedRight", "ArrowCurvedRightXs", "ArrowCurvedRightXs24px", "ArrowDown", "ArrowDownLg", "ArrowDownSm", "ArrowLeft", "ArrowLeftLg", "ArrowLeftSm", "ArrowRight", "ArrowRightLg", "ArrowRightSm", "ArrowRotateCcw", "ArrowRotateCw", "ArrowTopLeftSm", "ArrowTopRightSm", "ArrowUp", "ArrowUpLg", "ArrowUpRight", "ArrowUpSm", "AspectRatio11", "AspectRatio169", "AspectRatio34", "AspectRatio43", "AspectRatio916", "Assistant", "Astronout", "AtSign", "Atom", "AutoPairApps", "AutoSuggestedEdits", "Autocomplete", "AvatarFilledProfile", "AvatarProfile", "Back10s", "Back15s", "BackLarge", "BackSmall", "BackToApp", "BackgroundConversation", "BalancingScale", "BarChart", "BarChartFilled", "Batch", "Batches", "Bell", "BellFilled", "Beta", "Bills", "Blend", "BlendingCurveSharp", "BlendingCurveSmooth", "BlendingCurveSubtle", "Bolt", "Book", "BookBookmark", "BookClock", "BookClosed", "BookOpen", "BookWrench", "Boolean", "Brain", "Branch", "BranchAlt", "Bug", "BuilderProfileCard", "BuildingWorkspace", "Business", "BusinessFilled", "Cabinet", "Calendar", "CalendarAlt", "CalendarToday", "Camera", "CameraFilledPhoto", "CameraPhoto", "CaptionCcOff", "CaptionCcOn", "CaptionOff", "CaptionOn", "Card", "CaretDown", "CaretLeft", "CaretRight", "CaretUp", "Category", "Certificate", "Chart", "ChartXAxis", "ChartYAxis", "Chat", "ChatCompose", "ChatDashedCheckedTemp", "ChatDashedTemp", "ChatTemporary", "ChatTripleDots", "Chats", "Check", "CheckCircle", "CheckCircleDashed", "CheckCircleFilled", "CheckLg", "CheckMd", "ChevronDown", "ChevronDownLg", "ChevronDownMd", "ChevronDownUp", "ChevronDownVector", "ChevronLeft", "ChevronLeftLg", "ChevronLeftMd", "ChevronRight", "ChevronRightAlt", "ChevronRightLg", "ChevronRightMd", "ChevronSmallDown", "ChevronSmallLeft", "ChevronSmallRight", "ChevronSmallUp", "ChevronUp", "ChevronUpDown", "ChevronUpLg", "ChevronUpMd", "Circle", "CircleDashed", "CircleQuestion", "ClappingBoardClosed", "ClappingBoardOpen", "Cleanup", "Clear", "Click", "Clip", "Clipboard", "ClipboardCopy", "Clock", "Clock10s", "Clock15s", "Clock20s", "Clock5s", "ClockOff", "CloseBold", "Code", "CodeSquareSlash", "Collapse", "CollapseLarge", "CollapseLeft", "CollapseLg", "CollapseRight", "CollapseSm", "CollapseSmall", "ColorTheme", "Comment", "Commit", "Compare", "CompareArrows", "Compass", "Complete", "ComposeCanvasEditStar", "ComposeDashedTemporary", "ComposeEditSquare", "Confetti", "ConfettiParty", "Connect", "ConnectApps", "ConnectedDynamicGpt", "ConnectorsConnectedApps", "Copy", "CreditCard", "Credits", "Cube", "Cursor", "Customize", "DarkMode", "DataControls", "DeepSearchTelescope", "Delete", "DeleteAccount", "Desktop", "DiningEvents", "DisabledCursor", "Dock", "Documentation", "DollarCircle", "Dot", "DotsHorizontal", "DotsHorizontalCircle", "DotsHorizontalMoreMenu", "DotsVertical", "DotsVerticalCircle", "DotsVerticalMoreMenu", "DoubleChevronLeft", "DoubleChevronRight", "Download", "DownloadCircle", "DownloadSimple", "DownloadVideo", "DownloadVideoWatermark", "Dropdown", "DropdownVector", "Dumbbell", "EarthTravelWorld", "Edit", "EditAlt", "EditDalleImage", "EditPencil", "EditStar", "EditXs", "Education", "Email", "EmojiAdd", "EmojiLists", "EmojiRemove", "EmojiSections", "EmojiWords", "EmptyCircle", "EmptyCircleFilled", "EnterLogin", "Enum", "Equal", "Error", "ExclamationMarkCircle", "ExitLogout", "Expand", "ExpandLarge", "ExpandLg", "ExpandMd", "ExpandSm", "ExpandSmall", "Explore", "ExploreSora", "ExternalLink", "Eye", "EyeClosed", "EyeOff", "FeaturedWreath", "File", "File3d", "FileAudio", "FileBlank", "FileCode", "FileDocument", "FileImage", "FilePresentation", "FileSpreadsheet", "FileSpreedsheet", "FileUpload", "FileVideo", "FileZip", "Filter", "FineTuning", "FistBump", "Flag", "Flash", "Flask", "FlaskFilled", "Folder", "FolderDocumentsFinder", "FolderOpen", "FolderPlus", "FolderPlusAdd", "FolderShared", "FolderSharedOpen", "FolderStuffed", "FolderUnshare", "Folders", "Followup", "Forum", "Forward", "Forward10s", "Forward15s", "Frozen", "Function", "Functions", "GenerateSuggestedEdits", "Glasses", "Globe", "GlobeAltRealTimeSearch", "GlobeFilled", "GlobeOffRealTimeSearch", "GlobeRealTimeSearch", "GlobeSpin", "Go", "GoFilled", "Graduate", "GraduationCap", "Grid", "GridAlt", "Group", "GroupFilled", "Groups", "Hamburger", "HandBack", "HandFront", "HandPeace", "HandRaised", "HandRaisedHey", "HandWavingBye", "HapticFeedback", "Headphones", "Health", "Heart", "HeartFilled", "HeartFilledXs", "HeartXs", "Help", "History", "HistoryOff", "HistoryOn", "Home", "HomeAlt", "Identity", "IdentityMeSecure", "ImageCaption", "ImageSquare", "ImageSquarePictureLibrary", "ImageToText", "ImageWide", "ImageWideFilled", "ImageWidePictureLibrary", "Images", "Info", "InfoCircle", "Inkedin", "Inpaint", "InpaintRespond", "Inspiration", "InspirationFilled", "Instagram", "Interactiv", "InternalKnowledge", "InternalKnowledgeOptimizedForCircle", "Invoice", "Io", "Jira", "JumpToCaption", "Kettlebell", "Key", "Keyboard", "KeyboardShortcut", "Lab", "Language", "Latency", "Lifesaver", "LightMode", "Lightbulb", "Lightbulb20", "Lightbulb22", "Lightbulb22Filled", "LightbulbGlow", "Link", "LinkDisabledBold", "LinkExternalWebsite", "LocalServices", "Lock", "LockKeyHole", "Logout", "Loop", "LoopLong", "LoopNormal", "LoopShort", "LoopXs", "Lotus", "Love", "MagnifyingGlassSearch", "MagnifyingGlassSmSearch", "Mail", "ManageHistory", "MapPin", "Maps", "MapsAddress", "MapsDirections", "MarkerCode", "MarkerData", "MarkerMultiple", "MarkerQuote", "Mcp", "Members", "MembersFilled", "MemoryFilledSm", "MemoryOffRemember", "MemoryOnRemember", "MemoryWriteSm", "Menu", "MenuInverted", "MenuSidebar", "Menubar", "Messaging", "Mic", "MicFilled", "MicFilledOff", "MicLgDictate", "MicOff", "MinimizeDown", "MinimizeLeft", "MinimizeRight", "MinimizeTop", "Minus", "MinusCircle", "MinusCircleFilled", "Mobile", "Moon", "MoonSunSystem", "MoreCircleMenuDots", "Music", "MyGptProfileMe", "Name", "NewsPaper", "NoTraining", "Nodes", "Notebook", "NotebookCheck", "NotebookNarrow", "NotebookPencil", "Notepad", "NotificationBell", "NotificationOffBell", "Number", "ObjectIcon", "On", "OpenLeft", "OpenRight", "OpenaiLogoBoldBoundingBox", "OpenaiLogoRegularBoundingBox", "OpenaiLogoWebappVariable480", "Operator", "Order", "PageBlank", "Paid", "Paperclip", "PaperclipAttach", "ParentControl", "PastedText", "Pause", "PauseCircle", "PauseCircleFilled", "PauseOutline", "PauseSm", "Paw", "Pencil", "PencilSparkle", "PencilSquare", "Pens", "Phone", "PhoneMissed", "PhoneRing", "PhoneWaves", "PictureInPicture", "Pin", "PinFilled", "PinWindow", "Plane", "PlantDesk", "Play", "PlayCircle", "PlayCircleFilled", "PlayOutline", "PlaySm", "PlayTriangle", "Playground", "Plugin", "PluginPuzzle", "Plus", "Plus14px", "PlusCircle", "PlusCircleAdd", "PlusCircleFilled", "PlusComposer", "PlusFilled", "PlusLg", "PlusLg18pxAdd", "PlusSm12px", "PlusSquareAdd", "PopOutWindow", "PresetDefault", "PresetSelected", "PrivacyIntern", "ProDiamond", "ProFilledDiamond", "ProductTag", "PullRequestClosed", "PullRequestDraft", "PullRequestMerged", "PullRequestOpen", "Pulse", "Question", "QuestionMark", "QuestionMarkCircle", "QuickStart", "Quote", "QuoteReplyFilledQuoteXs", "RadioSelected", "ReadingLevel", "Record", "Regenerate", "RegenerateOff", "RegenerateStar", "Reload", "RemixMild", "RemixMildXs", "RemixStrong", "RemixSubtle", "RemoveForeverPermanently", "RemoveRedEye", "Reply", "Report", "Resend", "ResetChat", "Resolution1080p", "Resolution360p", "Resolution480p", "Resolution720p", "RestoreUntrash", "Rewind", "Robot", "RobotHead", "RobotHeadSad", "SavedFilledXs", "SavedXs", "Scales", "Scissor", "ScissorXs", "ScreenPosition", "Search", "SearchConnector", "SearchFeed", "SearchXs", "SelectText", "Settings", "SettingsCircle", "SettingsCog", "SettingsSlider", "SettingsWrench", "Share", "ShareChat", "ShareScreen", "ShareScreenFilled", "ShareScreenOff", "ShareScreenOffFilled", "ShieldCheck", "ShieldKey", "ShieldLock", "ShieldPerson", "ShoppingBag", "Shortcuts", "Shuffle", "Sidebar", "SidebarCollapseLeft", "SidebarCollapseRight", "SidebarFloatingLeft", "SidebarFloatingOpenLeft", "SidebarFloatingOpenRight", "SidebarFloatingRight", "SidebarLeft", "SidebarMenuMobile", "SidebarMenuMobileBadgeCutout", "SidebarOpenLeft", "SidebarOpenLeftAlt", "SidebarOpenRight", "SidebarOpenRightAlt", "SidebarRight", "SimpleRelax", "SimpleSad", "SimpleSmile", "Skip", "Sleep", "Snapchat", "Snorkle", "Snowflake", "SoraBasicPopcorn", "SoraProDirector", "SoundOffSimpleMute", "SoundOffSpeaker", "SoundOnReadOutLoudSpeaker", "Sparkle", "SparkleDouble", "SparkleFilledPlus", "SparklePlus", "Sparkles", "SparklesFilled", "Speak", "SpeechToText", "Speed", "SpeedometerLatencySpeed", "Spelling", "Spin", "SquareCheckCheckboxChecked", "SquareCheckFilledCheckboxCheckedFilled", "SquareCheckboxUnchecked", "SquareCode", "SquareFilledTableLegend", "SquareImage", "SquarePlus", "SquarePlusAlt", "SquareTableLegend", "SquareText", "Stack", "Star", "StarFilled", "StartStrokeMd", "Status", "Stethoscope", "StickyNote", "Stop", "StopCircle", "StopCircleFilled", "StopOutline", "StopSm", "StopStrokeMd", "Stopwatch", "Storage", "Storyboard", "String", "Studio", "Stuff", "StuffTools", "SubscriptionPlan", "SuggestEdit", "Suitcase", "SuitcaseFilledWorkBusiness", "SuitcaseWorkBusiness", "Sun", "SystemMode", "TBoneRaw", "TableCellFilled", "TableCellsFilled", "TableColumnFilled", "TableFilled", "TableRowFilled", "Tag", "Tap", "Tasks", "Telescope", "Terminal", "TerminalLg", "Terms", "Text", "TextLonger", "TextPrompt", "TextShorter", "TextShorterConcise", "TextToSpeech", "ThumbDown", "ThumbDownFilled", "ThumbMixed", "ThumbUp", "ThumbUpFilled", "ThumbnailLarge", "ThumbnailMedium", "ThumbnailSmall", "Thumbs", "Tiktok", "Timer", "Tools", "ToolsSkills", "Translate", "Trash", "TrashRemove", "Trending", "TriangleExclamationErrorWarning", "TriangleExclamationFilledErrorWarning", "TrophyTop", "TuningFork", "Unarchive", "Undo", "Unlink", "Unpin", "Upgrade", "UpgradePlan", "UploadDocuments", "Upscale", "UpscaleXs", "Usage", "User", "UserAdd", "UserGpts", "UserHeart", "UserLock", "UserVoice", "Users", "Variation2v2", "VariationV21", "VariationV31", "VariationV32", "VariationV33", "VariationV41", "VariationV42", "VariationV43", "VariationV44", "VersionsV1", "Video", "VideoCaption", "VideoFilled", "VideoFilledOff", "VideoGrid", "VideoList", "VideoToText", "Videos", "Voice", "Voice4Bars", "Voice5BarsSoundwave", "VoiceBold", "VoiceInputAreaMobileFilledVoiceXs", "VoiceLight", "Warning", "WarningFilledWrapCenteredForCircle", "WarningWrapCenteredForCircle", "Wave", "WebsiteNetwork", "Wechat", "Whatsapp", "Whisk", "WhisperAutoSubmit", "Widget", "WidgetAdd", "WorkWithApps", "Workspace", "Wreath", "WriteAlt", "WriteAlt2", "Writing", "X", "XCircle", "XCircleCrossedClose", "XCircleFilled", "XCircleFilledCrossedClose", "XCrossed", "XSquareCrossed", "XSquareFilledCrossed", "XXs", "XXsCrossed", "Youtube"];
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   var known = new Set(ICON_NAMES_FULL);
   var full;
   var load;
@@ -40033,10 +40404,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return load;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
-  var import_jsx_runtime21 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
+  var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
   function renderShape(shape, index) {
-    return (0, import_react28.createElement)(shape.tag, { ...shape.attrs, key: index });
+    return (0, import_react30.createElement)(shape.tag, { ...shape.attrs, key: index });
   }
   var SIZES = [16, 20, 24, 32];
   function clampSize(size2) {
@@ -40044,8 +40415,8 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return SIZES.reduce((best, s) => Math.abs(s - size2) < Math.abs(best - size2) ? s : best, 20);
   }
   function useIcon(name) {
-    const [glyph, setGlyph] = (0, import_react28.useState)(() => resolveIcon(name));
-    (0, import_react28.useEffect)(() => {
+    const [glyph, setGlyph] = (0, import_react30.useState)(() => resolveIcon(name));
+    (0, import_react30.useEffect)(() => {
       const immediate = resolveIcon(name);
       if (immediate !== void 0) {
         setGlyph(immediate);
@@ -40069,13 +40440,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }, [name]);
     return glyph;
   }
-  var IconNode = (0, import_react28.memo)(function IconNode2({ node }) {
+  var IconNode = (0, import_react30.memo)(function IconNode2({ node }) {
     const icon = useIcon(node.name);
     const size2 = clampSize(node.size);
     const tone = node.tone ?? "default";
     const tile = node.tile === true;
     const labelled = typeof node.label === "string" && node.label.trim() !== "";
-    return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
       "span",
       {
         className: GenuiBlock_default.iconNode,
@@ -40083,15 +40454,15 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         "data-tile": tile ? "true" : "false",
         style: tile ? { width: size2 + 14, height: size2 + 14 } : void 0,
         ...labelled ? { role: "img", "aria-label": node.label } : { "aria-hidden": true },
-        children: icon === void 0 ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: GenuiBlock_default.iconDot, style: { width: size2 * 0.4, height: size2 * 0.4 } }) : /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("svg", { ...icon.attrs, viewBox: icon.viewBox, width: size2, height: size2, focusable: "false", children: icon.shapes.map((shape, i) => renderShape(shape, i)) })
+        children: icon === void 0 ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: GenuiBlock_default.iconDot, style: { width: size2 * 0.4, height: size2 * 0.4 } }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("svg", { ...icon.attrs, viewBox: icon.viewBox, width: size2, height: size2, focusable: "false", children: icon.shapes.map((shape, i) => renderShape(shape, i)) })
       }
     );
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
-  var import_react30 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
+  var import_react32 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
   var MAP_MERCATOR_LATITUDE = 85.051129;
   function isMapProjectable(point) {
     return Math.abs(point[1]) <= MAP_MERCATOR_LATITUDE;
@@ -40180,14 +40551,14 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
-  var import_react29 = __toESM(require_react(), 1);
-  var GenuiMapContext = (0, import_react29.createContext)(void 0);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
+  var import_react31 = __toESM(require_react(), 1);
+  var GenuiMapContext = (0, import_react31.createContext)(void 0);
   var hostConfig;
   var listeners5 = /* @__PURE__ */ new Set();
   function useGenuiMapConfig() {
-    const context = (0, import_react29.useContext)(GenuiMapContext);
-    const fallback = (0, import_react29.useSyncExternalStore)(
+    const context = (0, import_react31.useContext)(GenuiMapContext);
+    const fallback = (0, import_react31.useSyncExternalStore)(
       (listener) => {
         listeners5.add(listener);
         return () => listeners5.delete(listener);
@@ -40198,30 +40569,30 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return context ?? fallback;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/map-lazy.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-lazy.ts
   init_asset_loader();
   async function loadMapEngine() {
     return loadGenuiAsset("maplibre");
   }
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
   var map_default = { "map": "g_28a0d7_map", "canvas": "g_28a0d7_canvas", "controls": "g_28a0d7_controls", "location": "g_28a0d7_location", "locations": "g_28a0d7_locations", "description": "g_28a0d7_description", "status": "g_28a0d7_status", "routes": "g_28a0d7_routes" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
-  var import_jsx_runtime22 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
+  var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
   function MapNode({ node: raw, answers }) {
     const t2 = useT();
-    const node = (0, import_react30.useMemo)(() => repairMap(raw) ?? { type: "map", locations: [] }, [raw]);
+    const node = (0, import_react32.useMemo)(() => repairMap(raw) ?? { type: "map", locations: [] }, [raw]);
     const config = useGenuiMapConfig();
-    const [localSelection, setLocalSelection] = (0, import_react30.useState)(node.selected ?? "");
+    const [localSelection, setLocalSelection] = (0, import_react32.useState)(node.selected ?? "");
     const stored = node.id !== void 0 && answers !== void 0 && Object.hasOwn(answers.fields, node.id) ? answers.fields[node.id] : void 0;
     const candidate = stored ?? localSelection;
     const selected = node.locations.some((location) => location.id === candidate) ? candidate : "";
-    const [status, setStatus] = (0, import_react30.useState)("loading");
-    const canvas = (0, import_react30.useRef)(null);
-    const controller = (0, import_react30.useRef)();
-    const uid = (0, import_react30.useId)();
-    const latest = (0, import_react30.useRef)({ node, selected, answers, t: t2 });
+    const [status, setStatus] = (0, import_react32.useState)("loading");
+    const canvas = (0, import_react32.useRef)(null);
+    const controller = (0, import_react32.useRef)();
+    const uid = (0, import_react32.useId)();
+    const latest = (0, import_react32.useRef)({ node, selected, answers, t: t2 });
     latest.current = { node, selected, answers, t: t2 };
     function choose(id) {
       const current2 = latest.current;
@@ -40230,13 +40601,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       if (current2.node.id !== void 0) current2.answers?.setField(current2.node.id, id);
       controller.current?.select(id);
     }
-    (0, import_react30.useEffect)(() => {
+    (0, import_react32.useEffect)(() => {
       if (candidate !== selected) setLocalSelection("");
       if (node.id !== void 0 && answers !== void 0 && stored !== selected && (stored !== void 0 || selected !== "")) {
         answers.setField(node.id, selected);
       }
     }, [node.id, selected, candidate, stored, answers]);
-    (0, import_react30.useEffect)(() => {
+    (0, import_react32.useEffect)(() => {
       let cancelled = false;
       let failed = false;
       let mounted;
@@ -40272,31 +40643,31 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         controller.current = void 0;
       };
     }, [config]);
-    (0, import_react30.useEffect)(() => {
+    (0, import_react32.useEffect)(() => {
       controller.current?.update(node, selected);
     }, [node, selected]);
     const hasPolarCoordinates = node.locations.some((location) => !isMapProjectable(location.coordinates)) || node.routes?.some((route) => route.coordinates.some((point) => !isMapProjectable(point))) || node.center !== void 0 && !isMapProjectable(node.center);
     const label = node.title ?? t2("map.title");
-    return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("section", { className: map_default.map, "aria-label": label, children: [
-      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("strong", { children: node.title }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { ref: canvas, className: map_default.canvas, style: { height: node.height ?? 320 }, role: "region", "aria-label": t2("map.canvas"), "aria-describedby": `${uid}-status` }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { id: `${uid}-status`, className: map_default.status, role: "status", children: status === "failed" ? t2("map.failed") : status === "loading" ? t2("map.loading") : config === void 0 ? t2("map.offline") : t2("map.hostStyle") }),
-      hasPolarCoordinates && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("p", { className: map_default.status, children: t2("map.polar") }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: map_default.controls, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("button", { type: "button", disabled: status !== "ready", onClick: () => controller.current?.zoom(1), children: t2("map.zoomIn") }),
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("button", { type: "button", disabled: status !== "ready", onClick: () => controller.current?.zoom(-1), children: t2("map.zoomOut") }),
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("button", { type: "button", disabled: status !== "ready", onClick: () => controller.current?.reset(), children: t2("map.reset") }),
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("button", { type: "button", disabled: selected === "", onClick: () => choose(""), children: t2("map.clear") })
+    return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("section", { className: map_default.map, "aria-label": label, children: [
+      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("strong", { children: node.title }),
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { ref: canvas, className: map_default.canvas, style: { height: node.height ?? 320 }, role: "region", "aria-label": t2("map.canvas"), "aria-describedby": `${uid}-status` }),
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { id: `${uid}-status`, className: map_default.status, role: "status", children: status === "failed" ? t2("map.failed") : status === "loading" ? t2("map.loading") : config === void 0 ? t2("map.offline") : t2("map.hostStyle") }),
+      hasPolarCoordinates && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("p", { className: map_default.status, children: t2("map.polar") }),
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: map_default.controls, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", disabled: status !== "ready", onClick: () => controller.current?.zoom(1), children: t2("map.zoomIn") }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", disabled: status !== "ready", onClick: () => controller.current?.zoom(-1), children: t2("map.zoomOut") }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", disabled: status !== "ready", onClick: () => controller.current?.reset(), children: t2("map.reset") }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", disabled: selected === "", onClick: () => choose(""), children: t2("map.clear") })
       ] }),
-      node.locations.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("p", { children: t2("map.empty") }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("ul", { className: map_default.locations, "aria-label": t2("map.locations"), children: node.locations.map((location) => /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("button", { className: map_default.location, type: "button", "aria-pressed": selected === location.id, onClick: () => choose(location.id), children: [
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: location.label }),
-        location.description !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: map_default.description, children: location.description }),
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: map_default.description, children: location.coordinates.join(", ") })
+      node.locations.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("p", { children: t2("map.empty") }),
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("ul", { className: map_default.locations, "aria-label": t2("map.locations"), children: node.locations.map((location) => /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("button", { className: map_default.location, type: "button", "aria-pressed": selected === location.id, onClick: () => choose(location.id), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: location.label }),
+        location.description !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: map_default.description, children: location.description }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: map_default.description, children: location.coordinates.join(", ") })
       ] }) }, location.id)) }),
-      (node.routes?.length ?? 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("details", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("summary", { children: t2("map.routes") }),
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("ul", { className: map_default.routes, children: node.routes.map((route) => /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("li", { children: [
+      (node.routes?.length ?? 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("details", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("summary", { children: t2("map.routes") }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("ul", { className: map_default.routes, children: node.routes.map((route) => /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("li", { children: [
           route.label,
           ": ",
           route.coordinates.map((point) => point.join(", ")).join(" \u2192 ")
@@ -40305,9 +40676,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
-  var import_react31 = __toESM(require_react(), 1);
-  var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
+  var import_react33 = __toESM(require_react(), 1);
+  var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
   function readableOn(color2) {
     const fill = (color2 ?? "").trim();
     const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(fill);
@@ -40331,13 +40702,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const luminance = 0.2126 * channel(channels[0]) + 0.7152 * channel(channels[1]) + 0.0722 * channel(channels[2]);
     return luminance > 0.179 ? "#0d0d0d" : "#ffffff";
   }
-  var BlocksNode = (0, import_react31.memo)(function BlocksNode2({ node }) {
+  var BlocksNode = (0, import_react33.memo)(function BlocksNode2({ node }) {
     const rows = node.rows.slice(0, GENUI_LIMITS.maxBlocksRows);
     const columns = node.columns === void 0 ? void 0 : Math.max(1, Math.min(GENUI_LIMITS.maxBlocksCells, Math.trunc(node.columns)));
     const caption = node.caption?.trim();
-    return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("figure", { className: GenuiBlock_default.blocksFigure, "data-genui-blocks": true, children: [
-      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: GenuiBlock_default.blocksTitle, children: renderInline(node.title) }),
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: GenuiBlock_default.blocksRows, children: rows.map((row, i) => {
+    return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("figure", { className: GenuiBlock_default.blocksFigure, "data-genui-blocks": true, children: [
+      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: GenuiBlock_default.blocksTitle, children: renderInline(node.title) }),
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: GenuiBlock_default.blocksRows, children: rows.map((row, i) => {
         const count = columns ?? Math.max(1, Math.min(GENUI_LIMITS.maxBlocksCells, row.cells.length));
         const cells = row.cells.slice(0, count);
         const fill = row.color;
@@ -40345,21 +40716,21 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         const variant = row.variant ?? "fill";
         const outline = variant === "outline";
         const plain = variant === "plain";
-        return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: GenuiBlock_default.blocksRow, children: [
-          row.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: GenuiBlock_default.blocksRowLabel, children: renderInline(row.label) }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: GenuiBlock_default.blocksRow, children: [
+          row.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: GenuiBlock_default.blocksRowLabel, children: renderInline(row.label) }),
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
             "div",
             {
               className: GenuiBlock_default.blocksCells,
               style: { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` },
               children: [
                 cells.map((cell, j) => {
-                  if (cell === null) return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: GenuiBlock_default.blocksGap, "aria-hidden": true }, j);
+                  if (cell === null) return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: GenuiBlock_default.blocksGap, "aria-hidden": true }, j);
                   const spec = typeof cell === "string" ? { text: cell } : cell;
                   const cellInk = spec.color !== void 0 ? readableOn(spec.color) : ink;
                   const paint = spec.color !== void 0 ? { background: spec.color, color: cellInk } : spec.tone !== void 0 ? void 0 : plain || outline ? void 0 : fill !== void 0 ? { background: fill, color: ink } : void 0;
-                  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: GenuiBlock_default.blocksCellWrap, children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                  return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("span", { className: GenuiBlock_default.blocksCellWrap, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
                       "span",
                       {
                         className: `${GenuiBlock_default.blocksCell} ${outline ? GenuiBlock_default.blocksCellOutline : ""}${plain ? ` ${GenuiBlock_default.blocksCellPlain}` : ""}`,
@@ -40368,39 +40739,39 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                         children: renderInline(spec.text)
                       }
                     ),
-                    spec.sub !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: GenuiBlock_default.blocksSub, children: renderInline(spec.sub) })
+                    spec.sub !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: GenuiBlock_default.blocksSub, children: renderInline(spec.sub) })
                   ] }, j);
                 }),
-                Array.from({ length: Math.max(0, count - cells.length) }, (_, k) => /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: GenuiBlock_default.blocksGapPad, "aria-hidden": true }, `pad-${k}`))
+                Array.from({ length: Math.max(0, count - cells.length) }, (_, k) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: GenuiBlock_default.blocksGapPad, "aria-hidden": true }, `pad-${k}`))
               ]
             }
           )
         ] }, i);
       }) }),
-      caption !== void 0 && caption !== "" && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("figcaption", { className: GenuiBlock_default.blocksCaption, children: renderInline(caption) })
+      caption !== void 0 && caption !== "" && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("figcaption", { className: GenuiBlock_default.blocksCaption, children: renderInline(caption) })
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
-  var import_react32 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
+  var import_react34 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
   var editor_default = { "editor": "g_6961bb_editor", "toolbar": "g_6961bb_toolbar", "label": "g_6961bb_label", "status": "g_6961bb_status", "copy": "g_6961bb_copy", "textarea": "g_6961bb_textarea", "visuallyHidden": "g_6961bb_visuallyHidden" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
-  var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
+  var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
   function EditorNode({ node, answers }) {
     const t2 = useT();
-    const id = (0, import_react32.useId)();
-    const [localValue, setLocalValue] = (0, import_react32.useState)(node.value);
-    const [copied, setCopied] = (0, import_react32.useState)(false);
-    const [edited, setEdited] = (0, import_react32.useState)(false);
-    const touched = (0, import_react32.useRef)(false);
+    const id = (0, import_react34.useId)();
+    const [localValue, setLocalValue] = (0, import_react34.useState)(node.value);
+    const [copied, setCopied] = (0, import_react34.useState)(false);
+    const [edited, setEdited] = (0, import_react34.useState)(false);
+    const touched = (0, import_react34.useRef)(false);
     const draft = answers !== void 0 && Object.hasOwn(answers.fields, node.id) ? answers.fields[node.id] : void 0;
-    const initialDraft = (0, import_react32.useRef)(draft);
-    const registeredDefault = (0, import_react32.useRef)(void 0);
+    const initialDraft = (0, import_react34.useRef)(draft);
+    const registeredDefault = (0, import_react34.useRef)(void 0);
     const value = initialDraft.current === void 0 ? localValue : draft ?? localValue;
-    (0, import_react32.useEffect)(() => {
+    (0, import_react34.useEffect)(() => {
       if (initialDraft.current !== void 0 || touched.current) return;
       setLocalValue(node.value);
       if (node.value.trim() !== "") {
@@ -40426,13 +40797,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       });
     };
     const labelId = `genui-editor-${id}`;
-    return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("section", { className: editor_default.editor, "data-genui-editor": true, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: editor_default.toolbar, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("label", { className: editor_default.label, htmlFor: labelId, children: node.label ?? t2("block.editor") }),
-        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: editor_default.status, role: "status", children: t2(edited ? "block.editorSaved" : "block.editorSaving") }),
-        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", className: editor_default.copy, onClick: copyValue, children: copied ? t2("label.copiedShort") : t2("label.copy") })
+    return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("section", { className: editor_default.editor, "data-genui-editor": true, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: editor_default.toolbar, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("label", { className: editor_default.label, htmlFor: labelId, children: node.label ?? t2("block.editor") }),
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: editor_default.status, role: "status", children: t2(edited ? "block.editorSaved" : "block.editorSaving") }),
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("button", { type: "button", className: editor_default.copy, onClick: copyValue, children: copied ? t2("label.copiedShort") : t2("label.copy") })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
         "textarea",
         {
           id: labelId,
@@ -40445,39 +40816,39 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           "aria-describedby": `${labelId}-status`
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { id: `${labelId}-status`, className: editor_default.visuallyHidden, children: t2(edited ? "block.editorSaved" : "block.editorSaving") })
+      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { id: `${labelId}-status`, className: editor_default.visuallyHidden, children: t2(edited ? "block.editorSaved" : "block.editorSaving") })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
-  var import_react33 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
+  var import_react35 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
   var entity_card_default = { "card": "g_731de8_card", "image": "g_731de8_image", "avatar": "g_731de8_avatar", "body": "g_731de8_body", "name": "g_731de8_name", "description": "g_731de8_description", "metadata": "g_731de8_metadata", "metaRow": "g_731de8_metaRow", "footer": "g_731de8_footer", "source": "g_731de8_source", "action": "g_731de8_action" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
-  var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
+  var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
   function EntityCardNode({ node, onAction }) {
     const t2 = useT();
     const target = classifyLinkTarget(node.href);
     const validatedImage = safeMediaSrc(node.image);
     const image = validatedImage === void 0 ? void 0 : genuiMediaSrc(validatedImage);
-    const [failedImage, setFailedImage] = (0, import_react33.useState)();
+    const [failedImage, setFailedImage] = (0, import_react35.useState)();
     const showImage = image !== void 0 && failedImage !== image;
     const sourceLabel = node.sourceLabel ?? t2("block.entitySource");
-    const source = target.type === "external" ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("a", { className: entity_card_default.source, href: target.href, target: "_blank", rel: "noopener noreferrer", children: sourceLabel }) : target.type === "file" ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: entity_card_default.source, children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(FileLink, { path: target.file.path, label: sourceLabel, ...target.file.line === void 0 ? {} : { line: target.file.line }, children: sourceLabel }) }) : null;
-    return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("article", { className: entity_card_default.card, "data-genui-entity-card": true, "aria-label": t2("block.entityCard"), children: [
-      showImage ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("img", { className: entity_card_default.image, src: image, alt: node.imageAlt ?? "", loading: "lazy", referrerPolicy: "no-referrer", onError: () => setFailedImage(image) }) : /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: entity_card_default.avatar, "aria-hidden": "true", style: { backgroundColor: avatarColor(node.name) }, children: Array.from(node.name)[0]?.toUpperCase() }),
-      /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: entity_card_default.body, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("h3", { className: entity_card_default.name, children: renderInline(node.name) }),
-        node.description !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("p", { className: entity_card_default.description, children: renderInline(node.description) }),
-        node.metadata !== void 0 && node.metadata.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("dl", { className: entity_card_default.metadata, children: node.metadata.slice(0, GENUI_LIMITS.maxEntityMetadata).map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: entity_card_default.metaRow, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("dt", { children: renderInline(item.label, false) }),
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("dd", { children: renderInline(item.value) })
+    const source = target.type === "external" ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("a", { className: entity_card_default.source, href: target.href, target: "_blank", rel: "noopener noreferrer", children: sourceLabel }) : target.type === "file" ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: entity_card_default.source, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(FileLink, { path: target.file.path, label: sourceLabel, ...target.file.line === void 0 ? {} : { line: target.file.line }, children: sourceLabel }) }) : null;
+    return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("article", { className: entity_card_default.card, "data-genui-entity-card": true, "aria-label": t2("block.entityCard"), children: [
+      showImage ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("img", { className: entity_card_default.image, src: image, alt: node.imageAlt ?? "", loading: "lazy", referrerPolicy: "no-referrer", onError: () => setFailedImage(image) }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: entity_card_default.avatar, "aria-hidden": "true", style: { backgroundColor: avatarColor(node.name) }, children: Array.from(node.name)[0]?.toUpperCase() }),
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: entity_card_default.body, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("h3", { className: entity_card_default.name, children: renderInline(node.name) }),
+        node.description !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("p", { className: entity_card_default.description, children: renderInline(node.description) }),
+        node.metadata !== void 0 && node.metadata.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("dl", { className: entity_card_default.metadata, children: node.metadata.slice(0, GENUI_LIMITS.maxEntityMetadata).map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: entity_card_default.metaRow, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("dt", { children: renderInline(item.label, false) }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("dd", { children: renderInline(item.value) })
         ] }, `${item.label}:${index}`)) }),
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: entity_card_default.footer, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: entity_card_default.footer, children: [
           source,
-          node.actions?.slice(0, GENUI_LIMITS.maxEntityActions).map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+          node.actions?.slice(0, GENUI_LIMITS.maxEntityActions).map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
             "button",
             {
               className: entity_card_default.action,
@@ -40494,11 +40865,11 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
-  var import_react35 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
+  var import_react37 = __toESM(require_react(), 1);
 
   // genui-shim:@floating-ui/react
-  var import_react34 = __toESM(require_react());
+  var import_react36 = __toESM(require_react());
   var import_react_dom = __toESM(require_react_dom());
   function offset() {
     return {};
@@ -40521,11 +40892,11 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
   function useFloating(opts = {}) {
-    const domReference = (0, import_react34.useRef)(null);
-    const floating = (0, import_react34.useRef)(null);
-    const [pos, setPos] = (0, import_react34.useState)({ top: 0, left: 0 });
+    const domReference = (0, import_react36.useRef)(null);
+    const floating = (0, import_react36.useRef)(null);
+    const [pos, setPos] = (0, import_react36.useState)({ top: 0, left: 0 });
     const open2 = Boolean(opts.open);
-    const updatePos = (0, import_react34.useCallback)(() => {
+    const updatePos = (0, import_react36.useCallback)(() => {
       const refEl = domReference.current;
       if (!refEl || typeof window === "undefined") return;
       const r = refEl.getBoundingClientRect();
@@ -40533,7 +40904,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       const left = Math.min(window.innerWidth - 260, Math.max(12, r.left));
       setPos({ top, left });
     }, []);
-    (0, import_react34.useEffect)(() => {
+    (0, import_react36.useEffect)(() => {
       if (!open2) return;
       updatePos();
       window.addEventListener("scroll", updatePos, true);
@@ -40543,10 +40914,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         window.removeEventListener("resize", updatePos);
       };
     }, [open2, updatePos]);
-    const setReference = (0, import_react34.useCallback)((el) => {
+    const setReference = (0, import_react36.useCallback)((el) => {
       domReference.current = el;
     }, []);
-    const setFloating = (0, import_react34.useCallback)((el) => {
+    const setFloating = (0, import_react36.useCallback)((el) => {
       floating.current = el;
     }, []);
     return {
@@ -40586,7 +40957,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
   function useDismiss(context) {
-    (0, import_react34.useEffect)(() => {
+    (0, import_react36.useEffect)(() => {
       if (!context?.open) return;
       const onKey = (e) => {
         if (e.key === "Escape") context.onOpenChange?.(false);
@@ -40639,17 +41010,17 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return (0, import_react_dom.createPortal)(children, document.body);
   }
   function FloatingFocusManager({ children }) {
-    return import_react34.default.createElement(import_react34.default.Fragment, null, children);
+    return import_react36.default.createElement(import_react36.default.Fragment, null, children);
   }
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
   var popover_default = { "root": "g_870302_root", "trigger": "g_870302_trigger", "close": "g_870302_close", "panel": "g_870302_panel", "content": "g_870302_content" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
-  var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
+  var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
   function PopoverNode({ node }) {
     const t2 = useT();
-    const [open2, setOpen] = (0, import_react35.useState)(false);
+    const [open2, setOpen] = (0, import_react37.useState)(false);
     const trigger = node.trigger ?? "click";
     const { refs, context, floatingStyles } = useFloating({
       open: open2,
@@ -40672,7 +41043,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       ],
       whileElementsMounted: autoUpdate
     });
-    const syncTheme = (0, import_react35.useCallback)((floating) => {
+    const syncTheme = (0, import_react37.useCallback)((floating) => {
       const reference = refs.domReference.current;
       if (reference === null) return;
       const source = getComputedStyle(reference);
@@ -40682,11 +41053,11 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         else floating.style.removeProperty(name);
       }
     }, [refs.domReference]);
-    const setFloating = (0, import_react35.useCallback)((element) => {
+    const setFloating = (0, import_react37.useCallback)((element) => {
       refs.setFloating(element);
       if (element !== null) syncTheme(element);
     }, [refs.setFloating, syncTheme]);
-    (0, import_react35.useLayoutEffect)(() => {
+    (0, import_react37.useLayoutEffect)(() => {
       if (!open2) return;
       const reference = refs.domReference.current;
       if (reference === null) return;
@@ -40707,17 +41078,17 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const dismiss = useDismiss(context);
     const role = useRole(context, { role: "dialog" });
     const { getReferenceProps, getFloatingProps } = useInteractions([click, hover, focus, dismiss, role]);
-    return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("span", { className: popover_default.root, "data-genui-popover": true, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("button", { ref: refs.setReference, className: popover_default.trigger, type: "button", ...getReferenceProps({ "aria-label": node.label }), children: renderInline(node.label, false) }),
-      open2 && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(FloatingPortal, { children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(FloatingFocusManager, { context, modal: false, initialFocus: trigger === "hover" ? -1 : 0, returnFocus: true, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { ref: setFloating, className: popover_default.panel, style: floatingStyles, ...getFloatingProps({ "aria-label": node.label }), children: [
-        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: popover_default.content, children: renderInline(node.content) }),
-        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("button", { className: popover_default.close, type: "button", "aria-label": t2("block.popoverClose"), onClick: () => setOpen(false), children: "\xD7" })
+    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: popover_default.root, "data-genui-popover": true, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("button", { ref: refs.setReference, className: popover_default.trigger, type: "button", ...getReferenceProps({ "aria-label": node.label }), children: renderInline(node.label, false) }),
+      open2 && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(FloatingPortal, { children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(FloatingFocusManager, { context, modal: false, initialFocus: trigger === "hover" ? -1 : 0, returnFocus: true, children: /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { ref: setFloating, className: popover_default.panel, style: floatingStyles, ...getFloatingProps({ "aria-label": node.label }), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: popover_default.content, children: renderInline(node.content) }),
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("button", { className: popover_default.close, type: "button", "aria-label": t2("block.popoverClose"), onClick: () => setOpen(false), children: "\xD7" })
       ] }) }) })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
-  var import_react37 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
+  var import_react39 = __toESM(require_react(), 1);
 
   // genui-shim:twitter-text/dist/extractUrlsWithIndices.js
   function extractUrlsWithIndices(text2) {
@@ -40748,7 +41119,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/social-text.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/social-text.ts
   var X_POST_LIMIT = configs_default.defaults.maxWeightedTweetLength;
   var X_URL_WEIGHT = configs_default.defaults.transformedURLLength;
   var LINKEDIN_POST_LIMIT = 3e3;
@@ -40819,11 +41190,11 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { visible, truncated: true, visibleChars: countLinkedInChars(visible), totalChars, cutBy };
   }
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
   var social_post_default = { "social": "g_8061ea_social", "avatar": "g_8061ea_avatar", "entity": "g_8061ea_entity", "media": "g_8061ea_media", "x": "g_8061ea_x", "xPost": "g_8061ea_xPost", "xGutter": "g_8061ea_xGutter", "threadLine": "g_8061ea_threadLine", "xBody": "g_8061ea_xBody", "xHeader": "g_8061ea_xHeader", "xName": "g_8061ea_xName", "xMeta": "g_8061ea_xMeta", "verified": "g_8061ea_verified", "xText": "g_8061ea_xText", "xMedia": "g_8061ea_xMedia", "xQuote": "g_8061ea_xQuote", "xQuoteText": "g_8061ea_xQuoteText", "xFooter": "g_8061ea_xFooter", "counter": "g_8061ea_counter", "counterTrack": "g_8061ea_counterTrack", "counterFill": "g_8061ea_counterFill", "counterText": "g_8061ea_counterText", "summary": "g_8061ea_summary", "linkedinWrap": "g_8061ea_linkedinWrap", "linkedin": "g_8061ea_linkedin", "liHeader": "g_8061ea_liHeader", "liAuthor": "g_8061ea_liAuthor", "liName": "g_8061ea_liName", "liHeadline": "g_8061ea_liHeadline", "liMeta": "g_8061ea_liMeta", "globe": "g_8061ea_globe", "liText": "g_8061ea_liText", "liInline": "g_8061ea_liInline", "seeMore": "g_8061ea_seeMore", "deviceSwitch": "g_8061ea_deviceSwitch", "liMedia": "g_8061ea_liMedia", "liActions": "g_8061ea_liActions", "foldBar": "g_8061ea_foldBar", "foldNote": "g_8061ea_foldNote" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
-  var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
+  var import_jsx_runtime29 = __toESM(require_jsx_runtime(), 1);
   function mediaSrc(value) {
     const safe = safeMediaSrc(value);
     return safe === void 0 ? void 0 : genuiMediaSrc(safe);
@@ -40835,12 +41206,12 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
   function Avatar({ author, size: size2 }) {
     const src = mediaSrc(author.avatar);
-    const [failed, setFailed] = (0, import_react37.useState)();
+    const [failed, setFailed] = (0, import_react39.useState)();
     const style = { width: size2, height: size2, fontSize: Math.round(size2 * 0.4) };
     if (src !== void 0 && failed !== src) {
-      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("img", { className: social_post_default.avatar, style, src, alt: "", loading: "lazy", referrerPolicy: "no-referrer", onError: () => setFailed(src) });
+      return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("img", { className: social_post_default.avatar, style, src, alt: "", loading: "lazy", referrerPolicy: "no-referrer", onError: () => setFailed(src) });
     }
-    return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.avatar, "aria-hidden": "true", style: { ...style, backgroundColor: avatarColor(author.name) }, children: initials(author.name) });
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.avatar, "aria-hidden": "true", style: { ...style, backgroundColor: avatarColor(author.name) }, children: initials(author.name) });
   }
   function PostText({ text: raw, className }) {
     const parts = [];
@@ -40853,18 +41224,18 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       for (const match of chunk.matchAll(pattern)) {
         const start = (match.index ?? 0) + match[1].length;
         if (start > last) parts.push(chunk.slice(last, start));
-        parts.push(/* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.entity, children: match[2] }, `${cursor}:${start}`));
+        parts.push(/* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.entity, children: match[2] }, `${cursor}:${start}`));
         last = start + match[2].length;
       }
       if (last < chunk.length) parts.push(chunk.slice(last));
     };
     for (const url of urls) {
       pushPlain(text2.slice(cursor, url.start));
-      parts.push(/* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.entity, title: url.url, "data-url": url.url, children: xDisplayUrl(url.url) }, `u${url.start}`));
+      parts.push(/* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.entity, title: url.url, "data-url": url.url, children: xDisplayUrl(url.url) }, `u${url.start}`));
       cursor = url.end;
     }
     pushPlain(text2.slice(cursor));
-    return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className, dir: "auto", children: parts });
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className, dir: "auto", children: parts });
   }
   function MediaGrid({ images, className }) {
     const t2 = useT();
@@ -40873,12 +41244,12 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       return src === void 0 ? [] : [src];
     });
     if (sources.length === 0) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: `${social_post_default.media} ${className ?? ""}`, "data-count": sources.length, role: "group", "aria-label": t2("social.images"), children: sources.map((src, index) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("img", { src, alt: "", loading: "lazy", referrerPolicy: "no-referrer" }, `${index}:${src}`)) });
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: `${social_post_default.media} ${className ?? ""}`, "data-count": sources.length, role: "group", "aria-label": t2("social.images"), children: sources.map((src, index) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("img", { src, alt: "", loading: "lazy", referrerPolicy: "no-referrer" }, `${index}:${src}`)) });
   }
   function VerifiedBadge({ label }) {
-    return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("svg", { className: social_post_default.verified, viewBox: "0 0 22 22", role: "img", "aria-label": label, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("path", { fill: "currentColor", d: "M20.4 11c0-1.3-.8-2.5-2-3 .4-1.2.1-2.6-.8-3.5-.9-.9-2.3-1.2-3.5-.8-.5-1.2-1.7-2-3.1-2s-2.5.8-3 2c-1.2-.4-2.6-.1-3.5.8-.9.9-1.2 2.3-.8 3.5-1.2.5-2 1.7-2 3s.8 2.5 2 3c-.4 1.2-.1 2.6.8 3.5.9.9 2.3 1.2 3.5.8.5 1.2 1.7 2 3 2s2.6-.8 3.1-2c1.2.4 2.6.1 3.5-.8.9-.9 1.2-2.3.8-3.5 1.2-.5 2-1.7 2-3z" }),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("path", { fill: "#fff", d: "m9.6 14.9-3.3-3.3 1.3-1.3 2 2 4.7-5.1 1.3 1.2z" })
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("svg", { className: social_post_default.verified, viewBox: "0 0 22 22", role: "img", "aria-label": label, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { fill: "currentColor", d: "M20.4 11c0-1.3-.8-2.5-2-3 .4-1.2.1-2.6-.8-3.5-.9-.9-2.3-1.2-3.5-.8-.5-1.2-1.7-2-3.1-2s-2.5.8-3 2c-1.2-.4-2.6-.1-3.5.8-.9.9-1.2 2.3-.8 3.5-1.2.5-2 1.7-2 3s.8 2.5 2 3c-.4 1.2-.1 2.6.8 3.5.9.9 2.3 1.2 3.5.8.5 1.2 1.7 2 3 2s2.6-.8 3.1-2c1.2.4 2.6.1 3.5-.8.9-.9 1.2-2.3.8-3.5 1.2-.5 2-1.7 2-3z" }),
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { fill: "#fff", d: "m9.6 14.9-3.3-3.3 1.3-1.3 2 2 4.7-5.1 1.3 1.2z" })
     ] });
   }
   function handleOf(author) {
@@ -40892,10 +41263,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const circumference = 2 * Math.PI * radius;
     const fraction = Math.min(1e3, status.permillage) / 1e3;
     const label = status.level === "over" ? status.remaining === -1 ? t2("social.charOverOne", { limit }) : t2("social.charOver", { over: -status.remaining, limit }) : status.level === "invalid" ? t2("social.charInvalid", { count: status.weightedLength, limit }) : status.empty ? t2("social.charEmpty", { limit }) : t2("social.charCount", { count: status.weightedLength, limit });
-    return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: social_post_default.counter, "data-level": status.level, "data-valid": status.valid ? "true" : "false", title: label, "aria-label": label, role: "status", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("svg", { viewBox: "0 0 22 22", width: "22", height: "22", "aria-hidden": "true", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("circle", { cx: "11", cy: "11", r: radius, className: social_post_default.counterTrack }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: social_post_default.counter, "data-level": status.level, "data-valid": status.valid ? "true" : "false", title: label, "aria-label": label, role: "status", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("svg", { viewBox: "0 0 22 22", width: "22", height: "22", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("circle", { cx: "11", cy: "11", r: radius, className: social_post_default.counterTrack }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
           "circle",
           {
             cx: "11",
@@ -40908,7 +41279,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.counterText, children: status.level === "over" ? status.remaining : `${status.weightedLength}/${limit}` })
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.counterText, children: status.level === "over" ? status.remaining : `${status.weightedLength}/${limit}` })
     ] });
   }
   function XPostNode({ node }) {
@@ -40921,10 +41292,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       return level === "over" || level === "invalid";
     }).length;
     const label = posts.length > 1 ? t2("social.xThread", { count: posts.length }) : t2("social.xPost");
-    return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("article", { className: `${social_post_default.social} ${social_post_default.x}`, "data-genui-x-post": true, "aria-label": label, children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("article", { className: `${social_post_default.social} ${social_post_default.x}`, "data-genui-x-post": true, "aria-label": label, children: [
       posts.map((post, index) => {
         const quoteHandle = post.quote === void 0 ? void 0 : handleOf(post.quote);
-        return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
           "div",
           {
             className: social_post_default.xPost,
@@ -40932,45 +41303,45 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
             "aria-label": posts.length > 1 ? t2("social.postPosition", { current: index + 1, total: posts.length }) : void 0,
             "data-thread": index < posts.length - 1 ? "continues" : void 0,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: social_post_default.xGutter, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Avatar, { author: node.author, size: 40 }),
-                index < posts.length - 1 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.threadLine, "aria-hidden": "true" })
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: social_post_default.xGutter, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Avatar, { author: node.author, size: 40 }),
+                index < posts.length - 1 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.threadLine, "aria-hidden": "true" })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: social_post_default.xBody, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: social_post_default.xHeader, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.xName, children: node.author.name }),
-                  node.author.verified === true && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(VerifiedBadge, { label: t2("social.verified") }),
-                  handle !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.xMeta, children: handle }),
-                  node.timestamp !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.xMeta, "aria-hidden": handle === void 0 ? void 0 : true, children: "\xB7" }),
-                  node.timestamp !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.xMeta, children: node.timestamp })
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: social_post_default.xBody, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: social_post_default.xHeader, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.xName, children: node.author.name }),
+                  node.author.verified === true && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(VerifiedBadge, { label: t2("social.verified") }),
+                  handle !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.xMeta, children: handle }),
+                  node.timestamp !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.xMeta, "aria-hidden": handle === void 0 ? void 0 : true, children: "\xB7" }),
+                  node.timestamp !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.xMeta, children: node.timestamp })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(PostText, { text: post.text, className: social_post_default.xText }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(MediaGrid, { images: post.images, className: social_post_default.xMedia }),
-                post.quote !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: social_post_default.xQuote, role: "group", "aria-label": t2("social.quote"), children: [
-                  (post.quote.name !== void 0 || quoteHandle !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: social_post_default.xHeader, children: [
-                    post.quote.name !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.xName, children: post.quote.name }),
-                    quoteHandle !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.xMeta, children: quoteHandle })
+                /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(PostText, { text: post.text, className: social_post_default.xText }),
+                /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(MediaGrid, { images: post.images, className: social_post_default.xMedia }),
+                post.quote !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: social_post_default.xQuote, role: "group", "aria-label": t2("social.quote"), children: [
+                  (post.quote.name !== void 0 || quoteHandle !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: social_post_default.xHeader, children: [
+                    post.quote.name !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.xName, children: post.quote.name }),
+                    quoteHandle !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.xMeta, children: quoteHandle })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(PostText, { text: post.quote.text, className: social_post_default.xQuoteText })
+                  /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(PostText, { text: post.quote.text, className: social_post_default.xQuoteText })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: social_post_default.xFooter, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(CharCounter, { text: post.text, limit }) })
+                /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: social_post_default.xFooter, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(CharCounter, { text: post.text, limit }) })
               ] })
             ]
           },
           index
         );
       }),
-      posts.length > 1 && rejectedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: social_post_default.summary, "data-level": "over", children: t2("social.threadTotal", { count: posts.length, rejected: rejectedCount }) })
+      posts.length > 1 && rejectedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: social_post_default.summary, "data-level": "over", children: t2("social.threadTotal", { count: posts.length, rejected: rejectedCount }) })
     ] });
   }
   function GlobeIcon() {
-    return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("svg", { className: social_post_default.globe, viewBox: "0 0 16 16", width: "12", height: "12", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("path", { fill: "currentColor", d: "M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm4.9 6h-2a11 11 0 0 0-.9-4 5 5 0 0 1 2.9 4zM8 13c-.6 0-1.6-1.7-1.9-5h3.8c-.3 3.3-1.3 5-1.9 5zM6.1 7C6.4 3.7 7.4 3 8 3s1.6.7 1.9 4H6.1zM6 3a11 11 0 0 0-.9 4h-2A5 5 0 0 1 6 3zM3.1 9h2a11 11 0 0 0 .9 4 5 5 0 0 1-2.9-4zM10 13a11 11 0 0 0 .9-4h2a5 5 0 0 1-2.9 4z" }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("svg", { className: social_post_default.globe, viewBox: "0 0 16 16", width: "12", height: "12", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { fill: "currentColor", d: "M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm4.9 6h-2a11 11 0 0 0-.9-4 5 5 0 0 1 2.9 4zM8 13c-.6 0-1.6-1.7-1.9-5h3.8c-.3 3.3-1.3 5-1.9 5zM6.1 7C6.4 3.7 7.4 3 8 3s1.6.7 1.9 4H6.1zM6 3a11 11 0 0 0-.9 4h-2A5 5 0 0 1 6 3zM3.1 9h2a11 11 0 0 0 .9 4 5 5 0 0 1-2.9-4zM10 13a11 11 0 0 0 .9-4h2a5 5 0 0 1-2.9 4z" }) });
   }
   function LinkedInPostNode({ node }) {
     const t2 = useT();
-    const id = (0, import_react37.useId)();
-    const [device, setDevice] = (0, import_react37.useState)(node.device ?? "desktop");
-    const [expanded, setExpanded] = (0, import_react37.useState)(false);
+    const id = (0, import_react39.useId)();
+    const [device, setDevice] = (0, import_react39.useState)(node.device ?? "desktop");
+    const [expanded, setExpanded] = (0, import_react39.useState)(false);
     const fold = linkedInFold(node.text, device);
     const total = countLinkedInChars(node.text);
     const deviceName = t2(device === "mobile" ? "social.mobile" : "social.desktop").toLowerCase();
@@ -40982,71 +41353,71 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       reason: t2(fold.cutBy === "lines" ? "social.foldByLines" : "social.foldByChars")
     }) : t2("social.foldFits", { device: deviceName, total });
     const textId = `${id}-text`;
-    return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: social_post_default.linkedinWrap, "data-device": device, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("article", { className: `${social_post_default.social} ${social_post_default.linkedin}`, "data-genui-linkedin-post": true, "aria-label": t2("social.linkedinPost"), children: [
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("header", { className: social_post_default.liHeader, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Avatar, { author: node.author, size: 48 }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: social_post_default.liAuthor, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.liName, children: node.author.name }),
-            node.author.headline !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.liHeadline, children: node.author.headline }),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { className: social_post_default.liMeta, children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: social_post_default.linkedinWrap, "data-device": device, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("article", { className: `${social_post_default.social} ${social_post_default.linkedin}`, "data-genui-linkedin-post": true, "aria-label": t2("social.linkedinPost"), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("header", { className: social_post_default.liHeader, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Avatar, { author: node.author, size: 48 }),
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: social_post_default.liAuthor, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.liName, children: node.author.name }),
+            node.author.headline !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.liHeadline, children: node.author.headline }),
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("span", { className: social_post_default.liMeta, children: [
               node.timestamp ?? "1h",
               " \u2022 ",
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(GlobeIcon, {})
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(GlobeIcon, {})
             ] })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: social_post_default.liText, id: textId, dir: "auto", children: fold.truncated && !expanded ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(PostText, { text: fold.visible, className: social_post_default.liInline }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("button", { type: "button", className: social_post_default.seeMore, "aria-expanded": false, "aria-controls": textId, onClick: () => setExpanded(true), children: t2("social.seeMore") })
-        ] }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(PostText, { text: node.text, className: social_post_default.liInline }),
-          fold.truncated && /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: social_post_default.liText, id: textId, dir: "auto", children: fold.truncated && !expanded ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(PostText, { text: fold.visible, className: social_post_default.liInline }),
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("button", { type: "button", className: social_post_default.seeMore, "aria-expanded": false, "aria-controls": textId, onClick: () => setExpanded(true), children: t2("social.seeMore") })
+        ] }) : /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(PostText, { text: node.text, className: social_post_default.liInline }),
+          fold.truncated && /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
             " ",
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("button", { type: "button", className: social_post_default.seeMore, "aria-expanded": true, "aria-controls": textId, onClick: () => setExpanded(false), children: t2("social.seeLess") })
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("button", { type: "button", className: social_post_default.seeMore, "aria-expanded": true, "aria-controls": textId, onClick: () => setExpanded(false), children: t2("social.seeLess") })
           ] })
         ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(MediaGrid, { images: node.images, className: social_post_default.liMedia }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: social_post_default.liActions, "aria-hidden": "true", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t2("social.like") }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t2("social.comment") }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t2("social.repost") }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t2("social.send") })
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(MediaGrid, { images: node.images, className: social_post_default.liMedia }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: social_post_default.liActions, "aria-hidden": "true", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: t2("social.like") }),
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: t2("social.comment") }),
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: t2("social.repost") }),
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: t2("social.send") })
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: social_post_default.foldBar, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.foldNote, "data-truncated": fold.truncated ? "true" : void 0, children: note }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.deviceSwitch, role: "group", "aria-label": t2("social.device"), children: ["desktop", "mobile"].map((option) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("button", { type: "button", "aria-pressed": device === option, onClick: () => {
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: social_post_default.foldBar, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.foldNote, "data-truncated": fold.truncated ? "true" : void 0, children: note }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.deviceSwitch, role: "group", "aria-label": t2("social.device"), children: ["desktop", "mobile"].map((option) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("button", { type: "button", "aria-pressed": device === option, onClick: () => {
           setDevice(option);
           setExpanded(false);
         }, children: t2(option === "mobile" ? "social.mobile" : "social.desktop") }, option)) }),
-        total > LINKEDIN_POST_LIMIT && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: social_post_default.foldNote, "data-level": "over", children: t2("social.linkedinOver", { total, limit: LINKEDIN_POST_LIMIT }) })
+        total > LINKEDIN_POST_LIMIT && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: social_post_default.foldNote, "data-level": "over", children: t2("social.linkedinOver", { total, limit: LINKEDIN_POST_LIMIT }) })
       ] })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
-  var import_react38 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
+  var import_react40 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
   var date_picker_default = { "datePicker": "g_3d6e9b_datePicker", "label": "g_3d6e9b_label", "dateField": "g_3d6e9b_dateField", "range": "g_3d6e9b_range", "error": "g_3d6e9b_error" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
-  var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
+  var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
   function DatePickerNode({ node, answers }) {
     const t2 = useT();
-    const uid = (0, import_react38.useId)();
+    const uid = (0, import_react40.useId)();
     const id = node.id;
     const range = node.mode === "range";
     const restored = id !== void 0 && answers !== void 0 && Object.hasOwn(answers.fields, id) ? answers.fields[id] : void 0;
     const initial = restored ?? node.value ?? "";
     const validInitial = isDatePickerValueValid(initial, range ? "range" : "single", node.min, node.max) ? initial : "";
     const initialParts = range ? validInitial.split("/") : [validInitial];
-    const [start, setStart] = (0, import_react38.useState)(initialParts[0] ?? "");
-    const [end, setEnd] = (0, import_react38.useState)(range ? initialParts[1] ?? "" : "");
+    const [start, setStart] = (0, import_react40.useState)(initialParts[0] ?? "");
+    const [end, setEnd] = (0, import_react40.useState)(range ? initialParts[1] ?? "" : "");
     const invalidRange = range && start !== "" && end !== "" && start > end;
     const invalidDate = range ? [start, end].some((value) => value !== "" && !isDatePickerValueValid(value, "single", node.min, node.max)) : start !== "" && !isDatePickerValueValid(start, "single", node.min, node.max);
-    (0, import_react38.useEffect)(() => {
+    (0, import_react40.useEffect)(() => {
       if (id === void 0) return;
       if (restored !== void 0) {
         if (!isDatePickerValueValid(restored, range ? "range" : "single", node.min, node.max)) {
@@ -41058,7 +41429,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       }
       if (validInitial !== "") answers?.setField(id, validInitial);
     }, []);
-    (0, import_react38.useEffect)(() => {
+    (0, import_react40.useEffect)(() => {
       const current2 = range ? start !== "" && end !== "" ? `${start}/${end}` : "" : start;
       if (current2 !== "" && !isDatePickerValueValid(current2, range ? "range" : "single", node.min, node.max)) {
         setStart("");
@@ -41073,12 +41444,12 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       const value = range ? nextStart !== "" && nextEnd !== "" && nextStart <= nextEnd ? `${nextStart}/${nextEnd}` : "" : nextStart;
       answers?.setField(id, value !== "" && isDatePickerValueValid(value, range ? "range" : "single", node.min, node.max) ? value : "");
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("fieldset", { className: date_picker_default.datePicker, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("legend", { className: date_picker_default.label, children: node.label ?? t2(range ? "block.datePicker.range" : "block.datePicker.date") }),
-      range ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: date_picker_default.range, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("label", { className: date_picker_default.dateField, htmlFor: `${uid}-start`, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t2("block.datePicker.start") }),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("fieldset", { className: date_picker_default.datePicker, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("legend", { className: date_picker_default.label, children: node.label ?? t2(range ? "block.datePicker.range" : "block.datePicker.date") }),
+      range ? /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: date_picker_default.range, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("label", { className: date_picker_default.dateField, htmlFor: `${uid}-start`, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: t2("block.datePicker.start") }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             "input",
             {
               id: `${uid}-start`,
@@ -41095,9 +41466,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("label", { className: date_picker_default.dateField, htmlFor: `${uid}-end`, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t2("block.datePicker.end") }),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("label", { className: date_picker_default.dateField, htmlFor: `${uid}-end`, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: t2("block.datePicker.end") }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             "input",
             {
               id: `${uid}-end`,
@@ -41114,7 +41485,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
             }
           )
         ] })
-      ] }) : /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("label", { className: date_picker_default.dateField, htmlFor: uid, children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("label", { className: date_picker_default.dateField, htmlFor: uid, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
         "input",
         {
           id: uid,
@@ -41131,42 +41502,42 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           }
         }
       ) }),
-      (invalidRange || invalidDate) && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: date_picker_default.error, role: "status", children: invalidRange ? t2("block.datePicker.invalidRange") : t2("block.datePicker.invalidDate") })
+      (invalidRange || invalidDate) && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: date_picker_default.error, role: "status", children: invalidRange ? t2("block.datePicker.invalidRange") : t2("block.datePicker.invalidDate") })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
-  var import_react39 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
+  var import_react41 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
   var segmented_control_default = { "control": "g_7caae7_control", "label": "g_7caae7_label", "options": "g_7caae7_options", "option": "g_7caae7_option", "radio": "g_7caae7_radio" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
-  var import_jsx_runtime29 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
+  var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
   function SegmentedControlNode({ node, onAction, answers }) {
     const t2 = useT();
-    const uid = (0, import_react39.useId)();
+    const uid = (0, import_react41.useId)();
     const id = node.id;
     const options = node.options;
     const restored = id === void 0 ? void 0 : answers?.fields[id];
     const initial = restored !== void 0 && options.includes(restored) ? restored : node.value !== void 0 && options.includes(node.value) ? node.value : "";
-    const [localValue, setLocalValue] = (0, import_react39.useState)(initial);
+    const [localValue, setLocalValue] = (0, import_react41.useState)(initial);
     const validDefault = node.value !== void 0 && options.includes(node.value) ? node.value : "";
     const value = id === void 0 ? localValue : answers?.fields[id] ?? localValue;
-    (0, import_react39.useEffect)(() => {
+    (0, import_react41.useEffect)(() => {
       if (id !== void 0 && restored === void 0 && initial !== "") answers?.setField(id, initial);
     }, []);
-    (0, import_react39.useEffect)(() => {
+    (0, import_react41.useEffect)(() => {
       if (id !== void 0 && answers !== void 0) return;
       setLocalValue((previous) => previous !== "" && !options.includes(previous) ? validDefault : previous);
     }, [id, answers, options, validDefault]);
-    (0, import_react39.useEffect)(() => {
+    (0, import_react41.useEffect)(() => {
       if (id !== void 0 && value !== "" && !options.includes(value)) answers?.setField(id, "");
     }, [id, options, value, answers]);
-    return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("fieldset", { className: segmented_control_default.control, children: [
-      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("legend", { className: segmented_control_default.label, children: renderInline(node.label, false) }),
-      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: segmented_control_default.options, role: "radiogroup", "aria-label": node.label ?? t2("block.segmentedControl"), children: options.map((option, index) => /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("label", { className: segmented_control_default.option, "data-selected": value === option ? "" : void 0, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("fieldset", { className: segmented_control_default.control, children: [
+      node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("legend", { className: segmented_control_default.label, children: renderInline(node.label, false) }),
+      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: segmented_control_default.options, role: "radiogroup", "aria-label": node.label ?? t2("block.segmentedControl"), children: options.map((option, index) => /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("label", { className: segmented_control_default.option, "data-selected": value === option ? "" : void 0, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
           "input",
           {
             className: segmented_control_default.radio,
@@ -41183,15 +41554,15 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
             }
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: renderInline(option, false) })
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: renderInline(option, false) })
       ] }, `${index}-${option}`)) })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
-  var import_react40 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
+  var import_react42 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
   var CLOCK_RE = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
   var DATETIME_RE = /^(\d{4}-\d{2}-\d{2})[ T]((?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
   var MS_PER_DAY = 864e5;
@@ -41682,11 +42053,11 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     });
   }
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
   var schedule_default = { "schedule": "g_566857_schedule", "title": "g_566857_title", "empty": "g_566857_empty", "shell": "g_566857_shell", "viewport": "g_566857_viewport", "board": "g_566857_board", "row": "g_566857_row", "axis": "g_566857_axis", "heading": "g_566857_heading", "ruler": "g_566857_ruler", "track": "g_566857_track", "tick": "g_566857_tick", "guide": "g_566857_guide", "event": "g_566857_event", "eventContent": "g_566857_eventContent", "eventLabel": "g_566857_eventLabel", "eventTime": "g_566857_eventTime", "eventTimeOnly": "g_566857_eventTimeOnly", "eventHint": "g_566857_eventHint", "tooltip": "g_566857_tooltip", "tooltipTime": "g_566857_tooltipTime" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
-  var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
+  var import_jsx_runtime32 = __toESM(require_jsx_runtime(), 1);
   function positionEvents(events) {
     const sorted = events.map((event) => ({
       event,
@@ -41748,14 +42119,14 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       at,
       span,
       ticks,
-      guides: ticks.slice(1, -1).map(({ minute, style }) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: schedule_default.guide, "aria-hidden": "true", style }, minute))
+      guides: ticks.slice(1, -1).map(({ minute, style }) => /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: schedule_default.guide, "aria-hidden": "true", style }, minute))
     };
   }
   function ScheduleEvent({ entry, group, at, showLabel, onAction }) {
     const { event, start, end, track: track2, tracks } = entry;
     const action = event.action;
     const canSend = action !== void 0 && onAction !== void 0;
-    const [open2, setOpen] = (0, import_react40.useState)(false);
+    const [open2, setOpen] = (0, import_react42.useState)(false);
     const { refs, context, floatingStyles } = useFloating({
       open: open2,
       onOpenChange: setOpen,
@@ -41771,10 +42142,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const role = useRole(context, { role: "tooltip" });
     const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, click, dismiss, role]);
     const time = `${event.start}\u2013${event.end}`;
-    const visibleTime = /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
+    const visibleTime = /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
       event.start,
       "\u2013",
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("wbr", {}),
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("wbr", {}),
       event.end
     ] });
     const eventName = [event.label, group, time].filter(Boolean).join(", ");
@@ -41786,8 +42157,8 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       "--track-width": `${100 / tracks}%`,
       "--event-color": event.color
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
         "button",
         {
           ...getReferenceProps({
@@ -41811,17 +42182,17 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           style,
           "data-tone": event.tone,
           "data-genui-schedule-event": true,
-          children: /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { className: schedule_default.eventContent, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: showLabel ? schedule_default.eventLabel : schedule_default.eventTimeOnly, children: showLabel ? event.label : visibleTime }),
-            showLabel && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: schedule_default.eventTime, children: visibleTime }),
-            event.hint && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: schedule_default.eventHint, children: event.hint })
+          children: /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("span", { className: schedule_default.eventContent, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: showLabel ? schedule_default.eventLabel : schedule_default.eventTimeOnly, children: showLabel ? event.label : visibleTime }),
+            showLabel && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: schedule_default.eventTime, children: visibleTime }),
+            event.hint && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: schedule_default.eventHint, children: event.hint })
           ] })
         }
       ),
-      open2 && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(FloatingPortal, { children: /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { ...getFloatingProps(), ref: refs.setFloating, className: schedule_default.tooltip, style: floatingStyles, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("strong", { children: event.label }),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: schedule_default.tooltipTime, children: [time, group].filter(Boolean).join(" \xB7 ") }),
-        event.hint && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: event.hint })
+      open2 && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(FloatingPortal, { children: /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { ...getFloatingProps(), ref: refs.setFloating, className: schedule_default.tooltip, style: floatingStyles, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("strong", { children: event.label }),
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: schedule_default.tooltipTime, children: [time, group].filter(Boolean).join(" \xB7 ") }),
+        event.hint && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: event.hint })
       ] }) })
     ] });
   }
@@ -41834,18 +42205,18 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       "--minutes": axis.span,
       "--columns": timeline ? void 0 : rows.map((row) => `minmax(${Math.max(7, 5.5 * row.tracks)}rem, 1fr)`).join(" ")
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("figure", { className: schedule_default.schedule, "data-genui-schedule": "", "data-view": timeline ? "timeline" : "week", children: [
-      node.title && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("figcaption", { className: schedule_default.title, children: node.title }),
-      node.rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: schedule_default.empty, children: t2("block.schedule.empty") }) : /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: schedule_default.shell, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: schedule_default.viewport, role: "region", "aria-label": node.title || t2("block.schedule"), tabIndex: 0, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: schedule_default.board, style, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: schedule_default.axis, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: schedule_default.heading, children: t2("block.schedule.time") }),
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: schedule_default.ruler, "aria-hidden": "true", children: axis.ticks.map(({ minute, style: style2 }) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: schedule_default.tick, style: style2, children: clockLabel(minute) }, minute)) })
+    return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("figure", { className: schedule_default.schedule, "data-genui-schedule": "", "data-view": timeline ? "timeline" : "week", children: [
+      node.title && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("figcaption", { className: schedule_default.title, children: node.title }),
+      node.rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: schedule_default.empty, children: t2("block.schedule.empty") }) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: schedule_default.shell, children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: schedule_default.viewport, role: "region", "aria-label": node.title || t2("block.schedule"), tabIndex: 0, children: /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: schedule_default.board, style, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: schedule_default.axis, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: schedule_default.heading, children: t2("block.schedule.time") }),
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: schedule_default.ruler, "aria-hidden": "true", children: axis.ticks.map(({ minute, style: style2 }) => /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: schedule_default.tick, style: style2, children: clockLabel(minute) }, minute)) })
         ] }),
-        rows.map((row, index) => /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: schedule_default.row, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: schedule_default.heading, children: row.label }),
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: schedule_default.track, "data-genui-schedule-track": true, style: { "--tracks": row.tracks }, children: [
+        rows.map((row, index) => /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: schedule_default.row, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: schedule_default.heading, children: row.label }),
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: schedule_default.track, "data-genui-schedule-track": true, style: { "--tracks": row.tracks }, children: [
             axis.guides,
-            row.events.map((entry, eventIndex) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+            row.events.map((entry, eventIndex) => /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
               ScheduleEvent,
               {
                 entry,
@@ -41862,14 +42233,14 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
-  var import_react42 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
+  var import_react44 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-suiji-host-18ec6fc0/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
   var gantt_default = { "gantt": "g_5b2e04_gantt", "header": "g_5b2e04_header", "title": "g_5b2e04_title", "summary": "g_5b2e04_summary", "summaryNow": "g_5b2e04_summaryNow", "summaryNowDot": "g_5b2e04_summaryNowDot", "empty": "g_5b2e04_empty", "shell": "g_5b2e04_shell", "viewport": "g_5b2e04_viewport", "board": "g_5b2e04_board", "axisRow": "g_5b2e04_axisRow", "groupRow": "g_5b2e04_groupRow", "groupAxisRow": "g_5b2e04_groupAxisRow", "taskRow": "g_5b2e04_taskRow", "axisHeading": "g_5b2e04_axisHeading", "groupHeading": "g_5b2e04_groupHeading", "taskCell": "g_5b2e04_taskCell", "ruler": "g_5b2e04_ruler", "rulerInner": "g_5b2e04_rulerInner", "trackInner": "g_5b2e04_trackInner", "tick": "g_5b2e04_tick", "dayLabel": "g_5b2e04_dayLabel", "dayLabelWeekend": "g_5b2e04_dayLabelWeekend", "dayLabelToday": "g_5b2e04_dayLabelToday", "nowDot": "g_5b2e04_nowDot", "group": "g_5b2e04_group", "groupToggle": "g_5b2e04_groupToggle", "chevron": "g_5b2e04_chevron", "groupName": "g_5b2e04_groupName", "groupCount": "g_5b2e04_groupCount", "groupTrack": "g_5b2e04_groupTrack", "summaryBracket": "g_5b2e04_summaryBracket", "taskRowChild": "g_5b2e04_taskRowChild", "swatch": "g_5b2e04_swatch", "swatchDiamond": "g_5b2e04_swatchDiamond", "tooltipSwatch": "g_5b2e04_tooltipSwatch", "tooltipDiamond": "g_5b2e04_tooltipDiamond", "bar": "g_5b2e04_bar", "milestone": "g_5b2e04_milestone", "jumpChip": "g_5b2e04_jumpChip", "tooltipProgressFill": "g_5b2e04_tooltipProgressFill", "taskMeta": "g_5b2e04_taskMeta", "taskHead": "g_5b2e04_taskHead", "taskLabel": "g_5b2e04_taskLabel", "taskTime": "g_5b2e04_taskTime", "taskHint": "g_5b2e04_taskHint", "track": "g_5b2e04_track", "weekendBand": "g_5b2e04_weekendBand", "guide": "g_5b2e04_guide", "guideEdge": "g_5b2e04_guideEdge", "nowLine": "g_5b2e04_nowLine", "barBody": "g_5b2e04_barBody", "barProgress": "g_5b2e04_barProgress", "barInsideLabel": "g_5b2e04_barInsideLabel", "barOutsideLabel": "g_5b2e04_barOutsideLabel", "diamond": "g_5b2e04_diamond", "milestoneLabel": "g_5b2e04_milestoneLabel", "tooltip": "g_5b2e04_tooltip", "tooltipHead": "g_5b2e04_tooltipHead", "tooltipTitle": "g_5b2e04_tooltipTitle", "tooltipGroup": "g_5b2e04_tooltipGroup", "tooltipTime": "g_5b2e04_tooltipTime", "tooltipProgress": "g_5b2e04_tooltipProgress", "tooltipProgressTrack": "g_5b2e04_tooltipProgressTrack", "tooltipHint": "g_5b2e04_tooltipHint", "tooltipAction": "g_5b2e04_tooltipAction" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
-  var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
+  var import_jsx_runtime33 = __toESM(require_jsx_runtime(), 1);
   function resolveAxis(range) {
     const scale = detectTimeScale(range.start) ?? "clock";
     const { start, span } = rangeBounds(range, scale);
@@ -41911,9 +42282,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return `${s}\u2013${formatShortTimestamp(event.end, scale)}`;
   }
   function GanttGuides({ axis, nowPos }) {
-    return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_jsx_runtime31.Fragment, { children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
       axis.dayColumns?.map(
-        (col, idx) => col.weekend ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+        (col, idx) => col.weekend ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
           "span",
           {
             className: gantt_default.weekendBand,
@@ -41923,7 +42294,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           `wknd-${idx}`
         ) : null
       ),
-      axis.ticks.map((tick, idx) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+      axis.ticks.map((tick, idx) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
         "span",
         {
           className: idx === 0 || idx === axis.ticks.length - 1 ? gantt_default.guideEdge : gantt_default.guide,
@@ -41932,24 +42303,24 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         },
         `g-${tick.value}-${idx}`
       )),
-      nowPos !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.nowLine, "aria-hidden": "true", style: { "--pos": `${nowPos.pos}%` } })
+      nowPos !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.nowLine, "aria-hidden": "true", style: { "--pos": `${nowPos.pos}%` } })
     ] });
   }
   function GanttRuler({ axis, nowPos, defaultNowLabel }) {
-    return /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: gantt_default.ruler, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.rulerInner, children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: gantt_default.ruler, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.rulerInner, children: [
       axis.dayColumns !== void 0 ? axis.dayColumns.map((col, idx) => {
         const isToday = nowPos?.day !== void 0 && axis.start + idx === nowPos.day;
-        return /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
           "span",
           {
             className: `${gantt_default.dayLabel}${col.weekend ? ` ${gantt_default.dayLabelWeekend}` : ""}`,
             style: { "--pos": `${col.pos}%`, "--width": `${col.width}%` },
-            children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: isToday ? gantt_default.dayLabelToday : void 0, title: isToday ? defaultNowLabel : void 0, children: col.label })
+            children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: isToday ? gantt_default.dayLabelToday : void 0, title: isToday ? defaultNowLabel : void 0, children: col.label })
           },
           `day-${idx}`
         );
-      }) : axis.ticks.map((tick, idx) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.tick, style: { "--pos": `${tick.pos}%` }, children: tick.label }, `t-${tick.value}-${idx}`)),
-      nowPos !== void 0 && axis.dayColumns === void 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+      }) : axis.ticks.map((tick, idx) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.tick, style: { "--pos": `${tick.pos}%` }, children: tick.label }, `t-${tick.value}-${idx}`)),
+      nowPos !== void 0 && axis.dayColumns === void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
         "span",
         {
           className: gantt_default.nowDot,
@@ -41962,7 +42333,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   function GanttEventItem({ event, group, axis, onAction }) {
     const t2 = useT();
     const canSend = event.action !== void 0 && onAction !== void 0;
-    const [open2, setOpen] = (0, import_react42.useState)(false);
+    const [open2, setOpen] = (0, import_react44.useState)(false);
     const { refs, context, floatingStyles } = useFloating({
       open: open2,
       onOpenChange: setOpen,
@@ -42005,8 +42376,8 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       "--bar-ink": customInk,
       "--progress": progress === void 0 ? void 0 : `${progress}%`
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_jsx_runtime31.Fragment, { children: [
-      event.milestone ? /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+      event.milestone ? /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
         "button",
         {
           ...getReferenceProps({
@@ -42031,11 +42402,11 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           "data-tone": event.tone,
           "data-genui-schedule-event": true,
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.diamond, "aria-hidden": "true" }),
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.milestoneLabel, "data-side": nearEnd ? "start" : "end", children: event.hint || timeText })
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.diamond, "aria-hidden": "true" }),
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.milestoneLabel, "data-side": nearEnd ? "start" : "end", children: event.hint || timeText })
           ]
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+      ) : /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
         "button",
         {
           ...getReferenceProps({
@@ -42064,17 +42435,17 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           "data-progress-inside": canFitProgressInside ? "" : void 0,
           "data-long-tag": !partialProgress && barTag.length > 6 ? "" : void 0,
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("span", { className: gantt_default.barBody, children: [
-              partialProgress && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.barProgress, "aria-hidden": "true" }),
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.barInsideLabel, children: barTag })
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { className: gantt_default.barBody, children: [
+              partialProgress && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.barProgress, "aria-hidden": "true" }),
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.barInsideLabel, children: barTag })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.barOutsideLabel, "data-side": nearEnd ? "start" : "end", children: barTag })
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.barOutsideLabel, "data-side": nearEnd ? "start" : "end", children: barTag })
           ]
         }
       ),
-      open2 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(FloatingPortal, { children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { ...getFloatingProps(), ref: refs.setFloating, className: gantt_default.tooltip, style: floatingStyles, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.tooltipHead, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+      open2 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(FloatingPortal, { children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { ...getFloatingProps(), ref: refs.setFloating, className: gantt_default.tooltip, style: floatingStyles, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.tooltipHead, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
             "span",
             {
               className: event.milestone ? gantt_default.tooltipDiamond : gantt_default.tooltipSwatch,
@@ -42083,12 +42454,12 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
               "aria-hidden": "true"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("strong", { className: gantt_default.tooltipTitle, children: event.label }),
-          group !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.tooltipGroup, children: group })
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("strong", { className: gantt_default.tooltipTitle, children: event.label }),
+          group !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.tooltipGroup, children: group })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: gantt_default.tooltipTime, children: [timeText, fullDur].filter(Boolean).join(" \xB7 ") }),
-        progress !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.tooltipProgress, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.tooltipProgressTrack, children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: gantt_default.tooltipTime, children: [timeText, fullDur].filter(Boolean).join(" \xB7 ") }),
+        progress !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.tooltipProgress, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.tooltipProgressTrack, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
             "span",
             {
               className: gantt_default.tooltipProgressFill,
@@ -42096,10 +42467,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
               style: { "--event-color": event.color, "--progress": `${progress}%` }
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t2("block.gantt.progress", { percent: progress }) })
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t2("block.gantt.progress", { percent: progress }) })
         ] }),
-        event.hint && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: gantt_default.tooltipHint, children: event.hint }),
-        canSend && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: gantt_default.tooltipAction, children: t2("block.gantt.clickAction") })
+        event.hint && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: gantt_default.tooltipHint, children: event.hint }),
+        canSend && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: gantt_default.tooltipAction, children: t2("block.gantt.clickAction") })
       ] }) })
     ] });
   }
@@ -42113,16 +42484,16 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
   function GanttNode({ node, onAction }) {
     const t2 = useT();
-    const [collapsed, setCollapsed] = (0, import_react42.useState)({});
-    const viewportRef = (0, import_react42.useRef)(null);
-    const [metrics, setMetrics] = (0, import_react42.useState)({
+    const [collapsed, setCollapsed] = (0, import_react44.useState)({});
+    const viewportRef = (0, import_react44.useRef)(null);
+    const [metrics, setMetrics] = (0, import_react44.useState)({
       scrollLeft: 0,
       clientWidth: 0,
       scrollWidth: 0,
       leftColWidth: 0,
       trackPad: 24
     });
-    (0, import_react42.useEffect)(() => {
+    (0, import_react44.useEffect)(() => {
       const vp = viewportRef.current;
       if (vp === null) return;
       const measure = () => {
@@ -42197,9 +42568,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           offscreen = { dir: "left", anchorPx: Math.max(4, visStartPx + 6), startPx, endPx };
         }
       }
-      return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: `${gantt_default.taskRow}${inGroup ? ` ${gantt_default.taskRowChild}` : ""}`, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.taskCell, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: `${gantt_default.taskRow}${inGroup ? ` ${gantt_default.taskRowChild}` : ""}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.taskCell, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
             "span",
             {
               className: event.milestone ? gantt_default.swatchDiamond : gantt_default.swatch,
@@ -42208,18 +42579,18 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
               "aria-hidden": "true"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.taskMeta, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.taskHead, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.taskLabel, children: event.label }),
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.taskTime, children: compactTime })
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.taskMeta, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.taskHead, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.taskLabel, children: event.label }),
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.taskTime, children: compactTime })
             ] }),
-            event.hint && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.taskHint, children: event.hint })
+            event.hint && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.taskHint, children: event.hint })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: gantt_default.track, "data-genui-schedule-track": true, children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.trackInner, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(GanttGuides, { axis, nowPos }),
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(GanttEventItem, { event, group, axis, onAction }),
-          offscreen !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: gantt_default.track, "data-genui-schedule-track": true, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.trackInner, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(GanttGuides, { axis, nowPos }),
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(GanttEventItem, { event, group, axis, onAction }),
+          offscreen !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
             "button",
             {
               type: "button",
@@ -42234,24 +42605,24 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         ] }) })
       ] }, key);
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("figure", { className: gantt_default.gantt, "data-genui-gantt": true, children: [
-      node.title && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("figcaption", { className: gantt_default.header, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.title, children: node.title }),
-        taskCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("span", { className: gantt_default.summary, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t2("block.gantt.taskCount", { count: taskCount }) }),
-          sharedAxis && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("span", { children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("figure", { className: gantt_default.gantt, "data-genui-gantt": true, children: [
+      node.title && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("figcaption", { className: gantt_default.header, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.title, children: node.title }),
+        taskCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { className: gantt_default.summary, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t2("block.gantt.taskCount", { count: taskCount }) }),
+          sharedAxis && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { children: [
             "\xB7 ",
             formatAxisRange(rootAxis.range, rootAxis.scale)
           ] }),
-          rootNow !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("span", { className: gantt_default.summaryNow, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.summaryNowDot, "aria-hidden": "true" }),
+          rootNow !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { className: gantt_default.summaryNow, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.summaryNowDot, "aria-hidden": "true" }),
             node.nowLabel ?? t2("block.gantt.now"),
             " ",
             rootNow.label
           ] })
         ] })
       ] }),
-      node.rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: gantt_default.empty, children: t2("block.gantt.empty") }) : /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: gantt_default.shell, "data-scrolled": metrics.scrollLeft > 1 ? "" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+      node.rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: gantt_default.empty, children: t2("block.gantt.empty") }) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: gantt_default.shell, "data-scrolled": metrics.scrollLeft > 1 ? "" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
         "div",
         {
           ref: viewportRef,
@@ -42259,10 +42630,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           role: "region",
           "aria-label": node.title || t2("block.gantt"),
           tabIndex: 0,
-          children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.board, style: boardStyle, children: [
-            sharedAxis && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.axisRow, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: gantt_default.axisHeading, children: t2("block.gantt.tasks") }),
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+          children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.board, style: boardStyle, children: [
+            sharedAxis && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.axisRow, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: gantt_default.axisHeading, children: t2("block.gantt.tasks") }),
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                 GanttRuler,
                 {
                   axis: rootAxis,
@@ -42306,9 +42677,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                   };
                 }
               }
-              return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.group, role: "group", "aria-label": row.group, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: hasCustomAxis ? gantt_default.groupAxisRow : gantt_default.groupRow, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: gantt_default.groupHeading, children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+              return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.group, role: "group", "aria-label": row.group, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: hasCustomAxis ? gantt_default.groupAxisRow : gantt_default.groupRow, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: gantt_default.groupHeading, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -42317,7 +42688,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                       "aria-label": t2("block.gantt.toggleGroup", { group: row.group }),
                       onClick: () => toggleGroup(index),
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                           "svg",
                           {
                             className: gantt_default.chevron,
@@ -42327,7 +42698,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                             viewBox: "0 0 12 12",
                             fill: "none",
                             "aria-hidden": "true",
-                            children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                            children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                               "path",
                               {
                                 d: "M3 4.5L6 7.5L9 4.5",
@@ -42339,21 +42710,21 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                             )
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.groupName, children: row.group }),
-                        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: gantt_default.groupCount, children: row.items.length })
+                        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.groupName, children: row.group }),
+                        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: gantt_default.groupCount, children: row.items.length })
                       ]
                     }
                   ) }),
-                  hasCustomAxis ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                  hasCustomAxis ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                     GanttRuler,
                     {
                       axis: localAxis,
                       nowPos: localNow,
                       defaultNowLabel: row.nowLabel ?? t2("block.gantt.now")
                     }
-                  ) : /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: gantt_default.groupTrack, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: gantt_default.trackInner, children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(GanttGuides, { axis: localAxis, nowPos: localNow }),
-                    summaryBracket !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                  ) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: gantt_default.groupTrack, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: gantt_default.trackInner, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(GanttGuides, { axis: localAxis, nowPos: localNow }),
+                    summaryBracket !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                       "span",
                       {
                         className: gantt_default.summaryBracket,
@@ -42377,27 +42748,27 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
-  var import_react44 = __toESM(require_react(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
+  var import_react46 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/echarts-engine.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/echarts-engine.ts
   var CORE_PRESETS = /* @__PURE__ */ new Set(["bar", "line", "area", "pie", "scatter", "bigline"]);
   function echartEngineFor(node) {
     if (node.option !== void 0) return "echarts-full";
     return CORE_PRESETS.has(node.preset ?? "bar") ? "echarts-core" : "echarts-full";
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   async function createChart(el, option, opts, engine = "core") {
     const api = await loadGenuiAsset(engine === "full" ? "echarts-full" : "echarts-core");
     return api.createChart(el, option, opts);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
-  var import_jsx_runtime32 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
+  var import_jsx_runtime34 = __toESM(require_jsx_runtime(), 1);
   var SERIES_FALLBACK = [
     "#679efe",
     "#4ed17e",
@@ -42789,10 +43160,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   }
   function EChartNode({ node }) {
     const t2 = useT();
-    const ref = (0, import_react44.useRef)(null);
-    const [status, setStatus] = (0, import_react44.useState)("loading");
-    const instanceRef = (0, import_react44.useRef)(null);
-    (0, import_react44.useEffect)(() => {
+    const ref = (0, import_react46.useRef)(null);
+    const [status, setStatus] = (0, import_react46.useState)("loading");
+    const instanceRef = (0, import_react46.useRef)(null);
+    (0, import_react46.useEffect)(() => {
       let alive = true;
       const el = ref.current;
       if (el === null) return;
@@ -42814,7 +43185,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         instanceRef.current = null;
       };
     }, []);
-    (0, import_react44.useEffect)(() => {
+    (0, import_react46.useEffect)(() => {
       if (status !== "ready") return;
       const el = ref.current;
       if (el === null) return;
@@ -42826,7 +43197,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         ro.disconnect();
       };
     }, [status]);
-    (0, import_react44.useEffect)(() => {
+    (0, import_react46.useEffect)(() => {
       if (status !== "ready" || instanceRef.current === null) return;
       instanceRef.current.setOption(themeAwareOption(node, ref.current), true);
       let lastDark = document.body.hasAttribute("data-ds-dark-theme");
@@ -42844,14 +43215,14 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       return () => observer.disconnect();
     }, [node, status]);
     if (status === "error") {
-      return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: GenuiBlock_default.echartFallback, "data-genui-echart": true, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: GenuiBlock_default.echartErr, children: t2("echart.failed") }),
-        node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: GenuiBlock_default.echartHint, children: renderInline(node.title) })
+      return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: GenuiBlock_default.echartFallback, "data-genui-echart": true, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: GenuiBlock_default.echartErr, children: t2("echart.failed") }),
+        node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: GenuiBlock_default.echartHint, children: renderInline(node.title) })
       ] });
     }
-    return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: GenuiBlock_default.echartWrap, "data-genui-echart": true, children: [
-      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: GenuiBlock_default.echartTitle, children: renderInline(node.title) }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: GenuiBlock_default.echartWrap, "data-genui-echart": true, children: [
+      node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: GenuiBlock_default.echartTitle, children: renderInline(node.title) }),
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
         "div",
         {
           ref,
@@ -42861,12 +43232,12 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           "aria-label": node.title ?? "ECharts chart"
         }
       ),
-      status === "loading" && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: GenuiBlock_default.echartHint, children: t2("echart.loading") })
+      status === "loading" && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: GenuiBlock_default.echartHint, children: t2("echart.loading") })
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
-  var import_jsx_runtime33 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
+  var import_jsx_runtime35 = __toESM(require_jsx_runtime(), 1);
   function isListItemNode(item) {
     return typeof item === "object" && item !== null && "type" in item;
   }
@@ -42897,9 +43268,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const points = coords.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
     const last = coords[coords.length - 1];
     const area = `M ${pad2},${H - pad2} L ${points.split(" ").join(" L ")} L ${last[0].toFixed(1)},${H - pad2} Z`;
-    return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("svg", { className: GenuiBlock_default.statSpark, viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: area, fill: "var(--dsl-g-accent)", opacity: "0.14" }),
-      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("svg", { className: GenuiBlock_default.statSpark, viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("path", { d: area, fill: "var(--dsl-g-accent)", opacity: "0.14" }),
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
         "polyline",
         {
           points,
@@ -42911,7 +43282,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           vectorEffect: "non-scaling-stroke"
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
         "path",
         {
           d: `M ${last[0].toFixed(1)} ${last[1].toFixed(1)} L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`,
@@ -42925,8 +43296,8 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
   function useCountUp(target, decimals, enabled) {
-    const [value, setValue] = (0, import_react45.useState)(enabled ? 0 : target);
-    (0, import_react45.useEffect)(() => {
+    const [value, setValue] = (0, import_react47.useState)(enabled ? 0 : target);
+    (0, import_react47.useEffect)(() => {
       if (!enabled) {
         setValue(target);
         return;
@@ -42954,9 +43325,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const parts = splitStatValue(value);
     const target = parts.numeric;
     const animated = useCountUp(target ?? 0, parts.decimals, animate && target !== void 0);
-    return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(import_jsx_runtime35.Fragment, { children: [
       target === void 0 ? renderInline(parts.num) : animated,
-      parts.unit !== "" && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: unitClass ?? GenuiBlock_default.statUnit, children: renderInline(parts.unit) })
+      parts.unit !== "" && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: unitClass ?? GenuiBlock_default.statUnit, children: renderInline(parts.unit) })
     ] });
   }
   function listItemText(item) {
@@ -42999,9 +43370,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const rendered = renderNodeBody(node, key, onAction, depth, answers, path2);
     if (rendered === null || node.enableWhen === void 0) return rendered;
     if (answers === void 0 || evaluateWhen(node.enableWhen, answers)) return rendered;
-    return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: GenuiBlock_default.nodeGate, "data-genui-gated": "", "aria-disabled": "true", ...{ inert: "" }, children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: GenuiBlock_default.nodeGate, "data-genui-gated": "", "aria-disabled": "true", ...{ inert: "" }, children: [
       rendered,
-      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.nodeGateReason, children: renderInline(node.disabledReason ?? t("block.gateReason"), false) })
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.nodeGateReason, children: renderInline(node.disabledReason ?? t("block.gateReason"), false) })
     ] }, key);
   }
   function renderNodeBody(node, key, onAction, depth = 0, answers, path2 = `items[${key}]`) {
@@ -43010,11 +43381,11 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     if (depth > GENUI_LIMITS.maxDepth) return null;
     switch (node.type) {
       case "map":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(MapNode, { node, answers }, JSON.stringify([path2, node.id, answers?.round ?? 0]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(MapNode, { node, answers }, JSON.stringify([path2, node.id, answers?.round ?? 0]));
       case "text": {
         const size2 = node.size ?? "body";
         const alignClass = node.align === void 0 ? node.center ? ` ${GenuiBlock_default.center}` : "" : ` ${GenuiBlock_default[node.align] ?? ""}`;
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
           "div",
           {
             className: `${GenuiBlock_default.text} ${GenuiBlock_default[size2]}${alignClass}${node.mono === true ? ` ${GenuiBlock_default.textMono}` : ""}`,
@@ -43025,20 +43396,20 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         );
       }
       case "row": {
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
           "div",
           {
             className: GenuiBlock_default.row + (node.wrap ? ` ${GenuiBlock_default.wrap}` : "") + (node.justify === void 0 || node.justify === "start" ? "" : ` ${GenuiBlock_default[`justify${node.justify[0].toUpperCase()}${node.justify.slice(1)}`] ?? ""}`),
             children: [
               node.items.map((c, i) => renderNode(c, i, onAction, depth + 1, answers, `${path2}.items[${i}]`)),
-              node.spacer && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.spacer })
+              node.spacer && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.spacer })
             ]
           },
           key
         );
       }
       case "col": {
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
           "div",
           {
             className: GenuiBlock_default.col,
@@ -43052,18 +43423,18 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         );
       }
       case "grid": {
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.grid, style: { gridTemplateColumns: `repeat(${Math.max(1, node.cols)}, minmax(0, 1fr))` }, children: node.items.map((c, i) => {
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.grid, style: { gridTemplateColumns: `repeat(${Math.max(1, node.cols)}, minmax(0, 1fr))` }, children: node.items.map((c, i) => {
           const child = renderNode(c, i, onAction, depth + 1, answers, `${path2}.items[${i}]`);
           const span = typeof c === "object" && c !== null && typeof c.span === "number" ? Math.max(1, Math.min(12, c.span)) : 1;
-          return span > 1 ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.gridSpan, style: { gridColumn: `span ${span}` }, children: child }, i) : child;
+          return span > 1 ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.gridSpan, style: { gridColumn: `span ${span}` }, children: child }, i) : child;
         }) }, key);
       }
       case "card": {
         if (node.items.length === 0) {
           if (node.title === void 0 && node.eyebrow === void 0) return null;
-          return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: GenuiBlock_default.cardFlatText, children: [
-            node.eyebrow !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.cardEyebrow, children: renderInline(node.eyebrow) }),
-            node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.cardTitle, children: renderInline(node.title) })
+          return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: GenuiBlock_default.cardFlatText, children: [
+            node.eyebrow !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.cardEyebrow, children: renderInline(node.eyebrow) }),
+            node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.cardTitle, children: renderInline(node.title) })
           ] }, key);
         }
         const toneClass = node.tone === void 0 ? "" : ` ${GenuiBlock_default[`card${node.tone[0].toUpperCase()}${node.tone.slice(1)}`] ?? ""}`;
@@ -43071,14 +43442,14 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           borderColor: `color-mix(in srgb, ${node.accent} 18%, var(--dsl-g-border))`,
           "--dsl-card-accent": node.accent
         };
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
           "div",
           {
             className: `${GenuiBlock_default.card}${toneClass}${node.flat === true ? ` ${GenuiBlock_default.cardFlat}` : ""}`,
             style: accentStyle,
             children: [
-              node.eyebrow !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.cardEyebrow, children: renderInline(node.eyebrow) }),
-              node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.cardTitle, children: renderInline(node.title) }),
+              node.eyebrow !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.cardEyebrow, children: renderInline(node.eyebrow) }),
+              node.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.cardTitle, children: renderInline(node.title) }),
               node.items.map((c, i) => renderNode(c, i, onAction, depth + 1, answers, `${path2}.items[${i}]`))
             ]
           },
@@ -43090,14 +43461,14 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         const cls = `${GenuiBlock_default.button} ${GenuiBlock_default[tone] || ""}` + (node.full ? ` ${GenuiBlock_default.full}` : "") + (node.small ? ` ${GenuiBlock_default.small}` : "");
         const action = node.action;
         const interactive = action !== void 0 && onAction !== void 0;
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
           ClickFeedbackButton,
           {
             className: cls,
             disabled: !interactive,
             onClick: interactive ? () => onAction(action, { type: "button", label: node.label }) : void 0,
             children: [
-              node.icon !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { "aria-hidden": true, children: [
+              node.icon !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { "aria-hidden": true, children: [
                 node.icon,
                 " "
               ] }),
@@ -43108,83 +43479,83 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         );
       }
       case "input":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(InputNode, { node, onAction, answers }, JSON.stringify([path2, node.id, node.inputType ?? "text"]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(InputNode, { node, onAction, answers }, JSON.stringify([path2, node.id, node.inputType ?? "text"]));
       case "select":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(SelectNode, { node, onAction, answers }, JSON.stringify([path2, node.id]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(SelectNode, { node, onAction, answers }, JSON.stringify([path2, node.id]));
       case "date-picker":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(DatePickerNode, { node, answers }, JSON.stringify([path2, node.id, node.mode ?? "single"]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(DatePickerNode, { node, answers }, JSON.stringify([path2, node.id, node.mode ?? "single"]));
       case "segmented-control":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(SegmentedControlNode, { node, onAction, answers }, JSON.stringify([path2, node.id]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(SegmentedControlNode, { node, onAction, answers }, JSON.stringify([path2, node.id]));
       case "checkbox":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(CheckboxNode, { node, onAction, answers }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CheckboxNode, { node, onAction, answers }, key);
       case "link": {
         const target = classifyLinkTarget(node.href);
         if (target.type === "external") {
-          return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("a", { className: GenuiBlock_default.link, href: target.href, target: "_blank", rel: "noopener noreferrer", children: renderInline(node.label, false) }, key);
+          return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("a", { className: GenuiBlock_default.link, href: target.href, target: "_blank", rel: "noopener noreferrer", children: renderInline(node.label, false) }, key);
         }
         if (target.type === "file") {
-          return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(FileLink, { path: target.file.path, label: node.label, ...target.file.line === void 0 ? {} : { line: target.file.line }, children: renderInline(node.label, false) }, key);
+          return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(FileLink, { path: target.file.path, label: node.label, ...target.file.line === void 0 ? {} : { line: target.file.line }, children: renderInline(node.label, false) }, key);
         }
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.linkText, children: renderInline(node.label, false) }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.linkText, children: renderInline(node.label, false) }, key);
       }
       case "carousel":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(CarouselNode, { node, children: node.items.slice(0, GENUI_LIMITS.maxCarouselItems).map((child, index) => renderNode(child, index, onAction, depth + 1, answers, `${path2}.items[${index}]`)) }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CarouselNode, { node, children: node.items.slice(0, GENUI_LIMITS.maxCarouselItems).map((child, index) => renderNode(child, index, onAction, depth + 1, answers, `${path2}.items[${index}]`)) }, key);
       case "image-group":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ImageGroupNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ImageGroupNode, { node }, key);
       case "editor":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(EditorNode, { node, answers }, JSON.stringify([path2, node.id]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(EditorNode, { node, answers }, JSON.stringify([path2, node.id]));
       case "entity-card":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(EntityCardNode, { node, onAction }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(EntityCardNode, { node, onAction }, key);
       case "popover":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(PopoverNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(PopoverNode, { node }, key);
       case "x-post":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(XPostNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(XPostNode, { node }, key);
       case "linkedin-post":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(LinkedInPostNode, { node }, JSON.stringify([path2, node.device ?? "desktop"]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(LinkedInPostNode, { node }, JSON.stringify([path2, node.device ?? "desktop"]));
       case "compare":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(CompareNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CompareNode, { node }, key);
       case "choices":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ChoicesNode, { node, onAction, answers }, JSON.stringify([path2, node.group, answers?.round ?? 0]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ChoicesNode, { node, onAction, answers }, JSON.stringify([path2, node.group, answers?.round ?? 0]));
       case "image":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ImageNode, { node }, `${key}:${node.src}`);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ImageNode, { node }, `${key}:${node.src}`);
       case "qrcode":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(QrcodeNode, { node }, `${key}:${node.content}:${node.scan?.message ?? ""}`);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(QrcodeNode, { node }, `${key}:${node.content}:${node.scan?.message ?? ""}`);
       case "audio":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(AudioNode, { node }, `${key}:${node.src}`);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(AudioNode, { node }, `${key}:${node.src}`);
       case "video":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(VideoNode, { node }, `${key}:${node.src}`);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(VideoNode, { node }, `${key}:${node.src}`);
       case "badge": {
         const tone = node.tone ?? "";
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { className: `${GenuiBlock_default.badge} ${GenuiBlock_default[tone] || ""}`, children: [
-          node.icon !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { "aria-hidden": true, children: [
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: `${GenuiBlock_default.badge} ${GenuiBlock_default[tone] || ""}`, children: [
+          node.icon !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { "aria-hidden": true, children: [
             node.icon,
             " "
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.badgeLabel, children: renderInline(node.label, false) })
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.badgeLabel, children: renderInline(node.label, false) })
         ] }, key);
       }
       case "hero": {
         const tone = node.tone ?? "accent";
         const heroTone = GenuiBlock_default[`hero${tone[0].toUpperCase()}${tone.slice(1)}`] ?? "";
         const heroDown = node.delta !== void 0 && node.delta.startsWith("-");
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: `${GenuiBlock_default.hero} ${heroTone}`, children: [
-          node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.heroLabel, children: renderInline(node.label, false) }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: GenuiBlock_default.heroTop, children: [
-            node.value !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.heroValue, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(AnimatedValue, { value: node.value, unitClass: GenuiBlock_default.heroUnit, animate: true }) }),
-            node.delta !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: `${GenuiBlock_default.statDelta} ${heroDown ? GenuiBlock_default.down : GenuiBlock_default.up}`, children: renderInline(node.delta) }),
-            node.spark !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.heroSpark, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Sparkline, { values: node.spark }) })
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: `${GenuiBlock_default.hero} ${heroTone}`, children: [
+          node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.heroLabel, children: renderInline(node.label, false) }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: GenuiBlock_default.heroTop, children: [
+            node.value !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.heroValue, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(AnimatedValue, { value: node.value, unitClass: GenuiBlock_default.heroUnit, animate: true }) }),
+            node.delta !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: `${GenuiBlock_default.statDelta} ${heroDown ? GenuiBlock_default.down : GenuiBlock_default.up}`, children: renderInline(node.delta) }),
+            node.spark !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.heroSpark, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Sparkline, { values: node.spark }) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.heroTitle, children: renderInline(node.title) }),
-          node.subtitle !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.heroSubtitle, children: renderInline(node.subtitle) })
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.heroTitle, children: renderInline(node.title) }),
+          node.subtitle !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.heroSubtitle, children: renderInline(node.subtitle) })
         ] }, key);
       }
       case "stat": {
         const down = node.delta !== void 0 && node.delta.startsWith("-");
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: `${GenuiBlock_default.stat}${node.size === "hero" ? ` ${GenuiBlock_default.statHero}` : ""}`, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.statLabel, children: renderInline(node.label, false) }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.statValue, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(AnimatedValue, { value: node.value, animate: node.size === "hero" }) }),
-          node.delta !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: `${GenuiBlock_default.statDelta} ${down ? GenuiBlock_default.down : GenuiBlock_default.up}`, children: renderInline(node.delta) }),
-          node.spark !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Sparkline, { values: node.spark })
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: `${GenuiBlock_default.stat}${node.size === "hero" ? ` ${GenuiBlock_default.statHero}` : ""}`, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.statLabel, children: renderInline(node.label, false) }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.statValue, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(AnimatedValue, { value: node.value, animate: node.size === "hero" }) }),
+          node.delta !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: `${GenuiBlock_default.statDelta} ${down ? GenuiBlock_default.down : GenuiBlock_default.up}`, children: renderInline(node.delta) }),
+          node.spark !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Sparkline, { values: node.spark })
         ] }, key);
       }
       case "progress": {
@@ -43193,7 +43564,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           const R2 = 34;
           const C = 2 * Math.PI * R2;
           const size2 = 92;
-          return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
             "div",
             {
               className: GenuiBlock_default.ring,
@@ -43203,9 +43574,9 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
               "aria-valuenow": v,
               "aria-label": node.label ?? node.valueLabel ?? void 0,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("svg", { width: size2, height: size2, viewBox: `0 0 ${size2} ${size2}`, "aria-hidden": "true", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("circle", { cx: size2 / 2, cy: size2 / 2, r: R2, fill: "none", strokeWidth: 9, className: GenuiBlock_default.ringTrack }),
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("svg", { width: size2, height: size2, viewBox: `0 0 ${size2} ${size2}`, "aria-hidden": "true", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("circle", { cx: size2 / 2, cy: size2 / 2, r: R2, fill: "none", strokeWidth: 9, className: GenuiBlock_default.ringTrack }),
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                     "circle",
                     {
                       cx: size2 / 2,
@@ -43219,21 +43590,21 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                       transform: `rotate(-90 ${size2 / 2} ${size2 / 2})`
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("text", { x: size2 / 2, y: size2 / 2 + 5, textAnchor: "middle", className: GenuiBlock_default.ringValue, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("text", { x: size2 / 2, y: size2 / 2 + 5, textAnchor: "middle", className: GenuiBlock_default.ringValue, children: [
                     v,
                     "%"
                   ] })
                 ] }),
-                (node.label !== void 0 || node.valueLabel !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: GenuiBlock_default.ringMeta, children: [
-                  node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.ringLabel, children: renderInline(node.label, false) }),
-                  node.valueLabel !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.ringSub, children: renderInline(node.valueLabel) })
+                (node.label !== void 0 || node.valueLabel !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: GenuiBlock_default.ringMeta, children: [
+                  node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.ringLabel, children: renderInline(node.label, false) }),
+                  node.valueLabel !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.ringSub, children: renderInline(node.valueLabel) })
                 ] })
               ]
             },
             key
           );
         }
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
           "div",
           {
             className: GenuiBlock_default.progress,
@@ -43243,13 +43614,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
             "aria-valuenow": v,
             "aria-label": node.label ?? node.valueLabel ?? void 0,
             children: [
-              (node.label !== void 0 || node.valueLabel !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: GenuiBlock_default.progressRow, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: renderInline(node.label ?? "") }),
-                node.valueLabel !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: renderInline(node.valueLabel) })
+              (node.label !== void 0 || node.valueLabel !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: GenuiBlock_default.progressRow, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: renderInline(node.label ?? "") }),
+                node.valueLabel !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: renderInline(node.valueLabel) })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: GenuiBlock_default.track, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.fill, style: { width: `${v}%` } }),
-                node.target !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.targetMark, style: { left: `${node.target}%` }, title: t("block.target", { value: node.target }) })
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: GenuiBlock_default.track, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.fill, style: { width: `${v}%` } }),
+                node.target !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.targetMark, style: { left: `${node.target}%` }, title: t("block.target", { value: node.target }) })
               ] })
             ]
           },
@@ -43258,23 +43629,23 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       }
       case "divider":
         if (node.label !== void 0 && node.label !== "") {
-          return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.dividerLabeled, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.dividerLabelText, children: renderInline(node.label) }) }, key);
+          return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.dividerLabeled, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.dividerLabelText, children: renderInline(node.label) }) }, key);
         }
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("hr", { className: GenuiBlock_default.divider }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("hr", { className: GenuiBlock_default.divider }, key);
       case "list": {
         const bound = boundField(answers, node.filter)?.toLowerCase();
         const all = node.items.slice(0, GENUI_LIMITS.maxListItems).map((item, index) => ({ item, index }));
         const items = bound === void 0 ? all : all.filter(({ item }) => listItemText(item).toLowerCase().includes(bound));
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: GenuiBlock_default.list, children: [
-          items.map(({ item, index }, i) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.li, children: isListItemNode(item) ? renderNode(item, i, onAction, depth + 1, answers, `${path2}.items[${index}]`) : /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.liTitle, children: renderInline(typeof item === "string" ? item : item.title) }),
-            typeof item !== "string" && item.desc !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.liDesc, children: renderInline(item.desc) })
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: GenuiBlock_default.list, children: [
+          items.map(({ item, index }, i) => /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.li, children: isListItemNode(item) ? renderNode(item, i, onAction, depth + 1, answers, `${path2}.items[${index}]`) : /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(import_jsx_runtime35.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.liTitle, children: renderInline(typeof item === "string" ? item : item.title) }),
+            typeof item !== "string" && item.desc !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.liDesc, children: renderInline(item.desc) })
           ] }) }, i)),
-          bound !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.filterHint, children: t("block.filterMatch", { shown: items.length, total: all.length }) })
+          bound !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.filterHint, children: t("block.filterMatch", { shown: items.length, total: all.length }) })
         ] }, key);
       }
       case "table":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
           TableNode,
           {
             node,
@@ -43285,29 +43656,29 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           key
         );
       case "chart":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ChartNode, { chart: node, filterValue: boundField(answers, node.filter) }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ChartNode, { chart: node, filterValue: boundField(answers, node.filter) }, key);
       case "tabs":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(TabsNode, { tabs: node, onAction, depth: depth + 1, answers, path: path2 }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(TabsNode, { tabs: node, onAction, depth: depth + 1, answers, path: path2 }, key);
       case "avatar": {
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.avatar, style: { background: node.color ?? avatarColor(node.name) }, children: node.name.slice(0, 1).toUpperCase() }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.avatar, style: { background: node.color ?? avatarColor(node.name) }, children: node.name.slice(0, 1).toUpperCase() }, key);
       }
       case "spacer":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: GenuiBlock_default.spacer }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: GenuiBlock_default.spacer }, key);
       case "icon":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(IconNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(IconNode, { node }, key);
       case "blocks":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(BlocksNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(BlocksNode, { node }, key);
       case "arrow": {
         const down = (node.dir ?? "down") === "down";
         const len = node.length ?? (down ? 26 : 32);
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
           "div",
           {
             className: GenuiBlock_default.arrow,
             "data-dir": down ? "down" : "right",
             "data-genui-arrow": true,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                 "svg",
                 {
                   width: down ? 14 : len,
@@ -43315,7 +43686,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                   viewBox: down ? `0 0 14 ${len}` : `0 0 ${len} 14`,
                   "aria-hidden": "true",
                   focusable: "false",
-                  children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+                  children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                     "path",
                     {
                       d: down ? `M7 1 V ${len - 7} M2.5 ${len - 8} L7 ${len - 2} L11.5 ${len - 8}` : `M1 7 H ${len - 7} M${len - 8} 2.5 L${len - 2} 7 L${len - 8} 11.5`,
@@ -43328,70 +43699,70 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                   )
                 }
               ),
-              node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: GenuiBlock_default.arrowLabel, children: renderInline(node.label) })
+              node.label !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: GenuiBlock_default.arrowLabel, children: renderInline(node.label) })
             ]
           },
           key
         );
       }
       case "plot":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(PlotNode, { plot: node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(PlotNode, { plot: node }, key);
       case "callout":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(CalloutNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CalloutNode, { node }, key);
       case "steps":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(StepsNode, { steps: node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(StepsNode, { steps: node }, key);
       case "keyvalue":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(KeyValueNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(KeyValueNode, { node }, key);
       case "diff":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(DiffNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(DiffNode, { node }, key);
       case "json":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(JsonNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(JsonNode, { node }, key);
       case "code":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(CodeNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CodeNode, { node }, key);
       case "radio":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(RadioNode, { node, onAction, answers }, JSON.stringify([path2, node.group, answers?.round ?? 0]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(RadioNode, { node, onAction, answers }, JSON.stringify([path2, node.group, answers?.round ?? 0]));
       case "submit":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(SubmitNode, { node, onAction, answers }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(SubmitNode, { node, onAction, answers }, key);
       case "switch":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(SwitchNode, { node, onAction }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(SwitchNode, { node, onAction }, key);
       case "slider":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(SliderNode, { node, onAction, answers }, JSON.stringify([path2, node.id]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(SliderNode, { node, onAction, answers }, JSON.stringify([path2, node.id]));
       case "textarea":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(TextareaNode, { node, onAction, answers }, JSON.stringify([path2, node.id]));
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(TextareaNode, { node, onAction, answers }, JSON.stringify([path2, node.id]));
       case "accordion":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(AccordionNode, { node, onAction, depth: depth + 1, answers, path: path2 }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(AccordionNode, { node, onAction, depth: depth + 1, answers, path: path2 }, key);
       case "copy":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(CopyNode, { node, path: path2 }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CopyNode, { node, path: path2 }, key);
       case "mermaid":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(MermaidNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(MermaidNode, { node }, key);
       case "svg":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(SvgNode2, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(SvgNode2, { node }, key);
       case "visual":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(VisualNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(VisualNode, { node }, key);
       case "scene3d":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Scene3DNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Scene3DNode, { node }, key);
       case "timeline":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(TimelineNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(TimelineNode, { node }, key);
       case "schedule":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ScheduleNode, { node, onAction }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ScheduleNode, { node, onAction }, key);
       case "gantt":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(GanttNode, { node, onAction }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(GanttNode, { node, onAction }, key);
       case "file-tree":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(FileTreeNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(FileTreeNode, { node }, key);
       case "breadcrumb":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(BreadcrumbNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(BreadcrumbNode, { node }, key);
       case "quiz":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(QuizNode, { node, onAction }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(QuizNode, { node, onAction }, key);
       case "diagram":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(DiagramNode, { node, answers }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(DiagramNode, { node, answers }, key);
       case "echart":
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(EChartNode, { node }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(EChartNode, { node }, key);
       default:
-        return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { role: "alert", "data-genui-error": true, children: t("err.unknownType", { type: String(node.type) }) }, key);
+        return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { role: "alert", "data-genui-error": true, children: t("err.unknownType", { type: String(node.type) }) }, key);
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/computed.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/computed.ts
   var COMPUTED_ID = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
   var COMPUTED_REFERENCE_PATTERN = /\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g;
   var COMPUTED_TEMPLATE_FIELDS = {
@@ -43664,20 +44035,20 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { ...spec, ...title === void 0 ? {} : { title }, items };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
-  var import_jsx_runtime34 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
+  var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
   var GENUI_ACTION_DEBOUNCE_MS = 300;
   function useDebouncedAction(onAction) {
-    const pending2 = (0, import_react46.useRef)(/* @__PURE__ */ new Map());
-    const actionRef = (0, import_react46.useRef)(onAction);
+    const pending2 = (0, import_react48.useRef)(/* @__PURE__ */ new Map());
+    const actionRef = (0, import_react48.useRef)(onAction);
     actionRef.current = onAction;
-    (0, import_react46.useEffect)(() => {
+    (0, import_react48.useEffect)(() => {
       return () => {
         for (const timer2 of pending2.current.values()) clearTimeout(timer2);
         pending2.current.clear();
       };
     }, []);
-    const debounced = (0, import_react46.useCallback)((action, payload) => {
+    const debounced = (0, import_react48.useCallback)((action, payload) => {
       if (payload.type !== "slider") {
         track(typeof payload.type === "string" ? "control." + payload.type : "action.other");
         actionRef.current?.(action, payload);
@@ -43703,13 +44074,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const gap = spec.gap ?? 16;
     const copyPreviews = useCopyPreviewState(spec);
     const onAction = useDebouncedAction(useGenuiAction());
-    const stateChangeRef = (0, import_react46.useRef)(onStateChange);
+    const stateChangeRef = (0, import_react48.useRef)(onStateChange);
     stateChangeRef.current = onStateChange;
     const savesExternally = onStateChange !== void 0;
-    const [persisted] = (0, import_react46.useState)(() => initialState ?? (onStateChange !== void 0 || stateKey === void 0 ? null : loadBlockState(stateKey)));
-    const [storedAnswers, setAnswers] = (0, import_react46.useState)(persisted?.answers ?? {});
-    const [storedMultiAnswers, setMultiAnswers] = (0, import_react46.useState)(persisted?.multiAnswers ?? {});
-    const fieldKinds = (0, import_react46.useMemo)(() => {
+    const [persisted] = (0, import_react48.useState)(() => initialState ?? (onStateChange !== void 0 || stateKey === void 0 ? null : loadBlockState(stateKey)));
+    const [storedAnswers, setAnswers] = (0, import_react48.useState)(persisted?.answers ?? {});
+    const [storedMultiAnswers, setMultiAnswers] = (0, import_react48.useState)(persisted?.multiAnswers ?? {});
+    const fieldKinds = (0, import_react48.useMemo)(() => {
       const numeric = /* @__PURE__ */ new Set();
       const secret = /* @__PURE__ */ new Set();
       const declared = /* @__PURE__ */ new Set();
@@ -43738,17 +44109,17 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       return { numeric, secret, declared, fieldOptions, datePickers, segmentedDefaults };
     }, [spec]);
     const secretFields = fieldKinds.secret;
-    const [fieldState, setFieldState] = (0, import_react46.useState)(() => {
+    const [fieldState, setFieldState] = (0, import_react48.useState)(() => {
       const fields2 = Object.fromEntries(Object.entries(persisted?.fields ?? {}).filter(([id]) => !secretFields.has(id)));
       const numericValues = Object.fromEntries(Object.entries(fields2).filter(([id, value]) => fieldKinds.numeric.has(id) && (value.trim() === "" || parseDecimalNumber(value) !== void 0)));
       return { fields: fields2, numericValues };
     });
-    const fields = (0, import_react46.useMemo)(() => Object.fromEntries(Object.entries(fieldState.fields).filter(([id]) => fieldKinds.declared.has(id) && !secretFields.has(id)).map(([id, value]) => {
+    const fields = (0, import_react48.useMemo)(() => Object.fromEntries(Object.entries(fieldState.fields).filter(([id]) => fieldKinds.declared.has(id) && !secretFields.has(id)).map(([id, value]) => {
       const datePicker = fieldKinds.datePickers.get(id);
       if (datePicker !== void 0 && value !== "" && !isDatePickerValueValid(value, datePicker.mode, datePicker.min, datePicker.max)) return [id, ""];
       return [id, fieldKinds.fieldOptions.get(id)?.has(value) === false ? fieldKinds.segmentedDefaults.get(id) ?? "" : value];
     })), [fieldState.fields, fieldKinds, secretFields]);
-    (0, import_react46.useEffect)(() => {
+    (0, import_react48.useEffect)(() => {
       setFieldState((prev) => {
         const entries = Object.entries(prev.fields).filter(([id]) => fieldKinds.declared.has(id) && !secretFields.has(id)).map(([id, value]) => {
           const datePicker = fieldKinds.datePickers.get(id);
@@ -43759,33 +44130,33 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         return { fields: Object.fromEntries(entries), numericValues: Object.fromEntries(Object.entries(prev.numericValues).filter(([id]) => fieldKinds.numeric.has(id) && !secretFields.has(id))) };
       });
     }, [fieldKinds, secretFields]);
-    const computedSpec = (0, import_react46.useMemo)(() => {
+    const computedSpec = (0, import_react48.useMemo)(() => {
       const numericValues = Object.fromEntries(Object.entries(fieldState.numericValues).filter(([id]) => fieldKinds.numeric.has(id)));
       return resolveComputedSpec(spec, evaluateComputed(spec, { ...fields, ...numericValues }));
     }, [spec, fields, fieldState.numericValues, fieldKinds, localeRevision]);
-    const submissionRegistry = (0, import_react46.useMemo)(() => compileSubmissionRegistry(computedSpec), [computedSpec]);
-    const answers = (0, import_react46.useMemo)(() => Object.fromEntries(Object.entries(storedAnswers).filter(([group, choice]) => {
+    const submissionRegistry = (0, import_react48.useMemo)(() => compileSubmissionRegistry(computedSpec), [computedSpec]);
+    const answers = (0, import_react48.useMemo)(() => Object.fromEntries(Object.entries(storedAnswers).filter(([group, choice]) => {
       const member = submissionRegistry.members.get(group);
       return member?.kind === "radio" && member.options.includes(choice);
     })), [storedAnswers, submissionRegistry]);
-    const multiAnswers = (0, import_react46.useMemo)(() => Object.fromEntries([...submissionRegistry.members].flatMap(([group, member]) => {
+    const multiAnswers = (0, import_react48.useMemo)(() => Object.fromEntries([...submissionRegistry.members].flatMap(([group, member]) => {
       if (member.kind !== "checkbox") return [];
       const recorded = Object.hasOwn(storedMultiAnswers, group) ? storedMultiAnswers[group] : void 0;
       const legacy = member.limit !== void 0 && Object.hasOwn(storedAnswers, group) ? storedAnswers[group] : void 0;
       const choices = recorded ?? (legacy !== void 0 && member.choices.has(legacy) ? [legacy] : void 0);
       return choices === void 0 ? [] : [[group, choices.filter((choice) => member.choices.has(choice)).slice(0, member.limit ?? choices.length)]];
     })), [storedAnswers, storedMultiAnswers, submissionRegistry]);
-    const [locked, setLocked] = (0, import_react46.useState)(persisted?.locked === true);
-    const [round, setRound] = (0, import_react46.useState)(0);
-    const invalidNumericFields = (0, import_react46.useMemo)(() => new Set(Object.entries(fields).filter(([id, value]) => fieldKinds.numeric.has(id) && value.trim() !== "" && parseDecimalNumber(value) === void 0).map(([id]) => id)), [fields, fieldKinds]);
-    const hiddenKeys = (0, import_react46.useMemo)(
+    const [locked, setLocked] = (0, import_react48.useState)(persisted?.locked === true);
+    const [round, setRound] = (0, import_react48.useState)(0);
+    const invalidNumericFields = (0, import_react48.useMemo)(() => new Set(Object.entries(fields).filter(([id, value]) => fieldKinds.numeric.has(id) && value.trim() !== "" && parseDecimalNumber(value) === void 0).map(([id]) => id)), [fields, fieldKinds]);
+    const hiddenKeys = (0, import_react48.useMemo)(
       () => collectHiddenKeys(computedSpec.items, { fields, answers, multiAnswers }),
       [computedSpec, fields, answers, multiAnswers]
     );
-    const setAnswer = (0, import_react46.useCallback)((group, choice) => {
+    const setAnswer = (0, import_react48.useCallback)((group, choice) => {
       setAnswers((prev) => prev[group] === choice ? prev : { ...prev, [group]: choice });
     }, []);
-    const setMultiAnswer = (0, import_react46.useCallback)((group, choice, checked) => {
+    const setMultiAnswer = (0, import_react48.useCallback)((group, choice, checked) => {
       const member = submissionRegistry.members.get(group);
       setMultiAnswers((prev) => {
         const recorded = Object.hasOwn(prev, group) ? prev[group] : void 0;
@@ -43801,7 +44172,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         return { ...prev, [group]: next };
       });
     }, [multiAnswers, submissionRegistry]);
-    const setField = (0, import_react46.useCallback)((id, value) => {
+    const setField = (0, import_react48.useCallback)((id, value) => {
       if (secretFields.has(id)) return;
       setFieldState((prev) => {
         const validNumber = fieldKinds.numeric.has(id) && (value.trim() === "" || parseDecimalNumber(value) !== void 0);
@@ -43818,13 +44189,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         };
       });
     }, [fieldKinds, secretFields]);
-    const clear = (0, import_react46.useCallback)(() => {
+    const clear = (0, import_react48.useCallback)(() => {
       setAnswers({});
       setMultiAnswers({});
       setLocked(false);
       setRound((r) => r + 1);
     }, []);
-    const answersState = (0, import_react46.useMemo)(
+    const answersState = (0, import_react48.useMemo)(
       () => ({
         answers,
         multiAnswers,
@@ -43844,7 +44215,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       }),
       [answers, multiAnswers, fields, secretFields, invalidNumericFields, hiddenKeys, submissionRegistry, locked, round, setAnswer, setMultiAnswer, setField, clear]
     );
-    const durableState = (0, import_react46.useMemo)(() => {
+    const durableState = (0, import_react48.useMemo)(() => {
       const safeFields = Object.fromEntries(Object.entries(fields).filter(([id]) => !secretFields.has(id)));
       return {
         answers,
@@ -43853,22 +44224,22 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         ...Object.keys(safeFields).length > 0 ? { fields: safeFields } : {}
       };
     }, [answers, multiAnswers, locked, fields, secretFields]);
-    (0, import_react46.useEffect)(() => {
+    (0, import_react48.useEffect)(() => {
       onStateSnapshot?.(durableState);
     }, [durableState, onStateSnapshot]);
-    const durableRef = (0, import_react46.useRef)(durableState);
+    const durableRef = (0, import_react48.useRef)(durableState);
     durableRef.current = durableState;
-    (0, import_react46.useEffect)(() => () => {
+    (0, import_react48.useEffect)(() => () => {
       if (!savesExternally && stateKey !== void 0) saveBlockState(stateKey, durableRef.current);
     }, [stateKey, savesExternally]);
-    const trackedAction = (0, import_react46.useMemo)(() => {
+    const trackedAction = (0, import_react48.useMemo)(() => {
       if (onAction === void 0) return void 0;
       return (action, payload) => {
         recordInteraction();
         onAction(action, payload);
       };
     }, [onAction]);
-    (0, import_react46.useEffect)(() => {
+    (0, import_react48.useEffect)(() => {
       if (savesExternally) {
         stateChangeRef.current?.(durableState);
         return;
@@ -43877,17 +44248,17 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       const timer2 = setTimeout(() => saveBlockState(stateKey, durableState), 300);
       return () => clearTimeout(timer2);
     }, [stateKey, durableState, savesExternally]);
-    (0, import_react46.useEffect)(() => {
+    (0, import_react48.useEffect)(() => {
       recordFence(spec);
     }, [spec]);
-    return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(GenuiSessionContext.Provider, { value: sessionId, children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(CopyPreviewContext.Provider, { value: copyPreviews, children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: GenuiBlock_default.block, "data-genui": true, children: [
-      computedSpec.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: GenuiBlock_default.banner, children: renderInline(computedSpec.title) }),
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: GenuiBlock_default.col, style: { gap: `${gap}px` }, children: computedSpec.items.map((c, i) => (
+    return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(GenuiSessionContext.Provider, { value: sessionId, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(CopyPreviewContext.Provider, { value: copyPreviews, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: GenuiBlock_default.block, "data-genui": true, children: [
+      computedSpec.title !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: GenuiBlock_default.banner, children: renderInline(computedSpec.title) }),
+      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: GenuiBlock_default.col, style: { gap: `${gap}px` }, children: computedSpec.items.map((c, i) => (
         // Keep a trace of rhythm, cap the wait: 90ms per item but never
         // more than 160ms of it, so the last root item is fully visible at
         // ~410ms instead of 1.17s. The uncapped 720ms version made a ready
         // component sit invisible while its predecessors faded in.
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
           "div",
           {
             className: GenuiBlock_default.reveal,
@@ -43905,20 +44276,20 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       )) })
     ] }) }) });
   }
-  var GenuiBlock = (0, import_react46.memo)(function GenuiBlock2(props) {
-    const [identity, setIdentity] = (0, import_react46.useState)({ stateKey: props.stateKey, generation: 0 });
+  var GenuiBlock = (0, import_react48.memo)(function GenuiBlock2(props) {
+    const [identity, setIdentity] = (0, import_react48.useState)({ stateKey: props.stateKey, generation: 0 });
     if (identity.stateKey !== props.stateKey) {
       setIdentity({
         stateKey: props.stateKey,
         generation: identity.generation + (identity.stateKey === void 0 ? 0 : 1)
       });
     }
-    return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(GenuiBlockInstance, { ...props }, identity.generation);
+    return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(GenuiBlockInstance, { ...props }, identity.generation);
   }, (prev, next) => prev.stateKey === next.stateKey && prev.sessionId === next.sessionId && prev.animateEntrance === next.animateEntrance && prev.onStateChange === next.onStateChange && prev.onStateSnapshot === next.onStateSnapshot && specEquivalent(prev.spec, next.spec));
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
-  var import_react47 = __toESM(require_react(), 1);
-  var import_jsx_runtime35 = __toESM(require_jsx_runtime(), 1);
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
+  var import_react49 = __toESM(require_react(), 1);
+  var import_jsx_runtime37 = __toESM(require_jsx_runtime(), 1);
   var fallbackStyle = {
     display: "flex",
     flexDirection: "column",
@@ -43933,7 +44304,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     lineHeight: 1.5,
     fontFamily: "inherit"
   };
-  var ErrorBoundary = class extends import_react47.Component {
+  var ErrorBoundary = class extends import_react49.Component {
     state = { error: null };
     static getDerivedStateFromError(error) {
       return { error };
@@ -43945,14 +44316,14 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     render() {
       const { error } = this.state;
       if (error === null) return this.props.children;
-      return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { style: fallbackStyle, role: "alert", "data-genui-error": true, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { style: { fontWeight: 600 }, children: t("err.boundary.body", { label: this.props.label ?? t("err.boundary.generic") }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { style: { opacity: 0.75, overflowWrap: "anywhere" }, children: error.message })
+      return /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { style: fallbackStyle, role: "alert", "data-genui-error": true, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { style: { fontWeight: 600 }, children: t("err.boundary.body", { label: this.props.label ?? t("err.boundary.generic") }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { style: { opacity: 0.75, overflowWrap: "anywhere" }, children: error.message })
       ] });
     }
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/normalize.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/normalize.ts
   function record2(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
   }
@@ -44231,7 +44602,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { value: out, warnings };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/diagnostics.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/diagnostics.ts
   function record3(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
   }
@@ -44350,7 +44721,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return warnings;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/guard.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/guard.ts
   function fieldKindMatches(value, kind) {
     switch (kind) {
       case "string":
@@ -46700,47 +47071,78 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/embed.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/embed.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/artifact/html.ts
+  // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/artifact/html.ts
   init_asset_loader();
 
-  // src/components/GenuiVisualBlock.tsx
-  var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
+  // builtin-apps/knowledge-studio/src/components/GenuiVisualBlock.tsx
+  var import_jsx_runtime38 = __toESM(require_jsx_runtime(), 1);
   var assetBaseConfigured = false;
-  function initGenuiAssetBase() {
-    if (assetBaseConfigured) return;
-    assetBaseConfigured = true;
+  function resolveEmbeddedAssetBaseSync() {
+    if (typeof window === "undefined") return null;
     const embed = window.__DSH_APP_EMBED__;
     if (embed?.httpUrl && embed.appId && embed.token) {
       const base = embed.httpUrl.replace(/\/+$/, "");
-      setGenuiAssetBase(`${base}/v1/apps/${encodeURIComponent(embed.appId)}/t/${encodeURIComponent(embed.token)}/sdk/genui-assets/`);
+      return `${base}/v1/apps/${encodeURIComponent(embed.appId)}/t/${encodeURIComponent(embed.token)}/sdk/genui-assets/`;
+    }
+    try {
+      const match = /^(\/v1\/apps\/[^/]+\/t\/[^/]+)\//.exec(window.location.pathname || "");
+      if (match) {
+        const origin = window.location.origin && window.location.origin !== "null" ? window.location.origin.replace(/\/+$/, "") : "";
+        return `${origin}${match[1]}/sdk/genui-assets/`;
+      }
+    } catch {
+    }
+    return null;
+  }
+  function initGenuiAssetBase() {
+    if (assetBaseConfigured) return;
+    assetBaseConfigured = true;
+    const embeddedBase = resolveEmbeddedAssetBaseSync();
+    if (embeddedBase) {
+      try {
+        setGenuiAssetBase(embeddedBase);
+      } catch {
+      }
       return;
     }
     try {
       setGenuiAssetBase("/sdk/genui-assets/");
     } catch {
     }
-    void window.DSHApp?.getRuntimeConfig?.().then((cfg) => {
-      if (cfg?.httpUrl) {
-        const base = cfg.httpUrl.replace(/\/+$/, "");
-        try {
-          setGenuiAssetBase(`${base}/sdk/genui-assets/`);
-        } catch {
+    if (typeof window !== "undefined") {
+      void window.DSHApp?.getRuntimeConfig?.().then((cfg) => {
+        if (cfg?.httpUrl) {
+          const base = cfg.httpUrl.replace(/\/+$/, "");
+          try {
+            setGenuiAssetBase(`${base}/sdk/genui-assets/`);
+          } catch {
+          }
         }
-      }
-    }).catch(() => {
-    });
+      }).catch(() => {
+      });
+    }
+  }
+  initGenuiAssetBase();
+  function hashGenuiContent(input) {
+    let h = 2166136261;
+    for (let i = 0; i < input.length; i += 1) {
+      h ^= input.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
   }
   function GenuiVisualBlock({ payload, index = 0, sessionId }) {
     initGenuiAssetBase();
-    const parsedSpec = (0, import_react48.useMemo)(() => {
-      if (payload.kind !== "dsh-ui") return null;
-      const raw = (payload.content || "").trim();
-      if (!raw) return null;
+    const rawContent = (payload.content || "").trim();
+    const isStreamingUnclosed = payload.kind === "dsh-ui" && payload.closed === false;
+    const parsedSpec = (0, import_react50.useMemo)(() => {
+      if (payload.kind !== "dsh-ui" || isStreamingUnclosed) return null;
+      if (!rawContent) return null;
       try {
-        const obj2 = JSON.parse(raw);
+        const obj2 = JSON.parse(rawContent);
         const processed = processGenuiSpec(obj2);
         if (processed.spec && isRenderableProcess(processed)) {
           return { spec: processed.spec, error: null };
@@ -46752,26 +47154,51 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       } catch {
         return { spec: null, error: "\u6B63\u5728\u89E3\u6790 GenUI \u89C6\u56FE\u2026" };
       }
-    }, [payload.kind, payload.content]);
+    }, [payload.kind, isStreamingUnclosed, rawContent]);
     if (payload.kind === "dsh-ui") {
-      if (parsedSpec?.spec) {
-        return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "sj-genui-card", "data-genui-idx": index, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ErrorBoundary, { label: payload.title || "GenUI", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(GenuiBlock, { spec: parsedSpec.spec, sessionId }) }) });
+      if (isStreamingUnclosed) {
+        return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "sj-genui-fallback", role: "status", "aria-live": "polite", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "sj-genui-fallback-title", children: payload.title || "GenUI \u53EF\u89C6\u5316" }),
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "sj-genui-fallback-sub", children: "\u6B63\u5728\u751F\u6210\u53EF\u89C6\u5316\u89C6\u56FE\u2026" })
+        ] });
       }
-      return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "sj-genui-fallback", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "sj-genui-fallback-title", children: payload.title || "GenUI \u53EF\u89C6\u5316" }),
-        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "sj-genui-fallback-sub", children: parsedSpec?.error || "\u6B63\u5728\u751F\u6210\u89C6\u56FE\u2026" })
+      if (parsedSpec?.spec) {
+        const contentHash = hashGenuiContent(rawContent);
+        const blockKey = `suiji:${sessionId || "live"}:${index}:${contentHash}`;
+        return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "sj-genui-card", "data-genui-idx": index, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(ErrorBoundary, { label: payload.title || "GenUI", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+          GenuiBlock,
+          {
+            stateKey: blockKey,
+            spec: parsedSpec.spec,
+            sessionId
+          },
+          blockKey
+        ) }, blockKey) });
+      }
+      return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "sj-genui-fallback", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "sj-genui-fallback-title", children: payload.title || "GenUI \u53EF\u89C6\u5316" }),
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "sj-genui-fallback-sub", children: parsedSpec?.error || "\u6B63\u5728\u751F\u6210\u89C6\u56FE\u2026" })
       ] });
     }
-    return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "sj-genui-fallback", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "sj-genui-fallback-title", children: payload.title || `\u53EF\u89C6\u5316 (${payload.kind})` }),
-      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("pre", { className: "sj-genui-fallback-code", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("code", { children: payload.content }) })
+    return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "sj-genui-fallback", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "sj-genui-fallback-title", children: payload.title || `\u53EF\u89C6\u5316 (${payload.kind})` }),
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("pre", { className: "sj-genui-fallback-code", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("code", { children: payload.content }) })
     ] });
   }
   function renderGenuiVisualBlock(payload, index, sessionId) {
-    return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(GenuiVisualBlock, { payload, index, sessionId }, `genui-${index}-${payload.title || ""}`);
+    const hash = hashGenuiContent(payload.content || "");
+    return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+      GenuiVisualBlock,
+      {
+        payload,
+        index,
+        sessionId
+      },
+      `genui-${index}-${hash}`
+    );
   }
 
-  // src/wikilinks.ts
+  // builtin-apps/knowledge-studio/src/wikilinks.ts
   function stripCodeBlocks(md) {
     return String(md || "").replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]+`/g, " ");
   }
@@ -46994,7 +47421,7 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
     return markdown.trimEnd() + suffix;
   }
 
-  // src/vault.ts
+  // builtin-apps/knowledge-studio/src/vault.ts
   var LS_ACTIVE_VAULT_KEY = "suiji.activeVaultPath.v2";
   var LS_RECENT_VAULTS_KEY = "suiji.recentVaults.v2";
   var LS_EXPORTS_PREFIX = "suiji.exports.v2.";
@@ -47787,7 +48214,7 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
     }
   };
 
-  // src/ingest.ts
+  // builtin-apps/knowledge-studio/src/ingest.ts
   var PRESET_TEXT_EXTENSIONS = /* @__PURE__ */ new Set([
     "md",
     "markdown",
@@ -48348,7 +48775,7 @@ ${item.summary}
     }
   };
 
-  // src/ooxml.ts
+  // builtin-apps/knowledge-studio/src/ooxml.ts
   var textEncoder = new TextEncoder();
   var CRC32_TABLE = (() => {
     const table = new Uint32Array(256);
@@ -48511,57 +48938,23 @@ ${item.summary}
     };
   }
 
-  // src/session-chat.ts
-  function mapAgentVisuals(rawVisuals) {
-    if (!Array.isArray(rawVisuals) || rawVisuals.length === 0) return void 0;
-    const out = [];
-    for (const v of rawVisuals) {
-      const content = typeof v.content === "string" ? v.content : "";
-      if (!content) continue;
-      const rawKind = String(v.kind || "dsh-ui");
-      const kind = rawKind === "dsh-ui" || rawKind === "html" || rawKind === "diagram" || rawKind === "chart" || rawKind === "svg" ? rawKind : "dsh-ui";
-      out.push({
-        kind,
-        title: typeof v.title === "string" ? v.title : void 0,
-        caption: typeof v.caption === "string" ? v.caption : void 0,
-        content,
-        aspectRatio: typeof v.aspectRatio === "string" ? v.aspectRatio : void 0,
-        height: typeof v.height === "number" ? v.height : void 0
-      });
-    }
-    return out.length > 0 ? out : void 0;
-  }
+  // builtin-apps/knowledge-studio/src/session-chat.ts
   var USER_PROMPT_MARKER = "\u3010\u7528\u6237\u95EE\u9898\u3011\n";
-  function stripHiddenPromptWrapper(role, rawText) {
-    if (role !== "user") return rawText;
-    const idx = rawText.lastIndexOf(USER_PROMPT_MARKER);
-    if (idx >= 0) return rawText.slice(idx + USER_PROMPT_MARKER.length).trim();
-    return rawText;
-  }
   function normalizeAgentMessages(records) {
-    return records.filter((m) => m && (m.role === "user" || m.role === "assistant")).map((m, idx) => ({
-      id: m.id || `msg-${m.seq ?? idx}`,
-      role: m.role,
-      text: stripHiddenPromptWrapper(m.role, m.text || ""),
-      createdAt: m.createdAt || m.timestamp,
-      tools: Array.isArray(m.tools) ? m.tools.map((t2, ti) => ({
-        id: t2.id || `tool-${idx}-${ti}`,
-        name: t2.name,
-        status: t2.status === "running" || t2.status === "error" || t2.status === "done" ? t2.status : "done"
-      })) : void 0,
-      visuals: mapAgentVisuals(m.visuals)
-    }));
+    return normalizeAgentSessionMessages(records);
   }
   function normalizeSessions(raw, activeId) {
     return raw.map((s) => {
       const id = String(s.sessionId || s.id || "");
+      const rawPreview = typeof s.preview === "string" ? stripSystemReminders(s.preview, { unwrapUserWrapper: true }) : "";
       return {
         id,
-        title: (s.title || "\u968F\u8BB0\u5BF9\u8BDD").trim(),
-        preview: s.preview || void 0,
+        title: formatSessionTitle(s.title || s.initialPrompt || "", "\u968F\u8BB0\u5BF9\u8BDD"),
+        preview: rawPreview || void 0,
         updatedAt: s.updatedAt || s.createdAt,
         scopeKey: s.scopeKey || "vault:global",
-        messageCount: s.messageCount,
+        messageCount: typeof s.messageCount === "number" ? s.messageCount : void 0,
+        pinned: Boolean(s.pinned),
         active: id === activeId
       };
     }).filter((s) => Boolean(s.id) && s.scopeKey !== "ingest");
@@ -48699,15 +49092,16 @@ ${item.summary}
     async loadSessionMessages(sessionId) {
       const api = window.DSHApp?.agent;
       const loader = api?.getSessionMessages || api?.getMessages;
-      if (!loader) return { messages: [] };
+      if (!loader) return { messages: [], timeline: null };
       try {
         const res = await loader(sessionId, { maxMessages: 80 });
         return {
           messages: normalizeAgentMessages(res?.messages || []),
-          title: res?.title
+          title: res?.title ? formatSessionTitle(res.title, "\u968F\u8BB0 AI \u5BF9\u8BDD") : void 0,
+          timeline: res?.timeline ?? null
         };
       } catch {
-        return { messages: [] };
+        return { messages: [], timeline: null };
       }
     }
     async createHiddenSession(opts) {
@@ -48719,13 +49113,26 @@ ${item.summary}
         preset: "ptc",
         hidden: true,
         scopeKey: opts.scopeKey || "vault:global",
-        title: opts.title.slice(0, 48) || "\u968F\u8BB0\u5BF9\u8BDD",
+        title: formatSessionTitle(opts.title, "\u968F\u8BB0\u5BF9\u8BDD"),
         cwd: this.vault.getVaultDiskPath() || void 0,
         role: "primary"
       });
       const sid = String(created?.sessionId || created?.id || "");
       if (!sid) throw new Error("\u65E0\u6CD5\u521B\u5EFA\u5BF9\u8BDD\u4F1A\u8BDD\u3002");
       return sid;
+    }
+    async renameSession(sessionId, nextTitle) {
+      const clean = formatSessionTitle(nextTitle, "\u968F\u8BB0\u5BF9\u8BDD");
+      if (window.DSHApp?.agent?.updateSession) {
+        await window.DSHApp.agent.updateSession(sessionId, { title: clean }).catch(() => {
+        });
+      }
+    }
+    async togglePinSession(sessionId, pinned) {
+      if (window.DSHApp?.agent?.updateSession) {
+        await window.DSHApp.agent.updateSession(sessionId, { pinned }).catch(() => {
+        });
+      }
     }
     async deleteSession(sessionId) {
       if (window.DSHApp?.agent?.deleteSession) {
@@ -48745,18 +49152,19 @@ ${item.summary}
         throw new Error("DSH Agent \u670D\u52A1\u4E0D\u53EF\u7528\u3002");
       }
       const isNew = !opts.sessionId;
+      const cleanTitle = formatSessionTitle(opts.userText, "\u968F\u8BB0\u5BF9\u8BDD");
       let sid = opts.sessionId;
       if (!sid) {
         sid = await this.createHiddenSession({
           scopeKey: opts.scopeKey || "vault:global",
-          title: opts.userText.slice(0, 28) || "\u968F\u8BB0\u5BF9\u8BDD"
+          title: cleanTitle
         });
       }
       const promptText = await this.composeGroundedPrompt(opts.userText, opts.attachments, opts.activeNoteId);
       const waited = await api.askAndWait(sid, promptText, { timeoutMs: 24e4 });
       if (api.updateSession) {
-        const preview = (waited.replyText || "").replace(/\s+/g, " ").slice(0, 96);
-        void api.updateSession(sid, isNew ? { title: opts.userText.slice(0, 32), preview } : { preview }).catch(() => {
+        const preview = stripSystemReminders(waited.replyText || "", { unwrapUserWrapper: false }).replace(/\s+/g, " ").slice(0, 96);
+        void api.updateSession(sid, isNew ? { title: cleanTitle, preview } : { preview }).catch(() => {
         });
       }
       const loaded = await this.loadSessionMessages(sid);
@@ -48767,7 +49175,8 @@ ${item.summary}
       return {
         sessionId: sid,
         replyText: waited.replyText || "",
-        messages
+        messages,
+        timeline: loaded.timeline ?? null
       };
     }
     async composeGroundedPrompt(userText, attachments, activeNoteId) {
@@ -48899,8 +49308,8 @@ ${r.content.slice(0, 5e3)}`)
     }
   };
 
-  // src/floating.tsx
-  var import_jsx_runtime37 = __toESM(require_jsx_runtime(), 1);
+  // builtin-apps/knowledge-studio/src/floating.tsx
+  var import_jsx_runtime39 = __toESM(require_jsx_runtime(), 1);
   var CAPSULE_W = 420;
   var COLLAPSED_H = 64;
   var MAX_EXPANDED_H = 480;
@@ -48957,17 +49366,17 @@ ${r.content.slice(0, 5e3)}`)
     });
   }
   function FloatingCapsuleApp() {
-    const [inputVal, setInputVal] = (0, import_react49.useState)("");
-    const [busy, setBusy] = (0, import_react49.useState)(false);
-    const [dragActive, setDragActive] = (0, import_react49.useState)(false);
-    const [response, setResponse] = (0, import_react49.useState)(null);
-    const [qaSessionId, setQaSessionId] = (0, import_react49.useState)(null);
-    const rootRef = (0, import_react49.useRef)(null);
-    (0, import_react49.useEffect)(() => {
+    const [inputVal, setInputVal] = (0, import_react51.useState)("");
+    const [busy, setBusy] = (0, import_react51.useState)(false);
+    const [dragActive, setDragActive] = (0, import_react51.useState)(false);
+    const [response, setResponse] = (0, import_react51.useState)(null);
+    const [qaSessionId, setQaSessionId] = (0, import_react51.useState)(null);
+    const rootRef = (0, import_react51.useRef)(null);
+    (0, import_react51.useEffect)(() => {
       initGenuiAssetBase();
       void vault.init();
     }, []);
-    (0, import_react49.useEffect)(() => {
+    (0, import_react51.useEffect)(() => {
       const el = rootRef.current;
       if (!el || typeof ResizeObserver === "undefined") return;
       const ro = new ResizeObserver(() => {
@@ -48977,7 +49386,7 @@ ${r.content.slice(0, 5e3)}`)
       ro.observe(el);
       return () => ro.disconnect();
     }, [response]);
-    (0, import_react49.useEffect)(() => {
+    (0, import_react51.useEffect)(() => {
       const onKeyDown = (e) => {
         if (e.key === "Escape") {
           if (response && response.status !== "idle") {
@@ -48991,11 +49400,11 @@ ${r.content.slice(0, 5e3)}`)
       window.addEventListener("keydown", onKeyDown);
       return () => window.removeEventListener("keydown", onKeyDown);
     }, [response]);
-    const resetPanel = (0, import_react49.useCallback)(() => {
+    const resetPanel = (0, import_react51.useCallback)(() => {
       setResponse(null);
       requestResize(COLLAPSED_H);
     }, []);
-    const runQaTurn = (0, import_react49.useCallback)(
+    const runQaTurn = (0, import_react51.useCallback)(
       async (question) => {
         setBusy(true);
         setResponse({
@@ -49064,7 +49473,7 @@ ${r.content.slice(0, 5e3)}`)
       },
       [qaSessionId, resetPanel]
     );
-    const confirmSaveNote = (0, import_react49.useCallback)(
+    const confirmSaveNote = (0, import_react51.useCallback)(
       async (intent, cleaned) => {
         const title = (intent.title || intent.rawInput.slice(0, 24) || "\u968F\u624B\u8BB0").trim();
         let body = cleaned ? intent.cleanedMarkdown || intent.rawInput : intent.rawInput;
@@ -49103,7 +49512,7 @@ ${r.content.slice(0, 5e3)}`)
       },
       [resetPanel]
     );
-    const handleIngestPaths = (0, import_react49.useCallback)(
+    const handleIngestPaths = (0, import_react51.useCallback)(
       async (paths) => {
         if (paths.length === 0) return;
         setBusy(true);
@@ -49150,7 +49559,7 @@ ${r.content.slice(0, 5e3)}`)
       },
       [resetPanel]
     );
-    const handleIngestBrowserFiles = (0, import_react49.useCallback)(
+    const handleIngestBrowserFiles = (0, import_react51.useCallback)(
       async (files) => {
         if (files.length === 0) return;
         setBusy(true);
@@ -49193,7 +49602,7 @@ ${r.content.slice(0, 5e3)}`)
       },
       [resetPanel]
     );
-    (0, import_react49.useEffect)(() => {
+    (0, import_react51.useEffect)(() => {
       const unsub = window.dshFloating?.onFilesDropped?.((paths) => {
         if (Array.isArray(paths) && paths.length > 0) {
           void handleIngestPaths(paths);
@@ -49203,7 +49612,7 @@ ${r.content.slice(0, 5e3)}`)
         unsub?.();
       };
     }, [handleIngestPaths]);
-    const handleSubmitText = (0, import_react49.useCallback)(
+    const handleSubmitText = (0, import_react51.useCallback)(
       async (rawText) => {
         const trimmed2 = rawText.trim();
         if (!trimmed2 || busy) return;
@@ -49300,11 +49709,11 @@ ${classified.cleanedMarkdown || trimmed2}${linksPreview}`;
       },
       [busy, confirmSaveNote, resetPanel, runQaTurn]
     );
-    const renderVisualBlock = (0, import_react49.useCallback)(
+    const renderVisualBlock = (0, import_react51.useCallback)(
       (payload, idx) => renderGenuiVisualBlock(payload, idx, qaSessionId || void 0),
       [qaSessionId]
     );
-    return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
       "div",
       {
         ref: rootRef,
@@ -49331,7 +49740,7 @@ ${classified.cleanedMarkdown || trimmed2}${linksPreview}`;
             void handleSubmitText(droppedText.trim());
           }
         },
-        children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+        children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           CompactChatDock,
           {
             value: inputVal,
@@ -49350,7 +49759,7 @@ ${classified.cleanedMarkdown || trimmed2}${linksPreview}`;
             response,
             responsePlacement: "below",
             renderVisualBlock,
-            leading: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+            leading: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
               "button",
               {
                 type: "button",
@@ -49364,10 +49773,10 @@ ${classified.cleanedMarkdown || trimmed2}${linksPreview}`;
                   });
                 },
                 onDoubleClick: () => openMainWorkspace(qaSessionId),
-                children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "sj-grip-dots", "aria-hidden": "true" })
+                children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { className: "sj-grip-dots", "aria-hidden": "true" })
               }
             ),
-            trailingExtra: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+            trailingExtra: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
               "button",
               {
                 type: "button",
@@ -49387,7 +49796,7 @@ ${classified.cleanedMarkdown || trimmed2}${linksPreview}`;
   initGenuiAssetBase();
   var mountEl = document.getElementById("floating-root");
   if (mountEl) {
-    (0, import_client.createRoot)(mountEl).render(/* @__PURE__ */ (0, import_jsx_runtime37.jsx)(FloatingCapsuleApp, {}));
+    (0, import_client.createRoot)(mountEl).render(/* @__PURE__ */ (0, import_jsx_runtime39.jsx)(FloatingCapsuleApp, {}));
   }
 })();
 /*! Bundled license information:

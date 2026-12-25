@@ -160,14 +160,27 @@ export interface NetFetchResult {
   byteLength: number
 }
 
+export interface AgentToolTrace {
+  id?: string
+  name: string
+  status?: 'running' | 'done' | 'error' | string
+  summary?: string
+  input?: string
+  output?: string
+  durationMs?: number
+}
+
 export interface AgentMessageRecord {
   id?: string
-  role: 'user' | 'assistant'
+  role: 'user' | 'assistant' | 'system' | 'tool'
   text: string
+  reasoning?: string
+  content?: unknown
   seq?: number
   timestamp?: string
   createdAt?: string
-  tools?: Array<{ id?: string; name: string; status?: string }>
+  isMeta?: boolean
+  tools?: AgentToolTrace[]
   visuals?: Array<Record<string, unknown>>
 }
 
@@ -176,8 +189,11 @@ export interface AgentMessagesResult {
   sessionId: string
   title?: string
   scopeKey?: string
+  pinned?: boolean
+  messageCount?: number
   messages: AgentMessageRecord[]
   lastAssistantText: string
+  timeline?: unknown
   cursor: number
   hasMore: boolean
   records: unknown[]
@@ -197,11 +213,13 @@ export interface AgentSessionSummary {
   sessionId?: string
   id?: string
   title?: string
+  initialPrompt?: string
   scopeKey?: string
   hidden?: boolean
   preview?: string
-  createdAt?: string
-  updatedAt?: string
+  pinned?: boolean
+  createdAt?: string | number
+  updatedAt?: string | number
   messageCount?: number
 }
 
@@ -244,7 +262,7 @@ export interface DSHAppClient {
     }): Promise<{ sessionId?: string; id?: string; title?: string; scopeKey?: string }>
     listSessions?(
       queryOrScopeKey?: string | Record<string, string | number | boolean>,
-    ): Promise<{ ok?: boolean; sessions?: AgentSessionSummary[]; items?: AgentSessionSummary[] }>
+    ): Promise<{ ok?: boolean; sessions?: AgentSessionSummary[]; items?: AgentSessionSummary[]; total?: number }>
     getSessionMessages?(
       sessionId: string,
       opts?: { maxMessages?: number; throughSeq?: number; beforeSeq?: number },
@@ -255,7 +273,14 @@ export interface DSHAppClient {
     ): Promise<AgentMessagesResult>
     updateSession?(
       sessionId: string,
-      patch: { title?: string; scopeKey?: string; hidden?: boolean; preview?: string },
+      patch: {
+        title?: string
+        scopeKey?: string
+        hidden?: boolean
+        preview?: string
+        pinned?: boolean
+        messageCount?: number
+      },
     ): Promise<Record<string, unknown>>
     deleteSession?(sessionId: string): Promise<Record<string, unknown>>
     cancel(sessionId: string): Promise<Record<string, unknown>>

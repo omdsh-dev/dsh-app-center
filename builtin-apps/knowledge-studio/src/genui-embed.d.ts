@@ -11,6 +11,7 @@ export interface ProcessedGenuiResult {
 export interface GenuiBlockProps {
   spec: GenuiSpec
   sessionId?: string
+  stateKey?: string
   animateEntrance?: boolean
   onAction?: (action: Record<string, unknown>) => void
 }

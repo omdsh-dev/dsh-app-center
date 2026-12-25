@@ -9,77 +9,37 @@
  * - Uses pure stateless `DSHApp.llm.complete({ role: 'primary' })` for structured Word (.docx)
  *   and 16:9 PPT (.pptx) JSON compilation.
  */
-import type { ChatMessage, HistorySessionItem, VisualBlockPayload } from '@deepseek-ai/dsh-app-ui'
+import {
+  formatSessionTitle,
+  normalizeAgentSessionMessages,
+  stripSystemReminders,
+  type ChatMessage,
+  type HistorySessionItem,
+} from '@deepseek-ai/dsh-app-ui'
 import type { AgentMessageRecord, AgentSessionSummary } from './dsh-bridge'
 import { markdownToPptSpec, markdownToWordSpec } from './ooxml'
 import type { ContextAttachment, PptDeckSpec, PptSlide, WordDocumentSpec } from './types'
 import { KnowledgeVault, createId } from './vault'
 
-function mapAgentVisuals(rawVisuals?: Array<Record<string, unknown>>): VisualBlockPayload[] | undefined {
-  if (!Array.isArray(rawVisuals) || rawVisuals.length === 0) return undefined
-  const out: VisualBlockPayload[] = []
-  for (const v of rawVisuals) {
-    const content = typeof v.content === 'string' ? v.content : ''
-    if (!content) continue
-    const rawKind = String(v.kind || 'dsh-ui')
-    const kind =
-      rawKind === 'dsh-ui' || rawKind === 'html' || rawKind === 'diagram' || rawKind === 'chart' || rawKind === 'svg'
-        ? rawKind
-        : 'dsh-ui'
-    out.push({
-      kind,
-      title: typeof v.title === 'string' ? v.title : undefined,
-      caption: typeof v.caption === 'string' ? v.caption : undefined,
-      content,
-      aspectRatio: typeof v.aspectRatio === 'string' ? v.aspectRatio : undefined,
-      height: typeof v.height === 'number' ? v.height : undefined,
-    })
-  }
-  return out.length > 0 ? out : undefined
-}
-
 const USER_PROMPT_MARKER = '【用户问题】\n'
 
-function stripHiddenPromptWrapper(role: 'user' | 'assistant', rawText: string): string {
-  if (role !== 'user') return rawText
-  const idx = rawText.lastIndexOf(USER_PROMPT_MARKER)
-  if (idx >= 0) return rawText.slice(idx + USER_PROMPT_MARKER.length).trim()
-  return rawText
-}
-
 export function normalizeAgentMessages(records: AgentMessageRecord[]): ChatMessage[] {
-  return records
-    .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
-    .map((m, idx) => ({
-      id: m.id || `msg-${m.seq ?? idx}`,
-      role: m.role,
-      text: stripHiddenPromptWrapper(m.role, m.text || ''),
-      createdAt: m.createdAt || m.timestamp,
-      tools: Array.isArray(m.tools)
-        ? m.tools.map((t, ti) => ({
-            id: t.id || `tool-${idx}-${ti}`,
-            name: t.name,
-            status:
-              t.status === 'running' || t.status === 'error' || t.status === 'done'
-                ? t.status
-                : 'done',
-          }))
-        : undefined,
-      visuals: mapAgentVisuals(m.visuals),
-    }))
+  return normalizeAgentSessionMessages(records as unknown as ReadonlyArray<Record<string, unknown>>)
 }
 
 function normalizeSessions(raw: AgentSessionSummary[], activeId: string | null): HistorySessionItem[] {
   return raw
     .map((s) => {
       const id = String(s.sessionId || s.id || '')
+      const rawPreview = typeof s.preview === 'string' ? stripSystemReminders(s.preview, { unwrapUserWrapper: true }) : ''
       return {
         id,
-        title: (s.title || '随记对话').trim(),
-        preview: s.preview || undefined,
+        title: formatSessionTitle(s.title || s.initialPrompt || '', '随记对话'),
+        preview: rawPreview || undefined,
         updatedAt: s.updatedAt || s.createdAt,
         scopeKey: s.scopeKey || 'vault:global',
-        messageCount: s.messageCount,
+        messageCount: typeof s.messageCount === 'number' ? s.messageCount : undefined,
+        pinned: Boolean(s.pinned),
         active: id === activeId,
       }
     })
@@ -245,18 +205,21 @@ export class SuijiSessionManager {
     }
   }
 
-  async loadSessionMessages(sessionId: string): Promise<{ messages: ChatMessage[]; title?: string }> {
+  async loadSessionMessages(
+    sessionId: string,
+  ): Promise<{ messages: ChatMessage[]; title?: string; timeline?: unknown }> {
     const api = window.DSHApp?.agent
     const loader = api?.getSessionMessages || api?.getMessages
-    if (!loader) return { messages: [] }
+    if (!loader) return { messages: [], timeline: null }
     try {
       const res = await loader(sessionId, { maxMessages: 80 })
       return {
         messages: normalizeAgentMessages(res?.messages || []),
-        title: res?.title,
+        title: res?.title ? formatSessionTitle(res.title, '随记 AI 对话') : undefined,
+        timeline: res?.timeline ?? null,
       }
     } catch {
-      return { messages: [] }
+      return { messages: [], timeline: null }
     }
   }
 
@@ -269,13 +232,26 @@ export class SuijiSessionManager {
       preset: 'ptc',
       hidden: true,
       scopeKey: opts.scopeKey || 'vault:global',
-      title: opts.title.slice(0, 48) || '随记对话',
+      title: formatSessionTitle(opts.title, '随记对话'),
       cwd: this.vault.getVaultDiskPath() || undefined,
       role: 'primary',
     })
     const sid = String(created?.sessionId || created?.id || '')
     if (!sid) throw new Error('无法创建对话会话。')
     return sid
+  }
+
+  async renameSession(sessionId: string, nextTitle: string): Promise<void> {
+    const clean = formatSessionTitle(nextTitle, '随记对话')
+    if (window.DSHApp?.agent?.updateSession) {
+      await window.DSHApp.agent.updateSession(sessionId, { title: clean }).catch(() => {})
+    }
+  }
+
+  async togglePinSession(sessionId: string, pinned: boolean): Promise<void> {
+    if (window.DSHApp?.agent?.updateSession) {
+      await window.DSHApp.agent.updateSession(sessionId, { pinned }).catch(() => {})
+    }
   }
 
   async deleteSession(sessionId: string): Promise<void> {
@@ -296,18 +272,19 @@ export class SuijiSessionManager {
     userText: string
     attachments: ContextAttachment[]
     activeNoteId?: string | null
-  }): Promise<{ sessionId: string; replyText: string; messages: ChatMessage[] }> {
+  }): Promise<{ sessionId: string; replyText: string; messages: ChatMessage[]; timeline?: unknown }> {
     const api = window.DSHApp?.agent
     if (!api?.askAndWait) {
       throw new Error('DSH Agent 服务不可用。')
     }
 
     const isNew = !opts.sessionId
+    const cleanTitle = formatSessionTitle(opts.userText, '随记对话')
     let sid = opts.sessionId
     if (!sid) {
       sid = await this.createHiddenSession({
         scopeKey: opts.scopeKey || 'vault:global',
-        title: opts.userText.slice(0, 28) || '随记对话',
+        title: cleanTitle,
       })
     }
 
@@ -315,9 +292,11 @@ export class SuijiSessionManager {
     const waited = await api.askAndWait(sid, promptText, { timeoutMs: 240000 })
 
     if (api.updateSession) {
-      const preview = (waited.replyText || '').replace(/\s+/g, ' ').slice(0, 96)
+      const preview = stripSystemReminders(waited.replyText || '', { unwrapUserWrapper: false })
+        .replace(/\s+/g, ' ')
+        .slice(0, 96)
       void api
-        .updateSession(sid, isNew ? { title: opts.userText.slice(0, 32), preview } : { preview })
+        .updateSession(sid, isNew ? { title: cleanTitle, preview } : { preview })
         .catch(() => {})
     }
 
@@ -334,6 +313,7 @@ export class SuijiSessionManager {
       sessionId: sid,
       replyText: waited.replyText || '',
       messages,
+      timeline: loaded.timeline ?? null,
     }
   }
 

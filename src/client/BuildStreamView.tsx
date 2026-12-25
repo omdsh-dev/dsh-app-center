@@ -219,6 +219,9 @@ export function BuildStreamView({
       running={isRunning}
       fallbackTimeline={fallbackTimeline}
       suppressEmptyWorkingPill={showLiveActivityBar || Boolean(trimmedAssistant)}
+      collapsible
+      defaultCollapsed={isCompleted && !isRunning}
+      autoCollapseOnComplete
     />
   ) : fallbackTimeline !== undefined && fallbackTimeline !== null ? (
     <TimelineView
@@ -228,6 +231,9 @@ export function BuildStreamView({
       running={isRunning}
       fallbackTimeline={fallbackTimeline}
       suppressEmptyWorkingPill={true}
+      collapsible
+      defaultCollapsed={isCompleted && !isRunning}
+      autoCollapseOnComplete
     />
   ) : null
 
@@ -271,6 +277,7 @@ export function BuildStreamView({
         mode="build"
         locale={locale}
         compactMode={compactMode}
+        timelineAutoCollapse={true}
         showHeader={false}
         appName={appName}
         initialPrompt={initialPrompt}
