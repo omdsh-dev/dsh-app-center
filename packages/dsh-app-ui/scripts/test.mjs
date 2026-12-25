@@ -65,6 +65,7 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
       'doneActivityTitle',
       'liveActivityLabel',
       'humanizeToolAction',
+      'parsePtcRunCodePayload',
       'formatTurnDuration',
       'formatTurnHeaderLabel',
       'extractContextInjections',
@@ -648,6 +649,327 @@ describe('DSH native process activity, title synthesis, context extraction & 4-l
     assert.match(collapsedBuildHtml, /已完成，用时 4 秒/)
     assert.doesNotMatch(collapsedBuildHtml, /dui-l3-step/)
     assert.doesNotMatch(collapsedBuildHtml, /dui-l4-well/)
+  })
+})
+
+describe('Thinking/Reasoning, PTC run_code & normalizeAgentSessionMessages bugfix', () => {
+  it('normalizeAgentSessionMessages extracts reasoning & tool-call from rec.content even when rec.text === "" and merges bare rec.tools', () => {
+    const ptcArgs = JSON.stringify({
+      description: '查找工作区中的论文资料',
+      code: 'const files = await tools.bash({ command: "ls papers" });\nconsole.log(files);',
+    })
+
+    const normalized = ui.normalizeAgentSessionMessages([
+      { id: 'u1', role: 'user', text: '列出工作区论文' },
+      {
+        id: 'a1',
+        role: 'assistant',
+        text: '', // Critical bug case: empty string must NOT skip rec.content!
+        reasoningDurationMs: 1500,
+        turnDurationMs: 4200,
+        durationMs: 2500,
+        content: [
+          { type: 'reasoning', text: '先检查工作区有哪些 PDF 文件。\n\n然后整理列表返回。' },
+          {
+            type: 'tool-call',
+            id: 'call_ptc_1',
+            name: 'run_code',
+            arguments: ptcArgs,
+          },
+          {
+            type: 'tool-result',
+            toolCallId: 'call_ptc_1',
+            output: 'paper-a.pdf\npaper-b.pdf',
+          },
+        ],
+        tools: [
+          {
+            id: 'call_ptc_1',
+            name: 'run_code',
+            status: 'done',
+            durationMs: 920,
+            subCalls: [
+              {
+                id: 'sub_1',
+                name: 'bash',
+                input: { command: 'ls papers' },
+                output: 'paper-a.pdf\npaper-b.pdf',
+                status: 'done',
+                durationMs: 180,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'a2',
+        role: 'assistant',
+        text: '工作区共有 2 篇论文。',
+        turnDurationMs: 4200,
+        durationMs: 1700,
+        reasoning: '准备输出最终清单。',
+        content: [
+          { type: 'text', text: '工作区共有 2 篇论文。' },
+          { type: 'reasoning', text: '准备输出最终清单。' },
+        ],
+      },
+    ])
+
+    assert.equal(normalized.length, 3)
+
+    // Message a1: extracted reasoning + merged tool input/code/summary/output/subCalls despite rec.text === ""
+    const a1 = normalized[1]
+    assert.equal(a1.reasoning, '先检查工作区有哪些 PDF 文件。\n\n然后整理列表返回。')
+    assert.equal(a1.reasoningDurationMs, 1500)
+    assert.equal(a1.turnDurationMs, 4200)
+    assert.equal(a1.tools.length, 1)
+    assert.equal(a1.tools[0].id, 'call_ptc_1')
+    assert.equal(a1.tools[0].summary, '查找工作区中的论文资料')
+    assert.equal(
+      a1.tools[0].code,
+      'const files = await tools.bash({ command: "ls papers" });\nconsole.log(files);',
+    )
+    assert.equal(a1.tools[0].output, 'paper-a.pdf\npaper-b.pdf')
+    assert.equal(a1.tools[0].subCalls.length, 1)
+    assert.equal(a1.tools[0].subCalls[0].name, 'bash')
+    assert.equal(a1.tools[0].subCalls[0].summary, 'ls papers')
+
+    // Message a2: text & reasoning must NOT be duplicated when present in both top-level and content[]
+    const a2 = normalized[2]
+    assert.equal(a2.text, '工作区共有 2 篇论文。')
+    assert.equal(a2.reasoning, '准备输出最终清单。')
+
+    // groupChatTurns prefers explicit turnDurationMs (4200) instead of summing 2500 + 1700 or 4200 + 4200
+    const grouped = ui.groupChatTurns(normalized)
+    assert.equal(grouped.length, 2)
+    assert.equal(grouped[1].kind, 'assistant-turn')
+    assert.equal(grouped[1].durationMs, 4200)
+
+    // Timestamp span fallback when turnDurationMs is absent
+    const tsGrouped = ui.groupChatTurns([
+      { id: 'u-ts', role: 'user', text: 'hi' },
+      { id: 'a-ts-1', role: 'assistant', text: '', createdAt: 10_000, durationMs: 2500, tools: [{ id: 't1', name: 'read' }] },
+      { id: 'a-ts-2', role: 'assistant', text: 'done', createdAt: 13_500, durationMs: 2500 },
+    ])
+    assert.equal(tsGrouped[1].durationMs, 3500)
+  })
+
+  it('parsePtcRunCodePayload extracts clean description and unescaped code from JSON and streaming payloads', () => {
+    const full = ui.parsePtcRunCodePayload({
+      name: 'run_code',
+      input: JSON.stringify({
+        description: '查找工作区中的论文资料',
+        code: 'const res = await tools.bash({ command: "ls -la" });\nconsole.log(res);',
+      }),
+    })
+    assert.equal(full.description, '查找工作区中的论文资料')
+    assert.equal(full.code, 'const res = await tools.bash({ command: "ls -la" });\nconsole.log(res);')
+    assert.match(full.rawInput, /"description"/)
+
+    // Raw JSON leaked into summary must never surface as description
+    const jsonSummary = ui.parsePtcRunCodePayload({
+      name: 'run_code',
+      summary: '{"code":"const a = 1;\\nconst b = 2;","description":"计算指标"}',
+    })
+    assert.equal(jsonSummary.description, '计算指标')
+    assert.equal(jsonSummary.code, 'const a = 1;\nconst b = 2;')
+
+    // Partial streaming JSON payload should extract clean description & code without raw braces
+    const partial = ui.parsePtcRunCodePayload({
+      name: 'run_code',
+      input: '{"description":"扫描项目依赖","code":"const pkg = await tools.read({ path: \\"package.json\\" });\\nconso',
+    })
+    assert.equal(partial.description, '扫描项目依赖')
+    assert.match(partial.code, /tools\.read/)
+    assert.equal(ui.liveToolDetail('run_code', '{"code":"const x = 1;'), 'const x = 1;')
+  })
+
+  it('synthesizes Layer 2 doneActivityTitle and liveActivityLabel smartly for PTC run_code with subCalls', () => {
+    const ptcWithBash = {
+      id: 'ptc-1',
+      name: 'run_code',
+      input: JSON.stringify({ description: '查找工作区中的论文资料', code: 'await tools.bash({ command: "ls" })' }),
+      status: 'done',
+      subCalls: [{ id: 's1', name: 'bash', summary: 'ls', status: 'done' }],
+    }
+    assert.equal(ui.doneActivityTitle([ptcWithBash], 'zh'), '执行了命令、运行了代码')
+    assert.equal(ui.doneActivityTitle([ptcWithBash], 'en'), 'Ran commands and ran code')
+
+    const ptcWithReadGrep = {
+      id: 'ptc-2',
+      name: 'run_code',
+      status: 'done',
+      subCalls: [
+        { id: 's1', name: 'read', status: 'done' },
+        { id: 's2', name: 'grep', status: 'done' },
+      ],
+    }
+    assert.equal(ui.doneActivityTitle([ptcWithReadGrep], 'zh'), '已读取文件、已搜索代码、运行了代码')
+
+    const purePtc = { id: 'ptc-3', name: 'run_code', status: 'done' }
+    assert.equal(ui.doneActivityTitle([purePtc], 'zh'), '运行了代码')
+
+    // Live summary when run_code has an active running bash sub-call
+    const liveSummary = ui.buildWorkStepsSummary(
+      [
+        {
+          id: 'step-1',
+          kind: 'tool',
+          trace: {
+            ...ptcWithBash,
+            status: 'running',
+            subCalls: [{ id: 's1', name: 'bash', summary: 'ls papers', status: 'running' }],
+          },
+        },
+      ],
+      true,
+      'zh',
+    )
+    assert.equal(liveSummary.label, '正在执行命令 · 查找工作区中的论文资料')
+  })
+
+  it('renders native 思考 (live shimmer + settled Markdown/LaTeX prose + duration) and PTC run_code (TypeScript code, nested subCalls, output)', () => {
+    const settledHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        stepDisplayMode: 'detailed',
+        renderMath: (tex) => React.createElement('span', { className: 'math-reasoning' }, tex),
+        messages: [
+          { id: 'u1', role: 'user', text: '分析实验结果' },
+          {
+            id: 'a1',
+            role: 'assistant',
+            turnDurationMs: 3200,
+            reasoningDurationMs: 1500,
+            reasoning: '第一段：需要检查准确率公式 $ACC = \\frac{TP+TN}{N}$。\n\n第二段：用 PTC 脚本并行检查日志文件。',
+            tools: [
+              {
+                id: 'ptc-1',
+                name: 'run_code',
+                status: 'done',
+                durationMs: 850,
+                input: JSON.stringify({
+                  description: '查找工作区中的论文资料',
+                  code: 'const list = await tools.bash({ command: "find . -name *.pdf" });\nconst note = await tools.read({ file_path: "notes.md" });\nconsole.log(list, note);',
+                }),
+                output: 'Found 2 PDFs and 1 note.',
+                subCalls: [
+                  {
+                    id: 'sc-1',
+                    name: 'bash',
+                    input: JSON.stringify({ command: 'find . -name *.pdf' }),
+                    output: './a.pdf\n./b.pdf',
+                    status: 'done',
+                    durationMs: 120,
+                  },
+                  {
+                    id: 'sc-2',
+                    name: 'read',
+                    input: JSON.stringify({ file_path: 'notes.md' }),
+                    output: '# Notes',
+                    status: 'done',
+                    durationMs: 35,
+                  },
+                ],
+              },
+            ],
+            text: '实验结果显示准确率稳步提升。',
+          },
+        ],
+      }),
+    )
+
+    // Settled Layer 1 & Layer 2 with subCalls surfaced
+    assert.match(settledHtml, /已完成，用时 3 秒/)
+    assert.match(settledHtml, /执行了命令、已读取文件、运行了代码/)
+
+    // Settled Thinking: icon + 思考 + 1.5s duration + Markdown/LaTeX prose well
+    assert.match(settledHtml, /思考/)
+    assert.match(settledHtml, /1\.5s/)
+    assert.match(settledHtml, /dui-l4-reasoning-prose/)
+    assert.match(settledHtml, /math-reasoning/)
+    assert.match(settledHtml, /第一段/)
+    assert.match(settledHtml, /第二段/)
+
+    // PTC run_code Layer 3: clean description (never raw JSON), compact subCalls pill (`2 次调用`)
+    assert.match(settledHtml, /运行代码/)
+    assert.match(settledHtml, /查找工作区中的论文资料/)
+    assert.doesNotMatch(settledHtml, /\{"description":/)
+    assert.match(settledHtml, /dui-l3-subcalls-pill/)
+    assert.match(settledHtml, /2 次调用/)
+
+    // PTC run_code Layer 4: TypeScript code block + Copy button + nested subCalls rows + output
+    assert.match(settledHtml, /dui-l4-ptc/)
+    assert.match(settledHtml, /TypeScript/)
+    assert.match(settledHtml, /复制/)
+    assert.match(settledHtml, /tools\.bash/)
+    assert.match(settledHtml, /dui-l4-subcalls/)
+    assert.match(settledHtml, /dui-l4-subcall/)
+    assert.match(settledHtml, /执行命令/)
+    assert.match(settledHtml, /find \. -name \*\.pdf/)
+    assert.match(settledHtml, /读取文件/)
+    assert.match(settledHtml, /notes\.md/)
+    assert.match(settledHtml, /Found 2 PDFs and 1 note\./)
+
+    // Live streaming Thinking + live PTC run_code with running bash sub-call
+    const liveThinkingHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        stepDisplayMode: 'detailed',
+        messages: [
+          { id: 'u1', role: 'user', text: '推导公式' },
+          {
+            id: 'a-live-think',
+            role: 'assistant',
+            streaming: true,
+            reasoning: '正在拆解条件概率分布…',
+            text: '',
+          },
+        ],
+      }),
+    )
+    assert.match(liveThinkingHtml, /dui-thinking-pulse/)
+    assert.match(liveThinkingHtml, /思考中/)
+    assert.match(liveThinkingHtml, /dui-shimmer/)
+    assert.match(liveThinkingHtml, /正在拆解条件概率分布…/)
+
+    const livePtcHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        stepDisplayMode: 'detailed',
+        messages: [
+          { id: 'u1', role: 'user', text: '找论文' },
+          {
+            id: 'a-live-ptc',
+            role: 'assistant',
+            streaming: true,
+            text: '',
+            tools: [
+              {
+                id: 'ptc-live',
+                name: 'run_code',
+                status: 'running',
+                input: JSON.stringify({
+                  description: '查找工作区中的论文资料',
+                  code: 'await tools.bash({ command: "ls" })',
+                }),
+                subCalls: [
+                  {
+                    id: 'sc-live-1',
+                    name: 'bash',
+                    summary: 'ls',
+                    status: 'running',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    assert.match(livePtcHtml, /正在执行命令 · 查找工作区中的论文资料/)
+    assert.match(livePtcHtml, /data-running="true"/)
+    assert.match(livePtcHtml, />bash</)
   })
 })
 

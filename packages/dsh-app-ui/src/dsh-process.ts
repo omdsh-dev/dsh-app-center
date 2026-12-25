@@ -6,7 +6,7 @@
  * zero runtime dependency on Cordis or DSH private client packages.
  */
 import React, { useEffect, useRef, useState } from 'react'
-import type { ContextInjectionItem, DuiLocale } from './types'
+import type { ChatToolTrace, ContextInjectionItem, DuiLocale } from './types'
 
 export type ProcessActivity =
   | 'read'
@@ -121,6 +121,92 @@ function pickString(rec: Record<string, unknown>, keys: readonly string[]): stri
   return undefined
 }
 
+function pickRawString(rec: Record<string, unknown>, keys: readonly string[]): string | undefined {
+  for (const k of keys) {
+    const val = rec[k]
+    if (typeof val === 'string' && val.trim()) return val.replace(/\r\n/g, '\n')
+  }
+  return undefined
+}
+
+function unescapeJsonFragment(raw: string): string {
+  return raw
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\r')
+    .replace(/\\t/g, '\t')
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, '\\')
+}
+
+function extractPartialJsonStringField(rawJson: string, keys: readonly string[]): string | undefined {
+  const trimmed = rawJson.trim()
+  if (!trimmed.startsWith('{')) return undefined
+  for (const key of keys) {
+    const re = new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)(?:"|$)`)
+    const match = re.exec(trimmed)
+    if (match && match[1]) {
+      const unescaped = unescapeJsonFragment(match[1])
+      if (unescaped.trim()) return unescaped
+    }
+  }
+  return undefined
+}
+
+function looksLikeRawJsonObject(str: string): boolean {
+  const t = str.trim()
+  return t.startsWith('{') && (t.endsWith('}') || /"(?:code|description|script|source|command|file_path|path)"\s*:/.test(t))
+}
+
+export interface PtcRunCodePayload {
+  description: string
+  code: string
+  rawInput: string
+}
+
+/**
+ * Pure helper for PTC `run_code` tool traces: extracts clean human `description` and
+ * unescaped TypeScript `code` from `trace.code`, `trace.summary`, or JSON `trace.input`
+ * (`{"code":"...","description":"..."}`), including partially streamed JSON payloads.
+ */
+export function parsePtcRunCodePayload(
+  trace: Pick<ChatToolTrace, 'name' | 'summary' | 'input' | 'code'>,
+): PtcRunCodePayload {
+  const rawInput = typeof trace.input === 'string' ? trace.input : ''
+  const rawSummary = typeof trace.summary === 'string' ? trace.summary.trim() : ''
+  const inputObj = parseMaybeJsonObject(rawInput)
+  const summaryObj = looksLikeRawJsonObject(rawSummary) ? parseMaybeJsonObject(rawSummary) : null
+
+  let code =
+    (typeof trace.code === 'string' && trace.code.trim() ? trace.code.replace(/\r\n/g, '\n') : '') ||
+    (inputObj ? pickRawString(inputObj, ['code', 'script', 'source']) ?? '' : '') ||
+    (summaryObj ? pickRawString(summaryObj, ['code', 'script', 'source']) ?? '' : '')
+
+  if (!code && rawInput.trim().startsWith('{')) {
+    code = extractPartialJsonStringField(rawInput, ['code', 'script', 'source']) ?? ''
+  }
+  if (!code && rawInput.trim() && !looksLikeRawJsonObject(rawInput)) {
+    code = rawInput.replace(/\r\n/g, '\n')
+  }
+
+  let description =
+    (inputObj ? pickString(inputObj, ['description', 'title', 'label', 'summary']) ?? '' : '') ||
+    (summaryObj ? pickString(summaryObj, ['description', 'title', 'label', 'summary']) ?? '' : '')
+
+  if (!description && rawSummary && !looksLikeRawJsonObject(rawSummary)) {
+    description = rawSummary
+  }
+  if (!description && rawInput.trim().startsWith('{')) {
+    const partialDesc = extractPartialJsonStringField(rawInput, ['description', 'title', 'label', 'summary'])
+    if (partialDesc) description = partialDesc.trim()
+  }
+
+  return {
+    description: description.trim(),
+    code,
+    rawInput,
+  }
+}
+
 export function liveToolDetail(toolName: string, inputOrSummary?: unknown): string | undefined {
   if (inputOrSummary === undefined || inputOrSummary === null) return undefined
 
@@ -198,6 +284,18 @@ export function liveToolDetail(toolName: string, inputOrSummary?: unknown): stri
   if (typeof inputOrSummary === 'string') {
     const trimmed = inputOrSummary.trim()
     if (!trimmed) return undefined
+    if (activity === 'code' && looksLikeRawJsonObject(trimmed)) {
+      const ptc = parsePtcRunCodePayload({ name: toolName, input: trimmed })
+      if (ptc.description) return truncateDetail(ptc.description)
+      if (ptc.code) {
+        const firstLine = ptc.code
+          .split('\n')
+          .map((l) => l.trim())
+          .find((l) => l && !l.startsWith('#') && !l.startsWith('//') && !l.startsWith('/*'))
+        if (firstLine) return truncateDetail(firstLine)
+      }
+      return undefined
+    }
     if (
       (activity === 'read' || activity === 'readImage' || activity === 'write' || activity === 'edit') &&
       trimmed.includes('/') &&
@@ -262,24 +360,48 @@ function lowerFirst(s: string): string {
 /**
  * Verbatim DSH `doneActivityTitle` rule:
  * - 0 tools: `已完成分析` / `Finished analyzing`.
+ * - Accepts raw tool name strings OR `ChatToolTrace`-like objects (automatically
+ *   expanding PTC `run_code` nested `subCalls` so real performed actions surface cleanly).
  * - Categories ranked by count desc (ties broken by first appearance), top 3.
  * - `zh` 2 categories: if both start with `已`, strip `已` from second and join with `和`
  *   (e.g. `已读取文件和搜索代码`); otherwise join with `、`.
  * - `zh` 3 categories: join with `、`; if > 3 distinct categories, append `等`.
  */
 export function doneActivityTitle(
-  toolNames: readonly string[],
+  toolNamesOrTraces: readonly (string | Pick<ChatToolTrace, 'name' | 'subCalls'>)[],
   locale: DuiLocale = 'zh',
 ): string {
   const en = locale === 'en'
-  if (!toolNames || toolNames.length === 0) {
+  if (!toolNamesOrTraces || toolNamesOrTraces.length === 0) {
+    return en ? 'Finished analyzing' : '已完成分析'
+  }
+
+  const expandedNames: string[] = []
+  for (const item of toolNamesOrTraces) {
+    if (typeof item === 'string') {
+      if (item.trim()) expandedNames.push(item)
+    } else if (item && typeof item === 'object') {
+      if (Array.isArray(item.subCalls) && item.subCalls.length > 0) {
+        for (const sc of item.subCalls) {
+          if (sc && typeof sc.name === 'string' && sc.name.trim()) {
+            expandedNames.push(sc.name)
+          }
+        }
+      }
+      if (typeof item.name === 'string' && item.name.trim()) {
+        expandedNames.push(item.name)
+      }
+    }
+  }
+
+  if (expandedNames.length === 0) {
     return en ? 'Finished analyzing' : '已完成分析'
   }
 
   const counts = new Map<ProcessActivity, number>()
   const firstIndex = new Map<ProcessActivity, number>()
 
-  toolNames.forEach((name, idx) => {
+  expandedNames.forEach((name, idx) => {
     const cat = activityOf(name)
     counts.set(cat, (counts.get(cat) ?? 0) + 1)
     if (!firstIndex.has(cat)) firstIndex.set(cat, idx)
@@ -392,7 +514,7 @@ export function liveActivityLabel(
   activity: ProcessActivity,
   detail?: string,
   preparing = false,
-  priorToolNames?: readonly string[],
+  priorToolNames?: readonly (string | Pick<ChatToolTrace, 'name' | 'subCalls'>)[],
   locale: DuiLocale = 'zh',
 ): string {
   const en = locale === 'en'

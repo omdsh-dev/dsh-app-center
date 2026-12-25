@@ -73,6 +73,16 @@ export interface ContextInjectionItem {
   content: string
 }
 
+export interface PtcSubCallTrace {
+  id: string
+  name: string
+  summary?: string
+  input?: string
+  output?: string
+  status?: 'running' | 'done' | 'error'
+  durationMs?: number
+}
+
 export interface ChatToolTrace {
   id: string
   name: string
@@ -81,6 +91,8 @@ export interface ChatToolTrace {
   durationMs?: number
   input?: string
   output?: string
+  code?: string
+  subCalls?: PtcSubCallTrace[]
 }
 
 export interface ChatMessage {
@@ -95,6 +107,8 @@ export interface ChatMessage {
   citations?: CitationTarget[]
   error?: string
   reasoning?: string
+  reasoningDurationMs?: number
+  turnDurationMs?: number
   isMeta?: boolean
   contextInjections?: ContextInjectionItem[]
   durationMs?: number
@@ -115,6 +129,7 @@ export type TurnWorkStep =
       kind: 'reasoning'
       text: string
       streaming?: boolean
+      durationMs?: number
     }
   | {
       id: string
