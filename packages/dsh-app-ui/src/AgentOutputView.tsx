@@ -33,6 +33,7 @@ import {
   type ProcessActivity,
 } from './dsh-process'
 import {
+  AgentsIcon,
   ArrowDownIcon,
   ArrowUpIcon,
   CheckIcon,
@@ -47,8 +48,8 @@ import {
   GlobeIcon,
   HistoryIcon,
   ImageIcon,
-  LayersIcon,
   MessageSquareIcon,
+  PlanIcon,
   PlayIcon,
   PlusIcon,
   QuietSpinner,
@@ -57,7 +58,6 @@ import {
   StopIcon,
   TerminalIcon,
   ThinkingIcon,
-  WrenchIcon,
 } from './icons'
 import { MarkdownRich } from './MarkdownRich'
 import { SessionHistoryPanel, formatSessionTitle } from './SessionHistoryPanel'
@@ -1128,9 +1128,9 @@ function ActivityStepIcon({ activity, size = 14 }: { activity: ProcessActivity; 
     case 'thinking':
       return <ThinkingIcon size={size} />
     case 'read':
-      return <FileTextIcon size={size} />
     case 'readImage':
-      return <ImageIcon size={size} />
+    case 'webFetch':
+      return <FileTextIcon size={size} />
     case 'search':
       return <SearchIcon size={size} />
     case 'write':
@@ -1141,16 +1141,15 @@ function ActivityStepIcon({ activity, size = 14 }: { activity: ProcessActivity; 
     case 'code':
       return <CodeIcon size={size} />
     case 'webSearch':
-    case 'webFetch':
       return <GlobeIcon size={size} />
     case 'subagents':
-      return <LayersIcon size={size} />
+      return <AgentsIcon size={size} />
     case 'plan':
-      return <CheckIcon size={size} />
+      return <PlanIcon size={size} />
     case 'questions':
       return <MessageSquareIcon size={size} />
     default:
-      return <WrenchIcon size={size} />
+      return <SparklesIcon size={size} />
   }
 }
 
