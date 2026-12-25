@@ -1398,6 +1398,13 @@
           system: opts.system,
           prompt: opts.prompt,
           messages: opts.messages,
+          images: opts.images,
+          allowImageFallback:
+            opts.allowImageFallback === true
+              ? true
+              : opts.allowImageFallback === false
+                ? false
+                : undefined,
           temperature: opts.temperature,
           maxTokens: opts.maxTokens,
           stop: opts.stop,
@@ -1440,6 +1447,13 @@
           system: opts.system,
           prompt: opts.prompt,
           messages: opts.messages,
+          images: opts.images,
+          allowImageFallback:
+            opts.allowImageFallback === true
+              ? true
+              : opts.allowImageFallback === false
+                ? false
+                : undefined,
           temperature: opts.temperature,
           maxTokens: opts.maxTokens,
           stop: opts.stop,
@@ -1479,6 +1493,7 @@
         let finishReason = 'stop'
         let usage = undefined
         let resolvedModel = opts.model || { provider: '', model: '' }
+        let imageFallbackUsed = false
         let streamError = null
 
         const emitChunk = (chunk) => {
@@ -1495,6 +1510,7 @@
             if (typeof chunk.finishReason === 'string') finishReason = chunk.finishReason
             if (chunk.usage) usage = chunk.usage
             if (chunk.model) resolvedModel = chunk.model
+            if (chunk.imageFallbackUsed === true) imageFallbackUsed = true
           } else if (chunk.type === 'error') {
             streamError = new DSHBridgeError(
               chunk.code || 'LLM_STREAM_ERROR',
@@ -1558,6 +1574,7 @@
         return {
           ok: true,
           text: fullText,
+          ...(imageFallbackUsed ? { imageFallbackUsed: true } : {}),
           ...(fullReasoning ? { reasoning: fullReasoning } : {}),
           finishReason,
           ...(usage ? { usage } : {}),

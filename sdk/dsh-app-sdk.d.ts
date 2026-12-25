@@ -208,9 +208,33 @@ export interface LlmModelSelection {
   reasoningEffort?: string
 }
 
+export type LlmImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp'
+
+export type LlmImageInput =
+  | string
+  | {
+      mediaType?: LlmImageMediaType | 'image/jpg' | string
+      data: string
+      name?: string
+    }
+
+export type LlmMessageContentPart =
+  | { type: 'text'; text: string }
+  | {
+      type: 'image'
+      mediaType?: LlmImageMediaType | 'image/jpg' | string
+      data: string
+      name?: string
+    }
+  | {
+      type: 'image_url'
+      image_url: { url: string } | string
+      name?: string
+    }
+
 export interface LlmMessageInput {
   role: 'user' | 'assistant' | 'system'
-  content: string | Array<{ type: 'text'; text: string }>
+  content: string | LlmMessageContentPart[]
 }
 
 export type LlmResponseFormat =
@@ -224,6 +248,8 @@ export interface LlmCompleteOptions {
   system?: string
   prompt?: string
   messages?: LlmMessageInput[]
+  images?: LlmImageInput[]
+  allowImageFallback?: boolean
   temperature?: number
   maxTokens?: number
   stop?: string[]
@@ -249,6 +275,7 @@ export interface LlmCompleteResult {
   parsedJson?: unknown
   jsonMode?: 'native' | 'prompt-fallback'
   jsonRetries?: number
+  imageFallbackUsed?: boolean
   reasoning?: string
   finishReason: string
   usage?: LlmTokenUsage
@@ -259,7 +286,15 @@ export type LlmStreamChunk =
   | { type: 'text-delta'; text: string }
   | { type: 'reasoning-delta'; text: string }
   | { type: 'usage'; usage: LlmTokenUsage }
-  | { type: 'done'; text: string; reasoning?: string; finishReason: string; usage?: LlmTokenUsage; model: LlmModelSelection }
+  | {
+      type: 'done'
+      text: string
+      reasoning?: string
+      finishReason: string
+      usage?: LlmTokenUsage
+      model: LlmModelSelection
+      imageFallbackUsed?: boolean
+    }
   | { type: 'error'; error: string; code?: string }
 
 export interface LlmQueueStats {

@@ -264,6 +264,12 @@ export type DshLlmResponseFormat =
   | { type: 'json_object' }
   | { type: 'json_schema'; json_schema: Record<string, unknown> }
 
+export type DshLlmImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp'
+
+export type DshLlmContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mediaType: DshLlmImageMediaType; data: string; name?: string }
+
 export interface DshLlmGenerateOptions {
   provider: string
   model: string

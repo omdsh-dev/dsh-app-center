@@ -3482,3 +3482,342 @@ test('Wave 5: Global Direct LLM Concurrency Queue (default 20, FIFO, abort-safe)
     dirs.cleanup()
   }
 })
+
+test('Direct-LLM multimodal: images + multipart messages + jsonSchema retries + IMAGE_UNSUPPORTED & allowImageFallback', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+  let llmHandler = async function* () {
+    yield { type: 'text-delta', index: 0, text: '{"ok":true}' }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }
+  ctx.sessionController.modelCatalog = async () => ({
+    default: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' },
+    routableProviders: ['deepseek'],
+    groups: [
+      {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        models: [
+          {
+            id: 'deepseek-v4-flash',
+            name: 'DeepSeek Flash',
+            reasoning: {
+              defaultEffort: 'medium',
+              efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }],
+            },
+          },
+        ],
+      },
+    ],
+    failures: [],
+  })
+  ctx.llm = {
+    stream(options) {
+      return llmHandler(options)
+    },
+  }
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  const pngB64 = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]).toString('base64')
+  const jpgB64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).toString('base64')
+  const webpB64 = Buffer.from('RIFF\x00\x00\x00\x00WEBP').toString('base64')
+
+  try {
+    const info = await bridge.start()
+    const draft = registry.createDraftApp({ idea: 'Multimodal Paper App', name: 'PaperVision' })
+    const headers = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+
+    // 1. Top-level images ({ mediaType, data, name } + data:image/jpg;base64,...) + jsonSchema
+    const recorded1 = []
+    llmHandler = async function* (opts) {
+      recorded1.push(opts)
+      yield {
+        type: 'text-delta',
+        index: 0,
+        text: '{"columns":2,"regions":[{"type":"figure","bbox":[0.1,0.2,0.5,0.6]}]}',
+      }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+
+    const res1 = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'Refine PDF page layout',
+        images: [
+          { mediaType: 'image/png', data: pngB64, name: 'page-1.png' },
+          `data:image/jpg;base64,${jpgB64}`,
+        ],
+        jsonSchema: {
+          name: 'layout_refinement',
+          schema: { type: 'object', properties: { columns: { type: 'number' } } },
+        },
+      }),
+    }).then((r) => r.json())
+
+    assert.equal(res1.ok, true)
+    assert.equal(res1.jsonMode, 'native')
+    assert.equal(res1.jsonRetries, 0)
+    assert.equal(res1.imageFallbackUsed, undefined)
+    assert.deepEqual(res1.parsedJson, {
+      columns: 2,
+      regions: [{ type: 'figure', bbox: [0.1, 0.2, 0.5, 0.6] }],
+    })
+    assert.equal(recorded1.length, 1)
+    const userContent1 = recorded1[0].messages[0].content
+    assert.equal(userContent1.length, 3)
+    assert.deepEqual(userContent1[0], { type: 'text', text: 'Refine PDF page layout' })
+    assert.deepEqual(userContent1[1], {
+      type: 'image',
+      mediaType: 'image/png',
+      data: pngB64,
+      name: 'page-1.png',
+    })
+    assert.equal('mimeType' in userContent1[1], false)
+    assert.deepEqual(userContent1[2], {
+      type: 'image',
+      mediaType: 'image/jpeg',
+      data: jpgB64,
+    })
+
+    // 2. Multipart messages[].content (image + image_url) preserved across JSON auto-retry loop
+    const recorded2 = []
+    let attempt2 = 0
+    llmHandler = async function* (opts) {
+      attempt2 += 1
+      recorded2.push(opts)
+      if (attempt2 === 1) {
+        yield { type: 'text-delta', index: 0, text: '{not-valid-json' }
+      } else {
+        yield { type: 'text-delta', index: 0, text: '{"blocks":[{"id":"b1","kind":"table"}]}' }
+      }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+
+    const res2 = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: 'Detect table boundaries' },
+              { type: 'image_url', image_url: { url: `data:image/webp;base64,${webpB64}` } },
+            ],
+          },
+        ],
+        json: true,
+      }),
+    }).then((r) => r.json())
+
+    assert.equal(res2.ok, true)
+    assert.equal(res2.jsonRetries, 1)
+    assert.deepEqual(res2.parsedJson, { blocks: [{ id: 'b1', kind: 'table' }] })
+    assert.equal(recorded2.length, 2)
+    assert.deepEqual(recorded2[0].messages[0].content[1], {
+      type: 'image',
+      mediaType: 'image/webp',
+      data: webpB64,
+    })
+    // Retry keeps the original multimodal user message intact while appending corrective turns
+    assert.equal(recorded2[1].messages.length, 3)
+    assert.deepEqual(recorded2[1].messages[0].content[1], {
+      type: 'image',
+      mediaType: 'image/webp',
+      data: webpB64,
+    })
+
+    // 3. Validation guards: unsupported MIME, >4 images, >6 MiB image -> HTTP 400
+    const badMime = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'check',
+        images: [`data:image/gif;base64,${pngB64}`],
+      }),
+    })
+    assert.equal(badMime.status, 400)
+
+    const tooMany = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'check',
+        images: [
+          { mediaType: 'image/png', data: pngB64 },
+          { mediaType: 'image/png', data: pngB64 },
+          { mediaType: 'image/png', data: pngB64 },
+          { mediaType: 'image/png', data: pngB64 },
+          { mediaType: 'image/png', data: pngB64 },
+        ],
+      }),
+    })
+    assert.equal(tooMany.status, 400)
+
+    const oversizedB64 = Buffer.alloc(6 * 1024 * 1024 + 16, 0x41).toString('base64')
+    const tooBig = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'check',
+        images: [{ mediaType: 'image/png', data: oversizedB64 }],
+      }),
+    })
+    assert.equal(tooBig.status, 400)
+
+    // 4. Text-only model rejects image parts:
+    //    (a) allowImageFallback omitted/false -> HTTP 400 with code: 'IMAGE_UNSUPPORTED' (no wasted JSON fallback retry!)
+    const textOnlyCallsA = []
+    llmHandler = async function* (opts) {
+      textOnlyCallsA.push(opts)
+      const hasImage = opts.messages.some(
+        (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image'),
+      )
+      if (hasImage) {
+        const err = new Error('Model "deepseek-v4.1-flash" does not support image input.')
+        err.status = 400
+        throw err
+      }
+      yield { type: 'text-delta', index: 0, text: '{"columns":1}' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+
+    const noFallbackResp = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'Analyze page geometry',
+        images: [{ mediaType: 'image/png', data: pngB64 }],
+        jsonSchema: { name: 'layout', schema: { type: 'object' } },
+      }),
+    })
+    assert.equal(noFallbackResp.status, 400)
+    const noFallbackBody = await noFallbackResp.json()
+    assert.equal(noFallbackBody.ok, false)
+    assert.equal(noFallbackBody.code, 'IMAGE_UNSUPPORTED')
+    assert.equal(textOnlyCallsA.length, 1, 'Must NOT trigger wasted retries when allowImageFallback is false')
+
+    //    (b) allowImageFallback: true -> strips image parts, retries text-only, returns imageFallbackUsed: true + parsedJson
+    const textOnlyCallsB = []
+    llmHandler = async function* (opts) {
+      textOnlyCallsB.push(opts)
+      const hasImage = opts.messages.some(
+        (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image'),
+      )
+      if (hasImage) {
+        yield {
+          type: 'finish',
+          reason: {
+            kind: 'error',
+            failure: { message: 'unknown variant `image_url`, expected `text`', status: 400 },
+          },
+        }
+        return
+      }
+      yield { type: 'text-delta', index: 0, text: '{"columns":1,"source":"geometry-only"}' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+
+    const withFallbackRes = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'Analyze page geometry',
+        images: [{ mediaType: 'image/png', data: pngB64 }],
+        allowImageFallback: true,
+        jsonSchema: { name: 'layout', schema: { type: 'object' } },
+      }),
+    }).then((r) => r.json())
+
+    assert.equal(withFallbackRes.ok, true)
+    assert.equal(withFallbackRes.imageFallbackUsed, true)
+    assert.equal(withFallbackRes.jsonMode, 'native')
+    assert.deepEqual(withFallbackRes.parsedJson, { columns: 1, source: 'geometry-only' })
+    assert.equal(textOnlyCallsB.length, 2)
+    assert.equal(
+      textOnlyCallsB[0].messages[0].content.some((p) => p.type === 'image'),
+      true,
+    )
+    assert.equal(
+      textOnlyCallsB[1].messages[0].content.every((p) => p.type === 'text'),
+      true,
+    )
+
+    //    (c) Text-only model that rejects BOTH image AND native responseFormat with allowImageFallback: true
+    const dualFallbackCalls = []
+    llmHandler = async function* (opts) {
+      dualFallbackCalls.push(opts)
+      const hasImage = opts.messages.some(
+        (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image'),
+      )
+      if (hasImage) {
+        const err = new Error('This model does not support vision input')
+        err.status = 400
+        throw err
+      }
+      if (opts.responseFormat) {
+        const err = new Error('Unsupported parameter: response_format')
+        err.status = 400
+        throw err
+      }
+      yield { type: 'text-delta', index: 0, text: '{"columns":2,"dualFallback":true}' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+
+    const dualFallbackRes = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'Analyze page',
+        images: [`data:image/png;base64,${pngB64}`],
+        allowImageFallback: true,
+        jsonSchema: { name: 'layout', schema: { type: 'object' } },
+      }),
+    }).then((r) => r.json())
+
+    assert.equal(dualFallbackRes.ok, true)
+    assert.equal(dualFallbackRes.imageFallbackUsed, true)
+    assert.equal(dualFallbackRes.jsonMode, 'prompt-fallback')
+    assert.deepEqual(dualFallbackRes.parsedJson, { columns: 2, dualFallback: true })
+    assert.equal(dualFallbackCalls.length, 3)
+
+    //    (d) /v1/llm/stream with allowImageFallback: true retries text-only and marks imageFallbackUsed
+    llmHandler = async function* (opts) {
+      const hasImage = opts.messages.some(
+        (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image'),
+      )
+      if (hasImage) {
+        throw new Error('Model does not support image input')
+      }
+      yield { type: 'text-delta', index: 0, text: 'streamed-fallback' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+    const streamFbText = await fetch(`${info.httpUrl}/v1/llm/stream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'Stream caption',
+        images: [{ mediaType: 'image/png', data: pngB64 }],
+        allowImageFallback: true,
+      }),
+    }).then((r) => r.text())
+    assert.ok(streamFbText.includes('"text":"streamed-fallback"'))
+    assert.ok(streamFbText.includes('"imageFallbackUsed":true'))
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})

@@ -349,11 +349,38 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
       })
     }
     if (req.method === 'POST' && url.pathname === '/v1/llm/complete') {
+      const hasImages =
+        (Array.isArray(jsonBody?.images) && jsonBody.images.length > 0) ||
+        (Array.isArray(jsonBody?.messages) &&
+          jsonBody.messages.some(
+            (m) =>
+              Array.isArray(m?.content) &&
+              m.content.some((p) => p && (p.type === 'image' || p.type === 'image_url')),
+          ))
+      if (hasImages && jsonBody?.prompt === 'simulate-text-only') {
+        if (jsonBody?.allowImageFallback !== true) {
+          return sendJson(400, {
+            ok: false,
+            code: 'IMAGE_UNSUPPORTED',
+            error: 'Model does not support image input.',
+          })
+        }
+        return sendJson(200, {
+          ok: true,
+          text: '{"columns":1,"fallback":true}',
+          parsedJson: { columns: 1, fallback: true },
+          jsonMode: 'native',
+          jsonRetries: 0,
+          imageFallbackUsed: true,
+          finishReason: 'stop',
+          model: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'low' },
+        })
+      }
       if (jsonBody?.json || jsonBody?.responseFormat || jsonBody?.jsonSchema) {
         return sendJson(200, {
           ok: true,
-          text: '{"translated":"你好"}',
-          parsedJson: { translated: '你好' },
+          text: hasImages ? '{"translated":"你好","vision":true}' : '{"translated":"你好"}',
+          parsedJson: hasImages ? { translated: '你好', vision: true } : { translated: '你好' },
           jsonMode: 'native',
           jsonRetries: 0,
           finishReason: 'stop',
@@ -373,6 +400,10 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
       })
     }
     if (req.method === 'POST' && url.pathname === '/v1/llm/stream') {
+      const imageFallbackUsed =
+        Array.isArray(jsonBody?.images) &&
+        jsonBody.images.length > 0 &&
+        jsonBody?.allowImageFallback === true
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
       res.write(`data: ${JSON.stringify({ type: 'reasoning-delta', text: 'plan' })}\n\n`)
       res.write(`data: ${JSON.stringify({ type: 'text-delta', text: 'Part 1 ' })}\n\n`)
@@ -383,6 +414,7 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
           type: 'done',
           text: 'Part 1 Part 2',
           reasoning: 'plan',
+          ...(imageFallbackUsed ? { imageFallbackUsed: true } : {}),
           finishReason: 'stop',
           model: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' },
         })}\n\n`,
@@ -875,13 +907,57 @@ describe('DSH App SDK & CLI', () => {
       assert.equal(llmJson.jsonRetries, 0)
       assert.deepEqual(llmJson.parsedJson, { translated: '你好' })
 
+      // Multimodal Direct-LLM: images + jsonSchema, IMAGE_UNSUPPORTED, and allowImageFallback
+      const samplePng = 'data:image/png;base64,iVBORw0KGgo='
+      const llmVision = await embedClient.llm.complete({
+        role: 'auxiliary',
+        prompt: 'inspect page',
+        images: [samplePng],
+        jsonSchema: { name: 'page_layout', schema: { type: 'object' } },
+      })
+      assert.equal(llmVision.ok, true)
+      assert.deepEqual(llmVision.parsedJson, { translated: '你好', vision: true })
+
+      await assert.rejects(
+        () =>
+          embedClient.llm.complete({
+            prompt: 'simulate-text-only',
+            images: [{ mediaType: 'image/png', data: 'iVBORw0KGgo=' }],
+            allowImageFallback: false,
+            json: true,
+          }),
+        (err) => err instanceof DSHBridgeError && err.code === 'IMAGE_UNSUPPORTED' && err.status === 400,
+      )
+
+      const llmImgFallback = await embedClient.llm.complete({
+        prompt: 'simulate-text-only',
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: 'fallback test' },
+              { type: 'image', mediaType: 'image/png', data: 'iVBORw0KGgo=' },
+            ],
+          },
+        ],
+        allowImageFallback: true,
+        json: true,
+      })
+      assert.equal(llmImgFallback.ok, true)
+      assert.equal(llmImgFallback.imageFallbackUsed, true)
+      assert.deepEqual(llmImgFallback.parsedJson, { columns: 1, fallback: true })
+
       const chunks = []
-      const llmStreamed = await embedClient.llm.stream({ role: 'primary', prompt: 'stream me' }, (ch) => chunks.push(ch))
+      const llmStreamed = await embedClient.llm.stream(
+        { role: 'primary', prompt: 'stream me', images: [samplePng], allowImageFallback: true },
+        (ch) => chunks.push(ch),
+      )
       assert.equal(llmStreamed.ok, true)
       assert.equal(llmStreamed.text, 'Part 1 Part 2')
       assert.equal(llmStreamed.reasoning, 'plan')
+      assert.equal(llmStreamed.imageFallbackUsed, true)
       assert.ok(chunks.some((c) => c.type === 'text-delta' && c.text === 'Part 1 '))
-      assert.ok(chunks.some((c) => c.type === 'done'))
+      assert.ok(chunks.some((c) => c.type === 'done' && c.imageFallbackUsed === true))
 
       // Wave 1 Helper-backed STT recording, floating window, and hidden-tag sessions CRUD
       assert.equal((await embedClient.stt.recordStart()).recordingId, 'rec-sdk-1')

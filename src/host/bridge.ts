@@ -56,6 +56,8 @@ import {
   type DshComputerUseService,
   type DshCuaAccessService,
   type DshHostContext,
+  type DshLlmContentPart,
+  type DshLlmImageMediaType,
   type DshLlmResponseFormat,
   type DshMcpManagerService,
   type DshScheduleService,
@@ -67,9 +69,17 @@ import {
 
 const WS_MAGIC_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 const MAX_HTTP_BODY_BYTES = 16 * 1024 * 1024 // 16 MiB (default; supports base64 WAV audio)
+const MAX_LLM_BODY_BYTES = 36 * 1024 * 1024 // 36 MiB (supports up to 4 x 6 MiB base64 images + prompt)
+const MAX_DIRECT_LLM_IMAGES = 4
+const MAX_DIRECT_LLM_IMAGE_BYTES = 6 * 1024 * 1024 // 6 MiB decoded per image
 const MAX_WRITE_BODY_BYTES = 70 * 1024 * 1024 // 70 MiB (base64 of 50 MiB PDFs/exports)
 const MAX_WS_FRAME_BYTES = 2 * 1024 * 1024
 const PUBLIC_SDK_FILES = new Set<string>(SDK_SYNC_FILES)
+const ALLOWED_IMAGE_MEDIA_TYPES = new Set<DshLlmImageMediaType>([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+])
 
 /* ---------------- Session Message & Stream Extraction Helpers ---------------- */
 
@@ -835,11 +845,51 @@ function resolveStructuredJsonSpec(body: Record<string, unknown>): StructuredJso
   return { requested: false, maxRetries: 0 }
 }
 
+function isImageUnsupportedError(
+  errMsg: string,
+  errCode?: string,
+  errStatus?: number,
+): boolean {
+  const code = String(errCode || '').toUpperCase()
+  if (
+    code === 'ABORTED' ||
+    code === 'INVALID_CREDENTIAL' ||
+    code === 'QUOTA_EXCEEDED' ||
+    code === 'ACCOUNT_QUOTA_EXCEEDED' ||
+    code === 'RATE_LIMITED'
+  ) {
+    return false
+  }
+  if (errStatus === 401 || errStatus === 403 || errStatus === 429) {
+    return false
+  }
+  if (/IMAGE_UNSUPPORTED|UNSUPPORTED_IMAGE|VISION_NOT_SUPPORTED|MULTIMODAL_NOT_SUPPORTED/i.test(code)) {
+    return true
+  }
+  const haystack = `${code} ${errMsg}`
+  return (
+    /(?:does\s+not|doesn't|not|cannot|can't|unable\s+to|no)\s+(?:support|accept|handle|process|allow)[\s\S]{0,40}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
+      haystack,
+    ) ||
+    /\b(?:image|images|image_url|input_image|vision|multimodal)\b[\s\S]{0,40}(?:not\s+supported|unsupported|not\s+allowed|not\s+accepted|only\s+supported\s+by|disabled|disallowed)/i.test(
+      haystack,
+    ) ||
+    /\bunsupported\s+(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(haystack) ||
+    /\b(?:unsupported|invalid|unknown)\s+(?:content\s+type|part\s+type|modality|variant)[\s\S]{0,40}\b(?:image|image_url|input_image)\b/i.test(
+      haystack,
+    ) ||
+    /\b(?:text[\s-]only|only\s+supports?\s+text|expected\s+[`'"]?text[`'"]?)\b/i.test(haystack)
+  )
+}
+
 function shouldSilentFallbackFromNativeJson(
   errMsg: string,
   errCode?: string,
   errStatus?: number,
 ): boolean {
+  if (isImageUnsupportedError(errMsg, errCode, errStatus)) {
+    return false
+  }
   const code = String(errCode || '').toUpperCase()
   if (
     code === 'ABORTED' ||
@@ -858,6 +908,201 @@ function shouldSilentFallbackFromNativeJson(
   return /response.?format|json_schema|json_object|structured|unsupported|unknown.*param|invalid.*param|not.*support|unrecognized|extra_forbidden|bad.?request|schema/i.test(
     `${code} ${errMsg}`,
   )
+}
+
+function normalizeImageMediaType(raw: unknown): DshLlmImageMediaType | null {
+  if (typeof raw !== 'string') return null
+  const lower = raw.trim().toLowerCase()
+  const normalized = lower === 'image/jpg' ? 'image/jpeg' : lower
+  if (ALLOWED_IMAGE_MEDIA_TYPES.has(normalized as DshLlmImageMediaType)) {
+    return normalized as DshLlmImageMediaType
+  }
+  return null
+}
+
+function parseImageDataUrl(url: string): { mediaType: DshLlmImageMediaType; data: string } {
+  const match = /^data:([^;,]+);base64,([\s\S]+)$/i.exec(url.trim())
+  if (!match) {
+    throw new Error(
+      'Unsupported image URL: expected a base64 data URL (data:image/png|jpeg|webp;base64,...).',
+    )
+  }
+  const mediaType = normalizeImageMediaType(match[1])
+  if (!mediaType) {
+    throw new Error(
+      `Unsupported image mediaType "${match[1]}". Allowed: image/png, image/jpeg, image/webp.`,
+    )
+  }
+  return { mediaType, data: match[2] }
+}
+
+function validateAndNormalizeImagePart(
+  mediaTypeRaw: unknown,
+  dataRaw: string,
+  nameRaw?: unknown,
+): Extract<DshLlmContentPart, { type: 'image' }> {
+  const trimmed = dataRaw.trim()
+  let mediaType: DshLlmImageMediaType
+  let rawBase64: string
+
+  if (/^data:/i.test(trimmed)) {
+    const parsed = parseImageDataUrl(trimmed)
+    if (mediaTypeRaw !== undefined && mediaTypeRaw !== null && String(mediaTypeRaw).trim() !== '') {
+      const explicitMime = normalizeImageMediaType(mediaTypeRaw)
+      if (!explicitMime) {
+        throw new Error(
+          `Unsupported image mediaType "${String(mediaTypeRaw)}". Allowed: image/png, image/jpeg, image/webp.`,
+        )
+      }
+    }
+    mediaType = parsed.mediaType
+    rawBase64 = parsed.data
+  } else {
+    const resolvedMime = normalizeImageMediaType(mediaTypeRaw)
+    if (!resolvedMime) {
+      throw new Error(
+        `Unsupported or missing image mediaType "${String(mediaTypeRaw ?? '')}". Allowed: image/png, image/jpeg, image/webp.`,
+      )
+    }
+    mediaType = resolvedMime
+    rawBase64 = trimmed
+  }
+
+  const cleanBase64 = rawBase64.replace(/\s+/g, '')
+  if (
+    !cleanBase64 ||
+    cleanBase64.length % 4 === 1 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64)
+  ) {
+    throw new Error('Image data must be a valid non-empty base64 string.')
+  }
+
+  const padding = cleanBase64.endsWith('==') ? 2 : cleanBase64.endsWith('=') ? 1 : 0
+  const decodedBytes = Math.floor((cleanBase64.length * 3) / 4) - padding
+  if (decodedBytes <= 0) {
+    throw new Error('Image data must be non-empty.')
+  }
+  if (decodedBytes > MAX_DIRECT_LLM_IMAGE_BYTES) {
+    throw new Error(
+      `Image exceeds maximum allowed size of ${MAX_DIRECT_LLM_IMAGE_BYTES} bytes (6 MiB).`,
+    )
+  }
+
+  const name =
+    typeof nameRaw === 'string' && nameRaw.trim() ? nameRaw.trim().slice(0, 120) : undefined
+  return {
+    type: 'image',
+    mediaType,
+    data: cleanBase64,
+    ...(name ? { name } : {}),
+  }
+}
+
+function normalizeImageInputItem(raw: unknown): Extract<DshLlmContentPart, { type: 'image' }> {
+  if (typeof raw === 'string') {
+    return validateAndNormalizeImagePart(undefined, raw)
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const rec = raw as Record<string, unknown>
+    if (rec.type === 'image_url' || 'image_url' in rec) {
+      const urlVal =
+        typeof rec.image_url === 'string'
+          ? rec.image_url
+          : rec.image_url && typeof rec.image_url === 'object' && !Array.isArray(rec.image_url)
+            ? (rec.image_url as Record<string, unknown>).url
+            : undefined
+      if (typeof urlVal !== 'string' || !urlVal.trim()) {
+        throw new Error('image_url part requires a non-empty url string.')
+      }
+      return validateAndNormalizeImagePart(undefined, urlVal, rec.name)
+    }
+    if (typeof rec.data !== 'string' || !rec.data.trim()) {
+      throw new Error('Image input requires a non-empty base64 data string.')
+    }
+    return validateAndNormalizeImagePart(rec.mediaType ?? rec.mimeType, rec.data, rec.name)
+  }
+  throw new Error(
+    'Invalid image input: expected a base64 data URL string or { mediaType, data } object.',
+  )
+}
+
+function normalizeMessageContentParts(
+  content: unknown,
+  allowImages: boolean,
+  imageCounter: { count: number },
+): DshLlmContentPart[] {
+  if (typeof content === 'string') {
+    return content ? [{ type: 'text', text: content }] : []
+  }
+  if (Array.isArray(content)) {
+    const parts: DshLlmContentPart[] = []
+    for (const block of content) {
+      if (typeof block === 'string') {
+        if (block) parts.push({ type: 'text', text: block })
+        continue
+      }
+      if (!block || typeof block !== 'object' || Array.isArray(block)) continue
+      const rec = block as Record<string, unknown>
+      if (rec.type === 'image' || rec.type === 'image_url') {
+        if (!allowImages) continue
+        imageCounter.count += 1
+        if (imageCounter.count > MAX_DIRECT_LLM_IMAGES) {
+          throw new Error(
+            `Too many images in LLM request (maximum ${MAX_DIRECT_LLM_IMAGES}).`,
+          )
+        }
+        parts.push(normalizeImageInputItem(rec))
+      } else if (rec.type === 'text' && typeof rec.text === 'string') {
+        if (rec.text) parts.push({ type: 'text', text: rec.text })
+      } else if (
+        typeof rec.text === 'string' &&
+        rec.type !== 'thinking' &&
+        rec.type !== 'reasoning'
+      ) {
+        if (rec.text) parts.push({ type: 'text', text: rec.text })
+      }
+    }
+    return parts
+  }
+  const fallbackText = extractTextFromContent(content)
+  return fallbackText ? [{ type: 'text', text: fallbackText }] : []
+}
+
+function messagesHaveImages(messages: Array<Record<string, unknown>>): boolean {
+  for (const msg of messages) {
+    if (!Array.isArray(msg.content)) continue
+    for (const part of msg.content) {
+      if (part && typeof part === 'object' && (part as Record<string, unknown>).type === 'image') {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function stripImagesFromMessages(
+  messages: Array<Record<string, unknown>>,
+): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = []
+  for (const msg of messages) {
+    if (!Array.isArray(msg.content)) {
+      out.push(msg)
+      continue
+    }
+    const textParts = msg.content.filter(
+      (part) =>
+        !(part && typeof part === 'object' && (part as Record<string, unknown>).type === 'image'),
+    )
+    if (textParts.length > 0) {
+      out.push({ ...msg, content: textParts })
+    } else if (msg.role === 'user') {
+      out.push({
+        ...msg,
+        content: [{ type: 'text', text: '[image omitted: model does not support image input]' }],
+      })
+    }
+  }
+  return out
 }
 
 function appendStrongJsonSystemPrompt(
@@ -900,17 +1145,19 @@ function buildDirectLlmOptions(
     systemParts.push(body.system.trim())
   }
 
+  const imageCounter = { count: 0 }
   const outMessages: Array<Record<string, unknown>> = []
   if (Array.isArray(body.messages)) {
     for (const raw of body.messages) {
       if (!raw || typeof raw !== 'object') continue
       const rec = raw as Record<string, unknown>
       const role = typeof rec.role === 'string' ? rec.role.trim().toLowerCase() : 'user'
-      const text = extractTextFromContent(rec.content)
-      if (!text) continue
       if (role === 'system') {
-        systemParts.push(text)
+        const text = extractTextFromContent(rec.content)
+        if (text) systemParts.push(text)
       } else if (role === 'assistant') {
+        const text = extractTextFromContent(rec.content)
+        if (!text) continue
         outMessages.push({
           role: 'assistant',
           id: randomUUID(),
@@ -922,9 +1169,11 @@ function buildDirectLlmOptions(
           },
         })
       } else {
+        const parts = normalizeMessageContentParts(rec.content, true, imageCounter)
+        if (parts.length === 0) continue
         outMessages.push({
           role: 'user',
-          content: [{ type: 'text', text }],
+          content: parts,
         })
       }
     }
@@ -937,8 +1186,41 @@ function buildDirectLlmOptions(
     })
   }
 
+  if (body.images !== undefined) {
+    if (!Array.isArray(body.images)) {
+      throw new Error('images must be an array.')
+    }
+    if (body.images.length > 0) {
+      const topImages: Array<Extract<DshLlmContentPart, { type: 'image' }>> = []
+      for (const rawImg of body.images) {
+        imageCounter.count += 1
+        if (imageCounter.count > MAX_DIRECT_LLM_IMAGES) {
+          throw new Error(
+            `Too many images in LLM request (maximum ${MAX_DIRECT_LLM_IMAGES}).`,
+          )
+        }
+        topImages.push(normalizeImageInputItem(rawImg))
+      }
+      let targetUserMsg: Record<string, unknown> | undefined
+      for (let i = outMessages.length - 1; i >= 0; i -= 1) {
+        if (outMessages[i].role === 'user') {
+          targetUserMsg = outMessages[i]
+          break
+        }
+      }
+      if (targetUserMsg && Array.isArray(targetUserMsg.content)) {
+        targetUserMsg.content = [...targetUserMsg.content, ...topImages]
+      } else {
+        outMessages.push({
+          role: 'user',
+          content: topImages,
+        })
+      }
+    }
+  }
+
   if (outMessages.length === 0) {
-    throw new Error('LLM request requires non-empty prompt or messages.')
+    throw new Error('LLM request requires non-empty prompt, messages, or images.')
   }
 
   if (structuredSpec?.requested || body.json === true) {
@@ -3229,8 +3511,9 @@ export class CapabilityBridge {
           this.sendJson(res, 503, { ok: false, error: 'DSH direct llm.stream service is not available.' })
           return
         }
-        const body = await this.readJsonBody(req)
+        const body = await this.readJsonBody(req, MAX_LLM_BODY_BYTES)
         const role: AppModelRole = body.role === 'auxiliary' ? 'auxiliary' : 'primary'
+        const allowImageFallback = body.allowImageFallback === true
         let resolvedModel = parseModelSelection(body.model)
         if (!resolvedModel) {
           const { state: appModelsState } = await resolveAppModelsState(this.ctx, this.registry)
@@ -3330,10 +3613,45 @@ export class CapabilityBridge {
               return { ok: true, text, reasoning, finishReason, usage }
             }
 
+            let imageFallbackUsed = false
+            let currentOpts: ReturnType<typeof buildDirectLlmOptions> = {
+              ...genOpts,
+              messages: [...genOpts.messages],
+            }
+
+            const runAttemptWithImageFallback = async () => {
+              let attempt = await runSingleAttempt(currentOpts)
+              if (
+                !attempt.ok &&
+                !attempt.aborted &&
+                messagesHaveImages(currentOpts.messages) &&
+                isImageUnsupportedError(attempt.message, attempt.code, attempt.status)
+              ) {
+                if (!allowImageFallback) {
+                  return {
+                    ...attempt,
+                    code: 'IMAGE_UNSUPPORTED',
+                  }
+                }
+                imageFallbackUsed = true
+                currentOpts = {
+                  ...currentOpts,
+                  messages: stripImagesFromMessages(currentOpts.messages),
+                }
+                attempt = await runSingleAttempt(currentOpts)
+              }
+              return attempt
+            }
+
             if (!structuredSpec.requested) {
-              const attempt = await runSingleAttempt(genOpts)
+              const attempt = await runAttemptWithImageFallback()
               if (!attempt.ok) {
-                this.sendJson(res, attempt.aborted ? 499 : 502, {
+                const status = attempt.aborted
+                  ? 499
+                  : attempt.code === 'IMAGE_UNSUPPORTED'
+                    ? 400
+                    : 502
+                this.sendJson(res, status, {
                   ok: false,
                   code: attempt.code,
                   error: attempt.message,
@@ -3343,6 +3661,7 @@ export class CapabilityBridge {
               this.sendJson(res, 200, {
                 ok: true,
                 text: attempt.text,
+                ...(imageFallbackUsed ? { imageFallbackUsed: true } : {}),
                 ...(attempt.reasoning ? { reasoning: attempt.reasoning } : {}),
                 finishReason: attempt.finishReason,
                 ...(attempt.usage ? { usage: attempt.usage } : {}),
@@ -3352,16 +3671,13 @@ export class CapabilityBridge {
             }
 
             // Structured JSON mode:
-            // 1) Try native responseFormat first.
-            // 2) If provider rejects native responseFormat, silently fall back to prompt-guided JSON.
-            // 3) Validate JSON & auto-retry up to structuredSpec.maxRetries (default 3) with corrective turn.
-            let jsonMode: 'native' | 'prompt-fallback' = genOpts.responseFormat
+            // 1) Try native responseFormat first (with multimodal image parts preserved).
+            // 2) If provider rejects image modality -> return IMAGE_UNSUPPORTED or fall back text-only if allowImageFallback=true.
+            // 3) If provider rejects native responseFormat -> silently fall back to prompt-guided JSON.
+            // 4) Validate JSON & auto-retry up to structuredSpec.maxRetries (default 3) with corrective turn.
+            let jsonMode: 'native' | 'prompt-fallback' = currentOpts.responseFormat
               ? 'native'
               : 'prompt-fallback'
-            let currentOpts: ReturnType<typeof buildDirectLlmOptions> = {
-              ...genOpts,
-              messages: [...genOpts.messages],
-            }
             let jsonRetries = 0
             let lastText = ''
             let lastParseError = 'Invalid JSON'
@@ -3372,10 +3688,11 @@ export class CapabilityBridge {
                 return
               }
 
-              let attempt = await runSingleAttempt(currentOpts)
+              let attempt = await runAttemptWithImageFallback()
               if (
                 !attempt.ok &&
                 !attempt.aborted &&
+                attempt.code !== 'IMAGE_UNSUPPORTED' &&
                 jsonMode === 'native' &&
                 currentOpts.responseFormat &&
                 shouldSilentFallbackFromNativeJson(attempt.message, attempt.code, attempt.status)
@@ -3387,11 +3704,16 @@ export class CapabilityBridge {
                   ...restOpts,
                   system: appendStrongJsonSystemPrompt(restOpts.system, structuredSpec.jsonSchema),
                 }
-                attempt = await runSingleAttempt(currentOpts)
+                attempt = await runAttemptWithImageFallback()
               }
 
               if (!attempt.ok) {
-                this.sendJson(res, attempt.aborted ? 499 : 502, {
+                const status = attempt.aborted
+                  ? 499
+                  : attempt.code === 'IMAGE_UNSUPPORTED'
+                    ? 400
+                    : 502
+                this.sendJson(res, status, {
                   ok: false,
                   code: attempt.code,
                   error: attempt.message,
@@ -3408,6 +3730,7 @@ export class CapabilityBridge {
                   parsedJson: parsed.value,
                   jsonMode,
                   jsonRetries,
+                  ...(imageFallbackUsed ? { imageFallbackUsed: true } : {}),
                   ...(attempt.reasoning ? { reasoning: attempt.reasoning } : {}),
                   finishReason: attempt.finishReason,
                   ...(attempt.usage ? { usage: attempt.usage } : {}),
@@ -3423,6 +3746,7 @@ export class CapabilityBridge {
                   code: 'LLM_INVALID_JSON',
                   error: `Model output could not be parsed as valid JSON after ${jsonRetries} retries (${lastParseError}).`,
                   jsonRetries,
+                  ...(imageFallbackUsed ? { imageFallbackUsed: true } : {}),
                   lastText,
                 })
                 return
@@ -3474,45 +3798,97 @@ export class CapabilityBridge {
           let reasoning = ''
           let finishReason = 'stop'
           let usage: Record<string, unknown> | undefined
-          try {
-            for await (const chunk of llm.stream(genOpts)) {
-              if (signal.aborted || res.writableEnded) break
-              if (!chunk || typeof chunk !== 'object') continue
-              if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
-                text += chunk.text
-                sendSse({ type: 'text-delta', text: chunk.text })
-              } else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') {
-                reasoning += chunk.text
-                sendSse({ type: 'reasoning-delta', text: chunk.text })
-              } else if (chunk.type === 'usage' && chunk.usage) {
-                usage = chunk.usage as Record<string, unknown>
-                sendSse({ type: 'usage', usage })
-              } else if (chunk.type === 'finish' && chunk.reason) {
-                finishReason = chunk.reason.kind || 'stop'
-                if (finishReason === 'error' || finishReason === 'aborted') {
-                  sendSse({
-                    type: 'error',
-                    code: chunk.reason.failure?.code || 'LLM_ERROR',
-                    error: chunk.reason.failure?.message || `LLM finished with ${finishReason}`,
-                  })
-                  res.end()
-                  return
+          let streamOpts = genOpts
+          let imageFallbackUsed = false
+
+          const runStreamPass = async (): Promise<
+            | { ok: true }
+            | { ok: false; code: string; message: string; status?: number; emittedAny: boolean }
+          > => {
+            let emittedAny = false
+            try {
+              for await (const chunk of llm.stream!(streamOpts)) {
+                if (signal.aborted || res.writableEnded) break
+                if (!chunk || typeof chunk !== 'object') continue
+                if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+                  emittedAny = true
+                  text += chunk.text
+                  sendSse({ type: 'text-delta', text: chunk.text })
+                } else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') {
+                  emittedAny = true
+                  reasoning += chunk.text
+                  sendSse({ type: 'reasoning-delta', text: chunk.text })
+                } else if (chunk.type === 'usage' && chunk.usage) {
+                  usage = chunk.usage as Record<string, unknown>
+                  sendSse({ type: 'usage', usage })
+                } else if (chunk.type === 'finish' && chunk.reason) {
+                  finishReason = chunk.reason.kind || 'stop'
+                  if (finishReason === 'error' || finishReason === 'aborted') {
+                    return {
+                      ok: false,
+                      code: chunk.reason.failure?.code || 'LLM_ERROR',
+                      message: chunk.reason.failure?.message || `LLM finished with ${finishReason}`,
+                      status: chunk.reason.failure?.status,
+                      emittedAny,
+                    }
+                  }
                 }
               }
+              return { ok: true }
+            } catch (err) {
+              const rec = err as { code?: string; status?: number }
+              return {
+                ok: false,
+                code: typeof rec?.code === 'string' ? rec.code : 'LLM_STREAM_ERROR',
+                message: err instanceof Error ? err.message : String(err),
+                status: typeof rec?.status === 'number' ? rec.status : undefined,
+                emittedAny,
+              }
+            }
+          }
+
+          try {
+            let pass = await runStreamPass()
+            if (
+              !pass.ok &&
+              !pass.emittedAny &&
+              !signal.aborted &&
+              messagesHaveImages(streamOpts.messages) &&
+              isImageUnsupportedError(pass.message, pass.code, pass.status)
+            ) {
+              if (!allowImageFallback) {
+                sendSse({
+                  type: 'error',
+                  code: 'IMAGE_UNSUPPORTED',
+                  error: pass.message,
+                })
+                res.end()
+                return
+              }
+              imageFallbackUsed = true
+              streamOpts = {
+                ...streamOpts,
+                messages: stripImagesFromMessages(streamOpts.messages),
+              }
+              pass = await runStreamPass()
+            }
+            if (!pass.ok) {
+              sendSse({
+                type: 'error',
+                code: pass.code,
+                error: pass.message,
+              })
+              res.end()
+              return
             }
             sendSse({
               type: 'done',
               text,
+              ...(imageFallbackUsed ? { imageFallbackUsed: true } : {}),
               ...(reasoning ? { reasoning } : {}),
               finishReason,
               ...(usage ? { usage } : {}),
               model: resolvedModel,
-            })
-          } catch (err) {
-            sendSse({
-              type: 'error',
-              code: 'LLM_STREAM_ERROR',
-              error: err instanceof Error ? err.message : String(err),
             })
           } finally {
             if (!res.writableEnded) res.end()
