@@ -336,11 +336,46 @@ export interface ModelCatalogPayload {
   failures: ModelCatalogFailure[]
 }
 
+export interface ContextInjectionRecord {
+  id: string
+  label: string
+  tags?: string[]
+  content: string
+}
+
+export type AgentContextInjection = ContextInjectionRecord
+
+export interface ExtractedToolTrace {
+  id?: string
+  name: string
+  status?: 'running' | 'done' | 'error' | string
+  summary?: string
+  input?: string
+  output?: string
+  durationMs?: number
+}
+
+export interface ExtractedSessionMessage {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  reasoning?: string
+  content?: unknown
+  seq?: number
+  timestamp?: string
+  createdAt?: string
+  durationMs?: number
+  contextInjections?: ContextInjectionRecord[]
+  tools?: ExtractedToolTrace[]
+  visuals?: Array<Record<string, unknown>>
+}
+
 export interface CreationPromptStatus {
   running: boolean
   timeline: TimelineView | null
   lastError?: string
   lastAssistantText?: string
+  messages?: ExtractedSessionMessage[]
   appId?: string
   appName?: string
   title?: string
@@ -349,6 +384,8 @@ export interface CreationPromptStatus {
   pendingInput?: Array<'approval' | 'question' | 'other'>
   liveActivity?: LiveBuildActivity
 }
+
+export type CreationPromptStatusResult = CreationPromptStatus
 
 export interface AppSummary {
   id: string

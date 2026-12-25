@@ -23,6 +23,7 @@ import {
   type CapabilityApprovalDecision,
   type CuaPolicy,
   type DefaultCuaPolicy,
+  type ExtractedSessionMessage,
   type GlobalHotkeyBinding,
   type HotkeyConflictInfo,
   type InstallSourceType,
@@ -33,7 +34,7 @@ import {
 } from '../shared/types.ts'
 import {
   parseModelSelection,
-  readLastAssistantText,
+  readSessionMessages,
   resolveAppModelsState,
   resolveHostModelCatalog,
   type CapabilityBridge,
@@ -619,6 +620,7 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
           let running = false
           let lastError: string | undefined
           let lastAssistantText: string | undefined
+          let messages: ExtractedSessionMessage[] = []
           let timeline: TimelineView | null = null
           let pendingInput: Array<'approval' | 'question' | 'other'> = []
 
@@ -645,9 +647,10 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
                 // Timeline projection optional
               }
             }
-            const latestText = await readLastAssistantText(controller, sessionId, effectiveSignal)
-            if (latestText) {
-              lastAssistantText = latestText
+            const extracted = await readSessionMessages(controller, sessionId, effectiveSignal, 60)
+            messages = extracted.messages
+            if (extracted.lastAssistantText) {
+              lastAssistantText = extracted.lastAssistantText
             }
           }
 
@@ -693,6 +696,7 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             timeline,
             lastError,
             lastAssistantText,
+            messages,
             appId: tag?.appId,
             appName,
             title: tag?.title,

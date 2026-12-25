@@ -4496,3 +4496,298 @@ test('Wave 1 Session Enrichment: strip <system-reminder>/<skill_content>, correl
     dirs.cleanup()
   }
 })
+
+test('4-layer backend: structured contextInjections, per-turn durationMs, and messages in getCreationPromptStatus + /v1/app/iterate/:sessionId/status', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+  const hugeReminderBody = 'X'.repeat(5200)
+
+  const syntheticRecords = [
+    // 1. Meta user record with AGENTS.md instruction injection (two files) + runtime-context
+    {
+      type: 'event',
+      event: {
+        type: 'user/message',
+        seq: 1,
+        isMeta: true,
+        data: {
+          message: {
+            content: [
+              {
+                type: 'text',
+                text: [
+                  '<system-reminder>',
+                  'Instructions from: ~/.dsh/AGENTS.md',
+                  'Global rules.',
+                  '',
+                  'Instructions from: AGENTS.md',
+                  'Project rules for dsh-app-center.',
+                  '</system-reminder>',
+                  '<system-reminder>',
+                  'Runtime context:',
+                  'Working directory: /Users/dev/workspace',
+                  'Platform: darwin',
+                  '</system-reminder>',
+                ].join('\n'),
+              },
+            ],
+          },
+        },
+      },
+    },
+    // 2. Reminder-only user record with skill-catalog + time-context + <skill_content> + oversized fallback
+    {
+      type: 'event',
+      event: {
+        type: 'user/message',
+        seq: 2,
+        data: {
+          message: {
+            content: [
+              {
+                type: 'text',
+                text: [
+                  '<system-reminder>Available skills:\n- uiux-design\n- dsh-app-builder</system-reminder>',
+                  '<system-reminder>Time sampled while preparing turn: 2026-04-12T08:00:00Z\nBrowser time zone: Asia/Shanghai</system-reminder>',
+                  '<skill_content name="uiux-design">Use neutral surface tokens.</skill_content>',
+                  `<system-reminder>${hugeReminderBody}</system-reminder>`,
+                ].join('\n'),
+              },
+            ],
+          },
+        },
+      },
+    },
+    // 3. Real user turn 1 at T0 (also carries an inline system-reminder that must be stripped & queued)
+    {
+      type: 'event',
+      event: {
+        type: 'user/message',
+        seq: 3,
+        timestamp: '2026-04-12T08:00:00.000Z',
+        data: {
+          message: {
+            content: [
+              {
+                type: 'text',
+                text: '<system-reminder>Workspace: /Users/dev/app</system-reminder>\n帮我把侧栏配色调柔和一点',
+              },
+            ],
+          },
+        },
+      },
+    },
+    // 4. Assistant step 1 at T0 + 1.2s (reasoning + tool call)
+    {
+      type: 'event',
+      event: {
+        type: 'assistant/message',
+        seq: 4,
+        timestamp: '2026-04-12T08:00:01.200Z',
+        data: {
+          message: {
+            id: 'asst-turn1-step1',
+            content: [
+              { type: 'thinking', thinking: 'Inspecting styles.css first.' },
+              {
+                type: 'tool-call',
+                id: 'tc-read-css',
+                name: 'read',
+                arguments: JSON.stringify({ file_path: 'ui/styles.css' }),
+              },
+            ],
+          },
+        },
+      },
+    },
+    // 5. Mid-turn user tool_result at T0 + 2.5s (must NOT leak as user bubble and must NOT reset turnStartTsMs)
+    {
+      type: 'event',
+      event: {
+        type: 'user/message',
+        seq: 5,
+        timestamp: '2026-04-12T08:00:02.500Z',
+        data: {
+          message: {
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: 'tc-read-css',
+                content: [{ type: 'text', text: ':root { --bg: var(--dsw-alias-bg); }' }],
+              },
+            ],
+          },
+        },
+      },
+    },
+    // 6. Assistant step 2 (final answer of turn 1) at T0 + 4.0s -> durationMs === 4000
+    {
+      type: 'event',
+      event: {
+        type: 'assistant/message',
+        seq: 6,
+        timestamp: '2026-04-12T08:00:04.000Z',
+        data: {
+          message: {
+            id: 'asst-turn1-final',
+            content: [
+              { type: 'reasoning', text: 'Updated palette cleanly.' },
+              { type: 'text', text: '已将侧栏配色调整为柔和的中性灰阶表面。' },
+            ],
+          },
+        },
+      },
+    },
+    // 7. Second user turn at T1 = 08:01:00.000Z
+    {
+      type: 'event',
+      event: {
+        type: 'user/message',
+        seq: 7,
+        timestamp: '2026-04-12T08:01:00.000Z',
+        data: {
+          message: {
+            content: [{ type: 'text', text: '再把字号调大 1px' }],
+          },
+        },
+      },
+    },
+    // 8. Assistant reply for turn 2 at T1 + 2.5s -> durationMs === 2500 (fresh turn start!)
+    {
+      type: 'event',
+      event: {
+        type: 'assistant/message',
+        seq: 8,
+        timestamp: '2026-04-12T08:01:02.500Z',
+        data: {
+          message: {
+            id: 'asst-turn2-final',
+            content: [{ type: 'text', text: '字号已调大 1px。' }],
+          },
+        },
+      },
+    },
+  ]
+
+  let capturedMaxMessages = 0
+  ctx.sessionController.page = async (req, signal) => {
+    assertSignal(signal, 'sessionController.page')
+    capturedMaxMessages = req.maxMessages ?? 0
+    return {
+      cursor: syntheticRecords.length,
+      hasMore: false,
+      records: syntheticRecords,
+    }
+  }
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+  const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge })
+  const owner = { principal: { kind: 'owner' } }
+  const sig = new AbortController().signal
+
+  try {
+    const info = await bridge.start()
+    const created = await rpc('startCreate', { idea: '配色测试应用', name: 'PaletteApp' }, sig, owner)
+    assert.equal(created.ok, true)
+    const { appId, sessionId } = created.value
+    const token = registry.getOrCreateToken(appId)
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      'X-DSH-App-Id': appId,
+      'Content-Type': 'application/json',
+    }
+
+    const assertFourLayerMessages = (messages, sourceLabel) => {
+      assert.ok(Array.isArray(messages), `${sourceLabel} must include messages array`)
+      // Only 4 visible messages: user1, asst1-step1, asst1-final, user2, asst2-final -> 5 messages!
+      // Neither meta user records (seq 1), reminder-only user records (seq 2), nor tool_result user record (seq 5) may leak!
+      assert.equal(messages.length, 5, `${sourceLabel} expected 5 visible messages, got ${messages.length}`)
+
+      // User 1: reminder stripped, clean visible prompt
+      assert.equal(messages[0].role, 'user')
+      assert.equal(messages[0].text, '帮我把侧栏配色调柔和一点')
+      assert.equal(messages[0].text.includes('<system-reminder>'), false)
+
+      // Assistant step 1: receives ALL queued structured contextInjections + reasoning + tool trace + durationMs
+      const step1 = messages[1]
+      assert.equal(step1.role, 'assistant')
+      assert.equal(step1.reasoning, 'Inspecting styles.css first.')
+      assert.equal(step1.durationMs, 1200)
+      assert.equal(step1.tools?.length, 1)
+      assert.equal(step1.tools[0].name, 'read')
+      assert.equal(step1.tools[0].status, 'done')
+      assert.equal(step1.tools[0].durationMs, 1300)
+
+      assert.ok(Array.isArray(step1.contextInjections), `${sourceLabel} must attach contextInjections on assistant message`)
+      assert.equal(step1.contextInjections.length, 7)
+
+      // Verify exact DSH-matching labels & tags
+      assert.equal(step1.contextInjections[0].label, '~/.dsh/AGENTS.md, AGENTS.md')
+      assert.deepEqual(step1.contextInjections[0].tags, [
+        '~/.dsh/AGENTS.md 已载入',
+        'AGENTS.md 已载入',
+      ])
+      assert.equal(step1.contextInjections[1].label, 'runtime-context')
+      assert.equal(step1.contextInjections[2].label, 'skill-catalog')
+      assert.equal(step1.contextInjections[3].label, 'time-context')
+      assert.equal(step1.contextInjections[4].label, 'uiux-design')
+      assert.equal(step1.contextInjections[5].label, 'context-injection')
+      assert.ok(
+        step1.contextInjections[5].content.length <= 4000,
+        `contextInjection content must be capped <= 4000 chars, got ${step1.contextInjections[5].content.length}`,
+      )
+      assert.equal(step1.contextInjections[6].label, 'runtime-context')
+
+      // Assistant final of turn 1: total turn durationMs === 4000 (not reset by seq 5 tool_result!)
+      const turn1Final = messages[2]
+      assert.equal(turn1Final.role, 'assistant')
+      assert.equal(turn1Final.reasoning, 'Updated palette cleanly.')
+      assert.equal(turn1Final.text, '已将侧栏配色调整为柔和的中性灰阶表面。')
+      assert.equal(turn1Final.durationMs, 4000)
+      assert.equal(turn1Final.contextInjections, undefined)
+
+      // Turn 2: fresh turnStartTsMs -> durationMs === 2500
+      assert.equal(messages[3].role, 'user')
+      assert.equal(messages[3].text, '再把字号调大 1px')
+      assert.equal(messages[4].role, 'assistant')
+      assert.equal(messages[4].text, '字号已调大 1px。')
+      assert.equal(messages[4].durationMs, 2500)
+    }
+
+    // 1. Verify getCreationPromptStatus RPC returns messages (with maxMessages: 60)
+    const rpcStatus = await rpc('getCreationPromptStatus', { sessionId }, sig, owner)
+    assert.equal(rpcStatus.ok, true)
+    assert.equal(capturedMaxMessages, 60)
+    assert.equal(rpcStatus.value.lastAssistantText, '字号已调大 1px。')
+    assertFourLayerMessages(rpcStatus.value.messages, 'getCreationPromptStatus RPC')
+
+    // 2. Verify GET /v1/app/iterate/:sessionId/status returns identical messages
+    capturedMaxMessages = 0
+    const iterStatus = await fetch(
+      `${info.httpUrl}/v1/app/iterate/${encodeURIComponent(sessionId)}/status`,
+      { headers },
+    ).then((r) => r.json())
+    assert.equal(iterStatus.ok, true)
+    assert.equal(capturedMaxMessages, 60)
+    assert.equal(iterStatus.lastAssistantText, '字号已调大 1px。')
+    assertFourLayerMessages(iterStatus.messages, 'GET /v1/app/iterate/:sessionId/status')
+
+    // 3. Verify GET /v1/agent/sessions/:sessionId/messages returns identical enriched messages
+    const agentMsgs = await fetch(
+      `${info.httpUrl}/v1/agent/sessions/${encodeURIComponent(sessionId)}/messages`,
+      { headers },
+    ).then((r) => r.json())
+    assert.equal(agentMsgs.ok, true)
+    assertFourLayerMessages(agentMsgs.messages, 'GET /v1/agent/sessions/:sessionId/messages')
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})

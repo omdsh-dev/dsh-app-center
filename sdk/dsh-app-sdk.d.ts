@@ -560,6 +560,13 @@ export interface AgentTimelineView {
   error: string | null
 }
 
+export interface AgentContextInjection {
+  id: string
+  label: string
+  tags?: string[]
+  content: string
+}
+
 export interface AgentMessageRecord {
   id?: string
   role: 'user' | 'assistant'
@@ -569,6 +576,8 @@ export interface AgentMessageRecord {
   seq?: number
   timestamp?: string
   createdAt?: string
+  durationMs?: number
+  contextInjections?: AgentContextInjection[]
   tools?: AgentToolTrace[]
   visuals?: Array<Record<string, unknown>>
 }

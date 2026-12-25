@@ -21,6 +21,9 @@ import {
   type AppModelsState,
   type BridgeRuntimeFile,
   type BridgeStatusInfo,
+  type ContextInjectionRecord,
+  type ExtractedSessionMessage,
+  type ExtractedToolTrace,
   type LlmQueueStats,
   type ModelCatalogPayload,
   type ModelSelectionChoice,
@@ -85,37 +88,176 @@ const ALLOWED_IMAGE_MEDIA_TYPES = new Set<DshLlmImageMediaType>([
 
 /* ---------------- Session Message & Stream Extraction Helpers ---------------- */
 
-export interface ExtractedToolTrace {
-  id?: string
-  name: string
-  status?: 'running' | 'done' | 'error' | string
-  summary?: string
-  input?: string
-  output?: string
-  durationMs?: number
-}
-
-export interface ExtractedSessionMessage {
-  id: string
-  role: 'user' | 'assistant'
-  text: string
-  reasoning?: string
-  content?: unknown
-  seq?: number
-  timestamp?: string
-  createdAt?: string
-  tools?: ExtractedToolTrace[]
-  visuals?: Array<Record<string, unknown>>
-}
+export type { ContextInjectionRecord, ExtractedSessionMessage, ExtractedToolTrace }
 
 const MAX_TOOL_INPUT_CHARS = 3000
 const MAX_TOOL_OUTPUT_CHARS = 4000
 const MAX_TOOL_SUMMARY_CHARS = 80
+const MAX_CONTEXT_INJECTION_CHARS = 4000
 
 const INTERNAL_REMINDER_BLOCK_RE =
   /<(system-reminder|skill_content|command-message|local-command-stdout)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gi
 const INTERNAL_REMINDER_UNCLOSED_RE =
   /<(system-reminder|skill_content|command-message|local-command-stdout)(?:\s[^>]*)?>[\s\S]*$/gi
+const CONTEXT_INJECTION_BLOCK_RE =
+  /<(system-reminder|skill_content)(?:\s([^>]*))?>([\s\S]*?)<\/\1>/gi
+const CONTEXT_INJECTION_UNCLOSED_RE =
+  /<(system-reminder|skill_content)(?:\s([^>]*))?>([\s\S]*)$/i
+
+function cleanInstructionPath(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^['"`(\[]+/, '')
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(/['"`)\],:;]+$/, '')
+    .trim()
+}
+
+function extractInstructionPaths(body: string): string[] {
+  const paths: string[] = []
+  const seen = new Set<string>()
+  const addPath = (candidate: string) => {
+    const cleaned = cleanInstructionPath(candidate)
+    if (!cleaned || seen.has(cleaned)) return
+    seen.add(cleaned)
+    paths.push(cleaned)
+  }
+
+  const fromRe = /Instructions from:\s*([^\r\n]+)/gi
+  let m: RegExpExecArray | null
+  while ((m = fromRe.exec(body)) !== null) {
+    for (const part of m[1].split(',')) {
+      addPath(part)
+    }
+  }
+
+  if (paths.length === 0) {
+    const mdRe = /(?:~\/|\/|\.\.?\/)?(?:[\w.@+-]+\/)*(?:AGENTS|CLAUDE)\.md\b/gi
+    while ((m = mdRe.exec(body)) !== null) {
+      addPath(m[0])
+    }
+  }
+
+  return paths
+}
+
+function classifyContextInjection(
+  tagName: string,
+  attrs: string,
+  body: string,
+): { label: string; tags?: string[] } {
+  const lowerTag = tagName.toLowerCase()
+
+  if (lowerTag === 'skill_content') {
+    const nameMatch = /\bname\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i.exec(attrs)
+    const skillName = (nameMatch?.[1] ?? nameMatch?.[2] ?? nameMatch?.[3] ?? '').trim()
+    return {
+      label: skillName || 'skill-catalog',
+    }
+  }
+
+  if (/instructions from:/i.test(body) || /\b(?:AGENTS|CLAUDE)\.md\b/i.test(body)) {
+    const paths = extractInstructionPaths(body)
+    if (paths.length > 0) {
+      return {
+        label: paths.join(', '),
+        tags: paths.map((p) => `${p} 已载入`),
+      }
+    }
+  }
+
+  if (/time sampled while preparing turn|browser time zone/i.test(body)) {
+    return { label: 'time-context' }
+  }
+
+  if (
+    /(?:skill[-_\s]?catalog|available[-_\s]?skills|skill_content|skills?\s+(?:are\s+)?available|<available_skills>)/i.test(
+      body,
+    )
+  ) {
+    return { label: 'skill-catalog' }
+  }
+
+  if (/\b(?:runtime(?:\s+context)?|working directory|current working directory|platform|workspace)\b/i.test(body)) {
+    return { label: 'runtime-context' }
+  }
+
+  return { label: 'context-injection' }
+}
+
+export function extractContextInjectionsFromText(
+  text: string,
+  idPrefix = 'ctx',
+): ContextInjectionRecord[] {
+  if (typeof text !== 'string' || !text) return []
+  const records: ContextInjectionRecord[] = []
+  let idx = 0
+
+  const pushBlock = (tagName: string, attrs: string, rawBody: string) => {
+    const trimmed = rawBody.trim()
+    if (!trimmed) return
+    idx += 1
+    const { label, tags } = classifyContextInjection(tagName, attrs, trimmed)
+    records.push({
+      id: `${idPrefix}-${idx}`,
+      label,
+      ...(tags && tags.length > 0 ? { tags } : {}),
+      content: capString(trimmed, MAX_CONTEXT_INJECTION_CHARS),
+    })
+  }
+
+  const closedRe = new RegExp(CONTEXT_INJECTION_BLOCK_RE.source, 'gi')
+  let remainder = ''
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = closedRe.exec(text)) !== null) {
+    remainder += text.slice(lastIndex, match.index)
+    lastIndex = match.index + match[0].length
+    pushBlock(match[1] ?? 'system-reminder', match[2] ?? '', match[3] ?? '')
+  }
+  remainder += text.slice(lastIndex)
+
+  const unclosedMatch = CONTEXT_INJECTION_UNCLOSED_RE.exec(remainder)
+  if (unclosedMatch) {
+    pushBlock(
+      unclosedMatch[1] ?? 'system-reminder',
+      unclosedMatch[2] ?? '',
+      unclosedMatch[3] ?? '',
+    )
+  }
+
+  return records
+}
+
+function extractContextInjectionsFromEvent(
+  ev: Record<string, unknown>,
+  idPrefix: string,
+): ContextInjectionRecord[] {
+  const evType = typeof ev.type === 'string' ? ev.type : ''
+  const data = (ev.data && typeof ev.data === 'object' ? ev.data : ev) as Record<string, unknown>
+  const messageObj = (
+    data.message && typeof data.message === 'object' ? data.message : data
+  ) as Record<string, unknown>
+  const isMetaOrSynthetic =
+    ev.isMeta === true ||
+    data.isMeta === true ||
+    messageObj.isMeta === true ||
+    ev.synthetic === true ||
+    data.synthetic === true ||
+    messageObj.synthetic === true ||
+    ev.hidden === true ||
+    data.hidden === true ||
+    messageObj.hidden === true
+
+  if (evType !== 'user/message' && !isMetaOrSynthetic) {
+    return []
+  }
+
+  const content = messageObj.content ?? data.content ?? ev.content
+  const rawText = extractTextFromContent(content)
+  if (!rawText) return []
+  return extractContextInjectionsFromText(rawText, idPrefix)
+}
 
 export function stripInternalReminderMarkup(text: string): string {
   if (typeof text !== 'string' || !text) return ''
@@ -687,6 +829,10 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
 
   const toolTraceById = new Map<string, { trace: ExtractedToolTrace; callTsMs?: number }>()
   const allTraces: Array<{ trace: ExtractedToolTrace; callTsMs?: number }> = []
+  let pendingContextInjections: ContextInjectionRecord[] = []
+  let injectionBatchIndex = 0
+  let turnStartTsMs: number | undefined
+  let seenAssistantInTurn = false
 
   const attachToolResult = (res: ExtractedToolResultSignal) => {
     let target = res.callId ? toolTraceById.get(res.callId) : undefined
@@ -719,28 +865,119 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
     const ev = unwrapSessionEvent(record)
     if (!ev) continue
 
+    const evType = typeof ev.type === 'string' ? ev.type : ''
+    const data = (ev.data && typeof ev.data === 'object' ? ev.data : ev) as Record<string, unknown>
+    const messageObj = (
+      data.message && typeof data.message === 'object' ? data.message : data
+    ) as Record<string, unknown>
+    const evTsMs = parseEventTimestampMs(ev, data)
+
     const toolResults = extractToolResultsFromEvent(ev)
     for (const tr of toolResults) {
       attachToolResult(tr)
     }
 
+    // Extract structured context injections (<system-reminder> / <skill_content>) without leaking user bubbles
+    const seqTag = typeof ev.seq === 'number' ? String(ev.seq) : String(++injectionBatchIndex)
+    const extractedInjections = extractContextInjectionsFromEvent(ev, `ctx-${seqTag}`)
+    if (extractedInjections.length > 0) {
+      pendingContextInjections.push(...extractedInjections)
+    }
+
+    // Track explicit turn boundary events when present
+    if (evType === 'turn/started' || evType === 'turn.started') {
+      if (evTsMs !== undefined && (seenAssistantInTurn || turnStartTsMs === undefined)) {
+        turnStartTsMs = evTsMs
+        seenAssistantInTurn = false
+      }
+      continue
+    }
+
+    if (
+      evType === 'turn/completed' ||
+      evType === 'turn.completed' ||
+      evType === 'turn/ended' ||
+      evType === 'turn/finished'
+    ) {
+      const lastMsg = messages[messages.length - 1]
+      if (lastMsg && lastMsg.role === 'assistant') {
+        const turnDur = parseNonNegativeDurationMs(
+          data.durationMs,
+          data.duration_ms,
+          data.elapsedMs,
+          ev.durationMs,
+          ev.duration_ms,
+          ev.elapsedMs,
+        )
+        if (turnDur !== undefined) {
+          lastMsg.durationMs = turnDur
+        } else if (turnStartTsMs !== undefined && evTsMs !== undefined && evTsMs >= turnStartTsMs) {
+          lastMsg.durationMs = Math.round(evTsMs - turnStartTsMs)
+        }
+      }
+      continue
+    }
+
     const msg = extractMessageFromEvent(ev)
-    if (!msg) continue
+    if (!msg) {
+      // Synthetic/meta user record (not a mid-turn tool_result) can seed turnStartTsMs if none yet
+      if (
+        evType === 'user/message' &&
+        toolResults.length === 0 &&
+        evTsMs !== undefined &&
+        turnStartTsMs === undefined
+      ) {
+        turnStartTsMs = evTsMs
+      }
+      continue
+    }
+
+    if (msg.role === 'user') {
+      if (seenAssistantInTurn) {
+        turnStartTsMs = evTsMs
+        seenAssistantInTurn = false
+      } else if (evTsMs !== undefined) {
+        turnStartTsMs = evTsMs
+      }
+      messages.push(msg)
+      continue
+    }
+
+    // Assistant message
+    seenAssistantInTurn = true
+    if (pendingContextInjections.length > 0) {
+      msg.contextInjections = pendingContextInjections
+      pendingContextInjections = []
+    }
+
+    const explicitDurationMs = parseNonNegativeDurationMs(
+      data.durationMs,
+      data.duration_ms,
+      data.elapsedMs,
+      messageObj.durationMs,
+      messageObj.duration_ms,
+      messageObj.elapsedMs,
+      ev.durationMs,
+      ev.duration_ms,
+      ev.elapsedMs,
+    )
+    if (explicitDurationMs !== undefined) {
+      msg.durationMs = explicitDurationMs
+    } else if (turnStartTsMs !== undefined && evTsMs !== undefined && evTsMs >= turnStartTsMs) {
+      msg.durationMs = Math.round(evTsMs - turnStartTsMs)
+    }
+
     messages.push(msg)
 
-    if (msg.role === 'assistant') {
-      if (msg.text) {
-        lastAssistantText = msg.text
-      }
-      if (Array.isArray(msg.tools) && msg.tools.length > 0) {
-        const data = (ev.data && typeof ev.data === 'object' ? ev.data : ev) as Record<string, unknown>
-        const callTsMs = parseEventTimestampMs(ev, data)
-        for (const trace of msg.tools) {
-          const entry = { trace, callTsMs }
-          allTraces.push(entry)
-          if (trace.id) {
-            toolTraceById.set(trace.id, entry)
-          }
+    if (msg.text) {
+      lastAssistantText = msg.text
+    }
+    if (Array.isArray(msg.tools) && msg.tools.length > 0) {
+      for (const trace of msg.tools) {
+        const entry = { trace, callTsMs: evTsMs }
+        allTraces.push(entry)
+        if (trace.id) {
+          toolTraceById.set(trace.id, entry)
         }
       }
     }
@@ -749,31 +986,51 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
   return { messages, lastAssistantText }
 }
 
-export async function readLastAssistantText(
+export async function readSessionMessages(
   controller: DshSessionController,
   sessionId: string,
   signal: AbortSignal,
-): Promise<string> {
+  maxMessages = 60,
+): Promise<{ messages: ExtractedSessionMessage[]; lastAssistantText: string }> {
   const address = { kind: 'session' as const, sessionId }
+  let best: { messages: ExtractedSessionMessage[]; lastAssistantText: string } = {
+    messages: [],
+    lastAssistantText: '',
+  }
   try {
     if (typeof controller.page === 'function') {
-      const page = await controller.page({ address, maxMessages: 30 }, signal)
-      const { lastAssistantText } = extractMessagesFromRecords(page?.records)
-      if (lastAssistantText) return lastAssistantText
+      const page = await controller.page({ address, maxMessages }, signal)
+      const extracted = extractMessagesFromRecords(page?.records)
+      if (extracted.messages.length > 0 || extracted.lastAssistantText) {
+        return extracted
+      }
+      best = extracted
     }
   } catch {
     // fallback to events
   }
   try {
     if (typeof controller.events === 'function') {
-      const page = await controller.events({ address, maxMessages: 30 }, signal)
-      const { lastAssistantText } = extractMessagesFromRecords(page?.records)
-      if (lastAssistantText) return lastAssistantText
+      const page = await controller.events({ address, maxMessages }, signal)
+      const extracted = extractMessagesFromRecords(page?.records)
+      if (extracted.messages.length > 0 || extracted.lastAssistantText) {
+        return extracted
+      }
+      best = extracted
     }
   } catch {
     // ignore
   }
-  return ''
+  return best
+}
+
+export async function readLastAssistantText(
+  controller: DshSessionController,
+  sessionId: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const { lastAssistantText } = await readSessionMessages(controller, sessionId, signal, 30)
+  return lastAssistantText
 }
 
 function parseModalitiesForVision(val: unknown): boolean | undefined {
@@ -3699,6 +3956,7 @@ export class CapabilityBridge {
         let currentStep = ''
         let timeline: TimelineView | null = null
         let lastAssistantText = ''
+        let messages: ExtractedSessionMessage[] = []
         let projectedPendingQuestion: { key: string; callId?: string; questions: unknown[] } | null = null
 
         if (controller) {
@@ -3749,7 +4007,9 @@ export class CapabilityBridge {
               // optional
             }
           }
-          lastAssistantText = await readLastAssistantText(controller, sessionId, signal)
+          const extracted = await readSessionMessages(controller, sessionId, signal, 60)
+          messages = extracted.messages
+          lastAssistantText = extracted.lastAssistantText
         }
 
         const liveQuestion = this.pendingPanelQuestions.get(sessionId)
@@ -3815,6 +4075,7 @@ export class CapabilityBridge {
           speechAvailable: Boolean(getHostService(this.ctx, 'speechController')),
           currentStep,
           lastAssistantText: lastAssistantText || undefined,
+          messages,
           liveActivity: live,
           lastError,
         })
@@ -5626,12 +5887,44 @@ export class CapabilityBridge {
         if (typeof timer.unref === 'function') timer.unref()
       }
 
+      let livePendingContextInjections: ContextInjectionRecord[] = []
+      let liveTurnStartTsMs: number | undefined
+      let liveInjectionCounter = 0
+
       const emitSessionEvent = (ev: unknown) => {
         client.sendJson({ type: 'event', sessionId, event: ev })
         const unwrapped = unwrapSessionEvent(ev)
-        if (unwrapped && unwrapped.type === 'assistant/message') {
+        if (!unwrapped) return
+        const data = (
+          unwrapped.data && typeof unwrapped.data === 'object' ? unwrapped.data : unwrapped
+        ) as Record<string, unknown>
+        const evTsMs = parseEventTimestampMs(unwrapped, data)
+
+        const seqTag =
+          typeof unwrapped.seq === 'number' ? String(unwrapped.seq) : String(++liveInjectionCounter)
+        const injections = extractContextInjectionsFromEvent(unwrapped, `ctx-${seqTag}`)
+        if (injections.length > 0) {
+          livePendingContextInjections.push(...injections)
+        }
+
+        if (unwrapped.type === 'user/message') {
+          const toolResults = extractToolResultsFromEvent(unwrapped)
+          if (toolResults.length === 0 && evTsMs !== undefined) {
+            liveTurnStartTsMs = evTsMs
+          }
+          return
+        }
+
+        if (unwrapped.type === 'assistant/message') {
           const extracted = extractMessageFromEvent(unwrapped)
           if (extracted) {
+            const contextInjections =
+              livePendingContextInjections.length > 0 ? livePendingContextInjections : undefined
+            livePendingContextInjections = []
+            const durationMs =
+              liveTurnStartTsMs !== undefined && evTsMs !== undefined && evTsMs >= liveTurnStartTsMs
+                ? Math.round(evTsMs - liveTurnStartTsMs)
+                : undefined
             client.sendJson({
               type: 'message',
               sessionId,
@@ -5639,6 +5932,8 @@ export class CapabilityBridge {
               text: extracted.text,
               ...(extracted.reasoning ? { reasoning: extracted.reasoning } : {}),
               ...(extracted.tools ? { tools: extracted.tools } : {}),
+              ...(contextInjections ? { contextInjections } : {}),
+              ...(durationMs !== undefined ? { durationMs } : {}),
               event: unwrapped,
             })
           }
