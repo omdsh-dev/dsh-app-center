@@ -3,7 +3,7 @@
   "id": "paper-reader",
   "name": "论文阅读",
   "description": "arXiv 与本地 PDF 论文的全屏书架、自动中文摘要标签、保留排版与防重叠双语翻译、双侧框选语义问答工作台。",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "icon": "icon.svg",
   "displayMode": "sidebar",
   "hasMainView": true,

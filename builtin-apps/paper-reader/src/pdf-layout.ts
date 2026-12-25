@@ -13,22 +13,39 @@
  *     and clean HiDPI cropped original-equation image fallback only if KaTeX fails or graphical.
  *   - Clickable formulas & paragraphs (`推导/追问`) to attach directly as context chips in Visual Q&A.
  */
-import { analyzePageLayout, resolveVerticalOverlaps, type VerticalFlowItem } from './layout-engine.ts'
+import {
+  analyzePageLayout,
+  applyVlmLayoutRefinement,
+  CURRENT_LAYOUT_VERSION,
+  resolveOverlayPositions,
+  resolveVerticalOverlaps,
+  shouldUseVlmLayoutAssist,
+  type VerticalFlowItem,
+} from './layout-engine.ts'
 import { loadTranslationStore, saveTranslationStore } from './library.ts'
 import {
+  extractPageGraphics,
+  extractRawTextItemsFromPdf,
+  type PdfOperatorListLike,
+  type PdfOpsLike,
+} from './pdf-graphics.ts'
+import {
   computeUniformScale,
+  getVlmCapabilityState,
+  refinePageLayoutWithVlm,
   renderTranslatedBlockHtml,
+  sanitizeFormulaConditionNote,
   translatePageBlocksPureLlm,
 } from './pure-llm.ts'
 import type {
   InteractionMode,
   LayoutBlock,
   NonTextRegion,
+  PageGraphicsData,
   PageLayout,
   PageTranslateStatus,
   PaperRecord,
   PaperTranslationStore,
-  RawTextItem,
   ReadingMode,
   TextSelectionContext,
   ZoomMode,
@@ -61,6 +78,7 @@ interface PdfPageProxy {
     transform?: number[]
   }): { promise: Promise<void>; cancel(): void }
   getTextContent(): Promise<{ items: PdfTextContentItem[] }>
+  getOperatorList(): Promise<PdfOperatorListLike>
 }
 
 interface PdfDocumentProxy {
@@ -71,6 +89,7 @@ interface PdfDocumentProxy {
 
 interface PdfJsModule {
   GlobalWorkerOptions: { workerSrc: string }
+  OPS: PdfOpsLike
   Util: {
     transform(m1: number[], m2: number[]): number[]
   }
@@ -130,8 +149,16 @@ export async function extractFirstPagesText(
       const page = await doc.getPage(p)
       const vp = page.getViewport({ scale: 1.0 })
       const tc = await page.getTextContent()
-      const rawItems = extractRawTextItems(pdfjs, vp, tc.items)
-      const layout = analyzePageLayout(rawItems, vp.width, vp.height, p)
+      const rawItems = extractRawTextItemsFromPdf(pdfjs, vp, tc.items)
+      let graphics: PageGraphicsData | undefined
+      try {
+        if (pdfjs.OPS && typeof page.getOperatorList === 'function') {
+          graphics = await extractPageGraphics(pdfjs, page, vp, p)
+        }
+      } catch {
+        // gracefully degrade when operator list is unavailable
+      }
+      const layout = analyzePageLayout(rawItems, vp.width, vp.height, p, graphics)
       const joined = layout.blocks.map((b) => b.text).join('\n')
       if (joined) parts.push(`--- Page ${p} ---\n${joined}`)
     }
@@ -143,38 +170,6 @@ export async function extractFirstPagesText(
       // ignore
     }
   }
-}
-
-function extractRawTextItems(
-  pdfjs: PdfJsModule,
-  viewport: PdfViewport,
-  items: PdfTextContentItem[],
-): RawTextItem[] {
-  const rawItems: RawTextItem[] = []
-  for (const item of items) {
-    if (!item || typeof item.str !== 'string' || !Array.isArray(item.transform)) continue
-    if (!item.str.trim()) continue
-    const tx = pdfjs.Util.transform(viewport.transform, item.transform)
-    const fontHeight = Math.max(4, Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]) || 10)
-    // Derive viewport-accurate horizontal width from transformed endpoint when available
-    const rawW = Number(item.width || 0)
-    const scaleX = Math.hypot(viewport.transform[0], viewport.transform[1]) || viewport.scale || 1
-    const width = Math.max(0, rawW * scaleX)
-    const x = tx[4]
-    const y = tx[5] - fontHeight
-    const height = Math.max(fontHeight, Number(item.height || 0) * scaleX)
-    rawItems.push({
-      str: item.str,
-      x,
-      y,
-      width,
-      height,
-      fontSize: fontHeight,
-      fontName: String(item.fontName || ''),
-      hasEOL: Boolean(item.hasEOL),
-    })
-  }
-  return rawItems
 }
 
 export interface PdfViewerCallbacks {
@@ -222,27 +217,32 @@ function regionHasVisualInk(
     return false
   }
 
-  const stepX = Math.max(1, Math.floor(sw / 36))
-  const stepY = Math.max(1, Math.floor(sh / 36))
+  // Ignore 3px border bleed around whitespace-gap fallback crops and sample denser (64x64)
+  const borderX = Math.min(Math.round(3 * dpr), Math.floor(sw / 8))
+  const borderY = Math.min(Math.round(3 * dpr), Math.floor(sh / 8))
+  const innerW = Math.max(1, sw - borderX * 2)
+  const innerH = Math.max(1, sh - borderY * 2)
+  const stepX = Math.max(1, Math.floor(innerW / 64))
+  const stepY = Math.max(1, Math.floor(innerH / 64))
   let nonWhite = 0
   let total = 0
 
-  for (let y = 0; y < sh; y += stepY) {
-    for (let x = 0; x < sw; x += stepX) {
+  for (let y = borderY; y < sh - borderY; y += stepY) {
+    for (let x = borderX; x < sw - borderX; x += stepX) {
       const idx = (y * sw + x) * 4
       const r = data[idx]
       const g = data[idx + 1]
       const b = data[idx + 2]
       const a = data[idx + 3]
       total += 1
-      if (a > 20 && (r < 236 || g < 236 || b < 236)) {
+      if (a > 20 && (r < 245 || g < 245 || b < 245)) {
         nonWhite += 1
       }
     }
   }
 
   const ratio = nonWhite / Math.max(1, total)
-  return ratio >= 0.008 && nonWhite >= 4
+  return ratio >= 0.004 && nonWhite >= 3
 }
 
 function cropCanvasRegionDataUrl(
@@ -266,18 +266,40 @@ function cropCanvasRegionDataUrl(
   return tmp.toDataURL('image/png')
 }
 
+function encodeCanvasForVlmJpeg(sourceCanvas: HTMLCanvasElement, maxDim = 1024, quality = 0.78): string | null {
+  const srcW = sourceCanvas.width
+  const srcH = sourceCanvas.height
+  if (srcW <= 4 || srcH <= 4) return null
+  const longest = Math.max(srcW, srcH)
+  const ratio = longest > maxDim ? maxDim / longest : 1
+  const outW = Math.max(1, Math.round(srcW * ratio))
+  const outH = Math.max(1, Math.round(srcH * ratio))
+
+  const tmp = document.createElement('canvas')
+  tmp.width = outW
+  tmp.height = outH
+  const ctx = tmp.getContext('2d')
+  if (!ctx) return null
+  ctx.fillStyle = '#FFFFFF'
+  ctx.fillRect(0, 0, outW, outH)
+  ctx.drawImage(sourceCanvas, 0, 0, srcW, srcH, 0, 0, outW, outH)
+  return tmp.toDataURL('image/jpeg', quality)
+}
+
 /**
- * Computes comfortable Chinese font size against the block's TRUE full column width so
- * single-line sentences never wrap into 2 awkward lines when column space is available.
+ * Computes comfortable Chinese font size against the block's TRUE render width (minus horizontal padding)
+ * so paragraphs stay crisp, balanced, and avoid vertical drift.
  */
 function fitTranslatedFontSize(
   block: LayoutBlock,
   translatedText: string,
   renderWidthPx: number,
   scale: number,
+  surfaceKind: 'side-by-side' | 'overlay' = 'side-by-side',
 ): number {
   const basePx = block.fontSize * scale
-  const boxW = Math.max(48, renderWidthPx)
+  const horizPad = block.boxed ? 20 : 8
+  const boxW = Math.max(44, renderWidthPx - horizPad)
   const boxH = Math.max(16, block.height * scale)
 
   if (block.kind === 'title') {
@@ -301,13 +323,20 @@ function fitTranslatedFontSize(
   glyphUnits = Math.max(4, glyphUnits)
 
   let fontPx = Math.min(basePx * 0.98, 16)
-  const minPx = Math.max(9, basePx * 0.72)
-  const lineRatio = 1.4
+  const minPx =
+    surfaceKind === 'overlay'
+      ? Math.max(8, basePx * 0.66)
+      : Math.max(8.5, basePx * 0.68)
+  const lineRatio = surfaceKind === 'overlay' ? 1.34 : 1.36
+  const heightAllowance = surfaceKind === 'overlay' ? 0.96 : 1.02
 
   // If the original block was a single line, prioritize keeping it on 1 clean line when possible
-  const targetH = block.lineCount === 1 ? Math.max(boxH * 1.15, fontPx * lineRatio) : boxH * 1.15
+  const targetH =
+    block.lineCount === 1
+      ? Math.max(boxH * heightAllowance, fontPx * lineRatio)
+      : boxH * heightAllowance
 
-  for (let iter = 0; iter < 8; iter += 1) {
+  for (let iter = 0; iter < 10; iter += 1) {
     const charsPerLine = Math.max(4, Math.floor(boxW / Math.max(6, fontPx * 1.0)))
     const estLines = Math.ceil(glyphUnits / charsPerLine)
     const estHeight = estLines * fontPx * lineRatio
@@ -337,6 +366,8 @@ export class PdfPaperViewer {
   private pageDims = new Map<number, { width: number; height: number }>()
   private slots = new Map<number, RenderedPageSlot>()
   private layouts = new Map<number, PageLayout>()
+  private pageGraphics = new Map<number, PageGraphicsData>()
+  private vlmRefinedPages = new Set<number>()
   private translationStore: PaperTranslationStore | null = null
   private translationVersions = new Map<number, number>()
   private pageStatuses = new Map<number, PageTranslateStatus>()
@@ -358,6 +389,7 @@ export class PdfPaperViewer {
   private readonly onViewportScroll: () => void
   private readonly onKeyDown: (ev: KeyboardEvent) => void
   private readonly onKeyUp: (ev: KeyboardEvent) => void
+  private readonly onWindowBlur: () => void
 
   constructor(containerEl: HTMLElement, callbacks: PdfViewerCallbacks) {
     this.containerEl = containerEl
@@ -437,8 +469,15 @@ export class PdfPaperViewer {
         this.containerEl.classList.remove('pr-alt-peek')
       }
     }
+    this.onWindowBlur = () => {
+      if (this.altPeekActive) {
+        this.altPeekActive = false
+        this.containerEl.classList.remove('pr-alt-peek')
+      }
+    }
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
+    window.addEventListener('blur', this.onWindowBlur)
   }
 
   public getMode(): ReadingMode {
@@ -516,6 +555,8 @@ export class PdfPaperViewer {
 
     this.slots.clear()
     this.layouts.clear()
+    this.pageGraphics.clear()
+    this.vlmRefinedPages.clear()
     this.pageDims.clear()
     this.translationVersions.clear()
     this.pageStatuses.clear()
@@ -546,11 +587,16 @@ export class PdfPaperViewer {
       if (pNum > 0 && entry && Object.keys(entry.blocks).length > 0) {
         this.pageStatuses.set(pNum, 'done')
         this.translationVersions.set(pNum, 1)
+        if (entry.vlmRefined) {
+          this.vlmRefinedPages.add(pNum)
+        }
         translatedPages.push(pNum)
       }
     }
-    if (translatedPages.length > 0) {
-      this.callbacks.onTranslatedPagesChange?.(translatedPages.sort((a, b) => a - b))
+    translatedPages.sort((a, b) => a - b)
+    const prevTranslatedCount = paper.translatedPages?.length ?? 0
+    if (translatedPages.length > 0 || prevTranslatedCount !== translatedPages.length) {
+      this.callbacks.onTranslatedPagesChange?.(translatedPages)
     }
 
     const firstPage = await doc.getPage(1)
@@ -599,6 +645,10 @@ export class PdfPaperViewer {
   public setMode(nextMode: ReadingMode): void {
     if (this.mode === nextMode) return
     this.mode = nextMode
+    if (this.altPeekActive) {
+      this.altPeekActive = false
+      this.containerEl.classList.remove('pr-alt-peek')
+    }
     this.hideSelectionPopover()
     if (!this.pdfDoc) return
 
@@ -748,6 +798,8 @@ export class PdfPaperViewer {
     const clamped = Math.max(1, Math.min(this.numPages, page))
     if (force && this.translationStore) {
       delete this.translationStore.pages[clamped]
+      this.vlmRefinedPages.delete(clamped)
+      this.layouts.delete(clamped)
       this.pageErrors.delete(clamped)
       this.pageStatuses.set(clamped, 'queued')
       this.callbacks.onTranslateStatusChange?.(clamped, 'queued')
@@ -780,6 +832,7 @@ export class PdfPaperViewer {
     document.removeEventListener('mouseup', this.onDocSelectionChange)
     window.removeEventListener('keydown', this.onKeyDown)
     window.removeEventListener('keyup', this.onKeyUp)
+    window.removeEventListener('blur', this.onWindowBlur)
     this.hideSelectionPopover()
     if (this.pdfDoc) {
       void this.pdfDoc.destroy()
@@ -916,9 +969,21 @@ export class PdfPaperViewer {
     const viewport = pdfPage.getViewport({ scale: 1.0 })
     this.pageDims.set(pageNum, { width: viewport.width, height: viewport.height })
     const textContent = await pdfPage.getTextContent()
-    const rawItems = extractRawTextItems(pdfjs, viewport, textContent.items)
+    const rawItems = extractRawTextItemsFromPdf(pdfjs, viewport, textContent.items)
 
-    const layout = analyzePageLayout(rawItems, viewport.width, viewport.height, pageNum)
+    let graphics = this.pageGraphics.get(pageNum)
+    if (!graphics) {
+      try {
+        if (pdfjs.OPS && typeof pdfPage.getOperatorList === 'function') {
+          graphics = await extractPageGraphics(pdfjs, pdfPage, viewport, pageNum)
+          this.pageGraphics.set(pageNum, graphics)
+        }
+      } catch {
+        // gracefully degrade when operator list extraction fails
+      }
+    }
+
+    const layout = analyzePageLayout(rawItems, viewport.width, viewport.height, pageNum, graphics)
     this.layouts.set(pageNum, layout)
     return layout
   }
@@ -1048,8 +1113,10 @@ export class PdfPaperViewer {
       }
 
       const pageTrans = this.translationStore?.pages[pageNum]?.blocks ?? {}
+      let overlayLayer: HTMLDivElement | null = null
       if (targetMode === 'overlay' && layout) {
-        origSurface.appendChild(this.buildOverlayLayer(layout, pageTrans, targetScale, status))
+        overlayLayer = this.buildOverlayLayer(layout, pageTrans, targetScale, status)
+        origSurface.appendChild(overlayLayer)
       }
 
       frame.appendChild(origSurface)
@@ -1071,10 +1138,35 @@ export class PdfPaperViewer {
       if (transSurface && layout && !transSurface.classList.contains('is-sheet-empty')) {
         const targetEl = transSurface
         const baseH = pageH
-        requestAnimationFrame(() => {
+        const s = targetScale
+        const rowEl = slot.rowEl
+        const runReflow = () => {
           if (nonce !== slot.renderNonce) return
-          this.reflowSideBySideSurface(targetEl, baseH)
-        })
+          this.reflowSideBySideSurface(targetEl, baseH, s, rowEl)
+        }
+        requestAnimationFrame(runReflow)
+        if (typeof document !== 'undefined' && document.fonts && document.fonts.status !== 'loaded') {
+          void document.fonts.ready.then(() => {
+            requestAnimationFrame(runReflow)
+          })
+        }
+      }
+
+      // Run post-mount collision guard & iterative font-fit on Overlay translated blocks
+      if (overlayLayer && layout && Object.keys(pageTrans).length > 0) {
+        const targetOverlay = overlayLayer
+        const targetLayout = layout
+        const s = targetScale
+        const runOverlayReflow = () => {
+          if (nonce !== slot.renderNonce) return
+          this.reflowOverlayLayer(targetOverlay, targetLayout, s)
+        }
+        requestAnimationFrame(runOverlayReflow)
+        if (typeof document !== 'undefined' && document.fonts && document.fonts.status !== 'loaded') {
+          void document.fonts.ready.then(() => {
+            requestAnimationFrame(runOverlayReflow)
+          })
+        }
       }
     } catch (err) {
       if (nonce === slot.renderNonce) {
@@ -1110,8 +1202,12 @@ export class PdfPaperViewer {
     return layer
   }
 
-  private computeBlockRenderRect(block: LayoutBlock, layout: PageLayout, scale: number): { left: number; width: number } {
-    // Use true column width so translated prose never wraps into 2 lines prematurely!
+  private computeBlockRenderRect(
+    block: LayoutBlock,
+    layout: PageLayout,
+    scale: number,
+    surfaceKind: 'side-by-side' | 'overlay' = 'side-by-side',
+  ): { left: number; width: number } {
     const colBound =
       block.column === -1
         ? layout.columnBounds.full
@@ -1119,12 +1215,52 @@ export class PdfPaperViewer {
           ? layout.columnBounds.col1
           : layout.columnBounds.col0
 
-    const leftUnscaled =
-      block.kind === 'title' ? block.x : Math.min(block.x, block.columnLeft)
+    // 1. Boxed prose (`block.boxed` + `block.boxRect`): position inside boxRect
+    if (block.boxed && block.boxRect) {
+      const inset = surfaceKind === 'overlay' ? 3 : 0
+      const boxLeft = block.boxRect.x + inset
+      const boxWidth = Math.max(40, block.boxRect.width - inset * 2)
+      return {
+        left: boxLeft * scale,
+        width: boxWidth * scale,
+      }
+    }
+
     const maxRight =
       block.column === 0 && layout.columnCount === 2 && layout.columnSplitX
         ? layout.columnSplitX - 4
         : Math.max(colBound.right, block.x + block.width)
+
+    // 2. Centered / Right-aligned blocks (Title, authors, emails, Abstract, centered captions)
+    if (block.align === 'center' || block.align === 'right') {
+      const leftUnscaled = colBound.left
+      const spanW = Math.max(block.width, Math.min(colBound.width, maxRight - leftUnscaled))
+      return {
+        left: leftUnscaled * scale,
+        width: spanW * scale,
+      }
+    }
+
+    // 3. Preserve genuine horizontal indentation (e.g. Abstract with symmetric inset, indented list items)
+    const leftIndent = block.x - colBound.left
+    if (leftIndent >= 10) {
+      const leftUnscaled = block.x
+      const rightGap = colBound.right - (block.x + block.width)
+      let widthUnscaled: number
+      if (rightGap >= 10 && Math.abs(leftIndent - rightGap) <= 28) {
+        const symmetricRight = colBound.right - Math.min(leftIndent, rightGap)
+        widthUnscaled = Math.max(block.width, symmetricRight - leftUnscaled)
+      } else {
+        widthUnscaled = Math.max(block.width, Math.min(block.columnWidth, Math.max(40, maxRight - leftUnscaled)))
+      }
+      return {
+        left: leftUnscaled * scale,
+        width: widthUnscaled * scale,
+      }
+    }
+
+    // 4. Standard flush-left prose/heading: span full column width so translated text never wraps prematurely
+    const leftUnscaled = Math.min(block.x, block.columnLeft)
     const widthUnscaled = Math.max(
       block.width,
       Math.min(block.columnWidth, Math.max(40, maxRight - leftUnscaled)),
@@ -1150,35 +1286,63 @@ export class PdfPaperViewer {
       if (block.kind === 'formula' || block.kind === 'table') continue
       const zh = translations[block.id]
 
+      const rect = this.computeBlockRenderRect(block, layout, scale, 'overlay')
+      // Cover union(block bounds, render rect) with 2-3px vertical bleed so ZERO English descenders peek out;
+      // for boxed blocks, stay inset inside boxRect so the PDF's native box border remains intact!
+      let maskLeft: number
+      let maskRight: number
+      let maskTop = Math.max(0, block.y * scale - 2)
+      let maskMinH = block.height * scale + 4
+
+      if (block.boxed && block.boxRect) {
+        const boxInnerLeft = (block.boxRect.x + 3) * scale
+        const boxInnerRight = (block.boxRect.x + block.boxRect.width - 3) * scale
+        maskLeft = Math.max(boxInnerLeft, Math.min(rect.left, block.x * scale - 1))
+        maskRight = Math.min(boxInnerRight, Math.max(rect.left + rect.width, (block.x + block.width) * scale + 1))
+        maskTop = Math.max((block.boxRect.y + 2) * scale, maskTop)
+      } else {
+        maskLeft = Math.max(0, Math.min(block.x * scale, rect.left) - 2)
+        maskRight = Math.min(
+          layout.width * scale,
+          Math.max((block.x + block.width) * scale, rect.left + rect.width) + 2,
+        )
+      }
+      const maskWidth = Math.max(24, maskRight - maskLeft)
+
       if (!zh) {
         if (status === 'translating' || status === 'queued') {
-          const rect = this.computeBlockRenderRect(block, layout, scale)
           const el = document.createElement('div')
           el.className = `pr-overlay-block pr-kind-${block.kind} is-pending`
-          el.style.left = `${Math.max(0, rect.left - 2)}px`
-          el.style.top = `${Math.max(0, block.y * scale - 1)}px`
-          el.style.width = `${rect.width + 4}px`
-          el.style.minHeight = `${block.height * scale + 2}px`
+          el.style.left = `${maskLeft}px`
+          el.style.top = `${maskTop}px`
+          el.style.width = `${maskWidth}px`
+          el.style.minHeight = `${maskMinH}px`
           el.innerHTML = '<span class="pr-block-shimmer"></span>'
           layer.appendChild(el)
         }
         continue
       }
 
-      const rect = this.computeBlockRenderRect(block, layout, scale)
       const rendered = renderTranslatedBlockHtml(zh)
       const el = document.createElement('div')
       el.className = `pr-overlay-block pr-kind-${block.kind}`
-      el.dataset.blockId = block.id
-      el.dataset.page = String(layout.page)
-      el.style.left = `${Math.max(0, rect.left - 2)}px`
-      el.style.top = `${Math.max(0, block.y * scale - 1)}px`
-      el.style.width = `${rect.width + 4}px`
-      el.style.minHeight = `${block.height * scale + 2}px`
+      if (block.align === 'center') el.classList.add('pr-align-center')
+      else if (block.align === 'right') el.classList.add('pr-align-right')
+      if (block.boxed) el.classList.add('pr-overlay-boxed')
 
-      const fittedPx = fitTranslatedFontSize(block, zh, rect.width, scale)
+      el.dataset.blockId = block.id
+      el.dataset.overlayId = `ov:${block.id}`
+      el.dataset.overlayCol = String(block.column)
+      el.dataset.page = String(layout.page)
+      el.style.left = `${maskLeft}px`
+      el.style.top = `${maskTop}px`
+      el.style.width = `${maskWidth}px`
+      el.style.minHeight = `${maskMinH}px`
+
+      const fittedPx = fitTranslatedFontSize(block, zh, maskWidth, scale, 'overlay')
+      el.dataset.overlayFont = String(fittedPx)
       el.style.fontSize = `${fittedPx}px`
-      el.style.lineHeight = `${Math.round(fittedPx * 1.42 * 10) / 10}px`
+      el.style.lineHeight = `${Math.round(fittedPx * 1.34 * 10) / 10}px`
       el.title = '按住 Alt 查看英文原文 · 悬停点击可追问'
 
       const span = document.createElement('span')
@@ -1190,6 +1354,101 @@ export class PdfPaperViewer {
     }
 
     return layer
+  }
+
+  /**
+   * Post-mount collision guard for Overlay mode: computes clearance to the next sibling block
+   * or protected obstacle (formula, table, figure), iteratively shrinks fontSize (down to 8px)
+   * and tightens lineHeight (down to 1.26), and clamps maxHeight with hover-expand if still taller.
+   */
+  private reflowOverlayLayer(overlayLayer: HTMLDivElement, layout: PageLayout, scale: number): void {
+    const nodes = Array.from(overlayLayer.querySelectorAll<HTMLElement>('.pr-overlay-block[data-overlay-id]'))
+    if (nodes.length === 0) return
+
+    const items: VerticalFlowItem[] = []
+    const elById = new Map<string, HTMLElement>()
+
+    for (const el of nodes) {
+      const id = el.dataset.overlayId || ''
+      if (!id) continue
+      const colRaw = Number(el.dataset.overlayCol || '0')
+      const column: -1 | 0 | 1 = colRaw === -1 ? -1 : colRaw === 1 ? 1 : 0
+      // Reset any prior clamp before measuring
+      el.style.maxHeight = ''
+      el.classList.remove('is-clamped')
+      items.push({
+        id,
+        column,
+        x: el.offsetLeft,
+        y: el.offsetTop,
+        width: Math.max(16, el.offsetWidth),
+        height: Math.max(10, el.offsetHeight),
+      })
+      elById.set(id, el)
+    }
+
+    // Add fixed protected obstacles (figures, tables, formulas) so overlay prose NEVER covers them!
+    const blockMap = new Map<string, LayoutBlock>(layout.blocks.map((b) => [b.id, b]))
+    const splitX = layout.columnSplitX ?? layout.width * 0.5
+    const inferCol = (r: { x: number; width: number; blockId?: string }): -1 | 0 | 1 => {
+      if (r.blockId) {
+        const blk = blockMap.get(r.blockId)
+        if (blk) return blk.column
+      }
+      if (layout.columnCount === 1) return 0
+      if (r.x + r.width <= splitX + 8) return 0
+      if (r.x >= splitX - 8) return 1
+      return -1
+    }
+
+    const coveredBlockIds = new Set<string>()
+    for (const r of layout.nonTextRegions) {
+      if (r.blockId) coveredBlockIds.add(r.blockId)
+      items.push({
+        id: `obs-r:${r.id}`,
+        column: inferCol(r),
+        x: r.x * scale,
+        y: r.y * scale,
+        width: Math.max(8, r.width * scale),
+        height: Math.max(8, r.height * scale),
+      })
+    }
+    for (const b of layout.blocks) {
+      if ((b.kind === 'formula' || b.kind === 'table') && !coveredBlockIds.has(b.id)) {
+        items.push({
+          id: `obs-b:${b.id}`,
+          column: b.column,
+          x: b.x * scale,
+          y: b.y * scale,
+          width: Math.max(8, b.width * scale),
+          height: Math.max(8, b.height * scale),
+        })
+      }
+    }
+
+    const minGap = Math.max(2, Math.round(2 * scale))
+    const { maxHeights } = resolveOverlayPositions(items, layout.height * scale, minGap)
+
+    for (const [id, el] of elById) {
+      const avail = maxHeights.get(id)
+      if (!avail || el.offsetHeight <= avail + 0.5) continue
+
+      let fontPx = Number(el.dataset.overlayFont || parseFloat(el.style.fontSize) || 11)
+      let lineRatio = 1.32
+
+      for (let iter = 0; iter < 10 && el.offsetHeight > avail + 0.5; iter += 1) {
+        if (fontPx <= 8 && lineRatio <= 1.26) break
+        fontPx = Math.max(8, Math.round(fontPx * 0.92 * 10) / 10)
+        lineRatio = Math.max(1.26, Math.round((lineRatio - 0.02) * 100) / 100)
+        el.style.fontSize = `${fontPx}px`
+        el.style.lineHeight = `${Math.round(fontPx * lineRatio * 10) / 10}px`
+      }
+
+      if (el.offsetHeight > avail + 1) {
+        el.style.maxHeight = `${Math.max(14, Math.floor(avail))}px`
+        el.classList.add('is-clamped')
+      }
+    }
   }
 
   private buildSideBySidePage(
@@ -1234,15 +1493,20 @@ export class PdfPaperViewer {
       return -1
     }
 
-    // 1. Place razor-sharp HiDPI cropped Table plates, Display Equation plates (+ optional condition translation), and Figure plates!
+    // 1. Place razor-sharp HiDPI cropped Table plates, Display Equation plates (+ sanitized condition note), and Figure/Logo plates!
     for (const region of layout.nonTextRegions) {
-      if (!regionHasVisualInk(origCanvas, region, scale, dpr)) continue
+      // Trust graphics-backed / blockId-linked / frameless regions directly; only ink-gate blind whitespace-gap fallbacks!
+      const isTrustedRegion = Boolean(region.blockId || region.frameless || region.subtype)
+      if (!isTrustedRegion && !regionHasVisualInk(origCanvas, region, scale, dpr)) continue
       const cropUrl = cropCanvasRegionDataUrl(origCanvas, region, scale, dpr)
       if (!cropUrl) continue
 
       const col = inferRegionCol(region)
       const fig = document.createElement('div')
       fig.className = `pr-figure-crop pr-figure-${region.kind}`
+      if (region.frameless !== false) fig.classList.add('is-frameless')
+      if (region.subtype) fig.classList.add(`pr-subtype-${region.subtype}`)
+
       fig.dataset.regionId = region.id
       fig.dataset.flowId = `r:${region.id}`
       fig.dataset.flowCol = String(col)
@@ -1259,7 +1523,7 @@ export class PdfPaperViewer {
       const img = document.createElement('img')
       img.src = cropUrl
       img.style.width = '100%'
-      img.style.height = `${Math.round(region.height * scale)}px`
+      img.style.height = 'auto'
       img.alt =
         region.kind === 'table'
           ? '表格原图'
@@ -1269,15 +1533,17 @@ export class PdfPaperViewer {
       img.draggable = false
       fig.appendChild(img)
 
-      // If this is a display formula WITH translated English condition prose (`where` -> `其中`, etc.),
-      // render the crisp Chinese condition note right below the preserved HiDPI equation crop!
+      // If this is a display formula WITH valid translated English condition prose (`where` -> `其中`, etc.),
+      // sanitize and render the crisp Chinese condition note right below the preserved HiDPI equation crop!
       if (region.kind === 'formula' && region.blockId) {
         const formulaBlock = blockMap.get(region.blockId)
-        const condZh = translations[region.blockId]
-        if (formulaBlock && condZh) {
+        const rawCondZh = translations[region.blockId]
+        const safeCondZh =
+          formulaBlock && rawCondZh ? sanitizeFormulaConditionNote(rawCondZh, formulaBlock.text) : ''
+        if (formulaBlock && safeCondZh) {
           const condEl = document.createElement('div')
           condEl.className = 'pr-formula-cond-note'
-          const rendered = renderTranslatedBlockHtml(condZh)
+          const rendered = renderTranslatedBlockHtml(safeCondZh)
           condEl.innerHTML = rendered.html
           fig.appendChild(condEl)
         }
@@ -1296,7 +1562,7 @@ export class PdfPaperViewer {
       surface.appendChild(fig)
     }
 
-    // 2. Place translated prose, headings, captions, footnotes at true full column width
+    // 2. Place translated prose, headings, captions, footnotes at true column/aligned/indented/boxed rect
     for (const block of layout.blocks) {
       if (block.kind === 'header-footer' || block.kind === 'table' || block.kind === 'formula') {
         continue
@@ -1305,10 +1571,14 @@ export class PdfPaperViewer {
       const zh = translations[block.id]
       if (!zh) continue
 
-      const rect = this.computeBlockRenderRect(block, layout, scale)
+      const rect = this.computeBlockRenderRect(block, layout, scale, 'side-by-side')
       const rendered = renderTranslatedBlockHtml(zh)
       const el = document.createElement('div')
       el.className = `pr-trans-block pr-kind-${block.kind}`
+      if (block.align === 'center') el.classList.add('pr-align-center')
+      else if (block.align === 'right') el.classList.add('pr-align-right')
+      if (block.boxed) el.classList.add('pr-trans-boxed')
+
       el.dataset.blockId = block.id
       el.dataset.flowId = `b:${block.id}`
       el.dataset.flowCol = String(block.column)
@@ -1319,9 +1589,9 @@ export class PdfPaperViewer {
       el.style.top = `${block.y * scale}px`
       el.style.width = `${rect.width}px`
 
-      const fittedPx = fitTranslatedFontSize(block, zh, rect.width, scale)
+      const fittedPx = fitTranslatedFontSize(block, zh, rect.width, scale, 'side-by-side')
       el.style.fontSize = `${fittedPx}px`
-      el.style.lineHeight = `${Math.round(fittedPx * 1.44 * 10) / 10}px`
+      el.style.lineHeight = `${Math.round(fittedPx * 1.36 * 10) / 10}px`
 
       const span = document.createElement('span')
       span.className = 'pr-trans-text'
@@ -1337,9 +1607,15 @@ export class PdfPaperViewer {
 
   /**
    * Measures real rendered DOM heights on the Side-by-Side translated surface and applies
-   * `resolveVerticalOverlaps` so paragraphs, formulas, tables, and figures NEVER collide!
+   * horizontal-overlap-aware `resolveVerticalOverlaps` so paragraphs, formulas, tables,
+   * and figures NEVER collide while preserving side-by-side siblings and syncing row height!
    */
-  private reflowSideBySideSurface(surface: HTMLDivElement, baseHeight: number): void {
+  private reflowSideBySideSurface(
+    surface: HTMLDivElement,
+    baseHeight: number,
+    scale: number,
+    slotRowEl?: HTMLDivElement,
+  ): void {
     const nodes = Array.from(surface.querySelectorAll<HTMLElement>('[data-flow-id]'))
     if (nodes.length === 0) return
 
@@ -1359,13 +1635,17 @@ export class PdfPaperViewer {
       elById.set(id, el)
     }
 
-    const { positions, contentBottom } = resolveVerticalOverlaps(flowItems, 6)
+    const minGap = Math.max(2, Math.round(3 * scale))
+    const { positions, contentBottom } = resolveVerticalOverlaps(flowItems, minGap)
     for (const [id, nextY] of positions) {
       const el = elById.get(id)
       if (el) el.style.top = `${nextY}px`
     }
     const finalHeight = Math.max(baseHeight, contentBottom + 24)
     surface.style.minHeight = `${finalHeight}px`
+    if (slotRowEl) {
+      slotRowEl.style.minHeight = `${finalHeight + 40}px`
+    }
   }
 
   private createBlockAskButton(block: LayoutBlock, label: string): HTMLButtonElement {
@@ -1509,6 +1789,29 @@ export class PdfPaperViewer {
     }
   }
 
+  private async capturePageJpegForVlm(pageNum: number): Promise<string | null> {
+    const existingCanvas = this.slots.get(pageNum)?.canvas
+    if (existingCanvas && existingCanvas.width > 0 && existingCanvas.height > 0) {
+      return encodeCanvasForVlmJpeg(existingCanvas, 1024, 0.78)
+    }
+    if (!this.pdfDoc) return null
+    try {
+      const pdfPage = await this.pdfDoc.getPage(pageNum)
+      const viewport = pdfPage.getViewport({ scale: 1.0 })
+      const offscreen = document.createElement('canvas')
+      offscreen.width = Math.max(1, Math.round(viewport.width))
+      offscreen.height = Math.max(1, Math.round(viewport.height))
+      const ctx = offscreen.getContext('2d')
+      if (!ctx) return null
+      ctx.fillStyle = '#FFFFFF'
+      ctx.fillRect(0, 0, offscreen.width, offscreen.height)
+      await pdfPage.render({ canvasContext: ctx, viewport }).promise
+      return encodeCanvasForVlmJpeg(offscreen, 1024, 0.78)
+    } catch {
+      return null
+    }
+  }
+
   private async drainTranslationQueue(): Promise<void> {
     if (this.translatingActive) return
     this.translatingActive = true
@@ -1528,8 +1831,33 @@ export class PdfPaperViewer {
         await this.renderPage(page, true)
 
         try {
-          const layout = await this.ensurePageLayout(page)
+          let layout = await this.ensurePageLayout(page)
           if (!layout || gen !== this.translateGeneration) continue
+
+          // On-demand Hybrid VLM Layout Assist (ONLY on genuinely complex/ambiguous pages!)
+          let vlmRefined = this.vlmRefinedPages.has(page)
+          const graphics = this.pageGraphics.get(page)
+          const assist = shouldUseVlmLayoutAssist(layout, graphics)
+          if (assist.needed && getVlmCapabilityState() !== 'unsupported' && !vlmRefined) {
+            const pageJpeg = await this.capturePageJpegForVlm(page)
+            if (gen !== this.translateGeneration) break
+            if (pageJpeg) {
+              const refinement = await refinePageLayoutWithVlm({
+                page,
+                paperTitle: this.currentPaper.title,
+                layout,
+                pageImageDataUrl: pageJpeg,
+              })
+              if (gen !== this.translateGeneration) break
+              if (refinement) {
+                layout = applyVlmLayoutRefinement(layout, refinement)
+                this.layouts.set(page, layout)
+                this.vlmRefinedPages.add(page)
+                vlmRefined = true
+              }
+            }
+          }
+
           const targets = layout.blocks.filter((b) => b.translatable && b.text.length >= 3)
           if (targets.length === 0) {
             this.pageStatuses.set(page, 'done')
@@ -1548,6 +1876,8 @@ export class PdfPaperViewer {
           this.translationStore.pages[page] = {
             page,
             translatedAt: new Date().toISOString(),
+            layoutVersion: CURRENT_LAYOUT_VERSION,
+            ...(vlmRefined ? { vlmRefined: true } : {}),
             blocks: parsedMap,
           }
           await saveTranslationStore(this.translationStore)

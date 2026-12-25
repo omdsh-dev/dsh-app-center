@@ -1346,14 +1346,28 @@ body.pr-embedded .pr-topbar {
 .pr-overlay-block {
   position: absolute;
   pointer-events: auto;
-  background: rgba(255, 255, 255, 0.96);
+  background: #FFFFFF;
   color: #14161A;
   padding: 1px 4px;
-  border-radius: 4px;
+  border-radius: 3px;
   word-break: normal;
   overflow-wrap: break-word;
   text-wrap: pretty;
   transition: box-shadow 120ms var(--ui-ease), z-index 0s;
+}
+
+.pr-overlay-block.pr-overlay-boxed {
+  padding: 2px 6px;
+}
+
+.pr-overlay-block.is-clamped {
+  overflow: hidden;
+}
+
+.pr-overlay-block.is-clamped:hover {
+  max-height: none !important;
+  overflow: visible;
+  z-index: 14;
 }
 
 .pr-overlay-block.pr-kind-title,
@@ -1372,8 +1386,27 @@ body.pr-embedded .pr-topbar {
 }
 
 .pr-overlay-block:hover {
-  z-index: 12;
+  z-index: 14;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14), 0 0 0 1.5px var(--ui-accent);
+}
+
+/* Explicit light overrides inside Overlay (PDF surface underneath is always white, even in dark mode) */
+.pr-overlay-layer .pr-math-clean,
+.pr-overlay-layer .pr-math-clean-block {
+  background: #F2F3F6;
+  color: #14161A;
+}
+
+.pr-overlay-layer .pr-block-shimmer {
+  background: #E5E8EF;
+}
+
+.pr-align-center {
+  text-align: center;
+}
+
+.pr-align-right {
+  text-align: right;
 }
 
 /* Side-by-Side Translated Reading Sheet */
@@ -1449,26 +1482,40 @@ body.pr-embedded .pr-topbar {
 .pr-figure-crop {
   position: absolute;
   z-index: 1;
-  padding: 4px;
-  border-radius: 7px;
+  padding: 0;
+  border-radius: 0;
   overflow: visible;
-  background: #FFFFFF;
-  box-shadow: 0 0 0 1px var(--ui-line-1);
+  background: transparent;
+  box-shadow: none;
   transition: box-shadow 110ms var(--ui-ease);
 }
 
-.pr-figure-crop.pr-figure-table {
-  padding: 6px;
-  border-radius: 8px;
+.pr-figure-crop.is-frameless {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.pr-figure-crop.pr-figure-formula {
-  padding: 5px 7px;
-  border-radius: 7px;
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pr-figure-crop {
+    background: #FFFFFF;
+    border-radius: 6px;
+    padding: 2px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+}
+
+:root[data-theme="dark"] .pr-figure-crop {
+  background: #FFFFFF;
+  border-radius: 6px;
+  padding: 2px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 .pr-figure-crop:hover {
   z-index: 9;
+  border-radius: 4px;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12), 0 0 0 1.5px var(--ui-accent);
 }
 
@@ -1480,7 +1527,7 @@ body.pr-embedded .pr-topbar {
 .pr-figure-crop img {
   display: block;
   width: 100%;
-  object-fit: contain;
+  height: auto;
 }
 
 .pr-formula-cond-note {
@@ -1525,6 +1572,13 @@ body.pr-embedded .pr-topbar {
   overflow-wrap: break-word;
   text-wrap: pretty;
   transition: background 110ms var(--ui-ease), box-shadow 110ms var(--ui-ease);
+}
+
+.pr-trans-block.pr-trans-boxed {
+  padding: 6px 10px;
+  border: 1px solid var(--ui-line-2);
+  border-radius: 6px;
+  background: var(--ui-bg-subtle);
 }
 
 .pr-trans-block.pr-kind-title,

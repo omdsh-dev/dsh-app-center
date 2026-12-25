@@ -43,10 +43,20 @@ const {
   computeUniformScale,
   filterBookshelfPapers,
   generatePaperMetadataPureLlm,
+  getVlmCapabilityState,
   parseTranslationResponse,
+  refinePageLayoutWithVlm,
   renderTranslatedBlockHtml,
+  resetVlmCapabilityCache,
+  sanitizeFormulaConditionNote,
   translatePageBlocksPureLlm,
 } = await import(join(ROOT, 'src', 'pure-llm.ts'))
+const {
+  loadLibraryIndex,
+  loadQaHistory,
+  loadTranslationStore,
+  saveTranslationStore,
+} = await import(join(ROOT, 'src', 'library.ts'))
 
 test('arXiv identifier parser handles bare IDs, versions, legacy IDs, and URLs', () => {
   const a = parseArxivIdentifier('2312.00752')
@@ -346,7 +356,7 @@ test('Bookshelf tag aggregation and search/tag filtering work accurately', () =>
   assert.equal(filterBookshelfPapers(samplePapers, null, '强化学习').length, 1)
 })
 
-test('offline vendor assets, app.json v2 (2.1.0), GenUI embed, ResizablePanel, and zero dsh-visual-chat imports', () => {
+test('offline vendor assets, app.json v2 (2.2.0), GenUI embed, ResizablePanel, and zero dsh-visual-chat imports', () => {
   const requiredAssets = [
     'app.json',
     'icon.svg',
@@ -371,7 +381,7 @@ test('offline vendor assets, app.json v2 (2.1.0), GenUI embed, ResizablePanel, a
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.schemaVersion, 2)
   assert.equal(manifest.id, 'paper-reader')
-  assert.equal(manifest.version, '2.1.0')
+  assert.equal(manifest.version, '2.2.0')
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
 
@@ -813,3 +823,392 @@ test(
     }
   },
 )
+
+test('Wave 2: structured JSON API (jsonSchema + parsedJson) for translation & metadata', async () => {
+  const prevWindow = globalThis.window
+  const capturedCalls = []
+  try {
+    globalThis.window = {
+      DSHApp: {
+        llm: {
+          async complete(opts) {
+            capturedCalls.push(opts)
+            if (opts.jsonSchema?.name === 'paper_page_translations') {
+              return {
+                ok: true,
+                text: 'INVALID RAW TEXT THAT MUST BE IGNORED WHEN parsedJson EXISTS',
+                parsedJson: {
+                  translations: {
+                    'p1-b1': '我们提出了一种全新的推理模型。',
+                    'p1-f1': '𝑅𝑒𝑤𝑎𝑟𝑑 = 𝑅𝑒𝑤𝑎𝑟𝑑_acc + 𝑅𝑒𝑤𝑎𝑟𝑑_fmt (8)',
+                    'p1-f2': '其中 $\\pi_{ref}$ 为参考策略',
+                  },
+                },
+                jsonMode: 'native',
+                jsonRetries: 0,
+              }
+            }
+            if (opts.jsonSchema?.name === 'paper_metadata') {
+              return {
+                ok: true,
+                text: '',
+                parsedJson: {
+                  zhTitle: 'DeepSeek-R1：通过强化学习激发推理能力',
+                  summary: '利用纯强化学习训练大语言模型自主涌现长链推理能力。',
+                  highlights: ['提出 GRPO 强化学习框架', '无需监督微调即可涌现自我反思'],
+                  tags: ['Reasoning', 'RL', 'LLM'],
+                },
+                jsonMode: 'native',
+                jsonRetries: 0,
+              }
+            }
+            return { ok: false, text: '' }
+          },
+        },
+      },
+    }
+
+    const blocks = [
+      { id: 'p1-b1', page: 1, column: 0, kind: 'paragraph', x: 70, y: 100, width: 400, height: 14, columnLeft: 70, columnWidth: 400, fontSize: 11, lineHeight: 14, text: 'We introduce a new reasoning model.', mathRatio: 0, translatable: true, lineCount: 1 },
+      { id: 'p1-f1', page: 1, column: 0, kind: 'formula', x: 100, y: 140, width: 300, height: 22, columnLeft: 70, columnWidth: 400, fontSize: 11, lineHeight: 14, text: '𝑅𝑒𝑤𝑎𝑟𝑑 = 𝑅𝑒𝑤𝑎𝑟𝑑_acc + 𝑅𝑒𝑤𝑎𝑟𝑑_fmt (8)', mathRatio: 0.8, hasConditionProse: true, translatable: true, lineCount: 1 },
+      { id: 'p1-f2', page: 1, column: 0, kind: 'formula', x: 100, y: 180, width: 300, height: 22, columnLeft: 70, columnWidth: 400, fontSize: 11, lineHeight: 14, text: 'J(θ) = E[r] - β D_KL(π_θ || π_ref), where π_ref is the reference policy', mathRatio: 0.7, hasConditionProse: true, translatable: true, lineCount: 1 },
+    ]
+
+    const trans = await translatePageBlocksPureLlm('DeepSeek-R1', 1, blocks)
+    assert.equal(trans['p1-b1'], '我们提出了一种全新的推理模型。')
+    assert.equal(trans['p1-f1'], undefined, 'formula echoing Unicode math + (8) must be sanitized out')
+    assert.equal(trans['p1-f2'], '其中 $\\pi_{ref}$ 为参考策略', 'clean Chinese condition prose must be preserved')
+
+    const transCall = capturedCalls[0]
+    assert.equal(transCall.role, 'auxiliary')
+    assert.equal(transCall.json, true)
+    assert.equal(transCall.jsonMaxRetries, 2)
+    assert.ok(transCall.jsonSchema && transCall.jsonSchema.name === 'paper_page_translations')
+
+    const meta = await generatePaperMetadataPureLlm(
+      { title: 'DeepSeek-R1', authors: ['DeepSeek-AI'], abstract: 'Pure RL reasoning.', arxivId: '2501.12948', categories: ['cs.CL'] },
+      'Page 1 text',
+    )
+    assert.equal(meta.zhTitle, 'DeepSeek-R1：通过强化学习激发推理能力')
+    assert.deepEqual(meta.tags, ['Reasoning', 'RL', 'LLM'])
+
+    const metaCall = capturedCalls[1]
+    assert.equal(metaCall.json, true)
+    assert.equal(metaCall.jsonMaxRetries, 2)
+    assert.ok(metaCall.jsonSchema && metaCall.jsonSchema.name === 'paper_metadata')
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
+})
+
+test('Wave 2: sanitizeFormulaConditionNote rejects formula/equation echoes while keeping clean Chinese condition prose', () => {
+  // DeepSeek-R1 p.8 live bug: Unicode math surrogates + equation numbers (8)/(9)/(10)
+  assert.equal(
+    sanitizeFormulaConditionNote(
+      '𝑅𝑒𝑤𝑎𝑟𝑑 = 𝑅𝑒𝑤𝑎𝑟𝑑_acc + 𝑅𝑒𝑤𝑎𝑟𝑑_fmt (8) 其中，𝑅𝑒𝑤𝑎𝑟𝑑_acc (9) 𝑅𝑒𝑤𝑎𝑟𝑑_fmt (10)',
+      '𝑅𝑒𝑤𝑎𝑟𝑑 = 𝑅𝑒𝑤𝑎𝑟𝑑_acc + 𝑅𝑒𝑤𝑎𝑟𝑑_fmt (8)',
+    ),
+    '',
+  )
+  // Attention p.5 live bug: raw ASCII formula echo with <6 Chinese chars
+  assert.equal(
+    sanitizeFormulaConditionNote(
+      '其中 headi = Attention(QWiQ, KWiK, VWiV)',
+      'where headi = Attention(QWiQ, KWiK, VWiV)',
+    ),
+    '',
+  )
+  // Trivial standalone connective without explanation
+  assert.equal(sanitizeFormulaConditionNote('其中，', 'L = x, where'), '')
+  // Pure non-Chinese echo
+  assert.equal(sanitizeFormulaConditionNote('where d_k > 0', 'where d_k > 0'), '')
+  // Standalone equation number (7)
+  assert.equal(sanitizeFormulaConditionNote('公式结果见 (7)', 'Reward = Num(Words) (7)'), '')
+
+  // Valid clean Chinese condition notes MUST pass!
+  assert.equal(
+    sanitizeFormulaConditionNote(
+      '其中 $\\pi_{ref}$ 为参考策略',
+      'J(θ) = E[min(r, clip(r))] - β D_KL(π_θ || π_ref), where π_ref is the reference policy',
+    ),
+    '其中 $\\pi_{ref}$ 为参考策略',
+  )
+  assert.equal(
+    sanitizeFormulaConditionNote(
+      '其中 $d_k > 0$',
+      '∑_i α_i = Softmax(Q K^T / √d_k) V, where d_k > 0 (1)',
+    ),
+    '其中 $d_k > 0$',
+  )
+  assert.equal(
+    sanitizeFormulaConditionNote(
+      '若 $x > 0$ 则取正值，否则返回 $O(1)$ 常数',
+      'f(x) = x if x > 0 otherwise O(1)',
+    ),
+    '若 $x > 0$ 则取正值，否则返回 $O(1)$ 常数',
+  )
+})
+
+test('Wave 2: refinePageLayoutWithVlm validates refinements, caches IMAGE_UNSUPPORTED, and falls back non-fatally', async () => {
+  const prevWindow = globalThis.window
+  const sampleLayout = {
+    page: 6,
+    width: 600,
+    height: 800,
+    columnCount: 1,
+    columnBounds: { full: { left: 70, right: 530, width: 460 }, col0: { left: 70, right: 530, width: 460 } },
+    medianFontSize: 11,
+    blocks: [
+      { id: 'p6-b1', page: 6, column: 0, kind: 'paragraph', x: 70, y: 100, width: 200, height: 14, columnLeft: 70, columnWidth: 460, fontSize: 11, lineHeight: 14, text: 'Stage 1', mathRatio: 0, translatable: true, lineCount: 1 },
+      { id: 'p6-b2', page: 6, column: 0, kind: 'paragraph', x: 70, y: 500, width: 440, height: 14, columnLeft: 70, columnWidth: 460, fontSize: 11, lineHeight: 14, text: 'Figure 2 | Pipeline overview.', mathRatio: 0, translatable: true, lineCount: 1 },
+    ],
+    nonTextRegions: [],
+  }
+  const fakeJpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ=='
+
+  try {
+    // 1. Valid structured refinement returned & validated (bad block IDs & out-of-range coords stripped!)
+    resetVlmCapabilityCache()
+    let calls = 0
+    globalThis.window = {
+      DSHApp: {
+        llm: {
+          async complete(opts) {
+            calls += 1
+            assert.equal(opts.allowImageFallback, false)
+            assert.equal(opts.role, 'auxiliary')
+            assert.deepEqual(opts.images, [fakeJpeg])
+            assert.equal(opts.json, true)
+            assert.equal(opts.jsonMaxRetries, 1)
+            assert.ok(opts.jsonSchema && opts.jsonSchema.name === 'page_layout_refinement')
+            return {
+              ok: true,
+              text: '',
+              parsedJson: {
+                regions: [
+                  { kind: 'figure', xNorm: 0.1, yNorm: 0.1, wNorm: 0.8, hNorm: 0.35, captionBlockId: 'p6-b2' },
+                  { kind: 'figure', xNorm: 2.5, yNorm: 0.1, wNorm: 0.2, hNorm: 0.2 }, // invalid coord -> ignored
+                ],
+                reclassify: [
+                  { blockId: 'p6-b2', kind: 'caption', align: 'center' },
+                  { blockId: 'nonexistent-id', kind: 'heading' }, // invalid ID -> ignored
+                ],
+                dropBlockIds: ['p6-b1', 'unknown-id'],
+              },
+            }
+          },
+        },
+      },
+    }
+
+    const ref = await refinePageLayoutWithVlm({
+      page: 6,
+      paperTitle: 'DeepSeek-R1',
+      layout: sampleLayout,
+      pageImageDataUrl: fakeJpeg,
+    })
+    assert.equal(calls, 1)
+    assert.equal(getVlmCapabilityState(), 'supported')
+    assert.ok(ref)
+    assert.equal(ref.regions?.length, 1)
+    assert.equal(ref.reclassify?.length, 1)
+    assert.deepEqual(ref.dropBlockIds, ['p6-b1'])
+
+    const applied = applyVlmLayoutRefinement(sampleLayout, ref)
+    assert.equal(applied.blocks.length, 1)
+    assert.equal(applied.blocks[0].kind, 'caption')
+    assert.equal(applied.blocks[0].align, 'center')
+    assert.equal(applied.nonTextRegions.length, 1)
+
+    // 2. IMAGE_UNSUPPORTED flips cache to 'unsupported' and skips subsequent calls in 0ms!
+    resetVlmCapabilityCache()
+    calls = 0
+    globalThis.window = {
+      DSHApp: {
+        llm: {
+          async complete() {
+            calls += 1
+            const err = new Error('Selected model does not support image inputs')
+            err.code = 'IMAGE_UNSUPPORTED'
+            throw err
+          },
+        },
+      },
+    }
+    const r1 = await refinePageLayoutWithVlm({
+      page: 6,
+      paperTitle: 'DeepSeek-R1',
+      layout: sampleLayout,
+      pageImageDataUrl: fakeJpeg,
+    })
+    assert.equal(r1, null)
+    assert.equal(calls, 1)
+    assert.equal(getVlmCapabilityState(), 'unsupported')
+
+    // Second call MUST skip LLM entirely (0 calls)
+    const r2 = await refinePageLayoutWithVlm({
+      page: 7,
+      paperTitle: 'DeepSeek-R1',
+      layout: sampleLayout,
+      pageImageDataUrl: fakeJpeg,
+    })
+    assert.equal(r2, null)
+    assert.equal(calls, 1, 'cached unsupported VLM must skip subsequent pages with 0 LLM calls')
+
+    // 3. Transient timeout/error returns null non-fatally WITHOUT poisoning vlmCapability to unsupported
+    resetVlmCapabilityCache()
+    globalThis.window = {
+      DSHApp: {
+        llm: {
+          async complete(opts) {
+            return new Promise((_resolve, reject) => {
+              opts.signal?.addEventListener('abort', () => reject(new Error('Aborted')))
+            })
+          },
+        },
+      },
+    }
+    const rTimeout = await refinePageLayoutWithVlm({
+      page: 6,
+      paperTitle: 'DeepSeek-R1',
+      layout: sampleLayout,
+      pageImageDataUrl: fakeJpeg,
+      timeoutMs: 25,
+    })
+    assert.equal(rTimeout, null)
+    assert.equal(getVlmCapabilityState(), 'unknown', 'timeout must NOT permanently disable VLM')
+  } finally {
+    resetVlmCapabilityCache()
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
+})
+
+test('Wave 2: layoutVersion cache invalidation resets stale v2 translations without touching index.json or qa.json', async () => {
+  const prevWindow = globalThis.window
+  const prevLocalStorage = globalThis.localStorage
+
+  const lsMap = new Map()
+  const mockLocalStorage = {
+    getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+    setItem: (k, v) => lsMap.set(k, String(v)),
+    removeItem: (k) => lsMap.delete(k),
+  }
+
+  const diskFiles = new Map([
+    [
+      'library/index.json',
+      JSON.stringify([
+        {
+          id: 'paper-abc',
+          title: 'DeepSeek-R1',
+          authors: ['DeepSeek-AI'],
+          abstract: 'RL reasoning.',
+          source: 'arxiv',
+          pdfRelPath: 'library/paper-abc/paper.pdf',
+          pageCount: 22,
+          addedAt: '2026-01-01T00:00:00Z',
+          lastOpenedAt: '2026-01-01T00:00:00Z',
+          lastPage: 1,
+        },
+      ]),
+    ],
+    [
+      'library/paper-abc/qa.json',
+      JSON.stringify([{ id: 'q1', role: 'user', text: 'Explain GRPO', createdAt: '2026-01-01T00:00:00Z' }]),
+    ],
+    // Stale legacy translations.json (missing layoutVersion!)
+    [
+      'library/paper-abc/translations.json',
+      JSON.stringify({
+        paperId: 'paper-abc',
+        updatedAt: '2026-01-01T00:00:00Z',
+        pages: { 1: { page: 1, translatedAt: '2026-01-01T00:00:00Z', blocks: { 'p1-b1': '旧译文' } } },
+      }),
+    ],
+  ])
+
+  lsMap.set(
+    'dsh-paper-reader.trans.v1.paper-abc',
+    JSON.stringify({
+      paperId: 'paper-abc',
+      layoutVersion: 2,
+      updatedAt: '2026-01-01T00:00:00Z',
+      pages: { 1: { page: 1, translatedAt: '2026-01-01T00:00:00Z', blocks: { 'p1-b1': '旧本地译文' } } },
+    }),
+  )
+
+  try {
+    globalThis.localStorage = mockLocalStorage
+    globalThis.window = {
+      DSHApp: {
+        system: {
+          async readFile({ path }) {
+            const content = diskFiles.get(path)
+            return content !== undefined
+              ? { ok: true, path, name: path, size: content.length, encoding: 'utf8', content }
+              : { ok: false, path, name: path, size: 0, encoding: 'utf8', content: '' }
+          },
+          async writeFile({ path, content }) {
+            diskFiles.set(path, content)
+            return { ok: true, path, bytes: content.length }
+          },
+        },
+      },
+    }
+
+    // 1. Loading stale disk store clears localStorage and returns empty versioned v3 store
+    const invalidated = await loadTranslationStore('paper-abc')
+    assert.equal(invalidated.layoutVersion, CURRENT_LAYOUT_VERSION)
+    assert.deepEqual(invalidated.pages, {})
+    assert.equal(lsMap.has('dsh-paper-reader.trans.v1.paper-abc'), false, 'stale localStorage entry must be cleared')
+
+    // index.json and qa.json MUST remain untouched!
+    const index = await loadLibraryIndex()
+    const qa = await loadQaHistory('paper-abc')
+    assert.equal(index.length, 1)
+    assert.equal(index[0].id, 'paper-abc')
+    assert.equal(qa.length, 1)
+    assert.equal(qa[0].text, 'Explain GRPO')
+
+    // 2. Saving a v3 store stamps layoutVersion on both store & pages and reloads cleanly
+    invalidated.pages[1] = {
+      page: 1,
+      translatedAt: '2026-12-25T00:00:00Z',
+      vlmRefined: true,
+      blocks: { 'p1-b1': '新版精准译文' },
+    }
+    await saveTranslationStore(invalidated)
+
+    const savedDisk = JSON.parse(diskFiles.get('library/paper-abc/translations.json'))
+    assert.equal(savedDisk.layoutVersion, CURRENT_LAYOUT_VERSION)
+    assert.equal(savedDisk.pages['1'].layoutVersion, CURRENT_LAYOUT_VERSION)
+    assert.equal(savedDisk.pages['1'].vlmRefined, true)
+
+    const reloaded = await loadTranslationStore('paper-abc')
+    assert.equal(reloaded.layoutVersion, CURRENT_LAYOUT_VERSION)
+    assert.equal(reloaded.pages[1].blocks['p1-b1'], '新版精准译文')
+
+    // 3. Stale localStorage-only cache (when disk file absent) also invalidates cleanly
+    diskFiles.delete('library/paper-abc/translations.json')
+    lsMap.set(
+      'dsh-paper-reader.trans.v1.paper-abc',
+      JSON.stringify({
+        paperId: 'paper-abc',
+        layoutVersion: 2,
+        updatedAt: '2026-01-01T00:00:00Z',
+        pages: { 1: { page: 1, translatedAt: '2026-01-01T00:00:00Z', blocks: { 'p1-b1': '旧译文' } } },
+      }),
+    )
+    const fromStaleLs = await loadTranslationStore('paper-abc')
+    assert.equal(fromStaleLs.layoutVersion, CURRENT_LAYOUT_VERSION)
+    assert.deepEqual(fromStaleLs.pages, {})
+    assert.equal(lsMap.has('dsh-paper-reader.trans.v1.paper-abc'), false)
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+    if (prevLocalStorage === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = prevLocalStorage
+  }
+})

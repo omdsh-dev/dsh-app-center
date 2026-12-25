@@ -33,9 +33,9 @@
     mod
   ));
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js
   var require_react_production = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js"(exports) {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_PORTAL_TYPE = Symbol.for("react.portal");
@@ -485,9 +485,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/index.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/index.js
   var require_react = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/index.js"(exports, module) {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_production();
@@ -497,9 +497,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js
   var require_scheduler_production = __commonJS({
-    "../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
       "use strict";
       function push(heap, node) {
         var index = heap.length;
@@ -770,9 +770,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js
   var require_scheduler = __commonJS({
-    "../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js"(exports, module) {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_scheduler_production();
@@ -782,9 +782,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js
   var require_react_dom_production = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
       var React11 = require_react();
       function formatProdErrorMessage(code) {
@@ -939,9 +939,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js
   var require_react_dom = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js"(exports, module) {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -965,9 +965,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js
   var require_react_dom_client_production = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
       var React11 = require_react();
@@ -14511,9 +14511,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js
   var require_client = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js"(exports, module) {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -14537,9 +14537,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js
   var require_react_jsx_runtime_production = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
@@ -14567,9 +14567,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js
   var require_jsx_runtime = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js"(exports, module) {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_jsx_runtime_production();
@@ -14579,7 +14579,7 @@
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts
   function loadAssetScript(owner, src, file, key) {
     return new Promise((resolve, reject) => {
       const script2 = owner.createElement("script");
@@ -14604,11 +14604,11 @@
     return frame.contentDocument;
   }
   var init_asset_script = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts"() {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts"() {
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts
   function setGenuiAssetBase(baseURL) {
     embeddedAssetBase = new URL(baseURL, document.baseURI).href.replace(/\/?$/, "/");
   }
@@ -14636,7 +14636,7 @@
   }
   var PLUGIN_ID, ASSET_DIR, embeddedAssetBase, pending;
   var init_asset_loader = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts"() {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts"() {
       init_asset_script();
       PLUGIN_ID = "@changfenhuang/dsh-genui";
       ASSET_DIR = `/plugins/${PLUGIN_ID}/assets`;
@@ -14644,7 +14644,7 @@
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts
   var scene3d_lazy_exports = {};
   __export(scene3d_lazy_exports, {
     mountScene: () => mountScene
@@ -14654,19 +14654,19 @@
     return api.mountScene(container, scene);
   }
   var init_scene3d_lazy = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts"() {
+    "../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts"() {
       init_asset_loader();
     }
   });
 
-  // src/main.tsx
+  // builtin-apps/paper-reader/src/main.tsx
   var import_react53 = __toESM(require_react(), 1);
   var import_client = __toESM(require_client(), 1);
 
-  // ../../packages/dsh-app-ui/src/AgentOutputView.tsx
+  // packages/dsh-app-ui/src/AgentOutputView.tsx
   var import_react4 = __toESM(require_react(), 1);
 
-  // ../../packages/dsh-app-ui/src/icons.tsx
+  // packages/dsh-app-ui/src/icons.tsx
   var import_jsx_runtime = __toESM(require_jsx_runtime(), 1);
   function QuietSpinner({ size: size2 = 14, className }) {
     const rays = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
@@ -14781,7 +14781,7 @@
     return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { width: size2, height: size2, viewBox: "0 0 16 16", fill: "none", className, "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M8 2l1.35 3.65L13 7l-3.65 1.35L8 12l-1.35-3.65L3 7l3.65-1.35L8 2z", stroke: "currentColor", strokeWidth: 1.3, strokeLinejoin: "round" }) });
   }
 
-  // ../../packages/dsh-app-ui/src/MarkdownRich.tsx
+  // packages/dsh-app-ui/src/MarkdownRich.tsx
   var import_react = __toESM(require_react(), 1);
   var import_jsx_runtime2 = __toESM(require_jsx_runtime(), 1);
   var VISUAL_FENCE_RE = /^(?:(dsh-ui)|visual(?:-(svg|html|diagram|chart|dsh-ui))?)(?:\s+(.*))?$/i;
@@ -15233,7 +15233,7 @@
     }) });
   }
 
-  // ../../packages/dsh-app-ui/src/TimelineView.tsx
+  // packages/dsh-app-ui/src/TimelineView.tsx
   var import_react2 = __toESM(require_react(), 1);
   var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
   var VALID_STATUSES = /* @__PURE__ */ new Set(["pending", "active", "paused", "blocked", "done", "retired"]);
@@ -15625,10 +15625,10 @@
     );
   }
 
-  // ../../packages/dsh-app-ui/src/VoiceButton.tsx
+  // packages/dsh-app-ui/src/VoiceButton.tsx
   var import_react3 = __toESM(require_react(), 1);
 
-  // ../../packages/dsh-app-ui/src/wav.ts
+  // packages/dsh-app-ui/src/wav.ts
   var TARGET_SAMPLE_RATE = 16e3;
   var MIN_DURATION_SECONDS = 0.25;
   function downsampleFloat32(input, inputRate, targetRate = TARGET_SAMPLE_RATE) {
@@ -15800,7 +15800,7 @@
     };
   }
 
-  // ../../packages/dsh-app-ui/src/VoiceButton.tsx
+  // packages/dsh-app-ui/src/VoiceButton.tsx
   var import_jsx_runtime4 = __toESM(require_jsx_runtime(), 1);
   var HOLD_THRESHOLD_MS = 320;
   var ERROR_AUTO_CLEAR_MS = 2800;
@@ -16223,7 +16223,7 @@
     ] });
   }
 
-  // ../../packages/dsh-app-ui/src/AgentOutputView.tsx
+  // packages/dsh-app-ui/src/AgentOutputView.tsx
   var import_jsx_runtime5 = __toESM(require_jsx_runtime(), 1);
   function formatElapsedMmSs(totalSeconds) {
     const safe = Math.max(0, Math.floor(totalSeconds));
@@ -16915,7 +16915,7 @@ ${vis.content}
     );
   }
 
-  // ../../packages/dsh-app-ui/src/ResizableLayout.tsx
+  // packages/dsh-app-ui/src/ResizableLayout.tsx
   var import_react5 = __toESM(require_react(), 1);
   var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
   function clampWidth(value, minWidth, maxWidth) {
@@ -17216,7 +17216,7 @@ ${vis.content}
     );
   }
 
-  // src/arxiv.ts
+  // builtin-apps/paper-reader/src/arxiv.ts
   var NEW_ID_RE = /^(\d{4}\.\d{4,5})(v\d+)?$/i;
   var OLD_ID_RE = /^([a-z-]+(?:\.[a-z-]+)?\/\d{7})(v\d+)?$/i;
   function parseArxivIdentifier(rawInput) {
@@ -17455,10 +17455,107 @@ ${vis.content}
     throw new Error(`arXiv PDF \u4E0B\u8F7D\u5931\u8D25 (${parsed.fullId}): ${lastError}`);
   }
 
-  // src/BookshelfView.tsx
+  // builtin-apps/paper-reader/src/BookshelfView.tsx
   var import_react6 = __toESM(require_react(), 1);
 
-  // src/pure-llm.ts
+  // builtin-apps/paper-reader/src/pure-llm.ts
+  var TRANSLATION_JSON_SCHEMA = {
+    name: "paper_page_translations",
+    strict: false,
+    schema: {
+      type: "object",
+      properties: {
+        translations: {
+          type: "object",
+          additionalProperties: { type: "string" }
+        }
+      },
+      required: ["translations"],
+      additionalProperties: false
+    }
+  };
+  var PAPER_METADATA_JSON_SCHEMA = {
+    name: "paper_metadata",
+    strict: true,
+    schema: {
+      type: "object",
+      properties: {
+        zhTitle: { type: "string" },
+        summary: { type: "string" },
+        highlights: {
+          type: "array",
+          items: { type: "string" }
+        },
+        tags: {
+          type: "array",
+          items: { type: "string" }
+        }
+      },
+      required: ["zhTitle", "summary", "highlights", "tags"],
+      additionalProperties: false
+    }
+  };
+  var VLM_LAYOUT_SCHEMA = {
+    name: "page_layout_refinement",
+    strict: false,
+    schema: {
+      type: "object",
+      properties: {
+        regions: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", enum: ["figure", "table", "formula", "ignore"] },
+              xNorm: { type: "number", minimum: 0, maximum: 1 },
+              yNorm: { type: "number", minimum: 0, maximum: 1 },
+              wNorm: { type: "number", minimum: 0, maximum: 1 },
+              hNorm: { type: "number", minimum: 0, maximum: 1 },
+              captionBlockId: { type: "string" }
+            },
+            required: ["kind", "xNorm", "yNorm", "wNorm", "hNorm"]
+          }
+        },
+        reclassify: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              blockId: { type: "string" },
+              kind: {
+                type: "string",
+                enum: [
+                  "title",
+                  "heading",
+                  "paragraph",
+                  "caption",
+                  "footnote",
+                  "formula",
+                  "table",
+                  "header-footer",
+                  "list-item"
+                ]
+              },
+              translatable: { type: "boolean" },
+              align: { type: "string", enum: ["left", "center", "right"] }
+            },
+            required: ["blockId", "kind"]
+          }
+        },
+        mergeBlockIds: {
+          type: "array",
+          items: {
+            type: "array",
+            items: { type: "string" }
+          }
+        },
+        dropBlockIds: {
+          type: "array",
+          items: { type: "string" }
+        }
+      }
+    }
+  };
   function escapeHtml(str2) {
     return String(str2 ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
@@ -17487,17 +17584,92 @@ ${vis.content}
     }
     return null;
   }
-  function parseTranslationResponse(raw) {
-    const parsed = extractJsonObject(raw);
-    if (!parsed) return {};
-    const map = parsed.translations && typeof parsed.translations === "object" && !Array.isArray(parsed.translations) ? parsed.translations : parsed;
+  function asPlainRecord(value) {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      return value;
+    }
+    return null;
+  }
+  function extractTranslationEntries(parsed) {
+    const nested = asPlainRecord(parsed.translations);
+    const source = nested ?? parsed;
     const out = {};
-    for (const [k, v] of Object.entries(map)) {
+    for (const [k, v] of Object.entries(source)) {
       if (typeof v === "string" && v.trim()) {
         out[k] = v.trim();
       }
     }
-    return out;
+    return { hasContainer: Boolean(nested) || Object.keys(out).length > 0, map: out };
+  }
+  var UNICODE_MATH_SURROGATE_RE = /[\u{1D400}-\u{1D7FF}]/u;
+  var STANDALONE_EQ_NUMBER_RE = new RegExp("(?<![A-Za-z0-9_\\\\])\\(\\d+(?:\\.\\d+)?\\)");
+  var TRIVIAL_CONNECTIVE_ONLY_RE = /^(?:其中|若|当|否则|满足|对任意|约束条件为|这里|此处)[，,：:。\s]*$/;
+  var ENGLISH_CONNECTIVE_STOP = /* @__PURE__ */ new Set([
+    "where",
+    "when",
+    "if",
+    "for",
+    "all",
+    "such",
+    "that",
+    "subject",
+    "to",
+    "otherwise",
+    "and",
+    "or",
+    "is",
+    "are",
+    "the",
+    "a",
+    "an",
+    "of",
+    "in",
+    "with",
+    "by",
+    "as",
+    "let",
+    "be",
+    "denotes",
+    "represents",
+    "s",
+    "t"
+  ]);
+  function sanitizeFormulaConditionNote(condZh, origText) {
+    const trimmed2 = String(condZh ?? "").trim();
+    if (!trimmed2) return "";
+    const zhMatches = trimmed2.match(/[\u4e00-\u9fff]/g);
+    const zhCount = zhMatches ? zhMatches.length : 0;
+    if (zhCount === 0) return "";
+    if (TRIVIAL_CONNECTIVE_ONLY_RE.test(trimmed2)) return "";
+    if (UNICODE_MATH_SURROGATE_RE.test(trimmed2)) return "";
+    if (STANDALONE_EQ_NUMBER_RE.test(trimmed2)) return "";
+    if (zhCount < 6) {
+      const rawTokens = (String(origText ?? "").match(/[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?|=/g) ?? []).filter(
+        (tok) => !ENGLISH_CONNECTIVE_STOP.has(tok.toLowerCase())
+      );
+      if (rawTokens.length >= 3) {
+        const condLower = trimmed2.toLowerCase();
+        let totalChars = 0;
+        let matchedChars = 0;
+        for (const tok of rawTokens) {
+          totalChars += tok.length;
+          if (condLower.includes(tok.toLowerCase())) {
+            matchedChars += tok.length;
+          }
+        }
+        if (totalChars > 0 && matchedChars / totalChars > 0.55) {
+          return "";
+        }
+      }
+      if (trimmed2.includes("=") && trimmed2.length >= 24) {
+        const compact = trimmed2.replace(/\s+/g, "");
+        const nonZh = compact.replace(/[\u4e00-\u9fff，。；：、（）]/g, "");
+        if (compact.length > 0 && nonZh.length / compact.length > 0.78) {
+          return "";
+        }
+      }
+    }
+    return trimmed2;
   }
   async function translatePageBlocksPureLlm(paperTitle, page, blocks, signal) {
     const llm = typeof window !== "undefined" ? window.DSHApp?.llm : void 0;
@@ -17514,8 +17686,8 @@ ${vis.content}
       "\u6838\u5FC3\u89C4\u5219\uFF1A",
       "1. \u4E25\u683C\u4FDD\u7559\u6240\u6709\u5757 ID\uFF08JSON key \u5B8C\u5168\u4E00\u81F4\uFF09\uFF0C\u4E0D\u53EF\u5408\u5E76\u3001\u9057\u6F0F\u6216\u6539\u540D\u3002",
       "2. **\u884C\u5185\u516C\u5F0F\u89C4\u8303**\uFF1A\u6BB5\u843D\u4E2D\u7684\u884C\u5185\u53D8\u91CF\u4E0E\u7B80\u77ED\u516C\u5F0F\u4F7F\u7528\u6807\u51C6 KaTeX \u8BED\u6CD5 `$...$` \u5305\u88F9\uFF08\u5982 `$d_k$`\u3001`$O(n^2)$`\u3001`$\\alpha_i$`\uFF09\uFF0C\u786E\u4FDD\u8BED\u6CD5\u4E25\u683C\u5408\u6CD5\u3001\u65E0\u672A\u95ED\u5408\u62EC\u53F7\u3002",
-      '3. **\u516C\u5F0F\u6761\u4EF6\u8BCD\u7FFB\u8BD1\uFF08`kind: "formula"`\uFF09**\uFF1A\u4E3B\u516C\u5F0F\u539F\u56FE\u5DF2\u9AD8\u6E05\u4FDD\u7559\uFF0C\u5BF9\u4E8E `kind: "formula"` \u5757\uFF0C**\u53EA\u7FFB\u8BD1\u5176\u4E2D\u7684\u82F1\u6587\u6761\u4EF6\u8BF4\u660E\u8BCD\u53E5**\uFF08\u4E0D\u8981\u91CD\u590D\u91CD\u5199\u6574\u6761\u590D\u6742\u5927\u516C\u5F0F\uFF09\uFF0C\u5C06 `where` -> `\u5176\u4E2D`\u3001`subject to` / `s.t.` -> `\u7EA6\u675F\u6761\u4EF6\u4E3A`\u3001`otherwise` -> `\u5426\u5219`\u3001`for all` -> `\u5BF9\u4EFB\u610F`\u3001`such that` -> `\u6EE1\u8DB3`\u3001`if` -> `\u82E5`\u3001`when` -> `\u5F53`\u3002',
-      '4. **\u8868\u683C\u6807\u9898\uFF08`kind: "caption"`\uFF09**\uFF1A\u81EA\u7136\u7FFB\u8BD1 `Table N:` / `Figure N:` \u4E3A `\u8868 N\uFF1A` / `\u56FE N\uFF1A`\uFF0C\u4FDD\u7559\u6A21\u578B\u540D\u4E0E\u6307\u6807\u7F29\u5199\uFF08BLEU, PPL, FLOPs\uFF09\u3002',
+      '3. **\u516C\u5F0F\u6761\u4EF6\u8BCD\u7FFB\u8BD1\uFF08`kind: "formula"`\uFF09**\uFF1A\u4E3B\u516C\u5F0F\u539F\u56FE\u5DF2\u9AD8\u6E05\u4FDD\u7559\uFF0C\u5BF9\u4E8E `kind: "formula"` \u5757\uFF0C**\u53EA\u7FFB\u8BD1\u5176\u4E2D\u7684\u82F1\u6587\u6761\u4EF6\u8BF4\u660E\u8BCD\u53E5**\uFF08\u4E0D\u8981\u91CD\u590D\u91CD\u5199\u6216\u7167\u6284\u6574\u6761\u516C\u5F0F\u4E0E\u516C\u5F0F\u7F16\u53F7 `(N)`\uFF09\uFF0C\u5C06 `where` -> `\u5176\u4E2D`\u3001`subject to` / `s.t.` -> `\u7EA6\u675F\u6761\u4EF6\u4E3A`\u3001`otherwise` -> `\u5426\u5219`\u3001`for all` -> `\u5BF9\u4EFB\u610F`\u3001`such that` -> `\u6EE1\u8DB3`\u3001`if` -> `\u82E5`\u3001`when` -> `\u5F53`\u3002\u82E5\u516C\u5F0F\u5757\u53EA\u542B\u516C\u5F0F\u672C\u8EAB\u3001\u516C\u5F0F\u7F16\u53F7\u6216\u5B64\u7ACB\u8FDE\u63A5\u8BCD\uFF08\u5982\u5355\u72EC\u7684 `where,`\uFF09\u800C\u6CA1\u6709\u771F\u6B63\u7684\u89E3\u91CA\u6027\u6761\u4EF6 prose\uFF0C\u8BF7\u76F4\u63A5\u8FD4\u56DE\u7A7A\u5B57\u7B26\u4E32 `""`\u3002',
+      '4. **\u8868\u683C\u6807\u9898\uFF08`kind: "caption"`\uFF09**\uFF1A\u81EA\u7136\u7FFB\u8BD1 `Table N:` / `Figure N:` / `Table N |` \u4E3A `\u8868 N\uFF1A` / `\u56FE N\uFF1A`\uFF0C\u4FDD\u7559\u6A21\u578B\u540D\u4E0E\u6307\u6807\u7F29\u5199\uFF08BLEU, PPL, FLOPs\uFF09\u3002',
       "5. \u4E13\u4E1A\u672F\u8BED\u4FDD\u6301\u5B66\u672F\u89C4\u8303\uFF0C\u5E38\u89C1\u6A21\u578B/\u6846\u67B6\u540D\uFF08Transformer, Attention, LayerNorm, LoRA\uFF09\u4FDD\u7559\u82F1\u6587\u539F\u540D\uFF1B\u8BD1\u6587\u7D27\u51D1\u7CBE\u70BC\u8D34\u5408\u539F\u680F\u5BBD\u3002",
       '6. \u4EC5\u8F93\u51FA\u5408\u6CD5 JSON\uFF1A`{"translations": {"<blockId>": "\u4E2D\u6587\u8BD1\u6587", ...}}`\uFF0C\u4E25\u7981\u8F93\u51FA\u4EFB\u4F55\u591A\u4F59\u6587\u5B57\u3002'
     ].join("\n");
@@ -17530,17 +17702,35 @@ ${vis.content}
       system: systemPrompt,
       prompt: userPrompt,
       json: true,
+      jsonSchema: TRANSLATION_JSON_SCHEMA,
+      jsonMaxRetries: 2,
       temperature: 0.2,
       signal
     });
-    if (!res?.ok && !res?.text) {
+    const structuredObj = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || "");
+    if (!res?.ok && !structuredObj) {
       throw new Error("\u7EAF API \u7FFB\u8BD1\u8BF7\u6C42\u672A\u8FD4\u56DE\u6709\u6548\u7ED3\u679C\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5");
     }
-    const map = parseTranslationResponse(res.text || "");
-    if (Object.keys(map).length === 0) {
+    if (!structuredObj) {
       throw new Error("\u6A21\u578B\u672A\u8FD4\u56DE\u5408\u6CD5 JSON \u8BD1\u6587\u7ED3\u6784\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5");
     }
-    return map;
+    const { hasContainer, map } = extractTranslationEntries(structuredObj);
+    const blockById = new Map(blocks.map((b) => [b.id, b]));
+    const sanitized = {};
+    for (const [id, text2] of Object.entries(map)) {
+      const blk = blockById.get(id);
+      if (blk && blk.kind === "formula") {
+        const cleanNote = sanitizeFormulaConditionNote(text2, blk.text);
+        if (cleanNote) sanitized[id] = cleanNote;
+      } else {
+        sanitized[id] = text2;
+      }
+    }
+    const hasNonFormulaBlock = blocks.some((b) => b.kind !== "formula");
+    if (!hasContainer || Object.keys(sanitized).length === 0 && hasNonFormulaBlock) {
+      throw new Error("\u6A21\u578B\u672A\u8FD4\u56DE\u5408\u6CD5 JSON \u8BD1\u6587\u7ED3\u6784\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5");
+    }
+    return sanitized;
   }
   async function generatePaperMetadataPureLlm(paper, firstPagesText, signal) {
     const llm = typeof window !== "undefined" ? window.DSHApp?.llm : void 0;
@@ -17570,10 +17760,12 @@ ${firstPagesText.slice(0, 4800)}` : ""
       system: systemPrompt,
       prompt: userPrompt,
       json: true,
+      jsonSchema: PAPER_METADATA_JSON_SCHEMA,
+      jsonMaxRetries: 2,
       temperature: 0.25,
       signal
     });
-    const parsed = extractJsonObject(res?.text || "");
+    const parsed = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || "");
     if (!parsed) {
       throw new Error("\u6458\u8981\u4E0E\u6807\u7B7E\u89E3\u6790\u5931\u8D25\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5");
     }
@@ -17589,6 +17781,194 @@ ${firstPagesText.slice(0, 4800)}` : ""
       throw new Error("\u6A21\u578B\u8FD4\u56DE\u5143\u6570\u636E\u4E3A\u7A7A\uFF0C\u8BF7\u91CD\u8BD5");
     }
     return { zhTitle, summary, highlights, tags };
+  }
+  var vlmCapability = "unknown";
+  function getVlmCapabilityState() {
+    return vlmCapability;
+  }
+  function isVisionUnsupportedError(err) {
+    const rec = err && typeof err === "object" ? err : null;
+    const code = String(rec?.code ?? "").toUpperCase();
+    const msg = err instanceof Error ? err.message : String(rec?.message ?? err ?? "");
+    if (/IMAGE_UNSUPPORTED|UNSUPPORTED_IMAGE|VISION_NOT_SUPPORTED|MULTIMODAL_NOT_SUPPORTED/i.test(code)) {
+      return true;
+    }
+    const haystack = `${code} ${msg}`;
+    return /(?:does\s+not|doesn't|not|cannot|can't|unable\s+to|no)\s+(?:support|accept|handle|process|allow)[\s\S]{0,40}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
+      haystack
+    ) || /\b(?:image|images|image_url|input_image|vision|multimodal)\b[\s\S]{0,40}(?:not\s+supported|unsupported|not\s+allowed|not\s+accepted|only\s+supported\s+by|disabled|disallowed)/i.test(
+      haystack
+    ) || /\bunsupported\s+(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(haystack) || /\b(?:text[\s-]only|only\s+supports?\s+text)\b/i.test(haystack);
+  }
+  var VALID_BLOCK_KINDS = /* @__PURE__ */ new Set([
+    "title",
+    "heading",
+    "paragraph",
+    "caption",
+    "footnote",
+    "formula",
+    "table",
+    "header-footer",
+    "list-item"
+  ]);
+  var VALID_REGION_KINDS = /* @__PURE__ */ new Set(["figure", "table", "formula", "ignore"]);
+  var VALID_ALIGNS = /* @__PURE__ */ new Set(["left", "center", "right"]);
+  function validateVlmRefinement(raw, validBlockIds) {
+    const out = {};
+    if (Array.isArray(raw.regions)) {
+      const regions = [];
+      for (const item of raw.regions) {
+        const rec = asPlainRecord(item);
+        if (!rec) continue;
+        const kind = typeof rec.kind === "string" ? rec.kind : "";
+        if (!VALID_REGION_KINDS.has(kind)) continue;
+        const xNorm = Number(rec.xNorm);
+        const yNorm = Number(rec.yNorm);
+        const wNorm = Number(rec.wNorm);
+        const hNorm = Number(rec.hNorm);
+        if (!Number.isFinite(xNorm) || !Number.isFinite(yNorm) || !Number.isFinite(wNorm) || !Number.isFinite(hNorm)) {
+          continue;
+        }
+        if (xNorm < -0.02 || yNorm < -0.02 || xNorm >= 1 || yNorm >= 1) continue;
+        if (wNorm <= 0.01 || hNorm <= 0.01 || wNorm > 1.02 || hNorm > 1.02) continue;
+        const clampedX = Math.max(0, Math.min(1, xNorm));
+        const clampedY = Math.max(0, Math.min(1, yNorm));
+        const clampedW = Math.max(0.01, Math.min(1 - clampedX, wNorm));
+        const clampedH = Math.max(0.01, Math.min(1 - clampedY, hNorm));
+        const captionBlockId = typeof rec.captionBlockId === "string" && validBlockIds.has(rec.captionBlockId) ? rec.captionBlockId : void 0;
+        regions.push({
+          kind,
+          xNorm: Math.round(clampedX * 1e4) / 1e4,
+          yNorm: Math.round(clampedY * 1e4) / 1e4,
+          wNorm: Math.round(clampedW * 1e4) / 1e4,
+          hNorm: Math.round(clampedH * 1e4) / 1e4,
+          ...captionBlockId ? { captionBlockId } : {}
+        });
+      }
+      if (regions.length > 0) out.regions = regions;
+    }
+    if (Array.isArray(raw.reclassify)) {
+      const reclassify = [];
+      for (const item of raw.reclassify) {
+        const rec = asPlainRecord(item);
+        if (!rec) continue;
+        const blockId = typeof rec.blockId === "string" ? rec.blockId : "";
+        const kind = typeof rec.kind === "string" ? rec.kind : null;
+        if (!validBlockIds.has(blockId) || !kind || !VALID_BLOCK_KINDS.has(kind)) continue;
+        const entry = { blockId, kind };
+        if (typeof rec.translatable === "boolean") entry.translatable = rec.translatable;
+        if (typeof rec.align === "string" && VALID_ALIGNS.has(rec.align)) {
+          entry.align = rec.align;
+        }
+        reclassify.push(entry);
+      }
+      if (reclassify.length > 0) out.reclassify = reclassify;
+    }
+    if (Array.isArray(raw.mergeBlockIds)) {
+      const merges = [];
+      for (const grp of raw.mergeBlockIds) {
+        if (!Array.isArray(grp)) continue;
+        const validIds = Array.from(
+          new Set(grp.filter((id) => typeof id === "string" && validBlockIds.has(id)))
+        );
+        if (validIds.length >= 2) merges.push(validIds);
+      }
+      if (merges.length > 0) out.mergeBlockIds = merges;
+    }
+    if (Array.isArray(raw.dropBlockIds)) {
+      const drops = Array.from(
+        new Set(
+          raw.dropBlockIds.filter(
+            (id) => typeof id === "string" && validBlockIds.has(id)
+          )
+        )
+      );
+      if (drops.length > 0) out.dropBlockIds = drops;
+    }
+    if (!out.regions && !out.reclassify && !out.mergeBlockIds && !out.dropBlockIds) {
+      return null;
+    }
+    return out;
+  }
+  async function refinePageLayoutWithVlm(opts) {
+    if (vlmCapability === "unsupported") return null;
+    const llm = typeof window !== "undefined" ? window.DSHApp?.llm : void 0;
+    if (!llm?.complete || !opts.pageImageDataUrl) return null;
+    const { page, paperTitle, layout, pageImageDataUrl, signal } = opts;
+    const timeoutMs = opts.timeoutMs ?? 15e3;
+    const timeoutCtrl = new AbortController();
+    let timer2 = null;
+    const onParentAbort = () => timeoutCtrl.abort(signal?.reason);
+    if (signal) {
+      if (signal.aborted) return null;
+      signal.addEventListener("abort", onParentAbort, { once: true });
+    }
+    if (timeoutMs > 0) {
+      timer2 = setTimeout(() => timeoutCtrl.abort(new Error("VLM layout refinement timed out")), timeoutMs);
+    }
+    try {
+      const safeW = Math.max(1, layout.width);
+      const safeH = Math.max(1, layout.height);
+      const r4 = (n) => Math.round(n * 1e3) / 1e3;
+      const compactBlocks = layout.blocks.slice(0, 60).map((b) => ({
+        id: b.id,
+        kind: b.kind,
+        align: b.align ?? "left",
+        box: [r4(b.x / safeW), r4(b.y / safeH), r4(b.width / safeW), r4(b.height / safeH)],
+        text: b.text.slice(0, 72)
+      }));
+      const compactRegions = layout.nonTextRegions.slice(0, 24).map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        box: [r4(r.x / safeW), r4(r.y / safeH), r4(r.width / safeW), r4(r.height / safeH)]
+      }));
+      const systemPrompt = [
+        "You are an academic PDF layout verification assistant. Inspect the rendered page image alongside the geometric blocks/regions already extracted by PDF.js.",
+        "Return ONLY minimal JSON corrections when you spot genuine layout errors:",
+        "- `regions`: normalized [0..1] boxes (`xNorm, yNorm, wNorm, hNorm`) for missed/mis-sized `figure`, `table`, or `formula` plates, or `ignore` for false-positive figure crops.",
+        "- `reclassify`: fix wrong `kind` or `align` (`left`|`center`|`right`) on an existing `blockId`.",
+        "- `mergeBlockIds`: groups of existing `blockId`s that belong to one split formula/paragraph.",
+        "- `dropBlockIds`: existing `blockId`s that are leaked chart axis ticks, diagram node labels, or watermarks.",
+        "If the existing geometric layout is already accurate, return `{}`.",
+        "Only reference exact `blockId`s from the input and output valid JSON only."
+      ].join("\n");
+      const userPrompt = JSON.stringify({
+        paperTitle: paperTitle.slice(0, 120),
+        page,
+        columnCount: layout.columnCount,
+        blocks: compactBlocks,
+        nonTextRegions: compactRegions
+      });
+      const res = await llm.complete({
+        role: "auxiliary",
+        system: systemPrompt,
+        prompt: userPrompt,
+        images: [pageImageDataUrl],
+        json: true,
+        jsonSchema: VLM_LAYOUT_SCHEMA,
+        jsonMaxRetries: 1,
+        allowImageFallback: false,
+        temperature: 0.1,
+        signal: timeoutCtrl.signal
+      });
+      if (res?.imageFallbackUsed) {
+        vlmCapability = "unsupported";
+        return null;
+      }
+      vlmCapability = "supported";
+      const parsed = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || "");
+      if (!parsed) return null;
+      const validBlockIds = new Set(layout.blocks.map((b) => b.id));
+      return validateVlmRefinement(parsed, validBlockIds);
+    } catch (err) {
+      if (isVisionUnsupportedError(err)) {
+        vlmCapability = "unsupported";
+      }
+      return null;
+    } finally {
+      if (timer2) clearTimeout(timer2);
+      if (signal) signal.removeEventListener("abort", onParentAbort);
+    }
   }
   function defaultKatexRender(tex, displayMode) {
     const clean = tex.trim();
@@ -17681,7 +18061,7 @@ ${firstPagesText.slice(0, 4800)}` : ""
     });
   }
 
-  // src/BookshelfView.tsx
+  // builtin-apps/paper-reader/src/BookshelfView.tsx
   var import_jsx_runtime7 = __toESM(require_jsx_runtime(), 1);
   var SAMPLE_ARXIV_PAPERS = [
     { id: "1706.03762", title: "Attention Is All You Need", tag: "Transformer" },
@@ -17997,7 +18377,10 @@ ${firstPagesText.slice(0, 4800)}` : ""
     ] });
   }
 
-  // src/library.ts
+  // builtin-apps/paper-reader/src/types.ts
+  var CURRENT_LAYOUT_VERSION = 3;
+
+  // builtin-apps/paper-reader/src/library.ts
   var INDEX_REL = "library/index.json";
   var LS_INDEX_KEY = "dsh-paper-reader.index.v1";
   var LS_TRANS_PREFIX = "dsh-paper-reader.trans.v1.";
@@ -18007,6 +18390,7 @@ ${firstPagesText.slice(0, 4800)}` : ""
   var cachedAppDir;
   async function resolveAppDir() {
     if (cachedAppDir !== void 0) return cachedAppDir;
+    if (typeof window === "undefined") return null;
     try {
       const cfg = await window.DSHApp?.getRuntimeConfig?.();
       if (cfg?.appDir && typeof cfg.appDir === "string") {
@@ -18019,7 +18403,9 @@ ${firstPagesText.slice(0, 4800)}` : ""
     return null;
   }
   function hasSystemFs() {
-    return Boolean(window.DSHApp?.system?.readFile && window.DSHApp?.system?.writeFile);
+    return Boolean(
+      typeof window !== "undefined" && window.DSHApp?.system?.readFile && window.DSHApp?.system?.writeFile
+    );
   }
   async function resolveFsPath(relPath) {
     if (relPath.startsWith("/")) return relPath;
@@ -18201,35 +18587,83 @@ ${firstPagesText.slice(0, 4800)}` : ""
     }
     await idbDeletePdf(paperId);
   }
+  function createEmptyTranslationStore(paperId) {
+    return {
+      paperId,
+      layoutVersion: CURRENT_LAYOUT_VERSION,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      pages: {}
+    };
+  }
+  function clearLocalTranslationCache(paperId) {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem(LS_TRANS_PREFIX + paperId);
+      }
+    } catch {
+    }
+  }
+  function validateVersionedStore(paperId, parsed) {
+    if (!parsed || typeof parsed.pages !== "object" || parsed.pages === null) return null;
+    if ((parsed.layoutVersion ?? 0) !== CURRENT_LAYOUT_VERSION) {
+      clearLocalTranslationCache(paperId);
+      return null;
+    }
+    const filteredPages = {};
+    for (const [k, entry] of Object.entries(parsed.pages)) {
+      const pNum = Number(k);
+      if (!Number.isFinite(pNum) || pNum <= 0 || !entry || typeof entry.blocks !== "object") continue;
+      if ((entry.layoutVersion ?? parsed.layoutVersion ?? 0) !== CURRENT_LAYOUT_VERSION) continue;
+      filteredPages[pNum] = entry;
+    }
+    return {
+      ...parsed,
+      paperId: parsed.paperId || paperId,
+      layoutVersion: CURRENT_LAYOUT_VERSION,
+      pages: filteredPages
+    };
+  }
   async function loadTranslationStore(paperId) {
     const relPath = `library/${paperId}/translations.json`;
     const raw = await fsReadUtf8(relPath);
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed.pages === "object") return parsed;
+        if (parsed && typeof parsed.pages === "object" && parsed.pages !== null) {
+          const valid = validateVersionedStore(paperId, parsed);
+          if (!valid) return createEmptyTranslationStore(paperId);
+          return valid;
+        }
       } catch {
       }
     }
     try {
-      const cached = localStorage.getItem(LS_TRANS_PREFIX + paperId);
+      const cached = typeof localStorage !== "undefined" ? localStorage.getItem(LS_TRANS_PREFIX + paperId) : null;
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (parsed && typeof parsed.pages === "object") return parsed;
+        if (parsed && typeof parsed.pages === "object" && parsed.pages !== null) {
+          const valid = validateVersionedStore(paperId, parsed);
+          if (!valid) return createEmptyTranslationStore(paperId);
+          return valid;
+        }
       }
     } catch {
     }
-    return {
-      paperId,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      pages: {}
-    };
+    return createEmptyTranslationStore(paperId);
   }
   async function saveTranslationStore(store2) {
+    store2.layoutVersion = CURRENT_LAYOUT_VERSION;
     store2.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    for (const entry of Object.values(store2.pages)) {
+      if (entry && typeof entry === "object") {
+        entry.layoutVersion = CURRENT_LAYOUT_VERSION;
+      }
+    }
     const json = JSON.stringify(store2, null, 2) + "\n";
     try {
-      localStorage.setItem(LS_TRANS_PREFIX + store2.paperId, json);
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(LS_TRANS_PREFIX + store2.paperId, json);
+      }
     } catch {
     }
     await fsWriteUtf8(`library/${store2.paperId}/translations.json`, json);
@@ -18243,31 +18677,61 @@ ${firstPagesText.slice(0, 4800)}` : ""
     return saved ?? void 0;
   }
 
-  // src/layout-engine.ts
-  var MATH_SYMBOL_RE = /[∑∏∫∮∂∇≈≠≤≥±×÷∞∈∉⊂⊃∪∩∀∃⇒⇔→←↔αβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩ√∝∥⊥∠⋅⊗⊕]/g;
+  // builtin-apps/paper-reader/src/layout-engine.ts
+  var CONTROL_CHAR_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
+  var MATH_SYMBOL_RE = /[∑∏∫∮∂∇≈≠≤≥±×÷∞∈∉⊂⊃∪∩∀∃⇒⇔→←↔∼−·αβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩ√∝∥⊥∠⋅⊗⊕]/g;
+  var MATH_ALPHA_RE = /[\u{1D400}-\u{1D7FF}]/gu;
   var MATH_OP_RE = /[=<>^_{}\[\]|\\~]/g;
-  var CAPTION_START_RE = /^(?:fig(?:ure)?\.?\s*\d+|table\s*\d+|tab\.?\s*\d+|algorithm\s*\d+|listing\s*\d+|图\s*\d+|表\s*\d+)(?:\s*[:：.—–-]|\s*$)/i;
-  var TABLE_CAPTION_RE = /^(?:table\s*\d+|tab\.?\s*\d+|表\s*\d+)(?:\s*[:：.—–-]|\s*$)/i;
-  var MATH_FUNC_EQ_RE = /\b(?:sin|cos|tan|exp|log|ln|softmax|sigmoid|relu|tanh|concat|attention|multihead|head|ffn|layernorm|argmax|argmin)\s*\(/i;
-  var PROSE_STOPWORD_RE = /\b(?:the|and|for|with|that|this|from|are|was|were|have|has|into|our|we|can|each|which|these|those|their|between)\b/gi;
+  var PURE_CITATION_RE = /^\[\d+(?:\s*[,–-]\s*\d+)*\][.,;:]?$/;
+  var CAPTION_START_RE = /^(?:fig(?:ure)?\.?\s*\d+|table\s*\d+|tab\.?\s*\d+|algorithm\s*\d+|listing\s*\d+|图\s*\d+|表\s*\d+)(?:\s*[:：.|—–-]|\s*$)/i;
+  var TABLE_CAPTION_RE = /^(?:table\s*\d+|tab\.?\s*\d+|表\s*\d+)(?:\s*[:：.|—–-]|\s*$)/i;
+  var FIGURE_CAPTION_RE = /^(?:fig(?:ure)?\.?\s*\d+|图\s*\d+)(?:\s*[:：.|—–-]|\s*$)/i;
+  var MATH_FUNC_EQ_RE = /\b(?:sin|cos|tan|exp|log|ln|softmax|sigmoid|relu|tanh|concat|attention|multihead|head|ffn|layernorm|argmax|argmin|clip|mean|std)\s*\(/i;
+  var PROSE_STOPWORD_RE = /\b(?:the|and|for|with|that|this|from|are|was|were|have|has|into|our|we|can|each|which|these|those|their|between|using|within|during|question|model|training|performance)\b/gi;
   var HEADING_START_RE = /^(?:abstract|introduction|related\s+work|background|preliminaries|method(?:ology|s)?|approach|architecture|model|experiments?|evaluation|results?|discussion|limitations?|conclusion(?:s)?|acknowledg(?:e)?ments?|references|appendix|ethical\s+statement|broader\s+impact|\d+(?:\.\d+)*\.?\s+[A-Z]|[A-Z]\.\d+\s+[A-Z])/;
-  var LIST_ITEM_RE = /^(?:•|▪|◦|‣|–|—|-|\*|\(\d+\)|\[\d+\]|\d+[.)])\s+/;
-  var EQUATION_NUM_RE = /\(\d+(?:\.\d+)?\)\s*$/;
+  var BULLET_LIST_RE = /^(?:•|▪|◦|‣|–|—|-|\*|\(\d+\)|\d+[.)])\s+/;
+  var BRACKET_LIST_RE = /^\[\d+\]\s+/;
+  var EQUATION_NUM_RE = /(?:^|\s)\(\d+(?:\.\d+)?\)\s*$/;
+  var EQUATION_NUM_ANY_RE = /(?:^|\s)\(\d+(?:\.\d+)?\)(?:\s|$)/;
   var MATH_FONT_NAME_RE = /(?:cmmi|cmsy|cmex|msam|msbm|math|symbol|eufr|eusb|stix|cambria.*math)/i;
   var BOLD_FONT_NAME_RE = /(?:bold|black|heavy|demi|semi|medi|bx\d|mb\d)/i;
   var CONDITION_PROSE_RE = /\b(?:where|subject\s+to|s\.t\.|otherwise|for\s+all|for\s+any|such\s+that|if|when|provided\s+that|given\s+that)\b/i;
   var NUMERIC_CELL_RE = /^(?:[-+±]?\d+(?:\.\d+)?%?|\d+(?:\.\d+)?[×x·]\s*10[\^⁻-]*\d+|O\([^)]+\)|[-–—]|N\/A|✓|✗|\d+\/\d+)$/i;
+  var RADICAL_OR_ORNAMENT_RE = /^[\s√∑∏∫∮\uFE00-\uFE0F()[\]{}|^_.,·0-9]+$/u;
+  var AUTHOR_AFFIL_RE = /(?:@|university|google|research|brain|institute|laboratory|deepseek|openai|meta|microsoft|mit|stanford|berkeley|\*|†|‡)/i;
+  function round1(v) {
+    return Math.round(v * 10) / 10;
+  }
+  function sanitizePdfText(str2) {
+    return str2.replace(CONTROL_CHAR_RE, "").replace(/\s+/g, " ").trim();
+  }
+  function hasControlGlyph(str2) {
+    CONTROL_CHAR_RE.lastIndex = 0;
+    return CONTROL_CHAR_RE.test(str2);
+  }
   function percentile(values, p) {
     if (values.length === 0) return 0;
     const sorted = [...values].sort((a, b) => a - b);
     const idx = Math.max(0, Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * p)));
     return sorted[idx];
   }
+  function rectsOverlap(a, b, padX = 0, padY = 0) {
+    return a.x - padX <= b.x + b.width && b.x - padX <= a.x + a.width && a.y - padY <= b.y + b.height && b.y - padY <= a.y + a.height;
+  }
+  function rectIntersectionArea(a, b) {
+    const ix = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
+    const iy = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+    return ix * iy;
+  }
+  function isRotatedItem(item) {
+    return Math.abs(item.rotation ?? 0) > 15;
+  }
   function estimateMedianFontSize(items) {
     const weights = [];
     let totalWeight = 0;
     for (const item of items) {
-      const len = item.str.trim().length;
+      const clean = sanitizePdfText(item.str);
+      const len = clean.length;
       if (len === 0 || item.fontSize <= 1) continue;
       const rounded = Math.round(item.fontSize * 2) / 2;
       weights.push({ size: rounded, weight: len });
@@ -18283,6 +18747,124 @@ ${firstPagesText.slice(0, 4800)}` : ""
     }
     return weights[Math.floor(weights.length / 2)].size;
   }
+  function extractGraphicsFigures(graphics, horizontalItems, rotatedItems, pageWidth, pageHeight, pageNumber) {
+    const absorbedItems = /* @__PURE__ */ new Set();
+    const figureRegions = [];
+    const roughMedian = estimateMedianFontSize(horizontalItems);
+    const graphicClusters = graphics.clusters.filter(
+      (c) => c.kind === "figure" || c.kind === "logo"
+    );
+    if (graphicClusters.length === 0) {
+      return { figureRegions, absorbedItems };
+    }
+    const quickRows = buildRawRows(horizontalItems);
+    const protectedItems = /* @__PURE__ */ new Set();
+    const captionRowIndices = /* @__PURE__ */ new Set();
+    for (let i = 0; i < quickRows.length; i += 1) {
+      const r = quickRows[i];
+      const plain = r.plainText;
+      const isCaption = CAPTION_START_RE.test(plain);
+      const isBodyProseLine = r.fontSize >= roughMedian * 0.92 && r.right - r.x >= pageWidth * 0.45 && plain.length >= 42 && (plain.match(PROSE_STOPWORD_RE)?.length ?? 0) >= 2;
+      if (isCaption) {
+        captionRowIndices.add(i);
+        for (const it of r.items) protectedItems.add(it);
+      } else if (isBodyProseLine) {
+        for (const it of r.items) protectedItems.add(it);
+      }
+    }
+    for (let i = 1; i < quickRows.length; i += 1) {
+      const prev = quickRows[i - 1];
+      const cur = quickRows[i];
+      if (captionRowIndices.has(i - 1) && cur.y - prev.bottom <= Math.max(roughMedian * 1.1, 12) && cur.fontSize >= roughMedian * 0.85 && !FIGURE_CAPTION_RE.test(cur.plainText) && !TABLE_CAPTION_RE.test(cur.plainText) && cur.plainText.length >= 12) {
+        captionRowIndices.add(i);
+        for (const it of cur.items) protectedItems.add(it);
+      }
+    }
+    let idx = 1;
+    for (const cluster of graphicClusters) {
+      const isLogo = cluster.kind === "logo";
+      let minX = cluster.x;
+      let minY = cluster.y;
+      let maxX = cluster.x + cluster.width;
+      let maxY = cluster.y + cluster.height;
+      const clusterRect = {
+        x: cluster.x,
+        y: cluster.y,
+        width: cluster.width,
+        height: cluster.height
+      };
+      let absorbedTextCount = 0;
+      let smallLabelCount = 0;
+      for (const it of horizontalItems) {
+        if (protectedItems.has(it)) continue;
+        const itRect = {
+          x: it.x,
+          y: it.y,
+          width: Math.max(1, it.width),
+          height: Math.max(1, it.height)
+        };
+        const cx = itRect.x + itRect.width * 0.5;
+        const cy = itRect.y + itRect.height * 0.5;
+        const strictlyInside = cx >= clusterRect.x - 4 && cx <= clusterRect.x + clusterRect.width + 4 && cy >= clusterRect.y - 4 && cy <= clusterRect.y + clusterRect.height + 4;
+        const isSmallLabel = it.fontSize <= roughMedian * 0.9;
+        const clean = sanitizePdfText(it.str);
+        const inBottomHalo = cy > clusterRect.y + clusterRect.height + 2;
+        const inHalo = !isLogo && (inBottomHalo ? isSmallLabel : isSmallLabel || clean.length <= 28) && cx >= clusterRect.x - 28 && cx <= clusterRect.x + clusterRect.width + 24 && cy >= clusterRect.y - 14 && cy <= clusterRect.y + clusterRect.height + 22;
+        if (strictlyInside || inHalo) {
+          absorbedItems.add(it);
+          absorbedTextCount += 1;
+          if (isSmallLabel) smallLabelCount += 1;
+          minX = Math.min(minX, itRect.x);
+          minY = Math.min(minY, itRect.y);
+          maxX = Math.max(maxX, itRect.x + itRect.width);
+          maxY = Math.max(maxY, itRect.y + itRect.height);
+        }
+      }
+      if (!isLogo) {
+        for (const it of rotatedItems) {
+          const itRect = {
+            x: it.x,
+            y: it.y,
+            width: Math.max(1, it.width),
+            height: Math.max(1, it.height)
+          };
+          if (itRect.x < 45 && itRect.height > clusterRect.height * 1.15) continue;
+          if (rectsOverlap(clusterRect, itRect, 26, 12)) {
+            absorbedItems.add(it);
+            absorbedTextCount += 1;
+            smallLabelCount += 1;
+            minX = Math.min(minX, itRect.x);
+            minY = Math.min(minY, itRect.y);
+            maxX = Math.max(maxX, itRect.x + itRect.width);
+            maxY = Math.max(maxY, itRect.y + itRect.height);
+          }
+        }
+      }
+      const padX = isLogo ? 4 : 6;
+      const padY = isLogo ? 4 : 5;
+      const fx = Math.max(0, round1(minX - padX));
+      const fy = Math.max(0, round1(minY - padY));
+      const fRight = Math.min(pageWidth, round1(maxX + padX));
+      const fBottom = Math.min(pageHeight, round1(maxY + padY));
+      let subtype = "diagram";
+      if (isLogo) {
+        subtype = "logo";
+      } else if (!cluster.hasImage && cluster.hruleCount >= 4 && (cluster.hruleCount + cluster.vruleCount >= 8 || smallLabelCount >= 8)) {
+        subtype = "chart";
+      }
+      figureRegions.push({
+        id: `nt-${pageNumber}-fig${idx++}`,
+        x: fx,
+        y: fy,
+        width: Math.max(8, round1(fRight - fx)),
+        height: Math.max(8, round1(fBottom - fy)),
+        kind: "figure",
+        frameless: true,
+        subtype
+      });
+    }
+    return { figureRegions, absorbedItems };
+  }
   function detectColumns(items, rawRows, pageWidth, pageHeight, medianFontSize) {
     const centerX = pageWidth * 0.5;
     let wideContinuousProseRows = 0;
@@ -18291,7 +18873,7 @@ ${firstPagesText.slice(0, 4800)}` : ""
       const relY = r.y / pageHeight;
       if (relY < 0.08 || relY > 0.92) continue;
       if (r.fontSize > medianFontSize * 1.4) continue;
-      const plain = r.text.replace(/\s*\|\s*/g, " ").trim();
+      const plain = r.plainText;
       if (plain.length < 28) continue;
       totalBodyRows += 1;
       if (r.cellCount === 1 && r.right - r.x >= pageWidth * 0.5 && r.x < centerX - pageWidth * 0.08 && r.right > centerX + pageWidth * 0.08) {
@@ -18302,7 +18884,7 @@ ${firstPagesText.slice(0, 4800)}` : ""
       return { columnCount: 1 };
     }
     const bodyItems = items.filter((it) => {
-      const trimmed2 = it.str.trim();
+      const trimmed2 = sanitizePdfText(it.str);
       if (trimmed2.length < 2) return false;
       const relY = it.y / pageHeight;
       if (relY < 0.08 || relY > 0.92) return false;
@@ -18359,7 +18941,7 @@ ${firstPagesText.slice(0, 4800)}` : ""
         }
       }
       const gutterMid = minRightEdge > maxLeftEdge && minRightEdge - maxLeftEdge >= 6 ? (maxLeftEdge + minRightEdge) / 2 : bestSplit;
-      return { columnCount: 2, columnSplitX: Math.round(gutterMid * 10) / 10 };
+      return { columnCount: 2, columnSplitX: round1(gutterMid) };
     }
     return { columnCount: 1 };
   }
@@ -18399,9 +18981,12 @@ ${firstPagesText.slice(0, 4800)}` : ""
       let curCell = "";
       let x = Infinity;
       let right = -Infinity;
+      let hasMathControlGlyph = false;
       for (let i = 0; i < ordered.length; i += 1) {
         const it = ordered[i];
         const prev = i > 0 ? ordered[i - 1] : null;
+        if (hasControlGlyph(it.str)) hasMathControlGlyph = true;
+        const piece = it.str.replace(CONTROL_CHAR_RE, "");
         x = Math.min(x, it.x);
         right = Math.max(right, it.x + it.width);
         if (prev) {
@@ -18409,21 +18994,22 @@ ${firstPagesText.slice(0, 4800)}` : ""
           const cellGapThreshold = Math.max(11, Math.min(prev.fontSize, it.fontSize) * 1.65);
           if (gap >= cellGapThreshold) {
             if (curCell.trim()) cells.push(curCell.trim());
-            curCell = it.str;
+            curCell = piece;
             continue;
           }
           const spaceThreshold = Math.max(1.2, Math.min(prev.fontSize, it.fontSize) * 0.16);
-          if (gap > spaceThreshold && !curCell.endsWith(" ") && !it.str.startsWith(" ")) {
+          if (gap > spaceThreshold && !curCell.endsWith(" ") && !piece.startsWith(" ")) {
             curCell += " ";
           }
         }
-        curCell += it.str;
+        curCell += piece;
       }
       if (curCell.trim()) cells.push(curCell.trim());
       const numericCells = cells.filter(
         (c) => NUMERIC_CELL_RE.test(c) || /\d+\.\d+/.test(c) || /O\(/.test(c) || /10\^?/.test(c)
       ).length;
       const text2 = cells.join(" | ");
+      const plainText = cells.join(" ").replace(/\s+/g, " ").trim();
       return {
         y: g.y,
         bottom: g.bottom,
@@ -18432,77 +19018,105 @@ ${firstPagesText.slice(0, 4800)}` : ""
         right,
         fontSize: g.fontSize,
         items: ordered,
+        cells,
+        plainText,
         cellCount: cells.length,
         numericCellRatio: cells.length > 0 ? numericCells / cells.length : 0,
+        hasMathControlGlyph,
         text: text2
       };
     });
   }
-  function detectTableBands(rows, pageWidth, pageHeight, columnCount, columnSplitX, medianFontSize) {
-    if (rows.length < 2) return [];
-    const splitX = columnSplitX ?? pageWidth * 0.5;
-    const captionRows = rows.filter((r) => TABLE_CAPTION_RE.test(r.text.replace(/\s*\|\s*/g, " ").trim()));
-    const isNearTableCaption = (y, bottom) => captionRows.some((c) => {
-      const gapAbove = y - c.bottom;
-      const gapBelow = c.y - bottom;
-      return gapAbove >= -4 && gapAbove <= 95 || gapBelow >= -4 && gapBelow <= 95;
-    });
-    const isTabularRow = (r) => {
-      const plain = r.text.replace(/\s*\|\s*/g, " ").trim();
-      if (TABLE_CAPTION_RE.test(plain) || CAPTION_START_RE.test(plain)) return false;
-      const relY = r.y / pageHeight;
-      if (relY < 0.05 || relY > 0.94) return false;
-      const nearCap = isNearTableCaption(r.y, r.bottom);
-      const fitsSingleColumn = columnCount === 2 && (r.right <= splitX + 6 || r.x >= splitX - 6);
-      if (r.cellCount >= 3) {
-        const avgCellLen = plain.length / r.cellCount;
-        return avgCellLen <= 34 || r.numericCellRatio >= 0.25 || nearCap;
-      }
-      if (r.cellCount === 2 && (columnCount === 1 || fitsSingleColumn)) {
-        const avgCellLen = plain.length / 2;
-        if (nearCap && avgCellLen <= 32) return true;
-        if (r.numericCellRatio >= 0.5 && avgCellLen <= 24) return true;
-      }
-      return false;
-    };
-    const bands = [];
-    let curRows = [];
-    let curRowIndices = [];
-    const flushBand = () => {
-      if (curRows.length === 0) return;
-      const first = curRows[0];
-      const last = curRows[curRows.length - 1];
-      const nearCap = isNearTableCaption(first.y, last.bottom);
-      const multiCellRows = curRows.filter((r) => r.cellCount >= 3).length;
-      const numericRows = curRows.filter((r) => r.numericCellRatio >= 0.25).length;
-      const valid = curRows.length >= 3 && (multiCellRows >= 2 || numericRows >= 2 || nearCap) || curRows.length >= 2 && nearCap && (multiCellRows >= 1 || numericRows >= 1);
-      if (valid) {
-        let bandX = Math.min(...curRows.map((r) => r.x));
-        let bandRight = Math.max(...curRows.map((r) => r.right));
-        let firstIdx = curRowIndices[0];
-        for (let lookback = 0; lookback < 2 && firstIdx > 0; lookback += 1) {
-          const cand = rows[firstIdx - 1];
-          const topRow = curRows[0];
-          const gap = topRow.y - cand.bottom;
-          const plain = cand.text.replace(/\s*\|\s*/g, " ").trim();
-          const isCapOrHeading = CAPTION_START_RE.test(plain) || TABLE_CAPTION_RE.test(plain) || HEADING_START_RE.test(plain);
-          const endsLikeSentence = /[.!?。！？]$/.test(plain) && plain.length > 30;
-          const withinHoriz = cand.x >= bandX - 42 && cand.right <= bandRight + 42;
-          if (!isCapOrHeading && !endsLikeSentence && withinHoriz && plain.length <= 58 && gap >= -6 && gap <= Math.max(medianFontSize * 2.4, 24)) {
-            curRows.unshift(cand);
-            firstIdx -= 1;
-            bandX = Math.min(bandX, cand.x);
-            bandRight = Math.max(bandRight, cand.right);
-          } else {
-            break;
-          }
+  function isMathHeavyRow(row, fractionHrules) {
+    const plain = row.plainText;
+    if (!plain) return false;
+    if (PURE_CITATION_RE.test(plain)) return false;
+    if (row.hasMathControlGlyph) return true;
+    if (EQUATION_NUM_RE.test(plain) && plain.length <= 140) return true;
+    if (row.cellCount >= 3 && row.numericCellRatio >= 0.4 && !plain.includes("=")) {
+      const mathAlphaCount = (plain.match(MATH_ALPHA_RE) ?? []).length;
+      if (mathAlphaCount === 0) return false;
+    }
+    const mathAlpha = plain.match(MATH_ALPHA_RE) ?? [];
+    const mathSym = plain.match(MATH_SYMBOL_RE) ?? [];
+    const mathFontItems = row.items.filter((it) => MATH_FONT_NAME_RE.test(it.fontName)).length;
+    const mathFontRatio = row.items.length > 0 ? mathFontItems / row.items.length : 0;
+    if (mathFontRatio >= 0.45) return true;
+    for (const hr of fractionHrules) {
+      if (hr.x <= row.right + 8 && hr.x + hr.width >= row.x - 8 && Math.abs(hr.y - (row.y + row.bottom) * 0.5) <= 18) {
+        if (mathAlpha.length >= 2 || mathSym.length >= 1 || /[=()]/.test(plain)) {
+          return true;
         }
-        const x = Math.min(...curRows.map((r) => r.x));
-        const y = Math.min(...curRows.map((r) => r.y));
-        const right = Math.max(...curRows.map((r) => r.right));
-        const bottom = Math.max(...curRows.map((r) => r.bottom));
+      }
+    }
+    const ratio = estimateMathRatio(plain, mathFontRatio >= 0.42 ? 1 : 0, 1);
+    if (ratio >= 0.42) return true;
+    if (mathAlpha.length >= 4 && (plain.match(PROSE_STOPWORD_RE)?.length ?? 0) <= 1) return true;
+    return false;
+  }
+  function detectTablesAndBoxedFrames(rows, pageWidth, pageHeight, pageNumber, columnCount, columnSplitX, medianFontSize, graphics) {
+    const splitX = columnSplitX ?? pageWidth * 0.5;
+    const tableBands = [];
+    const boxedProseFrames = [];
+    const framedRowIndices = /* @__PURE__ */ new Set();
+    const frameClusters = graphics ? graphics.clusters.filter((c) => c.kind === "table-frame" || c.kind === "callout-box") : [];
+    const fractionHrules = graphics ? graphics.hrules.filter((hr) => {
+      if (hr.width < 6 || hr.width > pageWidth * 0.45) return false;
+      if (hr.y > pageHeight * 0.65 && hr.width >= 60 && hr.x <= pageWidth * 0.22) return false;
+      for (const fc of frameClusters) {
+        if (rectsOverlap(fc, hr, 4, 4) && hr.width >= fc.width * 0.5) return false;
+      }
+      return true;
+    }) : [];
+    for (const frame of frameClusters) {
+      const insideIndices = [];
+      for (let i = 0; i < rows.length; i += 1) {
+        if (framedRowIndices.has(i)) continue;
+        const r = rows[i];
+        const midY = (r.y + r.bottom) * 0.5;
+        if (midY >= frame.y - 4 && midY <= frame.y + frame.height + 4 && r.right >= frame.x - 16 && r.x <= frame.x + frame.width + 16) {
+          const plain = r.plainText;
+          if (CAPTION_START_RE.test(plain) && r.y < frame.y + 2) continue;
+          insideIndices.push(i);
+        }
+      }
+      if (insideIndices.length === 0) continue;
+      const frameRows = insideIndices.map((idx) => rows[idx]);
+      if (pageNumber === 1 && frame.y < pageHeight * 0.25) {
+        const avgFs = frameRows.reduce((s, r) => s + r.fontSize, 0) / frameRows.length;
+        if (avgFs >= medianFontSize * 1.25 && frameRows.length <= 4) {
+          continue;
+        }
+      }
+      const substantiveRows = frameRows.filter((r) => {
+        const plain = r.plainText;
+        return plain.length >= 4 && !RADICAL_OR_ORNAMENT_RE.test(plain);
+      });
+      const denom = Math.max(1, substantiveRows.length);
+      const multiCellRows = substantiveRows.filter(
+        (r) => r.cellCount >= 3 || r.cellCount >= 2 && (frame.vruleCount >= 1 || r.numericCellRatio >= 0.35)
+      ).length;
+      const numericRows = substantiveRows.filter((r) => r.numericCellRatio >= 0.25).length;
+      const longProseRows = substantiveRows.filter((r) => {
+        const plain = r.plainText;
+        const stops = plain.match(PROSE_STOPWORD_RE)?.length ?? 0;
+        return r.cellCount === 1 && plain.length >= 34 && r.numericCellRatio < 0.2 && stops >= 2;
+      }).length;
+      const multiCellRatio = multiCellRows / denom;
+      const numericRatio = numericRows / denom;
+      const proseRatio = longProseRows / denom;
+      const interiorVrules = graphics ? graphics.vrules.filter(
+        (v) => v.x > frame.x + 8 && v.x < frame.x + frame.width - 8 && v.y >= frame.y - 6 && v.y + v.height <= frame.y + frame.height + 6
+      ).length : 0;
+      const isNumericDataTable = multiCellRatio >= 0.42 && proseRatio < 0.5 || numericRatio >= 0.38 && substantiveRows.length >= 2 && proseRatio < 0.5 || interiorVrules >= 2 && proseRatio < 0.55;
+      for (const idx of insideIndices) framedRowIndices.add(idx);
+      if (isNumericDataTable) {
+        const x = Math.min(frame.x, ...frameRows.map((r) => r.x));
+        const y = Math.min(frame.y, ...frameRows.map((r) => r.y));
+        const right = Math.max(frame.x + frame.width, ...frameRows.map((r) => r.right));
+        const bottom = Math.max(frame.y + frame.height, ...frameRows.map((r) => r.bottom));
         const itemSet = /* @__PURE__ */ new Set();
-        for (const r of curRows) {
+        for (const r of frameRows) {
           for (const it of r.items) itemSet.add(it);
         }
         let col = 0;
@@ -18511,38 +19125,153 @@ ${firstPagesText.slice(0, 4800)}` : ""
           else if (x >= splitX - 6) col = 1;
           else col = -1;
         }
-        bands.push({ column: col, x, y, right, bottom, rows: [...curRows], itemSet });
+        tableBands.push({
+          column: col,
+          x,
+          y,
+          right,
+          bottom,
+          rows: frameRows,
+          itemSet
+        });
+      } else if (frame.kind === "callout-box" || proseRatio >= 0.25 || substantiveRows.length >= 2) {
+        boxedProseFrames.push({
+          x: round1(frame.x),
+          y: round1(frame.y),
+          width: round1(frame.width),
+          height: round1(frame.height)
+        });
       }
-      curRows = [];
-      curRowIndices = [];
-    };
-    for (let i = 0; i < rows.length; i += 1) {
-      const r = rows[i];
-      if (isTabularRow(r)) {
-        if (curRows.length > 0) {
+    }
+    if (rows.length >= 2) {
+      const captionRows = rows.filter((r) => TABLE_CAPTION_RE.test(r.plainText));
+      const captionRowSet = /* @__PURE__ */ new Set();
+      for (let i = 0; i < rows.length; i += 1) {
+        const plain = rows[i].plainText;
+        if (CAPTION_START_RE.test(plain)) {
+          captionRowSet.add(i);
+          for (let k = i + 1; k < rows.length && k <= i + 4; k += 1) {
+            const prevR = rows[k - 1];
+            const curR = rows[k];
+            const gap = curR.y - prevR.bottom;
+            if (gap > Math.max(medianFontSize * 0.9, 10)) break;
+            const curPlain = curR.plainText;
+            if (curR.cellCount >= 3 || curR.numericCellRatio >= 0.35) break;
+            if (curR.fontSize < medianFontSize * 0.85) break;
+            captionRowSet.add(k);
+            if (/[.!?。！？)]$/.test(curPlain) && curR.right - curR.x < pageWidth * 0.65) break;
+          }
+        }
+      }
+      const isNearTableCaption = (y, bottom) => captionRows.some((c) => {
+        const gapAbove = y - c.bottom;
+        const gapBelow = c.y - bottom;
+        return gapAbove >= -4 && gapAbove <= 95 || gapBelow >= -4 && gapBelow <= 95;
+      });
+      const isTabularRow = (idx) => {
+        if (framedRowIndices.has(idx) || captionRowSet.has(idx)) return false;
+        const r = rows[idx];
+        const plain = r.plainText;
+        if (TABLE_CAPTION_RE.test(plain) || CAPTION_START_RE.test(plain)) return false;
+        const relY = r.y / pageHeight;
+        if (relY < 0.05 || relY > 0.94) return false;
+        if (isMathHeavyRow(r, fractionHrules)) return false;
+        const nearCap = isNearTableCaption(r.y, r.bottom);
+        const fitsSingleColumn = columnCount === 2 && (r.right <= splitX + 6 || r.x >= splitX - 6);
+        if (r.cellCount >= 3) {
+          const avgCellLen = plain.length / r.cellCount;
+          return avgCellLen <= 34 || r.numericCellRatio >= 0.25 || nearCap;
+        }
+        if (r.cellCount === 2 && (columnCount === 1 || fitsSingleColumn)) {
+          const avgCellLen = plain.length / 2;
+          if (nearCap && avgCellLen <= 32) return true;
+          if (r.numericCellRatio >= 0.5 && avgCellLen <= 24) return true;
+        }
+        return false;
+      };
+      let curRows = [];
+      let curRowIndices = [];
+      const flushBand = () => {
+        if (curRows.length === 0) return;
+        const first = curRows[0];
+        const last = curRows[curRows.length - 1];
+        const nearCap = isNearTableCaption(first.y, last.bottom);
+        const multiCellRows = curRows.filter((r) => r.cellCount >= 3).length;
+        const numericRows = curRows.filter((r) => r.numericCellRatio >= 0.25).length;
+        const combinedText = curRows.map((r) => r.text).join(" ");
+        const isPage1AuthorGrid = pageNumber === 1 && first.y < pageHeight * 0.45 && numericRows === 0 && !nearCap && (AUTHOR_AFFIL_RE.test(combinedText) || numericRows === 0);
+        const valid = !isPage1AuthorGrid && (curRows.length >= 3 && (multiCellRows >= 2 || numericRows >= 2 || nearCap) || curRows.length >= 2 && nearCap && (multiCellRows >= 1 || numericRows >= 1));
+        if (valid) {
+          let bandX = Math.min(...curRows.map((r) => r.x));
+          let bandRight = Math.max(...curRows.map((r) => r.right));
+          let firstIdx = curRowIndices[0];
+          for (let lookback = 0; lookback < 2 && firstIdx > 0; lookback += 1) {
+            const candIdx = firstIdx - 1;
+            if (framedRowIndices.has(candIdx) || captionRowSet.has(candIdx)) break;
+            const cand = rows[candIdx];
+            const topRow = curRows[0];
+            const gap = topRow.y - cand.bottom;
+            const plain = cand.text.replace(/\s*\|\s*/g, " ").trim();
+            const isCapOrHeading = CAPTION_START_RE.test(plain) || TABLE_CAPTION_RE.test(plain) || HEADING_START_RE.test(plain);
+            const endsLikeSentence = /[.!?。！？]$/.test(plain);
+            const withinHoriz = cand.x >= bandX - 42 && cand.right <= bandRight + 42;
+            if (!isCapOrHeading && !endsLikeSentence && !isMathHeavyRow(cand, fractionHrules) && withinHoriz && plain.length <= 58 && gap >= -6 && gap <= Math.max(medianFontSize * 2.4, 24)) {
+              curRows.unshift(cand);
+              firstIdx -= 1;
+              bandX = Math.min(bandX, cand.x);
+              bandRight = Math.max(bandRight, cand.right);
+            } else {
+              break;
+            }
+          }
+          const x = Math.min(...curRows.map((r) => r.x));
+          const y = Math.min(...curRows.map((r) => r.y));
+          const right = Math.max(...curRows.map((r) => r.right));
+          const bottom = Math.max(...curRows.map((r) => r.bottom));
+          const itemSet = /* @__PURE__ */ new Set();
+          for (const r of curRows) {
+            for (const it of r.items) itemSet.add(it);
+          }
+          let col = 0;
+          if (columnCount === 2) {
+            if (right <= splitX + 6) col = 0;
+            else if (x >= splitX - 6) col = 1;
+            else col = -1;
+          }
+          tableBands.push({ column: col, x, y, right, bottom, rows: [...curRows], itemSet });
+        }
+        curRows = [];
+        curRowIndices = [];
+      };
+      for (let i = 0; i < rows.length; i += 1) {
+        if (isTabularRow(i)) {
+          const r = rows[i];
+          if (curRows.length > 0) {
+            const prev = curRows[curRows.length - 1];
+            const gap = r.y - prev.bottom;
+            if (gap > Math.max(medianFontSize * 2.8, 28)) {
+              flushBand();
+            }
+          }
+          curRows.push(r);
+          curRowIndices.push(i);
+        } else if (curRows.length > 0) {
+          const r = rows[i];
+          const nextIdx = i + 1;
           const prev = curRows[curRows.length - 1];
-          const gap = r.y - prev.bottom;
-          if (gap > Math.max(medianFontSize * 2.8, 28)) {
+          const plain = r.text.replace(/\s*\|\s*/g, " ").trim();
+          const isCaption = captionRowSet.has(i) || CAPTION_START_RE.test(plain);
+          if (!framedRowIndices.has(i) && !isCaption && !isMathHeavyRow(r, fractionHrules) && nextIdx < rows.length && isTabularRow(nextIdx) && r.y - prev.bottom <= Math.max(medianFontSize * 1.8, 18) && rows[nextIdx].y - r.bottom <= Math.max(medianFontSize * 1.8, 18) && plain.length <= 60) {
+            curRows.push(r);
+            curRowIndices.push(i);
+          } else {
             flushBand();
           }
         }
-        curRows.push(r);
-        curRowIndices.push(i);
-      } else if (curRows.length > 0) {
-        const next = rows[i + 1];
-        const prev = curRows[curRows.length - 1];
-        const plain = r.text.replace(/\s*\|\s*/g, " ").trim();
-        const isCaption = CAPTION_START_RE.test(plain);
-        if (!isCaption && next && isTabularRow(next) && r.y - prev.bottom <= Math.max(medianFontSize * 1.8, 18) && next.y - r.bottom <= Math.max(medianFontSize * 1.8, 18) && plain.length <= 60) {
-          curRows.push(r);
-          curRowIndices.push(i);
-        } else {
-          flushBand();
-        }
       }
+      flushBand();
     }
-    flushBand();
-    return bands;
+    return { tableBands, boxedProseFrames };
   }
   function buildVisualLines(rows, excludedItems, pageWidth, columnCount, columnSplitX) {
     const lines = [];
@@ -18559,22 +19288,25 @@ ${firstPagesText.slice(0, 4800)}` : ""
       let charCount = 0;
       let boldChars = 0;
       let mathFontChars = 0;
+      let hasMathControlGlyph = false;
       for (let i = 0; i < ordered.length; i += 1) {
         const it = ordered[i];
         const prev = i > 0 ? ordered[i - 1] : null;
+        if (hasControlGlyph(it.str)) hasMathControlGlyph = true;
+        const piece = it.str.replace(CONTROL_CHAR_RE, "");
         if (prev) {
           const gap = it.x - (prev.x + prev.width);
           const spaceThreshold = Math.max(1.2, Math.min(prev.fontSize, it.fontSize) * 0.16);
-          if (gap > spaceThreshold && !text2.endsWith(" ") && !it.str.startsWith(" ")) {
+          if (gap > spaceThreshold && !text2.endsWith(" ") && !piece.startsWith(" ")) {
             text2 += " ";
           }
         }
-        text2 += it.str;
+        text2 += piece;
         x = Math.min(x, it.x);
         y = Math.min(y, it.y);
         right = Math.max(right, it.x + it.width);
         bottom = Math.max(bottom, it.y + Math.max(it.height, it.fontSize));
-        const len = it.str.trim().length;
+        const len = piece.trim().length;
         if (len > 0) {
           weightedFont += it.fontSize * len;
           charCount += len;
@@ -18583,7 +19315,7 @@ ${firstPagesText.slice(0, 4800)}` : ""
         }
       }
       const cleaned = text2.replace(/\s+/g, " ").trim();
-      if (!cleaned) return null;
+      if (!cleaned && !hasMathControlGlyph) return null;
       const avgFont = charCount > 0 ? weightedFont / charCount : ordered[0].fontSize;
       return {
         column,
@@ -18593,11 +19325,12 @@ ${firstPagesText.slice(0, 4800)}` : ""
         bottom,
         width: Math.max(1, right - x),
         height: Math.max(avgFont, bottom - y),
-        fontSize: Math.round(avgFont * 10) / 10,
+        fontSize: round1(avgFont),
         text: cleaned,
         items: ordered,
         isBoldLike: charCount > 0 && boldChars / charCount >= 0.65,
-        isMathFontHeavy: charCount > 0 && mathFontChars / charCount >= 0.42
+        isMathFontHeavy: charCount > 0 && mathFontChars / charCount >= 0.42,
+        hasMathControlGlyph
       };
     };
     for (const row of rows) {
@@ -18653,18 +19386,18 @@ ${firstPagesText.slice(0, 4800)}` : ""
       const sample = filtered.length >= 3 ? filtered : group;
       if (sample.length === 0) {
         return {
-          left: Math.round(fallbackLeft * 10) / 10,
-          right: Math.round(fallbackRight * 10) / 10,
-          width: Math.round(Math.max(40, fallbackRight - fallbackLeft) * 10) / 10
+          left: round1(fallbackLeft),
+          right: round1(fallbackRight),
+          width: round1(Math.max(40, fallbackRight - fallbackLeft))
         };
       }
       const left = Math.max(12, percentile(sample.map((l) => l.x), 0.12));
       const right = Math.min(pageWidth - 12, percentile(sample.map((l) => l.right), 0.92));
       const safeRight = Math.max(left + 40, right);
       return {
-        left: Math.round(left * 10) / 10,
-        right: Math.round(safeRight * 10) / 10,
-        width: Math.round((safeRight - left) * 10) / 10
+        left: round1(left),
+        right: round1(safeRight),
+        width: round1(safeRight - left)
       };
     };
     if (columnCount === 2 && columnSplitX) {
@@ -18675,20 +19408,20 @@ ${firstPagesText.slice(0, 4800)}` : ""
         columnSplitX - gutterHalf
       );
       col02.right = Math.min(col02.right, columnSplitX - 4);
-      col02.width = Math.round(Math.max(40, col02.right - col02.left) * 10) / 10;
+      col02.width = round1(Math.max(40, col02.right - col02.left));
       const col1 = measureGroup(
         lines.filter((l) => l.column === 1),
         columnSplitX + gutterHalf,
         pageWidth - defaultMargin
       );
       col1.left = Math.max(col1.left, columnSplitX + 4);
-      col1.width = Math.round(Math.max(40, col1.right - col1.left) * 10) / 10;
+      col1.width = round1(Math.max(40, col1.right - col1.left));
       const fullLeft = Math.min(col02.left, defaultMargin);
       const fullRight = Math.max(col1.right, pageWidth - defaultMargin);
       const full2 = {
-        left: Math.round(fullLeft * 10) / 10,
-        right: Math.round(fullRight * 10) / 10,
-        width: Math.round(Math.max(80, fullRight - fullLeft) * 10) / 10
+        left: round1(fullLeft),
+        right: round1(fullRight),
+        width: round1(Math.max(80, fullRight - fullLeft))
       };
       return { full: full2, col0: col02, col1 };
     }
@@ -18713,63 +19446,37 @@ ${firstPagesText.slice(0, 4800)}` : ""
     return out;
   }
   function estimateMathRatio(text2, mathFontHeavyLines = 0, totalLines = 1) {
-    const compact = text2.replace(/\s+/g, "");
+    const trimmed2 = text2.trim();
+    if (!trimmed2) return 0;
+    if (PURE_CITATION_RE.test(trimmed2)) return 0;
+    const compact = trimmed2.replace(/\s+/g, "");
     if (!compact) return 0;
     const symMatches = compact.match(MATH_SYMBOL_RE) ?? [];
+    const mathAlphaMatches = compact.match(MATH_ALPHA_RE) ?? [];
     const opMatches = compact.match(MATH_OP_RE) ?? [];
-    const words = text2.match(/[A-Za-z]{3,}/g) ?? [];
-    const wordChars = words.reduce((acc, w) => acc + w.length, 0);
-    const symbolScore = (symMatches.length * 2.4 + opMatches.length * 1.3) / compact.length;
+    const asciiWords = trimmed2.match(/[A-Za-z]{3,}/g) ?? [];
+    const wordChars = asciiWords.reduce((acc, w) => acc + w.length, 0);
+    const stopwords = trimmed2.match(PROSE_STOPWORD_RE) ?? [];
+    const codePointLen = Array.from(compact).length;
+    const mathAlphaRatio = mathAlphaMatches.length / Math.max(1, codePointLen);
+    const symbolScore = (symMatches.length * 2.4 + opMatches.length * 1.3 + mathAlphaMatches.length * 1.15) / Math.max(1, codePointLen);
     const fontScore = totalLines > 0 ? mathFontHeavyLines / totalLines : 0;
-    const lowProseBoost = wordChars / compact.length < 0.32 && symMatches.length + opMatches.length >= 2 ? 0.35 : 0;
-    const eqNumBoost = EQUATION_NUM_RE.test(text2) && compact.length < 120 ? 0.25 : 0;
-    const stopwords = text2.match(PROSE_STOPWORD_RE) ?? [];
-    const eqCount = (text2.match(/=/g) ?? []).length;
-    const funcEqBoost = eqCount >= 1 && MATH_FUNC_EQ_RE.test(text2) && stopwords.length <= 1 && !/[.!?]$/.test(text2.trim()) && compact.length < 180 ? 0.42 : 0;
-    return Math.min(1, Math.round((symbolScore + fontScore * 0.55 + lowProseBoost + eqNumBoost + funcEqBoost) * 100) / 100);
+    const lowProseBoost = wordChars / Math.max(1, codePointLen) < 0.32 && symMatches.length + opMatches.length + mathAlphaMatches.length >= 2 ? 0.35 : 0;
+    const mathAlphaBoost = mathAlphaRatio >= 0.45 && stopwords.length <= 1 ? 0.32 : 0;
+    const eqNumBoost = EQUATION_NUM_RE.test(trimmed2) && codePointLen < 140 ? 0.25 : 0;
+    const eqCount = (trimmed2.match(/=/g) ?? []).length;
+    const funcEqBoost = eqCount >= 1 && MATH_FUNC_EQ_RE.test(trimmed2) && stopwords.length <= 1 && !/[.!?]$/.test(trimmed2) && codePointLen < 180 ? 0.42 : 0;
+    const proseDamp = stopwords.length >= 3 && wordChars / Math.max(1, codePointLen) >= 0.52 ? 0.45 : 1;
+    const raw = (symbolScore + fontScore * 0.55 + lowProseBoost + mathAlphaBoost + eqNumBoost + funcEqBoost) * proseDamp;
+    return Math.min(1, Math.round(raw * 100) / 100);
   }
   function hasEnglishConditionProse(text2) {
     return CONDITION_PROSE_RE.test(text2);
   }
-  function classifyBlock(lines, text2, pageNumber, pageWidth, pageHeight, medianFontSize, bounds) {
-    const avgFont = lines.reduce((sum, l) => sum + l.fontSize, 0) / lines.length;
-    const mathHeavyLines = lines.filter((l) => l.isMathFontHeavy).length;
-    const mathRatio = estimateMathRatio(text2, mathHeavyLines, lines.length);
-    const relY = bounds.y / pageHeight;
-    const relBottom = (bounds.y + bounds.height) / pageHeight;
-    if ((relY < 0.055 || relBottom > 0.945) && lines.length <= 2 && text2.length <= 120 && avgFont <= medianFontSize * 1.05) {
-      return { kind: "header-footer", mathRatio, translatable: false };
-    }
-    if (/^\d{1,4}$/.test(text2.trim()) && (relY < 0.09 || relBottom > 0.91)) {
-      return { kind: "header-footer", mathRatio, translatable: false };
-    }
-    if (pageNumber === 1 && relY < 0.28 && avgFont >= medianFontSize * 1.32 && lines.length <= 4) {
-      return { kind: "title", mathRatio, translatable: true };
-    }
-    const wordCount = (text2.match(/[A-Za-z]{3,}/g) ?? []).length;
-    if (mathRatio >= 0.42 || mathRatio >= 0.28 && wordCount <= 5 && lines.length <= 4 || EQUATION_NUM_RE.test(text2) && wordCount <= 10 && lines.length <= 3) {
-      const cond = hasEnglishConditionProse(text2);
-      return { kind: "formula", mathRatio, translatable: cond, hasConditionProse: cond };
-    }
-    if (CAPTION_START_RE.test(text2)) {
-      return { kind: "caption", mathRatio, translatable: true };
-    }
-    const allBold = lines.every((l) => l.isBoldLike);
-    if (lines.length <= 2 && text2.length <= 110 && (avgFont >= medianFontSize * 1.12 || allBold && text2.length <= 80 || HEADING_START_RE.test(text2)) && !text2.endsWith(".")) {
-      return { kind: "heading", mathRatio, translatable: true };
-    }
-    if (relY > 0.78 && avgFont <= medianFontSize * 0.88) {
-      return { kind: "footnote", mathRatio, translatable: true };
-    }
-    if (LIST_ITEM_RE.test(text2)) {
-      return { kind: "list-item", mathRatio, translatable: true };
-    }
-    const isTinyLabel = text2.length <= 3 && bounds.width < pageWidth * 0.08 && lines.length === 1;
-    return {
-      kind: "paragraph",
-      mathRatio,
-      translatable: !isTinyLabel
-    };
+  function isPureProseLine(line, pageWidth) {
+    const stops = line.text.match(PROSE_STOPWORD_RE)?.length ?? 0;
+    const asciiWords = line.text.match(/[A-Za-z]{3,}/g)?.length ?? 0;
+    return stops >= 2 && asciiWords >= 6 && line.width >= pageWidth * 0.45 && !EQUATION_NUM_RE.test(line.text) && !line.hasMathControlGlyph;
   }
   function mergeOrphanMathFragments(lines, medianFontSize, pageWidth) {
     if (lines.length <= 1) return lines;
@@ -18778,24 +19485,32 @@ ${firstPagesText.slice(0, 4800)}` : ""
     for (let i = 0; i < ordered.length; i += 1) {
       const frag = ordered[i];
       const clean = frag.text.trim();
-      if (clean.length === 0 || clean.length > 8) continue;
-      if (/^\d{1,4}$/.test(clean)) continue;
-      if (frag.width > pageWidth * 0.14) continue;
-      if (frag.fontSize > medianFontSize * 0.96) continue;
+      const isRadicalOrDelimiter = clean.length === 0 && frag.hasMathControlGlyph || clean.length <= 12 && RADICAL_OR_ORNAMENT_RE.test(clean) && !/^\d{1,4}$/.test(clean) && /[√∑∏∫∮]/.test(clean || "");
+      const hasLongAsciiWord = /[A-Za-z]{5,}/.test(clean);
+      const isSmallMathSubscript = !isRadicalOrDelimiter && clean.length > 0 && clean.length <= 18 && !/^\d{1,4}$/.test(clean) && !PURE_CITATION_RE.test(clean) && !hasLongAsciiWord && frag.fontSize <= medianFontSize * 0.88 && (frag.width <= pageWidth * 0.16 || frag.fontSize <= medianFontSize * 0.8 && frag.width <= pageWidth * 0.6);
+      const isTinyFragment = !isRadicalOrDelimiter && !isSmallMathSubscript && clean.length > 0 && clean.length <= 8 && !/^\d{1,4}$/.test(clean) && !PURE_CITATION_RE.test(clean) && frag.width <= pageWidth * 0.14 && frag.fontSize <= medianFontSize * 0.96;
+      if (!isRadicalOrDelimiter && !isSmallMathSubscript && !isTinyFragment) continue;
       let bestTarget = -1;
       let bestScore = Infinity;
       for (let j = 0; j < ordered.length; j += 1) {
         if (j === i || absorbed.has(j)) continue;
         const host = ordered[j];
         if (host.column !== frag.column) continue;
-        if (host.text.trim().length <= clean.length + 2) continue;
-        if (frag.right < host.x - 16 || frag.x > host.right + 16) continue;
+        const hostClean = host.text.trim();
+        if (hostClean.length <= clean.length + 1 && !isRadicalOrDelimiter) continue;
+        if (RADICAL_OR_ORNAMENT_RE.test(hostClean) && hostClean.length <= 8) continue;
+        const horizSlack = isRadicalOrDelimiter ? 24 : 18;
+        if (frag.right < host.x - horizSlack || frag.x > host.right + horizSlack) continue;
+        if (frag.width > pageWidth * 0.16 && (frag.x < host.x - 10 || frag.right > host.right + 10)) {
+          continue;
+        }
         const gapBelowHost = frag.y - host.bottom;
         const gapAboveHost = host.y - frag.bottom;
         const overlapY = Math.min(frag.bottom, host.bottom) - Math.max(frag.y, host.y);
         const dist = overlapY >= 0 ? -overlapY : Math.max(gapBelowHost, gapAboveHost);
-        if (dist <= medianFontSize * 0.65) {
-          const penalty = gapAboveHost > 0 ? 3 : 0;
+        const maxDist = isRadicalOrDelimiter ? medianFontSize * 0.78 : medianFontSize * 0.65;
+        if (dist <= maxDist) {
+          const penalty = isRadicalOrDelimiter ? gapBelowHost > 0 ? 8 : 0 : gapAboveHost > 0 ? 3 : 0;
           if (dist + penalty < bestScore) {
             bestScore = dist + penalty;
             bestTarget = j;
@@ -18811,19 +19526,108 @@ ${firstPagesText.slice(0, 4800)}` : ""
         host.bottom = Math.max(host.bottom, frag.bottom);
         host.width = Math.max(1, host.right - host.x);
         host.height = Math.max(host.fontSize, host.bottom - host.y);
-        const eqTail = host.text.match(/\s*(\(\d+(?:\.\d+)?\))\s*$/);
-        if (eqTail && eqTail.index !== void 0) {
-          const bodyPart = host.text.slice(0, eqTail.index).trim();
-          host.text = `${bodyPart} ${clean} ${eqTail[1]}`.replace(/\s+/g, " ").trim();
-        } else {
-          host.text = `${host.text} ${clean}`.replace(/\s+/g, " ").trim();
+        if (frag.hasMathControlGlyph) host.hasMathControlGlyph = true;
+        if (clean && !isRadicalOrDelimiter) {
+          const eqTail = host.text.match(/\s*(\(\d+(?:\.\d+)?\))\s*$/);
+          if (eqTail && eqTail.index !== void 0) {
+            const bodyPart = host.text.slice(0, eqTail.index).trim();
+            host.text = `${bodyPart} ${clean} ${eqTail[1]}`.replace(/\s+/g, " ").trim();
+          } else {
+            host.text = `${host.text} ${clean}`.replace(/\s+/g, " ").trim();
+          }
+        } else if (clean && isRadicalOrDelimiter && host.text.length < 40) {
+          const eqTail = host.text.match(/\s*(\(\d+(?:\.\d+)?\))\s*$/);
+          if (eqTail && eqTail.index !== void 0) {
+            const bodyPart = host.text.slice(0, eqTail.index).trim();
+            host.text = `${bodyPart} ${clean} ${eqTail[1]}`.replace(/\s+/g, " ").trim();
+          } else {
+            host.text = `${host.text} ${clean}`.replace(/\s+/g, " ").trim();
+          }
         }
         absorbed.add(i);
       }
     }
     return ordered.filter((_, idx) => !absorbed.has(idx));
   }
-  function clusterColumnLines(colLines, medianFontSize, colBound) {
+  function tagFractionGroups(lines, pageWidth, pageHeight, graphics, boxedProseFrames) {
+    if (!graphics || lines.length === 0) return;
+    const tableFrames = graphics.clusters.filter((c) => c.kind === "table-frame" || c.kind === "figure");
+    const fractionBars = graphics.hrules.filter((hr) => {
+      if (hr.width < 5 || hr.width > pageWidth * 0.45) return false;
+      if (hr.y > pageHeight * 0.65 && hr.width >= 60 && hr.x <= pageWidth * 0.22) return false;
+      for (const fc of tableFrames) {
+        if (rectsOverlap(fc, hr, 4, 4)) return false;
+      }
+      for (const bf of boxedProseFrames) {
+        if (rectsOverlap(bf, hr, 2, 2)) return false;
+      }
+      return true;
+    });
+    if (fractionBars.length === 0) return;
+    const barGroups = [];
+    for (const bar of [...fractionBars].sort((a, b) => a.y - b.y || a.x - b.x)) {
+      const existing = barGroups.find((bg) => Math.abs(bg.y - bar.y) <= 8);
+      if (existing) {
+        existing.minX = Math.min(existing.minX, bar.x);
+        existing.maxX = Math.max(existing.maxX, bar.x + bar.width);
+      } else {
+        barGroups.push({ y: bar.y, minX: bar.x, maxX: bar.x + bar.width });
+      }
+    }
+    let groupId = 1;
+    for (const bg of barGroups) {
+      const matched = [];
+      for (const line of lines) {
+        if (isPureProseLine(line, pageWidth)) continue;
+        if (CAPTION_START_RE.test(line.text)) continue;
+        const distAbove = bg.y - line.bottom;
+        const distBelow = line.y - bg.y;
+        const overlapsBarY = line.y <= bg.y + 4 && line.bottom >= bg.y - 4;
+        const nearY = overlapsBarY || distAbove >= -4 && distAbove <= 18 || distBelow >= -4 && distBelow <= 16;
+        if (!nearY) continue;
+        const horizOverlap = line.right >= bg.minX - 24 && line.x <= bg.maxX + 24;
+        const eqNumOnSameBaseline = EQUATION_NUM_RE.test(line.text) && Math.abs((line.y + line.bottom) * 0.5 - bg.y) <= 18;
+        if (horizOverlap || eqNumOnSameBaseline) {
+          matched.push(line);
+        }
+      }
+      if (matched.length >= 2) {
+        const existingIds = new Set(matched.map((m) => m.fractionGroupId).filter((v) => v !== void 0));
+        const assignedId = existingIds.size > 0 ? Math.min(...existingIds) : groupId++;
+        for (const m of matched) {
+          m.fractionGroupId = assignedId;
+        }
+        if (existingIds.size > 1) {
+          for (const l of lines) {
+            if (l.fractionGroupId !== void 0 && existingIds.has(l.fractionGroupId)) {
+              l.fractionGroupId = assignedId;
+            }
+          }
+        }
+      }
+    }
+  }
+  function isDisplayMathLine(line, colLeft, refFont) {
+    if (PURE_CITATION_RE.test(line.text)) return false;
+    if (line.fractionGroupId !== void 0) return true;
+    if (line.hasMathControlGlyph) return true;
+    if (EQUATION_NUM_RE.test(line.text) && line.text.length < 150) return true;
+    const mr = estimateMathRatio(line.text, line.isMathFontHeavy ? 1 : 0, 1);
+    if (mr >= 0.45) return true;
+    if (line.x - colLeft > refFont * 2.2 && mr >= 0.3) return true;
+    return false;
+  }
+  function isLineInsideAnyRect(line, rects) {
+    const cy = (line.y + line.bottom) * 0.5;
+    const cx = (line.x + line.right) * 0.5;
+    for (const r of rects) {
+      if (cx >= r.x - 14 && cx <= r.x + r.width + 14 && cy >= r.y - 4 && cy <= r.y + r.height + 4) {
+        return r;
+      }
+    }
+    return null;
+  }
+  function clusterColumnLines(colLines, medianFontSize, colBound, boxedProseFrames) {
     if (colLines.length === 0) return [];
     const ordered = [...colLines].sort((a, b) => a.y - b.y || a.x - b.x);
     const colLeft = colBound.left;
@@ -18836,19 +19640,48 @@ ${firstPagesText.slice(0, 4800)}` : ""
       const verticalGap = next.y - prev.bottom;
       const refFont = Math.max(prev.fontSize, next.fontSize, medianFontSize);
       const fontRatio = Math.max(prev.fontSize, next.fontSize) / Math.max(1, Math.min(prev.fontSize, next.fontSize));
+      if (prev.fractionGroupId !== void 0 && prev.fractionGroupId === next.fractionGroupId) {
+        current2.push(next);
+        continue;
+      }
+      const prevBox = isLineInsideAnyRect(prev, boxedProseFrames);
+      const nextBox = isLineInsideAnyRect(next, boxedProseFrames);
+      if (prevBox !== nextBox) {
+        clusters.push(current2);
+        current2 = [next];
+        continue;
+      }
+      const prevIsDisplayEq = !prevBox && isDisplayMathLine(prev, colLeft, refFont);
+      const nextIsDisplayEq = !nextBox && isDisplayMathLine(next, colLeft, refFont);
+      if (prevIsDisplayEq && nextIsDisplayEq) {
+        const prevHasEqNum = current2.some((l) => EQUATION_NUM_ANY_RE.test(l.text));
+        const nextIsSeparateEqGroup = next.fractionGroupId !== void 0 && current2.some((l) => l.fractionGroupId !== void 0 && l.fractionGroupId !== next.fractionGroupId);
+        if (!prevHasEqNum && !nextIsSeparateEqGroup && verticalGap <= Math.max(refFont * 1.45, 16)) {
+          current2.push(next);
+          continue;
+        }
+        if (prevHasEqNum || nextIsSeparateEqGroup) {
+          clusters.push(current2);
+          current2 = [next];
+          continue;
+        }
+      }
+      if (PURE_CITATION_RE.test(next.text) && verticalGap <= Math.max(refFont * 0.75, 8)) {
+        current2.push(next);
+        continue;
+      }
       const largeGap = verticalGap > Math.max(refFont * 0.75, 7.5);
       const fontJump = fontRatio >= 1.16;
       const boldBoundary = prev.isBoldLike !== next.isBoldLike && prev.text.length < 75;
       const startsCaption = CAPTION_START_RE.test(next.text);
       const startsHeading = HEADING_START_RE.test(next.text) && next.text.length < 90 && (next.isBoldLike || next.fontSize > medianFontSize * 1.05);
-      const startsList = LIST_ITEM_RE.test(next.text);
       const prevEndedSentence = /[.!?:。！？]$/.test(prev.text);
+      const startsBracketList = BRACKET_LIST_RE.test(next.text) && !/^\[\d+\]\s+[a-z]/.test(next.text) && (prevEndedSentence || verticalGap > refFont * 0.35 || BRACKET_LIST_RE.test(current2[0].text));
+      const startsList = BULLET_LIST_RE.test(next.text) || startsBracketList;
       const prevWasShortLine = prev.width < colExpectedWidth * 0.64;
       const nextIndented = next.x - colLeft > refFont * 1.15 && Math.abs(next.x - prev.x) > refFont * 0.9;
       const horizontalDisjoint = next.right < prev.x - 14 || next.x > prev.right + 14;
-      const mathTransition = prev.isMathFontHeavy !== next.isMathFontHeavy && verticalGap > refFont * 0.4;
-      const prevIsDisplayEq = EQUATION_NUM_RE.test(prev.text) || prev.x - colLeft > refFont * 2.5 && estimateMathRatio(prev.text, prev.isMathFontHeavy ? 1 : 0, 1) >= 0.38;
-      const nextIsDisplayEq = EQUATION_NUM_RE.test(next.text) || next.x - colLeft > refFont * 2.5 && estimateMathRatio(next.text, next.isMathFontHeavy ? 1 : 0, 1) >= 0.38;
+      const mathTransition = !prevBox && !PURE_CITATION_RE.test(next.text) && prev.isMathFontHeavy !== next.isMathFontHeavy && verticalGap > refFont * 0.4;
       const eqBoundary = prevIsDisplayEq !== nextIsDisplayEq;
       const shouldSplit = largeGap || fontJump || boldBoundary || startsCaption || startsHeading || startsList || horizontalDisjoint || mathTransition || eqBoundary || nextIndented && prevEndedSentence || prevWasShortLine && prevEndedSentence && verticalGap > refFont * 0.32;
       if (shouldSplit) {
@@ -18861,34 +19694,179 @@ ${firstPagesText.slice(0, 4800)}` : ""
     clusters.push(current2);
     return clusters;
   }
-  function detectNonTextRegions(blocks, pageWidth, pageHeight, columnCount, columnSplitX) {
-    const regions = [];
-    let idx = 1;
-    for (const b of blocks) {
-      if ((b.kind === "formula" || b.kind === "table") && b.height >= 10 && b.width >= 20) {
-        const padX = b.kind === "table" ? 10 : 8;
-        const padY = b.kind === "table" ? 8 : 6;
-        regions.push({
-          id: `nt-${b.page}-${idx++}`,
-          x: Math.max(0, b.x - padX),
-          y: Math.max(0, b.y - padY),
-          width: Math.min(pageWidth - Math.max(0, b.x - padX), b.width + padX * 2),
-          height: Math.min(pageHeight - Math.max(0, b.y - padY), b.height + padY * 2),
-          kind: b.kind,
-          blockId: b.id
+  function classifyBlock(lines, text2, pageNumber, pageWidth, pageHeight, medianFontSize, bounds, inBoxedProse, footnoteRuleY) {
+    const avgFont = lines.reduce((sum, l) => sum + l.fontSize, 0) / lines.length;
+    const mathHeavyLines = lines.filter((l) => l.isMathFontHeavy).length;
+    const hasFractionOrControl = lines.some(
+      (l) => l.fractionGroupId !== void 0 || l.hasMathControlGlyph
+    );
+    const mathRatio = estimateMathRatio(text2, mathHeavyLines, lines.length);
+    const relY = bounds.y / pageHeight;
+    const relBottom = (bounds.y + bounds.height) / pageHeight;
+    if (!inBoxedProse && (relY < 0.055 || relBottom > 0.945) && lines.length <= 2 && text2.length <= 120 && avgFont <= medianFontSize * 1.05 && !hasFractionOrControl && !EQUATION_NUM_RE.test(text2)) {
+      return { kind: "header-footer", mathRatio, translatable: false };
+    }
+    if (/^\d{1,4}$/.test(text2.trim()) && (relY < 0.09 || relBottom > 0.91)) {
+      return { kind: "header-footer", mathRatio, translatable: false };
+    }
+    if (pageNumber === 1 && relY < 0.28 && avgFont >= medianFontSize * 1.32 && lines.length <= 4) {
+      return { kind: "title", mathRatio, translatable: true };
+    }
+    if (inBoxedProse) {
+      return {
+        kind: "paragraph",
+        mathRatio,
+        translatable: text2.trim().length > 2 && !/^\.{2,}$/.test(text2.replace(/\s+/g, ""))
+      };
+    }
+    const wordCount = (text2.match(/[A-Za-z]{3,}/g) ?? []).length;
+    const stopwords = (text2.match(PROSE_STOPWORD_RE) ?? []).length;
+    if (!PURE_CITATION_RE.test(text2) && (hasFractionOrControl || mathRatio >= 0.42 || mathRatio >= 0.28 && wordCount <= 5 && lines.length <= 4 || EQUATION_NUM_RE.test(text2) && wordCount <= 10 && stopwords <= 2 && lines.length <= 6)) {
+      const cond = hasEnglishConditionProse(text2);
+      return { kind: "formula", mathRatio: Math.max(mathRatio, hasFractionOrControl ? 0.65 : mathRatio), translatable: cond, hasConditionProse: cond };
+    }
+    if (CAPTION_START_RE.test(text2)) {
+      return { kind: "caption", mathRatio, translatable: true };
+    }
+    const allBold = lines.every((l) => l.isBoldLike);
+    if (lines.length <= 2 && text2.length <= 110 && (avgFont >= medianFontSize * 1.12 || allBold && text2.length <= 80 || HEADING_START_RE.test(text2)) && !text2.endsWith(".")) {
+      return { kind: "heading", mathRatio, translatable: true };
+    }
+    if (footnoteRuleY !== null && bounds.y >= footnoteRuleY - 2 && avgFont <= medianFontSize * 0.96 || relY > 0.72 && avgFont <= medianFontSize * 0.92) {
+      return { kind: "footnote", mathRatio, translatable: true };
+    }
+    if (BULLET_LIST_RE.test(text2) || BRACKET_LIST_RE.test(text2) && !/^\[\d+\]\s+[a-z]/.test(text2)) {
+      return { kind: "list-item", mathRatio, translatable: true };
+    }
+    const isTinyLabel = text2.length <= 3 && bounds.width < pageWidth * 0.08 && lines.length === 1;
+    return {
+      kind: "paragraph",
+      mathRatio,
+      translatable: !isTinyLabel
+    };
+  }
+  function detectBlockAlignment(lines, bounds, colBound, pageWidth, kind) {
+    if (kind === "table" || kind === "footnote" || kind === "list-item") return "left";
+    const colCenter = (colBound.left + colBound.right) * 0.5;
+    const pageCenter = pageWidth * 0.5;
+    if (kind === "title") {
+      const allLinesCentered = lines.every((l) => {
+        const lCenter = (l.x + l.right) * 0.5;
+        return Math.abs(lCenter - pageCenter) <= 24 || Math.abs(lCenter - colCenter) <= 24;
+      });
+      if (allLinesCentered) return "center";
+    }
+    if (bounds.width < colBound.width * 0.8 && bounds.x - colBound.left >= 14) {
+      const blockCenter = bounds.x + bounds.width * 0.5;
+      const nearColCenter = Math.abs(blockCenter - colCenter) <= 18;
+      const nearPageCenter = Math.abs(blockCenter - pageCenter) <= 18;
+      if (nearColCenter || nearPageCenter) {
+        if (lines.length === 1) return "center";
+        const everyLineCentered = lines.every((l) => {
+          const lc = (l.x + l.right) * 0.5;
+          return Math.abs(lc - colCenter) <= 20 || Math.abs(lc - pageCenter) <= 20;
         });
+        if (everyLineCentered) return "center";
       }
     }
-    const isDiagramLabelFragment = (b) => b.kind === "paragraph" && b.lineCount === 1 && b.text.length <= 24 && b.width < pageWidth * 0.28;
+    if (lines.length === 1 && bounds.width < colBound.width * 0.55 && bounds.x - colBound.left > colBound.width * 0.35 && Math.abs(bounds.x + bounds.width - colBound.right) <= 12) {
+      return "right";
+    }
+    return "left";
+  }
+  function mergeAdjacentFormulaBlocks(blocks, medianFontSize) {
+    if (blocks.length <= 1) return blocks;
+    const out = [];
+    for (const blk of blocks) {
+      const prev = out.length > 0 ? out[out.length - 1] : null;
+      if (prev && prev.kind === "formula" && blk.kind === "formula" && prev.column === blk.column && !EQUATION_NUM_ANY_RE.test(prev.text)) {
+        const gap = blk.y - (prev.y + prev.height);
+        if (gap >= -8 && gap <= Math.max(medianFontSize * 1.4, 16)) {
+          const minX = Math.min(prev.x, blk.x);
+          const minY = Math.min(prev.y, blk.y);
+          const maxR = Math.max(prev.x + prev.width, blk.x + blk.width);
+          const maxB = Math.max(prev.y + prev.height, blk.y + blk.height);
+          prev.x = round1(minX);
+          prev.y = round1(minY);
+          prev.width = round1(maxR - minX);
+          prev.height = round1(maxB - minY);
+          prev.columnLeft = Math.min(prev.columnLeft, blk.columnLeft);
+          prev.columnWidth = Math.max(prev.columnWidth, blk.columnWidth, round1(maxR - prev.columnLeft));
+          prev.text = `${prev.text} ${blk.text}`.replace(/\s+/g, " ").trim();
+          prev.lineCount += blk.lineCount;
+          prev.mathRatio = Math.max(prev.mathRatio, blk.mathRatio);
+          const cond = hasEnglishConditionProse(prev.text);
+          if (cond) {
+            prev.hasConditionProse = true;
+            prev.translatable = true;
+          }
+          continue;
+        }
+      }
+      out.push(blk);
+    }
+    return out;
+  }
+  function detectNonTextRegions(blocks, pageWidth, pageHeight, columnCount, columnSplitX, graphicsFigures) {
+    const regions = [];
+    let idx = 1;
+    if (graphicsFigures && graphicsFigures.length > 0) {
+      for (const fg of graphicsFigures) {
+        regions.push({ ...fg });
+      }
+    }
+    const formulaAndTableBlocks = blocks.filter(
+      (b) => (b.kind === "formula" || b.kind === "table") && b.height >= 8 && b.width >= 16
+    );
+    for (let bi = 0; bi < formulaAndTableBlocks.length; bi += 1) {
+      const b = formulaAndTableBlocks[bi];
+      const padX = b.kind === "table" ? 8 : 6;
+      let padTop = b.kind === "table" ? 6 : 5;
+      let padBottom = b.kind === "table" ? 6 : 5;
+      for (let bj = 0; bj < formulaAndTableBlocks.length; bj += 1) {
+        if (bj === bi) continue;
+        const other = formulaAndTableBlocks[bj];
+        if (other.column !== b.column && other.column !== -1 && b.column !== -1) continue;
+        const gapAbove = b.y - (other.y + other.height);
+        if (gapAbove >= 0 && gapAbove < padTop * 2 + 1) {
+          padTop = Math.min(padTop, Math.max(0.5, (gapAbove - 0.5) * 0.5));
+        }
+        const gapBelow = other.y - (b.y + b.height);
+        if (gapBelow >= 0 && gapBelow < padBottom * 2 + 1) {
+          padBottom = Math.min(padBottom, Math.max(0.5, (gapBelow - 0.5) * 0.5));
+        }
+      }
+      const rx = Math.max(0, round1(b.x - padX));
+      const ry = Math.max(0, round1(b.y - padTop));
+      const rw = Math.min(pageWidth - rx, round1(b.width + padX * 2));
+      const rh = Math.min(pageHeight - ry, round1(b.height + padTop + padBottom));
+      regions.push({
+        id: `nt-${b.page}-${idx++}`,
+        x: rx,
+        y: ry,
+        width: rw,
+        height: rh,
+        kind: b.kind,
+        blockId: b.id,
+        frameless: true,
+        subtype: b.kind === "formula" ? "equation" : "table"
+      });
+    }
+    if (graphicsFigures !== void 0) {
+      return regions;
+    }
+    const isDiagramLabelFragment = (b) => {
+      if (b.kind !== "paragraph" || b.lineCount !== 1) return false;
+      if (b.align === "center") return false;
+      if (b.page === 1 && b.y < pageHeight * 0.36) return false;
+      if (/@/.test(b.text)) return false;
+      return b.text.length <= 18 && b.width < pageWidth * 0.22;
+    };
     const contentBlocks = blocks.filter((b) => b.kind !== "header-footer" && !isDiagramLabelFragment(b));
     const marginX = Math.max(24, pageWidth * 0.055);
     const topBound = pageHeight * 0.06;
     const bottomBound = pageHeight * 0.94;
-    const overlapsExistingCrop = (x, y, w, h) => regions.some((r) => {
-      const ix = Math.max(0, Math.min(x + w, r.x + r.width) - Math.max(x, r.x));
-      const iy = Math.max(0, Math.min(y + h, r.y + r.height) - Math.max(y, r.y));
-      return ix * iy > 160;
-    });
+    const overlapsExistingCrop = (x, y, w, h) => regions.some((r) => rectIntersectionArea({ x, y, width: w, height: h }, r) > 160);
     const pushFigureIfClear = (page, x, y, width, height) => {
       if (overlapsExistingCrop(x, y, width, height)) return;
       regions.push({
@@ -18897,7 +19875,9 @@ ${firstPagesText.slice(0, 4800)}` : ""
         y,
         width,
         height,
-        kind: "figure"
+        kind: "figure",
+        frameless: true,
+        subtype: "diagram"
       });
     };
     const scanBand = (bandBlocks, bandX, bandW) => {
@@ -18948,7 +19928,7 @@ ${firstPagesText.slice(0, 4800)}` : ""
     }
     return regions;
   }
-  function analyzePageLayout(items, pageWidth, pageHeight, pageNumber) {
+  function analyzePageLayout(items, pageWidth, pageHeight, pageNumber, graphics) {
     const safeW = Math.max(100, pageWidth);
     const safeH = Math.max(100, pageHeight);
     const fallbackBound = {
@@ -18957,6 +19937,7 @@ ${firstPagesText.slice(0, 4800)}` : ""
       width: Math.round(safeW * 0.84)
     };
     if (!items || items.length === 0) {
+      const emptyFigures = graphics ? extractGraphicsFigures(graphics, [], [], safeW, safeH, pageNumber).figureRegions : [];
       return {
         page: pageNumber,
         width: safeW,
@@ -18965,32 +19946,82 @@ ${firstPagesText.slice(0, 4800)}` : ""
         columnBounds: { full: fallbackBound, col0: fallbackBound },
         medianFontSize: 10,
         blocks: [],
-        nonTextRegions: [
+        nonTextRegions: emptyFigures.length > 0 ? emptyFigures : [
           {
             id: `nt-${pageNumber}-full`,
             x: safeW * 0.04,
             y: safeH * 0.04,
             width: safeW * 0.92,
             height: safeH * 0.92,
-            kind: "figure"
+            kind: "figure",
+            frameless: true,
+            subtype: "diagram"
           }
         ]
       };
     }
-    const medianFontSize = estimateMedianFontSize(items);
-    const rawRows = buildRawRows(items);
-    const { columnCount, columnSplitX } = detectColumns(items, rawRows, safeW, safeH, medianFontSize);
-    const tableBands = detectTableBands(rawRows, safeW, safeH, columnCount, columnSplitX, medianFontSize);
-    const tableItems = /* @__PURE__ */ new Set();
+    const horizontalItems = [];
+    const rotatedItems = [];
+    for (const it of items) {
+      if (isRotatedItem(it)) rotatedItems.push(it);
+      else horizontalItems.push(it);
+    }
+    let graphicsFigures;
+    const figureAbsorbedItems = /* @__PURE__ */ new Set();
+    if (graphics) {
+      const extracted = extractGraphicsFigures(
+        graphics,
+        horizontalItems,
+        rotatedItems,
+        safeW,
+        safeH,
+        pageNumber
+      );
+      graphicsFigures = extracted.figureRegions;
+      for (const it of extracted.absorbedItems) figureAbsorbedItems.add(it);
+    }
+    const proseHorizontalItems = horizontalItems.filter((it) => !figureAbsorbedItems.has(it));
+    const medianFontSize = estimateMedianFontSize(
+      proseHorizontalItems.length > 0 ? proseHorizontalItems : horizontalItems
+    );
+    const rawRows = buildRawRows(proseHorizontalItems);
+    const { columnCount, columnSplitX } = detectColumns(
+      proseHorizontalItems,
+      rawRows,
+      safeW,
+      safeH,
+      medianFontSize
+    );
+    const { tableBands, boxedProseFrames } = detectTablesAndBoxedFrames(
+      rawRows,
+      safeW,
+      safeH,
+      pageNumber,
+      columnCount,
+      columnSplitX,
+      medianFontSize,
+      graphics
+    );
+    const excludedItems = new Set(figureAbsorbedItems);
     for (const tb of tableBands) {
-      for (const it of tb.itemSet) tableItems.add(it);
+      for (const it of tb.itemSet) excludedItems.add(it);
     }
     const lines = mergeOrphanMathFragments(
-      buildVisualLines(rawRows, tableItems, safeW, columnCount, columnSplitX),
+      buildVisualLines(rawRows, excludedItems, safeW, columnCount, columnSplitX),
       medianFontSize,
       safeW
     );
+    tagFractionGroups(lines, safeW, safeH, graphics, boxedProseFrames);
     const columnBounds = computeColumnBounds(lines, safeW, safeH, columnCount, columnSplitX);
+    let footnoteRuleY = null;
+    if (graphics) {
+      const fnRules = graphics.hrules.filter(
+        (hr) => hr.y >= safeH * 0.62 && hr.y <= safeH * 0.9 && hr.width >= 60 && hr.width <= safeW * 0.48 && hr.x <= columnBounds.full.left + 24
+      );
+      if (fnRules.length > 0) {
+        footnoteRuleY = Math.min(...fnRules.map((r) => r.y));
+      }
+    }
     const fullLines = lines.filter((l) => l.column === -1);
     const leftLines = lines.filter((l) => l.column === 0);
     const rightLines = lines.filter((l) => l.column === 1);
@@ -19002,7 +20033,7 @@ ${firstPagesText.slice(0, 4800)}` : ""
     const orderedClusters = [];
     const pushClusters = (col, groupLines) => {
       const bound = col === -1 ? columnBounds.full : col === 1 && columnBounds.col1 ? columnBounds.col1 : columnBounds.col0;
-      const groups = clusterColumnLines(groupLines, medianFontSize, bound);
+      const groups = clusterColumnLines(groupLines, medianFontSize, bound, boxedProseFrames);
       for (const g of groups) {
         orderedClusters.push({ column: col, lines: g });
       }
@@ -19016,7 +20047,7 @@ ${firstPagesText.slice(0, 4800)}` : ""
       pushClusters(1, rightLines);
       pushClusters(-1, bottomFullLines);
     }
-    const blocks = [];
+    const rawBlocks = [];
     let blockIndex = 1;
     for (const cluster of orderedClusters) {
       const text2 = joinLinesText(cluster.lines);
@@ -19029,6 +20060,8 @@ ${firstPagesText.slice(0, 4800)}` : ""
       const height = Math.max(8, bottom - y);
       const avgFont = cluster.lines.reduce((s, l) => s + l.fontSize, 0) / cluster.lines.length;
       const lineHeight = cluster.lines.length > 1 ? (cluster.lines[cluster.lines.length - 1].y - cluster.lines[0].y) / (cluster.lines.length - 1) : avgFont * 1.25;
+      const enclosingBox = isLineInsideAnyRect(cluster.lines[0], boxedProseFrames);
+      const inBoxedProse = enclosingBox !== null;
       const { kind, mathRatio, translatable, hasConditionProse } = classifyBlock(
         cluster.lines,
         text2,
@@ -19036,33 +20069,65 @@ ${firstPagesText.slice(0, 4800)}` : ""
         safeW,
         safeH,
         medianFontSize,
-        { x, y, width, height }
+        { x, y, width, height },
+        inBoxedProse,
+        footnoteRuleY
       );
       const bound = cluster.column === -1 ? columnBounds.full : cluster.column === 1 && columnBounds.col1 ? columnBounds.col1 : columnBounds.col0;
+      const align = detectBlockAlignment(
+        cluster.lines,
+        { x, y, width, height },
+        bound,
+        safeW,
+        kind
+      );
       const useFullColSpan = kind === "paragraph" || kind === "heading" || kind === "caption" || kind === "list-item" || kind === "footnote" || kind === "formula";
-      const columnLeft = useFullColSpan ? Math.min(x, bound.left) : x;
-      const availableRight = Math.max(right, bound.right);
-      const columnWidth = useFullColSpan ? Math.max(width, availableRight - columnLeft) : Math.max(width, bound.right - x);
-      blocks.push({
+      const isSymmetricallyIndented = align === "left" && !inBoxedProse && cluster.lines.length >= 2 && x - bound.left >= 18 && bound.right - right >= 18 && width >= bound.width * 0.55;
+      let columnLeft;
+      let columnWidth;
+      if (align === "center") {
+        columnLeft = bound.left;
+        columnWidth = Math.max(width, bound.width);
+      } else if (inBoxedProse && enclosingBox) {
+        columnLeft = Math.max(enclosingBox.x + 6, Math.min(x, enclosingBox.x + 12));
+        columnWidth = Math.max(width, enclosingBox.x + enclosingBox.width - columnLeft - 6);
+      } else if (isSymmetricallyIndented) {
+        columnLeft = x;
+        columnWidth = width;
+      } else if (useFullColSpan) {
+        columnLeft = Math.min(x, bound.left);
+        const availableRight = Math.max(right, bound.right);
+        columnWidth = Math.max(width, availableRight - columnLeft);
+      } else {
+        columnLeft = x;
+        columnWidth = Math.max(width, bound.right - x);
+      }
+      rawBlocks.push({
         id: `p${pageNumber}-b${blockIndex++}`,
         page: pageNumber,
         column: cluster.column,
         kind,
-        x: Math.round(x * 10) / 10,
-        y: Math.round(y * 10) / 10,
-        width: Math.round(width * 10) / 10,
-        height: Math.round(height * 10) / 10,
-        columnLeft: Math.round(columnLeft * 10) / 10,
-        columnWidth: Math.round(columnWidth * 10) / 10,
-        fontSize: Math.round(avgFont * 10) / 10,
-        lineHeight: Math.round(Math.max(avgFont * 1.05, lineHeight) * 10) / 10,
+        x: round1(x),
+        y: round1(y),
+        width: round1(width),
+        height: round1(height),
+        columnLeft: round1(columnLeft),
+        columnWidth: round1(columnWidth),
+        fontSize: round1(avgFont),
+        lineHeight: round1(Math.max(avgFont * 1.05, lineHeight)),
         text: text2,
         mathRatio,
         ...hasConditionProse ? { hasConditionProse: true } : {},
+        align,
+        ...inBoxedProse && enclosingBox ? {
+          boxed: true,
+          boxRect: { ...enclosingBox }
+        } : {},
         translatable,
         lineCount: cluster.lines.length
       });
     }
+    const blocks = mergeAdjacentFormulaBlocks(rawBlocks, medianFontSize);
     for (const tb of tableBands) {
       const text2 = tb.rows.map((r) => r.text).join("\n");
       const width = Math.max(40, tb.right - tb.x);
@@ -19073,36 +20138,48 @@ ${firstPagesText.slice(0, 4800)}` : ""
         page: pageNumber,
         column: tb.column,
         kind: "table",
-        x: Math.round(tb.x * 10) / 10,
-        y: Math.round(tb.y * 10) / 10,
-        width: Math.round(width * 10) / 10,
-        height: Math.round(height * 10) / 10,
-        columnLeft: Math.round(tb.x * 10) / 10,
-        columnWidth: Math.round(width * 10) / 10,
-        fontSize: Math.round(avgFont * 10) / 10,
-        lineHeight: Math.round(avgFont * 1.25 * 10) / 10,
+        x: round1(tb.x),
+        y: round1(tb.y),
+        width: round1(width),
+        height: round1(height),
+        columnLeft: round1(tb.x),
+        columnWidth: round1(width),
+        fontSize: round1(avgFont),
+        lineHeight: round1(avgFont * 1.25),
         text: text2,
         mathRatio: 0,
+        align: "left",
         translatable: false,
         lineCount: tb.rows.length
       });
     }
-    const nonTextRegions = detectNonTextRegions(blocks, safeW, safeH, columnCount, columnSplitX);
+    const nonTextRegions = detectNonTextRegions(
+      blocks,
+      safeW,
+      safeH,
+      columnCount,
+      columnSplitX,
+      graphicsFigures
+    );
     const absorbedFigureHeaderIds = /* @__PURE__ */ new Set();
     for (const fig of nonTextRegions) {
-      if (fig.kind !== "figure") continue;
+      if (fig.kind !== "figure" || fig.subtype === "logo") continue;
       const hasFigureCaptionBelow = blocks.some(
-        (b) => b.kind === "caption" && /^(?:fig(?:ure)?|图)/i.test(b.text) && b.y >= fig.y + fig.height - 6 && b.y - (fig.y + fig.height) <= 32
+        (b) => b.kind === "caption" && FIGURE_CAPTION_RE.test(b.text) && b.y >= fig.y + fig.height - 8 && b.y - (fig.y + fig.height) <= 40
       );
       if (!hasFigureCaptionBelow) continue;
       for (const b of blocks) {
         if (b.kind !== "paragraph" || b.lineCount !== 1) continue;
-        if (b.text.length > 72 || /[.!?。！？]$/.test(b.text)) continue;
+        if (b.text.length > 76 || /[.!?。！？]$/.test(b.text)) continue;
         const gap = fig.y - (b.y + b.height);
-        if (gap >= -6 && gap <= 20) {
-          const nextTop = Math.max(0, b.y - 6);
-          fig.height += fig.y - nextTop;
+        if (gap >= -6 && gap <= 24) {
+          const nextTop = Math.max(0, round1(b.y - 5));
+          const nextLeft = Math.min(fig.x, Math.max(0, round1(b.x - 4)));
+          const nextRight = Math.max(fig.x + fig.width, Math.min(safeW, round1(b.x + b.width + 4)));
+          fig.height = round1(fig.height + (fig.y - nextTop));
           fig.y = nextTop;
+          fig.x = nextLeft;
+          fig.width = round1(nextRight - nextLeft);
           absorbedFigureHeaderIds.add(b.id);
         }
       }
@@ -19124,32 +20201,266 @@ ${firstPagesText.slice(0, 4800)}` : ""
     const positions = /* @__PURE__ */ new Map();
     if (items.length === 0) return { positions, contentBottom: 0 };
     const ordered = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
-    let leftBottom = 0;
-    let rightBottom = 0;
-    let fullBottom = 0;
+    const placed = [];
+    let maxBottom = 0;
     for (const item of ordered) {
-      if (item.column === -1) {
-        const floor = Math.max(fullBottom, leftBottom, rightBottom);
-        const nextY = floor > 0 ? Math.max(item.y, floor + minGap) : item.y;
-        positions.set(item.id, Math.round(nextY * 10) / 10);
-        const nextBottom = nextY + item.height;
-        fullBottom = nextBottom;
-        leftBottom = nextBottom;
-        rightBottom = nextBottom;
-      } else if (item.column === 1) {
-        const floor = Math.max(fullBottom, rightBottom);
-        const nextY = floor > 0 ? Math.max(item.y, floor + minGap) : item.y;
-        positions.set(item.id, Math.round(nextY * 10) / 10);
-        rightBottom = nextY + item.height;
-      } else {
-        const floor = Math.max(fullBottom, leftBottom);
-        const nextY = floor > 0 ? Math.max(item.y, floor + minGap) : item.y;
-        positions.set(item.id, Math.round(nextY * 10) / 10);
-        leftBottom = nextY + item.height;
+      const itemRight = item.x + Math.max(1, item.width);
+      let floor = 0;
+      for (const p of placed) {
+        if (item.column === -1 || p.column === -1) {
+          if (p.bottom > floor) floor = p.bottom;
+        } else if (p.column === item.column) {
+          const horizOverlap = Math.min(itemRight, p.right) - Math.max(item.x, p.x);
+          if (horizOverlap > 1) {
+            if (p.bottom > floor) floor = p.bottom;
+          }
+        }
+      }
+      const nextY = floor > 0 ? Math.max(item.y, floor + minGap) : item.y;
+      const roundedY = round1(nextY);
+      positions.set(item.id, roundedY);
+      const nextBottom = roundedY + item.height;
+      placed.push({ column: item.column, x: item.x, right: itemRight, bottom: nextBottom });
+      if (nextBottom > maxBottom) maxBottom = nextBottom;
+    }
+    return { positions, contentBottom: Math.ceil(maxBottom) };
+  }
+  function resolveOverlayPositions(items, pageHeight, minGap = 2) {
+    const positions = /* @__PURE__ */ new Map();
+    const maxHeights = /* @__PURE__ */ new Map();
+    const overflowedIds = /* @__PURE__ */ new Set();
+    if (items.length === 0) return { positions, maxHeights, overflowedIds };
+    const ordered = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+    for (let i = 0; i < ordered.length; i += 1) {
+      const cur = ordered[i];
+      const curRight = cur.x + Math.max(1, cur.width);
+      positions.set(cur.id, round1(cur.y));
+      let nextTop = pageHeight - minGap;
+      for (let j = i + 1; j < ordered.length; j += 1) {
+        const other = ordered[j];
+        if (other.y < cur.y - 1) continue;
+        const sameLane = cur.column === -1 || other.column === -1 || cur.column === other.column && Math.min(curRight, other.x + Math.max(1, other.width)) - Math.max(cur.x, other.x) > 1;
+        if (sameLane && other.y > cur.y + 2) {
+          nextTop = Math.min(nextTop, other.y - minGap);
+          break;
+        }
+      }
+      const avail = Math.max(10, round1(nextTop - cur.y));
+      maxHeights.set(cur.id, avail);
+      if (cur.height > avail + 0.5) {
+        overflowedIds.add(cur.id);
       }
     }
-    const contentBottom = Math.ceil(Math.max(fullBottom, leftBottom, rightBottom));
-    return { positions, contentBottom };
+    return { positions, maxHeights, overflowedIds };
+  }
+  function shouldUseVlmLayoutAssist(layout, graphics) {
+    const reasons = [];
+    const contentBlocks = layout.blocks.filter((b) => b.kind !== "header-footer");
+    const tinyFragments = contentBlocks.filter(
+      (b) => b.kind === "paragraph" && !b.boxed && b.lineCount === 1 && b.text.length <= 18 && b.width < layout.width * 0.28 && b.align !== "center" && !/@/.test(b.text)
+    );
+    if (tinyFragments.length >= 4) {
+      reasons.push(`residual-tiny-fragments:${tinyFragments.length}`);
+    }
+    if (graphics) {
+      const figureCount = layout.nonTextRegions.filter((r) => r.kind === "figure").length;
+      const nonRuleVectors = graphics.vectors.length + graphics.images.length;
+      if (figureCount === 0 && (graphics.images.length >= 1 || nonRuleVectors >= 15)) {
+        reasons.push(`unanchored-graphics:images=${graphics.images.length},vectors=${graphics.vectors.length}`);
+      }
+      const denseClusters = graphics.clusters.filter((c) => c.kind === "figure");
+      let overlappingProse = 0;
+      for (const b of contentBlocks) {
+        if (b.kind === "caption" || b.kind === "table" || b.kind === "formula") continue;
+        for (const c of denseClusters) {
+          if (rectIntersectionArea(b, c) > 40) {
+            overlappingProse += 1;
+            break;
+          }
+        }
+      }
+      if (overlappingProse >= 2) {
+        reasons.push(`graphics-text-overlap:${overlappingProse}`);
+      }
+    }
+    let overlappingRegions = 0;
+    for (let i = 0; i < layout.nonTextRegions.length; i += 1) {
+      for (let j = i + 1; j < layout.nonTextRegions.length; j += 1) {
+        const a = layout.nonTextRegions[i];
+        const b = layout.nonTextRegions[j];
+        const inter = rectIntersectionArea(a, b);
+        const minArea = Math.max(1, Math.min(a.width * a.height, b.width * b.height));
+        if (inter / minArea >= 0.25) {
+          overlappingRegions += 1;
+        }
+      }
+    }
+    if (overlappingRegions >= 1) {
+      reasons.push(`overlapping-regions:${overlappingRegions}`);
+    }
+    const figOrTableCount = layout.nonTextRegions.filter(
+      (r) => r.kind === "figure" && r.subtype !== "logo" || r.kind === "table"
+    ).length;
+    const formulaCount = layout.blocks.filter((b) => b.kind === "formula").length;
+    if (figOrTableCount >= 2 && formulaCount >= 2) {
+      reasons.push(`mixed-complex:figsOrTables=${figOrTableCount},formulas=${formulaCount}`);
+    }
+    return { needed: reasons.length > 0, reasons };
+  }
+  function applyVlmLayoutRefinement(layout, refinement) {
+    if (!refinement) return layout;
+    let blocks = layout.blocks.map((b) => ({
+      ...b,
+      ...b.boxRect ? { boxRect: { ...b.boxRect } } : {}
+    }));
+    let regions = layout.nonTextRegions.map((r) => ({ ...r }));
+    if (Array.isArray(refinement.dropBlockIds) && refinement.dropBlockIds.length > 0) {
+      const dropSet = new Set(refinement.dropBlockIds.filter((id) => typeof id === "string"));
+      blocks = blocks.filter((b) => !dropSet.has(b.id));
+      regions = regions.filter((r) => !r.blockId || !dropSet.has(r.blockId));
+    }
+    if (Array.isArray(refinement.mergeBlockIds)) {
+      for (const group of refinement.mergeBlockIds) {
+        if (!Array.isArray(group) || group.length < 2) continue;
+        const members = group.map((id) => blocks.find((b) => b.id === id)).filter((b) => b !== void 0);
+        if (members.length < 2) continue;
+        members.sort((a, b) => a.y - b.y || a.x - b.x);
+        const primary = members[0];
+        const secondaryIds = new Set(members.slice(1).map((m) => m.id));
+        const minX = Math.min(...members.map((m) => m.x));
+        const minY = Math.min(...members.map((m) => m.y));
+        const maxR = Math.max(...members.map((m) => m.x + m.width));
+        const maxB = Math.max(...members.map((m) => m.y + m.height));
+        primary.x = round1(minX);
+        primary.y = round1(minY);
+        primary.width = round1(Math.max(8, maxR - minX));
+        primary.height = round1(Math.max(8, maxB - minY));
+        primary.columnLeft = round1(Math.min(...members.map((m) => m.columnLeft)));
+        primary.columnWidth = round1(
+          Math.max(...members.map((m) => m.columnWidth), maxR - primary.columnLeft)
+        );
+        primary.text = members.map((m) => m.text).join(" ").replace(/\s+/g, " ").trim();
+        primary.lineCount = members.reduce((s, m) => s + m.lineCount, 0);
+        primary.mathRatio = Math.max(...members.map((m) => m.mathRatio), estimateMathRatio(primary.text));
+        blocks = blocks.filter((b) => !secondaryIds.has(b.id));
+        regions = regions.filter((r) => !r.blockId || !secondaryIds.has(r.blockId));
+        const linked = regions.find((r) => r.blockId === primary.id);
+        if (linked) {
+          linked.x = Math.max(0, round1(primary.x - 6));
+          linked.y = Math.max(0, round1(primary.y - 5));
+          linked.width = Math.min(layout.width - linked.x, round1(primary.width + 12));
+          linked.height = Math.min(layout.height - linked.y, round1(primary.height + 10));
+        }
+      }
+    }
+    if (Array.isArray(refinement.reclassify)) {
+      let reclassIdx = 1;
+      for (const item of refinement.reclassify) {
+        if (!item || typeof item.blockId !== "string") continue;
+        const blk = blocks.find((b) => b.id === item.blockId);
+        if (!blk) continue;
+        const prevKind = blk.kind;
+        blk.kind = item.kind;
+        if (item.align === "left" || item.align === "center" || item.align === "right") {
+          blk.align = item.align;
+        }
+        if (typeof item.translatable === "boolean") {
+          blk.translatable = item.translatable;
+        } else if (item.kind === "table" || item.kind === "header-footer") {
+          blk.translatable = false;
+        } else if (item.kind === "formula") {
+          const cond = hasEnglishConditionProse(blk.text);
+          blk.hasConditionProse = cond || void 0;
+          blk.translatable = cond;
+        } else {
+          blk.translatable = true;
+        }
+        const needsCrop = blk.kind === "formula" || blk.kind === "table";
+        const hadCrop = prevKind === "formula" || prevKind === "table";
+        if (needsCrop && !regions.some((r) => r.blockId === blk.id)) {
+          const padX = blk.kind === "table" ? 8 : 6;
+          const padY = blk.kind === "table" ? 6 : 5;
+          const rx = Math.max(0, round1(blk.x - padX));
+          const ry = Math.max(0, round1(blk.y - padY));
+          regions.push({
+            id: `nt-${layout.page}-vlm-b${reclassIdx++}`,
+            x: rx,
+            y: ry,
+            width: Math.min(layout.width - rx, round1(blk.width + padX * 2)),
+            height: Math.min(layout.height - ry, round1(blk.height + padY * 2)),
+            kind: blk.kind,
+            blockId: blk.id,
+            frameless: true,
+            subtype: blk.kind === "formula" ? "equation" : "table"
+          });
+        } else if (!needsCrop && hadCrop) {
+          regions = regions.filter((r) => r.blockId !== blk.id);
+        }
+      }
+    }
+    if (Array.isArray(refinement.regions)) {
+      let vlmRegIdx = 1;
+      for (const reg of refinement.regions) {
+        if (!reg) continue;
+        const { xNorm, yNorm, wNorm, hNorm, kind, captionBlockId } = reg;
+        if (!Number.isFinite(xNorm) || !Number.isFinite(yNorm) || !Number.isFinite(wNorm) || !Number.isFinite(hNorm) || wNorm <= 0.01 || hNorm <= 0.01) {
+          continue;
+        }
+        const x = Math.max(0, Math.min(layout.width, round1(xNorm * layout.width)));
+        const y = Math.max(0, Math.min(layout.height, round1(yNorm * layout.height)));
+        const width = Math.min(layout.width - x, round1(Math.min(1, wNorm) * layout.width));
+        const height = Math.min(layout.height - y, round1(Math.min(1, hNorm) * layout.height));
+        if (width < 8 || height < 8) continue;
+        const rect = { x, y, width, height };
+        if (kind === "ignore") {
+          regions = regions.filter((r) => {
+            const inter = rectIntersectionArea(rect, r);
+            const rArea = Math.max(1, r.width * r.height);
+            return inter / rArea < 0.5;
+          });
+          continue;
+        }
+        regions = regions.filter((r) => {
+          const inter = rectIntersectionArea(rect, r);
+          const minArea = Math.max(1, Math.min(r.width * r.height, rect.width * rect.height));
+          return inter / minArea < 0.45;
+        });
+        if (kind === "figure" || kind === "table") {
+          const droppedIds = /* @__PURE__ */ new Set();
+          blocks = blocks.filter((b) => {
+            if (b.id === captionBlockId || b.kind === "caption" || b.kind === "header-footer") {
+              return true;
+            }
+            const cx = b.x + b.width * 0.5;
+            const cy = b.y + b.height * 0.5;
+            const inside = cx >= rect.x - 2 && cx <= rect.x + rect.width + 2 && cy >= rect.y - 2 && cy <= rect.y + rect.height + 2;
+            if (inside) {
+              droppedIds.add(b.id);
+              return false;
+            }
+            return true;
+          });
+          if (droppedIds.size > 0) {
+            regions = regions.filter((r) => !r.blockId || !droppedIds.has(r.blockId));
+          }
+        }
+        regions.push({
+          id: `nt-${layout.page}-vlm-${vlmRegIdx++}`,
+          x,
+          y,
+          width,
+          height,
+          kind,
+          frameless: true,
+          subtype: kind === "formula" ? "equation" : kind === "table" ? "table" : "diagram"
+        });
+      }
+    }
+    return {
+      ...layout,
+      blocks,
+      nonTextRegions: regions
+    };
   }
   function rectsIntersect(a, b, minOverlapPx = 4) {
     const ix = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
@@ -19217,7 +20528,609 @@ ${firstPagesText.slice(0, 4800)}` : ""
     };
   }
 
-  // src/pdf-layout.ts
+  // builtin-apps/paper-reader/src/pdf-graphics.ts
+  function mulMatrix(m1, m2) {
+    const a1 = m1[0], b1 = m1[1], c1 = m1[2], d1 = m1[3], e1 = m1[4], f1 = m1[5];
+    const a2 = Number(m2[0] ?? 1), b2 = Number(m2[1] ?? 0);
+    const c2 = Number(m2[2] ?? 0), d2 = Number(m2[3] ?? 1);
+    const e2 = Number(m2[4] ?? 0), f2 = Number(m2[5] ?? 0);
+    return [
+      a1 * a2 + c1 * b2,
+      b1 * a2 + d1 * b2,
+      a1 * c2 + c1 * d2,
+      b1 * c2 + d1 * d2,
+      a1 * e2 + c1 * f2 + e1,
+      b1 * e2 + d1 * f2 + f1
+    ];
+  }
+  function toMatrix6(m) {
+    if (!m || m.length < 6) return [1, 0, 0, 1, 0, 0];
+    return [
+      Number(m[0]),
+      Number(m[1]),
+      Number(m[2]),
+      Number(m[3]),
+      Number(m[4]),
+      Number(m[5])
+    ];
+  }
+  function transformBbox(m, x0, y0, x1, y1) {
+    if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) {
+      return null;
+    }
+    const p0x = m[0] * x0 + m[2] * y0 + m[4];
+    const p0y = m[1] * x0 + m[3] * y0 + m[5];
+    const p1x = m[0] * x1 + m[2] * y0 + m[4];
+    const p1y = m[1] * x1 + m[3] * y0 + m[5];
+    const p2x = m[0] * x0 + m[2] * y1 + m[4];
+    const p2y = m[1] * x0 + m[3] * y1 + m[5];
+    const p3x = m[0] * x1 + m[2] * y1 + m[4];
+    const p3y = m[1] * x1 + m[3] * y1 + m[5];
+    const minX = Math.min(p0x, p1x, p2x, p3x);
+    const minY = Math.min(p0y, p1y, p2y, p3y);
+    const maxX = Math.max(p0x, p1x, p2x, p3x);
+    const maxY = Math.max(p0y, p1y, p2y, p3y);
+    if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {
+      return null;
+    }
+    return {
+      x: minX,
+      y: minY,
+      width: Math.max(0, maxX - minX),
+      height: Math.max(0, maxY - minY)
+    };
+  }
+  function round12(v) {
+    return Math.round(v * 10) / 10;
+  }
+  function extractRawTextItemsFromPdf(pdfjs, viewport, items) {
+    const rawItems = [];
+    const scaleX = Math.hypot(viewport.transform[0], viewport.transform[1]) || viewport.scale || 1;
+    for (const item of items) {
+      if (!item || typeof item.str !== "string" || !Array.isArray(item.transform)) continue;
+      if (!item.str.trim()) continue;
+      const tx = pdfjs.Util.transform(viewport.transform, item.transform);
+      const rotRad = Math.atan2(tx[1], tx[0]);
+      let rotDeg = Math.round(rotRad * 180 / Math.PI * 10) / 10;
+      if (Object.is(rotDeg, -0)) rotDeg = 0;
+      const fontHeight = Math.max(4, Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]) || 10);
+      const rawW = Number(item.width || 0) * scaleX;
+      const rawH = Number(item.height || 0) * scaleX;
+      let x;
+      let y;
+      let width;
+      let height;
+      if (Math.abs(rotDeg) > 15) {
+        const advLen = Math.max(fontHeight * 0.5, rawW);
+        const cosR = Math.cos(rotRad);
+        const sinR = Math.sin(rotRad);
+        const upX = tx[2];
+        const upY = tx[3];
+        const upLen = Math.hypot(upX, upY) || fontHeight;
+        const ascX = upX / upLen * fontHeight;
+        const ascY = upY / upLen * fontHeight;
+        const x0 = tx[4];
+        const y0 = tx[5];
+        const x1 = x0 + advLen * cosR;
+        const y1 = y0 + advLen * sinR;
+        const xs = [x0, x1, x0 - ascX, x1 - ascX];
+        const ys = [y0, y1, y0 - ascY, y1 - ascY];
+        x = Math.min(...xs);
+        y = Math.min(...ys);
+        width = Math.max(1, Math.max(...xs) - x);
+        height = Math.max(1, Math.max(...ys) - y);
+      } else {
+        x = tx[4];
+        y = tx[5] - fontHeight;
+        width = Math.max(0, rawW);
+        height = Math.max(fontHeight, rawH);
+      }
+      rawItems.push({
+        str: item.str,
+        x,
+        y,
+        width,
+        height,
+        fontSize: fontHeight,
+        fontName: String(item.fontName || ""),
+        hasEOL: Boolean(item.hasEOL),
+        rotation: rotDeg
+      });
+    }
+    return rawItems;
+  }
+  function computeMinMaxFromConstructPath(opsList, coords, ops) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const addPt = (px, py) => {
+      if (px < minX) minX = px;
+      if (py < minY) minY = py;
+      if (px > maxX) maxX = px;
+      if (py > maxY) maxY = py;
+    };
+    let ci = 0;
+    for (let i = 0; i < opsList.length; i += 1) {
+      const op2 = opsList[i];
+      if (op2 === ops.rectangle) {
+        const rx = Number(coords[ci++]), ry = Number(coords[ci++]);
+        const rw = Number(coords[ci++]), rh = Number(coords[ci++]);
+        addPt(rx, ry);
+        addPt(rx + rw, ry + rh);
+      } else if (op2 === ops.moveTo || op2 === ops.lineTo) {
+        addPt(Number(coords[ci++]), Number(coords[ci++]));
+      } else if (op2 === ops.curveTo) {
+        addPt(Number(coords[ci++]), Number(coords[ci++]));
+        addPt(Number(coords[ci++]), Number(coords[ci++]));
+        addPt(Number(coords[ci++]), Number(coords[ci++]));
+      } else if (op2 === ops.curveTo2 || op2 === ops.curveTo3) {
+        addPt(Number(coords[ci++]), Number(coords[ci++]));
+        addPt(Number(coords[ci++]), Number(coords[ci++]));
+      }
+    }
+    if (!Number.isFinite(minX)) return null;
+    return [minX, minY, maxX, maxY];
+  }
+  function isPureRectanglePath(opsList, coords, ops) {
+    if (!opsList || opsList.length === 0) return false;
+    if (opsList.length === 1 && opsList[0] === ops.rectangle) return true;
+    if (coords && (opsList.length === 4 || opsList.length === 5) && opsList[0] === ops.moveTo && opsList[1] === ops.lineTo && opsList[2] === ops.lineTo && opsList[3] === ops.lineTo && (opsList.length === 4 || opsList[4] === ops.closePath)) {
+      const xs = /* @__PURE__ */ new Set();
+      const ys = /* @__PURE__ */ new Set();
+      for (let i = 0; i < 8 && i + 1 < coords.length; i += 2) {
+        xs.add(Math.round(Number(coords[i]) * 10));
+        ys.add(Math.round(Number(coords[i + 1]) * 10));
+      }
+      return xs.size === 2 && ys.size === 2;
+    }
+    return false;
+  }
+  function classifyPathPrimitive(bbox, isRect, pageWidth, pageHeight, paintOp) {
+    if (bbox.x + bbox.width < -4 || bbox.y + bbox.height < -4 || bbox.x > pageWidth + 4 || bbox.y > pageHeight + 4) {
+      return null;
+    }
+    if (bbox.width < 0.6 && bbox.height < 0.6) return null;
+    const x = Math.max(0, Math.min(pageWidth, bbox.x));
+    const y = Math.max(0, Math.min(pageHeight, bbox.y));
+    const right = Math.max(0, Math.min(pageWidth, bbox.x + bbox.width));
+    const bottom = Math.max(0, Math.min(pageHeight, bbox.y + bbox.height));
+    const w = Math.max(0, right - x);
+    const h = Math.max(0, bottom - y);
+    if (w >= pageWidth * 0.92 && h >= pageHeight * 0.92) return null;
+    let kind = "vector";
+    if (h <= 6 && w >= 6 && (h <= 2.5 || w / Math.max(h, 0.25) >= 12)) {
+      kind = "hrule";
+    } else if (w <= 6 && h >= 6 && (w <= 2.5 || h / Math.max(w, 0.25) >= 12)) {
+      kind = "vrule";
+    } else if (isRect && w >= 8 && h >= 8) {
+      kind = "box";
+    }
+    return {
+      kind,
+      x: round12(x),
+      y: round12(y),
+      width: round12(w),
+      height: round12(h),
+      paintOp
+    };
+  }
+  function classifyPaintOp(fn, ops) {
+    if (fn === ops.stroke || fn === ops.closeStroke) return "stroke";
+    if (fn === ops.fill || fn === ops.eoFill) return "fill";
+    if (fn === ops.fillStroke || fn === ops.eoFillStroke || fn === ops.closeFillStroke || fn === ops.closeEOFillStroke) {
+      return "fillStroke";
+    }
+    return null;
+  }
+  function extractPageGraphicsFromOperatorList(opList, ops, viewportTransform, pageWidth, pageHeight, pageNumber) {
+    const baseCtm = toMatrix6(viewportTransform);
+    let ctm = [...baseCtm];
+    const stack = [];
+    let pendingPath = null;
+    let directOps = [];
+    let directCoords = [];
+    const primitives = [];
+    const flushDirectPathToPending = () => {
+      if (directOps.length === 0) return;
+      const mm = computeMinMaxFromConstructPath(directOps, directCoords, ops);
+      if (mm) {
+        const b = transformBbox(ctm, mm[0], mm[1], mm[2], mm[3]);
+        if (b) {
+          pendingPath = {
+            bbox: b,
+            isRect: isPureRectanglePath(directOps, directCoords, ops)
+          };
+        }
+      }
+      directOps = [];
+      directCoords = [];
+    };
+    const len = opList.fnArray.length;
+    for (let i = 0; i < len; i += 1) {
+      const fn = opList.fnArray[i];
+      const args = opList.argsArray[i];
+      if (fn === ops.save) {
+        stack.push([...ctm]);
+        continue;
+      }
+      if (fn === ops.restore) {
+        ctm = stack.pop() ?? [...baseCtm];
+        continue;
+      }
+      if (fn === ops.transform) {
+        if (args && args.length >= 6) {
+          ctm = mulMatrix(ctm, args);
+        }
+        continue;
+      }
+      if (ops.paintFormXObjectBegin !== void 0 && fn === ops.paintFormXObjectBegin) {
+        stack.push([...ctm]);
+        const mat = args?.[0];
+        if (Array.isArray(mat) && mat.length >= 6) {
+          ctm = mulMatrix(ctm, mat);
+        }
+        continue;
+      }
+      if (ops.paintFormXObjectEnd !== void 0 && fn === ops.paintFormXObjectEnd) {
+        ctm = stack.pop() ?? [...baseCtm];
+        continue;
+      }
+      if (ops.beginGroup !== void 0 && fn === ops.beginGroup) {
+        stack.push([...ctm]);
+        const grp = args?.[0];
+        if (grp?.matrix && grp.matrix.length >= 6) {
+          ctm = mulMatrix(ctm, grp.matrix);
+        }
+        continue;
+      }
+      if (ops.endGroup !== void 0 && fn === ops.endGroup) {
+        ctm = stack.pop() ?? [...baseCtm];
+        continue;
+      }
+      if (fn === ops.constructPath) {
+        directOps = [];
+        directCoords = [];
+        if (!args) continue;
+        if (Array.isArray(args[0])) {
+          const subOps = args[0];
+          const coords = args[1] ?? [];
+          const minMax = Array.isArray(args[2]) && args[2].length === 4 ? args[2] : computeMinMaxFromConstructPath(subOps, coords, ops);
+          if (minMax) {
+            const b = transformBbox(ctm, minMax[0], minMax[1], minMax[2], minMax[3]);
+            if (b) {
+              pendingPath = {
+                bbox: b,
+                isRect: isPureRectanglePath(subOps, coords, ops)
+              };
+            }
+          }
+        } else if (typeof args[0] === "number") {
+          const paintOp2 = classifyPaintOp(args[0], ops);
+          const minMax = Array.isArray(args[2]) && args[2].length === 4 ? args[2] : null;
+          if (paintOp2 && minMax) {
+            const b = transformBbox(ctm, minMax[0], minMax[1], minMax[2], minMax[3]);
+            if (b) {
+              const prim = classifyPathPrimitive(b, false, pageWidth, pageHeight, paintOp2);
+              if (prim) primitives.push(prim);
+            }
+          }
+        }
+        continue;
+      }
+      if (ops.moveTo !== void 0 && fn === ops.moveTo || ops.lineTo !== void 0 && fn === ops.lineTo || ops.curveTo !== void 0 && fn === ops.curveTo || ops.curveTo2 !== void 0 && fn === ops.curveTo2 || ops.curveTo3 !== void 0 && fn === ops.curveTo3 || ops.rectangle !== void 0 && fn === ops.rectangle || ops.closePath !== void 0 && fn === ops.closePath) {
+        directOps.push(fn);
+        if (args) {
+          for (let k = 0; k < args.length; k += 1) {
+            directCoords.push(Number(args[k]));
+          }
+        }
+        continue;
+      }
+      if (ops.endPath !== void 0 && fn === ops.endPath) {
+        pendingPath = null;
+        directOps = [];
+        directCoords = [];
+        continue;
+      }
+      if (ops.clip !== void 0 && fn === ops.clip || ops.eoClip !== void 0 && fn === ops.eoClip) {
+        continue;
+      }
+      const paintOp = classifyPaintOp(fn, ops);
+      if (paintOp) {
+        if (!pendingPath && directOps.length > 0) flushDirectPathToPending();
+        if (pendingPath) {
+          const prim = classifyPathPrimitive(
+            pendingPath.bbox,
+            pendingPath.isRect,
+            pageWidth,
+            pageHeight,
+            paintOp
+          );
+          if (prim) primitives.push(prim);
+          pendingPath = null;
+        }
+        continue;
+      }
+      if (ops.paintImageXObject !== void 0 && fn === ops.paintImageXObject || ops.paintInlineImageXObject !== void 0 && fn === ops.paintInlineImageXObject || ops.paintImageMaskXObject !== void 0 && fn === ops.paintImageMaskXObject || ops.paintSolidColorImageMask !== void 0 && fn === ops.paintSolidColorImageMask) {
+        const b = transformBbox(ctm, 0, 0, 1, 1);
+        if (b) {
+          const x = Math.max(0, Math.min(pageWidth, b.x));
+          const y = Math.max(0, Math.min(pageHeight, b.y));
+          const right = Math.max(0, Math.min(pageWidth, b.x + b.width));
+          const bottom = Math.max(0, Math.min(pageHeight, b.y + b.height));
+          const w = right - x;
+          const h = bottom - y;
+          if (w >= 4 && h >= 4 && !(w >= pageWidth * 0.96 && h >= pageHeight * 0.96)) {
+            primitives.push({
+              kind: "image",
+              x: round12(x),
+              y: round12(y),
+              width: round12(w),
+              height: round12(h),
+              paintOp: "image"
+            });
+          }
+        }
+        continue;
+      }
+      if (ops.paintImageXObjectRepeat !== void 0 && fn === ops.paintImageXObjectRepeat || ops.paintImageMaskXObjectRepeat !== void 0 && fn === ops.paintImageMaskXObjectRepeat) {
+        const sx = Number(args?.[1] ?? 1);
+        const sy = Number(args?.[2] ?? 1);
+        const positions = args?.[3];
+        if (Array.isArray(positions)) {
+          for (let p = 0; p + 1 < positions.length; p += 2) {
+            const m = mulMatrix(ctm, [sx, 0, 0, sy, positions[p], positions[p + 1]]);
+            const b = transformBbox(m, 0, 0, 1, 1);
+            if (b && b.width >= 4 && b.height >= 4) {
+              primitives.push({
+                kind: "image",
+                x: round12(Math.max(0, b.x)),
+                y: round12(Math.max(0, b.y)),
+                width: round12(Math.min(pageWidth, b.width)),
+                height: round12(Math.min(pageHeight, b.height)),
+                paintOp: "image"
+              });
+            }
+          }
+        }
+      }
+    }
+    const hrules = primitives.filter((p) => p.kind === "hrule");
+    const vrules = primitives.filter((p) => p.kind === "vrule");
+    const boxes = primitives.filter((p) => p.kind === "box");
+    const images = primitives.filter((p) => p.kind === "image");
+    const vectors = primitives.filter((p) => p.kind === "vector");
+    const clusters = clusterGraphicPrimitives(primitives, pageWidth, pageHeight);
+    return {
+      page: pageNumber,
+      width: pageWidth,
+      height: pageHeight,
+      primitives,
+      hrules,
+      vrules,
+      boxes,
+      images,
+      vectors,
+      clusters
+    };
+  }
+  async function extractPageGraphics(pdfjs, page, viewport, pageNumber) {
+    const opList = await page.getOperatorList();
+    return extractPageGraphicsFromOperatorList(
+      opList,
+      pdfjs.OPS,
+      viewport.transform,
+      viewport.width,
+      viewport.height,
+      pageNumber ?? page.pageNumber ?? 1
+    );
+  }
+  function boxesClose(a, b, padX, padY) {
+    return a.x - padX <= b.x + b.width && b.x - padX <= a.x + a.width && a.y - padY <= b.y + b.height && b.y - padY <= a.y + a.height;
+  }
+  function verticalOverlapRatio(a, b) {
+    const overlap = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+    const minH = Math.max(1, Math.min(a.height, b.height));
+    return overlap / minH;
+  }
+  function clusterGraphicPrimitives(primitives, pageWidth, pageHeight) {
+    const clusters = [];
+    const nonRules = primitives.filter((p) => p.kind === "image" || p.kind === "vector" || p.kind === "box");
+    const hrules = primitives.filter((p) => p.kind === "hrule");
+    const vrules = primitives.filter((p) => p.kind === "vrule");
+    const consumedRules = /* @__PURE__ */ new Set();
+    if (nonRules.length > 0) {
+      const parent = nonRules.map((_, i) => i);
+      const find = (i) => {
+        let cur = i;
+        while (parent[cur] !== cur) {
+          parent[cur] = parent[parent[cur]];
+          cur = parent[cur];
+        }
+        return cur;
+      };
+      const union = (a, b) => {
+        const ra = find(a);
+        const rb = find(b);
+        if (ra !== rb) parent[rb] = ra;
+      };
+      for (let i = 0; i < nonRules.length; i += 1) {
+        const a = nonRules[i];
+        for (let j = i + 1; j < nonRules.length; j += 1) {
+          const b = nonRules[j];
+          if (boxesClose(a, b, 26, 20)) {
+            union(i, j);
+            continue;
+          }
+          if (verticalOverlapRatio(a, b) >= 0.35 && (a.kind === "image" || b.kind === "image" || a.height >= 24 || b.height >= 24)) {
+            const hGap = Math.max(0, Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width)));
+            if (hGap <= pageWidth * 0.24) {
+              union(i, j);
+            }
+          }
+        }
+      }
+      const groups = /* @__PURE__ */ new Map();
+      for (let i = 0; i < nonRules.length; i += 1) {
+        const r = find(i);
+        const list = groups.get(r);
+        if (list) list.push(nonRules[i]);
+        else groups.set(r, [nonRules[i]]);
+      }
+      let compList = Array.from(groups.values()).map((items) => {
+        const minX = Math.min(...items.map((p) => p.x));
+        const minY = Math.min(...items.map((p) => p.y));
+        const maxX = Math.max(...items.map((p) => p.x + p.width));
+        const maxY = Math.max(...items.map((p) => p.y + p.height));
+        return { items, x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+      });
+      let mergedAny = true;
+      while (mergedAny && compList.length > 1) {
+        mergedAny = false;
+        for (let i = 0; i < compList.length && !mergedAny; i += 1) {
+          for (let j = i + 1; j < compList.length; j += 1) {
+            const a = compList[i];
+            const b = compList[j];
+            const sideBySide = verticalOverlapRatio(a, b) >= 0.35 && Math.max(0, Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width))) <= pageWidth * 0.25;
+            const closeOverlap = boxesClose(a, b, 30, 22);
+            if (sideBySide || closeOverlap) {
+              const combined = [...a.items, ...b.items];
+              const minX = Math.min(a.x, b.x);
+              const minY = Math.min(a.y, b.y);
+              const maxX = Math.max(a.x + a.width, b.x + b.width);
+              const maxY = Math.max(a.y + a.height, b.y + b.height);
+              compList[i] = {
+                items: combined,
+                x: minX,
+                y: minY,
+                width: maxX - minX,
+                height: maxY - minY
+              };
+              compList.splice(j, 1);
+              mergedAny = true;
+              break;
+            }
+          }
+        }
+      }
+      for (const comp of compList) {
+        const isPageHeaderOrFooterRule = (r) => r.kind === "hrule" && r.width >= pageWidth * 0.65 && (r.y <= pageHeight * 0.095 || r.y >= pageHeight * 0.89);
+        let minX = comp.x;
+        let minY = comp.y;
+        let maxX = comp.x + comp.width;
+        let maxY = comp.y + comp.height;
+        let hruleCount = 0;
+        let vruleCount = 0;
+        for (const r of [...hrules, ...vrules]) {
+          if (isPageHeaderOrFooterRule(r)) continue;
+          if (boxesClose({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, r, 12, 10)) {
+            consumedRules.add(r);
+            if (r.kind === "hrule") hruleCount += 1;
+            else vruleCount += 1;
+            minX = Math.min(minX, r.x);
+            minY = Math.min(minY, r.y);
+            maxX = Math.max(maxX, r.x + r.width);
+            maxY = Math.max(maxY, r.y + r.height);
+          }
+        }
+        const w = maxX - minX;
+        const h = maxY - minY;
+        const imageCount = comp.items.filter((p) => p.kind === "image").length;
+        const vectorCount = comp.items.filter((p) => p.kind === "vector").length;
+        const boxCount = comp.items.filter((p) => p.kind === "box").length;
+        const totalPrims = comp.items.length + hruleCount + vruleCount;
+        let kind = null;
+        const isTopLogo = maxY <= pageHeight * 0.13 && h >= 8 && h <= 58 && w >= 12 && w <= pageWidth * 0.58 && (imageCount >= 1 || vectorCount >= 2);
+        if (isTopLogo) {
+          kind = "logo";
+        } else if (imageCount >= 1 && w >= 24 && h >= 24) {
+          kind = "figure";
+        } else if (vectorCount >= 4 && w >= 40 && h >= 30) {
+          kind = "figure";
+        } else if (w >= 55 && h >= 42 && (vectorCount >= 2 || boxCount >= 2 || vectorCount + hruleCount + vruleCount >= 6)) {
+          kind = "figure";
+        } else if (boxCount === 1 && imageCount === 0 && vectorCount === 0 && w >= pageWidth * 0.35 && h >= 22) {
+          kind = "callout-box";
+        }
+        if (kind) {
+          clusters.push({
+            kind,
+            x: round12(minX),
+            y: round12(minY),
+            width: round12(w),
+            height: round12(h),
+            primitiveCount: totalPrims,
+            hasImage: imageCount > 0,
+            hasVector: vectorCount > 0,
+            hruleCount,
+            vruleCount,
+            boxCount
+          });
+        }
+      }
+    }
+    const remainingHrules = hrules.filter((r) => {
+      if (consumedRules.has(r)) return false;
+      if (r.width < pageWidth * 0.3) return false;
+      if (r.y <= pageHeight * 0.085 || r.y >= pageHeight * 0.9) return false;
+      return true;
+    }).sort((a, b) => a.y - b.y || a.x - b.x);
+    const usedHrule = /* @__PURE__ */ new Set();
+    for (let i = 0; i < remainingHrules.length; i += 1) {
+      const seed = remainingHrules[i];
+      if (usedHrule.has(seed)) continue;
+      const group = [seed];
+      usedHrule.add(seed);
+      const seedRight = seed.x + seed.width;
+      let lastY = seed.y;
+      for (let j = i + 1; j < remainingHrules.length; j += 1) {
+        const cand = remainingHrules[j];
+        if (usedHrule.has(cand)) continue;
+        const candRight = cand.x + cand.width;
+        const aligned = Math.abs(cand.x - seed.x) <= 14 && Math.abs(candRight - seedRight) <= 14;
+        const subRuleInside = cand.x >= seed.x - 6 && candRight <= seedRight + 6 && cand.width >= seed.width * 0.22;
+        const vGap = cand.y - lastY;
+        if ((aligned || subRuleInside) && vGap <= pageHeight * 0.42) {
+          group.push(cand);
+          usedHrule.add(cand);
+          lastY = cand.y;
+        }
+      }
+      if (group.length >= 2) {
+        const minX = Math.min(...group.map((r) => r.x));
+        const maxX = Math.max(...group.map((r) => r.x + r.width));
+        const minY = Math.min(...group.map((r) => r.y));
+        const maxY = Math.max(...group.map((r) => r.y + r.height));
+        const spanH = maxY - minY;
+        if (spanH >= 16) {
+          const interiorVrules = vrules.filter(
+            (v) => !consumedRules.has(v) && v.x >= minX - 6 && v.x <= maxX + 6 && v.y >= minY - 6 && v.y + v.height <= maxY + 6
+          );
+          const interiorCmidrules = hrules.filter(
+            (h) => !consumedRules.has(h) && !usedHrule.has(h) && h.x >= minX - 4 && h.x + h.width <= maxX + 4 && h.y > minY + 1 && h.y < maxY - 1 && h.width >= 30
+          );
+          clusters.push({
+            kind: "table-frame",
+            x: round12(minX),
+            y: round12(minY),
+            width: round12(maxX - minX),
+            height: round12(spanH),
+            primitiveCount: group.length + interiorVrules.length + interiorCmidrules.length,
+            hasImage: false,
+            hasVector: false,
+            hruleCount: group.length + interiorCmidrules.length,
+            vruleCount: interiorVrules.length,
+            boxCount: 0
+          });
+        }
+      }
+    }
+    clusters.sort((a, b) => a.y - b.y || a.x - b.x);
+    return clusters;
+  }
+
+  // builtin-apps/paper-reader/src/pdf-layout.ts
   var pdfjsPromise = null;
   async function loadPdfJs() {
     if (!pdfjsPromise) {
@@ -19258,8 +21171,15 @@ ${firstPagesText.slice(0, 4800)}` : ""
         const page = await doc.getPage(p);
         const vp = page.getViewport({ scale: 1 });
         const tc = await page.getTextContent();
-        const rawItems = extractRawTextItems(pdfjs, vp, tc.items);
-        const layout = analyzePageLayout(rawItems, vp.width, vp.height, p);
+        const rawItems = extractRawTextItemsFromPdf(pdfjs, vp, tc.items);
+        let graphics;
+        try {
+          if (pdfjs.OPS && typeof page.getOperatorList === "function") {
+            graphics = await extractPageGraphics(pdfjs, page, vp, p);
+          }
+        } catch {
+        }
+        const layout = analyzePageLayout(rawItems, vp.width, vp.height, p, graphics);
         const joined = layout.blocks.map((b) => b.text).join("\n");
         if (joined) parts.push(`--- Page ${p} ---
 ${joined}`);
@@ -19271,32 +21191,6 @@ ${joined}`);
       } catch {
       }
     }
-  }
-  function extractRawTextItems(pdfjs, viewport, items) {
-    const rawItems = [];
-    for (const item of items) {
-      if (!item || typeof item.str !== "string" || !Array.isArray(item.transform)) continue;
-      if (!item.str.trim()) continue;
-      const tx = pdfjs.Util.transform(viewport.transform, item.transform);
-      const fontHeight = Math.max(4, Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]) || 10);
-      const rawW = Number(item.width || 0);
-      const scaleX = Math.hypot(viewport.transform[0], viewport.transform[1]) || viewport.scale || 1;
-      const width = Math.max(0, rawW * scaleX);
-      const x = tx[4];
-      const y = tx[5] - fontHeight;
-      const height = Math.max(fontHeight, Number(item.height || 0) * scaleX);
-      rawItems.push({
-        str: item.str,
-        x,
-        y,
-        width,
-        height,
-        fontSize: fontHeight,
-        fontName: String(item.fontName || ""),
-        hasEOL: Boolean(item.hasEOL)
-      });
-    }
-    return rawItems;
   }
   function regionHasVisualInk(canvas, region, scale, dpr) {
     const sx = Math.max(0, Math.floor(region.x * scale * dpr));
@@ -19312,25 +21206,29 @@ ${joined}`);
     } catch {
       return false;
     }
-    const stepX = Math.max(1, Math.floor(sw / 36));
-    const stepY = Math.max(1, Math.floor(sh / 36));
+    const borderX = Math.min(Math.round(3 * dpr), Math.floor(sw / 8));
+    const borderY = Math.min(Math.round(3 * dpr), Math.floor(sh / 8));
+    const innerW = Math.max(1, sw - borderX * 2);
+    const innerH = Math.max(1, sh - borderY * 2);
+    const stepX = Math.max(1, Math.floor(innerW / 64));
+    const stepY = Math.max(1, Math.floor(innerH / 64));
     let nonWhite = 0;
     let total = 0;
-    for (let y = 0; y < sh; y += stepY) {
-      for (let x = 0; x < sw; x += stepX) {
+    for (let y = borderY; y < sh - borderY; y += stepY) {
+      for (let x = borderX; x < sw - borderX; x += stepX) {
         const idx = (y * sw + x) * 4;
         const r = data[idx];
         const g = data[idx + 1];
         const b = data[idx + 2];
         const a = data[idx + 3];
         total += 1;
-        if (a > 20 && (r < 236 || g < 236 || b < 236)) {
+        if (a > 20 && (r < 245 || g < 245 || b < 245)) {
           nonWhite += 1;
         }
       }
     }
     const ratio = nonWhite / Math.max(1, total);
-    return ratio >= 8e-3 && nonWhite >= 4;
+    return ratio >= 4e-3 && nonWhite >= 3;
   }
   function cropCanvasRegionDataUrl(canvas, region, scale, dpr) {
     const sx = Math.max(0, Math.floor(region.x * scale * dpr));
@@ -19346,9 +21244,28 @@ ${joined}`);
     ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
     return tmp.toDataURL("image/png");
   }
-  function fitTranslatedFontSize(block, translatedText, renderWidthPx, scale) {
+  function encodeCanvasForVlmJpeg(sourceCanvas, maxDim = 1024, quality = 0.78) {
+    const srcW = sourceCanvas.width;
+    const srcH = sourceCanvas.height;
+    if (srcW <= 4 || srcH <= 4) return null;
+    const longest = Math.max(srcW, srcH);
+    const ratio = longest > maxDim ? maxDim / longest : 1;
+    const outW = Math.max(1, Math.round(srcW * ratio));
+    const outH = Math.max(1, Math.round(srcH * ratio));
+    const tmp = document.createElement("canvas");
+    tmp.width = outW;
+    tmp.height = outH;
+    const ctx = tmp.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, outW, outH);
+    ctx.drawImage(sourceCanvas, 0, 0, srcW, srcH, 0, 0, outW, outH);
+    return tmp.toDataURL("image/jpeg", quality);
+  }
+  function fitTranslatedFontSize(block, translatedText, renderWidthPx, scale, surfaceKind = "side-by-side") {
     const basePx = block.fontSize * scale;
-    const boxW = Math.max(48, renderWidthPx);
+    const horizPad = block.boxed ? 20 : 8;
+    const boxW = Math.max(44, renderWidthPx - horizPad);
     const boxH = Math.max(16, block.height * scale);
     if (block.kind === "title") {
       return Math.max(14, Math.min(basePx * 0.94, 28));
@@ -19369,10 +21286,11 @@ ${joined}`);
     }
     glyphUnits = Math.max(4, glyphUnits);
     let fontPx = Math.min(basePx * 0.98, 16);
-    const minPx = Math.max(9, basePx * 0.72);
-    const lineRatio = 1.4;
-    const targetH = block.lineCount === 1 ? Math.max(boxH * 1.15, fontPx * lineRatio) : boxH * 1.15;
-    for (let iter = 0; iter < 8; iter += 1) {
+    const minPx = surfaceKind === "overlay" ? Math.max(8, basePx * 0.66) : Math.max(8.5, basePx * 0.68);
+    const lineRatio = surfaceKind === "overlay" ? 1.34 : 1.36;
+    const heightAllowance = surfaceKind === "overlay" ? 0.96 : 1.02;
+    const targetH = block.lineCount === 1 ? Math.max(boxH * heightAllowance, fontPx * lineRatio) : boxH * heightAllowance;
+    for (let iter = 0; iter < 10; iter += 1) {
       const charsPerLine = Math.max(4, Math.floor(boxW / Math.max(6, fontPx * 1)));
       const estLines = Math.ceil(glyphUnits / charsPerLine);
       const estHeight = estLines * fontPx * lineRatio;
@@ -19398,6 +21316,8 @@ ${joined}`);
     pageDims = /* @__PURE__ */ new Map();
     slots = /* @__PURE__ */ new Map();
     layouts = /* @__PURE__ */ new Map();
+    pageGraphics = /* @__PURE__ */ new Map();
+    vlmRefinedPages = /* @__PURE__ */ new Set();
     translationStore = null;
     translationVersions = /* @__PURE__ */ new Map();
     pageStatuses = /* @__PURE__ */ new Map();
@@ -19417,6 +21337,7 @@ ${joined}`);
     onViewportScroll;
     onKeyDown;
     onKeyUp;
+    onWindowBlur;
     constructor(containerEl, callbacks) {
       this.containerEl = containerEl;
       this.callbacks = callbacks;
@@ -19490,8 +21411,15 @@ ${joined}`);
           this.containerEl.classList.remove("pr-alt-peek");
         }
       };
+      this.onWindowBlur = () => {
+        if (this.altPeekActive) {
+          this.altPeekActive = false;
+          this.containerEl.classList.remove("pr-alt-peek");
+        }
+      };
       window.addEventListener("keydown", this.onKeyDown);
       window.addEventListener("keyup", this.onKeyUp);
+      window.addEventListener("blur", this.onWindowBlur);
     }
     getMode() {
       return this.mode;
@@ -19556,6 +21484,8 @@ ${text2.slice(0, 2600)}`);
       }
       this.slots.clear();
       this.layouts.clear();
+      this.pageGraphics.clear();
+      this.vlmRefinedPages.clear();
       this.pageDims.clear();
       this.translationVersions.clear();
       this.pageStatuses.clear();
@@ -19582,11 +21512,16 @@ ${text2.slice(0, 2600)}`);
         if (pNum > 0 && entry && Object.keys(entry.blocks).length > 0) {
           this.pageStatuses.set(pNum, "done");
           this.translationVersions.set(pNum, 1);
+          if (entry.vlmRefined) {
+            this.vlmRefinedPages.add(pNum);
+          }
           translatedPages.push(pNum);
         }
       }
-      if (translatedPages.length > 0) {
-        this.callbacks.onTranslatedPagesChange?.(translatedPages.sort((a, b) => a - b));
+      translatedPages.sort((a, b) => a - b);
+      const prevTranslatedCount = paper.translatedPages?.length ?? 0;
+      if (translatedPages.length > 0 || prevTranslatedCount !== translatedPages.length) {
+        this.callbacks.onTranslatedPagesChange?.(translatedPages);
       }
       const firstPage = await doc.getPage(1);
       const vp1 = firstPage.getViewport({ scale: 1 });
@@ -19629,6 +21564,10 @@ ${text2.slice(0, 2600)}`);
     setMode(nextMode) {
       if (this.mode === nextMode) return;
       this.mode = nextMode;
+      if (this.altPeekActive) {
+        this.altPeekActive = false;
+        this.containerEl.classList.remove("pr-alt-peek");
+      }
       this.hideSelectionPopover();
       if (!this.pdfDoc) return;
       if (this.zoomMode === "fit-width") {
@@ -19759,6 +21698,8 @@ ${text2.slice(0, 2600)}`);
       const clamped = Math.max(1, Math.min(this.numPages, page));
       if (force && this.translationStore) {
         delete this.translationStore.pages[clamped];
+        this.vlmRefinedPages.delete(clamped);
+        this.layouts.delete(clamped);
         this.pageErrors.delete(clamped);
         this.pageStatuses.set(clamped, "queued");
         this.callbacks.onTranslateStatusChange?.(clamped, "queued");
@@ -19789,6 +21730,7 @@ ${text2.slice(0, 2600)}`);
       document.removeEventListener("mouseup", this.onDocSelectionChange);
       window.removeEventListener("keydown", this.onKeyDown);
       window.removeEventListener("keyup", this.onKeyUp);
+      window.removeEventListener("blur", this.onWindowBlur);
       this.hideSelectionPopover();
       if (this.pdfDoc) {
         void this.pdfDoc.destroy();
@@ -19906,8 +21848,18 @@ ${text2.slice(0, 2600)}`);
       const viewport = pdfPage.getViewport({ scale: 1 });
       this.pageDims.set(pageNum, { width: viewport.width, height: viewport.height });
       const textContent = await pdfPage.getTextContent();
-      const rawItems = extractRawTextItems(pdfjs, viewport, textContent.items);
-      const layout = analyzePageLayout(rawItems, viewport.width, viewport.height, pageNum);
+      const rawItems = extractRawTextItemsFromPdf(pdfjs, viewport, textContent.items);
+      let graphics = this.pageGraphics.get(pageNum);
+      if (!graphics) {
+        try {
+          if (pdfjs.OPS && typeof pdfPage.getOperatorList === "function") {
+            graphics = await extractPageGraphics(pdfjs, pdfPage, viewport, pageNum);
+            this.pageGraphics.set(pageNum, graphics);
+          }
+        } catch {
+        }
+      }
+      const layout = analyzePageLayout(rawItems, viewport.width, viewport.height, pageNum, graphics);
       this.layouts.set(pageNum, layout);
       return layout;
     }
@@ -20006,8 +21958,10 @@ ${text2.slice(0, 2600)}`);
           origSurface.appendChild(this.buildTextLayer(layout, targetScale));
         }
         const pageTrans = this.translationStore?.pages[pageNum]?.blocks ?? {};
+        let overlayLayer = null;
         if (targetMode === "overlay" && layout) {
-          origSurface.appendChild(this.buildOverlayLayer(layout, pageTrans, targetScale, status));
+          overlayLayer = this.buildOverlayLayer(layout, pageTrans, targetScale, status);
+          origSurface.appendChild(overlayLayer);
         }
         frame.appendChild(origSurface);
         let transSurface = null;
@@ -20024,10 +21978,33 @@ ${text2.slice(0, 2600)}`);
         if (transSurface && layout && !transSurface.classList.contains("is-sheet-empty")) {
           const targetEl = transSurface;
           const baseH = pageH;
-          requestAnimationFrame(() => {
+          const s = targetScale;
+          const rowEl = slot.rowEl;
+          const runReflow = () => {
             if (nonce !== slot.renderNonce) return;
-            this.reflowSideBySideSurface(targetEl, baseH);
-          });
+            this.reflowSideBySideSurface(targetEl, baseH, s, rowEl);
+          };
+          requestAnimationFrame(runReflow);
+          if (typeof document !== "undefined" && document.fonts && document.fonts.status !== "loaded") {
+            void document.fonts.ready.then(() => {
+              requestAnimationFrame(runReflow);
+            });
+          }
+        }
+        if (overlayLayer && layout && Object.keys(pageTrans).length > 0) {
+          const targetOverlay = overlayLayer;
+          const targetLayout = layout;
+          const s = targetScale;
+          const runOverlayReflow = () => {
+            if (nonce !== slot.renderNonce) return;
+            this.reflowOverlayLayer(targetOverlay, targetLayout, s);
+          };
+          requestAnimationFrame(runOverlayReflow);
+          if (typeof document !== "undefined" && document.fonts && document.fonts.status !== "loaded") {
+            void document.fonts.ready.then(() => {
+              requestAnimationFrame(runOverlayReflow);
+            });
+          }
         }
       } catch (err) {
         if (nonce === slot.renderNonce) {
@@ -20059,10 +22036,43 @@ ${text2.slice(0, 2600)}`);
       }
       return layer;
     }
-    computeBlockRenderRect(block, layout, scale) {
+    computeBlockRenderRect(block, layout, scale, surfaceKind = "side-by-side") {
       const colBound = block.column === -1 ? layout.columnBounds.full : block.column === 1 && layout.columnBounds.col1 ? layout.columnBounds.col1 : layout.columnBounds.col0;
-      const leftUnscaled = block.kind === "title" ? block.x : Math.min(block.x, block.columnLeft);
+      if (block.boxed && block.boxRect) {
+        const inset = surfaceKind === "overlay" ? 3 : 0;
+        const boxLeft = block.boxRect.x + inset;
+        const boxWidth = Math.max(40, block.boxRect.width - inset * 2);
+        return {
+          left: boxLeft * scale,
+          width: boxWidth * scale
+        };
+      }
       const maxRight = block.column === 0 && layout.columnCount === 2 && layout.columnSplitX ? layout.columnSplitX - 4 : Math.max(colBound.right, block.x + block.width);
+      if (block.align === "center" || block.align === "right") {
+        const leftUnscaled2 = colBound.left;
+        const spanW = Math.max(block.width, Math.min(colBound.width, maxRight - leftUnscaled2));
+        return {
+          left: leftUnscaled2 * scale,
+          width: spanW * scale
+        };
+      }
+      const leftIndent = block.x - colBound.left;
+      if (leftIndent >= 10) {
+        const leftUnscaled2 = block.x;
+        const rightGap = colBound.right - (block.x + block.width);
+        let widthUnscaled2;
+        if (rightGap >= 10 && Math.abs(leftIndent - rightGap) <= 28) {
+          const symmetricRight = colBound.right - Math.min(leftIndent, rightGap);
+          widthUnscaled2 = Math.max(block.width, symmetricRight - leftUnscaled2);
+        } else {
+          widthUnscaled2 = Math.max(block.width, Math.min(block.columnWidth, Math.max(40, maxRight - leftUnscaled2)));
+        }
+        return {
+          left: leftUnscaled2 * scale,
+          width: widthUnscaled2 * scale
+        };
+      }
+      const leftUnscaled = Math.min(block.x, block.columnLeft);
       const widthUnscaled = Math.max(
         block.width,
         Math.min(block.columnWidth, Math.max(40, maxRight - leftUnscaled))
@@ -20079,33 +22089,56 @@ ${text2.slice(0, 2600)}`);
         if (!block.translatable) continue;
         if (block.kind === "formula" || block.kind === "table") continue;
         const zh = translations[block.id];
+        const rect = this.computeBlockRenderRect(block, layout, scale, "overlay");
+        let maskLeft;
+        let maskRight;
+        let maskTop = Math.max(0, block.y * scale - 2);
+        let maskMinH = block.height * scale + 4;
+        if (block.boxed && block.boxRect) {
+          const boxInnerLeft = (block.boxRect.x + 3) * scale;
+          const boxInnerRight = (block.boxRect.x + block.boxRect.width - 3) * scale;
+          maskLeft = Math.max(boxInnerLeft, Math.min(rect.left, block.x * scale - 1));
+          maskRight = Math.min(boxInnerRight, Math.max(rect.left + rect.width, (block.x + block.width) * scale + 1));
+          maskTop = Math.max((block.boxRect.y + 2) * scale, maskTop);
+        } else {
+          maskLeft = Math.max(0, Math.min(block.x * scale, rect.left) - 2);
+          maskRight = Math.min(
+            layout.width * scale,
+            Math.max((block.x + block.width) * scale, rect.left + rect.width) + 2
+          );
+        }
+        const maskWidth = Math.max(24, maskRight - maskLeft);
         if (!zh) {
           if (status === "translating" || status === "queued") {
-            const rect2 = this.computeBlockRenderRect(block, layout, scale);
             const el2 = document.createElement("div");
             el2.className = `pr-overlay-block pr-kind-${block.kind} is-pending`;
-            el2.style.left = `${Math.max(0, rect2.left - 2)}px`;
-            el2.style.top = `${Math.max(0, block.y * scale - 1)}px`;
-            el2.style.width = `${rect2.width + 4}px`;
-            el2.style.minHeight = `${block.height * scale + 2}px`;
+            el2.style.left = `${maskLeft}px`;
+            el2.style.top = `${maskTop}px`;
+            el2.style.width = `${maskWidth}px`;
+            el2.style.minHeight = `${maskMinH}px`;
             el2.innerHTML = '<span class="pr-block-shimmer"></span>';
             layer.appendChild(el2);
           }
           continue;
         }
-        const rect = this.computeBlockRenderRect(block, layout, scale);
         const rendered = renderTranslatedBlockHtml(zh);
         const el = document.createElement("div");
         el.className = `pr-overlay-block pr-kind-${block.kind}`;
+        if (block.align === "center") el.classList.add("pr-align-center");
+        else if (block.align === "right") el.classList.add("pr-align-right");
+        if (block.boxed) el.classList.add("pr-overlay-boxed");
         el.dataset.blockId = block.id;
+        el.dataset.overlayId = `ov:${block.id}`;
+        el.dataset.overlayCol = String(block.column);
         el.dataset.page = String(layout.page);
-        el.style.left = `${Math.max(0, rect.left - 2)}px`;
-        el.style.top = `${Math.max(0, block.y * scale - 1)}px`;
-        el.style.width = `${rect.width + 4}px`;
-        el.style.minHeight = `${block.height * scale + 2}px`;
-        const fittedPx = fitTranslatedFontSize(block, zh, rect.width, scale);
+        el.style.left = `${maskLeft}px`;
+        el.style.top = `${maskTop}px`;
+        el.style.width = `${maskWidth}px`;
+        el.style.minHeight = `${maskMinH}px`;
+        const fittedPx = fitTranslatedFontSize(block, zh, maskWidth, scale, "overlay");
+        el.dataset.overlayFont = String(fittedPx);
         el.style.fontSize = `${fittedPx}px`;
-        el.style.lineHeight = `${Math.round(fittedPx * 1.42 * 10) / 10}px`;
+        el.style.lineHeight = `${Math.round(fittedPx * 1.34 * 10) / 10}px`;
         el.title = "\u6309\u4F4F Alt \u67E5\u770B\u82F1\u6587\u539F\u6587 \xB7 \u60AC\u505C\u70B9\u51FB\u53EF\u8FFD\u95EE";
         const span = document.createElement("span");
         span.className = "pr-trans-text";
@@ -20115,6 +22148,89 @@ ${text2.slice(0, 2600)}`);
         layer.appendChild(el);
       }
       return layer;
+    }
+    /**
+     * Post-mount collision guard for Overlay mode: computes clearance to the next sibling block
+     * or protected obstacle (formula, table, figure), iteratively shrinks fontSize (down to 8px)
+     * and tightens lineHeight (down to 1.26), and clamps maxHeight with hover-expand if still taller.
+     */
+    reflowOverlayLayer(overlayLayer, layout, scale) {
+      const nodes = Array.from(overlayLayer.querySelectorAll(".pr-overlay-block[data-overlay-id]"));
+      if (nodes.length === 0) return;
+      const items = [];
+      const elById = /* @__PURE__ */ new Map();
+      for (const el of nodes) {
+        const id = el.dataset.overlayId || "";
+        if (!id) continue;
+        const colRaw = Number(el.dataset.overlayCol || "0");
+        const column = colRaw === -1 ? -1 : colRaw === 1 ? 1 : 0;
+        el.style.maxHeight = "";
+        el.classList.remove("is-clamped");
+        items.push({
+          id,
+          column,
+          x: el.offsetLeft,
+          y: el.offsetTop,
+          width: Math.max(16, el.offsetWidth),
+          height: Math.max(10, el.offsetHeight)
+        });
+        elById.set(id, el);
+      }
+      const blockMap = new Map(layout.blocks.map((b) => [b.id, b]));
+      const splitX = layout.columnSplitX ?? layout.width * 0.5;
+      const inferCol = (r) => {
+        if (r.blockId) {
+          const blk = blockMap.get(r.blockId);
+          if (blk) return blk.column;
+        }
+        if (layout.columnCount === 1) return 0;
+        if (r.x + r.width <= splitX + 8) return 0;
+        if (r.x >= splitX - 8) return 1;
+        return -1;
+      };
+      const coveredBlockIds = /* @__PURE__ */ new Set();
+      for (const r of layout.nonTextRegions) {
+        if (r.blockId) coveredBlockIds.add(r.blockId);
+        items.push({
+          id: `obs-r:${r.id}`,
+          column: inferCol(r),
+          x: r.x * scale,
+          y: r.y * scale,
+          width: Math.max(8, r.width * scale),
+          height: Math.max(8, r.height * scale)
+        });
+      }
+      for (const b of layout.blocks) {
+        if ((b.kind === "formula" || b.kind === "table") && !coveredBlockIds.has(b.id)) {
+          items.push({
+            id: `obs-b:${b.id}`,
+            column: b.column,
+            x: b.x * scale,
+            y: b.y * scale,
+            width: Math.max(8, b.width * scale),
+            height: Math.max(8, b.height * scale)
+          });
+        }
+      }
+      const minGap = Math.max(2, Math.round(2 * scale));
+      const { maxHeights } = resolveOverlayPositions(items, layout.height * scale, minGap);
+      for (const [id, el] of elById) {
+        const avail = maxHeights.get(id);
+        if (!avail || el.offsetHeight <= avail + 0.5) continue;
+        let fontPx = Number(el.dataset.overlayFont || parseFloat(el.style.fontSize) || 11);
+        let lineRatio = 1.32;
+        for (let iter = 0; iter < 10 && el.offsetHeight > avail + 0.5; iter += 1) {
+          if (fontPx <= 8 && lineRatio <= 1.26) break;
+          fontPx = Math.max(8, Math.round(fontPx * 0.92 * 10) / 10);
+          lineRatio = Math.max(1.26, Math.round((lineRatio - 0.02) * 100) / 100);
+          el.style.fontSize = `${fontPx}px`;
+          el.style.lineHeight = `${Math.round(fontPx * lineRatio * 10) / 10}px`;
+        }
+        if (el.offsetHeight > avail + 1) {
+          el.style.maxHeight = `${Math.max(14, Math.floor(avail))}px`;
+          el.classList.add("is-clamped");
+        }
+      }
     }
     buildSideBySidePage(layout, translations, origCanvas, scale, dpr, status) {
       const pageW = Math.round(layout.width * scale);
@@ -20147,12 +22263,15 @@ ${text2.slice(0, 2600)}`);
         return -1;
       };
       for (const region of layout.nonTextRegions) {
-        if (!regionHasVisualInk(origCanvas, region, scale, dpr)) continue;
+        const isTrustedRegion = Boolean(region.blockId || region.frameless || region.subtype);
+        if (!isTrustedRegion && !regionHasVisualInk(origCanvas, region, scale, dpr)) continue;
         const cropUrl = cropCanvasRegionDataUrl(origCanvas, region, scale, dpr);
         if (!cropUrl) continue;
         const col = inferRegionCol(region);
         const fig = document.createElement("div");
         fig.className = `pr-figure-crop pr-figure-${region.kind}`;
+        if (region.frameless !== false) fig.classList.add("is-frameless");
+        if (region.subtype) fig.classList.add(`pr-subtype-${region.subtype}`);
         fig.dataset.regionId = region.id;
         fig.dataset.flowId = `r:${region.id}`;
         fig.dataset.flowCol = String(col);
@@ -20168,17 +22287,18 @@ ${text2.slice(0, 2600)}`);
         const img = document.createElement("img");
         img.src = cropUrl;
         img.style.width = "100%";
-        img.style.height = `${Math.round(region.height * scale)}px`;
+        img.style.height = "auto";
         img.alt = region.kind === "table" ? "\u8868\u683C\u539F\u56FE" : region.kind === "formula" ? "\u516C\u5F0F\u539F\u56FE" : "\u56FE\u8868\u539F\u56FE";
         img.draggable = false;
         fig.appendChild(img);
         if (region.kind === "formula" && region.blockId) {
           const formulaBlock = blockMap.get(region.blockId);
-          const condZh = translations[region.blockId];
-          if (formulaBlock && condZh) {
+          const rawCondZh = translations[region.blockId];
+          const safeCondZh = formulaBlock && rawCondZh ? sanitizeFormulaConditionNote(rawCondZh, formulaBlock.text) : "";
+          if (formulaBlock && safeCondZh) {
             const condEl = document.createElement("div");
             condEl.className = "pr-formula-cond-note";
-            const rendered = renderTranslatedBlockHtml(condZh);
+            const rendered = renderTranslatedBlockHtml(safeCondZh);
             condEl.innerHTML = rendered.html;
             fig.appendChild(condEl);
           }
@@ -20201,10 +22321,13 @@ ${text2.slice(0, 2600)}`);
         }
         const zh = translations[block.id];
         if (!zh) continue;
-        const rect = this.computeBlockRenderRect(block, layout, scale);
+        const rect = this.computeBlockRenderRect(block, layout, scale, "side-by-side");
         const rendered = renderTranslatedBlockHtml(zh);
         const el = document.createElement("div");
         el.className = `pr-trans-block pr-kind-${block.kind}`;
+        if (block.align === "center") el.classList.add("pr-align-center");
+        else if (block.align === "right") el.classList.add("pr-align-right");
+        if (block.boxed) el.classList.add("pr-trans-boxed");
         el.dataset.blockId = block.id;
         el.dataset.flowId = `b:${block.id}`;
         el.dataset.flowCol = String(block.column);
@@ -20214,9 +22337,9 @@ ${text2.slice(0, 2600)}`);
         el.style.left = `${rect.left}px`;
         el.style.top = `${block.y * scale}px`;
         el.style.width = `${rect.width}px`;
-        const fittedPx = fitTranslatedFontSize(block, zh, rect.width, scale);
+        const fittedPx = fitTranslatedFontSize(block, zh, rect.width, scale, "side-by-side");
         el.style.fontSize = `${fittedPx}px`;
-        el.style.lineHeight = `${Math.round(fittedPx * 1.44 * 10) / 10}px`;
+        el.style.lineHeight = `${Math.round(fittedPx * 1.36 * 10) / 10}px`;
         const span = document.createElement("span");
         span.className = "pr-trans-text";
         span.innerHTML = rendered.html;
@@ -20228,9 +22351,10 @@ ${text2.slice(0, 2600)}`);
     }
     /**
      * Measures real rendered DOM heights on the Side-by-Side translated surface and applies
-     * `resolveVerticalOverlaps` so paragraphs, formulas, tables, and figures NEVER collide!
+     * horizontal-overlap-aware `resolveVerticalOverlaps` so paragraphs, formulas, tables,
+     * and figures NEVER collide while preserving side-by-side siblings and syncing row height!
      */
-    reflowSideBySideSurface(surface, baseHeight) {
+    reflowSideBySideSurface(surface, baseHeight, scale, slotRowEl) {
       const nodes = Array.from(surface.querySelectorAll("[data-flow-id]"));
       if (nodes.length === 0) return;
       const flowItems = [];
@@ -20247,13 +22371,17 @@ ${text2.slice(0, 2600)}`);
         flowItems.push({ id, column, x, y, width, height });
         elById.set(id, el);
       }
-      const { positions, contentBottom } = resolveVerticalOverlaps(flowItems, 6);
+      const minGap = Math.max(2, Math.round(3 * scale));
+      const { positions, contentBottom } = resolveVerticalOverlaps(flowItems, minGap);
       for (const [id, nextY] of positions) {
         const el = elById.get(id);
         if (el) el.style.top = `${nextY}px`;
       }
       const finalHeight = Math.max(baseHeight, contentBottom + 24);
       surface.style.minHeight = `${finalHeight}px`;
+      if (slotRowEl) {
+        slotRowEl.style.minHeight = `${finalHeight + 40}px`;
+      }
     }
     createBlockAskButton(block, label) {
       const askBtn = document.createElement("button");
@@ -20376,6 +22504,28 @@ ${text2.slice(0, 2600)}`);
         void this.drainTranslationQueue();
       }
     }
+    async capturePageJpegForVlm(pageNum) {
+      const existingCanvas = this.slots.get(pageNum)?.canvas;
+      if (existingCanvas && existingCanvas.width > 0 && existingCanvas.height > 0) {
+        return encodeCanvasForVlmJpeg(existingCanvas, 1024, 0.78);
+      }
+      if (!this.pdfDoc) return null;
+      try {
+        const pdfPage = await this.pdfDoc.getPage(pageNum);
+        const viewport = pdfPage.getViewport({ scale: 1 });
+        const offscreen = document.createElement("canvas");
+        offscreen.width = Math.max(1, Math.round(viewport.width));
+        offscreen.height = Math.max(1, Math.round(viewport.height));
+        const ctx = offscreen.getContext("2d");
+        if (!ctx) return null;
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, offscreen.width, offscreen.height);
+        await pdfPage.render({ canvasContext: ctx, viewport }).promise;
+        return encodeCanvasForVlmJpeg(offscreen, 1024, 0.78);
+      } catch {
+        return null;
+      }
+    }
     async drainTranslationQueue() {
       if (this.translatingActive) return;
       this.translatingActive = true;
@@ -20392,8 +22542,30 @@ ${text2.slice(0, 2600)}`);
           this.updateSlotStatusBadge(page);
           await this.renderPage(page, true);
           try {
-            const layout = await this.ensurePageLayout(page);
+            let layout = await this.ensurePageLayout(page);
             if (!layout || gen !== this.translateGeneration) continue;
+            let vlmRefined = this.vlmRefinedPages.has(page);
+            const graphics = this.pageGraphics.get(page);
+            const assist = shouldUseVlmLayoutAssist(layout, graphics);
+            if (assist.needed && getVlmCapabilityState() !== "unsupported" && !vlmRefined) {
+              const pageJpeg = await this.capturePageJpegForVlm(page);
+              if (gen !== this.translateGeneration) break;
+              if (pageJpeg) {
+                const refinement = await refinePageLayoutWithVlm({
+                  page,
+                  paperTitle: this.currentPaper.title,
+                  layout,
+                  pageImageDataUrl: pageJpeg
+                });
+                if (gen !== this.translateGeneration) break;
+                if (refinement) {
+                  layout = applyVlmLayoutRefinement(layout, refinement);
+                  this.layouts.set(page, layout);
+                  this.vlmRefinedPages.add(page);
+                  vlmRefined = true;
+                }
+              }
+            }
             const targets = layout.blocks.filter((b) => b.translatable && b.text.length >= 3);
             if (targets.length === 0) {
               this.pageStatuses.set(page, "done");
@@ -20409,6 +22581,8 @@ ${text2.slice(0, 2600)}`);
             this.translationStore.pages[page] = {
               page,
               translatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+              layoutVersion: CURRENT_LAYOUT_VERSION,
+              ...vlmRefined ? { vlmRefined: true } : {},
               blocks: parsedMap
             };
             await saveTranslationStore(this.translationStore);
@@ -20488,7 +22662,7 @@ ${text2.slice(0, 2600)}`);
     }
   };
 
-  // src/region-capture.ts
+  // builtin-apps/paper-reader/src/region-capture.ts
   var RegionCaptureController = class {
     stageEl;
     callbacks;
@@ -20839,13 +23013,13 @@ ${text2.slice(0, 2600)}`);
     }
   };
 
-  // src/VisualQaSidebar.tsx
+  // builtin-apps/paper-reader/src/VisualQaSidebar.tsx
   var import_react52 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
   var import_react8 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.mjs
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.mjs
   var ParseError = class _ParseError extends Error {
     // The underlying error message without any context added.
     constructor(message, token) {
@@ -35343,7 +37517,7 @@ ${text2.slice(0, 2600)}`);
     __domTree
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
   var GenuiBlock_default = {
     block: "GenuiBlock_block",
     panel: "GenuiBlock_panel",
@@ -35730,7 +37904,7 @@ ${text2.slice(0, 2600)}`);
     blocksCellPlain: "GenuiBlock_blocksCellPlain"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
   function inEnum(value, values) {
     return typeof value === "string" && values.includes(value);
   }
@@ -35774,7 +37948,7 @@ ${text2.slice(0, 2600)}`);
     return value === void 0 ? {} : { [key]: value };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/file-link.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/file-link.ts
   function parseFileLink(value) {
     if (value.length > 2048) return void 0;
     const hash = value.indexOf("#");
@@ -35803,7 +37977,7 @@ ${text2.slice(0, 2600)}`);
     return file === void 0 ? { type: "invalid" } : { type: "file", file };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
   var import_react7 = __toESM(require_react(), 1);
   var FileLinkOpenContext = (0, import_react7.createContext)(void 0);
   function FileLink({ path: path2, line, label, children }) {
@@ -35821,7 +37995,7 @@ ${text2.slice(0, 2600)}`);
     }, children);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
   function InlineMath({ source, display }) {
     const ref = (0, import_react8.useRef)(null);
     (0, import_react8.useLayoutEffect)(() => {
@@ -35923,10 +38097,10 @@ ${text2.slice(0, 2600)}`);
     return out.length === 0 ? text2 : out;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
   var import_react9 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
   var GENUI_LIMITS = {
     /** Maximum nesting depth of the component tree. */
     maxDepth: 8,
@@ -36012,7 +38186,7 @@ ${text2.slice(0, 2600)}`);
     maxJsonDepth: 32
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/schema.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/schema.ts
   var WHEN_OPS = ["eq", "neq", "in", "not-in", "gt", "gte", "lt", "lte", "empty", "not-empty", "checked"];
   var TEXT_SIZES = ["display", "h1", "h2", "h3", "body", "muted", "caption"];
   var TEXT_ALIGNS = ["left", "center", "right"];
@@ -36520,7 +38694,7 @@ ${text2.slice(0, 2600)}`);
     return Object.hasOwn(COMPONENT_SCHEMAS, type) ? COMPONENT_SCHEMAS[type] : void 0;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/spec.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/spec.ts
   var GENUI_COMPUTED_CELL = Symbol("dsh-genui-computed-cell");
   var GENUI_CHECKBOX_VALUE = Symbol("dsh-genui-checkbox-value");
   function isComponentRoot(value) {
@@ -36546,7 +38720,7 @@ ${text2.slice(0, 2600)}`);
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/table-details.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/table-details.ts
   function prepareTableRows(table, onRowsTruncated) {
     const declaredColumns = table.columns;
     const columnsSpecified = Array.isArray(declaredColumns) && declaredColumns.length > 0;
@@ -36669,7 +38843,7 @@ ${text2.slice(0, 2600)}`);
     return JSON.stringify(value);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/walk-spec.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/walk-spec.ts
   function walkGenuiNodes(spec, visitor) {
     const walk = (nodes, path2, depth, ancestorConditions) => {
       if (depth > GENUI_LIMITS.maxDepth) return;
@@ -36713,7 +38887,7 @@ ${text2.slice(0, 2600)}`);
     walk(spec.items, "items", 0, []);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
   var CopyPreviewContext = (0, import_react9.createContext)(void 0);
   function useCopyPreviewState(spec) {
     const paths = (0, import_react9.useMemo)(() => {
@@ -36741,10 +38915,10 @@ ${text2.slice(0, 2600)}`);
     return (0, import_react9.useMemo)(() => ({ expanded, toggle }), [expanded, toggle]);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
   var import_react50 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
   var import_react10 = __toESM(require_react(), 1);
   var localContext = (0, import_react10.createContext)(void 0);
   var GenuiActionContext = localContext;
@@ -36756,7 +38930,7 @@ ${text2.slice(0, 2600)}`);
     return (0, import_react10.useContext)(GenuiSessionContext);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
   var STORE_KEY = "dsh.genui.interaction";
   var MAX_BLOCKS = 200;
   function emptyStore() {
@@ -36799,7 +38973,7 @@ ${text2.slice(0, 2600)}`);
     writeStore({ order, blocks });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/shared/usage.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/shared/usage.ts
   var CLIENT_METRICS = /* @__PURE__ */ new Set([
     "effect.visible",
     "effect.streamed",
@@ -36868,16 +39042,16 @@ ${text2.slice(0, 2600)}`);
     ...Array.from(GENUI_NATIVE_TYPES, (type) => "control." + type)
   ]);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/usage.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/usage.ts
   var record;
   function track(metric) {
     if (record && CLIENT_METRICS.has(metric)) record(metric);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
   var import_react11 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
   var EN = {
     "map.title": "Locations",
     "map.canvas": "Interactive map",
@@ -37437,7 +39611,7 @@ ${text2.slice(0, 2600)}`);
     "settings.mermaidSizeInvalid": "Height must be {minHeight}\u2013{maxHeight} px and max width {minWidth}\u2013{maxWidth} px."
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/i18n/zh.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/zh.ts
   var ZH = {
     "map.title": "\u5730\u70B9",
     "map.canvas": "\u4EA4\u4E92\u5730\u56FE",
@@ -37994,7 +40168,7 @@ ${text2.slice(0, 2600)}`);
     "settings.mermaidSizeInvalid": "\u9AD8\u5EA6\u9700\u5728 {minHeight}\u2013{maxHeight} px\u3001\u6700\u5927\u5BBD\u5EA6\u9700\u5728 {minWidth}\u2013{maxWidth} px \u4E4B\u95F4\u3002"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/i18n/runtime.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/runtime.ts
   var FALLBACK_LOCALE = "en";
   var LOCALE_IDS = ["en", "zh"];
   var DICTS = { en: EN, zh: ZH };
@@ -38040,7 +40214,7 @@ ${text2.slice(0, 2600)}`);
     return interpolate(template, params);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
   function useT() {
     (0, import_react11.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
     return t;
@@ -38049,7 +40223,7 @@ ${text2.slice(0, 2600)}`);
     return (0, import_react11.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
   function emptyState() {
     return { fences: 0, panels: 0, interactions: 0, templates: 0, charts: 0, advanced: 0 };
   }
@@ -38112,7 +40286,7 @@ ${text2.slice(0, 2600)}`);
     return ACHIEVEMENTS.filter((a) => unlocked[a.id] === void 0 && a.check(state));
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/achievement-store.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/achievement-store.ts
   var STORE_KEY2 = "dsh.genui.achievements";
   var SEEN_KEY = "dsh.genui.achievements.seen";
   var SEEN_MAX = 200;
@@ -38190,10 +40364,10 @@ ${text2.slice(0, 2600)}`);
     applyDelta({ interactions: store.state.interactions + 1 });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
   var import_react49 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
   function readValue(field, state) {
     if (state.conditionHidden?.has(field)) return void 0;
     const inFields = Object.hasOwn(state.fields, field) ? state.fields[field] : void 0;
@@ -38333,13 +40507,13 @@ ${text2.slice(0, 2600)}`);
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/media-overrides.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/media-overrides.ts
   var overrides;
   function genuiMediaSrc(src) {
     return overrides?.get(src) ?? src;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
   var import_react12 = __toESM(require_react(), 1);
   var import_jsx_runtime8 = __toESM(require_jsx_runtime(), 1);
   var AVATAR_COLORS = [
@@ -38431,16 +40605,16 @@ ${text2.slice(0, 2600)}`);
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
   var import_react13 = __toESM(require_react(), 1);
   var CardResult = (0, import_react13.createContext)(() => {
   });
   var useCardResult = () => (0, import_react13.useContext)(CardResult);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
   var import_react15 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/standalone/primitive-adapter.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/standalone/primitive-adapter.tsx
   var import_react14 = __toESM(require_react());
   var import_jsx_runtime9 = __toESM(require_jsx_runtime());
   var codeStyle = { overflow: "auto", padding: 12, borderRadius: 8, background: "var(--dsw-alias-bg-layer-2)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12, lineHeight: 1.5, whiteSpace: "pre-wrap" };
@@ -38511,7 +40685,7 @@ ${text2.slice(0, 2600)}`);
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
   function tableCellText(value) {
     if (value !== null && typeof value === "object" && Object.hasOwn(value, GENUI_COMPUTED_CELL)) {
       return value.formatted;
@@ -38533,7 +40707,7 @@ ${text2.slice(0, 2600)}`);
     return rows.map((row) => row.map(cell).join(",")).join("\n");
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
   var import_jsx_runtime10 = __toESM(require_jsx_runtime(), 1);
   var CHART_COLORS = [
     "var(--dsw-static-deepseek-400)",
@@ -39282,10 +41456,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
   var import_react16 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
   var SAFE_MATH_LIMITS = {
     maxExpressionLength: 512,
     maxDepth: 32
@@ -39556,7 +41730,7 @@ ${text2.slice(0, 2600)}`);
     return points;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/date-picker.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/date-picker.ts
   function isIsoDate(value) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000-")) return false;
     const parsed = /* @__PURE__ */ new Date(`${value}T00:00:00.000Z`);
@@ -39572,7 +41746,7 @@ ${text2.slice(0, 2600)}`);
     return true;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/submission-registry.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/submission-registry.ts
   function isGroupedMultiChoice(node) {
     return node.group !== void 0 && node.mode === "multi" && node.answer === void 0;
   }
@@ -39710,7 +41884,7 @@ ${text2.slice(0, 2600)}`);
     return { scope, answered, total, localGradeEligible, hasOutOfScopePayload };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
   var import_jsx_runtime11 = __toESM(require_jsx_runtime(), 1);
   function RadioNode({ node, onAction, answers }) {
     const action = node.action;
@@ -40129,7 +42303,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
   var import_react17 = __toESM(require_react(), 1);
   var import_jsx_runtime12 = __toESM(require_jsx_runtime(), 1);
   function CheckboxNode({ node, onAction, answers }) {
@@ -40165,10 +42339,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
   var import_react21 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
   var mermaid_zoom_default = {
     host: "mermaid_zoom_host",
     surface: "mermaid_zoom_surface",
@@ -40189,7 +42363,7 @@ ${text2.slice(0, 2600)}`);
     close: "mermaid_zoom_close"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
   var import_react18 = __toESM(require_react(), 1);
   var import_jsx_runtime13 = __toESM(require_jsx_runtime(), 1);
   var STEP = 1.25;
@@ -40451,7 +42625,7 @@ ${text2.slice(0, 2600)}`);
     );
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-lazy.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-lazy.ts
   init_asset_loader();
   var jobs = [];
   var active2 = false;
@@ -40541,10 +42715,10 @@ ${text2.slice(0, 2600)}`);
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
   var import_react19 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
   var PlotBlock_default = {
     block: "PlotBlock_block",
     title: "PlotBlock_title",
@@ -40577,7 +42751,7 @@ ${text2.slice(0, 2600)}`);
     slidersTitle: "PlotBlock_slidersTitle"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
   var import_jsx_runtime14 = __toESM(require_jsx_runtime(), 1);
   var PLOT_COLORS = [
     "var(--dsw-static-deepseek-400)",
@@ -40927,7 +43101,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/primitive-labels.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/primitive-labels.ts
   function diffBlockLabels() {
     const labels = {
       copy: t("label.copy"),
@@ -40976,10 +43150,10 @@ ${text2.slice(0, 2600)}`);
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
   var import_react20 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
   var DEFAULT_MERMAID_HEIGHT_MODE = "auto";
   var DEFAULT_MERMAID_HEIGHT = 520;
   var DEFAULT_MERMAID_OVERFLOW = "scroll";
@@ -40991,7 +43165,7 @@ ${text2.slice(0, 2600)}`);
     maxWidth: DEFAULT_MERMAID_MAX_WIDTH
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
   var current = DEFAULT_MERMAID_SIZE;
   var listeners3 = /* @__PURE__ */ new Set();
   function useMermaidSizeConfig() {
@@ -41005,7 +43179,7 @@ ${text2.slice(0, 2600)}`);
     );
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
   var import_jsx_runtime15 = __toESM(require_jsx_runtime(), 1);
   var CALLOUT_TONES2 = {
     info: GenuiBlock_default.calloutInfo,
@@ -41581,10 +43755,10 @@ ${text2.slice(0, 2600)}`);
     ] }, i)) });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
   var import_react22 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
   var R = 8;
   var EDGE_LABEL_FONT_SIZE = 8;
   var EDGE_LABEL_LETTER_SPACING = 0.5;
@@ -41792,7 +43966,7 @@ ${text2.slice(0, 2600)}`);
     return { d: roundedPath(points), labelCx: (a.x + b.x) / 2, labelCy: (a.y + b.y) / 2 };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/layout.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/layout.ts
   var COORDINATE_KINDS = [
     "architecture",
     "it-state",
@@ -42200,7 +44374,7 @@ ${text2.slice(0, 2600)}`);
     return { nodes: placed, edges: edgesOut, width, height };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/theme.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/theme.ts
   var LIGHT = {
     paper: "#f5f5f5",
     paper2: "#ececec",
@@ -42300,7 +44474,7 @@ ${text2.slice(0, 2600)}`);
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
   var import_jsx_runtime16 = __toESM(require_jsx_runtime(), 1);
   var FONT_SANS = "'Geist', -apple-system, 'Segoe UI', sans-serif";
   var FONT_MONO = "'Geist Mono', ui-monospace, 'SF Mono', monospace";
@@ -42616,10 +44790,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_react23 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
   var image_default = {
     zoom: "image_zoom",
     expand: "image_expand",
@@ -42632,7 +44806,7 @@ ${text2.slice(0, 2600)}`);
     dialogCaption: "image_dialogCaption"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_jsx_runtime17 = __toESM(require_jsx_runtime(), 1);
   function ImageNode({ node }) {
     const t2 = useT();
@@ -42744,10 +44918,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
   var import_react25 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/qrcode.react@4.2.0_react@19.3.1/node_modules/qrcode.react/lib/esm/index.js
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/qrcode.react@4.2.0_react@19.3.1/node_modules/qrcode.react/lib/esm/index.js
   var import_react24 = __toESM(require_react(), 1);
   var __defProp2 = Object.defineProperty;
   var __getOwnPropSymbols = Object.getOwnPropertySymbols;
@@ -43849,7 +46023,7 @@ ${text2.slice(0, 2600)}`);
   );
   QRCodeSVG.displayName = "QRCodeSVG";
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
   var qrcode_default = {
     figure: "qrcode_figure",
     frame: "qrcode_frame",
@@ -43862,7 +46036,7 @@ ${text2.slice(0, 2600)}`);
     approve: "qrcode_approve"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
   var import_jsx_runtime18 = __toESM(require_jsx_runtime(), 1);
   var MINT_ROUTE = "/api/genui/qr/mint";
   var MIN_SIZE = 64;
@@ -43938,10 +46112,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_react26 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
   var gallery_default = {
     gallery: "gallery_gallery",
     header: "gallery_header",
@@ -43971,7 +46145,7 @@ ${text2.slice(0, 2600)}`);
     expandedImage: "gallery_expandedImage"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_jsx_runtime19 = __toESM(require_jsx_runtime(), 1);
   function CarouselNode({ node, children }) {
     const t2 = useT();
@@ -44089,7 +46263,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
   var import_react27 = __toESM(require_react(), 1);
   var import_jsx_runtime20 = __toESM(require_jsx_runtime(), 1);
   function entriesOf(items) {
@@ -44270,10 +46444,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
   var import_react28 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
   var compare_default = {
     compare: "compare_compare",
     title: "compare_title",
@@ -44302,7 +46476,7 @@ ${text2.slice(0, 2600)}`);
     expandedFrame: "compare_expandedFrame"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
   var import_jsx_runtime21 = __toESM(require_jsx_runtime(), 1);
   var MIN_HEIGHT = 120;
   var MAX_HEIGHT = 640;
@@ -44476,10 +46650,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
   var import_react29 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
   var choices_default = {
     choices: "choices_choices",
     title: "choices_title",
@@ -44502,7 +46676,7 @@ ${text2.slice(0, 2600)}`);
     localWarning: "choices_localWarning"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
   var import_jsx_runtime22 = __toESM(require_jsx_runtime(), 1);
   var MAX_OPTIONS = 8;
   function ChoicesNode({ node, onAction, answers }) {
@@ -44601,7 +46775,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
   var import_react30 = __toESM(require_react(), 1);
   var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
   var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -44655,10 +46829,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
   var import_react31 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
   var VISUAL_BRIDGE = "dsh-genui:visual";
   var LOCAL_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   function escapeAttribute(text2) {
@@ -44722,12 +46896,12 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
 <body><iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="${escapeAttribute(label)}" srcdoc="${escapeAttribute(content)}"></iframe><script>${relay}<\/script></body></html>`;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
   var visual_default = {
     frame: "visual_frame"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
   var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
   function VisualFrame({ html, title }) {
     const frameRef = (0, import_react31.useRef)(null);
@@ -44795,13 +46969,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
   var import_react32 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-data.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-data.ts
   var ICONS = {
     "Check": {
       viewBox: "0 0 24 24",
@@ -45282,10 +47456,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-names-full.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-names-full.ts
   var ICON_NAMES_FULL = ["AddMember", "AddSources", "Agent", "AgentMode", "AllGizmos", "AllProductsExplore", "Analytics", "AnalyzeData", "ApiKey", "ApiKeyAdmin", "ApiKeyServiceAccount", "ApiKeys", "Archive", "Array", "ArrowBottomLeftSm", "ArrowBottomRightSm", "ArrowCurved", "ArrowCurvedLeft", "ArrowCurvedRight", "ArrowCurvedRightXs", "ArrowCurvedRightXs24px", "ArrowDown", "ArrowDownLg", "ArrowDownSm", "ArrowLeft", "ArrowLeftLg", "ArrowLeftSm", "ArrowRight", "ArrowRightLg", "ArrowRightSm", "ArrowRotateCcw", "ArrowRotateCw", "ArrowTopLeftSm", "ArrowTopRightSm", "ArrowUp", "ArrowUpLg", "ArrowUpRight", "ArrowUpSm", "AspectRatio11", "AspectRatio169", "AspectRatio34", "AspectRatio43", "AspectRatio916", "Assistant", "Astronout", "AtSign", "Atom", "AutoPairApps", "AutoSuggestedEdits", "Autocomplete", "AvatarFilledProfile", "AvatarProfile", "Back10s", "Back15s", "BackLarge", "BackSmall", "BackToApp", "BackgroundConversation", "BalancingScale", "BarChart", "BarChartFilled", "Batch", "Batches", "Bell", "BellFilled", "Beta", "Bills", "Blend", "BlendingCurveSharp", "BlendingCurveSmooth", "BlendingCurveSubtle", "Bolt", "Book", "BookBookmark", "BookClock", "BookClosed", "BookOpen", "BookWrench", "Boolean", "Brain", "Branch", "BranchAlt", "Bug", "BuilderProfileCard", "BuildingWorkspace", "Business", "BusinessFilled", "Cabinet", "Calendar", "CalendarAlt", "CalendarToday", "Camera", "CameraFilledPhoto", "CameraPhoto", "CaptionCcOff", "CaptionCcOn", "CaptionOff", "CaptionOn", "Card", "CaretDown", "CaretLeft", "CaretRight", "CaretUp", "Category", "Certificate", "Chart", "ChartXAxis", "ChartYAxis", "Chat", "ChatCompose", "ChatDashedCheckedTemp", "ChatDashedTemp", "ChatTemporary", "ChatTripleDots", "Chats", "Check", "CheckCircle", "CheckCircleDashed", "CheckCircleFilled", "CheckLg", "CheckMd", "ChevronDown", "ChevronDownLg", "ChevronDownMd", "ChevronDownUp", "ChevronDownVector", "ChevronLeft", "ChevronLeftLg", "ChevronLeftMd", "ChevronRight", "ChevronRightAlt", "ChevronRightLg", "ChevronRightMd", "ChevronSmallDown", "ChevronSmallLeft", "ChevronSmallRight", "ChevronSmallUp", "ChevronUp", "ChevronUpDown", "ChevronUpLg", "ChevronUpMd", "Circle", "CircleDashed", "CircleQuestion", "ClappingBoardClosed", "ClappingBoardOpen", "Cleanup", "Clear", "Click", "Clip", "Clipboard", "ClipboardCopy", "Clock", "Clock10s", "Clock15s", "Clock20s", "Clock5s", "ClockOff", "CloseBold", "Code", "CodeSquareSlash", "Collapse", "CollapseLarge", "CollapseLeft", "CollapseLg", "CollapseRight", "CollapseSm", "CollapseSmall", "ColorTheme", "Comment", "Commit", "Compare", "CompareArrows", "Compass", "Complete", "ComposeCanvasEditStar", "ComposeDashedTemporary", "ComposeEditSquare", "Confetti", "ConfettiParty", "Connect", "ConnectApps", "ConnectedDynamicGpt", "ConnectorsConnectedApps", "Copy", "CreditCard", "Credits", "Cube", "Cursor", "Customize", "DarkMode", "DataControls", "DeepSearchTelescope", "Delete", "DeleteAccount", "Desktop", "DiningEvents", "DisabledCursor", "Dock", "Documentation", "DollarCircle", "Dot", "DotsHorizontal", "DotsHorizontalCircle", "DotsHorizontalMoreMenu", "DotsVertical", "DotsVerticalCircle", "DotsVerticalMoreMenu", "DoubleChevronLeft", "DoubleChevronRight", "Download", "DownloadCircle", "DownloadSimple", "DownloadVideo", "DownloadVideoWatermark", "Dropdown", "DropdownVector", "Dumbbell", "EarthTravelWorld", "Edit", "EditAlt", "EditDalleImage", "EditPencil", "EditStar", "EditXs", "Education", "Email", "EmojiAdd", "EmojiLists", "EmojiRemove", "EmojiSections", "EmojiWords", "EmptyCircle", "EmptyCircleFilled", "EnterLogin", "Enum", "Equal", "Error", "ExclamationMarkCircle", "ExitLogout", "Expand", "ExpandLarge", "ExpandLg", "ExpandMd", "ExpandSm", "ExpandSmall", "Explore", "ExploreSora", "ExternalLink", "Eye", "EyeClosed", "EyeOff", "FeaturedWreath", "File", "File3d", "FileAudio", "FileBlank", "FileCode", "FileDocument", "FileImage", "FilePresentation", "FileSpreadsheet", "FileSpreedsheet", "FileUpload", "FileVideo", "FileZip", "Filter", "FineTuning", "FistBump", "Flag", "Flash", "Flask", "FlaskFilled", "Folder", "FolderDocumentsFinder", "FolderOpen", "FolderPlus", "FolderPlusAdd", "FolderShared", "FolderSharedOpen", "FolderStuffed", "FolderUnshare", "Folders", "Followup", "Forum", "Forward", "Forward10s", "Forward15s", "Frozen", "Function", "Functions", "GenerateSuggestedEdits", "Glasses", "Globe", "GlobeAltRealTimeSearch", "GlobeFilled", "GlobeOffRealTimeSearch", "GlobeRealTimeSearch", "GlobeSpin", "Go", "GoFilled", "Graduate", "GraduationCap", "Grid", "GridAlt", "Group", "GroupFilled", "Groups", "Hamburger", "HandBack", "HandFront", "HandPeace", "HandRaised", "HandRaisedHey", "HandWavingBye", "HapticFeedback", "Headphones", "Health", "Heart", "HeartFilled", "HeartFilledXs", "HeartXs", "Help", "History", "HistoryOff", "HistoryOn", "Home", "HomeAlt", "Identity", "IdentityMeSecure", "ImageCaption", "ImageSquare", "ImageSquarePictureLibrary", "ImageToText", "ImageWide", "ImageWideFilled", "ImageWidePictureLibrary", "Images", "Info", "InfoCircle", "Inkedin", "Inpaint", "InpaintRespond", "Inspiration", "InspirationFilled", "Instagram", "Interactiv", "InternalKnowledge", "InternalKnowledgeOptimizedForCircle", "Invoice", "Io", "Jira", "JumpToCaption", "Kettlebell", "Key", "Keyboard", "KeyboardShortcut", "Lab", "Language", "Latency", "Lifesaver", "LightMode", "Lightbulb", "Lightbulb20", "Lightbulb22", "Lightbulb22Filled", "LightbulbGlow", "Link", "LinkDisabledBold", "LinkExternalWebsite", "LocalServices", "Lock", "LockKeyHole", "Logout", "Loop", "LoopLong", "LoopNormal", "LoopShort", "LoopXs", "Lotus", "Love", "MagnifyingGlassSearch", "MagnifyingGlassSmSearch", "Mail", "ManageHistory", "MapPin", "Maps", "MapsAddress", "MapsDirections", "MarkerCode", "MarkerData", "MarkerMultiple", "MarkerQuote", "Mcp", "Members", "MembersFilled", "MemoryFilledSm", "MemoryOffRemember", "MemoryOnRemember", "MemoryWriteSm", "Menu", "MenuInverted", "MenuSidebar", "Menubar", "Messaging", "Mic", "MicFilled", "MicFilledOff", "MicLgDictate", "MicOff", "MinimizeDown", "MinimizeLeft", "MinimizeRight", "MinimizeTop", "Minus", "MinusCircle", "MinusCircleFilled", "Mobile", "Moon", "MoonSunSystem", "MoreCircleMenuDots", "Music", "MyGptProfileMe", "Name", "NewsPaper", "NoTraining", "Nodes", "Notebook", "NotebookCheck", "NotebookNarrow", "NotebookPencil", "Notepad", "NotificationBell", "NotificationOffBell", "Number", "ObjectIcon", "On", "OpenLeft", "OpenRight", "OpenaiLogoBoldBoundingBox", "OpenaiLogoRegularBoundingBox", "OpenaiLogoWebappVariable480", "Operator", "Order", "PageBlank", "Paid", "Paperclip", "PaperclipAttach", "ParentControl", "PastedText", "Pause", "PauseCircle", "PauseCircleFilled", "PauseOutline", "PauseSm", "Paw", "Pencil", "PencilSparkle", "PencilSquare", "Pens", "Phone", "PhoneMissed", "PhoneRing", "PhoneWaves", "PictureInPicture", "Pin", "PinFilled", "PinWindow", "Plane", "PlantDesk", "Play", "PlayCircle", "PlayCircleFilled", "PlayOutline", "PlaySm", "PlayTriangle", "Playground", "Plugin", "PluginPuzzle", "Plus", "Plus14px", "PlusCircle", "PlusCircleAdd", "PlusCircleFilled", "PlusComposer", "PlusFilled", "PlusLg", "PlusLg18pxAdd", "PlusSm12px", "PlusSquareAdd", "PopOutWindow", "PresetDefault", "PresetSelected", "PrivacyIntern", "ProDiamond", "ProFilledDiamond", "ProductTag", "PullRequestClosed", "PullRequestDraft", "PullRequestMerged", "PullRequestOpen", "Pulse", "Question", "QuestionMark", "QuestionMarkCircle", "QuickStart", "Quote", "QuoteReplyFilledQuoteXs", "RadioSelected", "ReadingLevel", "Record", "Regenerate", "RegenerateOff", "RegenerateStar", "Reload", "RemixMild", "RemixMildXs", "RemixStrong", "RemixSubtle", "RemoveForeverPermanently", "RemoveRedEye", "Reply", "Report", "Resend", "ResetChat", "Resolution1080p", "Resolution360p", "Resolution480p", "Resolution720p", "RestoreUntrash", "Rewind", "Robot", "RobotHead", "RobotHeadSad", "SavedFilledXs", "SavedXs", "Scales", "Scissor", "ScissorXs", "ScreenPosition", "Search", "SearchConnector", "SearchFeed", "SearchXs", "SelectText", "Settings", "SettingsCircle", "SettingsCog", "SettingsSlider", "SettingsWrench", "Share", "ShareChat", "ShareScreen", "ShareScreenFilled", "ShareScreenOff", "ShareScreenOffFilled", "ShieldCheck", "ShieldKey", "ShieldLock", "ShieldPerson", "ShoppingBag", "Shortcuts", "Shuffle", "Sidebar", "SidebarCollapseLeft", "SidebarCollapseRight", "SidebarFloatingLeft", "SidebarFloatingOpenLeft", "SidebarFloatingOpenRight", "SidebarFloatingRight", "SidebarLeft", "SidebarMenuMobile", "SidebarMenuMobileBadgeCutout", "SidebarOpenLeft", "SidebarOpenLeftAlt", "SidebarOpenRight", "SidebarOpenRightAlt", "SidebarRight", "SimpleRelax", "SimpleSad", "SimpleSmile", "Skip", "Sleep", "Snapchat", "Snorkle", "Snowflake", "SoraBasicPopcorn", "SoraProDirector", "SoundOffSimpleMute", "SoundOffSpeaker", "SoundOnReadOutLoudSpeaker", "Sparkle", "SparkleDouble", "SparkleFilledPlus", "SparklePlus", "Sparkles", "SparklesFilled", "Speak", "SpeechToText", "Speed", "SpeedometerLatencySpeed", "Spelling", "Spin", "SquareCheckCheckboxChecked", "SquareCheckFilledCheckboxCheckedFilled", "SquareCheckboxUnchecked", "SquareCode", "SquareFilledTableLegend", "SquareImage", "SquarePlus", "SquarePlusAlt", "SquareTableLegend", "SquareText", "Stack", "Star", "StarFilled", "StartStrokeMd", "Status", "Stethoscope", "StickyNote", "Stop", "StopCircle", "StopCircleFilled", "StopOutline", "StopSm", "StopStrokeMd", "Stopwatch", "Storage", "Storyboard", "String", "Studio", "Stuff", "StuffTools", "SubscriptionPlan", "SuggestEdit", "Suitcase", "SuitcaseFilledWorkBusiness", "SuitcaseWorkBusiness", "Sun", "SystemMode", "TBoneRaw", "TableCellFilled", "TableCellsFilled", "TableColumnFilled", "TableFilled", "TableRowFilled", "Tag", "Tap", "Tasks", "Telescope", "Terminal", "TerminalLg", "Terms", "Text", "TextLonger", "TextPrompt", "TextShorter", "TextShorterConcise", "TextToSpeech", "ThumbDown", "ThumbDownFilled", "ThumbMixed", "ThumbUp", "ThumbUpFilled", "ThumbnailLarge", "ThumbnailMedium", "ThumbnailSmall", "Thumbs", "Tiktok", "Timer", "Tools", "ToolsSkills", "Translate", "Trash", "TrashRemove", "Trending", "TriangleExclamationErrorWarning", "TriangleExclamationFilledErrorWarning", "TrophyTop", "TuningFork", "Unarchive", "Undo", "Unlink", "Unpin", "Upgrade", "UpgradePlan", "UploadDocuments", "Upscale", "UpscaleXs", "Usage", "User", "UserAdd", "UserGpts", "UserHeart", "UserLock", "UserVoice", "Users", "Variation2v2", "VariationV21", "VariationV31", "VariationV32", "VariationV33", "VariationV41", "VariationV42", "VariationV43", "VariationV44", "VersionsV1", "Video", "VideoCaption", "VideoFilled", "VideoFilledOff", "VideoGrid", "VideoList", "VideoToText", "Videos", "Voice", "Voice4Bars", "Voice5BarsSoundwave", "VoiceBold", "VoiceInputAreaMobileFilledVoiceXs", "VoiceLight", "Warning", "WarningFilledWrapCenteredForCircle", "WarningWrapCenteredForCircle", "Wave", "WebsiteNetwork", "Wechat", "Whatsapp", "Whisk", "WhisperAutoSubmit", "Widget", "WidgetAdd", "WorkWithApps", "Workspace", "Wreath", "WriteAlt", "WriteAlt2", "Writing", "X", "XCircle", "XCircleCrossedClose", "XCircleFilled", "XCircleFilledCrossedClose", "XCrossed", "XSquareCrossed", "XSquareFilledCrossed", "XXs", "XXsCrossed", "Youtube"];
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   var known = new Set(ICON_NAMES_FULL);
   var full;
   var load;
@@ -45320,7 +47494,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return load;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
   var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
   function renderShape(shape, index) {
     return (0, import_react32.createElement)(shape.tag, { ...shape.attrs, key: index });
@@ -45375,10 +47549,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     );
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
   var import_react34 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
   var MAP_MERCATOR_LATITUDE = 85.051129;
   function isMapProjectable(point) {
     return Math.abs(point[1]) <= MAP_MERCATOR_LATITUDE;
@@ -45467,7 +47641,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
   var import_react33 = __toESM(require_react(), 1);
   var GenuiMapContext = (0, import_react33.createContext)(void 0);
   var hostConfig;
@@ -45485,13 +47659,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return context ?? fallback;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/map-lazy.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-lazy.ts
   init_asset_loader();
   async function loadMapEngine() {
     return loadGenuiAsset("maplibre");
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
   var map_default = {
     map: "map_map",
     canvas: "map_canvas",
@@ -45503,7 +47677,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     routes: "map_routes"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
   var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
   function MapNode({ node: raw, answers }) {
     const t2 = useT();
@@ -45601,7 +47775,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
   var import_react35 = __toESM(require_react(), 1);
   var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
   function readableOn(color2) {
@@ -45677,10 +47851,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_react36 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
   var editor_default = {
     editor: "editor_editor",
     toolbar: "editor_toolbar",
@@ -45691,7 +47865,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     visuallyHidden: "editor_visuallyHidden"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
   function EditorNode({ node, answers }) {
     const t2 = useT();
@@ -45753,10 +47927,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
   var import_react37 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
   var entity_card_default = {
     card: "entity_card_card",
     image: "entity_card_image",
@@ -45771,7 +47945,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     action: "entity_card_action"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
   var import_jsx_runtime29 = __toESM(require_jsx_runtime(), 1);
   function EntityCardNode({ node, onAction }) {
     const t2 = useT();
@@ -45810,7 +47984,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
   var import_react39 = __toESM(require_react(), 1);
 
   // genui-shim:@floating-ui/react
@@ -45926,7 +48100,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
   var popover_default = {
     root: "popover_root",
     trigger: "popover_trigger",
@@ -45935,7 +48109,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     content: "popover_content"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
   var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
   function PopoverNode({ node }) {
     const t2 = useT();
@@ -46006,7 +48180,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
   var import_react41 = __toESM(require_react(), 1);
 
   // genui-shim:twitter-text/dist/extractUrlsWithIndices.js
@@ -46055,7 +48229,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/social-text.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/social-text.ts
   var X_POST_LIMIT = configs_default.defaults.maxWeightedTweetLength;
   var X_URL_WEIGHT = configs_default.defaults.transformedURLLength;
   var LINKEDIN_POST_LIMIT = 3e3;
@@ -46126,7 +48300,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { visible, truncated: true, visibleChars: countLinkedInChars(visible), totalChars, cutBy };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
   var social_post_default = {
     social: "social_post_social",
     avatar: "social_post_avatar",
@@ -46169,7 +48343,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     foldNote: "social_post_foldNote"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
   var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
   function mediaSrc(value) {
     const safe = safeMediaSrc(value);
@@ -46372,10 +48546,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_react42 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
   var date_picker_default = {
     datePicker: "date_picker_datePicker",
     label: "date_picker_label",
@@ -46384,7 +48558,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     error: "date_picker_error"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_jsx_runtime32 = __toESM(require_jsx_runtime(), 1);
   function DatePickerNode({ node, answers }) {
     const t2 = useT();
@@ -46488,10 +48662,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_react43 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
   var segmented_control_default = {
     control: "segmented_control_control",
     label: "segmented_control_label",
@@ -46500,7 +48674,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     radio: "segmented_control_radio"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_jsx_runtime33 = __toESM(require_jsx_runtime(), 1);
   function SegmentedControlNode({ node, onAction, answers }) {
     const t2 = useT();
@@ -46547,10 +48721,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
   var import_react44 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
   var CLOCK_RE = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
   var DATETIME_RE = /^(\d{4}-\d{2}-\d{2})[ T]((?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
   var MS_PER_DAY = 864e5;
@@ -47041,7 +49215,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
   var schedule_default = {
     schedule: "schedule_schedule",
     title: "schedule_title",
@@ -47067,7 +49241,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     tooltipTime: "schedule_tooltipTime"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
   var import_jsx_runtime34 = __toESM(require_jsx_runtime(), 1);
   function positionEvents(events) {
     const sorted = events.map((event) => ({
@@ -47244,10 +49418,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
   var import_react46 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
   var gantt_default = {
     gantt: "gantt_gantt",
     header: "gantt_header",
@@ -47319,7 +49493,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     tooltipAction: "gantt_tooltipAction"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
   var import_jsx_runtime35 = __toESM(require_jsx_runtime(), 1);
   function resolveAxis(range) {
     const scale = detectTimeScale(range.start) ?? "clock";
@@ -47828,26 +50002,26 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
   var import_react48 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/echarts-engine.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/echarts-engine.ts
   var CORE_PRESETS = /* @__PURE__ */ new Set(["bar", "line", "area", "pie", "scatter", "bigline"]);
   function echartEngineFor(node) {
     if (node.option !== void 0) return "echarts-full";
     return CORE_PRESETS.has(node.preset ?? "bar") ? "echarts-core" : "echarts-full";
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   async function createChart(el, option, opts, engine = "core") {
     const api = await loadGenuiAsset(engine === "full" ? "echarts-full" : "echarts-core");
     return api.createChart(el, option, opts);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
   var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
   var SERIES_FALLBACK = [
     "#679efe",
@@ -48316,7 +50490,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
   var import_jsx_runtime37 = __toESM(require_jsx_runtime(), 1);
   function isListItemNode(item) {
     return typeof item === "object" && item !== null && "type" in item;
@@ -48842,7 +51016,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/computed.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/computed.ts
   var COMPUTED_ID = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
   var COMPUTED_REFERENCE_PATTERN = /\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g;
   var COMPUTED_TEMPLATE_FIELDS = {
@@ -49115,7 +51289,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { ...spec, ...title === void 0 ? {} : { title }, items };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
   var import_jsx_runtime38 = __toESM(require_jsx_runtime(), 1);
   var GENUI_ACTION_DEBOUNCE_MS = 300;
   function useDebouncedAction(onAction) {
@@ -49367,7 +51541,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(GenuiBlockInstance, { ...props }, identity.generation);
   }, (prev, next) => prev.stateKey === next.stateKey && prev.sessionId === next.sessionId && prev.animateEntrance === next.animateEntrance && prev.onStateChange === next.onStateChange && prev.onStateSnapshot === next.onStateSnapshot && specEquivalent(prev.spec, next.spec));
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
   var import_react51 = __toESM(require_react(), 1);
   var import_jsx_runtime39 = __toESM(require_jsx_runtime(), 1);
   var fallbackStyle = {
@@ -49403,7 +51577,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/normalize.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/normalize.ts
   function record2(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
   }
@@ -49682,7 +51856,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { value: out, warnings };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/diagnostics.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/diagnostics.ts
   function record3(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
   }
@@ -49801,7 +51975,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return warnings;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/guard.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/guard.ts
   function fieldKindMatches(value, kind) {
     switch (kind) {
       case "string":
@@ -52151,13 +54325,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/embed.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/embed.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_8ca8f45fad6de79038fe472b84ec24d5/node_modules/@changfenhuang/dsh-genui/src/client/artifact/html.ts
+  // ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/artifact/html.ts
   init_asset_loader();
 
-  // src/VisualQaSidebar.tsx
+  // builtin-apps/paper-reader/src/VisualQaSidebar.tsx
   var import_jsx_runtime40 = __toESM(require_jsx_runtime(), 1);
   var genuiBaseInitialized = false;
   function ensureGenuiAssetsConfigured() {
@@ -52765,7 +54939,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ) });
   }
 
-  // src/main.tsx
+  // builtin-apps/paper-reader/src/main.tsx
   var import_jsx_runtime41 = __toESM(require_jsx_runtime(), 1);
   var MODE_STORAGE_KEY = "dsh-paper-reader.mode.v1";
   function isEmbeddedInDsh() {

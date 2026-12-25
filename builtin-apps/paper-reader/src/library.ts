@@ -6,7 +6,13 @@
  * Fallback backend: IndexedDB (PDF bytes) + localStorage (JSON metadata) for browser-only dev preview.
  */
 import { base64ToUint8Array, uint8ArrayToBase64 } from './arxiv.ts'
-import type { PaperRecord, PaperTranslationStore, QaMessage } from './types.ts'
+import {
+  CURRENT_LAYOUT_VERSION,
+  type PageTranslationCache,
+  type PaperRecord,
+  type PaperTranslationStore,
+  type QaMessage,
+} from './types.ts'
 
 const INDEX_REL = 'library/index.json'
 const LS_INDEX_KEY = 'dsh-paper-reader.index.v1'
@@ -19,6 +25,7 @@ let cachedAppDir: string | null | undefined
 
 async function resolveAppDir(): Promise<string | null> {
   if (cachedAppDir !== undefined) return cachedAppDir
+  if (typeof window === 'undefined') return null
   try {
     const cfg = await window.DSHApp?.getRuntimeConfig?.()
     if (cfg?.appDir && typeof cfg.appDir === 'string') {
@@ -33,7 +40,11 @@ async function resolveAppDir(): Promise<string | null> {
 }
 
 function hasSystemFs(): boolean {
-  return Boolean(window.DSHApp?.system?.readFile && window.DSHApp?.system?.writeFile)
+  return Boolean(
+    typeof window !== 'undefined' &&
+      window.DSHApp?.system?.readFile &&
+      window.DSHApp?.system?.writeFile,
+  )
 }
 
 async function resolveFsPath(relPath: string): Promise<string> {
@@ -247,38 +258,93 @@ export async function deletePaperAssets(paperId: string): Promise<void> {
   await idbDeletePdf(paperId)
 }
 
+function createEmptyTranslationStore(paperId: string): PaperTranslationStore {
+  return {
+    paperId,
+    layoutVersion: CURRENT_LAYOUT_VERSION,
+    updatedAt: new Date().toISOString(),
+    pages: {},
+  }
+}
+
+function clearLocalTranslationCache(paperId: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(LS_TRANS_PREFIX + paperId)
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function validateVersionedStore(
+  paperId: string,
+  parsed: PaperTranslationStore,
+): PaperTranslationStore | null {
+  if (!parsed || typeof parsed.pages !== 'object' || parsed.pages === null) return null
+  if ((parsed.layoutVersion ?? 0) !== CURRENT_LAYOUT_VERSION) {
+    clearLocalTranslationCache(paperId)
+    return null
+  }
+  const filteredPages: Record<number, PageTranslationCache> = {}
+  for (const [k, entry] of Object.entries(parsed.pages)) {
+    const pNum = Number(k)
+    if (!Number.isFinite(pNum) || pNum <= 0 || !entry || typeof entry.blocks !== 'object') continue
+    if ((entry.layoutVersion ?? parsed.layoutVersion ?? 0) !== CURRENT_LAYOUT_VERSION) continue
+    filteredPages[pNum] = entry
+  }
+  return {
+    ...parsed,
+    paperId: parsed.paperId || paperId,
+    layoutVersion: CURRENT_LAYOUT_VERSION,
+    pages: filteredPages,
+  }
+}
+
 export async function loadTranslationStore(paperId: string): Promise<PaperTranslationStore> {
   const relPath = `library/${paperId}/translations.json`
   const raw = await fsReadUtf8(relPath)
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as PaperTranslationStore
-      if (parsed && typeof parsed.pages === 'object') return parsed
+      if (parsed && typeof parsed.pages === 'object' && parsed.pages !== null) {
+        const valid = validateVersionedStore(paperId, parsed)
+        if (!valid) return createEmptyTranslationStore(paperId)
+        return valid
+      }
     } catch {
       // ignore
     }
   }
   try {
-    const cached = localStorage.getItem(LS_TRANS_PREFIX + paperId)
+    const cached = typeof localStorage !== 'undefined' ? localStorage.getItem(LS_TRANS_PREFIX + paperId) : null
     if (cached) {
       const parsed = JSON.parse(cached) as PaperTranslationStore
-      if (parsed && typeof parsed.pages === 'object') return parsed
+      if (parsed && typeof parsed.pages === 'object' && parsed.pages !== null) {
+        const valid = validateVersionedStore(paperId, parsed)
+        if (!valid) return createEmptyTranslationStore(paperId)
+        return valid
+      }
     }
   } catch {
     // ignore
   }
-  return {
-    paperId,
-    updatedAt: new Date().toISOString(),
-    pages: {},
-  }
+  return createEmptyTranslationStore(paperId)
 }
 
 export async function saveTranslationStore(store: PaperTranslationStore): Promise<void> {
+  store.layoutVersion = CURRENT_LAYOUT_VERSION
   store.updatedAt = new Date().toISOString()
+  for (const entry of Object.values(store.pages)) {
+    if (entry && typeof entry === 'object') {
+      entry.layoutVersion = CURRENT_LAYOUT_VERSION
+    }
+  }
   const json = JSON.stringify(store, null, 2) + '\n'
   try {
-    localStorage.setItem(LS_TRANS_PREFIX + store.paperId, json)
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LS_TRANS_PREFIX + store.paperId, json)
+    }
   } catch {
     // ignore
   }

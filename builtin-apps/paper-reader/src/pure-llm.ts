@@ -10,10 +10,114 @@
 import type {
   GeneratedPaperMetadata,
   LayoutBlock,
+  LayoutBlockKind,
+  PageLayout,
   PaperRecord,
   ReadingMode,
+  TextAlign,
+  VlmLayoutRefinement,
   ZoomMode,
 } from './types.ts'
+
+export const TRANSLATION_JSON_SCHEMA: Record<string, unknown> = {
+  name: 'paper_page_translations',
+  strict: false,
+  schema: {
+    type: 'object',
+    properties: {
+      translations: {
+        type: 'object',
+        additionalProperties: { type: 'string' },
+      },
+    },
+    required: ['translations'],
+    additionalProperties: false,
+  },
+}
+
+export const PAPER_METADATA_JSON_SCHEMA: Record<string, unknown> = {
+  name: 'paper_metadata',
+  strict: true,
+  schema: {
+    type: 'object',
+    properties: {
+      zhTitle: { type: 'string' },
+      summary: { type: 'string' },
+      highlights: {
+        type: 'array',
+        items: { type: 'string' },
+      },
+      tags: {
+        type: 'array',
+        items: { type: 'string' },
+      },
+    },
+    required: ['zhTitle', 'summary', 'highlights', 'tags'],
+    additionalProperties: false,
+  },
+}
+
+export const VLM_LAYOUT_SCHEMA: Record<string, unknown> = {
+  name: 'page_layout_refinement',
+  strict: false,
+  schema: {
+    type: 'object',
+    properties: {
+      regions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: ['figure', 'table', 'formula', 'ignore'] },
+            xNorm: { type: 'number', minimum: 0, maximum: 1 },
+            yNorm: { type: 'number', minimum: 0, maximum: 1 },
+            wNorm: { type: 'number', minimum: 0, maximum: 1 },
+            hNorm: { type: 'number', minimum: 0, maximum: 1 },
+            captionBlockId: { type: 'string' },
+          },
+          required: ['kind', 'xNorm', 'yNorm', 'wNorm', 'hNorm'],
+        },
+      },
+      reclassify: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            blockId: { type: 'string' },
+            kind: {
+              type: 'string',
+              enum: [
+                'title',
+                'heading',
+                'paragraph',
+                'caption',
+                'footnote',
+                'formula',
+                'table',
+                'header-footer',
+                'list-item',
+              ],
+            },
+            translatable: { type: 'boolean' },
+            align: { type: 'string', enum: ['left', 'center', 'right'] },
+          },
+          required: ['blockId', 'kind'],
+        },
+      },
+      mergeBlockIds: {
+        type: 'array',
+        items: {
+          type: 'array',
+          items: { type: 'string' },
+        },
+      },
+      dropBlockIds: {
+        type: 'array',
+        items: { type: 'string' },
+      },
+    },
+  },
+}
 
 export function escapeHtml(str: string): string {
   return String(str ?? '')
@@ -57,23 +161,118 @@ export function extractJsonObject(raw: string): Record<string, unknown> | null {
   return null
 }
 
+function asPlainRecord(value: unknown): Record<string, unknown> | null {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>
+  }
+  return null
+}
+
+function extractTranslationEntries(parsed: Record<string, unknown>): {
+  hasContainer: boolean
+  map: Record<string, string>
+} {
+  const nested = asPlainRecord(parsed.translations)
+  const source = nested ?? parsed
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(source)) {
+    if (typeof v === 'string' && v.trim()) {
+      out[k] = v.trim()
+    }
+  }
+  return { hasContainer: Boolean(nested) || Object.keys(out).length > 0, map: out }
+}
+
 /**
  * Parses `{ translations: { "<blockId>": "..." } }` returned by `translatePageBlocksPureLlm`.
  */
 export function parseTranslationResponse(raw: string): Record<string, string> {
   const parsed = extractJsonObject(raw)
   if (!parsed) return {}
-  const map =
-    parsed.translations && typeof parsed.translations === 'object' && !Array.isArray(parsed.translations)
-      ? (parsed.translations as Record<string, unknown>)
-      : parsed
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(map)) {
-    if (typeof v === 'string' && v.trim()) {
-      out[k] = v.trim()
+  return extractTranslationEntries(parsed).map
+}
+
+const UNICODE_MATH_SURROGATE_RE = /[\u{1D400}-\u{1D7FF}]/u
+const STANDALONE_EQ_NUMBER_RE = /(?<![A-Za-z0-9_\\])\(\d+(?:\.\d+)?\)/
+const TRIVIAL_CONNECTIVE_ONLY_RE = /^(?:其中|若|当|否则|满足|对任意|约束条件为|这里|此处)[，,：:。\s]*$/
+const ENGLISH_CONNECTIVE_STOP = new Set([
+  'where',
+  'when',
+  'if',
+  'for',
+  'all',
+  'such',
+  'that',
+  'subject',
+  'to',
+  'otherwise',
+  'and',
+  'or',
+  'is',
+  'are',
+  'the',
+  'a',
+  'an',
+  'of',
+  'in',
+  'with',
+  'by',
+  'as',
+  'let',
+  'be',
+  'denotes',
+  'represents',
+  's',
+  't',
+])
+
+/**
+ * Deterministic sanitizer for `.pr-formula-cond-note` below HiDPI display equation crops.
+ * Suppresses garbage echoes containing Unicode math alphanumeric surrogates (`\u{1D400}-\u{1D7FF}`),
+ * standalone equation numbers `(N)`, trivial empty connectives, or >55% raw formula echo with <6
+ * Chinese prose characters, while keeping clean Chinese condition explanations (e.g. `其中 $\pi_{ref}$ 为参考策略`).
+ */
+export function sanitizeFormulaConditionNote(condZh: string, origText: string): string {
+  const trimmed = String(condZh ?? '').trim()
+  if (!trimmed) return ''
+
+  const zhMatches = trimmed.match(/[\u4e00-\u9fff]/g)
+  const zhCount = zhMatches ? zhMatches.length : 0
+  if (zhCount === 0) return ''
+
+  if (TRIVIAL_CONNECTIVE_ONLY_RE.test(trimmed)) return ''
+  if (UNICODE_MATH_SURROGATE_RE.test(trimmed)) return ''
+  if (STANDALONE_EQ_NUMBER_RE.test(trimmed)) return ''
+
+  if (zhCount < 6) {
+    const rawTokens = (String(origText ?? '').match(/[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?|=/g) ?? []).filter(
+      (tok) => !ENGLISH_CONNECTIVE_STOP.has(tok.toLowerCase()),
+    )
+    if (rawTokens.length >= 3) {
+      const condLower = trimmed.toLowerCase()
+      let totalChars = 0
+      let matchedChars = 0
+      for (const tok of rawTokens) {
+        totalChars += tok.length
+        if (condLower.includes(tok.toLowerCase())) {
+          matchedChars += tok.length
+        }
+      }
+      if (totalChars > 0 && matchedChars / totalChars > 0.55) {
+        return ''
+      }
+    }
+
+    if (trimmed.includes('=') && trimmed.length >= 24) {
+      const compact = trimmed.replace(/\s+/g, '')
+      const nonZh = compact.replace(/[\u4e00-\u9fff，。；：、（）]/g, '')
+      if (compact.length > 0 && nonZh.length / compact.length > 0.78) {
+        return ''
+      }
     }
   }
-  return out
+
+  return trimmed
 }
 
 /**
@@ -81,7 +280,8 @@ export function parseTranslationResponse(raw: string): Record<string, string> {
  * - Prose / headings / captions / footnotes: natural academic Chinese preserving inline `$...$` math
  * - Formula blocks with condition prose (`kind: 'formula'`, `hasConditionProse: true`):
  *   translates ONLY the English condition note (`where` -> `其中`, `subject to` -> `约束条件为`,
- *   `otherwise` -> `否则`, `for all` -> `对任意`, `such that` -> `满足`, `if` -> `若`) cleanly!
+ *   `otherwise` -> `否则`, `for all` -> `对任意`, `such that` -> `满足`, `if` -> `若`) cleanly,
+ *   returning `""` if there is no substantive explanatory condition prose!
  * NEVER touches `DSHApp.agent`!
  */
 export async function translatePageBlocksPureLlm(
@@ -106,8 +306,8 @@ export async function translatePageBlocksPureLlm(
     '核心规则：',
     '1. 严格保留所有块 ID（JSON key 完全一致），不可合并、遗漏或改名。',
     '2. **行内公式规范**：段落中的行内变量与简短公式使用标准 KaTeX 语法 `$...$` 包裹（如 `$d_k$`、`$O(n^2)$`、`$\\alpha_i$`），确保语法严格合法、无未闭合括号。',
-    '3. **公式条件词翻译（`kind: "formula"`）**：主公式原图已高清保留，对于 `kind: "formula"` 块，**只翻译其中的英文条件说明词句**（不要重复重写整条复杂大公式），将 `where` -> `其中`、`subject to` / `s.t.` -> `约束条件为`、`otherwise` -> `否则`、`for all` -> `对任意`、`such that` -> `满足`、`if` -> `若`、`when` -> `当`。',
-    '4. **表格标题（`kind: "caption"`）**：自然翻译 `Table N:` / `Figure N:` 为 `表 N：` / `图 N：`，保留模型名与指标缩写（BLEU, PPL, FLOPs）。',
+    '3. **公式条件词翻译（`kind: "formula"`）**：主公式原图已高清保留，对于 `kind: "formula"` 块，**只翻译其中的英文条件说明词句**（不要重复重写或照抄整条公式与公式编号 `(N)`），将 `where` -> `其中`、`subject to` / `s.t.` -> `约束条件为`、`otherwise` -> `否则`、`for all` -> `对任意`、`such that` -> `满足`、`if` -> `若`、`when` -> `当`。若公式块只含公式本身、公式编号或孤立连接词（如单独的 `where,`）而没有真正的解释性条件 prose，请直接返回空字符串 `""`。',
+    '4. **表格标题（`kind: "caption"`）**：自然翻译 `Table N:` / `Figure N:` / `Table N |` 为 `表 N：` / `图 N：`，保留模型名与指标缩写（BLEU, PPL, FLOPs）。',
     '5. 专业术语保持学术规范，常见模型/框架名（Transformer, Attention, LayerNorm, LoRA）保留英文原名；译文紧凑精炼贴合原栏宽。',
     '6. 仅输出合法 JSON：`{"translations": {"<blockId>": "中文译文", ...}}`，严禁输出任何多余文字。',
   ].join('\n')
@@ -124,19 +324,39 @@ export async function translatePageBlocksPureLlm(
     system: systemPrompt,
     prompt: userPrompt,
     json: true,
+    jsonSchema: TRANSLATION_JSON_SCHEMA,
+    jsonMaxRetries: 2,
     temperature: 0.2,
     signal,
   })
 
-  if (!res?.ok && !res?.text) {
+  const structuredObj = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || '')
+  if (!res?.ok && !structuredObj) {
     throw new Error('纯 API 翻译请求未返回有效结果，请点击重试')
   }
-
-  const map = parseTranslationResponse(res.text || '')
-  if (Object.keys(map).length === 0) {
+  if (!structuredObj) {
     throw new Error('模型未返回合法 JSON 译文结构，请点击重试')
   }
-  return map
+
+  const { hasContainer, map } = extractTranslationEntries(structuredObj)
+  const blockById = new Map<string, LayoutBlock>(blocks.map((b) => [b.id, b]))
+  const sanitized: Record<string, string> = {}
+
+  for (const [id, text] of Object.entries(map)) {
+    const blk = blockById.get(id)
+    if (blk && blk.kind === 'formula') {
+      const cleanNote = sanitizeFormulaConditionNote(text, blk.text)
+      if (cleanNote) sanitized[id] = cleanNote
+    } else {
+      sanitized[id] = text
+    }
+  }
+
+  const hasNonFormulaBlock = blocks.some((b) => b.kind !== 'formula')
+  if (!hasContainer || (Object.keys(sanitized).length === 0 && hasNonFormulaBlock)) {
+    throw new Error('模型未返回合法 JSON 译文结构，请点击重试')
+  }
+  return sanitized
 }
 
 /**
@@ -179,11 +399,13 @@ export async function generatePaperMetadataPureLlm(
     system: systemPrompt,
     prompt: userPrompt,
     json: true,
+    jsonSchema: PAPER_METADATA_JSON_SCHEMA,
+    jsonMaxRetries: 2,
     temperature: 0.25,
     signal,
   })
 
-  const parsed = extractJsonObject(res?.text || '')
+  const parsed = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || '')
   if (!parsed) {
     throw new Error('摘要与标签解析失败，请点击重试')
   }
@@ -211,6 +433,260 @@ export async function generatePaperMetadataPureLlm(
   }
 
   return { zhTitle, summary, highlights, tags }
+}
+
+/* ---------------- Hybrid On-Demand VLM Layout Refinement ---------------- */
+
+export type VlmCapabilityState = 'unknown' | 'supported' | 'unsupported'
+
+let vlmCapability: VlmCapabilityState = 'unknown'
+
+export function getVlmCapabilityState(): VlmCapabilityState {
+  return vlmCapability
+}
+
+export function resetVlmCapabilityCache(): void {
+  vlmCapability = 'unknown'
+}
+
+function isVisionUnsupportedError(err: unknown): boolean {
+  const rec = err && typeof err === 'object' ? (err as { code?: unknown; message?: unknown }) : null
+  const code = String(rec?.code ?? '').toUpperCase()
+  const msg = err instanceof Error ? err.message : String(rec?.message ?? err ?? '')
+  if (/IMAGE_UNSUPPORTED|UNSUPPORTED_IMAGE|VISION_NOT_SUPPORTED|MULTIMODAL_NOT_SUPPORTED/i.test(code)) {
+    return true
+  }
+  const haystack = `${code} ${msg}`
+  return (
+    /(?:does\s+not|doesn't|not|cannot|can't|unable\s+to|no)\s+(?:support|accept|handle|process|allow)[\s\S]{0,40}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
+      haystack,
+    ) ||
+    /\b(?:image|images|image_url|input_image|vision|multimodal)\b[\s\S]{0,40}(?:not\s+supported|unsupported|not\s+allowed|not\s+accepted|only\s+supported\s+by|disabled|disallowed)/i.test(
+      haystack,
+    ) ||
+    /\bunsupported\s+(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(haystack) ||
+    /\b(?:text[\s-]only|only\s+supports?\s+text)\b/i.test(haystack)
+  )
+}
+
+const VALID_BLOCK_KINDS = new Set<LayoutBlockKind>([
+  'title',
+  'heading',
+  'paragraph',
+  'caption',
+  'footnote',
+  'formula',
+  'table',
+  'header-footer',
+  'list-item',
+])
+const VALID_REGION_KINDS = new Set(['figure', 'table', 'formula', 'ignore'])
+const VALID_ALIGNS = new Set<TextAlign>(['left', 'center', 'right'])
+
+function validateVlmRefinement(
+  raw: Record<string, unknown>,
+  validBlockIds: Set<string>,
+): VlmLayoutRefinement | null {
+  const out: VlmLayoutRefinement = {}
+
+  if (Array.isArray(raw.regions)) {
+    const regions: NonNullable<VlmLayoutRefinement['regions']> = []
+    for (const item of raw.regions) {
+      const rec = asPlainRecord(item)
+      if (!rec) continue
+      const kind = typeof rec.kind === 'string' ? rec.kind : ''
+      if (!VALID_REGION_KINDS.has(kind)) continue
+      const xNorm = Number(rec.xNorm)
+      const yNorm = Number(rec.yNorm)
+      const wNorm = Number(rec.wNorm)
+      const hNorm = Number(rec.hNorm)
+      if (
+        !Number.isFinite(xNorm) ||
+        !Number.isFinite(yNorm) ||
+        !Number.isFinite(wNorm) ||
+        !Number.isFinite(hNorm)
+      ) {
+        continue
+      }
+      if (xNorm < -0.02 || yNorm < -0.02 || xNorm >= 1 || yNorm >= 1) continue
+      if (wNorm <= 0.01 || hNorm <= 0.01 || wNorm > 1.02 || hNorm > 1.02) continue
+
+      const clampedX = Math.max(0, Math.min(1, xNorm))
+      const clampedY = Math.max(0, Math.min(1, yNorm))
+      const clampedW = Math.max(0.01, Math.min(1 - clampedX, wNorm))
+      const clampedH = Math.max(0.01, Math.min(1 - clampedY, hNorm))
+      const captionBlockId =
+        typeof rec.captionBlockId === 'string' && validBlockIds.has(rec.captionBlockId)
+          ? rec.captionBlockId
+          : undefined
+
+      regions.push({
+        kind: kind as 'figure' | 'table' | 'formula' | 'ignore',
+        xNorm: Math.round(clampedX * 10000) / 10000,
+        yNorm: Math.round(clampedY * 10000) / 10000,
+        wNorm: Math.round(clampedW * 10000) / 10000,
+        hNorm: Math.round(clampedH * 10000) / 10000,
+        ...(captionBlockId ? { captionBlockId } : {}),
+      })
+    }
+    if (regions.length > 0) out.regions = regions
+  }
+
+  if (Array.isArray(raw.reclassify)) {
+    const reclassify: NonNullable<VlmLayoutRefinement['reclassify']> = []
+    for (const item of raw.reclassify) {
+      const rec = asPlainRecord(item)
+      if (!rec) continue
+      const blockId = typeof rec.blockId === 'string' ? rec.blockId : ''
+      const kind = typeof rec.kind === 'string' ? (rec.kind as LayoutBlockKind) : null
+      if (!validBlockIds.has(blockId) || !kind || !VALID_BLOCK_KINDS.has(kind)) continue
+      const entry: NonNullable<VlmLayoutRefinement['reclassify']>[number] = { blockId, kind }
+      if (typeof rec.translatable === 'boolean') entry.translatable = rec.translatable
+      if (typeof rec.align === 'string' && VALID_ALIGNS.has(rec.align as TextAlign)) {
+        entry.align = rec.align as TextAlign
+      }
+      reclassify.push(entry)
+    }
+    if (reclassify.length > 0) out.reclassify = reclassify
+  }
+
+  if (Array.isArray(raw.mergeBlockIds)) {
+    const merges: string[][] = []
+    for (const grp of raw.mergeBlockIds) {
+      if (!Array.isArray(grp)) continue
+      const validIds = Array.from(
+        new Set(grp.filter((id): id is string => typeof id === 'string' && validBlockIds.has(id))),
+      )
+      if (validIds.length >= 2) merges.push(validIds)
+    }
+    if (merges.length > 0) out.mergeBlockIds = merges
+  }
+
+  if (Array.isArray(raw.dropBlockIds)) {
+    const drops = Array.from(
+      new Set(
+        raw.dropBlockIds.filter(
+          (id): id is string => typeof id === 'string' && validBlockIds.has(id),
+        ),
+      ),
+    )
+    if (drops.length > 0) out.dropBlockIds = drops
+  }
+
+  if (!out.regions && !out.reclassify && !out.mergeBlockIds && !out.dropBlockIds) {
+    return null
+  }
+  return out
+}
+
+export interface RefinePageLayoutWithVlmOptions {
+  page: number
+  paperTitle: string
+  layout: PageLayout
+  pageImageDataUrl: string
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
+/**
+ * On-demand Hybrid VLM Layout Assist for genuinely complex/ambiguous pages.
+ * - Strictly checks `vlmCapability` cache: on `IMAGE_UNSUPPORTED`, flips to `'unsupported'`
+ *   so subsequent complex pages skip VLM in 0ms with ZERO error spam.
+ * - Uses 15s timeout, `allowImageFallback: false`, strict `VLM_LAYOUT_SCHEMA`, and validates
+ *   returned normalized coordinates (`0..1`) & block IDs.
+ * - NEVER throws or blocks translation — any error/timeout silently returns `null`.
+ */
+export async function refinePageLayoutWithVlm(
+  opts: RefinePageLayoutWithVlmOptions,
+): Promise<VlmLayoutRefinement | null> {
+  if (vlmCapability === 'unsupported') return null
+  const llm = typeof window !== 'undefined' ? window.DSHApp?.llm : undefined
+  if (!llm?.complete || !opts.pageImageDataUrl) return null
+
+  const { page, paperTitle, layout, pageImageDataUrl, signal } = opts
+  const timeoutMs = opts.timeoutMs ?? 15000
+  const timeoutCtrl = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  const onParentAbort = () => timeoutCtrl.abort(signal?.reason)
+  if (signal) {
+    if (signal.aborted) return null
+    signal.addEventListener('abort', onParentAbort, { once: true })
+  }
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => timeoutCtrl.abort(new Error('VLM layout refinement timed out')), timeoutMs)
+  }
+
+  try {
+    const safeW = Math.max(1, layout.width)
+    const safeH = Math.max(1, layout.height)
+    const r4 = (n: number) => Math.round(n * 1000) / 1000
+
+    const compactBlocks = layout.blocks.slice(0, 60).map((b) => ({
+      id: b.id,
+      kind: b.kind,
+      align: b.align ?? 'left',
+      box: [r4(b.x / safeW), r4(b.y / safeH), r4(b.width / safeW), r4(b.height / safeH)],
+      text: b.text.slice(0, 72),
+    }))
+    const compactRegions = layout.nonTextRegions.slice(0, 24).map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      box: [r4(r.x / safeW), r4(r.y / safeH), r4(r.width / safeW), r4(r.height / safeH)],
+    }))
+
+    const systemPrompt = [
+      'You are an academic PDF layout verification assistant. Inspect the rendered page image alongside the geometric blocks/regions already extracted by PDF.js.',
+      'Return ONLY minimal JSON corrections when you spot genuine layout errors:',
+      '- `regions`: normalized [0..1] boxes (`xNorm, yNorm, wNorm, hNorm`) for missed/mis-sized `figure`, `table`, or `formula` plates, or `ignore` for false-positive figure crops.',
+      '- `reclassify`: fix wrong `kind` or `align` (`left`|`center`|`right`) on an existing `blockId`.',
+      '- `mergeBlockIds`: groups of existing `blockId`s that belong to one split formula/paragraph.',
+      '- `dropBlockIds`: existing `blockId`s that are leaked chart axis ticks, diagram node labels, or watermarks.',
+      'If the existing geometric layout is already accurate, return `{}`.',
+      'Only reference exact `blockId`s from the input and output valid JSON only.',
+    ].join('\n')
+
+    const userPrompt = JSON.stringify({
+      paperTitle: paperTitle.slice(0, 120),
+      page,
+      columnCount: layout.columnCount,
+      blocks: compactBlocks,
+      nonTextRegions: compactRegions,
+    })
+
+    const res = await llm.complete({
+      role: 'auxiliary',
+      system: systemPrompt,
+      prompt: userPrompt,
+      images: [pageImageDataUrl],
+      json: true,
+      jsonSchema: VLM_LAYOUT_SCHEMA,
+      jsonMaxRetries: 1,
+      allowImageFallback: false,
+      temperature: 0.1,
+      signal: timeoutCtrl.signal,
+    })
+
+    if (res?.imageFallbackUsed) {
+      vlmCapability = 'unsupported'
+      return null
+    }
+    vlmCapability = 'supported'
+
+    const parsed = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || '')
+    if (!parsed) return null
+
+    const validBlockIds = new Set(layout.blocks.map((b) => b.id))
+    return validateVlmRefinement(parsed, validBlockIds)
+  } catch (err) {
+    if (isVisionUnsupportedError(err)) {
+      vlmCapability = 'unsupported'
+    }
+    return null
+  } finally {
+    if (timer) clearTimeout(timer)
+    if (signal) signal.removeEventListener('abort', onParentAbort)
+  }
 }
 
 export type KatexRenderFn = (tex: string, displayMode: boolean) => { html: string; ok: boolean }

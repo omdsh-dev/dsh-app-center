@@ -6,10 +6,39 @@ export interface ModelSelectionChoice {
   reasoningEffort?: string
 }
 
+export type DshLlmImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp'
+
+export type DshLlmImageInput =
+  | string
+  | {
+      mediaType?: DshLlmImageMediaType | 'image/jpg' | string
+      data: string
+      name?: string
+    }
+
+export type DshLlmMessageContentPart =
+  | { type: 'text'; text: string }
+  | {
+      type: 'image'
+      mediaType?: DshLlmImageMediaType | 'image/jpg' | string
+      data: string
+      name?: string
+    }
+  | {
+      type: 'image_url'
+      image_url: { url: string } | string
+      name?: string
+    }
+
 export interface DshLlmMessage {
   role: 'system' | 'user' | 'assistant'
-  content: string
+  content: string | DshLlmMessageContentPart[]
 }
+
+export type DshLlmResponseFormat =
+  | 'json_object'
+  | { type: 'json_object' }
+  | { type: 'json_schema'; json_schema: Record<string, unknown> }
 
 export interface DshLlmCompleteOptions {
   role?: AppModelRole
@@ -17,16 +46,25 @@ export interface DshLlmCompleteOptions {
   system?: string
   prompt?: string
   messages?: DshLlmMessage[]
+  images?: DshLlmImageInput[]
+  allowImageFallback?: boolean
   temperature?: number
   maxTokens?: number
   stop?: string[]
   json?: boolean
+  responseFormat?: DshLlmResponseFormat
+  jsonSchema?: Record<string, unknown>
+  jsonMaxRetries?: number
   signal?: AbortSignal
 }
 
 export interface DshLlmCompleteResult {
   ok: boolean
   text: string
+  parsedJson?: unknown
+  jsonMode?: 'native' | 'prompt-fallback'
+  jsonRetries?: number
+  imageFallbackUsed?: boolean
   reasoning?: string
   finishReason?: string
   usage?: Record<string, unknown>
@@ -39,9 +77,11 @@ export interface DshLlmStreamChunk {
   text?: string
   reasoning?: string
   error?: string
+  code?: string
   finishReason?: string
   usage?: Record<string, unknown>
   model?: ModelSelectionChoice
+  imageFallbackUsed?: boolean
 }
 
 export interface DshLlmModelsResult {
@@ -53,6 +93,11 @@ export interface DshLlmModelsResult {
   effective: {
     primary: ModelSelectionChoice | null
     auxiliary: ModelSelectionChoice | null
+  }
+  llmQueue?: {
+    active: number
+    queued: number
+    maxConcurrency: number
   }
   catalog?: unknown
 }
