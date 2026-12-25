@@ -240,6 +240,8 @@ export interface AppSessionInfo {
   scopeKey?: string
   hidden?: boolean
   preview?: string
+  pinned?: boolean
+  messageCount?: number
   role: AppSessionRole
   running: boolean
   cwd?: string

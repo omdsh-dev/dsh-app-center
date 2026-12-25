@@ -4130,3 +4130,369 @@ test('Direct-LLM VLM attachment materialization, vision catalog metadata, and IM
     dirs.cleanup()
   }
 })
+
+test('Wave 1 Session Enrichment: strip <system-reminder>/<skill_content>, correlate tool-call + tool/result + reasoning + timeline, and scalable pinned/search history', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+
+  const longToolInputCode = 'x = 1\n' + 'a'.repeat(3500)
+  const longToolOutput = 'RESULT_PREFIX:' + 'b'.repeat(4500)
+
+  ctx.sessionController.page = async (_req, signal) => {
+    assertSignal(signal, 'sessionController.page')
+    return {
+      cursor: 12,
+      hasMore: false,
+      records: [
+        // 1. Pure <system-reminder> user message -> MUST be dropped
+        {
+          type: 'event',
+          event: {
+            type: 'user/message',
+            seq: 1,
+            data: {
+              message: {
+                content: [
+                  {
+                    type: 'text',
+                    text: '<system-reminder>Internal harness context: never show this</system-reminder>',
+                  },
+                ],
+              },
+            },
+          },
+        },
+        // 2. Pure <skill_content> + <command-message> + <local-command-stdout> -> MUST be dropped
+        {
+          type: 'event',
+          event: {
+            type: 'user/message',
+            seq: 2,
+            data: {
+              message: {
+                content: [
+                  {
+                    type: 'text',
+                    text:
+                      '<skill_content name="demo">Loaded skill</skill_content>\n' +
+                      '<command-message>run</command-message>\n' +
+                      '<local-command-stdout>ok</local-command-stdout>',
+                  },
+                ],
+              },
+            },
+          },
+        },
+        // 3. Meta/synthetic/hidden user message -> MUST be dropped even with text
+        {
+          type: 'event',
+          event: {
+            type: 'user/message',
+            seq: 3,
+            isMeta: true,
+            data: { message: { content: [{ type: 'text', text: 'Synthetic meta prompt' }] } },
+          },
+        },
+        {
+          type: 'event',
+          event: {
+            type: 'user/message',
+            seq: 4,
+            data: {
+              synthetic: true,
+              message: { content: [{ type: 'text', text: 'Another synthetic prompt' }] },
+            },
+          },
+        },
+        // 4. User message with reminder + real user text + unclosed trailing reminder -> kept with stripped text
+        {
+          type: 'event',
+          event: {
+            type: 'user/message',
+            seq: 5,
+            timestamp: '2026-04-10T10:00:00.000Z',
+            data: {
+              message: {
+                content: [
+                  {
+                    type: 'text',
+                    text:
+                      '<system-reminder>hidden preamble</system-reminder>\n请分析 Transformer 架构\n<system-reminder>truncated tail...',
+                  },
+                ],
+              },
+            },
+          },
+        },
+        // 5. User message with non-text image attachment and empty text -> MUST be preserved
+        {
+          type: 'event',
+          event: {
+            type: 'user/message',
+            seq: 6,
+            data: {
+              message: {
+                content: [
+                  { type: 'text', text: '<system-reminder>attach note</system-reminder>' },
+                  { type: 'image', mediaType: 'image/png', data: 'iVBORw0KGgo=' },
+                ],
+              },
+            },
+          },
+        },
+        // 6. Assistant message with reasoning + two tool calls (one tool-call, one tool_use with long input)
+        {
+          type: 'event',
+          event: {
+            type: 'assistant/message',
+            seq: 7,
+            timestamp: '2026-04-10T10:00:01.000Z',
+            data: {
+              message: {
+                id: 'asst-1',
+                content: [
+                  { type: 'thinking', thinking: 'First inspect the paper file and run analysis.' },
+                  {
+                    type: 'tool-call',
+                    id: 'call-read-1',
+                    name: 'read_file',
+                    arguments: JSON.stringify({ file_path: '/vault/papers/attention.md' }),
+                  },
+                  {
+                    type: 'tool_use',
+                    toolCallId: 'call-py-2',
+                    name: 'run_code',
+                    input: { code: longToolInputCode },
+                  },
+                ],
+              },
+            },
+          },
+        },
+        // 7. Standalone tool/result event with explicit durationMs + long output (capped at 4000)
+        {
+          type: 'event',
+          event: {
+            type: 'tool/result',
+            seq: 8,
+            timestamp: '2026-04-10T10:00:01.420Z',
+            data: {
+              toolCallId: 'call-read-1',
+              durationMs: 185,
+              output: longToolOutput,
+            },
+          },
+        },
+        // 8. User record containing ONLY a tool_result error block -> correlates error + timestamp diff durationMs, AND dropped as user bubble!
+        {
+          type: 'event',
+          event: {
+            type: 'user/message',
+            seq: 9,
+            timestamp: '2026-04-10T10:00:02.350Z',
+            data: {
+              message: {
+                content: [
+                  {
+                    type: 'tool_result',
+                    tool_use_id: 'call-py-2',
+                    is_error: true,
+                    content: [{ type: 'text', text: 'ZeroDivisionError: division by zero' }],
+                  },
+                ],
+              },
+            },
+          },
+        },
+        // 9. Final assistant message with reasoning block + final text
+        {
+          type: 'event',
+          event: {
+            type: 'assistant/message',
+            seq: 10,
+            timestamp: '2026-04-10T10:00:03.000Z',
+            data: {
+              message: {
+                id: 'asst-2',
+                content: [
+                  { type: 'reasoning', text: 'Synthesizing final conclusion.' },
+                  { type: 'text', text: 'Transformer 的核心在于多头自注意力机制。' },
+                ],
+              },
+            },
+          },
+        },
+      ],
+    }
+  }
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  try {
+    const info = await bridge.start()
+    const draft = registry.createDraftApp({ idea: 'Session Enrichment App', name: 'SessionTester' })
+    const headers = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+
+    // Create 3 runtime sessions (1st with dirty title containing code fence + reminder + 【用户问题】)
+    const s1 = await fetch(`${info.httpUrl}/v1/agent/sessions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        scopeKey: 'paper:1706',
+        title: '<system-reminder>sys</system-reminder> ```dsh-ui\n{"x":1}\n``` 【上下文】abc\n【用户问题】  Attention   机制拆解  ',
+      }),
+    }).then((r) => r.json())
+    assert.equal(s1.ok, true)
+    assert.equal(s1.title, 'Attention 机制拆解')
+
+    await new Promise((r) => setTimeout(r, 15))
+    const s2 = await fetch(`${info.httpUrl}/v1/agent/sessions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ scopeKey: 'paper:2312', title: 'Mamba 状态空间模型' }),
+    }).then((r) => r.json())
+    assert.equal(s2.ok, true)
+
+    await new Promise((r) => setTimeout(r, 15))
+    const s3 = await fetch(`${info.httpUrl}/v1/agent/sessions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ scopeKey: 'paper:1706', title: '第三篇论文笔记' }),
+    }).then((r) => r.json())
+    assert.equal(s3.ok, true)
+
+    // Test GET /v1/agent/sessions/:id/messages enrichment
+    const msgRes = await fetch(`${info.httpUrl}/v1/agent/sessions/${s1.sessionId}/messages`, {
+      headers,
+    }).then((r) => r.json())
+    assert.equal(msgRes.ok, true)
+    // Expect 4 messages: user(real), user(image-only), assistant(tool-calls), assistant(final)
+    assert.equal(msgRes.messages.length, 4)
+    assert.equal(msgRes.messages[0].role, 'user')
+    assert.equal(msgRes.messages[0].text, '请分析 Transformer 架构')
+    assert.equal(msgRes.messages[1].role, 'user')
+    assert.equal(msgRes.messages[1].text, '')
+
+    const asstToolsMsg = msgRes.messages[2]
+    assert.equal(asstToolsMsg.role, 'assistant')
+    assert.equal(asstToolsMsg.reasoning, 'First inspect the paper file and run analysis.')
+    assert.equal(asstToolsMsg.tools.length, 2)
+
+    const t1 = asstToolsMsg.tools[0]
+    assert.equal(t1.id, 'call-read-1')
+    assert.equal(t1.name, 'read_file')
+    assert.equal(t1.summary, '/vault/papers/attention.md')
+    assert.ok(t1.input.includes('/vault/papers/attention.md'))
+    assert.equal(t1.status, 'done')
+    assert.equal(t1.durationMs, 185)
+    assert.ok(t1.output.startsWith('RESULT_PREFIX:'))
+    assert.ok(t1.output.length <= 4000, `tool output must be capped at 4000 chars, got ${t1.output.length}`)
+
+    const t2 = asstToolsMsg.tools[1]
+    assert.equal(t2.id, 'call-py-2')
+    assert.equal(t2.name, 'run_code')
+    assert.equal(t2.summary, 'x = 1')
+    assert.ok(t2.input.length <= 3000, `tool input must be capped at 3000 chars, got ${t2.input.length}`)
+    assert.equal(t2.status, 'error')
+    assert.equal(t2.output, 'ZeroDivisionError: division by zero')
+    assert.equal(t2.durationMs, 1350)
+
+    const asstFinalMsg = msgRes.messages[3]
+    assert.equal(asstFinalMsg.reasoning, 'Synthesizing final conclusion.')
+    assert.equal(asstFinalMsg.text, 'Transformer 的核心在于多头自注意力机制。')
+    assert.equal(msgRes.lastAssistantText, 'Transformer 的核心在于多头自注意力机制。')
+    assert.ok(msgRes.timeline && Array.isArray(msgRes.timeline.trees))
+    assert.equal(msgRes.timeline.activeTreeId, 'tree-1')
+
+    // Prompt increments messageCount & strips 【用户问题】 + <system-reminder> from preview
+    await fetch(`${info.httpUrl}/v1/agent/sessions/${s1.sessionId}/prompt`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        text: '<system-reminder>ctx</system-reminder>\n【当前论文】Attention\n【用户问题】\n请解释缩放点积注意力',
+      }),
+    }).then((r) => r.json())
+    await fetch(`${info.httpUrl}/v1/agent/sessions/${s1.sessionId}/prompt`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text: '再给一个公式推导' }),
+    }).then((r) => r.json())
+
+    const afterPromptTag = registry.getSessionTag(s1.sessionId)
+    assert.equal(afterPromptTag?.messageCount, 2)
+    assert.equal(afterPromptTag?.preview, '再给一个公式推导')
+
+    // Prompt on s2 with 【用户问题】 wrapper verifies clean preview
+    await fetch(`${info.httpUrl}/v1/agent/sessions/${s2.sessionId}/prompt`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        text: '【上下文】论文正文\n【用户问题】：对比 Mamba 与 Transformer 的复杂度',
+      }),
+    }).then((r) => r.json())
+    assert.equal(registry.getSessionTag(s2.sessionId)?.preview, '对比 Mamba 与 Transformer 的复杂度')
+    assert.equal(registry.getSessionTag(s2.sessionId)?.messageCount, 1)
+
+    // PATCH pinned + clean rename + messageCount on oldest session s1 -> pinned MUST sort first!
+    const patchedS1 = await fetch(`${info.httpUrl}/v1/agent/sessions/${s1.sessionId}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({
+        pinned: true,
+        title: '```json\n{}\n``` 【用户问题】置顶精读：Transformer',
+        messageCount: 7,
+      }),
+    }).then((r) => r.json())
+    assert.equal(patchedS1.ok, true)
+    assert.equal(patchedS1.session.pinned, true)
+    assert.equal(patchedS1.session.title, '置顶精读：Transformer')
+    assert.equal(patchedS1.session.messageCount, 7)
+
+    // Make s3 newest by prompting it last
+    await new Promise((r) => setTimeout(r, 15))
+    await fetch(`${info.httpUrl}/v1/agent/sessions/${s3.sessionId}/prompt`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text: '最新一条消息' }),
+    }).then((r) => r.json())
+
+    // GET /v1/agent/sessions: pinned s1 MUST come before newer s3 and s2!
+    const allList = await fetch(`${info.httpUrl}/v1/agent/sessions`, { headers }).then((r) => r.json())
+    assert.equal(allList.ok, true)
+    assert.equal(allList.total, 3)
+    assert.equal(allList.sessions.length, 3)
+    assert.equal(allList.sessions[0].id, s1.sessionId)
+    assert.equal(allList.sessions[0].pinned, true)
+    assert.equal(allList.sessions[0].messageCount, 7)
+    assert.equal(allList.sessions[1].id, s3.sessionId)
+    assert.equal(allList.sessions[2].id, s2.sessionId)
+
+    // Search filter `?q=...` matches title / preview / scopeKey case-insensitively and preserves pinned-first order
+    const searchQ = await fetch(`${info.httpUrl}/v1/agent/sessions?q=transformer`, { headers }).then((r) => r.json())
+    assert.equal(searchQ.ok, true)
+    assert.equal(searchQ.total, 2) // s1 (title) and s2 (preview)
+    assert.equal(searchQ.sessions[0].id, s1.sessionId)
+    assert.equal(searchQ.sessions[1].id, s2.sessionId)
+
+    // Pagination `?limit=1&offset=1` returns slice with full `total`
+    const paged = await fetch(`${info.httpUrl}/v1/agent/sessions?limit=1&offset=1`, { headers }).then((r) => r.json())
+    assert.equal(paged.ok, true)
+    assert.equal(paged.total, 3)
+    assert.equal(paged.sessions.length, 1)
+    assert.equal(paged.sessions[0].id, s3.sessionId)
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})

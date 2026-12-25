@@ -31,7 +31,7 @@ import type { LiveActivityTracker } from './live-activity.ts'
 import type { HelperManager } from './helper-manager.ts'
 import { getBundlePath, launchBundle, SDK_SYNC_FILES } from './packager.ts'
 import { buildIterateInitialPrompt, presetIdForMode } from './presets.ts'
-import type { AppRegistry } from './registry.ts'
+import { cleanSessionTitle, type AppRegistry } from './registry.ts'
 import type { PermissionManager } from './permissions.ts'
 import { readVisualHtmlFile } from './visual-files.ts'
 import {
@@ -85,16 +85,444 @@ const ALLOWED_IMAGE_MEDIA_TYPES = new Set<DshLlmImageMediaType>([
 
 /* ---------------- Session Message & Stream Extraction Helpers ---------------- */
 
+export interface ExtractedToolTrace {
+  id?: string
+  name: string
+  status?: 'running' | 'done' | 'error' | string
+  summary?: string
+  input?: string
+  output?: string
+  durationMs?: number
+}
+
 export interface ExtractedSessionMessage {
   id: string
   role: 'user' | 'assistant'
   text: string
+  reasoning?: string
   content?: unknown
   seq?: number
   timestamp?: string
   createdAt?: string
-  tools?: Array<{ id?: string; name: string; status?: string }>
+  tools?: ExtractedToolTrace[]
   visuals?: Array<Record<string, unknown>>
+}
+
+const MAX_TOOL_INPUT_CHARS = 3000
+const MAX_TOOL_OUTPUT_CHARS = 4000
+const MAX_TOOL_SUMMARY_CHARS = 80
+
+const INTERNAL_REMINDER_BLOCK_RE =
+  /<(system-reminder|skill_content|command-message|local-command-stdout)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gi
+const INTERNAL_REMINDER_UNCLOSED_RE =
+  /<(system-reminder|skill_content|command-message|local-command-stdout)(?:\s[^>]*)?>[\s\S]*$/gi
+
+export function stripInternalReminderMarkup(text: string): string {
+  if (typeof text !== 'string' || !text) return ''
+  let cleaned = text
+  for (let i = 0; i < 4; i += 1) {
+    const next = cleaned.replace(INTERNAL_REMINDER_BLOCK_RE, '')
+    if (next === cleaned) break
+    cleaned = next
+  }
+  return cleaned
+    .replace(INTERNAL_REMINDER_UNCLOSED_RE, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+function cleanSessionPreview(raw: string, maxLen = 120): string {
+  let text = stripInternalReminderMarkup(raw)
+  const markerIdx = text.lastIndexOf('【用户问题】')
+  if (markerIdx >= 0) {
+    text = text.slice(markerIdx + '【用户问题】'.length).replace(/^[:：\s]+/, '')
+  }
+  text = text.replace(/\s+/g, ' ').trim()
+  if (text.length > maxLen) {
+    return `${text.slice(0, maxLen - 1).trimEnd()}…`
+  }
+  return text
+}
+
+function capString(value: string, maxChars: number): string {
+  if (value.length <= maxChars) return value
+  return `${value.slice(0, Math.max(0, maxChars - 1))}…`
+}
+
+function stringifyToolInput(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    return trimmed ? capString(trimmed, MAX_TOOL_INPUT_CHARS) : undefined
+  }
+  try {
+    const serialized = JSON.stringify(raw, null, 2)
+    return serialized ? capString(serialized, MAX_TOOL_INPUT_CHARS) : undefined
+  } catch {
+    const fallback = String(raw).trim()
+    return fallback ? capString(fallback, MAX_TOOL_INPUT_CHARS) : undefined
+  }
+}
+
+function pickFirstCodeLine(code: string): string {
+  const lines = code.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  if (lines.length === 0) return ''
+  const nonComment = lines.find(
+    (l) => !l.startsWith('#') && !l.startsWith('//') && !l.startsWith('/*') && !l.startsWith('*'),
+  )
+  return nonComment ?? lines[0]
+}
+
+function summarizeToolInput(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined
+  let parsed: unknown = raw
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed) return undefined
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        parsed = JSON.parse(trimmed)
+      } catch {
+        parsed = trimmed
+      }
+    } else {
+      parsed = trimmed
+    }
+  }
+
+  let candidate = ''
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const obj = parsed as Record<string, unknown>
+    const primaryKeys = [
+      'path',
+      'file_path',
+      'filePath',
+      'filepath',
+      'target_path',
+      'targetPath',
+      'dir',
+      'directory',
+      'command',
+      'cmd',
+      'shell_command',
+      'query',
+      'q',
+      'pattern',
+      'regex',
+      'search',
+      'keyword',
+      'url',
+      'href',
+    ]
+    for (const key of primaryKeys) {
+      const v = obj[key]
+      if (typeof v === 'string' && v.trim()) {
+        candidate = v.trim()
+        break
+      }
+    }
+    if (!candidate) {
+      for (const codeKey of ['code', 'script', 'source', 'expression']) {
+        const v = obj[codeKey]
+        if (typeof v === 'string' && v.trim()) {
+          candidate = pickFirstCodeLine(v)
+          break
+        }
+      }
+    }
+    if (!candidate) {
+      for (const key of ['title', 'name', 'prompt', 'message', 'text', 'goal', 'task']) {
+        const v = obj[key]
+        if (typeof v === 'string' && v.trim()) {
+          candidate = pickFirstCodeLine(v)
+          break
+        }
+      }
+    }
+    if (!candidate) {
+      for (const v of Object.values(obj)) {
+        if (typeof v === 'string' && v.trim()) {
+          candidate = pickFirstCodeLine(v)
+          break
+        }
+      }
+    }
+    if (!candidate) {
+      try {
+        const compact = JSON.stringify(obj)
+        if (compact && compact !== '{}') candidate = compact
+      } catch {
+        // ignore
+      }
+    }
+  } else if (typeof parsed === 'string') {
+    candidate = pickFirstCodeLine(parsed)
+  } else if (Array.isArray(parsed) && parsed.length > 0) {
+    try {
+      candidate = JSON.stringify(parsed)
+    } catch {
+      candidate = String(parsed)
+    }
+  }
+
+  const singleLine = candidate.replace(/\s+/g, ' ').trim()
+  if (!singleLine) return undefined
+  return singleLine.length > MAX_TOOL_SUMMARY_CHARS
+    ? `${singleLine.slice(0, MAX_TOOL_SUMMARY_CHARS - 1).trimEnd()}…`
+    : singleLine
+}
+
+function extractToolOutputText(raw: unknown): string {
+  if (raw === undefined || raw === null) return ''
+  if (typeof raw === 'string') return raw
+  if (Array.isArray(raw)) {
+    const parts: string[] = []
+    for (const item of raw) {
+      if (typeof item === 'string') {
+        if (item) parts.push(item)
+      } else if (item && typeof item === 'object') {
+        const rec = item as Record<string, unknown>
+        if (typeof rec.text === 'string') {
+          parts.push(rec.text)
+        } else if ('content' in rec) {
+          const nested = extractToolOutputText(rec.content)
+          if (nested) parts.push(nested)
+        } else {
+          try {
+            parts.push(JSON.stringify(rec))
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+    return parts.join('\n')
+  }
+  if (typeof raw === 'object') {
+    const rec = raw as Record<string, unknown>
+    if (typeof rec.text === 'string') return rec.text
+    if (typeof rec.stdout === 'string' || typeof rec.stderr === 'string') {
+      const outParts: string[] = []
+      if (typeof rec.stdout === 'string' && rec.stdout) outParts.push(rec.stdout)
+      if (typeof rec.stderr === 'string' && rec.stderr) outParts.push(rec.stderr)
+      if (outParts.length > 0) return outParts.join('\n')
+    }
+    if ('output' in rec && rec.output !== undefined) return extractToolOutputText(rec.output)
+    if ('result' in rec && rec.result !== undefined) return extractToolOutputText(rec.result)
+    if ('content' in rec && rec.content !== undefined) return extractToolOutputText(rec.content)
+    if (typeof rec.message === 'string') return rec.message
+    try {
+      return JSON.stringify(rec, null, 2)
+    } catch {
+      return String(rec)
+    }
+  }
+  return String(raw)
+}
+
+function extractReasoningFromContent(content: unknown, fallback?: unknown): string | undefined {
+  const parts: string[] = []
+  if (Array.isArray(content)) {
+    for (const block of content) {
+      if (!block || typeof block !== 'object') continue
+      const rec = block as Record<string, unknown>
+      if (rec.type === 'reasoning' || rec.type === 'thinking') {
+        const chunk =
+          typeof rec.text === 'string'
+            ? rec.text
+            : typeof rec.thinking === 'string'
+              ? rec.thinking
+              : typeof rec.reasoning === 'string'
+                ? rec.reasoning
+                : rec.content !== undefined
+                  ? extractTextFromContent(rec.content)
+                  : ''
+        if (chunk.trim()) parts.push(chunk.trim())
+      }
+    }
+  }
+  if (parts.length === 0 && typeof fallback === 'string' && fallback.trim()) {
+    parts.push(fallback.trim())
+  }
+  return parts.length > 0 ? parts.join('\n\n') : undefined
+}
+
+function hasNonTextUserAttachment(content: unknown): boolean {
+  if (!Array.isArray(content)) return false
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue
+    const rec = block as Record<string, unknown>
+    const bType = typeof rec.type === 'string' ? rec.type : ''
+    if (
+      bType === 'text' ||
+      bType === 'thinking' ||
+      bType === 'reasoning' ||
+      bType === 'tool-call' ||
+      bType === 'tool_use' ||
+      bType === 'tool-result' ||
+      bType === 'tool_result'
+    ) {
+      continue
+    }
+    if (
+      bType === 'image' ||
+      bType === 'image_url' ||
+      bType === 'file' ||
+      bType === 'audio' ||
+      bType === 'video' ||
+      bType === 'document' ||
+      bType === 'attachment' ||
+      Boolean(rec.attachment && typeof rec.attachment === 'object')
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+function parseEventTimestampMs(
+  ev: Record<string, unknown>,
+  data: Record<string, unknown>,
+): number | undefined {
+  const raw = ev.timestamp ?? ev.createdAt ?? data.timestamp ?? data.createdAt
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed = Date.parse(raw)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return undefined
+}
+
+function parseNonNegativeDurationMs(...candidates: unknown[]): number | undefined {
+  for (const c of candidates) {
+    if (typeof c === 'number' && Number.isFinite(c) && c >= 0) {
+      return Math.round(c)
+    }
+  }
+  return undefined
+}
+
+interface ExtractedToolResultSignal {
+  callId?: string
+  toolName?: string
+  output: string
+  isError: boolean
+  durationMs?: number
+  tsMs?: number
+}
+
+function extractToolResultsFromEvent(ev: Record<string, unknown>): ExtractedToolResultSignal[] {
+  const results: ExtractedToolResultSignal[] = []
+  const data = (ev.data && typeof ev.data === 'object' ? ev.data : ev) as Record<string, unknown>
+  const messageObj = (
+    data.message && typeof data.message === 'object' ? data.message : data
+  ) as Record<string, unknown>
+  const tsMs = parseEventTimestampMs(ev, data)
+
+  const evType = typeof ev.type === 'string' ? ev.type : ''
+  if (evType === 'tool/result' || evType === 'tool-result' || evType === 'tool_result') {
+    const callIdCandidate =
+      data.toolCallId ??
+      data.callId ??
+      data.tool_use_id ??
+      messageObj.toolCallId ??
+      messageObj.callId ??
+      messageObj.tool_use_id ??
+      ev.toolCallId ??
+      ev.callId ??
+      ev.tool_use_id ??
+      data.id ??
+      ev.id
+    const callId =
+      typeof callIdCandidate === 'string' && callIdCandidate.trim()
+        ? callIdCandidate.trim()
+        : undefined
+    const nameCandidate =
+      data.toolName ?? data.name ?? messageObj.toolName ?? messageObj.name ?? ev.toolName ?? ev.name
+    const toolName =
+      typeof nameCandidate === 'string' && nameCandidate.trim()
+        ? nameCandidate.trim()
+        : undefined
+    const rawError = data.error ?? messageObj.error ?? ev.error
+    const isError =
+      data.isError === true ||
+      data.is_error === true ||
+      messageObj.isError === true ||
+      messageObj.is_error === true ||
+      ev.isError === true ||
+      ev.is_error === true ||
+      data.status === 'error' ||
+      messageObj.status === 'error' ||
+      ev.status === 'error' ||
+      data.ok === false ||
+      Boolean(rawError && rawError !== false)
+    const rawOut =
+      data.output ??
+      data.result ??
+      data.content ??
+      messageObj.output ??
+      messageObj.result ??
+      messageObj.content ??
+      ev.output ??
+      ev.result ??
+      ev.content ??
+      (rawError && rawError !== true ? rawError : undefined)
+    const output = capString(extractToolOutputText(rawOut).trim(), MAX_TOOL_OUTPUT_CHARS)
+    const durationMs = parseNonNegativeDurationMs(
+      data.durationMs,
+      data.duration_ms,
+      data.elapsedMs,
+      messageObj.durationMs,
+      messageObj.duration_ms,
+      messageObj.elapsedMs,
+      ev.durationMs,
+      ev.duration_ms,
+      ev.elapsedMs,
+    )
+    results.push({ callId, toolName, output, isError, durationMs, tsMs })
+    return results
+  }
+
+  const content = messageObj.content ?? data.content ?? ev.content
+  if (Array.isArray(content)) {
+    for (const block of content) {
+      if (!block || typeof block !== 'object') continue
+      const rec = block as Record<string, unknown>
+      if (rec.type !== 'tool-result' && rec.type !== 'tool_result') continue
+      const callIdCandidate = rec.toolCallId ?? rec.callId ?? rec.tool_use_id ?? rec.id
+      const callId =
+        typeof callIdCandidate === 'string' && callIdCandidate.trim()
+          ? callIdCandidate.trim()
+          : undefined
+      const nameCandidate = rec.toolName ?? rec.name
+      const toolName =
+        typeof nameCandidate === 'string' && nameCandidate.trim()
+          ? nameCandidate.trim()
+          : undefined
+      const rawError = rec.error
+      const isError =
+        rec.isError === true ||
+        rec.is_error === true ||
+        rec.status === 'error' ||
+        rec.ok === false ||
+        Boolean(rawError && rawError !== false)
+      const rawOut =
+        rec.output ??
+        rec.result ??
+        rec.content ??
+        rec.text ??
+        (rawError && rawError !== true ? rawError : undefined)
+      const output = capString(extractToolOutputText(rawOut).trim(), MAX_TOOL_OUTPUT_CHARS)
+      const durationMs = parseNonNegativeDurationMs(
+        rec.durationMs,
+        rec.duration_ms,
+        rec.elapsedMs,
+      )
+      results.push({ callId, toolName, output, isError, durationMs, tsMs })
+    }
+  }
+
+  return results
 }
 
 function extractTextFromContent(content: unknown): string {
@@ -108,7 +536,15 @@ function extractTextFromContent(content: unknown): string {
         const rec = block as Record<string, unknown>
         if (rec.type === 'text' && typeof rec.text === 'string') {
           parts.push(rec.text)
-        } else if (typeof rec.text === 'string' && rec.type !== 'thinking' && rec.type !== 'reasoning') {
+        } else if (
+          typeof rec.text === 'string' &&
+          rec.type !== 'thinking' &&
+          rec.type !== 'reasoning' &&
+          rec.type !== 'tool-result' &&
+          rec.type !== 'tool_result' &&
+          rec.type !== 'tool-call' &&
+          rec.type !== 'tool_use'
+        ) {
           parts.push(rec.text)
         }
       }
@@ -142,9 +578,29 @@ function extractMessageFromEvent(ev: Record<string, unknown>): ExtractedSessionM
   const data = (ev.data && typeof ev.data === 'object' ? ev.data : ev) as Record<string, unknown>
   const messageObj = (data.message && typeof data.message === 'object' ? data.message : data) as Record<string, unknown>
   const content = messageObj.content ?? data.content ?? ev.content
-  const text = extractTextFromContent(content)
+
+  if (role === 'user') {
+    const isMetaUser =
+      ev.isMeta === true ||
+      data.isMeta === true ||
+      messageObj.isMeta === true ||
+      ev.synthetic === true ||
+      data.synthetic === true ||
+      messageObj.synthetic === true ||
+      ev.hidden === true ||
+      data.hidden === true ||
+      messageObj.hidden === true
+    if (isMetaUser) return null
+  }
+
+  const rawText = extractTextFromContent(content)
+  const text = role === 'user' ? stripInternalReminderMarkup(rawText) : rawText
+  if (role === 'user' && !text && !hasNonTextUserAttachment(content)) {
+    return null
+  }
+
   const seq = typeof ev.seq === 'number' ? ev.seq : undefined
-  const tsRaw = ev.timestamp ?? ev.createdAt ?? data.timestamp
+  const tsRaw = ev.timestamp ?? ev.createdAt ?? data.timestamp ?? data.createdAt
   const timestamp =
     typeof tsRaw === 'string'
       ? tsRaw
@@ -156,23 +612,49 @@ function extractMessageFromEvent(ev: Record<string, unknown>): ExtractedSessionM
     (typeof ev.id === 'string' && ev.id) ||
     (seq !== undefined ? `msg-${seq}` : randomUUID())
 
-  const tools: Array<{ id?: string; name: string; status?: string }> = []
+  const reasoning =
+    role === 'assistant'
+      ? extractReasoningFromContent(content, messageObj.reasoning ?? data.reasoning)
+      : undefined
+
+  const tools: ExtractedToolTrace[] = []
   const visuals: Array<Record<string, unknown>> = []
-  if (Array.isArray(content)) {
+  if (role === 'assistant' && Array.isArray(content)) {
     for (const block of content) {
       if (!block || typeof block !== 'object') continue
       const rec = block as Record<string, unknown>
-      if (rec.type === 'tool-call' && typeof rec.name === 'string') {
+      if (rec.type === 'tool-call' || rec.type === 'tool_use') {
+        const toolName =
+          typeof rec.name === 'string' && rec.name
+            ? rec.name
+            : typeof rec.toolName === 'string' && rec.toolName
+              ? rec.toolName
+              : ''
+        if (!toolName) continue
+        const callId =
+          (typeof rec.id === 'string' && rec.id) ||
+          (typeof rec.toolCallId === 'string' && rec.toolCallId) ||
+          (typeof rec.callId === 'string' && rec.callId) ||
+          undefined
+        const rawArgs = rec.arguments !== undefined ? rec.arguments : rec.input
+        const input = stringifyToolInput(rawArgs)
+        const summary = summarizeToolInput(rawArgs)
         tools.push({
-          id: typeof rec.id === 'string' ? rec.id : undefined,
-          name: rec.name,
+          ...(callId ? { id: callId } : {}),
+          name: toolName,
+          ...(summary ? { summary } : {}),
+          ...(input ? { input } : {}),
         })
-        if (rec.name === 'render_visual' && typeof rec.arguments === 'string') {
-          try {
-            const parsed = JSON.parse(rec.arguments) as Record<string, unknown>
-            if (parsed && typeof parsed === 'object') visuals.push(parsed)
-          } catch {
-            // ignore partial JSON
+        if (toolName === 'render_visual') {
+          if (typeof rawArgs === 'string') {
+            try {
+              const parsed = JSON.parse(rawArgs) as Record<string, unknown>
+              if (parsed && typeof parsed === 'object') visuals.push(parsed)
+            } catch {
+              // ignore partial JSON
+            }
+          } else if (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)) {
+            visuals.push(rawArgs as Record<string, unknown>)
           }
         }
       }
@@ -183,6 +665,7 @@ function extractMessageFromEvent(ev: Record<string, unknown>): ExtractedSessionM
     id,
     role,
     text,
+    ...(reasoning ? { reasoning } : {}),
     content,
     seq,
     timestamp,
@@ -201,16 +684,68 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
   if (!Array.isArray(records)) {
     return { messages, lastAssistantText }
   }
+
+  const toolTraceById = new Map<string, { trace: ExtractedToolTrace; callTsMs?: number }>()
+  const allTraces: Array<{ trace: ExtractedToolTrace; callTsMs?: number }> = []
+
+  const attachToolResult = (res: ExtractedToolResultSignal) => {
+    let target = res.callId ? toolTraceById.get(res.callId) : undefined
+    if (!target && res.toolName) {
+      for (let i = allTraces.length - 1; i >= 0; i -= 1) {
+        const candidate = allTraces[i]
+        if (candidate.trace.name === res.toolName && candidate.trace.status === undefined) {
+          target = candidate
+          break
+        }
+      }
+    }
+    if (!target) return
+    target.trace.status = res.isError ? 'error' : 'done'
+    if (res.output) {
+      target.trace.output = res.output
+    }
+    if (res.durationMs !== undefined) {
+      target.trace.durationMs = res.durationMs
+    } else if (
+      target.callTsMs !== undefined &&
+      res.tsMs !== undefined &&
+      res.tsMs >= target.callTsMs
+    ) {
+      target.trace.durationMs = Math.round(res.tsMs - target.callTsMs)
+    }
+  }
+
   for (const record of records) {
     const ev = unwrapSessionEvent(record)
     if (!ev) continue
+
+    const toolResults = extractToolResultsFromEvent(ev)
+    for (const tr of toolResults) {
+      attachToolResult(tr)
+    }
+
     const msg = extractMessageFromEvent(ev)
     if (!msg) continue
     messages.push(msg)
-    if (msg.role === 'assistant' && msg.text) {
-      lastAssistantText = msg.text
+
+    if (msg.role === 'assistant') {
+      if (msg.text) {
+        lastAssistantText = msg.text
+      }
+      if (Array.isArray(msg.tools) && msg.tools.length > 0) {
+        const data = (ev.data && typeof ev.data === 'object' ? ev.data : ev) as Record<string, unknown>
+        const callTsMs = parseEventTimestampMs(ev, data)
+        for (const trace of msg.tools) {
+          const entry = { trace, callTsMs }
+          allTraces.push(entry)
+          if (trace.id) {
+            toolTraceById.set(trace.id, entry)
+          }
+        }
+      }
     }
   }
+
   return { messages, lastAssistantText }
 }
 
@@ -3358,10 +3893,9 @@ export class CapabilityBridge {
             ? body.scopeKey.trim()
             : undefined
         const hidden = body.hidden !== false
-        const title =
-          typeof body.title === 'string' && body.title.trim()
-            ? body.title.trim()
-            : undefined
+        const pinned = typeof body.pinned === 'boolean' ? body.pinned : undefined
+        const rawTitle = typeof body.title === 'string' ? cleanSessionTitle(body.title) : ''
+        const title = rawTitle || undefined
 
         const created = await controller.create({
           cwd: appDir,
@@ -3405,6 +3939,7 @@ export class CapabilityBridge {
           title,
           scopeKey,
           hidden,
+          ...(pinned !== undefined ? { pinned } : {}),
         })
         if (title && controller.rename) {
           try {
@@ -3421,6 +3956,7 @@ export class CapabilityBridge {
           title,
           scopeKey,
           hidden,
+          ...(pinned !== undefined ? { pinned } : {}),
         })
         return
       }
@@ -3430,11 +3966,45 @@ export class CapabilityBridge {
           return
         }
         const scopeKeyFilter = (url.searchParams.get('scopeKey') ?? '').trim()
+        const qFilter = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+        const limitParam = url.searchParams.get('limit')
+        const offsetParam = url.searchParams.get('offset')
         const sessions = await this.registry.listSessionsForApp(appId, this.ctx)
-        const filteredRuntime = scopeKeyFilter
+        let filteredRuntime = scopeKeyFilter
           ? sessions.runtime.filter((s) => s.scopeKey === scopeKeyFilter)
           : sessions.runtime
-        this.sendJson(res, 200, { ok: true, sessions: filteredRuntime, all: sessions })
+        if (qFilter) {
+          filteredRuntime = filteredRuntime.filter((s) => {
+            const haystack = [s.title, s.preview, s.scopeKey]
+              .filter((v): v is string => typeof v === 'string' && v.length > 0)
+              .join('\n')
+              .toLowerCase()
+            return haystack.includes(qFilter)
+          })
+        }
+        const total = filteredRuntime.length
+        const parsedOffset =
+          offsetParam !== null && offsetParam !== '' ? Number(offsetParam) : 0
+        const offset =
+          Number.isFinite(parsedOffset) && parsedOffset > 0 ? Math.floor(parsedOffset) : 0
+        const parsedLimit =
+          limitParam !== null && limitParam !== '' ? Number(limitParam) : undefined
+        const limit =
+          parsedLimit !== undefined && Number.isFinite(parsedLimit) && parsedLimit >= 0
+            ? Math.floor(parsedLimit)
+            : undefined
+        const pagedSessions =
+          limit !== undefined
+            ? filteredRuntime.slice(offset, offset + limit)
+            : offset > 0
+              ? filteredRuntime.slice(offset)
+              : filteredRuntime
+        this.sendJson(res, 200, {
+          ok: true,
+          sessions: pagedSessions,
+          total,
+          all: sessions,
+        })
         return
       }
 
@@ -3461,11 +4031,26 @@ export class CapabilityBridge {
 
         if (method === 'PATCH') {
           const body = await this.readJsonBody(req)
-          const patch: { title?: string; scopeKey?: string; hidden?: boolean; preview?: string } = {}
-          if (typeof body.title === 'string') patch.title = body.title.trim()
+          const patch: {
+            title?: string
+            scopeKey?: string
+            hidden?: boolean
+            preview?: string
+            pinned?: boolean
+            messageCount?: number
+          } = {}
+          if (typeof body.title === 'string') patch.title = cleanSessionTitle(body.title)
           if (typeof body.scopeKey === 'string') patch.scopeKey = body.scopeKey.trim()
           if (typeof body.hidden === 'boolean') patch.hidden = body.hidden
-          if (typeof body.preview === 'string') patch.preview = body.preview.trim()
+          if (typeof body.preview === 'string') patch.preview = cleanSessionPreview(body.preview)
+          if (typeof body.pinned === 'boolean') patch.pinned = body.pinned
+          if (
+            typeof body.messageCount === 'number' &&
+            Number.isFinite(body.messageCount) &&
+            body.messageCount >= 0
+          ) {
+            patch.messageCount = Math.floor(body.messageCount)
+          }
 
           const updated = this.registry.updateSessionTag(sessionId, patch)
           if (patch.title && typeof controller?.rename === 'function') {
@@ -3573,10 +4158,13 @@ export class CapabilityBridge {
             },
             signal,
           )
-          const previewText = extractTextFromContent(content).trim().slice(0, 120)
-          if (previewText) {
-            this.registry.updateSessionTag(sessionId, { preview: previewText })
-          }
+          const previewText = cleanSessionPreview(extractTextFromContent(content), 120)
+          const prevTag = this.registry.getSessionTag(sessionId)
+          const nextMessageCount = (prevTag?.messageCount ?? 0) + 1
+          this.registry.updateSessionTag(sessionId, {
+            ...(previewText ? { preview: previewText } : {}),
+            messageCount: nextMessageCount,
+          })
           this.sendJson(res, 200, { ok: true, sessionId, requestId, result })
           return
         }
@@ -3623,14 +4211,32 @@ export class CapabilityBridge {
           })
           const records = Array.isArray(page.records) ? page.records : []
           const { messages, lastAssistantText } = extractMessagesFromRecords(records)
+          let timeline: TimelineView | null = null
+          if (typeof controller.projections === 'function') {
+            try {
+              const proj = await controller.projections({ sessionId }, signal)
+              const projValues =
+                (proj?.values as Record<string, unknown> | undefined) ??
+                (proj as Record<string, unknown>)
+              const rawTl = (proj?.timeline ?? projValues?.timeline) as TimelineView | undefined
+              if (rawTl && Array.isArray(rawTl.trees)) {
+                timeline = rawTl
+              }
+            } catch {
+              // best-effort timeline projection
+            }
+          }
           const tag = this.registry.getSessionTag(sessionId)
           this.sendJson(res, 200, {
             ok: true,
             sessionId,
             title: tag?.title ?? '',
             scopeKey: tag?.scopeKey,
+            pinned: Boolean(tag?.pinned),
+            ...(typeof tag?.messageCount === 'number' ? { messageCount: tag.messageCount } : {}),
             messages,
             lastAssistantText,
+            timeline,
             cursor: page.cursor ?? 0,
             hasMore: Boolean(page.hasMore),
             records,
@@ -5031,6 +5637,8 @@ export class CapabilityBridge {
               sessionId,
               role: 'assistant',
               text: extracted.text,
+              ...(extracted.reasoning ? { reasoning: extracted.reasoning } : {}),
+              ...(extracted.tools ? { tools: extracted.tools } : {}),
               event: unwrapped,
             })
           }

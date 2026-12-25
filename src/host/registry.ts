@@ -75,6 +75,8 @@ export interface SessionTagRecord {
   initialPrompt?: string
   hidden?: boolean
   preview?: string
+  pinned?: boolean
+  messageCount?: number
   createdAt: string
   updatedAt?: string
 }
@@ -87,16 +89,42 @@ const GENERIC_SESSION_TITLES = new Set([
   '新会话',
 ])
 
+const SESSION_TITLE_REMINDER_BLOCK_RE =
+  /<(system-reminder|skill_content|command-message|local-command-stdout)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gi
+const SESSION_TITLE_REMINDER_UNCLOSED_RE =
+  /<(system-reminder|skill_content|command-message|local-command-stdout)(?:\s[^>]*)?>[\s\S]*$/gi
+
+export function cleanSessionTitle(raw: string): string {
+  if (typeof raw !== 'string' || !raw) return ''
+  let text = raw
+  for (let i = 0; i < 4; i += 1) {
+    const next = text.replace(SESSION_TITLE_REMINDER_BLOCK_RE, ' ')
+    if (next === text) break
+    text = next
+  }
+  text = text.replace(SESSION_TITLE_REMINDER_UNCLOSED_RE, ' ')
+  text = text.replace(/```[\s\S]*?```/g, ' ').replace(/```[\s\S]*$/g, ' ')
+  const markerIdx = text.lastIndexOf('【用户问题】')
+  if (markerIdx >= 0) {
+    text = text.slice(markerIdx + '【用户问题】'.length).replace(/^[:：\s]+/, '')
+  }
+  text = text.replace(/\s+/g, ' ').trim()
+  if (text.length > 60) {
+    return `${text.slice(0, 59).trimEnd()}…`
+  }
+  return text
+}
+
 function isMeaningfulSessionTitle(title: unknown): title is string {
   if (typeof title !== 'string') return false
-  const trimmed = title.trim()
+  const trimmed = cleanSessionTitle(title)
   return trimmed.length > 0 && !GENERIC_SESSION_TITLES.has(trimmed)
 }
 
 function truncatePromptAsTitle(prompt?: string): string | undefined {
-  const first = prompt?.trim().split(/\r?\n/)[0]?.trim()
-  if (!first) return undefined
-  return first.length > 36 ? `${first.slice(0, 36)}…` : first
+  const cleaned = cleanSessionTitle(prompt ?? '')
+  if (!cleaned) return undefined
+  return cleaned.length > 36 ? `${cleaned.slice(0, 36)}…` : cleaned
 }
 
 export function isChildSessionEntry(entry: DshSessionListEntry): boolean {
@@ -1287,24 +1315,39 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       scopeKey?: string
       hidden?: boolean
       preview?: string
+      pinned?: boolean
+      messageCount?: number
     },
   ): SessionTagRecord | null {
     if (!sessionId || !isValidAppId(appId)) return null
     const tags = this.readSessionTags()
     const prev = tags[sessionId]
     const now = new Date().toISOString()
+    const cleanedTitle = meta?.title !== undefined ? cleanSessionTitle(meta.title) : ''
+    const nextMessageCount =
+      typeof meta?.messageCount === 'number' &&
+      Number.isFinite(meta.messageCount) &&
+      meta.messageCount >= 0
+        ? Math.floor(meta.messageCount)
+        : prev?.messageCount
     const record: SessionTagRecord = {
       appId,
       role,
       presetId: presetId ?? prev?.presetId,
       scopeKey: meta?.scopeKey !== undefined ? meta.scopeKey : prev?.scopeKey,
-      title: meta?.title?.trim() || prev?.title,
+      title: cleanedTitle || prev?.title,
       initialPrompt: meta?.initialPrompt?.trim() || prev?.initialPrompt,
       hidden:
         meta?.hidden !== undefined
           ? meta.hidden
           : (prev?.hidden ?? (role === 'runtime')),
       preview: meta?.preview !== undefined ? meta.preview : prev?.preview,
+      ...(meta?.pinned !== undefined
+        ? { pinned: Boolean(meta.pinned) }
+        : prev?.pinned !== undefined
+          ? { pinned: Boolean(prev.pinned) }
+          : {}),
+      ...(nextMessageCount !== undefined ? { messageCount: nextMessageCount } : {}),
       createdAt: prev?.createdAt ?? now,
       updatedAt: now,
     }
@@ -1326,19 +1369,36 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       scopeKey?: string
       preview?: string
       hidden?: boolean
+      pinned?: boolean
+      messageCount?: number
     },
   ): SessionTagRecord | null {
     if (!sessionId) return null
     const tags = this.readSessionTags()
     const prev = tags[sessionId]
     if (!prev) return null
+    const onlyPinnedChanged =
+      patch.pinned !== undefined &&
+      patch.title === undefined &&
+      patch.scopeKey === undefined &&
+      patch.preview === undefined &&
+      patch.hidden === undefined &&
+      patch.messageCount === undefined
+    const nextMessageCount =
+      typeof patch.messageCount === 'number' &&
+      Number.isFinite(patch.messageCount) &&
+      patch.messageCount >= 0
+        ? Math.floor(patch.messageCount)
+        : undefined
     const next: SessionTagRecord = {
       ...prev,
-      ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+      ...(patch.title !== undefined ? { title: cleanSessionTitle(patch.title) } : {}),
       ...(patch.scopeKey !== undefined ? { scopeKey: patch.scopeKey } : {}),
       ...(patch.preview !== undefined ? { preview: patch.preview } : {}),
       ...(patch.hidden !== undefined ? { hidden: patch.hidden } : {}),
-      updatedAt: new Date().toISOString(),
+      ...(patch.pinned !== undefined ? { pinned: Boolean(patch.pinned) } : {}),
+      ...(nextMessageCount !== undefined ? { messageCount: nextMessageCount } : {}),
+      updatedAt: onlyPinnedChanged ? (prev.updatedAt ?? prev.createdAt) : new Date().toISOString(),
     }
     tags[sessionId] = next
     this.writeSessionTags(tags)
@@ -1462,15 +1522,26 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
           : 'build')
 
       const dshTitle =
-        (isMeaningfulSessionTitle(entry.title) ? entry.title.trim() : undefined) ||
-        (isMeaningfulSessionTitle(entry.name) ? entry.name.trim() : undefined) ||
-        (isMeaningfulSessionTitle(entry.header?.title) ? entry.header?.title.trim() : undefined)
+        (isMeaningfulSessionTitle(entry.title) ? cleanSessionTitle(entry.title) : undefined) ||
+        (isMeaningfulSessionTitle(entry.name) ? cleanSessionTitle(entry.name) : undefined) ||
+        (isMeaningfulSessionTitle(entry.header?.title)
+          ? cleanSessionTitle(entry.header.title)
+          : undefined)
+      const tagTitle = isMeaningfulSessionTitle(tag?.title)
+        ? cleanSessionTitle(tag.title)
+        : undefined
 
       const resolvedTitle =
-        dshTitle ||
-        (isMeaningfulSessionTitle(tag?.title) ? tag.title.trim() : undefined) ||
+        (role === 'runtime' ? tagTitle || dshTitle : dshTitle || tagTitle) ||
         truncatePromptAsTitle(tag?.initialPrompt) ||
         (role === 'runtime' ? 'APP 运行会话' : '构建与迭代会话')
+
+      const entryUpdated = entry.updatedAt ?? entry.header?.updatedAt
+      const tagUpdated = tag?.updatedAt ?? tag?.createdAt
+      const updatedAt =
+        toEpochMs(tagUpdated) > toEpochMs(entryUpdated)
+          ? tagUpdated
+          : (entryUpdated ?? tagUpdated)
 
       const info: AppSessionInfo = {
         id: sid,
@@ -1479,12 +1550,14 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
         scopeKey: tag?.scopeKey,
         hidden: tag?.hidden ?? (role === 'runtime'),
         preview: tag?.preview,
+        pinned: Boolean(tag?.pinned),
+        ...(typeof tag?.messageCount === 'number' ? { messageCount: tag.messageCount } : {}),
         role,
         running: Boolean(entry.running),
         cwd,
         agentPreset,
         createdAt: entry.createdAt ?? entry.header?.createdAt ?? tag?.createdAt,
-        updatedAt: entry.updatedAt ?? entry.header?.updatedAt ?? tag?.updatedAt ?? tag?.createdAt,
+        updatedAt,
       }
 
       if (role === 'runtime') runtime.push(info)
@@ -1497,13 +1570,15 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       const info: AppSessionInfo = {
         id: sid,
         title:
-          (isMeaningfulSessionTitle(tag.title) ? tag.title.trim() : undefined) ||
+          (isMeaningfulSessionTitle(tag.title) ? cleanSessionTitle(tag.title) : undefined) ||
           truncatePromptAsTitle(tag.initialPrompt) ||
           (tag.role === 'runtime' ? 'APP 运行会话' : '构建与迭代会话'),
         initialPrompt: tag.initialPrompt,
         scopeKey: tag.scopeKey,
         hidden: tag.hidden ?? (tag.role === 'runtime'),
         preview: tag.preview,
+        pinned: Boolean(tag.pinned),
+        ...(typeof tag.messageCount === 'number' ? { messageCount: tag.messageCount } : {}),
         role: tag.role,
         running: false,
         cwd: appDirReal,
@@ -1515,10 +1590,13 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       else build.push(info)
     }
 
-    const byUpdatedDesc = (a: AppSessionInfo, b: AppSessionInfo) =>
-      toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt)
-    build.sort(byUpdatedDesc)
-    runtime.sort(byUpdatedDesc)
+    const byPinnedAndUpdatedDesc = (a: AppSessionInfo, b: AppSessionInfo) => {
+      const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
+      if (pinDiff !== 0) return pinDiff
+      return toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt)
+    }
+    build.sort(byPinnedAndUpdatedDesc)
+    runtime.sort(byPinnedAndUpdatedDesc)
     return { build, runtime }
   }
 

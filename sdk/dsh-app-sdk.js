@@ -536,9 +536,9 @@
 
     // --- Agent Namespace ---
     const agent = {
-      async createSession({ preset, title, cwd, role, model, scopeKey, hidden } = {}) {
+      async createSession({ preset, title, cwd, role, model, scopeKey, hidden, pinned } = {}) {
         return await request('POST', '/v1/agent/sessions', {
-          body: { preset, title, cwd, role, model, scopeKey, hidden },
+          body: { preset, title, cwd, role, model, scopeKey, hidden, pinned },
         })
       },
       async listSessions(queryOrScopeKey) {

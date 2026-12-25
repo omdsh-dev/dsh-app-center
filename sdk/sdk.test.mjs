@@ -142,9 +142,36 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
     }
     if (req.method === 'GET' && url.pathname === '/v1/agent/sessions') {
       const scopeKey = url.searchParams.get('scopeKey')
+      const q = (url.searchParams.get('q') || '').trim().toLowerCase()
+      const limit = url.searchParams.get('limit') ? Number(url.searchParams.get('limit')) : undefined
+      const offset = url.searchParams.get('offset') ? Number(url.searchParams.get('offset')) : 0
+      let list = [
+        {
+          id: 'sess-100',
+          title: 'Pinned Transformer Chat',
+          preview: 'Multi-head attention summary',
+          pinned: true,
+          messageCount: 4,
+          ...(scopeKey ? { scopeKey } : {}),
+        },
+        {
+          id: 'sess-101',
+          title: 'Demo Follow-up',
+          preview: 'Second session preview',
+          pinned: false,
+          messageCount: 2,
+          ...(scopeKey ? { scopeKey } : {}),
+        },
+      ]
+      if (q) {
+        list = list.filter((s) => `${s.title} ${s.preview}`.toLowerCase().includes(q))
+      }
+      const total = list.length
+      const sliced = limit !== undefined ? list.slice(offset, offset + limit) : list.slice(offset)
       return sendJson(200, {
         ok: true,
-        sessions: [{ id: 'sess-100', title: 'Demo', ...(scopeKey ? { scopeKey } : {}) }],
+        sessions: scopeKey && !q && limit === undefined ? [sliced[0]] : sliced,
+        total,
       })
     }
     if (req.method === 'PATCH' && url.pathname === '/v1/agent/sessions/sess-100') {
@@ -176,9 +203,30 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
         cursor: 4,
         hasMore: false,
         lastAssistantText: fullReply,
+        timeline: {
+          trees: [{ id: 'tree-1', tasks: [{ id: 't1', parent: null, title: 'Read', status: 'done' }] }],
+          activeTreeId: 'tree-1',
+          error: null,
+        },
         messages: [
           { role: 'user', text: 'Hello agent', seq: 1 },
-          { role: 'assistant', text: fullReply, seq: 2 },
+          {
+            role: 'assistant',
+            text: fullReply,
+            reasoning: 'Analyzed tool output',
+            tools: [
+              {
+                id: 'tc-1',
+                name: 'read_file',
+                summary: 'notes/demo.md',
+                input: '{"path":"notes/demo.md"}',
+                output: '# Demo',
+                status: 'done',
+                durationMs: 42,
+              },
+            ],
+            seq: 2,
+          },
         ],
         records: [],
       })
@@ -618,7 +666,13 @@ describe('DSH App SDK & CLI', () => {
     assert.equal(created.sessionId, 'sess-100')
 
     const listed = await client.agent.listSessions()
-    assert.equal(listed.sessions.length, 1)
+    assert.equal(listed.sessions.length, 2)
+    assert.equal(listed.total, 2)
+    assert.equal(listed.sessions[0].pinned, true)
+
+    const queried = await client.agent.listSessions({ q: 'transformer', limit: 1, offset: 0 })
+    assert.equal(queried.sessions.length, 1)
+    assert.equal(queried.sessions[0].id, 'sess-100')
 
     const prompted = await client.agent.prompt('sess-100', { text: 'Hello agent', mode: 'steer' })
     assert.equal(prompted.accepted, true)
@@ -629,6 +683,10 @@ describe('DSH App SDK & CLI', () => {
 
     const msgs = await client.agent.getMessages('sess-100', { maxMessages: 10 })
     assert.equal(msgs.messages.length, 2)
+    assert.equal(msgs.messages[1].reasoning, 'Analyzed tool output')
+    assert.equal(msgs.messages[1].tools?.[0]?.summary, 'notes/demo.md')
+    assert.equal(msgs.messages[1].tools?.[0]?.durationMs, 42)
+    assert.equal(msgs.timeline?.activeTreeId, 'tree-1')
     assert.ok(msgs.lastAssistantText.length > 200)
 
     const lastReply = await client.agent.getLastReply('sess-100')
@@ -976,7 +1034,15 @@ describe('DSH App SDK & CLI', () => {
       assert.equal(listedScoped.sessions[0].scopeKey, 'note:42')
       const msgs = await embedClient.agent.getSessionMessages('sess-100')
       assert.equal(msgs.ok, true)
-      assert.equal((await embedClient.agent.updateSession('sess-100', { title: 'Renamed' })).ok, true)
+      assert.equal(msgs.timeline?.activeTreeId, 'tree-1')
+      const updatedSess = await embedClient.agent.updateSession('sess-100', {
+        title: 'Renamed',
+        pinned: true,
+        messageCount: 5,
+      })
+      assert.equal(updatedSess.ok, true)
+      assert.equal(updatedSess.session.pinned, true)
+      assert.equal(updatedSess.session.messageCount, 5)
       assert.equal((await embedClient.agent.deleteSession('sess-100')).deleted, true)
     } finally {
       if (prevEmbed === undefined) delete globalThis.__DSH_APP_EMBED__

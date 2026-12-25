@@ -461,8 +461,44 @@ export interface AgentSessionCreateOptions {
   cwd?: string
   scopeKey?: string
   hidden?: boolean
+  pinned?: boolean
   role?: LlmModelRole
   model?: string | LlmModelSelection
+}
+
+export interface AgentSessionSummary {
+  id: string
+  title: string
+  initialPrompt?: string
+  scopeKey?: string
+  hidden?: boolean
+  preview?: string
+  pinned?: boolean
+  messageCount?: number
+  role?: 'build' | 'runtime'
+  running?: boolean
+  cwd?: string
+  agentPreset?: string
+  createdAt?: string | number
+  updatedAt?: string | number
+}
+
+export interface AgentSessionListQuery {
+  scopeKey?: string
+  q?: string
+  limit?: number
+  offset?: number
+  [key: string]: string | number | boolean | undefined
+}
+
+export interface AgentSessionListResult {
+  ok: boolean
+  sessions: AgentSessionSummary[]
+  total?: number
+  all?: {
+    build: AgentSessionSummary[]
+    runtime: AgentSessionSummary[]
+  }
 }
 
 export interface AgentSessionUpdatePatch {
@@ -470,6 +506,8 @@ export interface AgentSessionUpdatePatch {
   scopeKey?: string
   hidden?: boolean
   preview?: string
+  pinned?: boolean
+  messageCount?: number
 }
 
 export interface AgentPromptOptions {
@@ -478,25 +516,75 @@ export interface AgentPromptOptions {
   mode?: string
 }
 
-export interface AgentMessageItem {
+export interface AgentToolTrace {
+  id?: string
+  name: string
+  status?: 'running' | 'done' | 'error' | string
+  summary?: string
+  input?: string
+  output?: string
+  durationMs?: number
+}
+
+export interface AgentTimelineTask {
+  id: string
+  parent: string | null
+  title: string
+  description?: string
+  status: 'pending' | 'active' | 'paused' | 'blocked' | 'done' | 'retired'
+  done?: [number, number]
+  timeShare?: number
+  remaining?: number
+  mode?: 'serial' | 'parallel'
+  note?: string
+  details?: string
+  priority?: 'P0' | 'P1' | 'P2' | 'P3' | null
+  createdAt?: number
+  updatedAt?: number
+  history?: Array<Record<string, unknown>>
+}
+
+export interface AgentTimelineTree {
+  id: string
+  title?: string
+  tasks: AgentTimelineTask[]
+  createdAt?: number
+  updatedAt?: number
+}
+
+export interface AgentTimelineView {
+  trees: AgentTimelineTree[]
+  annotations?: Array<Record<string, unknown>>
+  activeTreeId: string | null
+  reports?: Array<Record<string, unknown>>
+  error: string | null
+}
+
+export interface AgentMessageRecord {
   id?: string
   role: 'user' | 'assistant'
   text: string
+  reasoning?: string
   content?: unknown
   seq?: number
   timestamp?: string
   createdAt?: string
-  tools?: Array<{ id?: string; name: string; status?: string }>
+  tools?: AgentToolTrace[]
   visuals?: Array<Record<string, unknown>>
 }
+
+export type AgentMessageItem = AgentMessageRecord
 
 export interface AgentMessagesResult {
   ok: boolean
   sessionId: string
   title?: string
   scopeKey?: string
-  messages: AgentMessageItem[]
+  pinned?: boolean
+  messageCount?: number
+  messages: AgentMessageRecord[]
   lastAssistantText: string
+  timeline?: AgentTimelineView | null
   cursor: number
   hasMore: boolean
   records: unknown[]
@@ -514,7 +602,7 @@ export interface AgentWaitResult {
   reason: string
   state: Record<string, unknown> | null
   replyText: string
-  messages: AgentMessageItem[]
+  messages: AgentMessageRecord[]
   records: unknown[]
 }
 
@@ -592,9 +680,9 @@ export interface DSHAppClient {
   me(): Promise<Record<string, unknown>>
   agent: {
     createSession(opts?: AgentSessionCreateOptions): Promise<Record<string, unknown>>
-    listSessions(queryOrScopeKey?: string | Record<string, string | number | boolean>): Promise<Record<string, unknown>>
+    listSessions(queryOrScopeKey?: string | AgentSessionListQuery): Promise<AgentSessionListResult>
     getSessionMessages(sessionId: string, opts?: { maxMessages?: number; throughSeq?: number; beforeSeq?: number }): Promise<AgentMessagesResult>
-    updateSession(sessionId: string, patch: AgentSessionUpdatePatch): Promise<Record<string, unknown>>
+    updateSession(sessionId: string, patch: AgentSessionUpdatePatch): Promise<{ ok: boolean; sessionId: string; session: AgentSessionSummary | null }>
     deleteSession(sessionId: string): Promise<Record<string, unknown>>
     prompt(sessionId: string, opts: AgentPromptOptions): Promise<Record<string, unknown>>
     cancel(sessionId: string): Promise<Record<string, unknown>>

@@ -60,9 +60,9 @@ function normalizeCapabilities(input) {
 // src/host/bridge.ts
 import { spawn } from "node:child_process";
 import { createHash as createHash2, randomUUID } from "node:crypto";
-import { chmodSync as chmodSync2, existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync4, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
+import { chmodSync as chmodSync3, existsSync as existsSync5, mkdirSync as mkdirSync4, readFileSync as readFileSync5, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
 import { createServer } from "node:http";
-import { dirname as dirname2, join as join4, resolve as resolve4 } from "node:path";
+import { dirname as dirname3, join as join5, resolve as resolve5 } from "node:path";
 
 // src/host/packager.ts
 import { spawnSync } from "node:child_process";
@@ -719,17 +719,1491 @@ function buildIterateInitialPrompt(params) {
   ].join("\n");
 }
 
+// src/host/registry.ts
+import { spawnSync as spawnSync2 } from "node:child_process";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  chmodSync as chmodSync2,
+  cpSync,
+  existsSync as existsSync2,
+  mkdirSync as mkdirSync2,
+  readdirSync as readdirSync2,
+  readFileSync as readFileSync2,
+  realpathSync,
+  rmSync as rmSync2,
+  statSync as statSync2,
+  writeFileSync as writeFileSync2
+} from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname, join as join3, resolve as resolve2, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// src/host/types-dsh.ts
+function getHostService(ctx, serviceName) {
+  if (typeof ctx.get === "function") {
+    return ctx.get(serviceName);
+  }
+  return ctx[serviceName];
+}
+
+// src/host/registry.ts
+var APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
+var MAX_INLINE_ICON_BYTES = 64 * 1024;
+var MAX_INLINE_RASTER_ICON_BYTES = 512 * 1024;
+var MAX_STAT_CACHE_ENTRIES = 256;
+var GENERIC_SESSION_TITLES = /* @__PURE__ */ new Set([
+  "\u6784\u5EFA\u4E0E\u8FED\u4EE3\u4F1A\u8BDD",
+  "APP \u8FD0\u884C\u4F1A\u8BDD",
+  "Untitled",
+  "New Session",
+  "\u65B0\u4F1A\u8BDD"
+]);
+var SESSION_TITLE_REMINDER_BLOCK_RE = /<(system-reminder|skill_content|command-message|local-command-stdout)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gi;
+var SESSION_TITLE_REMINDER_UNCLOSED_RE = /<(system-reminder|skill_content|command-message|local-command-stdout)(?:\s[^>]*)?>[\s\S]*$/gi;
+function cleanSessionTitle(raw) {
+  if (typeof raw !== "string" || !raw) return "";
+  let text = raw;
+  for (let i = 0; i < 4; i += 1) {
+    const next = text.replace(SESSION_TITLE_REMINDER_BLOCK_RE, " ");
+    if (next === text) break;
+    text = next;
+  }
+  text = text.replace(SESSION_TITLE_REMINDER_UNCLOSED_RE, " ");
+  text = text.replace(/```[\s\S]*?```/g, " ").replace(/```[\s\S]*$/g, " ");
+  const markerIdx = text.lastIndexOf("\u3010\u7528\u6237\u95EE\u9898\u3011");
+  if (markerIdx >= 0) {
+    text = text.slice(markerIdx + "\u3010\u7528\u6237\u95EE\u9898\u3011".length).replace(/^[:：\s]+/, "");
+  }
+  text = text.replace(/\s+/g, " ").trim();
+  if (text.length > 60) {
+    return `${text.slice(0, 59).trimEnd()}\u2026`;
+  }
+  return text;
+}
+function isMeaningfulSessionTitle(title) {
+  if (typeof title !== "string") return false;
+  const trimmed = cleanSessionTitle(title);
+  return trimmed.length > 0 && !GENERIC_SESSION_TITLES.has(trimmed);
+}
+function truncatePromptAsTitle(prompt) {
+  const cleaned = cleanSessionTitle(prompt ?? "");
+  if (!cleaned) return void 0;
+  return cleaned.length > 36 ? `${cleaned.slice(0, 36)}\u2026` : cleaned;
+}
+function isChildSessionEntry(entry) {
+  const origin = entry.origin ?? entry.header?.origin;
+  const parentId = entry.parentSessionId ?? entry.header?.parentSession;
+  return origin === "subagent" || origin === "side" || Boolean(parentId);
+}
+function isRunningSubagentOf(entry, parentSessionId) {
+  const origin = entry.origin ?? entry.header?.origin;
+  const parentId = entry.parentSessionId ?? entry.header?.parentSession;
+  return origin === "subagent" && parentId === parentSessionId && Boolean(entry.running);
+}
+function normalizeShortcutKey(shortcut) {
+  return String(shortcut || "").trim().toLowerCase().replace(/\s+/g, "");
+}
+function normalizeHotkeyAction(action) {
+  if (action === "toggle-floating" || action === "focus-app" || action === "custom") {
+    return action;
+  }
+  return "toggle-floating";
+}
+function normalizeHotkeyBinding(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw;
+  const id = typeof rec.id === "string" ? rec.id.trim() : "";
+  const appId = typeof rec.appId === "string" ? rec.appId.trim() : "";
+  const shortcut = typeof rec.shortcut === "string" ? rec.shortcut.trim() : "";
+  if (!id || !appId || !shortcut) return null;
+  return {
+    id,
+    appId,
+    shortcut,
+    action: normalizeHotkeyAction(rec.action),
+    label: typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : id,
+    enabled: rec.enabled !== false
+  };
+}
+function normalizeModelChoice(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw;
+  const provider = typeof rec.provider === "string" ? rec.provider.trim() : "";
+  const model = typeof rec.model === "string" ? rec.model.trim() : "";
+  if (!provider || !model) return null;
+  const reasoningEffort = typeof rec.reasoningEffort === "string" && rec.reasoningEffort.trim() ? rec.reasoningEffort.trim() : void 0;
+  return { provider, model, ...reasoningEffort ? { reasoningEffort } : {} };
+}
+function deriveFormFactor(manifest) {
+  const runtime = manifest.runtime;
+  const trayEnabled = Boolean(runtime?.tray?.enabled);
+  const floatingEnabled = Boolean(runtime?.floating?.enabled);
+  const showOnLaunch = runtime?.window?.showOnLaunch !== false;
+  if (trayEnabled && !showOnLaunch) return "tray";
+  if (floatingEnabled && !showOnLaunch) return "floating";
+  if (trayEnabled && !runtime?.window) return "tray";
+  if (floatingEnabled) return "floating";
+  return "window";
+}
+function derivePrimaryShortcut(manifest) {
+  const hotkey = manifest.runtime?.hotkeys?.find(
+    (item) => typeof item?.shortcut === "string" && item.shortcut.trim().length > 0
+  )?.shortcut;
+  if (hotkey) return hotkey.trim();
+  const floatingShortcut = manifest.runtime?.floating?.shortcut;
+  if (typeof floatingShortcut === "string" && floatingShortcut.trim().length > 0) {
+    return floatingShortcut.trim();
+  }
+  return void 0;
+}
+function resolvePluginRoot(startDir) {
+  let current = startDir ? resolve2(startDir) : dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 6; i += 1) {
+    const pkgPath = join3(current, "package.json");
+    if (existsSync2(pkgPath)) {
+      try {
+        const parsed = JSON.parse(readFileSync2(pkgPath, "utf8"));
+        if (parsed?.name === "dsh-app-center") {
+          return current;
+        }
+      } catch {
+      }
+    }
+    const parent = dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return resolve2(dirname(fileURLToPath(import.meta.url)));
+}
+function isValidAppId(appId) {
+  return typeof appId === "string" && APP_ID_PATTERN.test(appId);
+}
+function normalizePathSafe(p) {
+  const abs = resolve2(p);
+  try {
+    return existsSync2(abs) ? realpathSync(abs) : abs;
+  } catch {
+    return abs;
+  }
+}
+function pathMatchesAppDir(cwd, appDirReal) {
+  if (!cwd) return false;
+  const cwdReal = normalizePathSafe(cwd);
+  return cwdReal === appDirReal || cwdReal.startsWith(appDirReal + sep);
+}
+function writeJsonFile(filePath, data, mode) {
+  mkdirSync2(dirname(filePath), { recursive: true });
+  const text = JSON.stringify(data, null, 2) + "\n";
+  writeFileSync2(filePath, text, { encoding: "utf8", mode });
+  if (mode !== void 0) {
+    try {
+      chmodSync2(filePath, mode);
+    } catch {
+    }
+  }
+}
+function readJsonFile(filePath, fallback) {
+  if (!existsSync2(filePath)) return fallback;
+  try {
+    return JSON.parse(readFileSync2(filePath, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+function slugifyAppId(input) {
+  const ascii = input.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+  if (ascii.length >= 2 && APP_ID_PATTERN.test(ascii)) {
+    return ascii;
+  }
+  const suffix = `${Date.now().toString(36)}-${randomBytes(2).toString("hex")}`;
+  return `app-${suffix}`;
+}
+function deriveAppDisplayName(idea, explicitName) {
+  const trimmedName = explicitName?.trim();
+  if (trimmedName) return trimmedName.slice(0, 60);
+  const firstLine = idea.trim().split(/\r?\n/)[0]?.replace(/^[「『"']|[」』"']$/g, "").trim();
+  if (!firstLine) return "\u65B0\u5EFA APP";
+  return firstLine.length > 24 ? `${firstLine.slice(0, 24)}\u2026` : firstLine;
+}
+function toEpochMs(val) {
+  if (typeof val === "number" && Number.isFinite(val)) return val;
+  if (typeof val === "string") {
+    const parsed = Date.parse(val);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0;
+}
+var AppRegistry = class {
+  dataDir;
+  appsDir;
+  applicationsDir;
+  pluginRoot;
+  statePath;
+  tokensPath;
+  sessionsPath;
+  pendingNavPath;
+  statCache = /* @__PURE__ */ new Map();
+  constructor(options) {
+    this.dataDir = resolve2(
+      options?.dataDir ?? process.env.DSH_APP_CENTER_DIR ?? join3(homedir2(), ".dsh", "app-center")
+    );
+    this.appsDir = join3(this.dataDir, "apps");
+    this.applicationsDir = resolve2(
+      options?.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join3(homedir2(), "Applications")
+    );
+    this.pluginRoot = resolve2(options?.pluginRoot ?? resolvePluginRoot());
+    this.statePath = join3(this.dataDir, "state.json");
+    this.tokensPath = join3(this.dataDir, "tokens.json");
+    this.sessionsPath = join3(this.dataDir, "app-sessions.json");
+    this.pendingNavPath = join3(this.dataDir, "pending-nav.json");
+  }
+  ensureDataDirs() {
+    mkdirSync2(this.dataDir, { recursive: true });
+    mkdirSync2(this.appsDir, { recursive: true });
+  }
+  getAppDir(appId) {
+    if (!isValidAppId(appId)) {
+      throw new Error(`Invalid appId: "${appId}"`);
+    }
+    return join3(this.appsDir, appId);
+  }
+  /* ---------------- Mode & Global Policy State ---------------- */
+  readHostState() {
+    return readJsonFile(this.statePath, { mode: null, defaultCuaPolicy: "ask" });
+  }
+  getMode() {
+    const state = this.readHostState();
+    if (state.mode === "ordinary" || state.mode === "professional") {
+      return state.mode;
+    }
+    return null;
+  }
+  setMode(mode) {
+    if (mode !== "ordinary" && mode !== "professional") {
+      throw new Error(`Invalid mode: "${String(mode)}"`);
+    }
+    this.ensureDataDirs();
+    const prev = this.readHostState();
+    writeJsonFile(this.statePath, {
+      ...prev,
+      mode,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return mode;
+  }
+  getDefaultCuaPolicy() {
+    const state = this.readHostState();
+    return state.defaultCuaPolicy === "deny" ? "deny" : "ask";
+  }
+  setDefaultCuaPolicy(policy) {
+    if (policy !== "ask" && policy !== "deny") {
+      throw new Error(`Invalid defaultCuaPolicy: "${String(policy)}"`);
+    }
+    this.ensureDataDirs();
+    const prev = this.readHostState();
+    writeJsonFile(this.statePath, {
+      ...prev,
+      defaultCuaPolicy: policy,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return policy;
+  }
+  getOnboardingCompletedVersion() {
+    const state = this.readHostState();
+    const v = state.onboardingCompletedVersion;
+    return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+  }
+  getPluginScopes() {
+    const state = this.readHostState();
+    return normalizePluginScopes(state.pluginScopes);
+  }
+  setPluginScopes(patch) {
+    this.ensureDataDirs();
+    const prev = this.readHostState();
+    const current = normalizePluginScopes(prev.pluginScopes);
+    const next = normalizePluginScopes({
+      betterPtc: patch.betterPtc ?? current.betterPtc,
+      betterAsk: patch.betterAsk ?? current.betterAsk,
+      visualChat: patch.visualChat ?? current.visualChat
+    });
+    writeJsonFile(this.statePath, {
+      ...prev,
+      pluginScopes: next,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return next;
+  }
+  /* ---------------- Centralized Global Hotkeys ---------------- */
+  listHotkeys() {
+    const state = this.readHostState();
+    if (!Array.isArray(state.hotkeys)) return [];
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const item of state.hotkeys) {
+      const norm = normalizeHotkeyBinding(item);
+      if (!norm || seen.has(norm.id)) continue;
+      seen.add(norm.id);
+      out.push(norm);
+    }
+    return out;
+  }
+  writeHotkeys(hotkeys) {
+    this.ensureDataDirs();
+    const prev = this.readHostState();
+    writeJsonFile(this.statePath, {
+      ...prev,
+      hotkeys,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return hotkeys;
+  }
+  setHotkey(binding) {
+    const norm = normalizeHotkeyBinding(binding);
+    if (!norm) {
+      throw new Error("Invalid hotkey binding: id, appId, and shortcut are required.");
+    }
+    const existing = this.listHotkeys();
+    const conflicts = [];
+    const normKey = normalizeShortcutKey(norm.shortcut);
+    if (norm.enabled) {
+      for (const other of existing) {
+        if (other.id === norm.id || !other.enabled) continue;
+        if (normalizeShortcutKey(other.shortcut) === normKey) {
+          conflicts.push({
+            id: norm.id,
+            shortcut: norm.shortcut,
+            error: `Shortcut "${norm.shortcut}" conflicts with "${other.label}" (${other.appId}).`
+          });
+        }
+      }
+    }
+    const idx = existing.findIndex((h) => h.id === norm.id);
+    const next = [...existing];
+    if (idx >= 0) next[idx] = norm;
+    else next.push(norm);
+    this.writeHotkeys(next);
+    return { binding: norm, hotkeys: next, conflicts };
+  }
+  removeHotkey(id) {
+    const existing = this.listHotkeys();
+    const next = existing.filter((h) => h.id !== id);
+    if (next.length === existing.length) {
+      return { removed: false, hotkeys: existing };
+    }
+    this.writeHotkeys(next);
+    return { removed: true, hotkeys: next };
+  }
+  removeHotkeysForApp(appId) {
+    const existing = this.listHotkeys();
+    const next = existing.filter((h) => h.appId !== appId);
+    if (next.length !== existing.length) {
+      this.writeHotkeys(next);
+    }
+    return next;
+  }
+  /**
+   * Registers default hotkeys declared in an app's `app.json` (`runtime.hotkeys` and
+   * `runtime.floating.shortcut`) without overriding existing user-edited bindings.
+   * Conflicting shortcuts are added disabled and reported cleanly without throwing.
+   */
+  registerDefaultHotkeysForApp(manifest) {
+    const existing = this.listHotkeys();
+    const byId = new Set(existing.map((h) => h.id));
+    const usedEnabledShortcuts = new Set(
+      existing.filter((h) => h.enabled).map((h) => normalizeShortcutKey(h.shortcut))
+    );
+    const declared = [];
+    if (Array.isArray(manifest.runtime?.hotkeys)) {
+      for (const hk of manifest.runtime.hotkeys) {
+        if (!hk || typeof hk.shortcut !== "string" || !hk.shortcut.trim()) continue;
+        const hkId = `${manifest.id}:${(hk.id || "hotkey").trim()}`;
+        const action = hk.action === "focus-app" || hk.action === "custom" || hk.action === "toggle-floating" ? hk.action : "toggle-floating";
+        declared.push({
+          id: hkId,
+          appId: manifest.id,
+          shortcut: hk.shortcut.trim(),
+          action,
+          label: hk.label?.trim() || `${manifest.name} \xB7 ${hk.id || "\u5FEB\u6377\u952E"}`,
+          enabled: true
+        });
+      }
+    }
+    const floatingShortcut = manifest.runtime?.floating?.shortcut?.trim();
+    if (floatingShortcut && !declared.some((d) => d.action === "toggle-floating")) {
+      declared.push({
+        id: `${manifest.id}:toggle-floating`,
+        appId: manifest.id,
+        shortcut: floatingShortcut,
+        action: "toggle-floating",
+        label: `${manifest.name} \xB7 \u60AC\u6D6E\u80F6\u56CA`,
+        enabled: true
+      });
+    }
+    const added = [];
+    const conflicts = [];
+    const next = [...existing];
+    for (const candidate of declared) {
+      if (byId.has(candidate.id)) continue;
+      const key = normalizeShortcutKey(candidate.shortcut);
+      if (usedEnabledShortcuts.has(key)) {
+        const disabledCandidate = { ...candidate, enabled: false };
+        conflicts.push({
+          id: candidate.id,
+          shortcut: candidate.shortcut,
+          error: `Default shortcut "${candidate.shortcut}" is already used by another binding.`
+        });
+        next.push(disabledCandidate);
+        added.push(disabledCandidate);
+      } else {
+        usedEnabledShortcuts.add(key);
+        next.push(candidate);
+        added.push(candidate);
+      }
+      byId.add(candidate.id);
+    }
+    if (added.length > 0) {
+      this.writeHotkeys(next);
+    }
+    return { added, conflicts, hotkeys: next };
+  }
+  syncAllAppDefaultHotkeys() {
+    const allConflicts = [];
+    for (const appId of this.listAppIds()) {
+      const manifest = this.readManifest(appId);
+      if (!manifest) continue;
+      const res = this.registerDefaultHotkeysForApp(manifest);
+      allConflicts.push(...res.conflicts);
+    }
+    return { hotkeys: this.listHotkeys(), conflicts: allConflicts };
+  }
+  getAppModelsConfig() {
+    const state = this.readHostState();
+    return {
+      primary: normalizeModelChoice(state.appModels?.primary),
+      auxiliary: normalizeModelChoice(state.appModels?.auxiliary)
+    };
+  }
+  setAppModelsConfig(patch) {
+    this.ensureDataDirs();
+    const prev = this.readHostState();
+    const current = this.getAppModelsConfig();
+    const next = {
+      primary: patch.primary === void 0 ? current.primary : normalizeModelChoice(patch.primary),
+      auxiliary: patch.auxiliary === void 0 ? current.auxiliary : normalizeModelChoice(patch.auxiliary)
+    };
+    writeJsonFile(this.statePath, {
+      ...prev,
+      appModels: next,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return next;
+  }
+  getLlmMaxConcurrency() {
+    const state = this.readHostState();
+    return normalizeLlmMaxConcurrency(state.llmMaxConcurrency);
+  }
+  setLlmMaxConcurrency(value) {
+    const clamped = normalizeLlmMaxConcurrency(value);
+    this.ensureDataDirs();
+    const prev = this.readHostState();
+    writeJsonFile(this.statePath, {
+      ...prev,
+      llmMaxConcurrency: clamped,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return clamped;
+  }
+  completeOnboarding(params) {
+    if (params.mode !== "ordinary" && params.mode !== "professional") {
+      throw new Error(`Invalid mode: "${String(params.mode)}"`);
+    }
+    const version = typeof params.version === "number" && Number.isFinite(params.version) && params.version >= 1 ? Math.floor(params.version) : 1;
+    const scopes = normalizePluginScopes(params.pluginScopes);
+    this.ensureDataDirs();
+    const prev = this.readHostState();
+    writeJsonFile(this.statePath, {
+      ...prev,
+      mode: params.mode,
+      onboardingCompletedVersion: version,
+      pluginScopes: scopes,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return {
+      onboardingCompletedVersion: version,
+      mode: params.mode,
+      pluginScopes: scopes
+    };
+  }
+  /* ---------------- Cross-Window Pending Navigation Intents ---------------- */
+  writePendingNav(nav) {
+    this.ensureDataDirs();
+    const record = {
+      ...nav,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    writeJsonFile(this.pendingNavPath, record);
+    return record;
+  }
+  peekPendingNav() {
+    const raw = readJsonFile(this.pendingNavPath, null);
+    if (!raw || typeof raw !== "object" || typeof raw.view !== "string") return null;
+    const ageMs = Date.now() - toEpochMs(raw.createdAt);
+    if (ageMs > 5 * 6e4) {
+      try {
+        rmSync2(this.pendingNavPath, { force: true });
+      } catch {
+      }
+      return null;
+    }
+    return raw;
+  }
+  consumePendingNav() {
+    const nav = this.peekPendingNav();
+    if (existsSync2(this.pendingNavPath)) {
+      try {
+        rmSync2(this.pendingNavPath, { force: true });
+      } catch {
+      }
+    }
+    return nav;
+  }
+  /* ---------------- Per-App Bridge Tokens (0600) ---------------- */
+  readTokens() {
+    return readJsonFile(this.tokensPath, {});
+  }
+  writeTokens(tokens) {
+    this.ensureDataDirs();
+    writeJsonFile(this.tokensPath, tokens, 384);
+  }
+  getOrCreateToken(appId) {
+    if (!isValidAppId(appId)) {
+      throw new Error(`Invalid appId: "${appId}"`);
+    }
+    const tokens = this.readTokens();
+    const existing = tokens[appId];
+    if (typeof existing === "string" && existing.length >= 32) {
+      return existing;
+    }
+    const generated = randomBytes(32).toString("base64url");
+    tokens[appId] = generated;
+    this.writeTokens(tokens);
+    return generated;
+  }
+  verifyToken(appId, candidateToken) {
+    if (!isValidAppId(appId) || typeof candidateToken !== "string" || !candidateToken) {
+      return false;
+    }
+    const tokens = this.readTokens();
+    const expected = tokens[appId];
+    if (typeof expected !== "string" || !expected) {
+      return false;
+    }
+    const expectedBuf = Buffer.from(expected, "utf8");
+    const candidateBuf = Buffer.from(candidateToken, "utf8");
+    if (expectedBuf.length !== candidateBuf.length) {
+      return false;
+    }
+    return timingSafeEqual(expectedBuf, candidateBuf);
+  }
+  /* ---------------- Manifest Read / Write ---------------- */
+  readManifest(appId) {
+    if (!isValidAppId(appId)) return null;
+    const manifestPath = join3(this.appsDir, appId, "app.json");
+    if (!existsSync2(manifestPath)) return null;
+    try {
+      const raw = JSON.parse(readFileSync2(manifestPath, "utf8"));
+      if (!raw || typeof raw !== "object") return null;
+      const schemaVersion = raw.schemaVersion === 2 ? 2 : 1;
+      return {
+        schemaVersion,
+        id: typeof raw.id === "string" && isValidAppId(raw.id) ? raw.id : appId,
+        name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : appId,
+        description: typeof raw.description === "string" ? raw.description : "",
+        version: typeof raw.version === "string" && raw.version.trim() ? raw.version.trim() : "0.1.0",
+        icon: typeof raw.icon === "string" && raw.icon.trim() ? raw.icon.trim() : "icon.svg",
+        displayMode: raw.displayMode === "sidebar" || raw.displayMode === "app" || raw.displayMode === "both" ? raw.displayMode : void 0,
+        hasMainView: typeof raw.hasMainView === "boolean" ? raw.hasMainView : void 0,
+        source: raw.source && typeof raw.source === "object" ? raw.source : void 0,
+        category: typeof raw.category === "string" ? raw.category : void 0,
+        highlights: Array.isArray(raw.highlights) ? raw.highlights.filter((x) => typeof x === "string") : void 0,
+        createdAt: raw.createdAt,
+        updatedAt: raw.updatedAt,
+        mode: raw.mode === "ordinary" || raw.mode === "professional" ? raw.mode : void 0,
+        runtime: raw.runtime ?? {
+          type: "native-shell",
+          entry: "ui/index.html",
+          window: { width: 960, height: 680, showOnLaunch: true }
+        },
+        capabilities: normalizeCapabilities(raw.capabilities),
+        permissions: {
+          cuaPolicy: raw.permissions?.cuaPolicy === "allow_always" || raw.permissions?.cuaPolicy === "deny" ? raw.permissions.cuaPolicy : "ask"
+        }
+      };
+    } catch {
+      return null;
+    }
+  }
+  writeManifest(appId, manifest) {
+    const appDir = this.getAppDir(appId);
+    mkdirSync2(appDir, { recursive: true });
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const normalized = {
+      ...manifest,
+      schemaVersion: 2,
+      id: appId,
+      capabilities: normalizeCapabilities(manifest.capabilities),
+      permissions: {
+        cuaPolicy: manifest.permissions?.cuaPolicy ?? "ask"
+      },
+      createdAt: manifest.createdAt ?? now,
+      updatedAt: now
+    };
+    writeJsonFile(join3(appDir, "app.json"), normalized);
+    return normalized;
+  }
+  listAppIds() {
+    if (!existsSync2(this.appsDir)) return [];
+    const entries = readdirSync2(this.appsDir, { withFileTypes: true });
+    const ids = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      if (!isValidAppId(entry.name)) continue;
+      if (existsSync2(join3(this.appsDir, entry.name, "app.json"))) {
+        ids.push(entry.name);
+      }
+    }
+    return ids.sort();
+  }
+  /* ---------------- Draft Creation ---------------- */
+  createDraftApp(params) {
+    this.ensureDataDirs();
+    const displayName = deriveAppDisplayName(params.idea, params.name);
+    let baseId = slugifyAppId(params.name?.trim() || displayName);
+    let appId = baseId;
+    let attempt = 2;
+    while (existsSync2(join3(this.appsDir, appId))) {
+      appId = `${baseId.slice(0, 50)}-${attempt}`;
+      attempt += 1;
+    }
+    const appDir = this.getAppDir(appId);
+    mkdirSync2(appDir, { recursive: true });
+    const templateDir = join3(this.pluginRoot, "templates", "app");
+    if (existsSync2(templateDir)) {
+      cpSync(templateDir, appDir, { recursive: true, force: true });
+    }
+    for (const sdkFile of [
+      "dsh-app-sdk.js",
+      "dsh-app-sdk.mjs",
+      "dsh-app-sdk.d.ts",
+      "dsh-ui.css",
+      "dsh-ui.js",
+      "dsh-quick-edit.js"
+    ]) {
+      const sdkSrc = join3(this.pluginRoot, "sdk", sdkFile);
+      if (existsSync2(sdkSrc)) {
+        const sdkDestDir = join3(appDir, "sdk");
+        mkdirSync2(sdkDestDir, { recursive: true });
+        cpSync(sdkSrc, join3(sdkDestDir, sdkFile), { force: true });
+      }
+    }
+    mkdirSync2(join3(appDir, "src"), { recursive: true });
+    mkdirSync2(join3(appDir, "ui"), { recursive: true });
+    mkdirSync2(join3(appDir, "scripts"), { recursive: true });
+    writeJsonFile(join3(appDir, "tsconfig.json"), {
+      compilerOptions: {
+        target: "ES2022",
+        module: "ESNext",
+        moduleResolution: "bundler",
+        moduleDetection: "force",
+        lib: ["ES2022", "DOM", "DOM.Iterable"],
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        isolatedModules: true,
+        verbatimModuleSyntax: true
+      },
+      include: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts"]
+    });
+    writeJsonFile(join3(appDir, "package.json"), {
+      name: appId,
+      version: "0.1.0",
+      private: true,
+      type: "module",
+      scripts: {
+        build: "node scripts/build.mjs",
+        typecheck: "node scripts/build.mjs --typecheck-only",
+        check: "node scripts/build.mjs --check"
+      }
+    });
+    const buildScript = `/**
+ * TypeScript build & typecheck script (strict TS -> ui/dist/*.js via esbuild).
+ */
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const PLUGIN_ROOT_FALLBACK = ${JSON.stringify(this.pluginRoot)}
+const args = new Set(process.argv.slice(2))
+const runCheck = args.has('--check') || args.has('--typecheck-only')
+const typecheckOnly = args.has('--typecheck-only')
+const ENTRIES = { main: 'src/main.ts' }
+
+function resolvePackage(pkgName) {
+  for (const base of [ROOT, PLUGIN_ROOT_FALLBACK]) {
+    const pkgJson = join(base, 'package.json')
+    if (!existsSync(pkgJson)) continue
+    try {
+      return createRequire(pkgJson).resolve(pkgName)
+    } catch {
+      // try next root
+    }
+  }
+  return null
+}
+
+function resolveTscBin() {
+  for (const c of [
+    join(ROOT, 'node_modules', '.bin', 'tsc'),
+    join(PLUGIN_ROOT_FALLBACK, 'node_modules', '.bin', 'tsc'),
+  ]) {
+    if (existsSync(c)) return c
+  }
+  return 'tsc'
+}
+
+if (runCheck) {
+  const tc = spawnSync(resolveTscBin(), ['-p', join(ROOT, 'tsconfig.json'), '--noEmit'], {
+    cwd: ROOT,
+    stdio: 'inherit',
+  })
+  if (tc.status !== 0) process.exit(tc.status ?? 1)
+  if (typecheckOnly) process.exit(0)
+}
+
+const esbuildPath = resolvePackage('esbuild')
+if (!esbuildPath) {
+  console.error('[app-build] Could not resolve esbuild.')
+  process.exit(1)
+}
+const esbuild = createRequire(import.meta.url)(esbuildPath)
+const outDir = join(ROOT, 'ui', 'dist')
+mkdirSync(outDir, { recursive: true })
+
+for (const [name, relEntry] of Object.entries(ENTRIES)) {
+  const entryAbs = join(ROOT, relEntry)
+  if (!existsSync(entryAbs)) continue
+  await esbuild.build({
+    entryPoints: [entryAbs],
+    outfile: join(outDir, \`\${name}.js\`),
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'safari16',
+    sourcemap: 'inline',
+  })
+}
+`;
+    writeFileSync2(join3(appDir, "scripts", "build.mjs"), buildScript, "utf8");
+    writeFileSync2(
+      join3(appDir, "src", "types.d.ts"),
+      `/// <reference path="../sdk/dsh-app-sdk.d.ts" />
+
+export interface DshUiApi {
+  __initialized?: boolean
+  toast(message: string, tone?: 'info' | 'success' | 'error', durationMs?: number): void
+}
+
+declare global {
+  interface Window {
+    DSHUI?: DshUiApi
+  }
+}
+`,
+      "utf8"
+    );
+    const safeHtmlName = displayName.replace(/[<>&"]/g, "");
+    writeFileSync2(
+      join3(appDir, "src", "main.ts"),
+      `/**
+ * ${safeHtmlName} \u2014 Main entrypoint (strict TypeScript).
+ */
+const root = document.getElementById('app')
+
+function render(): void {
+  if (!root) return
+  root.innerHTML = \`
+    <section class="dsh-tray">
+      <div class="dsh-card" style="display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:15px;font-weight:600;color:var(--ui-ink-1);">${safeHtmlName}</div>
+        <p style="margin:0;font-size:13px;color:var(--ui-ink-2);">TypeScript \u5DE5\u7A0B\u5DF2\u5C31\u7EEA\u3002</p>
+      </div>
+    </section>
+  \`
+}
+
+render()
+export {}
+`,
+      "utf8"
+    );
+    writeFileSync2(
+      join3(appDir, "ui", "styles.css"),
+      `html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 12px;
+  overflow-y: auto;
+}
+`,
+      "utf8"
+    );
+    writeFileSync2(
+      join3(appDir, "ui", "index.html"),
+      `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${safeHtmlName}</title>
+  <link rel="stylesheet" href="/sdk/dsh-ui.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <dsh-titlebar title="${safeHtmlName}"></dsh-titlebar>
+  <div id="app" class="app-shell"></div>
+  <script src="/sdk/dsh-app-sdk.js"></script>
+  <script src="/sdk/dsh-ui.js"></script>
+  <script src="./dist/main.js"></script>
+</body>
+</html>
+`,
+      "utf8"
+    );
+    writeFileSync2(
+      join3(appDir, ".gitignore"),
+      `node_modules/
+ui/dist/
+.dsh-feedback/
+prototypes/
+.DS_Store
+*.log
+`,
+      "utf8"
+    );
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const manifest = {
+      schemaVersion: 2,
+      id: appId,
+      name: displayName,
+      description: params.idea.trim().slice(0, 200),
+      version: "0.1.0",
+      icon: "icon.svg",
+      displayMode: params.displayMode ?? "sidebar",
+      hasMainView: true,
+      source: {
+        kind: "created",
+        installedAt: now,
+        updatedAt: now
+      },
+      createdAt: now,
+      updatedAt: now,
+      mode: params.mode ?? this.getMode() ?? "ordinary",
+      runtime: {
+        type: "native-shell",
+        entry: "ui/index.html",
+        window: {
+          width: 980,
+          height: 680,
+          minWidth: 680,
+          minHeight: 480,
+          resizable: true,
+          showOnLaunch: true,
+          title: displayName,
+          titleBarStyle: "hiddenInset",
+          quickEdit: true
+        },
+        tray: {
+          enabled: false,
+          tooltip: displayName,
+          hideOnClose: true
+        },
+        hotkeys: []
+      },
+      capabilities: normalizeCapabilities({
+        agent: true,
+        workspace: true
+      }),
+      permissions: {
+        cuaPolicy: "ask"
+      }
+    };
+    const saved = this.writeManifest(appId, manifest);
+    const appToken = this.getOrCreateToken(appId);
+    if (!existsSync2(join3(appDir, ".git"))) {
+      try {
+        const res = spawnSync2("git", ["init", "-b", "main"], { cwd: appDir, encoding: "utf8", timeout: 3e3 });
+        if (res.status !== 0) {
+          spawnSync2("git", ["init"], { cwd: appDir, encoding: "utf8", timeout: 3e3 });
+        }
+      } catch {
+      }
+    }
+    return { appId, appDir, manifest: saved, appToken };
+  }
+  /* ---------------- Metadata & Display Mode Editing ---------------- */
+  updateAppMeta(params, options) {
+    const manifest = this.readManifest(params.appId);
+    if (!manifest) {
+      throw new Error(`App not found: "${params.appId}"`);
+    }
+    const appDir = this.getAppDir(params.appId);
+    const oldName = manifest.name;
+    const oldBundlePath = getBundlePath(oldName, manifest.id, this.applicationsDir);
+    const oldBundleInstalled = existsSync2(oldBundlePath);
+    let nextName = manifest.name;
+    if (typeof params.name === "string") {
+      const trimmed = params.name.trim().slice(0, 64);
+      if (!trimmed) {
+        throw new Error("App name cannot be empty.");
+      }
+      nextName = trimmed;
+    }
+    let nextDescription = manifest.description;
+    if (typeof params.description === "string") {
+      nextDescription = params.description.trim().slice(0, 500);
+    }
+    let nextIcon = manifest.icon;
+    let iconChanged = false;
+    if (typeof params.iconSvg === "string" && params.iconSvg.trim()) {
+      const svg = params.iconSvg.trim();
+      if (!svg.includes("<svg") || /<script\b/i.test(svg)) {
+        throw new Error("Invalid iconSvg: must contain <svg> and no <script>.");
+      }
+      if (Buffer.byteLength(svg, "utf8") > 128 * 1024) {
+        throw new Error("iconSvg exceeds 128 KiB limit.");
+      }
+      writeFileSync2(join3(appDir, "icon.svg"), svg, "utf8");
+      nextIcon = "icon.svg";
+      iconChanged = true;
+    } else if (typeof params.iconDataUrl === "string" && params.iconDataUrl.trim()) {
+      const m = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/.exec(
+        params.iconDataUrl.trim()
+      );
+      if (!m) {
+        throw new Error("Invalid iconDataUrl: expected base64 PNG/JPEG/WebP data URL.");
+      }
+      const ext = m[1] === "jpeg" ? "jpg" : m[1];
+      const buf = Buffer.from(m[2].replace(/\s+/g, ""), "base64");
+      if (buf.length === 0 || buf.length > 1024 * 1024) {
+        throw new Error("iconDataUrl decoded size must be between 1 byte and 1 MiB.");
+      }
+      const filename = `icon.${ext}`;
+      writeFileSync2(join3(appDir, filename), buf);
+      nextIcon = filename;
+      iconChanged = true;
+    }
+    const hasMainView = deriveHasMainView(manifest);
+    let nextDisplayMode = resolveDisplayMode(manifest, oldBundleInstalled);
+    if (params.displayMode === "sidebar" || params.displayMode === "app" || params.displayMode === "both") {
+      nextDisplayMode = hasMainView ? params.displayMode : "app";
+    }
+    const nextManifest = {
+      ...manifest,
+      name: nextName,
+      description: nextDescription,
+      icon: nextIcon,
+      displayMode: nextDisplayMode,
+      hasMainView,
+      runtime: manifest.runtime ? {
+        ...manifest.runtime,
+        window: manifest.runtime.window ? { ...manifest.runtime.window, title: nextName } : void 0,
+        tray: manifest.runtime.tray ? { ...manifest.runtime.tray, tooltip: nextName } : void 0
+      } : void 0
+    };
+    const saved = this.writeManifest(params.appId, nextManifest);
+    const newBundlePath = getBundlePath(saved.name, saved.id, this.applicationsDir);
+    const quitFn = options?.quitRunningApp ?? quitRunningApp;
+    const wantsBundle = nextDisplayMode === "app" || nextDisplayMode === "both";
+    if (!wantsBundle) {
+      if (existsSync2(oldBundlePath)) {
+        try {
+          quitFn(saved.id, oldBundlePath);
+        } catch {
+        }
+        uninstallBundle(oldBundlePath, this.applicationsDir);
+      }
+      if (newBundlePath !== oldBundlePath && existsSync2(newBundlePath)) {
+        try {
+          quitFn(saved.id, newBundlePath);
+        } catch {
+        }
+        uninstallBundle(newBundlePath, this.applicationsDir);
+      }
+    } else {
+      const nameChanged = oldBundlePath !== newBundlePath;
+      if (nameChanged && existsSync2(oldBundlePath)) {
+        try {
+          quitFn(saved.id, oldBundlePath);
+        } catch {
+        }
+        uninstallBundle(oldBundlePath, this.applicationsDir);
+      }
+      if (!existsSync2(newBundlePath) || nameChanged || iconChanged) {
+        if (existsSync2(newBundlePath)) {
+          try {
+            quitFn(saved.id, newBundlePath);
+          } catch {
+          }
+        }
+        const token = this.getOrCreateToken(saved.id);
+        packageApp(appDir, saved, token, {
+          applicationsDir: this.applicationsDir,
+          dataDir: this.dataDir,
+          pluginRoot: this.pluginRoot,
+          shellBinaryPath: options?.shellBinaryPath,
+          skipCodesign: options?.skipCodesign
+        });
+      }
+    }
+    return saved;
+  }
+  /* ---------------- Capabilities & CUA Policy ---------------- */
+  updateCapabilities(appId, patch, cuaPolicy) {
+    const manifest = this.readManifest(appId);
+    if (!manifest) {
+      throw new Error(`App not found: "${appId}"`);
+    }
+    const mergedCaps = {
+      ...normalizeCapabilities(manifest.capabilities),
+      ...patch
+    };
+    const nextManifest = {
+      ...manifest,
+      capabilities: mergedCaps,
+      permissions: {
+        cuaPolicy: cuaPolicy ?? manifest.permissions?.cuaPolicy ?? "ask"
+      }
+    };
+    return this.writeManifest(appId, nextManifest);
+  }
+  setCuaPolicy(appId, policy) {
+    const manifest = this.readManifest(appId);
+    if (!manifest) return;
+    this.writeManifest(appId, {
+      ...manifest,
+      permissions: {
+        cuaPolicy: policy
+      }
+    });
+  }
+  /* ---------------- Session Role Tags & Discovery ---------------- */
+  readSessionTags() {
+    return readJsonFile(this.sessionsPath, {});
+  }
+  writeSessionTags(tags) {
+    this.ensureDataDirs();
+    writeJsonFile(this.sessionsPath, tags);
+  }
+  tagSession(sessionId, appId, role, presetId, meta) {
+    if (!sessionId || !isValidAppId(appId)) return null;
+    const tags = this.readSessionTags();
+    const prev = tags[sessionId];
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const cleanedTitle = meta?.title !== void 0 ? cleanSessionTitle(meta.title) : "";
+    const nextMessageCount = typeof meta?.messageCount === "number" && Number.isFinite(meta.messageCount) && meta.messageCount >= 0 ? Math.floor(meta.messageCount) : prev?.messageCount;
+    const record = {
+      appId,
+      role,
+      presetId: presetId ?? prev?.presetId,
+      scopeKey: meta?.scopeKey !== void 0 ? meta.scopeKey : prev?.scopeKey,
+      title: cleanedTitle || prev?.title,
+      initialPrompt: meta?.initialPrompt?.trim() || prev?.initialPrompt,
+      hidden: meta?.hidden !== void 0 ? meta.hidden : prev?.hidden ?? role === "runtime",
+      preview: meta?.preview !== void 0 ? meta.preview : prev?.preview,
+      ...meta?.pinned !== void 0 ? { pinned: Boolean(meta.pinned) } : prev?.pinned !== void 0 ? { pinned: Boolean(prev.pinned) } : {},
+      ...nextMessageCount !== void 0 ? { messageCount: nextMessageCount } : {},
+      createdAt: prev?.createdAt ?? now,
+      updatedAt: now
+    };
+    tags[sessionId] = record;
+    this.writeSessionTags(tags);
+    return record;
+  }
+  getSessionTag(sessionId) {
+    if (!sessionId) return null;
+    const tags = this.readSessionTags();
+    return tags[sessionId] ?? null;
+  }
+  updateSessionTag(sessionId, patch) {
+    if (!sessionId) return null;
+    const tags = this.readSessionTags();
+    const prev = tags[sessionId];
+    if (!prev) return null;
+    const onlyPinnedChanged = patch.pinned !== void 0 && patch.title === void 0 && patch.scopeKey === void 0 && patch.preview === void 0 && patch.hidden === void 0 && patch.messageCount === void 0;
+    const nextMessageCount = typeof patch.messageCount === "number" && Number.isFinite(patch.messageCount) && patch.messageCount >= 0 ? Math.floor(patch.messageCount) : void 0;
+    const next = {
+      ...prev,
+      ...patch.title !== void 0 ? { title: cleanSessionTitle(patch.title) } : {},
+      ...patch.scopeKey !== void 0 ? { scopeKey: patch.scopeKey } : {},
+      ...patch.preview !== void 0 ? { preview: patch.preview } : {},
+      ...patch.hidden !== void 0 ? { hidden: patch.hidden } : {},
+      ...patch.pinned !== void 0 ? { pinned: Boolean(patch.pinned) } : {},
+      ...nextMessageCount !== void 0 ? { messageCount: nextMessageCount } : {},
+      updatedAt: onlyPinnedChanged ? prev.updatedAt ?? prev.createdAt : (/* @__PURE__ */ new Date()).toISOString()
+    };
+    tags[sessionId] = next;
+    this.writeSessionTags(tags);
+    return next;
+  }
+  deleteSessionTag(sessionId) {
+    if (!sessionId) return false;
+    const tags = this.readSessionTags();
+    if (!Object.hasOwn(tags, sessionId)) return false;
+    delete tags[sessionId];
+    this.writeSessionTags(tags);
+    return true;
+  }
+  listHiddenSessionIds() {
+    const tags = this.readSessionTags();
+    const ids = [];
+    for (const [sid, rec] of Object.entries(tags)) {
+      if (rec && (rec.hidden === true || rec.hidden === void 0 && rec.role === "runtime")) {
+        ids.push(sid);
+      }
+    }
+    return ids;
+  }
+  buildFloatingUrl(manifest, bridgeHttpUrl, entryOverride) {
+    const rawEntry = entryOverride || manifest.runtime?.floating?.entry || manifest.runtime?.entry || "ui/index.html";
+    const normalizedEntry = rawEntry.replace(/^\/+/, "").replace(/^ui\/+/, "") || "index.html";
+    const token = this.getOrCreateToken(manifest.id);
+    const base = bridgeHttpUrl.replace(/\/+$/, "");
+    return `${base}/v1/apps/${encodeURIComponent(manifest.id)}/t/${encodeURIComponent(token)}/ui/${normalizedEntry}?embedded=1&floating=1`;
+  }
+  async resolveSessionCwd(entry, persistence) {
+    const direct = entry.cwd ?? entry.header?.cwd;
+    if (typeof direct === "string" && direct.trim()) return direct;
+    const sid = entry.id ?? entry.sessionId;
+    if (!sid || !persistence?.stat) return void 0;
+    if (this.statCache.has(sid)) {
+      return this.statCache.get(sid) ?? void 0;
+    }
+    try {
+      const st = await persistence.stat(sid);
+      const resolved = st?.cwd ?? st?.header?.cwd ?? null;
+      if (this.statCache.size >= MAX_STAT_CACHE_ENTRIES) {
+        const firstKey = this.statCache.keys().next().value;
+        if (firstKey !== void 0) this.statCache.delete(firstKey);
+      }
+      this.statCache.set(sid, resolved);
+      return resolved ?? void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  async discoverAllHostSessions(ctx, signal) {
+    if (!ctx) return [];
+    const controller = getHostService(ctx, "sessionController");
+    if (!controller?.list) return [];
+    const effectiveSignal = signal ?? new AbortController().signal;
+    try {
+      const raw = await controller.list({}, effectiveSignal);
+      if (Array.isArray(raw)) return raw;
+      if (raw && typeof raw === "object") {
+        if (Array.isArray(raw.sessions)) return raw.sessions;
+        if (Array.isArray(raw.items)) return raw.items;
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  }
+  async listSessionsForApp(appId, ctx, prefetchedSessions) {
+    const appDirReal = normalizePathSafe(this.getAppDir(appId));
+    const tags = this.readSessionTags();
+    const persistence = ctx ? getHostService(ctx, "sessionPersistence") : void 0;
+    const hostSessions = prefetchedSessions ?? await this.discoverAllHostSessions(ctx);
+    const seen = /* @__PURE__ */ new Set();
+    const build = [];
+    const runtime = [];
+    for (const entry of hostSessions) {
+      if (isChildSessionEntry(entry)) continue;
+      const sid = entry.id ?? entry.sessionId;
+      if (!sid || seen.has(sid)) continue;
+      const tag = tags[sid];
+      const cwd = await this.resolveSessionCwd(entry, persistence);
+      const matchesApp = tag?.appId === appId || pathMatchesAppDir(cwd, appDirReal);
+      if (!matchesApp) continue;
+      seen.add(sid);
+      const agentPreset = entry.agentPreset ?? entry.preset ?? entry.header?.agentPreset ?? tag?.presetId;
+      const role = tag?.role ?? (typeof agentPreset === "string" && agentPreset.startsWith("app-center-") ? "build" : "build");
+      const dshTitle = (isMeaningfulSessionTitle(entry.title) ? cleanSessionTitle(entry.title) : void 0) || (isMeaningfulSessionTitle(entry.name) ? cleanSessionTitle(entry.name) : void 0) || (isMeaningfulSessionTitle(entry.header?.title) ? cleanSessionTitle(entry.header.title) : void 0);
+      const tagTitle = isMeaningfulSessionTitle(tag?.title) ? cleanSessionTitle(tag.title) : void 0;
+      const resolvedTitle = (role === "runtime" ? tagTitle || dshTitle : dshTitle || tagTitle) || truncatePromptAsTitle(tag?.initialPrompt) || (role === "runtime" ? "APP \u8FD0\u884C\u4F1A\u8BDD" : "\u6784\u5EFA\u4E0E\u8FED\u4EE3\u4F1A\u8BDD");
+      const entryUpdated = entry.updatedAt ?? entry.header?.updatedAt;
+      const tagUpdated = tag?.updatedAt ?? tag?.createdAt;
+      const updatedAt = toEpochMs(tagUpdated) > toEpochMs(entryUpdated) ? tagUpdated : entryUpdated ?? tagUpdated;
+      const info = {
+        id: sid,
+        title: resolvedTitle,
+        initialPrompt: tag?.initialPrompt,
+        scopeKey: tag?.scopeKey,
+        hidden: tag?.hidden ?? role === "runtime",
+        preview: tag?.preview,
+        pinned: Boolean(tag?.pinned),
+        ...typeof tag?.messageCount === "number" ? { messageCount: tag.messageCount } : {},
+        role,
+        running: Boolean(entry.running),
+        cwd,
+        agentPreset,
+        createdAt: entry.createdAt ?? entry.header?.createdAt ?? tag?.createdAt,
+        updatedAt
+      };
+      if (role === "runtime") runtime.push(info);
+      else build.push(info);
+    }
+    for (const [sid, tag] of Object.entries(tags)) {
+      if (tag.appId !== appId || seen.has(sid)) continue;
+      const info = {
+        id: sid,
+        title: (isMeaningfulSessionTitle(tag.title) ? cleanSessionTitle(tag.title) : void 0) || truncatePromptAsTitle(tag.initialPrompt) || (tag.role === "runtime" ? "APP \u8FD0\u884C\u4F1A\u8BDD" : "\u6784\u5EFA\u4E0E\u8FED\u4EE3\u4F1A\u8BDD"),
+        initialPrompt: tag.initialPrompt,
+        scopeKey: tag.scopeKey,
+        hidden: tag.hidden ?? tag.role === "runtime",
+        preview: tag.preview,
+        pinned: Boolean(tag.pinned),
+        ...typeof tag.messageCount === "number" ? { messageCount: tag.messageCount } : {},
+        role: tag.role,
+        running: false,
+        cwd: appDirReal,
+        agentPreset: tag.presetId,
+        createdAt: tag.createdAt,
+        updatedAt: tag.updatedAt ?? tag.createdAt
+      };
+      if (tag.role === "runtime") runtime.push(info);
+      else build.push(info);
+    }
+    const byPinnedAndUpdatedDesc = (a, b) => {
+      const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+      if (pinDiff !== 0) return pinDiff;
+      return toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt);
+    };
+    build.sort(byPinnedAndUpdatedDesc);
+    runtime.sort(byPinnedAndUpdatedDesc);
+    return { build, runtime };
+  }
+  readIconPreview(appDir, iconFile) {
+    const appDirReal = normalizePathSafe(appDir);
+    const tryReadSvg = (relPath) => {
+      if (!relPath.toLowerCase().endsWith(".svg")) return void 0;
+      const iconPath = resolve2(appDir, relPath);
+      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync2(iconPath)) return void 0;
+      try {
+        const st = statSync2(iconPath);
+        if (!st.isFile() || st.size > MAX_INLINE_ICON_BYTES) return void 0;
+        const content = readFileSync2(iconPath, "utf8");
+        if (!content.includes("<svg") || /<script\b/i.test(content)) return void 0;
+        return content;
+      } catch {
+        return void 0;
+      }
+    };
+    const tryReadRasterDataUrl = (relPath) => {
+      const lower = relPath.toLowerCase();
+      let mime = null;
+      if (lower.endsWith(".png")) mime = "image/png";
+      else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) mime = "image/jpeg";
+      else if (lower.endsWith(".webp")) mime = "image/webp";
+      if (!mime) return void 0;
+      const iconPath = resolve2(appDir, relPath);
+      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync2(iconPath)) return void 0;
+      try {
+        const st = statSync2(iconPath);
+        if (!st.isFile() || st.size === 0 || st.size > MAX_INLINE_RASTER_ICON_BYTES) return void 0;
+        const b64 = readFileSync2(iconPath).toString("base64");
+        return `data:${mime};base64,${b64}`;
+      } catch {
+        return void 0;
+      }
+    };
+    const declaredSvg = tryReadSvg(iconFile);
+    if (declaredSvg) return { iconSvg: declaredSvg };
+    const declaredRaster = tryReadRasterDataUrl(iconFile);
+    if (declaredRaster) return { iconDataUrl: declaredRaster };
+    const fallbackPng = tryReadRasterDataUrl("icon.png");
+    if (fallbackPng) return { iconDataUrl: fallbackPng };
+    const fallbackSvg = tryReadSvg("icon.svg");
+    if (fallbackSvg) return { iconSvg: fallbackSvg };
+    return {};
+  }
+  buildSummary(manifest, sessions, bridgeHttpUrl) {
+    const appDir = this.getAppDir(manifest.id);
+    const bundlePath = getBundlePath(manifest.name, manifest.id, this.applicationsDir);
+    const bundleInstalled = existsSync2(bundlePath);
+    const running = bundleInstalled ? findRunningAppPids(manifest.id, bundlePath).length > 0 : false;
+    const runningSessionCount = sessions.build.filter((s) => s.running).length + sessions.runtime.filter((s) => s.running).length;
+    const hasMainView = deriveHasMainView(manifest);
+    const displayMode = resolveDisplayMode(manifest, bundleInstalled);
+    let embedUrl;
+    if (hasMainView && bridgeHttpUrl) {
+      const rawEntry = manifest.runtime?.entry || "ui/index.html";
+      const normalizedEntry = rawEntry.replace(/^\/+/, "").replace(/^ui\/+/, "") || "index.html";
+      const token = this.getOrCreateToken(manifest.id);
+      const base = bridgeHttpUrl.replace(/\/+$/, "");
+      embedUrl = `${base}/v1/apps/${encodeURIComponent(manifest.id)}/t/${encodeURIComponent(token)}/ui/${normalizedEntry}?embedded=1`;
+    }
+    const { iconSvg, iconDataUrl } = this.readIconPreview(appDir, manifest.icon);
+    const fallbackTime = (/* @__PURE__ */ new Date(0)).toISOString();
+    return {
+      id: manifest.id,
+      name: manifest.name,
+      description: manifest.description,
+      version: manifest.version,
+      icon: manifest.icon,
+      iconSvg,
+      iconDataUrl,
+      appDir,
+      bundlePath,
+      bundleInstalled,
+      running,
+      runtimeType: manifest.runtime?.type === "custom" ? "custom" : "native-shell",
+      formFactor: deriveFormFactor(manifest),
+      displayMode,
+      hasMainView,
+      source: manifest.source,
+      embedUrl,
+      primaryShortcut: derivePrimaryShortcut(manifest),
+      capabilities: normalizeCapabilities(manifest.capabilities),
+      cuaPolicy: manifest.permissions?.cuaPolicy ?? "ask",
+      mode: manifest.mode,
+      createdAt: manifest.createdAt ?? fallbackTime,
+      updatedAt: manifest.updatedAt ?? manifest.createdAt ?? fallbackTime,
+      buildSessionCount: sessions.build.length,
+      runtimeSessionCount: sessions.runtime.length,
+      runningSessionCount
+    };
+  }
+  async countActiveSubagents(parentSessionId, ctx, signal) {
+    if (!parentSessionId || !ctx) return 0;
+    const hostSessions = await this.discoverAllHostSessions(ctx, signal);
+    let count = 0;
+    for (const entry of hostSessions) {
+      if (isRunningSubagentOf(entry, parentSessionId)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+  async listActiveBuilds(ctx, prefetchedSessions, liveActivity) {
+    const ids = this.listAppIds();
+    if (ids.length === 0) return [];
+    const hostSessions = prefetchedSessions ?? await this.discoverAllHostSessions(ctx);
+    const active = [];
+    for (const id of ids) {
+      const manifest = this.readManifest(id);
+      if (!manifest) continue;
+      const sessions = await this.listSessionsForApp(id, ctx, hostSessions);
+      for (const s of sessions.build) {
+        if (!s.running) continue;
+        const updatedIso = typeof s.updatedAt === "number" ? new Date(s.updatedAt).toISOString() : typeof s.updatedAt === "string" ? s.updatedAt : void 0;
+        const snap = liveActivity ? liveActivity.snapshot(s.id, { running: true, activeSubagents: 0, pendingInput: [] }) : void 0;
+        active.push({
+          appId: manifest.id,
+          appName: manifest.name,
+          sessionId: s.id,
+          title: s.title,
+          initialPrompt: s.initialPrompt,
+          running: true,
+          phase: snap?.phase,
+          detail: snap?.detail,
+          updatedAt: updatedIso
+        });
+      }
+    }
+    active.sort((a, b) => toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt));
+    return active;
+  }
+  async listAppSummaries(ctx, bridgeHttpUrl) {
+    const ids = this.listAppIds();
+    if (ids.length === 0) return [];
+    const hostSessions = await this.discoverAllHostSessions(ctx);
+    const summaries = [];
+    for (const id of ids) {
+      const manifest = this.readManifest(id);
+      if (!manifest) continue;
+      const sessions = await this.listSessionsForApp(id, ctx, hostSessions);
+      summaries.push(this.buildSummary(manifest, sessions, bridgeHttpUrl));
+    }
+    summaries.sort((a, b) => toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt));
+    return summaries;
+  }
+  async getAppDetail(appId, ctx, bridgeHttpUrl) {
+    const manifest = this.readManifest(appId);
+    if (!manifest) return null;
+    const sessions = await this.listSessionsForApp(appId, ctx);
+    const app = this.buildSummary(manifest, sessions, bridgeHttpUrl);
+    return { app, manifest, sessions };
+  }
+  /* ---------------- Deletion ---------------- */
+  deleteAppRecord(appId, options) {
+    const manifest = this.readManifest(appId);
+    const bundlePath = manifest ? getBundlePath(manifest.name, manifest.id, this.applicationsDir) : void 0;
+    const tokens = this.readTokens();
+    if (Object.hasOwn(tokens, appId)) {
+      delete tokens[appId];
+      this.writeTokens(tokens);
+    }
+    const tags = this.readSessionTags();
+    let tagsChanged = false;
+    for (const [sid, rec] of Object.entries(tags)) {
+      if (rec.appId === appId) {
+        delete tags[sid];
+        tagsChanged = true;
+      }
+    }
+    if (tagsChanged) {
+      this.writeSessionTags(tags);
+    }
+    this.removeHotkeysForApp(appId);
+    if (options?.removeFiles) {
+      const appDir = this.getAppDir(appId);
+      if (existsSync2(appDir)) {
+        rmSync2(appDir, { recursive: true, force: true });
+      }
+    }
+    return { bundlePath };
+  }
+};
+
 // src/host/visual-files.ts
-import { existsSync as existsSync2, realpathSync, statSync as statSync2, readFileSync as readFileSync2 } from "node:fs";
-import { extname as extname2, isAbsolute as isAbsolute2, relative as relative2, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync3, realpathSync as realpathSync2, statSync as statSync3, readFileSync as readFileSync3 } from "node:fs";
+import { extname as extname2, isAbsolute as isAbsolute2, relative as relative2, resolve as resolve3 } from "node:path";
 var MAX_VISUAL_FILE_BYTES = 256 * 1024;
 function isContainedIn(targetRealPath, rootPath) {
   if (!rootPath) return false;
   let rootReal;
   try {
-    rootReal = existsSync2(rootPath) ? realpathSync(rootPath) : resolve2(rootPath);
+    rootReal = existsSync3(rootPath) ? realpathSync2(rootPath) : resolve3(rootPath);
   } catch {
-    rootReal = resolve2(rootPath);
+    rootReal = resolve3(rootPath);
   }
   const rel = relative2(rootReal, targetRealPath);
   return rel === "" || !rel.startsWith("..") && !isAbsolute2(rel);
@@ -754,15 +2228,15 @@ function readVisualHtmlFile(options) {
   }
   let candidate;
   if (isAbsolute2(raw)) {
-    candidate = resolve2(raw);
+    candidate = resolve3(raw);
   } else {
     const baseDir = options.sessionCwd || options.appDir || options.dataDir;
-    candidate = resolve2(baseDir, raw);
+    candidate = resolve3(baseDir, raw);
   }
-  if (!existsSync2(candidate)) {
+  if (!existsSync3(candidate)) {
     throw new Error(`Visual file not found: ${raw}`);
   }
-  const realTarget = realpathSync(candidate);
+  const realTarget = realpathSync2(candidate);
   const realExt = extname2(realTarget).toLowerCase();
   if (realExt !== ".html" && realExt !== ".htm") {
     throw new Error("Resolved visual file target must be .html or .htm");
@@ -771,7 +2245,7 @@ function readVisualHtmlFile(options) {
   if (!withinAllowedRoot) {
     throw new Error("Access denied: visualPath escapes allowed session/app directories");
   }
-  const st = statSync2(realTarget);
+  const st = statSync3(realTarget);
   if (!st.isFile()) {
     throw new Error("visualPath must point to a regular file");
   }
@@ -780,7 +2254,7 @@ function readVisualHtmlFile(options) {
       `Visual file exceeds size limit (${st.size} bytes > ${MAX_VISUAL_FILE_BYTES} bytes)`
     );
   }
-  const html = readFileSync2(realTarget, "utf8");
+  const html = readFileSync3(realTarget, "utf8");
   return {
     html,
     resolvedPath: realTarget
@@ -791,20 +2265,20 @@ function readVisualHtmlFile(options) {
 import { execFile } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import {
-  existsSync as existsSync3,
-  mkdirSync as mkdirSync2,
-  readdirSync as readdirSync2,
-  readFileSync as readFileSync3,
-  realpathSync as realpathSync2,
+  existsSync as existsSync4,
+  mkdirSync as mkdirSync3,
+  readdirSync as readdirSync3,
+  readFileSync as readFileSync4,
+  realpathSync as realpathSync3,
   renameSync,
-  rmSync as rmSync2,
-  statSync as statSync3,
-  writeFileSync as writeFileSync2
+  rmSync as rmSync3,
+  statSync as statSync4,
+  writeFileSync as writeFileSync3
 } from "node:fs";
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
-import { homedir as homedir2 } from "node:os";
-import { basename as basename2, dirname, extname as extname3, isAbsolute as isAbsolute3, join as join3, relative as relative3, resolve as resolve3, sep } from "node:path";
+import { homedir as homedir3 } from "node:os";
+import { basename as basename2, dirname as dirname2, extname as extname3, isAbsolute as isAbsolute3, join as join4, relative as relative3, resolve as resolve4, sep as sep2 } from "node:path";
 import { promisify } from "node:util";
 var execFileAsync = promisify(execFile);
 var MAX_SYSTEM_FILE_BYTES = 50 * 1024 * 1024;
@@ -838,7 +2312,7 @@ function getMimeType(filePath) {
   return MIME_TYPES[extname3(filePath).toLowerCase()] ?? "application/octet-stream";
 }
 function resolveJailedFile(rootDir, relUrlPath) {
-  const realRoot = existsSync3(rootDir) ? realpathSync2(rootDir) : resolve3(rootDir);
+  const realRoot = existsSync4(rootDir) ? realpathSync3(rootDir) : resolve4(rootDir);
   let decoded = "";
   try {
     decoded = decodeURIComponent(relUrlPath);
@@ -849,16 +2323,16 @@ function resolveJailedFile(rootDir, relUrlPath) {
   if (!cleanRel || cleanRel.includes("\0") || cleanRel.split("/").includes("..")) {
     return null;
   }
-  const candidate = resolve3(realRoot, cleanRel);
-  if (candidate !== realRoot && !candidate.startsWith(realRoot + sep)) {
+  const candidate = resolve4(realRoot, cleanRel);
+  if (candidate !== realRoot && !candidate.startsWith(realRoot + sep2)) {
     return null;
   }
-  if (!existsSync3(candidate)) return null;
-  const realCandidate = realpathSync2(candidate);
-  if (realCandidate !== realRoot && !realCandidate.startsWith(realRoot + sep)) {
+  if (!existsSync4(candidate)) return null;
+  const realCandidate = realpathSync3(candidate);
+  if (realCandidate !== realRoot && !realCandidate.startsWith(realRoot + sep2)) {
     return null;
   }
-  const st = statSync3(realCandidate);
+  const st = statSync4(realCandidate);
   if (!st.isFile()) return null;
   return realCandidate;
 }
@@ -867,14 +2341,14 @@ function resolveGenuiAssetFile(pluginRoot, filename) {
   if (!GENUI_ASSET_FILENAME_RE.test(filename)) return null;
   let pkgJsonPath = null;
   try {
-    const req = createRequire(join3(resolve3(pluginRoot), "package.json"));
+    const req = createRequire(join4(resolve4(pluginRoot), "package.json"));
     pkgJsonPath = req.resolve("@changfenhuang/dsh-genui/package.json");
   } catch {
-    const direct = join3(resolve3(pluginRoot), "node_modules", "@changfenhuang", "dsh-genui", "package.json");
-    if (existsSync3(direct)) pkgJsonPath = direct;
+    const direct = join4(resolve4(pluginRoot), "node_modules", "@changfenhuang", "dsh-genui", "package.json");
+    if (existsSync4(direct)) pkgJsonPath = direct;
   }
   if (!pkgJsonPath) return null;
-  const assetsDir = join3(dirname(pkgJsonPath), "lib", "assets");
+  const assetsDir = join4(dirname2(pkgJsonPath), "lib", "assets");
   return resolveJailedFile(assetsDir, filename);
 }
 function injectEmbedBootstrapScript(html, embedConfig) {
@@ -892,38 +2366,38 @@ function injectEmbedBootstrapScript(html, embedConfig) {
 ${html}`;
 }
 var BLOCKED_PATH_PREFIXES = () => {
-  const home = homedir2();
+  const home = homedir3();
   return [
-    join3(home, ".ssh"),
-    join3(home, ".gnupg"),
-    join3(home, ".aws"),
-    join3(home, ".kube"),
-    join3(home, ".netrc"),
-    join3(home, ".dsh", "app-center", "tokens.json"),
-    join3(home, ".dsh", "app-center", "runtime.json"),
+    join4(home, ".ssh"),
+    join4(home, ".gnupg"),
+    join4(home, ".aws"),
+    join4(home, ".kube"),
+    join4(home, ".netrc"),
+    join4(home, ".dsh", "app-center", "tokens.json"),
+    join4(home, ".dsh", "app-center", "runtime.json"),
     "/etc/shadow",
     "/etc/sudoers",
     "/private/etc/shadow",
     "/private/etc/sudoers"
-  ].map((p) => resolve3(p));
+  ].map((p) => resolve4(p));
 };
 function isBlockedSensitivePath(targetPath) {
-  const abs = resolve3(targetPath);
+  const abs = resolve4(targetPath);
   let real = abs;
   try {
-    if (existsSync3(abs)) {
-      real = realpathSync2(abs);
+    if (existsSync4(abs)) {
+      real = realpathSync3(abs);
     } else {
-      const parent = dirname(abs);
-      if (existsSync3(parent)) {
-        real = join3(realpathSync2(parent), basename2(abs));
+      const parent = dirname2(abs);
+      if (existsSync4(parent)) {
+        real = join4(realpathSync3(parent), basename2(abs));
       }
     }
   } catch {
     real = abs;
   }
   for (const blocked of BLOCKED_PATH_PREFIXES()) {
-    if (abs === blocked || abs.startsWith(blocked + sep) || real === blocked || real.startsWith(blocked + sep)) {
+    if (abs === blocked || abs.startsWith(blocked + sep2) || real === blocked || real.startsWith(blocked + sep2)) {
       return true;
     }
   }
@@ -932,14 +2406,14 @@ function isBlockedSensitivePath(targetPath) {
 function resolveAppSystemPath(appDir, inputPath, opts) {
   const raw = typeof inputPath === "string" ? inputPath.trim() : "";
   if (!raw) {
-    if (opts?.allowDefaultToAppDir) return resolve3(appDir);
+    if (opts?.allowDefaultToAppDir) return resolve4(appDir);
     throw new Error("path is required.");
   }
   if (raw.includes("\0")) {
     throw new Error("Invalid path.");
   }
-  const expanded = raw.startsWith("~/") ? join3(homedir2(), raw.slice(2)) : raw;
-  const resolvedPath = isAbsolute3(expanded) ? resolve3(expanded) : resolve3(appDir, expanded);
+  const expanded = raw.startsWith("~/") ? join4(homedir3(), raw.slice(2)) : raw;
+  const resolvedPath = isAbsolute3(expanded) ? resolve4(expanded) : resolve4(appDir, expanded);
   if (isBlockedSensitivePath(resolvedPath)) {
     throw new Error(`Access denied to protected system path: ${resolvedPath}`);
   }
@@ -961,8 +2435,8 @@ async function systemPickFile(opts) {
   if (!chooseDir && exts.length > 0) {
     clauses.push(`of type {${exts.map((e) => `"${e}"`).join(", ")}}`);
   }
-  if (opts.defaultDir && existsSync3(opts.defaultDir)) {
-    clauses.push(`default location (POSIX file "${escapeAppleScriptString(resolve3(opts.defaultDir))}")`);
+  if (opts.defaultDir && existsSync4(opts.defaultDir)) {
+    clauses.push(`default location (POSIX file "${escapeAppleScriptString(resolve4(opts.defaultDir))}")`);
   }
   const cmd = chooseDir ? `choose folder ${clauses.join(" ")}` : `choose file ${clauses.join(" ")}`;
   const script = multiple ? `try
@@ -999,8 +2473,8 @@ async function systemSaveFile(opts) {
   if (opts.defaultName && opts.defaultName.trim()) {
     clauses.push(`default name "${escapeAppleScriptString(opts.defaultName.trim())}"`);
   }
-  if (opts.defaultDir && existsSync3(opts.defaultDir)) {
-    clauses.push(`default location (POSIX file "${escapeAppleScriptString(resolve3(opts.defaultDir))}")`);
+  if (opts.defaultDir && existsSync4(opts.defaultDir)) {
+    clauses.push(`default location (POSIX file "${escapeAppleScriptString(resolve4(opts.defaultDir))}")`);
   }
   const script = `try
 set p to choose file name ${clauses.join(" ")}
@@ -1020,10 +2494,10 @@ end try`;
 }
 function systemReadFile(appDir, opts) {
   const filePath = resolveAppSystemPath(appDir, opts.path);
-  if (!existsSync3(filePath)) {
+  if (!existsSync4(filePath)) {
     throw new Error(`File not found: ${filePath}`);
   }
-  const st = statSync3(filePath);
+  const st = statSync4(filePath);
   if (!st.isFile()) {
     throw new Error(`Not a regular file: ${filePath}`);
   }
@@ -1032,7 +2506,7 @@ function systemReadFile(appDir, opts) {
     throw new Error(`File size (${st.size} bytes) exceeds limit (${limit} bytes).`);
   }
   const encoding = opts.encoding === "base64" ? "base64" : "utf8";
-  const buf = readFileSync3(filePath);
+  const buf = readFileSync4(filePath);
   return {
     ok: true,
     path: filePath,
@@ -1050,8 +2524,8 @@ function systemWriteFile(appDir, opts) {
   if (buf.length > MAX_SYSTEM_FILE_BYTES) {
     throw new Error(`Write size (${buf.length} bytes) exceeds 50 MiB limit.`);
   }
-  mkdirSync2(dirname(filePath), { recursive: true });
-  writeFileSync2(filePath, buf);
+  mkdirSync3(dirname2(filePath), { recursive: true });
+  writeFileSync3(filePath, buf);
   return {
     ok: true,
     path: filePath,
@@ -1059,15 +2533,15 @@ function systemWriteFile(appDir, opts) {
   };
 }
 function assertNotProtectedRootTarget(appDir, targetPath, verb) {
-  const absTarget = resolve3(targetPath);
-  const realTarget = existsSync3(absTarget) ? realpathSync2(absTarget) : absTarget;
+  const absTarget = resolve4(targetPath);
+  const realTarget = existsSync4(absTarget) ? realpathSync3(absTarget) : absTarget;
   const protectedDirs = [
     "/",
-    resolve3(homedir2()),
-    resolve3(appDir)
-  ].map((p) => existsSync3(p) ? realpathSync2(p) : resolve3(p));
+    resolve4(homedir3()),
+    resolve4(appDir)
+  ].map((p) => existsSync4(p) ? realpathSync3(p) : resolve4(p));
   for (const prot of protectedDirs) {
-    if (realTarget === prot || prot.startsWith(realTarget + sep) || absTarget === prot || prot.startsWith(absTarget + sep)) {
+    if (realTarget === prot || prot.startsWith(realTarget + sep2) || absTarget === prot || prot.startsWith(absTarget + sep2)) {
       throw new Error(`Refusing to ${verb} protected root or ancestor directory: ${absTarget}`);
     }
   }
@@ -1075,14 +2549,14 @@ function assertNotProtectedRootTarget(appDir, targetPath, verb) {
 function systemDeleteFile(appDir, opts) {
   const filePath = resolveAppSystemPath(appDir, opts.path);
   assertNotProtectedRootTarget(appDir, filePath, "delete");
-  if (!existsSync3(filePath)) {
+  if (!existsSync4(filePath)) {
     throw new Error(`Path not found: ${filePath}`);
   }
-  const st = statSync3(filePath);
+  const st = statSync4(filePath);
   if (st.isDirectory() && opts.recursive !== true) {
     throw new Error(`Refusing to delete directory without recursive: true (${filePath})`);
   }
-  rmSync2(filePath, { recursive: opts.recursive === true, force: false });
+  rmSync3(filePath, { recursive: opts.recursive === true, force: false });
   return { ok: true, path: filePath, deleted: true };
 }
 function systemRenameFile(appDir, opts) {
@@ -1090,27 +2564,27 @@ function systemRenameFile(appDir, opts) {
   const toPath = resolveAppSystemPath(appDir, opts.to);
   assertNotProtectedRootTarget(appDir, fromPath, "rename");
   assertNotProtectedRootTarget(appDir, toPath, "overwrite");
-  if (!existsSync3(fromPath)) {
+  if (!existsSync4(fromPath)) {
     throw new Error(`Source path not found: ${fromPath}`);
   }
-  if (fromPath !== toPath && existsSync3(toPath) && opts.overwrite !== true) {
+  if (fromPath !== toPath && existsSync4(toPath) && opts.overwrite !== true) {
     throw new Error(`Destination already exists: ${toPath}`);
   }
-  mkdirSync2(dirname(toPath), { recursive: true });
+  mkdirSync3(dirname2(toPath), { recursive: true });
   renameSync(fromPath, toPath);
   return { ok: true, from: fromPath, to: toPath };
 }
 function systemMkdir(appDir, opts) {
   const targetDir = resolveAppSystemPath(appDir, opts.path);
-  mkdirSync2(targetDir, { recursive: opts.recursive !== false });
+  mkdirSync3(targetDir, { recursive: opts.recursive !== false });
   return { ok: true, path: targetDir };
 }
 function systemListDir(appDir, opts) {
   const targetDir = resolveAppSystemPath(appDir, opts.path, { allowDefaultToAppDir: true });
-  if (!existsSync3(targetDir)) {
+  if (!existsSync4(targetDir)) {
     return { ok: true, path: targetDir, entries: [] };
   }
-  const st = statSync3(targetDir);
+  const st = statSync4(targetDir);
   if (!st.isDirectory()) {
     throw new Error(`Not a directory: ${targetDir}`);
   }
@@ -1120,7 +2594,7 @@ function systemListDir(appDir, opts) {
   const entries = [];
   const walk = (dir, depth) => {
     if (entries.length >= 2e3) return;
-    for (const dirent of readdirSync2(dir, { withFileTypes: true })) {
+    for (const dirent of readdirSync3(dir, { withFileTypes: true })) {
       if (entries.length >= 2e3) return;
       if (dirent.name === ".DS_Store" || dirent.name === "node_modules" || dirent.name === ".git") {
         continue;
@@ -1128,10 +2602,10 @@ function systemListDir(appDir, opts) {
       if (!includeHidden && dirent.name.startsWith(".")) {
         continue;
       }
-      const full = join3(dir, dirent.name);
+      const full = join4(dir, dirent.name);
       let childStat;
       try {
-        childStat = statSync3(full);
+        childStat = statSync4(full);
       } catch {
         continue;
       }
@@ -1158,7 +2632,7 @@ function systemListDir(appDir, opts) {
 }
 async function systemRevealInFinder(appDir, targetPath) {
   const resolved = resolveAppSystemPath(appDir, targetPath);
-  if (!existsSync3(resolved)) {
+  if (!existsSync4(resolved)) {
     throw new Error(`Path not found: ${resolved}`);
   }
   if (process.platform === "darwin") {
@@ -1179,7 +2653,7 @@ async function systemOpenExternal(appDir, target) {
     throw new Error(`Unsupported URL scheme: ${raw.split(":")[0]}`);
   }
   const resolved = resolveAppSystemPath(appDir, raw);
-  if (!existsSync3(resolved)) {
+  if (!existsSync4(resolved)) {
     throw new Error(`File not found: ${resolved}`);
   }
   if (process.platform === "darwin") {
@@ -1334,14 +2808,6 @@ async function netFetchProxy(opts, parentSignal) {
   }
 }
 
-// src/host/types-dsh.ts
-function getHostService(ctx, serviceName) {
-  if (typeof ctx.get === "function") {
-    return ctx.get(serviceName);
-  }
-  return ctx[serviceName];
-}
-
 // src/host/bridge.ts
 var WS_MAGIC_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 var MAX_HTTP_BODY_BYTES = 16 * 1024 * 1024;
@@ -1356,6 +2822,300 @@ var ALLOWED_IMAGE_MEDIA_TYPES = /* @__PURE__ */ new Set([
   "image/jpeg",
   "image/webp"
 ]);
+var MAX_TOOL_INPUT_CHARS = 3e3;
+var MAX_TOOL_OUTPUT_CHARS = 4e3;
+var MAX_TOOL_SUMMARY_CHARS = 80;
+var INTERNAL_REMINDER_BLOCK_RE = /<(system-reminder|skill_content|command-message|local-command-stdout)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gi;
+var INTERNAL_REMINDER_UNCLOSED_RE = /<(system-reminder|skill_content|command-message|local-command-stdout)(?:\s[^>]*)?>[\s\S]*$/gi;
+function stripInternalReminderMarkup(text) {
+  if (typeof text !== "string" || !text) return "";
+  let cleaned = text;
+  for (let i = 0; i < 4; i += 1) {
+    const next = cleaned.replace(INTERNAL_REMINDER_BLOCK_RE, "");
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+  return cleaned.replace(INTERNAL_REMINDER_UNCLOSED_RE, "").replace(/\n{3,}/g, "\n\n").trim();
+}
+function cleanSessionPreview(raw, maxLen = 120) {
+  let text = stripInternalReminderMarkup(raw);
+  const markerIdx = text.lastIndexOf("\u3010\u7528\u6237\u95EE\u9898\u3011");
+  if (markerIdx >= 0) {
+    text = text.slice(markerIdx + "\u3010\u7528\u6237\u95EE\u9898\u3011".length).replace(/^[:：\s]+/, "");
+  }
+  text = text.replace(/\s+/g, " ").trim();
+  if (text.length > maxLen) {
+    return `${text.slice(0, maxLen - 1).trimEnd()}\u2026`;
+  }
+  return text;
+}
+function capString(value, maxChars) {
+  if (value.length <= maxChars) return value;
+  return `${value.slice(0, Math.max(0, maxChars - 1))}\u2026`;
+}
+function stringifyToolInput(raw) {
+  if (raw === void 0 || raw === null) return void 0;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    return trimmed ? capString(trimmed, MAX_TOOL_INPUT_CHARS) : void 0;
+  }
+  try {
+    const serialized = JSON.stringify(raw, null, 2);
+    return serialized ? capString(serialized, MAX_TOOL_INPUT_CHARS) : void 0;
+  } catch {
+    const fallback = String(raw).trim();
+    return fallback ? capString(fallback, MAX_TOOL_INPUT_CHARS) : void 0;
+  }
+}
+function pickFirstCodeLine(code) {
+  const lines = code.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return "";
+  const nonComment = lines.find(
+    (l) => !l.startsWith("#") && !l.startsWith("//") && !l.startsWith("/*") && !l.startsWith("*")
+  );
+  return nonComment ?? lines[0];
+}
+function summarizeToolInput(raw) {
+  if (raw === void 0 || raw === null) return void 0;
+  let parsed = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return void 0;
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        parsed = trimmed;
+      }
+    } else {
+      parsed = trimmed;
+    }
+  }
+  let candidate = "";
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    const obj = parsed;
+    const primaryKeys = [
+      "path",
+      "file_path",
+      "filePath",
+      "filepath",
+      "target_path",
+      "targetPath",
+      "dir",
+      "directory",
+      "command",
+      "cmd",
+      "shell_command",
+      "query",
+      "q",
+      "pattern",
+      "regex",
+      "search",
+      "keyword",
+      "url",
+      "href"
+    ];
+    for (const key of primaryKeys) {
+      const v = obj[key];
+      if (typeof v === "string" && v.trim()) {
+        candidate = v.trim();
+        break;
+      }
+    }
+    if (!candidate) {
+      for (const codeKey of ["code", "script", "source", "expression"]) {
+        const v = obj[codeKey];
+        if (typeof v === "string" && v.trim()) {
+          candidate = pickFirstCodeLine(v);
+          break;
+        }
+      }
+    }
+    if (!candidate) {
+      for (const key of ["title", "name", "prompt", "message", "text", "goal", "task"]) {
+        const v = obj[key];
+        if (typeof v === "string" && v.trim()) {
+          candidate = pickFirstCodeLine(v);
+          break;
+        }
+      }
+    }
+    if (!candidate) {
+      for (const v of Object.values(obj)) {
+        if (typeof v === "string" && v.trim()) {
+          candidate = pickFirstCodeLine(v);
+          break;
+        }
+      }
+    }
+    if (!candidate) {
+      try {
+        const compact = JSON.stringify(obj);
+        if (compact && compact !== "{}") candidate = compact;
+      } catch {
+      }
+    }
+  } else if (typeof parsed === "string") {
+    candidate = pickFirstCodeLine(parsed);
+  } else if (Array.isArray(parsed) && parsed.length > 0) {
+    try {
+      candidate = JSON.stringify(parsed);
+    } catch {
+      candidate = String(parsed);
+    }
+  }
+  const singleLine = candidate.replace(/\s+/g, " ").trim();
+  if (!singleLine) return void 0;
+  return singleLine.length > MAX_TOOL_SUMMARY_CHARS ? `${singleLine.slice(0, MAX_TOOL_SUMMARY_CHARS - 1).trimEnd()}\u2026` : singleLine;
+}
+function extractToolOutputText(raw) {
+  if (raw === void 0 || raw === null) return "";
+  if (typeof raw === "string") return raw;
+  if (Array.isArray(raw)) {
+    const parts = [];
+    for (const item of raw) {
+      if (typeof item === "string") {
+        if (item) parts.push(item);
+      } else if (item && typeof item === "object") {
+        const rec = item;
+        if (typeof rec.text === "string") {
+          parts.push(rec.text);
+        } else if ("content" in rec) {
+          const nested = extractToolOutputText(rec.content);
+          if (nested) parts.push(nested);
+        } else {
+          try {
+            parts.push(JSON.stringify(rec));
+          } catch {
+          }
+        }
+      }
+    }
+    return parts.join("\n");
+  }
+  if (typeof raw === "object") {
+    const rec = raw;
+    if (typeof rec.text === "string") return rec.text;
+    if (typeof rec.stdout === "string" || typeof rec.stderr === "string") {
+      const outParts = [];
+      if (typeof rec.stdout === "string" && rec.stdout) outParts.push(rec.stdout);
+      if (typeof rec.stderr === "string" && rec.stderr) outParts.push(rec.stderr);
+      if (outParts.length > 0) return outParts.join("\n");
+    }
+    if ("output" in rec && rec.output !== void 0) return extractToolOutputText(rec.output);
+    if ("result" in rec && rec.result !== void 0) return extractToolOutputText(rec.result);
+    if ("content" in rec && rec.content !== void 0) return extractToolOutputText(rec.content);
+    if (typeof rec.message === "string") return rec.message;
+    try {
+      return JSON.stringify(rec, null, 2);
+    } catch {
+      return String(rec);
+    }
+  }
+  return String(raw);
+}
+function extractReasoningFromContent(content, fallback) {
+  const parts = [];
+  if (Array.isArray(content)) {
+    for (const block of content) {
+      if (!block || typeof block !== "object") continue;
+      const rec = block;
+      if (rec.type === "reasoning" || rec.type === "thinking") {
+        const chunk = typeof rec.text === "string" ? rec.text : typeof rec.thinking === "string" ? rec.thinking : typeof rec.reasoning === "string" ? rec.reasoning : rec.content !== void 0 ? extractTextFromContent(rec.content) : "";
+        if (chunk.trim()) parts.push(chunk.trim());
+      }
+    }
+  }
+  if (parts.length === 0 && typeof fallback === "string" && fallback.trim()) {
+    parts.push(fallback.trim());
+  }
+  return parts.length > 0 ? parts.join("\n\n") : void 0;
+}
+function hasNonTextUserAttachment(content) {
+  if (!Array.isArray(content)) return false;
+  for (const block of content) {
+    if (!block || typeof block !== "object") continue;
+    const rec = block;
+    const bType = typeof rec.type === "string" ? rec.type : "";
+    if (bType === "text" || bType === "thinking" || bType === "reasoning" || bType === "tool-call" || bType === "tool_use" || bType === "tool-result" || bType === "tool_result") {
+      continue;
+    }
+    if (bType === "image" || bType === "image_url" || bType === "file" || bType === "audio" || bType === "video" || bType === "document" || bType === "attachment" || Boolean(rec.attachment && typeof rec.attachment === "object")) {
+      return true;
+    }
+  }
+  return false;
+}
+function parseEventTimestampMs(ev, data) {
+  const raw = ev.timestamp ?? ev.createdAt ?? data.timestamp ?? data.createdAt;
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string" && raw.trim()) {
+    const parsed = Date.parse(raw);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return void 0;
+}
+function parseNonNegativeDurationMs(...candidates) {
+  for (const c of candidates) {
+    if (typeof c === "number" && Number.isFinite(c) && c >= 0) {
+      return Math.round(c);
+    }
+  }
+  return void 0;
+}
+function extractToolResultsFromEvent(ev) {
+  const results = [];
+  const data = ev.data && typeof ev.data === "object" ? ev.data : ev;
+  const messageObj = data.message && typeof data.message === "object" ? data.message : data;
+  const tsMs = parseEventTimestampMs(ev, data);
+  const evType = typeof ev.type === "string" ? ev.type : "";
+  if (evType === "tool/result" || evType === "tool-result" || evType === "tool_result") {
+    const callIdCandidate = data.toolCallId ?? data.callId ?? data.tool_use_id ?? messageObj.toolCallId ?? messageObj.callId ?? messageObj.tool_use_id ?? ev.toolCallId ?? ev.callId ?? ev.tool_use_id ?? data.id ?? ev.id;
+    const callId = typeof callIdCandidate === "string" && callIdCandidate.trim() ? callIdCandidate.trim() : void 0;
+    const nameCandidate = data.toolName ?? data.name ?? messageObj.toolName ?? messageObj.name ?? ev.toolName ?? ev.name;
+    const toolName = typeof nameCandidate === "string" && nameCandidate.trim() ? nameCandidate.trim() : void 0;
+    const rawError = data.error ?? messageObj.error ?? ev.error;
+    const isError = data.isError === true || data.is_error === true || messageObj.isError === true || messageObj.is_error === true || ev.isError === true || ev.is_error === true || data.status === "error" || messageObj.status === "error" || ev.status === "error" || data.ok === false || Boolean(rawError && rawError !== false);
+    const rawOut = data.output ?? data.result ?? data.content ?? messageObj.output ?? messageObj.result ?? messageObj.content ?? ev.output ?? ev.result ?? ev.content ?? (rawError && rawError !== true ? rawError : void 0);
+    const output = capString(extractToolOutputText(rawOut).trim(), MAX_TOOL_OUTPUT_CHARS);
+    const durationMs = parseNonNegativeDurationMs(
+      data.durationMs,
+      data.duration_ms,
+      data.elapsedMs,
+      messageObj.durationMs,
+      messageObj.duration_ms,
+      messageObj.elapsedMs,
+      ev.durationMs,
+      ev.duration_ms,
+      ev.elapsedMs
+    );
+    results.push({ callId, toolName, output, isError, durationMs, tsMs });
+    return results;
+  }
+  const content = messageObj.content ?? data.content ?? ev.content;
+  if (Array.isArray(content)) {
+    for (const block of content) {
+      if (!block || typeof block !== "object") continue;
+      const rec = block;
+      if (rec.type !== "tool-result" && rec.type !== "tool_result") continue;
+      const callIdCandidate = rec.toolCallId ?? rec.callId ?? rec.tool_use_id ?? rec.id;
+      const callId = typeof callIdCandidate === "string" && callIdCandidate.trim() ? callIdCandidate.trim() : void 0;
+      const nameCandidate = rec.toolName ?? rec.name;
+      const toolName = typeof nameCandidate === "string" && nameCandidate.trim() ? nameCandidate.trim() : void 0;
+      const rawError = rec.error;
+      const isError = rec.isError === true || rec.is_error === true || rec.status === "error" || rec.ok === false || Boolean(rawError && rawError !== false);
+      const rawOut = rec.output ?? rec.result ?? rec.content ?? rec.text ?? (rawError && rawError !== true ? rawError : void 0);
+      const output = capString(extractToolOutputText(rawOut).trim(), MAX_TOOL_OUTPUT_CHARS);
+      const durationMs = parseNonNegativeDurationMs(
+        rec.durationMs,
+        rec.duration_ms,
+        rec.elapsedMs
+      );
+      results.push({ callId, toolName, output, isError, durationMs, tsMs });
+    }
+  }
+  return results;
+}
 function extractTextFromContent(content) {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
@@ -1367,7 +3127,7 @@ function extractTextFromContent(content) {
         const rec = block;
         if (rec.type === "text" && typeof rec.text === "string") {
           parts.push(rec.text);
-        } else if (typeof rec.text === "string" && rec.type !== "thinking" && rec.type !== "reasoning") {
+        } else if (typeof rec.text === "string" && rec.type !== "thinking" && rec.type !== "reasoning" && rec.type !== "tool-result" && rec.type !== "tool_result" && rec.type !== "tool-call" && rec.type !== "tool_use") {
           parts.push(rec.text);
         }
       }
@@ -1399,27 +3159,48 @@ function extractMessageFromEvent(ev) {
   const data = ev.data && typeof ev.data === "object" ? ev.data : ev;
   const messageObj = data.message && typeof data.message === "object" ? data.message : data;
   const content = messageObj.content ?? data.content ?? ev.content;
-  const text = extractTextFromContent(content);
+  if (role === "user") {
+    const isMetaUser = ev.isMeta === true || data.isMeta === true || messageObj.isMeta === true || ev.synthetic === true || data.synthetic === true || messageObj.synthetic === true || ev.hidden === true || data.hidden === true || messageObj.hidden === true;
+    if (isMetaUser) return null;
+  }
+  const rawText = extractTextFromContent(content);
+  const text = role === "user" ? stripInternalReminderMarkup(rawText) : rawText;
+  if (role === "user" && !text && !hasNonTextUserAttachment(content)) {
+    return null;
+  }
   const seq = typeof ev.seq === "number" ? ev.seq : void 0;
-  const tsRaw = ev.timestamp ?? ev.createdAt ?? data.timestamp;
+  const tsRaw = ev.timestamp ?? ev.createdAt ?? data.timestamp ?? data.createdAt;
   const timestamp = typeof tsRaw === "string" ? tsRaw : typeof tsRaw === "number" ? new Date(tsRaw).toISOString() : void 0;
   const id = typeof messageObj.id === "string" && messageObj.id || typeof ev.id === "string" && ev.id || (seq !== void 0 ? `msg-${seq}` : randomUUID());
+  const reasoning = role === "assistant" ? extractReasoningFromContent(content, messageObj.reasoning ?? data.reasoning) : void 0;
   const tools = [];
   const visuals = [];
-  if (Array.isArray(content)) {
+  if (role === "assistant" && Array.isArray(content)) {
     for (const block of content) {
       if (!block || typeof block !== "object") continue;
       const rec = block;
-      if (rec.type === "tool-call" && typeof rec.name === "string") {
+      if (rec.type === "tool-call" || rec.type === "tool_use") {
+        const toolName = typeof rec.name === "string" && rec.name ? rec.name : typeof rec.toolName === "string" && rec.toolName ? rec.toolName : "";
+        if (!toolName) continue;
+        const callId = typeof rec.id === "string" && rec.id || typeof rec.toolCallId === "string" && rec.toolCallId || typeof rec.callId === "string" && rec.callId || void 0;
+        const rawArgs = rec.arguments !== void 0 ? rec.arguments : rec.input;
+        const input = stringifyToolInput(rawArgs);
+        const summary = summarizeToolInput(rawArgs);
         tools.push({
-          id: typeof rec.id === "string" ? rec.id : void 0,
-          name: rec.name
+          ...callId ? { id: callId } : {},
+          name: toolName,
+          ...summary ? { summary } : {},
+          ...input ? { input } : {}
         });
-        if (rec.name === "render_visual" && typeof rec.arguments === "string") {
-          try {
-            const parsed = JSON.parse(rec.arguments);
-            if (parsed && typeof parsed === "object") visuals.push(parsed);
-          } catch {
+        if (toolName === "render_visual") {
+          if (typeof rawArgs === "string") {
+            try {
+              const parsed = JSON.parse(rawArgs);
+              if (parsed && typeof parsed === "object") visuals.push(parsed);
+            } catch {
+            }
+          } else if (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs)) {
+            visuals.push(rawArgs);
           }
         }
       }
@@ -1429,6 +3210,7 @@ function extractMessageFromEvent(ev) {
     id,
     role,
     text,
+    ...reasoning ? { reasoning } : {},
     content,
     seq,
     timestamp,
@@ -1443,14 +3225,55 @@ function extractMessagesFromRecords(records) {
   if (!Array.isArray(records)) {
     return { messages, lastAssistantText };
   }
+  const toolTraceById = /* @__PURE__ */ new Map();
+  const allTraces = [];
+  const attachToolResult = (res) => {
+    let target = res.callId ? toolTraceById.get(res.callId) : void 0;
+    if (!target && res.toolName) {
+      for (let i = allTraces.length - 1; i >= 0; i -= 1) {
+        const candidate = allTraces[i];
+        if (candidate.trace.name === res.toolName && candidate.trace.status === void 0) {
+          target = candidate;
+          break;
+        }
+      }
+    }
+    if (!target) return;
+    target.trace.status = res.isError ? "error" : "done";
+    if (res.output) {
+      target.trace.output = res.output;
+    }
+    if (res.durationMs !== void 0) {
+      target.trace.durationMs = res.durationMs;
+    } else if (target.callTsMs !== void 0 && res.tsMs !== void 0 && res.tsMs >= target.callTsMs) {
+      target.trace.durationMs = Math.round(res.tsMs - target.callTsMs);
+    }
+  };
   for (const record of records) {
     const ev = unwrapSessionEvent(record);
     if (!ev) continue;
+    const toolResults = extractToolResultsFromEvent(ev);
+    for (const tr of toolResults) {
+      attachToolResult(tr);
+    }
     const msg = extractMessageFromEvent(ev);
     if (!msg) continue;
     messages.push(msg);
-    if (msg.role === "assistant" && msg.text) {
-      lastAssistantText = msg.text;
+    if (msg.role === "assistant") {
+      if (msg.text) {
+        lastAssistantText = msg.text;
+      }
+      if (Array.isArray(msg.tools) && msg.tools.length > 0) {
+        const data = ev.data && typeof ev.data === "object" ? ev.data : ev;
+        const callTsMs = parseEventTimestampMs(ev, data);
+        for (const trace of msg.tools) {
+          const entry = { trace, callTsMs };
+          allTraces.push(entry);
+          if (trace.id) {
+            toolTraceById.set(trace.id, entry);
+          }
+        }
+      }
     }
   }
   return { messages, lastAssistantText };
@@ -2745,7 +4568,7 @@ var CapabilityBridge = class {
     this.host = options?.host ?? "127.0.0.1";
     this.requestedPort = options?.port ?? 0;
     this.wsPollIntervalMs = options?.wsPollIntervalMs ?? 750;
-    this.runtimeFilePath = join4(registry.dataDir, "runtime.json");
+    this.runtimeFilePath = join5(registry.dataDir, "runtime.json");
     this.attachBuildPanelQuestionListener();
   }
   getLlmQueueStats() {
@@ -2814,14 +4637,14 @@ var CapabilityBridge = class {
       wsUrl: `ws://${this.host}:${this.boundPort}/ws`,
       startedAt: this.startedAt
     };
-    mkdirSync3(dirname2(this.runtimeFilePath), { recursive: true });
-    writeFileSync3(
+    mkdirSync4(dirname3(this.runtimeFilePath), { recursive: true });
+    writeFileSync4(
       this.runtimeFilePath,
       JSON.stringify(runtimeRecord, null, 2) + "\n",
       { encoding: "utf8", mode: 384 }
     );
     try {
-      chmodSync2(this.runtimeFilePath, 384);
+      chmodSync3(this.runtimeFilePath, 384);
     } catch {
     }
     this.attachBuildPanelQuestionListener();
@@ -3018,9 +4841,9 @@ var CapabilityBridge = class {
         srv.close(() => resolve10());
       });
     }
-    if (existsSync4(this.runtimeFilePath)) {
+    if (existsSync5(this.runtimeFilePath)) {
       try {
-        const parsed = JSON.parse(readFileSync4(this.runtimeFilePath, "utf8"));
+        const parsed = JSON.parse(readFileSync5(this.runtimeFilePath, "utf8"));
         if (parsed.pid === process.pid) {
           unlinkSync(this.runtimeFilePath);
         }
@@ -3157,8 +4980,8 @@ var CapabilityBridge = class {
         this.buildPanels.delete(appId);
       }
     }
-    const shellBin = join4(this.registry.pluginRoot, "native", "bin", "dsh-app-shell");
-    if (!existsSync4(shellBin)) return false;
+    const shellBin = join5(this.registry.pluginRoot, "native", "bin", "dsh-app-shell");
+    if (!existsSync5(shellBin)) return false;
     const token = this.registry.getOrCreateToken(appId);
     const panelUrl = `http://${this.host}:${this.boundPort}/v1/ui/build-panel?appId=${encodeURIComponent(appId)}&sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(token)}`;
     const payload = {
@@ -3276,7 +5099,7 @@ var CapabilityBridge = class {
             this.sendJson(res, 404, { ok: false, error: "GenUI asset not found." });
             return;
           }
-          const data2 = readFileSync4(resolvedAsset);
+          const data2 = readFileSync5(resolvedAsset);
           this.setCorsHeaders(res);
           res.writeHead(200, {
             "Content-Type": "application/javascript; charset=utf-8",
@@ -3290,12 +5113,12 @@ var CapabilityBridge = class {
           this.sendJson(res, 404, { ok: false, error: "SDK asset not found." });
           return;
         }
-        const resolvedSdk = resolveJailedFile(join4(this.registry.pluginRoot, "sdk"), relFile);
+        const resolvedSdk = resolveJailedFile(join5(this.registry.pluginRoot, "sdk"), relFile);
         if (!resolvedSdk) {
           this.sendJson(res, 404, { ok: false, error: "SDK asset not found." });
           return;
         }
-        const data = readFileSync4(resolvedSdk);
+        const data = readFileSync5(resolvedSdk);
         this.setCorsHeaders(res);
         res.writeHead(200, {
           "Content-Type": getMimeType(resolvedSdk),
@@ -3337,7 +5160,7 @@ var CapabilityBridge = class {
               this.sendJson(res, 404, { ok: false, error: "GenUI asset not found." });
               return;
             }
-            const data2 = readFileSync4(resolvedAsset);
+            const data2 = readFileSync5(resolvedAsset);
             this.setCorsHeaders(res);
             res.writeHead(200, {
               "Content-Type": "application/javascript; charset=utf-8",
@@ -3347,12 +5170,12 @@ var CapabilityBridge = class {
             res.end(data2);
             return;
           }
-          const resolvedSdk = resolveJailedFile(join4(this.registry.pluginRoot, "sdk"), relAsset);
+          const resolvedSdk = resolveJailedFile(join5(this.registry.pluginRoot, "sdk"), relAsset);
           if (!resolvedSdk) {
             this.sendJson(res, 404, { ok: false, error: "SDK asset not found." });
             return;
           }
-          const data = readFileSync4(resolvedSdk);
+          const data = readFileSync5(resolvedSdk);
           this.setCorsHeaders(res);
           res.writeHead(200, {
             "Content-Type": getMimeType(resolvedSdk),
@@ -3368,7 +5191,7 @@ var CapabilityBridge = class {
           return;
         }
         const appDir = this.registry.getAppDir(targetAppId);
-        const uiRoot = join4(appDir, "ui");
+        const uiRoot = join5(appDir, "ui");
         const defaultEntry = (manifest.runtime?.entry ?? "ui/index.html").replace(/^\/+/, "").replace(/^ui\/+/, "") || "index.html";
         const targetRel = relAsset || defaultEntry;
         const resolvedUi = resolveJailedFile(uiRoot, targetRel);
@@ -3387,7 +5210,7 @@ var CapabilityBridge = class {
         }
         let payloadBuf;
         if (mime.startsWith("text/html")) {
-          const rawHtml = readFileSync4(resolvedUi, "utf8");
+          const rawHtml = readFileSync5(resolvedUi, "utf8");
           const injected = injectEmbedBootstrapScript(rawHtml, {
             appId: targetAppId,
             token: assetAuth.token,
@@ -3398,7 +5221,7 @@ var CapabilityBridge = class {
           });
           payloadBuf = Buffer.from(injected, "utf8");
         } else {
-          payloadBuf = readFileSync4(resolvedUi);
+          payloadBuf = readFileSync5(resolvedUi);
         }
         this.setCorsHeaders(res);
         headers["Content-Length"] = payloadBuf.byteLength;
@@ -3428,7 +5251,7 @@ var CapabilityBridge = class {
             const manifest = this.registry.readManifest(targetAppId);
             if (manifest) {
               const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir);
-              if (manifest.displayMode === "app" && existsSync4(bundlePath)) {
+              if (manifest.displayMode === "app" && existsSync5(bundlePath)) {
                 try {
                   launchBundle(bundlePath);
                 } catch {
@@ -3521,12 +5344,12 @@ var CapabilityBridge = class {
         return;
       }
       if (method === "GET" && pathname === "/v1/ui/build-panel.js") {
-        const bundlePath = join4(this.registry.pluginRoot, "build-panel.js");
-        if (!existsSync4(bundlePath)) {
+        const bundlePath = join5(this.registry.pluginRoot, "build-panel.js");
+        if (!existsSync5(bundlePath)) {
           this.sendJson(res, 404, { ok: false, error: "build-panel.js bundle not found. Run npm run build." });
           return;
         }
-        const js = readFileSync4(bundlePath, "utf8");
+        const js = readFileSync5(bundlePath, "utf8");
         this.setCorsHeaders(res);
         res.writeHead(200, {
           "Content-Type": "application/javascript; charset=utf-8",
@@ -3602,9 +5425,9 @@ var CapabilityBridge = class {
         }
         let safeImagePath;
         if (typeof body.annotationImagePath === "string" && body.annotationImagePath.trim()) {
-          const absAppDir = resolve4(appDir);
-          const candidate = resolve4(body.annotationImagePath.trim());
-          if ((candidate === absAppDir || candidate.startsWith(absAppDir + "/")) && existsSync4(candidate)) {
+          const absAppDir = resolve5(appDir);
+          const candidate = resolve5(body.annotationImagePath.trim());
+          if ((candidate === absAppDir || candidate.startsWith(absAppDir + "/")) && existsSync5(candidate)) {
             safeImagePath = candidate;
           }
         }
@@ -3638,7 +5461,7 @@ var CapabilityBridge = class {
         ];
         if (safeImagePath) {
           try {
-            const imgData = readFileSync4(safeImagePath);
+            const imgData = readFileSync5(safeImagePath);
             if (imgData.length > 0 && imgData.length <= 6 * 1024 * 1024) {
               content.push({
                 type: "image",
@@ -3881,7 +5704,7 @@ var CapabilityBridge = class {
         const live = this.liveActivity ? this.liveActivity.snapshot(sessionId, { running, activeSubagents: 0, pendingInput }) : void 0;
         const tag = this.registry.getSessionTag(sessionId);
         const manifest = this.registry.readManifest(appId);
-        const bundleInstalled = manifest ? existsSync4(getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir)) : void 0;
+        const bundleInstalled = manifest ? existsSync5(getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir)) : void 0;
         this.sendJson(res, 200, {
           ok: true,
           sessionId,
@@ -3968,7 +5791,9 @@ var CapabilityBridge = class {
         const appDir = this.registry.getAppDir(appId);
         const scopeKey = typeof body.scopeKey === "string" && body.scopeKey.trim() ? body.scopeKey.trim() : void 0;
         const hidden = body.hidden !== false;
-        const title = typeof body.title === "string" && body.title.trim() ? body.title.trim() : void 0;
+        const pinned = typeof body.pinned === "boolean" ? body.pinned : void 0;
+        const rawTitle = typeof body.title === "string" ? cleanSessionTitle(body.title) : "";
+        const title = rawTitle || void 0;
         const created = await controller.create({
           cwd: appDir,
           agentPreset: preset,
@@ -4006,7 +5831,8 @@ var CapabilityBridge = class {
         this.registry.tagSession(sessionId, appId, "runtime", preset, {
           title,
           scopeKey,
-          hidden
+          hidden,
+          ...pinned !== void 0 ? { pinned } : {}
         });
         if (title && controller.rename) {
           try {
@@ -4021,7 +5847,8 @@ var CapabilityBridge = class {
           preset,
           title,
           scopeKey,
-          hidden
+          hidden,
+          ...pinned !== void 0 ? { pinned } : {}
         });
         return;
       }
@@ -4030,9 +5857,29 @@ var CapabilityBridge = class {
           return;
         }
         const scopeKeyFilter = (url.searchParams.get("scopeKey") ?? "").trim();
+        const qFilter = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+        const limitParam = url.searchParams.get("limit");
+        const offsetParam = url.searchParams.get("offset");
         const sessions = await this.registry.listSessionsForApp(appId, this.ctx);
-        const filteredRuntime = scopeKeyFilter ? sessions.runtime.filter((s) => s.scopeKey === scopeKeyFilter) : sessions.runtime;
-        this.sendJson(res, 200, { ok: true, sessions: filteredRuntime, all: sessions });
+        let filteredRuntime = scopeKeyFilter ? sessions.runtime.filter((s) => s.scopeKey === scopeKeyFilter) : sessions.runtime;
+        if (qFilter) {
+          filteredRuntime = filteredRuntime.filter((s) => {
+            const haystack = [s.title, s.preview, s.scopeKey].filter((v) => typeof v === "string" && v.length > 0).join("\n").toLowerCase();
+            return haystack.includes(qFilter);
+          });
+        }
+        const total = filteredRuntime.length;
+        const parsedOffset = offsetParam !== null && offsetParam !== "" ? Number(offsetParam) : 0;
+        const offset = Number.isFinite(parsedOffset) && parsedOffset > 0 ? Math.floor(parsedOffset) : 0;
+        const parsedLimit = limitParam !== null && limitParam !== "" ? Number(limitParam) : void 0;
+        const limit = parsedLimit !== void 0 && Number.isFinite(parsedLimit) && parsedLimit >= 0 ? Math.floor(parsedLimit) : void 0;
+        const pagedSessions = limit !== void 0 ? filteredRuntime.slice(offset, offset + limit) : offset > 0 ? filteredRuntime.slice(offset) : filteredRuntime;
+        this.sendJson(res, 200, {
+          ok: true,
+          sessions: pagedSessions,
+          total,
+          all: sessions
+        });
         return;
       }
       const agentSessionDirectMatch = /^\/v1\/agent\/sessions\/([^/]+)$/.exec(pathname);
@@ -4055,10 +5902,14 @@ var CapabilityBridge = class {
         if (method === "PATCH") {
           const body = await this.readJsonBody(req);
           const patch = {};
-          if (typeof body.title === "string") patch.title = body.title.trim();
+          if (typeof body.title === "string") patch.title = cleanSessionTitle(body.title);
           if (typeof body.scopeKey === "string") patch.scopeKey = body.scopeKey.trim();
           if (typeof body.hidden === "boolean") patch.hidden = body.hidden;
-          if (typeof body.preview === "string") patch.preview = body.preview.trim();
+          if (typeof body.preview === "string") patch.preview = cleanSessionPreview(body.preview);
+          if (typeof body.pinned === "boolean") patch.pinned = body.pinned;
+          if (typeof body.messageCount === "number" && Number.isFinite(body.messageCount) && body.messageCount >= 0) {
+            patch.messageCount = Math.floor(body.messageCount);
+          }
           const updated = this.registry.updateSessionTag(sessionId, patch);
           if (patch.title && typeof controller?.rename === "function") {
             try {
@@ -4149,10 +6000,13 @@ var CapabilityBridge = class {
             },
             signal
           );
-          const previewText = extractTextFromContent(content).trim().slice(0, 120);
-          if (previewText) {
-            this.registry.updateSessionTag(sessionId, { preview: previewText });
-          }
+          const previewText = cleanSessionPreview(extractTextFromContent(content), 120);
+          const prevTag = this.registry.getSessionTag(sessionId);
+          const nextMessageCount = (prevTag?.messageCount ?? 0) + 1;
+          this.registry.updateSessionTag(sessionId, {
+            ...previewText ? { preview: previewText } : {},
+            messageCount: nextMessageCount
+          });
           this.sendJson(res, 200, { ok: true, sessionId, requestId, result });
           return;
         }
@@ -4193,14 +6047,29 @@ var CapabilityBridge = class {
           });
           const records = Array.isArray(page.records) ? page.records : [];
           const { messages, lastAssistantText } = extractMessagesFromRecords(records);
+          let timeline = null;
+          if (typeof controller.projections === "function") {
+            try {
+              const proj = await controller.projections({ sessionId }, signal);
+              const projValues = proj?.values ?? proj;
+              const rawTl = proj?.timeline ?? projValues?.timeline;
+              if (rawTl && Array.isArray(rawTl.trees)) {
+                timeline = rawTl;
+              }
+            } catch {
+            }
+          }
           const tag = this.registry.getSessionTag(sessionId);
           this.sendJson(res, 200, {
             ok: true,
             sessionId,
             title: tag?.title ?? "",
             scopeKey: tag?.scopeKey,
+            pinned: Boolean(tag?.pinned),
+            ...typeof tag?.messageCount === "number" ? { messageCount: tag.messageCount } : {},
             messages,
             lastAssistantText,
+            timeline,
             cursor: page.cursor ?? 0,
             hasMore: Boolean(page.hasMore),
             records
@@ -5400,6 +7269,8 @@ var CapabilityBridge = class {
               sessionId,
               role: "assistant",
               text: extracted.text,
+              ...extracted.reasoning ? { reasoning: extracted.reasoning } : {},
+              ...extracted.tools ? { tools: extracted.tools } : {},
               event: unwrapped
             });
           }
@@ -5511,18 +7382,18 @@ var CapabilityBridge = class {
 };
 
 // src/host/helper-manager.ts
-import { spawn as spawn2, spawnSync as spawnSync2 } from "node:child_process";
-import { createHash as createHash3, randomBytes, timingSafeEqual } from "node:crypto";
+import { spawn as spawn2, spawnSync as spawnSync3 } from "node:child_process";
+import { createHash as createHash3, randomBytes as randomBytes2, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 import {
-  chmodSync as chmodSync3,
+  chmodSync as chmodSync4,
   copyFileSync as copyFileSync2,
-  existsSync as existsSync5,
-  mkdirSync as mkdirSync4,
-  readFileSync as readFileSync5,
-  rmSync as rmSync3,
-  writeFileSync as writeFileSync4
+  existsSync as existsSync6,
+  mkdirSync as mkdirSync5,
+  readFileSync as readFileSync6,
+  rmSync as rmSync4,
+  writeFileSync as writeFileSync5
 } from "node:fs";
-import { dirname as dirname3, join as join5, resolve as resolve5 } from "node:path";
+import { dirname as dirname4, join as join6, resolve as resolve6 } from "node:path";
 var HELPER_BUNDLE_ID = "com.deepseek.dsh.app-center.helper";
 var HELPER_APP_NAME = "DSH App Center Helper.app";
 var HELPER_EXECUTABLE_NAME = "dsh-app-helper";
@@ -5590,14 +7461,14 @@ var HelperManager = class {
   lastConflicts = [];
   ensureInFlight = null;
   constructor(options) {
-    this.dataDir = resolve5(options.dataDir);
-    this.pluginRoot = resolve5(options.pluginRoot);
-    this.helperDir = join5(this.dataDir, "helper");
-    this.bundlePath = join5(this.helperDir, HELPER_APP_NAME);
-    this.runtimeFilePath = join5(this.dataDir, "helper-runtime.json");
-    this.tokenFilePath = join5(this.dataDir, "helper-token");
-    this.helperBinaryPath = resolve5(
-      options.helperBinaryPath ?? join5(this.pluginRoot, "native", "bin", HELPER_EXECUTABLE_NAME)
+    this.dataDir = resolve6(options.dataDir);
+    this.pluginRoot = resolve6(options.pluginRoot);
+    this.helperDir = join6(this.dataDir, "helper");
+    this.bundlePath = join6(this.helperDir, HELPER_APP_NAME);
+    this.runtimeFilePath = join6(this.dataDir, "helper-runtime.json");
+    this.tokenFilePath = join6(this.dataDir, "helper-token");
+    this.helperBinaryPath = resolve6(
+      options.helperBinaryPath ?? join6(this.pluginRoot, "native", "bin", HELPER_EXECUTABLE_NAME)
     );
     this.skipCodesign = options.skipCodesign === true;
     this.disabled = options.disabled ?? ((process.env.DSH_APP_CENTER_DISABLE_HELPER === "1" || process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1") && process.env.DSH_APP_CENTER_ENABLE_HELPER !== "1" && !options.mockControlBaseUrl);
@@ -5610,18 +7481,18 @@ var HelperManager = class {
   }
   getHelperToken() {
     if (this.mockToken) return this.mockToken;
-    if (existsSync5(this.tokenFilePath)) {
+    if (existsSync6(this.tokenFilePath)) {
       try {
-        const existing = readFileSync5(this.tokenFilePath, "utf8").trim();
+        const existing = readFileSync6(this.tokenFilePath, "utf8").trim();
         if (existing.length >= 24) return existing;
       } catch {
       }
     }
-    const token = randomBytes(32).toString("base64url");
-    mkdirSync4(dirname3(this.tokenFilePath), { recursive: true });
-    writeFileSync4(this.tokenFilePath, token + "\n", { encoding: "utf8", mode: 384 });
+    const token = randomBytes2(32).toString("base64url");
+    mkdirSync5(dirname4(this.tokenFilePath), { recursive: true });
+    writeFileSync5(this.tokenFilePath, token + "\n", { encoding: "utf8", mode: 384 });
     try {
-      chmodSync3(this.tokenFilePath, 384);
+      chmodSync4(this.tokenFilePath, 384);
     } catch {
     }
     return token;
@@ -5632,40 +7503,40 @@ var HelperManager = class {
     const a = Buffer.from(expected, "utf8");
     const b = Buffer.from(candidate, "utf8");
     if (a.length !== b.length) return false;
-    return timingSafeEqual(a, b);
+    return timingSafeEqual2(a, b);
   }
   getLastHotkeyConflicts() {
     return [...this.lastConflicts];
   }
   getExpectedBinarySha() {
     const shaFile = `${this.helperBinaryPath}.sha256`;
-    if (existsSync5(shaFile)) {
+    if (existsSync6(shaFile)) {
       try {
-        const recorded = readFileSync5(shaFile, "utf8").trim();
+        const recorded = readFileSync6(shaFile, "utf8").trim();
         if (recorded) return recorded;
       } catch {
       }
     }
-    if (!existsSync5(this.helperBinaryPath)) return null;
+    if (!existsSync6(this.helperBinaryPath)) return null;
     try {
-      return createHash3("sha256").update(readFileSync5(this.helperBinaryPath)).digest("hex");
+      return createHash3("sha256").update(readFileSync6(this.helperBinaryPath)).digest("hex");
     } catch {
       return null;
     }
   }
   getInstalledBinarySha() {
-    const shaPath = join5(this.bundlePath, "Contents", "Resources", "binary.sha256");
-    if (!existsSync5(shaPath)) return null;
+    const shaPath = join6(this.bundlePath, "Contents", "Resources", "binary.sha256");
+    if (!existsSync6(shaPath)) return null;
     try {
-      return readFileSync5(shaPath, "utf8").trim() || null;
+      return readFileSync6(shaPath, "utf8").trim() || null;
     } catch {
       return null;
     }
   }
   isInstalled() {
     if (this.mockControlBaseUrl) return true;
-    return existsSync5(
-      join5(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME)
+    return existsSync6(
+      join6(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME)
     );
   }
   /**
@@ -5679,7 +7550,7 @@ var HelperManager = class {
     if (process.platform !== "darwin") {
       return { installed: false, updated: false, error: "Helper App is macOS-only." };
     }
-    if (!existsSync5(this.helperBinaryPath)) {
+    if (!existsSync6(this.helperBinaryPath)) {
       return {
         installed: false,
         updated: false,
@@ -5688,26 +7559,26 @@ var HelperManager = class {
     }
     const expectedSha = this.getExpectedBinarySha() ?? "";
     const installedSha = this.getInstalledBinarySha();
-    const execPath = join5(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME);
-    if (!options?.force && existsSync5(execPath) && installedSha && installedSha === expectedSha) {
+    const execPath = join6(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME);
+    if (!options?.force && existsSync6(execPath) && installedSha && installedSha === expectedSha) {
       return { installed: true, updated: false, binarySha: installedSha };
     }
     this.stopLocalProcess();
-    mkdirSync4(this.helperDir, { recursive: true });
-    if (existsSync5(this.bundlePath)) {
-      rmSync3(this.bundlePath, { recursive: true, force: true });
+    mkdirSync5(this.helperDir, { recursive: true });
+    if (existsSync6(this.bundlePath)) {
+      rmSync4(this.bundlePath, { recursive: true, force: true });
     }
-    const contentsDir = join5(this.bundlePath, "Contents");
-    const macosDir = join5(contentsDir, "MacOS");
-    const resourcesDir = join5(contentsDir, "Resources");
-    mkdirSync4(macosDir, { recursive: true });
-    mkdirSync4(resourcesDir, { recursive: true });
+    const contentsDir = join6(this.bundlePath, "Contents");
+    const macosDir = join6(contentsDir, "MacOS");
+    const resourcesDir = join6(contentsDir, "Resources");
+    mkdirSync5(macosDir, { recursive: true });
+    mkdirSync5(resourcesDir, { recursive: true });
     copyFileSync2(this.helperBinaryPath, execPath);
-    chmodSync3(execPath, 493);
-    writeFileSync4(join5(contentsDir, "Info.plist"), buildHelperInfoPlist(), "utf8");
-    writeFileSync4(join5(resourcesDir, "binary.sha256"), expectedSha + "\n", "utf8");
+    chmodSync4(execPath, 493);
+    writeFileSync5(join6(contentsDir, "Info.plist"), buildHelperInfoPlist(), "utf8");
+    writeFileSync5(join6(resourcesDir, "binary.sha256"), expectedSha + "\n", "utf8");
     if (!this.skipCodesign && process.platform === "darwin") {
-      const sign = spawnSync2(
+      const sign = spawnSync3(
         "/usr/bin/codesign",
         ["--force", "--deep", "--sign", "-", this.bundlePath],
         { encoding: "utf8", timeout: 3e4 }
@@ -5723,9 +7594,9 @@ var HelperManager = class {
     return { installed: true, updated: true, binarySha: expectedSha };
   }
   readRuntimeFile() {
-    if (!existsSync5(this.runtimeFilePath)) return null;
+    if (!existsSync6(this.runtimeFilePath)) return null;
     try {
-      const raw = JSON.parse(readFileSync5(this.runtimeFilePath, "utf8"));
+      const raw = JSON.parse(readFileSync6(this.runtimeFilePath, "utf8"));
       if (typeof raw.pid === "number" && typeof raw.port === "number" && raw.port > 0 && typeof raw.token === "string" && raw.token.length > 0) {
         return raw;
       }
@@ -5768,9 +7639,9 @@ var HelperManager = class {
       } catch {
       }
     }
-    if (existsSync5(this.runtimeFilePath)) {
+    if (existsSync6(this.runtimeFilePath)) {
       try {
-        rmSync3(this.runtimeFilePath, { force: true });
+        rmSync4(this.runtimeFilePath, { force: true });
       } catch {
       }
     }
@@ -5805,9 +7676,9 @@ var HelperManager = class {
         }
       }
       this.stopLocalProcess();
-      const execPath = join5(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME);
+      const execPath = join6(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME);
       const helperToken = this.getHelperToken();
-      mkdirSync4(dirname3(this.runtimeFilePath), { recursive: true });
+      mkdirSync5(dirname4(this.runtimeFilePath), { recursive: true });
       const args = [
         "--control-port",
         "0",
@@ -6085,1430 +7956,6 @@ import {
   utimesSync
 } from "node:fs";
 import { join as join7, resolve as resolve7, sep as sep3 } from "node:path";
-
-// src/host/registry.ts
-import { spawnSync as spawnSync3 } from "node:child_process";
-import { randomBytes as randomBytes2, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
-import {
-  chmodSync as chmodSync4,
-  cpSync,
-  existsSync as existsSync6,
-  mkdirSync as mkdirSync5,
-  readdirSync as readdirSync3,
-  readFileSync as readFileSync6,
-  realpathSync as realpathSync3,
-  rmSync as rmSync4,
-  statSync as statSync4,
-  writeFileSync as writeFileSync5
-} from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { dirname as dirname4, join as join6, resolve as resolve6, sep as sep2 } from "node:path";
-import { fileURLToPath } from "node:url";
-var APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
-var MAX_INLINE_ICON_BYTES = 64 * 1024;
-var MAX_INLINE_RASTER_ICON_BYTES = 512 * 1024;
-var MAX_STAT_CACHE_ENTRIES = 256;
-var GENERIC_SESSION_TITLES = /* @__PURE__ */ new Set([
-  "\u6784\u5EFA\u4E0E\u8FED\u4EE3\u4F1A\u8BDD",
-  "APP \u8FD0\u884C\u4F1A\u8BDD",
-  "Untitled",
-  "New Session",
-  "\u65B0\u4F1A\u8BDD"
-]);
-function isMeaningfulSessionTitle(title) {
-  if (typeof title !== "string") return false;
-  const trimmed = title.trim();
-  return trimmed.length > 0 && !GENERIC_SESSION_TITLES.has(trimmed);
-}
-function truncatePromptAsTitle(prompt) {
-  const first = prompt?.trim().split(/\r?\n/)[0]?.trim();
-  if (!first) return void 0;
-  return first.length > 36 ? `${first.slice(0, 36)}\u2026` : first;
-}
-function isChildSessionEntry(entry) {
-  const origin = entry.origin ?? entry.header?.origin;
-  const parentId = entry.parentSessionId ?? entry.header?.parentSession;
-  return origin === "subagent" || origin === "side" || Boolean(parentId);
-}
-function isRunningSubagentOf(entry, parentSessionId) {
-  const origin = entry.origin ?? entry.header?.origin;
-  const parentId = entry.parentSessionId ?? entry.header?.parentSession;
-  return origin === "subagent" && parentId === parentSessionId && Boolean(entry.running);
-}
-function normalizeShortcutKey(shortcut) {
-  return String(shortcut || "").trim().toLowerCase().replace(/\s+/g, "");
-}
-function normalizeHotkeyAction(action) {
-  if (action === "toggle-floating" || action === "focus-app" || action === "custom") {
-    return action;
-  }
-  return "toggle-floating";
-}
-function normalizeHotkeyBinding(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const rec = raw;
-  const id = typeof rec.id === "string" ? rec.id.trim() : "";
-  const appId = typeof rec.appId === "string" ? rec.appId.trim() : "";
-  const shortcut = typeof rec.shortcut === "string" ? rec.shortcut.trim() : "";
-  if (!id || !appId || !shortcut) return null;
-  return {
-    id,
-    appId,
-    shortcut,
-    action: normalizeHotkeyAction(rec.action),
-    label: typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : id,
-    enabled: rec.enabled !== false
-  };
-}
-function normalizeModelChoice(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const rec = raw;
-  const provider = typeof rec.provider === "string" ? rec.provider.trim() : "";
-  const model = typeof rec.model === "string" ? rec.model.trim() : "";
-  if (!provider || !model) return null;
-  const reasoningEffort = typeof rec.reasoningEffort === "string" && rec.reasoningEffort.trim() ? rec.reasoningEffort.trim() : void 0;
-  return { provider, model, ...reasoningEffort ? { reasoningEffort } : {} };
-}
-function deriveFormFactor(manifest) {
-  const runtime = manifest.runtime;
-  const trayEnabled = Boolean(runtime?.tray?.enabled);
-  const floatingEnabled = Boolean(runtime?.floating?.enabled);
-  const showOnLaunch = runtime?.window?.showOnLaunch !== false;
-  if (trayEnabled && !showOnLaunch) return "tray";
-  if (floatingEnabled && !showOnLaunch) return "floating";
-  if (trayEnabled && !runtime?.window) return "tray";
-  if (floatingEnabled) return "floating";
-  return "window";
-}
-function derivePrimaryShortcut(manifest) {
-  const hotkey = manifest.runtime?.hotkeys?.find(
-    (item) => typeof item?.shortcut === "string" && item.shortcut.trim().length > 0
-  )?.shortcut;
-  if (hotkey) return hotkey.trim();
-  const floatingShortcut = manifest.runtime?.floating?.shortcut;
-  if (typeof floatingShortcut === "string" && floatingShortcut.trim().length > 0) {
-    return floatingShortcut.trim();
-  }
-  return void 0;
-}
-function resolvePluginRoot(startDir) {
-  let current = startDir ? resolve6(startDir) : dirname4(fileURLToPath(import.meta.url));
-  for (let i = 0; i < 6; i += 1) {
-    const pkgPath = join6(current, "package.json");
-    if (existsSync6(pkgPath)) {
-      try {
-        const parsed = JSON.parse(readFileSync6(pkgPath, "utf8"));
-        if (parsed?.name === "dsh-app-center") {
-          return current;
-        }
-      } catch {
-      }
-    }
-    const parent = dirname4(current);
-    if (parent === current) break;
-    current = parent;
-  }
-  return resolve6(dirname4(fileURLToPath(import.meta.url)));
-}
-function isValidAppId(appId) {
-  return typeof appId === "string" && APP_ID_PATTERN.test(appId);
-}
-function normalizePathSafe(p) {
-  const abs = resolve6(p);
-  try {
-    return existsSync6(abs) ? realpathSync3(abs) : abs;
-  } catch {
-    return abs;
-  }
-}
-function pathMatchesAppDir(cwd, appDirReal) {
-  if (!cwd) return false;
-  const cwdReal = normalizePathSafe(cwd);
-  return cwdReal === appDirReal || cwdReal.startsWith(appDirReal + sep2);
-}
-function writeJsonFile(filePath, data, mode) {
-  mkdirSync5(dirname4(filePath), { recursive: true });
-  const text = JSON.stringify(data, null, 2) + "\n";
-  writeFileSync5(filePath, text, { encoding: "utf8", mode });
-  if (mode !== void 0) {
-    try {
-      chmodSync4(filePath, mode);
-    } catch {
-    }
-  }
-}
-function readJsonFile(filePath, fallback) {
-  if (!existsSync6(filePath)) return fallback;
-  try {
-    return JSON.parse(readFileSync6(filePath, "utf8"));
-  } catch {
-    return fallback;
-  }
-}
-function slugifyAppId(input) {
-  const ascii = input.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
-  if (ascii.length >= 2 && APP_ID_PATTERN.test(ascii)) {
-    return ascii;
-  }
-  const suffix = `${Date.now().toString(36)}-${randomBytes2(2).toString("hex")}`;
-  return `app-${suffix}`;
-}
-function deriveAppDisplayName(idea, explicitName) {
-  const trimmedName = explicitName?.trim();
-  if (trimmedName) return trimmedName.slice(0, 60);
-  const firstLine = idea.trim().split(/\r?\n/)[0]?.replace(/^[「『"']|[」』"']$/g, "").trim();
-  if (!firstLine) return "\u65B0\u5EFA APP";
-  return firstLine.length > 24 ? `${firstLine.slice(0, 24)}\u2026` : firstLine;
-}
-function toEpochMs(val) {
-  if (typeof val === "number" && Number.isFinite(val)) return val;
-  if (typeof val === "string") {
-    const parsed = Date.parse(val);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return 0;
-}
-var AppRegistry = class {
-  dataDir;
-  appsDir;
-  applicationsDir;
-  pluginRoot;
-  statePath;
-  tokensPath;
-  sessionsPath;
-  pendingNavPath;
-  statCache = /* @__PURE__ */ new Map();
-  constructor(options) {
-    this.dataDir = resolve6(
-      options?.dataDir ?? process.env.DSH_APP_CENTER_DIR ?? join6(homedir3(), ".dsh", "app-center")
-    );
-    this.appsDir = join6(this.dataDir, "apps");
-    this.applicationsDir = resolve6(
-      options?.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join6(homedir3(), "Applications")
-    );
-    this.pluginRoot = resolve6(options?.pluginRoot ?? resolvePluginRoot());
-    this.statePath = join6(this.dataDir, "state.json");
-    this.tokensPath = join6(this.dataDir, "tokens.json");
-    this.sessionsPath = join6(this.dataDir, "app-sessions.json");
-    this.pendingNavPath = join6(this.dataDir, "pending-nav.json");
-  }
-  ensureDataDirs() {
-    mkdirSync5(this.dataDir, { recursive: true });
-    mkdirSync5(this.appsDir, { recursive: true });
-  }
-  getAppDir(appId) {
-    if (!isValidAppId(appId)) {
-      throw new Error(`Invalid appId: "${appId}"`);
-    }
-    return join6(this.appsDir, appId);
-  }
-  /* ---------------- Mode & Global Policy State ---------------- */
-  readHostState() {
-    return readJsonFile(this.statePath, { mode: null, defaultCuaPolicy: "ask" });
-  }
-  getMode() {
-    const state = this.readHostState();
-    if (state.mode === "ordinary" || state.mode === "professional") {
-      return state.mode;
-    }
-    return null;
-  }
-  setMode(mode) {
-    if (mode !== "ordinary" && mode !== "professional") {
-      throw new Error(`Invalid mode: "${String(mode)}"`);
-    }
-    this.ensureDataDirs();
-    const prev = this.readHostState();
-    writeJsonFile(this.statePath, {
-      ...prev,
-      mode,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return mode;
-  }
-  getDefaultCuaPolicy() {
-    const state = this.readHostState();
-    return state.defaultCuaPolicy === "deny" ? "deny" : "ask";
-  }
-  setDefaultCuaPolicy(policy) {
-    if (policy !== "ask" && policy !== "deny") {
-      throw new Error(`Invalid defaultCuaPolicy: "${String(policy)}"`);
-    }
-    this.ensureDataDirs();
-    const prev = this.readHostState();
-    writeJsonFile(this.statePath, {
-      ...prev,
-      defaultCuaPolicy: policy,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return policy;
-  }
-  getOnboardingCompletedVersion() {
-    const state = this.readHostState();
-    const v = state.onboardingCompletedVersion;
-    return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
-  }
-  getPluginScopes() {
-    const state = this.readHostState();
-    return normalizePluginScopes(state.pluginScopes);
-  }
-  setPluginScopes(patch) {
-    this.ensureDataDirs();
-    const prev = this.readHostState();
-    const current = normalizePluginScopes(prev.pluginScopes);
-    const next = normalizePluginScopes({
-      betterPtc: patch.betterPtc ?? current.betterPtc,
-      betterAsk: patch.betterAsk ?? current.betterAsk,
-      visualChat: patch.visualChat ?? current.visualChat
-    });
-    writeJsonFile(this.statePath, {
-      ...prev,
-      pluginScopes: next,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return next;
-  }
-  /* ---------------- Centralized Global Hotkeys ---------------- */
-  listHotkeys() {
-    const state = this.readHostState();
-    if (!Array.isArray(state.hotkeys)) return [];
-    const out = [];
-    const seen = /* @__PURE__ */ new Set();
-    for (const item of state.hotkeys) {
-      const norm = normalizeHotkeyBinding(item);
-      if (!norm || seen.has(norm.id)) continue;
-      seen.add(norm.id);
-      out.push(norm);
-    }
-    return out;
-  }
-  writeHotkeys(hotkeys) {
-    this.ensureDataDirs();
-    const prev = this.readHostState();
-    writeJsonFile(this.statePath, {
-      ...prev,
-      hotkeys,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return hotkeys;
-  }
-  setHotkey(binding) {
-    const norm = normalizeHotkeyBinding(binding);
-    if (!norm) {
-      throw new Error("Invalid hotkey binding: id, appId, and shortcut are required.");
-    }
-    const existing = this.listHotkeys();
-    const conflicts = [];
-    const normKey = normalizeShortcutKey(norm.shortcut);
-    if (norm.enabled) {
-      for (const other of existing) {
-        if (other.id === norm.id || !other.enabled) continue;
-        if (normalizeShortcutKey(other.shortcut) === normKey) {
-          conflicts.push({
-            id: norm.id,
-            shortcut: norm.shortcut,
-            error: `Shortcut "${norm.shortcut}" conflicts with "${other.label}" (${other.appId}).`
-          });
-        }
-      }
-    }
-    const idx = existing.findIndex((h) => h.id === norm.id);
-    const next = [...existing];
-    if (idx >= 0) next[idx] = norm;
-    else next.push(norm);
-    this.writeHotkeys(next);
-    return { binding: norm, hotkeys: next, conflicts };
-  }
-  removeHotkey(id) {
-    const existing = this.listHotkeys();
-    const next = existing.filter((h) => h.id !== id);
-    if (next.length === existing.length) {
-      return { removed: false, hotkeys: existing };
-    }
-    this.writeHotkeys(next);
-    return { removed: true, hotkeys: next };
-  }
-  removeHotkeysForApp(appId) {
-    const existing = this.listHotkeys();
-    const next = existing.filter((h) => h.appId !== appId);
-    if (next.length !== existing.length) {
-      this.writeHotkeys(next);
-    }
-    return next;
-  }
-  /**
-   * Registers default hotkeys declared in an app's `app.json` (`runtime.hotkeys` and
-   * `runtime.floating.shortcut`) without overriding existing user-edited bindings.
-   * Conflicting shortcuts are added disabled and reported cleanly without throwing.
-   */
-  registerDefaultHotkeysForApp(manifest) {
-    const existing = this.listHotkeys();
-    const byId = new Set(existing.map((h) => h.id));
-    const usedEnabledShortcuts = new Set(
-      existing.filter((h) => h.enabled).map((h) => normalizeShortcutKey(h.shortcut))
-    );
-    const declared = [];
-    if (Array.isArray(manifest.runtime?.hotkeys)) {
-      for (const hk of manifest.runtime.hotkeys) {
-        if (!hk || typeof hk.shortcut !== "string" || !hk.shortcut.trim()) continue;
-        const hkId = `${manifest.id}:${(hk.id || "hotkey").trim()}`;
-        const action = hk.action === "focus-app" || hk.action === "custom" || hk.action === "toggle-floating" ? hk.action : "toggle-floating";
-        declared.push({
-          id: hkId,
-          appId: manifest.id,
-          shortcut: hk.shortcut.trim(),
-          action,
-          label: hk.label?.trim() || `${manifest.name} \xB7 ${hk.id || "\u5FEB\u6377\u952E"}`,
-          enabled: true
-        });
-      }
-    }
-    const floatingShortcut = manifest.runtime?.floating?.shortcut?.trim();
-    if (floatingShortcut && !declared.some((d) => d.action === "toggle-floating")) {
-      declared.push({
-        id: `${manifest.id}:toggle-floating`,
-        appId: manifest.id,
-        shortcut: floatingShortcut,
-        action: "toggle-floating",
-        label: `${manifest.name} \xB7 \u60AC\u6D6E\u80F6\u56CA`,
-        enabled: true
-      });
-    }
-    const added = [];
-    const conflicts = [];
-    const next = [...existing];
-    for (const candidate of declared) {
-      if (byId.has(candidate.id)) continue;
-      const key = normalizeShortcutKey(candidate.shortcut);
-      if (usedEnabledShortcuts.has(key)) {
-        const disabledCandidate = { ...candidate, enabled: false };
-        conflicts.push({
-          id: candidate.id,
-          shortcut: candidate.shortcut,
-          error: `Default shortcut "${candidate.shortcut}" is already used by another binding.`
-        });
-        next.push(disabledCandidate);
-        added.push(disabledCandidate);
-      } else {
-        usedEnabledShortcuts.add(key);
-        next.push(candidate);
-        added.push(candidate);
-      }
-      byId.add(candidate.id);
-    }
-    if (added.length > 0) {
-      this.writeHotkeys(next);
-    }
-    return { added, conflicts, hotkeys: next };
-  }
-  syncAllAppDefaultHotkeys() {
-    const allConflicts = [];
-    for (const appId of this.listAppIds()) {
-      const manifest = this.readManifest(appId);
-      if (!manifest) continue;
-      const res = this.registerDefaultHotkeysForApp(manifest);
-      allConflicts.push(...res.conflicts);
-    }
-    return { hotkeys: this.listHotkeys(), conflicts: allConflicts };
-  }
-  getAppModelsConfig() {
-    const state = this.readHostState();
-    return {
-      primary: normalizeModelChoice(state.appModels?.primary),
-      auxiliary: normalizeModelChoice(state.appModels?.auxiliary)
-    };
-  }
-  setAppModelsConfig(patch) {
-    this.ensureDataDirs();
-    const prev = this.readHostState();
-    const current = this.getAppModelsConfig();
-    const next = {
-      primary: patch.primary === void 0 ? current.primary : normalizeModelChoice(patch.primary),
-      auxiliary: patch.auxiliary === void 0 ? current.auxiliary : normalizeModelChoice(patch.auxiliary)
-    };
-    writeJsonFile(this.statePath, {
-      ...prev,
-      appModels: next,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return next;
-  }
-  getLlmMaxConcurrency() {
-    const state = this.readHostState();
-    return normalizeLlmMaxConcurrency(state.llmMaxConcurrency);
-  }
-  setLlmMaxConcurrency(value) {
-    const clamped = normalizeLlmMaxConcurrency(value);
-    this.ensureDataDirs();
-    const prev = this.readHostState();
-    writeJsonFile(this.statePath, {
-      ...prev,
-      llmMaxConcurrency: clamped,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return clamped;
-  }
-  completeOnboarding(params) {
-    if (params.mode !== "ordinary" && params.mode !== "professional") {
-      throw new Error(`Invalid mode: "${String(params.mode)}"`);
-    }
-    const version = typeof params.version === "number" && Number.isFinite(params.version) && params.version >= 1 ? Math.floor(params.version) : 1;
-    const scopes = normalizePluginScopes(params.pluginScopes);
-    this.ensureDataDirs();
-    const prev = this.readHostState();
-    writeJsonFile(this.statePath, {
-      ...prev,
-      mode: params.mode,
-      onboardingCompletedVersion: version,
-      pluginScopes: scopes,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return {
-      onboardingCompletedVersion: version,
-      mode: params.mode,
-      pluginScopes: scopes
-    };
-  }
-  /* ---------------- Cross-Window Pending Navigation Intents ---------------- */
-  writePendingNav(nav) {
-    this.ensureDataDirs();
-    const record = {
-      ...nav,
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    writeJsonFile(this.pendingNavPath, record);
-    return record;
-  }
-  peekPendingNav() {
-    const raw = readJsonFile(this.pendingNavPath, null);
-    if (!raw || typeof raw !== "object" || typeof raw.view !== "string") return null;
-    const ageMs = Date.now() - toEpochMs(raw.createdAt);
-    if (ageMs > 5 * 6e4) {
-      try {
-        rmSync4(this.pendingNavPath, { force: true });
-      } catch {
-      }
-      return null;
-    }
-    return raw;
-  }
-  consumePendingNav() {
-    const nav = this.peekPendingNav();
-    if (existsSync6(this.pendingNavPath)) {
-      try {
-        rmSync4(this.pendingNavPath, { force: true });
-      } catch {
-      }
-    }
-    return nav;
-  }
-  /* ---------------- Per-App Bridge Tokens (0600) ---------------- */
-  readTokens() {
-    return readJsonFile(this.tokensPath, {});
-  }
-  writeTokens(tokens) {
-    this.ensureDataDirs();
-    writeJsonFile(this.tokensPath, tokens, 384);
-  }
-  getOrCreateToken(appId) {
-    if (!isValidAppId(appId)) {
-      throw new Error(`Invalid appId: "${appId}"`);
-    }
-    const tokens = this.readTokens();
-    const existing = tokens[appId];
-    if (typeof existing === "string" && existing.length >= 32) {
-      return existing;
-    }
-    const generated = randomBytes2(32).toString("base64url");
-    tokens[appId] = generated;
-    this.writeTokens(tokens);
-    return generated;
-  }
-  verifyToken(appId, candidateToken) {
-    if (!isValidAppId(appId) || typeof candidateToken !== "string" || !candidateToken) {
-      return false;
-    }
-    const tokens = this.readTokens();
-    const expected = tokens[appId];
-    if (typeof expected !== "string" || !expected) {
-      return false;
-    }
-    const expectedBuf = Buffer.from(expected, "utf8");
-    const candidateBuf = Buffer.from(candidateToken, "utf8");
-    if (expectedBuf.length !== candidateBuf.length) {
-      return false;
-    }
-    return timingSafeEqual2(expectedBuf, candidateBuf);
-  }
-  /* ---------------- Manifest Read / Write ---------------- */
-  readManifest(appId) {
-    if (!isValidAppId(appId)) return null;
-    const manifestPath = join6(this.appsDir, appId, "app.json");
-    if (!existsSync6(manifestPath)) return null;
-    try {
-      const raw = JSON.parse(readFileSync6(manifestPath, "utf8"));
-      if (!raw || typeof raw !== "object") return null;
-      const schemaVersion = raw.schemaVersion === 2 ? 2 : 1;
-      return {
-        schemaVersion,
-        id: typeof raw.id === "string" && isValidAppId(raw.id) ? raw.id : appId,
-        name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : appId,
-        description: typeof raw.description === "string" ? raw.description : "",
-        version: typeof raw.version === "string" && raw.version.trim() ? raw.version.trim() : "0.1.0",
-        icon: typeof raw.icon === "string" && raw.icon.trim() ? raw.icon.trim() : "icon.svg",
-        displayMode: raw.displayMode === "sidebar" || raw.displayMode === "app" || raw.displayMode === "both" ? raw.displayMode : void 0,
-        hasMainView: typeof raw.hasMainView === "boolean" ? raw.hasMainView : void 0,
-        source: raw.source && typeof raw.source === "object" ? raw.source : void 0,
-        category: typeof raw.category === "string" ? raw.category : void 0,
-        highlights: Array.isArray(raw.highlights) ? raw.highlights.filter((x) => typeof x === "string") : void 0,
-        createdAt: raw.createdAt,
-        updatedAt: raw.updatedAt,
-        mode: raw.mode === "ordinary" || raw.mode === "professional" ? raw.mode : void 0,
-        runtime: raw.runtime ?? {
-          type: "native-shell",
-          entry: "ui/index.html",
-          window: { width: 960, height: 680, showOnLaunch: true }
-        },
-        capabilities: normalizeCapabilities(raw.capabilities),
-        permissions: {
-          cuaPolicy: raw.permissions?.cuaPolicy === "allow_always" || raw.permissions?.cuaPolicy === "deny" ? raw.permissions.cuaPolicy : "ask"
-        }
-      };
-    } catch {
-      return null;
-    }
-  }
-  writeManifest(appId, manifest) {
-    const appDir = this.getAppDir(appId);
-    mkdirSync5(appDir, { recursive: true });
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    const normalized = {
-      ...manifest,
-      schemaVersion: 2,
-      id: appId,
-      capabilities: normalizeCapabilities(manifest.capabilities),
-      permissions: {
-        cuaPolicy: manifest.permissions?.cuaPolicy ?? "ask"
-      },
-      createdAt: manifest.createdAt ?? now,
-      updatedAt: now
-    };
-    writeJsonFile(join6(appDir, "app.json"), normalized);
-    return normalized;
-  }
-  listAppIds() {
-    if (!existsSync6(this.appsDir)) return [];
-    const entries = readdirSync3(this.appsDir, { withFileTypes: true });
-    const ids = [];
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      if (!isValidAppId(entry.name)) continue;
-      if (existsSync6(join6(this.appsDir, entry.name, "app.json"))) {
-        ids.push(entry.name);
-      }
-    }
-    return ids.sort();
-  }
-  /* ---------------- Draft Creation ---------------- */
-  createDraftApp(params) {
-    this.ensureDataDirs();
-    const displayName = deriveAppDisplayName(params.idea, params.name);
-    let baseId = slugifyAppId(params.name?.trim() || displayName);
-    let appId = baseId;
-    let attempt = 2;
-    while (existsSync6(join6(this.appsDir, appId))) {
-      appId = `${baseId.slice(0, 50)}-${attempt}`;
-      attempt += 1;
-    }
-    const appDir = this.getAppDir(appId);
-    mkdirSync5(appDir, { recursive: true });
-    const templateDir = join6(this.pluginRoot, "templates", "app");
-    if (existsSync6(templateDir)) {
-      cpSync(templateDir, appDir, { recursive: true, force: true });
-    }
-    for (const sdkFile of [
-      "dsh-app-sdk.js",
-      "dsh-app-sdk.mjs",
-      "dsh-app-sdk.d.ts",
-      "dsh-ui.css",
-      "dsh-ui.js",
-      "dsh-quick-edit.js"
-    ]) {
-      const sdkSrc = join6(this.pluginRoot, "sdk", sdkFile);
-      if (existsSync6(sdkSrc)) {
-        const sdkDestDir = join6(appDir, "sdk");
-        mkdirSync5(sdkDestDir, { recursive: true });
-        cpSync(sdkSrc, join6(sdkDestDir, sdkFile), { force: true });
-      }
-    }
-    mkdirSync5(join6(appDir, "src"), { recursive: true });
-    mkdirSync5(join6(appDir, "ui"), { recursive: true });
-    mkdirSync5(join6(appDir, "scripts"), { recursive: true });
-    writeJsonFile(join6(appDir, "tsconfig.json"), {
-      compilerOptions: {
-        target: "ES2022",
-        module: "ESNext",
-        moduleResolution: "bundler",
-        moduleDetection: "force",
-        lib: ["ES2022", "DOM", "DOM.Iterable"],
-        strict: true,
-        noEmit: true,
-        skipLibCheck: true,
-        isolatedModules: true,
-        verbatimModuleSyntax: true
-      },
-      include: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts"]
-    });
-    writeJsonFile(join6(appDir, "package.json"), {
-      name: appId,
-      version: "0.1.0",
-      private: true,
-      type: "module",
-      scripts: {
-        build: "node scripts/build.mjs",
-        typecheck: "node scripts/build.mjs --typecheck-only",
-        check: "node scripts/build.mjs --check"
-      }
-    });
-    const buildScript = `/**
- * TypeScript build & typecheck script (strict TS -> ui/dist/*.js via esbuild).
- */
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const PLUGIN_ROOT_FALLBACK = ${JSON.stringify(this.pluginRoot)}
-const args = new Set(process.argv.slice(2))
-const runCheck = args.has('--check') || args.has('--typecheck-only')
-const typecheckOnly = args.has('--typecheck-only')
-const ENTRIES = { main: 'src/main.ts' }
-
-function resolvePackage(pkgName) {
-  for (const base of [ROOT, PLUGIN_ROOT_FALLBACK]) {
-    const pkgJson = join(base, 'package.json')
-    if (!existsSync(pkgJson)) continue
-    try {
-      return createRequire(pkgJson).resolve(pkgName)
-    } catch {
-      // try next root
-    }
-  }
-  return null
-}
-
-function resolveTscBin() {
-  for (const c of [
-    join(ROOT, 'node_modules', '.bin', 'tsc'),
-    join(PLUGIN_ROOT_FALLBACK, 'node_modules', '.bin', 'tsc'),
-  ]) {
-    if (existsSync(c)) return c
-  }
-  return 'tsc'
-}
-
-if (runCheck) {
-  const tc = spawnSync(resolveTscBin(), ['-p', join(ROOT, 'tsconfig.json'), '--noEmit'], {
-    cwd: ROOT,
-    stdio: 'inherit',
-  })
-  if (tc.status !== 0) process.exit(tc.status ?? 1)
-  if (typecheckOnly) process.exit(0)
-}
-
-const esbuildPath = resolvePackage('esbuild')
-if (!esbuildPath) {
-  console.error('[app-build] Could not resolve esbuild.')
-  process.exit(1)
-}
-const esbuild = createRequire(import.meta.url)(esbuildPath)
-const outDir = join(ROOT, 'ui', 'dist')
-mkdirSync(outDir, { recursive: true })
-
-for (const [name, relEntry] of Object.entries(ENTRIES)) {
-  const entryAbs = join(ROOT, relEntry)
-  if (!existsSync(entryAbs)) continue
-  await esbuild.build({
-    entryPoints: [entryAbs],
-    outfile: join(outDir, \`\${name}.js\`),
-    bundle: true,
-    format: 'iife',
-    platform: 'browser',
-    target: 'safari16',
-    sourcemap: 'inline',
-  })
-}
-`;
-    writeFileSync5(join6(appDir, "scripts", "build.mjs"), buildScript, "utf8");
-    writeFileSync5(
-      join6(appDir, "src", "types.d.ts"),
-      `/// <reference path="../sdk/dsh-app-sdk.d.ts" />
-
-export interface DshUiApi {
-  __initialized?: boolean
-  toast(message: string, tone?: 'info' | 'success' | 'error', durationMs?: number): void
-}
-
-declare global {
-  interface Window {
-    DSHUI?: DshUiApi
-  }
-}
-`,
-      "utf8"
-    );
-    const safeHtmlName = displayName.replace(/[<>&"]/g, "");
-    writeFileSync5(
-      join6(appDir, "src", "main.ts"),
-      `/**
- * ${safeHtmlName} \u2014 Main entrypoint (strict TypeScript).
- */
-const root = document.getElementById('app')
-
-function render(): void {
-  if (!root) return
-  root.innerHTML = \`
-    <section class="dsh-tray">
-      <div class="dsh-card" style="display:flex;flex-direction:column;gap:8px;">
-        <div style="font-size:15px;font-weight:600;color:var(--ui-ink-1);">${safeHtmlName}</div>
-        <p style="margin:0;font-size:13px;color:var(--ui-ink-2);">TypeScript \u5DE5\u7A0B\u5DF2\u5C31\u7EEA\u3002</p>
-      </div>
-    </section>
-  \`
-}
-
-render()
-export {}
-`,
-      "utf8"
-    );
-    writeFileSync5(
-      join6(appDir, "ui", "styles.css"),
-      `html, body {
-  margin: 0;
-  padding: 0;
-  height: 100%;
-  overflow: hidden;
-}
-
-body {
-  display: flex;
-  flex-direction: column;
-}
-
-.app-shell {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 16px;
-  gap: 12px;
-  overflow-y: auto;
-}
-`,
-      "utf8"
-    );
-    writeFileSync5(
-      join6(appDir, "ui", "index.html"),
-      `<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${safeHtmlName}</title>
-  <link rel="stylesheet" href="/sdk/dsh-ui.css" />
-  <link rel="stylesheet" href="./styles.css" />
-</head>
-<body>
-  <dsh-titlebar title="${safeHtmlName}"></dsh-titlebar>
-  <div id="app" class="app-shell"></div>
-  <script src="/sdk/dsh-app-sdk.js"></script>
-  <script src="/sdk/dsh-ui.js"></script>
-  <script src="./dist/main.js"></script>
-</body>
-</html>
-`,
-      "utf8"
-    );
-    writeFileSync5(
-      join6(appDir, ".gitignore"),
-      `node_modules/
-ui/dist/
-.dsh-feedback/
-prototypes/
-.DS_Store
-*.log
-`,
-      "utf8"
-    );
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    const manifest = {
-      schemaVersion: 2,
-      id: appId,
-      name: displayName,
-      description: params.idea.trim().slice(0, 200),
-      version: "0.1.0",
-      icon: "icon.svg",
-      displayMode: params.displayMode ?? "sidebar",
-      hasMainView: true,
-      source: {
-        kind: "created",
-        installedAt: now,
-        updatedAt: now
-      },
-      createdAt: now,
-      updatedAt: now,
-      mode: params.mode ?? this.getMode() ?? "ordinary",
-      runtime: {
-        type: "native-shell",
-        entry: "ui/index.html",
-        window: {
-          width: 980,
-          height: 680,
-          minWidth: 680,
-          minHeight: 480,
-          resizable: true,
-          showOnLaunch: true,
-          title: displayName,
-          titleBarStyle: "hiddenInset",
-          quickEdit: true
-        },
-        tray: {
-          enabled: false,
-          tooltip: displayName,
-          hideOnClose: true
-        },
-        hotkeys: []
-      },
-      capabilities: normalizeCapabilities({
-        agent: true,
-        workspace: true
-      }),
-      permissions: {
-        cuaPolicy: "ask"
-      }
-    };
-    const saved = this.writeManifest(appId, manifest);
-    const appToken = this.getOrCreateToken(appId);
-    if (!existsSync6(join6(appDir, ".git"))) {
-      try {
-        const res = spawnSync3("git", ["init", "-b", "main"], { cwd: appDir, encoding: "utf8", timeout: 3e3 });
-        if (res.status !== 0) {
-          spawnSync3("git", ["init"], { cwd: appDir, encoding: "utf8", timeout: 3e3 });
-        }
-      } catch {
-      }
-    }
-    return { appId, appDir, manifest: saved, appToken };
-  }
-  /* ---------------- Metadata & Display Mode Editing ---------------- */
-  updateAppMeta(params, options) {
-    const manifest = this.readManifest(params.appId);
-    if (!manifest) {
-      throw new Error(`App not found: "${params.appId}"`);
-    }
-    const appDir = this.getAppDir(params.appId);
-    const oldName = manifest.name;
-    const oldBundlePath = getBundlePath(oldName, manifest.id, this.applicationsDir);
-    const oldBundleInstalled = existsSync6(oldBundlePath);
-    let nextName = manifest.name;
-    if (typeof params.name === "string") {
-      const trimmed = params.name.trim().slice(0, 64);
-      if (!trimmed) {
-        throw new Error("App name cannot be empty.");
-      }
-      nextName = trimmed;
-    }
-    let nextDescription = manifest.description;
-    if (typeof params.description === "string") {
-      nextDescription = params.description.trim().slice(0, 500);
-    }
-    let nextIcon = manifest.icon;
-    let iconChanged = false;
-    if (typeof params.iconSvg === "string" && params.iconSvg.trim()) {
-      const svg = params.iconSvg.trim();
-      if (!svg.includes("<svg") || /<script\b/i.test(svg)) {
-        throw new Error("Invalid iconSvg: must contain <svg> and no <script>.");
-      }
-      if (Buffer.byteLength(svg, "utf8") > 128 * 1024) {
-        throw new Error("iconSvg exceeds 128 KiB limit.");
-      }
-      writeFileSync5(join6(appDir, "icon.svg"), svg, "utf8");
-      nextIcon = "icon.svg";
-      iconChanged = true;
-    } else if (typeof params.iconDataUrl === "string" && params.iconDataUrl.trim()) {
-      const m = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/.exec(
-        params.iconDataUrl.trim()
-      );
-      if (!m) {
-        throw new Error("Invalid iconDataUrl: expected base64 PNG/JPEG/WebP data URL.");
-      }
-      const ext = m[1] === "jpeg" ? "jpg" : m[1];
-      const buf = Buffer.from(m[2].replace(/\s+/g, ""), "base64");
-      if (buf.length === 0 || buf.length > 1024 * 1024) {
-        throw new Error("iconDataUrl decoded size must be between 1 byte and 1 MiB.");
-      }
-      const filename = `icon.${ext}`;
-      writeFileSync5(join6(appDir, filename), buf);
-      nextIcon = filename;
-      iconChanged = true;
-    }
-    const hasMainView = deriveHasMainView(manifest);
-    let nextDisplayMode = resolveDisplayMode(manifest, oldBundleInstalled);
-    if (params.displayMode === "sidebar" || params.displayMode === "app" || params.displayMode === "both") {
-      nextDisplayMode = hasMainView ? params.displayMode : "app";
-    }
-    const nextManifest = {
-      ...manifest,
-      name: nextName,
-      description: nextDescription,
-      icon: nextIcon,
-      displayMode: nextDisplayMode,
-      hasMainView,
-      runtime: manifest.runtime ? {
-        ...manifest.runtime,
-        window: manifest.runtime.window ? { ...manifest.runtime.window, title: nextName } : void 0,
-        tray: manifest.runtime.tray ? { ...manifest.runtime.tray, tooltip: nextName } : void 0
-      } : void 0
-    };
-    const saved = this.writeManifest(params.appId, nextManifest);
-    const newBundlePath = getBundlePath(saved.name, saved.id, this.applicationsDir);
-    const quitFn = options?.quitRunningApp ?? quitRunningApp;
-    const wantsBundle = nextDisplayMode === "app" || nextDisplayMode === "both";
-    if (!wantsBundle) {
-      if (existsSync6(oldBundlePath)) {
-        try {
-          quitFn(saved.id, oldBundlePath);
-        } catch {
-        }
-        uninstallBundle(oldBundlePath, this.applicationsDir);
-      }
-      if (newBundlePath !== oldBundlePath && existsSync6(newBundlePath)) {
-        try {
-          quitFn(saved.id, newBundlePath);
-        } catch {
-        }
-        uninstallBundle(newBundlePath, this.applicationsDir);
-      }
-    } else {
-      const nameChanged = oldBundlePath !== newBundlePath;
-      if (nameChanged && existsSync6(oldBundlePath)) {
-        try {
-          quitFn(saved.id, oldBundlePath);
-        } catch {
-        }
-        uninstallBundle(oldBundlePath, this.applicationsDir);
-      }
-      if (!existsSync6(newBundlePath) || nameChanged || iconChanged) {
-        if (existsSync6(newBundlePath)) {
-          try {
-            quitFn(saved.id, newBundlePath);
-          } catch {
-          }
-        }
-        const token = this.getOrCreateToken(saved.id);
-        packageApp(appDir, saved, token, {
-          applicationsDir: this.applicationsDir,
-          dataDir: this.dataDir,
-          pluginRoot: this.pluginRoot,
-          shellBinaryPath: options?.shellBinaryPath,
-          skipCodesign: options?.skipCodesign
-        });
-      }
-    }
-    return saved;
-  }
-  /* ---------------- Capabilities & CUA Policy ---------------- */
-  updateCapabilities(appId, patch, cuaPolicy) {
-    const manifest = this.readManifest(appId);
-    if (!manifest) {
-      throw new Error(`App not found: "${appId}"`);
-    }
-    const mergedCaps = {
-      ...normalizeCapabilities(manifest.capabilities),
-      ...patch
-    };
-    const nextManifest = {
-      ...manifest,
-      capabilities: mergedCaps,
-      permissions: {
-        cuaPolicy: cuaPolicy ?? manifest.permissions?.cuaPolicy ?? "ask"
-      }
-    };
-    return this.writeManifest(appId, nextManifest);
-  }
-  setCuaPolicy(appId, policy) {
-    const manifest = this.readManifest(appId);
-    if (!manifest) return;
-    this.writeManifest(appId, {
-      ...manifest,
-      permissions: {
-        cuaPolicy: policy
-      }
-    });
-  }
-  /* ---------------- Session Role Tags & Discovery ---------------- */
-  readSessionTags() {
-    return readJsonFile(this.sessionsPath, {});
-  }
-  writeSessionTags(tags) {
-    this.ensureDataDirs();
-    writeJsonFile(this.sessionsPath, tags);
-  }
-  tagSession(sessionId, appId, role, presetId, meta) {
-    if (!sessionId || !isValidAppId(appId)) return null;
-    const tags = this.readSessionTags();
-    const prev = tags[sessionId];
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    const record = {
-      appId,
-      role,
-      presetId: presetId ?? prev?.presetId,
-      scopeKey: meta?.scopeKey !== void 0 ? meta.scopeKey : prev?.scopeKey,
-      title: meta?.title?.trim() || prev?.title,
-      initialPrompt: meta?.initialPrompt?.trim() || prev?.initialPrompt,
-      hidden: meta?.hidden !== void 0 ? meta.hidden : prev?.hidden ?? role === "runtime",
-      preview: meta?.preview !== void 0 ? meta.preview : prev?.preview,
-      createdAt: prev?.createdAt ?? now,
-      updatedAt: now
-    };
-    tags[sessionId] = record;
-    this.writeSessionTags(tags);
-    return record;
-  }
-  getSessionTag(sessionId) {
-    if (!sessionId) return null;
-    const tags = this.readSessionTags();
-    return tags[sessionId] ?? null;
-  }
-  updateSessionTag(sessionId, patch) {
-    if (!sessionId) return null;
-    const tags = this.readSessionTags();
-    const prev = tags[sessionId];
-    if (!prev) return null;
-    const next = {
-      ...prev,
-      ...patch.title !== void 0 ? { title: patch.title.trim() } : {},
-      ...patch.scopeKey !== void 0 ? { scopeKey: patch.scopeKey } : {},
-      ...patch.preview !== void 0 ? { preview: patch.preview } : {},
-      ...patch.hidden !== void 0 ? { hidden: patch.hidden } : {},
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    tags[sessionId] = next;
-    this.writeSessionTags(tags);
-    return next;
-  }
-  deleteSessionTag(sessionId) {
-    if (!sessionId) return false;
-    const tags = this.readSessionTags();
-    if (!Object.hasOwn(tags, sessionId)) return false;
-    delete tags[sessionId];
-    this.writeSessionTags(tags);
-    return true;
-  }
-  listHiddenSessionIds() {
-    const tags = this.readSessionTags();
-    const ids = [];
-    for (const [sid, rec] of Object.entries(tags)) {
-      if (rec && (rec.hidden === true || rec.hidden === void 0 && rec.role === "runtime")) {
-        ids.push(sid);
-      }
-    }
-    return ids;
-  }
-  buildFloatingUrl(manifest, bridgeHttpUrl, entryOverride) {
-    const rawEntry = entryOverride || manifest.runtime?.floating?.entry || manifest.runtime?.entry || "ui/index.html";
-    const normalizedEntry = rawEntry.replace(/^\/+/, "").replace(/^ui\/+/, "") || "index.html";
-    const token = this.getOrCreateToken(manifest.id);
-    const base = bridgeHttpUrl.replace(/\/+$/, "");
-    return `${base}/v1/apps/${encodeURIComponent(manifest.id)}/t/${encodeURIComponent(token)}/ui/${normalizedEntry}?embedded=1&floating=1`;
-  }
-  async resolveSessionCwd(entry, persistence) {
-    const direct = entry.cwd ?? entry.header?.cwd;
-    if (typeof direct === "string" && direct.trim()) return direct;
-    const sid = entry.id ?? entry.sessionId;
-    if (!sid || !persistence?.stat) return void 0;
-    if (this.statCache.has(sid)) {
-      return this.statCache.get(sid) ?? void 0;
-    }
-    try {
-      const st = await persistence.stat(sid);
-      const resolved = st?.cwd ?? st?.header?.cwd ?? null;
-      if (this.statCache.size >= MAX_STAT_CACHE_ENTRIES) {
-        const firstKey = this.statCache.keys().next().value;
-        if (firstKey !== void 0) this.statCache.delete(firstKey);
-      }
-      this.statCache.set(sid, resolved);
-      return resolved ?? void 0;
-    } catch {
-      return void 0;
-    }
-  }
-  async discoverAllHostSessions(ctx, signal) {
-    if (!ctx) return [];
-    const controller = getHostService(ctx, "sessionController");
-    if (!controller?.list) return [];
-    const effectiveSignal = signal ?? new AbortController().signal;
-    try {
-      const raw = await controller.list({}, effectiveSignal);
-      if (Array.isArray(raw)) return raw;
-      if (raw && typeof raw === "object") {
-        if (Array.isArray(raw.sessions)) return raw.sessions;
-        if (Array.isArray(raw.items)) return raw.items;
-      }
-      return [];
-    } catch {
-      return [];
-    }
-  }
-  async listSessionsForApp(appId, ctx, prefetchedSessions) {
-    const appDirReal = normalizePathSafe(this.getAppDir(appId));
-    const tags = this.readSessionTags();
-    const persistence = ctx ? getHostService(ctx, "sessionPersistence") : void 0;
-    const hostSessions = prefetchedSessions ?? await this.discoverAllHostSessions(ctx);
-    const seen = /* @__PURE__ */ new Set();
-    const build = [];
-    const runtime = [];
-    for (const entry of hostSessions) {
-      if (isChildSessionEntry(entry)) continue;
-      const sid = entry.id ?? entry.sessionId;
-      if (!sid || seen.has(sid)) continue;
-      const tag = tags[sid];
-      const cwd = await this.resolveSessionCwd(entry, persistence);
-      const matchesApp = tag?.appId === appId || pathMatchesAppDir(cwd, appDirReal);
-      if (!matchesApp) continue;
-      seen.add(sid);
-      const agentPreset = entry.agentPreset ?? entry.preset ?? entry.header?.agentPreset ?? tag?.presetId;
-      const role = tag?.role ?? (typeof agentPreset === "string" && agentPreset.startsWith("app-center-") ? "build" : "build");
-      const dshTitle = (isMeaningfulSessionTitle(entry.title) ? entry.title.trim() : void 0) || (isMeaningfulSessionTitle(entry.name) ? entry.name.trim() : void 0) || (isMeaningfulSessionTitle(entry.header?.title) ? entry.header?.title.trim() : void 0);
-      const resolvedTitle = dshTitle || (isMeaningfulSessionTitle(tag?.title) ? tag.title.trim() : void 0) || truncatePromptAsTitle(tag?.initialPrompt) || (role === "runtime" ? "APP \u8FD0\u884C\u4F1A\u8BDD" : "\u6784\u5EFA\u4E0E\u8FED\u4EE3\u4F1A\u8BDD");
-      const info = {
-        id: sid,
-        title: resolvedTitle,
-        initialPrompt: tag?.initialPrompt,
-        scopeKey: tag?.scopeKey,
-        hidden: tag?.hidden ?? role === "runtime",
-        preview: tag?.preview,
-        role,
-        running: Boolean(entry.running),
-        cwd,
-        agentPreset,
-        createdAt: entry.createdAt ?? entry.header?.createdAt ?? tag?.createdAt,
-        updatedAt: entry.updatedAt ?? entry.header?.updatedAt ?? tag?.updatedAt ?? tag?.createdAt
-      };
-      if (role === "runtime") runtime.push(info);
-      else build.push(info);
-    }
-    for (const [sid, tag] of Object.entries(tags)) {
-      if (tag.appId !== appId || seen.has(sid)) continue;
-      const info = {
-        id: sid,
-        title: (isMeaningfulSessionTitle(tag.title) ? tag.title.trim() : void 0) || truncatePromptAsTitle(tag.initialPrompt) || (tag.role === "runtime" ? "APP \u8FD0\u884C\u4F1A\u8BDD" : "\u6784\u5EFA\u4E0E\u8FED\u4EE3\u4F1A\u8BDD"),
-        initialPrompt: tag.initialPrompt,
-        scopeKey: tag.scopeKey,
-        hidden: tag.hidden ?? tag.role === "runtime",
-        preview: tag.preview,
-        role: tag.role,
-        running: false,
-        cwd: appDirReal,
-        agentPreset: tag.presetId,
-        createdAt: tag.createdAt,
-        updatedAt: tag.updatedAt ?? tag.createdAt
-      };
-      if (tag.role === "runtime") runtime.push(info);
-      else build.push(info);
-    }
-    const byUpdatedDesc = (a, b) => toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt);
-    build.sort(byUpdatedDesc);
-    runtime.sort(byUpdatedDesc);
-    return { build, runtime };
-  }
-  readIconPreview(appDir, iconFile) {
-    const appDirReal = normalizePathSafe(appDir);
-    const tryReadSvg = (relPath) => {
-      if (!relPath.toLowerCase().endsWith(".svg")) return void 0;
-      const iconPath = resolve6(appDir, relPath);
-      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync6(iconPath)) return void 0;
-      try {
-        const st = statSync4(iconPath);
-        if (!st.isFile() || st.size > MAX_INLINE_ICON_BYTES) return void 0;
-        const content = readFileSync6(iconPath, "utf8");
-        if (!content.includes("<svg") || /<script\b/i.test(content)) return void 0;
-        return content;
-      } catch {
-        return void 0;
-      }
-    };
-    const tryReadRasterDataUrl = (relPath) => {
-      const lower = relPath.toLowerCase();
-      let mime = null;
-      if (lower.endsWith(".png")) mime = "image/png";
-      else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) mime = "image/jpeg";
-      else if (lower.endsWith(".webp")) mime = "image/webp";
-      if (!mime) return void 0;
-      const iconPath = resolve6(appDir, relPath);
-      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync6(iconPath)) return void 0;
-      try {
-        const st = statSync4(iconPath);
-        if (!st.isFile() || st.size === 0 || st.size > MAX_INLINE_RASTER_ICON_BYTES) return void 0;
-        const b64 = readFileSync6(iconPath).toString("base64");
-        return `data:${mime};base64,${b64}`;
-      } catch {
-        return void 0;
-      }
-    };
-    const declaredSvg = tryReadSvg(iconFile);
-    if (declaredSvg) return { iconSvg: declaredSvg };
-    const declaredRaster = tryReadRasterDataUrl(iconFile);
-    if (declaredRaster) return { iconDataUrl: declaredRaster };
-    const fallbackPng = tryReadRasterDataUrl("icon.png");
-    if (fallbackPng) return { iconDataUrl: fallbackPng };
-    const fallbackSvg = tryReadSvg("icon.svg");
-    if (fallbackSvg) return { iconSvg: fallbackSvg };
-    return {};
-  }
-  buildSummary(manifest, sessions, bridgeHttpUrl) {
-    const appDir = this.getAppDir(manifest.id);
-    const bundlePath = getBundlePath(manifest.name, manifest.id, this.applicationsDir);
-    const bundleInstalled = existsSync6(bundlePath);
-    const running = bundleInstalled ? findRunningAppPids(manifest.id, bundlePath).length > 0 : false;
-    const runningSessionCount = sessions.build.filter((s) => s.running).length + sessions.runtime.filter((s) => s.running).length;
-    const hasMainView = deriveHasMainView(manifest);
-    const displayMode = resolveDisplayMode(manifest, bundleInstalled);
-    let embedUrl;
-    if (hasMainView && bridgeHttpUrl) {
-      const rawEntry = manifest.runtime?.entry || "ui/index.html";
-      const normalizedEntry = rawEntry.replace(/^\/+/, "").replace(/^ui\/+/, "") || "index.html";
-      const token = this.getOrCreateToken(manifest.id);
-      const base = bridgeHttpUrl.replace(/\/+$/, "");
-      embedUrl = `${base}/v1/apps/${encodeURIComponent(manifest.id)}/t/${encodeURIComponent(token)}/ui/${normalizedEntry}?embedded=1`;
-    }
-    const { iconSvg, iconDataUrl } = this.readIconPreview(appDir, manifest.icon);
-    const fallbackTime = (/* @__PURE__ */ new Date(0)).toISOString();
-    return {
-      id: manifest.id,
-      name: manifest.name,
-      description: manifest.description,
-      version: manifest.version,
-      icon: manifest.icon,
-      iconSvg,
-      iconDataUrl,
-      appDir,
-      bundlePath,
-      bundleInstalled,
-      running,
-      runtimeType: manifest.runtime?.type === "custom" ? "custom" : "native-shell",
-      formFactor: deriveFormFactor(manifest),
-      displayMode,
-      hasMainView,
-      source: manifest.source,
-      embedUrl,
-      primaryShortcut: derivePrimaryShortcut(manifest),
-      capabilities: normalizeCapabilities(manifest.capabilities),
-      cuaPolicy: manifest.permissions?.cuaPolicy ?? "ask",
-      mode: manifest.mode,
-      createdAt: manifest.createdAt ?? fallbackTime,
-      updatedAt: manifest.updatedAt ?? manifest.createdAt ?? fallbackTime,
-      buildSessionCount: sessions.build.length,
-      runtimeSessionCount: sessions.runtime.length,
-      runningSessionCount
-    };
-  }
-  async countActiveSubagents(parentSessionId, ctx, signal) {
-    if (!parentSessionId || !ctx) return 0;
-    const hostSessions = await this.discoverAllHostSessions(ctx, signal);
-    let count = 0;
-    for (const entry of hostSessions) {
-      if (isRunningSubagentOf(entry, parentSessionId)) {
-        count += 1;
-      }
-    }
-    return count;
-  }
-  async listActiveBuilds(ctx, prefetchedSessions, liveActivity) {
-    const ids = this.listAppIds();
-    if (ids.length === 0) return [];
-    const hostSessions = prefetchedSessions ?? await this.discoverAllHostSessions(ctx);
-    const active = [];
-    for (const id of ids) {
-      const manifest = this.readManifest(id);
-      if (!manifest) continue;
-      const sessions = await this.listSessionsForApp(id, ctx, hostSessions);
-      for (const s of sessions.build) {
-        if (!s.running) continue;
-        const updatedIso = typeof s.updatedAt === "number" ? new Date(s.updatedAt).toISOString() : typeof s.updatedAt === "string" ? s.updatedAt : void 0;
-        const snap = liveActivity ? liveActivity.snapshot(s.id, { running: true, activeSubagents: 0, pendingInput: [] }) : void 0;
-        active.push({
-          appId: manifest.id,
-          appName: manifest.name,
-          sessionId: s.id,
-          title: s.title,
-          initialPrompt: s.initialPrompt,
-          running: true,
-          phase: snap?.phase,
-          detail: snap?.detail,
-          updatedAt: updatedIso
-        });
-      }
-    }
-    active.sort((a, b) => toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt));
-    return active;
-  }
-  async listAppSummaries(ctx, bridgeHttpUrl) {
-    const ids = this.listAppIds();
-    if (ids.length === 0) return [];
-    const hostSessions = await this.discoverAllHostSessions(ctx);
-    const summaries = [];
-    for (const id of ids) {
-      const manifest = this.readManifest(id);
-      if (!manifest) continue;
-      const sessions = await this.listSessionsForApp(id, ctx, hostSessions);
-      summaries.push(this.buildSummary(manifest, sessions, bridgeHttpUrl));
-    }
-    summaries.sort((a, b) => toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt));
-    return summaries;
-  }
-  async getAppDetail(appId, ctx, bridgeHttpUrl) {
-    const manifest = this.readManifest(appId);
-    if (!manifest) return null;
-    const sessions = await this.listSessionsForApp(appId, ctx);
-    const app = this.buildSummary(manifest, sessions, bridgeHttpUrl);
-    return { app, manifest, sessions };
-  }
-  /* ---------------- Deletion ---------------- */
-  deleteAppRecord(appId, options) {
-    const manifest = this.readManifest(appId);
-    const bundlePath = manifest ? getBundlePath(manifest.name, manifest.id, this.applicationsDir) : void 0;
-    const tokens = this.readTokens();
-    if (Object.hasOwn(tokens, appId)) {
-      delete tokens[appId];
-      this.writeTokens(tokens);
-    }
-    const tags = this.readSessionTags();
-    let tagsChanged = false;
-    for (const [sid, rec] of Object.entries(tags)) {
-      if (rec.appId === appId) {
-        delete tags[sid];
-        tagsChanged = true;
-      }
-    }
-    if (tagsChanged) {
-      this.writeSessionTags(tags);
-    }
-    this.removeHotkeysForApp(appId);
-    if (options?.removeFiles) {
-      const appDir = this.getAppDir(appId);
-      if (existsSync6(appDir)) {
-        rmSync4(appDir, { recursive: true, force: true });
-      }
-    }
-    return { bundlePath };
-  }
-};
-
-// src/host/builtins.ts
 var MAX_INLINE_ICON_BYTES2 = 128 * 1024;
 var MAX_INLINE_RASTER_BYTES = 512 * 1024;
 function compareSemver(a, b) {
