@@ -36,6 +36,8 @@ export interface PaperRecord {
   lastPage: number
 }
 
+export const CURRENT_LAYOUT_VERSION = 3
+
 export type LayoutBlockKind =
   | 'title'
   | 'heading'
@@ -47,6 +49,15 @@ export type LayoutBlockKind =
   | 'header-footer'
   | 'list-item'
 
+export type TextAlign = 'left' | 'center' | 'right'
+
+export interface Rect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export interface RawTextItem {
   str: string
   x: number
@@ -56,6 +67,48 @@ export interface RawTextItem {
   fontSize: number
   fontName: string
   hasEOL?: boolean
+  /** Rotation angle in degrees in [-180, 180], derived from Math.atan2(tx[1], tx[0]) * 180 / Math.PI */
+  rotation?: number
+}
+
+export type GraphicPrimitiveKind = 'image' | 'hrule' | 'vrule' | 'box' | 'vector'
+
+export interface GraphicPrimitive {
+  kind: GraphicPrimitiveKind
+  x: number
+  y: number
+  width: number
+  height: number
+  paintOp?: 'fill' | 'stroke' | 'fillStroke' | 'image'
+}
+
+export type GraphicClusterKind = 'figure' | 'logo' | 'table-frame' | 'callout-box'
+
+export interface GraphicCluster {
+  kind: GraphicClusterKind
+  x: number
+  y: number
+  width: number
+  height: number
+  primitiveCount: number
+  hasImage: boolean
+  hasVector: boolean
+  hruleCount: number
+  vruleCount: number
+  boxCount: number
+}
+
+export interface PageGraphicsData {
+  page: number
+  width: number
+  height: number
+  primitives: GraphicPrimitive[]
+  hrules: GraphicPrimitive[]
+  vrules: GraphicPrimitive[]
+  boxes: GraphicPrimitive[]
+  images: GraphicPrimitive[]
+  vectors: GraphicPrimitive[]
+  clusters: GraphicCluster[]
 }
 
 export interface ColumnBound {
@@ -90,9 +143,17 @@ export interface LayoutBlock {
   mathRatio: number
   /** Whether a formula block contains English condition words (`where`, `subject to`, `otherwise`, etc.) */
   hasConditionProse?: boolean
+  /** Detected horizontal text alignment within the column */
+  align?: TextAlign
+  /** True when the block sits inside a single-column boxed prompt/dialogue/callout frame */
+  boxed?: boolean
+  /** Outer bounds of the enclosing box/rule frame when `boxed` is true */
+  boxRect?: Rect
   translatable: boolean
   lineCount: number
 }
+
+export type NonTextRegionSubtype = 'logo' | 'chart' | 'diagram' | 'equation' | 'table'
 
 export interface NonTextRegion {
   id: string
@@ -103,6 +164,29 @@ export interface NonTextRegion {
   kind: 'figure' | 'formula' | 'table'
   /** Associated formula or table block ID */
   blockId?: string
+  /** Render seamlessly without card chrome/border/padding */
+  frameless?: boolean
+  /** Fine-grained visual classification for renderer styling */
+  subtype?: NonTextRegionSubtype
+}
+
+export interface VlmLayoutRefinement {
+  regions?: Array<{
+    kind: 'figure' | 'table' | 'formula' | 'ignore'
+    xNorm: number
+    yNorm: number
+    wNorm: number
+    hNorm: number
+    captionBlockId?: string
+  }>
+  reclassify?: Array<{
+    blockId: string
+    kind: LayoutBlockKind
+    translatable?: boolean
+    align?: TextAlign
+  }>
+  mergeBlockIds?: string[][]
+  dropBlockIds?: string[]
 }
 
 export interface PageLayout {
@@ -120,12 +204,15 @@ export interface PageLayout {
 export interface PageTranslationCache {
   page: number
   translatedAt: string
+  layoutVersion?: number
+  vlmRefined?: boolean
   blocks: Record<string, string>
 }
 
 export interface PaperTranslationStore {
   paperId: string
   updatedAt: string
+  layoutVersion?: number
   pages: Record<number, PageTranslationCache>
 }
 

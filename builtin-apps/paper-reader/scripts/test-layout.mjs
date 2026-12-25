@@ -16,18 +16,28 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 const { parseArxivIdentifier, parseArxivAtomXml } = await import(join(ROOT, 'src', 'arxiv.ts'))
 const {
+  CURRENT_LAYOUT_VERSION,
   analyzePageLayout,
+  applyVlmLayoutRefinement,
   estimateMathRatio,
   hasEnglishConditionProse,
   matchSemanticRegions,
+  resolveOverlayPositions,
   resolveVerticalOverlaps,
+  shouldUseVlmLayoutAssist,
 } = await import(join(ROOT, 'src', 'layout-engine.ts'))
+const {
+  clusterGraphicPrimitives,
+  extractPageGraphics,
+  extractPageGraphicsFromOperatorList,
+  extractRawTextItemsFromPdf,
+} = await import(join(ROOT, 'src', 'pdf-graphics.ts'))
 const {
   collectBookshelfTags,
   computeUniformScale,
@@ -376,3 +386,430 @@ test('offline vendor assets, app.json v2 (2.1.0), GenUI embed, ResizablePanel, a
   const indexHtml = readFileSync(join(ROOT, 'ui/index.html'), 'utf8')
   assert.ok(!/https?:\/\/(?:cdn|unpkg|jsdelivr|cdnjs)/i.test(indexHtml), 'ui/index.html must have zero CDN dependencies')
 })
+
+test('pdf-graphics extracts CTM-transformed images, vector figures, logos, booktabs table frames, and fraction hrules', () => {
+  const OPS = {
+    save: 10,
+    restore: 11,
+    transform: 12,
+    moveTo: 13,
+    lineTo: 14,
+    curveTo: 15,
+    closePath: 18,
+    rectangle: 19,
+    stroke: 20,
+    fill: 22,
+    endPath: 28,
+    clip: 29,
+    paintFormXObjectBegin: 74,
+    paintFormXObjectEnd: 75,
+    paintImageXObject: 85,
+    constructPath: 91,
+  }
+  // Standard PDF viewport transform flipping Y: y_css = 800 - y_pdf
+  const vpTransform = [1, 0, 0, -1, 0, 800]
+  const fnArray = []
+  const argsArray = []
+  const pushOp = (fn, args = []) => {
+    fnArray.push(fn)
+    argsArray.push(args)
+  }
+
+  // 1. Full-page white background fill (must be ignored!)
+  pushOp(OPS.constructPath, [[OPS.rectangle], [0, 0, 600, 800], [0, 0, 600, 800]])
+  pushOp(OPS.fill)
+
+  // 2. Clipping path followed by endPath (must NOT be painted!)
+  pushOp(OPS.constructPath, [[OPS.rectangle], [50, 50, 500, 700], [50, 50, 550, 750]])
+  pushOp(OPS.clip)
+  pushOp(OPS.endPath)
+
+  // 3. Top logo via form XObject (PDF y=745..765 -> CSS y=35..55)
+  pushOp(OPS.paintFormXObjectBegin, [[1, 0, 0, 1, 90, 745], null])
+  pushOp(OPS.constructPath, [[OPS.moveTo, OPS.curveTo], [0, 0, 10, 10, 15, 20, 20, 18], [0, 0, 20, 20]])
+  pushOp(OPS.fill)
+  pushOp(OPS.constructPath, [[OPS.moveTo, OPS.lineTo, OPS.lineTo], [24, 2, 48, 2, 48, 16], [24, 2, 48, 16]])
+  pushOp(OPS.fill)
+  pushOp(OPS.paintFormXObjectEnd)
+
+  // 4. Raster image placed via save + transform (PDF x=120..320, y=500..650 -> CSS y=150..300)
+  pushOp(OPS.save)
+  pushOp(OPS.transform, [200, 0, 0, 150, 120, 500])
+  pushOp(OPS.paintImageXObject, ['img_p1'])
+  pushOp(OPS.restore)
+
+  // 5. Short math fraction bar (PDF y=400 -> CSS y=400, w=80)
+  pushOp(OPS.constructPath, [[OPS.moveTo, OPS.lineTo], [260, 400, 340, 400], [260, 400, 340, 400]])
+  pushOp(OPS.stroke)
+
+  // 6. Booktabs table frame (3 horizontal rules at CSS y=500, 520, 620, width=360)
+  for (const py of [300, 280, 180]) {
+    pushOp(OPS.constructPath, [[OPS.moveTo, OPS.lineTo], [120, py, 480, py], [120, py, 480, py]])
+    pushOp(OPS.stroke)
+  }
+
+  const gfx = extractPageGraphicsFromOperatorList(
+    { fnArray, argsArray },
+    OPS,
+    vpTransform,
+    600,
+    800,
+    1,
+  )
+
+  assert.equal(gfx.images.length, 1, 'should extract 1 raster image')
+  assert.equal(gfx.images[0].x, 120)
+  assert.equal(gfx.images[0].y, 150)
+  assert.equal(gfx.images[0].width, 200)
+  assert.equal(gfx.images[0].height, 150)
+  assert.equal(gfx.hrules.length, 4, 'should extract 1 fraction bar + 3 booktabs rules')
+
+  const logoCluster = gfx.clusters.find((c) => c.kind === 'logo')
+  assert.ok(logoCluster, 'should cluster top-of-page vector emblem as logo')
+  assert.ok(logoCluster.y < 45, `logo top should stay above y=45 without 6% clipping, got ${logoCluster.y}`)
+
+  const figCluster = gfx.clusters.find((c) => c.kind === 'figure')
+  assert.ok(figCluster && figCluster.hasImage, 'should emit raster figure cluster')
+
+  const tableCluster = gfx.clusters.find((c) => c.kind === 'table-frame')
+  assert.ok(tableCluster, 'should detect booktabs table-frame cluster')
+  assert.equal(tableCluster.y, 500)
+  assert.equal(tableCluster.height, 120)
+})
+
+test('layout engine v3 handles rotated watermarks, chart absorption, Unicode math fractions, boxed prose, alignment, and citation/author guards', () => {
+  const W = 595
+  const H = 842
+
+  // --- Synthetic Page 1: Logo + arXiv rotated watermark + centered Title/Author/Email/Abstract + Prose ---
+  const p1GfxPrims = [
+    { kind: 'vector', x: 90, y: 38, width: 18, height: 19, paintOp: 'fill' },
+    { kind: 'vector', x: 115, y: 42, width: 22, height: 12, paintOp: 'fill' },
+    { kind: 'vector', x: 145, y: 42, width: 45, height: 12, paintOp: 'fill' },
+    { kind: 'hrule', x: 71, y: 66, width: 453, height: 0, paintOp: 'stroke' },
+  ]
+  const p1Gfx = {
+    page: 1,
+    width: W,
+    height: H,
+    primitives: p1GfxPrims,
+    hrules: p1GfxPrims.filter((p) => p.kind === 'hrule'),
+    vrules: [],
+    boxes: [],
+    images: [],
+    vectors: p1GfxPrims.filter((p) => p.kind === 'vector'),
+    clusters: clusterGraphicPrimitives(p1GfxPrims, W, H),
+  }
+  const p1Items = [
+    { str: 'arXiv:2501.12948v2 [cs.CL] 4 Jan 2026', x: 24, y: 340, width: 12, height: 220, fontSize: 12, fontName: 'f0', rotation: -90 },
+    { str: 'DeepSeek-R1: Incentivizing Reasoning Capability in LLMs', x: 71, y: 112, width: 453, height: 16, fontSize: 16, fontName: 'f1', rotation: 0 },
+    { str: 'DeepSeek-AI', x: 265, y: 179, width: 65, height: 11, fontSize: 11, fontName: 'f2', rotation: 0 },
+    { str: 'research@deepseek.com', x: 237, y: 202, width: 121, height: 11, fontSize: 11, fontName: 'f3', rotation: 0 },
+    { str: 'Abstract', x: 269, y: 248, width: 57, height: 15, fontSize: 15, fontName: 'f1', rotation: 0 },
+    { str: 'General reasoning represents a long-standing challenge in artificial intelligence.', x: 71, y: 287, width: 454, height: 11, fontSize: 11, fontName: 'f2', rotation: 0 },
+    { str: '1. Introduction', x: 71, y: 511, width: 91, height: 13, fontSize: 13, fontName: 'f1', rotation: 0 },
+    { str: 'Reasoning capability is the cornerstone of human intelligence across many domains.', x: 71, y: 539, width: 454, height: 11, fontSize: 11, fontName: 'f2', rotation: 0 },
+  ]
+  const p1Layout = analyzePageLayout(p1Items, W, H, 1, p1Gfx)
+  const logoReg = p1Layout.nonTextRegions.find((r) => r.kind === 'figure' && r.subtype === 'logo')
+  assert.ok(logoReg && logoReg.y < 45 && logoReg.frameless === true, 'logo crop must start cleanly above y=45')
+  assert.equal(p1Layout.nonTextRegions.filter((r) => r.kind === 'figure').length, 1, 'ZERO fake figures over author/email')
+  assert.ok(!p1Layout.blocks.some((b) => b.text.includes('arXiv:2501')), 'rotated arXiv watermark must NOT pollute prose')
+  assert.ok(p1Layout.columnBounds.col0.left >= 65, 'rotated margin text must NOT distort columnLeft')
+  assert.equal(p1Layout.blocks.find((b) => b.text === 'DeepSeek-AI')?.align, 'center')
+  assert.equal(p1Layout.blocks.find((b) => b.text === 'research@deepseek.com')?.align, 'center')
+  assert.equal(p1Layout.blocks.find((b) => b.text === 'Abstract')?.align, 'center')
+
+  // --- Synthetic Chart + Rotated Y-Axis + Pipe Caption + Fraction Equation + Boxed Dialogue + Citation Guards ---
+  const p4Prims = [
+    { kind: 'vector', x: 94, y: 95, width: 194, height: 124, paintOp: 'stroke' },
+    { kind: 'vector', x: 96, y: 110, width: 190, height: 90, paintOp: 'stroke' },
+    { kind: 'vector', x: 320, y: 95, width: 194, height: 124, paintOp: 'stroke' },
+    { kind: 'vector', x: 322, y: 110, width: 190, height: 90, paintOp: 'stroke' },
+    { kind: 'hrule', x: 94, y: 120, width: 194, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 94, y: 150, width: 194, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 94, y: 180, width: 194, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 94, y: 210, width: 194, height: 0, paintOp: 'stroke' },
+    // Boxed prompt/dialogue table frame (y=360..445)
+    { kind: 'hrule', x: 96, y: 360, width: 402, height: 0, paintOp: 'stroke' },
+    { kind: 'hrule', x: 96, y: 445, width: 402, height: 0, paintOp: 'stroke' },
+    // Fraction bar for Eq (7) at y=749
+    { kind: 'hrule', x: 296, y: 749, width: 80, height: 0, paintOp: 'stroke' },
+  ]
+  const p4Gfx = {
+    page: 4,
+    width: W,
+    height: H,
+    primitives: p4Prims,
+    hrules: p4Prims.filter((p) => p.kind === 'hrule'),
+    vrules: [],
+    boxes: [],
+    images: [],
+    vectors: p4Prims.filter((p) => p.kind === 'vector'),
+    clusters: clusterGraphicPrimitives(p4Prims, W, H),
+  }
+  const p4Items = [
+    // Chart ticks & rotated Y-axis labels
+    { str: '0.9', x: 84, y: 96, width: 8, height: 4, fontSize: 4, fontName: 'f2', rotation: 0 },
+    { str: 'Accuracy', x: 78, y: 140, width: 5, height: 30, fontSize: 5, fontName: 'f2', rotation: -90 },
+    { str: 'Steps', x: 185, y: 234, width: 20, height: 5, fontSize: 5, fontName: 'f2', rotation: 0 },
+    // Pipe-delimited Figure caption
+    { str: 'Figure 1 | AIME accuracy and response length during training.', x: 71, y: 262, width: 440, height: 11, fontSize: 11, fontName: 'f2', rotation: 0 },
+    // Table 2 | caption + boxed dialogue with detached √ radical
+    { str: 'Table 2 | An interesting aha moment dialogue box.', x: 75, y: 336, width: 340, height: 11, fontSize: 11, fontName: 'f2', rotation: 0 },
+    { str: '√︁ √', x: 368, y: 366, width: 32, height: 11, fontSize: 11, fontName: 'f6', rotation: 0 },
+    { str: 'Question: If 𝑎 > 1, then the sum of real solutions of 𝑎 − 𝑎 + 𝑥 = 𝑥 is equal to', x: 103, y: 376, width: 388, height: 11, fontSize: 11, fontName: 'f2', rotation: 0 },
+    { str: 'Wait, wait. That is an aha moment we can flag right here during reasoning.', x: 103, y: 400, width: 360, height: 11, fontSize: 11, fontName: 'f2', rotation: 0 },
+    // Prose with trailing pure citation line + mid-sentence `[38] and ...`
+    { str: 'Previous sequence models relied on recurrent encoders and decoders for translation', x: 71, y: 480, width: 452, height: 11, fontSize: 11, fontName: 'f2', rotation: 0 },
+    { str: '[38] and byte-pair encoding for vocabulary compression across tasks', x: 71, y: 494, width: 380, height: 11, fontSize: 11, fontName: 'f2', rotation: 0 },
+    { str: '[38, 2, 9].', x: 71, y: 508, width: 45, height: 11, fontSize: 11, fontName: 'f2', rotation: 0 },
+    // Fractional Unicode-math Eq (7) near bottom of page
+    { str: '𝑁𝑢𝑚(𝑊𝑜𝑟𝑑𝑠𝑡𝑎𝑟𝑔𝑒𝑡)', x: 297, y: 734, width: 78, height: 10.5, fontSize: 10.5, fontName: 'f6', rotation: 0 },
+    { str: '𝑅𝑒𝑤𝑎𝑟𝑑𝑙𝑎𝑛𝑔𝑢𝑎𝑔𝑒 =', x: 218, y: 742, width: 74, height: 10.5, fontSize: 10.5, fontName: 'f6', rotation: 0 },
+    { str: '(7)', x: 512, y: 742, width: 13, height: 10.5, fontSize: 10.5, fontName: 'f2', rotation: 0 },
+    { str: '𝑁𝑢𝑚(𝑊𝑜𝑟𝑑𝑠)', x: 306, y: 752, width: 60, height: 10.5, fontSize: 10.5, fontName: 'f6', rotation: 0 },
+  ]
+  const p4Layout = analyzePageLayout(p4Items, W, H, 4, p4Gfx)
+  assert.equal(p4Layout.nonTextRegions.filter((r) => r.kind === 'figure').length, 1, 'dual plot must merge into 1 figure')
+  assert.ok(!p4Layout.blocks.some((b) => /\b0\.9\b|\bSteps\b|\bAccuracy\b/.test(b.text)), 'zero chart ticks/axes leaked into prose')
+  assert.equal(p4Layout.blocks.find((b) => b.text.startsWith('Figure 1 |'))?.kind, 'caption')
+  assert.equal(p4Layout.blocks.find((b) => b.text.startsWith('Table 2 |'))?.kind, 'caption')
+  const boxedBlocks = p4Layout.blocks.filter((b) => b.boxed)
+  assert.ok(boxedBlocks.length >= 1, 'boxed dialogue must be marked boxed: true')
+  assert.ok(boxedBlocks[0].boxRect && boxedBlocks[0].boxRect.y === 360, 'boxed dialogue must preserve boxRect')
+  assert.equal(p4Layout.blocks.filter((b) => b.kind === 'formula' && b.y < 550).length, 0, 'zero floating √ or citation formula crops')
+  assert.equal(p4Layout.blocks.filter((b) => b.kind === 'list-item').length, 0, 'mid-sentence [38] and ... must NOT become list-item')
+  const eq7Blocks = p4Layout.blocks.filter((b) => b.y > 700 && b.kind !== 'header-footer')
+  assert.equal(eq7Blocks.length, 1, 'Eq (7) numerator + baseline + denominator must unify into 1 block')
+  assert.equal(eq7Blocks[0].kind, 'formula', 'Eq (7) must be classified as formula (not footnote/paragraph)')
+  assert.equal(estimateMathRatio('[38, 2, 9].'), 0, 'pure citation must have 0 mathRatio')
+  assert.ok(estimateMathRatio('𝑅𝑒𝑤𝑎𝑟𝑑 = 𝑁𝑢𝑚(𝑊𝑜𝑟𝑑𝑠)') >= 0.5, 'Unicode math-italic symbols must register high mathRatio')
+})
+
+test('horizontal-overlap-aware vertical solver, overlay collision guard, and VLM layout assist hooks', () => {
+  assert.equal(CURRENT_LAYOUT_VERSION, 3)
+
+  // Side-by-side blocks in column 0 (1-column page) must NOT forcibly stack vertically!
+  const sideBySideAuthors = [
+    { id: 'A1', column: 0, x: 110, y: 200, width: 140, height: 42 },
+    { id: 'A2', column: 0, x: 270, y: 200, width: 140, height: 42 },
+    { id: 'B1', column: 0, x: 110, y: 225, width: 300, height: 30 },
+  ]
+  const res = resolveVerticalOverlaps(sideBySideAuthors, 6)
+  assert.equal(res.positions.get('A1'), 200)
+  assert.equal(res.positions.get('A2'), 200, 'non-overlapping horizontal sibling must stay at y=200')
+  assert.equal(res.positions.get('B1'), 248, 'full-span block below must shift cleanly below A1/A2 (200+42+6)')
+
+  // Overlay collision guard detects overflow into next block/formula
+  const overlayRes = resolveOverlayPositions(
+    [
+      { id: 'P1', column: 0, x: 70, y: 100, width: 450, height: 70 },
+      { id: 'EQ1', column: 0, x: 150, y: 150, width: 300, height: 30 },
+    ],
+    800,
+    2,
+  )
+  assert.equal(overlayRes.maxHeights.get('P1'), 48, 'P1 maxHeight budget stops 2px before EQ1 (150-2-100)')
+  assert.equal(overlayRes.overflowedIds.has('P1'), true, 'P1 height 70 > 48 must be flagged overflowed')
+
+  // Hybrid VLM assist: clean prose page -> needed: false; fragmented page -> needed: true
+  const cleanLayout = analyzePageLayout(
+    [
+      { str: 'This is a clean academic paragraph discussing language model reasoning.', x: 71, y: 100, width: 450, height: 11, fontSize: 11, fontName: 'f2' },
+      { str: 'It continues smoothly across multiple lines without overlapping graphics.', x: 71, y: 115, width: 450, height: 11, fontSize: 11, fontName: 'f2' },
+    ],
+    595,
+    842,
+    2,
+    { page: 2, width: 595, height: 842, primitives: [], hrules: [], vrules: [], boxes: [], images: [], vectors: [], clusters: [] },
+  )
+  assert.equal(shouldUseVlmLayoutAssist(cleanLayout).needed, false, 'clean prose page must NOT trigger VLM')
+
+  // applyVlmLayoutRefinement deterministically merges, reclassifies, drops, and replaces overlapping regions without mutating input
+  const baseLayout = {
+    ...cleanLayout,
+    blocks: [
+      { id: 'p2-b1', page: 2, column: 0, kind: 'paragraph', x: 70, y: 100, width: 200, height: 14, columnLeft: 70, columnWidth: 450, fontSize: 11, lineHeight: 14, text: 'Part A', mathRatio: 0, align: 'left', translatable: true, lineCount: 1 },
+      { id: 'p2-b2', page: 2, column: 0, kind: 'paragraph', x: 70, y: 116, width: 200, height: 14, columnLeft: 70, columnWidth: 450, fontSize: 11, lineHeight: 14, text: 'Part B', mathRatio: 0, align: 'left', translatable: true, lineCount: 1 },
+      { id: 'p2-b3', page: 2, column: 0, kind: 'paragraph', x: 100, y: 250, width: 80, height: 12, columnLeft: 70, columnWidth: 450, fontSize: 8, lineHeight: 10, text: 'Node 1', mathRatio: 0, align: 'left', translatable: true, lineCount: 1 },
+      { id: 'p2-b4', page: 2, column: 0, kind: 'paragraph', x: 70, y: 400, width: 300, height: 14, columnLeft: 70, columnWidth: 450, fontSize: 11, lineHeight: 14, text: 'Noise', mathRatio: 0, align: 'left', translatable: true, lineCount: 1 },
+    ],
+    nonTextRegions: [],
+  }
+  const refined = applyVlmLayoutRefinement(baseLayout, {
+    mergeBlockIds: [['p2-b1', 'p2-b2']],
+    reclassify: [{ blockId: 'p2-b1', kind: 'heading', align: 'center' }],
+    dropBlockIds: ['p2-b4'],
+    regions: [{ kind: 'figure', xNorm: 0.1, yNorm: 0.25, wNorm: 0.8, hNorm: 0.15 }],
+  })
+  assert.equal(baseLayout.blocks.length, 4, 'applyVlmLayoutRefinement must NOT mutate original layout')
+  assert.equal(refined.blocks.length, 1, 'should merge b1+b2, drop b4, and absorb b3 inside VLM figure region')
+  assert.equal(refined.blocks[0].id, 'p2-b1')
+  assert.equal(refined.blocks[0].kind, 'heading')
+  assert.equal(refined.blocks[0].align, 'center')
+  assert.equal(refined.blocks[0].text, 'Part A Part B')
+  assert.equal(refined.nonTextRegions.length, 1)
+  assert.equal(refined.nonTextRegions[0].kind, 'figure')
+})
+
+// Real-PDF regression tests (run whenever local test PDFs exist on disk; skip gracefully in clean CI)
+const DEEPSEEK_R1_PDF = '/Users/menghuan/.dsh/app-center/apps/paper-reader/library/arxiv-2501-12948-1czk8/paper.pdf'
+const ATTENTION_PDF = '/Users/menghuan/.dsh/app-center/apps/paper-reader/library/arxiv-1706-03762-vhi7k/paper.pdf'
+
+async function loadRealPdfPageLayout(pdfjs, doc, pageNum) {
+  const page = await doc.getPage(pageNum)
+  const vp = page.getViewport({ scale: 1.0 })
+  const tc = await page.getTextContent()
+  const items = extractRawTextItemsFromPdf(pdfjs, vp, tc.items)
+  const gfx = await extractPageGraphics(pdfjs, page, vp, pageNum)
+  const layout = analyzePageLayout(items, vp.width, vp.height, pageNum, gfx)
+  return { layout, gfx, items }
+}
+
+test(
+  'real-PDF regression: DeepSeek-R1 (arxiv-2501-12948) pages 1-9 layout precision',
+  { skip: !existsSync(DEEPSEEK_R1_PDF) },
+  async () => {
+    const pdfjs = await import(pathToFileURL(join(ROOT, 'ui/vendor/pdf.min.mjs')).href)
+    pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(join(ROOT, 'ui/vendor/pdf.worker.min.mjs')).href
+    const doc = await pdfjs.getDocument({
+      data: new Uint8Array(readFileSync(DEEPSEEK_R1_PDF)),
+      useSystemFonts: true,
+      isEvalSupported: false,
+      verbosity: 0,
+    }).promise
+
+    try {
+      // Page 1: Logo unclipped, zero fake figure over authors/email, zero arXiv watermark in prose, centered header elements
+      const p1 = await loadRealPdfPageLayout(pdfjs, doc, 1)
+      const logo = p1.layout.nonTextRegions.find((r) => r.kind === 'figure' && r.subtype === 'logo')
+      assert.ok(logo && logo.y < 45, `p.1 logo crop must start cleanly above y=45, got ${logo?.y}`)
+      assert.equal(p1.layout.nonTextRegions.filter((r) => r.kind === 'figure').length, 1, 'p.1 must have ZERO fake figure over DeepSeek-AI/email')
+      assert.ok(!p1.layout.blocks.some((b) => /arXiv:2501\.12948/i.test(b.text)), 'p.1 arXiv margin watermark must NOT enter prose')
+      assert.ok(p1.layout.columnBounds.col0.left >= 65, `p.1 columnLeft should be ~70.9, got ${p1.layout.columnBounds.col0.left}`)
+      assert.equal(p1.layout.blocks.find((b) => b.text === 'DeepSeek-AI')?.align, 'center')
+      assert.equal(p1.layout.blocks.find((b) => b.text === 'research@deepseek.com')?.align, 'center')
+      assert.equal(p1.layout.blocks.find((b) => b.text === 'Abstract')?.align, 'center')
+
+      // Page 2: Clean prose page -> VLM assist NOT needed
+      const p2 = await loadRealPdfPageLayout(pdfjs, doc, 2)
+      assert.equal(shouldUseVlmLayoutAssist(p2.layout, p2.gfx).needed, false, 'p.2 clean prose must NOT trigger VLM assist')
+
+      // Page 3: GRPO Eq (1) is ONE unified formula (NOT a table!), Table 1 caption + boxed prompt
+      const p3 = await loadRealPdfPageLayout(pdfjs, doc, 3)
+      assert.equal(p3.layout.blocks.filter((b) => b.kind === 'table').length, 0, 'p.3 must NOT misclassify Eq (1) or Table 1 prompt box as numeric table')
+      const p3Formulas = p3.layout.blocks.filter((b) => b.kind === 'formula')
+      assert.equal(p3Formulas.length, 3, 'p.3 should have 3 clean unified formulas: Eq (1), Eq (2), Eq (3)')
+      assert.ok(p3Formulas[0].text.includes('(1)'), 'first formula on p.3 must be unified GRPO Eq (1)')
+      assert.equal(p3.layout.blocks.find((b) => b.text.startsWith('Table 1 |'))?.kind, 'caption')
+      assert.ok(p3.layout.blocks.some((b) => b.boxed && b.text.includes('A conversation between User and Assistant')), 'p.3 Table 1 prompt must be boxed translatable prose')
+
+      // Page 4: Figure 1 dual Matplotlib plot -> ONE figure region, ZERO leaked tick/axis prose, pipe caption
+      const p4 = await loadRealPdfPageLayout(pdfjs, doc, 4)
+      const p4Figs = p4.layout.nonTextRegions.filter((r) => r.kind === 'figure')
+      assert.equal(p4Figs.length, 1, 'p.4 Figure 1 must emit ONE unified figure region')
+      assert.ok(p4Figs[0].width > 400 && p4Figs[0].height > 140, 'p.4 Figure 1 must cover the entire dual plot')
+      assert.ok(
+        !p4.layout.blocks.some((b) => /^(?:0\.\d|15000|Steps|Accuracy|Average length per response)/i.test(b.text)),
+        'p.4 must leak ZERO chart tick/axis labels into prose blocks',
+      )
+      assert.equal(p4.layout.blocks.find((b) => b.text.startsWith('Figure 1 |'))?.kind, 'caption')
+
+      // Page 5: Table 2 | caption, boxed dialogue, ZERO floating √ formula crops
+      const p5 = await loadRealPdfPageLayout(pdfjs, doc, 5)
+      assert.equal(p5.layout.blocks.find((b) => b.text.startsWith('Table 2 |'))?.kind, 'caption')
+      assert.equal(p5.layout.blocks.filter((b) => b.kind === 'formula').length, 0, 'p.5 must have ZERO detached floating √ formula crops')
+      assert.ok(p5.layout.blocks.some((b) => b.boxed && b.text.includes('Question:')), 'p.5 Table 2 must be boxed translatable prose')
+
+      // Page 6: Figure 2 multi-stage flowchart -> ONE unified figure, ZERO table, ZERO leaked node prose
+      const p6 = await loadRealPdfPageLayout(pdfjs, doc, 6)
+      const p6Figs = p6.layout.nonTextRegions.filter((r) => r.kind === 'figure')
+      assert.equal(p6Figs.length, 1, 'p.6 Figure 2 must emit ONE unified figure region')
+      assert.ok(p6Figs[0].width > 420 && p6Figs[0].height > 180, 'p.6 Figure 2 must cover entire flowchart')
+      assert.equal(p6.layout.blocks.filter((b) => b.kind === 'table').length, 0, 'p.6 must NOT misclassify flowchart as table')
+      assert.ok(!p6.layout.blocks.some((b) => /\bSampling\b.*\bPrompts\b|\bCold Start\b/i.test(b.text)), 'p.6 must leak ZERO flowchart node labels')
+      assert.equal(p6.layout.blocks.find((b) => b.text.startsWith('Figure 2 |'))?.kind, 'caption')
+
+      // Page 7: Eq (7) unified into ONE formula block (NO footnote numerator, NO paragraph denominator)
+      const p7 = await loadRealPdfPageLayout(pdfjs, doc, 7)
+      const eq7Candidates = p7.layout.blocks.filter((b) => b.y > 720 && b.kind !== 'header-footer')
+      assert.equal(eq7Candidates.length, 1, 'p.7 Eq (7) must be ONE unified block')
+      assert.equal(eq7Candidates[0].kind, 'formula', 'p.7 Eq (7) must be formula (not footnote/paragraph)')
+      assert.ok(eq7Candidates[0].text.includes('(7)'), 'p.7 Eq (7) block must include equation number (7)')
+
+      // Page 9: Table 3 | caption + ONE numeric table block + linked table crop
+      const p9 = await loadRealPdfPageLayout(pdfjs, doc, 9)
+      assert.equal(p9.layout.blocks.find((b) => b.text.startsWith('Table 3 |'))?.kind, 'caption')
+      const p9Tables = p9.layout.blocks.filter((b) => b.kind === 'table')
+      assert.equal(p9Tables.length, 1, 'p.9 numeric Table 3 must be ONE table block')
+      assert.equal(p9Tables[0].translatable, false)
+      assert.ok(
+        p9.layout.nonTextRegions.some((r) => r.kind === 'table' && r.blockId === p9Tables[0].id),
+        'p.9 Table 3 must emit linked high-DPI table crop',
+      )
+    } finally {
+      await doc.destroy()
+    }
+  },
+)
+
+test(
+  'real-PDF regression: Attention Is All You Need (arxiv-1706-03762) edge cases',
+  { skip: !existsSync(ATTENTION_PDF) },
+  async () => {
+    const pdfjs = await import(pathToFileURL(join(ROOT, 'ui/vendor/pdf.min.mjs')).href)
+    pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(join(ROOT, 'ui/vendor/pdf.worker.min.mjs')).href
+    const doc = await pdfjs.getDocument({
+      data: new Uint8Array(readFileSync(ATTENTION_PDF)),
+      useSystemFonts: true,
+      isEvalSupported: false,
+      verbosity: 0,
+    }).promise
+
+    try {
+      // p.1: No author grid misclassified as table, no fake figure, centered title & Abstract, indented Abstract body
+      const p1 = await loadRealPdfPageLayout(pdfjs, doc, 1)
+      assert.equal(p1.layout.blocks.filter((b) => b.kind === 'table').length, 0, 'Attention p.1 author grid must NOT be classified as table')
+      assert.equal(p1.layout.nonTextRegions.filter((r) => r.kind === 'figure').length, 0, 'Attention p.1 must emit ZERO fake gap figures')
+      assert.equal(p1.layout.blocks.find((b) => b.kind === 'title')?.align, 'center')
+      assert.equal(p1.layout.blocks.find((b) => b.text === 'Abstract')?.align, 'center')
+      const absBody = p1.layout.blocks.find((b) => b.text.startsWith('The dominant sequence transduction'))
+      assert.ok(absBody && absBody.columnLeft >= 135, 'Attention p.1 Abstract body must preserve symmetric indentation')
+
+      // p.3: Figure 1 raster + centered caption
+      const p3 = await loadRealPdfPageLayout(pdfjs, doc, 3)
+      assert.equal(p3.layout.nonTextRegions.filter((r) => r.kind === 'figure').length, 1)
+      assert.equal(p3.layout.blocks.find((b) => b.text.startsWith('Figure 1:'))?.align, 'center')
+
+      // p.4: Figure 2 merges both side-by-side images + sub-figure titles into ONE figure
+      const p4 = await loadRealPdfPageLayout(pdfjs, doc, 4)
+      assert.equal(p4.layout.nonTextRegions.filter((r) => r.kind === 'figure').length, 1)
+      assert.ok(!p4.layout.blocks.some((b) => b.kind === 'paragraph' && b.text === 'Scaled Dot-Product Attention Multi-Head Attention'))
+
+      // p.5: No false-positive formula on `[38, 2, 9].`
+      const p5 = await loadRealPdfPageLayout(pdfjs, doc, 5)
+      assert.ok(!p5.layout.blocks.some((b) => b.kind === 'formula' && /^\[[\d,\s]+\]\.?$/.test(b.text)), 'Attention p.5 citation [38, 2, 9]. must NOT be formula')
+
+      // p.7: No false-positive list-item on `[38] and byte-pair`
+      const p7 = await loadRealPdfPageLayout(pdfjs, doc, 7)
+      assert.ok(!p7.layout.blocks.some((b) => b.kind === 'list-item' && b.text.startsWith('[38] and')), 'Attention p.7 mid-sentence [38] and must NOT be list-item')
+
+      // p.8: Footnote `5We used values...` (`fs=8.9`) classified as footnote
+      const p8 = await loadRealPdfPageLayout(pdfjs, doc, 8)
+      assert.equal(p8.layout.blocks.find((b) => b.text.includes('TFLOPS for K80'))?.kind, 'footnote')
+
+      // p.9: Table 3 caption retains `per-word perplexities.`
+      const p9 = await loadRealPdfPageLayout(pdfjs, doc, 9)
+      const tab3Cap = p9.layout.blocks.find((b) => b.kind === 'caption' && b.text.startsWith('Table 3:'))
+      assert.ok(tab3Cap && tab3Cap.text.includes('per-word perplexities'), 'Attention p.9 Table 3 caption must not lose its last line')
+
+      // p.10: Table 4 includes header `Parser` and Row 1 `Vinyals & Kaiser` (`88.3`)
+      const p10 = await loadRealPdfPageLayout(pdfjs, doc, 10)
+      const tab4 = p10.layout.blocks.find((b) => b.kind === 'table')
+      assert.ok(tab4 && tab4.text.includes('Parser') && tab4.text.includes('88.3'), 'Attention p.10 Table 4 must include header and Row 1 (88.3)')
+    } finally {
+      await doc.destroy()
+    }
+  },
+)
