@@ -356,7 +356,7 @@ test('Bookshelf tag aggregation and search/tag filtering work accurately', () =>
   assert.equal(filterBookshelfPapers(samplePapers, null, '强化学习').length, 1)
 })
 
-test('offline vendor assets, app.json v2 (2.2.0), GenUI embed, ResizablePanel, and zero dsh-visual-chat imports', () => {
+test('offline vendor assets, app.json v2 (2.3.0), GenUI embed, ResizablePanel, and zero dsh-visual-chat imports', () => {
   const requiredAssets = [
     'app.json',
     'icon.svg',
@@ -381,7 +381,7 @@ test('offline vendor assets, app.json v2 (2.2.0), GenUI embed, ResizablePanel, a
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.schemaVersion, 2)
   assert.equal(manifest.id, 'paper-reader')
-  assert.equal(manifest.version, '2.2.0')
+  assert.equal(manifest.version, '2.3.0')
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
 

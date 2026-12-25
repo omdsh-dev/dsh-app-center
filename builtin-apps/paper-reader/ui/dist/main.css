@@ -1,4 +1,4 @@
-/* @deepseek-ai/dsh-app-ui/src/styles.css */
+/* @deepseek-ai/dsh-app-ui/styles.css */
 /* ==========================================================================
  * @deepseek-ai/dsh-app-ui — Unified Production Stylesheet (`styles.css`)
  *
@@ -2237,7 +2237,7 @@
 
 
 /* @changfenhuang/dsh-genui bundled CSS */
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css */
 body[data-ds-dark-theme] .GenuiBlock_block,
 body[data-ds-dark-theme] .GenuiBlock_panel {
   --dsl-g-surface: var(--dsh-genui-surface, color-mix(in srgb, var(--dsw-alias-label-primary) 4%, var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1, var(--dsw-alias-markdown-code-block, transparent)))));
@@ -5798,7 +5798,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   border-radius: 10px;
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css */
 .mermaid_zoom_host:focus {
   outline: none;
 }
@@ -6025,7 +6025,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   text-align: center;
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css */
 .PlotBlock_block {
   --dsl-g-radius-surface: 12px;
   --dsl-g-radius-control: 8px;
@@ -6233,7 +6233,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css */
 .image_zoom {
   position: relative;
   display: block;
@@ -6351,7 +6351,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   white-space: pre-line;
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css */
 .qrcode_figure {
   align-items: center;
 }
@@ -6413,7 +6413,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   cursor: pointer;
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css */
 .gallery_gallery {
   display: flex;
   flex-direction: column;
@@ -6643,7 +6643,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   }
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css */
 .compare_compare {
   display: flex;
   flex-direction: column;
@@ -6876,7 +6876,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   max-height: 76vh;
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css */
 .choices_choices {
   display: flex;
   flex-direction: column;
@@ -7061,7 +7061,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   }
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css */
 .visual_frame {
   display: block;
   width: 100%;
@@ -7074,7 +7074,7 @@ body[data-ds-dark-theme] .visual_frame {
   color-scheme: dark;
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css */
 .map_map {
   display: grid;
   gap: 10px;
@@ -7159,7 +7159,7 @@ body[data-ds-dark-theme] .visual_frame {
   outline-offset: 2px;
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css */
 .editor_editor {
   display: grid;
   gap: 8px;
@@ -7220,7 +7220,7 @@ body[data-ds-dark-theme] .visual_frame {
   border: 0;
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css */
 .entity_card_card {
   display: flex;
   align-items: flex-start;
@@ -7350,7 +7350,7 @@ body[data-ds-dark-theme] .visual_frame {
   }
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css */
 .popover_root {
   display: inline-flex;
 }
@@ -7408,7 +7408,7 @@ body[data-ds-dark-theme] .visual_frame {
   background: var(--dsl-g-hover, rgb(0 0 0 / 6%));
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css */
 .social_post_social {
   --social-text: var(--dsw-alias-label-primary, #0f1419);
   --social-muted: var(--dsw-alias-label-secondary, #536471);
@@ -7753,7 +7753,7 @@ body[data-ds-dark-theme] .visual_frame {
   font-weight: 600;
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css */
 .date_picker_datePicker {
   display: flex;
   flex-direction: column;
@@ -7801,7 +7801,7 @@ body[data-ds-dark-theme] .date_picker_dateField input {
   font-size: var(--dsl-g-font-meta);
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css */
 .segmented_control_control {
   display: flex;
   flex-direction: column;
@@ -7865,7 +7865,7 @@ body[data-ds-dark-theme] .date_picker_dateField input {
   }
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css */
 .schedule_schedule {
   --schedule-head-size: 2.75rem;
   --schedule-axis-size: 3.4rem;
@@ -8143,7 +8143,7 @@ body[data-ds-dark-theme] .date_picker_dateField input {
   font-variant-numeric: tabular-nums;
 }
 
-/* ../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css */
+/* node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css */
 .gantt_gantt {
   --gantt-left-col: clamp(max(9.5rem, calc(10 * var(--dsl-g-font-data))), 30.5%, 16.5rem);
   --gantt-track-pad: 1.5rem;
