@@ -43,7 +43,7 @@ import { installBuiltinApp, listBuiltinApps } from './builtins.ts'
 import { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
 import type { HelperManager } from './helper-manager.ts'
 import { AppInstaller, pickLocalInstallPathMacOS } from './installer.ts'
-import type { LiveActivityTracker } from './live-activity.ts'
+import { appendLiveStreamDraft, type LiveActivityTracker } from './live-activity.ts'
 import {
   getBundlePath,
   launchBundle,
@@ -652,6 +652,13 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             if (extracted.lastAssistantText) {
               lastAssistantText = extracted.lastAssistantText
             }
+          }
+
+          if (running && deps.liveActivity) {
+            messages = appendLiveStreamDraft(
+              messages,
+              deps.liveActivity.getLiveStreamMessage(sessionId),
+            )
           }
 
           const activeSubagents = await registry.countActiveSubagents(

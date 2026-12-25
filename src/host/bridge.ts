@@ -31,7 +31,7 @@ import {
   type TimelineView,
   type UserMode,
 } from '../shared/types.ts'
-import type { LiveActivityTracker } from './live-activity.ts'
+import { appendLiveStreamDraft, type LiveActivityTracker } from './live-activity.ts'
 import type { HelperManager } from './helper-manager.ts'
 import { getBundlePath, launchBundle, SDK_SYNC_FILES } from './packager.ts'
 import { buildIterateInitialPrompt, presetIdForMode } from './presets.ts'
@@ -4454,6 +4454,13 @@ export class CapabilityBridge {
           const extracted = await readSessionMessages(controller, sessionId, signal, 60)
           messages = extracted.messages
           lastAssistantText = extracted.lastAssistantText
+        }
+
+        if (running && this.liveActivity) {
+          messages = appendLiveStreamDraft(
+            messages,
+            this.liveActivity.getLiveStreamMessage(sessionId),
+          )
         }
 
         const liveQuestion = this.pendingPanelQuestions.get(sessionId)

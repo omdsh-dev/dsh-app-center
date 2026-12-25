@@ -14738,6 +14738,59 @@
     }
     return void 0;
   }
+  function pickRawString(rec, keys) {
+    for (const k of keys) {
+      const val = rec[k];
+      if (typeof val === "string" && val.trim()) return val.replace(/\r\n/g, "\n");
+    }
+    return void 0;
+  }
+  function unescapeJsonFragment(raw) {
+    return raw.replace(/\\n/g, "\n").replace(/\\r/g, "\r").replace(/\\t/g, "	").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  }
+  function extractPartialJsonStringField(rawJson, keys) {
+    const trimmed2 = rawJson.trim();
+    if (!trimmed2.startsWith("{")) return void 0;
+    for (const key of keys) {
+      const re = new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)(?:"|$)`);
+      const match = re.exec(trimmed2);
+      if (match && match[1]) {
+        const unescaped = unescapeJsonFragment(match[1]);
+        if (unescaped.trim()) return unescaped;
+      }
+    }
+    return void 0;
+  }
+  function looksLikeRawJsonObject(str2) {
+    const t2 = str2.trim();
+    return t2.startsWith("{") && (t2.endsWith("}") || /"(?:code|description|script|source|command|file_path|path)"\s*:/.test(t2));
+  }
+  function parsePtcRunCodePayload(trace) {
+    const rawInput = typeof trace.input === "string" ? trace.input : "";
+    const rawSummary = typeof trace.summary === "string" ? trace.summary.trim() : "";
+    const inputObj = parseMaybeJsonObject(rawInput);
+    const summaryObj = looksLikeRawJsonObject(rawSummary) ? parseMaybeJsonObject(rawSummary) : null;
+    let code = (typeof trace.code === "string" && trace.code.trim() ? trace.code.replace(/\r\n/g, "\n") : "") || (inputObj ? pickRawString(inputObj, ["code", "script", "source"]) ?? "" : "") || (summaryObj ? pickRawString(summaryObj, ["code", "script", "source"]) ?? "" : "");
+    if (!code && rawInput.trim().startsWith("{")) {
+      code = extractPartialJsonStringField(rawInput, ["code", "script", "source"]) ?? "";
+    }
+    if (!code && rawInput.trim() && !looksLikeRawJsonObject(rawInput)) {
+      code = rawInput.replace(/\r\n/g, "\n");
+    }
+    let description = (inputObj ? pickString(inputObj, ["description", "title", "label", "summary"]) ?? "" : "") || (summaryObj ? pickString(summaryObj, ["description", "title", "label", "summary"]) ?? "" : "");
+    if (!description && rawSummary && !looksLikeRawJsonObject(rawSummary)) {
+      description = rawSummary;
+    }
+    if (!description && rawInput.trim().startsWith("{")) {
+      const partialDesc = extractPartialJsonStringField(rawInput, ["description", "title", "label", "summary"]);
+      if (partialDesc) description = partialDesc.trim();
+    }
+    return {
+      description: description.trim(),
+      code,
+      rawInput
+    };
+  }
   function liveToolDetail(toolName, inputOrSummary) {
     if (inputOrSummary === void 0 || inputOrSummary === null) return void 0;
     const activity = activityOf(toolName);
@@ -14808,6 +14861,15 @@
     if (typeof inputOrSummary === "string") {
       const trimmed2 = inputOrSummary.trim();
       if (!trimmed2) return void 0;
+      if (activity === "code" && looksLikeRawJsonObject(trimmed2)) {
+        const ptc = parsePtcRunCodePayload({ name: toolName, input: trimmed2 });
+        if (ptc.description) return truncateDetail(ptc.description);
+        if (ptc.code) {
+          const firstLine = ptc.code.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#") && !l.startsWith("//") && !l.startsWith("/*"));
+          if (firstLine) return truncateDetail(firstLine);
+        }
+        return void 0;
+      }
       if ((activity === "read" || activity === "readImage" || activity === "write" || activity === "edit") && trimmed2.includes("/") && !trimmed2.includes(" ")) {
         return shortenPath(trimmed2);
       }
@@ -14856,14 +14918,34 @@
     if (!s) return s;
     return s.charAt(0).toLowerCase() + s.slice(1);
   }
-  function doneActivityTitle(toolNames, locale = "zh") {
+  function doneActivityTitle(toolNamesOrTraces, locale = "zh") {
     const en = locale === "en";
-    if (!toolNames || toolNames.length === 0) {
+    if (!toolNamesOrTraces || toolNamesOrTraces.length === 0) {
+      return en ? "Finished analyzing" : "\u5DF2\u5B8C\u6210\u5206\u6790";
+    }
+    const expandedNames = [];
+    for (const item of toolNamesOrTraces) {
+      if (typeof item === "string") {
+        if (item.trim()) expandedNames.push(item);
+      } else if (item && typeof item === "object") {
+        if (Array.isArray(item.subCalls) && item.subCalls.length > 0) {
+          for (const sc of item.subCalls) {
+            if (sc && typeof sc.name === "string" && sc.name.trim()) {
+              expandedNames.push(sc.name);
+            }
+          }
+        }
+        if (typeof item.name === "string" && item.name.trim()) {
+          expandedNames.push(item.name);
+        }
+      }
+    }
+    if (expandedNames.length === 0) {
       return en ? "Finished analyzing" : "\u5DF2\u5B8C\u6210\u5206\u6790";
     }
     const counts = /* @__PURE__ */ new Map();
     const firstIndex = /* @__PURE__ */ new Map();
-    toolNames.forEach((name, idx) => {
+    expandedNames.forEach((name, idx) => {
       const cat = activityOf(name);
       counts.set(cat, (counts.get(cat) ?? 0) + 1);
       if (!firstIndex.has(cat)) firstIndex.set(cat, idx);
@@ -17659,6 +17741,70 @@
   function deriveToolSummary(name, inputObj) {
     return liveToolDetail(name, inputObj);
   }
+  function isRawJsonSummary(text2) {
+    if (!text2) return false;
+    const t2 = text2.trim();
+    return t2.startsWith("{") && (t2.endsWith("}") || /"(?:code|description|script|source)"\s*:/.test(t2));
+  }
+  function normalizeSubCallRecord(raw, fallbackId) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const s = raw;
+    const name = typeof s.name === "string" && s.name.trim() || typeof s.toolName === "string" && s.toolName.trim() || typeof s.tool === "string" && s.tool.trim() || "tool";
+    const id = typeof s.id === "string" && s.id || typeof s.callId === "string" && s.callId || typeof s.toolCallId === "string" && s.toolCallId || fallbackId;
+    const rawInput = s.input ?? s.args ?? s.arguments;
+    const rawOutput = s.output ?? s.result ?? s.content ?? s.error;
+    const durationRaw = s.durationMs ?? s.duration_ms ?? s.elapsedMs;
+    const durationMs = typeof durationRaw === "number" && Number.isFinite(durationRaw) && durationRaw >= 0 ? durationRaw : void 0;
+    const inputStr = rawInput !== void 0 ? stringifyStructuredField(rawInput) : void 0;
+    const outputStr = rawOutput !== void 0 ? stringifyStructuredField(rawOutput) : void 0;
+    const summary = typeof s.summary === "string" && s.summary.trim() || deriveToolSummary(name, rawInput);
+    return {
+      id,
+      name,
+      ...summary ? { summary } : {},
+      ...inputStr !== void 0 ? { input: inputStr } : {},
+      ...outputStr !== void 0 ? { output: outputStr } : {},
+      status: normalizeToolStatus(s.status, Boolean(s.isError ?? s.is_error ?? s.error)),
+      ...durationMs !== void 0 ? { durationMs } : {}
+    };
+  }
+  function normalizeSubCallList(raw, parentId) {
+    if (!Array.isArray(raw) || raw.length === 0) return void 0;
+    const out = [];
+    raw.forEach((item, idx) => {
+      const sc = normalizeSubCallRecord(item, `${parentId}-sub-${idx}`);
+      if (sc) out.push(sc);
+    });
+    return out.length > 0 ? out : void 0;
+  }
+  function mergeSubCallLists(existing, incoming) {
+    if (!existing || existing.length === 0) return incoming;
+    if (!incoming || incoming.length === 0) return existing;
+    const byId = /* @__PURE__ */ new Map();
+    const merged = [];
+    for (const item of existing) {
+      const copy = { ...item };
+      byId.set(copy.id, copy);
+      merged.push(copy);
+    }
+    for (const item of incoming) {
+      const cur = byId.get(item.id);
+      if (!cur) {
+        const copy = { ...item };
+        byId.set(copy.id, copy);
+        merged.push(copy);
+      } else {
+        if (cur.name === "tool" && item.name && item.name !== "tool") cur.name = item.name;
+        if (!cur.summary && item.summary) cur.summary = item.summary;
+        if (!cur.input && item.input) cur.input = item.input;
+        if (item.output && !cur.output) cur.output = item.output;
+        if (cur.durationMs === void 0 && item.durationMs !== void 0) cur.durationMs = item.durationMs;
+        if (item.status === "error") cur.status = "error";
+        else if (cur.status !== "error" && item.status === "done") cur.status = "done";
+      }
+    }
+    return merged;
+  }
   function normalizeToolRecord(raw, fallbackId) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const t2 = raw;
@@ -17668,17 +17814,68 @@
     const rawInput = t2.input ?? t2.args ?? t2.arguments ?? fnObj?.arguments;
     const rawOutput = t2.output ?? t2.result ?? t2.content ?? t2.error;
     const durationRaw = t2.durationMs ?? t2.duration_ms ?? t2.elapsedMs;
-    const durationMs = typeof durationRaw === "number" && Number.isFinite(durationRaw) ? durationRaw : void 0;
-    const summary = typeof t2.summary === "string" && t2.summary.trim() || deriveToolSummary(name, rawInput);
+    const durationMs = typeof durationRaw === "number" && Number.isFinite(durationRaw) && durationRaw >= 0 ? durationRaw : void 0;
+    const inputStr = rawInput !== void 0 ? stringifyStructuredField(rawInput) : void 0;
+    const outputStr = rawOutput !== void 0 ? stringifyStructuredField(rawOutput) : void 0;
+    const explicitCode = typeof t2.code === "string" && t2.code.trim().length > 0 ? t2.code.replace(/\r\n/g, "\n") : void 0;
+    const rawSummary = typeof t2.summary === "string" && t2.summary.trim() ? t2.summary.trim() : void 0;
+    const subCalls = normalizeSubCallList(t2.subCalls ?? t2.sub_calls ?? t2.ptcSubCalls ?? t2.children, id);
+    let code = explicitCode;
+    let summary = rawSummary && !isRawJsonSummary(rawSummary) ? rawSummary : void 0;
+    if (activityOf(name) === "code") {
+      const ptc = parsePtcRunCodePayload({
+        name,
+        summary: rawSummary,
+        input: inputStr,
+        code: explicitCode
+      });
+      if (!code && ptc.code) code = ptc.code;
+      if (!summary && ptc.description) summary = ptc.description;
+    }
+    if (!summary) {
+      summary = deriveToolSummary(name, rawInput);
+    }
     return {
       id,
       name,
       ...summary ? { summary } : {},
       status: normalizeToolStatus(t2.status, Boolean(t2.isError ?? t2.is_error ?? t2.error)),
       ...durationMs !== void 0 ? { durationMs } : {},
-      ...rawInput !== void 0 ? { input: stringifyStructuredField(rawInput) } : {},
-      ...rawOutput !== void 0 ? { output: stringifyStructuredField(rawOutput) } : {}
+      ...inputStr !== void 0 ? { input: inputStr } : {},
+      ...outputStr !== void 0 ? { output: outputStr } : {},
+      ...code !== void 0 ? { code } : {},
+      ...subCalls ? { subCalls } : {}
     };
+  }
+  function mergeToolTraceInPlace(existing, incoming) {
+    if ((existing.name === "tool" || !existing.name) && incoming.name && incoming.name !== "tool") {
+      existing.name = incoming.name;
+    }
+    if ((!existing.summary || isRawJsonSummary(existing.summary)) && incoming.summary && !isRawJsonSummary(incoming.summary)) {
+      existing.summary = incoming.summary;
+    }
+    if (!existing.input && incoming.input) existing.input = incoming.input;
+    if (!existing.output && incoming.output) existing.output = incoming.output;
+    if (!existing.code && incoming.code) existing.code = incoming.code;
+    if (existing.durationMs === void 0 && incoming.durationMs !== void 0) {
+      existing.durationMs = incoming.durationMs;
+    }
+    if (incoming.status === "error") {
+      existing.status = "error";
+    } else if (existing.status !== "error" && incoming.status === "done") {
+      existing.status = "done";
+    }
+    const mergedSubs = mergeSubCallLists(existing.subCalls, incoming.subCalls);
+    if (mergedSubs && mergedSubs.length > 0) {
+      existing.subCalls = mergedSubs;
+    }
+    if (activityOf(existing.name) === "code") {
+      const ptc = parsePtcRunCodePayload(existing);
+      if (!existing.code && ptc.code) existing.code = ptc.code;
+      if ((!existing.summary || isRawJsonSummary(existing.summary)) && ptc.description) {
+        existing.summary = ptc.description;
+      }
+    }
   }
   function normalizeContextInjectionList(raw) {
     if (!Array.isArray(raw) || raw.length === 0) return [];
@@ -17751,37 +17948,73 @@
           if (rec.isError || rec.is_error || rec.error) matched.status = "error";
           else if (matched.status === "running") matched.status = "done";
           const dur = rec.durationMs ?? rec.duration_ms;
-          if (typeof dur === "number" && Number.isFinite(dur)) matched.durationMs = dur;
+          if (typeof dur === "number" && Number.isFinite(dur) && dur >= 0) matched.durationMs = dur;
+          const extraSubs = normalizeSubCallList(
+            rec.subCalls ?? rec.sub_calls ?? rec.ptcSubCalls,
+            matched.id
+          );
+          if (extraSubs) {
+            matched.subCalls = mergeSubCallLists(matched.subCalls, extraSubs);
+          }
         }
         return;
       }
       if (rawRole !== "user" && rawRole !== "assistant" && rawRole !== "system") return;
       const textParts = [];
       const reasoningParts = [];
+      const seenReasoning = /* @__PURE__ */ new Set();
       const tools = [];
-      const rawContent = rec.text !== void 0 ? rec.text : rec.content;
-      if (typeof rawContent === "string") {
-        textParts.push(rawContent);
-      } else if (Array.isArray(rawContent)) {
-        rawContent.forEach((part, pIdx) => {
+      const msgToolById = /* @__PURE__ */ new Map();
+      const pushReasoning = (raw) => {
+        const trimmed2 = raw.trim();
+        if (!trimmed2 || seenReasoning.has(trimmed2)) return;
+        seenReasoning.add(trimmed2);
+        reasoningParts.push(trimmed2);
+      };
+      const upsertTool = (normalized) => {
+        const existing = msgToolById.get(normalized.id);
+        if (existing) {
+          mergeToolTraceInPlace(existing, normalized);
+        } else {
+          tools.push(normalized);
+          msgToolById.set(normalized.id, normalized);
+          toolIndexById.set(normalized.id, normalized);
+        }
+      };
+      const topReasoningDurRaw = rec.reasoningDurationMs ?? rec.reasoning_duration_ms;
+      let reasoningDurationMs = typeof topReasoningDurRaw === "number" && Number.isFinite(topReasoningDurRaw) && topReasoningDurRaw >= 0 ? topReasoningDurRaw : void 0;
+      const topText = typeof rec.text === "string" ? rec.text : "";
+      const hasTopText = topText.trim().length > 0;
+      if (hasTopText) {
+        textParts.push(topText);
+      }
+      if (typeof rec.content === "string") {
+        if (!hasTopText && rec.content.length > 0) {
+          textParts.push(rec.content);
+        }
+      } else if (Array.isArray(rec.content)) {
+        rec.content.forEach((part, pIdx) => {
           if (typeof part === "string") {
-            textParts.push(part);
+            if (!hasTopText && part.length > 0) textParts.push(part);
             return;
           }
           if (!part || typeof part !== "object") return;
           const block = part;
           const bType = typeof block.type === "string" ? block.type.toLowerCase() : "";
           if (bType === "text" || bType === "output_text" || bType === "input_text") {
-            if (typeof block.text === "string") textParts.push(block.text);
+            if (!hasTopText && typeof block.text === "string" && block.text.length > 0) {
+              textParts.push(block.text);
+            }
           } else if (bType === "thinking" || bType === "reasoning") {
             const rText = typeof block.thinking === "string" && block.thinking || typeof block.reasoning === "string" && block.reasoning || typeof block.text === "string" && block.text || "";
-            if (rText) reasoningParts.push(rText);
+            if (rText) pushReasoning(rText);
+            const rDur = block.durationMs ?? block.duration_ms;
+            if (reasoningDurationMs === void 0 && typeof rDur === "number" && Number.isFinite(rDur) && rDur >= 0) {
+              reasoningDurationMs = rDur;
+            }
           } else if (bType === "tool_use" || bType === "tool-call" || bType === "tool_call") {
             const normalized = normalizeToolRecord(block, `tool-${idx}-${pIdx}`);
-            if (normalized) {
-              tools.push(normalized);
-              toolIndexById.set(normalized.id, normalized);
-            }
+            if (normalized) upsertTool(normalized);
           } else if (bType === "tool_result" || bType === "tool-result") {
             const callId = typeof block.tool_use_id === "string" && block.tool_use_id || typeof block.toolCallId === "string" && block.toolCallId || typeof block.tool_call_id === "string" && block.tool_call_id || "";
             const target = callId ? toolIndexById.get(callId) : void 0;
@@ -17790,20 +18023,33 @@
               if (outStr) target.output = outStr;
               if (block.is_error || block.isError) target.status = "error";
               else if (target.status === "running") target.status = "done";
+              const dur = block.durationMs ?? block.duration_ms;
+              if (typeof dur === "number" && Number.isFinite(dur) && dur >= 0) {
+                target.durationMs = dur;
+              }
+              const extraSubs = normalizeSubCallList(
+                block.subCalls ?? block.sub_calls ?? block.ptcSubCalls,
+                target.id
+              );
+              if (extraSubs) {
+                target.subCalls = mergeSubCallLists(target.subCalls, extraSubs);
+              }
             }
           }
         });
       }
       const topReasoning = typeof rec.reasoning === "string" && rec.reasoning || typeof rec.thinking === "string" && rec.thinking || typeof rec.reasoning_content === "string" && rec.reasoning_content || typeof rec.reasoningContent === "string" && rec.reasoningContent || "";
-      if (topReasoning) reasoningParts.push(topReasoning);
+      if (topReasoning.trim()) {
+        const joinedExisting = reasoningParts.join("\n\n").trim();
+        if (topReasoning.trim() !== joinedExisting) {
+          pushReasoning(topReasoning);
+        }
+      }
       const rawToolsList = rec.tools ?? rec.toolCalls ?? rec.tool_calls;
       if (Array.isArray(rawToolsList)) {
         rawToolsList.forEach((rawTool, tIdx) => {
           const normalized = normalizeToolRecord(rawTool, `tool-${idx}-t${tIdx}`);
-          if (normalized) {
-            tools.push(normalized);
-            toolIndexById.set(normalized.id, normalized);
-          }
+          if (normalized) upsertTool(normalized);
         });
       }
       const joinedRawText = textParts.join("\n");
@@ -17818,7 +18064,9 @@
       const visuals = normalizeVisualList(rec.visuals);
       const error = typeof rec.error === "string" && rec.error.trim() ? rec.error.trim() : void 0;
       const streaming = Boolean(rec.streaming);
-      const durationRaw = rec.durationMs ?? rec.duration_ms ?? rec.elapsedMs ?? rec.turnDurationMs;
+      const turnDurationRaw = rec.turnDurationMs ?? rec.turn_duration_ms;
+      const turnDurationMs = typeof turnDurationRaw === "number" && Number.isFinite(turnDurationRaw) && turnDurationRaw >= 0 ? turnDurationRaw : void 0;
+      const durationRaw = rec.durationMs ?? rec.duration_ms ?? rec.elapsedMs;
       const durationMs = typeof durationRaw === "number" && Number.isFinite(durationRaw) && durationRaw >= 0 ? durationRaw : void 0;
       if (rawRole === "user" || rawRole === "system") {
         if (combinedInjections.length > 0) {
@@ -17843,6 +18091,8 @@
           ...tools.length > 0 ? { tools } : {},
           ...turnInjections.length > 0 ? { contextInjections: turnInjections } : {},
           ...durationMs !== void 0 ? { durationMs } : {},
+          ...turnDurationMs !== void 0 ? { turnDurationMs } : {},
+          ...reasoningDurationMs !== void 0 ? { reasoningDurationMs } : {},
           ...timeline !== void 0 && timeline !== null ? { timeline } : {},
           ...visuals ? { visuals } : {},
           ...error ? { error } : {},
@@ -17889,8 +18139,11 @@
       let turnTimeline = void 0;
       let turnError = void 0;
       let turnCreatedAt = void 0;
+      let explicitTurnDurationMs = void 0;
+      let firstTs = void 0;
+      let lastTs = void 0;
       let msgDurationSum = 0;
-      let hasMsgDuration = false;
+      let msgDurationCount = 0;
       let toolDurationSum = 0;
       let hasToolDuration = false;
       const seenVisualKeys = /* @__PURE__ */ new Set();
@@ -17923,12 +18176,22 @@
         }
       };
       batch.forEach((msg, idx) => {
-        if (msg.createdAt !== void 0) turnCreatedAt = msg.createdAt;
+        if (msg.createdAt !== void 0) {
+          turnCreatedAt = msg.createdAt;
+          const parsedTs = typeof msg.createdAt === "number" ? msg.createdAt : Date.parse(msg.createdAt);
+          if (Number.isFinite(parsedTs)) {
+            if (firstTs === void 0 || parsedTs < firstTs) firstTs = parsedTs;
+            if (lastTs === void 0 || parsedTs > lastTs) lastTs = parsedTs;
+          }
+        }
         if (msg.timeline !== void 0 && msg.timeline !== null) turnTimeline = msg.timeline;
         if (msg.error) turnError = msg.error;
+        if (typeof msg.turnDurationMs === "number" && Number.isFinite(msg.turnDurationMs) && msg.turnDurationMs >= 0) {
+          explicitTurnDurationMs = explicitTurnDurationMs === void 0 ? msg.turnDurationMs : Math.max(explicitTurnDurationMs, msg.turnDurationMs);
+        }
         if (typeof msg.durationMs === "number" && Number.isFinite(msg.durationMs) && msg.durationMs >= 0) {
           msgDurationSum += msg.durationMs;
-          hasMsgDuration = true;
+          msgDurationCount += 1;
         }
         if (msg.contextInjections && msg.contextInjections.length > 0) {
           msg.contextInjections.forEach((item, cIdx) => {
@@ -17943,11 +18206,13 @@
         }
         const cleanReasoning = msg.reasoning ? stripSystemReminders(msg.reasoning, { unwrapUserWrapper: false }) : "";
         if (cleanReasoning) {
+          const hasToolsInMsg = Boolean(msg.tools && msg.tools.length > 0);
           workSteps.push({
             id: `${msg.id}:reasoning`,
             kind: "reasoning",
             text: cleanReasoning,
-            streaming: Boolean(msg.streaming && !cleanedTexts[idx])
+            streaming: Boolean(msg.streaming && !cleanedTexts[idx] && !hasToolsInMsg),
+            ...typeof msg.reasoningDurationMs === "number" && Number.isFinite(msg.reasoningDurationMs) && msg.reasoningDurationMs >= 0 ? { durationMs: msg.reasoningDurationMs } : {}
           });
         }
         const cleanText = cleanedTexts[idx];
@@ -17980,7 +18245,8 @@
         if (idx !== finalTextIdx) addVisuals(msg.visuals);
       });
       const finalText = finalTextIdx >= 0 ? cleanedTexts[finalTextIdx] : "";
-      const turnDurationMs = hasMsgDuration ? msgDurationSum : hasToolDuration ? toolDurationSum : void 0;
+      const timestampSpanMs = firstTs !== void 0 && lastTs !== void 0 && lastTs > firstTs ? lastTs - firstTs : void 0;
+      const turnDurationMs = explicitTurnDurationMs !== void 0 ? explicitTurnDurationMs : timestampSpanMs !== void 0 ? timestampSpanMs : msgDurationCount > 0 ? msgDurationSum : hasToolDuration ? toolDurationSum : void 0;
       if (!finalText && workSteps.length === 0 && turnTimeline === void 0 && finalVisuals.length === 0 && !turnError && !turnStreaming) {
         return;
       }
@@ -18029,6 +18295,35 @@
     }
     flushAssistant();
     return entries;
+  }
+  function isToolTraceActive(trace) {
+    if (trace.status === "running") return true;
+    return Boolean(trace.subCalls?.some((sc) => sc.status === "running"));
+  }
+  function resolveActiveToolLiveActivity(activeTool, completedTools, locale) {
+    const act = activityOf(activeTool.name);
+    if (act === "code") {
+      const ptc = parsePtcRunCodePayload(activeTool);
+      const runningSub = activeTool.subCalls ? [...activeTool.subCalls].reverse().find((sc) => sc.status === "running") : void 0;
+      if (runningSub) {
+        const subAct = activityOf(runningSub.name);
+        const detail3 = ptc.description || liveToolDetail(runningSub.name, runningSub.summary ?? runningSub.input);
+        return {
+          label: liveActivityLabel(subAct, detail3, false, completedTools, locale),
+          activityKind: subAct
+        };
+      }
+      const detail2 = ptc.description || liveToolDetail(activeTool.name, activeTool.summary ?? activeTool.input);
+      return {
+        label: liveActivityLabel("code", detail2, false, completedTools, locale),
+        activityKind: "code"
+      };
+    }
+    const detail = liveToolDetail(activeTool.name, activeTool.summary ?? activeTool.input);
+    return {
+      label: liveActivityLabel(act, detail, false, completedTools, locale),
+      activityKind: act
+    };
   }
   function formatElapsedMmSs(totalSeconds) {
     const safe = Math.max(0, Math.floor(totalSeconds));
@@ -18104,6 +18399,113 @@
         return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(WrenchIcon, { size: size2 });
     }
   }
+  function formatPrettyPayload(raw) {
+    const trimmed2 = raw.trim();
+    if (trimmed2.startsWith("{") && trimmed2.endsWith("}") || trimmed2.startsWith("[") && trimmed2.endsWith("]")) {
+      try {
+        return JSON.stringify(JSON.parse(trimmed2), null, 2);
+      } catch {
+        return raw;
+      }
+    }
+    return raw;
+  }
+  function PtcCodeBlock({ code, locale }) {
+    const [copied, setCopied] = (0, import_react6.useState)(false);
+    const en = locale === "en";
+    const handleCopy = () => {
+      const clip = typeof navigator !== "undefined" ? navigator.clipboard : void 0;
+      if (clip && typeof clip.writeText === "function") {
+        void clip.writeText(code).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1600);
+        });
+      }
+    };
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-md-codewrap dui-l4-code", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-md-codebar", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-md-codelang dui-mono", children: "TypeScript" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "dui-code-copy",
+            "aria-label": en ? "Copy code" : "\u590D\u5236\u4EE3\u7801",
+            onClick: handleCopy,
+            children: [
+              copied ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CheckIcon, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CopyIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: copied ? en ? "Copied" : "\u5DF2\u590D\u5236" : en ? "Copy" : "\u590D\u5236" })
+            ]
+          }
+        )
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-md-pre dui-l4-code-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: code }) })
+    ] });
+  }
+  function PtcSubCallRow({ subCall, locale }) {
+    const [open2, setOpen] = (0, import_react6.useState)(subCall.status === "error");
+    const en = locale === "en";
+    const act = activityOf(subCall.name);
+    const actionLabel = humanizeToolAction(subCall.name, locale);
+    const detail = liveToolDetail(subCall.name, subCall.summary ?? subCall.input) ?? "";
+    const hasDetail = Boolean(subCall.input || subCall.output);
+    const isRunning = subCall.status === "running";
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+      "div",
+      {
+        className: "dui-l4-subcall",
+        "data-status": subCall.status || "done",
+        "data-open": open2 ? "true" : void 0,
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "dui-l4-subcall-row",
+              disabled: !hasDetail,
+              "aria-expanded": hasDetail ? open2 : void 0,
+              onClick: () => hasDetail && setOpen((v) => !v),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+                  "span",
+                  {
+                    className: "dui-l4-subcall-icon",
+                    "data-expandable": hasDetail ? "true" : void 0,
+                    "aria-hidden": "true",
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-subcall-icon-default", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ActivityStepIcon, { activity: act, size: 13 }) }),
+                      hasDetail && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-subcall-icon-chevron", children: open2 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ChevronUpIcon, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ChevronDownIcon, { size: 12 }) })
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-subcall-copy", children: isRunning ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TextShimmer, { active: true, className: "dui-l3-shimmer", children: detail ? `${actionLabel} \xB7 ${detail}` : actionLabel }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-subcall-primary", children: actionLabel }),
+                  detail && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l3-sep", "aria-hidden": "true", children: "\xB7" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-subcall-detail", title: detail, children: detail })
+                  ] })
+                ] }) }),
+                (subCall.status === "error" || subCall.durationMs !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dui-l3-meta dui-num", children: [
+                  subCall.status === "error" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-dot", "data-state": "error", "aria-label": en ? "Error" : "\u5931\u8D25" }),
+                  subCall.durationMs !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l3-dur", children: formatDurationBadge(subCall.durationMs) })
+                ] })
+              ]
+            }
+          ),
+          hasDetail && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse", "data-open": open2 ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse-body", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-subcall-body", children: [
+            subCall.input && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Input" : "\u8F93\u5165" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: formatPrettyPayload(subCall.input) }) })
+            ] }),
+            subCall.output && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Output" : "\u8F93\u51FA" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: subCall.output }) })
+            ] })
+          ] }) }) })
+        ]
+      }
+    );
+  }
   function ProcessStepRow({
     step,
     locale,
@@ -18121,15 +18523,27 @@
     let statusAttr = void 0;
     let durationMs = void 0;
     let hasDetail = false;
+    const isPtcCode = step.kind === "tool" && activityOf(step.trace.name) === "code";
+    const ptc = isPtcCode ? parsePtcRunCodePayload(step.trace) : null;
+    const subCalls = step.kind === "tool" && step.trace.subCalls ? step.trace.subCalls : [];
+    const hasRunningSubCall = subCalls.some((sc) => sc.status === "running");
     if (step.kind === "context") {
       iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ContextInjectIcon, { size: 14 });
       titlePrimary = en ? "Context injection" : "\u4E0A\u4E0B\u6587\u6CE8\u5165";
       titleDetail = step.item.label;
       hasDetail = Boolean(step.item.content || step.item.tags && step.item.tags.length > 0);
     } else if (step.kind === "reasoning") {
-      iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ThinkingIcon, { size: 14 });
-      titlePrimary = en ? "Thinking" : "\u601D\u8003";
-      shimmerActive = Boolean(step.streaming);
+      const liveThinking = Boolean(step.streaming);
+      iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        ThinkingIcon,
+        {
+          size: 14,
+          className: liveThinking ? "dui-thinking-pulse" : void 0
+        }
+      );
+      titlePrimary = liveThinking ? en ? "Thinking" : "\u601D\u8003\u4E2D" : en ? "Thinking" : "\u601D\u8003";
+      shimmerActive = liveThinking;
+      durationMs = step.durationMs;
       hasDetail = step.text.trim().length > 0;
     } else if (step.kind === "thought") {
       iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(MessageSquareIcon, { size: 14 });
@@ -18137,6 +18551,14 @@
       const compact = step.text.replace(/\s+/g, " ").trim();
       titleDetail = compact.length > 56 ? `${compact.slice(0, 55)}\u2026` : compact;
       hasDetail = step.text.trim().length > 0;
+    } else if (isPtcCode && ptc) {
+      iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ActivityStepIcon, { activity: "code", size: 14 });
+      titlePrimary = humanizeToolAction(step.trace.name, locale);
+      titleDetail = ptc.description || liveToolDetail(step.trace.name, step.trace.summary ?? step.trace.input) || "";
+      shimmerActive = step.trace.status === "running" || hasRunningSubCall;
+      statusAttr = step.trace.status || "done";
+      durationMs = step.trace.durationMs;
+      hasDetail = Boolean(ptc.code || step.trace.input || step.trace.output || subCalls.length > 0);
     } else {
       const act = activityOf(step.trace.name);
       iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ActivityStepIcon, { activity: act, size: 14 });
@@ -18147,11 +18569,13 @@
       durationMs = step.trace.durationMs;
       hasDetail = Boolean(step.trace.input || step.trace.output);
     }
+    const subCallPillLabel = subCalls.length === 1 ? subCalls[0].name : subCalls.length > 1 ? en ? `${subCalls.length} calls` : `${subCalls.length} \u6B21\u8C03\u7528` : "";
     return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "div",
       {
         className: "dui-l3-step",
         "data-kind": step.kind,
+        "data-ptc": isPtcCode ? "true" : void 0,
         "data-status": statusAttr,
         "data-open": open2 ? "true" : void 0,
         children: [
@@ -18175,14 +18599,22 @@
                     /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l3-detail", title: titleDetail, children: titleDetail })
                   ] })
                 ] }) }),
-                (statusAttr === "error" || durationMs !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dui-l3-meta dui-num", children: [
+                (subCallPillLabel || statusAttr === "error" || durationMs !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dui-l3-meta dui-num", children: [
+                  subCallPillLabel && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                    "span",
+                    {
+                      className: "dui-pill dui-l3-subcalls-pill",
+                      "data-running": hasRunningSubCall ? "true" : void 0,
+                      children: hasRunningSubCall ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TextShimmer, { active: true, children: subCallPillLabel }) : subCallPillLabel
+                    }
+                  ),
                   statusAttr === "error" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-dot", "data-state": "error", "aria-label": en ? "Error" : "\u5931\u8D25" }),
                   durationMs !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l3-dur", children: formatDurationBadge(durationMs) })
                 ] })
               ]
             }
           ),
-          hasDetail && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse", "data-open": open2 ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse-body", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-well", "data-kind": step.kind, children: [
+          hasDetail && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse", "data-open": open2 ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse-body", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-well", "data-kind": step.kind, "data-ptc": isPtcCode ? "true" : void 0, children: [
             step.kind === "context" && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
               step.item.tags && step.item.tags.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-tags", children: step.item.tags.map((tag) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dui-l4-tag", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-tag-name", children: tag }),
@@ -18190,7 +18622,17 @@
               ] }, tag)) }),
               step.item.content && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: step.item.content })
             ] }),
-            step.kind === "reasoning" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-prose", children: step.text }),
+            step.kind === "reasoning" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-reasoning-prose", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              MarkdownRich,
+              {
+                text: step.text,
+                locale,
+                streaming: Boolean(step.streaming),
+                renderMath,
+                renderVisualBlock,
+                onCitationClick
+              }
+            ) }),
             step.kind === "thought" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               MarkdownRich,
               {
@@ -18201,11 +18643,26 @@
                 onCitationClick
               }
             ),
-            step.kind === "tool" && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-tool", children: [
+            step.kind === "tool" && isPtcCode && ptc && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-ptc", children: [
+              typeof step.trace.durationMs === "number" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-tool-meta dui-num", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-pill", children: en ? `Duration ${formatDurationBadge(step.trace.durationMs)}` : `\u8017\u65F6 ${formatDurationBadge(step.trace.durationMs)}` }) }),
+              ptc.code ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PtcCodeBlock, { code: ptc.code, locale }) : step.trace.input ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Input" : "\u8F93\u5165" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: step.trace.input }) })
+              ] }) : null,
+              subCalls.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? `Sub-calls (${subCalls.length})` : `\u5DE5\u5177\u8C03\u7528 (${subCalls.length})` }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-subcalls", children: subCalls.map((sc) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PtcSubCallRow, { subCall: sc, locale }, sc.id)) })
+              ] }),
+              step.trace.output && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Output" : "\u8F93\u51FA" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: step.trace.output }) })
+              ] })
+            ] }),
+            step.kind === "tool" && !isPtcCode && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-tool", children: [
               typeof step.trace.durationMs === "number" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-tool-meta dui-num", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-pill", children: en ? `Duration ${formatDurationBadge(step.trace.durationMs)}` : `\u8017\u65F6 ${formatDurationBadge(step.trace.durationMs)}` }) }),
               step.trace.input && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Input" : "\u8F93\u5165" }),
-                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: step.trace.input }) })
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: formatPrettyPayload(step.trace.input) }) })
               ] }),
               step.trace.output && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Output" : "\u8F93\u51FA" }),
@@ -18235,14 +18692,14 @@
     (0, import_react6.useEffect)(() => {
       if (defaultOpen) setOpen(true);
     }, [defaultOpen]);
-    const toolNames = (0, import_react6.useMemo)(
-      () => steps.filter((s) => s.kind === "tool").map((s) => s.trace.name),
+    const toolTraces = (0, import_react6.useMemo)(
+      () => steps.filter((s) => s.kind === "tool").map((s) => s.trace),
       [steps]
     );
-    const settledTitle = (0, import_react6.useMemo)(() => doneActivityTitle(toolNames, locale), [toolNames, locale]);
+    const settledTitle = (0, import_react6.useMemo)(() => doneActivityTitle(toolTraces, locale), [toolTraces, locale]);
     const fallbackLive = (0, import_react6.useMemo)(
-      () => liveActivityLabel("thinking", void 0, false, toolNames, locale),
-      [toolNames, locale]
+      () => liveActivityLabel("thinking", void 0, false, toolTraces, locale),
+      [toolTraces, locale]
     );
     const stableLiveTitle = useStableLiveProcessTitle(desiredLiveTitle || fallbackLive, live, 500);
     const canExpand = steps.length > 0;
@@ -18343,22 +18800,28 @@
     const hasSteps = turn.workSteps.length > 0;
     const liveMeta = (0, import_react6.useMemo)(() => {
       if (!turn.streaming) return null;
-      const completedToolNames = [];
+      const completedTools = [];
       let activeTool = null;
       for (const step of turn.workSteps) {
         if (step.kind === "tool") {
-          if (step.trace.status === "running") activeTool = step.trace;
-          else completedToolNames.push(step.trace.name);
+          if (isToolTraceActive(step.trace)) activeTool = step.trace;
+          else completedTools.push(step.trace);
         }
       }
       if (activeTool) {
-        const act = activityOf(activeTool.name);
-        const detail = liveToolDetail(activeTool.name, activeTool.summary ?? activeTool.input);
+        const resolved = resolveActiveToolLiveActivity(activeTool, completedTools, locale);
         return {
-          label: liveActivityLabel(act, detail, false, completedToolNames, locale),
-          activityKind: act,
+          label: resolved.label,
+          activityKind: resolved.activityKind,
           showSubagentPill: false
         };
+      }
+      const completedToolNames = [];
+      for (const t2 of completedTools) {
+        if (t2.subCalls && t2.subCalls.length > 0) {
+          for (const sc of t2.subCalls) completedToolNames.push(sc.name);
+        }
+        completedToolNames.push(t2.name);
       }
       return resolveLiveActivityInfo(liveActivity, completedToolNames, locale);
     }, [turn.streaming, turn.workSteps, liveActivity, locale]);
@@ -34083,7 +34546,7 @@ ${vis.content}
     __domTree
   };
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
   var GenuiBlock_default = { "block": "g_a5a567_block", "panel": "g_a5a567_panel", "banner": "g_a5a567_banner", "nodeGate": "g_a5a567_nodeGate", "nodeGateReason": "g_a5a567_nodeGateReason", "col": "g_a5a567_col", "row": "g_a5a567_row", "wrap": "g_a5a567_wrap", "card": "g_a5a567_card", "stat": "g_a5a567_stat", "echartWrap": "g_a5a567_echartWrap", "grid": "g_a5a567_grid", "gridSpan": "g_a5a567_gridSpan", "spacer": "g_a5a567_spacer", "divider": "g_a5a567_divider", "label": "g_a5a567_label", "dividerLabeled": "g_a5a567_dividerLabeled", "dividerLabelText": "g_a5a567_dividerLabelText", "chart": "g_a5a567_chart", "lineChart": "g_a5a567_lineChart", "donut": "g_a5a567_donut", "hbars": "g_a5a567_hbars", "cardTitle": "g_a5a567_cardTitle", "eyebrow": "g_a5a567_eyebrow", "cardEyebrow": "g_a5a567_cardEyebrow", "text": "g_a5a567_text", "h1": "g_a5a567_h1", "h2": "g_a5a567_h2", "h3": "g_a5a567_h3", "body": "g_a5a567_body", "muted": "g_a5a567_muted", "caption": "g_a5a567_caption", "display": "g_a5a567_display", "center": "g_a5a567_center", "left": "g_a5a567_left", "right": "g_a5a567_right", "button": "g_a5a567_button", "primary": "g_a5a567_primary", "danger": "g_a5a567_danger", "success": "g_a5a567_success", "ghost": "g_a5a567_ghost", "full": "g_a5a567_full", "small": "g_a5a567_small", "field": "g_a5a567_field", "input": "g_a5a567_input", "select": "g_a5a567_select", "radio": "g_a5a567_radio", "checkbox": "g_a5a567_checkbox", "link": "g_a5a567_link", "linkText": "g_a5a567_linkText", "media": "g_a5a567_media", "mediaLabel": "g_a5a567_mediaLabel", "mediaCaption": "g_a5a567_mediaCaption", "mediaPlayer": "g_a5a567_mediaPlayer", "videoPlayer": "g_a5a567_videoPlayer", "mediaError": "g_a5a567_mediaError", "hero": "g_a5a567_hero", "heroSuccess": "g_a5a567_heroSuccess", "heroWarning": "g_a5a567_heroWarning", "heroDanger": "g_a5a567_heroDanger", "heroLabel": "g_a5a567_heroLabel", "heroTop": "g_a5a567_heroTop", "heroValue": "g_a5a567_heroValue", "heroUnit": "g_a5a567_heroUnit", "heroSpark": "g_a5a567_heroSpark", "heroTitle": "g_a5a567_heroTitle", "heroSubtitle": "g_a5a567_heroSubtitle", "ts": "g_a5a567_ts", "inlineCode": "g_a5a567_inlineCode", "inlineStrong": "g_a5a567_inlineStrong", "inlineMark": "g_a5a567_inlineMark", "inlineLink": "g_a5a567_inlineLink", "inlineFileLink": "g_a5a567_inlineFileLink", "badge": "g_a5a567_badge", "warn": "g_a5a567_warn", "accent": "g_a5a567_accent", "statSpark": "g_a5a567_statSpark", "statHero": "g_a5a567_statHero", "statValue": "g_a5a567_statValue", "statLabel": "g_a5a567_statLabel", "statUnit": "g_a5a567_statUnit", "statDelta": "g_a5a567_statDelta", "up": "g_a5a567_up", "down": "g_a5a567_down", "progress": "g_a5a567_progress", "progressRow": "g_a5a567_progressRow", "track": "g_a5a567_track", "fill": "g_a5a567_fill", "list": "g_a5a567_list", "li": "g_a5a567_li", "liTitle": "g_a5a567_liTitle", "liDesc": "g_a5a567_liDesc", "tableWrap": "g_a5a567_tableWrap", "table": "g_a5a567_table", "tableWrapProse": "g_a5a567_tableWrapProse", "tdNum": "g_a5a567_tdNum", "tdNumNowrap": "g_a5a567_tdNumNowrap", "thNum": "g_a5a567_thNum", "tdDelta": "g_a5a567_tdDelta", "tdDeltaUp": "g_a5a567_tdDeltaUp", "tdDeltaDown": "g_a5a567_tdDeltaDown", "tdMultiline": "g_a5a567_tdMultiline", "tdCode": "g_a5a567_tdCode", "markdown": "g_a5a567_markdown", "detailRow": "g_a5a567_detailRow", "calloutBody": "g_a5a567_calloutBody", "kvValue": "g_a5a567_kvValue", "tlDesc": "g_a5a567_tlDesc", "detailBody": "g_a5a567_detailBody", "accBody": "g_a5a567_accBody", "ringLabel": "g_a5a567_ringLabel", "ringSub": "g_a5a567_ringSub", "calloutTitle": "g_a5a567_calloutTitle", "stepTitle": "g_a5a567_stepTitle", "stepDesc": "g_a5a567_stepDesc", "kvKey": "g_a5a567_kvKey", "tlTitle": "g_a5a567_tlTitle", "tlTime": "g_a5a567_tlTime", "accTitle": "g_a5a567_accTitle", "fieldLabel": "g_a5a567_fieldLabel", "switchLabel": "g_a5a567_switchLabel", "tab": "g_a5a567_tab", "badgeLabel": "g_a5a567_badgeLabel", "gradeQ": "g_a5a567_gradeQ", "gradeAns": "g_a5a567_gradeAns", "gradeRight": "g_a5a567_gradeRight", "gradeExp": "g_a5a567_gradeExp", "quizQuestion": "g_a5a567_quizQuestion", "quizFeedback": "g_a5a567_quizFeedback", "quizExplanation": "g_a5a567_quizExplanation", "thSort": "g_a5a567_thSort", "thSortMark": "g_a5a567_thSortMark", "chartBody": "g_a5a567_chartBody", "chartYAxis": "g_a5a567_chartYAxis", "chartYTick": "g_a5a567_chartYTick", "chartPlot": "g_a5a567_chartPlot", "baseline": "g_a5a567_baseline", "gridline": "g_a5a567_gridline", "chartLabels": "g_a5a567_chartLabels", "chartLegend": "g_a5a567_chartLegend", "legendItem": "g_a5a567_legendItem", "legendSwatch": "g_a5a567_legendSwatch", "lineArea": "g_a5a567_lineArea", "chartTip": "g_a5a567_chartTip", "chartTipRow": "g_a5a567_chartTipRow", "chartTipValue": "g_a5a567_chartTipValue", "stackValue": "g_a5a567_stackValue", "barCol": "g_a5a567_barCol", "barValue": "g_a5a567_barValue", "stack": "g_a5a567_stack", "stackSeg": "g_a5a567_stackSeg", "barFill": "g_a5a567_barFill", "barLabel": "g_a5a567_barLabel", "tabs": "g_a5a567_tabs", "tabBar": "g_a5a567_tabBar", "tabActive": "g_a5a567_tabActive", "avatar": "g_a5a567_avatar", "callout": "g_a5a567_callout", "calloutInfo": "g_a5a567_calloutInfo", "calloutSuccess": "g_a5a567_calloutSuccess", "calloutWarning": "g_a5a567_calloutWarning", "calloutError": "g_a5a567_calloutError", "steps": "g_a5a567_steps", "step": "g_a5a567_step", "stepDone": "g_a5a567_stepDone", "stepActive": "g_a5a567_stepActive", "stepMarker": "g_a5a567_stepMarker", "stepContent": "g_a5a567_stepContent", "keyvalue": "g_a5a567_keyvalue", "kvRow": "g_a5a567_kvRow", "jsonScalar": "g_a5a567_jsonScalar", "linePath": "g_a5a567_linePath", "lineDot": "g_a5a567_lineDot", "lineGrid": "g_a5a567_lineGrid", "lineGridAxis": "g_a5a567_lineGridAxis", "lineTick": "g_a5a567_lineTick", "lineLabel": "g_a5a567_lineLabel", "lineLabels": "g_a5a567_lineLabels", "groupedBars": "g_a5a567_groupedBars", "groupedBar": "g_a5a567_groupedBar", "groupValue": "g_a5a567_groupValue", "groupedFill": "g_a5a567_groupedFill", "donutTrack": "g_a5a567_donutTrack", "donutSeg": "g_a5a567_donutSeg", "donutTotal": "g_a5a567_donutTotal", "donutTotalLabel": "g_a5a567_donutTotalLabel", "donutLegend": "g_a5a567_donutLegend", "donutPct": "g_a5a567_donutPct", "ring": "g_a5a567_ring", "ringTrack": "g_a5a567_ringTrack", "ringFill": "g_a5a567_ringFill", "ringValue": "g_a5a567_ringValue", "ringMeta": "g_a5a567_ringMeta", "targetMark": "g_a5a567_targetMark", "filterRow": "g_a5a567_filterRow", "filterHint": "g_a5a567_filterHint", "export": "g_a5a567_export", "tableTools": "g_a5a567_tableTools", "tableTool": "g_a5a567_tableTool", "details": "g_a5a567_details", "detailCell": "g_a5a567_detailCell", "detailToggle": "g_a5a567_detailToggle", "detailContent": "g_a5a567_detailContent", "detailChevron": "g_a5a567_detailChevron", "groupRow": "g_a5a567_groupRow", "groupToggle": "g_a5a567_groupToggle", "groupLabel": "g_a5a567_groupLabel", "groupChevron": "g_a5a567_groupChevron", "groupCount": "g_a5a567_groupCount", "groupChild": "g_a5a567_groupChild", "cardInfo": "g_a5a567_cardInfo", "cardSuccess": "g_a5a567_cardSuccess", "cardWarning": "g_a5a567_cardWarning", "cardDanger": "g_a5a567_cardDanger", "horizontal": "g_a5a567_horizontal", "hbarRow": "g_a5a567_hbarRow", "hbarLabel": "g_a5a567_hbarLabel", "hbarTracks": "g_a5a567_hbarTracks", "hbarSeg": "g_a5a567_hbarSeg", "hbarTrack": "g_a5a567_hbarTrack", "hbarFill": "g_a5a567_hbarFill", "hbarValue": "g_a5a567_hbarValue", "tsx": "g_a5a567_tsx", "cellBadge": "g_a5a567_cellBadge", "cellSpark": "g_a5a567_cellSpark", "cellRing": "g_a5a567_cellRing", "cellRingText": "g_a5a567_cellRingText", "cellIndex": "g_a5a567_cellIndex", "cellBar": "g_a5a567_cellBar", "cellBarFill": "g_a5a567_cellBarFill", "cellBarText": "g_a5a567_cellBarText", "fieldGroup": "g_a5a567_fieldGroup", "submitRow": "g_a5a567_submitRow", "submit": "g_a5a567_submit", "submitHint": "g_a5a567_submitHint", "btnSent": "g_a5a567_btnSent", "gradeWrap": "g_a5a567_gradeWrap", "gradeScore": "g_a5a567_gradeScore", "gradeScoreValue": "g_a5a567_gradeScoreValue", "gradeScoreLabel": "g_a5a567_gradeScoreLabel", "gradeList": "g_a5a567_gradeList", "gradeItem": "g_a5a567_gradeItem", "gradeItemOk": "g_a5a567_gradeItemOk", "gradeItemNo": "g_a5a567_gradeItemNo", "gradeTag": "g_a5a567_gradeTag", "switchRow": "g_a5a567_switchRow", "switch": "g_a5a567_switch", "switchOn": "g_a5a567_switchOn", "switchKnob": "g_a5a567_switchKnob", "sliderRow": "g_a5a567_sliderRow", "sliderInput": "g_a5a567_sliderInput", "sliderValue": "g_a5a567_sliderValue", "textarea": "g_a5a567_textarea", "accordion": "g_a5a567_accordion", "accItem": "g_a5a567_accItem", "accHead": "g_a5a567_accHead", "accChevron": "g_a5a567_accChevron", "copyChip": "g_a5a567_copyChip", "copyChipDone": "g_a5a567_copyChipDone", "copyExpandable": "g_a5a567_copyExpandable", "copyControls": "g_a5a567_copyControls", "copyPreview": "g_a5a567_copyPreview", "copyPreviewHint": "g_a5a567_copyPreviewHint", "mermaid": "g_a5a567_mermaid", "mermaidFallback": "g_a5a567_mermaidFallback", "mermaidErr": "g_a5a567_mermaidErr", "mermaidHint": "g_a5a567_mermaidHint", "diagramNode": "g_a5a567_diagramNode", "diagramDetails": "g_a5a567_diagramDetails", "diagramDetailsHeading": "g_a5a567_diagramDetailsHeading", "scene3dWrap": "g_a5a567_scene3dWrap", "echartTitle": "g_a5a567_echartTitle", "echartCanvas": "g_a5a567_echartCanvas", "echartHint": "g_a5a567_echartHint", "echartFallback": "g_a5a567_echartFallback", "echartErr": "g_a5a567_echartErr", "scene3dTitle": "g_a5a567_scene3dTitle", "scene3dCanvas": "g_a5a567_scene3dCanvas", "scene3dHint": "g_a5a567_scene3dHint", "timeline": "g_a5a567_timeline", "tlItem": "g_a5a567_tlItem", "tlRail": "g_a5a567_tlRail", "tlDot": "g_a5a567_tlDot", "tlLine": "g_a5a567_tlLine", "tlBody": "g_a5a567_tlBody", "tlHead": "g_a5a567_tlHead", "fileTree": "g_a5a567_fileTree", "ftChildren": "g_a5a567_ftChildren", "ftRow": "g_a5a567_ftRow", "ftGuide": "g_a5a567_ftGuide", "ftChevron": "g_a5a567_ftChevron", "ftGlyph": "g_a5a567_ftGlyph", "ftGlyphDir": "g_a5a567_ftGlyphDir", "ftName": "g_a5a567_ftName", "ftDir": "g_a5a567_ftDir", "ftNameBtn": "g_a5a567_ftNameBtn", "breadcrumb": "g_a5a567_breadcrumb", "bcItem": "g_a5a567_bcItem", "bcText": "g_a5a567_bcText", "bcCurrent": "g_a5a567_bcCurrent", "bcSep": "g_a5a567_bcSep", "skeleton": "g_a5a567_skeleton", "skeletonTitle": "g_a5a567_skeletonTitle", "skeletonBars": "g_a5a567_skeletonBars", "skeletonBlock": "g_a5a567_skeletonBlock", "skeletonHeading": "g_a5a567_skeletonHeading", "skeletonRows": "g_a5a567_skeletonRows", "skeletonTable": "g_a5a567_skeletonTable", "skeletonRowHead": "g_a5a567_skeletonRowHead", "skeletonRow": "g_a5a567_skeletonRow", "skeletonChart": "g_a5a567_skeletonChart", "skeletonAxis": "g_a5a567_skeletonAxis", "skeletonStat": "g_a5a567_skeletonStat", "skeletonDiagram": "g_a5a567_skeletonDiagram", "skeletonLink": "g_a5a567_skeletonLink", "skeletonMedia": "g_a5a567_skeletonMedia", "skeletonInline": "g_a5a567_skeletonInline", "skeletonDonut": "g_a5a567_skeletonDonut", "skeletonRing": "g_a5a567_skeletonRing", "skeletonLegend": "g_a5a567_skeletonLegend", "skeletonControl": "g_a5a567_skeletonControl", "skeletonRule": "g_a5a567_skeletonRule", "reveal": "g_a5a567_reveal", "panelBody": "g_a5a567_panelBody", "visuallyHidden": "g_a5a567_visuallyHidden", "quiz": "g_a5a567_quiz", "quizOptions": "g_a5a567_quizOptions", "quizOpt": "g_a5a567_quizOpt", "quizRetry": "g_a5a567_quizRetry", "resetBtn": "g_a5a567_resetBtn", "playBtn": "g_a5a567_playBtn", "panelToggle": "g_a5a567_panelToggle", "panelTpl": "g_a5a567_panelTpl", "panelClose": "g_a5a567_panelClose", "quizOptCorrect": "g_a5a567_quizOptCorrect", "quizOptWrong": "g_a5a567_quizOptWrong", "quizOptReveal": "g_a5a567_quizOptReveal", "quizMarker": "g_a5a567_quizMarker", "quizResult": "g_a5a567_quizResult", "quizCorrectMsg": "g_a5a567_quizCorrectMsg", "quizWrongMsg": "g_a5a567_quizWrongMsg", "tool": "g_a5a567_tool", "toolFallback": "g_a5a567_toolFallback", "toolFallbackTitle": "g_a5a567_toolFallbackTitle", "toolFallbackMeta": "g_a5a567_toolFallbackMeta", "panelHeader": "g_a5a567_panelHeader", "panelTplActive": "g_a5a567_panelTplActive", "panelOnboard": "g_a5a567_panelOnboard", "panelOnboardText": "g_a5a567_panelOnboardText", "panelFlash": "g_a5a567_panelFlash", "panelHint": "g_a5a567_panelHint", "achToasts": "g_a5a567_achToasts", "achToast": "g_a5a567_achToast", "achToastBadge": "g_a5a567_achToastBadge", "achToastBody": "g_a5a567_achToastBody", "achToastName": "g_a5a567_achToastName", "achToastDesc": "g_a5a567_achToastDesc", "panelBadge": "g_a5a567_panelBadge", "panelTitle": "g_a5a567_panelTitle", "panelChevron": "g_a5a567_panelChevron", "panelResizeHandle": "g_a5a567_panelResizeHandle", "panelResizeHandleActive": "g_a5a567_panelResizeHandleActive", "inlineMath": "g_a5a567_inlineMath", "iconNode": "g_a5a567_iconNode", "iconDot": "g_a5a567_iconDot", "blocksFigure": "g_a5a567_blocksFigure", "blocksTitle": "g_a5a567_blocksTitle", "blocksRows": "g_a5a567_blocksRows", "blocksRowLabel": "g_a5a567_blocksRowLabel", "blocksRow": "g_a5a567_blocksRow", "blocksCells": "g_a5a567_blocksCells", "blocksCell": "g_a5a567_blocksCell", "blocksGap": "g_a5a567_blocksGap", "blocksGapPad": "g_a5a567_blocksGapPad", "blocksCaption": "g_a5a567_blocksCaption", "blocksCellWrap": "g_a5a567_blocksCellWrap", "blocksSub": "g_a5a567_blocksSub", "blocksCellOutline": "g_a5a567_blocksCellOutline", "justify": "g_a5a567_justify", "justifyCenter": "g_a5a567_justifyCenter", "justifyEnd": "g_a5a567_justifyEnd", "justifyBetween": "g_a5a567_justifyBetween", "flat": "g_a5a567_flat", "cardFlat": "g_a5a567_cardFlat", "cardFlatText": "g_a5a567_cardFlatText", "mono": "g_a5a567_mono", "textMono": "g_a5a567_textMono", "tone": "g_a5a567_tone", "arrow": "g_a5a567_arrow", "arrowLabel": "g_a5a567_arrowLabel", "blocksCellPlain": "g_a5a567_blocksCellPlain" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
@@ -38453,7 +38916,7 @@ ${vis.content}
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
   var import_react22 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
   var mermaid_zoom_default = { "host": "g_bda4da_host", "markdown": "g_bda4da_markdown", "surface": "g_bda4da_surface", "frame": "g_bda4da_frame", "diagram": "g_bda4da_diagram", "module": "g_bda4da_module", "css": "g_bda4da_css", "mermaid": "g_bda4da_mermaid", "opener": "g_bda4da_opener", "expand": "g_bda4da_expand", "dialog": "g_bda4da_dialog", "fullscreenHost": "g_bda4da_fullscreenHost", "shell": "g_bda4da_shell", "fullscreen": "g_bda4da_fullscreen", "head": "g_bda4da_head", "stage": "g_bda4da_stage", "hint": "g_bda4da_hint", "title": "g_bda4da_title", "tools": "g_bda4da_tools", "tool": "g_bda4da_tool", "close": "g_bda4da_close" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
@@ -38811,7 +39274,7 @@ ${vis.content}
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
   var import_react20 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
   var PlotBlock_default = { "module": "g_a03e72_module", "css": "g_a03e72_css", "block": "g_a03e72_block", "title": "g_a03e72_title", "gridLine": "g_a03e72_gridLine", "axis": "g_a03e72_axis", "tick": "g_a03e72_tick", "line": "g_a03e72_line", "area": "g_a03e72_area", "scatterDot": "g_a03e72_scatterDot", "legend": "g_a03e72_legend", "legendItem": "g_a03e72_legendItem", "legendSwatch": "g_a03e72_legendSwatch", "empty": "g_a03e72_empty", "emptyRow": "g_a03e72_emptyRow", "surface": "g_a03e72_surface", "plotTools": "g_a03e72_plotTools", "plotHint": "g_a03e72_plotHint", "plotReset": "g_a03e72_plotReset", "sliders": "g_a03e72_sliders", "sliderRow": "g_a03e72_sliderRow", "sliderName": "g_a03e72_sliderName", "slider": "g_a03e72_slider", "sliderValue": "g_a03e72_sliderValue", "animBar": "g_a03e72_animBar", "playBtn": "g_a03e72_playBtn", "animTrack": "g_a03e72_animTrack", "animFill": "g_a03e72_animFill", "resetBtn": "g_a03e72_resetBtn", "slidersHead": "g_a03e72_slidersHead", "slidersTitle": "g_a03e72_slidersTitle" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
@@ -40856,7 +41319,7 @@ ${vis.content}
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_react24 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
   var image_default = { "module": "g_5eb441_module", "css": "g_5eb441_css", "zoom": "g_5eb441_zoom", "expand": "g_5eb441_expand", "dialog": "g_5eb441_dialog", "dialogHead": "g_5eb441_dialogHead", "dialogTitle": "g_5eb441_dialogTitle", "dialogClose": "g_5eb441_dialogClose", "frame": "g_5eb441_frame", "image": "g_5eb441_image", "dialogCaption": "g_5eb441_dialogCaption" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
@@ -42076,7 +42539,7 @@ ${vis.content}
   );
   QRCodeSVG.displayName = "QRCodeSVG";
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
   var qrcode_default = { "figure": "g_796dcb_figure", "frame": "g_796dcb_frame", "svg": "g_796dcb_svg", "loading": "g_796dcb_loading", "locked": "g_796dcb_locked", "note": "g_796dcb_note", "error": "g_796dcb_error", "message": "g_796dcb_message", "approve": "g_796dcb_approve" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
@@ -42158,7 +42621,7 @@ ${vis.content}
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_react27 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
   var gallery_default = { "gallery": "g_477e83_gallery", "header": "g_477e83_header", "lightboxFooter": "g_477e83_lightboxFooter", "title": "g_477e83_title", "controls": "g_477e83_controls", "carouselControls": "g_477e83_carouselControls", "trackWrap": "g_477e83_trackWrap", "control": "g_477e83_control", "carouselControl": "g_477e83_carouselControl", "previous": "g_477e83_previous", "next": "g_477e83_next", "thumbnail": "g_477e83_thumbnail", "track": "g_477e83_track", "slide": "g_477e83_slide", "empty": "g_477e83_empty", "position": "g_477e83_position", "imageGrid": "g_477e83_imageGrid", "imageTile": "g_477e83_imageTile", "thumbnailImage": "g_477e83_thumbnailImage", "expandHint": "g_477e83_expandHint", "caption": "g_477e83_caption", "imageError": "g_477e83_imageError", "dialog": "g_477e83_dialog", "expandedFigure": "g_477e83_expandedFigure", "expandedFrame": "g_477e83_expandedFrame", "expandedImage": "g_477e83_expandedImage" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
@@ -42463,7 +42926,7 @@ ${vis.content}
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
   var import_react29 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
   var compare_default = { "compare": "g_bff19b_compare", "title": "g_bff19b_title", "grid": "g_bff19b_grid", "stack": "g_bff19b_stack", "panel": "g_bff19b_panel", "frame": "g_bff19b_frame", "slider": "g_bff19b_slider", "hit": "g_bff19b_hit", "image": "g_bff19b_image", "broken": "g_bff19b_broken", "chip": "g_bff19b_chip", "chipLeft": "g_bff19b_chipLeft", "chipRight": "g_bff19b_chipRight", "expand": "g_bff19b_expand", "caption": "g_bff19b_caption", "srOnly": "g_bff19b_srOnly", "captions": "g_bff19b_captions", "sliderImage": "g_bff19b_sliderImage", "divider": "g_bff19b_divider", "knob": "g_bff19b_knob", "range": "g_bff19b_range", "dialog": "g_bff19b_dialog", "dialogHead": "g_bff19b_dialogHead", "close": "g_bff19b_close", "expandedFrame": "g_bff19b_expandedFrame" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
@@ -42643,7 +43106,7 @@ ${vis.content}
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
   var import_react30 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
   var choices_default = { "choices": "g_5c0a8e_choices", "title": "g_5c0a8e_title", "prompt": "g_5c0a8e_prompt", "list": "g_5c0a8e_list", "row": "g_5c0a8e_row", "rowActive": "g_5c0a8e_rowActive", "rowDisabled": "g_5c0a8e_rowDisabled", "control": "g_5c0a8e_control", "body": "g_5c0a8e_body", "labelLine": "g_5c0a8e_labelLine", "label": "g_5c0a8e_label", "hint": "g_5c0a8e_hint", "meta": "g_5c0a8e_meta", "recommended": "g_5c0a8e_recommended", "unavailable": "g_5c0a8e_unavailable", "footer": "g_5c0a8e_footer", "submit": "g_5c0a8e_submit", "status": "g_5c0a8e_status", "localWarning": "g_5c0a8e_localWarning" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
@@ -42866,7 +43329,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
 <body><iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="${escapeAttribute(label)}" srcdoc="${escapeAttribute(content)}"></iframe><script>${relay}<\/script></body></html>`;
   }
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
   var visual_default = { "frame": "g_3a856e_frame" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
@@ -43633,7 +44096,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return loadGenuiAsset("maplibre");
   }
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
   var map_default = { "map": "g_28a0d7_map", "canvas": "g_28a0d7_canvas", "controls": "g_28a0d7_controls", "location": "g_28a0d7_location", "locations": "g_28a0d7_locations", "description": "g_28a0d7_description", "status": "g_28a0d7_status", "routes": "g_28a0d7_routes" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
@@ -43813,7 +44276,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_react37 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
   var editor_default = { "editor": "g_6961bb_editor", "toolbar": "g_6961bb_toolbar", "label": "g_6961bb_label", "status": "g_6961bb_status", "copy": "g_6961bb_copy", "textarea": "g_6961bb_textarea", "visuallyHidden": "g_6961bb_visuallyHidden" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
@@ -43881,7 +44344,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
   var import_react38 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
   var entity_card_default = { "card": "g_731de8_card", "image": "g_731de8_image", "avatar": "g_731de8_avatar", "body": "g_731de8_body", "name": "g_731de8_name", "description": "g_731de8_description", "metadata": "g_731de8_metadata", "metaRow": "g_731de8_metaRow", "footer": "g_731de8_footer", "source": "g_731de8_source", "action": "g_731de8_action" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
@@ -44071,7 +44534,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return import_react39.default.createElement(import_react39.default.Fragment, null, children);
   }
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
   var popover_default = { "root": "g_870302_root", "trigger": "g_870302_trigger", "close": "g_870302_close", "panel": "g_870302_panel", "content": "g_870302_content" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
@@ -44248,7 +44711,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { visible, truncated: true, visibleChars: countLinkedInChars(visible), totalChars, cutBy };
   }
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
   var social_post_default = { "social": "g_8061ea_social", "avatar": "g_8061ea_avatar", "entity": "g_8061ea_entity", "media": "g_8061ea_media", "x": "g_8061ea_x", "xPost": "g_8061ea_xPost", "xGutter": "g_8061ea_xGutter", "threadLine": "g_8061ea_threadLine", "xBody": "g_8061ea_xBody", "xHeader": "g_8061ea_xHeader", "xName": "g_8061ea_xName", "xMeta": "g_8061ea_xMeta", "verified": "g_8061ea_verified", "xText": "g_8061ea_xText", "xMedia": "g_8061ea_xMedia", "xQuote": "g_8061ea_xQuote", "xQuoteText": "g_8061ea_xQuoteText", "xFooter": "g_8061ea_xFooter", "counter": "g_8061ea_counter", "counterTrack": "g_8061ea_counterTrack", "counterFill": "g_8061ea_counterFill", "counterText": "g_8061ea_counterText", "summary": "g_8061ea_summary", "linkedinWrap": "g_8061ea_linkedinWrap", "linkedin": "g_8061ea_linkedin", "liHeader": "g_8061ea_liHeader", "liAuthor": "g_8061ea_liAuthor", "liName": "g_8061ea_liName", "liHeadline": "g_8061ea_liHeadline", "liMeta": "g_8061ea_liMeta", "globe": "g_8061ea_globe", "liText": "g_8061ea_liText", "liInline": "g_8061ea_liInline", "seeMore": "g_8061ea_seeMore", "deviceSwitch": "g_8061ea_deviceSwitch", "liMedia": "g_8061ea_liMedia", "liActions": "g_8061ea_liActions", "foldBar": "g_8061ea_foldBar", "foldNote": "g_8061ea_foldNote" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
@@ -44457,7 +44920,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_react43 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
   var date_picker_default = { "datePicker": "g_3d6e9b_datePicker", "label": "g_3d6e9b_label", "dateField": "g_3d6e9b_dateField", "range": "g_3d6e9b_range", "error": "g_3d6e9b_error" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
@@ -44567,7 +45030,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_react44 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
   var segmented_control_default = { "control": "g_7caae7_control", "label": "g_7caae7_label", "options": "g_7caae7_options", "option": "g_7caae7_option", "radio": "g_7caae7_radio" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
@@ -45111,7 +45574,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     });
   }
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
   var schedule_default = { "schedule": "g_566857_schedule", "title": "g_566857_title", "empty": "g_566857_empty", "shell": "g_566857_shell", "viewport": "g_566857_viewport", "board": "g_566857_board", "row": "g_566857_row", "axis": "g_566857_axis", "heading": "g_566857_heading", "ruler": "g_566857_ruler", "track": "g_566857_track", "tick": "g_566857_tick", "guide": "g_566857_guide", "event": "g_566857_event", "eventContent": "g_566857_eventContent", "eventLabel": "g_566857_eventLabel", "eventTime": "g_566857_eventTime", "eventTimeOnly": "g_566857_eventTimeOnly", "eventHint": "g_566857_eventHint", "tooltip": "g_566857_tooltip", "tooltipTime": "g_566857_tooltipTime" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
@@ -45294,7 +45757,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
   var import_react47 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-unify-quick-edit-141990cd/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
+  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/f7b96c35-c637-4261-a133-90414591155e/swarm-wire-ptc-thinking-56c8733b/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
   var gantt_default = { "gantt": "g_5b2e04_gantt", "header": "g_5b2e04_header", "title": "g_5b2e04_title", "summary": "g_5b2e04_summary", "summaryNow": "g_5b2e04_summaryNow", "summaryNowDot": "g_5b2e04_summaryNowDot", "empty": "g_5b2e04_empty", "shell": "g_5b2e04_shell", "viewport": "g_5b2e04_viewport", "board": "g_5b2e04_board", "axisRow": "g_5b2e04_axisRow", "groupRow": "g_5b2e04_groupRow", "groupAxisRow": "g_5b2e04_groupAxisRow", "taskRow": "g_5b2e04_taskRow", "axisHeading": "g_5b2e04_axisHeading", "groupHeading": "g_5b2e04_groupHeading", "taskCell": "g_5b2e04_taskCell", "ruler": "g_5b2e04_ruler", "rulerInner": "g_5b2e04_rulerInner", "trackInner": "g_5b2e04_trackInner", "tick": "g_5b2e04_tick", "dayLabel": "g_5b2e04_dayLabel", "dayLabelWeekend": "g_5b2e04_dayLabelWeekend", "dayLabelToday": "g_5b2e04_dayLabelToday", "nowDot": "g_5b2e04_nowDot", "group": "g_5b2e04_group", "groupToggle": "g_5b2e04_groupToggle", "chevron": "g_5b2e04_chevron", "groupName": "g_5b2e04_groupName", "groupCount": "g_5b2e04_groupCount", "groupTrack": "g_5b2e04_groupTrack", "summaryBracket": "g_5b2e04_summaryBracket", "taskRowChild": "g_5b2e04_taskRowChild", "swatch": "g_5b2e04_swatch", "swatchDiamond": "g_5b2e04_swatchDiamond", "tooltipSwatch": "g_5b2e04_tooltipSwatch", "tooltipDiamond": "g_5b2e04_tooltipDiamond", "bar": "g_5b2e04_bar", "milestone": "g_5b2e04_milestone", "jumpChip": "g_5b2e04_jumpChip", "tooltipProgressFill": "g_5b2e04_tooltipProgressFill", "taskMeta": "g_5b2e04_taskMeta", "taskHead": "g_5b2e04_taskHead", "taskLabel": "g_5b2e04_taskLabel", "taskTime": "g_5b2e04_taskTime", "taskHint": "g_5b2e04_taskHint", "track": "g_5b2e04_track", "weekendBand": "g_5b2e04_weekendBand", "guide": "g_5b2e04_guide", "guideEdge": "g_5b2e04_guideEdge", "nowLine": "g_5b2e04_nowLine", "barBody": "g_5b2e04_barBody", "barProgress": "g_5b2e04_barProgress", "barInsideLabel": "g_5b2e04_barInsideLabel", "barOutsideLabel": "g_5b2e04_barOutsideLabel", "diamond": "g_5b2e04_diamond", "milestoneLabel": "g_5b2e04_milestoneLabel", "tooltip": "g_5b2e04_tooltip", "tooltipHead": "g_5b2e04_tooltipHead", "tooltipTitle": "g_5b2e04_tooltipTitle", "tooltipGroup": "g_5b2e04_tooltipGroup", "tooltipTime": "g_5b2e04_tooltipTime", "tooltipProgress": "g_5b2e04_tooltipProgress", "tooltipProgressTrack": "g_5b2e04_tooltipProgressTrack", "tooltipHint": "g_5b2e04_tooltipHint", "tooltipAction": "g_5b2e04_tooltipAction" };
 
   // node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
@@ -51867,6 +52330,7 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
     messages,
     timeline,
     isRunning,
+    liveActivity,
     elapsedSec,
     lastError,
     attachments,
@@ -51958,6 +52422,7 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
               renderVisualBlock,
               onCitationClick,
               isRunning,
+              liveActivity,
               elapsedSec,
               lastError,
               contextChips,
@@ -54704,6 +55169,540 @@ ${hashes} ${sec.heading}
 
   // builtin-apps/knowledge-studio/src/session-chat.ts
   var USER_PROMPT_MARKER = "\u3010\u7528\u6237\u95EE\u9898\u3011\n";
+  function stringifyLiveField(value, maxLen) {
+    if (value === void 0 || value === null || value === "") return void 0;
+    let out;
+    if (typeof value === "string") {
+      out = value;
+    } else {
+      try {
+        out = JSON.stringify(value, null, 2);
+      } catch {
+        out = String(value);
+      }
+    }
+    const trimmed2 = out.trim();
+    if (!trimmed2) return void 0;
+    return trimmed2.length > maxLen ? `${trimmed2.slice(0, maxLen - 1)}\u2026` : trimmed2;
+  }
+  function deriveLiveToolSummary(inputObj) {
+    if (!inputObj || typeof inputObj !== "object" || Array.isArray(inputObj)) return void 0;
+    const rec = inputObj;
+    for (const key of [
+      "description",
+      "path",
+      "file_path",
+      "filePath",
+      "query",
+      "command",
+      "cmd",
+      "url",
+      "title",
+      "pattern"
+    ]) {
+      const val = rec[key];
+      if (typeof val === "string" && val.trim()) {
+        const compact = val.trim().replace(/\s+/g, " ");
+        return compact.length > 72 ? `${compact.slice(0, 71)}\u2026` : compact;
+      }
+    }
+    return void 0;
+  }
+  function parseLiveTimestampMs(ev, data) {
+    const raw = ev.time ?? ev.timestamp ?? ev.createdAt ?? data.time ?? data.timestamp ?? data.createdAt;
+    if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+    if (typeof raw === "string" && raw.trim()) {
+      const parsed = Date.parse(raw);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    return Date.now();
+  }
+  function parseNonNegDurationMs(...candidates) {
+    for (const raw of candidates) {
+      if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
+        return Math.round(raw);
+      }
+    }
+    return void 0;
+  }
+  function extractReasoningFromBlocks(content) {
+    if (!Array.isArray(content)) return "";
+    const parts = [];
+    for (const block of content) {
+      if (!block || typeof block !== "object") continue;
+      const rec = block;
+      const bType = typeof rec.type === "string" ? rec.type.toLowerCase() : "";
+      if (bType === "reasoning" || bType === "thinking") {
+        const text2 = typeof rec.thinking === "string" && rec.thinking || typeof rec.reasoning === "string" && rec.reasoning || typeof rec.text === "string" && rec.text || "";
+        if (text2.trim()) parts.push(text2.trim());
+      }
+    }
+    return parts.join("\n\n");
+  }
+  function mergeLiveSubCalls(existing, incoming) {
+    if (!incoming || incoming.length === 0) return existing;
+    const out = existing ? existing.map((sc) => ({ ...sc })) : [];
+    const byId = /* @__PURE__ */ new Map();
+    for (const sc of out) byId.set(sc.id, sc);
+    for (const sc of incoming) {
+      const prev = byId.get(sc.id);
+      if (prev) {
+        if (sc.name) prev.name = sc.name;
+        if (sc.summary) prev.summary = sc.summary;
+        if (sc.input && (!prev.input || sc.input.length > prev.input.length)) prev.input = sc.input;
+        if (sc.output) prev.output = sc.output;
+        if (sc.status) prev.status = sc.status;
+        if (typeof sc.durationMs === "number" && Number.isFinite(sc.durationMs)) {
+          prev.durationMs = sc.durationMs;
+        }
+      } else {
+        const copy = { ...sc };
+        out.push(copy);
+        byId.set(copy.id, copy);
+      }
+    }
+    return out;
+  }
+  function createLiveSessionStreamTracker(assistantMessageId, onUpdate) {
+    let streamedBuffer = "";
+    let streamedReasoning = "";
+    let reasoningStartMs;
+    let streamedReasoningDurationMs;
+    let streamedDurationMs;
+    let streamedTurnDurationMs;
+    let streamedContextInjections;
+    let liveStepStartMs;
+    let liveTurnStartMs;
+    let liveActivity = { phase: "thinking" };
+    let timeline = void 0;
+    const liveTools = [];
+    const liveToolsById = /* @__PURE__ */ new Map();
+    const liveToolStartedAt = /* @__PURE__ */ new Map();
+    const liveSubCallById = /* @__PURE__ */ new Map();
+    let liveSubCallCounter = 0;
+    const emit2 = () => {
+      const toolsSnapshot = liveTools.length > 0 ? liveTools.map((t2) => ({
+        ...t2,
+        ...t2.subCalls ? { subCalls: t2.subCalls.map((sc) => ({ ...sc })) } : {}
+      })) : void 0;
+      onUpdate({
+        message: {
+          id: assistantMessageId,
+          role: "assistant",
+          text: streamedBuffer,
+          ...streamedReasoning ? { reasoning: streamedReasoning } : {},
+          ...streamedReasoningDurationMs !== void 0 ? { reasoningDurationMs: streamedReasoningDurationMs } : {},
+          ...streamedDurationMs !== void 0 ? { durationMs: streamedDurationMs } : {},
+          ...streamedTurnDurationMs !== void 0 ? { turnDurationMs: streamedTurnDurationMs } : {},
+          ...streamedContextInjections && streamedContextInjections.length > 0 ? { contextInjections: streamedContextInjections } : {},
+          ...toolsSnapshot ? { tools: toolsSnapshot } : {},
+          streaming: true
+        },
+        liveActivity,
+        ...timeline !== void 0 ? { timeline } : {}
+      });
+    };
+    const enrichRunCodeFields = (toolName, rawArgs, summary, code, input) => {
+      if (toolName.toLowerCase() !== "run_code") {
+        return {
+          summary: summary || liveToolDetail(toolName, rawArgs) || deriveLiveToolSummary(rawArgs),
+          code,
+          input: input || stringifyLiveField(rawArgs, 3e3)
+        };
+      }
+      const rawInputStr = input || stringifyLiveField(rawArgs, 8e3) || "";
+      const parsed = parsePtcRunCodePayload({
+        name: toolName,
+        summary,
+        code,
+        input: rawInputStr
+      });
+      const finalCode = (code && code.trim() ? code : parsed.code) || void 0;
+      const finalSummary = (parsed.description ? parsed.description.slice(0, 80) : void 0) || summary || deriveLiveToolSummary(rawArgs);
+      const finalInput = finalCode ? finalCode.slice(0, 3e3) : rawInputStr ? rawInputStr.slice(0, 3e3) : void 0;
+      return {
+        summary: finalSummary,
+        code: finalCode ? finalCode.slice(0, 8e3) : void 0,
+        input: finalInput
+      };
+    };
+    const upsertLiveTool = (trace, rawArgs) => {
+      const toolName = String(trace.name || "tool");
+      const enriched = enrichRunCodeFields(
+        toolName,
+        rawArgs,
+        trace.summary,
+        trace.code,
+        trace.input
+      );
+      let existing = trace.id ? liveToolsById.get(trace.id) : void 0;
+      if (!existing && !trace.id) {
+        existing = [...liveTools].reverse().find((t2) => t2.name === toolName && t2.status === "running");
+      }
+      if (existing) {
+        if (trace.id && existing.id !== trace.id) {
+          liveToolsById.set(trace.id, existing);
+        }
+        if (trace.name) existing.name = trace.name;
+        if (enriched.summary) existing.summary = enriched.summary;
+        if (enriched.code && (!existing.code || enriched.code.length > existing.code.length)) {
+          existing.code = enriched.code;
+        }
+        if (enriched.input && (!existing.input || enriched.input.length > existing.input.length)) {
+          existing.input = enriched.input;
+        }
+        if (trace.status) existing.status = trace.status;
+        if (trace.output) existing.output = trace.output;
+        if (trace.subCalls && trace.subCalls.length > 0) {
+          existing.subCalls = mergeLiveSubCalls(existing.subCalls, trace.subCalls);
+        }
+        if (typeof trace.durationMs === "number" && Number.isFinite(trace.durationMs)) {
+          existing.durationMs = trace.durationMs;
+        } else if (trace.status && trace.status !== "running" && existing.durationMs === void 0) {
+          const startedAt = liveToolStartedAt.get(existing.id);
+          if (startedAt) existing.durationMs = Math.max(0, Date.now() - startedAt);
+        }
+      } else {
+        const id = trace.id || `live-tool-${liveTools.length}-${toolName}`;
+        const next = {
+          id,
+          name: toolName,
+          status: trace.status || "running",
+          ...enriched.summary ? { summary: enriched.summary } : {},
+          ...enriched.code ? { code: enriched.code } : {},
+          ...enriched.input ? { input: enriched.input } : {},
+          ...trace.output ? { output: trace.output } : {},
+          ...trace.subCalls && trace.subCalls.length > 0 ? { subCalls: trace.subCalls.map((sc) => ({ ...sc })) } : {},
+          ...typeof trace.durationMs === "number" ? { durationMs: trace.durationMs } : {}
+        };
+        liveTools.push(next);
+        liveToolsById.set(id, next);
+        if (next.status === "running") {
+          liveToolStartedAt.set(id, Date.now());
+          if (streamedBuffer.trim()) {
+            streamedBuffer = "";
+          }
+        }
+      }
+      if (trace.status === "running" || !trace.status) {
+        if (reasoningStartMs !== void 0 && streamedReasoningDurationMs === void 0) {
+          streamedReasoningDurationMs = Math.max(0, Date.now() - reasoningStartMs);
+        }
+        liveActivity = { phase: "tool", toolName, detail: enriched.summary };
+      }
+      emit2();
+    };
+    const resolvePtcParentTrace = (data) => {
+      const rootCallId = typeof data.rootCallId === "string" && data.rootCallId.trim() ? data.rootCallId.trim() : void 0;
+      const parentCallId = typeof data.parentCallId === "string" && data.parentCallId.trim() ? data.parentCallId.trim() : void 0;
+      const direct = (rootCallId ? liveToolsById.get(rootCallId) : void 0) ?? (parentCallId ? liveToolsById.get(parentCallId) : void 0);
+      if (direct) return direct;
+      const runningRunCode = [...liveTools].reverse().find((t2) => t2.name === "run_code" && t2.status === "running");
+      if (runningRunCode) return runningRunCode;
+      const anyRunCode = [...liveTools].reverse().find((t2) => t2.name === "run_code");
+      if (anyRunCode) return anyRunCode;
+      const syntheticId = rootCallId || parentCallId || `live-ptc-${liveTools.length}`;
+      const synthetic = {
+        id: syntheticId,
+        name: "run_code",
+        status: "running",
+        subCalls: []
+      };
+      liveTools.push(synthetic);
+      liveToolsById.set(syntheticId, synthetic);
+      liveToolStartedAt.set(syntheticId, Date.now());
+      return synthetic;
+    };
+    const handlePtcDispatch = (evType, data, outer, evTsMs) => {
+      const parent = resolvePtcParentTrace(data);
+      if (!Array.isArray(parent.subCalls)) parent.subCalls = [];
+      const rawSubId = data.subCallId ?? data.callId ?? data.id ?? outer.subCallId;
+      const subCallId = typeof rawSubId === "string" && rawSubId.trim() ? rawSubId.trim() : void 0;
+      const rawSubName = data.name ?? data.toolName ?? outer.name ?? outer.toolName;
+      const subName = typeof rawSubName === "string" && rawSubName.trim() ? rawSubName.trim() : "tool";
+      const subArgs = data.arguments !== void 0 ? data.arguments : data.args !== void 0 ? data.args : data.input !== void 0 ? data.input : outer.arguments ?? outer.args ?? outer.input;
+      const subSummary = liveToolDetail(subName, subArgs) || deriveLiveToolSummary(subArgs);
+      const subInput = stringifyLiveField(subArgs, 3e3);
+      let subEntry = subCallId ? liveSubCallById.get(subCallId) : void 0;
+      if (!subEntry && evType === "tool/ptc-dispatch" && !subCallId) {
+        const runningMatch = [...parent.subCalls].reverse().find((sc) => sc.name === subName && sc.status === "running");
+        if (runningMatch) {
+          subEntry = liveSubCallById.get(runningMatch.id) ?? { subCall: runningMatch };
+        }
+      }
+      if (!subEntry) {
+        const resolvedId = subCallId ?? `${parent.id}:ptc:${++liveSubCallCounter}`;
+        const subCall = {
+          id: resolvedId,
+          name: subName,
+          ...subSummary ? { summary: subSummary } : {},
+          ...subInput ? { input: subInput } : {},
+          status: "running"
+        };
+        parent.subCalls.push(subCall);
+        subEntry = {
+          subCall,
+          startedAt: evType === "tool/ptc-dispatch-start" ? evTsMs : void 0
+        };
+        liveSubCallById.set(resolvedId, subEntry);
+      } else {
+        if (subSummary && !subEntry.subCall.summary) subEntry.subCall.summary = subSummary;
+        if (subInput && (!subEntry.subCall.input || subInput.length > subEntry.subCall.input.length)) {
+          subEntry.subCall.input = subInput;
+        }
+        if (evType === "tool/ptc-dispatch-start" && subEntry.startedAt === void 0) {
+          subEntry.startedAt = evTsMs;
+        }
+      }
+      if (evType === "tool/ptc-dispatch-start") {
+        liveActivity = { phase: "tool", toolName: subName, detail: subSummary };
+      } else if (evType === "tool/ptc-dispatch") {
+        const rawError = data.error ?? outer.error;
+        const isError = data.isError === true || data.is_error === true || outer.isError === true || outer.is_error === true || data.status === "error" || data.ok === false || Boolean(rawError && rawError !== false);
+        const rawOut = data.output ?? data.result ?? data.content ?? outer.output ?? outer.result ?? outer.content ?? (rawError && rawError !== true ? rawError : void 0);
+        subEntry.subCall.status = isError ? "error" : "done";
+        const outStr = stringifyLiveField(rawOut, 4e3);
+        if (outStr) subEntry.subCall.output = outStr;
+        const explicitDur = parseNonNegDurationMs(
+          data.durationMs,
+          data.duration_ms,
+          data.elapsedMs,
+          outer.durationMs,
+          outer.duration_ms,
+          outer.elapsedMs
+        );
+        if (explicitDur !== void 0) {
+          subEntry.subCall.durationMs = explicitDur;
+        } else if (subEntry.startedAt !== void 0 && evTsMs >= subEntry.startedAt) {
+          subEntry.subCall.durationMs = Math.round(evTsMs - subEntry.startedAt);
+        }
+        if (parent.status === "running") {
+          liveActivity = { phase: "tool", toolName: parent.name, detail: parent.summary };
+        }
+      }
+      emit2();
+    };
+    const markLiveToolResult = (callId, rawOutput, isError, durationMs) => {
+      const target = (callId ? liveToolsById.get(callId) : void 0) || [...liveTools].reverse().find((t2) => t2.status === "running");
+      if (!target) return;
+      target.status = isError ? "error" : "done";
+      const outStr = stringifyLiveField(rawOutput, 4e3);
+      if (outStr) target.output = outStr;
+      if (typeof durationMs === "number" && Number.isFinite(durationMs)) {
+        target.durationMs = durationMs;
+      } else if (target.durationMs === void 0) {
+        const startedAt = liveToolStartedAt.get(target.id);
+        if (startedAt) target.durationMs = Math.max(0, Date.now() - startedAt);
+      }
+      if (!liveTools.some((t2) => t2.status === "running")) {
+        liveActivity = { phase: "thinking" };
+      }
+      emit2();
+    };
+    const handleEvent = (ev) => {
+      const type = String(ev?.type || "");
+      if (type === "delta") {
+        const chunk = ev.chunk && typeof ev.chunk === "object" ? ev.chunk : null;
+        const chunkType = typeof chunk?.type === "string" ? chunk.type.toLowerCase() : "";
+        const evKind = typeof ev.kind === "string" ? ev.kind.toLowerCase() : "";
+        const isReasoningDelta = evKind === "reasoning" || evKind === "thinking" || typeof ev.reasoning === "string" && ev.reasoning.length > 0 || chunkType === "reasoning-delta" || chunkType === "thinking-delta" || chunkType === "reasoning" || chunkType === "thinking";
+        if (isReasoningDelta) {
+          const delta = typeof ev.reasoning === "string" && ev.reasoning || typeof chunk?.delta === "string" && chunk.delta || typeof chunk?.text === "string" && chunk.text || typeof chunk?.thinking === "string" && chunk.thinking || typeof chunk?.reasoning === "string" && chunk.reasoning || typeof ev.text === "string" && ev.text || "";
+          if (delta) {
+            if (reasoningStartMs === void 0) reasoningStartMs = liveStepStartMs ?? Date.now();
+            streamedReasoning += delta;
+            if (!liveTools.some((t2) => t2.status === "running")) {
+              liveActivity = { phase: "thinking" };
+            }
+            emit2();
+          }
+        } else if (chunkType === "tool-call" || chunkType === "tool_call" || chunkType === "tool_use" || chunkType === "tool-input-start") {
+          const toolName = String(chunk?.toolName || chunk?.name || "tool");
+          const callId = String(chunk?.toolCallId || chunk?.callId || chunk?.id || "");
+          const rawIn = chunk?.input ?? chunk?.args ?? chunk?.arguments;
+          upsertLiveTool({ id: callId || void 0, name: toolName, status: "running" }, rawIn);
+        } else if (chunkType === "tool-result" || chunkType === "tool_result") {
+          const callId = String(
+            chunk?.toolCallId || chunk?.callId || chunk?.tool_use_id || chunk?.id || ""
+          );
+          markLiveToolResult(
+            callId || void 0,
+            chunk?.output ?? chunk?.result ?? chunk?.content ?? chunk?.error,
+            Boolean(chunk?.isError ?? chunk?.is_error ?? chunk?.error),
+            parseNonNegDurationMs(chunk?.durationMs, chunk?.duration_ms)
+          );
+        } else {
+          const delta = typeof ev.text === "string" && ev.text || typeof chunk?.text === "string" && chunk.text || typeof chunk?.delta === "string" && chunk.delta || "";
+          if (delta) {
+            if (reasoningStartMs !== void 0 && streamedReasoningDurationMs === void 0) {
+              streamedReasoningDurationMs = Math.max(0, Date.now() - reasoningStartMs);
+            }
+            streamedBuffer += delta;
+            emit2();
+          }
+        }
+      } else if (type === "text-delta" || type === "assistant.delta") {
+        const delta = String(ev.delta || ev.text || "");
+        if (delta) {
+          if (reasoningStartMs !== void 0 && streamedReasoningDurationMs === void 0) {
+            streamedReasoningDurationMs = Math.max(0, Date.now() - reasoningStartMs);
+          }
+          streamedBuffer += delta;
+          emit2();
+        }
+      } else if (type === "reasoning-delta" || type === "thinking-delta" || type === "reasoning") {
+        const delta = String(ev.reasoning || ev.delta || ev.text || "");
+        if (delta) {
+          if (reasoningStartMs === void 0) reasoningStartMs = liveStepStartMs ?? Date.now();
+          streamedReasoning += delta;
+          if (!liveTools.some((t2) => t2.status === "running")) {
+            liveActivity = { phase: "thinking" };
+          }
+          emit2();
+        }
+      } else if (type === "message") {
+        let changed = false;
+        if (typeof ev.reasoning === "string" && ev.reasoning.trim()) {
+          streamedReasoning = ev.reasoning;
+          changed = true;
+        }
+        const rDur = parseNonNegDurationMs(ev.reasoningDurationMs, ev.reasoning_duration_ms);
+        if (rDur !== void 0) {
+          streamedReasoningDurationMs = rDur;
+          changed = true;
+        }
+        const dDur = parseNonNegDurationMs(ev.durationMs, ev.duration_ms);
+        if (dDur !== void 0) {
+          streamedDurationMs = dDur;
+          changed = true;
+        }
+        const tDur = parseNonNegDurationMs(ev.turnDurationMs, ev.turn_duration_ms);
+        if (tDur !== void 0) {
+          streamedTurnDurationMs = tDur;
+          changed = true;
+        }
+        if (Array.isArray(ev.contextInjections) && ev.contextInjections.length > 0) {
+          streamedContextInjections = ev.contextInjections;
+          changed = true;
+        }
+        if (Array.isArray(ev.tools) && ev.tools.length > 0) {
+          for (const rawT of ev.tools) {
+            if (!rawT || typeof rawT !== "object") continue;
+            const t2 = rawT;
+            const statusRaw = typeof t2.status === "string" ? t2.status : "running";
+            const rawSubCalls = Array.isArray(t2.subCalls) ? t2.subCalls : void 0;
+            upsertLiveTool(
+              {
+                id: typeof t2.id === "string" ? t2.id : void 0,
+                name: String(t2.name || t2.toolName || "tool"),
+                status: statusRaw === "error" ? "error" : statusRaw === "done" ? "done" : "running",
+                summary: typeof t2.summary === "string" ? t2.summary : void 0,
+                code: typeof t2.code === "string" ? t2.code : void 0,
+                input: stringifyLiveField(t2.input, 3e3),
+                output: stringifyLiveField(t2.output, 4e3),
+                durationMs: parseNonNegDurationMs(t2.durationMs, t2.duration_ms),
+                ...rawSubCalls ? { subCalls: rawSubCalls } : {}
+              },
+              t2.arguments ?? t2.args ?? t2.input
+            );
+          }
+          changed = false;
+        } else if (typeof ev.text === "string" && ev.text.trim()) {
+          streamedBuffer = ev.text;
+          changed = true;
+        }
+        if (changed) emit2();
+      } else if (type === "snapshot") {
+        const proj = ev.projections;
+        if (proj && proj.timeline !== void 0) {
+          timeline = proj.timeline;
+          emit2();
+        }
+      } else if (type === "event") {
+        const outer = ev.event && typeof ev.event === "object" ? ev.event : ev;
+        const inner2 = outer.event && typeof outer.event === "object" ? outer.event : outer;
+        const innerType = String(inner2.type || "").toLowerCase();
+        const data = inner2.data && typeof inner2.data === "object" ? inner2.data : inner2;
+        const evTsMs = parseLiveTimestampMs(inner2, data);
+        if (innerType === "turn/start" || innerType === "turn/started" || innerType === "turn.start" || innerType === "turn.started") {
+          liveTurnStartMs = evTsMs;
+          liveStepStartMs = void 0;
+        } else if (innerType === "step/start" || innerType === "step/started" || innerType === "step.start" || innerType === "step.started") {
+          liveStepStartMs = evTsMs;
+        } else if (innerType === "step/end" || innerType === "step/ended" || innerType === "step/completed" || innerType === "step.end") {
+          liveStepStartMs = void 0;
+        } else if (innerType === "turn/end" || innerType === "turn/ended" || innerType === "turn/completed" || innerType === "turn.end" || innerType === "turn.completed" || innerType === "turn/finished") {
+          const td = parseNonNegDurationMs(
+            ev.turnDurationMs,
+            data.turnDurationMs,
+            data.durationMs,
+            data.duration_ms,
+            inner2.turnDurationMs,
+            inner2.durationMs
+          ) ?? (liveTurnStartMs !== void 0 && evTsMs >= liveTurnStartMs ? Math.round(evTsMs - liveTurnStartMs) : void 0);
+          if (td !== void 0) {
+            streamedTurnDurationMs = td;
+            streamedDurationMs = td;
+            emit2();
+          }
+        } else if (innerType === "tool/ptc-dispatch-start" || innerType === "tool/ptc-dispatch") {
+          handlePtcDispatch(innerType, data, inner2, evTsMs);
+        } else if (innerType === "tool/result" || innerType === "tool-result" || innerType === "tool_result") {
+          const callId = String(data.toolCallId || data.callId || data.tool_use_id || data.id || "");
+          markLiveToolResult(
+            callId || void 0,
+            data.output ?? data.result ?? data.content ?? data.error,
+            Boolean(data.isError ?? data.is_error ?? data.error),
+            parseNonNegDurationMs(data.durationMs, data.duration_ms)
+          );
+        } else if (innerType === "tool/call" || innerType === "tool-call" || innerType === "tool_call" || innerType === "tool_use") {
+          const toolName = String(data.toolName || data.name || inner2.name || "tool");
+          const callId = String(data.toolCallId || data.callId || data.id || "");
+          const rawIn = data.arguments ?? data.args ?? data.input;
+          upsertLiveTool(
+            {
+              id: callId || void 0,
+              name: toolName,
+              status: "running",
+              summary: typeof data.summary === "string" ? data.summary : void 0
+            },
+            rawIn
+          );
+        } else if (innerType === "assistant/message") {
+          const msgObj = data.message && typeof data.message === "object" ? data.message : data;
+          const blockReasoning = extractReasoningFromBlocks(msgObj.content);
+          if (blockReasoning && !streamedReasoning) {
+            streamedReasoning = blockReasoning;
+            emit2();
+          }
+        }
+      } else if (type === "tool/ptc-dispatch-start" || type === "tool/ptc-dispatch") {
+        handlePtcDispatch(type, ev, ev, parseLiveTimestampMs(ev, ev));
+      } else if (type.includes("tool")) {
+        const toolName = String(ev.toolName || ev.name || "tool");
+        const callId = String(ev.toolCallId || ev.callId || ev.id || "");
+        if (type.includes("result")) {
+          markLiveToolResult(
+            callId || void 0,
+            ev.output ?? ev.result ?? ev.error,
+            Boolean(ev.isError ?? ev.error),
+            parseNonNegDurationMs(ev.durationMs, ev.duration_ms)
+          );
+        } else {
+          upsertLiveTool(
+            {
+              id: callId || void 0,
+              name: toolName,
+              status: "running",
+              summary: typeof ev.summary === "string" ? ev.summary : void 0
+            },
+            ev.arguments ?? ev.args ?? ev.input
+          );
+        }
+      }
+    };
+    return { handleEvent };
+  }
   function normalizeAgentMessages(records) {
     return normalizeAgentSessionMessages(records);
   }
@@ -54923,9 +55922,28 @@ ${hashes} ${sec.heading}
           scopeKey: opts.scopeKey || "vault:global",
           title: cleanTitle
         });
+        opts.onSessionCreated?.(sid);
       }
       const promptText = await this.composeGroundedPrompt(opts.userText, opts.attachments, opts.activeNoteId);
-      const waited = await api.askAndWait(sid, promptText, { timeoutMs: 24e4 });
+      let unsub = null;
+      if (opts.onStreamUpdate && api.subscribe) {
+        const tracker = createLiveSessionStreamTracker(
+          opts.streamAssistantId || createId("a"),
+          opts.onStreamUpdate
+        );
+        unsub = api.subscribe(sid, (ev) => tracker.handleEvent(ev));
+      }
+      let waited;
+      try {
+        waited = await api.askAndWait(sid, promptText, { timeoutMs: 24e4 });
+      } finally {
+        if (unsub) {
+          try {
+            unsub();
+          } catch {
+          }
+        }
+      }
       if (api.updateSession) {
         const preview = stripSystemReminders(waited.replyText || "", { unwrapUserWrapper: false }).replace(/\s+/g, " ").slice(0, 96);
         void api.updateSession(sid, isNew ? { title: cleanTitle, preview } : { preview }).catch(() => {
@@ -55137,6 +56155,7 @@ ${r.content.slice(0, 5e3)}`)
     const [chatMessages, setChatMessages] = (0, import_react58.useState)([]);
     const [chatTimeline, setChatTimeline] = (0, import_react58.useState)(null);
     const [chatRunning, setChatRunning] = (0, import_react58.useState)(false);
+    const [chatLiveActivity, setChatLiveActivity] = (0, import_react58.useState)(null);
     const [elapsedSec, setElapsedSec] = (0, import_react58.useState)(0);
     const [chatError, setChatError] = (0, import_react58.useState)(null);
     const [attachments, setAttachments] = (0, import_react58.useState)([]);
@@ -55784,20 +56803,44 @@ ${(s.bullets || []).join("\n")}`).join("\n\n") : ex.title;
         if (!trimmed2 || chatRunning) return;
         setChatError(null);
         setChatRunning(true);
+        setChatLiveActivity({ phase: "thinking", detail: "\u6B63\u5728\u5206\u6790\u77E5\u8BC6\u5E93\u4E0A\u4E0B\u6587\u2026" });
         const optimisticUser = {
           id: createId("u"),
           role: "user",
           text: trimmed2,
           createdAt: Date.now()
         };
-        setChatMessages((prev) => [...prev, optimisticUser]);
+        const streamAssistantId = createId("a");
+        const streamingPlaceholder = {
+          id: streamAssistantId,
+          role: "assistant",
+          text: "",
+          streaming: true,
+          createdAt: Date.now()
+        };
+        setChatMessages((prev) => [...prev, optimisticUser, streamingPlaceholder]);
         try {
           const res = await sessionMgr.sendPromptInSession({
             sessionId: activeSessionId,
             scopeKey: GLOBAL_SCOPE_KEY,
             userText: trimmed2,
             attachments,
-            activeNoteId: activeView === "note" ? activeNoteId : null
+            activeNoteId: activeView === "note" ? activeNoteId : null,
+            streamAssistantId,
+            onSessionCreated: (newSid) => {
+              setActiveSessionId(newSid);
+              setThreadTitle(formatSessionTitle(trimmed2, "\u968F\u8BB0 AI \u5BF9\u8BDD"));
+              void refreshSessions(newSid);
+            },
+            onStreamUpdate: ({ message, liveActivity, timeline }) => {
+              setChatLiveActivity(liveActivity);
+              if (timeline !== void 0) {
+                setChatTimeline(timeline);
+              }
+              setChatMessages(
+                (prev) => prev.map((m) => m.id === streamAssistantId ? { ...m, ...message } : m)
+              );
+            }
           });
           setActiveSessionId(res.sessionId);
           setChatMessages(res.messages);
@@ -55807,9 +56850,15 @@ ${(s.bullets || []).join("\n")}`).join("\n\n") : ex.title;
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           setChatError(msg);
+          setChatMessages(
+            (prev) => prev.map(
+              (m) => m.id === streamAssistantId ? { ...m, text: `\u8BF7\u6C42\u5931\u8D25\uFF1A${msg}`, streaming: false, error: msg } : m
+            )
+          );
           toast(msg, "error");
         } finally {
           setChatRunning(false);
+          setChatLiveActivity(null);
         }
       },
       [activeNoteId, activeSessionId, activeView, attachments, chatRunning, refreshSessions]
@@ -55819,6 +56868,7 @@ ${(s.bullets || []).join("\n")}`).join("\n\n") : ex.title;
         void sessionMgr.cancelSession(activeSessionId);
       }
       setChatRunning(false);
+      setChatLiveActivity(null);
     }, [activeSessionId]);
     const handleSaveReplyAsNote = (0, import_react58.useCallback)(
       async (replyText) => {
@@ -56119,6 +57169,7 @@ ${(s.bullets || []).join("\n")}`).join("\n\n") : ex.title;
                 messages: chatMessages,
                 timeline: chatTimeline,
                 isRunning: chatRunning,
+                liveActivity: chatLiveActivity,
                 elapsedSec,
                 lastError: chatError,
                 attachments,

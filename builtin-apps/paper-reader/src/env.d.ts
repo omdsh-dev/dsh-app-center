@@ -161,14 +161,26 @@ export interface DshAgentSessionSummary {
   messageCount?: number
 }
 
+export interface DshAgentPtcSubCall {
+  id: string
+  name: string
+  summary?: string
+  input?: string
+  output?: string
+  status?: 'running' | 'done' | 'error'
+  durationMs?: number
+}
+
 export interface DshAgentToolTrace {
   id?: string
   name: string
   status?: 'running' | 'done' | 'error' | string
   summary?: string
+  code?: string
   input?: string
   output?: string
   durationMs?: number
+  subCalls?: DshAgentPtcSubCall[]
 }
 
 export interface DshAgentTimelineTask {
@@ -204,10 +216,19 @@ export interface DshAgentMessageRecord {
   role: 'user' | 'assistant'
   text: string
   reasoning?: string
+  reasoningDurationMs?: number
   content?: unknown
   seq?: number
   timestamp?: string
   createdAt?: string
+  durationMs?: number
+  turnDurationMs?: number
+  contextInjections?: Array<{
+    id: string
+    label: string
+    tags?: string[]
+    content: string
+  }>
   tools?: DshAgentToolTrace[]
   visuals?: Array<Record<string, unknown>>
 }

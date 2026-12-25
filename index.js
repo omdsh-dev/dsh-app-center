@@ -64,6 +64,457 @@ import { chmodSync as chmodSync3, existsSync as existsSync5, mkdirSync as mkdirS
 import { createServer } from "node:http";
 import { dirname as dirname3, join as join5, resolve as resolve5 } from "node:path";
 
+// src/host/live-activity.ts
+import { basename } from "node:path";
+var MAX_TRACKED_SESSIONS = 64;
+var MAX_RECENT_ACTIONS = 4;
+var MAX_DETAIL_LEN = 60;
+var MAX_LIVE_STREAM_CHARS = 24e3;
+function sanitizeShort(input, maxLen = MAX_DETAIL_LEN) {
+  if (typeof input !== "string") return void 0;
+  const collapsed = input.replace(/[\r\n\t\x00-\x1f]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!collapsed) return void 0;
+  return collapsed.length > maxLen ? `${collapsed.slice(0, maxLen - 1)}\u2026` : collapsed;
+}
+function safeBaseName(pathVal) {
+  if (typeof pathVal !== "string" || !pathVal.trim()) return void 0;
+  const base = basename(pathVal.trim());
+  return sanitizeShort(base, 48);
+}
+function safeCommandSummary(cmdVal) {
+  if (typeof cmdVal !== "string") return void 0;
+  const firstLine = cmdVal.trim().split(/[\r\n;&|]+/)[0]?.trim();
+  if (!firstLine) return void 0;
+  const tokens = firstLine.split(/\s+/).filter((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
+  if (tokens.length === 0) return void 0;
+  const head = tokens[0];
+  const second = tokens[1] && !tokens[1].startsWith("-") ? tokens[1] : void 0;
+  return sanitizeShort(second ? `${head} ${second}` : head, 44);
+}
+function safeUrlHostOrQuery(args) {
+  const query = args.query ?? args.q ?? args.search;
+  if (typeof query === "string" && query.trim()) {
+    return sanitizeShort(query, 48);
+  }
+  const urlVal = args.url ?? args.uri;
+  if (typeof urlVal === "string" && urlVal.trim()) {
+    try {
+      const parsed = new URL(urlVal.trim());
+      return sanitizeShort(parsed.hostname, 48);
+    } catch {
+      return sanitizeShort(urlVal, 40);
+    }
+  }
+  return void 0;
+}
+function parseToolArgs(raw) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return raw;
+  }
+  if (typeof raw === "string" && raw.trim().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+    }
+  }
+  return {};
+}
+function extractSanitizedToolDetail(toolName, rawArgs) {
+  const name2 = toolName.toLowerCase();
+  const args = parseToolArgs(rawArgs);
+  if (name2.includes("write") || name2.includes("edit") || name2.includes("read") || name2.includes("fs") || name2.includes("file") || name2.includes("glob") || name2.includes("grep") || name2.includes("patch")) {
+    return safeBaseName(args.path ?? args.file_path ?? args.filePath ?? args.target ?? args.filename) ?? sanitizeShort(args.pattern ?? args.query, 44);
+  }
+  if (name2.includes("bash") || name2.includes("shell") || name2.includes("pwsh") || name2.includes("exec")) {
+    return safeCommandSummary(args.command ?? args.cmd ?? args.script);
+  }
+  if (name2.includes("web") || name2.includes("fetch") || name2.includes("search")) {
+    return safeUrlHostOrQuery(args);
+  }
+  if (name2.includes("subagent")) {
+    return sanitizeShort(args.description ?? args.name ?? args.role ?? args.title, 48);
+  }
+  if (name2 === "run_code") {
+    return sanitizeShort(args.description ?? args.label, 48);
+  }
+  return sanitizeShort(args.title ?? args.description ?? args.name, 44);
+}
+var LiveActivityTracker = class {
+  sessions = /* @__PURE__ */ new Map();
+  attach(ctx) {
+    const disposers = [];
+    if (typeof ctx.on === "function") {
+      const offEvent = ctx.on(
+        "session/event",
+        (session, event) => {
+          const sid = this.extractSessionId(session, event);
+          if (sid && event && typeof event === "object") {
+            this.handleSessionEvent(sid, event);
+          }
+        },
+        { global: true }
+      );
+      if (typeof offEvent === "function") disposers.push(offEvent);
+      const offStream = ctx.on(
+        "agent/assistant-stream",
+        (payload) => {
+          if (!payload || typeof payload !== "object") return;
+          const rec = payload;
+          const agent = rec.agent;
+          const sid = this.extractSessionId(agent?.session ?? rec.session, rec);
+          const frame = rec.frame && typeof rec.frame === "object" ? rec.frame : rec;
+          if (sid) {
+            this.handleAssistantStream(sid, frame);
+          }
+        },
+        { global: true }
+      );
+      if (typeof offStream === "function") disposers.push(offStream);
+    }
+    return () => {
+      for (const off of disposers.splice(0)) {
+        try {
+          off();
+        } catch {
+        }
+      }
+      this.sessions.clear();
+    };
+  }
+  extractSessionId(session, fallback) {
+    if (session && typeof session === "object") {
+      const s = session;
+      if (typeof s.id === "string" && s.id) return s.id;
+      if (typeof s.sessionId === "string" && s.sessionId) return s.sessionId;
+    }
+    if (fallback && typeof fallback === "object") {
+      const f = fallback;
+      if (typeof f.sessionId === "string" && f.sessionId) return f.sessionId;
+    }
+    return null;
+  }
+  getOrCreate(sessionId, now) {
+    const existing = this.sessions.get(sessionId);
+    if (existing) return existing;
+    if (this.sessions.size >= MAX_TRACKED_SESSIONS) {
+      let oldestKey = null;
+      let oldestTs = Infinity;
+      for (const [key, val] of this.sessions.entries()) {
+        if (val.lastActivityAt < oldestTs) {
+          oldestTs = val.lastActivityAt;
+          oldestKey = key;
+        }
+      }
+      if (oldestKey) this.sessions.delete(oldestKey);
+    }
+    const created = {
+      startedAt: now,
+      lastActivityAt: now,
+      phase: "thinking",
+      activeTools: 0,
+      activeToolStack: [],
+      trackedSubagents: 0,
+      recentActions: [],
+      liveReasoning: "",
+      liveText: "",
+      liveStreamSeq: 0
+    };
+    this.sessions.set(sessionId, created);
+    return created;
+  }
+  resetLiveStreamBuffer(state) {
+    state.liveReasoning = "";
+    state.liveText = "";
+    state.liveReasoningStartedAt = void 0;
+  }
+  appendCapped(current, delta) {
+    if (!delta) return current;
+    if (current.length >= MAX_LIVE_STREAM_CHARS) return current;
+    const remaining = MAX_LIVE_STREAM_CHARS - current.length;
+    return current + (delta.length > remaining ? delta.slice(0, remaining) : delta);
+  }
+  extractStreamDelta(frame) {
+    const rawChunk = frame.chunk !== void 0 ? frame.chunk : frame;
+    if (typeof rawChunk === "string") return { reasoning: "", text: rawChunk };
+    if (!rawChunk || typeof rawChunk !== "object") return { reasoning: "", text: "" };
+    const rec = rawChunk;
+    const cType = typeof rec.type === "string" ? rec.type.toLowerCase() : "";
+    const cKind = typeof rec.kind === "string" ? rec.kind.toLowerCase() : "";
+    const isReasoning = cType === "reasoning-delta" || cType === "thinking-delta" || cType === "reasoning" || cType === "thinking" || cKind === "reasoning" || cKind === "thinking";
+    if (isReasoning) {
+      const val = typeof rec.delta === "string" ? rec.delta : typeof rec.text === "string" ? rec.text : typeof rec.thinking === "string" ? rec.thinking : typeof rec.reasoning === "string" ? rec.reasoning : rec.delta && typeof rec.delta === "object" && typeof rec.delta.text === "string" ? String(rec.delta.text) : typeof rec.content === "string" ? rec.content : "";
+      return { reasoning: val, text: "" };
+    }
+    if ((typeof rec.reasoning === "string" || typeof rec.thinking === "string") && typeof rec.delta !== "string" && typeof rec.text !== "string") {
+      return {
+        reasoning: typeof rec.reasoning === "string" ? rec.reasoning : String(rec.thinking),
+        text: ""
+      };
+    }
+    if (cType === "text-delta" || cType === "output_text.delta" || cType === "text" || cType === "chunk" || !cType) {
+      const val = typeof rec.delta === "string" ? rec.delta : typeof rec.text === "string" ? rec.text : rec.delta && typeof rec.delta === "object" && typeof rec.delta.text === "string" ? String(rec.delta.text) : typeof rec.content === "string" ? rec.content : "";
+      return { reasoning: "", text: val };
+    }
+    return { reasoning: "", text: "" };
+  }
+  pushRecentAction(state, label) {
+    const clean = sanitizeShort(label, MAX_DETAIL_LEN);
+    if (!clean) return;
+    if (state.recentActions[state.recentActions.length - 1] === clean) return;
+    state.recentActions.push(clean);
+    if (state.recentActions.length > MAX_RECENT_ACTIONS) {
+      state.recentActions.splice(0, state.recentActions.length - MAX_RECENT_ACTIONS);
+    }
+  }
+  handleAssistantStream(sessionId, frame, now = Date.now()) {
+    const st = this.getOrCreate(sessionId, now);
+    st.lastActivityAt = now;
+    if (st.phase === "idle") {
+      st.startedAt = now;
+      st.phase = "thinking";
+    } else if (st.activeTools === 0 && st.phase !== "approval" && st.phase !== "question") {
+      st.phase = "thinking";
+    }
+    if (frame.type === "start") {
+      this.resetLiveStreamBuffer(st);
+      st.liveStreamSeq += 1;
+      if (st.activeTools === 0) {
+        st.toolName = void 0;
+        st.detail = void 0;
+      }
+      return;
+    }
+    const { reasoning, text } = this.extractStreamDelta(frame);
+    if (reasoning) {
+      if (st.liveReasoningStartedAt === void 0) {
+        st.liveReasoningStartedAt = now;
+      }
+      st.liveReasoning = this.appendCapped(st.liveReasoning, reasoning);
+    }
+    if (text) {
+      st.liveText = this.appendCapped(st.liveText, text);
+    }
+  }
+  handleSessionEvent(sessionId, event, now = Date.now()) {
+    const evType = typeof event.type === "string" ? event.type : "";
+    if (!evType) return;
+    const st = this.getOrCreate(sessionId, now);
+    st.lastActivityAt = now;
+    const data = event.data && typeof event.data === "object" ? event.data : event;
+    switch (evType) {
+      case "turn/start":
+      case "turn/started": {
+        if (st.phase === "idle") {
+          st.startedAt = now;
+        }
+        st.phase = "thinking";
+        st.activeTools = 0;
+        st.activeToolStack = [];
+        st.toolName = void 0;
+        st.detail = void 0;
+        this.resetLiveStreamBuffer(st);
+        st.liveStreamSeq += 1;
+        break;
+      }
+      case "turn/end":
+      case "turn/ended":
+      case "turn/completed": {
+        st.phase = "idle";
+        st.activeTools = 0;
+        st.activeToolStack = [];
+        st.trackedSubagents = 0;
+        st.toolName = void 0;
+        st.detail = void 0;
+        this.resetLiveStreamBuffer(st);
+        break;
+      }
+      case "step/start":
+      case "step/started":
+      case "assistant/attempt": {
+        if (st.phase === "idle") st.startedAt = now;
+        this.resetLiveStreamBuffer(st);
+        st.liveStreamSeq += 1;
+        if (st.activeTools === 0 && st.phase !== "approval" && st.phase !== "question") {
+          st.phase = st.trackedSubagents > 0 ? "subagent" : "thinking";
+        }
+        break;
+      }
+      case "tool/call":
+      case "tool/ptc-dispatch-start": {
+        if (st.phase === "idle") st.startedAt = now;
+        const rawToolName = data.name ?? data.toolName ?? data.tool ?? event.name ?? event.toolName ?? "tool";
+        const toolName = sanitizeShort(String(rawToolName), 40) ?? "tool";
+        const rawArgs = data.args ?? data.arguments ?? data.input ?? data.params ?? event.args;
+        const detail = extractSanitizedToolDetail(toolName, rawArgs);
+        const rawCallId = data.subCallId ?? data.callId ?? data.toolCallId ?? data.id ?? event.callId;
+        const callId = typeof rawCallId === "string" && rawCallId.trim() ? rawCallId.trim() : void 0;
+        st.activeTools += 1;
+        st.activeToolStack.push({ callId, toolName, detail });
+        st.toolName = toolName;
+        st.detail = detail;
+        st.phase = toolName.toLowerCase().includes("subagent") ? "subagent" : "tool";
+        this.pushRecentAction(st, detail ? `${toolName} \xB7 ${detail}` : toolName);
+        break;
+      }
+      case "tool/result":
+      case "tool/ptc-dispatch": {
+        st.activeTools = Math.max(0, st.activeTools - 1);
+        const rawCallId = data.subCallId ?? data.callId ?? data.toolCallId ?? data.id ?? event.callId;
+        const callId = typeof rawCallId === "string" && rawCallId.trim() ? rawCallId.trim() : void 0;
+        const rawToolName = data.name ?? data.toolName ?? event.name ?? event.toolName;
+        const toolName = typeof rawToolName === "string" ? sanitizeShort(rawToolName, 40) : void 0;
+        if (st.activeToolStack.length > 0) {
+          let popIdx = -1;
+          if (callId) {
+            for (let i = st.activeToolStack.length - 1; i >= 0; i -= 1) {
+              if (st.activeToolStack[i].callId === callId) {
+                popIdx = i;
+                break;
+              }
+            }
+          }
+          if (popIdx === -1 && toolName) {
+            for (let i = st.activeToolStack.length - 1; i >= 0; i -= 1) {
+              if (st.activeToolStack[i].toolName === toolName) {
+                popIdx = i;
+                break;
+              }
+            }
+          }
+          if (popIdx === -1) popIdx = st.activeToolStack.length - 1;
+          st.activeToolStack.splice(popIdx, 1);
+        }
+        if (st.activeTools === 0 && st.phase !== "approval" && st.phase !== "question") {
+          st.phase = st.trackedSubagents > 0 ? "subagent" : "thinking";
+          st.toolName = void 0;
+          st.detail = void 0;
+        } else if (st.activeToolStack.length > 0 && st.phase !== "approval" && st.phase !== "question") {
+          const top = st.activeToolStack[st.activeToolStack.length - 1];
+          st.toolName = top.toolName;
+          st.detail = top.detail;
+          st.phase = top.toolName.toLowerCase().includes("subagent") ? "subagent" : "tool";
+        }
+        break;
+      }
+      case "subagent/start": {
+        if (st.phase === "idle") st.startedAt = now;
+        st.trackedSubagents += 1;
+        const subName = sanitizeShort(data.name ?? data.description ?? data.role, 40);
+        if (st.activeTools === 0) {
+          st.phase = "subagent";
+          st.toolName = "subagent";
+          st.detail = subName;
+        }
+        this.pushRecentAction(st, subName ? `subagent \xB7 ${subName}` : "subagent");
+        break;
+      }
+      case "subagent/end": {
+        st.trackedSubagents = Math.max(0, st.trackedSubagents - 1);
+        if (st.trackedSubagents === 0 && st.activeTools === 0 && st.phase === "subagent") {
+          st.phase = "thinking";
+          st.toolName = void 0;
+          st.detail = void 0;
+        }
+        break;
+      }
+      case "approval/asked": {
+        if (st.phase === "idle") st.startedAt = now;
+        const rawToolName = data.toolName ?? data.name ?? event.toolName;
+        const toolName = typeof rawToolName === "string" ? sanitizeShort(rawToolName, 40) : void 0;
+        const reason = sanitizeShort(data.reason ?? event.reason, MAX_DETAIL_LEN);
+        st.phase = "approval";
+        st.toolName = toolName;
+        st.detail = reason;
+        this.pushRecentAction(st, toolName ? `approval \xB7 ${toolName}` : "approval");
+        break;
+      }
+      case "approval/decided": {
+        if (st.phase === "approval") {
+          st.phase = st.activeTools > 0 ? "tool" : st.trackedSubagents > 0 ? "subagent" : "thinking";
+          if (st.activeTools === 0) {
+            st.toolName = void 0;
+            st.detail = void 0;
+          }
+        }
+        break;
+      }
+      case "assistant/message": {
+        this.resetLiveStreamBuffer(st);
+        if (st.activeTools === 0 && st.phase !== "approval" && st.phase !== "question" && st.phase !== "idle") {
+          st.phase = st.trackedSubagents > 0 ? "subagent" : "thinking";
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  get(sessionId) {
+    return this.sessions.get(sessionId);
+  }
+  getLiveStreamMessage(sessionId, now = Date.now()) {
+    const entry = this.sessions.get(sessionId);
+    if (!entry) return null;
+    const reasoning = entry.liveReasoning.trim();
+    const text = entry.liveText;
+    if (!reasoning && !text.trim()) return null;
+    const reasoningDurationMs = reasoning && entry.liveReasoningStartedAt !== void 0 && now >= entry.liveReasoningStartedAt ? Math.round(now - entry.liveReasoningStartedAt) : void 0;
+    return {
+      id: `live-stream-${sessionId}-${entry.liveStreamSeq}`,
+      role: "assistant",
+      text,
+      ...reasoning ? { reasoning } : {},
+      ...reasoningDurationMs !== void 0 ? { reasoningDurationMs } : {},
+      streaming: true
+    };
+  }
+  snapshot(sessionId, opts) {
+    const entry = this.sessions.get(sessionId);
+    const now = opts.now ?? Date.now();
+    const pendingInput = opts.pendingInput ?? [];
+    const activeSubagents = Math.max(opts.activeSubagents, entry?.trackedSubagents ?? 0);
+    let phase;
+    if (pendingInput.includes("approval")) {
+      phase = "approval";
+    } else if (pendingInput.includes("question")) {
+      phase = "question";
+    } else if (!opts.running) {
+      phase = "idle";
+    } else if (activeSubagents > 0 && entry?.phase !== "tool") {
+      phase = "subagent";
+    } else if (entry && entry.phase !== "idle") {
+      phase = entry.phase;
+    } else {
+      phase = "thinking";
+    }
+    const elapsedMs = opts.running && entry?.startedAt ? Math.max(0, now - entry.startedAt) : void 0;
+    return {
+      phase,
+      toolName: phase === "idle" ? void 0 : entry?.toolName,
+      detail: phase === "idle" ? void 0 : entry?.detail,
+      activeSubagents,
+      elapsedMs,
+      lastActivityAt: entry?.lastActivityAt,
+      recentActions: entry?.recentActions.length ? [...entry.recentActions] : void 0
+    };
+  }
+};
+function appendLiveStreamDraft(messages, draft) {
+  if (!draft) return messages;
+  const last = messages[messages.length - 1];
+  if (last && last.role === "assistant") {
+    const sameText = Boolean(draft.text.trim()) && last.text.trim() === draft.text.trim();
+    const sameReasoning = Boolean(draft.reasoning?.trim()) && (last.reasoning?.trim() ?? "") === (draft.reasoning?.trim() ?? "");
+    if (sameText || sameReasoning && !draft.text.trim()) {
+      return messages;
+    }
+  }
+  return [...messages, draft];
+}
+
 // src/host/packager.ts
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -80,7 +531,7 @@ import {
   writeFileSync
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, delimiter, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename as basename2, delimiter, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 function sanitizeBundleName(name2, fallbackId) {
   const cleaned = (name2 || "").replace(/[/\\:\0]/g, " ").replace(/^\.+/, "").replace(/\s+/g, " ").trim().slice(0, 64);
@@ -322,7 +773,7 @@ function generateIcns(iconSourcePath, destIcnsPath, iconCacheDir) {
           { encoding: "utf8", timeout: 8e3 }
         );
         if (ql.status === 0) {
-          const expected = join(workDir, `${basename(normalizedSvgPath)}.png`);
+          const expected = join(workDir, `${basename2(normalizedSvgPath)}.png`);
           if (existsSync(expected)) {
             basePngPath = expected;
           } else {
@@ -2278,7 +2729,7 @@ import {
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
 import { homedir as homedir3 } from "node:os";
-import { basename as basename2, dirname as dirname2, extname as extname3, isAbsolute as isAbsolute3, join as join4, relative as relative3, resolve as resolve4, sep as sep2 } from "node:path";
+import { basename as basename3, dirname as dirname2, extname as extname3, isAbsolute as isAbsolute3, join as join4, relative as relative3, resolve as resolve4, sep as sep2 } from "node:path";
 import { promisify } from "node:util";
 var execFileAsync = promisify(execFile);
 var MAX_SYSTEM_FILE_BYTES = 50 * 1024 * 1024;
@@ -2390,7 +2841,7 @@ function isBlockedSensitivePath(targetPath) {
     } else {
       const parent = dirname2(abs);
       if (existsSync4(parent)) {
-        real = join4(realpathSync3(parent), basename2(abs));
+        real = join4(realpathSync3(parent), basename3(abs));
       }
     }
   } catch {
@@ -2510,7 +2961,7 @@ function systemReadFile(appDir, opts) {
   return {
     ok: true,
     path: filePath,
-    name: basename2(filePath),
+    name: basename3(filePath),
     size: buf.length,
     encoding,
     content: encoding === "base64" ? buf.toString("base64") : buf.toString("utf8")
@@ -6136,6 +6587,12 @@ var CapabilityBridge = class {
           messages = extracted.messages;
           lastAssistantText = extracted.lastAssistantText;
         }
+        if (running && this.liveActivity) {
+          messages = appendLiveStreamDraft(
+            messages,
+            this.liveActivity.getLiveStreamMessage(sessionId)
+          );
+        }
         const liveQuestion = this.pendingPanelQuestions.get(sessionId);
         const remembered = this.rememberedPanelQuestions.get(sessionId);
         const hydratedProjected = projectedPendingQuestion ? {
@@ -8474,7 +8931,7 @@ import {
   writeFileSync as writeFileSync6
 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { basename as basename3, extname as extname4, isAbsolute as isAbsolute4, join as join8, normalize, relative as relative4, resolve as resolve8, sep as sep4 } from "node:path";
+import { basename as basename4, extname as extname4, isAbsolute as isAbsolute4, join as join8, normalize, relative as relative4, resolve as resolve8, sep as sep4 } from "node:path";
 import { promisify as promisify2 } from "node:util";
 
 // src/host/builtins.ts
@@ -8996,7 +9453,7 @@ function parseCandidateManifest(dir, sourceBase, index, registry, subpath) {
   try {
     const raw = JSON.parse(readFileSync8(manifestPath, "utf8"));
     if (!raw || typeof raw !== "object") return null;
-    const id = typeof raw.id === "string" && isValidAppId(raw.id.trim()) ? raw.id.trim() : slugifyCandidateId(raw.name || basename3(dir));
+    const id = typeof raw.id === "string" && isValidAppId(raw.id.trim()) ? raw.id.trim() : slugifyCandidateId(raw.name || basename4(dir));
     const manifest = {
       schemaVersion: 2,
       id,
@@ -9532,329 +9989,6 @@ async function pickLocalInstallPathMacOS(kind) {
   const trimmed = stdout.trim().replace(/\/+$/, "");
   return trimmed || null;
 }
-
-// src/host/live-activity.ts
-import { basename as basename4 } from "node:path";
-var MAX_TRACKED_SESSIONS = 64;
-var MAX_RECENT_ACTIONS = 4;
-var MAX_DETAIL_LEN = 60;
-function sanitizeShort(input, maxLen = MAX_DETAIL_LEN) {
-  if (typeof input !== "string") return void 0;
-  const collapsed = input.replace(/[\r\n\t\x00-\x1f]+/g, " ").replace(/\s+/g, " ").trim();
-  if (!collapsed) return void 0;
-  return collapsed.length > maxLen ? `${collapsed.slice(0, maxLen - 1)}\u2026` : collapsed;
-}
-function safeBaseName(pathVal) {
-  if (typeof pathVal !== "string" || !pathVal.trim()) return void 0;
-  const base = basename4(pathVal.trim());
-  return sanitizeShort(base, 48);
-}
-function safeCommandSummary(cmdVal) {
-  if (typeof cmdVal !== "string") return void 0;
-  const firstLine = cmdVal.trim().split(/[\r\n;&|]+/)[0]?.trim();
-  if (!firstLine) return void 0;
-  const tokens = firstLine.split(/\s+/).filter((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
-  if (tokens.length === 0) return void 0;
-  const head = tokens[0];
-  const second = tokens[1] && !tokens[1].startsWith("-") ? tokens[1] : void 0;
-  return sanitizeShort(second ? `${head} ${second}` : head, 44);
-}
-function safeUrlHostOrQuery(args) {
-  const query = args.query ?? args.q ?? args.search;
-  if (typeof query === "string" && query.trim()) {
-    return sanitizeShort(query, 48);
-  }
-  const urlVal = args.url ?? args.uri;
-  if (typeof urlVal === "string" && urlVal.trim()) {
-    try {
-      const parsed = new URL(urlVal.trim());
-      return sanitizeShort(parsed.hostname, 48);
-    } catch {
-      return sanitizeShort(urlVal, 40);
-    }
-  }
-  return void 0;
-}
-function parseToolArgs(raw) {
-  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-    return raw;
-  }
-  if (typeof raw === "string" && raw.trim().startsWith("{")) {
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        return parsed;
-      }
-    } catch {
-    }
-  }
-  return {};
-}
-function extractSanitizedToolDetail(toolName, rawArgs) {
-  const name2 = toolName.toLowerCase();
-  const args = parseToolArgs(rawArgs);
-  if (name2.includes("write") || name2.includes("edit") || name2.includes("read") || name2.includes("fs") || name2.includes("file") || name2.includes("glob") || name2.includes("grep") || name2.includes("patch")) {
-    return safeBaseName(args.path ?? args.file_path ?? args.filePath ?? args.target ?? args.filename) ?? sanitizeShort(args.pattern ?? args.query, 44);
-  }
-  if (name2.includes("bash") || name2.includes("shell") || name2.includes("pwsh") || name2.includes("exec")) {
-    return safeCommandSummary(args.command ?? args.cmd ?? args.script);
-  }
-  if (name2.includes("web") || name2.includes("fetch") || name2.includes("search")) {
-    return safeUrlHostOrQuery(args);
-  }
-  if (name2.includes("subagent")) {
-    return sanitizeShort(args.description ?? args.name ?? args.role ?? args.title, 48);
-  }
-  if (name2 === "run_code") {
-    return sanitizeShort(args.description ?? args.label, 48);
-  }
-  return sanitizeShort(args.title ?? args.description ?? args.name, 44);
-}
-var LiveActivityTracker = class {
-  sessions = /* @__PURE__ */ new Map();
-  attach(ctx) {
-    const disposers = [];
-    if (typeof ctx.on === "function") {
-      const offEvent = ctx.on(
-        "session/event",
-        (session, event) => {
-          const sid = this.extractSessionId(session, event);
-          if (sid && event && typeof event === "object") {
-            this.handleSessionEvent(sid, event);
-          }
-        },
-        { global: true }
-      );
-      if (typeof offEvent === "function") disposers.push(offEvent);
-      const offStream = ctx.on(
-        "agent/assistant-stream",
-        (payload) => {
-          if (!payload || typeof payload !== "object") return;
-          const rec = payload;
-          const agent = rec.agent;
-          const sid = this.extractSessionId(agent?.session ?? rec.session, rec);
-          const frame = rec.frame && typeof rec.frame === "object" ? rec.frame : rec;
-          if (sid) {
-            this.handleAssistantStream(sid, frame);
-          }
-        },
-        { global: true }
-      );
-      if (typeof offStream === "function") disposers.push(offStream);
-    }
-    return () => {
-      for (const off of disposers.splice(0)) {
-        try {
-          off();
-        } catch {
-        }
-      }
-      this.sessions.clear();
-    };
-  }
-  extractSessionId(session, fallback) {
-    if (session && typeof session === "object") {
-      const s = session;
-      if (typeof s.id === "string" && s.id) return s.id;
-      if (typeof s.sessionId === "string" && s.sessionId) return s.sessionId;
-    }
-    if (fallback && typeof fallback === "object") {
-      const f = fallback;
-      if (typeof f.sessionId === "string" && f.sessionId) return f.sessionId;
-    }
-    return null;
-  }
-  getOrCreate(sessionId, now) {
-    const existing = this.sessions.get(sessionId);
-    if (existing) return existing;
-    if (this.sessions.size >= MAX_TRACKED_SESSIONS) {
-      let oldestKey = null;
-      let oldestTs = Infinity;
-      for (const [key, val] of this.sessions.entries()) {
-        if (val.lastActivityAt < oldestTs) {
-          oldestTs = val.lastActivityAt;
-          oldestKey = key;
-        }
-      }
-      if (oldestKey) this.sessions.delete(oldestKey);
-    }
-    const created = {
-      startedAt: now,
-      lastActivityAt: now,
-      phase: "thinking",
-      activeTools: 0,
-      trackedSubagents: 0,
-      recentActions: []
-    };
-    this.sessions.set(sessionId, created);
-    return created;
-  }
-  pushRecentAction(state, label) {
-    const clean = sanitizeShort(label, MAX_DETAIL_LEN);
-    if (!clean) return;
-    if (state.recentActions[state.recentActions.length - 1] === clean) return;
-    state.recentActions.push(clean);
-    if (state.recentActions.length > MAX_RECENT_ACTIONS) {
-      state.recentActions.splice(0, state.recentActions.length - MAX_RECENT_ACTIONS);
-    }
-  }
-  handleAssistantStream(sessionId, frame, now = Date.now()) {
-    const st = this.getOrCreate(sessionId, now);
-    st.lastActivityAt = now;
-    if (st.phase === "idle") {
-      st.startedAt = now;
-      st.phase = "thinking";
-    } else if (st.activeTools === 0 && st.phase !== "approval" && st.phase !== "question") {
-      st.phase = "thinking";
-    }
-    if (frame.type === "start" && st.activeTools === 0) {
-      st.toolName = void 0;
-      st.detail = void 0;
-    }
-  }
-  handleSessionEvent(sessionId, event, now = Date.now()) {
-    const evType = typeof event.type === "string" ? event.type : "";
-    if (!evType) return;
-    const st = this.getOrCreate(sessionId, now);
-    st.lastActivityAt = now;
-    const data = event.data && typeof event.data === "object" ? event.data : event;
-    switch (evType) {
-      case "turn/start": {
-        if (st.phase === "idle") {
-          st.startedAt = now;
-        }
-        st.phase = "thinking";
-        st.activeTools = 0;
-        st.toolName = void 0;
-        st.detail = void 0;
-        break;
-      }
-      case "turn/end": {
-        st.phase = "idle";
-        st.activeTools = 0;
-        st.trackedSubagents = 0;
-        st.toolName = void 0;
-        st.detail = void 0;
-        break;
-      }
-      case "step/start":
-      case "assistant/attempt": {
-        if (st.phase === "idle") st.startedAt = now;
-        if (st.activeTools === 0 && st.phase !== "approval" && st.phase !== "question") {
-          st.phase = st.trackedSubagents > 0 ? "subagent" : "thinking";
-        }
-        break;
-      }
-      case "tool/call":
-      case "tool/ptc-dispatch-start": {
-        if (st.phase === "idle") st.startedAt = now;
-        const rawToolName = data.name ?? data.toolName ?? data.tool ?? event.name ?? event.toolName ?? "tool";
-        const toolName = sanitizeShort(String(rawToolName), 40) ?? "tool";
-        const rawArgs = data.args ?? data.arguments ?? data.input ?? data.params ?? event.args;
-        const detail = extractSanitizedToolDetail(toolName, rawArgs);
-        st.activeTools += 1;
-        st.toolName = toolName;
-        st.detail = detail;
-        st.phase = toolName.toLowerCase().includes("subagent") ? "subagent" : "tool";
-        this.pushRecentAction(st, detail ? `${toolName} \xB7 ${detail}` : toolName);
-        break;
-      }
-      case "tool/result":
-      case "tool/ptc-dispatch": {
-        st.activeTools = Math.max(0, st.activeTools - 1);
-        if (st.activeTools === 0 && st.phase !== "approval" && st.phase !== "question") {
-          st.phase = st.trackedSubagents > 0 ? "subagent" : "thinking";
-          st.toolName = void 0;
-          st.detail = void 0;
-        }
-        break;
-      }
-      case "subagent/start": {
-        if (st.phase === "idle") st.startedAt = now;
-        st.trackedSubagents += 1;
-        const subName = sanitizeShort(data.name ?? data.description ?? data.role, 40);
-        if (st.activeTools === 0) {
-          st.phase = "subagent";
-          st.toolName = "subagent";
-          st.detail = subName;
-        }
-        this.pushRecentAction(st, subName ? `subagent \xB7 ${subName}` : "subagent");
-        break;
-      }
-      case "subagent/end": {
-        st.trackedSubagents = Math.max(0, st.trackedSubagents - 1);
-        if (st.trackedSubagents === 0 && st.activeTools === 0 && st.phase === "subagent") {
-          st.phase = "thinking";
-          st.toolName = void 0;
-          st.detail = void 0;
-        }
-        break;
-      }
-      case "approval/asked": {
-        if (st.phase === "idle") st.startedAt = now;
-        const rawToolName = data.toolName ?? data.name ?? event.toolName;
-        const toolName = typeof rawToolName === "string" ? sanitizeShort(rawToolName, 40) : void 0;
-        const reason = sanitizeShort(data.reason ?? event.reason, MAX_DETAIL_LEN);
-        st.phase = "approval";
-        st.toolName = toolName;
-        st.detail = reason;
-        this.pushRecentAction(st, toolName ? `approval \xB7 ${toolName}` : "approval");
-        break;
-      }
-      case "approval/decided": {
-        if (st.phase === "approval") {
-          st.phase = st.activeTools > 0 ? "tool" : st.trackedSubagents > 0 ? "subagent" : "thinking";
-          if (st.activeTools === 0) {
-            st.toolName = void 0;
-            st.detail = void 0;
-          }
-        }
-        break;
-      }
-      case "assistant/message": {
-        if (st.activeTools === 0 && st.phase !== "approval" && st.phase !== "question" && st.phase !== "idle") {
-          st.phase = st.trackedSubagents > 0 ? "subagent" : "thinking";
-        }
-        break;
-      }
-      default:
-        break;
-    }
-  }
-  get(sessionId) {
-    return this.sessions.get(sessionId);
-  }
-  snapshot(sessionId, opts) {
-    const entry = this.sessions.get(sessionId);
-    const now = opts.now ?? Date.now();
-    const pendingInput = opts.pendingInput ?? [];
-    const activeSubagents = Math.max(opts.activeSubagents, entry?.trackedSubagents ?? 0);
-    let phase;
-    if (pendingInput.includes("approval")) {
-      phase = "approval";
-    } else if (pendingInput.includes("question")) {
-      phase = "question";
-    } else if (!opts.running) {
-      phase = "idle";
-    } else if (activeSubagents > 0 && entry?.phase !== "tool") {
-      phase = "subagent";
-    } else if (entry && entry.phase !== "idle") {
-      phase = entry.phase;
-    } else {
-      phase = "thinking";
-    }
-    const elapsedMs = opts.running && entry?.startedAt ? Math.max(0, now - entry.startedAt) : void 0;
-    return {
-      phase,
-      toolName: phase === "idle" ? void 0 : entry?.toolName,
-      detail: phase === "idle" ? void 0 : entry?.detail,
-      activeSubagents,
-      elapsedMs,
-      lastActivityAt: entry?.lastActivityAt,
-      recentActions: entry?.recentActions.length ? [...entry.recentActions] : void 0
-    };
-  }
-};
 
 // src/host/permissions.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
@@ -10822,6 +10956,12 @@ function createAppCenterRpcDispatcher(deps) {
             if (extracted.lastAssistantText) {
               lastAssistantText = extracted.lastAssistantText;
             }
+          }
+          if (running && deps.liveActivity) {
+            messages = appendLiveStreamDraft(
+              messages,
+              deps.liveActivity.getLiveStreamMessage(sessionId)
+            );
           }
           const activeSubagents = await registry.countActiveSubagents(
             sessionId,

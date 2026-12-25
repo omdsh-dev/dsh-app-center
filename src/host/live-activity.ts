@@ -5,12 +5,19 @@
  * verified against DSH 0.3.0-rc.4 — zero undeclared `ctx.<prop>` reads.
  */
 import { basename } from 'node:path'
-import type { LiveBuildActivity } from '../shared/types.ts'
+import type { ExtractedSessionMessage, LiveBuildActivity } from '../shared/types.ts'
 import type { DshHostContext } from './types-dsh.ts'
 
 const MAX_TRACKED_SESSIONS = 64
 const MAX_RECENT_ACTIONS = 4
 const MAX_DETAIL_LEN = 60
+const MAX_LIVE_STREAM_CHARS = 24000
+
+interface ActiveToolFrame {
+  callId?: string
+  toolName: string
+  detail?: string
+}
 
 interface SessionActivityState {
   startedAt: number
@@ -19,8 +26,13 @@ interface SessionActivityState {
   toolName?: string
   detail?: string
   activeTools: number
+  activeToolStack: ActiveToolFrame[]
   trackedSubagents: number
   recentActions: string[]
+  liveReasoning: string
+  liveText: string
+  liveReasoningStartedAt?: number
+  liveStreamSeq: number
 }
 
 function sanitizeShort(input: unknown, maxLen = MAX_DETAIL_LEN): string | undefined {
@@ -210,11 +222,95 @@ export class LiveActivityTracker {
       lastActivityAt: now,
       phase: 'thinking',
       activeTools: 0,
+      activeToolStack: [],
       trackedSubagents: 0,
       recentActions: [],
+      liveReasoning: '',
+      liveText: '',
+      liveStreamSeq: 0,
     }
     this.sessions.set(sessionId, created)
     return created
+  }
+
+  private resetLiveStreamBuffer(state: SessionActivityState): void {
+    state.liveReasoning = ''
+    state.liveText = ''
+    state.liveReasoningStartedAt = undefined
+  }
+
+  private appendCapped(current: string, delta: string): string {
+    if (!delta) return current
+    if (current.length >= MAX_LIVE_STREAM_CHARS) return current
+    const remaining = MAX_LIVE_STREAM_CHARS - current.length
+    return current + (delta.length > remaining ? delta.slice(0, remaining) : delta)
+  }
+
+  private extractStreamDelta(frame: Record<string, unknown>): { reasoning: string; text: string } {
+    const rawChunk = frame.chunk !== undefined ? frame.chunk : frame
+    if (typeof rawChunk === 'string') return { reasoning: '', text: rawChunk }
+    if (!rawChunk || typeof rawChunk !== 'object') return { reasoning: '', text: '' }
+    const rec = rawChunk as Record<string, unknown>
+    const cType = typeof rec.type === 'string' ? rec.type.toLowerCase() : ''
+    const cKind = typeof rec.kind === 'string' ? rec.kind.toLowerCase() : ''
+    const isReasoning =
+      cType === 'reasoning-delta' ||
+      cType === 'thinking-delta' ||
+      cType === 'reasoning' ||
+      cType === 'thinking' ||
+      cKind === 'reasoning' ||
+      cKind === 'thinking'
+
+    if (isReasoning) {
+      const val =
+        typeof rec.delta === 'string'
+          ? rec.delta
+          : typeof rec.text === 'string'
+            ? rec.text
+            : typeof rec.thinking === 'string'
+              ? rec.thinking
+              : typeof rec.reasoning === 'string'
+                ? rec.reasoning
+                : rec.delta && typeof rec.delta === 'object' && typeof (rec.delta as Record<string, unknown>).text === 'string'
+                  ? String((rec.delta as Record<string, unknown>).text)
+                  : typeof rec.content === 'string'
+                    ? rec.content
+                    : ''
+      return { reasoning: val, text: '' }
+    }
+
+    if (
+      (typeof rec.reasoning === 'string' || typeof rec.thinking === 'string') &&
+      typeof rec.delta !== 'string' &&
+      typeof rec.text !== 'string'
+    ) {
+      return {
+        reasoning: typeof rec.reasoning === 'string' ? rec.reasoning : String(rec.thinking),
+        text: '',
+      }
+    }
+
+    if (
+      cType === 'text-delta' ||
+      cType === 'output_text.delta' ||
+      cType === 'text' ||
+      cType === 'chunk' ||
+      !cType
+    ) {
+      const val =
+        typeof rec.delta === 'string'
+          ? rec.delta
+          : typeof rec.text === 'string'
+            ? rec.text
+            : rec.delta && typeof rec.delta === 'object' && typeof (rec.delta as Record<string, unknown>).text === 'string'
+              ? String((rec.delta as Record<string, unknown>).text)
+              : typeof rec.content === 'string'
+                ? rec.content
+                : ''
+      return { reasoning: '', text: val }
+    }
+
+    return { reasoning: '', text: '' }
   }
 
   private pushRecentAction(state: SessionActivityState, label: string): void {
@@ -236,9 +332,24 @@ export class LiveActivityTracker {
     } else if (st.activeTools === 0 && st.phase !== 'approval' && st.phase !== 'question') {
       st.phase = 'thinking'
     }
-    if (frame.type === 'start' && st.activeTools === 0) {
-      st.toolName = undefined
-      st.detail = undefined
+    if (frame.type === 'start') {
+      this.resetLiveStreamBuffer(st)
+      st.liveStreamSeq += 1
+      if (st.activeTools === 0) {
+        st.toolName = undefined
+        st.detail = undefined
+      }
+      return
+    }
+    const { reasoning, text } = this.extractStreamDelta(frame)
+    if (reasoning) {
+      if (st.liveReasoningStartedAt === undefined) {
+        st.liveReasoningStartedAt = now
+      }
+      st.liveReasoning = this.appendCapped(st.liveReasoning, reasoning)
+    }
+    if (text) {
+      st.liveText = this.appendCapped(st.liveText, text)
     }
   }
 
@@ -253,29 +364,40 @@ export class LiveActivityTracker {
       : event) as Record<string, unknown>
 
     switch (evType) {
-      case 'turn/start': {
+      case 'turn/start':
+      case 'turn/started': {
         if (st.phase === 'idle') {
           st.startedAt = now
         }
         st.phase = 'thinking'
         st.activeTools = 0
+        st.activeToolStack = []
         st.toolName = undefined
         st.detail = undefined
+        this.resetLiveStreamBuffer(st)
+        st.liveStreamSeq += 1
         break
       }
 
-      case 'turn/end': {
+      case 'turn/end':
+      case 'turn/ended':
+      case 'turn/completed': {
         st.phase = 'idle'
         st.activeTools = 0
+        st.activeToolStack = []
         st.trackedSubagents = 0
         st.toolName = undefined
         st.detail = undefined
+        this.resetLiveStreamBuffer(st)
         break
       }
 
       case 'step/start':
+      case 'step/started':
       case 'assistant/attempt': {
         if (st.phase === 'idle') st.startedAt = now
+        this.resetLiveStreamBuffer(st)
+        st.liveStreamSeq += 1
         if (st.activeTools === 0 && st.phase !== 'approval' && st.phase !== 'question') {
           st.phase = st.trackedSubagents > 0 ? 'subagent' : 'thinking'
         }
@@ -290,8 +412,11 @@ export class LiveActivityTracker {
         const toolName = sanitizeShort(String(rawToolName), 40) ?? 'tool'
         const rawArgs = data.args ?? data.arguments ?? data.input ?? data.params ?? event.args
         const detail = extractSanitizedToolDetail(toolName, rawArgs)
+        const rawCallId = data.subCallId ?? data.callId ?? data.toolCallId ?? data.id ?? event.callId
+        const callId = typeof rawCallId === 'string' && rawCallId.trim() ? rawCallId.trim() : undefined
 
         st.activeTools += 1
+        st.activeToolStack.push({ callId, toolName, detail })
         st.toolName = toolName
         st.detail = detail
         st.phase = toolName.toLowerCase().includes('subagent') ? 'subagent' : 'tool'
@@ -302,10 +427,40 @@ export class LiveActivityTracker {
       case 'tool/result':
       case 'tool/ptc-dispatch': {
         st.activeTools = Math.max(0, st.activeTools - 1)
+        const rawCallId = data.subCallId ?? data.callId ?? data.toolCallId ?? data.id ?? event.callId
+        const callId = typeof rawCallId === 'string' && rawCallId.trim() ? rawCallId.trim() : undefined
+        const rawToolName = data.name ?? data.toolName ?? event.name ?? event.toolName
+        const toolName = typeof rawToolName === 'string' ? sanitizeShort(rawToolName, 40) : undefined
+        if (st.activeToolStack.length > 0) {
+          let popIdx = -1
+          if (callId) {
+            for (let i = st.activeToolStack.length - 1; i >= 0; i -= 1) {
+              if (st.activeToolStack[i].callId === callId) {
+                popIdx = i
+                break
+              }
+            }
+          }
+          if (popIdx === -1 && toolName) {
+            for (let i = st.activeToolStack.length - 1; i >= 0; i -= 1) {
+              if (st.activeToolStack[i].toolName === toolName) {
+                popIdx = i
+                break
+              }
+            }
+          }
+          if (popIdx === -1) popIdx = st.activeToolStack.length - 1
+          st.activeToolStack.splice(popIdx, 1)
+        }
         if (st.activeTools === 0 && st.phase !== 'approval' && st.phase !== 'question') {
           st.phase = st.trackedSubagents > 0 ? 'subagent' : 'thinking'
           st.toolName = undefined
           st.detail = undefined
+        } else if (st.activeToolStack.length > 0 && st.phase !== 'approval' && st.phase !== 'question') {
+          const top = st.activeToolStack[st.activeToolStack.length - 1]
+          st.toolName = top.toolName
+          st.detail = top.detail
+          st.phase = top.toolName.toLowerCase().includes('subagent') ? 'subagent' : 'tool'
         }
         break
       }
@@ -357,6 +512,7 @@ export class LiveActivityTracker {
       }
 
       case 'assistant/message': {
+        this.resetLiveStreamBuffer(st)
         if (st.activeTools === 0 && st.phase !== 'approval' && st.phase !== 'question' && st.phase !== 'idle') {
           st.phase = st.trackedSubagents > 0 ? 'subagent' : 'thinking'
         }
@@ -370,6 +526,29 @@ export class LiveActivityTracker {
 
   get(sessionId: string): SessionActivityState | undefined {
     return this.sessions.get(sessionId)
+  }
+
+  getLiveStreamMessage(
+    sessionId: string,
+    now = Date.now(),
+  ): ExtractedSessionMessage | null {
+    const entry = this.sessions.get(sessionId)
+    if (!entry) return null
+    const reasoning = entry.liveReasoning.trim()
+    const text = entry.liveText
+    if (!reasoning && !text.trim()) return null
+    const reasoningDurationMs =
+      reasoning && entry.liveReasoningStartedAt !== undefined && now >= entry.liveReasoningStartedAt
+        ? Math.round(now - entry.liveReasoningStartedAt)
+        : undefined
+    return {
+      id: `live-stream-${sessionId}-${entry.liveStreamSeq}`,
+      role: 'assistant',
+      text,
+      ...(reasoning ? { reasoning } : {}),
+      ...(reasoningDurationMs !== undefined ? { reasoningDurationMs } : {}),
+      streaming: true,
+    }
   }
 
   snapshot(
@@ -414,4 +593,26 @@ export class LiveActivityTracker {
       recentActions: entry?.recentActions.length ? [...entry.recentActions] : undefined,
     }
   }
+}
+
+/**
+ * Append an in-flight streaming assistant draft (live reasoning / text) to polled
+ * `ExtractedSessionMessage[]` without duplicating an already-committed tail message.
+ */
+export function appendLiveStreamDraft(
+  messages: ExtractedSessionMessage[],
+  draft: ExtractedSessionMessage | null,
+): ExtractedSessionMessage[] {
+  if (!draft) return messages
+  const last = messages[messages.length - 1]
+  if (last && last.role === 'assistant') {
+    const sameText = Boolean(draft.text.trim()) && last.text.trim() === draft.text.trim()
+    const sameReasoning =
+      Boolean(draft.reasoning?.trim()) &&
+      (last.reasoning?.trim() ?? '') === (draft.reasoning?.trim() ?? '')
+    if (sameText || (sameReasoning && !draft.text.trim())) {
+      return messages
+    }
+  }
+  return [...messages, draft]
 }

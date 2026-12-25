@@ -373,6 +373,7 @@ export interface ExtractedSessionMessage {
   text: string
   reasoning?: string
   reasoningDurationMs?: number
+  streaming?: boolean
   content?: unknown
   seq?: number
   timestamp?: string

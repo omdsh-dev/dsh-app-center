@@ -18,6 +18,7 @@ import {
   type ChatMessage,
   type CitationTarget,
   type HistorySessionItem,
+  type LiveActivityState,
 } from '@deepseek-ai/dsh-app-ui'
 import { ArtifactViewer } from './components/ArtifactViewer'
 import { initGenuiAssetBase } from './components/GenuiVisualBlock'
@@ -115,6 +116,7 @@ function SuijiApp() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatTimeline, setChatTimeline] = useState<unknown>(null)
   const [chatRunning, setChatRunning] = useState(false)
+  const [chatLiveActivity, setChatLiveActivity] = useState<LiveActivityState | null>(null)
   const [elapsedSec, setElapsedSec] = useState(0)
   const [chatError, setChatError] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<ContextAttachment[]>([])
@@ -831,13 +833,22 @@ function SuijiApp() {
 
       setChatError(null)
       setChatRunning(true)
+      setChatLiveActivity({ phase: 'thinking', detail: '正在分析知识库上下文…' })
       const optimisticUser: ChatMessage = {
         id: createId('u'),
         role: 'user',
         text: trimmed,
         createdAt: Date.now(),
       }
-      setChatMessages((prev) => [...prev, optimisticUser])
+      const streamAssistantId = createId('a')
+      const streamingPlaceholder: ChatMessage = {
+        id: streamAssistantId,
+        role: 'assistant',
+        text: '',
+        streaming: true,
+        createdAt: Date.now(),
+      }
+      setChatMessages((prev) => [...prev, optimisticUser, streamingPlaceholder])
 
       try {
         const res = await sessionMgr.sendPromptInSession({
@@ -846,6 +857,21 @@ function SuijiApp() {
           userText: trimmed,
           attachments,
           activeNoteId: activeView === 'note' ? activeNoteId : null,
+          streamAssistantId,
+          onSessionCreated: (newSid) => {
+            setActiveSessionId(newSid)
+            setThreadTitle(formatSessionTitle(trimmed, '随记 AI 对话'))
+            void refreshSessions(newSid)
+          },
+          onStreamUpdate: ({ message, liveActivity, timeline }) => {
+            setChatLiveActivity(liveActivity)
+            if (timeline !== undefined) {
+              setChatTimeline(timeline)
+            }
+            setChatMessages((prev) =>
+              prev.map((m) => (m.id === streamAssistantId ? { ...m, ...message } : m)),
+            )
+          },
         })
         setActiveSessionId(res.sessionId)
         setChatMessages(res.messages)
@@ -855,9 +881,17 @@ function SuijiApp() {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         setChatError(msg)
+        setChatMessages((prev) =>
+          prev.map((m) =>
+            m.id === streamAssistantId
+              ? { ...m, text: `请求失败：${msg}`, streaming: false, error: msg }
+              : m,
+          ),
+        )
         toast(msg, 'error')
       } finally {
         setChatRunning(false)
+        setChatLiveActivity(null)
       }
     },
     [activeNoteId, activeSessionId, activeView, attachments, chatRunning, refreshSessions],
@@ -868,6 +902,7 @@ function SuijiApp() {
       void sessionMgr.cancelSession(activeSessionId)
     }
     setChatRunning(false)
+    setChatLiveActivity(null)
   }, [activeSessionId])
 
   const handleSaveReplyAsNote = useCallback(
@@ -1159,6 +1194,7 @@ function SuijiApp() {
             messages={chatMessages}
             timeline={chatTimeline}
             isRunning={chatRunning}
+            liveActivity={chatLiveActivity}
             elapsedSec={elapsedSec}
             lastError={chatError}
             attachments={attachments}

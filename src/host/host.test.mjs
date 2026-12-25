@@ -1589,6 +1589,44 @@ test('Live-test Host fixes: subagent exclusion + activeSubagents count, LiveActi
     assert.equal(stApproval.value.liveActivity?.phase, 'approval')
     assert.equal(stApproval.value.liveActivity?.toolName, 'bash')
 
+    // Live reasoning streaming draft + PTC run_code stack restoration
+    mockedPendingInput = []
+    emitGlobal('session/event', { id: parentSid }, { type: 'turn/start' })
+    emitGlobal('agent/assistant-stream', {
+      agent: { session: { id: parentSid } },
+      frame: { type: 'chunk', chunk: { type: 'reasoning-delta', delta: '先分析布局结构' } },
+    })
+    emitGlobal('agent/assistant-stream', {
+      agent: { session: { id: parentSid } },
+      frame: { type: 'chunk', chunk: { type: 'reasoning-delta', delta: '，再编写组件。' } },
+    })
+    const stLiveReasoning = await rpc('getCreationPromptStatus', { sessionId: parentSid }, sig, owner)
+    assert.equal(stLiveReasoning.ok, true)
+    const draftMsg = stLiveReasoning.value.messages?.at(-1)
+    assert.equal(draftMsg?.role, 'assistant')
+    assert.equal(draftMsg?.streaming, true)
+    assert.equal(draftMsg?.reasoning, '先分析布局结构，再编写组件。')
+
+    emitGlobal('session/event', { id: parentSid }, { type: 'assistant/message', data: {} })
+    emitGlobal('session/event', { id: parentSid }, {
+      type: 'tool/call',
+      data: { callId: 'ptc-root', name: 'run_code', args: { description: '批量扫描笔记目录', code: 'await glob("*.md")' } },
+    })
+    emitGlobal('session/event', { id: parentSid }, {
+      type: 'tool/ptc-dispatch-start',
+      data: { rootCallId: 'ptc-root', subCallId: 'ptc-sub-1', name: 'glob', args: { pattern: '*.md' } },
+    })
+    const stPtcSub = await rpc('getCreationPromptStatus', { sessionId: parentSid }, sig, owner)
+    assert.equal(stPtcSub.value.liveActivity?.toolName, 'glob')
+    emitGlobal('session/event', { id: parentSid }, {
+      type: 'tool/ptc-dispatch',
+      data: { rootCallId: 'ptc-root', subCallId: 'ptc-sub-1', name: 'glob' },
+    })
+    const stPtcParentRestored = await rpc('getCreationPromptStatus', { sessionId: parentSid }, sig, owner)
+    assert.equal(stPtcParentRestored.value.liveActivity?.phase, 'tool')
+    assert.equal(stPtcParentRestored.value.liveActivity?.toolName, 'run_code')
+    assert.equal(stPtcParentRestored.value.liveActivity?.detail, '批量扫描笔记目录')
+
     // 4. Text-first iteration prompt (empty instruction -> allowTextOnly: true first; with instruction -> clarify then targeted prototype)
     const iterEmpty = await rpc('startIterate', { appId: created.value.appId }, sig, owner)
     assert.equal(iterEmpty.ok, true)

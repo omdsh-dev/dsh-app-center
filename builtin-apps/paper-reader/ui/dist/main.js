@@ -14738,6 +14738,59 @@
     }
     return void 0;
   }
+  function pickRawString(rec, keys) {
+    for (const k of keys) {
+      const val = rec[k];
+      if (typeof val === "string" && val.trim()) return val.replace(/\r\n/g, "\n");
+    }
+    return void 0;
+  }
+  function unescapeJsonFragment(raw) {
+    return raw.replace(/\\n/g, "\n").replace(/\\r/g, "\r").replace(/\\t/g, "	").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  }
+  function extractPartialJsonStringField(rawJson, keys) {
+    const trimmed2 = rawJson.trim();
+    if (!trimmed2.startsWith("{")) return void 0;
+    for (const key of keys) {
+      const re = new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)(?:"|$)`);
+      const match = re.exec(trimmed2);
+      if (match && match[1]) {
+        const unescaped = unescapeJsonFragment(match[1]);
+        if (unescaped.trim()) return unescaped;
+      }
+    }
+    return void 0;
+  }
+  function looksLikeRawJsonObject(str2) {
+    const t2 = str2.trim();
+    return t2.startsWith("{") && (t2.endsWith("}") || /"(?:code|description|script|source|command|file_path|path)"\s*:/.test(t2));
+  }
+  function parsePtcRunCodePayload(trace) {
+    const rawInput = typeof trace.input === "string" ? trace.input : "";
+    const rawSummary = typeof trace.summary === "string" ? trace.summary.trim() : "";
+    const inputObj = parseMaybeJsonObject(rawInput);
+    const summaryObj = looksLikeRawJsonObject(rawSummary) ? parseMaybeJsonObject(rawSummary) : null;
+    let code = (typeof trace.code === "string" && trace.code.trim() ? trace.code.replace(/\r\n/g, "\n") : "") || (inputObj ? pickRawString(inputObj, ["code", "script", "source"]) ?? "" : "") || (summaryObj ? pickRawString(summaryObj, ["code", "script", "source"]) ?? "" : "");
+    if (!code && rawInput.trim().startsWith("{")) {
+      code = extractPartialJsonStringField(rawInput, ["code", "script", "source"]) ?? "";
+    }
+    if (!code && rawInput.trim() && !looksLikeRawJsonObject(rawInput)) {
+      code = rawInput.replace(/\r\n/g, "\n");
+    }
+    let description = (inputObj ? pickString(inputObj, ["description", "title", "label", "summary"]) ?? "" : "") || (summaryObj ? pickString(summaryObj, ["description", "title", "label", "summary"]) ?? "" : "");
+    if (!description && rawSummary && !looksLikeRawJsonObject(rawSummary)) {
+      description = rawSummary;
+    }
+    if (!description && rawInput.trim().startsWith("{")) {
+      const partialDesc = extractPartialJsonStringField(rawInput, ["description", "title", "label", "summary"]);
+      if (partialDesc) description = partialDesc.trim();
+    }
+    return {
+      description: description.trim(),
+      code,
+      rawInput
+    };
+  }
   function liveToolDetail(toolName, inputOrSummary) {
     if (inputOrSummary === void 0 || inputOrSummary === null) return void 0;
     const activity = activityOf(toolName);
@@ -14808,6 +14861,15 @@
     if (typeof inputOrSummary === "string") {
       const trimmed2 = inputOrSummary.trim();
       if (!trimmed2) return void 0;
+      if (activity === "code" && looksLikeRawJsonObject(trimmed2)) {
+        const ptc = parsePtcRunCodePayload({ name: toolName, input: trimmed2 });
+        if (ptc.description) return truncateDetail(ptc.description);
+        if (ptc.code) {
+          const firstLine = ptc.code.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#") && !l.startsWith("//") && !l.startsWith("/*"));
+          if (firstLine) return truncateDetail(firstLine);
+        }
+        return void 0;
+      }
       if ((activity === "read" || activity === "readImage" || activity === "write" || activity === "edit") && trimmed2.includes("/") && !trimmed2.includes(" ")) {
         return shortenPath(trimmed2);
       }
@@ -14856,14 +14918,34 @@
     if (!s) return s;
     return s.charAt(0).toLowerCase() + s.slice(1);
   }
-  function doneActivityTitle(toolNames, locale = "zh") {
+  function doneActivityTitle(toolNamesOrTraces, locale = "zh") {
     const en = locale === "en";
-    if (!toolNames || toolNames.length === 0) {
+    if (!toolNamesOrTraces || toolNamesOrTraces.length === 0) {
+      return en ? "Finished analyzing" : "\u5DF2\u5B8C\u6210\u5206\u6790";
+    }
+    const expandedNames = [];
+    for (const item of toolNamesOrTraces) {
+      if (typeof item === "string") {
+        if (item.trim()) expandedNames.push(item);
+      } else if (item && typeof item === "object") {
+        if (Array.isArray(item.subCalls) && item.subCalls.length > 0) {
+          for (const sc of item.subCalls) {
+            if (sc && typeof sc.name === "string" && sc.name.trim()) {
+              expandedNames.push(sc.name);
+            }
+          }
+        }
+        if (typeof item.name === "string" && item.name.trim()) {
+          expandedNames.push(item.name);
+        }
+      }
+    }
+    if (expandedNames.length === 0) {
       return en ? "Finished analyzing" : "\u5DF2\u5B8C\u6210\u5206\u6790";
     }
     const counts = /* @__PURE__ */ new Map();
     const firstIndex = /* @__PURE__ */ new Map();
-    toolNames.forEach((name, idx) => {
+    expandedNames.forEach((name, idx) => {
       const cat = activityOf(name);
       counts.set(cat, (counts.get(cat) ?? 0) + 1);
       if (!firstIndex.has(cat)) firstIndex.set(cat, idx);
@@ -17659,6 +17741,70 @@
   function deriveToolSummary(name, inputObj) {
     return liveToolDetail(name, inputObj);
   }
+  function isRawJsonSummary(text2) {
+    if (!text2) return false;
+    const t2 = text2.trim();
+    return t2.startsWith("{") && (t2.endsWith("}") || /"(?:code|description|script|source)"\s*:/.test(t2));
+  }
+  function normalizeSubCallRecord(raw, fallbackId) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const s = raw;
+    const name = typeof s.name === "string" && s.name.trim() || typeof s.toolName === "string" && s.toolName.trim() || typeof s.tool === "string" && s.tool.trim() || "tool";
+    const id = typeof s.id === "string" && s.id || typeof s.callId === "string" && s.callId || typeof s.toolCallId === "string" && s.toolCallId || fallbackId;
+    const rawInput = s.input ?? s.args ?? s.arguments;
+    const rawOutput = s.output ?? s.result ?? s.content ?? s.error;
+    const durationRaw = s.durationMs ?? s.duration_ms ?? s.elapsedMs;
+    const durationMs = typeof durationRaw === "number" && Number.isFinite(durationRaw) && durationRaw >= 0 ? durationRaw : void 0;
+    const inputStr = rawInput !== void 0 ? stringifyStructuredField(rawInput) : void 0;
+    const outputStr = rawOutput !== void 0 ? stringifyStructuredField(rawOutput) : void 0;
+    const summary = typeof s.summary === "string" && s.summary.trim() || deriveToolSummary(name, rawInput);
+    return {
+      id,
+      name,
+      ...summary ? { summary } : {},
+      ...inputStr !== void 0 ? { input: inputStr } : {},
+      ...outputStr !== void 0 ? { output: outputStr } : {},
+      status: normalizeToolStatus(s.status, Boolean(s.isError ?? s.is_error ?? s.error)),
+      ...durationMs !== void 0 ? { durationMs } : {}
+    };
+  }
+  function normalizeSubCallList(raw, parentId) {
+    if (!Array.isArray(raw) || raw.length === 0) return void 0;
+    const out = [];
+    raw.forEach((item, idx) => {
+      const sc = normalizeSubCallRecord(item, `${parentId}-sub-${idx}`);
+      if (sc) out.push(sc);
+    });
+    return out.length > 0 ? out : void 0;
+  }
+  function mergeSubCallLists(existing, incoming) {
+    if (!existing || existing.length === 0) return incoming;
+    if (!incoming || incoming.length === 0) return existing;
+    const byId = /* @__PURE__ */ new Map();
+    const merged = [];
+    for (const item of existing) {
+      const copy = { ...item };
+      byId.set(copy.id, copy);
+      merged.push(copy);
+    }
+    for (const item of incoming) {
+      const cur = byId.get(item.id);
+      if (!cur) {
+        const copy = { ...item };
+        byId.set(copy.id, copy);
+        merged.push(copy);
+      } else {
+        if (cur.name === "tool" && item.name && item.name !== "tool") cur.name = item.name;
+        if (!cur.summary && item.summary) cur.summary = item.summary;
+        if (!cur.input && item.input) cur.input = item.input;
+        if (item.output && !cur.output) cur.output = item.output;
+        if (cur.durationMs === void 0 && item.durationMs !== void 0) cur.durationMs = item.durationMs;
+        if (item.status === "error") cur.status = "error";
+        else if (cur.status !== "error" && item.status === "done") cur.status = "done";
+      }
+    }
+    return merged;
+  }
   function normalizeToolRecord(raw, fallbackId) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const t2 = raw;
@@ -17668,17 +17814,68 @@
     const rawInput = t2.input ?? t2.args ?? t2.arguments ?? fnObj?.arguments;
     const rawOutput = t2.output ?? t2.result ?? t2.content ?? t2.error;
     const durationRaw = t2.durationMs ?? t2.duration_ms ?? t2.elapsedMs;
-    const durationMs = typeof durationRaw === "number" && Number.isFinite(durationRaw) ? durationRaw : void 0;
-    const summary = typeof t2.summary === "string" && t2.summary.trim() || deriveToolSummary(name, rawInput);
+    const durationMs = typeof durationRaw === "number" && Number.isFinite(durationRaw) && durationRaw >= 0 ? durationRaw : void 0;
+    const inputStr = rawInput !== void 0 ? stringifyStructuredField(rawInput) : void 0;
+    const outputStr = rawOutput !== void 0 ? stringifyStructuredField(rawOutput) : void 0;
+    const explicitCode = typeof t2.code === "string" && t2.code.trim().length > 0 ? t2.code.replace(/\r\n/g, "\n") : void 0;
+    const rawSummary = typeof t2.summary === "string" && t2.summary.trim() ? t2.summary.trim() : void 0;
+    const subCalls = normalizeSubCallList(t2.subCalls ?? t2.sub_calls ?? t2.ptcSubCalls ?? t2.children, id);
+    let code = explicitCode;
+    let summary = rawSummary && !isRawJsonSummary(rawSummary) ? rawSummary : void 0;
+    if (activityOf(name) === "code") {
+      const ptc = parsePtcRunCodePayload({
+        name,
+        summary: rawSummary,
+        input: inputStr,
+        code: explicitCode
+      });
+      if (!code && ptc.code) code = ptc.code;
+      if (!summary && ptc.description) summary = ptc.description;
+    }
+    if (!summary) {
+      summary = deriveToolSummary(name, rawInput);
+    }
     return {
       id,
       name,
       ...summary ? { summary } : {},
       status: normalizeToolStatus(t2.status, Boolean(t2.isError ?? t2.is_error ?? t2.error)),
       ...durationMs !== void 0 ? { durationMs } : {},
-      ...rawInput !== void 0 ? { input: stringifyStructuredField(rawInput) } : {},
-      ...rawOutput !== void 0 ? { output: stringifyStructuredField(rawOutput) } : {}
+      ...inputStr !== void 0 ? { input: inputStr } : {},
+      ...outputStr !== void 0 ? { output: outputStr } : {},
+      ...code !== void 0 ? { code } : {},
+      ...subCalls ? { subCalls } : {}
     };
+  }
+  function mergeToolTraceInPlace(existing, incoming) {
+    if ((existing.name === "tool" || !existing.name) && incoming.name && incoming.name !== "tool") {
+      existing.name = incoming.name;
+    }
+    if ((!existing.summary || isRawJsonSummary(existing.summary)) && incoming.summary && !isRawJsonSummary(incoming.summary)) {
+      existing.summary = incoming.summary;
+    }
+    if (!existing.input && incoming.input) existing.input = incoming.input;
+    if (!existing.output && incoming.output) existing.output = incoming.output;
+    if (!existing.code && incoming.code) existing.code = incoming.code;
+    if (existing.durationMs === void 0 && incoming.durationMs !== void 0) {
+      existing.durationMs = incoming.durationMs;
+    }
+    if (incoming.status === "error") {
+      existing.status = "error";
+    } else if (existing.status !== "error" && incoming.status === "done") {
+      existing.status = "done";
+    }
+    const mergedSubs = mergeSubCallLists(existing.subCalls, incoming.subCalls);
+    if (mergedSubs && mergedSubs.length > 0) {
+      existing.subCalls = mergedSubs;
+    }
+    if (activityOf(existing.name) === "code") {
+      const ptc = parsePtcRunCodePayload(existing);
+      if (!existing.code && ptc.code) existing.code = ptc.code;
+      if ((!existing.summary || isRawJsonSummary(existing.summary)) && ptc.description) {
+        existing.summary = ptc.description;
+      }
+    }
   }
   function normalizeContextInjectionList(raw) {
     if (!Array.isArray(raw) || raw.length === 0) return [];
@@ -17751,37 +17948,73 @@
           if (rec.isError || rec.is_error || rec.error) matched.status = "error";
           else if (matched.status === "running") matched.status = "done";
           const dur = rec.durationMs ?? rec.duration_ms;
-          if (typeof dur === "number" && Number.isFinite(dur)) matched.durationMs = dur;
+          if (typeof dur === "number" && Number.isFinite(dur) && dur >= 0) matched.durationMs = dur;
+          const extraSubs = normalizeSubCallList(
+            rec.subCalls ?? rec.sub_calls ?? rec.ptcSubCalls,
+            matched.id
+          );
+          if (extraSubs) {
+            matched.subCalls = mergeSubCallLists(matched.subCalls, extraSubs);
+          }
         }
         return;
       }
       if (rawRole !== "user" && rawRole !== "assistant" && rawRole !== "system") return;
       const textParts = [];
       const reasoningParts = [];
+      const seenReasoning = /* @__PURE__ */ new Set();
       const tools = [];
-      const rawContent = rec.text !== void 0 ? rec.text : rec.content;
-      if (typeof rawContent === "string") {
-        textParts.push(rawContent);
-      } else if (Array.isArray(rawContent)) {
-        rawContent.forEach((part, pIdx) => {
+      const msgToolById = /* @__PURE__ */ new Map();
+      const pushReasoning = (raw) => {
+        const trimmed2 = raw.trim();
+        if (!trimmed2 || seenReasoning.has(trimmed2)) return;
+        seenReasoning.add(trimmed2);
+        reasoningParts.push(trimmed2);
+      };
+      const upsertTool = (normalized) => {
+        const existing = msgToolById.get(normalized.id);
+        if (existing) {
+          mergeToolTraceInPlace(existing, normalized);
+        } else {
+          tools.push(normalized);
+          msgToolById.set(normalized.id, normalized);
+          toolIndexById.set(normalized.id, normalized);
+        }
+      };
+      const topReasoningDurRaw = rec.reasoningDurationMs ?? rec.reasoning_duration_ms;
+      let reasoningDurationMs = typeof topReasoningDurRaw === "number" && Number.isFinite(topReasoningDurRaw) && topReasoningDurRaw >= 0 ? topReasoningDurRaw : void 0;
+      const topText = typeof rec.text === "string" ? rec.text : "";
+      const hasTopText = topText.trim().length > 0;
+      if (hasTopText) {
+        textParts.push(topText);
+      }
+      if (typeof rec.content === "string") {
+        if (!hasTopText && rec.content.length > 0) {
+          textParts.push(rec.content);
+        }
+      } else if (Array.isArray(rec.content)) {
+        rec.content.forEach((part, pIdx) => {
           if (typeof part === "string") {
-            textParts.push(part);
+            if (!hasTopText && part.length > 0) textParts.push(part);
             return;
           }
           if (!part || typeof part !== "object") return;
           const block = part;
           const bType = typeof block.type === "string" ? block.type.toLowerCase() : "";
           if (bType === "text" || bType === "output_text" || bType === "input_text") {
-            if (typeof block.text === "string") textParts.push(block.text);
+            if (!hasTopText && typeof block.text === "string" && block.text.length > 0) {
+              textParts.push(block.text);
+            }
           } else if (bType === "thinking" || bType === "reasoning") {
             const rText = typeof block.thinking === "string" && block.thinking || typeof block.reasoning === "string" && block.reasoning || typeof block.text === "string" && block.text || "";
-            if (rText) reasoningParts.push(rText);
+            if (rText) pushReasoning(rText);
+            const rDur = block.durationMs ?? block.duration_ms;
+            if (reasoningDurationMs === void 0 && typeof rDur === "number" && Number.isFinite(rDur) && rDur >= 0) {
+              reasoningDurationMs = rDur;
+            }
           } else if (bType === "tool_use" || bType === "tool-call" || bType === "tool_call") {
             const normalized = normalizeToolRecord(block, `tool-${idx}-${pIdx}`);
-            if (normalized) {
-              tools.push(normalized);
-              toolIndexById.set(normalized.id, normalized);
-            }
+            if (normalized) upsertTool(normalized);
           } else if (bType === "tool_result" || bType === "tool-result") {
             const callId = typeof block.tool_use_id === "string" && block.tool_use_id || typeof block.toolCallId === "string" && block.toolCallId || typeof block.tool_call_id === "string" && block.tool_call_id || "";
             const target = callId ? toolIndexById.get(callId) : void 0;
@@ -17790,20 +18023,33 @@
               if (outStr) target.output = outStr;
               if (block.is_error || block.isError) target.status = "error";
               else if (target.status === "running") target.status = "done";
+              const dur = block.durationMs ?? block.duration_ms;
+              if (typeof dur === "number" && Number.isFinite(dur) && dur >= 0) {
+                target.durationMs = dur;
+              }
+              const extraSubs = normalizeSubCallList(
+                block.subCalls ?? block.sub_calls ?? block.ptcSubCalls,
+                target.id
+              );
+              if (extraSubs) {
+                target.subCalls = mergeSubCallLists(target.subCalls, extraSubs);
+              }
             }
           }
         });
       }
       const topReasoning = typeof rec.reasoning === "string" && rec.reasoning || typeof rec.thinking === "string" && rec.thinking || typeof rec.reasoning_content === "string" && rec.reasoning_content || typeof rec.reasoningContent === "string" && rec.reasoningContent || "";
-      if (topReasoning) reasoningParts.push(topReasoning);
+      if (topReasoning.trim()) {
+        const joinedExisting = reasoningParts.join("\n\n").trim();
+        if (topReasoning.trim() !== joinedExisting) {
+          pushReasoning(topReasoning);
+        }
+      }
       const rawToolsList = rec.tools ?? rec.toolCalls ?? rec.tool_calls;
       if (Array.isArray(rawToolsList)) {
         rawToolsList.forEach((rawTool, tIdx) => {
           const normalized = normalizeToolRecord(rawTool, `tool-${idx}-t${tIdx}`);
-          if (normalized) {
-            tools.push(normalized);
-            toolIndexById.set(normalized.id, normalized);
-          }
+          if (normalized) upsertTool(normalized);
         });
       }
       const joinedRawText = textParts.join("\n");
@@ -17818,7 +18064,9 @@
       const visuals = normalizeVisualList(rec.visuals);
       const error = typeof rec.error === "string" && rec.error.trim() ? rec.error.trim() : void 0;
       const streaming = Boolean(rec.streaming);
-      const durationRaw = rec.durationMs ?? rec.duration_ms ?? rec.elapsedMs ?? rec.turnDurationMs;
+      const turnDurationRaw = rec.turnDurationMs ?? rec.turn_duration_ms;
+      const turnDurationMs = typeof turnDurationRaw === "number" && Number.isFinite(turnDurationRaw) && turnDurationRaw >= 0 ? turnDurationRaw : void 0;
+      const durationRaw = rec.durationMs ?? rec.duration_ms ?? rec.elapsedMs;
       const durationMs = typeof durationRaw === "number" && Number.isFinite(durationRaw) && durationRaw >= 0 ? durationRaw : void 0;
       if (rawRole === "user" || rawRole === "system") {
         if (combinedInjections.length > 0) {
@@ -17843,6 +18091,8 @@
           ...tools.length > 0 ? { tools } : {},
           ...turnInjections.length > 0 ? { contextInjections: turnInjections } : {},
           ...durationMs !== void 0 ? { durationMs } : {},
+          ...turnDurationMs !== void 0 ? { turnDurationMs } : {},
+          ...reasoningDurationMs !== void 0 ? { reasoningDurationMs } : {},
           ...timeline !== void 0 && timeline !== null ? { timeline } : {},
           ...visuals ? { visuals } : {},
           ...error ? { error } : {},
@@ -17889,8 +18139,11 @@
       let turnTimeline = void 0;
       let turnError = void 0;
       let turnCreatedAt = void 0;
+      let explicitTurnDurationMs = void 0;
+      let firstTs = void 0;
+      let lastTs = void 0;
       let msgDurationSum = 0;
-      let hasMsgDuration = false;
+      let msgDurationCount = 0;
       let toolDurationSum = 0;
       let hasToolDuration = false;
       const seenVisualKeys = /* @__PURE__ */ new Set();
@@ -17923,12 +18176,22 @@
         }
       };
       batch.forEach((msg, idx) => {
-        if (msg.createdAt !== void 0) turnCreatedAt = msg.createdAt;
+        if (msg.createdAt !== void 0) {
+          turnCreatedAt = msg.createdAt;
+          const parsedTs = typeof msg.createdAt === "number" ? msg.createdAt : Date.parse(msg.createdAt);
+          if (Number.isFinite(parsedTs)) {
+            if (firstTs === void 0 || parsedTs < firstTs) firstTs = parsedTs;
+            if (lastTs === void 0 || parsedTs > lastTs) lastTs = parsedTs;
+          }
+        }
         if (msg.timeline !== void 0 && msg.timeline !== null) turnTimeline = msg.timeline;
         if (msg.error) turnError = msg.error;
+        if (typeof msg.turnDurationMs === "number" && Number.isFinite(msg.turnDurationMs) && msg.turnDurationMs >= 0) {
+          explicitTurnDurationMs = explicitTurnDurationMs === void 0 ? msg.turnDurationMs : Math.max(explicitTurnDurationMs, msg.turnDurationMs);
+        }
         if (typeof msg.durationMs === "number" && Number.isFinite(msg.durationMs) && msg.durationMs >= 0) {
           msgDurationSum += msg.durationMs;
-          hasMsgDuration = true;
+          msgDurationCount += 1;
         }
         if (msg.contextInjections && msg.contextInjections.length > 0) {
           msg.contextInjections.forEach((item, cIdx) => {
@@ -17943,11 +18206,13 @@
         }
         const cleanReasoning = msg.reasoning ? stripSystemReminders(msg.reasoning, { unwrapUserWrapper: false }) : "";
         if (cleanReasoning) {
+          const hasToolsInMsg = Boolean(msg.tools && msg.tools.length > 0);
           workSteps.push({
             id: `${msg.id}:reasoning`,
             kind: "reasoning",
             text: cleanReasoning,
-            streaming: Boolean(msg.streaming && !cleanedTexts[idx])
+            streaming: Boolean(msg.streaming && !cleanedTexts[idx] && !hasToolsInMsg),
+            ...typeof msg.reasoningDurationMs === "number" && Number.isFinite(msg.reasoningDurationMs) && msg.reasoningDurationMs >= 0 ? { durationMs: msg.reasoningDurationMs } : {}
           });
         }
         const cleanText = cleanedTexts[idx];
@@ -17980,7 +18245,8 @@
         if (idx !== finalTextIdx) addVisuals(msg.visuals);
       });
       const finalText = finalTextIdx >= 0 ? cleanedTexts[finalTextIdx] : "";
-      const turnDurationMs = hasMsgDuration ? msgDurationSum : hasToolDuration ? toolDurationSum : void 0;
+      const timestampSpanMs = firstTs !== void 0 && lastTs !== void 0 && lastTs > firstTs ? lastTs - firstTs : void 0;
+      const turnDurationMs = explicitTurnDurationMs !== void 0 ? explicitTurnDurationMs : timestampSpanMs !== void 0 ? timestampSpanMs : msgDurationCount > 0 ? msgDurationSum : hasToolDuration ? toolDurationSum : void 0;
       if (!finalText && workSteps.length === 0 && turnTimeline === void 0 && finalVisuals.length === 0 && !turnError && !turnStreaming) {
         return;
       }
@@ -18029,6 +18295,35 @@
     }
     flushAssistant();
     return entries;
+  }
+  function isToolTraceActive(trace) {
+    if (trace.status === "running") return true;
+    return Boolean(trace.subCalls?.some((sc) => sc.status === "running"));
+  }
+  function resolveActiveToolLiveActivity(activeTool, completedTools, locale) {
+    const act = activityOf(activeTool.name);
+    if (act === "code") {
+      const ptc = parsePtcRunCodePayload(activeTool);
+      const runningSub = activeTool.subCalls ? [...activeTool.subCalls].reverse().find((sc) => sc.status === "running") : void 0;
+      if (runningSub) {
+        const subAct = activityOf(runningSub.name);
+        const detail3 = ptc.description || liveToolDetail(runningSub.name, runningSub.summary ?? runningSub.input);
+        return {
+          label: liveActivityLabel(subAct, detail3, false, completedTools, locale),
+          activityKind: subAct
+        };
+      }
+      const detail2 = ptc.description || liveToolDetail(activeTool.name, activeTool.summary ?? activeTool.input);
+      return {
+        label: liveActivityLabel("code", detail2, false, completedTools, locale),
+        activityKind: "code"
+      };
+    }
+    const detail = liveToolDetail(activeTool.name, activeTool.summary ?? activeTool.input);
+    return {
+      label: liveActivityLabel(act, detail, false, completedTools, locale),
+      activityKind: act
+    };
   }
   function formatElapsedMmSs(totalSeconds) {
     const safe = Math.max(0, Math.floor(totalSeconds));
@@ -18104,6 +18399,113 @@
         return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(WrenchIcon, { size: size2 });
     }
   }
+  function formatPrettyPayload(raw) {
+    const trimmed2 = raw.trim();
+    if (trimmed2.startsWith("{") && trimmed2.endsWith("}") || trimmed2.startsWith("[") && trimmed2.endsWith("]")) {
+      try {
+        return JSON.stringify(JSON.parse(trimmed2), null, 2);
+      } catch {
+        return raw;
+      }
+    }
+    return raw;
+  }
+  function PtcCodeBlock({ code, locale }) {
+    const [copied, setCopied] = (0, import_react6.useState)(false);
+    const en = locale === "en";
+    const handleCopy = () => {
+      const clip = typeof navigator !== "undefined" ? navigator.clipboard : void 0;
+      if (clip && typeof clip.writeText === "function") {
+        void clip.writeText(code).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1600);
+        });
+      }
+    };
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-md-codewrap dui-l4-code", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-md-codebar", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-md-codelang dui-mono", children: "TypeScript" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "dui-code-copy",
+            "aria-label": en ? "Copy code" : "\u590D\u5236\u4EE3\u7801",
+            onClick: handleCopy,
+            children: [
+              copied ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CheckIcon, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CopyIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: copied ? en ? "Copied" : "\u5DF2\u590D\u5236" : en ? "Copy" : "\u590D\u5236" })
+            ]
+          }
+        )
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-md-pre dui-l4-code-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: code }) })
+    ] });
+  }
+  function PtcSubCallRow({ subCall, locale }) {
+    const [open2, setOpen] = (0, import_react6.useState)(subCall.status === "error");
+    const en = locale === "en";
+    const act = activityOf(subCall.name);
+    const actionLabel = humanizeToolAction(subCall.name, locale);
+    const detail = liveToolDetail(subCall.name, subCall.summary ?? subCall.input) ?? "";
+    const hasDetail = Boolean(subCall.input || subCall.output);
+    const isRunning = subCall.status === "running";
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+      "div",
+      {
+        className: "dui-l4-subcall",
+        "data-status": subCall.status || "done",
+        "data-open": open2 ? "true" : void 0,
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "dui-l4-subcall-row",
+              disabled: !hasDetail,
+              "aria-expanded": hasDetail ? open2 : void 0,
+              onClick: () => hasDetail && setOpen((v) => !v),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+                  "span",
+                  {
+                    className: "dui-l4-subcall-icon",
+                    "data-expandable": hasDetail ? "true" : void 0,
+                    "aria-hidden": "true",
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-subcall-icon-default", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ActivityStepIcon, { activity: act, size: 13 }) }),
+                      hasDetail && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-subcall-icon-chevron", children: open2 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ChevronUpIcon, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ChevronDownIcon, { size: 12 }) })
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-subcall-copy", children: isRunning ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TextShimmer, { active: true, className: "dui-l3-shimmer", children: detail ? `${actionLabel} \xB7 ${detail}` : actionLabel }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-subcall-primary", children: actionLabel }),
+                  detail && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l3-sep", "aria-hidden": "true", children: "\xB7" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-subcall-detail", title: detail, children: detail })
+                  ] })
+                ] }) }),
+                (subCall.status === "error" || subCall.durationMs !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dui-l3-meta dui-num", children: [
+                  subCall.status === "error" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-dot", "data-state": "error", "aria-label": en ? "Error" : "\u5931\u8D25" }),
+                  subCall.durationMs !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l3-dur", children: formatDurationBadge(subCall.durationMs) })
+                ] })
+              ]
+            }
+          ),
+          hasDetail && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse", "data-open": open2 ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse-body", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-subcall-body", children: [
+            subCall.input && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Input" : "\u8F93\u5165" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: formatPrettyPayload(subCall.input) }) })
+            ] }),
+            subCall.output && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Output" : "\u8F93\u51FA" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: subCall.output }) })
+            ] })
+          ] }) }) })
+        ]
+      }
+    );
+  }
   function ProcessStepRow({
     step,
     locale,
@@ -18121,15 +18523,27 @@
     let statusAttr = void 0;
     let durationMs = void 0;
     let hasDetail = false;
+    const isPtcCode = step.kind === "tool" && activityOf(step.trace.name) === "code";
+    const ptc = isPtcCode ? parsePtcRunCodePayload(step.trace) : null;
+    const subCalls = step.kind === "tool" && step.trace.subCalls ? step.trace.subCalls : [];
+    const hasRunningSubCall = subCalls.some((sc) => sc.status === "running");
     if (step.kind === "context") {
       iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ContextInjectIcon, { size: 14 });
       titlePrimary = en ? "Context injection" : "\u4E0A\u4E0B\u6587\u6CE8\u5165";
       titleDetail = step.item.label;
       hasDetail = Boolean(step.item.content || step.item.tags && step.item.tags.length > 0);
     } else if (step.kind === "reasoning") {
-      iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ThinkingIcon, { size: 14 });
-      titlePrimary = en ? "Thinking" : "\u601D\u8003";
-      shimmerActive = Boolean(step.streaming);
+      const liveThinking = Boolean(step.streaming);
+      iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        ThinkingIcon,
+        {
+          size: 14,
+          className: liveThinking ? "dui-thinking-pulse" : void 0
+        }
+      );
+      titlePrimary = liveThinking ? en ? "Thinking" : "\u601D\u8003\u4E2D" : en ? "Thinking" : "\u601D\u8003";
+      shimmerActive = liveThinking;
+      durationMs = step.durationMs;
       hasDetail = step.text.trim().length > 0;
     } else if (step.kind === "thought") {
       iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(MessageSquareIcon, { size: 14 });
@@ -18137,6 +18551,14 @@
       const compact = step.text.replace(/\s+/g, " ").trim();
       titleDetail = compact.length > 56 ? `${compact.slice(0, 55)}\u2026` : compact;
       hasDetail = step.text.trim().length > 0;
+    } else if (isPtcCode && ptc) {
+      iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ActivityStepIcon, { activity: "code", size: 14 });
+      titlePrimary = humanizeToolAction(step.trace.name, locale);
+      titleDetail = ptc.description || liveToolDetail(step.trace.name, step.trace.summary ?? step.trace.input) || "";
+      shimmerActive = step.trace.status === "running" || hasRunningSubCall;
+      statusAttr = step.trace.status || "done";
+      durationMs = step.trace.durationMs;
+      hasDetail = Boolean(ptc.code || step.trace.input || step.trace.output || subCalls.length > 0);
     } else {
       const act = activityOf(step.trace.name);
       iconNode = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ActivityStepIcon, { activity: act, size: 14 });
@@ -18147,11 +18569,13 @@
       durationMs = step.trace.durationMs;
       hasDetail = Boolean(step.trace.input || step.trace.output);
     }
+    const subCallPillLabel = subCalls.length === 1 ? subCalls[0].name : subCalls.length > 1 ? en ? `${subCalls.length} calls` : `${subCalls.length} \u6B21\u8C03\u7528` : "";
     return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "div",
       {
         className: "dui-l3-step",
         "data-kind": step.kind,
+        "data-ptc": isPtcCode ? "true" : void 0,
         "data-status": statusAttr,
         "data-open": open2 ? "true" : void 0,
         children: [
@@ -18175,14 +18599,22 @@
                     /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l3-detail", title: titleDetail, children: titleDetail })
                   ] })
                 ] }) }),
-                (statusAttr === "error" || durationMs !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dui-l3-meta dui-num", children: [
+                (subCallPillLabel || statusAttr === "error" || durationMs !== void 0) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dui-l3-meta dui-num", children: [
+                  subCallPillLabel && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                    "span",
+                    {
+                      className: "dui-pill dui-l3-subcalls-pill",
+                      "data-running": hasRunningSubCall ? "true" : void 0,
+                      children: hasRunningSubCall ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TextShimmer, { active: true, children: subCallPillLabel }) : subCallPillLabel
+                    }
+                  ),
                   statusAttr === "error" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-dot", "data-state": "error", "aria-label": en ? "Error" : "\u5931\u8D25" }),
                   durationMs !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l3-dur", children: formatDurationBadge(durationMs) })
                 ] })
               ]
             }
           ),
-          hasDetail && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse", "data-open": open2 ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse-body", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-well", "data-kind": step.kind, children: [
+          hasDetail && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse", "data-open": open2 ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-collapse-body", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-well", "data-kind": step.kind, "data-ptc": isPtcCode ? "true" : void 0, children: [
             step.kind === "context" && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
               step.item.tags && step.item.tags.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-tags", children: step.item.tags.map((tag) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dui-l4-tag", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-l4-tag-name", children: tag }),
@@ -18190,7 +18622,17 @@
               ] }, tag)) }),
               step.item.content && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: step.item.content })
             ] }),
-            step.kind === "reasoning" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-prose", children: step.text }),
+            step.kind === "reasoning" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-reasoning-prose", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              MarkdownRich,
+              {
+                text: step.text,
+                locale,
+                streaming: Boolean(step.streaming),
+                renderMath,
+                renderVisualBlock,
+                onCitationClick
+              }
+            ) }),
             step.kind === "thought" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               MarkdownRich,
               {
@@ -18201,11 +18643,26 @@
                 onCitationClick
               }
             ),
-            step.kind === "tool" && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-tool", children: [
+            step.kind === "tool" && isPtcCode && ptc && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-ptc", children: [
+              typeof step.trace.durationMs === "number" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-tool-meta dui-num", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-pill", children: en ? `Duration ${formatDurationBadge(step.trace.durationMs)}` : `\u8017\u65F6 ${formatDurationBadge(step.trace.durationMs)}` }) }),
+              ptc.code ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PtcCodeBlock, { code: ptc.code, locale }) : step.trace.input ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Input" : "\u8F93\u5165" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: step.trace.input }) })
+              ] }) : null,
+              subCalls.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? `Sub-calls (${subCalls.length})` : `\u5DE5\u5177\u8C03\u7528 (${subCalls.length})` }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-subcalls", children: subCalls.map((sc) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PtcSubCallRow, { subCall: sc, locale }, sc.id)) })
+              ] }),
+              step.trace.output && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Output" : "\u8F93\u51FA" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: step.trace.output }) })
+              ] })
+            ] }),
+            step.kind === "tool" && !isPtcCode && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-tool", children: [
               typeof step.trace.durationMs === "number" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-tool-meta dui-num", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dui-pill", children: en ? `Duration ${formatDurationBadge(step.trace.durationMs)}` : `\u8017\u65F6 ${formatDurationBadge(step.trace.durationMs)}` }) }),
               step.trace.input && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Input" : "\u8F93\u5165" }),
-                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: step.trace.input }) })
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("pre", { className: "dui-l4-pre", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("code", { children: formatPrettyPayload(step.trace.input) }) })
               ] }),
               step.trace.output && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dui-l4-section", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dui-l4-section-label", children: en ? "Output" : "\u8F93\u51FA" }),
@@ -18235,14 +18692,14 @@
     (0, import_react6.useEffect)(() => {
       if (defaultOpen) setOpen(true);
     }, [defaultOpen]);
-    const toolNames = (0, import_react6.useMemo)(
-      () => steps.filter((s) => s.kind === "tool").map((s) => s.trace.name),
+    const toolTraces = (0, import_react6.useMemo)(
+      () => steps.filter((s) => s.kind === "tool").map((s) => s.trace),
       [steps]
     );
-    const settledTitle = (0, import_react6.useMemo)(() => doneActivityTitle(toolNames, locale), [toolNames, locale]);
+    const settledTitle = (0, import_react6.useMemo)(() => doneActivityTitle(toolTraces, locale), [toolTraces, locale]);
     const fallbackLive = (0, import_react6.useMemo)(
-      () => liveActivityLabel("thinking", void 0, false, toolNames, locale),
-      [toolNames, locale]
+      () => liveActivityLabel("thinking", void 0, false, toolTraces, locale),
+      [toolTraces, locale]
     );
     const stableLiveTitle = useStableLiveProcessTitle(desiredLiveTitle || fallbackLive, live, 500);
     const canExpand = steps.length > 0;
@@ -18343,22 +18800,28 @@
     const hasSteps = turn.workSteps.length > 0;
     const liveMeta = (0, import_react6.useMemo)(() => {
       if (!turn.streaming) return null;
-      const completedToolNames = [];
+      const completedTools = [];
       let activeTool = null;
       for (const step of turn.workSteps) {
         if (step.kind === "tool") {
-          if (step.trace.status === "running") activeTool = step.trace;
-          else completedToolNames.push(step.trace.name);
+          if (isToolTraceActive(step.trace)) activeTool = step.trace;
+          else completedTools.push(step.trace);
         }
       }
       if (activeTool) {
-        const act = activityOf(activeTool.name);
-        const detail = liveToolDetail(activeTool.name, activeTool.summary ?? activeTool.input);
+        const resolved = resolveActiveToolLiveActivity(activeTool, completedTools, locale);
         return {
-          label: liveActivityLabel(act, detail, false, completedToolNames, locale),
-          activityKind: act,
+          label: resolved.label,
+          activityKind: resolved.activityKind,
           showSubagentPill: false
         };
+      }
+      const completedToolNames = [];
+      for (const t2 of completedTools) {
+        if (t2.subCalls && t2.subCalls.length > 0) {
+          for (const sc of t2.subCalls) completedToolNames.push(sc.name);
+        }
+        completedToolNames.push(t2.name);
       }
       return resolveLiveActivityInfo(liveActivity, completedToolNames, locale);
     }, [turn.streaming, turn.workSteps, liveActivity, locale]);
@@ -57604,7 +58067,18 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   function deriveLiveToolSummary(inputObj) {
     if (!inputObj || typeof inputObj !== "object" || Array.isArray(inputObj)) return void 0;
     const rec = inputObj;
-    for (const key of ["path", "file_path", "filePath", "query", "command", "cmd", "url", "title", "pattern"]) {
+    for (const key of [
+      "description",
+      "path",
+      "file_path",
+      "filePath",
+      "query",
+      "command",
+      "cmd",
+      "url",
+      "title",
+      "pattern"
+    ]) {
       const val = rec[key];
       if (typeof val === "string" && val.trim()) {
         const compact = val.trim().replace(/\s+/g, " ");
@@ -57612,6 +58086,61 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       }
     }
     return void 0;
+  }
+  function parseLiveTimestampMs(ev, data) {
+    const raw = ev.time ?? ev.timestamp ?? ev.createdAt ?? data.time ?? data.timestamp ?? data.createdAt;
+    if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+    if (typeof raw === "string" && raw.trim()) {
+      const parsed = Date.parse(raw);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    return Date.now();
+  }
+  function parseNonNegDurationMs(...candidates) {
+    for (const raw of candidates) {
+      if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
+        return Math.round(raw);
+      }
+    }
+    return void 0;
+  }
+  function extractReasoningFromBlocks(content) {
+    if (!Array.isArray(content)) return "";
+    const parts = [];
+    for (const block of content) {
+      if (!block || typeof block !== "object") continue;
+      const rec = block;
+      const bType = typeof rec.type === "string" ? rec.type.toLowerCase() : "";
+      if (bType === "reasoning" || bType === "thinking") {
+        const text2 = typeof rec.thinking === "string" && rec.thinking || typeof rec.reasoning === "string" && rec.reasoning || typeof rec.text === "string" && rec.text || "";
+        if (text2.trim()) parts.push(text2.trim());
+      }
+    }
+    return parts.join("\n\n");
+  }
+  function mergeLiveSubCalls(existing, incoming) {
+    if (!incoming || incoming.length === 0) return existing;
+    const out = existing ? existing.map((sc) => ({ ...sc })) : [];
+    const byId = /* @__PURE__ */ new Map();
+    for (const sc of out) byId.set(sc.id, sc);
+    for (const sc of incoming) {
+      const prev = byId.get(sc.id);
+      if (prev) {
+        if (sc.name) prev.name = sc.name;
+        if (sc.summary) prev.summary = sc.summary;
+        if (sc.input && (!prev.input || sc.input.length > prev.input.length)) prev.input = sc.input;
+        if (sc.output) prev.output = sc.output;
+        if (sc.status) prev.status = sc.status;
+        if (typeof sc.durationMs === "number" && Number.isFinite(sc.durationMs)) {
+          prev.durationMs = sc.durationMs;
+        }
+      } else {
+        const copy = { ...sc };
+        out.push(copy);
+        byId.set(copy.id, copy);
+      }
+    }
+    return out;
   }
   function GenuiFenceView({ payload, stateKey }) {
     const contentHash = (0, import_react54.useMemo)(() => hashGenuiContent(payload.content), [payload.content]);
@@ -57995,47 +58524,110 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           const fullPrompt = promptParts.filter(Boolean).join("\n");
           let streamedBuffer = "";
           let streamedReasoning = "";
+          let reasoningStartMs;
+          let streamedReasoningDurationMs;
+          let streamedDurationMs;
+          let streamedTurnDurationMs;
+          let streamedContextInjections;
+          let liveStepStartMs;
+          let liveTurnStartMs;
           const liveTools = [];
           const liveToolsById = /* @__PURE__ */ new Map();
           const liveToolStartedAt = /* @__PURE__ */ new Map();
+          const liveSubCallById = /* @__PURE__ */ new Map();
+          let liveSubCallCounter = 0;
           const syncStreamAssistant = () => {
-            const toolsSnapshot = liveTools.length > 0 ? liveTools.map((t2) => ({ ...t2 })) : void 0;
+            const toolsSnapshot = liveTools.length > 0 ? liveTools.map((t2) => ({
+              ...t2,
+              ...t2.subCalls ? { subCalls: t2.subCalls.map((sc) => ({ ...sc })) } : {}
+            })) : void 0;
             setMessages(
               (prev) => prev.map(
                 (m) => m.id === streamAssistantId ? {
                   ...m,
                   text: streamedBuffer,
                   ...streamedReasoning ? { reasoning: streamedReasoning } : {},
+                  ...streamedReasoningDurationMs !== void 0 ? { reasoningDurationMs: streamedReasoningDurationMs } : {},
+                  ...streamedDurationMs !== void 0 ? { durationMs: streamedDurationMs } : {},
+                  ...streamedTurnDurationMs !== void 0 ? { turnDurationMs: streamedTurnDurationMs } : {},
+                  ...streamedContextInjections && streamedContextInjections.length > 0 ? { contextInjections: streamedContextInjections } : {},
                   ...toolsSnapshot ? { tools: toolsSnapshot } : {},
                   streaming: true
                 } : m
               )
             );
           };
-          const upsertLiveTool = (trace) => {
+          const enrichRunCodeFields = (toolName, rawArgs, summary, code, input) => {
+            if (toolName.toLowerCase() !== "run_code") {
+              return {
+                summary: summary || liveToolDetail(toolName, rawArgs) || deriveLiveToolSummary(rawArgs),
+                code,
+                input: input || stringifyLiveField(rawArgs, 3e3)
+              };
+            }
+            const rawInputStr = input || stringifyLiveField(rawArgs, 8e3) || "";
+            const parsed = parsePtcRunCodePayload({
+              name: toolName,
+              summary,
+              code,
+              input: rawInputStr
+            });
+            const finalCode = (code && code.trim() ? code : parsed.code) || void 0;
+            const finalSummary = (parsed.description ? parsed.description.slice(0, 80) : void 0) || summary || deriveLiveToolSummary(rawArgs);
+            const finalInput = finalCode ? finalCode.slice(0, 3e3) : rawInputStr ? rawInputStr.slice(0, 3e3) : void 0;
+            return {
+              summary: finalSummary,
+              code: finalCode ? finalCode.slice(0, 8e3) : void 0,
+              input: finalInput
+            };
+          };
+          const upsertLiveTool = (trace, rawArgs) => {
             const toolName = String(trace.name || "tool");
-            const id = trace.id || `live-tool-${liveTools.length}-${toolName}`;
-            const existing = liveToolsById.get(id);
+            const enriched = enrichRunCodeFields(
+              toolName,
+              rawArgs,
+              trace.summary,
+              trace.code,
+              trace.input
+            );
+            let existing = trace.id ? liveToolsById.get(trace.id) : void 0;
+            if (!existing && !trace.id) {
+              existing = [...liveTools].reverse().find((t2) => t2.name === toolName && t2.status === "running");
+            }
             if (existing) {
+              if (trace.id && existing.id !== trace.id) {
+                liveToolsById.set(trace.id, existing);
+              }
               if (trace.name) existing.name = trace.name;
-              if (trace.summary) existing.summary = trace.summary;
+              if (enriched.summary) existing.summary = enriched.summary;
+              if (enriched.code && (!existing.code || enriched.code.length > existing.code.length)) {
+                existing.code = enriched.code;
+              }
+              if (enriched.input && (!existing.input || enriched.input.length > existing.input.length)) {
+                existing.input = enriched.input;
+              }
               if (trace.status) existing.status = trace.status;
-              if (trace.input) existing.input = trace.input;
               if (trace.output) existing.output = trace.output;
+              if (trace.subCalls && trace.subCalls.length > 0) {
+                existing.subCalls = mergeLiveSubCalls(existing.subCalls, trace.subCalls);
+              }
               if (typeof trace.durationMs === "number" && Number.isFinite(trace.durationMs)) {
                 existing.durationMs = trace.durationMs;
               } else if (trace.status && trace.status !== "running" && existing.durationMs === void 0) {
-                const startedAt = liveToolStartedAt.get(id);
+                const startedAt = liveToolStartedAt.get(existing.id);
                 if (startedAt) existing.durationMs = Math.max(0, Date.now() - startedAt);
               }
             } else {
+              const id = trace.id || `live-tool-${liveTools.length}-${toolName}`;
               const next = {
                 id,
                 name: toolName,
                 status: trace.status || "running",
-                ...trace.summary ? { summary: trace.summary } : {},
-                ...trace.input ? { input: trace.input } : {},
+                ...enriched.summary ? { summary: enriched.summary } : {},
+                ...enriched.code ? { code: enriched.code } : {},
+                ...enriched.input ? { input: enriched.input } : {},
                 ...trace.output ? { output: trace.output } : {},
+                ...trace.subCalls && trace.subCalls.length > 0 ? { subCalls: trace.subCalls.map((sc) => ({ ...sc })) } : {},
                 ...typeof trace.durationMs === "number" ? { durationMs: trace.durationMs } : {}
               };
               liveTools.push(next);
@@ -58048,11 +58640,112 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
               }
             }
             if (trace.status === "running" || !trace.status) {
+              if (reasoningStartMs !== void 0 && streamedReasoningDurationMs === void 0) {
+                streamedReasoningDurationMs = Math.max(0, Date.now() - reasoningStartMs);
+              }
               setLiveActivity({
                 phase: "tool",
                 toolName,
-                detail: trace.summary
+                detail: enriched.summary
               });
+            }
+            syncStreamAssistant();
+          };
+          const resolvePtcParentTrace = (data) => {
+            const rootCallId = typeof data.rootCallId === "string" && data.rootCallId.trim() ? data.rootCallId.trim() : void 0;
+            const parentCallId = typeof data.parentCallId === "string" && data.parentCallId.trim() ? data.parentCallId.trim() : void 0;
+            const direct = (rootCallId ? liveToolsById.get(rootCallId) : void 0) ?? (parentCallId ? liveToolsById.get(parentCallId) : void 0);
+            if (direct) return direct;
+            const runningRunCode = [...liveTools].reverse().find((t2) => t2.name === "run_code" && t2.status === "running");
+            if (runningRunCode) return runningRunCode;
+            const anyRunCode = [...liveTools].reverse().find((t2) => t2.name === "run_code");
+            if (anyRunCode) return anyRunCode;
+            const syntheticId = rootCallId || parentCallId || `live-ptc-${liveTools.length}`;
+            const synthetic = {
+              id: syntheticId,
+              name: "run_code",
+              status: "running",
+              subCalls: []
+            };
+            liveTools.push(synthetic);
+            liveToolsById.set(syntheticId, synthetic);
+            liveToolStartedAt.set(syntheticId, Date.now());
+            return synthetic;
+          };
+          const handleLivePtcDispatch = (evType, data, outer, evTsMs) => {
+            const parent = resolvePtcParentTrace(data);
+            if (!Array.isArray(parent.subCalls)) parent.subCalls = [];
+            const rawSubId = data.subCallId ?? data.callId ?? data.id ?? outer.subCallId;
+            const subCallId = typeof rawSubId === "string" && rawSubId.trim() ? rawSubId.trim() : void 0;
+            const rawSubName = data.name ?? data.toolName ?? outer.name ?? outer.toolName;
+            const subName = typeof rawSubName === "string" && rawSubName.trim() ? rawSubName.trim() : "tool";
+            const subArgs = data.arguments !== void 0 ? data.arguments : data.args !== void 0 ? data.args : data.input !== void 0 ? data.input : outer.arguments ?? outer.args ?? outer.input;
+            const subSummary = liveToolDetail(subName, subArgs) || deriveLiveToolSummary(subArgs);
+            const subInput = stringifyLiveField(subArgs, 3e3);
+            let subEntry = subCallId ? liveSubCallById.get(subCallId) : void 0;
+            if (!subEntry && evType === "tool/ptc-dispatch" && !subCallId) {
+              const runningMatch = [...parent.subCalls].reverse().find((sc) => sc.name === subName && sc.status === "running");
+              if (runningMatch) {
+                subEntry = liveSubCallById.get(runningMatch.id) ?? { subCall: runningMatch };
+              }
+            }
+            if (!subEntry) {
+              const resolvedId = subCallId ?? `${parent.id}:ptc:${++liveSubCallCounter}`;
+              const subCall = {
+                id: resolvedId,
+                name: subName,
+                ...subSummary ? { summary: subSummary } : {},
+                ...subInput ? { input: subInput } : {},
+                status: "running"
+              };
+              parent.subCalls.push(subCall);
+              subEntry = {
+                subCall,
+                startedAt: evType === "tool/ptc-dispatch-start" ? evTsMs : void 0
+              };
+              liveSubCallById.set(resolvedId, subEntry);
+            } else {
+              if (subSummary && !subEntry.subCall.summary) subEntry.subCall.summary = subSummary;
+              if (subInput && (!subEntry.subCall.input || subInput.length > subEntry.subCall.input.length)) {
+                subEntry.subCall.input = subInput;
+              }
+              if (evType === "tool/ptc-dispatch-start" && subEntry.startedAt === void 0) {
+                subEntry.startedAt = evTsMs;
+              }
+            }
+            if (evType === "tool/ptc-dispatch-start") {
+              setLiveActivity({
+                phase: "tool",
+                toolName: subName,
+                detail: subSummary
+              });
+            } else if (evType === "tool/ptc-dispatch") {
+              const rawError = data.error ?? outer.error;
+              const isError = data.isError === true || data.is_error === true || outer.isError === true || outer.is_error === true || data.status === "error" || data.ok === false || Boolean(rawError && rawError !== false);
+              const rawOut = data.output ?? data.result ?? data.content ?? outer.output ?? outer.result ?? outer.content ?? (rawError && rawError !== true ? rawError : void 0);
+              subEntry.subCall.status = isError ? "error" : "done";
+              const outStr = stringifyLiveField(rawOut, 4e3);
+              if (outStr) subEntry.subCall.output = outStr;
+              const explicitDur = parseNonNegDurationMs(
+                data.durationMs,
+                data.duration_ms,
+                data.elapsedMs,
+                outer.durationMs,
+                outer.duration_ms,
+                outer.elapsedMs
+              );
+              if (explicitDur !== void 0) {
+                subEntry.subCall.durationMs = explicitDur;
+              } else if (subEntry.startedAt !== void 0 && evTsMs >= subEntry.startedAt) {
+                subEntry.subCall.durationMs = Math.round(evTsMs - subEntry.startedAt);
+              }
+              if (parent.status === "running") {
+                setLiveActivity({
+                  phase: "tool",
+                  toolName: parent.name,
+                  detail: parent.summary
+                });
+              }
             }
             syncStreamAssistant();
           };
@@ -58068,6 +58761,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
               const startedAt = liveToolStartedAt.get(target.id);
               if (startedAt) target.durationMs = Math.max(0, Date.now() - startedAt);
             }
+            const anyRunning = liveTools.some((t2) => t2.status === "running");
+            if (!anyRunning) {
+              setLiveActivity({ phase: "thinking" });
+            }
             syncStreamAssistant();
           };
           if (unsubRef.current) {
@@ -58080,23 +58777,30 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
               if (type === "delta") {
                 const chunk = ev.chunk && typeof ev.chunk === "object" ? ev.chunk : null;
                 const chunkType = typeof chunk?.type === "string" ? chunk.type.toLowerCase() : "";
-                if (chunkType === "reasoning-delta" || chunkType === "thinking-delta") {
-                  const delta = typeof chunk?.text === "string" && chunk.text || typeof chunk?.delta === "string" && chunk.delta || typeof ev.text === "string" && ev.text || "";
+                const evKind = typeof ev.kind === "string" ? ev.kind.toLowerCase() : "";
+                const isReasoningDelta = evKind === "reasoning" || evKind === "thinking" || typeof ev.reasoning === "string" && ev.reasoning.length > 0 || chunkType === "reasoning-delta" || chunkType === "thinking-delta" || chunkType === "reasoning" || chunkType === "thinking";
+                if (isReasoningDelta) {
+                  const delta = typeof ev.reasoning === "string" && ev.reasoning || typeof chunk?.delta === "string" && chunk.delta || typeof chunk?.text === "string" && chunk.text || typeof chunk?.thinking === "string" && chunk.thinking || typeof chunk?.reasoning === "string" && chunk.reasoning || typeof ev.text === "string" && ev.text || "";
                   if (delta) {
+                    if (reasoningStartMs === void 0) reasoningStartMs = liveStepStartMs ?? Date.now();
                     streamedReasoning += delta;
+                    if (!liveTools.some((t2) => t2.status === "running")) {
+                      setLiveActivity({ phase: "thinking" });
+                    }
                     syncStreamAssistant();
                   }
                 } else if (chunkType === "tool-call" || chunkType === "tool_call" || chunkType === "tool_use" || chunkType === "tool-input-start") {
                   const toolName = String(chunk?.toolName || chunk?.name || "tool");
                   const callId = String(chunk?.toolCallId || chunk?.callId || chunk?.id || "");
                   const rawIn = chunk?.input ?? chunk?.args ?? chunk?.arguments;
-                  upsertLiveTool({
-                    id: callId || void 0,
-                    name: toolName,
-                    status: "running",
-                    summary: deriveLiveToolSummary(rawIn),
-                    input: stringifyLiveField(rawIn, 3e3)
-                  });
+                  upsertLiveTool(
+                    {
+                      id: callId || void 0,
+                      name: toolName,
+                      status: "running"
+                    },
+                    rawIn
+                  );
                 } else if (chunkType === "tool-result" || chunkType === "tool_result") {
                   const callId = String(
                     chunk?.toolCallId || chunk?.callId || chunk?.tool_use_id || chunk?.id || ""
@@ -58105,11 +58809,14 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                     callId || void 0,
                     chunk?.output ?? chunk?.result ?? chunk?.content ?? chunk?.error,
                     Boolean(chunk?.isError ?? chunk?.is_error ?? chunk?.error),
-                    typeof chunk?.durationMs === "number" ? chunk.durationMs : void 0
+                    parseNonNegDurationMs(chunk?.durationMs, chunk?.duration_ms)
                   );
                 } else {
                   const delta = typeof ev.text === "string" && ev.text || typeof chunk?.text === "string" && chunk.text || typeof chunk?.delta === "string" && chunk.delta || "";
                   if (delta) {
+                    if (reasoningStartMs !== void 0 && streamedReasoningDurationMs === void 0) {
+                      streamedReasoningDurationMs = Math.max(0, Date.now() - reasoningStartMs);
+                    }
                     streamedBuffer += delta;
                     syncStreamAssistant();
                   }
@@ -58117,38 +58824,74 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
               } else if (type === "text-delta" || type === "assistant.delta") {
                 const delta = String(ev.delta || ev.text || "");
                 if (delta) {
+                  if (reasoningStartMs !== void 0 && streamedReasoningDurationMs === void 0) {
+                    streamedReasoningDurationMs = Math.max(0, Date.now() - reasoningStartMs);
+                  }
                   streamedBuffer += delta;
                   syncStreamAssistant();
                 }
-              } else if (type === "reasoning-delta") {
-                const delta = String(ev.delta || ev.text || "");
+              } else if (type === "reasoning-delta" || type === "thinking-delta" || type === "reasoning") {
+                const delta = String(ev.reasoning || ev.delta || ev.text || "");
                 if (delta) {
+                  if (reasoningStartMs === void 0) reasoningStartMs = liveStepStartMs ?? Date.now();
                   streamedReasoning += delta;
+                  if (!liveTools.some((t2) => t2.status === "running")) {
+                    setLiveActivity({ phase: "thinking" });
+                  }
                   syncStreamAssistant();
                 }
               } else if (type === "message") {
+                let changed = false;
                 if (typeof ev.reasoning === "string" && ev.reasoning.trim()) {
                   streamedReasoning = ev.reasoning;
+                  changed = true;
+                }
+                const rDur = parseNonNegDurationMs(ev.reasoningDurationMs, ev.reasoning_duration_ms);
+                if (rDur !== void 0) {
+                  streamedReasoningDurationMs = rDur;
+                  changed = true;
+                }
+                const dDur = parseNonNegDurationMs(ev.durationMs, ev.duration_ms);
+                if (dDur !== void 0) {
+                  streamedDurationMs = dDur;
+                  changed = true;
+                }
+                const tDur = parseNonNegDurationMs(ev.turnDurationMs, ev.turn_duration_ms);
+                if (tDur !== void 0) {
+                  streamedTurnDurationMs = tDur;
+                  changed = true;
+                }
+                if (Array.isArray(ev.contextInjections) && ev.contextInjections.length > 0) {
+                  streamedContextInjections = ev.contextInjections;
+                  changed = true;
                 }
                 if (Array.isArray(ev.tools) && ev.tools.length > 0) {
                   for (const rawT of ev.tools) {
                     if (!rawT || typeof rawT !== "object") continue;
                     const t2 = rawT;
                     const statusRaw = typeof t2.status === "string" ? t2.status : "running";
-                    upsertLiveTool({
-                      id: typeof t2.id === "string" ? t2.id : void 0,
-                      name: String(t2.name || t2.toolName || "tool"),
-                      status: statusRaw === "error" ? "error" : statusRaw === "done" ? "done" : "running",
-                      summary: typeof t2.summary === "string" ? t2.summary : void 0,
-                      input: stringifyLiveField(t2.input, 3e3),
-                      output: stringifyLiveField(t2.output, 4e3),
-                      durationMs: typeof t2.durationMs === "number" ? t2.durationMs : void 0
-                    });
+                    const rawSubCalls = Array.isArray(t2.subCalls) ? t2.subCalls : void 0;
+                    upsertLiveTool(
+                      {
+                        id: typeof t2.id === "string" ? t2.id : void 0,
+                        name: String(t2.name || t2.toolName || "tool"),
+                        status: statusRaw === "error" ? "error" : statusRaw === "done" ? "done" : "running",
+                        summary: typeof t2.summary === "string" ? t2.summary : void 0,
+                        code: typeof t2.code === "string" ? t2.code : void 0,
+                        input: stringifyLiveField(t2.input, 3e3),
+                        output: stringifyLiveField(t2.output, 4e3),
+                        durationMs: parseNonNegDurationMs(t2.durationMs, t2.duration_ms),
+                        ...rawSubCalls ? { subCalls: rawSubCalls } : {}
+                      },
+                      t2.arguments ?? t2.args ?? t2.input
+                    );
                   }
+                  changed = false;
                 } else if (typeof ev.text === "string" && ev.text.trim()) {
                   streamedBuffer = ev.text;
-                  syncStreamAssistant();
+                  changed = true;
                 }
+                if (changed) syncStreamAssistant();
               } else if (type === "snapshot") {
                 const proj = ev.projections;
                 if (proj && proj.timeline !== void 0) {
@@ -58159,7 +58902,31 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                 const inner2 = outer.event && typeof outer.event === "object" ? outer.event : outer;
                 const innerType = String(inner2.type || "").toLowerCase();
                 const data = inner2.data && typeof inner2.data === "object" ? inner2.data : inner2;
-                if (innerType === "tool/result" || innerType === "tool-result" || innerType === "tool_result") {
+                const evTsMs = parseLiveTimestampMs(inner2, data);
+                if (innerType === "turn/start" || innerType === "turn/started" || innerType === "turn.start" || innerType === "turn.started") {
+                  liveTurnStartMs = evTsMs;
+                  liveStepStartMs = void 0;
+                } else if (innerType === "step/start" || innerType === "step/started" || innerType === "step.start" || innerType === "step.started") {
+                  liveStepStartMs = evTsMs;
+                } else if (innerType === "step/end" || innerType === "step/ended" || innerType === "step/completed" || innerType === "step.end") {
+                  liveStepStartMs = void 0;
+                } else if (innerType === "turn/end" || innerType === "turn/ended" || innerType === "turn/completed" || innerType === "turn.end" || innerType === "turn.completed" || innerType === "turn/finished") {
+                  const td = parseNonNegDurationMs(
+                    ev.turnDurationMs,
+                    data.turnDurationMs,
+                    data.durationMs,
+                    data.duration_ms,
+                    inner2.turnDurationMs,
+                    inner2.durationMs
+                  ) ?? (liveTurnStartMs !== void 0 && evTsMs >= liveTurnStartMs ? Math.round(evTsMs - liveTurnStartMs) : void 0);
+                  if (td !== void 0) {
+                    streamedTurnDurationMs = td;
+                    streamedDurationMs = td;
+                    syncStreamAssistant();
+                  }
+                } else if (innerType === "tool/ptc-dispatch-start" || innerType === "tool/ptc-dispatch") {
+                  handleLivePtcDispatch(innerType, data, inner2, evTsMs);
+                } else if (innerType === "tool/result" || innerType === "tool-result" || innerType === "tool_result") {
                   const callId = String(
                     data.toolCallId || data.callId || data.tool_use_id || data.id || ""
                   );
@@ -58167,20 +58934,31 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                     callId || void 0,
                     data.output ?? data.result ?? data.content ?? data.error,
                     Boolean(data.isError ?? data.is_error ?? data.error),
-                    typeof data.durationMs === "number" ? data.durationMs : void 0
+                    parseNonNegDurationMs(data.durationMs, data.duration_ms)
                   );
-                } else if (innerType.includes("tool")) {
+                } else if (innerType === "tool/call" || innerType === "tool-call" || innerType === "tool_call" || innerType === "tool_use") {
                   const toolName = String(data.toolName || data.name || inner2.name || "tool");
                   const callId = String(data.toolCallId || data.callId || data.id || "");
-                  const rawIn = data.input ?? data.args ?? data.arguments;
-                  upsertLiveTool({
-                    id: callId || void 0,
-                    name: toolName,
-                    status: "running",
-                    summary: typeof data.summary === "string" && data.summary || deriveLiveToolSummary(rawIn),
-                    input: stringifyLiveField(rawIn, 3e3)
-                  });
+                  const rawIn = data.arguments ?? data.args ?? data.input;
+                  upsertLiveTool(
+                    {
+                      id: callId || void 0,
+                      name: toolName,
+                      status: "running",
+                      summary: typeof data.summary === "string" ? data.summary : void 0
+                    },
+                    rawIn
+                  );
+                } else if (innerType === "assistant/message") {
+                  const msgObj = data.message && typeof data.message === "object" ? data.message : data;
+                  const blockReasoning = extractReasoningFromBlocks(msgObj.content);
+                  if (blockReasoning && !streamedReasoning) {
+                    streamedReasoning = blockReasoning;
+                    syncStreamAssistant();
+                  }
                 }
+              } else if (type === "tool/ptc-dispatch-start" || type === "tool/ptc-dispatch") {
+                handleLivePtcDispatch(type, ev, ev, parseLiveTimestampMs(ev, ev));
               } else if (type.includes("tool")) {
                 const toolName = String(ev.toolName || ev.name || "tool");
                 const callId = String(ev.toolCallId || ev.callId || ev.id || "");
@@ -58189,16 +58967,18 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                     callId || void 0,
                     ev.output ?? ev.result ?? ev.error,
                     Boolean(ev.isError ?? ev.error),
-                    typeof ev.durationMs === "number" ? ev.durationMs : void 0
+                    parseNonNegDurationMs(ev.durationMs, ev.duration_ms)
                   );
                 } else {
-                  upsertLiveTool({
-                    id: callId || void 0,
-                    name: toolName,
-                    status: "running",
-                    summary: typeof ev.summary === "string" ? ev.summary : void 0,
-                    input: stringifyLiveField(ev.input ?? ev.args, 3e3)
-                  });
+                  upsertLiveTool(
+                    {
+                      id: callId || void 0,
+                      name: toolName,
+                      status: "running",
+                      summary: typeof ev.summary === "string" ? ev.summary : void 0
+                    },
+                    ev.arguments ?? ev.args ?? ev.input
+                  );
                 }
               }
             });

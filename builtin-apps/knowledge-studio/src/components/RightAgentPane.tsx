@@ -14,6 +14,7 @@ import {
   type CitationTarget,
   type ContextChipItem,
   type HistorySessionItem,
+  type LiveActivityState,
   type QuickPromptItem,
   type VisualBlockPayload,
 } from '@deepseek-ai/dsh-app-ui'
@@ -30,6 +31,7 @@ export interface RightAgentPaneProps {
   messages: ChatMessage[]
   timeline?: unknown
   isRunning: boolean
+  liveActivity?: LiveActivityState | null
   elapsedSec: number
   lastError: string | null
   attachments: ContextAttachment[]
@@ -79,6 +81,7 @@ export function RightAgentPane({
   messages,
   timeline,
   isRunning,
+  liveActivity,
   elapsedSec,
   lastError,
   attachments,
@@ -181,6 +184,7 @@ export function RightAgentPane({
           renderVisualBlock={renderVisualBlock}
           onCitationClick={onCitationClick}
           isRunning={isRunning}
+          liveActivity={liveActivity}
           elapsedSec={elapsedSec}
           lastError={lastError}
           contextChips={contextChips}
