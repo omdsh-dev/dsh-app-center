@@ -90,8 +90,8 @@
   },
   "dependencies": {
     "@changfenhuang/dsh-genui": "^0.21.0",
-    "dsh-better-ask-user": "^0.3.13",
-    "dsh-better-ptc": "^0.2.6"
+    "dsh-better-ask-user": "^0.3.14",
+    "dsh-better-ptc": "^0.2.7"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
