@@ -657,6 +657,10 @@ export class PdfPaperViewer {
     }
     this.callbacks.onScaleChange?.(this.scale, this.zoomMode)
     this.applyUniformScaleToAllSlots(this.scale)
+    const scrollViewport = this.containerEl.parentElement
+    if (scrollViewport) {
+      scrollViewport.scrollLeft = 0
+    }
     void this.rerenderVisiblePages()
     if (this.mode !== 'original') {
       this.schedulePageTranslation(this.currentPage)
@@ -749,11 +753,25 @@ export class PdfPaperViewer {
         slot.canvas.style.height = `${pageH}px`
       }
 
+      const pageFrame = slot.rowEl.querySelector<HTMLElement>('.pr-page-frame')
+      if (pageFrame) {
+        pageFrame.className = `pr-page-frame pr-mode-${this.mode}`
+      }
+
+      if (this.mode !== 'overlay') {
+        const overlayLayer = slot.rowEl.querySelector<HTMLElement>('.pr-overlay-layer')
+        if (overlayLayer) overlayLayer.remove()
+      }
+
       const transSurface = slot.rowEl.querySelector<HTMLElement>('.pr-translated-surface')
       if (transSurface) {
-        transSurface.style.width = `${pageW}px`
-        transSurface.style.minHeight = `${pageH}px`
-        transSurface.dataset.scale = String(targetScale)
+        if (this.mode !== 'side-by-side') {
+          transSurface.remove()
+        } else {
+          transSurface.style.width = `${pageW}px`
+          transSurface.style.minHeight = `${pageH}px`
+          transSurface.dataset.scale = String(targetScale)
+        }
       }
 
       // Mark slot stale so crisp HiDPI re-render runs for visible pages & on scroll
@@ -1287,19 +1305,23 @@ export class PdfPaperViewer {
       const zh = translations[block.id]
 
       const rect = this.computeBlockRenderRect(block, layout, scale, 'overlay')
-      // Cover union(block bounds, render rect) with 2-3px vertical bleed so ZERO English descenders peek out;
-      // for boxed blocks, stay inset inside boxRect so the PDF's native box border remains intact!
+      // Cover union(block bounds, render rect) with generous bottom descender bleed so ZERO English
+      // descenders peek out under centered 1-line author/email blocks; for boxed blocks, stay inset
+      // inside boxRect so the PDF's native box border remains intact!
+      const bottomBleed = Math.max(6, Math.round(block.fontSize * scale * 0.25))
       let maskLeft: number
       let maskRight: number
       let maskTop = Math.max(0, block.y * scale - 2)
-      let maskMinH = block.height * scale + 4
+      let maskMinH = block.height * scale + 2 + bottomBleed
 
       if (block.boxed && block.boxRect) {
         const boxInnerLeft = (block.boxRect.x + 3) * scale
         const boxInnerRight = (block.boxRect.x + block.boxRect.width - 3) * scale
+        const boxInnerBottom = (block.boxRect.y + block.boxRect.height - 2) * scale
         maskLeft = Math.max(boxInnerLeft, Math.min(rect.left, block.x * scale - 1))
         maskRight = Math.min(boxInnerRight, Math.max(rect.left + rect.width, (block.x + block.width) * scale + 1))
         maskTop = Math.max((block.boxRect.y + 2) * scale, maskTop)
+        maskMinH = Math.min(maskMinH, Math.max(block.height * scale, boxInnerBottom - maskTop))
       } else {
         maskLeft = Math.max(0, Math.min(block.x * scale, rect.left) - 2)
         maskRight = Math.min(
@@ -1431,7 +1453,14 @@ export class PdfPaperViewer {
 
     for (const [id, el] of elById) {
       const avail = maxHeights.get(id)
-      if (!avail || el.offsetHeight <= avail + 0.5) continue
+      if (!avail) continue
+
+      // Ensure extra bottom descender bleed in minHeight never causes overlap with adjacent blocks/obstacles
+      const curMinH = parseFloat(el.style.minHeight || '0')
+      if (curMinH > avail) {
+        el.style.minHeight = `${Math.max(10, Math.floor(avail))}px`
+      }
+      if (el.offsetHeight <= avail + 0.5) continue
 
       let fontPx = Number(el.dataset.overlayFont || parseFloat(el.style.fontSize) || 11)
       let lineRatio = 1.32

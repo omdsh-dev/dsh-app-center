@@ -435,8 +435,10 @@ test('pdf-graphics extracts CTM-transformed images, vector figures, logos, bookt
   pushOp(OPS.endPath)
 
   // 3. Top logo via form XObject (PDF y=745..765 -> CSS y=35..55)
+  // Deliberately pass a truncated/under-reported args[2] minMax ([18, 2, 20, 20]) while args[1]
+  // extends all the way to x=0, y=0 so we verify args[1] scanning unions cleanly with args[2]!
   pushOp(OPS.paintFormXObjectBegin, [[1, 0, 0, 1, 90, 745], null])
-  pushOp(OPS.constructPath, [[OPS.moveTo, OPS.curveTo], [0, 0, 10, 10, 15, 20, 20, 18], [0, 0, 20, 20]])
+  pushOp(OPS.constructPath, [[OPS.moveTo, OPS.curveTo], [0, 0, 10, 10, 15, 20, 20, 18], [18, 2, 20, 20]])
   pushOp(OPS.fill)
   pushOp(OPS.constructPath, [[OPS.moveTo, OPS.lineTo, OPS.lineTo], [24, 2, 48, 2, 48, 16], [24, 2, 48, 16]])
   pushOp(OPS.fill)
@@ -477,6 +479,10 @@ test('pdf-graphics extracts CTM-transformed images, vector figures, logos, bookt
   const logoCluster = gfx.clusters.find((c) => c.kind === 'logo')
   assert.ok(logoCluster, 'should cluster top-of-page vector emblem as logo')
   assert.ok(logoCluster.y < 45, `logo top should stay above y=45 without 6% clipping, got ${logoCluster.y}`)
+  assert.ok(
+    logoCluster.x <= 91,
+    `constructPath must scan args[1] coords unioned with args[2] so logo left edge reaches x=90 (got ${logoCluster.x})`,
+  )
 
   const figCluster = gfx.clusters.find((c) => c.kind === 'figure')
   assert.ok(figCluster && figCluster.hasImage, 'should emit raster figure cluster')
@@ -691,10 +697,11 @@ test(
     }).promise
 
     try {
-      // Page 1: Logo unclipped, zero fake figure over authors/email, zero arXiv watermark in prose, centered header elements
+      // Page 1: Logo unclipped (including left whale wing x <= 75), zero fake figure over authors/email, zero arXiv watermark in prose, centered header elements
       const p1 = await loadRealPdfPageLayout(pdfjs, doc, 1)
       const logo = p1.layout.nonTextRegions.find((r) => r.kind === 'figure' && r.subtype === 'logo')
       assert.ok(logo && logo.y < 45, `p.1 logo crop must start cleanly above y=45, got ${logo?.y}`)
+      assert.ok(logo && logo.x <= 75, `p.1 DeepSeek whale logo left edge must NOT clip (expected x <= 75, got ${logo?.x})`)
       assert.equal(p1.layout.nonTextRegions.filter((r) => r.kind === 'figure').length, 1, 'p.1 must have ZERO fake figure over DeepSeek-AI/email')
       assert.ok(!p1.layout.blocks.some((b) => /arXiv:2501\.12948/i.test(b.text)), 'p.1 arXiv margin watermark must NOT enter prose')
       assert.ok(p1.layout.columnBounds.col0.left >= 65, `p.1 columnLeft should be ~70.9, got ${p1.layout.columnBounds.col0.left}`)

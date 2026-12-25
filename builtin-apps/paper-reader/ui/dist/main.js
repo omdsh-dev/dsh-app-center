@@ -20639,34 +20639,107 @@ ${firstPagesText.slice(0, 4800)}` : ""
     }
     return rawItems;
   }
+  function unionMinMax(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    return [
+      Math.min(a[0], b[0]),
+      Math.min(a[1], b[1]),
+      Math.max(a[2], b[2]),
+      Math.max(a[3], b[3])
+    ];
+  }
+  function asMinMax4(raw) {
+    if (!Array.isArray(raw) && !ArrayBuffer.isView(raw)) return null;
+    const arr = raw;
+    if (arr.length !== 4) return null;
+    const x0 = Number(arr[0]);
+    const y0 = Number(arr[1]);
+    const x1 = Number(arr[2]);
+    const y1 = Number(arr[3]);
+    if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) {
+      return null;
+    }
+    return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+  }
   function computeMinMaxFromConstructPath(opsList, coords, ops) {
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
     const addPt = (px, py) => {
+      if (!Number.isFinite(px) || !Number.isFinite(py)) return;
       if (px < minX) minX = px;
       if (py < minY) minY = py;
       if (px > maxX) maxX = px;
       if (py > maxY) maxY = py;
     };
     let ci = 0;
+    const coordLen = coords.length;
     for (let i = 0; i < opsList.length; i += 1) {
       const op2 = opsList[i];
       if (op2 === ops.rectangle) {
+        if (ci + 3 >= coordLen) break;
         const rx = Number(coords[ci++]), ry = Number(coords[ci++]);
         const rw = Number(coords[ci++]), rh = Number(coords[ci++]);
         addPt(rx, ry);
         addPt(rx + rw, ry + rh);
       } else if (op2 === ops.moveTo || op2 === ops.lineTo) {
+        if (ci + 1 >= coordLen) break;
         addPt(Number(coords[ci++]), Number(coords[ci++]));
       } else if (op2 === ops.curveTo) {
+        if (ci + 5 >= coordLen) break;
         addPt(Number(coords[ci++]), Number(coords[ci++]));
         addPt(Number(coords[ci++]), Number(coords[ci++]));
         addPt(Number(coords[ci++]), Number(coords[ci++]));
       } else if (op2 === ops.curveTo2 || op2 === ops.curveTo3) {
+        if (ci + 3 >= coordLen) break;
         addPt(Number(coords[ci++]), Number(coords[ci++]));
         addPt(Number(coords[ci++]), Number(coords[ci++]));
+      } else if (op2 === ops.closePath) {
+      }
+    }
+    if (!Number.isFinite(minX)) return null;
+    return [minX, minY, maxX, maxY];
+  }
+  function computeMinMaxFromInterleavedPath(buf, ops) {
+    if (!buf || buf.length === 0) return null;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const addPt = (px, py) => {
+      if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+      if (px < minX) minX = px;
+      if (py < minY) minY = py;
+      if (px > maxX) maxX = px;
+      if (py > maxY) maxY = py;
+    };
+    let i = 0;
+    const len = buf.length;
+    while (i < len) {
+      const op2 = buf[i++];
+      if (op2 === ops.rectangle) {
+        if (i + 3 >= len) break;
+        const rx = Number(buf[i++]), ry = Number(buf[i++]);
+        const rw = Number(buf[i++]), rh = Number(buf[i++]);
+        addPt(rx, ry);
+        addPt(rx + rw, ry + rh);
+      } else if (op2 === ops.moveTo || op2 === ops.lineTo) {
+        if (i + 1 >= len) break;
+        addPt(Number(buf[i++]), Number(buf[i++]));
+      } else if (op2 === ops.curveTo) {
+        if (i + 5 >= len) break;
+        addPt(Number(buf[i++]), Number(buf[i++]));
+        addPt(Number(buf[i++]), Number(buf[i++]));
+        addPt(Number(buf[i++]), Number(buf[i++]));
+      } else if (op2 === ops.curveTo2 || op2 === ops.curveTo3) {
+        if (i + 3 >= len) break;
+        addPt(Number(buf[i++]), Number(buf[i++]));
+        addPt(Number(buf[i++]), Number(buf[i++]));
+      } else if (op2 === ops.closePath) {
+      } else {
+        break;
       }
     }
     if (!Number.isFinite(minX)) return null;
@@ -20795,7 +20868,9 @@ ${firstPagesText.slice(0, 4800)}` : ""
         if (Array.isArray(args[0])) {
           const subOps = args[0];
           const coords = args[1] ?? [];
-          const minMax = Array.isArray(args[2]) && args[2].length === 4 ? args[2] : computeMinMaxFromConstructPath(subOps, coords, ops);
+          const scannedMinMax = computeMinMaxFromConstructPath(subOps, coords, ops);
+          const argMinMax = asMinMax4(args[2]);
+          const minMax = unionMinMax(scannedMinMax, argMinMax);
           if (minMax) {
             const b = transformBbox(ctm, minMax[0], minMax[1], minMax[2], minMax[3]);
             if (b) {
@@ -20807,7 +20882,10 @@ ${firstPagesText.slice(0, 4800)}` : ""
           }
         } else if (typeof args[0] === "number") {
           const paintOp2 = classifyPaintOp(args[0], ops);
-          const minMax = Array.isArray(args[2]) && args[2].length === 4 ? args[2] : null;
+          const rawInterleaved = Array.isArray(args[1]) ? Array.isArray(args[1][0]) || ArrayBuffer.isView(args[1][0]) ? args[1][0] : args[1] : ArrayBuffer.isView(args[1]) ? args[1] : null;
+          const scannedMinMax = computeMinMaxFromInterleavedPath(rawInterleaved, ops);
+          const argMinMax = asMinMax4(args[2]);
+          const minMax = unionMinMax(scannedMinMax, argMinMax);
           if (paintOp2 && minMax) {
             const b = transformBbox(ctm, minMax[0], minMax[1], minMax[2], minMax[3]);
             if (b) {
@@ -21575,6 +21653,10 @@ ${text2.slice(0, 2600)}`);
       }
       this.callbacks.onScaleChange?.(this.scale, this.zoomMode);
       this.applyUniformScaleToAllSlots(this.scale);
+      const scrollViewport = this.containerEl.parentElement;
+      if (scrollViewport) {
+        scrollViewport.scrollLeft = 0;
+      }
       void this.rerenderVisiblePages();
       if (this.mode !== "original") {
         this.schedulePageTranslation(this.currentPage);
@@ -21656,11 +21738,23 @@ ${text2.slice(0, 2600)}`);
           slot.canvas.style.width = `${pageW}px`;
           slot.canvas.style.height = `${pageH}px`;
         }
+        const pageFrame = slot.rowEl.querySelector(".pr-page-frame");
+        if (pageFrame) {
+          pageFrame.className = `pr-page-frame pr-mode-${this.mode}`;
+        }
+        if (this.mode !== "overlay") {
+          const overlayLayer = slot.rowEl.querySelector(".pr-overlay-layer");
+          if (overlayLayer) overlayLayer.remove();
+        }
         const transSurface = slot.rowEl.querySelector(".pr-translated-surface");
         if (transSurface) {
-          transSurface.style.width = `${pageW}px`;
-          transSurface.style.minHeight = `${pageH}px`;
-          transSurface.dataset.scale = String(targetScale);
+          if (this.mode !== "side-by-side") {
+            transSurface.remove();
+          } else {
+            transSurface.style.width = `${pageW}px`;
+            transSurface.style.minHeight = `${pageH}px`;
+            transSurface.dataset.scale = String(targetScale);
+          }
         }
         slot.renderedScale = 0;
       }
@@ -22090,16 +22184,19 @@ ${text2.slice(0, 2600)}`);
         if (block.kind === "formula" || block.kind === "table") continue;
         const zh = translations[block.id];
         const rect = this.computeBlockRenderRect(block, layout, scale, "overlay");
+        const bottomBleed = Math.max(6, Math.round(block.fontSize * scale * 0.25));
         let maskLeft;
         let maskRight;
         let maskTop = Math.max(0, block.y * scale - 2);
-        let maskMinH = block.height * scale + 4;
+        let maskMinH = block.height * scale + 2 + bottomBleed;
         if (block.boxed && block.boxRect) {
           const boxInnerLeft = (block.boxRect.x + 3) * scale;
           const boxInnerRight = (block.boxRect.x + block.boxRect.width - 3) * scale;
+          const boxInnerBottom = (block.boxRect.y + block.boxRect.height - 2) * scale;
           maskLeft = Math.max(boxInnerLeft, Math.min(rect.left, block.x * scale - 1));
           maskRight = Math.min(boxInnerRight, Math.max(rect.left + rect.width, (block.x + block.width) * scale + 1));
           maskTop = Math.max((block.boxRect.y + 2) * scale, maskTop);
+          maskMinH = Math.min(maskMinH, Math.max(block.height * scale, boxInnerBottom - maskTop));
         } else {
           maskLeft = Math.max(0, Math.min(block.x * scale, rect.left) - 2);
           maskRight = Math.min(
@@ -22216,7 +22313,12 @@ ${text2.slice(0, 2600)}`);
       const { maxHeights } = resolveOverlayPositions(items, layout.height * scale, minGap);
       for (const [id, el] of elById) {
         const avail = maxHeights.get(id);
-        if (!avail || el.offsetHeight <= avail + 0.5) continue;
+        if (!avail) continue;
+        const curMinH = parseFloat(el.style.minHeight || "0");
+        if (curMinH > avail) {
+          el.style.minHeight = `${Math.max(10, Math.floor(avail))}px`;
+        }
+        if (el.offsetHeight <= avail + 0.5) continue;
         let fontPx = Number(el.dataset.overlayFont || parseFloat(el.style.fontSize) || 11);
         let lineRatio = 1.32;
         for (let iter = 0; iter < 10 && el.offsetHeight > avail + 0.5; iter += 1) {

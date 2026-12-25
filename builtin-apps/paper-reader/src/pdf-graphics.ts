@@ -232,6 +232,34 @@ export function extractRawTextItemsFromPdf(
   return rawItems
 }
 
+function unionMinMax(
+  a: [number, number, number, number] | null,
+  b: [number, number, number, number] | null,
+): [number, number, number, number] | null {
+  if (!a) return b
+  if (!b) return a
+  return [
+    Math.min(a[0], b[0]),
+    Math.min(a[1], b[1]),
+    Math.max(a[2], b[2]),
+    Math.max(a[3], b[3]),
+  ]
+}
+
+function asMinMax4(raw: unknown): [number, number, number, number] | null {
+  if (!Array.isArray(raw) && !ArrayBuffer.isView(raw)) return null
+  const arr = raw as ArrayLike<number>
+  if (arr.length !== 4) return null
+  const x0 = Number(arr[0])
+  const y0 = Number(arr[1])
+  const x1 = Number(arr[2])
+  const y1 = Number(arr[3])
+  if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) {
+    return null
+  }
+  return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)]
+}
+
 function computeMinMaxFromConstructPath(
   opsList: ArrayLike<number>,
   coords: ArrayLike<number>,
@@ -242,6 +270,7 @@ function computeMinMaxFromConstructPath(
   let maxX = -Infinity
   let maxY = -Infinity
   const addPt = (px: number, py: number) => {
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return
     if (px < minX) minX = px
     if (py < minY) minY = py
     if (px > maxX) maxX = px
@@ -249,22 +278,78 @@ function computeMinMaxFromConstructPath(
   }
 
   let ci = 0
+  const coordLen = coords.length
   for (let i = 0; i < opsList.length; i += 1) {
     const op = opsList[i]
     if (op === ops.rectangle) {
+      if (ci + 3 >= coordLen) break
       const rx = Number(coords[ci++]), ry = Number(coords[ci++])
       const rw = Number(coords[ci++]), rh = Number(coords[ci++])
       addPt(rx, ry)
       addPt(rx + rw, ry + rh)
     } else if (op === ops.moveTo || op === ops.lineTo) {
+      if (ci + 1 >= coordLen) break
       addPt(Number(coords[ci++]), Number(coords[ci++]))
     } else if (op === ops.curveTo) {
+      if (ci + 5 >= coordLen) break
       addPt(Number(coords[ci++]), Number(coords[ci++]))
       addPt(Number(coords[ci++]), Number(coords[ci++]))
       addPt(Number(coords[ci++]), Number(coords[ci++]))
     } else if (op === ops.curveTo2 || op === ops.curveTo3) {
+      if (ci + 3 >= coordLen) break
       addPt(Number(coords[ci++]), Number(coords[ci++]))
       addPt(Number(coords[ci++]), Number(coords[ci++]))
+    } else if (op === ops.closePath) {
+      // 0 coordinate args
+    }
+  }
+  if (!Number.isFinite(minX)) return null
+  return [minX, minY, maxX, maxY]
+}
+
+function computeMinMaxFromInterleavedPath(
+  buf: ArrayLike<number> | null | undefined,
+  ops: PdfOpsLike,
+): [number, number, number, number] | null {
+  if (!buf || buf.length === 0) return null
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  const addPt = (px: number, py: number) => {
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return
+    if (px < minX) minX = px
+    if (py < minY) minY = py
+    if (px > maxX) maxX = px
+    if (py > maxY) maxY = py
+  }
+
+  let i = 0
+  const len = buf.length
+  while (i < len) {
+    const op = buf[i++]
+    if (op === ops.rectangle) {
+      if (i + 3 >= len) break
+      const rx = Number(buf[i++]), ry = Number(buf[i++])
+      const rw = Number(buf[i++]), rh = Number(buf[i++])
+      addPt(rx, ry)
+      addPt(rx + rw, ry + rh)
+    } else if (op === ops.moveTo || op === ops.lineTo) {
+      if (i + 1 >= len) break
+      addPt(Number(buf[i++]), Number(buf[i++]))
+    } else if (op === ops.curveTo) {
+      if (i + 5 >= len) break
+      addPt(Number(buf[i++]), Number(buf[i++]))
+      addPt(Number(buf[i++]), Number(buf[i++]))
+      addPt(Number(buf[i++]), Number(buf[i++]))
+    } else if (op === ops.curveTo2 || op === ops.curveTo3) {
+      if (i + 3 >= len) break
+      addPt(Number(buf[i++]), Number(buf[i++]))
+      addPt(Number(buf[i++]), Number(buf[i++]))
+    } else if (op === ops.closePath) {
+      // 0 coordinate args
+    } else {
+      break
     }
   }
   if (!Number.isFinite(minX)) return null
@@ -452,13 +537,14 @@ export function extractPageGraphicsFromOperatorList(
       if (!args) continue
       // PDF.js 4.x: args = [opsArray, coordsArray, minMax]
       // PDF.js 5.x (future-proof): args = [paintOpNumber, [coordsArray], minMax]
+      // NOTE: PDF.js `args[2]` (`minMax`) can under-report Bezier curve bounds (e.g. DeepSeek-R1 p.1 logo),
+      // so we ALWAYS scan actual path coordinates and union them with `args[2]`.
       if (Array.isArray(args[0])) {
         const subOps = args[0] as number[]
-        const coords = (args[1] as number[]) ?? []
-        const minMax =
-          Array.isArray(args[2]) && args[2].length === 4
-            ? (args[2] as [number, number, number, number])
-            : computeMinMaxFromConstructPath(subOps, coords, ops)
+        const coords = (args[1] as ArrayLike<number>) ?? []
+        const scannedMinMax = computeMinMaxFromConstructPath(subOps, coords, ops)
+        const argMinMax = asMinMax4(args[2])
+        const minMax = unionMinMax(scannedMinMax, argMinMax)
         if (minMax) {
           const b = transformBbox(ctm, minMax[0], minMax[1], minMax[2], minMax[3])
           if (b) {
@@ -470,9 +556,16 @@ export function extractPageGraphicsFromOperatorList(
         }
       } else if (typeof args[0] === 'number') {
         const paintOp = classifyPaintOp(args[0], ops)
-        const minMax = Array.isArray(args[2]) && args[2].length === 4
-          ? (args[2] as [number, number, number, number])
-          : null
+        const rawInterleaved = Array.isArray(args[1])
+          ? (Array.isArray(args[1][0]) || ArrayBuffer.isView(args[1][0])
+              ? (args[1][0] as ArrayLike<number>)
+              : (args[1] as ArrayLike<number>))
+          : ArrayBuffer.isView(args[1])
+            ? (args[1] as unknown as ArrayLike<number>)
+            : null
+        const scannedMinMax = computeMinMaxFromInterleavedPath(rawInterleaved, ops)
+        const argMinMax = asMinMax4(args[2])
+        const minMax = unionMinMax(scannedMinMax, argMinMax)
         if (paintOp && minMax) {
           const b = transformBbox(ctm, minMax[0], minMax[1], minMax[2], minMax[3])
           if (b) {
