@@ -362,11 +362,11 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(capsuleIntent.fallbackClassifyIntent('帮我总结一下刚才的会议纪要').intent, 'qa')
   assert.equal(capsuleIntent.fallbackClassifyIntent('明天下午三点同步产品路线图，重点对齐悬浮窗体验').intent, 'note')
 
-  // --- 5. Manifest v2.1.0 & Zero `dsh-visual-chat` References ---
+  // --- 5. Manifest v2.2.0 & Zero `dsh-visual-chat` References ---
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.id, 'knowledge-studio')
   assert.equal(manifest.name, '随记')
-  assert.equal(manifest.version, '2.1.0')
+  assert.equal(manifest.version, '2.2.0')
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
   assert.equal(manifest.runtime.floating.entry, 'ui/floating.html')

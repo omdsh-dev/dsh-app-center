@@ -3,7 +3,7 @@
   "id": "knowledge-studio",
   "name": "随记",
   "description": "100% 兼容 Obsidian 原生 Markdown 工作区的双向链接知识库与全能悬浮胶囊：可直接打开本地 Obsidian 文件夹，主页汇聚万能输入/拖拽转写与交互式关系图谱，支持 GenUI 可视化、拖拽上下文对话与一键导出 Word (.docx) / PPT (.pptx)。",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "category": "productivity",
   "highlights": [
     "100% 兼容原生 Obsidian Vault（支持直接打开本地 Obsidian 文件夹）",
