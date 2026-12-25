@@ -1,0 +1,1636 @@
+/**
+ * Offline PDF.js Layout-Preserving Renderer & 100% Pure-API Translation Engine (v2).
+ *
+ * Key upgrades in v2:
+ *   - 100% STRICT Pure Direct LLM API (`translatePageBlocksPureLlm` -> `DSHApp.llm.complete({ role: 'auxiliary' })`).
+ *     ZERO DSH sessions created; ZERO `DSHApp.agent` fallbacks!
+ *   - Global Uniform Document Zoom defaulting to `fit-width` across the FULL stage width
+ *     (no 860px cap!). Zooming rescales ALL page slots uniformly with instant CSS scaling
+ *     followed by crisp HiDPI re-rendering of the visible window.
+ *   - Full-column-width translated blocks (`block.columnWidth`) + `word-break: normal` so
+ *     normal 1-line sentences NEVER wrap prematurely into 2 lines!
+ *   - Formula KaTeX rendering (`renderTranslatedBlockHtml`) with condition-word translation
+ *     and clean HiDPI cropped original-equation image fallback only if KaTeX fails or graphical.
+ *   - Clickable formulas & paragraphs (`推导/追问`) to attach directly as context chips in Visual Q&A.
+ */
+import { analyzePageLayout, resolveVerticalOverlaps, type VerticalFlowItem } from './layout-engine.ts'
+import { loadTranslationStore, saveTranslationStore } from './library.ts'
+import {
+  computeUniformScale,
+  renderTranslatedBlockHtml,
+  translatePageBlocksPureLlm,
+} from './pure-llm.ts'
+import type {
+  InteractionMode,
+  LayoutBlock,
+  NonTextRegion,
+  PageLayout,
+  PageTranslateStatus,
+  PaperRecord,
+  PaperTranslationStore,
+  RawTextItem,
+  ReadingMode,
+  TextSelectionContext,
+  ZoomMode,
+} from './types.ts'
+
+/* ---------------- Minimal PDF.js Runtime Interfaces ---------------- */
+interface PdfViewport {
+  width: number
+  height: number
+  scale: number
+  transform: number[]
+}
+
+interface PdfTextContentItem {
+  str?: string
+  dir?: string
+  width?: number
+  height?: number
+  transform?: number[]
+  fontName?: string
+  hasEOL?: boolean
+}
+
+interface PdfPageProxy {
+  pageNumber: number
+  getViewport(params: { scale: number }): PdfViewport
+  render(params: {
+    canvasContext: CanvasRenderingContext2D
+    viewport: PdfViewport
+    transform?: number[]
+  }): { promise: Promise<void>; cancel(): void }
+  getTextContent(): Promise<{ items: PdfTextContentItem[] }>
+}
+
+interface PdfDocumentProxy {
+  numPages: number
+  getPage(pageNum: number): Promise<PdfPageProxy>
+  destroy(): Promise<void>
+}
+
+interface PdfJsModule {
+  GlobalWorkerOptions: { workerSrc: string }
+  Util: {
+    transform(m1: number[], m2: number[]): number[]
+  }
+  getDocument(src: { data: Uint8Array; useSystemFonts?: boolean; isEvalSupported?: boolean }): {
+    promise: Promise<PdfDocumentProxy>
+  }
+}
+
+let pdfjsPromise: Promise<PdfJsModule> | null = null
+
+async function loadPdfJs(): Promise<PdfJsModule> {
+  if (!pdfjsPromise) {
+    pdfjsPromise = (async () => {
+      const moduleUrlObj = new URL('./vendor/pdf.min.mjs', window.location.href)
+      const workerUrlObj = new URL('./vendor/pdf.worker.min.mjs', window.location.href)
+      try {
+        const curParams = new URLSearchParams(window.location.search)
+        const tok = curParams.get('token')
+        if (tok) {
+          moduleUrlObj.searchParams.set('token', tok)
+          workerUrlObj.searchParams.set('token', tok)
+        }
+      } catch {
+        // ignore
+      }
+      const importer = new Function('u', 'return import(u)') as (u: string) => Promise<PdfJsModule>
+      const mod = await importer(moduleUrlObj.href)
+      mod.GlobalWorkerOptions.workerSrc = workerUrlObj.href
+      return mod
+    })()
+  }
+  return pdfjsPromise
+}
+
+/**
+ * Extracts raw text & page count from the first N pages of a PDF using offline PDF.js,
+ * used immediately on import for pure-LLM auto-summary & auto-tagging on the Bookshelf!
+ */
+export async function extractFirstPagesText(
+  pdfBytes: Uint8Array,
+  maxPages = 2,
+): Promise<{ pageCount: number; text: string }> {
+  const pdfjs = await loadPdfJs()
+  const dataCopy = new Uint8Array(pdfBytes.byteLength)
+  dataCopy.set(pdfBytes)
+  const doc = await pdfjs.getDocument({
+    data: dataCopy,
+    useSystemFonts: true,
+    isEvalSupported: false,
+  }).promise
+
+  try {
+    const pageCount = doc.numPages
+    const limit = Math.min(pageCount, Math.max(1, maxPages))
+    const parts: string[] = []
+    for (let p = 1; p <= limit; p += 1) {
+      const page = await doc.getPage(p)
+      const vp = page.getViewport({ scale: 1.0 })
+      const tc = await page.getTextContent()
+      const rawItems = extractRawTextItems(pdfjs, vp, tc.items)
+      const layout = analyzePageLayout(rawItems, vp.width, vp.height, p)
+      const joined = layout.blocks.map((b) => b.text).join('\n')
+      if (joined) parts.push(`--- Page ${p} ---\n${joined}`)
+    }
+    return { pageCount, text: parts.join('\n\n') }
+  } finally {
+    try {
+      await doc.destroy()
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function extractRawTextItems(
+  pdfjs: PdfJsModule,
+  viewport: PdfViewport,
+  items: PdfTextContentItem[],
+): RawTextItem[] {
+  const rawItems: RawTextItem[] = []
+  for (const item of items) {
+    if (!item || typeof item.str !== 'string' || !Array.isArray(item.transform)) continue
+    if (!item.str.trim()) continue
+    const tx = pdfjs.Util.transform(viewport.transform, item.transform)
+    const fontHeight = Math.max(4, Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]) || 10)
+    // Derive viewport-accurate horizontal width from transformed endpoint when available
+    const rawW = Number(item.width || 0)
+    const scaleX = Math.hypot(viewport.transform[0], viewport.transform[1]) || viewport.scale || 1
+    const width = Math.max(0, rawW * scaleX)
+    const x = tx[4]
+    const y = tx[5] - fontHeight
+    const height = Math.max(fontHeight, Number(item.height || 0) * scaleX)
+    rawItems.push({
+      str: item.str,
+      x,
+      y,
+      width,
+      height,
+      fontSize: fontHeight,
+      fontName: String(item.fontName || ''),
+      hasEOL: Boolean(item.hasEOL),
+    })
+  }
+  return rawItems
+}
+
+export interface PdfViewerCallbacks {
+  onPageCountChange?: (numPages: number) => void
+  onCurrentPageChange?: (page: number) => void
+  onScaleChange?: (scale: number, zoomMode: ZoomMode) => void
+  onTranslateStatusChange?: (page: number, status: PageTranslateStatus) => void
+  onTranslatedPagesChange?: (translatedPages: number[]) => void
+  onSelectionAction?: (action: 'ask' | 'translate', ctx: TextSelectionContext) => void
+  onBlockAsk?: (block: LayoutBlock, translatedText?: string) => void
+  onToast?: (msg: string, tone?: 'info' | 'success' | 'error') => void
+}
+
+interface RenderedPageSlot {
+  page: number
+  rowEl: HTMLDivElement
+  renderedScale: number
+  renderedMode: ReadingMode | null
+  renderedTranslationVersion: number
+  rendering: boolean
+  renderNonce: number
+  renderTask: { promise: Promise<void>; cancel(): void } | null
+  canvas: HTMLCanvasElement | null
+}
+
+function regionHasVisualInk(
+  canvas: HTMLCanvasElement,
+  region: NonTextRegion,
+  scale: number,
+  dpr: number,
+): boolean {
+  const sx = Math.max(0, Math.floor(region.x * scale * dpr))
+  const sy = Math.max(0, Math.floor(region.y * scale * dpr))
+  const sw = Math.min(canvas.width - sx, Math.floor(region.width * scale * dpr))
+  const sh = Math.min(canvas.height - sy, Math.floor(region.height * scale * dpr))
+  if (sw < 12 || sh < 12) return false
+
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return false
+
+  let data: Uint8ClampedArray
+  try {
+    data = ctx.getImageData(sx, sy, sw, sh).data
+  } catch {
+    return false
+  }
+
+  const stepX = Math.max(1, Math.floor(sw / 36))
+  const stepY = Math.max(1, Math.floor(sh / 36))
+  let nonWhite = 0
+  let total = 0
+
+  for (let y = 0; y < sh; y += stepY) {
+    for (let x = 0; x < sw; x += stepX) {
+      const idx = (y * sw + x) * 4
+      const r = data[idx]
+      const g = data[idx + 1]
+      const b = data[idx + 2]
+      const a = data[idx + 3]
+      total += 1
+      if (a > 20 && (r < 236 || g < 236 || b < 236)) {
+        nonWhite += 1
+      }
+    }
+  }
+
+  const ratio = nonWhite / Math.max(1, total)
+  return ratio >= 0.008 && nonWhite >= 4
+}
+
+function cropCanvasRegionDataUrl(
+  canvas: HTMLCanvasElement,
+  region: NonTextRegion,
+  scale: number,
+  dpr: number,
+): string | null {
+  const sx = Math.max(0, Math.floor(region.x * scale * dpr))
+  const sy = Math.max(0, Math.floor(region.y * scale * dpr))
+  const sw = Math.min(canvas.width - sx, Math.max(1, Math.ceil(region.width * scale * dpr)))
+  const sh = Math.min(canvas.height - sy, Math.max(1, Math.ceil(region.height * scale * dpr)))
+  if (sw <= 2 || sh <= 2) return null
+
+  const tmp = document.createElement('canvas')
+  tmp.width = sw
+  tmp.height = sh
+  const ctx = tmp.getContext('2d')
+  if (!ctx) return null
+  ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh)
+  return tmp.toDataURL('image/png')
+}
+
+/**
+ * Computes comfortable Chinese font size against the block's TRUE full column width so
+ * single-line sentences never wrap into 2 awkward lines when column space is available.
+ */
+function fitTranslatedFontSize(
+  block: LayoutBlock,
+  translatedText: string,
+  renderWidthPx: number,
+  scale: number,
+): number {
+  const basePx = block.fontSize * scale
+  const boxW = Math.max(48, renderWidthPx)
+  const boxH = Math.max(16, block.height * scale)
+
+  if (block.kind === 'title') {
+    return Math.max(14, Math.min(basePx * 0.94, 28))
+  }
+  if (block.kind === 'heading') {
+    return Math.max(11.5, Math.min(basePx * 0.96, 20))
+  }
+  if (block.kind === 'formula') {
+    return Math.max(10.5, Math.min(basePx * 0.95, 16))
+  }
+
+  // Strip LaTeX syntax noise when estimating visual width
+  const plainForWidth = translatedText.replace(/\$\$?([^$]+)\$\$?/g, (_m, inner: string) =>
+    inner.replace(/\\[a-zA-Z]+/g, 'x'),
+  )
+  let glyphUnits = 0
+  for (let i = 0; i < plainForWidth.length; i += 1) {
+    glyphUnits += plainForWidth.charCodeAt(i) > 127 ? 1.0 : 0.54
+  }
+  glyphUnits = Math.max(4, glyphUnits)
+
+  let fontPx = Math.min(basePx * 0.98, 16)
+  const minPx = Math.max(9, basePx * 0.72)
+  const lineRatio = 1.4
+
+  // If the original block was a single line, prioritize keeping it on 1 clean line when possible
+  const targetH = block.lineCount === 1 ? Math.max(boxH * 1.15, fontPx * lineRatio) : boxH * 1.15
+
+  for (let iter = 0; iter < 8; iter += 1) {
+    const charsPerLine = Math.max(4, Math.floor(boxW / Math.max(6, fontPx * 1.0)))
+    const estLines = Math.ceil(glyphUnits / charsPerLine)
+    const estHeight = estLines * fontPx * lineRatio
+    if (estHeight <= targetH || fontPx <= minPx) {
+      break
+    }
+    fontPx = Math.max(minPx, fontPx * 0.92)
+  }
+
+  return Math.round(fontPx * 10) / 10
+}
+
+export class PdfPaperViewer {
+  private readonly containerEl: HTMLElement
+  private readonly callbacks: PdfViewerCallbacks
+
+  private pdfDoc: PdfDocumentProxy | null = null
+  private currentPaper: PaperRecord | null = null
+  private mode: ReadingMode = 'side-by-side'
+  private interactionMode: InteractionMode = 'box'
+  private zoomMode: ZoomMode = 'fit-width'
+  private scale = 1.0
+  private currentPage = 1
+  private numPages = 0
+
+  private defaultPageDim = { width: 612, height: 792 }
+  private pageDims = new Map<number, { width: number; height: number }>()
+  private slots = new Map<number, RenderedPageSlot>()
+  private layouts = new Map<number, PageLayout>()
+  private translationStore: PaperTranslationStore | null = null
+  private translationVersions = new Map<number, number>()
+  private pageStatuses = new Map<number, PageTranslateStatus>()
+  private pageErrors = new Map<number, string>()
+  private translateQueue: number[] = []
+  private translatingActive = false
+  private translateGeneration = 0
+  private zoomRenderTimer: ReturnType<typeof setTimeout> | null = null
+
+  private observer: IntersectionObserver | null = null
+  private scrollRafId: number | null = null
+  private scrollHostEl: HTMLElement | null = null
+  private activeHoverBlockId: string | null = null
+  private selectionPopoverEl: HTMLDivElement | null = null
+  private currentSelectionCtx: TextSelectionContext | null = null
+  private altPeekActive = false
+
+  private readonly onDocSelectionChange: () => void
+  private readonly onViewportScroll: () => void
+  private readonly onKeyDown: (ev: KeyboardEvent) => void
+  private readonly onKeyUp: (ev: KeyboardEvent) => void
+
+  constructor(containerEl: HTMLElement, callbacks: PdfViewerCallbacks) {
+    this.containerEl = containerEl
+    this.callbacks = callbacks
+
+    this.containerEl.addEventListener('pointerover', (ev) => {
+      const el = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-block-id]')
+      if (!el) return
+      const id = el.dataset.blockId || null
+      if (id !== this.activeHoverBlockId) this.setHighlightedBlock(id)
+    })
+    this.containerEl.addEventListener('pointerout', (ev) => {
+      const from = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-block-id]')
+      const to = (ev.relatedTarget as HTMLElement | null)?.closest<HTMLElement>('[data-block-id]')
+      if (from && (!to || to.dataset.blockId !== from.dataset.blockId)) {
+        this.setHighlightedBlock(null)
+      }
+    })
+    this.containerEl.addEventListener('click', (ev) => {
+      const target = ev.target as HTMLElement | null
+      const actionBtn = target?.closest<HTMLButtonElement>('button[data-page-action]')
+      if (actionBtn) {
+        const page = Number(actionBtn.dataset.page || '0')
+        const action = actionBtn.dataset.pageAction
+        if (page > 0 && action === 'retranslate') {
+          this.translatePage(page, true)
+        }
+        return
+      }
+      const askBlockBtn = target?.closest<HTMLButtonElement>('button[data-ask-block-id]')
+      if (askBlockBtn) {
+        ev.stopPropagation()
+        const bid = askBlockBtn.dataset.askBlockId || ''
+        const page = Number(askBlockBtn.dataset.page || '0')
+        const layout = this.layouts.get(page)
+        const block = layout?.blocks.find((b) => b.id === bid)
+        if (block) {
+          const translated = this.translationStore?.pages[page]?.blocks[bid]
+          this.callbacks.onBlockAsk?.(block, translated)
+        }
+        return
+      }
+      // Clicking a display formula directly attaches it to Q&A for derivation/explanation
+      const formulaBlock = target?.closest<HTMLElement>('.pr-kind-formula[data-block-id]')
+      if (formulaBlock && (window.getSelection()?.isCollapsed ?? true)) {
+        const bid = formulaBlock.dataset.blockId || ''
+        const page = Number(formulaBlock.dataset.page || '0')
+        const layout = this.layouts.get(page)
+        const block = layout?.blocks.find((b) => b.id === bid)
+        if (block) {
+          const translated = this.translationStore?.pages[page]?.blocks[bid]
+          this.callbacks.onBlockAsk?.(block, translated)
+        }
+      }
+    })
+
+    this.onDocSelectionChange = () => this.handleSelectionChange()
+    document.addEventListener('mouseup', this.onDocSelectionChange)
+
+    this.onViewportScroll = () => {
+      if (this.scrollRafId !== null) return
+      this.scrollRafId = requestAnimationFrame(() => {
+        this.scrollRafId = null
+        this.updateCurrentPageFromViewport()
+      })
+    }
+
+    this.onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Alt' && this.mode === 'overlay' && !this.altPeekActive) {
+        this.altPeekActive = true
+        this.containerEl.classList.add('pr-alt-peek')
+      }
+    }
+    this.onKeyUp = (ev: KeyboardEvent) => {
+      if (ev.key === 'Alt' && this.altPeekActive) {
+        this.altPeekActive = false
+        this.containerEl.classList.remove('pr-alt-peek')
+      }
+    }
+    window.addEventListener('keydown', this.onKeyDown)
+    window.addEventListener('keyup', this.onKeyUp)
+  }
+
+  public getMode(): ReadingMode {
+    return this.mode
+  }
+
+  public getZoomMode(): ZoomMode {
+    return this.zoomMode
+  }
+
+  public getScale(): number {
+    return this.scale
+  }
+
+  public getCurrentPage(): number {
+    return this.currentPage
+  }
+
+  public getNumPages(): number {
+    return this.numPages
+  }
+
+  public getPageLayout(page: number): PageLayout | undefined {
+    return this.layouts.get(page)
+  }
+
+  public getPageTranslations(page: number): Record<string, string> {
+    return this.translationStore?.pages[page]?.blocks ?? {}
+  }
+
+  public setInteractionMode(next: InteractionMode): void {
+    this.interactionMode = next
+    if (next !== 'select') {
+      this.hideSelectionPopover()
+    }
+  }
+
+  public async getPagePlainText(page: number): Promise<string> {
+    const layout = await this.ensurePageLayout(page)
+    if (!layout) return ''
+    return layout.blocks.map((b) => b.text).join('\n\n')
+  }
+
+  public async getDocumentOutlineContext(maxPages = 4): Promise<string> {
+    if (!this.pdfDoc) return ''
+    const total = Math.min(this.numPages, maxPages)
+    const parts: string[] = []
+    for (let p = 1; p <= total; p += 1) {
+      const text = await this.getPagePlainText(p)
+      if (text) {
+        parts.push(`--- Page ${p} ---\n${text.slice(0, 2600)}`)
+      }
+    }
+    return parts.join('\n\n')
+  }
+
+  public async loadPaper(paper: PaperRecord, pdfBytes: Uint8Array, initialMode?: ReadingMode): Promise<number> {
+    this.translateGeneration += 1
+    this.translateQueue = []
+    this.translatingActive = false
+    this.hideSelectionPopover()
+
+    if (this.observer) {
+      this.observer.disconnect()
+      this.observer = null
+    }
+    if (this.pdfDoc) {
+      try {
+        await this.pdfDoc.destroy()
+      } catch {
+        // ignore
+      }
+      this.pdfDoc = null
+    }
+
+    this.slots.clear()
+    this.layouts.clear()
+    this.pageDims.clear()
+    this.translationVersions.clear()
+    this.pageStatuses.clear()
+    this.pageErrors.clear()
+    this.containerEl.innerHTML = ''
+    this.currentPaper = paper
+    if (initialMode) this.mode = initialMode
+    this.zoomMode = 'fit-width'
+
+    const pdfjs = await loadPdfJs()
+    const dataCopy = new Uint8Array(pdfBytes.byteLength)
+    dataCopy.set(pdfBytes)
+
+    const doc = await pdfjs.getDocument({
+      data: dataCopy,
+      useSystemFonts: true,
+      isEvalSupported: false,
+    }).promise
+
+    this.pdfDoc = doc
+    this.numPages = doc.numPages
+    this.currentPage = Math.max(1, Math.min(paper.lastPage || 1, doc.numPages))
+    this.translationStore = await loadTranslationStore(paper.id)
+
+    const translatedPages: number[] = []
+    for (const [pageStr, entry] of Object.entries(this.translationStore.pages)) {
+      const pNum = Number(pageStr)
+      if (pNum > 0 && entry && Object.keys(entry.blocks).length > 0) {
+        this.pageStatuses.set(pNum, 'done')
+        this.translationVersions.set(pNum, 1)
+        translatedPages.push(pNum)
+      }
+    }
+    if (translatedPages.length > 0) {
+      this.callbacks.onTranslatedPagesChange?.(translatedPages.sort((a, b) => a - b))
+    }
+
+    const firstPage = await doc.getPage(1)
+    const vp1 = firstPage.getViewport({ scale: 1.0 })
+    this.defaultPageDim = { width: vp1.width, height: vp1.height }
+    this.pageDims.set(1, { width: vp1.width, height: vp1.height })
+    this.scale = this.computeCurrentFitScale()
+    this.callbacks.onScaleChange?.(this.scale, this.zoomMode)
+
+    const frag = document.createDocumentFragment()
+    for (let p = 1; p <= doc.numPages; p += 1) {
+      const rowEl = document.createElement('div')
+      rowEl.className = 'pr-page-row'
+      rowEl.dataset.page = String(p)
+      rowEl.style.minHeight = `${Math.round(vp1.height * this.scale + 40)}px`
+      rowEl.innerHTML = this.renderSlotSkeletonHtml(p, Math.round(vp1.width * this.scale), Math.round(vp1.height * this.scale))
+      frag.appendChild(rowEl)
+      this.slots.set(p, {
+        page: p,
+        rowEl,
+        renderedScale: 0,
+        renderedMode: null,
+        renderedTranslationVersion: -1,
+        rendering: false,
+        renderNonce: 0,
+        renderTask: null,
+        canvas: null,
+      })
+    }
+    this.containerEl.appendChild(frag)
+    this.callbacks.onPageCountChange?.(doc.numPages)
+
+    this.setupIntersectionObserver()
+
+    if (this.currentPage > 1) {
+      this.scrollToPage(this.currentPage, false)
+    }
+    await this.renderVisibleWindow(this.currentPage)
+    if (this.mode !== 'original') {
+      this.schedulePageTranslation(this.currentPage)
+    }
+
+    return doc.numPages
+  }
+
+  public setMode(nextMode: ReadingMode): void {
+    if (this.mode === nextMode) return
+    this.mode = nextMode
+    this.hideSelectionPopover()
+    if (!this.pdfDoc) return
+
+    if (this.zoomMode === 'fit-width') {
+      this.scale = this.computeCurrentFitScale()
+    }
+    this.callbacks.onScaleChange?.(this.scale, this.zoomMode)
+    this.applyUniformScaleToAllSlots(this.scale)
+    void this.rerenderVisiblePages()
+    if (this.mode !== 'original') {
+      this.schedulePageTranslation(this.currentPage)
+    }
+  }
+
+  /**
+   * Manual global uniform zoom across ALL pages simultaneously.
+   */
+  public setScale(nextScale: number): void {
+    const clamped = computeUniformScale(
+      this.getViewportWidth(),
+      this.defaultPageDim.width,
+      this.mode,
+      'manual',
+      nextScale,
+    )
+    this.zoomMode = 'manual'
+    if (Math.abs(clamped - this.scale) < 0.005) {
+      this.callbacks.onScaleChange?.(this.scale, this.zoomMode)
+      return
+    }
+    this.scale = clamped
+    this.callbacks.onScaleChange?.(this.scale, this.zoomMode)
+    this.applyUniformScaleToAllSlots(clamped)
+    this.scheduleCrispRerenderAfterZoom()
+  }
+
+  /**
+   * Switches back to global `fit-width` mode and uniformly fits ALL pages to the full stage width.
+   */
+  public fitWidth(): number {
+    this.zoomMode = 'fit-width'
+    if (!this.pdfDoc) return this.scale
+    const next = this.computeCurrentFitScale()
+    this.scale = next
+    this.callbacks.onScaleChange?.(this.scale, this.zoomMode)
+    this.applyUniformScaleToAllSlots(next)
+    this.scheduleCrispRerenderAfterZoom()
+    return this.scale
+  }
+
+  /**
+   * Called on window resize or right panel toggle: if currently in `fit-width` mode,
+   * uniformly refits ALL pages to the new stage width!
+   */
+  public handleContainerResize(): void {
+    if (!this.pdfDoc || this.zoomMode !== 'fit-width') return
+    const next = this.computeCurrentFitScale()
+    if (Math.abs(next - this.scale) < 0.01) return
+    this.scale = next
+    this.callbacks.onScaleChange?.(this.scale, this.zoomMode)
+    this.applyUniformScaleToAllSlots(next)
+    this.scheduleCrispRerenderAfterZoom()
+  }
+
+  /**
+   * Updates EVERY page slot's geometry uniformly so zooming affects the entire document
+   * immediately (never single-page-by-single-page!).
+   */
+  private applyUniformScaleToAllSlots(targetScale: number): void {
+    const scrollViewport = this.containerEl.parentElement
+    const prevScrollHeight = scrollViewport ? scrollViewport.scrollHeight : 0
+    const prevScrollTop = scrollViewport ? scrollViewport.scrollTop : 0
+    const scrollRatio = prevScrollHeight > 0 ? prevScrollTop / prevScrollHeight : 0
+
+    for (const slot of this.slots.values()) {
+      const dim = this.pageDims.get(slot.page) ?? this.defaultPageDim
+      const pageW = Math.round(dim.width * targetScale)
+      const pageH = Math.round(dim.height * targetScale)
+
+      slot.rowEl.style.minHeight = `${pageH + 40}px`
+
+      // Smoothly scale skeleton placeholders
+      const skel = slot.rowEl.querySelector<HTMLElement>('.pr-page-skeleton')
+      if (skel) {
+        skel.style.width = `${pageW}px`
+        skel.style.height = `${pageH}px`
+      }
+
+      // Immediately CSS-scale already-rendered PDF surfaces & canvases uniformly (double-buffered — NEVER cleared until new render finishes!)
+      const pdfSurface = slot.rowEl.querySelector<HTMLElement>('.pr-pdf-surface')
+      if (pdfSurface) {
+        pdfSurface.style.width = `${pageW}px`
+        pdfSurface.style.height = `${pageH}px`
+        pdfSurface.dataset.scale = String(targetScale)
+      }
+      if (slot.canvas) {
+        slot.canvas.style.width = `${pageW}px`
+        slot.canvas.style.height = `${pageH}px`
+      }
+
+      const transSurface = slot.rowEl.querySelector<HTMLElement>('.pr-translated-surface')
+      if (transSurface) {
+        transSurface.style.width = `${pageW}px`
+        transSurface.style.minHeight = `${pageH}px`
+        transSurface.dataset.scale = String(targetScale)
+      }
+
+      // Mark slot stale so crisp HiDPI re-render runs for visible pages & on scroll
+      slot.renderedScale = 0
+    }
+
+    // Preserve vertical scroll position ratio so zooming stays anchored instead of jumping pages
+    if (scrollViewport && prevScrollHeight > 0 && prevScrollTop > 0) {
+      const nextScrollHeight = scrollViewport.scrollHeight
+      scrollViewport.scrollTop = Math.round(scrollRatio * nextScrollHeight)
+    }
+  }
+
+  private scheduleCrispRerenderAfterZoom(): void {
+    if (this.zoomRenderTimer) clearTimeout(this.zoomRenderTimer)
+    this.zoomRenderTimer = setTimeout(() => {
+      void this.rerenderVisiblePages()
+    }, 90)
+  }
+
+  public scrollToPage(page: number, flash = true): void {
+    const clamped = Math.max(1, Math.min(this.numPages || 1, page))
+    const slot = this.slots.get(clamped)
+    if (!slot) return
+    this.currentPage = clamped
+    this.callbacks.onCurrentPageChange?.(clamped)
+    slot.rowEl.scrollIntoView({ behavior: flash ? 'smooth' : 'auto', block: 'start' })
+    void this.renderVisibleWindow(clamped)
+    if (flash) {
+      slot.rowEl.classList.remove('pr-page-flash')
+      void slot.rowEl.offsetWidth
+      slot.rowEl.classList.add('pr-page-flash')
+      setTimeout(() => slot.rowEl.classList.remove('pr-page-flash'), 1400)
+    }
+    if (this.mode !== 'original') {
+      this.schedulePageTranslation(clamped)
+    }
+  }
+
+  public translatePage(page: number, force = false): void {
+    if (!this.pdfDoc || !this.currentPaper) return
+    const clamped = Math.max(1, Math.min(this.numPages, page))
+    if (force && this.translationStore) {
+      delete this.translationStore.pages[clamped]
+      this.pageErrors.delete(clamped)
+      this.pageStatuses.set(clamped, 'queued')
+      this.callbacks.onTranslateStatusChange?.(clamped, 'queued')
+      void this.renderPage(clamped, true)
+    }
+    this.enqueueTranslation(clamped, true)
+  }
+
+  public destroy(): void {
+    this.translateGeneration += 1
+    if (this.zoomRenderTimer) clearTimeout(this.zoomRenderTimer)
+    if (this.scrollRafId !== null) {
+      cancelAnimationFrame(this.scrollRafId)
+      this.scrollRafId = null
+    }
+    if (this.scrollHostEl) {
+      this.scrollHostEl.removeEventListener('scroll', this.onViewportScroll)
+      this.scrollHostEl = null
+    }
+    if (this.observer) this.observer.disconnect()
+    for (const slot of this.slots.values()) {
+      slot.renderNonce += 1
+      try {
+        slot.renderTask?.cancel()
+      } catch {
+        // ignore
+      }
+      slot.renderTask = null
+    }
+    document.removeEventListener('mouseup', this.onDocSelectionChange)
+    window.removeEventListener('keydown', this.onKeyDown)
+    window.removeEventListener('keyup', this.onKeyUp)
+    this.hideSelectionPopover()
+    if (this.pdfDoc) {
+      void this.pdfDoc.destroy()
+      this.pdfDoc = null
+    }
+  }
+
+  private getViewportWidth(): number {
+    const scrollViewport = this.containerEl.parentElement
+    if (scrollViewport && scrollViewport.clientWidth > 0) {
+      return scrollViewport.clientWidth
+    }
+    return this.containerEl.clientWidth || 800
+  }
+
+  private computeCurrentFitScale(): number {
+    const curDim = this.pageDims.get(this.currentPage) ?? this.defaultPageDim
+    return computeUniformScale(this.getViewportWidth(), curDim.width, this.mode, 'fit-width', this.scale)
+  }
+
+  private setupIntersectionObserver(): void {
+    const rootEl = this.containerEl.parentElement
+    if (this.scrollHostEl && this.scrollHostEl !== rootEl) {
+      this.scrollHostEl.removeEventListener('scroll', this.onViewportScroll)
+    }
+    this.scrollHostEl = rootEl
+    if (rootEl) {
+      rootEl.addEventListener('scroll', this.onViewportScroll, { passive: true })
+    }
+
+    // IntersectionObserver with generous vertical rootMargin is strictly for lazy canvas prefetching;
+    // currentPage is computed purely from the REAL viewport overlap (`updateCurrentPageFromViewport`)
+    // so the page indicator never drifts ahead by 1-2 prefetched pages!
+    this.observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const p = Number((entry.target as HTMLElement).dataset.page || '0')
+          if (!p) continue
+          if (entry.isIntersecting) {
+            void this.renderPage(p)
+          }
+        }
+      },
+      {
+        root: rootEl,
+        rootMargin: '520px 0px 520px 0px',
+        threshold: [0.01, 0.25],
+      },
+    )
+    for (const slot of this.slots.values()) {
+      this.observer.observe(slot.rowEl)
+    }
+    this.updateCurrentPageFromViewport()
+  }
+
+  private updateCurrentPageFromViewport(): void {
+    const scrollViewport = this.containerEl.parentElement
+    if (!scrollViewport || this.slots.size === 0) return
+    const vRect = scrollViewport.getBoundingClientRect()
+    if (vRect.height <= 0) return
+    const vCenter = (vRect.top + vRect.bottom) * 0.5
+
+    let bestPage = this.currentPage
+    let bestVisiblePx = -1
+    let bestCenterDist = Infinity
+
+    for (const slot of this.slots.values()) {
+      const r = slot.rowEl.getBoundingClientRect()
+      const visiblePx = Math.max(0, Math.min(r.bottom, vRect.bottom) - Math.max(r.top, vRect.top))
+      const centerDist = Math.abs((r.top + r.bottom) * 0.5 - vCenter)
+      if (
+        visiblePx > bestVisiblePx + 4 ||
+        (Math.abs(visiblePx - bestVisiblePx) <= 4 && centerDist < bestCenterDist)
+      ) {
+        bestVisiblePx = visiblePx
+        bestCenterDist = centerDist
+        bestPage = slot.page
+      }
+    }
+
+    if (bestVisiblePx > 0 && bestPage !== this.currentPage) {
+      this.currentPage = bestPage
+      this.callbacks.onCurrentPageChange?.(bestPage)
+      if (this.mode !== 'original') {
+        this.schedulePageTranslation(bestPage)
+      }
+    }
+  }
+
+  private async renderVisibleWindow(centerPage: number): Promise<void> {
+    const pages = [centerPage, centerPage + 1, centerPage - 1, centerPage + 2].filter(
+      (p) => p >= 1 && p <= this.numPages,
+    )
+    for (const p of pages) {
+      await this.renderPage(p)
+    }
+  }
+
+  private getVisiblePageNumbers(): number[] {
+    const visible = new Set<number>()
+    const scrollViewport = this.containerEl.parentElement
+    if (scrollViewport) {
+      const vRect = scrollViewport.getBoundingClientRect()
+      const margin = 420
+      for (const slot of this.slots.values()) {
+        const r = slot.rowEl.getBoundingClientRect()
+        if (r.bottom >= vRect.top - margin && r.top <= vRect.bottom + margin) {
+          visible.add(slot.page)
+        }
+      }
+    }
+    for (const p of [this.currentPage, this.currentPage - 1, this.currentPage + 1]) {
+      if (p >= 1 && p <= this.numPages) visible.add(p)
+    }
+    return Array.from(visible).sort((a, b) => a - b)
+  }
+
+  private async rerenderVisiblePages(): Promise<void> {
+    const pages = this.getVisiblePageNumbers()
+    for (const slot of this.slots.values()) {
+      slot.renderedMode = null
+      slot.renderedScale = 0
+    }
+    await Promise.all(pages.map((p) => this.renderPage(p, true)))
+  }
+
+  private async ensurePageLayout(pageNum: number): Promise<PageLayout | null> {
+    const cached = this.layouts.get(pageNum)
+    if (cached) return cached
+    if (!this.pdfDoc) return null
+
+    const pdfjs = await loadPdfJs()
+    const pdfPage = await this.pdfDoc.getPage(pageNum)
+    const viewport = pdfPage.getViewport({ scale: 1.0 })
+    this.pageDims.set(pageNum, { width: viewport.width, height: viewport.height })
+    const textContent = await pdfPage.getTextContent()
+    const rawItems = extractRawTextItems(pdfjs, viewport, textContent.items)
+
+    const layout = analyzePageLayout(rawItems, viewport.width, viewport.height, pageNum)
+    this.layouts.set(pageNum, layout)
+    return layout
+  }
+
+  private renderSlotSkeletonHtml(pageNum: number, widthPx: number, heightPx: number): string {
+    return `
+      <div class="pr-page-bar">
+        <span class="pr-page-label dsh-num">第 ${pageNum} 页</span>
+        <span class="pr-status-pill">加载中…</span>
+      </div>
+      <div class="pr-page-skeleton" style="width:${widthPx}px;height:${heightPx}px"></div>
+    `
+  }
+
+  private async renderPage(pageNum: number, force = false): Promise<void> {
+    const slot = this.slots.get(pageNum)
+    if (!slot || !this.pdfDoc) return
+
+    const targetScale = this.scale
+    const targetMode = this.mode
+    const tVer = this.translationVersions.get(pageNum) ?? 0
+    if (
+      !force &&
+      !slot.rendering &&
+      slot.renderedMode === targetMode &&
+      Math.abs(slot.renderedScale - targetScale) < 0.005 &&
+      slot.renderedTranslationVersion === tVer
+    ) {
+      return
+    }
+
+    // Cancel any superseded in-flight render on this page instead of silently dropping the update
+    const nonce = ++slot.renderNonce
+    if (slot.renderTask) {
+      try {
+        slot.renderTask.cancel()
+      } catch {
+        // ignore cancel race
+      }
+      slot.renderTask = null
+    }
+
+    slot.rendering = true
+    try {
+      const pdfPage = await this.pdfDoc.getPage(pageNum)
+      if (nonce !== slot.renderNonce) return
+      const layout = await this.ensurePageLayout(pageNum)
+      if (nonce !== slot.renderNonce) return
+
+      const viewport = pdfPage.getViewport({ scale: targetScale })
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
+      const pageW = Math.round(viewport.width)
+      const pageH = Math.round(viewport.height)
+
+      // DOUBLE-BUFFER: render onto a detached offscreen canvas FIRST so the existing
+      // CSS-scaled canvas stays visible with ZERO blank flash while PDF.js rasterizes!
+      const canvas = document.createElement('canvas')
+      canvas.className = 'pr-pdf-canvas'
+      canvas.width = Math.round(viewport.width * dpr)
+      canvas.height = Math.round(viewport.height * dpr)
+      canvas.style.width = `${pageW}px`
+      canvas.style.height = `${pageH}px`
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      if (ctx) {
+        ctx.fillStyle = '#FFFFFF'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        const task = pdfPage.render({
+          canvasContext: ctx,
+          viewport,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+        })
+        slot.renderTask = task
+        try {
+          await task.promise
+        } catch (renderErr) {
+          if (nonce !== slot.renderNonce) return
+          const errName = (renderErr as { name?: string })?.name || ''
+          if (errName === 'RenderingCancelledException') return
+          throw renderErr
+        } finally {
+          if (slot.renderTask === task) slot.renderTask = null
+        }
+      }
+
+      if (nonce !== slot.renderNonce) return
+
+      // Build complete replacement DOM fragment offscreen, then swap atomically
+      const frag = document.createDocumentFragment()
+
+      const bar = document.createElement('div')
+      bar.className = 'pr-page-bar'
+      const status = this.pageStatuses.get(pageNum) ?? 'idle'
+      const colBadge = layout ? (layout.columnCount === 2 ? '双栏排版' : '单栏排版') : ''
+      const statusText = this.formatStatusLabel(status)
+
+      bar.innerHTML = `
+        <div class="pr-page-bar-left">
+          <span class="pr-page-label dsh-num">第 ${pageNum} 页</span>
+          ${colBadge ? `<span class="pr-meta-pill">${colBadge}</span>` : ''}
+        </div>
+        <div class="pr-page-bar-right">
+          ${targetMode !== 'original' ? `<span class="pr-status-pill" data-status="${status}">${statusText}</span>` : ''}
+          ${
+            targetMode !== 'original'
+              ? `<button type="button" class="pr-mini-btn" data-page-action="retranslate" data-page="${pageNum}" title="纯 API 翻译 / 重新翻译此页">${status === 'done' ? '重译' : '翻译此页'}</button>`
+              : ''
+          }
+        </div>
+      `
+      frag.appendChild(bar)
+
+      const frame = document.createElement('div')
+      frame.className = `pr-page-frame pr-mode-${targetMode}`
+      frag.appendChild(frame)
+
+      const origSurface = document.createElement('div')
+      origSurface.className = 'pr-pdf-surface'
+      origSurface.dataset.page = String(pageNum)
+      origSurface.dataset.scale = String(targetScale)
+      origSurface.style.width = `${pageW}px`
+      origSurface.style.height = `${pageH}px`
+      origSurface.appendChild(canvas)
+
+      if (layout) {
+        origSurface.appendChild(this.buildTextLayer(layout, targetScale))
+      }
+
+      const pageTrans = this.translationStore?.pages[pageNum]?.blocks ?? {}
+      if (targetMode === 'overlay' && layout) {
+        origSurface.appendChild(this.buildOverlayLayer(layout, pageTrans, targetScale, status))
+      }
+
+      frame.appendChild(origSurface)
+
+      let transSurface: HTMLDivElement | null = null
+      if (targetMode === 'side-by-side' && layout) {
+        transSurface = this.buildSideBySidePage(layout, pageTrans, canvas, targetScale, dpr, status)
+        frame.appendChild(transSurface)
+      }
+
+      slot.rowEl.style.minHeight = `${pageH + 40}px`
+      slot.rowEl.replaceChildren(frag)
+      slot.canvas = canvas
+      slot.renderedScale = targetScale
+      slot.renderedMode = targetMode
+      slot.renderedTranslationVersion = tVer
+
+      // Run post-mount DOM collision-free vertical reflow on Side-by-Side translated sheet
+      if (transSurface && layout && !transSurface.classList.contains('is-sheet-empty')) {
+        const targetEl = transSurface
+        const baseH = pageH
+        requestAnimationFrame(() => {
+          if (nonce !== slot.renderNonce) return
+          this.reflowSideBySideSurface(targetEl, baseH)
+        })
+      }
+    } catch (err) {
+      if (nonce === slot.renderNonce) {
+        console.warn(`[paper-reader] renderPage(${pageNum}) failed:`, err)
+      }
+    } finally {
+      if (nonce === slot.renderNonce) {
+        slot.rendering = false
+      }
+    }
+  }
+
+  private buildTextLayer(layout: PageLayout, scale: number): HTMLDivElement {
+    const layer = document.createElement('div')
+    layer.className = 'pr-text-layer'
+    layer.dataset.page = String(layout.page)
+
+    for (const block of layout.blocks) {
+      const box = document.createElement('div')
+      box.className = `pr-orig-block pr-kind-${block.kind}`
+      box.dataset.blockId = block.id
+      box.dataset.page = String(layout.page)
+      box.style.left = `${block.x * scale}px`
+      box.style.top = `${block.y * scale}px`
+      box.style.width = `${block.width * scale}px`
+      box.style.height = `${block.height * scale}px`
+      box.style.fontSize = `${Math.max(8, block.fontSize * scale * 0.92)}px`
+      box.style.lineHeight = `${Math.max(10, block.lineHeight * scale)}px`
+      box.textContent = block.text
+      layer.appendChild(box)
+    }
+
+    return layer
+  }
+
+  private computeBlockRenderRect(block: LayoutBlock, layout: PageLayout, scale: number): { left: number; width: number } {
+    // Use true column width so translated prose never wraps into 2 lines prematurely!
+    const colBound =
+      block.column === -1
+        ? layout.columnBounds.full
+        : block.column === 1 && layout.columnBounds.col1
+          ? layout.columnBounds.col1
+          : layout.columnBounds.col0
+
+    const leftUnscaled =
+      block.kind === 'title' ? block.x : Math.min(block.x, block.columnLeft)
+    const maxRight =
+      block.column === 0 && layout.columnCount === 2 && layout.columnSplitX
+        ? layout.columnSplitX - 4
+        : Math.max(colBound.right, block.x + block.width)
+    const widthUnscaled = Math.max(
+      block.width,
+      Math.min(block.columnWidth, Math.max(40, maxRight - leftUnscaled)),
+    )
+    return {
+      left: leftUnscaled * scale,
+      width: widthUnscaled * scale,
+    }
+  }
+
+  private buildOverlayLayer(
+    layout: PageLayout,
+    translations: Record<string, string>,
+    scale: number,
+    status: PageTranslateStatus,
+  ): HTMLDivElement {
+    const layer = document.createElement('div')
+    layer.className = 'pr-overlay-layer'
+
+    for (const block of layout.blocks) {
+      if (!block.translatable) continue
+      // Display formulas & tables stay razor-sharp underneath in Overlay mode!
+      if (block.kind === 'formula' || block.kind === 'table') continue
+      const zh = translations[block.id]
+
+      if (!zh) {
+        if (status === 'translating' || status === 'queued') {
+          const rect = this.computeBlockRenderRect(block, layout, scale)
+          const el = document.createElement('div')
+          el.className = `pr-overlay-block pr-kind-${block.kind} is-pending`
+          el.style.left = `${Math.max(0, rect.left - 2)}px`
+          el.style.top = `${Math.max(0, block.y * scale - 1)}px`
+          el.style.width = `${rect.width + 4}px`
+          el.style.minHeight = `${block.height * scale + 2}px`
+          el.innerHTML = '<span class="pr-block-shimmer"></span>'
+          layer.appendChild(el)
+        }
+        continue
+      }
+
+      const rect = this.computeBlockRenderRect(block, layout, scale)
+      const rendered = renderTranslatedBlockHtml(zh)
+      const el = document.createElement('div')
+      el.className = `pr-overlay-block pr-kind-${block.kind}`
+      el.dataset.blockId = block.id
+      el.dataset.page = String(layout.page)
+      el.style.left = `${Math.max(0, rect.left - 2)}px`
+      el.style.top = `${Math.max(0, block.y * scale - 1)}px`
+      el.style.width = `${rect.width + 4}px`
+      el.style.minHeight = `${block.height * scale + 2}px`
+
+      const fittedPx = fitTranslatedFontSize(block, zh, rect.width, scale)
+      el.style.fontSize = `${fittedPx}px`
+      el.style.lineHeight = `${Math.round(fittedPx * 1.42 * 10) / 10}px`
+      el.title = '按住 Alt 查看英文原文 · 悬停点击可追问'
+
+      const span = document.createElement('span')
+      span.className = 'pr-trans-text'
+      span.innerHTML = rendered.html
+      el.appendChild(span)
+      el.appendChild(this.createBlockAskButton(block, '追问'))
+      layer.appendChild(el)
+    }
+
+    return layer
+  }
+
+  private buildSideBySidePage(
+    layout: PageLayout,
+    translations: Record<string, string>,
+    origCanvas: HTMLCanvasElement,
+    scale: number,
+    dpr: number,
+    status: PageTranslateStatus,
+  ): HTMLDivElement {
+    const pageW = Math.round(layout.width * scale)
+    const pageH = Math.round(layout.height * scale)
+
+    const surface = document.createElement('div')
+    surface.className = 'pr-translated-surface'
+    surface.dataset.page = String(layout.page)
+    surface.dataset.scale = String(scale)
+    surface.style.width = `${pageW}px`
+    surface.style.minHeight = `${pageH}px`
+
+    const hasTranslations = Object.keys(translations).length > 0
+
+    if (!hasTranslations) {
+      surface.classList.add('is-sheet-empty')
+      const stateWrap = document.createElement('div')
+      stateWrap.className = 'pr-sheet-state'
+      stateWrap.innerHTML = this.renderSheetEmptyStateHtml(layout.page, status)
+      surface.appendChild(stateWrap)
+      return surface
+    }
+
+    const blockMap = new Map<string, LayoutBlock>(layout.blocks.map((b) => [b.id, b]))
+    const splitX = layout.columnSplitX ?? layout.width * 0.5
+    const inferRegionCol = (r: NonTextRegion): -1 | 0 | 1 => {
+      if (r.blockId) {
+        const blk = blockMap.get(r.blockId)
+        if (blk) return blk.column
+      }
+      if (layout.columnCount === 1) return 0
+      if (r.x + r.width <= splitX + 8) return 0
+      if (r.x >= splitX - 8) return 1
+      return -1
+    }
+
+    // 1. Place razor-sharp HiDPI cropped Table plates, Display Equation plates (+ optional condition translation), and Figure plates!
+    for (const region of layout.nonTextRegions) {
+      if (!regionHasVisualInk(origCanvas, region, scale, dpr)) continue
+      const cropUrl = cropCanvasRegionDataUrl(origCanvas, region, scale, dpr)
+      if (!cropUrl) continue
+
+      const col = inferRegionCol(region)
+      const fig = document.createElement('div')
+      fig.className = `pr-figure-crop pr-figure-${region.kind}`
+      fig.dataset.regionId = region.id
+      fig.dataset.flowId = `r:${region.id}`
+      fig.dataset.flowCol = String(col)
+      fig.dataset.flowX = String(Math.round(region.x * scale))
+      fig.dataset.flowY = String(Math.round(region.y * scale))
+      fig.dataset.page = String(layout.page)
+      if (region.blockId) {
+        fig.dataset.blockId = region.blockId
+      }
+      fig.style.left = `${region.x * scale}px`
+      fig.style.top = `${region.y * scale}px`
+      fig.style.width = `${region.width * scale}px`
+
+      const img = document.createElement('img')
+      img.src = cropUrl
+      img.style.width = '100%'
+      img.style.height = `${Math.round(region.height * scale)}px`
+      img.alt =
+        region.kind === 'table'
+          ? '表格原图'
+          : region.kind === 'formula'
+            ? '公式原图'
+            : '图表原图'
+      img.draggable = false
+      fig.appendChild(img)
+
+      // If this is a display formula WITH translated English condition prose (`where` -> `其中`, etc.),
+      // render the crisp Chinese condition note right below the preserved HiDPI equation crop!
+      if (region.kind === 'formula' && region.blockId) {
+        const formulaBlock = blockMap.get(region.blockId)
+        const condZh = translations[region.blockId]
+        if (formulaBlock && condZh) {
+          const condEl = document.createElement('div')
+          condEl.className = 'pr-formula-cond-note'
+          const rendered = renderTranslatedBlockHtml(condZh)
+          condEl.innerHTML = rendered.html
+          fig.appendChild(condEl)
+        }
+        if (formulaBlock) {
+          fig.classList.add('pr-kind-formula')
+          fig.title = '点击推导 / 追问公式'
+          fig.appendChild(this.createBlockAskButton(formulaBlock, '推导'))
+        }
+      } else if (region.kind === 'table' && region.blockId) {
+        const tableBlock = blockMap.get(region.blockId)
+        if (tableBlock) {
+          fig.appendChild(this.createBlockAskButton(tableBlock, '解读表格'))
+        }
+      }
+
+      surface.appendChild(fig)
+    }
+
+    // 2. Place translated prose, headings, captions, footnotes at true full column width
+    for (const block of layout.blocks) {
+      if (block.kind === 'header-footer' || block.kind === 'table' || block.kind === 'formula') {
+        continue
+      }
+
+      const zh = translations[block.id]
+      if (!zh) continue
+
+      const rect = this.computeBlockRenderRect(block, layout, scale)
+      const rendered = renderTranslatedBlockHtml(zh)
+      const el = document.createElement('div')
+      el.className = `pr-trans-block pr-kind-${block.kind}`
+      el.dataset.blockId = block.id
+      el.dataset.flowId = `b:${block.id}`
+      el.dataset.flowCol = String(block.column)
+      el.dataset.flowX = String(Math.round(rect.left))
+      el.dataset.flowY = String(Math.round(block.y * scale))
+      el.dataset.page = String(layout.page)
+      el.style.left = `${rect.left}px`
+      el.style.top = `${block.y * scale}px`
+      el.style.width = `${rect.width}px`
+
+      const fittedPx = fitTranslatedFontSize(block, zh, rect.width, scale)
+      el.style.fontSize = `${fittedPx}px`
+      el.style.lineHeight = `${Math.round(fittedPx * 1.44 * 10) / 10}px`
+
+      const span = document.createElement('span')
+      span.className = 'pr-trans-text'
+      span.innerHTML = rendered.html
+      el.appendChild(span)
+      el.appendChild(this.createBlockAskButton(block, '追问'))
+
+      surface.appendChild(el)
+    }
+
+    return surface
+  }
+
+  /**
+   * Measures real rendered DOM heights on the Side-by-Side translated surface and applies
+   * `resolveVerticalOverlaps` so paragraphs, formulas, tables, and figures NEVER collide!
+   */
+  private reflowSideBySideSurface(surface: HTMLDivElement, baseHeight: number): void {
+    const nodes = Array.from(surface.querySelectorAll<HTMLElement>('[data-flow-id]'))
+    if (nodes.length === 0) return
+
+    const flowItems: VerticalFlowItem[] = []
+    const elById = new Map<string, HTMLElement>()
+
+    for (const el of nodes) {
+      const id = el.dataset.flowId || ''
+      if (!id) continue
+      const colRaw = Number(el.dataset.flowCol || '0')
+      const column: -1 | 0 | 1 = colRaw === -1 ? -1 : colRaw === 1 ? 1 : 0
+      const x = Number(el.dataset.flowX || '0')
+      const y = Number(el.dataset.flowY || '0')
+      const width = el.offsetWidth || 100
+      const height = Math.max(12, el.offsetHeight || 16)
+      flowItems.push({ id, column, x, y, width, height })
+      elById.set(id, el)
+    }
+
+    const { positions, contentBottom } = resolveVerticalOverlaps(flowItems, 6)
+    for (const [id, nextY] of positions) {
+      const el = elById.get(id)
+      if (el) el.style.top = `${nextY}px`
+    }
+    const finalHeight = Math.max(baseHeight, contentBottom + 24)
+    surface.style.minHeight = `${finalHeight}px`
+  }
+
+  private createBlockAskButton(block: LayoutBlock, label: string): HTMLButtonElement {
+    const askBtn = document.createElement('button')
+    askBtn.type = 'button'
+    askBtn.className = 'pr-block-ask-btn'
+    askBtn.dataset.askBlockId = block.id
+    askBtn.dataset.page = String(block.page)
+    askBtn.textContent = label
+    return askBtn
+  }
+
+  private setHighlightedBlock(blockId: string | null): void {
+    if (this.activeHoverBlockId) {
+      this.containerEl
+        .querySelectorAll<HTMLElement>(`[data-block-id="${CSS.escape(this.activeHoverBlockId)}"]`)
+        .forEach((el) => el.classList.remove('is-paired-hover'))
+    }
+    this.activeHoverBlockId = blockId
+    if (blockId) {
+      this.containerEl
+        .querySelectorAll<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"]`)
+        .forEach((el) => el.classList.add('is-paired-hover'))
+    }
+  }
+
+  /* ---------------- Text Selection Popover ---------------- */
+
+  private handleSelectionChange(): void {
+    if (this.interactionMode !== 'select') {
+      this.hideSelectionPopover()
+      return
+    }
+    const sel = window.getSelection()
+    if (!sel || sel.isCollapsed) {
+      this.hideSelectionPopover()
+      return
+    }
+    const text = sel.toString().replace(/\s+/g, ' ').trim()
+    if (text.length < 3) {
+      this.hideSelectionPopover()
+      return
+    }
+    const anchorEl =
+      sel.anchorNode instanceof HTMLElement ? sel.anchorNode : sel.anchorNode?.parentElement
+    if (!anchorEl || !this.containerEl.contains(anchorEl)) {
+      this.hideSelectionPopover()
+      return
+    }
+
+    const pageEl = anchorEl.closest<HTMLElement>('[data-page]')
+    const blockEl = anchorEl.closest<HTMLElement>('[data-block-id]')
+    const page = Number(pageEl?.dataset.page || String(this.currentPage))
+    const range = sel.getRangeAt(0)
+    const rect = range.getBoundingClientRect()
+    if (rect.width === 0 && rect.height === 0) return
+
+    this.currentSelectionCtx = {
+      page,
+      text: text.slice(0, 1600),
+      blockId: blockEl?.dataset.blockId,
+      kind: 'selection',
+    }
+    this.showSelectionPopover(rect)
+  }
+
+  private showSelectionPopover(rect: DOMRect): void {
+    if (!this.selectionPopoverEl) {
+      const pop = document.createElement('div')
+      pop.className = 'pr-selection-popover'
+      pop.innerHTML = `
+        <button type="button" data-sel-act="translate">精译选区</button>
+        <button type="button" data-sel-act="ask">AI 追问</button>
+        <button type="button" data-sel-act="copy">复制</button>
+      `
+      pop.addEventListener('mousedown', (ev) => ev.preventDefault())
+      pop.addEventListener('click', (ev) => {
+        const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-sel-act]')
+        if (!btn || !this.currentSelectionCtx) return
+        const act = btn.dataset.selAct
+        const ctx = this.currentSelectionCtx
+        if (act === 'copy') {
+          void navigator.clipboard?.writeText?.(ctx.text)
+          void window.DSHApp?.system?.copyText?.(ctx.text)
+          this.callbacks.onToast?.('已复制选中文字', 'success')
+        } else if (act === 'ask' || act === 'translate') {
+          this.callbacks.onSelectionAction?.(act, ctx)
+        }
+        window.getSelection()?.removeAllRanges()
+        this.hideSelectionPopover()
+      })
+      document.body.appendChild(pop)
+      this.selectionPopoverEl = pop
+    }
+
+    const pop = this.selectionPopoverEl
+    pop.style.display = 'inline-flex'
+    const top = Math.max(52, rect.top - 40)
+    const left = Math.max(16, Math.min(window.innerWidth - 220, rect.left + rect.width / 2 - 96))
+    pop.style.top = `${top}px`
+    pop.style.left = `${left}px`
+  }
+
+  private hideSelectionPopover(): void {
+    if (this.selectionPopoverEl) {
+      this.selectionPopoverEl.style.display = 'none'
+    }
+    this.currentSelectionCtx = null
+  }
+
+  /* ---------------- 100% Pure Direct LLM Translation Queue (ZERO DSH SESSIONS!) ---------------- */
+
+  private schedulePageTranslation(page: number): void {
+    this.enqueueTranslation(page, true)
+    if (page + 1 <= this.numPages) {
+      this.enqueueTranslation(page + 1, false)
+    }
+  }
+
+  private enqueueTranslation(page: number, highPriority: boolean): void {
+    if (!this.currentPaper || !this.translationStore) return
+    const existing = this.translationStore.pages[page]
+    if (existing && Object.keys(existing.blocks).length > 0) return
+
+    const st = this.pageStatuses.get(page)
+    if (st === 'translating') return
+
+    this.translateQueue = this.translateQueue.filter((p) => p !== page)
+    if (highPriority) {
+      this.translateQueue.unshift(page)
+    } else {
+      this.translateQueue.push(page)
+    }
+    this.pageErrors.delete(page)
+    this.pageStatuses.set(page, 'queued')
+    this.callbacks.onTranslateStatusChange?.(page, 'queued')
+    this.updateSlotStatusBadge(page)
+
+    if (!this.translatingActive) {
+      void this.drainTranslationQueue()
+    }
+  }
+
+  private async drainTranslationQueue(): Promise<void> {
+    if (this.translatingActive) return
+    this.translatingActive = true
+    const gen = this.translateGeneration
+
+    try {
+      while (this.translateQueue.length > 0 && gen === this.translateGeneration) {
+        const page = this.translateQueue.shift()!
+        if (!this.currentPaper || !this.translationStore) break
+        if (this.translationStore.pages[page] && Object.keys(this.translationStore.pages[page].blocks).length > 0) {
+          continue
+        }
+
+        this.pageStatuses.set(page, 'translating')
+        this.callbacks.onTranslateStatusChange?.(page, 'translating')
+        this.updateSlotStatusBadge(page)
+        await this.renderPage(page, true)
+
+        try {
+          const layout = await this.ensurePageLayout(page)
+          if (!layout || gen !== this.translateGeneration) continue
+          const targets = layout.blocks.filter((b) => b.translatable && b.text.length >= 3)
+          if (targets.length === 0) {
+            this.pageStatuses.set(page, 'done')
+            this.updateSlotStatusBadge(page)
+            continue
+          }
+
+          // STRICT pure Direct LLM API (`DSHApp.llm.complete({ role: 'auxiliary' })`) — ZERO sessions!
+          const parsedMap = await translatePageBlocksPureLlm(
+            this.currentPaper.title,
+            page,
+            targets,
+          )
+          if (gen !== this.translateGeneration) break
+
+          this.translationStore.pages[page] = {
+            page,
+            translatedAt: new Date().toISOString(),
+            blocks: parsedMap,
+          }
+          await saveTranslationStore(this.translationStore)
+
+          const translatedPages = Object.keys(this.translationStore.pages)
+            .map((k) => Number(k))
+            .filter((n) => Number.isFinite(n) && n > 0)
+            .sort((a, b) => a - b)
+          this.callbacks.onTranslatedPagesChange?.(translatedPages)
+
+          this.translationVersions.set(page, (this.translationVersions.get(page) ?? 0) + 1)
+          this.pageStatuses.set(page, 'done')
+          this.pageErrors.delete(page)
+          this.callbacks.onTranslateStatusChange?.(page, 'done')
+          await this.renderPage(page, true)
+        } catch (err) {
+          if (gen !== this.translateGeneration) break
+          const errMsg = err instanceof Error ? err.message : String(err)
+          console.warn(`[paper-reader] pure-API translate page ${page} failed:`, errMsg)
+          this.pageErrors.set(page, errMsg)
+          this.pageStatuses.set(page, 'error')
+          this.callbacks.onTranslateStatusChange?.(page, 'error')
+          this.updateSlotStatusBadge(page)
+          this.callbacks.onToast?.(`第 ${page} 页翻译失败：${errMsg}`, 'error')
+        }
+      }
+    } finally {
+      this.translatingActive = false
+    }
+  }
+
+  private renderSheetEmptyStateHtml(page: number, status: PageTranslateStatus): string {
+    if (status === 'translating' || status === 'queued') {
+      return `
+        <div class="pr-sheet-state-badge">
+          <span class="pr-dot-pulse"></span>
+          <span>${status === 'translating' ? `正在翻译第 ${page} 页…` : `等待翻译第 ${page} 页`}</span>
+        </div>
+        <p class="pr-sheet-state-hint">纯 API 辅助模型保留原始栏宽、KaTeX 公式与条件词翻译，完成后自动缓存到本地。</p>
+      `
+    }
+    if (status === 'error') {
+      const detail = this.pageErrors.get(page) || '纯 API 模型请求失败，请检查网络或全局辅助模型配置后重试。'
+      return `
+        <div class="pr-sheet-state-title">第 ${page} 页翻译失败</div>
+        <p class="pr-sheet-state-hint">${detail.replace(/[<>&]/g, '')}</p>
+        <button type="button" class="pr-sheet-retry-btn" data-page-action="retranslate" data-page="${page}">重新翻译此页</button>
+      `
+    }
+    return `
+      <div class="pr-sheet-state-title">第 ${page} 页保留排版译文</div>
+      <p class="pr-sheet-state-hint">点击下方按钮即刻生成中文对照页，图表原位保留，公式通过 KaTeX 清晰渲染。</p>
+      <button type="button" class="pr-sheet-retry-btn" data-page-action="retranslate" data-page="${page}">翻译第 ${page} 页</button>
+    `
+  }
+
+  private updateSlotStatusBadge(page: number): void {
+    const slot = this.slots.get(page)
+    if (!slot) return
+    const status = this.pageStatuses.get(page) ?? 'idle'
+    const pill = slot.rowEl.querySelector<HTMLElement>('.pr-status-pill')
+    if (pill) {
+      pill.dataset.status = status
+      pill.textContent = this.formatStatusLabel(status)
+    }
+    const sheetState = slot.rowEl.querySelector<HTMLElement>('.pr-sheet-state')
+    if (sheetState) {
+      sheetState.innerHTML = this.renderSheetEmptyStateHtml(page, status)
+    }
+  }
+
+  private formatStatusLabel(status: PageTranslateStatus): string {
+    switch (status) {
+      case 'done':
+        return '已翻译'
+      case 'translating':
+        return '正在翻译…'
+      case 'queued':
+        return '等待翻译'
+      case 'error':
+        return '翻译失败'
+      default:
+        return '未翻译'
+    }
+  }
+}

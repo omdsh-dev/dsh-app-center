@@ -5,15 +5,22 @@
 
 import {
   APP_CENTER_MODE_STORAGE_KEY,
+  APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY,
   APP_CENTER_RPC_CHANNEL,
   type AppCenterRpcMethod,
   type AppCenterRpcParams,
   type AppCenterRpcResults,
+  type AppSummary,
   type DshClientContext,
+  type PluginScopes,
   type UserMode,
 } from './types'
 
 const MODE_KEY = APP_CENTER_MODE_STORAGE_KEY
+const ONBOARDING_VERSION_KEY = APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY
+
+export const APPS_UPDATED_EVENT = 'dsh-app-center:apps-updated'
+export const PLUGIN_SCOPES_UPDATED_EVENT = 'dsh-app-center:plugin-scopes-updated'
 
 export function isUserMode(value: unknown): value is UserMode {
   return value === 'ordinary' || value === 'professional'
@@ -35,6 +42,81 @@ export function writeStoredMode(value: UserMode): boolean {
   } catch {
     return false
   }
+}
+
+export function readStoredOnboardingVersion(): number {
+  try {
+    const raw = window.localStorage.getItem(ONBOARDING_VERSION_KEY)
+    if (!raw) return 0
+    const parsed = Number.parseInt(raw, 10)
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+  } catch {
+    return 0
+  }
+}
+
+export function writeStoredOnboardingVersion(version: number): boolean {
+  try {
+    window.localStorage.setItem(ONBOARDING_VERSION_KEY, String(Math.max(0, Math.floor(version))))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function dispatchAppsUpdatedEvent(apps: readonly AppSummary[]): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent(APPS_UPDATED_EVENT, { detail: { apps } }))
+}
+
+export function dispatchPluginScopesUpdatedEvent(pluginScopes: PluginScopes): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent(PLUGIN_SCOPES_UPDATED_EVENT, { detail: { pluginScopes } }))
+}
+
+export function sidebarPanelIdForApp(appId: string): string {
+  return `app-center-app:${appId}`
+}
+
+const injectedLayoutMap = new WeakMap<DshClientContext, NonNullable<DshClientContext['layout']>>()
+let pendingClientNavIntent: import('./types').PendingNavIntent | null = null
+
+export function registerInjectedLayoutService(
+  ctx: DshClientContext,
+  service: NonNullable<DshClientContext['layout']>,
+): () => void {
+  injectedLayoutMap.set(ctx, service)
+  return () => {
+    if (injectedLayoutMap.get(ctx) === service) {
+      injectedLayoutMap.delete(ctx)
+    }
+  }
+}
+
+export function selectDshPanel(ctx: DshClientContext, panelId: string): boolean {
+  const layout = injectedLayoutMap.get(ctx) ?? getClientService<DshClientContext['layout']>(ctx, 'layout')
+  if (typeof layout?.selectPanel === 'function') {
+    layout.selectPanel(panelId)
+    return true
+  }
+  return false
+}
+
+export function navigateToAppCenterView(
+  ctx: DshClientContext,
+  nav: import('./types').PendingNavIntent,
+): void {
+  pendingClientNavIntent = nav
+  selectDshPanel(ctx, 'app-center')
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('dsh-app-center:pending-nav', { detail: nav }))
+  }
+}
+
+export function consumePendingClientNav(): import('./types').PendingNavIntent | null {
+  const current = pendingClientNavIntent
+  pendingClientNavIntent = null
+  return current
 }
 
 /**

@@ -91,6 +91,7 @@ export interface DshSessionController {
     workspaceId?: string
     sessionId?: string
     agentPreset?: string
+    metadata?: Record<string, unknown>
   }): Promise<{ id?: string; sessionId?: string; [key: string]: unknown }>
   list(
     request: Record<string, unknown>,
@@ -155,6 +156,8 @@ export interface DshSessionController {
     signal: AbortSignal,
   ): AsyncIterable<Record<string, unknown>>
   rename?(request: { sessionId: string; title: string }): Promise<unknown>
+  delete?(request: { sessionId: string }): Promise<unknown>
+  archive?(request: { sessionId: string }): Promise<unknown>
   modelCatalog?(): Promise<unknown>
   selectModel?(request: {
     sessionId: string
@@ -234,6 +237,47 @@ export interface DshSkillService {
   [key: string]: unknown
 }
 
+export interface DshLlmStreamChunk {
+  type: string
+  index?: number
+  text?: string
+  usage?: {
+    inputTokens: number
+    outputTokens: number
+    totalTokens?: number
+    cacheReadTokens?: number
+    cacheWriteTokens?: number
+    reasoningTokens?: number
+  }
+  reason?: {
+    kind: string
+    failure?: {
+      message?: string
+      code?: string
+      status?: number
+    }
+  }
+  [key: string]: unknown
+}
+
+export type DshLlmResponseFormat =
+  | { type: 'json_object' }
+  | { type: 'json_schema'; json_schema: Record<string, unknown> }
+
+export interface DshLlmGenerateOptions {
+  provider: string
+  model: string
+  reasoningEffort?: string
+  system?: string
+  messages: Array<Record<string, unknown>>
+  temperature?: number
+  maxTokens?: number
+  stop?: string[]
+  responseFormat?: DshLlmResponseFormat
+  signal?: AbortSignal
+  [key: string]: unknown
+}
+
 export interface DshHostContext {
   connection?: DshConnectionService
   sessionController?: DshSessionController
@@ -265,6 +309,7 @@ export interface DshHostContext {
       }
       [key: string]: unknown
     }>
+    stream?(options: DshLlmGenerateOptions): AsyncIterable<DshLlmStreamChunk>
     models?: unknown
     [key: string]: unknown
   }

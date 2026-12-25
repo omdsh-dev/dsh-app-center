@@ -40,13 +40,18 @@ export interface TrayMenuItem {
 }
 
 export interface FloatingShowOptions {
+  url?: string
+  entry?: string
+  title?: string
   x?: number
   y?: number
   width?: number
   height?: number
+  mode?: 'capsule' | 'panel'
   alwaysOnTop?: boolean
   nonActivating?: boolean
-  entry?: string
+  resizable?: boolean
+  movable?: boolean
 }
 
 export interface NotifyOptions {
@@ -111,6 +116,189 @@ export interface WriteFileResult {
   bytes: number
 }
 
+export interface ListDirOptions {
+  path?: string
+  recursive?: boolean
+  maxDepth?: number
+  includeHidden?: boolean
+}
+
+export interface DeleteFileOptions {
+  path: string
+  recursive?: boolean
+}
+
+export interface DeleteFileResult {
+  ok: boolean
+  path: string
+  deleted: boolean
+}
+
+export interface RenameFileOptions {
+  from: string
+  to: string
+  overwrite?: boolean
+}
+
+export interface RenameFileResult {
+  ok: boolean
+  from: string
+  to: string
+}
+
+export interface MkdirOptions {
+  path: string
+  recursive?: boolean
+}
+
+export interface MkdirResult {
+  ok: boolean
+  path: string
+}
+
+export interface ListDirEntry {
+  name: string
+  path: string
+  relativePath: string
+  isDirectory: boolean
+  size: number
+  mtimeMs: number
+}
+
+export interface ListDirResult {
+  ok: boolean
+  path: string
+  entries: ListDirEntry[]
+}
+
+export interface NetFetchOptions {
+  method?: string
+  headers?: Record<string, string>
+  body?: string
+  responseType?: 'text' | 'base64'
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+export interface NetFetchResult {
+  ok: boolean
+  status: number
+  statusText: string
+  url: string
+  contentType: string
+  headers: Record<string, string>
+  body: string
+  byteLength: number
+}
+
+export interface DSHAppEmbedConfig {
+  appId: string
+  token: string
+  httpUrl: string
+  wsUrl: string
+  appDir?: string
+  embedded: true
+}
+
+export type LlmModelRole = 'primary' | 'auxiliary'
+
+export interface LlmModelSelection {
+  provider: string
+  model: string
+  reasoningEffort?: string
+}
+
+export interface LlmMessageInput {
+  role: 'user' | 'assistant' | 'system'
+  content: string | Array<{ type: 'text'; text: string }>
+}
+
+export type LlmResponseFormat =
+  | 'json_object'
+  | { type: 'json_object' }
+  | { type: 'json_schema'; json_schema: Record<string, unknown> }
+
+export interface LlmCompleteOptions {
+  role?: LlmModelRole
+  model?: LlmModelSelection
+  system?: string
+  prompt?: string
+  messages?: LlmMessageInput[]
+  temperature?: number
+  maxTokens?: number
+  stop?: string[]
+  json?: boolean
+  responseFormat?: LlmResponseFormat
+  jsonSchema?: Record<string, unknown>
+  jsonMaxRetries?: number
+  signal?: AbortSignal
+}
+
+export interface LlmTokenUsage {
+  inputTokens: number
+  outputTokens: number
+  totalTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
+  reasoningTokens?: number
+}
+
+export interface LlmCompleteResult {
+  ok: boolean
+  text: string
+  parsedJson?: unknown
+  jsonMode?: 'native' | 'prompt-fallback'
+  jsonRetries?: number
+  reasoning?: string
+  finishReason: string
+  usage?: LlmTokenUsage
+  model: LlmModelSelection
+}
+
+export type LlmStreamChunk =
+  | { type: 'text-delta'; text: string }
+  | { type: 'reasoning-delta'; text: string }
+  | { type: 'usage'; usage: LlmTokenUsage }
+  | { type: 'done'; text: string; reasoning?: string; finishReason: string; usage?: LlmTokenUsage; model: LlmModelSelection }
+  | { type: 'error'; error: string; code?: string }
+
+export interface LlmQueueStats {
+  active: number
+  queued: number
+  maxConcurrency: number
+}
+
+export interface LlmModelsResult {
+  ok: boolean
+  configured: {
+    primary: LlmModelSelection | null
+    auxiliary: LlmModelSelection | null
+  }
+  effective: {
+    primary: LlmModelSelection | null
+    auxiliary: LlmModelSelection | null
+  }
+  llmQueue?: LlmQueueStats
+  catalog: {
+    default: LlmModelSelection | null
+    routableProviders: string[]
+    groups: Array<{
+      id: string
+      name: string
+      models: Array<{
+        id: string
+        name: string
+        description?: string
+        reasoning?: {
+          efforts: Array<{ id: string; name: string; description?: string }>
+          defaultEffort?: string
+        }
+      }>
+    }>
+    failures: Array<{ id: string; name: string; message: string }>
+  }
+}
+
 export type Unsubscribe = (() => void) & {
   close?: () => void
   unsubscribe?: () => void
@@ -133,9 +321,12 @@ export interface DSHNativeWindowAPI {
 }
 
 export interface DSHNativeFloatingAPI {
-  show(opts?: FloatingShowOptions): Promise<{ ok: boolean }>
-  hide(): Promise<{ ok: boolean }>
-  toggle(): Promise<{ ok: boolean; visible?: boolean }>
+  open(opts?: FloatingShowOptions): Promise<{ ok: boolean; visible?: boolean }>
+  show(opts?: FloatingShowOptions): Promise<{ ok: boolean; visible?: boolean }>
+  hide(): Promise<{ ok: boolean; visible?: boolean }>
+  toggle(opts?: FloatingShowOptions): Promise<{ ok: boolean; visible?: boolean }>
+  resize(width: number, height: number, opts?: { animate?: boolean }): Promise<{ ok: boolean }>
+  close(): Promise<{ ok: boolean; visible?: boolean }>
   setFrame(frame: { x?: number; y?: number; width?: number; height?: number }): Promise<{ ok: boolean }>
   setAlwaysOnTop(alwaysOnTop: boolean): Promise<{ ok: boolean }>
   load(relPath: string): Promise<{ ok: boolean }>
@@ -158,7 +349,7 @@ export interface DSHNativeNotifyAPI {
 export interface DSHNativeHotkeyAPI {
   register(id: string, shortcut: string): Promise<{ ok: boolean; id: string; shortcut: string }>
   unregister(id: string): Promise<{ ok: boolean }>
-  onTrigger(cb: (payload: { id: string; shortcut: string }) => void): () => void
+  onTrigger(cb: (payload: { id: string; bindingId?: string; appId?: string; action?: string; shortcut: string; phase?: string }) => void): () => void
 }
 
 export interface DSHNativeSystemAPI {
@@ -169,6 +360,10 @@ export interface DSHNativeSystemAPI {
   saveFile(opts?: SaveFileOptions): Promise<SaveFileResult>
   readFile(opts: string | ReadFileOptions): Promise<ReadFileResult>
   writeFile(opts: WriteFileOptions): Promise<WriteFileResult>
+  listDir(opts?: string | ListDirOptions): Promise<ListDirResult>
+  deleteFile(opts: string | DeleteFileOptions): Promise<DeleteFileResult>
+  renameFile(opts: RenameFileOptions): Promise<RenameFileResult>
+  mkdir(opts: string | MkdirOptions): Promise<MkdirResult>
   revealInFinder(path: string): Promise<{ ok: boolean; path: string }>
   quit(): Promise<{ ok: boolean }>
 }
@@ -229,7 +424,17 @@ export interface AgentSessionCreateOptions {
   preset?: string
   title?: string
   cwd?: string
-  model?: string
+  scopeKey?: string
+  hidden?: boolean
+  role?: LlmModelRole
+  model?: string | LlmModelSelection
+}
+
+export interface AgentSessionUpdatePatch {
+  title?: string
+  scopeKey?: string
+  hidden?: boolean
+  preview?: string
 }
 
 export interface AgentPromptOptions {
@@ -239,16 +444,22 @@ export interface AgentPromptOptions {
 }
 
 export interface AgentMessageItem {
+  id?: string
   role: 'user' | 'assistant'
   text: string
   content?: unknown
   seq?: number
   timestamp?: string
+  createdAt?: string
+  tools?: Array<{ id?: string; name: string; status?: string }>
+  visuals?: Array<Record<string, unknown>>
 }
 
 export interface AgentMessagesResult {
   ok: boolean
   sessionId: string
+  title?: string
+  scopeKey?: string
   messages: AgentMessageItem[]
   lastAssistantText: string
   cursor: number
@@ -336,6 +547,7 @@ export declare class DSHBridgeError extends Error {
 
 export interface DSHAppClient {
   readonly isNativeShell: boolean
+  readonly isEmbedded: boolean
   configure(patch: DSHAppOptions): DSHRuntimeConfig
   getRuntimeConfig(): Promise<DSHRuntimeConfig>
   ensureDSH(opts?: { timeoutMs?: number }): Promise<EnsureDSHResult>
@@ -345,7 +557,10 @@ export interface DSHAppClient {
   me(): Promise<Record<string, unknown>>
   agent: {
     createSession(opts?: AgentSessionCreateOptions): Promise<Record<string, unknown>>
-    listSessions(query?: Record<string, string | number | boolean>): Promise<Record<string, unknown>>
+    listSessions(queryOrScopeKey?: string | Record<string, string | number | boolean>): Promise<Record<string, unknown>>
+    getSessionMessages(sessionId: string, opts?: { maxMessages?: number; throughSeq?: number; beforeSeq?: number }): Promise<AgentMessagesResult>
+    updateSession(sessionId: string, patch: AgentSessionUpdatePatch): Promise<Record<string, unknown>>
+    deleteSession(sessionId: string): Promise<Record<string, unknown>>
     prompt(sessionId: string, opts: AgentPromptOptions): Promise<Record<string, unknown>>
     cancel(sessionId: string): Promise<Record<string, unknown>>
     getState(sessionId: string): Promise<Record<string, unknown>>
@@ -358,6 +573,10 @@ export interface DSHAppClient {
   }
   stt: {
     catalog(): Promise<Record<string, unknown>>
+    recordStart(): Promise<{ ok: boolean; recordingId?: string }>
+    recordLevel(): Promise<{ ok: boolean; recording: boolean; level: number; durationMs: number }>
+    recordStop(opts?: { transcribe?: boolean; language?: string; provider?: string }): Promise<{ ok: boolean; wavBase64: string; durationMs: number; text?: string; [k: string]: unknown }>
+    recordCancel(): Promise<{ ok: boolean }>
     transcribe(opts: STTTranscribeOptions): Promise<Record<string, unknown>>
     transcribeWav(wavDataOrBase64: Uint8Array | ArrayBuffer | string, opts?: { language?: string; provider?: string }): Promise<Record<string, unknown>>
     startRecording(opts?: STTRecordOptions): Promise<STTRecordingHandle>
@@ -382,6 +601,14 @@ export interface DSHAppClient {
   }
   mcp: {
     list(): Promise<Record<string, unknown>>
+  }
+  llm: {
+    getModels(): Promise<LlmModelsResult>
+    complete(opts: LlmCompleteOptions): Promise<LlmCompleteResult>
+    stream(opts: LlmCompleteOptions, onChunk?: (chunk: LlmStreamChunk) => void): Promise<LlmCompleteResult>
+  }
+  net: {
+    fetch(url: string, opts?: NetFetchOptions): Promise<NetFetchResult>
   }
   app: DSHNativeAppAPI
   quickEdit: DSHNativeQuickEditAPI
@@ -409,5 +636,13 @@ declare global {
   interface Window {
     DSHApp: DSHAppClient
     dshNative?: DSHNativeBridge
+    dshFloating?: {
+      resize(width: number, height: number): void
+      close(): void
+      setPosition?(x: number, y: number): void
+      startDrag?(): void
+      onFilesDropped?(cb: (paths: string[]) => void): () => void
+    }
+    __DSH_APP_EMBED__?: DSHAppEmbedConfig
   }
 }

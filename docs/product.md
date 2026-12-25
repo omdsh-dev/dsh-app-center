@@ -2,57 +2,55 @@
 
 ## 一句话
 
-APP 中心是 macOS DSH Desktop 的左侧栏插件，用来发现、创建、打包和管理「依附 DSH 本体、能调用 DSH 能力、拥有独立图标」的 **AI 原生 / Agentic 化 macOS APP**（同时支持无需 AI 能力的纯功能 / 工具型 macOS APP）。
+APP 中心是 macOS DSH Desktop 的左侧栏插件，用来发现、创建、安装、打包和管理「依附 DSH 本体、能调用 DSH 能力、支持 **DSH 侧栏融合主视图**、**统一 Helper 悬浮胶囊** 与 **独立零 TCC macOS `.app`**」的 **AI 原生 / Agentic 化 macOS APP**（同时支持无需 AI 能力的纯功能 / 工具型 macOS APP）。
 
 ## APP 是什么
 
 已确认并已实现的核心属性：
 
-- **依附 DSH 本体（按需启用）**：通过本地回环 Capability Bridge（HTTP + WebSocket）复用 DSH 的 Agent、远程 STT/TTS（默认 `deepseek-asr` / `deepseek-tts`）、CUA、Schedule、Skills、MCP 与工作区能力，不复制第二套 Agent 循环；构建纯工具型 APP 时可在 `app.json` 中关闭未使用的 AI 能力。
-- **独立 macOS 应用**：通过 `scripts/package-app.mjs` 组装并 ad-hoc 签名到 `~/Applications/<Name>.app`，拥有独立图标，可从访达、聚焦或启动台直接打开。
+- **三种展示形态（`displayMode`）**：
+  - **`sidebar`（主视图应用默认）**：应用动态注册为 DSH 左侧栏入口，点击即在 DSH 主区以融合式 **34px 无边框极简顶栏 + 全幅嵌入式主视图**打开（顶栏支持原位 Quick-Edit 圈选速改、呼出悬浮胶囊、刷新、打开独立窗与设置）；构建（`npm run build`）后立即生效，无需等待 `.app` 打包。
+  - **`app`**：通过 `scripts/package-app.mjs` 组装并 ad-hoc 签名到 `~/Applications/<Name>.app`（**零 TCC 权限声明**，不再包含单应用 `NSMicrophoneUsageDescription`，重打包永不重复弹窗），拥有独立图标、独立窗口、菜单栏托盘与桌面小组件；无主视图的纯托盘/纯小组件应用（`hasMainView: false`）固定使用此模式。
+  - **`both`**：同时在 DSH 左侧栏提供即时主视图，并在 `~/Applications` 保留独立 `.app`。
+- **单常驻 Helper 收敛系统权限（`DSH App Center Helper.app`）**：
+  - 麦克风录音（`DSHApp.stt.record*`）、全局快捷键与非抢焦桌面悬浮胶囊（`DSHApp.floating.*`）统一收敛至 `~/.dsh/app-center/helper/DSH App Center Helper.app`（`LSUIElement = true`，仅在 Helper 二进制哈希变更时才重签，用户 APP 重建从不触发 TCC 复授权）。
+- **严格两层 AI 与会话架构（零污染 + 全局并发与 JSON 稳健保障）**：
+  - **无状态工具型任务**（翻译、自动摘要、自动标签、意图分类、信息提取、单次结构化输出）：严格调用纯直连 LLM API（`DSHApp.llm.complete` / `stream`，按主/辅双角色路由，**零 DSH 会话创建**）；所有 APP 共享全局 FIFO 并发队列（默认最大并发 `20`，可在设置中心 1–100 调节），且结构化 JSON 请求自动优先原生 `responseFormat`、不支持时静默回退提示词模式并最多自动纠偏重试 3 次。
+  - **多轮交互对话与工具型 Agent 任务**：统一采用 **隐藏标签 DSH 会话**（`hidden: true` + `scopeKey`），自动从 DSH 主对话侧栏隐藏，同时在应用内通过 `AgentOutputView` 历史抽屉持久化查看、切换与删除，跨重载与多形态无缝衔接。
+- **官方 `@changfenhuang/dsh-genui` 交互式可视化生态**：在 `cordis.patch.yml` 挂载官方 GenUI 插件（`{ id: genui, name: '@changfenhuang/dsh-genui' }`），为 DSH 主对话提供原生交互式图表/Mermaid/3D 视图，并通过 Bridge `/sdk/genui-assets/` 与 `@changfenhuang/dsh-genui/embed`（`GenuiBlock` + ```` ```dsh-ui ```` 围栏）为 APP 内部提供零 CDN 离线渲染。
 - **默认通用原生外壳 + 开放自定义形态**：
-  - 默认形态（**已实现**）：预编译 Swift/AppKit + WKWebView 外壳（`native/bin/dsh-app-shell`），支持主窗口、可置顶悬浮窗（`NSPanel`）、菜单栏常驻托盘、系统通知与全局快捷键。
-  - 自定义形态（**已实现契约**）：专业用户可在 `app.json` 中声明 `runtime.type: "custom"`，自选 SwiftUI / Tauri / Electron / Python 等框架，经语言无关的 Bridge API 或 `sdk/dsh-app-cli.mjs` 接入 DSH。
-- **自动拉起 DSH**：独立 APP 启动时若 DSH 未运行，会先尝试自动拉起 `DeepSeek Harness` 并轮询健康检查；超时失败再给出清晰提示。
-- **统一管理、不占侧栏**：所有 APP 由 APP 中心统一发现、启停、配置权限与管理会话；**每个 APP 不再额外占用 DSH 左侧栏**。
+  - 默认形态：预编译 Swift/AppKit + WKWebView 外壳（`native/bin/dsh-app-shell`），与 DSH 侧栏嵌入 iframe 及 Helper 悬浮胶囊共享 `window.DSHApp` SDK 与组件包（`@deepseek-ai/dsh-app-ui` / `/sdk/dsh-ui.*`）。
+  - 自定义形态：专业用户可在 `app.json` 中声明 `runtime.type: "custom"`，自选 SwiftUI / Tauri / Electron / Python 等框架，经语言无关 Bridge API 或 `sdk/dsh-app-cli.mjs` 接入 DSH。
 
 ## APP 中心负责什么（已实现）
 
-- 左侧栏入口（`sidebar.panellist`）与独立主面板（`main: app-center`）。
-- 首次进入选择用户模式，记忆并在**设置中心**随时切换。
-- **混合式首页**：无 APP 时直接呈现即兴创作框与 2×2 macOS 形态微缩预览卡片；有 APP 时展示清爽的 macOS squircle 图标应用库与搜索过滤。
-- 极简 **Creation Studio**：用文字或长按语音提出想法 → 展示官方 Timeline 进度 → 在关键决策处以沙盒 HTML 视觉原型卡片互动确认 → 完成后打包到 `~/Applications`。创建预设内嵌 `/uiux-design` 设计规范，保证原型与成品界面的视觉一致性。
-- **独立设置中心**：从主界面右上角齿轮按钮进入，集中管理普通/专业协作模式、远程 STT/TTS 状态与一键同步、默认 `cua` 权限策略、本地能力桥接状态，以及在 Finder 中打开源码与安装目录。
-- **APP 详情页**：启动、继续对话修改、「更多 ⋯」菜单（重新打包、在 Finder 查看源码/应用包、卸载删除）、只读 AI 能力标签（能力由 AI 在 `app.json` 中自动决策声明，无需用户手动逐项开关），以及统一会话列表（区分 `build` 构建与迭代会话 与 `runtime` 运行记录，点击直达 DSH 对话视图）。
-- **高风险权限内联审批**：当 APP 请求桌面自动化（`cua`）且全局/单应用允许询问时，在 APP 中心顶部弹出审批卡片（允许一次 / 始终允许 / 拒绝，60 秒超时）。
+- **左侧栏统一管理 + 动态融合式应用槽位**：APP 中心注册为 `sidebar.panellist`（`id: 'app-center'`）与主面板（`main: app-center`）；启用了 `sidebar` 或 `both` 且拥有主视图的 APP 动态挂载侧栏图标入口（`app-center-app:<appId>`）与融合式 34px 顶栏 `EmbeddedAppView`（自带原位 `QuickEditOverlay` 圈选速改与可自由拖拽调整宽度的右侧滑出构建流抽屉）。
+- **版本化可视化引导（`CURRENT_ONBOARDING_VERSION = 3`）**：
+  - 首次进入或插件引导版本升级时自动触发（升级时预填旧配置），也可在设置中心随时重开。
+  - 可视化向导：① 选择普通/专业协作模式；② 直观配置 **Better PTC**（默认 `app-center-only`）与 **Better Ask**（默认 `app-center-only`）的运行时生效范围（热切换免重启），并展示已预装的官方 **GenUI（`@changfenhuang/dsh-genui`）** 交互式图表能力说明。
+- **内置精品旗舰应用（`builtin-apps/`，v2.1.0）**：
+  - 首页推荐区一键安装与无损版本升级（保留用户 `vault/`、`library/`、`data/`），默认 `sidebar` 即装即用：
+    - **随记（`knowledge-studio`，v2.1.0）**：基于 `@deepseek-ai/dsh-app-ui`（含左右可拖拽 `ResizablePanel`）+ `@changfenhuang/dsh-genui/embed` 的 **100% 原生 Obsidian Markdown Vault**（无需专有 `index.json`，支持直接打开/切换本机任意现有 Obsidian 工作区文件夹，不侵入 `.obsidian/` 与 `.trash/`）；极简清爽左侧栏 + 顶部默认 **「主页」**（统一输入/文件拖入中心 + 宽敞交互式知识关系图谱；主页下右侧自动进入全局对话，切到具体笔记自动带入笔记上下文，彻底消除「当前笔记 / 全局」混乱切页）；支持万能拖入（常见格式纯直连 LLM，未知复杂文件落盘自动交隐藏标签 Agent 解析入库）、笔记拖拽或划词「丢给右侧 AI」、纯 TS `.docx`/`.pptx` 导出，以及 Helper 托管的 **All-in-One 悬浮胶囊**（`Alt+Space` 呼出，支持直接拖入文件、点击/按住 Helper 语音与自动意图分流 + 保存前显式确认）。
+    - **论文阅读（`paper-reader`，v2.1.0）**：基于 `@deepseek-ai/dsh-app-ui`（含右侧可拖拽 `ResizablePanel`）+ `@changfenhuang/dsh-genui/embed` 的离线 PDF.js + KaTeX 学术阅读器；采用**全屏书架首页**（展示自动生成中文标题、核心摘要、亮点与可点击主题标签过滤），翻译/自动摘要/自动标签 **100% 严格纯直连 LLM API（零会话创建）**；阅读页支持全文档统一 **适应页宽（`fit-width`）** 缩放、**双模式「框选 / 选择」（默认 `框选`）在左右双栏同步生效且自动匹配语义区域（段落/表格/公式/图注，结构化注入上下文而非盲目截图）**、高分原样保留复杂表格与大型展示公式并配合**无碰撞纵向排布**与条件词翻译，以及右侧带持久化历史切换、`[p.N]` 跳转与 GenUI 交互图表的 `AgentOutputView` 问答面板。
+- **外部 APP 多源安装（`InstallAppModal`）**：支持 **GitHub**、**npm**、**本地压缩包**（`.zip` / `.tar.gz` / `.tgz`，严格防 zip-slip）与 **本地文件夹** 两步预览安装及更新检查。
+- **极速 Creation Studio 与原位速改**：采用 **Fast-Track 智能闸门** 与预置 TS + Git 草稿工程，统一由 `@deepseek-ai/dsh-app-ui` 的 `AgentOutputView` 驱动构建流，默认关闭耗时自动校验（`skipSelfVerify` 默认开启）。
+- **独立设置中心**：集中管理协作模式、**全局 APP 模型与 API 并发配置**（主模型默认 `DeepSeek Flash · High`、辅助模型默认 `DeepSeek Flash · Low`、**全局 API 最大并发数默认 `20`** 含实时队列状态与恢复默认）、**权限与 Helper 状态**（安装/启动 Helper、麦克风/辅助功能状态）、**集中式全局快捷键管理**（按键录制、启用/禁用与冲突警告）、**插件能力范围**（Better PTC / Better Ask 作用域开关 + 官方 `@changfenhuang/dsh-genui` 状态说明）、重开引导、远程 STT/TTS 一键同步、默认 `cua` 策略、自动排障与目录直达。
+- **高风险权限内联审批**：当 APP 请求桌面自动化（`cua`）且策略为 `ask` 时，在 APP 中心顶部横幅或独立原生审批浮窗弹出审批卡片（允许一次 / 始终允许 / 拒绝，60 秒超时）。
 
 ## 两种用户模式
 
 | 模式 | 用户定位 | 对应预设 | 行为 |
 |---|---|---|---|
-| 普通用户（`ordinary`） | 不想关心技术细节 | `app-center-ordinary` | 默认用预设 Swift/WKWebView 外壳，由 DSH 直接决定架构与实现细节、静默处理轻量依赖，通过本地 HTML 视觉原型做直观选择 |
-| 专业用户（`professional`） | 需要关心技术细节 | `app-center-professional` | 动手前先讲清方案、技术栈选型（预设外壳或自定义框架）、`app.json` 能力权限、取舍与风险；关键界面通过 HTML 原型确认 |
+| 普通用户（`ordinary`） | 不想关心技术细节 | `app-center-ordinary` | 默认采用预设 `native-shell` + 严格 TS 工程与 `sidebar` 即时主视图，由 DSH 静默决策技术细节与轻量依赖，通过精简 HTML 视觉原型确认体验 |
+| 专业用户（`professional`） | 需要关心技术细节 | `app-center-professional` | 动手前先简明对齐目标范围、展示形态（`sidebar` / `app` / `both`）、技术选型（预设外壳或自定义框架 + Bridge/CLI）、`capabilities` 与风险；必要时通过 HTML 原型确认 |
 
 - 模式**只影响 APP 中心新建/迭代 APP 时选用的预设与提示词**，不影响其他 DSH 会话。
-- 首次进入必选；客户端保存在 `localStorage` 键 `dsh-app-center.mode.v1`（值 `ordinary` / `professional`），并通过 `/app-center` RPC 同步到 Host `state.json`。
-- 可在**设置中心**（主界面右上角齿轮图标）随时切换。
-- 提示词源文本位于 `prompts/ordinary-user.md` 与 `prompts/professional-user.md`（与 `cordis.patch.yml` 中的预设 persona 保持一致）。
-
-## 核心用户流程
-
-1. **首次进入**：点击左侧栏「APP 中心」→ 选择「普通用户」或「专业用户」→ 进入主界面（尚无 APP 时展示真实空态）。
-2. **新建 APP**：点击「新建 APP」进入 Creation Studio → 输入想法或长按语音按钮口述 → 启动 `startCreate`，创建 APP 目录与对应模式的创建会话。
-3. **协同创作**：
-   - 顶部或主区展示官方 Timeline 进度（任务阶段、串行/并行状态）。
-   - Agent 需要确认产品方向、视觉风格或交互方案时，写入本地 `prototypes/*.html` 并调用 `ask_user_question`（附带 `visualPath`），Creation Studio 拦截当前会话的提问并在沙盒 `<iframe>` 中渲染可交互对比卡片。
-   - 用户可随时用底部输入栏或长按语音补充指令、停止生成，或点击「查看完整会话」跳回原生 DSH 对话视图。
-4. **交付与运行**：Agent 更新 `app.json`（v2）并调用打包脚本生成 `~/Applications/<Name>.app`；完成后可直接在 APP 中心启动或查看详情。
-5. **管理与权限**：在 APP 详情页查看只读 AI 能力标签、打开 `build` 与 `runtime` 会话、发起迭代、在 Finder 定位或卸载；全局默认 `cua` 策略可在设置中心调整，高风险 `cua` 请求在 `ask` 策略下会在 APP 中心内联弹卡审批。
+- 客户端保存在 `localStorage` 键 `dsh-app-center.mode.v1`，并与 Host `state.json` 同步；可在设置中心或引导向导中随时切换。
 
 ## 当前范围边界
 
-- **已实现**：macOS（`darwin`）DSH Desktop 插件完整链路、预编译原生外壳、本地能力桥、SDK/CLI、打包签名、双语 UI（简体中文 / English）。
-- **暂不包含**：Windows / Linux / 普通 Web 客户端、Developer ID 正式签名与 Apple 公证、在线 APP 市场/自动更新分发、全局跨设备同步。
+- **已实现**：macOS（`darwin`）DSH Desktop 插件完整链路、单一常驻 Helper 与零 TCC 用户 `.app`、集中全局快捷键与 Helper 悬浮胶囊、可复用 UI 包 `@deepseek-ai/dsh-app-ui`（含可拖拽分栏 `ResizablePanel`）与官方 `@changfenhuang/dsh-genui` 交互图表集成、严格两层 AI 分流（纯直连 LLM vs 隐藏标签会话）、3 种展示形态与融合式 34px 侧栏原位速改、外部多源安装与更新、内置旗舰应用 v2.1.0（随记、论文阅读）、Onboarding v3 与动态作用域控制、双语 UI（简体中文 / English）。
+- **暂不包含**：Windows / Linux / 普通 Web 客户端、Developer ID 正式签名与 Apple 公证、在线公开商店索引、跨设备云同步。
 
 ## 名称与语言
 

@@ -140,10 +140,10 @@ export function CreateStudio({
   const [skipSelfVerify, setSkipSelfVerify] = useState<boolean>(() => {
     try {
       const saved = window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY)
-      // Default: auto-verify ON -> skipSelfVerify = false
-      return saved === 'false'
+      // Speed default: auto-verify OFF -> skipSelfVerify = true unless explicitly enabled
+      return saved !== 'true'
     } catch {
-      return false
+      return true
     }
   })
   const [selectedModel, setSelectedModel] = useState<ModelSelectionChoice | null>(null)

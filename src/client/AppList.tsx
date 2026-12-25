@@ -1,20 +1,24 @@
 /**
- * Version B Home / App Library (`AppList.tsx`):
- * - Full-bleed borderless top bar: title (+ count when populated) on left;
- *   soft subtle search (with × clear), blue `+ 新建`, quiet `⚙` settings on right.
- * - Active Build Banner (`2f`): concentric double-tray banner(s) at top of
- *   library whenever `activeBuilds.length > 0`, letting the user jump straight
- *   back into `CreateStudio` Stage 2.
- * - Empty State (`apps.length === 0`): Instant Studio using shared floating
- *   `IdeaComposer` + 4 tactile Version B desktop preview cards (`StarterPreviewGrid`).
- * - Populated State: 2-column grid of shadow-ring macOS app cards with squircle
- *   icon, form-factor meta, read-only AI capability tags, and soft tonal「打开」.
+ * Home / App Library (`AppList.tsx`):
+ * - Borderless top bar: title (+ count when populated) on left;
+ *   soft subtle search, `安装` external installer trigger, blue `+ 新建`, quiet `⚙` settings on right.
+ * - Active Build Banner (`2f`) at top whenever builds are running.
+ * - Empty State: Instant Studio (`IdeaComposer`) + Built-in Recommended Apps (`BuiltinAppsSection`)
+ *   + 4 tactile macOS desktop preview starters (`StarterPreviewGrid`).
+ * - Populated State: 2-column grid of shadow-ring app cards with display-mode badges,
+ *   smart primary/secondary CTAs (sidebar vs standalone `.app`), quick Edit button,
+ *   read-only AI capability chips, plus Built-in Recommended Apps section below.
  */
 import React, { useMemo, useState } from 'react'
+import { BuiltinAppsSection } from './BuiltinAppsSection'
 import {
   AppFallbackIcon,
+  AppWindowIcon,
   CloseIcon,
+  DownloadIcon,
+  EditIcon,
   GearIcon,
+  LayoutSidebarIcon,
   PlayIcon,
   PlusIcon,
   QuietSpinner,
@@ -29,7 +33,9 @@ import {
   HIGH_RISK_CAPABILITIES,
   type ActiveBuildSummary,
   type AppCapabilityKey,
+  type AppDisplayMode,
   type AppSummary,
+  type BuiltinAppCatalogItem,
   type CapabilityApprovalDecision,
   type CapabilityApprovalRequest,
   type DshClientContext,
@@ -54,12 +60,15 @@ export interface AppListProps {
   headingId: string
   headingRef: React.RefObject<HTMLHeadingElement | null>
   apps: readonly AppSummary[]
+  builtins: readonly BuiltinAppCatalogItem[]
+  busyBuiltinId: string | null
   activeBuilds: readonly ActiveBuildSummary[]
   loading: boolean
   speechAvailable: boolean
   pendingApprovals: readonly CapabilityApprovalRequest[]
   notice: { kind: 'status' | 'error'; text: string } | null
   onOpenSettings: () => void
+  onOpenInstallModal: () => void
   onStartCreate: (initialIdea?: string) => void
   onInstantCreate: (
     idea: string,
@@ -67,9 +76,17 @@ export interface AppListProps {
   ) => Promise<void>
   onResumeBuild: (build: ActiveBuildSummary) => void
   onOpenDetail: (appId: string) => void
+  onOpenSidebarApp: (app: AppSummary) => void
   onLaunchApp: (app: AppSummary) => Promise<void>
   onQuitApp: (app: AppSummary) => Promise<void>
+  onEditApp: (app: AppSummary) => void
   onIterateApp: (app: AppSummary) => void
+  onInstallBuiltin: (
+    builtin: BuiltinAppCatalogItem,
+    displayMode: AppDisplayMode,
+    overwrite?: boolean,
+  ) => Promise<void>
+  onOpenSmartApp: (app: AppSummary) => void
   onResolveApproval: (approvalId: string, decision: CapabilityApprovalDecision) => Promise<void>
 }
 
@@ -79,19 +96,26 @@ export function AppList({
   headingId,
   headingRef,
   apps,
+  builtins,
+  busyBuiltinId,
   activeBuilds,
   loading,
   speechAvailable,
   pendingApprovals,
   notice,
   onOpenSettings,
+  onOpenInstallModal,
   onStartCreate,
   onInstantCreate,
   onResumeBuild,
   onOpenDetail,
+  onOpenSidebarApp,
   onLaunchApp,
   onQuitApp,
+  onEditApp,
   onIterateApp,
+  onInstallBuiltin,
+  onOpenSmartApp,
   onResolveApproval,
 }: AppListProps) {
   const [search, setSearch] = useState('')
@@ -101,10 +125,10 @@ export function AppList({
   const [skipSelfVerify, setSkipSelfVerify] = useState<boolean>(() => {
     try {
       const saved = window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY)
-      // Default: auto-verify ON -> skipSelfVerify = false
-      return saved === 'false'
+      // Speed default: auto-verify OFF -> skipSelfVerify = true unless explicitly enabled
+      return saved !== 'true'
     } catch {
-      return false
+      return true
     }
   })
   const [selectedModel, setSelectedModel] = useState<ModelSelectionChoice | null>(null)
@@ -148,6 +172,16 @@ export function AppList({
     }
   }
 
+  const handleOpenSidebar = (event: React.MouseEvent, app: AppSummary) => {
+    event.stopPropagation()
+    onOpenSidebarApp(app)
+  }
+
+  const handleEdit = (event: React.MouseEvent, app: AppSummary) => {
+    event.stopPropagation()
+    onEditApp(app)
+  }
+
   const handleIterate = (event: React.MouseEvent, app: AppSummary) => {
     event.stopPropagation()
     onIterateApp(app)
@@ -188,39 +222,48 @@ export function AppList({
 
         <div className="dsh-app-center-topbar-right">
           {hasApps && (
-            <>
-              <div className="dsh-app-center-search">
-                <SearchIcon size={13} className="dsh-app-center-search-icon" />
-                <input
-                  type="text"
-                  className="dsh-app-center-search-input"
-                  value={search}
-                  placeholder={t('searchPlaceholder')}
-                  aria-label={t('searchPlaceholder')}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                {search.length > 0 && (
-                  <button
-                    type="button"
-                    className="dsh-app-center-search-clear"
-                    aria-label={t('searchEmptyClear')}
-                    title={t('searchEmptyClear')}
-                    onClick={() => setSearch('')}
-                  >
-                    <CloseIcon size={12} />
-                  </button>
-                )}
-              </div>
+            <div className="dsh-app-center-search">
+              <SearchIcon size={13} className="dsh-app-center-search-icon" />
+              <input
+                type="text"
+                className="dsh-app-center-search-input"
+                value={search}
+                placeholder={t('searchPlaceholder')}
+                aria-label={t('searchPlaceholder')}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search.length > 0 && (
+                <button
+                  type="button"
+                  className="dsh-app-center-search-clear"
+                  aria-label={t('searchEmptyClear')}
+                  title={t('searchEmptyClear')}
+                  onClick={() => setSearch('')}
+                >
+                  <CloseIcon size={12} />
+                </button>
+              )}
+            </div>
+          )}
 
-              <button
-                type="button"
-                className="dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm"
-                onClick={() => onStartCreate()}
-              >
-                <PlusIcon size={13} />
-                <span>{t('newApp')}</span>
-              </button>
-            </>
+          <button
+            type="button"
+            className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+            onClick={onOpenInstallModal}
+          >
+            <DownloadIcon size={13} />
+            <span>{t('installApp')}</span>
+          </button>
+
+          {hasApps && (
+            <button
+              type="button"
+              className="dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm"
+              onClick={() => onStartCreate()}
+            >
+              <PlusIcon size={13} />
+              <span>{t('newApp')}</span>
+            </button>
           )}
 
           <button
@@ -316,7 +359,7 @@ export function AppList({
               <span>{t('loadingApps')}</span>
             </div>
           ) : !hasApps ? (
-            /* Empty State = Instant Studio + Tactile Desktop Previews */
+            /* Empty State = Instant Studio + Built-in Recommended Apps + Tactile Desktop Previews */
             <div className="dsh-app-center-instant-studio">
               <div className="dsh-app-center-instant-hero">
                 <h2 className="dsh-app-center-instant-heading">{t('emptyStudioHeading')}</h2>
@@ -340,123 +383,205 @@ export function AppList({
                 onSubmit={() => void handleInstantSubmit()}
               />
 
+              <BuiltinAppsSection
+                t={t}
+                builtins={builtins}
+                installedApps={apps}
+                busyId={busyBuiltinId}
+                onInstall={onInstallBuiltin}
+                onOpenApp={onOpenSmartApp}
+              />
+
               <StarterPreviewGrid t={t} onSelectIdea={(idea) => onStartCreate(idea)} />
             </div>
-          ) : filteredApps.length === 0 ? (
-            <div className="dsh-app-center-search-empty">
-              <p>{t('searchEmptyTitle')}</p>
-              <button
-                type="button"
-                className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                onClick={() => setSearch('')}
-              >
-                {t('searchEmptyClear')}
-              </button>
-            </div>
           ) : (
-            /* Populated State = Version B 2-Column Shadow-Ring App Library */
-            <div className="dsh-app-center-app-grid">
-              {filteredApps.map((app) => {
-                const iconUrl = resolveAppIconUrl(app)
-                const aiCaps = DISPLAY_AI_CAPABILITIES.filter((key) => Boolean(app.capabilities?.[key]))
-                const formLabel = t(`formFactor_${app.formFactor || 'window'}`)
-                const formMeta = app.primaryShortcut ? `${formLabel} · ${app.primaryShortcut}` : formLabel
-                const isBusy = busyAppId === app.id
-
-                return (
-                  <article
-                    key={app.id}
-                    className="dsh-app-center-app-card"
-                    onClick={() => onOpenDetail(app.id)}
+            <div className="dsh-app-center-library-stack">
+              {filteredApps.length === 0 ? (
+                <div className="dsh-app-center-search-empty">
+                  <p>{t('searchEmptyTitle')}</p>
+                  <button
+                    type="button"
+                    className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                    onClick={() => setSearch('')}
                   >
-                    <div className="dsh-app-center-app-card-top">
-                      <div className="dsh-app-center-squircle" aria-hidden="true">
-                        {iconUrl ? (
-                          <img src={iconUrl} alt="" />
-                        ) : (
-                          <AppFallbackIcon size={21} />
-                        )}
-                      </div>
-                      <div className="dsh-app-center-app-info">
-                        <div className="dsh-app-center-app-name-row">
-                          <h2 className="dsh-app-center-app-name" title={app.name}>
-                            {app.name}
-                          </h2>
-                        </div>
-                        <div className="dsh-app-center-form-meta dsh-app-center-num">
-                          {formMeta}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                        disabled={isBusy}
-                        aria-busy={isBusy || undefined}
-                        onClick={(e) => void handleLaunch(e, app)}
+                    {t('searchEmptyClear')}
+                  </button>
+                </div>
+              ) : (
+                /* Populated State = 2-Column Shadow-Ring App Library */
+                <div className="dsh-app-center-app-grid">
+                  {filteredApps.map((app) => {
+                    const iconUrl = resolveAppIconUrl(app)
+                    const aiCaps = DISPLAY_AI_CAPABILITIES.filter((key) => Boolean(app.capabilities?.[key]))
+                    const mode = app.displayMode ?? 'app'
+                    const canSidebar = app.hasMainView !== false && (mode === 'sidebar' || mode === 'both')
+                    const canStandalone = mode === 'app' || mode === 'both'
+                    const modeShort = t(`displayModeShort_${mode}`)
+                    const formLabel = t(`formFactor_${app.formFactor || 'window'}`)
+                    const metaLine = app.primaryShortcut
+                      ? `${modeShort} · ${app.primaryShortcut}`
+                      : mode === 'sidebar'
+                        ? modeShort
+                        : `${modeShort} · ${formLabel}`
+                    const isBusy = busyAppId === app.id
+                    const visibleCaps = aiCaps.slice(0, 4)
+                    const extraCapCount = aiCaps.length - visibleCaps.length
+
+                    return (
+                      <article
+                        key={app.id}
+                        className="dsh-app-center-app-card"
+                        onClick={() => onOpenDetail(app.id)}
                       >
-                        <PlayIcon size={11} />
-                        <span>{isBusy ? t('openingApp') : (app.running ? t('focusApp') : t('openApp'))}</span>
-                      </button>
-                    </div>
+                        <div className="dsh-app-center-app-card-top">
+                          <div className="dsh-app-center-squircle" aria-hidden="true">
+                            {iconUrl ? (
+                              <img src={iconUrl} alt="" />
+                            ) : (
+                              <AppFallbackIcon size={20} />
+                            )}
+                          </div>
+                          <div className="dsh-app-center-app-info">
+                            <div className="dsh-app-center-app-name-row">
+                              <h2 className="dsh-app-center-app-name" title={app.name}>
+                                {app.name}
+                              </h2>
+                            </div>
+                            <div className="dsh-app-center-form-meta dsh-app-center-num">
+                              {metaLine}
+                            </div>
+                          </div>
 
-                    <p className="dsh-app-center-app-desc" title={app.description}>
-                      {app.description || t('noDescription')}
-                    </p>
+                          {canSidebar ? (
+                            <button
+                              type="button"
+                              className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                              disabled={isBusy}
+                              onClick={(e) => handleOpenSidebar(e, app)}
+                            >
+                              <LayoutSidebarIcon size={12} />
+                              <span>{t('openApp')}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                              disabled={isBusy}
+                              aria-busy={isBusy || undefined}
+                              onClick={(e) => void handleLaunch(e, app)}
+                            >
+                              <PlayIcon size={11} />
+                              <span>
+                                {isBusy ? t('openingApp') : (app.running ? t('focusApp') : t('openApp'))}
+                              </span>
+                            </button>
+                          )}
+                        </div>
 
-                    {aiCaps.length > 0 && (
-                      <div className="dsh-app-center-chip-row">
-                        {aiCaps.map((cap) => (
-                          <span
-                            key={cap}
-                            className="dsh-app-center-chip"
-                            data-risk={HIGH_RISK_CAPABILITIES.includes(cap) ? 'high' : undefined}
-                          >
-                            {t(`cap_${cap}`)}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                        <p className="dsh-app-center-app-desc" title={app.description}>
+                          {app.description || t('noDescription')}
+                        </p>
 
-                    <div className="dsh-app-center-app-foot">
-                      <span className="dsh-app-center-status-inline">
-                        <span
-                          className="dsh-app-center-dot"
-                          data-state={app.running ? 'active' : (app.bundleInstalled ? 'online' : 'idle')}
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {app.running
-                            ? t('runningBadge')
-                            : app.bundleInstalled
-                              ? t('packagedBadge')
-                              : t('draftBadge')}
-                        </span>
-                      </span>
-
-                      <div className="dsh-app-center-app-foot-actions">
-                        {app.running && (
-                          <button
-                            type="button"
-                            className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
-                            disabled={isBusy}
-                            onClick={(e) => void handleQuit(e, app)}
-                          >
-                            {t('quitApp')}
-                          </button>
+                        {visibleCaps.length > 0 && (
+                          <div className="dsh-app-center-chip-row">
+                            {visibleCaps.map((cap) => (
+                              <span
+                                key={cap}
+                                className="dsh-app-center-chip"
+                                data-risk={HIGH_RISK_CAPABILITIES.includes(cap) ? 'high' : undefined}
+                              >
+                                {t(`cap_${cap}`)}
+                              </span>
+                            ))}
+                            {extraCapCount > 0 && (
+                              <span className="dsh-app-center-chip dsh-app-center-num">
+                                +{extraCapCount}
+                              </span>
+                            )}
+                          </div>
                         )}
-                        <button
-                          type="button"
-                          className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
-                          disabled={isBusy}
-                          onClick={(e) => handleIterate(e, app)}
-                        >
-                          {t('chatModify')}
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                )
-              })}
+
+                        <div className="dsh-app-center-app-foot">
+                          <span className="dsh-app-center-status-inline">
+                            <span
+                              className="dsh-app-center-dot"
+                              data-state={
+                                app.running
+                                  ? 'active'
+                                  : (mode === 'sidebar' || app.bundleInstalled ? 'online' : 'idle')
+                              }
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {app.running
+                                ? t('runningBadge')
+                                : mode === 'sidebar'
+                                  ? t('displayModeShort_sidebar')
+                                  : app.bundleInstalled
+                                    ? t('packagedBadge')
+                                    : t('draftBadge')}
+                            </span>
+                          </span>
+
+                          <div className="dsh-app-center-app-foot-actions">
+                            {mode === 'both' && canStandalone && (
+                              <button
+                                type="button"
+                                className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+                                disabled={isBusy}
+                                title={t('openStandaloneApp')}
+                                onClick={(e) => void handleLaunch(e, app)}
+                              >
+                                <AppWindowIcon size={12} />
+                                <span>{t('openStandaloneShort')}</span>
+                              </button>
+                            )}
+                            {app.running && (
+                              <button
+                                type="button"
+                                className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+                                disabled={isBusy}
+                                onClick={(e) => void handleQuit(e, app)}
+                              >
+                                {t('quitApp')}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm dsh-app-center-button-icon"
+                              disabled={isBusy}
+                              aria-label={t('editAppAction')}
+                              title={t('editAppAction')}
+                              onClick={(e) => handleEdit(e, app)}
+                            >
+                              <EditIcon size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+                              disabled={isBusy}
+                              onClick={(e) => handleIterate(e, app)}
+                            >
+                              {t('chatModify')}
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+
+              {!search.trim() && (
+                <BuiltinAppsSection
+                  t={t}
+                  builtins={builtins}
+                  installedApps={apps}
+                  busyId={busyBuiltinId}
+                  onInstall={onInstallBuiltin}
+                  onOpenApp={onOpenSmartApp}
+                />
+              )}
             </div>
           )}
         </div>

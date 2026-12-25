@@ -1,0 +1,16 @@
+{
+  "name": "dsh-app-knowledge-studio",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "node scripts/build.mjs --typecheck-only",
+    "check": "node scripts/build.mjs --check",
+    "test": "node scripts/test-ooxml.mjs && node scripts/test-suiji.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}

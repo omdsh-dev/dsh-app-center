@@ -2,9 +2,10 @@ import Cocoa
 import WebKit
 import UserNotifications
 import UniformTypeIdentifiers
-import Carbon
 import Foundation
 import Darwin
+
+let SHELL_VERSION = "1.3.0"
 
 // MARK: - Data Models & Config
 
@@ -135,6 +136,7 @@ struct AppManifest: Codable {
 }
 
 struct CLIOptions {
+    var version: Bool = false
     var selfTest: Bool = false
     var approvalDialog: Bool = false
     var approvalPayloadBase64: String?
@@ -152,6 +154,8 @@ struct CLIOptions {
         while i < args.count {
             let arg = args[i]
             switch arg {
+            case "--version", "-v":
+                opts.version = true
             case "--self-test":
                 opts.selfTest = true
             case "--approval-dialog":
@@ -806,190 +810,6 @@ final class DSHRuntimeManager {
     }
 }
 
-// MARK: - Global Hotkeys (Carbon RegisterEventHotKey)
-
-struct ParsedShortcut {
-    let keyCode: UInt32
-    let modifiers: UInt32
-    let normalized: String
-}
-
-enum HotkeyParser {
-    static func parse(_ shortcut: String) -> ParsedShortcut? {
-        let tokens = shortcut
-            .lowercased()
-            .split(separator: "+")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        guard !tokens.isEmpty else { return nil }
-
-        var modifiers: UInt32 = 0
-        var keyToken: String?
-
-        for token in tokens {
-            switch token {
-            case "cmd", "command", "meta", "super":
-                modifiers |= UInt32(cmdKey)
-            case "shift":
-                modifiers |= UInt32(shiftKey)
-            case "opt", "option", "alt":
-                modifiers |= UInt32(optionKey)
-            case "ctrl", "control":
-                modifiers |= UInt32(controlKey)
-            default:
-                if keyToken != nil { return nil }
-                keyToken = token
-            }
-        }
-
-        guard let key = keyToken, let code = keyCodeMap[key] else { return nil }
-        return ParsedShortcut(keyCode: code, modifiers: modifiers, normalized: shortcut.lowercased())
-    }
-
-    private static let keyCodeMap: [String: UInt32] = [
-        "a": UInt32(kVK_ANSI_A), "b": UInt32(kVK_ANSI_B), "c": UInt32(kVK_ANSI_C),
-        "d": UInt32(kVK_ANSI_D), "e": UInt32(kVK_ANSI_E), "f": UInt32(kVK_ANSI_F),
-        "g": UInt32(kVK_ANSI_G), "h": UInt32(kVK_ANSI_H), "i": UInt32(kVK_ANSI_I),
-        "j": UInt32(kVK_ANSI_J), "k": UInt32(kVK_ANSI_K), "l": UInt32(kVK_ANSI_L),
-        "m": UInt32(kVK_ANSI_M), "n": UInt32(kVK_ANSI_N), "o": UInt32(kVK_ANSI_O),
-        "p": UInt32(kVK_ANSI_P), "q": UInt32(kVK_ANSI_Q), "r": UInt32(kVK_ANSI_R),
-        "s": UInt32(kVK_ANSI_S), "t": UInt32(kVK_ANSI_T), "u": UInt32(kVK_ANSI_U),
-        "v": UInt32(kVK_ANSI_V), "w": UInt32(kVK_ANSI_W), "x": UInt32(kVK_ANSI_X),
-        "y": UInt32(kVK_ANSI_Y), "z": UInt32(kVK_ANSI_Z),
-        "0": UInt32(kVK_ANSI_0), "1": UInt32(kVK_ANSI_1), "2": UInt32(kVK_ANSI_2),
-        "3": UInt32(kVK_ANSI_3), "4": UInt32(kVK_ANSI_4), "5": UInt32(kVK_ANSI_5),
-        "6": UInt32(kVK_ANSI_6), "7": UInt32(kVK_ANSI_7), "8": UInt32(kVK_ANSI_8),
-        "9": UInt32(kVK_ANSI_9),
-        "space": UInt32(kVK_Space),
-        "return": UInt32(kVK_Return), "enter": UInt32(kVK_Return),
-        "tab": UInt32(kVK_Tab),
-        "escape": UInt32(kVK_Escape), "esc": UInt32(kVK_Escape),
-        "delete": UInt32(kVK_Delete), "backspace": UInt32(kVK_Delete),
-        "up": UInt32(kVK_UpArrow), "down": UInt32(kVK_DownArrow),
-        "left": UInt32(kVK_LeftArrow), "right": UInt32(kVK_RightArrow),
-        "-": UInt32(kVK_ANSI_Minus), "minus": UInt32(kVK_ANSI_Minus),
-        "=": UInt32(kVK_ANSI_Equal), "equal": UInt32(kVK_ANSI_Equal),
-        "[": UInt32(kVK_ANSI_LeftBracket), "]": UInt32(kVK_ANSI_RightBracket),
-        ";": UInt32(kVK_ANSI_Semicolon), "'": UInt32(kVK_ANSI_Quote),
-        ",": UInt32(kVK_ANSI_Comma), ".": UInt32(kVK_ANSI_Period),
-        "/": UInt32(kVK_ANSI_Slash), "\\": UInt32(kVK_ANSI_Backslash),
-        "`": UInt32(kVK_ANSI_Grave),
-        "f1": UInt32(kVK_F1), "f2": UInt32(kVK_F2), "f3": UInt32(kVK_F3),
-        "f4": UInt32(kVK_F4), "f5": UInt32(kVK_F5), "f6": UInt32(kVK_F6),
-        "f7": UInt32(kVK_F7), "f8": UInt32(kVK_F8), "f9": UInt32(kVK_F9),
-        "f10": UInt32(kVK_F10), "f11": UInt32(kVK_F11), "f12": UInt32(kVK_F12)
-    ]
-}
-
-final class HotkeyManager {
-    private struct Entry {
-        let id: String
-        let numericId: UInt32
-        let shortcut: String
-        let action: String?
-        let ref: EventHotKeyRef
-    }
-
-    private var entriesById: [String: Entry] = [:]
-    private var entriesByNumeric: [UInt32: Entry] = [:]
-    private var nextNumericId: UInt32 = 1
-    private var eventHandlerRef: EventHandlerRef?
-    private let signature: OSType = 0x4453484B // 'DSHK'
-    var onTrigger: ((String, String, String?) -> Void)?
-
-    init() {
-        installHandler()
-    }
-
-    deinit {
-        unregisterAll()
-        if let handler = eventHandlerRef {
-            RemoveEventHandler(handler)
-        }
-    }
-
-    private func installHandler() {
-        var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-        InstallEventHandler(
-            GetApplicationEventTarget(),
-            { (_, event, userData) -> OSStatus in
-                guard let userData = userData, let event = event else { return noErr }
-                let manager = Unmanaged<HotkeyManager>.fromOpaque(userData).takeUnretainedValue()
-                var hotKeyID = EventHotKeyID()
-                let status = GetEventParameter(
-                    event,
-                    EventParamName(kEventParamDirectObject),
-                    EventParamType(typeEventHotKeyID),
-                    nil,
-                    MemoryLayout<EventHotKeyID>.size,
-                    nil,
-                    &hotKeyID
-                )
-                if status == noErr {
-                    manager.handleHotKey(numericId: hotKeyID.id)
-                }
-                return noErr
-            },
-            1,
-            &eventType,
-            selfPtr,
-            &eventHandlerRef
-        )
-    }
-
-    private func handleHotKey(numericId: UInt32) {
-        guard let entry = entriesByNumeric[numericId] else { return }
-        DispatchQueue.main.async { [weak self] in
-            self?.onTrigger?(entry.id, entry.shortcut, entry.action)
-        }
-    }
-
-    @discardableResult
-    func register(id: String, shortcut: String, action: String? = nil) -> (ok: Bool, error: String?) {
-        guard let parsed = HotkeyParser.parse(shortcut) else {
-            return (false, "Invalid shortcut syntax: '\(shortcut)'")
-        }
-        unregister(id: id)
-
-        let numericId = nextNumericId
-        nextNumericId += 1
-        var hotKeyRef: EventHotKeyRef?
-        let hotKeyID = EventHotKeyID(signature: signature, id: numericId)
-        let status = RegisterEventHotKey(
-            parsed.keyCode,
-            parsed.modifiers,
-            hotKeyID,
-            GetApplicationEventTarget(),
-            0,
-            &hotKeyRef
-        )
-        guard status == noErr, let ref = hotKeyRef else {
-            return (false, "RegisterEventHotKey failed with status \(status) for '\(shortcut)'")
-        }
-
-        let entry = Entry(id: id, numericId: numericId, shortcut: parsed.normalized, action: action, ref: ref)
-        entriesById[id] = entry
-        entriesByNumeric[numericId] = entry
-        return (true, nil)
-    }
-
-    func unregister(id: String) {
-        if let entry = entriesById.removeValue(forKey: id) {
-            entriesByNumeric.removeValue(forKey: entry.numericId)
-            UnregisterEventHotKey(entry.ref)
-        }
-    }
-
-    func unregisterAll() {
-        for (_, entry) in entriesById {
-            UnregisterEventHotKey(entry.ref)
-        }
-        entriesById.removeAll()
-        entriesByNumeric.removeAll()
-    }
-}
-
 // MARK: - Native Notifications (UNUserNotificationCenter + osascript fallback)
 
 final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
@@ -1325,7 +1145,7 @@ enum BridgeScript {
             "titleBarHeight": barHeight,
             "quickEditEnabled": quickEditEnabled,
             "isNativeShell": true,
-            "shellVersion": "1.2.0"
+            "shellVersion": SHELL_VERSION
         ])
         return """
         (function() {
@@ -1646,7 +1466,6 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     var manifest: AppManifest
     let server: LocalHTTPServer
     let runtimeManager: DSHRuntimeManager
-    let hotkeyManager = HotkeyManager()
     let notificationManager = NotificationManager()
 
     var mainWindow: NSWindow?
@@ -1686,14 +1505,6 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         self.trayEnabled = trayCfg?.enabled ?? false
         self.hideOnClose = trayCfg?.hideOnClose ?? manifest.runtime?.window?.hideOnClose ?? self.trayEnabled
 
-        hotkeyManager.onTrigger = { [weak self] id, shortcut, action in
-            guard let self = self else { return }
-            if let action = action {
-                self.performBuiltInAction(action)
-            }
-            self.emitEvent("hotkey:trigger", payload: ["id": id, "shortcut": shortcut])
-        }
-
         notificationManager.onClick = { [weak self] payload in
             self?.emitEvent("notify:click", payload: payload)
         }
@@ -1702,9 +1513,6 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
         if let floatingCfg = manifest.runtime?.floating, floatingCfg.enabled == true {
             ensureFloatingPanel(config: floatingCfg)
-            if let shortcut = floatingCfg.shortcut, !shortcut.isEmpty {
-                _ = hotkeyManager.register(id: "__floating_toggle", shortcut: shortcut, action: "toggleFloating")
-            }
             if floatingCfg.showOnLaunch == true {
                 showFloating(opts: [:])
             }
@@ -1712,12 +1520,6 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
         if trayEnabled {
             setupTray(config: trayCfg)
-        }
-
-        if let hotkeys = manifest.runtime?.hotkeys {
-            for hk in hotkeys {
-                _ = hotkeyManager.register(id: hk.id, shortcut: hk.shortcut, action: hk.action)
-            }
         }
 
         let showMain = manifest.runtime?.window?.showOnLaunch ?? true
@@ -1743,7 +1545,6 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         isQuitting = true
         reloadSignalSource?.cancel()
         reloadSignalSource = nil
-        hotkeyManager.unregisterAll()
         server.stop()
     }
 
@@ -2325,25 +2126,6 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }
     }
 
-    private func performBuiltInAction(_ action: String) {
-        switch action {
-        case "toggleFloating":
-            toggleFloating()
-        case "showWindow":
-            mainWindow?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-        case "toggleWindow":
-            if mainWindow?.isVisible == true {
-                mainWindow?.orderOut(nil)
-            } else {
-                mainWindow?.makeKeyAndOrderFront(nil)
-                NSApp.activate(ignoringOtherApps: true)
-            }
-        default:
-            break
-        }
-    }
-
     private func loadImage(from spec: String) -> NSImage? {
         return TrayIconResolver.loadImage(from: spec, appDir: appInfo.appDir, accessibilityDescription: manifest.name ?? appInfo.appId)
     }
@@ -2613,25 +2395,22 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 self?.resolveCall(webView: sourceWebView, id: id, ok: true, payload: res)
             }
 
-        // --- Global Hotkeys ---
+        // --- Global Hotkeys (delegated to persistent DSH App Center Helper + Bridge) ---
         case "hotkey.register":
             let hkId = params["id"] as? String ?? ""
             let shortcut = params["shortcut"] as? String ?? ""
-            guard !hkId.isEmpty && !shortcut.isEmpty else {
-                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": "id and shortcut are required"])
-                return
-            }
-            let result = hotkeyManager.register(id: hkId, shortcut: shortcut)
-            if result.ok {
-                resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true, "id": hkId, "shortcut": shortcut])
-            } else {
-                resolveCall(webView: sourceWebView, id: id, ok: false, payload: ["message": result.error ?? "Failed to register hotkey"])
-            }
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: [
+                "ok": true,
+                "delegatedToHelper": true,
+                "id": hkId,
+                "shortcut": shortcut
+            ])
 
         case "hotkey.unregister":
-            let hkId = params["id"] as? String ?? ""
-            hotkeyManager.unregister(id: hkId)
-            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: [
+                "ok": true,
+                "delegatedToHelper": true
+            ])
 
         // --- DSH Runtime & Auto-Launch ---
         case "dsh.getRuntimeConfig":
@@ -2980,11 +2759,8 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        if origin.host == "127.0.0.1" || origin.host == "localhost" {
-            decisionHandler(.grant)
-        } else {
-            decisionHandler(.prompt)
-        }
+        // Per-app .app bundles hold ZERO OS TCC permissions; mic capture routes via DSH App Center Helper + Bridge.
+        decisionHandler(.deny)
     }
 }
 
@@ -3515,13 +3291,9 @@ func runSelfTests(cli: CLIOptions) -> Int32 {
         checks.append((name, cond, detail))
     }
 
-    // 1. Hotkey parser
-    let hk1 = HotkeyParser.parse("cmd+shift+space")
-    assertCheck("hotkey.parse.cmd+shift+space", hk1 != nil && hk1!.keyCode == UInt32(kVK_Space) && (hk1!.modifiers & UInt32(cmdKey)) != 0 && (hk1!.modifiers & UInt32(shiftKey)) != 0)
-    let hk2 = HotkeyParser.parse("ctrl+opt+k")
-    assertCheck("hotkey.parse.ctrl+opt+k", hk2 != nil && hk2!.keyCode == UInt32(kVK_ANSI_K) && (hk2!.modifiers & UInt32(controlKey)) != 0 && (hk2!.modifiers & UInt32(optionKey)) != 0)
-    let hkInvalid = HotkeyParser.parse("cmd+nonexistent_key")
-    assertCheck("hotkey.parse.reject_invalid", hkInvalid == nil)
+    // 1. CLI version & zero-local-hotkey check
+    let verCli = CLIOptions.parse(["dsh-app-shell", "--version"])
+    assertCheck("cli.parse.version", verCli.version && !SHELL_VERSION.isEmpty)
 
     // 2. Manifest & Runtime config parsing (including frameless / vibrancy / quickEdit)
     let sampleManifestJSON = """
@@ -3719,6 +3491,11 @@ func runSelfTests(cli: CLIOptions) -> Int32 {
 // MARK: - Main Entrypoint
 
 let cliOptions = CLIOptions.parse(CommandLine.arguments)
+
+if cliOptions.version {
+    print("dsh-app-shell \(SHELL_VERSION)")
+    exit(0)
+}
 
 if cliOptions.selfTest {
     exit(runSelfTests(cli: cliOptions))

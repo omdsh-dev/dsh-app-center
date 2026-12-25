@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 2,
+  "id": "paper-reader",
+  "name": "论文阅读",
+  "description": "arXiv 与本地 PDF 论文的全屏书架、自动中文摘要标签、保留排版与防重叠双语翻译、双侧框选语义问答工作台。",
+  "version": "2.1.0",
+  "icon": "icon.svg",
+  "displayMode": "sidebar",
+  "hasMainView": true,
+  "category": "research",
+  "highlights": [
+    "全屏论文书架：自动生成中文标题、摘要要点与领域标签筛选",
+    "零会话纯 API 保留排版翻译：表格/复杂公式高清保真、防重叠纵排与 KaTeX 渲染",
+    "双侧「框选 / 选择」语义联动 + 可拖拽缩放 GenUI 可视化问答与隐藏会话历史"
+  ],
+  "runtime": {
+    "type": "native-shell",
+    "entry": "ui/index.html",
+    "window": {
+      "width": 1280,
+      "height": 820,
+      "minWidth": 900,
+      "minHeight": 600,
+      "resizable": true,
+      "showOnLaunch": true,
+      "title": "论文阅读",
+      "titleBarStyle": "hiddenInset",
+      "quickEdit": true
+    },
+    "tray": {
+      "enabled": false
+    },
+    "hotkeys": []
+  },
+  "capabilities": {
+    "agent": true,
+    "workspace": true,
+    "stt": false,
+    "tts": false,
+    "cua": false,
+    "schedule": false,
+    "mcp": false,
+    "skills": false
+  },
+  "permissions": {
+    "cuaPolicy": "ask"
+  }
+}

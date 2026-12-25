@@ -190,6 +190,52 @@
       return null
     }
 
+    function getEmbedConfig() {
+      if (typeof globalThis !== 'undefined' && globalThis.__DSH_APP_EMBED__ && typeof globalThis.__DSH_APP_EMBED__ === 'object') {
+        return globalThis.__DSH_APP_EMBED__
+      }
+      if (typeof globalThis !== 'undefined' && globalThis.location && typeof globalThis.location.href === 'string') {
+        try {
+          const u = new URL(globalThis.location.href)
+          const tokenPathMatch = /^\/v1\/apps\/([^/]+)\/t\/([^/]+)\/ui(?:\/|$)/.exec(u.pathname)
+          if (tokenPathMatch) {
+            const appId = decodeURIComponent(tokenPathMatch[1])
+            const token = decodeURIComponent(tokenPathMatch[2])
+            const httpUrl = u.origin
+            const wsUrl = httpUrl.replace(/^http/i, 'ws') + '/ws'
+            return {
+              appId,
+              token,
+              httpUrl,
+              wsUrl,
+              embedded: u.searchParams.get('embedded') === '1' || true,
+            }
+          }
+          const match = /^\/v1\/apps\/([^/]+)\/ui(?:\/|$)/.exec(u.pathname)
+          if (match) {
+            const token = u.searchParams.get('token') || ''
+            const appId = decodeURIComponent(match[1])
+            const httpUrl = u.origin
+            const wsUrl = httpUrl.replace(/^http/i, 'ws') + '/ws'
+            return {
+              appId,
+              token,
+              httpUrl,
+              wsUrl,
+              embedded: u.searchParams.get('embedded') === '1' || true,
+            }
+          }
+        } catch {
+          // ignore non-HTTP location
+        }
+      }
+      return null
+    }
+
+    function isEmbeddedMode() {
+      return !getNative() && Boolean(getEmbedConfig()?.embedded)
+    }
+
     function getFetch() {
       const fn = state.fetchImpl || (typeof globalThis !== 'undefined' ? globalThis.fetch : null)
       if (!fn) {
@@ -246,6 +292,16 @@
             // Fall through to other discovery sources
           }
         } else {
+          const embedCfg = getEmbedConfig()
+          if (embedCfg && typeof embedCfg === 'object') {
+            if (embedCfg.httpUrl && (!state.httpUrl || forceReload)) state.httpUrl = embedCfg.httpUrl
+            if (embedCfg.wsUrl && (!state.wsUrl || forceReload)) state.wsUrl = embedCfg.wsUrl
+            if (embedCfg.appId && !state.appId) state.appId = embedCfg.appId
+            if ((embedCfg.token || embedCfg.appToken) && !state.appToken) {
+              state.appToken = embedCfg.token || embedCfg.appToken
+            }
+            if (embedCfg.appDir && !state.appDir) state.appDir = embedCfg.appDir
+          }
           const fileCfg = await readNodeRuntimeFile(state.runtimeFile)
           if (fileCfg && typeof fileCfg === 'object') {
             if (fileCfg.httpUrl && (!state.httpUrl || forceReload)) state.httpUrl = fileCfg.httpUrl
@@ -480,13 +536,33 @@
 
     // --- Agent Namespace ---
     const agent = {
-      async createSession({ preset, title, cwd, model } = {}) {
+      async createSession({ preset, title, cwd, role, model, scopeKey, hidden } = {}) {
         return await request('POST', '/v1/agent/sessions', {
-          body: { preset, title, cwd, model },
+          body: { preset, title, cwd, role, model, scopeKey, hidden },
         })
       },
-      async listSessions(query) {
+      async listSessions(queryOrScopeKey) {
+        const query =
+          typeof queryOrScopeKey === 'string'
+            ? { scopeKey: queryOrScopeKey }
+            : queryOrScopeKey
         return await request('GET', '/v1/agent/sessions', { query })
+      },
+      async getSessionMessages(sessionId, { maxMessages, throughSeq, beforeSeq } = {}) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await request('GET', `/v1/agent/sessions/${encodeURIComponent(sessionId)}/messages`, {
+          query: { maxMessages, throughSeq, beforeSeq },
+        })
+      },
+      async updateSession(sessionId, patch = {}) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await request('PATCH', `/v1/agent/sessions/${encodeURIComponent(sessionId)}`, {
+          body: patch || {},
+        })
+      },
+      async deleteSession(sessionId) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await request('DELETE', `/v1/agent/sessions/${encodeURIComponent(sessionId)}`)
       },
       async prompt(sessionId, { text, attachments, mode } = {}) {
         if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
@@ -678,6 +754,24 @@
     const stt = {
       async catalog() {
         return await request('GET', '/v1/stt/catalog')
+      },
+      async recordStart() {
+        return await request('POST', '/v1/stt/record/start', { body: {} })
+      },
+      async recordLevel() {
+        return await request('GET', '/v1/stt/record/level')
+      },
+      async recordStop(opts = {}) {
+        return await request('POST', '/v1/stt/record/stop', {
+          body: {
+            transcribe: opts?.transcribe === true,
+            language: opts?.language,
+            provider: opts?.provider,
+          },
+        })
+      },
+      async recordCancel() {
+        return await request('POST', '/v1/stt/record/cancel', { body: {} })
       },
       async transcribe({ wavBase64, audioBase64, language, provider } = {}) {
         const payloadBase64 = wavBase64 || audioBase64
@@ -1039,10 +1133,44 @@
       setLevel: (level) => callNative('window', 'setLevel', [level]),
     }
 
+    function getHelperFloating() {
+      if (typeof globalThis !== 'undefined' && globalThis.dshFloating) {
+        return globalThis.dshFloating
+      }
+      return null
+    }
+
     const floatingApi = {
-      show: (opts) => callNative('floating', 'show', [opts]),
-      hide: () => callNative('floating', 'hide', []),
-      toggle: () => callNative('floating', 'toggle', []),
+      open: (opts = {}) => request('POST', '/v1/floating/open', { body: opts || {} }),
+      show: (opts) => {
+        if (getNative()?.floating?.show) return callNative('floating', 'show', [opts])
+        return request('POST', '/v1/floating/open', { body: opts || {} })
+      },
+      hide: () => {
+        if (getHelperFloating()?.close) return Promise.resolve(getHelperFloating().close())
+        if (getNative()?.floating?.hide) return callNative('floating', 'hide', [])
+        return request('POST', '/v1/floating/close', { body: {} })
+      },
+      toggle: (opts) => {
+        if (opts === undefined && getNative()?.floating?.toggle) {
+          return callNative('floating', 'toggle', [])
+        }
+        return request('POST', '/v1/floating/toggle', { body: opts || {} })
+      },
+      resize: (width, height, opts = {}) => {
+        if (getHelperFloating()?.resize) {
+          return Promise.resolve(getHelperFloating().resize(width, height))
+        }
+        return request('POST', '/v1/floating/resize', {
+          body: { width, height, animate: opts?.animate !== false },
+        })
+      },
+      close: () => {
+        if (getHelperFloating()?.close) {
+          return Promise.resolve(getHelperFloating().close())
+        }
+        return request('POST', '/v1/floating/close', { body: {} })
+      },
       setFrame: (frame) => callNative('floating', 'setFrame', [frame]),
       setAlwaysOnTop: (flag) => callNative('floating', 'setAlwaysOnTop', [flag]),
       load: (relPath) => callNative('floating', 'load', [relPath]),
@@ -1062,26 +1190,414 @@
       onClick: (cb) => listenNative('notify', 'onClick', cb),
     }
 
+    // Shared Bridge event WebSocket for hotkey / floating events in embedded iframe & floating panels
+    const hotkeyListeners = new Set()
+    let eventWs = null
+    let eventWsTimer = null
+
+    const closeEventWsIfIdle = () => {
+      if (hotkeyListeners.size > 0) return
+      if (eventWsTimer) {
+        clearTimeout(eventWsTimer)
+        eventWsTimer = null
+      }
+      if (eventWs) {
+        try {
+          eventWs.close()
+        } catch {}
+        eventWs = null
+      }
+    }
+
+    const ensureEventWs = async () => {
+      if (eventWs || hotkeyListeners.size === 0) return
+      try {
+        const cfg = await resolveConfig(false)
+        if (!cfg.httpUrl && !cfg.wsUrl) return
+        const WS = getWebSocketCtor()
+        const url = buildWsUrl(cfg.wsUrl, cfg.httpUrl, {
+          appId: cfg.appId,
+          token: cfg.appToken,
+        })
+        const ws = new WS(url)
+        eventWs = ws
+        const onMsg = (ev) => {
+          const raw = typeof ev === 'string' ? ev : ev?.data
+          let parsed = raw
+          if (typeof raw === 'string') {
+            try {
+              parsed = JSON.parse(raw)
+            } catch {
+              return
+            }
+          }
+          if (parsed && typeof parsed === 'object' && parsed.type === 'hotkey:triggered') {
+            for (const fn of hotkeyListeners) {
+              try {
+                fn({
+                  id: parsed.bindingId || parsed.id || '',
+                  bindingId: parsed.bindingId || parsed.id || '',
+                  appId: parsed.appId || cfg.appId,
+                  action: parsed.action || 'custom',
+                  shortcut: parsed.shortcut || '',
+                  phase: parsed.phase || 'down',
+                })
+              } catch {}
+            }
+          }
+        }
+        const onClose = () => {
+          if (eventWs === ws) eventWs = null
+          if (hotkeyListeners.size > 0 && !eventWsTimer) {
+            eventWsTimer = setTimeout(() => {
+              eventWsTimer = null
+              void ensureEventWs()
+            }, 1000)
+          }
+        }
+        if (typeof ws.addEventListener === 'function') {
+          ws.addEventListener('message', onMsg)
+          ws.addEventListener('close', onClose)
+          ws.addEventListener('error', () => {})
+        } else {
+          ws.onmessage = onMsg
+          ws.onclose = onClose
+          ws.onerror = () => {}
+        }
+      } catch {
+        // non-fatal if WebSocket is unavailable in current runtime
+      }
+    }
+
     const hotkeyApi = {
       register: (id, shortcut) => callNative('hotkey', 'register', [id, shortcut]),
       unregister: (id) => callNative('hotkey', 'unregister', [id]),
-      onTrigger: (cb) => listenNative('hotkey', 'onTrigger', cb),
+      onTrigger: (cb) => {
+        if (typeof cb !== 'function') return () => {}
+        const native = getNative()
+        if (typeof native?.hotkey?.onTrigger === 'function') {
+          return native.hotkey.onTrigger(cb)
+        }
+        hotkeyListeners.add(cb)
+        void ensureEventWs()
+        return () => {
+          hotkeyListeners.delete(cb)
+          closeEventWsIfIdle()
+        }
+      },
     }
 
     const systemApi = {
-      openExternal: (url) => callNative('system', 'openExternal', [url]),
-      copyText: (text) => callNative('system', 'copyText', [text]),
-      readClipboard: () => callNative('system', 'readClipboard', []),
-      pickFile: (opts) => callNative('system', 'pickFile', [opts]),
-      saveFile: (opts) => callNative('system', 'saveFile', [opts]),
-      readFile: (opts) => callNative('system', 'readFile', [opts]),
-      writeFile: (opts) => callNative('system', 'writeFile', [opts]),
-      revealInFinder: (path) => callNative('system', 'revealInFinder', [path]),
+      async openExternal(url) {
+        const native = getNative()
+        if (typeof native?.system?.openExternal === 'function') {
+          return await native.system.openExternal(url)
+        }
+        return await request('POST', '/v1/system/open-external', { body: { url } })
+      },
+      async copyText(text) {
+        const native = getNative()
+        if (typeof native?.system?.copyText === 'function') {
+          return await native.system.copyText(text)
+        }
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(String(text ?? ''))
+          return { ok: true }
+        }
+        return await callNative('system', 'copyText', [text])
+      },
+      async readClipboard() {
+        const native = getNative()
+        if (typeof native?.system?.readClipboard === 'function') {
+          return await native.system.readClipboard()
+        }
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+          return await navigator.clipboard.readText()
+        }
+        return await callNative('system', 'readClipboard', [])
+      },
+      async pickFile(opts = {}) {
+        const native = getNative()
+        if (typeof native?.system?.pickFile === 'function') {
+          return await native.system.pickFile(opts)
+        }
+        return await request('POST', '/v1/system/pick-file', { body: opts || {} })
+      },
+      async saveFile(opts = {}) {
+        const native = getNative()
+        if (typeof native?.system?.saveFile === 'function') {
+          return await native.system.saveFile(opts)
+        }
+        return await request('POST', '/v1/system/save-file', { body: opts || {} })
+      },
+      async readFile(opts) {
+        const native = getNative()
+        if (typeof native?.system?.readFile === 'function') {
+          return await native.system.readFile(opts)
+        }
+        const payload = typeof opts === 'string' ? { path: opts } : (opts || {})
+        return await request('POST', '/v1/system/read-file', { body: payload })
+      },
+      async writeFile(opts) {
+        const native = getNative()
+        if (typeof native?.system?.writeFile === 'function') {
+          return await native.system.writeFile(opts)
+        }
+        return await request('POST', '/v1/system/write-file', { body: opts || {} })
+      },
+      async listDir(opts) {
+        const native = getNative()
+        if (typeof native?.system?.listDir === 'function') {
+          return await native.system.listDir(opts)
+        }
+        const payload = typeof opts === 'string' ? { path: opts } : (opts || {})
+        return await request('POST', '/v1/system/list-dir', { body: payload })
+      },
+      async deleteFile(opts) {
+        const native = getNative()
+        if (typeof native?.system?.deleteFile === 'function') {
+          return await native.system.deleteFile(opts)
+        }
+        const payload = typeof opts === 'string' ? { path: opts } : (opts || {})
+        return await request('POST', '/v1/system/delete-file', { body: payload })
+      },
+      async renameFile(opts) {
+        const native = getNative()
+        if (typeof native?.system?.renameFile === 'function') {
+          return await native.system.renameFile(opts)
+        }
+        return await request('POST', '/v1/system/rename-file', { body: opts || {} })
+      },
+      async mkdir(opts) {
+        const native = getNative()
+        if (typeof native?.system?.mkdir === 'function') {
+          return await native.system.mkdir(opts)
+        }
+        const payload = typeof opts === 'string' ? { path: opts } : (opts || {})
+        return await request('POST', '/v1/system/mkdir', { body: payload })
+      },
+      async revealInFinder(path) {
+        const native = getNative()
+        if (typeof native?.system?.revealInFinder === 'function') {
+          return await native.system.revealInFinder(path)
+        }
+        return await request('POST', '/v1/system/reveal-in-finder', { body: { path } })
+      },
       quit: () => callNative('system', 'quit', []),
     }
 
+    // --- Direct Stateless LLM Namespace (Zero-Session) ---
+    const llmApi = {
+      async getModels() {
+        return await request('GET', '/v1/llm/models')
+      },
+      async complete(opts = {}) {
+        const body = {
+          role: opts.role === 'auxiliary' ? 'auxiliary' : opts.role === 'primary' ? 'primary' : undefined,
+          model: opts.model,
+          system: opts.system,
+          prompt: opts.prompt,
+          messages: opts.messages,
+          temperature: opts.temperature,
+          maxTokens: opts.maxTokens,
+          stop: opts.stop,
+          json: opts.json === true ? true : undefined,
+          responseFormat: opts.responseFormat,
+          jsonSchema: opts.jsonSchema,
+          jsonMaxRetries: opts.jsonMaxRetries,
+        }
+        return await request('POST', '/v1/llm/complete', {
+          body,
+          signal: opts.signal,
+        })
+      },
+      async stream(opts = {}, onChunk) {
+        let cfg = await resolveConfig(false)
+        if (!cfg.httpUrl && getNative()?.dsh?.ensureRunning) {
+          const ensured = await silentEnsureOnce()
+          if (ensured && ensured.ok) {
+            cfg = await resolveConfig(true)
+          }
+        }
+        if (!cfg.httpUrl) {
+          throw new DSHBridgeError(
+            'BRIDGE_NOT_RUNNING',
+            'DSH Desktop Bridge URL not found. Call DSHApp.ensureDSH() or ensure DeepSeek Harness is running.'
+          )
+        }
+        const base = normalizeBaseUrl(cfg.httpUrl)
+        const url = `${base}/v1/llm/stream`
+        const headers = {
+          Accept: 'text/event-stream',
+          'Content-Type': 'application/json',
+        }
+        if (cfg.appToken) headers['Authorization'] = `Bearer ${cfg.appToken}`
+        if (cfg.appId) headers['X-DSH-App-Id'] = cfg.appId
+
+        const payload = {
+          role: opts.role === 'auxiliary' ? 'auxiliary' : opts.role === 'primary' ? 'primary' : undefined,
+          model: opts.model,
+          system: opts.system,
+          prompt: opts.prompt,
+          messages: opts.messages,
+          temperature: opts.temperature,
+          maxTokens: opts.maxTokens,
+          stop: opts.stop,
+          json: opts.json === true ? true : undefined,
+          responseFormat: opts.responseFormat,
+          jsonSchema: opts.jsonSchema,
+        }
+
+        const fetchFn = getFetch()
+        const res = await fetchFn(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+          signal: opts.signal,
+        })
+
+        if (!res.ok) {
+          const ct = (res.headers?.get?.('content-type') || '').toLowerCase()
+          let errPayload
+          try {
+            errPayload = ct.includes('application/json') ? await res.json() : await res.text()
+          } catch {
+            errPayload = res.statusText
+          }
+          const msg =
+            (errPayload && typeof errPayload === 'object' && (errPayload.error || errPayload.message)) ||
+            (typeof errPayload === 'string' && errPayload) ||
+            `Bridge HTTP ${res.status}`
+          const code =
+            (errPayload && typeof errPayload === 'object' && errPayload.code) ||
+            (res.status === 401 ? 'UNAUTHORIZED' : res.status === 403 ? 'FORBIDDEN' : 'HTTP_ERROR')
+          throw new DSHBridgeError(code, msg, res.status, errPayload)
+        }
+
+        let fullText = ''
+        let fullReasoning = ''
+        let finishReason = 'stop'
+        let usage = undefined
+        let resolvedModel = opts.model || { provider: '', model: '' }
+        let streamError = null
+
+        const emitChunk = (chunk) => {
+          if (!chunk || typeof chunk !== 'object') return
+          if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+            fullText += chunk.text
+          } else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') {
+            fullReasoning += chunk.text
+          } else if (chunk.type === 'usage' && chunk.usage) {
+            usage = chunk.usage
+          } else if (chunk.type === 'done') {
+            if (typeof chunk.text === 'string') fullText = chunk.text
+            if (typeof chunk.reasoning === 'string') fullReasoning = chunk.reasoning
+            if (typeof chunk.finishReason === 'string') finishReason = chunk.finishReason
+            if (chunk.usage) usage = chunk.usage
+            if (chunk.model) resolvedModel = chunk.model
+          } else if (chunk.type === 'error') {
+            streamError = new DSHBridgeError(
+              chunk.code || 'LLM_STREAM_ERROR',
+              chunk.error || 'LLM stream failed',
+              500,
+              chunk
+            )
+          }
+          if (typeof onChunk === 'function') {
+            onChunk(chunk)
+          }
+        }
+
+        const processBlock = (block) => {
+          const lines = block.split(/\r?\n/)
+          const dataLines = []
+          for (const line of lines) {
+            if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trimStart())
+            }
+          }
+          if (dataLines.length === 0) return
+          const raw = dataLines.join('\n').trim()
+          if (!raw || raw === '[DONE]') return
+          try {
+            emitChunk(JSON.parse(raw))
+          } catch {
+            // ignore malformed SSE chunk
+          }
+        }
+
+        if (res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader()
+          const decoder = new TextDecoder()
+          let buffer = ''
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            buffer += decoder.decode(value, { stream: true })
+            let sepIdx
+            while ((sepIdx = buffer.search(/\r?\n\r?\n/)) !== -1) {
+              const block = buffer.slice(0, sepIdx)
+              const m = /^\r?\n\r?\n/.exec(buffer.slice(sepIdx))
+              buffer = buffer.slice(sepIdx + (m ? m[0].length : 2))
+              processBlock(block)
+            }
+          }
+          buffer += decoder.decode()
+          if (buffer.trim()) processBlock(buffer)
+        } else {
+          const text = await res.text()
+          for (const block of text.split(/\r?\n\r?\n/)) {
+            if (block.trim()) processBlock(block)
+          }
+        }
+
+        if (streamError) {
+          throw streamError
+        }
+
+        return {
+          ok: true,
+          text: fullText,
+          ...(fullReasoning ? { reasoning: fullReasoning } : {}),
+          finishReason,
+          ...(usage ? { usage } : {}),
+          model: resolvedModel,
+        }
+      },
+    }
+
+    // --- Network Proxy Namespace (CORS-free authenticated fetch via local Bridge) ---
+    const netApi = {
+      async fetch(url, opts = {}) {
+        if (!url || typeof url !== 'string') {
+          throw new DSHBridgeError('INVALID_ARG', 'url is required for net.fetch')
+        }
+        return await request('POST', '/v1/net/fetch', {
+          body: {
+            url,
+            method: opts.method || 'GET',
+            headers: opts.headers,
+            body: opts.body,
+            responseType: opts.responseType === 'base64' ? 'base64' : 'text',
+            timeoutMs: opts.timeoutMs,
+          },
+          signal: opts.signal,
+        })
+      },
+    }
+
     const appApi = {
-      reload: () => callNative('app', 'reload', []),
+      async reload() {
+        const native = getNative()
+        if (typeof native?.app?.reload === 'function') {
+          return await native.app.reload()
+        }
+        if (typeof globalThis !== 'undefined' && globalThis.location?.reload) {
+          globalThis.location.reload()
+          return { ok: true }
+        }
+        return await callNative('app', 'reload', [])
+      },
       captureScreenshot: () => callNative('app', 'captureScreenshot', []),
       saveFeedbackScreenshot: (opts) => callNative('app', 'saveFeedbackScreenshot', [opts]),
       async iterate(payload = {}) {
@@ -1111,6 +1627,9 @@
       get isNativeShell() {
         return Boolean(getNative())
       },
+      get isEmbedded() {
+        return isEmbeddedMode()
+      },
       configure,
       getRuntimeConfig: () => resolveConfig(false),
       ensureDSH,
@@ -1125,6 +1644,8 @@
       schedule,
       skills,
       mcp,
+      llm: llmApi,
+      net: netApi,
       app: appApi,
       quickEdit: quickEditApi,
       window: windowApi,
@@ -1141,6 +1662,34 @@
     }
 
     return client
+  }
+
+  // Listen for DSH parent theme synchronization when embedded in DSH sidebar iframe
+  if (
+    typeof root !== 'undefined' &&
+    typeof root.addEventListener === 'function' &&
+    typeof root.document !== 'undefined' &&
+    !root.__DSH_THEME_LISTENER_ATTACHED__
+  ) {
+    root.__DSH_THEME_LISTENER_ATTACHED__ = true
+    root.addEventListener('message', (ev) => {
+      const data = ev && ev.data
+      if (!data || typeof data !== 'object' || data.type !== 'dsh-theme') return
+      const theme = data.theme === 'dark' ? 'dark' : data.theme === 'light' ? 'light' : null
+      if (!theme) return
+      try {
+        const docEl = root.document.documentElement
+        if (docEl) {
+          docEl.dataset.theme = theme
+          docEl.style.colorScheme = theme
+        }
+        if (typeof root.dispatchEvent === 'function' && typeof root.CustomEvent === 'function') {
+          root.dispatchEvent(new root.CustomEvent('dsh:theme-change', { detail: { theme } }))
+        }
+      } catch {
+        // ignore
+      }
+    })
   }
 
   const DSHApp = createDSHApp()

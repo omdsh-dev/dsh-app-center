@@ -11,6 +11,7 @@
  *   - Ad-hoc code signature via `/usr/bin/codesign --force --deep --sign -`
  */
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   chmodSync,
   copyFileSync,
@@ -20,15 +21,17 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, delimiter, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import type { AppManifestV2 } from '../shared/types.ts'
 
 export interface PackageAppOptions {
   applicationsDir?: string
+  dataDir?: string
   pluginRoot: string
   shellBinaryPath?: string
   skipCodesign?: boolean
@@ -172,8 +175,6 @@ export function buildInfoPlist(params: {
     '  <string>13.0</string>',
     '  <key>NSHighResolutionCapable</key>',
     '  <true/>',
-    '  <key>NSMicrophoneUsageDescription</key>',
-    '  <string>用于通过 DeepSeek Harness 进行语音输入与语音转写。</string>',
     '  <key>NSUserNotificationAlertStyle</key>',
     '  <string>alert</string>',
     '  <key>DSHAppId</key>',
@@ -288,7 +289,42 @@ function generateFallbackIconPng(size = 512): Buffer {
   ])
 }
 
-function generateIcns(iconSourcePath: string | null, destIcnsPath: string): boolean {
+function computeIconCacheKey(iconSourcePath: string | null): string {
+  const hash = createHash('sha256')
+  hash.update('icns-cache-v1:')
+  if (iconSourcePath && existsSync(iconSourcePath)) {
+    const ext = extname(iconSourcePath).toLowerCase()
+    hash.update(ext + ':')
+    if (ext === '.svg') {
+      hash.update(normalizeSvgForIcon(readFileSync(iconSourcePath, 'utf8')))
+    } else {
+      hash.update(readFileSync(iconSourcePath))
+    }
+  } else {
+    hash.update('fallback-v1')
+  }
+  return hash.digest('hex')
+}
+
+function generateIcns(
+  iconSourcePath: string | null,
+  destIcnsPath: string,
+  iconCacheDir?: string,
+): boolean {
+  let cacheFilePath: string | null = null
+  if (iconCacheDir) {
+    try {
+      const cacheKey = computeIconCacheKey(iconSourcePath)
+      cacheFilePath = join(iconCacheDir, `${cacheKey}.icns`)
+      if (existsSync(cacheFilePath) && statSync(cacheFilePath).size > 0) {
+        copyFileSync(cacheFilePath, destIcnsPath)
+        return true
+      }
+    } catch {
+      cacheFilePath = null
+    }
+  }
+
   const workDir = mkdtempSync(join(tmpdir(), 'dsh-app-icon-'))
   try {
     let basePngPath: string | null = null
@@ -358,7 +394,16 @@ function generateIcns(iconSourcePath: string | null, destIcnsPath: string): bool
       ['-c', 'icns', iconsetDir, '-o', destIcnsPath],
       { encoding: 'utf8', timeout: 15_000 },
     )
-    return iconutil.status === 0 && existsSync(destIcnsPath)
+    const ok = iconutil.status === 0 && existsSync(destIcnsPath)
+    if (ok && cacheFilePath) {
+      try {
+        mkdirSync(iconCacheDir!, { recursive: true })
+        copyFileSync(destIcnsPath, cacheFilePath)
+      } catch {
+        // cache write is best-effort
+      }
+    }
+    return ok
   } finally {
     rmSync(workDir, { recursive: true, force: true })
   }
@@ -387,15 +432,87 @@ export function syncSdkFiles(pluginRoot: string, destDirs: readonly string[]): s
   return synced
 }
 
+function getMaxMtimeMs(dirOrFile: string): number {
+  if (!existsSync(dirOrFile)) return 0
+  let st
+  try {
+    st = statSync(dirOrFile)
+  } catch {
+    return 0
+  }
+  if (!st.isDirectory()) return st.mtimeMs
+  let maxMs = st.mtimeMs
+  for (const entry of readdirSync(dirOrFile, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === '.git') continue
+    const child = join(dirOrFile, entry.name)
+    const childMs = getMaxMtimeMs(child)
+    if (childMs > maxMs) maxMs = childMs
+  }
+  return maxMs
+}
+
+function getMinDistJsMtimeMs(distDir: string): number {
+  if (!existsSync(distDir)) return 0
+  const jsFiles = readdirSync(distDir).filter((f) => f.endsWith('.js'))
+  if (jsFiles.length === 0) return 0
+  let minMs = Infinity
+  for (const f of jsFiles) {
+    try {
+      const m = statSync(join(distDir, f)).mtimeMs
+      if (m < minMs) minMs = m
+    } catch {
+      return 0
+    }
+  }
+  return Number.isFinite(minMs) ? minMs : 0
+}
+
 /**
  * If an app uses the standard TypeScript build script (`scripts/build.mjs`),
  * automatically compile `src/*.ts` -> `ui/dist/*.js` before packaging or UI reload.
+ * Skips redundant builds when `ui/dist/*.js` already exists and is newer than all inputs.
+ * Passes `DSH_APP_CENTER_PLUGIN_ROOT` and `NODE_PATH` so copied apps outside the repo
+ * can always resolve `esbuild` / `typescript` from the plugin root.
  */
-export function runAppBuildIfPresent(appDir: string): { ran: boolean } {
+export function runAppBuildIfPresent(
+  appDir: string,
+  options?: { force?: boolean; pluginRoot?: string },
+): { ran: boolean; skipped?: boolean } {
   const buildScript = join(appDir, 'scripts', 'build.mjs')
   if (!existsSync(buildScript)) return { ran: false }
+
+  if (!options?.force) {
+    const distDir = join(appDir, 'ui', 'dist')
+    const minDistMs = getMinDistJsMtimeMs(distDir)
+    if (minDistMs > 0) {
+      const newestInputMs = Math.max(
+        getMaxMtimeMs(join(appDir, 'src')),
+        getMaxMtimeMs(buildScript),
+        getMaxMtimeMs(join(appDir, 'tsconfig.json')),
+      )
+      if (newestInputMs > 0 && minDistMs >= newestInputMs) {
+        return { ran: false, skipped: true }
+      }
+    }
+  }
+
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  const resolvedPluginRoot = options?.pluginRoot
+    ? resolve(options.pluginRoot)
+    : process.env.DSH_APP_CENTER_PLUGIN_ROOT
+  if (resolvedPluginRoot) {
+    env.DSH_APP_CENTER_PLUGIN_ROOT = resolvedPluginRoot
+    const pluginNodeModules = join(resolvedPluginRoot, 'node_modules')
+    if (existsSync(pluginNodeModules)) {
+      env.NODE_PATH = env.NODE_PATH
+        ? `${pluginNodeModules}${delimiter}${env.NODE_PATH}`
+        : pluginNodeModules
+    }
+  }
+
   const res = spawnSync(process.execPath, [buildScript], {
     cwd: appDir,
+    env,
     encoding: 'utf8',
     timeout: 60_000,
   })
@@ -487,9 +604,17 @@ export function packageApp(
   // 4. Sync SDK, type definitions, built-in UI Web Components & Quick-Edit into <appDir>/sdk/ and Contents/Resources/sdk/
   syncSdkFiles(options.pluginRoot, [join(appDir, 'sdk'), join(resourcesDir, 'sdk')])
 
-  // 5. Generate AppIcon.icns
+  // 5. Generate AppIcon.icns (with SHA-256 content cache under <dataDir>/.icon-cache)
   const iconCandidate = manifest.icon ? resolve(appDir, manifest.icon) : null
-  const iconGenerated = generateIcns(iconCandidate, join(resourcesDir, 'AppIcon.icns'))
+  const iconCacheDir = join(
+    resolve(
+      options.dataDir ??
+        process.env.DSH_APP_CENTER_DIR ??
+        join(homedir(), '.dsh', 'app-center'),
+    ),
+    '.icon-cache',
+  )
+  const iconGenerated = generateIcns(iconCandidate, join(resourcesDir, 'AppIcon.icns'), iconCacheDir)
 
   // 6. Ad-hoc codesign
   let signed = false

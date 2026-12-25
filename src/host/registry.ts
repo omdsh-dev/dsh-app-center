@@ -2,6 +2,7 @@
  * App Registry: manages ~/.dsh/app-center/apps/<appId>/, tokens.json (0600),
  * state.json (mode), app-sessions.json (build vs runtime tags), and session discovery.
  */
+import { spawnSync } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import {
   chmodSync,
@@ -19,18 +20,29 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  deriveHasMainView,
   normalizeCapabilities,
+  normalizeLlmMaxConcurrency,
+  normalizePluginScopes,
+  resolveDisplayMode,
   type ActiveBuildSummary,
   type AppCapabilities,
   type AppDetail,
+  type AppDisplayMode,
   type AppFormFactor,
   type AppManifestV2,
+  type AppModelsConfig,
   type AppSessionInfo,
   type AppSessionRole,
   type AppSummary,
   type CuaPolicy,
   type DefaultCuaPolicy,
+  type GlobalHotkeyAction,
+  type GlobalHotkeyBinding,
+  type HotkeyConflictInfo,
+  type ModelSelectionChoice,
   type PendingNavIntent,
+  type PluginScopes,
   type UserMode,
 } from '../shared/types.ts'
 import type { LiveActivityTracker } from './live-activity.ts'
@@ -41,7 +53,13 @@ import {
   type DshSessionListEntry,
   type DshSessionPersistence,
 } from './types-dsh.ts'
-import { findRunningAppPids, getBundlePath } from './packager.ts'
+import {
+  findRunningAppPids,
+  getBundlePath,
+  packageApp,
+  quitRunningApp,
+  uninstallBundle,
+} from './packager.ts'
 
 const APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/
 const MAX_INLINE_ICON_BYTES = 64 * 1024
@@ -52,9 +70,13 @@ export interface SessionTagRecord {
   appId: string
   role: AppSessionRole
   presetId?: string
+  scopeKey?: string
   title?: string
   initialPrompt?: string
+  hidden?: boolean
+  preview?: string
   createdAt: string
+  updatedAt?: string
 }
 
 const GENERIC_SESSION_TITLES = new Set([
@@ -92,7 +114,56 @@ function isRunningSubagentOf(entry: DshSessionListEntry, parentSessionId: string
 export interface HostStateFile {
   mode: UserMode | null
   defaultCuaPolicy?: DefaultCuaPolicy
+  onboardingCompletedVersion?: number
+  pluginScopes?: PluginScopes
+  appModels?: AppModelsConfig
+  llmMaxConcurrency?: number
+  hotkeys?: GlobalHotkeyBinding[]
   updatedAt?: string
+}
+
+function normalizeShortcutKey(shortcut: string): string {
+  return String(shortcut || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+}
+
+function normalizeHotkeyAction(action: unknown): GlobalHotkeyAction {
+  if (action === 'toggle-floating' || action === 'focus-app' || action === 'custom') {
+    return action
+  }
+  return 'toggle-floating'
+}
+
+function normalizeHotkeyBinding(raw: unknown): GlobalHotkeyBinding | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const rec = raw as Record<string, unknown>
+  const id = typeof rec.id === 'string' ? rec.id.trim() : ''
+  const appId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+  const shortcut = typeof rec.shortcut === 'string' ? rec.shortcut.trim() : ''
+  if (!id || !appId || !shortcut) return null
+  return {
+    id,
+    appId,
+    shortcut,
+    action: normalizeHotkeyAction(rec.action),
+    label: typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : id,
+    enabled: rec.enabled !== false,
+  }
+}
+
+function normalizeModelChoice(raw: unknown): ModelSelectionChoice | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const rec = raw as Record<string, unknown>
+  const provider = typeof rec.provider === 'string' ? rec.provider.trim() : ''
+  const model = typeof rec.model === 'string' ? rec.model.trim() : ''
+  if (!provider || !model) return null
+  const reasoningEffort =
+    typeof rec.reasoningEffort === 'string' && rec.reasoningEffort.trim()
+      ? rec.reasoningEffort.trim()
+      : undefined
+  return { provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) }
 }
 
 export function deriveFormFactor(manifest: AppManifestV2): AppFormFactor {
@@ -314,6 +385,282 @@ export class AppRegistry {
     return policy
   }
 
+  getOnboardingCompletedVersion(): number {
+    const state = this.readHostState()
+    const v = state.onboardingCompletedVersion
+    return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0
+  }
+
+  getPluginScopes(): PluginScopes {
+    const state = this.readHostState()
+    return normalizePluginScopes(state.pluginScopes)
+  }
+
+  setPluginScopes(patch: Partial<PluginScopes>): Required<PluginScopes> {
+    this.ensureDataDirs()
+    const prev = this.readHostState()
+    const current = normalizePluginScopes(prev.pluginScopes)
+    const next = normalizePluginScopes({
+      betterPtc: patch.betterPtc ?? current.betterPtc,
+      betterAsk: patch.betterAsk ?? current.betterAsk,
+      visualChat: patch.visualChat ?? current.visualChat,
+    })
+    writeJsonFile(this.statePath, {
+      ...prev,
+      pluginScopes: next,
+      updatedAt: new Date().toISOString(),
+    })
+    return next
+  }
+
+  /* ---------------- Centralized Global Hotkeys ---------------- */
+
+  listHotkeys(): GlobalHotkeyBinding[] {
+    const state = this.readHostState()
+    if (!Array.isArray(state.hotkeys)) return []
+    const out: GlobalHotkeyBinding[] = []
+    const seen = new Set<string>()
+    for (const item of state.hotkeys) {
+      const norm = normalizeHotkeyBinding(item)
+      if (!norm || seen.has(norm.id)) continue
+      seen.add(norm.id)
+      out.push(norm)
+    }
+    return out
+  }
+
+  private writeHotkeys(hotkeys: GlobalHotkeyBinding[]): GlobalHotkeyBinding[] {
+    this.ensureDataDirs()
+    const prev = this.readHostState()
+    writeJsonFile(this.statePath, {
+      ...prev,
+      hotkeys,
+      updatedAt: new Date().toISOString(),
+    })
+    return hotkeys
+  }
+
+  setHotkey(binding: GlobalHotkeyBinding): {
+    binding: GlobalHotkeyBinding
+    hotkeys: GlobalHotkeyBinding[]
+    conflicts: HotkeyConflictInfo[]
+  } {
+    const norm = normalizeHotkeyBinding(binding)
+    if (!norm) {
+      throw new Error('Invalid hotkey binding: id, appId, and shortcut are required.')
+    }
+    const existing = this.listHotkeys()
+    const conflicts: HotkeyConflictInfo[] = []
+    const normKey = normalizeShortcutKey(norm.shortcut)
+
+    if (norm.enabled) {
+      for (const other of existing) {
+        if (other.id === norm.id || !other.enabled) continue
+        if (normalizeShortcutKey(other.shortcut) === normKey) {
+          conflicts.push({
+            id: norm.id,
+            shortcut: norm.shortcut,
+            error: `Shortcut "${norm.shortcut}" conflicts with "${other.label}" (${other.appId}).`,
+          })
+        }
+      }
+    }
+
+    const idx = existing.findIndex((h) => h.id === norm.id)
+    const next = [...existing]
+    if (idx >= 0) next[idx] = norm
+    else next.push(norm)
+    this.writeHotkeys(next)
+    return { binding: norm, hotkeys: next, conflicts }
+  }
+
+  removeHotkey(id: string): { removed: boolean; hotkeys: GlobalHotkeyBinding[] } {
+    const existing = this.listHotkeys()
+    const next = existing.filter((h) => h.id !== id)
+    if (next.length === existing.length) {
+      return { removed: false, hotkeys: existing }
+    }
+    this.writeHotkeys(next)
+    return { removed: true, hotkeys: next }
+  }
+
+  removeHotkeysForApp(appId: string): GlobalHotkeyBinding[] {
+    const existing = this.listHotkeys()
+    const next = existing.filter((h) => h.appId !== appId)
+    if (next.length !== existing.length) {
+      this.writeHotkeys(next)
+    }
+    return next
+  }
+
+  /**
+   * Registers default hotkeys declared in an app's `app.json` (`runtime.hotkeys` and
+   * `runtime.floating.shortcut`) without overriding existing user-edited bindings.
+   * Conflicting shortcuts are added disabled and reported cleanly without throwing.
+   */
+  registerDefaultHotkeysForApp(manifest: AppManifestV2): {
+    added: GlobalHotkeyBinding[]
+    conflicts: HotkeyConflictInfo[]
+    hotkeys: GlobalHotkeyBinding[]
+  } {
+    const existing = this.listHotkeys()
+    const byId = new Set(existing.map((h) => h.id))
+    const usedEnabledShortcuts = new Set(
+      existing.filter((h) => h.enabled).map((h) => normalizeShortcutKey(h.shortcut)),
+    )
+
+    const declared: GlobalHotkeyBinding[] = []
+    if (Array.isArray(manifest.runtime?.hotkeys)) {
+      for (const hk of manifest.runtime.hotkeys) {
+        if (!hk || typeof hk.shortcut !== 'string' || !hk.shortcut.trim()) continue
+        const hkId = `${manifest.id}:${(hk.id || 'hotkey').trim()}`
+        const action: GlobalHotkeyAction =
+          hk.action === 'focus-app' || hk.action === 'custom' || hk.action === 'toggle-floating'
+            ? hk.action
+            : 'toggle-floating'
+        declared.push({
+          id: hkId,
+          appId: manifest.id,
+          shortcut: hk.shortcut.trim(),
+          action,
+          label: hk.label?.trim() || `${manifest.name} · ${hk.id || '快捷键'}`,
+          enabled: true,
+        })
+      }
+    }
+    const floatingShortcut = manifest.runtime?.floating?.shortcut?.trim()
+    if (floatingShortcut && !declared.some((d) => d.action === 'toggle-floating')) {
+      declared.push({
+        id: `${manifest.id}:toggle-floating`,
+        appId: manifest.id,
+        shortcut: floatingShortcut,
+        action: 'toggle-floating',
+        label: `${manifest.name} · 悬浮胶囊`,
+        enabled: true,
+      })
+    }
+
+    const added: GlobalHotkeyBinding[] = []
+    const conflicts: HotkeyConflictInfo[] = []
+    const next = [...existing]
+
+    for (const candidate of declared) {
+      if (byId.has(candidate.id)) continue
+      const key = normalizeShortcutKey(candidate.shortcut)
+      if (usedEnabledShortcuts.has(key)) {
+        const disabledCandidate: GlobalHotkeyBinding = { ...candidate, enabled: false }
+        conflicts.push({
+          id: candidate.id,
+          shortcut: candidate.shortcut,
+          error: `Default shortcut "${candidate.shortcut}" is already used by another binding.`,
+        })
+        next.push(disabledCandidate)
+        added.push(disabledCandidate)
+      } else {
+        usedEnabledShortcuts.add(key)
+        next.push(candidate)
+        added.push(candidate)
+      }
+      byId.add(candidate.id)
+    }
+
+    if (added.length > 0) {
+      this.writeHotkeys(next)
+    }
+    return { added, conflicts, hotkeys: next }
+  }
+
+  syncAllAppDefaultHotkeys(): {
+    hotkeys: GlobalHotkeyBinding[]
+    conflicts: HotkeyConflictInfo[]
+  } {
+    const allConflicts: HotkeyConflictInfo[] = []
+    for (const appId of this.listAppIds()) {
+      const manifest = this.readManifest(appId)
+      if (!manifest) continue
+      const res = this.registerDefaultHotkeysForApp(manifest)
+      allConflicts.push(...res.conflicts)
+    }
+    return { hotkeys: this.listHotkeys(), conflicts: allConflicts }
+  }
+
+  getAppModelsConfig(): AppModelsConfig {
+    const state = this.readHostState()
+    return {
+      primary: normalizeModelChoice(state.appModels?.primary),
+      auxiliary: normalizeModelChoice(state.appModels?.auxiliary),
+    }
+  }
+
+  setAppModelsConfig(patch: {
+    primary?: ModelSelectionChoice | null
+    auxiliary?: ModelSelectionChoice | null
+  }): AppModelsConfig {
+    this.ensureDataDirs()
+    const prev = this.readHostState()
+    const current = this.getAppModelsConfig()
+    const next: AppModelsConfig = {
+      primary: patch.primary === undefined ? current.primary : normalizeModelChoice(patch.primary),
+      auxiliary: patch.auxiliary === undefined ? current.auxiliary : normalizeModelChoice(patch.auxiliary),
+    }
+    writeJsonFile(this.statePath, {
+      ...prev,
+      appModels: next,
+      updatedAt: new Date().toISOString(),
+    })
+    return next
+  }
+
+  getLlmMaxConcurrency(): number {
+    const state = this.readHostState()
+    return normalizeLlmMaxConcurrency(state.llmMaxConcurrency)
+  }
+
+  setLlmMaxConcurrency(value: number): number {
+    const clamped = normalizeLlmMaxConcurrency(value)
+    this.ensureDataDirs()
+    const prev = this.readHostState()
+    writeJsonFile(this.statePath, {
+      ...prev,
+      llmMaxConcurrency: clamped,
+      updatedAt: new Date().toISOString(),
+    })
+    return clamped
+  }
+
+  completeOnboarding(params: {
+    version: number
+    mode: UserMode
+    pluginScopes: PluginScopes
+  }): {
+    onboardingCompletedVersion: number
+    mode: UserMode
+    pluginScopes: PluginScopes
+  } {
+    if (params.mode !== 'ordinary' && params.mode !== 'professional') {
+      throw new Error(`Invalid mode: "${String(params.mode)}"`)
+    }
+    const version =
+      typeof params.version === 'number' && Number.isFinite(params.version) && params.version >= 1
+        ? Math.floor(params.version)
+        : 1
+    const scopes = normalizePluginScopes(params.pluginScopes)
+    this.ensureDataDirs()
+    const prev = this.readHostState()
+    writeJsonFile(this.statePath, {
+      ...prev,
+      mode: params.mode,
+      onboardingCompletedVersion: version,
+      pluginScopes: scopes,
+      updatedAt: new Date().toISOString(),
+    })
+    return {
+      onboardingCompletedVersion: version,
+      mode: params.mode,
+      pluginScopes: scopes,
+    }
+  }
+
   /* ---------------- Cross-Window Pending Navigation Intents ---------------- */
 
   writePendingNav(nav: Omit<PendingNavIntent, 'createdAt'>): PendingNavIntent {
@@ -413,6 +760,16 @@ export class AppRegistry {
         description: typeof raw.description === 'string' ? raw.description : '',
         version: typeof raw.version === 'string' && raw.version.trim() ? raw.version.trim() : '0.1.0',
         icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : 'icon.svg',
+        displayMode:
+          raw.displayMode === 'sidebar' || raw.displayMode === 'app' || raw.displayMode === 'both'
+            ? raw.displayMode
+            : undefined,
+        hasMainView: typeof raw.hasMainView === 'boolean' ? raw.hasMainView : undefined,
+        source: raw.source && typeof raw.source === 'object' ? raw.source : undefined,
+        category: typeof raw.category === 'string' ? raw.category : undefined,
+        highlights: Array.isArray(raw.highlights)
+          ? raw.highlights.filter((x): x is string => typeof x === 'string')
+          : undefined,
         createdAt: raw.createdAt,
         updatedAt: raw.updatedAt,
         mode: raw.mode === 'ordinary' || raw.mode === 'professional' ? raw.mode : undefined,
@@ -474,6 +831,7 @@ export class AppRegistry {
     idea: string
     name?: string
     mode?: UserMode
+    displayMode?: AppDisplayMode
   }): { appId: string; appDir: string; manifest: AppManifestV2; appToken: string } {
     this.ensureDataDirs()
     const displayName = deriveAppDisplayName(params.idea, params.name)
@@ -488,13 +846,13 @@ export class AppRegistry {
     const appDir = this.getAppDir(appId)
     mkdirSync(appDir, { recursive: true })
 
-    // Copy starter template files from templates/app/
+    // Copy starter template files from templates/app/ (icon.svg, README, docs, etc.)
     const templateDir = join(this.pluginRoot, 'templates', 'app')
     if (existsSync(templateDir)) {
       cpSync(templateDir, appDir, { recursive: true, force: true })
     }
 
-    // Copy latest SDK, type definitions & built-in UI Web Components into <appDir>/sdk/ if available
+    // Copy latest SDK, type definitions & built-in UI Web Components into <appDir>/sdk/
     for (const sdkFile of [
       'dsh-app-sdk.js',
       'dsh-app-sdk.mjs',
@@ -511,6 +869,144 @@ export class AppRegistry {
       }
     }
 
+    // Directly scaffold strict TypeScript + esbuild + Git project so creation agent
+    // does not waste turns overwriting the starter template with init-app.mjs --force.
+    mkdirSync(join(appDir, 'src'), { recursive: true })
+    mkdirSync(join(appDir, 'ui'), { recursive: true })
+    mkdirSync(join(appDir, 'scripts'), { recursive: true })
+
+    writeJsonFile(join(appDir, 'tsconfig.json'), {
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        moduleDetection: 'force',
+        lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        isolatedModules: true,
+        verbatimModuleSyntax: true,
+      },
+      include: ['src/**/*.ts', 'src/**/*.tsx', 'src/**/*.d.ts'],
+    })
+
+    writeJsonFile(join(appDir, 'package.json'), {
+      name: appId,
+      version: '0.1.0',
+      private: true,
+      type: 'module',
+      scripts: {
+        build: 'node scripts/build.mjs',
+        typecheck: 'node scripts/build.mjs --typecheck-only',
+        check: 'node scripts/build.mjs --check',
+      },
+    })
+
+    const buildScript = `/**
+ * TypeScript build & typecheck script (strict TS -> ui/dist/*.js via esbuild).
+ */
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const PLUGIN_ROOT_FALLBACK = ${JSON.stringify(this.pluginRoot)}
+const args = new Set(process.argv.slice(2))
+const runCheck = args.has('--check') || args.has('--typecheck-only')
+const typecheckOnly = args.has('--typecheck-only')
+const ENTRIES = { main: 'src/main.ts' }
+
+function resolvePackage(pkgName) {
+  for (const base of [ROOT, PLUGIN_ROOT_FALLBACK]) {
+    const pkgJson = join(base, 'package.json')
+    if (!existsSync(pkgJson)) continue
+    try {
+      return createRequire(pkgJson).resolve(pkgName)
+    } catch {
+      // try next root
+    }
+  }
+  return null
+}
+
+function resolveTscBin() {
+  for (const c of [
+    join(ROOT, 'node_modules', '.bin', 'tsc'),
+    join(PLUGIN_ROOT_FALLBACK, 'node_modules', '.bin', 'tsc'),
+  ]) {
+    if (existsSync(c)) return c
+  }
+  return 'tsc'
+}
+
+if (runCheck) {
+  const tc = spawnSync(resolveTscBin(), ['-p', join(ROOT, 'tsconfig.json'), '--noEmit'], {
+    cwd: ROOT,
+    stdio: 'inherit',
+  })
+  if (tc.status !== 0) process.exit(tc.status ?? 1)
+  if (typecheckOnly) process.exit(0)
+}
+
+const esbuildPath = resolvePackage('esbuild')
+if (!esbuildPath) {
+  console.error('[app-build] Could not resolve esbuild.')
+  process.exit(1)
+}
+const esbuild = createRequire(import.meta.url)(esbuildPath)
+const outDir = join(ROOT, 'ui', 'dist')
+mkdirSync(outDir, { recursive: true })
+
+for (const [name, relEntry] of Object.entries(ENTRIES)) {
+  const entryAbs = join(ROOT, relEntry)
+  if (!existsSync(entryAbs)) continue
+  await esbuild.build({
+    entryPoints: [entryAbs],
+    outfile: join(outDir, \`\${name}.js\`),
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'safari16',
+    sourcemap: 'inline',
+  })
+}
+`
+    writeFileSync(join(appDir, 'scripts', 'build.mjs'), buildScript, 'utf8')
+
+    writeFileSync(
+      join(appDir, 'src', 'types.d.ts'),
+      `/// <reference path="../sdk/dsh-app-sdk.d.ts" />\n\nexport interface DshUiApi {\n  __initialized?: boolean\n  toast(message: string, tone?: 'info' | 'success' | 'error', durationMs?: number): void\n}\n\ndeclare global {\n  interface Window {\n    DSHUI?: DshUiApi\n  }\n}\n`,
+      'utf8',
+    )
+
+    const safeHtmlName = displayName.replace(/[<>&"]/g, '')
+    writeFileSync(
+      join(appDir, 'src', 'main.ts'),
+      `/**\n * ${safeHtmlName} — Main entrypoint (strict TypeScript).\n */\nconst root = document.getElementById('app')\n\nfunction render(): void {\n  if (!root) return\n  root.innerHTML = \`\n    <section class="dsh-tray">\n      <div class="dsh-card" style="display:flex;flex-direction:column;gap:8px;">\n        <div style="font-size:15px;font-weight:600;color:var(--ui-ink-1);">${safeHtmlName}</div>\n        <p style="margin:0;font-size:13px;color:var(--ui-ink-2);">TypeScript 工程已就绪。</p>\n      </div>\n    </section>\n  \`\n}\n\nrender()\nexport {}\n`,
+      'utf8',
+    )
+
+    writeFileSync(
+      join(appDir, 'ui', 'styles.css'),
+      `html, body {\n  margin: 0;\n  padding: 0;\n  height: 100%;\n  overflow: hidden;\n}\n\nbody {\n  display: flex;\n  flex-direction: column;\n}\n\n.app-shell {\n  flex: 1;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  padding: 16px;\n  gap: 12px;\n  overflow-y: auto;\n}\n`,
+      'utf8',
+    )
+
+    writeFileSync(
+      join(appDir, 'ui', 'index.html'),
+      `<!doctype html>\n<html lang="zh-CN">\n<head>\n  <meta charset="utf-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1" />\n  <title>${safeHtmlName}</title>\n  <link rel="stylesheet" href="/sdk/dsh-ui.css" />\n  <link rel="stylesheet" href="./styles.css" />\n</head>\n<body>\n  <dsh-titlebar title="${safeHtmlName}"></dsh-titlebar>\n  <div id="app" class="app-shell"></div>\n  <script src="/sdk/dsh-app-sdk.js"></script>\n  <script src="/sdk/dsh-ui.js"></script>\n  <script src="./dist/main.js"></script>\n</body>\n</html>\n`,
+      'utf8',
+    )
+
+    writeFileSync(
+      join(appDir, '.gitignore'),
+      `node_modules/\nui/dist/\n.dsh-feedback/\nprototypes/\n.DS_Store\n*.log\n`,
+      'utf8',
+    )
+
     const now = new Date().toISOString()
     const manifest: AppManifestV2 = {
       schemaVersion: 2,
@@ -519,6 +1015,13 @@ export class AppRegistry {
       description: params.idea.trim().slice(0, 200),
       version: '0.1.0',
       icon: 'icon.svg',
+      displayMode: params.displayMode ?? 'sidebar',
+      hasMainView: true,
+      source: {
+        kind: 'created',
+        installedAt: now,
+        updatedAt: now,
+      },
       createdAt: now,
       updatedAt: now,
       mode: params.mode ?? this.getMode() ?? 'ordinary',
@@ -526,20 +1029,15 @@ export class AppRegistry {
         type: 'native-shell',
         entry: 'ui/index.html',
         window: {
-          width: 960,
+          width: 980,
           height: 680,
-          minWidth: 520,
-          minHeight: 400,
+          minWidth: 680,
+          minHeight: 480,
           resizable: true,
           showOnLaunch: true,
           title: displayName,
-        },
-        floating: {
-          enabled: false,
-          entry: 'ui/floating.html',
-          width: 360,
-          height: 240,
-          alwaysOnTop: true,
+          titleBarStyle: 'hiddenInset',
+          quickEdit: true,
         },
         tray: {
           enabled: false,
@@ -559,7 +1057,176 @@ export class AppRegistry {
 
     const saved = this.writeManifest(appId, manifest)
     const appToken = this.getOrCreateToken(appId)
+
+    // Best-effort lightweight git init so iteration history works out of the box
+    if (!existsSync(join(appDir, '.git'))) {
+      try {
+        const res = spawnSync('git', ['init', '-b', 'main'], { cwd: appDir, encoding: 'utf8', timeout: 3_000 })
+        if (res.status !== 0) {
+          spawnSync('git', ['init'], { cwd: appDir, encoding: 'utf8', timeout: 3_000 })
+        }
+      } catch {
+        // git optional
+      }
+    }
+
     return { appId, appDir, manifest: saved, appToken }
+  }
+
+  /* ---------------- Metadata & Display Mode Editing ---------------- */
+
+  updateAppMeta(
+    params: {
+      appId: string
+      name?: string
+      description?: string
+      iconSvg?: string
+      iconDataUrl?: string
+      displayMode?: AppDisplayMode
+    },
+    options?: {
+      shellBinaryPath?: string
+      skipCodesign?: boolean
+      quitRunningApp?: (appId: string, bundlePath: string) => unknown
+    },
+  ): AppManifestV2 {
+    const manifest = this.readManifest(params.appId)
+    if (!manifest) {
+      throw new Error(`App not found: "${params.appId}"`)
+    }
+    const appDir = this.getAppDir(params.appId)
+    const oldName = manifest.name
+    const oldBundlePath = getBundlePath(oldName, manifest.id, this.applicationsDir)
+    const oldBundleInstalled = existsSync(oldBundlePath)
+
+    let nextName = manifest.name
+    if (typeof params.name === 'string') {
+      const trimmed = params.name.trim().slice(0, 64)
+      if (!trimmed) {
+        throw new Error('App name cannot be empty.')
+      }
+      nextName = trimmed
+    }
+
+    let nextDescription = manifest.description
+    if (typeof params.description === 'string') {
+      nextDescription = params.description.trim().slice(0, 500)
+    }
+
+    let nextIcon = manifest.icon
+    let iconChanged = false
+    if (typeof params.iconSvg === 'string' && params.iconSvg.trim()) {
+      const svg = params.iconSvg.trim()
+      if (!svg.includes('<svg') || /<script\b/i.test(svg)) {
+        throw new Error('Invalid iconSvg: must contain <svg> and no <script>.')
+      }
+      if (Buffer.byteLength(svg, 'utf8') > 128 * 1024) {
+        throw new Error('iconSvg exceeds 128 KiB limit.')
+      }
+      writeFileSync(join(appDir, 'icon.svg'), svg, 'utf8')
+      nextIcon = 'icon.svg'
+      iconChanged = true
+    } else if (typeof params.iconDataUrl === 'string' && params.iconDataUrl.trim()) {
+      const m = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/.exec(
+        params.iconDataUrl.trim(),
+      )
+      if (!m) {
+        throw new Error('Invalid iconDataUrl: expected base64 PNG/JPEG/WebP data URL.')
+      }
+      const ext = m[1] === 'jpeg' ? 'jpg' : m[1]
+      const buf = Buffer.from(m[2].replace(/\s+/g, ''), 'base64')
+      if (buf.length === 0 || buf.length > 1024 * 1024) {
+        throw new Error('iconDataUrl decoded size must be between 1 byte and 1 MiB.')
+      }
+      const filename = `icon.${ext}`
+      writeFileSync(join(appDir, filename), buf)
+      nextIcon = filename
+      iconChanged = true
+    }
+
+    const hasMainView = deriveHasMainView(manifest)
+    let nextDisplayMode: AppDisplayMode = resolveDisplayMode(manifest, oldBundleInstalled)
+    if (
+      params.displayMode === 'sidebar' ||
+      params.displayMode === 'app' ||
+      params.displayMode === 'both'
+    ) {
+      nextDisplayMode = hasMainView ? params.displayMode : 'app'
+    }
+
+    const nextManifest: AppManifestV2 = {
+      ...manifest,
+      name: nextName,
+      description: nextDescription,
+      icon: nextIcon,
+      displayMode: nextDisplayMode,
+      hasMainView,
+      runtime: manifest.runtime
+        ? {
+            ...manifest.runtime,
+            window: manifest.runtime.window
+              ? { ...manifest.runtime.window, title: nextName }
+              : undefined,
+            tray: manifest.runtime.tray
+              ? { ...manifest.runtime.tray, tooltip: nextName }
+              : undefined,
+          }
+        : undefined,
+    }
+
+    const saved = this.writeManifest(params.appId, nextManifest)
+    const newBundlePath = getBundlePath(saved.name, saved.id, this.applicationsDir)
+    const quitFn = options?.quitRunningApp ?? quitRunningApp
+    const wantsBundle = nextDisplayMode === 'app' || nextDisplayMode === 'both'
+
+    if (!wantsBundle) {
+      // Switching to sidebar-only: quit & remove any existing .app bundle cleanly
+      if (existsSync(oldBundlePath)) {
+        try {
+          quitFn(saved.id, oldBundlePath)
+        } catch {
+          // ignore
+        }
+        uninstallBundle(oldBundlePath, this.applicationsDir)
+      }
+      if (newBundlePath !== oldBundlePath && existsSync(newBundlePath)) {
+        try {
+          quitFn(saved.id, newBundlePath)
+        } catch {
+          // ignore
+        }
+        uninstallBundle(newBundlePath, this.applicationsDir)
+      }
+    } else {
+      const nameChanged = oldBundlePath !== newBundlePath
+      if (nameChanged && existsSync(oldBundlePath)) {
+        try {
+          quitFn(saved.id, oldBundlePath)
+        } catch {
+          // ignore
+        }
+        uninstallBundle(oldBundlePath, this.applicationsDir)
+      }
+      if (!existsSync(newBundlePath) || nameChanged || iconChanged) {
+        if (existsSync(newBundlePath)) {
+          try {
+            quitFn(saved.id, newBundlePath)
+          } catch {
+            // ignore
+          }
+        }
+        const token = this.getOrCreateToken(saved.id)
+        packageApp(appDir, saved, token, {
+          applicationsDir: this.applicationsDir,
+          dataDir: this.dataDir,
+          pluginRoot: this.pluginRoot,
+          shellBinaryPath: options?.shellBinaryPath,
+          skipCodesign: options?.skipCodesign,
+        })
+      }
+    }
+
+    return saved
   }
 
   /* ---------------- Capabilities & CUA Policy ---------------- */
@@ -614,26 +1281,104 @@ export class AppRegistry {
     appId: string,
     role: AppSessionRole,
     presetId?: string,
-    meta?: { title?: string; initialPrompt?: string },
-  ): void {
-    if (!sessionId || !isValidAppId(appId)) return
+    meta?: {
+      title?: string
+      initialPrompt?: string
+      scopeKey?: string
+      hidden?: boolean
+      preview?: string
+    },
+  ): SessionTagRecord | null {
+    if (!sessionId || !isValidAppId(appId)) return null
     const tags = this.readSessionTags()
     const prev = tags[sessionId]
-    tags[sessionId] = {
+    const now = new Date().toISOString()
+    const record: SessionTagRecord = {
       appId,
       role,
       presetId: presetId ?? prev?.presetId,
+      scopeKey: meta?.scopeKey !== undefined ? meta.scopeKey : prev?.scopeKey,
       title: meta?.title?.trim() || prev?.title,
       initialPrompt: meta?.initialPrompt?.trim() || prev?.initialPrompt,
-      createdAt: prev?.createdAt ?? new Date().toISOString(),
+      hidden:
+        meta?.hidden !== undefined
+          ? meta.hidden
+          : (prev?.hidden ?? (role === 'runtime')),
+      preview: meta?.preview !== undefined ? meta.preview : prev?.preview,
+      createdAt: prev?.createdAt ?? now,
+      updatedAt: now,
     }
+    tags[sessionId] = record
     this.writeSessionTags(tags)
+    return record
   }
 
   getSessionTag(sessionId: string): SessionTagRecord | null {
     if (!sessionId) return null
     const tags = this.readSessionTags()
     return tags[sessionId] ?? null
+  }
+
+  updateSessionTag(
+    sessionId: string,
+    patch: {
+      title?: string
+      scopeKey?: string
+      preview?: string
+      hidden?: boolean
+    },
+  ): SessionTagRecord | null {
+    if (!sessionId) return null
+    const tags = this.readSessionTags()
+    const prev = tags[sessionId]
+    if (!prev) return null
+    const next: SessionTagRecord = {
+      ...prev,
+      ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+      ...(patch.scopeKey !== undefined ? { scopeKey: patch.scopeKey } : {}),
+      ...(patch.preview !== undefined ? { preview: patch.preview } : {}),
+      ...(patch.hidden !== undefined ? { hidden: patch.hidden } : {}),
+      updatedAt: new Date().toISOString(),
+    }
+    tags[sessionId] = next
+    this.writeSessionTags(tags)
+    return next
+  }
+
+  deleteSessionTag(sessionId: string): boolean {
+    if (!sessionId) return false
+    const tags = this.readSessionTags()
+    if (!Object.hasOwn(tags, sessionId)) return false
+    delete tags[sessionId]
+    this.writeSessionTags(tags)
+    return true
+  }
+
+  listHiddenSessionIds(): string[] {
+    const tags = this.readSessionTags()
+    const ids: string[] = []
+    for (const [sid, rec] of Object.entries(tags)) {
+      if (rec && (rec.hidden === true || (rec.hidden === undefined && rec.role === 'runtime'))) {
+        ids.push(sid)
+      }
+    }
+    return ids
+  }
+
+  buildFloatingUrl(
+    manifest: AppManifestV2,
+    bridgeHttpUrl: string,
+    entryOverride?: string,
+  ): string {
+    const rawEntry =
+      entryOverride ||
+      manifest.runtime?.floating?.entry ||
+      manifest.runtime?.entry ||
+      'ui/index.html'
+    const normalizedEntry = rawEntry.replace(/^\/+/, '').replace(/^ui\/+/, '') || 'index.html'
+    const token = this.getOrCreateToken(manifest.id)
+    const base = bridgeHttpUrl.replace(/\/+$/, '')
+    return `${base}/v1/apps/${encodeURIComponent(manifest.id)}/t/${encodeURIComponent(token)}/ui/${normalizedEntry}?embedded=1&floating=1`
   }
 
   private async resolveSessionCwd(
@@ -731,12 +1476,15 @@ export class AppRegistry {
         id: sid,
         title: resolvedTitle,
         initialPrompt: tag?.initialPrompt,
+        scopeKey: tag?.scopeKey,
+        hidden: tag?.hidden ?? (role === 'runtime'),
+        preview: tag?.preview,
         role,
         running: Boolean(entry.running),
         cwd,
         agentPreset,
         createdAt: entry.createdAt ?? entry.header?.createdAt ?? tag?.createdAt,
-        updatedAt: entry.updatedAt ?? entry.header?.updatedAt ?? tag?.createdAt,
+        updatedAt: entry.updatedAt ?? entry.header?.updatedAt ?? tag?.updatedAt ?? tag?.createdAt,
       }
 
       if (role === 'runtime') runtime.push(info)
@@ -753,12 +1501,15 @@ export class AppRegistry {
           truncatePromptAsTitle(tag.initialPrompt) ||
           (tag.role === 'runtime' ? 'APP 运行会话' : '构建与迭代会话'),
         initialPrompt: tag.initialPrompt,
+        scopeKey: tag.scopeKey,
+        hidden: tag.hidden ?? (tag.role === 'runtime'),
+        preview: tag.preview,
         role: tag.role,
         running: false,
         cwd: appDirReal,
         agentPreset: tag.presetId,
         createdAt: tag.createdAt,
-        updatedAt: tag.createdAt,
+        updatedAt: tag.updatedAt ?? tag.createdAt,
       }
       if (tag.role === 'runtime') runtime.push(info)
       else build.push(info)
@@ -830,6 +1581,7 @@ export class AppRegistry {
   private buildSummary(
     manifest: AppManifestV2,
     sessions: { build: AppSessionInfo[]; runtime: AppSessionInfo[] },
+    bridgeHttpUrl?: string,
   ): AppSummary {
     const appDir = this.getAppDir(manifest.id)
     const bundlePath = getBundlePath(manifest.name, manifest.id, this.applicationsDir)
@@ -838,6 +1590,18 @@ export class AppRegistry {
     const runningSessionCount =
       sessions.build.filter((s) => s.running).length +
       sessions.runtime.filter((s) => s.running).length
+
+    const hasMainView = deriveHasMainView(manifest)
+    const displayMode = resolveDisplayMode(manifest, bundleInstalled)
+
+    let embedUrl: string | undefined
+    if (hasMainView && bridgeHttpUrl) {
+      const rawEntry = manifest.runtime?.entry || 'ui/index.html'
+      const normalizedEntry = rawEntry.replace(/^\/+/, '').replace(/^ui\/+/, '') || 'index.html'
+      const token = this.getOrCreateToken(manifest.id)
+      const base = bridgeHttpUrl.replace(/\/+$/, '')
+      embedUrl = `${base}/v1/apps/${encodeURIComponent(manifest.id)}/t/${encodeURIComponent(token)}/ui/${normalizedEntry}?embedded=1`
+    }
 
     const { iconSvg, iconDataUrl } = this.readIconPreview(appDir, manifest.icon)
     const fallbackTime = new Date(0).toISOString()
@@ -855,6 +1619,10 @@ export class AppRegistry {
       running,
       runtimeType: manifest.runtime?.type === 'custom' ? 'custom' : 'native-shell',
       formFactor: deriveFormFactor(manifest),
+      displayMode,
+      hasMainView,
+      source: manifest.source,
+      embedUrl,
       primaryShortcut: derivePrimaryShortcut(manifest),
       capabilities: normalizeCapabilities(manifest.capabilities),
       cuaPolicy: manifest.permissions?.cuaPolicy ?? 'ask',
@@ -924,7 +1692,7 @@ export class AppRegistry {
     return active
   }
 
-  async listAppSummaries(ctx?: DshHostContext): Promise<AppSummary[]> {
+  async listAppSummaries(ctx?: DshHostContext, bridgeHttpUrl?: string): Promise<AppSummary[]> {
     const ids = this.listAppIds()
     if (ids.length === 0) return []
     const hostSessions = await this.discoverAllHostSessions(ctx)
@@ -933,17 +1701,17 @@ export class AppRegistry {
       const manifest = this.readManifest(id)
       if (!manifest) continue
       const sessions = await this.listSessionsForApp(id, ctx, hostSessions)
-      summaries.push(this.buildSummary(manifest, sessions))
+      summaries.push(this.buildSummary(manifest, sessions, bridgeHttpUrl))
     }
     summaries.sort((a, b) => toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt))
     return summaries
   }
 
-  async getAppDetail(appId: string, ctx?: DshHostContext): Promise<AppDetail | null> {
+  async getAppDetail(appId: string, ctx?: DshHostContext, bridgeHttpUrl?: string): Promise<AppDetail | null> {
     const manifest = this.readManifest(appId)
     if (!manifest) return null
     const sessions = await this.listSessionsForApp(appId, ctx)
-    const app = this.buildSummary(manifest, sessions)
+    const app = this.buildSummary(manifest, sessions, bridgeHttpUrl)
     return { app, manifest, sessions }
   }
 
@@ -974,6 +1742,9 @@ export class AppRegistry {
     if (tagsChanged) {
       this.writeSessionTags(tags)
     }
+
+    // Remove centralized hotkey bindings for this app
+    this.removeHotkeysForApp(appId)
 
     // Optionally remove source directory
     if (options?.removeFiles) {

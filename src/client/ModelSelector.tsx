@@ -42,6 +42,10 @@ export interface ModelSelectorProps {
   value: ModelSelectionChoice | null
   disabled?: boolean
   compact?: boolean
+  /** Automatically emit catalog default via onChange when value is null (default: true). */
+  autoSelectDefault?: boolean
+  /** Fallback menu popover opening direction (default: 'up'). */
+  menuPlacement?: 'up' | 'down'
   onChange: (next: ModelSelectionChoice) => void | Promise<void>
   /** Optional standalone catalog loader (used in Swift --build-panel without Cordis ctx). */
   loadCatalogOverride?: () => Promise<ModelCatalogPayload>
@@ -332,6 +336,7 @@ function NativeDshModelSelect({
   sessionId,
   value,
   disabled,
+  autoSelectDefault = true,
   onChange,
 }: {
   ctx: DshClientContext
@@ -339,6 +344,7 @@ function NativeDshModelSelect({
   sessionId?: string
   value: ModelSelectionChoice | null
   disabled: boolean
+  autoSelectDefault?: boolean
   onChange: (next: ModelSelectionChoice) => void | Promise<void>
 }) {
   const onChangeRef = useRef(onChange)
@@ -428,7 +434,7 @@ function NativeDshModelSelect({
           pending: null,
           error: null,
         })
-        if (!valueRef.current && cat.default) {
+        if (autoSelectDefault && !valueRef.current && cat.default) {
           void onChangeRef.current(cat.default)
         }
       })
@@ -591,6 +597,8 @@ function FallbackModelSelector({
   value,
   disabled = false,
   compact = false,
+  autoSelectDefault = true,
+  menuPlacement = 'up',
   onChange,
   loadCatalogOverride,
   selectModelOverride,
@@ -612,7 +620,7 @@ function FallbackModelSelector({
     try {
       const next = await fetchCatalogSafely(ctx, loadCatalogOverride)
       setCatalog(next)
-      if (!value && next.default) {
+      if (autoSelectDefault && !value && next.default) {
         void onChange(next.default)
       }
     } catch (err) {
@@ -781,7 +789,12 @@ function FallbackModelSelector({
       </button>
 
       {open && (
-        <div className="dsh-app-center-model-menu" role="menu" aria-label={t('modelMenuAria')}>
+        <div
+          className="dsh-app-center-model-menu"
+          data-placement={menuPlacement}
+          role="menu"
+          aria-label={t('modelMenuAria')}
+        >
           {pane === 'root' && (
             <>
               <button
@@ -949,7 +962,16 @@ function FallbackModelSelector({
 }
 
 export function ModelSelector(props: ModelSelectorProps) {
-  const { ctx, sessionId, value, disabled = false, onChange, loadCatalogOverride, selectModelOverride } = props
+  const {
+    ctx,
+    sessionId,
+    value,
+    disabled = false,
+    autoSelectDefault = true,
+    onChange,
+    loadCatalogOverride,
+    selectModelOverride,
+  } = props
 
   // Prefer DSH Desktop's native `conversation.input.model` slot whenever available
   // and not running in standalone override mode (Swift --build-panel).
@@ -972,6 +994,7 @@ export function ModelSelector(props: ModelSelectorProps) {
           sessionId={sessionId}
           value={value}
           disabled={disabled}
+          autoSelectDefault={autoSelectDefault}
           onChange={onChange}
         />
       </NativeSelectorErrorBoundary>

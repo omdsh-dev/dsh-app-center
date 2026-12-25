@@ -1,0 +1,390 @@
+/**
+ * Comprehensive unit tests for 随记 (knowledge-studio v2.1.0):
+ *   1. Native Obsidian syntax: YAML frontmatter (inline & multi-line lists, aliases),
+ *      [[wikilink]], [[Note|Alias]], [[Note#Heading]], ![[embed]], inline #tags, backlinks & alias resolution
+ *   2. 100% Native Obsidian Vault scanner: zero `index.json` written, recursive `.md` discovery,
+ *      strict exclusion of `.obsidian/` & `.trash/`, direct FS `mkdir`/`renameFile`/`deleteFile`,
+ *      and external Obsidian folder switching
+ *   3. Universal drag-drop file classification + unknown-file Agent fallback (`_inbox/` + hidden `scopeKey: 'ingest'`)
+ *   4. Zero-session pure-LLM path for preset text/topic ingest & capsule intent classification
+ *   5. Manifest v2.1.0 & zero stale `dsh-visual-chat` references across `src/` & `scripts/`
+ */
+import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const CANDIDATE_ROOTS = [ROOT, resolve(ROOT, '..', '..'), resolve(ROOT, '..', '..', '..')]
+
+function resolveEsbuild() {
+  for (const base of CANDIDATE_ROOTS) {
+    const pkgJson = join(base, 'package.json')
+    if (!existsSync(pkgJson)) continue
+    try {
+      const req = createRequire(pkgJson)
+      return req(req.resolve('esbuild'))
+    } catch {
+      // try next root
+    }
+  }
+  throw new Error('Could not resolve esbuild for test-suiji.mjs')
+}
+
+function collectSourceFiles(dir) {
+  const out = []
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    const st = statSync(p)
+    if (st.isDirectory()) out.push(...collectSourceFiles(p))
+    else if (/\.(ts|tsx|mjs|js)$/.test(name)) out.push(p)
+  }
+  return out
+}
+
+const workDir = mkdtempSync(join(tmpdir(), 'suiji-v21-test-'))
+try {
+  const esbuild = resolveEsbuild()
+
+  async function loadTsModule(relSrc, outName) {
+    const outfile = join(workDir, outName)
+    await esbuild.build({
+      entryPoints: [join(ROOT, relSrc)],
+      outfile,
+      bundle: true,
+      format: 'esm',
+      platform: 'node',
+      target: 'node20',
+    })
+    return await import(pathToFileURL(outfile).href)
+  }
+
+  const wikilinks = await loadTsModule('src/wikilinks.ts', 'wikilinks.mjs')
+  const capsuleIntent = await loadTsModule('src/capsule-intent.ts', 'capsule-intent.mjs')
+  const ingestMod = await loadTsModule('src/ingest.ts', 'ingest.mjs')
+  const vaultMod = await loadTsModule('src/vault.ts', 'vault.mjs')
+
+  // --- 1. Native Obsidian Frontmatter, Aliases, Wikilinks & ![[embed]] ---
+  const sampleMd = `---
+tags:
+  - AI
+  - 架构
+aliases:
+  - EdgeAI
+  - 端侧架构
+created: 2026-12-20
+updated: 2026-12-24
+---
+我们正在调研 [[大模型推理]]、[[量化部署|INT4量化]]、[[KV缓存#分层策略]] 以及嵌入 ![[基准测试]]，详见 #端侧推理 与 #模型压缩。
+\`\`\`ts
+// Ignore [[NotALink]] and #NotATag inside code fences
+const x = '[[InlineIgnored]]'
+\`\`\`
+Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
+
+  const fm = wikilinks.parseFrontmatter(sampleMd)
+  assert.deepEqual(fm.obsidian.tags, ['AI', '架构'])
+  assert.deepEqual(fm.obsidian.aliases, ['EdgeAI', '端侧架构'])
+  assert.equal(fm.obsidian.created, '2026-12-20')
+
+  const extractedLinks = wikilinks.extractWikilinks(fm.body)
+  assert.deepEqual(
+    extractedLinks.map((l) => l.target),
+    ['大模型推理', '量化部署', 'KV缓存', '基准测试', '端侧优化'],
+    'Should extract wikilinks, heading links, and ![[embeds]] while ignoring code',
+  )
+  assert.equal(extractedLinks[1].alias, 'INT4量化')
+  assert.equal(extractedLinks[3].embed, true)
+
+  const inlineTags = wikilinks.extractInlineTags(fm.body)
+  assert.deepEqual(inlineTags, ['端侧推理', '模型压缩'])
+
+  // Serialize roundtrip
+  const serialized = wikilinks.serializeObsidianMarkdown(
+    { tags: ['AI', 'Obsidian'], aliases: ['AliasA'], created: '2026-12-24' },
+    '正文内容 [[另一篇]]',
+  )
+  const reparsed = wikilinks.parseFrontmatter(serialized)
+  assert.deepEqual(reparsed.obsidian.tags, ['AI', 'Obsidian'])
+  assert.deepEqual(reparsed.obsidian.aliases, ['AliasA'])
+  assert.ok(reparsed.body.includes('正文内容 [[另一篇]]'))
+
+  // Alias resolution & backlinks
+  const mockItems = [
+    {
+      id: '技术/端侧 AI 架构.md',
+      title: '端侧 AI 架构',
+      aliases: ['EdgeAI'],
+      summary: '',
+      topic: '技术',
+      tags: ['AI'],
+      sourceType: 'note',
+      sourceRef: '技术/端侧 AI 架构.md',
+      notePath: '技术/端侧 AI 架构.md',
+      excerpt: '',
+      wordCount: 50,
+      status: 'ready',
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: '大模型推理.md',
+      title: '大模型推理',
+      aliases: ['LLM-Infer'],
+      summary: '',
+      topic: '',
+      tags: ['推理'],
+      sourceType: 'note',
+      sourceRef: '大模型推理.md',
+      notePath: '大模型推理.md',
+      excerpt: '',
+      wordCount: 40,
+      status: 'ready',
+      createdAt: '',
+      updatedAt: '',
+    },
+  ]
+  assert.equal(wikilinks.resolveWikilinkTarget(mockItems, 'EdgeAI')?.id, '技术/端侧 AI 架构.md')
+  assert.equal(wikilinks.resolveWikilinkTarget(mockItems, 'LLM-Infer')?.id, '大模型推理.md')
+
+  const contentMap = new Map([
+    ['技术/端侧 AI 架构.md', '讨论了 [[LLM-Infer]] 的缓存优化与 [[未创建主题]]。'],
+    ['大模型推理.md', '参考总览 ![[EdgeAI]]。'],
+  ])
+  const blIndex = wikilinks.buildBacklinkIndex(mockItems, contentMap)
+  assert.deepEqual(blIndex.outgoing.get('技术/端侧 AI 架构.md'), ['大模型推理.md'])
+  assert.deepEqual(blIndex.outgoing.get('大模型推理.md'), ['技术/端侧 AI 架构.md'])
+  assert.deepEqual(blIndex.unresolvedTargets.get('技术/端侧 AI 架构.md'), ['未创建主题'])
+  assert.equal(blIndex.incoming.get('大模型推理.md')?.length, 1)
+
+  assert.deepEqual(wikilinks.detectActiveWikilinkTrigger('参见 [[大模', 7), { start: 3, query: '大模' })
+  assert.equal(wikilinks.detectActiveWikilinkTrigger('参见 [[大模型]] 后面', 13), null)
+
+  // Excerpt should render Obsidian wikilink aliases cleanly without raw `Target|Alias`
+  const cleanExcerpt = vaultMod.extractExcerpt('参考 [[随记架构设计|随记架构]] 与 ![[系统总览#简介]] 的核心设计。')
+  assert.equal(cleanExcerpt, '参考 随记架构 与 系统总览 的核心设计。')
+
+  // --- 2. Native Obsidian Vault Scanner (ZERO index.json, ignores .obsidian/.trash, direct FS ops) ---
+  const diskFiles = new Map([
+    ['/obs-vault/.obsidian/workspace.json', '{"main":{}}'],
+    ['/obs-vault/.trash/old.md', '# Deleted Note'],
+    [
+      '/obs-vault/项目总览.md',
+      '---\ntags: [项目]\naliases: [Overview]\n---\n关联 [[设计/系统架构]] 与 #路线图',
+    ],
+    [
+      '/obs-vault/设计/系统架构.md',
+      '---\ntags:\n  - 架构\n---\n回到 [[Overview|总览]]',
+    ],
+  ])
+  const diskDirs = new Set(['/obs-vault', '/obs-vault/设计', '/mock/app/vault'])
+  const fsOps = { mkdirs: [], renames: [], deletes: [] }
+  let llmCompleteCalls = 0
+  const createdSessions = []
+  const lsStore = new Map()
+
+  globalThis.localStorage = {
+    getItem: (k) => (lsStore.has(k) ? lsStore.get(k) : null),
+    setItem: (k, v) => lsStore.set(k, String(v)),
+    removeItem: (k) => lsStore.delete(k),
+  }
+
+  globalThis.window = {
+    DSHApp: {
+      isNativeShell: false,
+      bytesToBase64: (bytes) => Buffer.from(bytes).toString('base64'),
+      base64ToBytes: (b64) => new Uint8Array(Buffer.from(b64, 'base64')),
+      getRuntimeConfig: async () => ({
+        appId: 'knowledge-studio',
+        appToken: 't',
+        appDir: '/mock/app',
+        httpUrl: '',
+        wsUrl: '',
+      }),
+      system: {
+        listDir: async ({ path }) => {
+          const prefix = path.replace(/\/+$/, '') + '/'
+          const entries = []
+          for (const d of diskDirs) {
+            if (d.startsWith(prefix)) {
+              const rel = d.slice(prefix.length)
+              entries.push({
+                name: rel.split('/').pop(),
+                path: d,
+                relativePath: rel,
+                isDirectory: true,
+                size: 0,
+                mtimeMs: Date.now(),
+              })
+            }
+          }
+          for (const [fp, content] of diskFiles.entries()) {
+            if (fp.startsWith(prefix)) {
+              const rel = fp.slice(prefix.length)
+              entries.push({
+                name: rel.split('/').pop(),
+                path: fp,
+                relativePath: rel,
+                isDirectory: false,
+                size: content.length,
+                mtimeMs: Date.now(),
+              })
+            }
+          }
+          return { ok: true, path, entries }
+        },
+        readFile: async ({ path }) => {
+          if (!diskFiles.has(path)) throw new Error(`ENOENT: ${path}`)
+          const content = diskFiles.get(path)
+          return { ok: true, path, name: path, size: content.length, encoding: 'utf8', content }
+        },
+        writeFile: async ({ path, content }) => {
+          diskFiles.set(path, content)
+          return { ok: true, path, bytes: content.length }
+        },
+        mkdir: async ({ path }) => {
+          fsOps.mkdirs.push(path)
+          diskDirs.add(path)
+          return { ok: true, path }
+        },
+        renameFile: async ({ from, to }) => {
+          fsOps.renames.push({ from, to })
+          if (diskFiles.has(from)) {
+            diskFiles.set(to, diskFiles.get(from))
+            diskFiles.delete(from)
+          }
+          return { ok: true, from, to }
+        },
+        deleteFile: async ({ path }) => {
+          fsOps.deletes.push(path)
+          diskFiles.delete(path)
+          return { ok: true, path }
+        },
+      },
+      llm: {
+        complete: async () => {
+          llmCompleteCalls += 1
+          return {
+            ok: true,
+            text: '```json\n{"title":"纯文本笔记","topic":"技术文档","tags":["测试"],"summary":"摘要","links":["项目总览"]}\n```\n## 核心要点\n- 测试条目',
+          }
+        },
+      },
+      agent: {
+        createSession: async (opts) => {
+          createdSessions.push(opts)
+          return { sessionId: `sess-${createdSessions.length}` }
+        },
+        askAndWait: async () => ({
+          ok: true,
+          replyText:
+            '```json\n{"title":"财务表格解析","topic":"行业研究","tags":["XLSX"],"summary":"Agent已解析","links":["项目总览"]}\n```\n## 核心要点\n- Q4 营收增长 32%',
+        }),
+      },
+    },
+  }
+
+  // Open an existing external Obsidian vault directly
+  const obsVault = new vaultMod.KnowledgeVault()
+  await obsVault.init()
+  const obsIdx = await obsVault.openExternalVault('/obs-vault')
+
+  // Must NOT write any proprietary index.json!
+  assert.equal(
+    Array.from(diskFiles.keys()).some((k) => k.endsWith('index.json')),
+    false,
+    'Native Obsidian vault must NEVER create proprietary index.json',
+  )
+  // Must ignore .obsidian/ and .trash/
+  assert.equal(obsIdx.items.length, 2, 'Should load exactly 2 visible Obsidian markdown notes')
+  assert.equal(obsIdx.items.some((i) => i.notePath.includes('.obsidian') || i.notePath.includes('.trash')), false)
+  assert.ok(obsIdx.folders.includes('设计'))
+
+  // Direct FS mkdir, renameFile, deleteFile
+  await obsVault.createFolder('研究笔记')
+  assert.ok(fsOps.mkdirs.includes('/obs-vault/研究笔记'))
+
+  const renamed = await obsVault.updateNote('项目总览.md', { title: '年度项目总览' })
+  assert.equal(renamed?.notePath, '年度项目总览.md')
+  assert.ok(fsOps.renames.some((r) => r.from === '/obs-vault/项目总览.md' && r.to === '/obs-vault/年度项目总览.md'))
+
+  const created = await obsVault.createNote({ title: '临时草稿', topic: '研究笔记', markdown: '测试内容' })
+  assert.equal(created.item.notePath, '研究笔记/临时草稿.md')
+  await obsVault.deleteItem(created.item.id)
+  assert.ok(fsOps.deletes.includes('/obs-vault/研究笔记/临时草稿.md'))
+
+  // --- 3. File Classification & Unknown-File Agent Fallback ---
+  assert.equal(ingestMod.classifyFileIngestStrategy('notes.md'), 'preset-text')
+  assert.equal(ingestMod.classifyFileIngestStrategy('voice.wav'), 'preset-audio')
+  assert.equal(ingestMod.classifyFileIngestStrategy('paper.pdf'), 'preset-doc')
+  assert.equal(ingestMod.classifyFileIngestStrategy('diagram.png'), 'preset-image')
+  for (const unknownFile of ['financials.xlsx', 'deck.pptx', 'book.epub', 'meeting.mp4', 'archive.zip', 'analytics.sqlite']) {
+    assert.equal(ingestMod.classifyFileIngestStrategy(unknownFile), 'agent-fallback')
+  }
+
+  const testIngest = new ingestMod.IngestPipeline(obsVault)
+  const txtRes = await testIngest.ingestBrowserFile(
+    { name: 'memo.txt', type: 'text/plain', text: async () => '端侧大模型部署笔记内容' },
+    '',
+    { onUpdate: () => {} },
+  )
+  assert.equal(txtRes.status, 'ready')
+  assert.equal(llmCompleteCalls, 1, 'Preset text file must call stateless DSHApp.llm.complete')
+  assert.equal(createdSessions.length, 0, 'Preset text file must create ZERO DSH sessions')
+
+  const xlsxRes = await testIngest.ingestBrowserFile(
+    {
+      name: 'q4-revenue.xlsx',
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      arrayBuffer: async () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer,
+    },
+    '',
+    { onUpdate: () => {} },
+  )
+  assert.equal(xlsxRes.status, 'ready')
+  assert.equal(xlsxRes.title, '财务表格解析')
+  assert.equal(createdSessions.length, 1)
+  assert.equal(createdSessions[0].hidden, true)
+  assert.equal(createdSessions[0].scopeKey, 'ingest')
+  assert.equal(createdSessions[0].preset, 'ptc')
+  assert.ok(Array.from(diskFiles.keys()).some((k) => k.includes('/obs-vault/_inbox/')))
+
+  // --- 4. Floating Capsule Auto-Intent Routing ---
+  const noteIntent = capsuleIntent.parseCapsuleIntentJson(
+    '```json\n{"intent":"note","title":"端侧缓存思路","topic":"技术文档","tags":["缓存"],"summary":"摘要","cleanedMarkdown":"采用 KV 缓存复用","suggestedLinks":["年度项目总览"]}\n```',
+    '刚才想到一个端侧缓存思路',
+    ['年度项目总览'],
+  )
+  assert.equal(noteIntent.intent, 'note')
+  assert.equal(capsuleIntent.fallbackClassifyIntent('怎么提升本地搜索召回率？').intent, 'qa')
+  assert.equal(capsuleIntent.fallbackClassifyIntent('帮我总结一下刚才的会议纪要').intent, 'qa')
+  assert.equal(capsuleIntent.fallbackClassifyIntent('明天下午三点同步产品路线图，重点对齐悬浮窗体验').intent, 'note')
+
+  // --- 5. Manifest v2.1.0 & Zero `dsh-visual-chat` References ---
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
+  assert.equal(manifest.id, 'knowledge-studio')
+  assert.equal(manifest.name, '随记')
+  assert.equal(manifest.version, '2.1.0')
+  assert.equal(manifest.displayMode, 'sidebar')
+  assert.equal(manifest.hasMainView, true)
+  assert.equal(manifest.runtime.floating.entry, 'ui/floating.html')
+  assert.equal(manifest.runtime.hotkeys[0].shortcut, 'Alt+Space')
+
+  const srcFiles = [...collectSourceFiles(join(ROOT, 'src')), join(ROOT, 'scripts', 'build.mjs')]
+  for (const fp of srcFiles) {
+    const body = readFileSync(fp, 'utf8')
+    assert.equal(
+      body.includes('dsh-visual-chat'),
+      false,
+      `Stale dsh-visual-chat reference found in ${fp}`,
+    )
+  }
+
+  console.log(
+    '[test-suiji] PASS: native Obsidian vault (zero index.json, .obsidian/.trash ignored, mkdir/renameFile/deleteFile), YAML aliases/![[embed]], preset zero-session + unknown-file hidden Agent, capsule intent, GenUI wiring, and app.json v2.1.0 verified.',
+  )
+} finally {
+  rmSync(workDir, { recursive: true, force: true })
+}

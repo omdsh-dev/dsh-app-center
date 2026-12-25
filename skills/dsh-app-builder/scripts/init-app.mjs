@@ -9,7 +9,7 @@
  *   node skills/dsh-app-builder/scripts/init-app.mjs \
  *     --app-dir <dir> \
  *     --archetype <workbench|floating-capsule|menubar-popover|desktop-widget|compact-utility|dual-window> \
- *     [--name "应用名"] [--description "..."] [--shortcut "opt+space"] [--level desktop|floating] [--cua] [--force]
+ *     [--display-mode <sidebar|app|both>] [--name "应用名"] [--description "..."] [--shortcut "opt+space"] [--level desktop|floating] [--cua] [--force]
  */
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -29,6 +29,18 @@ const ARCHETYPES = new Set([
   'dual-window',
 ])
 
+const DISPLAY_MODES = new Set(['sidebar', 'app', 'both'])
+
+function hasMainViewForArchetype(archetype) {
+  return archetype === 'workbench' || archetype === 'compact-utility' || archetype === 'dual-window'
+}
+
+function defaultDisplayModeForArchetype(archetype) {
+  if (archetype === 'workbench' || archetype === 'compact-utility') return 'sidebar'
+  if (archetype === 'dual-window') return 'both'
+  return 'app'
+}
+
 const SDK_FILES = [
   'dsh-app-sdk.js',
   'dsh-app-sdk.mjs',
@@ -42,6 +54,7 @@ function parseArgs(argv) {
   const opts = {
     appDir: process.cwd(),
     archetype: 'workbench',
+    displayMode: '',
     name: '',
     description: '',
     shortcut: 'opt+space',
@@ -59,6 +72,9 @@ function parseArgs(argv) {
         break
       case '--archetype':
         if (argv[i + 1]) opts.archetype = argv[++i].trim()
+        break
+      case '--display-mode':
+        if (argv[i + 1]) opts.displayMode = argv[++i].trim()
         break
       case '--name':
         if (argv[i + 1]) opts.name = argv[++i].trim()
@@ -90,7 +106,7 @@ function parseArgs(argv) {
           [
             'Usage: node init-app.mjs --app-dir <dir> --archetype <type> [options]',
             'Archetypes: workbench | floating-capsule | menubar-popover | desktop-widget | compact-utility | dual-window',
-            'Options: --name <str> --description <str> --shortcut <str> --level <desktop|floating> --cua --force --no-build --no-git',
+            'Options: --display-mode <sidebar|app|both> --name <str> --description <str> --shortcut <str> --level <desktop|floating> --cua --force --no-build --no-git',
           ].join('\n'),
         )
         process.exit(0)
@@ -350,7 +366,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const PLUGIN_ROOT_FALLBACK = ${JSON.stringify(PLUGIN_ROOT)}
+const PLUGIN_ROOT_FALLBACK = process.env.DSH_APP_CENTER_PLUGIN_ROOT || ${JSON.stringify(PLUGIN_ROOT)}
 const args = new Set(process.argv.slice(2))
 const runCheck = args.has('--check') || args.has('--typecheck-only')
 const typecheckOnly = args.has('--typecheck-only')
@@ -655,16 +671,17 @@ prototypes/
 `
 }
 
-function buildAppAgentsMd(name, archetype) {
+function buildAppAgentsMd(name, archetype, displayMode, hasMainView) {
   return `# ${name} — 开发与维护约定
 
-- **形态**：\`${archetype}\`（macOS 原生外壳 \`dsh-app-shell\`）
+- **形态**：\`${archetype}\`（\`displayMode: "${displayMode}"\`，\`hasMainView: ${hasMainView}\`）
 - **强制 TypeScript**：所有应用源码必须使用严格 TypeScript 编写在 \`src/\` 下（禁止手写 \`ui/*.js\` 或在 HTML 中塞入大段内联脚本）。
 - **构建与检查**：
   \`\`\`sh
   npm run check   # tsc --noEmit 类型检查 + esbuild 构建 ui/dist/*.js
   npm run build   # 编译 src/*.ts -> ui/dist/*.js
   \`\`\`
+- **预览与打包**：\`displayMode: "sidebar"\` 构建后即可在 DSH 侧栏主视图即时生效；\`displayMode: "app" | "both"\` 通过打包脚本生成 \`~/Applications/<Name>.app\`。
 - **Git 版本控制**：每次完成功能实现或迭代修改，请使用 \`git status\` / \`git diff\` 复核并提交清晰 commit，保障可维护与可回滚。
 `
 }
@@ -703,6 +720,15 @@ function main() {
     console.error(`Unsupported archetype "${opts.archetype}". Expected one of: ${[...ARCHETYPES].join(', ')}`)
     process.exit(1)
   }
+  if (opts.displayMode && !DISPLAY_MODES.has(opts.displayMode)) {
+    console.error(`Unsupported --display-mode "${opts.displayMode}". Expected one of: ${[...DISPLAY_MODES].join(', ')}`)
+    process.exit(1)
+  }
+
+  const hasMainView = hasMainViewForArchetype(opts.archetype)
+  const resolvedDisplayMode = hasMainView
+    ? (opts.displayMode || defaultDisplayModeForArchetype(opts.archetype))
+    : 'app'
 
   const appDir = opts.appDir
   mkdirSync(appDir, { recursive: true })
@@ -743,9 +769,12 @@ function main() {
     description: appDesc,
     version: existing.version || '0.1.0',
     icon: existing.icon || 'icon.svg',
+    displayMode: resolvedDisplayMode,
+    hasMainView,
     createdAt: existing.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     ...(existing.mode ? { mode: existing.mode } : {}),
+    ...(existing.source ? { source: existing.source } : {}),
     runtime,
     capabilities,
     permissions: {
@@ -814,7 +843,7 @@ function main() {
   writeFileSync(join(appDir, 'scripts', 'build.mjs'), buildBuildScriptContent(hasFloating), 'utf8')
   writeFileSync(join(appDir, 'src', 'types.d.ts'), buildTypesDts(), 'utf8')
   writeFileSync(join(appDir, '.gitignore'), buildGitignore(), 'utf8')
-  writeIfAllowed('AGENTS.md', buildAppAgentsMd(appName, opts.archetype))
+  writeIfAllowed('AGENTS.md', buildAppAgentsMd(appName, opts.archetype, resolvedDisplayMode, hasMainView))
 
   writeIfAllowed('ui/index.html', buildMainHtml(opts.archetype, appName))
   writeIfAllowed('ui/styles.css', buildStarterCss(opts.archetype))
@@ -848,6 +877,8 @@ function main() {
         appId,
         appDir,
         archetype: opts.archetype,
+        displayMode: resolvedDisplayMode,
+        hasMainView,
         hasFloating,
         typescript: true,
         git: gitResult,

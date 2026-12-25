@@ -83,6 +83,18 @@ export interface AppCenterAskInterceptor {
   claim(sessionId: string, handler?: AskWaterfallHandler): () => void
   release(sessionId: string): void
   dispatch(owner: unknown, request: unknown, next: () => Promise<unknown>): Promise<unknown>
+  shouldUseBetterAsk?(sessionId: string, request?: unknown): boolean
+}
+
+export interface BetterAskScopeProvider {
+  shouldHandle(sessionId: string, request?: unknown): boolean
+  isSessionInScope(sessionId: string, request?: unknown): boolean
+  subscribe(listener: () => void): () => void
+}
+
+export interface BetterAskUserClientScopeService {
+  setSessionScopeFilter?(filter: ((sessionId: string, request?: unknown) => boolean) | null): void
+  refresh?(): void
 }
 
 /** Minimal DSH 0.3.0-rc.4 Client Context surface consumed by App Center. */
@@ -133,6 +145,7 @@ export interface DshClientContext {
     }
   }
   betterAskUserEmbed?: BetterAskUserEmbedService
+  betterAskUserScope?: BetterAskUserClientScopeService
   sessions?: {
     scopeOf?(owner: unknown): string | undefined
     list: {

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "App Center",
-    "description": "Discover, create, and manage standalone macOS desktop apps with windows, floating panels, menu bar popovers, global hotkeys, voice input, read-aloud, and scheduled runs. Open it from App Center in the left sidebar."
+    "description": "Discover, create, install, and manage macOS apps inside the DSH sidebar or as standalone desktop apps. Includes built-in Knowledge Studio & Paper Reader, external install (GitHub, npm, archive, local), and AI/voice capabilities. Open it from App Center in the left sidebar."
   }
 }

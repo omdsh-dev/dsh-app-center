@@ -1,0 +1,728 @@
+/**
+ * Persistent Native Helper App Lifecycle & IPC Manager (`DSH App Center Helper.app`).
+ *
+ * Centralizes all macOS OS permissions (microphone, global hotkeys, floating panels)
+ * inside a single persistent, never-re-signed helper bundle at:
+ *   ~/.dsh/app-center/helper/DSH App Center Helper.app
+ *
+ * The bundle is ONLY updated/re-signed when missing or when `native/bin/dsh-app-helper.sha256`
+ * changes — rebuilding user APPs never invalidates macOS TCC permissions.
+ */
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import type {
+  GlobalHotkeyBinding,
+  HelperStatusInfo,
+  HotkeyConflictInfo,
+} from '../shared/types.ts'
+
+export const HELPER_BUNDLE_ID = 'com.deepseek.dsh.app-center.helper'
+export const HELPER_APP_NAME = 'DSH App Center Helper.app'
+export const HELPER_EXECUTABLE_NAME = 'dsh-app-helper'
+
+export interface HelperRuntimeRecord {
+  pid: number
+  port: number
+  token: string
+  binarySha?: string
+  capabilities?: {
+    mic?: boolean
+    hotkey?: boolean
+    floating?: boolean
+  }
+}
+
+export interface FloatingOpenRequest {
+  appId: string
+  url: string
+  title?: string
+  width?: number
+  height?: number
+  x?: number
+  y?: number
+  mode?: 'capsule' | 'panel'
+  alwaysOnTop?: boolean
+  resizable?: boolean
+  movable?: boolean
+}
+
+export interface FloatingToggleRequest extends Partial<FloatingOpenRequest> {
+  appId: string
+}
+
+export interface FloatingResizeRequest {
+  appId: string
+  width: number
+  height: number
+  animate?: boolean
+}
+
+export interface HelperManagerOptions {
+  dataDir: string
+  pluginRoot: string
+  helperBinaryPath?: string
+  skipCodesign?: boolean
+  disabled?: boolean
+  fetchImpl?: typeof fetch
+  mockControlBaseUrl?: string
+  mockToken?: string
+}
+
+export function buildHelperInfoPlist(): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    '<dict>',
+    '  <key>CFBundleDevelopmentRegion</key>',
+    '  <string>zh_CN</string>',
+    '  <key>CFBundleDisplayName</key>',
+    '  <string>DSH App Center Helper</string>',
+    '  <key>CFBundleExecutable</key>',
+    `  <string>${HELPER_EXECUTABLE_NAME}</string>`,
+    '  <key>CFBundleIdentifier</key>',
+    `  <string>${HELPER_BUNDLE_ID}</string>`,
+    '  <key>CFBundleInfoDictionaryVersion</key>',
+    '  <string>6.0</string>',
+    '  <key>CFBundleName</key>',
+    '  <string>DSH App Center Helper</string>',
+    '  <key>CFBundlePackageType</key>',
+    '  <string>APPL</string>',
+    '  <key>CFBundleShortVersionString</key>',
+    '  <string>1.0.0</string>',
+    '  <key>CFBundleVersion</key>',
+    '  <string>1</string>',
+    '  <key>LSMinimumSystemVersion</key>',
+    '  <string>13.0</string>',
+    '  <key>LSUIElement</key>',
+    '  <true/>',
+    '  <key>NSHighResolutionCapable</key>',
+    '  <true/>',
+    '  <key>NSMicrophoneUsageDescription</key>',
+    '  <string>DeepSeek Harness APP 中心通过常驻助手统一采集语音输入，授权一次即可供所有 APP 使用。</string>',
+    '</dict>',
+    '</plist>',
+    '',
+  ].join('\n')
+}
+
+function isPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 1) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export class HelperManager {
+  readonly dataDir: string
+  readonly pluginRoot: string
+  readonly helperDir: string
+  readonly bundlePath: string
+  readonly runtimeFilePath: string
+  readonly tokenFilePath: string
+
+  private readonly helperBinaryPath: string
+  private readonly skipCodesign: boolean
+  private readonly disabled: boolean
+  private readonly fetchImpl: typeof fetch
+  private readonly mockControlBaseUrl?: string
+  private readonly mockToken?: string
+
+  private bridgeUrl = ''
+  private child: ChildProcess | null = null
+  private lastConflicts: HotkeyConflictInfo[] = []
+  private ensureInFlight: Promise<HelperRuntimeRecord | null> | null = null
+
+  constructor(options: HelperManagerOptions) {
+    this.dataDir = resolve(options.dataDir)
+    this.pluginRoot = resolve(options.pluginRoot)
+    this.helperDir = join(this.dataDir, 'helper')
+    this.bundlePath = join(this.helperDir, HELPER_APP_NAME)
+    this.runtimeFilePath = join(this.dataDir, 'helper-runtime.json')
+    this.tokenFilePath = join(this.dataDir, 'helper-token')
+    this.helperBinaryPath = resolve(
+      options.helperBinaryPath ?? join(this.pluginRoot, 'native', 'bin', HELPER_EXECUTABLE_NAME),
+    )
+    this.skipCodesign = options.skipCodesign === true
+    this.disabled =
+      options.disabled ??
+      ((process.env.DSH_APP_CENTER_DISABLE_HELPER === '1' ||
+        process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === '1') &&
+        process.env.DSH_APP_CENTER_ENABLE_HELPER !== '1' &&
+        !options.mockControlBaseUrl)
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+    this.mockControlBaseUrl = options.mockControlBaseUrl?.replace(/\/+$/, '')
+    this.mockToken = options.mockToken
+  }
+
+  setBridgeUrl(url: string): void {
+    this.bridgeUrl = url.replace(/\/+$/, '')
+  }
+
+  getHelperToken(): string {
+    if (this.mockToken) return this.mockToken
+    if (existsSync(this.tokenFilePath)) {
+      try {
+        const existing = readFileSync(this.tokenFilePath, 'utf8').trim()
+        if (existing.length >= 24) return existing
+      } catch {
+        // regenerate below
+      }
+    }
+    const token = randomBytes(32).toString('base64url')
+    mkdirSync(dirname(this.tokenFilePath), { recursive: true })
+    writeFileSync(this.tokenFilePath, token + '\n', { encoding: 'utf8', mode: 0o600 })
+    try {
+      chmodSync(this.tokenFilePath, 0o600)
+    } catch {
+      // ignore
+    }
+    return token
+  }
+
+  verifyHelperToken(candidate: string): boolean {
+    if (typeof candidate !== 'string' || !candidate) return false
+    const expected = this.getHelperToken()
+    const a = Buffer.from(expected, 'utf8')
+    const b = Buffer.from(candidate, 'utf8')
+    if (a.length !== b.length) return false
+    return timingSafeEqual(a, b)
+  }
+
+  getLastHotkeyConflicts(): HotkeyConflictInfo[] {
+    return [...this.lastConflicts]
+  }
+
+  private getExpectedBinarySha(): string | null {
+    const shaFile = `${this.helperBinaryPath}.sha256`
+    if (existsSync(shaFile)) {
+      try {
+        const recorded = readFileSync(shaFile, 'utf8').trim()
+        if (recorded) return recorded
+      } catch {
+        // fallback to hashing binary
+      }
+    }
+    if (!existsSync(this.helperBinaryPath)) return null
+    try {
+      return createHash('sha256').update(readFileSync(this.helperBinaryPath)).digest('hex')
+    } catch {
+      return null
+    }
+  }
+
+  private getInstalledBinarySha(): string | null {
+    const shaPath = join(this.bundlePath, 'Contents', 'Resources', 'binary.sha256')
+    if (!existsSync(shaPath)) return null
+    try {
+      return readFileSync(shaPath, 'utf8').trim() || null
+    } catch {
+      return null
+    }
+  }
+
+  isInstalled(): boolean {
+    if (this.mockControlBaseUrl) return true
+    return existsSync(
+      join(this.bundlePath, 'Contents', 'MacOS', HELPER_EXECUTABLE_NAME),
+    )
+  }
+
+  /**
+   * Installs or updates `DSH App Center Helper.app` ONLY when missing or when
+   * `dsh-app-helper` SHA-256 changes. Never re-signs an up-to-date Helper bundle.
+   */
+  ensureInstalled(options?: { force?: boolean }): {
+    installed: boolean
+    updated: boolean
+    binarySha?: string
+    error?: string
+  } {
+    if (this.mockControlBaseUrl) {
+      return { installed: true, updated: false, binarySha: 'mock-sha' }
+    }
+    if (process.platform !== 'darwin') {
+      return { installed: false, updated: false, error: 'Helper App is macOS-only.' }
+    }
+    if (!existsSync(this.helperBinaryPath)) {
+      return {
+        installed: false,
+        updated: false,
+        error: `Helper binary not found at ${this.helperBinaryPath}. Run ./native/build.sh first.`,
+      }
+    }
+
+    const expectedSha = this.getExpectedBinarySha() ?? ''
+    const installedSha = this.getInstalledBinarySha()
+    const execPath = join(this.bundlePath, 'Contents', 'MacOS', HELPER_EXECUTABLE_NAME)
+
+    if (!options?.force && existsSync(execPath) && installedSha && installedSha === expectedSha) {
+      return { installed: true, updated: false, binarySha: installedSha }
+    }
+
+    // Stop any running Helper before replacing its binary
+    this.stopLocalProcess()
+
+    mkdirSync(this.helperDir, { recursive: true })
+    if (existsSync(this.bundlePath)) {
+      rmSync(this.bundlePath, { recursive: true, force: true })
+    }
+
+    const contentsDir = join(this.bundlePath, 'Contents')
+    const macosDir = join(contentsDir, 'MacOS')
+    const resourcesDir = join(contentsDir, 'Resources')
+    mkdirSync(macosDir, { recursive: true })
+    mkdirSync(resourcesDir, { recursive: true })
+
+    copyFileSync(this.helperBinaryPath, execPath)
+    chmodSync(execPath, 0o755)
+    writeFileSync(join(contentsDir, 'Info.plist'), buildHelperInfoPlist(), 'utf8')
+    writeFileSync(join(resourcesDir, 'binary.sha256'), expectedSha + '\n', 'utf8')
+
+    if (!this.skipCodesign && process.platform === 'darwin') {
+      const sign = spawnSync(
+        '/usr/bin/codesign',
+        ['--force', '--deep', '--sign', '-', this.bundlePath],
+        { encoding: 'utf8', timeout: 30_000 },
+      )
+      if (sign.status !== 0) {
+        return {
+          installed: false,
+          updated: false,
+          error: `codesign failed for Helper App: ${(sign.stderr || sign.stdout || 'unknown').trim()}`,
+        }
+      }
+    }
+
+    return { installed: true, updated: true, binarySha: expectedSha }
+  }
+
+  private readRuntimeFile(): HelperRuntimeRecord | null {
+    if (!existsSync(this.runtimeFilePath)) return null
+    try {
+      const raw = JSON.parse(readFileSync(this.runtimeFilePath, 'utf8')) as Partial<HelperRuntimeRecord>
+      if (
+        typeof raw.pid === 'number' &&
+        typeof raw.port === 'number' &&
+        raw.port > 0 &&
+        typeof raw.token === 'string' &&
+        raw.token.length > 0
+      ) {
+        return raw as HelperRuntimeRecord
+      }
+      return null
+    } catch {
+      return null
+    }
+  }
+
+  private async probeHealth(baseUrl: string, token: string): Promise<Record<string, unknown> | null> {
+    try {
+      const ac = new AbortController()
+      const timer = setTimeout(() => ac.abort(), 1_500)
+      try {
+        const res = await this.fetchImpl(`${baseUrl}/helper/health`, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}` },
+          signal: ac.signal,
+        })
+        if (!res.ok) return null
+        return (await res.json()) as Record<string, unknown>
+      } finally {
+        clearTimeout(timer)
+      }
+    } catch {
+      return null
+    }
+  }
+
+  private stopLocalProcess(): void {
+    if (this.child && !this.child.killed && this.child.exitCode === null) {
+      try {
+        this.child.kill('SIGTERM')
+      } catch {
+        // ignore
+      }
+      this.child = null
+    }
+    const existing = this.readRuntimeFile()
+    if (existing && isPidAlive(existing.pid)) {
+      try {
+        process.kill(existing.pid, 'SIGTERM')
+      } catch {
+        // ignore
+      }
+    }
+    if (existsSync(this.runtimeFilePath)) {
+      try {
+        rmSync(this.runtimeFilePath, { force: true })
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  async ensureRunning(options?: { relaunch?: boolean }): Promise<HelperRuntimeRecord | null> {
+    if (this.mockControlBaseUrl) {
+      return {
+        pid: process.pid,
+        port: Number(new URL(this.mockControlBaseUrl).port || 80),
+        token: this.getHelperToken(),
+        binarySha: 'mock-sha',
+      }
+    }
+    if (this.disabled || process.platform !== 'darwin') {
+      return null
+    }
+    if (this.ensureInFlight && !options?.relaunch) {
+      return this.ensureInFlight
+    }
+
+    const work = async (): Promise<HelperRuntimeRecord | null> => {
+      const inst = this.ensureInstalled()
+      if (!inst.installed) return null
+
+      if (options?.relaunch) {
+        this.stopLocalProcess()
+      } else {
+        const existing = this.readRuntimeFile()
+        if (
+          existing &&
+          isPidAlive(existing.pid) &&
+          (!inst.binarySha || !existing.binarySha || existing.binarySha === inst.binarySha)
+        ) {
+          const health = await this.probeHealth(`http://127.0.0.1:${existing.port}`, existing.token)
+          if (health && health.ok) {
+            return existing
+          }
+        }
+      }
+
+      // Clean stale runtime file before spawning fresh Helper
+      this.stopLocalProcess()
+
+      const execPath = join(this.bundlePath, 'Contents', 'MacOS', HELPER_EXECUTABLE_NAME)
+      const helperToken = this.getHelperToken()
+      mkdirSync(dirname(this.runtimeFilePath), { recursive: true })
+
+      const args = [
+        '--control-port',
+        '0',
+        '--bridge-url',
+        this.bridgeUrl || 'http://127.0.0.1:0',
+        '--helper-token',
+        helperToken,
+        '--runtime-file',
+        this.runtimeFilePath,
+        ...(inst.binarySha ? ['--binary-sha', inst.binarySha] : []),
+      ]
+
+      const child = spawn(execPath, args, {
+        stdio: ['ignore', 'pipe', 'ignore'],
+        detached: false,
+      })
+      this.child = child
+      child.once('exit', () => {
+        if (this.child === child) this.child = null
+      })
+
+      let stdoutBuf = ''
+      let stdoutReady: HelperRuntimeRecord | null = null
+      child.stdout?.on('data', (chunk: Buffer | string) => {
+        stdoutBuf += typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+        for (const line of stdoutBuf.split(/\r?\n/)) {
+          const trimmed = line.trim()
+          if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) continue
+          try {
+            const parsed = JSON.parse(trimmed) as Partial<HelperRuntimeRecord>
+            if (typeof parsed.port === 'number' && parsed.port > 0) {
+              stdoutReady = {
+                pid: typeof parsed.pid === 'number' ? parsed.pid : (child.pid ?? 0),
+                port: parsed.port,
+                token: typeof parsed.token === 'string' && parsed.token ? parsed.token : helperToken,
+                binarySha: parsed.binarySha ?? inst.binarySha,
+                capabilities: parsed.capabilities,
+              }
+            }
+          } catch {
+            // ignore non-JSON log lines
+          }
+        }
+      })
+
+      const deadline = Date.now() + 6_000
+      while (Date.now() < deadline) {
+        if (child.exitCode !== null) break
+        const candidate = stdoutReady ?? this.readRuntimeFile()
+        if (candidate && candidate.port > 0) {
+          const health = await this.probeHealth(
+            `http://127.0.0.1:${candidate.port}`,
+            candidate.token || helperToken,
+          )
+          if (health && health.ok) {
+            return { ...candidate, token: candidate.token || helperToken }
+          }
+        }
+        await new Promise((r) => setTimeout(r, 80))
+      }
+
+      return null
+    }
+
+    this.ensureInFlight = work().finally(() => {
+      this.ensureInFlight = null
+    })
+    return this.ensureInFlight
+  }
+
+  private async requestHelper<T = Record<string, unknown>>(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: Record<string, unknown>,
+  ): Promise<T> {
+    let baseUrl = this.mockControlBaseUrl
+    let token = this.getHelperToken()
+
+    if (!baseUrl) {
+      const rt = await this.ensureRunning()
+      if (!rt) {
+        throw new Error(
+          this.disabled
+            ? 'DSH App Center Helper is disabled in this environment.'
+            : 'DSH App Center Helper is unavailable. Ensure native/bin/dsh-app-helper is built.',
+        )
+      }
+      baseUrl = `http://127.0.0.1:${rt.port}`
+      token = rt.token || token
+    }
+
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    }
+    let serialized: string | undefined
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json'
+      serialized = JSON.stringify(body)
+    }
+
+    const res = await this.fetchImpl(`${baseUrl}${path}`, {
+      method,
+      headers,
+      body: serialized,
+    })
+    const text = await res.text()
+    let parsed: Record<string, unknown> = {}
+    if (text) {
+      try {
+        parsed = JSON.parse(text) as Record<string, unknown>
+      } catch {
+        parsed = { raw: text }
+      }
+    }
+    if (!res.ok) {
+      const errMsg =
+        typeof parsed.error === 'string'
+          ? parsed.error
+          : `Helper HTTP ${res.status} on ${method} ${path}`
+      throw new Error(errMsg)
+    }
+    return parsed as T
+  }
+
+  async getStatus(options?: { ensure?: boolean; relaunch?: boolean }): Promise<HelperStatusInfo> {
+    if (this.mockControlBaseUrl) {
+      try {
+        const h = await this.requestHelper<Record<string, unknown>>('GET', '/helper/health')
+        return {
+          installed: true,
+          running: Boolean(h.ok),
+          pid: typeof h.pid === 'number' ? h.pid : process.pid,
+          port: Number(new URL(this.mockControlBaseUrl).port || 80),
+          bundlePath: this.bundlePath,
+          binarySha: 'mock-sha',
+          micPermission: (h.micPermission as HelperStatusInfo['micPermission']) ?? 'unknown',
+          accessibilityTrusted: Boolean(h.accessibilityTrusted),
+          hotkeys: Array.isArray(h.hotkeys)
+            ? h.hotkeys.map((item) =>
+                item && typeof item === 'object' && 'id' in item
+                  ? String((item as { id?: unknown }).id ?? '')
+                  : String(item),
+              )
+            : [],
+          floatingPanels: Array.isArray(h.floatingPanels)
+            ? h.floatingPanels.map((item) =>
+                item && typeof item === 'object' && 'appId' in item
+                  ? String((item as { appId?: unknown }).appId ?? '')
+                  : String(item),
+              )
+            : [],
+          hotkeyConflicts: this.getLastHotkeyConflicts(),
+        }
+      } catch (err) {
+        return {
+          installed: true,
+          running: false,
+          bundlePath: this.bundlePath,
+          hotkeyConflicts: this.getLastHotkeyConflicts(),
+          error: err instanceof Error ? err.message : String(err),
+        }
+      }
+    }
+
+    if (options?.ensure) {
+      const inst = this.ensureInstalled()
+      if (!inst.installed) {
+        return {
+          installed: false,
+          running: false,
+          bundlePath: this.bundlePath,
+          hotkeyConflicts: this.getLastHotkeyConflicts(),
+          error: inst.error,
+        }
+      }
+      await this.ensureRunning({ relaunch: options.relaunch })
+    }
+
+    const installed = this.isInstalled()
+    const installedSha = this.getInstalledBinarySha() ?? undefined
+    const rt = this.readRuntimeFile()
+    if (!rt || !isPidAlive(rt.pid)) {
+      return {
+        installed,
+        running: false,
+        bundlePath: this.bundlePath,
+        binarySha: installedSha,
+        hotkeyConflicts: this.getLastHotkeyConflicts(),
+      }
+    }
+
+    const health = await this.probeHealth(`http://127.0.0.1:${rt.port}`, rt.token)
+    if (!health || !health.ok) {
+      return {
+        installed,
+        running: false,
+        pid: rt.pid,
+        port: rt.port,
+        bundlePath: this.bundlePath,
+        binarySha: installedSha,
+        hotkeyConflicts: this.getLastHotkeyConflicts(),
+      }
+    }
+
+    return {
+      installed,
+      running: true,
+      pid: typeof health.pid === 'number' ? health.pid : rt.pid,
+      port: rt.port,
+      bundlePath: this.bundlePath,
+      binarySha: installedSha ?? rt.binarySha,
+      micPermission:
+        health.micPermission === 'authorized' ||
+        health.micPermission === 'denied' ||
+        health.micPermission === 'notDetermined'
+          ? health.micPermission
+          : 'unknown',
+      accessibilityTrusted: Boolean(health.accessibilityTrusted),
+      hotkeys: Array.isArray(health.hotkeys)
+        ? health.hotkeys.map((item) =>
+            item && typeof item === 'object' && 'id' in item
+              ? String((item as { id?: unknown }).id ?? '')
+              : String(item),
+          )
+        : [],
+      floatingPanels: Array.isArray(health.floatingPanels)
+        ? health.floatingPanels.map((item) =>
+            item && typeof item === 'object' && 'appId' in item
+              ? String((item as { appId?: unknown }).appId ?? '')
+              : String(item),
+          )
+        : [],
+      hotkeyConflicts: this.getLastHotkeyConflicts(),
+    }
+  }
+
+  async micStart(): Promise<{ ok: boolean; recordingId?: string }> {
+    return await this.requestHelper('POST', '/helper/mic/start', {})
+  }
+
+  async micLevel(): Promise<{ ok: boolean; recording: boolean; level: number; durationMs: number }> {
+    return await this.requestHelper('GET', '/helper/mic/level')
+  }
+
+  async micStop(): Promise<{ ok: boolean; wavBase64: string; durationMs: number }> {
+    return await this.requestHelper('POST', '/helper/mic/stop', {})
+  }
+
+  async micCancel(): Promise<{ ok: boolean }> {
+    return await this.requestHelper('POST', '/helper/mic/cancel', {})
+  }
+
+  async syncHotkeys(bindings: GlobalHotkeyBinding[]): Promise<{
+    ok: boolean
+    registered: string[]
+    conflicts: HotkeyConflictInfo[]
+  }> {
+    if (this.disabled && !this.mockControlBaseUrl) {
+      this.lastConflicts = []
+      return { ok: true, registered: [], conflicts: [] }
+    }
+    try {
+      const res = await this.requestHelper<{
+        ok?: boolean
+        registered?: string[]
+        conflicts?: HotkeyConflictInfo[]
+      }>('POST', '/helper/hotkeys/sync', { bindings })
+      const conflicts = Array.isArray(res.conflicts) ? res.conflicts : []
+      this.lastConflicts = conflicts
+      return {
+        ok: Boolean(res.ok ?? true),
+        registered: Array.isArray(res.registered) ? res.registered : [],
+        conflicts,
+      }
+    } catch {
+      // Non-fatal if Helper isn't running yet
+      return { ok: false, registered: [], conflicts: this.getLastHotkeyConflicts() }
+    }
+  }
+
+  async floatingOpen(opts: FloatingOpenRequest): Promise<{ ok: boolean; visible: boolean }> {
+    return await this.requestHelper('POST', '/helper/floating/open', { ...opts })
+  }
+
+  async floatingToggle(opts: FloatingToggleRequest): Promise<{ ok: boolean; visible: boolean }> {
+    return await this.requestHelper('POST', '/helper/floating/toggle', { ...opts })
+  }
+
+  async floatingResize(opts: FloatingResizeRequest): Promise<{ ok: boolean }> {
+    return await this.requestHelper('POST', '/helper/floating/resize', { ...opts })
+  }
+
+  async floatingClose(appId: string): Promise<{ ok: boolean; visible?: boolean }> {
+    return await this.requestHelper('POST', '/helper/floating/close', { appId })
+  }
+
+  dispose(): void {
+    if (this.child && !this.child.killed && this.child.exitCode === null) {
+      try {
+        this.child.kill('SIGTERM')
+      } catch {
+        // ignore
+      }
+      this.child = null
+    }
+  }
+}

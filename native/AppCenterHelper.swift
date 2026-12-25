@@ -1,0 +1,2003 @@
+import Cocoa
+import WebKit
+import AVFoundation
+import Carbon
+import ApplicationServices
+import CryptoKit
+import UniformTypeIdentifiers
+import Foundation
+import Darwin
+
+let HELPER_VERSION = "1.0.0"
+
+// MARK: - CLI Options & Utilities
+
+struct HelperCLIOptions {
+    var version: Bool = false
+    var selfTest: Bool = false
+    var controlPort: UInt16 = 0
+    var bridgeUrl: String = ""
+    var helperToken: String = ""
+    var runtimeFile: String = ""
+    var binaryShaOverride: String? = nil
+
+    static func parse(_ args: [String]) -> HelperCLIOptions {
+        var opts = HelperCLIOptions()
+        var i = 1
+        while i < args.count {
+            let arg = args[i]
+            switch arg {
+            case "--version", "-v":
+                opts.version = true
+            case "--self-test":
+                opts.selfTest = true
+            case "--control-port":
+                if i + 1 < args.count {
+                    i += 1
+                    opts.controlPort = UInt16(args[i]) ?? 0
+                }
+            case "--bridge-url":
+                if i + 1 < args.count {
+                    i += 1
+                    opts.bridgeUrl = args[i].trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            case "--helper-token":
+                if i + 1 < args.count {
+                    i += 1
+                    opts.helperToken = args[i].trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            case "--runtime-file":
+                if i + 1 < args.count {
+                    i += 1
+                    opts.runtimeFile = expandTilde(args[i])
+                }
+            case "--binary-sha":
+                if i + 1 < args.count {
+                    i += 1
+                    opts.binaryShaOverride = args[i].trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            default:
+                break
+            }
+            i += 1
+        }
+        return opts
+    }
+}
+
+func expandTilde(_ path: String) -> String {
+    return (path as NSString).expandingTildeInPath
+}
+
+func jsonStringify(_ value: Any) -> String {
+    if value is NSNull {
+        return "null"
+    }
+    if JSONSerialization.isValidJSONObject(value),
+       let data = try? JSONSerialization.data(withJSONObject: value, options: []),
+       let str = String(data: data, encoding: .utf8) {
+        return str
+    }
+    if let data = try? JSONSerialization.data(withJSONObject: [value], options: []),
+       let str = String(data: data, encoding: .utf8),
+       str.count >= 2 {
+        return String(str.dropFirst().dropLast())
+    }
+    return "null"
+}
+
+func randomHexToken(byteCount: Int = 32) -> String {
+    var bytes = [UInt8](repeating: 0, count: byteCount)
+    let status = SecRandomCopyBytes(kSecRandomDefault, byteCount, &bytes)
+    if status != errSecSuccess {
+        for i in 0..<byteCount {
+            bytes[i] = UInt8.random(in: 0...255)
+        }
+    }
+    return bytes.map { String(format: "%02x", $0) }.joined()
+}
+
+func timingSafeEqual(_ a: String, _ b: String) -> Bool {
+    let ab = Array(a.utf8)
+    let bb = Array(b.utf8)
+    guard ab.count == bb.count else { return false }
+    var diff: UInt8 = 0
+    for i in 0..<ab.count {
+        diff |= ab[i] ^ bb[i]
+    }
+    return diff == 0
+}
+
+func computeBinarySha256(override: String? = nil) -> String {
+    if let custom = override, !custom.isEmpty {
+        return custom
+    }
+    if let plistSha = Bundle.main.infoDictionary?["DSHHelperBinarySha"] as? String, !plistSha.isEmpty {
+        return plistSha
+    }
+    let execPath = Bundle.main.executablePath ?? CommandLine.arguments[0]
+    let resolved = URL(fileURLWithPath: execPath).resolvingSymlinksInPath()
+    if let data = try? Data(contentsOf: resolved) {
+        let digest = SHA256.hash(data: data)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+    return ""
+}
+
+func numberValue(_ any: Any?) -> Double? {
+    if let d = any as? Double { return d }
+    if let i = any as? Int { return Double(i) }
+    if let n = any as? NSNumber { return n.doubleValue }
+    return nil
+}
+
+func writeRuntimeFile(path: String, payload: [String: Any]) throws {
+    let url = URL(fileURLWithPath: path)
+    let dir = url.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
+    let tmpUrl = dir.appendingPathComponent(".\(url.lastPathComponent).tmp.\(getpid())")
+    try data.write(to: tmpUrl, options: .atomic)
+    _ = Darwin.chmod(tmpUrl.path, 0o600)
+    if FileManager.default.fileExists(atPath: url.path) {
+        try FileManager.default.removeItem(at: url)
+    }
+    try FileManager.default.moveItem(at: tmpUrl, to: url)
+    _ = Darwin.chmod(url.path, 0o600)
+}
+
+// MARK: - Bridge Event Poster
+
+final class BridgeEventPoster {
+    private let configuredBridgeUrl: String
+    private let helperToken: String
+    private let session: URLSession
+    private let queue = DispatchQueue(label: "com.deepseek.dsh.helper.bridge-events", qos: .userInitiated)
+
+    init(bridgeUrl: String, helperToken: String) {
+        self.configuredBridgeUrl = bridgeUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.helperToken = helperToken
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 3.0
+        cfg.timeoutIntervalForResource = 5.0
+        self.session = URLSession(configuration: cfg)
+    }
+
+    private func resolveBridgeBaseUrl() -> String? {
+        if !configuredBridgeUrl.isEmpty {
+            return configuredBridgeUrl.hasSuffix("/") ? String(configuredBridgeUrl.dropLast()) : configuredBridgeUrl
+        }
+        let runtimePath = ProcessInfo.processInfo.environment["DSH_APP_CENTER_RUNTIME"]
+            .map(expandTilde) ?? expandTilde("~/.dsh/app-center/runtime.json")
+        if let data = try? Data(contentsOf: URL(fileURLWithPath: runtimePath)),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let httpUrl = obj["httpUrl"] as? String, !httpUrl.isEmpty {
+            return httpUrl.hasSuffix("/") ? String(httpUrl.dropLast()) : httpUrl
+        }
+        return nil
+    }
+
+    func postEvent(_ payload: [String: Any]) {
+        queue.async { [weak self] in
+            guard let self = self,
+                  let base = self.resolveBridgeBaseUrl(),
+                  let url = URL(string: base + "/v1/internal/helper/event") else {
+                return
+            }
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3.0)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if !self.helperToken.isEmpty {
+                req.setValue(self.helperToken, forHTTPHeaderField: "X-DSH-Helper-Token")
+            }
+            req.httpBody = try? JSONSerialization.data(withJSONObject: payload, options: [])
+            self.session.dataTask(with: req) { _, _, _ in }.resume()
+        }
+    }
+}
+
+// MARK: - WAV Encoder (16kHz 16-bit Mono PCM)
+
+enum WavEncoder {
+    static func encodePCM16Mono(pcmData: Data, sampleRate: UInt32 = 16000) -> Data {
+        let numChannels: UInt16 = 1
+        let bitsPerSample: UInt16 = 16
+        let blockAlign: UInt16 = numChannels * (bitsPerSample / 8)
+        let byteRate: UInt32 = sampleRate * UInt32(blockAlign)
+        let dataSize = UInt32(min(pcmData.count, Int(UInt32.max - 36)))
+        let riffSize = UInt32(36) + dataSize
+
+        var wav = Data(capacity: 44 + Int(dataSize))
+        func appendLE16(_ v: UInt16) {
+            var le = v.littleEndian
+            withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) }
+        }
+        func appendLE32(_ v: UInt32) {
+            var le = v.littleEndian
+            withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) }
+        }
+
+        wav.append(contentsOf: "RIFF".utf8)
+        appendLE32(riffSize)
+        wav.append(contentsOf: "WAVE".utf8)
+        wav.append(contentsOf: "fmt ".utf8)
+        appendLE32(16)            // PCM fmt subchunk size
+        appendLE16(1)             // PCM audio format
+        appendLE16(numChannels)
+        appendLE32(sampleRate)
+        appendLE32(byteRate)
+        appendLE16(blockAlign)
+        appendLE16(bitsPerSample)
+        wav.append(contentsOf: "data".utf8)
+        appendLE32(dataSize)
+        wav.append(pcmData.prefix(Int(dataSize)))
+        return wav
+    }
+}
+
+// MARK: - Microphone Capture Manager (AVAudioEngine -> 16kHz 16-bit Mono PCM)
+
+final class MicCaptureManager {
+    private let lock = NSLock()
+    private var engine: AVAudioEngine?
+    private var pcmBuffer = Data()
+    private var recording = false
+    private var recordingId: String?
+    private var startedAt: Date?
+    private var latestLevel: Double = 0.0
+    private var lastLevelAt: Date?
+    private let targetSampleRate: Double = 16000.0
+    private let maxPcmBytes: Int = 16000 * 2 * 60 * 30 // 30 min max safety cap
+
+    func permissionStatusString() -> String {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized:
+            return "authorized"
+        case .denied, .restricted:
+            return "denied"
+        case .notDetermined:
+            return "notDetermined"
+        @unknown default:
+            return "denied"
+        }
+    }
+
+    private func ensureMicPermission() -> Bool {
+        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        switch status {
+        case .authorized:
+            return true
+        case .denied, .restricted:
+            return false
+        case .notDetermined:
+            let sem = DispatchSemaphore(value: 0)
+            var granted = false
+            AVCaptureDevice.requestAccess(for: .audio) { ok in
+                granted = ok
+                sem.signal()
+            }
+            _ = sem.wait(timeout: .now() + 60.0)
+            return granted
+        @unknown default:
+            return false
+        }
+    }
+
+    func start() -> (status: Int, body: [String: Any]) {
+        guard ensureMicPermission() else {
+            return (403, [
+                "ok": false,
+                "error": "Microphone permission denied",
+                "micPermission": permissionStatusString()
+            ])
+        }
+
+        // Stop any prior capture first
+        stopEngineOnly()
+
+        let audioEngine = AVAudioEngine()
+        let inputNode = audioEngine.inputNode
+        let inputFormat = inputNode.outputFormat(forBus: 0)
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+            return (500, [
+                "ok": false,
+                "error": "No valid audio input device available"
+            ])
+        }
+
+        guard let targetFormat = AVAudioFormat(
+            commonFormat: .pcmFormatInt16,
+            sampleRate: targetSampleRate,
+            channels: 1,
+            interleaved: true
+        ) else {
+            return (500, ["ok": false, "error": "Failed to create target 16kHz PCM format"])
+        }
+
+        guard let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
+            return (500, ["ok": false, "error": "Failed to initialize AVAudioConverter"])
+        }
+
+        let newId = UUID().uuidString
+        lock.lock()
+        self.pcmBuffer = Data(capacity: 16000 * 2 * 10)
+        self.recording = true
+        self.recordingId = newId
+        self.startedAt = Date()
+        self.latestLevel = 0.0
+        self.lastLevelAt = Date()
+        self.engine = audioEngine
+        lock.unlock()
+
+        let ratio = targetSampleRate / inputFormat.sampleRate
+
+        inputNode.installTap(onBus: 0, bufferSize: 2048, format: inputFormat) { [weak self] buffer, _ in
+            guard let self = self, buffer.frameLength > 0 else { return }
+            let outCapacity = AVAudioFrameCount(ceil(Double(buffer.frameLength) * ratio)) + 64
+            guard let outBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: outCapacity) else { return }
+
+            var convError: NSError?
+            var provided = false
+            let status = converter.convert(to: outBuffer, error: &convError) { _, outStatus in
+                if provided {
+                    outStatus.pointee = .noDataNow
+                    return nil
+                }
+                provided = true
+                outStatus.pointee = .haveData
+                return buffer
+            }
+
+            if status == .error || convError != nil || outBuffer.frameLength == 0 {
+                return
+            }
+            guard let channelPtr = outBuffer.int16ChannelData?[0] else { return }
+            let frameCount = Int(outBuffer.frameLength)
+            let byteCount = frameCount * MemoryLayout<Int16>.size
+
+            // Compute normalized audio level (0.0 .. 1.0) from -55dB..0dB
+            var sumSq: Double = 0.0
+            for i in 0..<frameCount {
+                let s = Double(channelPtr[i]) / 32768.0
+                sumSq += s * s
+            }
+            let rms = sqrt(sumSq / Double(max(1, frameCount)))
+            let db = 20.0 * log10(max(rms, 1e-6))
+            let normalized = max(0.0, min(1.0, (db + 55.0) / 50.0))
+
+            let rawPtr = UnsafeRawPointer(channelPtr)
+            self.lock.lock()
+            if self.recording {
+                if self.pcmBuffer.count + byteCount <= self.maxPcmBytes {
+                    self.pcmBuffer.append(rawPtr.assumingMemoryBound(to: UInt8.self), count: byteCount)
+                }
+                self.latestLevel = normalized
+                self.lastLevelAt = Date()
+            }
+            self.lock.unlock()
+        }
+
+        audioEngine.prepare()
+        do {
+            try audioEngine.start()
+        } catch {
+            stopEngineOnly()
+            lock.lock()
+            self.recording = false
+            self.recordingId = nil
+            self.pcmBuffer.removeAll(keepingCapacity: false)
+            self.latestLevel = 0.0
+            lock.unlock()
+            return (500, ["ok": false, "error": "Failed to start AVAudioEngine: \(error.localizedDescription)"])
+        }
+
+        return (200, [
+            "ok": true,
+            "recordingId": newId
+        ])
+    }
+
+    func level() -> [String: Any] {
+        lock.lock()
+        let isRec = self.recording
+        let recId = self.recordingId
+        let started = self.startedAt
+        var lvl = self.latestLevel
+        if let last = self.lastLevelAt, Date().timeIntervalSince(last) > 0.35 {
+            lvl = 0.0
+        }
+        let pcmBytes = self.pcmBuffer.count
+        lock.unlock()
+
+        if !isRec {
+            return [
+                "ok": true,
+                "recording": false,
+                "level": 0.0,
+                "durationMs": 0
+            ]
+        }
+
+        let wallMs = started.map { Int(Date().timeIntervalSince($0) * 1000.0) } ?? 0
+        let sampleMs = Int((Double(pcmBytes / 2) / targetSampleRate) * 1000.0)
+        var res: [String: Any] = [
+            "ok": true,
+            "recording": true,
+            "level": round(lvl * 1000.0) / 1000.0,
+            "durationMs": max(sampleMs, wallMs)
+        ]
+        if let recId = recId {
+            res["recordingId"] = recId
+        }
+        return res
+    }
+
+    func stop() -> (status: Int, body: [String: Any]) {
+        lock.lock()
+        let wasRecording = self.recording
+        let started = self.startedAt
+        let activeEngine = self.engine
+        self.recording = false
+        self.recordingId = nil
+        self.engine = nil
+        self.latestLevel = 0.0
+        lock.unlock()
+
+        if let eng = activeEngine {
+            eng.inputNode.removeTap(onBus: 0)
+            eng.stop()
+        }
+
+        lock.lock()
+        let pcm = self.pcmBuffer
+        self.pcmBuffer = Data()
+        self.startedAt = nil
+        lock.unlock()
+
+        guard wasRecording else {
+            return (400, ["ok": false, "error": "No active recording"])
+        }
+
+        let sampleMs = Int((Double(pcm.count / 2) / targetSampleRate) * 1000.0)
+        let wallMs = started.map { Int(Date().timeIntervalSince($0) * 1000.0) } ?? 0
+        let durationMs = sampleMs > 0 ? sampleMs : wallMs
+        let wavData = WavEncoder.encodePCM16Mono(pcmData: pcm, sampleRate: UInt32(targetSampleRate))
+
+        return (200, [
+            "ok": true,
+            "wavBase64": wavData.base64EncodedString(),
+            "durationMs": durationMs,
+            "sampleRate": Int(targetSampleRate),
+            "channels": 1,
+            "bitsPerSample": 16
+        ])
+    }
+
+    func cancel() -> [String: Any] {
+        stopEngineOnly()
+        lock.lock()
+        self.recording = false
+        self.recordingId = nil
+        self.startedAt = nil
+        self.latestLevel = 0.0
+        self.pcmBuffer = Data()
+        lock.unlock()
+        return ["ok": true]
+    }
+
+    private func stopEngineOnly() {
+        lock.lock()
+        let activeEngine = self.engine
+        self.engine = nil
+        lock.unlock()
+        if let eng = activeEngine {
+            eng.inputNode.removeTap(onBus: 0)
+            eng.stop()
+        }
+    }
+}
+
+// MARK: - Centralized Global Hotkeys (Carbon RegisterEventHotKey)
+
+struct ParsedShortcut {
+    let keyCode: UInt32
+    let modifiers: UInt32
+    let normalized: String
+}
+
+enum HotkeyParser {
+    static func parse(_ shortcut: String) -> ParsedShortcut? {
+        let tokens = shortcut
+            .lowercased()
+            .split(separator: "+")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard !tokens.isEmpty else { return nil }
+
+        var modifiers: UInt32 = 0
+        var keyToken: String?
+
+        for token in tokens {
+            switch token {
+            case "cmd", "command", "meta", "super", "cmdorctrl", "commandorcontrol":
+                modifiers |= UInt32(cmdKey)
+            case "shift":
+                modifiers |= UInt32(shiftKey)
+            case "opt", "option", "alt":
+                modifiers |= UInt32(optionKey)
+            case "ctrl", "control":
+                modifiers |= UInt32(controlKey)
+            default:
+                if keyToken != nil { return nil }
+                keyToken = token
+            }
+        }
+
+        guard let key = keyToken, let code = keyCodeMap[key] else { return nil }
+        return ParsedShortcut(keyCode: code, modifiers: modifiers, normalized: shortcut.lowercased())
+    }
+
+    private static let keyCodeMap: [String: UInt32] = [
+        "a": UInt32(kVK_ANSI_A), "b": UInt32(kVK_ANSI_B), "c": UInt32(kVK_ANSI_C),
+        "d": UInt32(kVK_ANSI_D), "e": UInt32(kVK_ANSI_E), "f": UInt32(kVK_ANSI_F),
+        "g": UInt32(kVK_ANSI_G), "h": UInt32(kVK_ANSI_H), "i": UInt32(kVK_ANSI_I),
+        "j": UInt32(kVK_ANSI_J), "k": UInt32(kVK_ANSI_K), "l": UInt32(kVK_ANSI_L),
+        "m": UInt32(kVK_ANSI_M), "n": UInt32(kVK_ANSI_N), "o": UInt32(kVK_ANSI_O),
+        "p": UInt32(kVK_ANSI_P), "q": UInt32(kVK_ANSI_Q), "r": UInt32(kVK_ANSI_R),
+        "s": UInt32(kVK_ANSI_S), "t": UInt32(kVK_ANSI_T), "u": UInt32(kVK_ANSI_U),
+        "v": UInt32(kVK_ANSI_V), "w": UInt32(kVK_ANSI_W), "x": UInt32(kVK_ANSI_X),
+        "y": UInt32(kVK_ANSI_Y), "z": UInt32(kVK_ANSI_Z),
+        "0": UInt32(kVK_ANSI_0), "1": UInt32(kVK_ANSI_1), "2": UInt32(kVK_ANSI_2),
+        "3": UInt32(kVK_ANSI_3), "4": UInt32(kVK_ANSI_4), "5": UInt32(kVK_ANSI_5),
+        "6": UInt32(kVK_ANSI_6), "7": UInt32(kVK_ANSI_7), "8": UInt32(kVK_ANSI_8),
+        "9": UInt32(kVK_ANSI_9),
+        "space": UInt32(kVK_Space),
+        "return": UInt32(kVK_Return), "enter": UInt32(kVK_Return),
+        "tab": UInt32(kVK_Tab),
+        "escape": UInt32(kVK_Escape), "esc": UInt32(kVK_Escape),
+        "delete": UInt32(kVK_Delete), "backspace": UInt32(kVK_Delete),
+        "up": UInt32(kVK_UpArrow), "down": UInt32(kVK_DownArrow),
+        "left": UInt32(kVK_LeftArrow), "right": UInt32(kVK_RightArrow),
+        "-": UInt32(kVK_ANSI_Minus), "minus": UInt32(kVK_ANSI_Minus),
+        "=": UInt32(kVK_ANSI_Equal), "equal": UInt32(kVK_ANSI_Equal),
+        "[": UInt32(kVK_ANSI_LeftBracket), "]": UInt32(kVK_ANSI_RightBracket),
+        ";": UInt32(kVK_ANSI_Semicolon), "'": UInt32(kVK_ANSI_Quote),
+        ",": UInt32(kVK_ANSI_Comma), ".": UInt32(kVK_ANSI_Period),
+        "/": UInt32(kVK_ANSI_Slash), "\\": UInt32(kVK_ANSI_Backslash),
+        "`": UInt32(kVK_ANSI_Grave),
+        "f1": UInt32(kVK_F1), "f2": UInt32(kVK_F2), "f3": UInt32(kVK_F3),
+        "f4": UInt32(kVK_F4), "f5": UInt32(kVK_F5), "f6": UInt32(kVK_F6),
+        "f7": UInt32(kVK_F7), "f8": UInt32(kVK_F8), "f9": UInt32(kVK_F9),
+        "f10": UInt32(kVK_F10), "f11": UInt32(kVK_F11), "f12": UInt32(kVK_F12)
+    ]
+}
+
+struct HotkeyBindingInput {
+    let id: String
+    let appId: String
+    let shortcut: String
+    let action: String
+    let enabled: Bool
+}
+
+final class HelperHotkeyManager {
+    private struct Entry {
+        let id: String
+        let appId: String
+        let numericId: UInt32
+        let shortcut: String
+        let action: String
+        let ref: EventHotKeyRef
+    }
+
+    private var entriesById: [String: Entry] = [:]
+    private var entriesByNumeric: [UInt32: Entry] = [:]
+    private var nextNumericId: UInt32 = 1
+    private var eventHandlerRef: EventHandlerRef?
+    private let signature: OSType = 0x44534848 // 'DSHH'
+    var onTrigger: ((String, String, String, String) -> Void)? // (bindingId, appId, action, shortcut)
+
+    init() {
+        installHandler()
+    }
+
+    deinit {
+        unregisterAll()
+        if let handler = eventHandlerRef {
+            RemoveEventHandler(handler)
+        }
+    }
+
+    private func installHandler() {
+        var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+        InstallEventHandler(
+            GetApplicationEventTarget(),
+            { (_, event, userData) -> OSStatus in
+                guard let userData = userData, let event = event else { return noErr }
+                let manager = Unmanaged<HelperHotkeyManager>.fromOpaque(userData).takeUnretainedValue()
+                var hotKeyID = EventHotKeyID()
+                let status = GetEventParameter(
+                    event,
+                    EventParamName(kEventParamDirectObject),
+                    EventParamType(typeEventHotKeyID),
+                    nil,
+                    MemoryLayout<EventHotKeyID>.size,
+                    nil,
+                    &hotKeyID
+                )
+                if status == noErr {
+                    manager.handleHotKey(numericId: hotKeyID.id)
+                }
+                return noErr
+            },
+            1,
+            &eventType,
+            selfPtr,
+            &eventHandlerRef
+        )
+    }
+
+    private func handleHotKey(numericId: UInt32) {
+        guard let entry = entriesByNumeric[numericId] else { return }
+        onTrigger?(entry.id, entry.appId, entry.action, entry.shortcut)
+    }
+
+    /// Must be called on the main thread.
+    func sync(bindings: [HotkeyBindingInput]) -> (registered: [[String: Any]], conflicts: [[String: Any]]) {
+        unregisterAll()
+
+        var registered: [[String: Any]] = []
+        var conflicts: [[String: Any]] = []
+        var claimedCombos: [String: String] = [:]
+
+        for b in bindings {
+            guard b.enabled else { continue }
+            guard let parsed = HotkeyParser.parse(b.shortcut) else {
+                conflicts.append([
+                    "id": b.id,
+                    "shortcut": b.shortcut,
+                    "error": "Invalid shortcut syntax: '\(b.shortcut)'"
+                ])
+                continue
+            }
+
+            let comboKey = "\(parsed.modifiers):\(parsed.keyCode)"
+            if let existingId = claimedCombos[comboKey] {
+                conflicts.append([
+                    "id": b.id,
+                    "shortcut": b.shortcut,
+                    "error": "Shortcut conflicts with binding '\(existingId)'"
+                ])
+                continue
+            }
+
+            let numericId = nextNumericId
+            nextNumericId += 1
+            var hotKeyRef: EventHotKeyRef?
+            let hotKeyID = EventHotKeyID(signature: signature, id: numericId)
+            let status = RegisterEventHotKey(
+                parsed.keyCode,
+                parsed.modifiers,
+                hotKeyID,
+                GetApplicationEventTarget(),
+                0,
+                &hotKeyRef
+            )
+            guard status == noErr, let ref = hotKeyRef else {
+                conflicts.append([
+                    "id": b.id,
+                    "shortcut": b.shortcut,
+                    "error": "RegisterEventHotKey failed with OSStatus \(status)"
+                ])
+                continue
+            }
+
+            let entry = Entry(
+                id: b.id,
+                appId: b.appId,
+                numericId: numericId,
+                shortcut: parsed.normalized,
+                action: b.action,
+                ref: ref
+            )
+            entriesById[b.id] = entry
+            entriesByNumeric[numericId] = entry
+            claimedCombos[comboKey] = b.id
+
+            registered.append([
+                "id": b.id,
+                "appId": b.appId,
+                "shortcut": parsed.normalized,
+                "action": b.action
+            ])
+        }
+
+        return (registered, conflicts)
+    }
+
+    /// Must be called on the main thread.
+    func listDescriptors() -> [[String: Any]] {
+        return entriesById.values
+            .sorted { $0.id < $1.id }
+            .map { [
+                "id": $0.id,
+                "appId": $0.appId,
+                "shortcut": $0.shortcut,
+                "action": $0.action
+            ] }
+    }
+
+    func unregisterAll() {
+        for (_, entry) in entriesById {
+            UnregisterEventHotKey(entry.ref)
+        }
+        entriesById.removeAll()
+        entriesByNumeric.removeAll()
+    }
+}
+
+// MARK: - Floating Panels Manager (NSPanel + WKWebView + Drag-and-Drop + window.dshFloating)
+
+final class FloatingNSPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+final class DragAwareWKWebView: WKWebView {
+    var onFilesDropped: (([String]) -> Void)?
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let pasteboard = sender.draggingPasteboard
+        if let urls = pasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL], !urls.isEmpty {
+            let paths = urls.map { $0.path }
+            onFilesDropped?(paths)
+        }
+        return super.performDragOperation(sender)
+    }
+}
+
+final class WeakFloatingMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var delegate: WKScriptMessageHandler?
+    init(delegate: WKScriptMessageHandler) {
+        self.delegate = delegate
+    }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        delegate?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHandler, WKUIDelegate {
+    private final class PanelEntry {
+        let appId: String
+        let panel: FloatingNSPanel
+        let webView: DragAwareWKWebView
+        var url: String
+        var title: String
+        var mode: String // "capsule" | "panel"
+        var movable: Bool
+        var alwaysOnTop: Bool
+        var resizable: Bool
+
+        init(
+            appId: String,
+            panel: FloatingNSPanel,
+            webView: DragAwareWKWebView,
+            url: String,
+            title: String,
+            mode: String,
+            movable: Bool,
+            alwaysOnTop: Bool,
+            resizable: Bool
+        ) {
+            self.appId = appId
+            self.panel = panel
+            self.webView = webView
+            self.url = url
+            self.title = title
+            self.mode = mode
+            self.movable = movable
+            self.alwaysOnTop = alwaysOnTop
+            self.resizable = resizable
+        }
+    }
+
+    private var panels: [String: PanelEntry] = [:]
+    private var appIdByWebView: [ObjectIdentifier: String] = [:]
+    var onPanelClosed: ((String) -> Void)?
+
+    private func buildInjectedScript(appId: String, mode: String) -> String {
+        let appIdJson = jsonStringify(appId)
+        let modeJson = jsonStringify(mode)
+        return """
+        (function() {
+          if (window.dshFloating && window.dshFloating.__injected) return;
+          var nextId = 1;
+          var pending = new Map();
+          var fileListeners = new Set();
+
+          function invoke(method, params) {
+            return new Promise(function(resolve, reject) {
+              var id = nextId++;
+              pending.set(id, { resolve: resolve, reject: reject });
+              try {
+                window.webkit.messageHandlers.dshFloating.postMessage({
+                  id: id,
+                  method: method,
+                  params: params === undefined ? {} : params
+                });
+              } catch (err) {
+                pending.delete(id);
+                reject(err);
+              }
+            });
+          }
+
+          window.__dshFloatingResolve = function(id, ok, payload) {
+            var entry = pending.get(id);
+            if (!entry) return;
+            pending.delete(id);
+            if (ok) entry.resolve(payload);
+            else entry.reject(new Error((payload && payload.message) || String(payload || 'Floating error')));
+          };
+
+          window.__dshFloatingFilesDropped = function(paths) {
+            var arr = Array.isArray(paths) ? paths : [];
+            fileListeners.forEach(function(cb) {
+              try { cb(arr); } catch (e) {}
+            });
+            try {
+              window.dispatchEvent(new CustomEvent('dshFloating:filesDropped', { detail: { paths: arr } }));
+            } catch (e) {}
+          };
+
+          document.addEventListener('mousedown', function(ev) {
+            if (ev.button !== 0 || ev.detail >= 2) return;
+            var target = ev.target;
+            if (!target || typeof target.closest !== 'function') return;
+            if (target.closest('button, a, input, textarea, select, [contenteditable="true"], [data-dsh-no-drag]')) return;
+            if (target.closest('[data-dsh-drag]')) {
+              invoke('startDrag').catch(function() {});
+            }
+          }, true);
+
+          window.dshFloating = {
+            __injected: true,
+            appId: \(appIdJson),
+            mode: \(modeJson),
+            resize: function(w, h, opts) {
+              var payload = Object.assign({ width: Number(w), height: Number(h) }, opts || {});
+              return invoke('resize', payload);
+            },
+            close: function() {
+              return invoke('close', {});
+            },
+            setPosition: function(x, y) {
+              return invoke('setPosition', { x: Number(x), y: Number(y) });
+            },
+            startDrag: function() {
+              return invoke('startDrag', {});
+            },
+            onFilesDropped: function(cb) {
+              if (typeof cb !== 'function') return function() {};
+              fileListeners.add(cb);
+              return function() { fileListeners.delete(cb); };
+            }
+          };
+        })();
+        """
+    }
+
+    /// Must be called on the main thread.
+    func open(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        guard let appId = params["appId"] as? String, !appId.isEmpty else {
+            return (400, ["ok": false, "error": "appId is required"])
+        }
+        guard let urlStr = params["url"] as? String, !urlStr.isEmpty, let targetURL = URL(string: urlStr) else {
+            return (400, ["ok": false, "error": "valid url is required"])
+        }
+
+        let modeRaw = (params["mode"] as? String)?.lowercased() ?? "panel"
+        let mode = (modeRaw == "capsule") ? "capsule" : "panel"
+        let title = (params["title"] as? String) ?? appId
+        let alwaysOnTop = (params["alwaysOnTop"] as? Bool) ?? true
+        let resizable = (params["resizable"] as? Bool) ?? (mode == "panel")
+        let movable = (params["movable"] as? Bool) ?? true
+
+        let defaultW: Double = (mode == "capsule") ? 320 : 380
+        let defaultH: Double = (mode == "capsule") ? 56 : 520
+        let width = CGFloat(max(120, numberValue(params["width"]) ?? defaultW))
+        let height = CGFloat(max(40, numberValue(params["height"]) ?? defaultH))
+
+        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+
+        if let existing = panels[appId] {
+            existing.title = title
+            existing.mode = mode
+            existing.alwaysOnTop = alwaysOnTop
+            existing.movable = movable
+            existing.resizable = resizable
+            existing.panel.title = title
+            existing.panel.level = alwaysOnTop ? .floating : .normal
+            existing.panel.isMovable = movable
+            if resizable {
+                existing.panel.styleMask.insert(.resizable)
+            } else {
+                existing.panel.styleMask.remove(.resizable)
+            }
+
+            if params["width"] != nil || params["height"] != nil || params["x"] != nil || params["y"] != nil {
+                var frame = existing.panel.frame
+                let targetW = numberValue(params["width"]).map { CGFloat(max(120, $0)) } ?? frame.size.width
+                let targetH = numberValue(params["height"]).map { CGFloat(max(40, $0)) } ?? frame.size.height
+                if let x = numberValue(params["x"]) {
+                    frame.origin.x = CGFloat(x)
+                } else if mode == "capsule" {
+                    frame.origin.x = frame.midX - targetW / 2.0
+                }
+                if let y = numberValue(params["y"]) {
+                    frame.origin.y = CGFloat(y)
+                } else {
+                    frame.origin.y = frame.maxY - targetH
+                }
+                frame.size = NSSize(width: targetW, height: targetH)
+                existing.panel.setFrame(clampFrame(frame, to: existing.panel.screen ?? NSScreen.main), display: true)
+                existing.panel.invalidateShadow()
+            }
+
+            if existing.url != urlStr {
+                existing.url = urlStr
+                existing.webView.load(URLRequest(url: targetURL))
+            }
+
+            existing.panel.orderFrontRegardless()
+            return (200, ["ok": true, "visible": true, "appId": appId])
+        }
+
+        // Compute initial origin
+        let defaultX: CGFloat = (mode == "capsule")
+            ? (screenFrame.midX - width / 2.0)
+            : (screenFrame.maxX - width - 24.0)
+        let defaultY: CGFloat = (mode == "capsule")
+            ? (screenFrame.maxY - height - 20.0)
+            : (screenFrame.maxY - height - 48.0)
+
+        let originX = CGFloat(numberValue(params["x"]) ?? Double(defaultX))
+        let originY = CGFloat(numberValue(params["y"]) ?? Double(defaultY))
+        let initialRect = clampFrame(
+            NSRect(x: originX, y: originY, width: width, height: height),
+            to: NSScreen.main
+        )
+
+        var styleMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
+        if resizable {
+            styleMask.insert(.resizable)
+        }
+
+        let panel = FloatingNSPanel(
+            contentRect: initialRect,
+            styleMask: styleMask,
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = title
+        panel.level = alwaysOnTop ? .floating : .normal
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.isMovable = movable
+        panel.isMovableByWindowBackground = false
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+
+        let ucc = WKUserContentController()
+        let script = WKUserScript(
+            source: buildInjectedScript(appId: appId, mode: mode),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        )
+        ucc.addUserScript(script)
+        ucc.add(WeakFloatingMessageHandler(delegate: self), name: "dshFloating")
+
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController = ucc
+        cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
+
+        let webView = DragAwareWKWebView(
+            frame: NSRect(origin: .zero, size: initialRect.size),
+            configuration: cfg
+        )
+        webView.autoresizingMask = [.width, .height]
+        webView.uiDelegate = self
+        webView.setValue(false, forKey: "drawsBackground")
+        if #available(macOS 13.3, *) {
+            webView.isInspectable = true
+        }
+        webView.onFilesDropped = { [weak webView] paths in
+            let js = "window.__dshFloatingFilesDropped && window.__dshFloatingFilesDropped(\(jsonStringify(paths)));"
+            DispatchQueue.main.async {
+                webView?.evaluateJavaScript(js, completionHandler: nil)
+            }
+        }
+
+        panel.contentView = webView
+        webView.load(URLRequest(url: targetURL))
+
+        let entry = PanelEntry(
+            appId: appId,
+            panel: panel,
+            webView: webView,
+            url: urlStr,
+            title: title,
+            mode: mode,
+            movable: movable,
+            alwaysOnTop: alwaysOnTop,
+            resizable: resizable
+        )
+        panels[appId] = entry
+        appIdByWebView[ObjectIdentifier(webView)] = appId
+
+        panel.orderFrontRegardless()
+        return (200, ["ok": true, "visible": true, "appId": appId])
+    }
+
+    /// Must be called on the main thread.
+    func toggle(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        guard let appId = params["appId"] as? String, !appId.isEmpty else {
+            return (400, ["ok": false, "error": "appId is required"])
+        }
+
+        if let existing = panels[appId] {
+            if existing.panel.isVisible {
+                existing.panel.orderOut(nil)
+                onPanelClosed?(appId)
+                return (200, ["ok": true, "visible": false, "appId": appId])
+            } else {
+                if let urlStr = params["url"] as? String, !urlStr.isEmpty,
+                   urlStr != existing.url, let targetURL = URL(string: urlStr) {
+                    existing.url = urlStr
+                    existing.webView.load(URLRequest(url: targetURL))
+                }
+                if let onTop = params["alwaysOnTop"] as? Bool {
+                    existing.alwaysOnTop = onTop
+                    existing.panel.level = onTop ? .floating : .normal
+                }
+                existing.panel.orderFrontRegardless()
+                return (200, ["ok": true, "visible": true, "appId": appId])
+            }
+        }
+
+        if let urlStr = params["url"] as? String, !urlStr.isEmpty {
+            return open(params: params)
+        }
+
+        return (400, ["ok": false, "visible": false, "error": "Floating panel for '\(appId)' not created and no url provided"])
+    }
+
+    /// Must be called on the main thread.
+    func resize(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        guard let appId = params["appId"] as? String, !appId.isEmpty else {
+            return (400, ["ok": false, "error": "appId is required"])
+        }
+        guard let w = numberValue(params["width"]), let h = numberValue(params["height"]) else {
+            return (400, ["ok": false, "error": "width and height are required"])
+        }
+        guard let entry = panels[appId] else {
+            return (404, ["ok": false, "error": "No floating panel found for appId '\(appId)'"])
+        }
+
+        let animate = (params["animate"] as? Bool) ?? true
+        let anchor = (params["anchor"] as? String)?.lowercased()
+            ?? (entry.mode == "capsule" ? "top-center" : "top-left")
+
+        let nextFrame = applyResize(
+            panel: entry.panel,
+            width: CGFloat(w),
+            height: CGFloat(h),
+            animate: animate,
+            anchor: anchor
+        )
+        return (200, [
+            "ok": true,
+            "appId": appId,
+            "width": Int(round(nextFrame.size.width)),
+            "height": Int(round(nextFrame.size.height))
+        ])
+    }
+
+    /// Must be called on the main thread.
+    func close(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        guard let appId = params["appId"] as? String, !appId.isEmpty else {
+            return (400, ["ok": false, "error": "appId is required"])
+        }
+        let destroy = (params["destroy"] as? Bool) ?? false
+        if let entry = panels[appId] {
+            let wasVisible = entry.panel.isVisible
+            entry.panel.orderOut(nil)
+            if destroy {
+                appIdByWebView.removeValue(forKey: ObjectIdentifier(entry.webView))
+                panels.removeValue(forKey: appId)
+            }
+            if wasVisible {
+                onPanelClosed?(appId)
+            }
+        }
+        return (200, ["ok": true, "visible": false, "appId": appId])
+    }
+
+    /// Must be called on the main thread.
+    func listDescriptors() -> [[String: Any]] {
+        return panels.values
+            .sorted { $0.appId < $1.appId }
+            .map { [
+                "appId": $0.appId,
+                "visible": $0.panel.isVisible,
+                "mode": $0.mode,
+                "title": $0.title,
+                "url": $0.url
+            ] }
+    }
+
+    func closeAll() {
+        for (_, entry) in panels {
+            entry.panel.orderOut(nil)
+        }
+        panels.removeAll()
+        appIdByWebView.removeAll()
+    }
+
+    private func clampFrame(_ frame: NSRect, to screen: NSScreen?) -> NSRect {
+        let visible = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let w = min(visible.width - 16, max(120, frame.size.width))
+        let h = min(visible.height - 16, max(40, frame.size.height))
+        let x = max(visible.minX + 8, min(frame.origin.x, visible.maxX - w - 8))
+        let y = max(visible.minY + 8, min(frame.origin.y, visible.maxY - h - 8))
+        return NSRect(x: x, y: y, width: w, height: h)
+    }
+
+    @discardableResult
+    private func applyResize(
+        panel: NSPanel,
+        width: CGFloat,
+        height: CGFloat,
+        animate: Bool,
+        anchor: String
+    ) -> NSRect {
+        let screen = panel.screen ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let targetW = min(visible.width - 16, max(120, width))
+        let targetH = min(visible.height - 16, max(40, height))
+        let old = panel.frame
+
+        let rawX: CGFloat = (anchor == "top-center") ? (old.midX - targetW / 2.0) : old.minX
+        let rawY: CGFloat = old.maxY - targetH
+        let nextFrame = clampFrame(NSRect(x: rawX, y: rawY, width: targetW, height: targetH), to: screen)
+
+        if animate {
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.18
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().setFrame(nextFrame, display: true)
+            }, completionHandler: {
+                panel.invalidateShadow()
+            })
+        } else {
+            panel.setFrame(nextFrame, display: true)
+            panel.invalidateShadow()
+        }
+        return nextFrame
+    }
+
+    // MARK: NSWindowDelegate
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        sender.orderOut(nil)
+        if let match = panels.values.first(where: { $0.panel === sender }) {
+            onPanelClosed?(match.appId)
+        }
+        return false
+    }
+
+    // MARK: WKScriptMessageHandler
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "dshFloating",
+              let body = message.body as? [String: Any],
+              let id = body["id"] as? Int,
+              let method = body["method"] as? String,
+              let wv = message.webView,
+              let appId = appIdByWebView[ObjectIdentifier(wv)],
+              let entry = panels[appId] else {
+            return
+        }
+        let params = body["params"] as? [String: Any] ?? [:]
+
+        func resolve(_ ok: Bool, _ payload: Any) {
+            let js = "window.__dshFloatingResolve && window.__dshFloatingResolve(\(id), \(ok ? "true" : "false"), \(jsonStringify(payload)));"
+            DispatchQueue.main.async {
+                wv.evaluateJavaScript(js, completionHandler: nil)
+            }
+        }
+
+        switch method {
+        case "resize":
+            guard let w = numberValue(params["width"]), let h = numberValue(params["height"]) else {
+                resolve(false, ["message": "width and height are required"])
+                return
+            }
+            let animate = (params["animate"] as? Bool) ?? true
+            let anchor = (params["anchor"] as? String)?.lowercased()
+                ?? (entry.mode == "capsule" ? "top-center" : "top-left")
+            let next = applyResize(panel: entry.panel, width: CGFloat(w), height: CGFloat(h), animate: animate, anchor: anchor)
+            resolve(true, [
+                "ok": true,
+                "width": Int(round(next.size.width)),
+                "height": Int(round(next.size.height))
+            ])
+
+        case "close":
+            entry.panel.orderOut(nil)
+            onPanelClosed?(appId)
+            resolve(true, ["ok": true])
+
+        case "setPosition":
+            guard let x = numberValue(params["x"]), let y = numberValue(params["y"]) else {
+                resolve(false, ["message": "x and y are required"])
+                return
+            }
+            var frame = entry.panel.frame
+            frame.origin = NSPoint(x: CGFloat(x), y: CGFloat(y))
+            let clamped = clampFrame(frame, to: entry.panel.screen ?? NSScreen.main)
+            entry.panel.setFrameOrigin(clamped.origin)
+            resolve(true, ["ok": true, "x": Int(round(clamped.origin.x)), "y": Int(round(clamped.origin.y))])
+
+        case "startDrag":
+            if entry.movable, let event = NSApp.currentEvent {
+                entry.panel.performDrag(with: event)
+            }
+            resolve(true, ["ok": true])
+
+        default:
+            resolve(false, ["message": "Unknown dshFloating method: \(method)"])
+        }
+    }
+
+    // MARK: WKUIDelegate
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if let url = navigationAction.request.url,
+           let scheme = url.scheme?.lowercased(),
+           ["http", "https", "mailto", "dsh"].contains(scheme) {
+            NSWorkspace.shared.open(url)
+        }
+        return nil
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping ([URL]?) -> Void
+    ) {
+        let openPanel = NSOpenPanel()
+        openPanel.canChooseFiles = true
+        openPanel.canChooseDirectories = parameters.allowsDirectories
+        openPanel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        let res = openPanel.runModal()
+        completionHandler(res == .OK ? openPanel.urls : nil)
+    }
+}
+
+// MARK: - Loopback HTTP Control Server (127.0.0.1)
+
+struct HTTPControlRequest {
+    let method: String
+    let path: String
+    let headers: [String: String]
+    let body: Data
+}
+
+struct HTTPControlResponse {
+    let statusCode: Int
+    let statusText: String
+    let body: [String: Any]
+
+    static func json(_ statusCode: Int, _ body: [String: Any]) -> HTTPControlResponse {
+        let text: String
+        switch statusCode {
+        case 200: text = "OK"
+        case 204: text = "No Content"
+        case 400: text = "Bad Request"
+        case 401: text = "Unauthorized"
+        case 403: text = "Forbidden"
+        case 404: text = "Not Found"
+        case 405: text = "Method Not Allowed"
+        default: text = "Internal Server Error"
+        }
+        return HTTPControlResponse(statusCode: statusCode, statusText: text, body: body)
+    }
+}
+
+final class HelperHTTPServer {
+    private let requestedPort: UInt16
+    private let expectedToken: String
+    private let handler: (HTTPControlRequest) -> HTTPControlResponse
+    private var listenFD: Int32 = -1
+    private(set) var port: UInt16 = 0
+    private var running = false
+    private let acceptQueue = DispatchQueue(label: "com.deepseek.dsh.helper.http.accept", qos: .userInitiated)
+    private let workerQueue = DispatchQueue(label: "com.deepseek.dsh.helper.http.worker", qos: .userInitiated, attributes: .concurrent)
+
+    init(port: UInt16, token: String, handler: @escaping (HTTPControlRequest) -> HTTPControlResponse) {
+        self.requestedPort = port
+        self.expectedToken = token
+        self.handler = handler
+    }
+
+    func start() throws -> UInt16 {
+        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            throw NSError(domain: "HelperHTTPServer", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Failed to create socket"])
+        }
+
+        var yes: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = requestedPort.bigEndian
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+
+        let bindRes = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bindRes == 0 else {
+            Darwin.close(fd)
+            throw NSError(domain: "HelperHTTPServer", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Failed to bind 127.0.0.1:\(requestedPort)"])
+        }
+
+        guard Darwin.listen(fd, 64) == 0 else {
+            Darwin.close(fd)
+            throw NSError(domain: "HelperHTTPServer", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Failed to listen on loopback socket"])
+        }
+
+        var boundAddr = sockaddr_in()
+        var boundLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let sockNameRes = withUnsafeMutablePointer(to: &boundAddr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.getsockname(fd, $0, &boundLen)
+            }
+        }
+        guard sockNameRes == 0 else {
+            Darwin.close(fd)
+            throw NSError(domain: "HelperHTTPServer", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "getsockname failed"])
+        }
+
+        self.listenFD = fd
+        self.port = UInt16(bigEndian: boundAddr.sin_port)
+        self.running = true
+
+        acceptQueue.async { [weak self] in
+            self?.acceptLoop()
+        }
+        return self.port
+    }
+
+    func stop() {
+        running = false
+        if listenFD >= 0 {
+            Darwin.shutdown(listenFD, SHUT_RDWR)
+            Darwin.close(listenFD)
+            listenFD = -1
+        }
+    }
+
+    private func acceptLoop() {
+        while running && listenFD >= 0 {
+            var clientAddr = sockaddr_in()
+            var clientLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let clientFD = withUnsafeMutablePointer(to: &clientAddr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.accept(listenFD, $0, &clientLen)
+                }
+            }
+            if clientFD < 0 {
+                if !running { break }
+                continue
+            }
+            workerQueue.async { [weak self] in
+                self?.handleClient(fd: clientFD)
+            }
+        }
+    }
+
+    private func handleClient(fd: Int32) {
+        defer { Darwin.close(fd) }
+
+        var nosig: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosig, socklen_t(MemoryLayout<Int32>.size))
+
+        var tv = timeval(tv_sec: 15, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
+        let headerDelimiter = Data([13, 10, 13, 10]) // \r\n\r\n
+        var buffer = Data()
+        var chunk = [UInt8](repeating: 0, count: 8192)
+        var headerEndRange: Range<Data.Index>? = nil
+
+        while buffer.count < 65536 {
+            let n = Darwin.recv(fd, &chunk, chunk.count, 0)
+            if n <= 0 { break }
+            buffer.append(chunk, count: n)
+            if let r = buffer.range(of: headerDelimiter) {
+                headerEndRange = r
+                break
+            }
+        }
+
+        guard let hdrRange = headerEndRange,
+              let headerStr = String(data: buffer[..<hdrRange.lowerBound], encoding: .utf8),
+              let firstLine = headerStr.split(separator: "\r\n", maxSplits: 1).first else {
+            sendResponse(fd: fd, response: .json(400, ["ok": false, "error": "Bad Request"]))
+            return
+        }
+
+        let parts = firstLine.split(separator: " ")
+        guard parts.count >= 2 else {
+            sendResponse(fd: fd, response: .json(400, ["ok": false, "error": "Bad Request"]))
+            return
+        }
+
+        let method = String(parts[0]).uppercased()
+        let rawTarget = String(parts[1])
+        let pathOnly = rawTarget.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
+
+        var headers: [String: String] = [:]
+        for line in headerStr.components(separatedBy: "\r\n").dropFirst() {
+            if line.isEmpty { break }
+            if let colon = line.firstIndex(of: ":") {
+                let k = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+                let v = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                headers[k] = v
+            }
+        }
+
+        if method == "OPTIONS" {
+            sendRaw(fd: fd, raw: Data("HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
+            return
+        }
+
+        // Authenticate Bearer token before reading large bodies
+        let authHeader = headers["authorization"] ?? ""
+        let expectedAuth = "Bearer \(expectedToken)"
+        guard !expectedToken.isEmpty, timingSafeEqual(authHeader, expectedAuth) else {
+            sendResponse(fd: fd, response: .json(401, ["ok": false, "error": "Unauthorized"]))
+            return
+        }
+
+        if headers["expect"]?.lowercased() == "100-continue" {
+            sendRaw(fd: fd, raw: Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))
+        }
+
+        let contentLength = Int(headers["content-length"] ?? "0") ?? 0
+        let maxBodyBytes = 16 * 1024 * 1024
+        if contentLength < 0 || contentLength > maxBodyBytes {
+            sendResponse(fd: fd, response: .json(400, ["ok": false, "error": "Invalid Content-Length"]))
+            return
+        }
+
+        var bodyData = Data(buffer[hdrRange.upperBound...])
+        while bodyData.count < contentLength {
+            let remaining = contentLength - bodyData.count
+            let toRead = min(chunk.count, remaining)
+            let n = Darwin.recv(fd, &chunk, toRead, 0)
+            if n <= 0 { break }
+            bodyData.append(chunk, count: n)
+        }
+        if bodyData.count > contentLength && contentLength > 0 {
+            bodyData = bodyData.prefix(contentLength)
+        }
+
+        let req = HTTPControlRequest(method: method, path: pathOnly, headers: headers, body: bodyData)
+        let resp = handler(req)
+        sendResponse(fd: fd, response: resp)
+    }
+
+    private func sendResponse(fd: Int32, response: HTTPControlResponse) {
+        let jsonStr = jsonStringify(response.body)
+        let bodyData = Data(jsonStr.utf8)
+        let header = "HTTP/1.1 \(response.statusCode) \(response.statusText)\r\n" +
+            "Content-Type: application/json; charset=utf-8\r\n" +
+            "Content-Length: \(bodyData.count)\r\n" +
+            "Cache-Control: no-store\r\n" +
+            "Connection: close\r\n\r\n"
+        var raw = Data(header.utf8)
+        raw.append(bodyData)
+        sendRaw(fd: fd, raw: raw)
+    }
+
+    private func sendRaw(fd: Int32, raw: Data) {
+        raw.withUnsafeBytes { rawBuf in
+            guard let base = rawBuf.baseAddress else { return }
+            var totalSent = 0
+            while totalSent < raw.count {
+                let n = Darwin.send(fd, base.advanced(by: totalSent), raw.count - totalSent, 0)
+                if n <= 0 { break }
+                totalSent += n
+            }
+        }
+    }
+}
+
+// MARK: - Helper Application Delegate & Router
+
+final class HelperAppDelegate: NSObject, NSApplicationDelegate {
+    let options: HelperCLIOptions
+    let token: String
+    let runtimeFilePath: String
+    let binarySha: String
+    let eventPoster: BridgeEventPoster
+    let micManager = MicCaptureManager()
+    let hotkeyManager = HelperHotkeyManager()
+    let floatingManager = FloatingPanelManager()
+    var httpServer: HelperHTTPServer?
+    private var signalSources: [DispatchSourceSignal] = []
+
+    init(options: HelperCLIOptions) {
+        self.options = options
+        self.token = options.helperToken.isEmpty ? randomHexToken(byteCount: 32) : options.helperToken
+        self.runtimeFilePath = options.runtimeFile.isEmpty
+            ? expandTilde("~/.dsh/app-center/helper-runtime.json")
+            : options.runtimeFile
+        self.binarySha = computeBinarySha256(override: options.binaryShaOverride)
+        self.eventPoster = BridgeEventPoster(bridgeUrl: options.bridgeUrl, helperToken: self.token)
+        super.init()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMinimalEditMenu()
+        installShutdownSignals()
+
+        hotkeyManager.onTrigger = { [weak self] bindingId, appId, action, shortcut in
+            self?.eventPoster.postEvent([
+                "type": "hotkey:triggered",
+                "bindingId": bindingId,
+                "appId": appId,
+                "action": action,
+                "shortcut": shortcut,
+                "phase": "down"
+            ])
+        }
+
+        floatingManager.onPanelClosed = { [weak self] appId in
+            self?.eventPoster.postEvent([
+                "type": "floating:closed",
+                "appId": appId
+            ])
+        }
+
+        let server = HelperHTTPServer(port: options.controlPort, token: token) { [weak self] req in
+            guard let self = self else {
+                return .json(500, ["ok": false, "error": "Helper shutting down"])
+            }
+            return self.handleRequest(req)
+        }
+
+        do {
+            let boundPort = try server.start()
+            self.httpServer = server
+
+            let runtimePayload: [String: Any] = [
+                "pid": Int(getpid()),
+                "port": Int(boundPort),
+                "token": token,
+                "binarySha": binarySha,
+                "capabilities": [
+                    "mic": true,
+                    "hotkey": true,
+                    "floating": true
+                ]
+            ]
+            try writeRuntimeFile(path: runtimeFilePath, payload: runtimePayload)
+
+            var readyLine = runtimePayload
+            readyLine["ready"] = true
+            print(jsonStringify(readyLine))
+            fflush(stdout)
+        } catch {
+            fputs("Helper startup failed: \(error.localizedDescription)\n", stderr)
+            fflush(stderr)
+            NSApp.terminate(nil)
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        cleanup()
+    }
+
+    private func setupMinimalEditMenu() {
+        // Enables Cmd+C/V/X/A/Z inside floating WKWebView text fields even in accessory mode
+        let mainMenu = NSMenu()
+        let appItem = NSMenuItem()
+        appItem.submenu = NSMenu(title: "DSH App Center Helper")
+        mainMenu.addItem(appItem)
+
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
+        editMenu.addItem(NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "Z"))
+        editMenu.addItem(NSMenuItem.separator())
+        editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        editMenu.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        editMenu.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        editMenu.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        editItem.submenu = editMenu
+        mainMenu.addItem(editItem)
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    private func installShutdownSignals() {
+        for sig in [SIGINT, SIGTERM] {
+            Darwin.signal(sig, SIG_IGN)
+            let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            src.setEventHandler { [weak self] in
+                self?.cleanup()
+                NSApp.terminate(nil)
+            }
+            src.resume()
+            signalSources.append(src)
+        }
+    }
+
+    private func cleanup() {
+        for src in signalSources { src.cancel() }
+        signalSources.removeAll()
+        _ = micManager.cancel()
+        hotkeyManager.unregisterAll()
+        floatingManager.closeAll()
+        httpServer?.stop()
+        httpServer = nil
+
+        // Remove runtime-file only if it still points to our PID
+        let myPid = Int(getpid())
+        if let data = try? Data(contentsOf: URL(fileURLWithPath: runtimeFilePath)),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           (obj["pid"] as? Int) == myPid {
+            try? FileManager.default.removeItem(atPath: runtimeFilePath)
+        }
+    }
+
+    private func parseJSONBody(_ data: Data) -> [String: Any]? {
+        if data.isEmpty { return [:] }
+        return (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any]
+    }
+
+    private func handleRequest(_ req: HTTPControlRequest) -> HTTPControlResponse {
+        switch (req.method, req.path) {
+        case ("GET", "/helper/health"):
+            let (hotkeys, panels) = DispatchQueue.main.sync {
+                (self.hotkeyManager.listDescriptors(), self.floatingManager.listDescriptors())
+            }
+            return .json(200, [
+                "ok": true,
+                "pid": Int(getpid()),
+                "micPermission": micManager.permissionStatusString(),
+                "accessibilityTrusted": AXIsProcessTrusted(),
+                "hotkeys": hotkeys,
+                "floatingPanels": panels
+            ])
+
+        case ("POST", "/helper/mic/start"):
+            let result = micManager.start()
+            return .json(result.status, result.body)
+
+        case ("GET", "/helper/mic/level"):
+            return .json(200, micManager.level())
+
+        case ("POST", "/helper/mic/stop"):
+            let result = micManager.stop()
+            return .json(result.status, result.body)
+
+        case ("POST", "/helper/mic/cancel"):
+            return .json(200, micManager.cancel())
+
+        case ("POST", "/helper/hotkeys/sync"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let rawBindings = body["bindings"] as? [[String: Any]] ?? []
+            var inputs: [HotkeyBindingInput] = []
+            for item in rawBindings {
+                guard let id = item["id"] as? String, !id.isEmpty,
+                      let shortcut = item["shortcut"] as? String, !shortcut.isEmpty else {
+                    continue
+                }
+                let appId = (item["appId"] as? String) ?? ""
+                let action = (item["action"] as? String) ?? "custom"
+                let enabled = (item["enabled"] as? Bool) ?? true
+                inputs.append(HotkeyBindingInput(
+                    id: id,
+                    appId: appId,
+                    shortcut: shortcut,
+                    action: action,
+                    enabled: enabled
+                ))
+            }
+            let syncRes = DispatchQueue.main.sync {
+                self.hotkeyManager.sync(bindings: inputs)
+            }
+            return .json(200, [
+                "ok": true,
+                "registered": syncRes.registered,
+                "conflicts": syncRes.conflicts
+            ])
+
+        case ("POST", "/helper/floating/open"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = DispatchQueue.main.sync {
+                self.floatingManager.open(params: body)
+            }
+            return .json(res.status, res.body)
+
+        case ("POST", "/helper/floating/toggle"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = DispatchQueue.main.sync {
+                self.floatingManager.toggle(params: body)
+            }
+            return .json(res.status, res.body)
+
+        case ("POST", "/helper/floating/resize"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = DispatchQueue.main.sync {
+                self.floatingManager.resize(params: body)
+            }
+            return .json(res.status, res.body)
+
+        case ("POST", "/helper/floating/close"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = DispatchQueue.main.sync {
+                self.floatingManager.close(params: body)
+            }
+            return .json(res.status, res.body)
+
+        default:
+            return .json(404, ["ok": false, "error": "Not found: \(req.method) \(req.path)"])
+        }
+    }
+}
+
+// MARK: - Headless Self-Test Runner
+
+func runHelperSelfTests() -> Int32 {
+    var checks: [(String, Bool, String)] = []
+    func assertCheck(_ name: String, _ cond: Bool, _ detail: String = "") {
+        checks.append((name, cond, detail))
+    }
+
+    // 1. CLI parser
+    let parsedCli = HelperCLIOptions.parse([
+        "dsh-app-helper",
+        "--control-port", "45678",
+        "--bridge-url", "http://127.0.0.1:43210",
+        "--helper-token", "tok_abc",
+        "--runtime-file", "/tmp/helper-rt.json"
+    ])
+    assertCheck(
+        "cli.parse",
+        parsedCli.controlPort == 45678 &&
+        parsedCli.bridgeUrl == "http://127.0.0.1:43210" &&
+        parsedCli.helperToken == "tok_abc" &&
+        parsedCli.runtimeFile == "/tmp/helper-rt.json"
+    )
+
+    // 2. Hotkey parser
+    let hk1 = HotkeyParser.parse("cmd+shift+space")
+    assertCheck(
+        "hotkey.parse.cmd+shift+space",
+        hk1 != nil && hk1!.keyCode == UInt32(kVK_Space) &&
+        (hk1!.modifiers & UInt32(cmdKey)) != 0 &&
+        (hk1!.modifiers & UInt32(shiftKey)) != 0
+    )
+    let hk2 = HotkeyParser.parse("ctrl+opt+k")
+    assertCheck(
+        "hotkey.parse.ctrl+opt+k",
+        hk2 != nil && hk2!.keyCode == UInt32(kVK_ANSI_K) &&
+        (hk2!.modifiers & UInt32(controlKey)) != 0 &&
+        (hk2!.modifiers & UInt32(optionKey)) != 0
+    )
+    assertCheck("hotkey.parse.reject_invalid", HotkeyParser.parse("cmd+badkey") == nil)
+
+    // 3. WAV encoder (16kHz, 16-bit mono)
+    var testSamples = Data()
+    for i in 0..<160 {
+        var sample = Int16(sin(Double(i) * 0.2) * 12000.0).littleEndian
+        withUnsafeBytes(of: &sample) { testSamples.append(contentsOf: $0) }
+    }
+    let wav = WavEncoder.encodePCM16Mono(pcmData: testSamples, sampleRate: 16000)
+    let riffHeader = String(data: wav.prefix(4), encoding: .ascii)
+    let waveHeader = String(data: wav[8..<12], encoding: .ascii)
+    let channels = wav[22..<24].withUnsafeBytes { $0.load(as: UInt16.self).littleEndian }
+    let sampleRate = wav[24..<28].withUnsafeBytes { $0.load(as: UInt32.self).littleEndian }
+    let bitsPerSample = wav[34..<36].withUnsafeBytes { $0.load(as: UInt16.self).littleEndian }
+    let dataSize = wav[40..<44].withUnsafeBytes { $0.load(as: UInt32.self).littleEndian }
+    assertCheck(
+        "wav.encode.16khz_mono_16bit",
+        wav.count == 44 + testSamples.count &&
+        riffHeader == "RIFF" &&
+        waveHeader == "WAVE" &&
+        channels == 1 &&
+        sampleRate == 16000 &&
+        bitsPerSample == 16 &&
+        dataSize == UInt32(testSamples.count)
+    )
+
+    // 4. Timing-safe compare & SHA-256
+    assertCheck("auth.timing_safe_equal", timingSafeEqual("secret123", "secret123") && !timingSafeEqual("secret123", "secret124") && !timingSafeEqual("short", "longer"))
+    let sha = computeBinarySha256()
+    assertCheck("binary.sha256", sha.count == 64, "len=\(sha.count)")
+
+    // 5. Runtime file atomic write & 0600 permissions
+    let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dsh-helper-selftest-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: tmpDir) }
+    let rtPath = tmpDir.appendingPathComponent("helper-runtime.json").path
+    do {
+        try writeRuntimeFile(path: rtPath, payload: [
+            "pid": Int(getpid()),
+            "port": 12345,
+            "token": "tok_test",
+            "binarySha": sha,
+            "capabilities": ["mic": true, "hotkey": true, "floating": true]
+        ])
+        let attrs = try FileManager.default.attributesOfItem(atPath: rtPath)
+        let posixMode = (attrs[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        assertCheck("runtime_file.chmod_0600", (posixMode & 0o777) == 0o600, "mode=\(String(posixMode, radix: 8))")
+    } catch {
+        assertCheck("runtime_file.chmod_0600", false, error.localizedDescription)
+    }
+
+    // 6. Loopback Control HTTP Server + Auth + Mic Level + Hotkey conflict detection
+    let testToken = "test_helper_token_\(UUID().uuidString)"
+    let micMgr = MicCaptureManager()
+    let server = HelperHTTPServer(port: 0, token: testToken) { req in
+        switch (req.method, req.path) {
+        case ("GET", "/helper/health"):
+            return .json(200, [
+                "ok": true,
+                "pid": Int(getpid()),
+                "micPermission": micMgr.permissionStatusString(),
+                "accessibilityTrusted": AXIsProcessTrusted(),
+                "hotkeys": [],
+                "floatingPanels": []
+            ])
+        case ("GET", "/helper/mic/level"):
+            return .json(200, micMgr.level())
+        case ("POST", "/helper/mic/cancel"):
+            return .json(200, micMgr.cancel())
+        case ("POST", "/helper/echo"):
+            let obj = (try? JSONSerialization.jsonObject(with: req.body) as? [String: Any]) ?? [:]
+            return .json(200, ["ok": true, "echo": obj["msg"] ?? ""])
+        default:
+            return .json(404, ["ok": false, "error": "Not found"])
+        }
+    }
+
+    do {
+        let port = try server.start()
+        defer { server.stop() }
+        assertCheck("http.server.bound_ephemeral", port > 0, "port=\(port)")
+
+        func httpCall(method: String, path: String, token: String?, body: [String: Any]? = nil) -> (Int, [String: Any]?) {
+            let url = URL(string: "http://127.0.0.1:\(port)\(path)")!
+            var req = URLRequest(url: url, timeoutInterval: 3.0)
+            req.httpMethod = method
+            if let tok = token {
+                req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+            }
+            if let b = body {
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.httpBody = try? JSONSerialization.data(withJSONObject: b)
+            }
+            let sem = DispatchSemaphore(value: 0)
+            var status = 0
+            var parsed: [String: Any]? = nil
+            let session = URLSession(configuration: .ephemeral)
+            session.dataTask(with: req) { data, resp, _ in
+                status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if let d = data {
+                    parsed = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+                }
+                sem.signal()
+            }.resume()
+            _ = sem.wait(timeout: .now() + 4.0)
+            session.invalidateAndCancel()
+            return (status, parsed)
+        }
+
+        let (sUnauth, _) = httpCall(method: "GET", path: "/helper/health", token: nil)
+        assertCheck("http.auth.reject_missing_token", sUnauth == 401, "status=\(sUnauth)")
+
+        let (sBadTok, _) = httpCall(method: "GET", path: "/helper/health", token: "wrong")
+        assertCheck("http.auth.reject_wrong_token", sBadTok == 401, "status=\(sBadTok)")
+
+        let (sHealth, jHealth) = httpCall(method: "GET", path: "/helper/health", token: testToken)
+        let micPerm = jHealth?["micPermission"] as? String ?? ""
+        assertCheck(
+            "http.health.ok",
+            sHealth == 200 &&
+            (jHealth?["ok"] as? Bool) == true &&
+            ["authorized", "denied", "notDetermined"].contains(micPerm) &&
+            jHealth?["accessibilityTrusted"] is Bool,
+            "status=\(sHealth), mic=\(micPerm)"
+        )
+
+        let (sLevel, jLevel) = httpCall(method: "GET", path: "/helper/mic/level", token: testToken)
+        assertCheck(
+            "http.mic.level_idle",
+            sLevel == 200 && (jLevel?["ok"] as? Bool) == true && (jLevel?["recording"] as? Bool) == false
+        )
+
+        let (sEcho, jEcho) = httpCall(method: "POST", path: "/helper/echo", token: testToken, body: ["msg": "hello-helper"])
+        assertCheck(
+            "http.post.json_body",
+            sEcho == 200 && (jEcho?["echo"] as? String) == "hello-helper"
+        )
+
+        let (s404, _) = httpCall(method: "GET", path: "/helper/nope", token: testToken)
+        assertCheck("http.404_unknown", s404 == 404)
+    } catch {
+        assertCheck("http.server.lifecycle", false, error.localizedDescription)
+    }
+
+    let failed = checks.filter { !$0.1 }
+    let summary: [String: Any] = [
+        "ok": failed.isEmpty,
+        "version": HELPER_VERSION,
+        "passed": checks.count - failed.count,
+        "total": checks.count,
+        "checks": checks.map { ["name": $0.0, "ok": $0.1, "detail": $0.2] }
+    ]
+    print(jsonStringify(summary))
+    return failed.isEmpty ? 0 : 1
+}
+
+// MARK: - Main Entrypoint
+
+let cliOptions = HelperCLIOptions.parse(CommandLine.arguments)
+
+if cliOptions.version {
+    print("dsh-app-helper \(HELPER_VERSION)")
+    exit(0)
+}
+
+if cliOptions.selfTest {
+    exit(runHelperSelfTests())
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let delegate = HelperAppDelegate(options: cliOptions)
+app.delegate = delegate
+app.run()

@@ -131,10 +131,27 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
     }
 
     if (req.method === 'POST' && url.pathname === '/v1/agent/sessions') {
-      return sendJson(200, { ok: true, sessionId: 'sess-100', preset: jsonBody?.preset || 'ptc', title: jsonBody?.title || 'Untitled' })
+      return sendJson(200, {
+        ok: true,
+        sessionId: 'sess-100',
+        preset: jsonBody?.preset || 'ptc',
+        title: jsonBody?.title || 'Untitled',
+        scopeKey: jsonBody?.scopeKey,
+        hidden: jsonBody?.hidden ?? true,
+      })
     }
     if (req.method === 'GET' && url.pathname === '/v1/agent/sessions') {
-      return sendJson(200, { ok: true, sessions: [{ id: 'sess-100', title: 'Demo' }] })
+      const scopeKey = url.searchParams.get('scopeKey')
+      return sendJson(200, {
+        ok: true,
+        sessions: [{ id: 'sess-100', title: 'Demo', ...(scopeKey ? { scopeKey } : {}) }],
+      })
+    }
+    if (req.method === 'PATCH' && url.pathname === '/v1/agent/sessions/sess-100') {
+      return sendJson(200, { ok: true, sessionId: 'sess-100', session: jsonBody })
+    }
+    if (req.method === 'DELETE' && url.pathname === '/v1/agent/sessions/sess-100') {
+      return sendJson(200, { ok: true, sessionId: 'sess-100', deleted: true })
     }
     if (req.method === 'POST' && url.pathname === '/v1/agent/sessions/sess-100/prompt') {
       return sendJson(200, { ok: true, accepted: true, text: jsonBody?.text, mode: jsonBody?.mode || 'default' })
@@ -194,6 +211,30 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
         language: jsonBody?.language || 'auto',
       })
     }
+    if (req.method === 'POST' && url.pathname === '/v1/stt/record/start') {
+      return sendJson(200, { ok: true, recordingId: 'rec-sdk-1' })
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/stt/record/level') {
+      return sendJson(200, { ok: true, recording: true, level: 0.5, durationMs: 200 })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/stt/record/stop') {
+      return sendJson(200, { ok: true, wavBase64: 'UklGRg==', durationMs: 800, text: jsonBody?.transcribe ? 'voice note' : undefined })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/stt/record/cancel') {
+      return sendJson(200, { ok: true })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/floating/open') {
+      return sendJson(200, { ok: true, visible: true })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/floating/toggle') {
+      return sendJson(200, { ok: true, visible: true })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/floating/resize') {
+      return sendJson(200, { ok: true })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/floating/close') {
+      return sendJson(200, { ok: true, visible: false })
+    }
 
     if (req.method === 'POST' && url.pathname === '/v1/tts/synthesize') {
       if (jsonBody?.format === 'binary-wav') {
@@ -239,6 +280,115 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
     }
     if (req.method === 'GET' && url.pathname === '/v1/mcp/list') {
       return sendJson(200, { ok: true, servers: [{ name: 'filesystem', status: 'connected' }] })
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/system/write-file') {
+      return sendJson(200, { ok: true, path: jsonBody?.path, bytes: String(jsonBody?.content || '').length })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/system/read-file') {
+      return sendJson(200, {
+        ok: true,
+        path: jsonBody?.path,
+        name: 'note.md',
+        size: 11,
+        encoding: jsonBody?.encoding || 'utf8',
+        content: 'hello embed',
+      })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/system/list-dir') {
+      return sendJson(200, {
+        ok: true,
+        path: jsonBody?.path || '.',
+        entries: [{ name: 'note.md', path: '/app/note.md', relativePath: 'note.md', isDirectory: false, size: 11, mtimeMs: 1 }],
+      })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/system/mkdir') {
+      return sendJson(200, { ok: true, path: jsonBody?.path })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/system/rename-file') {
+      return sendJson(200, { ok: true, from: jsonBody?.from, to: jsonBody?.to })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/system/delete-file') {
+      return sendJson(200, { ok: true, path: jsonBody?.path, deleted: true })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/system/pick-file') {
+      return sendJson(200, { canceled: false, paths: ['/tmp/paper.pdf'] })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/system/save-file') {
+      return sendJson(200, { canceled: false, path: '/tmp/report.docx' })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/system/reveal-in-finder') {
+      return sendJson(200, { ok: true, path: jsonBody?.path })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/system/open-external') {
+      return sendJson(200, { ok: true })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/net/fetch') {
+      return sendJson(200, {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        url: jsonBody?.url,
+        contentType: 'application/xml',
+        headers: {},
+        body: jsonBody?.responseType === 'base64' ? Buffer.from('PDF').toString('base64') : '<feed/>',
+        byteLength: 7,
+      })
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/llm/models') {
+      return sendJson(200, {
+        ok: true,
+        configured: { primary: null, auxiliary: null },
+        effective: {
+          primary: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' },
+          auxiliary: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'low' },
+        },
+        llmQueue: { active: 0, queued: 0, maxConcurrency: 20 },
+        catalog: { default: null, routableProviders: ['deepseek'], groups: [], failures: [] },
+      })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/llm/complete') {
+      if (jsonBody?.json || jsonBody?.responseFormat || jsonBody?.jsonSchema) {
+        return sendJson(200, {
+          ok: true,
+          text: '{"translated":"你好"}',
+          parsedJson: { translated: '你好' },
+          jsonMode: 'native',
+          jsonRetries: 0,
+          finishReason: 'stop',
+          model: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'low' },
+        })
+      }
+      return sendJson(200, {
+        ok: true,
+        text: `completed(${jsonBody?.role || 'primary'}): ${jsonBody?.prompt || ''}`,
+        finishReason: 'stop',
+        usage: { inputTokens: 8, outputTokens: 4, totalTokens: 12 },
+        model: {
+          provider: 'deepseek',
+          model: 'deepseek-v4-flash',
+          reasoningEffort: jsonBody?.role === 'auxiliary' ? 'low' : 'high',
+        },
+      })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/llm/stream') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
+      res.write(`data: ${JSON.stringify({ type: 'reasoning-delta', text: 'plan' })}\n\n`)
+      res.write(`data: ${JSON.stringify({ type: 'text-delta', text: 'Part 1 ' })}\n\n`)
+      res.write(`data: ${JSON.stringify({ type: 'text-delta', text: 'Part 2' })}\n\n`)
+      res.write(`data: ${JSON.stringify({ type: 'usage', usage: { inputTokens: 5, outputTokens: 6 } })}\n\n`)
+      res.write(
+        `data: ${JSON.stringify({
+          type: 'done',
+          text: 'Part 1 Part 2',
+          reasoning: 'plan',
+          finishReason: 'stop',
+          model: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' },
+        })}\n\n`,
+      )
+      res.end()
+      return
     }
 
     return sendJson(404, { ok: false, error: `Not found: ${req.method} ${url.pathname}` })
@@ -656,5 +806,105 @@ describe('DSH App SDK & CLI', () => {
     assert.equal((await runCli('schedule', 'delete', 'sched-2')).deleted, 'sched-2')
     assert.deepEqual((await runCli('skills', 'list')).skills, ['app-builder', 'voice-notes'])
     assert.equal((await runCli('mcp', 'list')).servers[0].name, 'filesystem')
+  })
+
+  it('auto-detects window.__DSH_APP_EMBED__, routes DSHApp.system.* to Bridge, and supports DSHApp.net.fetch', async () => {
+    const prevEmbed = globalThis.__DSH_APP_EMBED__
+    globalThis.__DSH_APP_EMBED__ = {
+      appId: 'demo-app',
+      token: 'secret-tok-123',
+      httpUrl: bridge.httpUrl,
+      wsUrl: bridge.wsUrl,
+      embedded: true,
+    }
+    try {
+      const embedClient = createDSHApp()
+      assert.equal(embedClient.isNativeShell, false)
+      assert.equal(embedClient.isEmbedded, true)
+
+      const w = await embedClient.system.writeFile({ path: 'vault/note.md', content: 'hello embed' })
+      assert.equal(w.ok, true)
+
+      const r = await embedClient.system.readFile('vault/note.md')
+      assert.equal(r.ok, true)
+      assert.equal(r.content, 'hello embed')
+
+      const l = await embedClient.system.listDir('vault')
+      assert.equal(l.ok, true)
+      assert.equal(l.entries[0].name, 'note.md')
+
+      assert.equal((await embedClient.system.mkdir('vault/new-folder')).ok, true)
+      assert.equal((await embedClient.system.renameFile({ from: 'vault/a.md', to: 'vault/b.md' })).to, 'vault/b.md')
+      assert.equal((await embedClient.system.deleteFile('vault/b.md')).deleted, true)
+
+      const picked = await embedClient.system.pickFile({ allowedExtensions: ['pdf'] })
+      assert.deepEqual(picked.paths, ['/tmp/paper.pdf'])
+
+      const saved = await embedClient.system.saveFile({ defaultName: 'report.docx' })
+      assert.equal(saved.path, '/tmp/report.docx')
+
+      assert.equal((await embedClient.system.revealInFinder('/tmp/report.docx')).ok, true)
+      assert.equal((await embedClient.system.openExternal('https://arxiv.org')).ok, true)
+
+      const fetched = await embedClient.net.fetch('https://export.arxiv.org/api/query?id_list=2312.00752')
+      assert.equal(fetched.ok, true)
+      assert.equal(fetched.body, '<feed/>')
+
+      const fetchedPdf = await embedClient.net.fetch('https://arxiv.org/pdf/2312.00752.pdf', { responseType: 'base64' })
+      assert.equal(Buffer.from(fetchedPdf.body, 'base64').toString('utf8'), 'PDF')
+
+      // Direct stateless zero-session LLM API (`DSHApp.llm.*`)
+      const llmModels = await embedClient.llm.getModels()
+      assert.equal(llmModels.ok, true)
+      assert.equal(llmModels.effective.primary.reasoningEffort, 'high')
+      assert.equal(llmModels.effective.auxiliary.reasoningEffort, 'low')
+      assert.equal(llmModels.llmQueue?.maxConcurrency, 20)
+
+      const llmComp = await embedClient.llm.complete({ role: 'auxiliary', prompt: 'translate hi' })
+      assert.equal(llmComp.ok, true)
+      assert.equal(llmComp.text, 'completed(auxiliary): translate hi')
+
+      const llmJson = await embedClient.llm.complete({
+        role: 'auxiliary',
+        prompt: 'translate hi',
+        responseFormat: 'json_object',
+        jsonMaxRetries: 3,
+      })
+      assert.equal(llmJson.ok, true)
+      assert.equal(llmJson.jsonMode, 'native')
+      assert.equal(llmJson.jsonRetries, 0)
+      assert.deepEqual(llmJson.parsedJson, { translated: '你好' })
+
+      const chunks = []
+      const llmStreamed = await embedClient.llm.stream({ role: 'primary', prompt: 'stream me' }, (ch) => chunks.push(ch))
+      assert.equal(llmStreamed.ok, true)
+      assert.equal(llmStreamed.text, 'Part 1 Part 2')
+      assert.equal(llmStreamed.reasoning, 'plan')
+      assert.ok(chunks.some((c) => c.type === 'text-delta' && c.text === 'Part 1 '))
+      assert.ok(chunks.some((c) => c.type === 'done'))
+
+      // Wave 1 Helper-backed STT recording, floating window, and hidden-tag sessions CRUD
+      assert.equal((await embedClient.stt.recordStart()).recordingId, 'rec-sdk-1')
+      assert.equal((await embedClient.stt.recordLevel()).level, 0.5)
+      assert.equal((await embedClient.stt.recordStop({ transcribe: true })).text, 'voice note')
+      assert.equal((await embedClient.stt.recordCancel()).ok, true)
+
+      assert.equal((await embedClient.floating.open({ width: 420, height: 72 })).visible, true)
+      assert.equal((await embedClient.floating.toggle()).visible, true)
+      assert.equal((await embedClient.floating.resize(420, 300)).ok, true)
+      assert.equal((await embedClient.floating.close()).visible, false)
+
+      const scopedSess = await embedClient.agent.createSession({ scopeKey: 'note:42', hidden: true, title: 'Note Chat' })
+      assert.equal(scopedSess.scopeKey, 'note:42')
+      const listedScoped = await embedClient.agent.listSessions('note:42')
+      assert.equal(listedScoped.sessions[0].scopeKey, 'note:42')
+      const msgs = await embedClient.agent.getSessionMessages('sess-100')
+      assert.equal(msgs.ok, true)
+      assert.equal((await embedClient.agent.updateSession('sess-100', { title: 'Renamed' })).ok, true)
+      assert.equal((await embedClient.agent.deleteSession('sess-100')).deleted, true)
+    } finally {
+      if (prevEmbed === undefined) delete globalThis.__DSH_APP_EMBED__
+      else globalThis.__DSH_APP_EMBED__ = prevEmbed
+    }
   })
 })

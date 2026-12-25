@@ -2,7 +2,7 @@
  * Static consistency & constraint checker for dsh-app-center.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
@@ -59,6 +59,10 @@ const requiredFiles = [
   'src/host/registry.ts',
   'src/host/packager.ts',
   'src/host/bridge.ts',
+  'src/host/bridge-system.ts',
+  'src/host/builtins.ts',
+  'src/host/helper-manager.ts',
+  'src/host/installer.ts',
   'src/host/rpc.ts',
   'src/host/presets.ts',
   'src/host/permissions.ts',
@@ -90,9 +94,12 @@ const requiredFiles = [
   'templates/app/ui/index.html',
   'templates/app/ui/floating.html',
   'native/AppCenterShell.swift',
+  'native/AppCenterHelper.swift',
   'native/build.sh',
   'native/bin/dsh-app-shell',
   'native/bin/dsh-app-shell.sha256',
+  'native/bin/dsh-app-helper',
+  'native/bin/dsh-app-helper.sha256',
   'scripts/build.mjs',
   'scripts/check.mjs',
   'scripts/package-app.mjs',
@@ -148,6 +155,9 @@ if (pkg !== undefined) {
     'locale/*.json',
     'native/bin/dsh-app-shell',
     'native/bin/dsh-app-shell.sha256',
+    'native/bin/dsh-app-helper',
+    'native/bin/dsh-app-helper.sha256',
+    'builtin-apps',
     'sdk',
     'skills',
     'docs',
@@ -169,6 +179,10 @@ check(/^\s+- id:\s*app-center\s*$/m.test(patch), 'cordis.patch.yml must insert i
 check(/^\s+name:\s*dsh-app-center\s*$/m.test(patch), 'cordis.patch.yml must insert name dsh-app-center')
 check(/^\s+- id:\s*dsh-better-ptc\s*$/m.test(patch), 'cordis.patch.yml must insert singleton dsh-better-ptc')
 check(/^\s+- id:\s*dsh-better-ask-user\s*$/m.test(patch), 'cordis.patch.yml must insert dsh-better-ask-user')
+check(
+  /^\s+- id:\s*genui\s*$/m.test(patch) && /name:\s*['"]?@changfenhuang\/dsh-genui['"]?/.test(patch),
+  'cordis.patch.yml must insert genui (@changfenhuang/dsh-genui)',
+)
 check(/^\s+- id:\s*timeline-experimental\s*$/m.test(patch), 'cordis.patch.yml must ensure timeline-experimental row')
 check(/^\s+- id:\s*preset-app-center-ordinary\s*$/m.test(patch), 'cordis.patch.yml must insert preset-app-center-ordinary')
 check(/^\s+- id:\s*preset-app-center-professional\s*$/m.test(patch), 'cordis.patch.yml must insert preset-app-center-professional')
@@ -187,6 +201,37 @@ check(/^\s+- id:\s*speech-to-text\s*$/m.test(patch) && /defaultProvider:\s*deeps
 check(/^\s+- id:\s*text-to-speech\s*$/m.test(patch) && /defaultProvider:\s*deepseek-tts/.test(patch), 'cordis.patch.yml must enable remote TTS (deepseek-tts)')
 check(!patch.includes('tool-schedule'), 'creation presets must strip tool-schedule')
 check(!patch.includes('dsh-plan-mode') && !/^\s+- id:\s*planning\s*$/m.test(patch), 'creation presets must strip planning / plan-mode')
+check(
+  /^\s*-\s+id:\s*ui-user-questions\b[\s\S]*?^\s*disabled:\s*true\b/m.test(patch),
+  'cordis.patch.yml must disable base ui-user-questions (avoiding duplicate slot registration & FIFO starvation; dsh-better-ask-user handles out-of-scope vanilla fallback)',
+)
+
+/* ---------------- Submodules (.gitmodules) & Built-in Apps ---------------- */
+if (existsSync(join(root, '.gitmodules'))) {
+  const gm = read('.gitmodules')
+  check(gm.includes('packages/dsh-better-ptc'), '.gitmodules must declare packages/dsh-better-ptc')
+  check(gm.includes('packages/dsh-better-ask-user'), '.gitmodules must declare packages/dsh-better-ask-user')
+}
+const builtinAppsRoot = join(root, 'builtin-apps')
+if (existsSync(builtinAppsRoot)) {
+  for (const entry of readdirSync(builtinAppsRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+    const relDir = `builtin-apps/${entry.name}`
+    const mPath = join(builtinAppsRoot, entry.name, 'app.json')
+    if (!existsSync(mPath)) continue
+    const bm = readJson(`${relDir}/app.json`)
+    if (bm) {
+      check(bm.schemaVersion === 2, `${relDir}/app.json must be schemaVersion 2`)
+      check(
+        bm.displayMode === 'sidebar' || bm.displayMode === 'app' || bm.displayMode === 'both',
+        `${relDir}/app.json must declare a valid displayMode`,
+      )
+      check(typeof bm.hasMainView === 'boolean', `${relDir}/app.json must declare boolean hasMainView`)
+      check(existsSync(join(builtinAppsRoot, entry.name, bm.icon || 'icon.svg')), `${relDir} icon must exist`)
+      check(existsSync(join(builtinAppsRoot, entry.name, 'ui/dist/main.js')), `${relDir}/ui/dist/main.js must be prebuilt`)
+    }
+  }
+}
 
 /* ---------------- locale/*.json ---------------- */
 for (const [file, expectedTitle] of [
@@ -320,29 +365,67 @@ if (appTemplate !== undefined) {
 const sharedTypes = read('src/shared/types.ts')
 for (const token of [
   'AppFormFactor',
+  'AppDisplayMode',
+  'PluginScopes',
+  'CURRENT_ONBOARDING_VERSION',
+  'BuiltinAppCatalogItem',
+  'InstallPreviewPayload',
   'VoiceStatusInfo',
   'DefaultCuaPolicy',
   'syncVoiceRemote',
   'setDefaultCuaPolicy',
   'openPathInFinder',
+  'completeOnboarding',
+  'setPluginScopes',
+  'AppModelsState',
+  'setAppModels',
+  'DEFAULT_LLM_MAX_CONCURRENCY',
+  'LlmQueueStats',
+  'setLlmMaxConcurrency',
+  'GlobalHotkeyBinding',
+  'HelperStatusInfo',
+  'listHotkeys',
+  'setHotkey',
+  'removeHotkey',
+  'getHelperStatus',
+  'ensureHelperInstalled',
+  'openAppFloating',
+  'closeAppFloating',
+  'listHiddenSessionIds',
+  'updateAppMeta',
+  'inspectInstallSource',
+  'confirmInstallApp',
+  'installBuiltinApp',
 ]) {
   check(sharedTypes.includes(token), 'src/shared/types.ts must export/declare ' + token)
 }
 
-/* ---------------- Swift Native Shell Freshness Check ---------------- */
+/* ---------------- Zero-TCC Per-App Info.plist Invariant ---------------- */
 {
-  const swiftSrcPath = join(root, 'native/AppCenterShell.swift')
-  const swiftHashPath = join(root, 'native/bin/dsh-app-shell.sha256')
-  const swiftBinPath = join(root, 'native/bin/dsh-app-shell')
+  const packagerSrc = read('src/host/packager.ts')
+  check(
+    !packagerSrc.includes('NSMicrophoneUsageDescription'),
+    'src/host/packager.ts must NOT include NSMicrophoneUsageDescription in per-app Info.plist (mic permission belongs solely to Helper App)',
+  )
+}
+
+/* ---------------- Swift Native Binaries Freshness Check ---------------- */
+for (const [swiftFile, binFile, hashFile] of [
+  ['native/AppCenterShell.swift', 'native/bin/dsh-app-shell', 'native/bin/dsh-app-shell.sha256'],
+  ['native/AppCenterHelper.swift', 'native/bin/dsh-app-helper', 'native/bin/dsh-app-helper.sha256'],
+]) {
+  const swiftSrcPath = join(root, swiftFile)
+  const swiftHashPath = join(root, hashFile)
+  const swiftBinPath = join(root, binFile)
   if (existsSync(swiftSrcPath) && existsSync(swiftHashPath) && existsSync(swiftBinPath)) {
     const actualHash = createHash('sha256').update(readFileSync(swiftSrcPath)).digest('hex')
     const recordedHash = readFileSync(swiftHashPath, 'utf8').trim()
     check(
       actualHash === recordedHash,
-      'native/bin/dsh-app-shell is stale (AppCenterShell.swift changed). Run `./native/build.sh` to recompile & sign!',
+      `${binFile} is stale (${swiftFile} changed). Run \`./native/build.sh\` to recompile & sign!`,
     )
     const binStat = statSync(swiftBinPath)
-    check(binStat.size > 10000, 'native/bin/dsh-app-shell binary appears empty or corrupted')
+    check(binStat.size > 10000, `${binFile} binary appears empty or corrupted`)
   }
 }
 

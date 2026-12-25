@@ -1,23 +1,25 @@
 /**
- * Version B Frameless App Detail (`AppDetail.tsx`):
- * - Full-bleed borderless top bar: `‹ APP 中心 / <AppName>` on left;
- *   subtle「重装并重启」(`repackApp({ appId, relaunch: true })`) + `⋯` overflow
- *   menu (`仅重新打包`, `在 Finder 显示源码`, `在 Finder 显示应用`, `卸载删除`).
- * - Frameless Hero (NO outer card box; separated from Conversations by a crisp
- *   `1px solid var(--ui-line-hairline)` divider) with primary blue「打开」+
- *   soft-subtle「继续对话修改」+ quiet read-only AI capability tags (ZERO switches!).
- * - Unified Conversations (`构建与迭代` / `运行记录`):
- *   - Clicking a `构建与迭代` row re-enters `CreateStudio` Stage 2 directly!
- *   - Compact `↗` button on the right of each row opens the raw DSH full chat.
- *   - `运行记录` rows open directly in DSH full chat.
+ * Frameless App Detail (`AppDetail.tsx`):
+ * - Top bar: `‹ APP 中心 / <AppName>` on left;
+ *   `编辑` (opens `EditAppModal`), optional `检查更新` (for github/npm/builtin apps),
+ *   `重装并重启` (when standalone app mode or installed), and `⋯` overflow menu.
+ * - Frameless Hero with smart open CTAs (sidebar / standalone / both), display-mode
+ *   pill, source pill, read-only AI capability tags, and optional inline update banner.
+ * - Unified Conversations (`构建与迭代` / `运行记录`).
  */
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { EditAppModal } from './EditAppModal'
+import { HotkeyManager } from './HotkeyManager'
 import {
   AppFallbackIcon,
+  AppWindowIcon,
   ArrowLeftIcon,
   CloseIcon,
+  DownloadIcon,
+  EditIcon,
   ExternalLinkIcon,
   FolderIcon,
+  LayoutSidebarIcon,
   MoreHorizontalIcon,
   PlayIcon,
   QuietSpinner,
@@ -31,7 +33,10 @@ import {
   type AppCapabilityKey,
   type AppDetail as AppDetailData,
   type AppSessionInfo,
+  type AppSummary,
   type DshClientContext,
+  type GlobalHotkeyBinding,
+  type HotkeyConflictInfo,
   type TranslateFn,
 } from './types'
 
@@ -51,6 +56,8 @@ export interface AppDetailProps {
   appId: string
   onBack: () => void
   onDeleted: (appName: string) => void
+  onAppUpdated: (updated: AppSummary) => Promise<void> | void
+  onOpenSidebarApp: (app: AppSummary) => void
   onRequestIterate: (appId: string, appName: string) => void
   onOpenBuildSession: (
     appId: string,
@@ -82,6 +89,8 @@ export function AppDetail({
   appId,
   onBack,
   onDeleted,
+  onAppUpdated,
+  onOpenSidebarApp,
   onRequestIterate,
   onOpenBuildSession,
 }: AppDetailProps) {
@@ -91,8 +100,17 @@ export function AppDetail({
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [sessionTab, setSessionTab] = useState<'build' | 'runtime'>('build')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [removeFiles, setRemoveFiles] = useState(true)
+  const [hotkeys, setHotkeys] = useState<GlobalHotkeyBinding[]>([])
+  const [hotkeyConflicts, setHotkeyConflicts] = useState<HotkeyConflictInfo[]>([])
+  const [hotkeyBusy, setHotkeyBusy] = useState(false)
+  const [updateInfo, setUpdateInfo] = useState<{
+    hasUpdate: boolean
+    currentVersion: string
+    latestVersion?: string
+  } | null>(null)
 
   const menuRef = useRef<HTMLDivElement | null>(null)
   const dialogRef = useRef<HTMLDialogElement | null>(null)
@@ -102,8 +120,15 @@ export function AppDetail({
   const loadDetail = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await callAppCenterRpc(ctx, 'getApp', { appId })
+      const [data, hk] = await Promise.all([
+        callAppCenterRpc(ctx, 'getApp', { appId }),
+        callAppCenterRpc(ctx, 'listHotkeys', undefined).catch(() => null),
+      ])
       setDetail(data)
+      if (hk) {
+        setHotkeys(hk.hotkeys)
+        setHotkeyConflicts(hk.conflicts ?? [])
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setNotice({ kind: 'error', text: msg })
@@ -112,7 +137,42 @@ export function AppDetail({
     }
   }, [ctx, appId])
 
+  const handleSaveHotkey = async (binding: GlobalHotkeyBinding) => {
+    if (hotkeyBusy) return
+    setHotkeyBusy(true)
+    setNotice(null)
+    try {
+      const res = await callAppCenterRpc(ctx, 'setHotkey', { binding })
+      setHotkeys(res.hotkeys)
+      setHotkeyConflicts(res.conflicts ?? [])
+      setNotice({ kind: 'status', text: t('hotkeysSaved') })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setNotice({ kind: 'error', text: formatText(t, 'hotkeysError', { error: msg }) })
+    } finally {
+      setHotkeyBusy(false)
+    }
+  }
+
+  const handleRemoveHotkey = async (id: string) => {
+    if (hotkeyBusy) return
+    setHotkeyBusy(true)
+    setNotice(null)
+    try {
+      const res = await callAppCenterRpc(ctx, 'removeHotkey', { id })
+      setHotkeys(res.hotkeys)
+      setHotkeyConflicts(res.conflicts ?? [])
+      setNotice({ kind: 'status', text: t('hotkeysRemoved') })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setNotice({ kind: 'error', text: formatText(t, 'hotkeysError', { error: msg }) })
+    } finally {
+      setHotkeyBusy(false)
+    }
+  }
+
   useEffect(() => {
+    setUpdateInfo(null)
     void loadDetail()
   }, [loadDetail])
 
@@ -205,6 +265,55 @@ export function AppDetail({
     }
   }
 
+  const handleCheckUpdate = async () => {
+    if (!detail) return
+    setBusyAction('checkUpdate')
+    setNotice(null)
+    try {
+      const res = await callAppCenterRpc(ctx, 'checkAppUpdate', { appId: detail.app.id })
+      setUpdateInfo({
+        hasUpdate: res.hasUpdate,
+        currentVersion: res.currentVersion,
+        latestVersion: res.latestVersion,
+      })
+      if (!res.hasUpdate) {
+        setNotice({
+          kind: 'status',
+          text: formatText(t, 'updateUpToDateNotice', { current: res.currentVersion }),
+        })
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setNotice({ kind: 'error', text: formatText(t, 'updateErrorNotice', { error: msg }) })
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const handleApplyUpdate = async () => {
+    if (!detail) return
+    setBusyAction('update')
+    setNotice(null)
+    try {
+      const res = await callAppCenterRpc(ctx, 'updateInstalledApp', { appId: detail.app.id })
+      setUpdateInfo(null)
+      setNotice({
+        kind: 'status',
+        text: formatText(t, 'updateSuccessNotice', {
+          name: res.app.name,
+          version: res.app.version,
+        }),
+      })
+      await onAppUpdated(res.app)
+      await loadDetail()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setNotice({ kind: 'error', text: formatText(t, 'updateErrorNotice', { error: msg }) })
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
   const handleRevealInFinder = async (target: 'appDir' | 'bundle') => {
     if (!detail) return
     setMenuOpen(false)
@@ -247,6 +356,14 @@ export function AppDetail({
   const activeSessions = sessionTab === 'build' ? buildSessions : runtimeSessions
   const formLabel = app ? t(`formFactor_${app.formFactor || 'window'}`) : ''
   const formMeta = app?.primaryShortcut ? `${formLabel} · ${app.primaryShortcut}` : formLabel
+  const displayMode = app?.displayMode ?? 'app'
+  const canSidebar = Boolean(app && app.hasMainView !== false && (displayMode === 'sidebar' || displayMode === 'both'))
+  const canStandalone = Boolean(app && (displayMode === 'app' || displayMode === 'both'))
+  const canCheckUpdate = Boolean(
+    app?.source?.kind === 'github'
+    || app?.source?.kind === 'npm'
+    || app?.source?.kind === 'builtin',
+  )
 
   return (
     <div className="dsh-app-center-view">
@@ -279,15 +396,39 @@ export function AppDetail({
               type="button"
               className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
               disabled={busyAction !== null}
-              onClick={() => void handleRepack(true)}
+              onClick={() => setEditOpen(true)}
             >
-              {busyAction === 'relaunch' ? <QuietSpinner size={12} /> : <RefreshIcon size={12} />}
-              <span>
-                {busyAction === 'relaunch'
-                  ? t('repackingAndRelaunching')
-                  : t('repackAndRelaunch')}
-              </span>
+              <EditIcon size={12} />
+              <span>{t('editAppAction')}</span>
             </button>
+
+            {canCheckUpdate && (
+              <button
+                type="button"
+                className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                disabled={busyAction !== null}
+                onClick={() => void handleCheckUpdate()}
+              >
+                {busyAction === 'checkUpdate' ? <QuietSpinner size={12} /> : <DownloadIcon size={12} />}
+                <span>{busyAction === 'checkUpdate' ? t('checkingUpdate') : t('checkUpdateAction')}</span>
+              </button>
+            )}
+
+            {(canStandalone || app.bundleInstalled) && (
+              <button
+                type="button"
+                className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                disabled={busyAction !== null}
+                onClick={() => void handleRepack(true)}
+              >
+                {busyAction === 'relaunch' ? <QuietSpinner size={12} /> : <RefreshIcon size={12} />}
+                <span>
+                  {busyAction === 'relaunch'
+                    ? t('repackingAndRelaunching')
+                    : t('repackAndRelaunch')}
+                </span>
+              </button>
+            )}
 
             <div className="dsh-app-center-menu-wrap" ref={menuRef}>
               <button
@@ -367,6 +508,31 @@ export function AppDetail({
             </p>
           )}
 
+          {updateInfo?.hasUpdate && app && (
+            <div className="dsh-app-center-tray dsh-app-center-update-banner">
+              <div className="dsh-app-center-tray-inner dsh-app-center-active-build-inner">
+                <div className="dsh-app-center-active-build-left">
+                  <span className="dsh-app-center-dot" data-state="active" aria-hidden="true" />
+                  <span className="dsh-app-center-active-build-name dsh-app-center-num">
+                    {formatText(t, 'updateAvailableNotice', {
+                      latest: updateInfo.latestVersion || 'latest',
+                      current: updateInfo.currentVersion,
+                    })}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm"
+                  disabled={busyAction !== null}
+                  onClick={() => void handleApplyUpdate()}
+                >
+                  {busyAction === 'update' ? <QuietSpinner size={12} /> : <DownloadIcon size={12} />}
+                  <span>{busyAction === 'update' ? t('updatingApp') : t('updateNowAction')}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {loading && !app ? (
             <div className="dsh-app-center-loading-state">
               <QuietSpinner size={16} />
@@ -374,7 +540,7 @@ export function AppDetail({
             </div>
           ) : app ? (
             <>
-              {/* Frameless Editorial Hero (NO outer card box, hairline bottom divider) */}
+              {/* Frameless Editorial Hero */}
               <section className="dsh-app-center-detail-hero">
                 <div className="dsh-app-center-detail-identity">
                   <div className="dsh-app-center-squircle dsh-app-center-squircle-lg" aria-hidden="true">
@@ -385,15 +551,36 @@ export function AppDetail({
                       <h1 className="dsh-app-center-detail-title">{app.name}</h1>
                       <span
                         className="dsh-app-center-pill"
-                        data-tone={app.running ? 'business' : (app.bundleInstalled ? 'success' : undefined)}
+                        data-tone={app.running ? 'business' : (app.bundleInstalled || displayMode === 'sidebar' ? 'success' : undefined)}
                       >
                         {app.running
                           ? t('runningBadge')
-                          : app.bundleInstalled
-                            ? t('packagedBadge')
-                            : t('draftBadge')}
+                          : displayMode === 'sidebar'
+                            ? t('displayModeShort_sidebar')
+                            : app.bundleInstalled
+                              ? t('packagedBadge')
+                              : t('draftBadge')}
                       </span>
-                      <span className="dsh-app-center-form-meta dsh-app-center-num">{formMeta}</span>
+                    </div>
+                    <div className="dsh-app-center-detail-meta dsh-app-center-num">
+                      <span>v{app.version}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{t(`displayMode_${displayMode}`)}</span>
+                      {formMeta && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{formMeta}</span>
+                        </>
+                      )}
+                      {app.source?.kind && app.source.kind !== 'created' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {t(`installSourceKind_${app.source.kind}`)}
+                            {app.source.location ? ` (${app.source.location})` : ''}
+                          </span>
+                        </>
+                      )}
                     </div>
                     <p className="dsh-app-center-detail-desc">
                       {app.description || t('noDescription')}
@@ -416,21 +603,42 @@ export function AppDetail({
                 </div>
 
                 <div className="dsh-app-center-detail-actions">
-                  <button
-                    type="button"
-                    className="dsh-app-center-button dsh-app-center-button-primary"
-                    disabled={busyAction !== null}
-                    onClick={() => void handleLaunch()}
-                  >
-                    <PlayIcon size={12} />
-                    <span>
-                      {busyAction === 'launch'
-                        ? t('openingApp')
-                        : app.running
-                          ? t('focusApp')
-                          : t('openApp')}
-                    </span>
-                  </button>
+                  {canSidebar && (
+                    <button
+                      type="button"
+                      className="dsh-app-center-button dsh-app-center-button-primary"
+                      disabled={busyAction !== null}
+                      onClick={() => onOpenSidebarApp(app)}
+                    >
+                      <LayoutSidebarIcon size={13} />
+                      <span>{t('openInSidebar')}</span>
+                    </button>
+                  )}
+
+                  {canStandalone && (
+                    <button
+                      type="button"
+                      className={
+                        canSidebar
+                          ? 'dsh-app-center-button dsh-app-center-button-subtle'
+                          : 'dsh-app-center-button dsh-app-center-button-primary'
+                      }
+                      disabled={busyAction !== null}
+                      onClick={() => void handleLaunch()}
+                    >
+                      {canSidebar ? <AppWindowIcon size={13} /> : <PlayIcon size={12} />}
+                      <span>
+                        {busyAction === 'launch'
+                          ? t('openingApp')
+                          : app.running
+                            ? t('focusApp')
+                            : canSidebar
+                              ? t('openStandaloneApp')
+                              : t('openApp')}
+                      </span>
+                    </button>
+                  )}
+
                   {app.running && (
                     <button
                       type="button"
@@ -441,6 +649,7 @@ export function AppDetail({
                       <span>{busyAction === 'quit' ? t('quittingApp') : t('quitApp')}</span>
                     </button>
                   )}
+
                   <button
                     type="button"
                     className="dsh-app-center-button dsh-app-center-button-subtle"
@@ -450,6 +659,25 @@ export function AppDetail({
                     <span>{t('continueChatModify')}</span>
                   </button>
                 </div>
+              </section>
+
+              {/* Per-App Global Shortcuts */}
+              <section className="dsh-app-center-detail-hotkeys" aria-label={t('hotkeysDetailSection')}>
+                <h2 className="dsh-app-center-settings-label">{t('hotkeysDetailSection')}</h2>
+                <HotkeyManager
+                  t={t}
+                  hotkeys={hotkeys}
+                  conflicts={hotkeyConflicts}
+                  filterAppId={app.id}
+                  defaultActionForNew={
+                    detail?.manifest?.runtime?.floating?.enabled || detail?.manifest?.runtime?.floating?.entry
+                      ? 'toggle-floating'
+                      : 'focus-app'
+                  }
+                  busy={hotkeyBusy}
+                  onSaveBinding={handleSaveHotkey}
+                  onRemoveBinding={handleRemoveHotkey}
+                />
               </section>
 
               {/* Frameless Unified Conversations Section */}
@@ -587,6 +815,22 @@ export function AppDetail({
                   )}
                 </div>
               </section>
+
+              <EditAppModal
+                ctx={ctx}
+                t={t}
+                app={app}
+                open={editOpen}
+                onClose={() => setEditOpen(false)}
+                onSaved={async (updated) => {
+                  setNotice({
+                    kind: 'status',
+                    text: formatText(t, 'editSaveSuccess', { name: updated.name }),
+                  })
+                  await onAppUpdated(updated)
+                  await loadDetail()
+                }}
+              />
 
               <dialog
                 ref={dialogRef}

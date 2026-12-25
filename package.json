@@ -1,6 +1,6 @@
 {
   "name": "dsh-app-center",
-  "version": "0.4.1",
+  "version": "0.6.1",
   "type": "module",
   "description": "APP 中心：用于发现、创建和管理 DSH 原生桌面 APP 的 DSH Desktop 插件。",
   "license": "MIT",
@@ -54,6 +54,9 @@
     "locale/*.json",
     "native/bin/dsh-app-shell",
     "native/bin/dsh-app-shell.sha256",
+    "native/bin/dsh-app-helper",
+    "native/bin/dsh-app-helper.sha256",
+    "builtin-apps",
     "sdk",
     "skills",
     "docs",
@@ -86,6 +89,7 @@
     }
   },
   "dependencies": {
+    "@changfenhuang/dsh-genui": "^0.21.0",
     "dsh-better-ask-user": "^0.3.13",
     "dsh-better-ptc": "^0.2.6"
   },

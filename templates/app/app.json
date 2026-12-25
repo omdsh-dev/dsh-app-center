@@ -5,27 +5,32 @@
   "description": "用一句话说明这个 APP 做什么。",
   "version": "0.1.0",
   "icon": "icon.svg",
+  "displayMode": "sidebar",
+  "hasMainView": true,
   "runtime": {
     "type": "native-shell",
     "entry": "ui/index.html",
     "window": {
-      "width": 960,
+      "width": 980,
       "height": 680,
-      "minWidth": 520,
-      "minHeight": 400,
+      "minWidth": 680,
+      "minHeight": 480,
       "resizable": true,
       "showOnLaunch": true,
-      "title": "我的 APP"
+      "hideOnClose": false,
+      "title": "我的 APP",
+      "titleBarStyle": "hiddenInset",
+      "quickEdit": true
     },
     "floating": {
-      "enabled": true,
+      "enabled": false,
       "entry": "ui/floating.html",
       "width": 360,
       "height": 260,
       "alwaysOnTop": true
     },
     "tray": {
-      "enabled": true,
+      "enabled": false,
       "tooltip": "我的 APP",
       "hideOnClose": true
     },

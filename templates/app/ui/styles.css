@@ -1,0 +1,19 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+.reply-card {
+  min-height: 120px;
+  padding: 16px;
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.status-line {
+  font-size: 12px;
+  color: var(--ui-ink-3);
+  min-height: 18px;
+}

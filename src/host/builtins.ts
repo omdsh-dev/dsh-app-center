@@ -1,0 +1,362 @@
+/**
+ * Built-in Recommended Apps Catalog (`<pluginRoot>/builtin-apps/`).
+ *
+ * Discovers bundled flagship apps (e.g. `knowledge-studio`, `paper-reader`),
+ * computes installed/update status against AppRegistry, and installs or upgrades
+ * them cleanly into `~/.dsh/app-center/apps/<appId>`.
+ */
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+} from 'node:fs'
+import { join, resolve, sep } from 'node:path'
+import {
+  deriveHasMainView,
+  normalizeCapabilities,
+  resolveDisplayMode,
+  type AppDisplayMode,
+  type AppManifestV2,
+  type BuiltinAppCatalogItem,
+} from '../shared/types.ts'
+import {
+  getBundlePath,
+  packageApp,
+  quitRunningApp,
+  runAppBuildIfPresent,
+  syncSdkFiles,
+  uninstallBundle,
+} from './packager.ts'
+import { isValidAppId, type AppRegistry } from './registry.ts'
+
+const MAX_INLINE_ICON_BYTES = 128 * 1024
+const MAX_INLINE_RASTER_BYTES = 512 * 1024
+
+export function compareSemver(a: string, b: string): number {
+  const parse = (v: string): [number, number, number, string] => {
+    const clean = String(v || '0.0.0').trim().replace(/^v/i, '')
+    const [core, pre = ''] = clean.split('-', 2)
+    const parts = core.split('.').map((n) => {
+      const num = Number.parseInt(n, 10)
+      return Number.isFinite(num) && num >= 0 ? num : 0
+    })
+    return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, pre]
+  }
+  const pa = parse(a)
+  const pb = parse(b)
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] !== pb[i]) return (pa[i] as number) - (pb[i] as number)
+  }
+  if (pa[3] === pb[3]) return 0
+  if (!pa[3]) return 1
+  if (!pb[3]) return -1
+  return pa[3] > pb[3] ? 1 : -1
+}
+
+function readBuiltinIconPreview(
+  dir: string,
+  iconFile?: string,
+): { iconSvg?: string; iconDataUrl?: string } {
+  const absDir = resolve(dir)
+  const readSvg = (rel: string): string | undefined => {
+    if (!rel.toLowerCase().endsWith('.svg')) return undefined
+    const p = resolve(absDir, rel)
+    if (p !== absDir && !p.startsWith(absDir + sep)) return undefined
+    if (!existsSync(p)) return undefined
+    try {
+      const st = statSync(p)
+      if (!st.isFile() || st.size > MAX_INLINE_ICON_BYTES) return undefined
+      const content = readFileSync(p, 'utf8')
+      if (!content.includes('<svg') || /<script\b/i.test(content)) return undefined
+      return content
+    } catch {
+      return undefined
+    }
+  }
+  const readRaster = (rel: string): string | undefined => {
+    const lower = rel.toLowerCase()
+    const mime = lower.endsWith('.png')
+      ? 'image/png'
+      : lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+        ? 'image/jpeg'
+        : lower.endsWith('.webp')
+          ? 'image/webp'
+          : null
+    if (!mime) return undefined
+    const p = resolve(absDir, rel)
+    if (p !== absDir && !p.startsWith(absDir + sep)) return undefined
+    if (!existsSync(p)) return undefined
+    try {
+      const st = statSync(p)
+      if (!st.isFile() || st.size === 0 || st.size > MAX_INLINE_RASTER_BYTES) return undefined
+      return `data:${mime};base64,${readFileSync(p).toString('base64')}`
+    } catch {
+      return undefined
+    }
+  }
+
+  if (iconFile) {
+    const svg = readSvg(iconFile)
+    if (svg) return { iconSvg: svg }
+    const raster = readRaster(iconFile)
+    if (raster) return { iconDataUrl: raster }
+  }
+  const fbSvg = readSvg('icon.svg')
+  if (fbSvg) return { iconSvg: fbSvg }
+  const fbPng = readRaster('icon.png')
+  if (fbPng) return { iconDataUrl: fbPng }
+  return {}
+}
+
+export function getBuiltinAppsRoot(pluginRoot: string): string {
+  return join(resolve(pluginRoot), 'builtin-apps')
+}
+
+export function readBuiltinAppManifest(
+  pluginRoot: string,
+  builtinId: string,
+): { dir: string; manifest: AppManifestV2 } | null {
+  if (!isValidAppId(builtinId)) return null
+  const dir = join(getBuiltinAppsRoot(pluginRoot), builtinId)
+  const manifestPath = join(dir, 'app.json')
+  if (!existsSync(manifestPath)) return null
+  try {
+    const raw = JSON.parse(readFileSync(manifestPath, 'utf8')) as Partial<AppManifestV2>
+    if (!raw || typeof raw !== 'object') return null
+    const id = typeof raw.id === 'string' && isValidAppId(raw.id) ? raw.id : builtinId
+    const manifest: AppManifestV2 = {
+      schemaVersion: 2,
+      id,
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : id,
+      description: typeof raw.description === 'string' ? raw.description : '',
+      version: typeof raw.version === 'string' && raw.version.trim() ? raw.version.trim() : '1.0.0',
+      icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : 'icon.svg',
+      displayMode:
+        raw.displayMode === 'sidebar' || raw.displayMode === 'app' || raw.displayMode === 'both'
+          ? raw.displayMode
+          : undefined,
+      hasMainView: typeof raw.hasMainView === 'boolean' ? raw.hasMainView : undefined,
+      category: typeof raw.category === 'string' ? raw.category : undefined,
+      highlights: Array.isArray(raw.highlights)
+        ? raw.highlights.filter((x): x is string => typeof x === 'string')
+        : undefined,
+      runtime: raw.runtime ?? {
+        type: 'native-shell',
+        entry: 'ui/index.html',
+        window: { width: 1120, height: 740, showOnLaunch: true },
+      },
+      capabilities: normalizeCapabilities(raw.capabilities),
+      permissions: {
+        cuaPolicy: raw.permissions?.cuaPolicy ?? 'ask',
+      },
+    }
+    return { dir, manifest }
+  } catch {
+    return null
+  }
+}
+
+export function listBuiltinApps(registry: AppRegistry): BuiltinAppCatalogItem[] {
+  const builtinsRoot = getBuiltinAppsRoot(registry.pluginRoot)
+  if (!existsSync(builtinsRoot)) return []
+
+  const installedIds = registry.listAppIds()
+  const installedByBuiltinId = new Map<string, AppManifestV2>()
+  for (const appId of installedIds) {
+    const m = registry.readManifest(appId)
+    if (!m) continue
+    if (m.source?.kind === 'builtin' && m.source.builtinId) {
+      installedByBuiltinId.set(m.source.builtinId, m)
+    } else if (!installedByBuiltinId.has(m.id)) {
+      installedByBuiltinId.set(m.id, m)
+    }
+  }
+
+  const items: BuiltinAppCatalogItem[] = []
+  for (const entry of readdirSync(builtinsRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !isValidAppId(entry.name)) continue
+    const loaded = readBuiltinAppManifest(registry.pluginRoot, entry.name)
+    if (!loaded) continue
+    const { dir, manifest } = loaded
+    const installedManifest = installedByBuiltinId.get(entry.name) ?? installedByBuiltinId.get(manifest.id)
+    const hasMainView = deriveHasMainView(manifest)
+    const suggestedDisplayMode = resolveDisplayMode(manifest, false)
+    const { iconSvg, iconDataUrl } = readBuiltinIconPreview(dir, manifest.icon)
+    const installedVersion = installedManifest?.version
+    const hasUpdate = Boolean(
+      installedManifest && compareSemver(manifest.version, installedVersion ?? '0.0.0') > 0,
+    )
+
+    items.push({
+      id: entry.name,
+      name: manifest.name,
+      description: manifest.description,
+      version: manifest.version,
+      category: manifest.category,
+      highlights: manifest.highlights,
+      icon: manifest.icon,
+      iconSvg,
+      iconDataUrl,
+      capabilities: normalizeCapabilities(manifest.capabilities),
+      hasMainView,
+      suggestedDisplayMode,
+      installed: Boolean(installedManifest),
+      installedAppId: installedManifest?.id,
+      installedVersion,
+      hasUpdate,
+    })
+  }
+
+  return items.sort((a, b) => a.id.localeCompare(b.id))
+}
+
+export interface InstallBuiltinOptions {
+  displayMode?: AppDisplayMode
+  overwrite?: boolean
+  targetAppId?: string
+  preserveDisplayMode?: boolean
+  shellBinaryPath?: string
+  skipCodesign?: boolean
+}
+
+export function installBuiltinApp(
+  registry: AppRegistry,
+  builtinId: string,
+  options?: InstallBuiltinOptions,
+): { appId: string; appDir: string; manifest: AppManifestV2 } {
+  const loaded = readBuiltinAppManifest(registry.pluginRoot, builtinId)
+  if (!loaded) {
+    throw new Error(`Built-in app "${builtinId}" not found.`)
+  }
+  const { dir: srcDir, manifest: srcManifest } = loaded
+  const appId = options?.targetAppId && isValidAppId(options.targetAppId)
+    ? options.targetAppId
+    : srcManifest.id
+  const appDir = registry.getAppDir(appId)
+  const existing = registry.readManifest(appId)
+
+  if (existing && !options?.overwrite) {
+    throw new Error(`App "${appId}" is already installed. Pass overwrite: true to reinstall or update.`)
+  }
+
+  registry.ensureDataDirs()
+  mkdirSync(appDir, { recursive: true })
+
+  // Copy all built-in app files while preserving user data folders (vault/, library/, data/) on overwrite
+  const preserveDirs = new Set(['vault', 'library', 'data', '.dsh-feedback'])
+  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === '.git') continue
+    if (existing && preserveDirs.has(entry.name) && existsSync(join(appDir, entry.name))) {
+      continue
+    }
+    const from = join(srcDir, entry.name)
+    const to = join(appDir, entry.name)
+    if (entry.isDirectory()) {
+      rmSync(to, { recursive: true, force: true })
+      cpSync(from, to, {
+        recursive: true,
+        force: true,
+        preserveTimestamps: true,
+        filter: (src) => !src.includes(`${sep}node_modules${sep}`) && !src.endsWith(`${sep}node_modules`),
+      })
+    } else {
+      cpSync(from, to, { force: true, preserveTimestamps: true })
+    }
+  }
+
+  // Sync latest SDK files into <appDir>/sdk/
+  syncSdkFiles(registry.pluginRoot, [join(appDir, 'sdk')])
+
+  // Compile TS only if ui/dist/ is missing (built-in apps ship prebuilt ui/dist/main.js!).
+  // If prebuilt dist exists, bump its mtime to now so incremental build checks recognize it as fresh.
+  const distDir = join(appDir, 'ui', 'dist')
+  const prebuiltJsFiles = existsSync(distDir)
+    ? readdirSync(distDir).filter((f) => f.endsWith('.js'))
+    : []
+  if (prebuiltJsFiles.length > 0) {
+    const nowDate = new Date()
+    for (const f of prebuiltJsFiles) {
+      try {
+        utimesSync(join(distDir, f), nowDate, nowDate)
+      } catch {
+        // best-effort mtime sync
+      }
+    }
+  } else {
+    runAppBuildIfPresent(appDir, { pluginRoot: registry.pluginRoot })
+  }
+
+  const hasMainView = deriveHasMainView(srcManifest)
+  const requestedMode = options?.displayMode
+  let displayMode: AppDisplayMode
+  if (!hasMainView) {
+    displayMode = 'app'
+  } else if (
+    requestedMode === 'sidebar' ||
+    requestedMode === 'app' ||
+    requestedMode === 'both'
+  ) {
+    displayMode = requestedMode
+  } else if (options?.preserveDisplayMode && existing?.displayMode) {
+    displayMode = existing.displayMode
+  } else {
+    displayMode = resolveDisplayMode(srcManifest, false)
+  }
+
+  const now = new Date().toISOString()
+  const finalManifest: AppManifestV2 = {
+    ...srcManifest,
+    id: appId,
+    name: existing?.name && options?.preserveDisplayMode ? existing.name : srcManifest.name,
+    displayMode,
+    hasMainView,
+    source: {
+      kind: 'builtin',
+      builtinId,
+      version: srcManifest.version,
+      installedAt: existing?.source?.installedAt ?? existing?.createdAt ?? now,
+      updatedAt: now,
+    },
+    permissions: {
+      cuaPolicy: existing?.permissions?.cuaPolicy ?? srcManifest.permissions?.cuaPolicy ?? 'ask',
+    },
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  }
+
+  const saved = registry.writeManifest(appId, finalManifest)
+  registry.registerDefaultHotkeysForApp(saved)
+  const token = registry.getOrCreateToken(appId)
+  const bundlePath = getBundlePath(saved.name, saved.id, registry.applicationsDir)
+
+  if (displayMode === 'app' || displayMode === 'both') {
+    if (existsSync(bundlePath)) {
+      try {
+        quitRunningApp(saved.id, bundlePath)
+      } catch {
+        // ignore
+      }
+    }
+    packageApp(appDir, saved, token, {
+      applicationsDir: registry.applicationsDir,
+      dataDir: registry.dataDir,
+      pluginRoot: registry.pluginRoot,
+      shellBinaryPath: options?.shellBinaryPath,
+      skipCodesign: options?.skipCodesign,
+    })
+  } else if (existsSync(bundlePath)) {
+    try {
+      quitRunningApp(saved.id, bundlePath)
+    } catch {
+      // ignore
+    }
+    uninstallBundle(bundlePath, registry.applicationsDir)
+  }
+
+  return { appId, appDir, manifest: saved }
+}

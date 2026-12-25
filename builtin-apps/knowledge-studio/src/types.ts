@@ -1,0 +1,166 @@
+export type SourceType = 'file' | 'url' | 'topic' | 'note' | 'audio'
+export type IngestStatus = 'processing' | 'ready' | 'error'
+export type NoteViewMode = 'read' | 'edit' | 'split'
+export type ActiveCenterView = 'home' | 'note' | 'artifact'
+export type PptThemeId = 'porcelain' | 'slate' | 'cobalt'
+
+export interface VaultDescriptor {
+  path: string
+  name: string
+  isDefault?: boolean
+  lastOpenedAt: string
+}
+
+/**
+ * Represents a standard Obsidian Markdown file (`*.md`) inside the active vault.
+ * Derived directly from the filesystem & YAML frontmatter — zero proprietary `index.json` needed!
+ */
+export interface KnowledgeItem {
+  id: string
+  title: string
+  aliases?: string[]
+  summary: string
+  /** Folder path relative to vault root (e.g. "产品方案" or "" for root). Kept as `topic` for compatibility. */
+  topic: string
+  tags: string[]
+  sourceType: SourceType
+  sourceRef: string
+  sourceFileName?: string
+  /** Path relative to active vault root (e.g. "产品方案/欢迎使用随记.md"). */
+  notePath: string
+  excerpt: string
+  wordCount: number
+  status: IngestStatus
+  errorMessage?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type WordBlock =
+  | { type: 'paragraph'; text: string }
+  | { type: 'bullet_list'; items: string[] }
+  | { type: 'numbered_list'; items: string[] }
+  | { type: 'table'; headers: string[]; rows: string[][] }
+  | { type: 'callout'; title?: string; text: string }
+  | { type: 'quote'; text: string }
+
+export interface WordSection {
+  heading: string
+  level?: 1 | 2 | 3
+  blocks: WordBlock[]
+}
+
+export interface WordDocumentSpec {
+  title: string
+  subtitle?: string
+  author?: string
+  date?: string
+  abstract?: string
+  sections: WordSection[]
+}
+
+export interface PptMetricCard {
+  value: string
+  label: string
+  delta?: string
+}
+
+export type PptSlideLayout = 'title' | 'content' | 'two-column' | 'metrics' | 'summary'
+
+export interface PptSlide {
+  layout: PptSlideLayout
+  title: string
+  kicker?: string
+  subtitle?: string
+  bullets?: string[]
+  callout?: string
+  leftTitle?: string
+  leftBullets?: string[]
+  rightTitle?: string
+  rightBullets?: string[]
+  metrics?: PptMetricCard[]
+  summary?: string
+  takeaways?: string[]
+  nextSteps?: string[]
+  notes?: string
+}
+
+export interface PptDeckSpec {
+  title: string
+  subtitle?: string
+  author?: string
+  date?: string
+  theme?: PptThemeId
+  slides: PptSlide[]
+}
+
+export type ExportFormat = 'docx' | 'pptx' | 'md'
+
+export interface ExportRecord {
+  id: string
+  title: string
+  format: ExportFormat
+  topic?: string
+  filePath?: string
+  sourceItemIds: string[]
+  createdAt: string
+  updatedAt: string
+  docSpec?: WordDocumentSpec
+  deckSpec?: PptDeckSpec
+  markdown?: string
+}
+
+export interface VaultIndex {
+  version: 2
+  vaultPath: string
+  vaultName: string
+  updatedAt: string
+  topics: string[]
+  folders: string[]
+  items: KnowledgeItem[]
+  exports: ExportRecord[]
+}
+
+export interface WikilinkRef {
+  raw: string
+  target: string
+  alias?: string
+  embed?: boolean
+}
+
+export interface BacklinkEntry {
+  sourceId: string
+  sourceTitle: string
+  sourceTopic: string
+  snippet: string
+}
+
+export interface BacklinkIndex {
+  outgoing: Map<string, string[]>
+  incoming: Map<string, BacklinkEntry[]>
+  unresolvedTargets: Map<string, string[]>
+}
+
+export interface ContextAttachment {
+  id: string
+  kind: 'note' | 'text' | 'file'
+  label: string
+  noteId?: string
+  exportId?: string
+  content: string
+  meta?: string
+}
+
+export type CapsuleIntentKind = 'note' | 'qa'
+
+export interface CapsuleIntentResult {
+  intent: CapsuleIntentKind
+  rawInput: string
+  title?: string
+  topic?: string
+  tags?: string[]
+  summary?: string
+  cleanedMarkdown?: string
+  suggestedLinks?: string[]
+  refinedQuestion?: string
+}

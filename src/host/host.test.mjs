@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createServer } from 'node:http'
 import {
   existsSync,
   mkdirSync,
@@ -17,22 +18,39 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
+  AppInstaller,
   AppRegistry,
+  AsyncConcurrencyQueue,
   CapabilityBridge,
+  HELPER_BUNDLE_ID,
+  HelperManager,
   LiveActivityTracker,
   PermissionManager,
   REMOTE_STT_PROVIDER_ID,
   REMOTE_TTS_PROVIDER_ID,
   apply,
+  assertSafePublicUrl,
+  buildHelperInfoPlist,
   buildInfoPlist,
+  compareSemver,
   createAppCenterRpcDispatcher,
   ensureRemoteVoiceCapabilities,
   extractSanitizedToolDetail,
   getVoiceStatus,
+  installBuiltinApp,
+  isPrivateOrReservedIp,
+  listBuiltinApps,
   normalizeSvgForIcon,
   packageApp,
+  packageAppById,
+  parseGitHubLocation,
+  parseNpmSpec,
+  parseStrictJsonOutput,
   readVisualHtmlFile,
+  resolveDefaultAppModels,
+  runAppBuildIfPresent,
   uninstallBundle,
+  validateArchiveEntries,
 } from '../../index.js'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -938,6 +956,7 @@ test('cordis.patch.yml & cross-plugin module resolution: presets valid and sibli
   assert.ok(existsSync(req.resolve('dsh-better-ptc')))
   assert.ok(existsSync(req.resolve('dsh-better-ask-user')))
   assert.ok(existsSync(req.resolve('dsh-better-ask-user/visual-mode')))
+  assert.ok(existsSync(req.resolve('@changfenhuang/dsh-genui')))
   assert.ok(existsSync(join(PLUGIN_ROOT, 'skills', 'uiux-design', 'SKILL.md')))
   assert.equal(
     (patchText.match(/resolve\('dsh-app-center\/package\.json'\)\), 'skills'\)/g) || []).length,
@@ -1463,13 +1482,13 @@ test('Live-test Host fixes: subagent exclusion + activeSubagents count, LiveActi
     const owner = { principal: { kind: 'owner' } }
     const sig = new AbortController().signal
 
-    // 1. startCreate saves raw idea in initialPrompt AND injects HARD STEP-0 GATE in dispatched prompt
+    // 1. startCreate saves raw idea in initialPrompt AND injects smart prototype gate in dispatched prompt
     const rawIdea = '做一个悬浮窗语音速记'
     const created = await rpc('startCreate', { idea: rawIdea, name: 'VoicePad' }, sig, owner)
     assert.equal(created.ok, true)
     const parentSid = created.value.sessionId
     const dispatchedText = prompts.at(-1)?.req.content?.[0]?.text ?? ''
-    assert.ok(dispatchedText.includes('HARD STEP-0 GATE'), 'dispatched prompt must include HARD STEP-0 GATE')
+    assert.ok(dispatchedText.includes('智能原型闸门'), 'dispatched prompt must include smart prototype gate')
     assert.ok(dispatchedText.includes('ask_user_question') && dispatchedText.includes('prototypes/*.html'))
     assert.equal(registry.getSessionTag(parentSid)?.initialPrompt, rawIdea)
 
@@ -1575,7 +1594,7 @@ test('Live-test Host fixes: subagent exclusion + activeSubagents count, LiveActi
     assert.equal(iterEmpty.ok, true)
     const emptyPromptText = prompts.at(-1)?.req.content?.[0]?.text ?? ''
     assert.ok(emptyPromptText.includes('allowTextOnly: true'), 'empty startIterate must instruct allowTextOnly: true')
-    assert.ok(emptyPromptText.includes('不要先写任何 `prototypes/*.html`'))
+    assert.ok(emptyPromptText.includes('不先写原型'))
 
     const iterWithInstr = await rpc(
       'startIterate',
@@ -1693,7 +1712,7 @@ test('v0.3 UX: external floating CUA prompter, quick-edit iterate + status, pend
     assert.ok(iterRes.sessionId)
     const lastPrompt = prompts.at(-1)?.req.content
     assert.ok(Array.isArray(lastPrompt) && lastPrompt.length === 2, 'should attach text + PNG image block')
-    assert.ok(lastPrompt[0].text.includes('圈选速改快速通道'))
+    assert.ok(lastPrompt[0].text.includes('圈选速改需求'))
     assert.equal(lastPrompt[1].type, 'image')
 
     const statusRes = await fetch(`${bridgeInfo.httpUrl}/v1/app/iterate/${encodeURIComponent(iterRes.sessionId)}/status`, {
@@ -1867,7 +1886,7 @@ test('v0.4 features: skipSelfVerify toggle, native modelCatalog/selectModel, las
     )
     assert.equal(autoVerifyCreated.ok, true)
     const defaultPromptText = prompts.at(-1)?.req.content[0].text ?? ''
-    assert.ok(!defaultPromptText.includes('跳过耗时自动校验'))
+    assert.ok(!defaultPromptText.includes('跳过耗时 CUA/截图自测'))
 
     // 2b. startCreate with explicit skipSelfVerify=true (user turned OFF auto-verify) + explicit model selection
     const created = await rpc(
@@ -1885,8 +1904,8 @@ test('v0.4 features: skipSelfVerify toggle, native modelCatalog/selectModel, las
     assert.equal(modelSwitches.length, 1)
     assert.equal(modelSwitches[0].reasoningEffort, 'high')
     const createPromptText = prompts.at(-1)?.req.content[0].text ?? ''
-    assert.ok(createPromptText.includes('跳过耗时自动校验'))
-    assert.ok(createPromptText.includes('严禁') && createPromptText.includes('CUA'))
+    assert.ok(createPromptText.includes('跳过耗时 CUA/截图自测'))
+    assert.ok(createPromptText.includes('CUA'))
 
     // 3. getCreationPromptStatus surfaces lastAssistantText
     const statusRes = await rpc('getCreationPromptStatus', { sessionId: created.value.sessionId }, sig, owner)
@@ -2079,6 +2098,1384 @@ test('Quick-Edit regression: mediaType image block + non-vision model fallback +
     ).then((r) => r.json())
     assert.equal(stRes.ok, true)
     assert.equal(stRes.speechAvailable, true)
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})
+
+test('v0.5 Pillar 1 & 3: TS draft scaffold, icon cache, incremental build skip, 3 displayModes, updateAppMeta, and embedded Bridge UI/system/net routes', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  try {
+    const info = await bridge.start()
+    const rpc = createAppCenterRpcDispatcher({
+      ctx,
+      registry,
+      permissions,
+      bridge,
+      skipCodesign: true,
+      quitRunningApp: () => ({ quitAttempted: true, signaledPids: [] }),
+      launchBundle: (bundlePath) => ({ bundlePath, launched: true }),
+    })
+    const owner = { principal: { kind: 'owner' } }
+    const sig = new AbortController().signal
+
+    // 1. Draft creation directly scaffolds strict TS + esbuild + displayMode: 'sidebar'
+    const draft = registry.createDraftApp({ idea: 'Fast TS App', name: 'FastApp' })
+    assert.equal(draft.manifest.displayMode, 'sidebar')
+    assert.equal(draft.manifest.hasMainView, true)
+    assert.ok(existsSync(join(draft.appDir, 'tsconfig.json')))
+    assert.ok(existsSync(join(draft.appDir, 'src/main.ts')))
+    assert.ok(existsSync(join(draft.appDir, 'scripts/build.mjs')))
+    assert.ok(existsSync(join(draft.appDir, '.gitignore')))
+
+    // 2. Incremental build runs first time and skips second time when ui/dist/main.js is fresh
+    const b1 = runAppBuildIfPresent(draft.appDir)
+    assert.equal(b1.ran, true)
+    assert.ok(existsSync(join(draft.appDir, 'ui/dist/main.js')))
+    const b2 = runAppBuildIfPresent(draft.appDir)
+    assert.equal(b2.ran, false)
+    assert.equal(b2.skipped, true)
+
+    // 3. launchApp on sidebar-only app returns launched: false & mode: 'sidebar' without creating .app
+    const launchSidebar = await rpc('launchApp', { appId: draft.appId }, sig, owner)
+    assert.equal(launchSidebar.ok, true)
+    assert.equal(launchSidebar.value.launched, false)
+    assert.equal(launchSidebar.value.mode, 'sidebar')
+
+    // 4. updateAppMeta: switch sidebar -> both (auto-packages .app + caches .icns), rename, update SVG icon, switch back -> sidebar (uninstalls .app)
+    const toBoth = await rpc(
+      'updateAppMeta',
+      { appId: draft.appId, displayMode: 'both' },
+      sig,
+      owner,
+    )
+    assert.equal(toBoth.ok, true)
+    assert.equal(toBoth.value.app.displayMode, 'both')
+    assert.equal(toBoth.value.app.bundleInstalled, true)
+    assert.ok(toBoth.value.app.embedUrl?.includes(`/v1/apps/${draft.appId}/t/`))
+    assert.ok(toBoth.value.app.embedUrl?.includes('/ui/index.html'))
+    assert.ok(existsSync(join(dirs.dataDir, '.icon-cache')), '.icon-cache directory should be populated')
+
+    const oldBundle = toBoth.value.app.bundlePath
+    const renamed = await rpc(
+      'updateAppMeta',
+      {
+        appId: draft.appId,
+        name: 'FastApp Renamed',
+        description: 'Updated description',
+        iconSvg: '<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg"><rect width="1024" height="1024" rx="220" fill="#4176E6"/></svg>',
+      },
+      sig,
+      owner,
+    )
+    assert.equal(renamed.ok, true)
+    assert.equal(renamed.value.app.name, 'FastApp Renamed')
+    assert.equal(renamed.value.app.description, 'Updated description')
+    assert.equal(existsSync(oldBundle), false, 'old .app bundle must be removed on rename')
+    assert.equal(existsSync(renamed.value.app.bundlePath), true, 'new .app bundle must exist after rename')
+
+    const toSidebar = await rpc(
+      'updateAppMeta',
+      { appId: draft.appId, displayMode: 'sidebar' },
+      sig,
+      owner,
+    )
+    assert.equal(toSidebar.ok, true)
+    assert.equal(toSidebar.value.app.displayMode, 'sidebar')
+    assert.equal(toSidebar.value.app.bundleInstalled, false)
+    assert.equal(existsSync(renamed.value.app.bundlePath), false, 'bundle must be uninstalled when switching to sidebar-only')
+
+    // 5. Bridge embedded UI hosting: token-in-path works for CSS/@font-face/ES modules with zero cookies/Referer,
+    // HTML auto-injects __DSH_APP_EMBED__, legacy ?token= + Cookie still works, 401 on bad token, 404 on traversal
+    const unauthUi = await fetch(`${info.httpUrl}/v1/apps/${draft.appId}/ui/index.html`)
+    assert.equal(unauthUi.status, 401)
+    const badPathTok = await fetch(`${info.httpUrl}/v1/apps/${draft.appId}/t/wrong-tok/ui/index.html`)
+    assert.equal(badPathTok.status, 401)
+
+    const htmlRes = await fetch(toSidebar.value.app.embedUrl)
+    assert.equal(htmlRes.status, 200)
+    const htmlText = await htmlRes.text()
+    assert.ok(htmlText.includes('window.__DSH_APP_EMBED__='))
+    assert.ok(htmlText.includes(`"appId":"${draft.appId}"`))
+
+    // Nested relative asset (like CSS -> ./vendor/fonts/*.woff2) loads cleanly under token-in-path with NO Cookie & NO Referer!
+    const nestedDir = join(draft.appDir, 'ui', 'vendor', 'fonts')
+    mkdirSync(nestedDir, { recursive: true })
+    writeFileSync(join(nestedDir, 'test.woff2'), Buffer.from('wOF2'))
+    const cssUrl = new URL('./styles.css', toSidebar.value.app.embedUrl)
+    const fontUrl = new URL('./vendor/fonts/test.woff2', toSidebar.value.app.embedUrl)
+    const cssRes = await fetch(cssUrl)
+    assert.equal(cssRes.status, 200)
+    assert.ok((await cssRes.text()).includes('.app-shell'))
+    const fontRes = await fetch(fontUrl)
+    assert.equal(fontRes.status, 200)
+    assert.equal(fontRes.headers.get('content-type'), 'font/woff2')
+
+    // Legacy ?token= route also works and sets Cookie
+    const legacyRes = await fetch(`${info.httpUrl}/v1/apps/${draft.appId}/ui/index.html?token=${encodeURIComponent(draft.appToken)}`)
+    assert.equal(legacyRes.status, 200)
+    const setCookie = legacyRes.headers.get('set-cookie') || ''
+    assert.ok(setCookie.includes('dsh_app_tok_'))
+    const legacyCss = await fetch(`${info.httpUrl}/v1/apps/${draft.appId}/ui/styles.css`, {
+      headers: { Cookie: setCookie.split(';')[0] },
+    })
+    assert.equal(legacyCss.status, 200)
+
+    // Public /sdk/dsh-app-sdk.js loads cleanly; traversal (encoded slash & raw) blocked
+    const sdkRes = await fetch(`${info.httpUrl}/sdk/dsh-app-sdk.js`)
+    assert.equal(sdkRes.status, 200)
+    const travRes = await fetch(`${info.httpUrl}/v1/apps/${draft.appId}/t/${encodeURIComponent(draft.appToken)}/ui/..%2f..%2ftokens.json`)
+    assert.equal(travRes.status, 404)
+    const rawTravRes = await fetch(`${info.httpUrl}/v1/apps/${draft.appId}/ui/../../tokens.json?token=${encodeURIComponent(draft.appToken)}`)
+    assert.ok(rawTravRes.status === 401 || rawTravRes.status === 404)
+
+    // 6. Bridge /v1/system/* (write-file, read-file utf8 & base64, list-dir, protected path guard)
+    const authHeaders = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+    const writeRes = await fetch(`${info.httpUrl}/v1/system/write-file`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ path: 'vault/hello.md', content: '# Hello Vault' }),
+    }).then((r) => r.json())
+    assert.equal(writeRes.ok, true)
+
+    const readUtf8 = await fetch(`${info.httpUrl}/v1/system/read-file`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ path: 'vault/hello.md', encoding: 'utf8' }),
+    }).then((r) => r.json())
+    assert.equal(readUtf8.ok, true)
+    assert.equal(readUtf8.content, '# Hello Vault')
+
+    const readB64 = await fetch(`${info.httpUrl}/v1/system/read-file`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ path: 'vault/hello.md', encoding: 'base64' }),
+    }).then((r) => r.json())
+    assert.equal(Buffer.from(readB64.content, 'base64').toString('utf8'), '# Hello Vault')
+
+    const listRes = await fetch(`${info.httpUrl}/v1/system/list-dir`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ path: 'vault', recursive: true }),
+    }).then((r) => r.json())
+    assert.equal(listRes.ok, true)
+    assert.equal(listRes.entries.length, 1)
+    assert.equal(listRes.entries[0].name, 'hello.md')
+
+    // Sensitive path guard denies ~/.ssh
+    const deniedSsh = await fetch(`${info.httpUrl}/v1/system/read-file`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ path: '~/.ssh/id_rsa' }),
+    })
+    assert.equal(deniedSsh.status, 403)
+
+    // 7. Bridge /v1/net/fetch SSRF guard blocks loopback, metadata, private LAN, and non-http protocols
+    assert.equal(isPrivateOrReservedIp('127.0.0.1'), true)
+    assert.equal(isPrivateOrReservedIp('169.254.169.254'), true)
+    assert.equal(isPrivateOrReservedIp('10.0.0.5'), true)
+    assert.equal(isPrivateOrReservedIp('192.168.1.10'), true)
+    assert.equal(isPrivateOrReservedIp('::1'), true)
+    assert.equal(isPrivateOrReservedIp('8.8.8.8'), false)
+    await assert.rejects(() => assertSafePublicUrl('http://127.0.0.1:8080/secret'), /Blocked/)
+    await assert.rejects(() => assertSafePublicUrl('http://169.254.169.254/latest/meta-data/'), /Blocked/)
+    await assert.rejects(() => assertSafePublicUrl('file:///etc/passwd'), /Unsupported protocol/)
+
+    const ssrfRes = await fetch(`${info.httpUrl}/v1/net/fetch`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ url: 'http://127.0.0.1:1/test' }),
+    })
+    assert.equal(ssrfRes.status, 403)
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})
+
+test('v0.5 Pillar 2 & 4: External App Installer (local, tar.gz, zip-slip guard, parsers, updates) & Built-in Apps Catalog', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+
+  // Create a fake pluginRoot containing builtin-apps/demo-builtin
+  const fakePluginRoot = join(dirs.base, 'plugin-root')
+  mkdirSync(join(fakePluginRoot, 'sdk'), { recursive: true })
+  mkdirSync(join(fakePluginRoot, 'builtin-apps', 'demo-builtin', 'ui', 'dist'), { recursive: true })
+  writeFileSync(join(fakePluginRoot, 'sdk', 'dsh-app-sdk.js'), '// sdk')
+  writeFileSync(
+    join(fakePluginRoot, 'builtin-apps', 'demo-builtin', 'app.json'),
+    JSON.stringify({
+      schemaVersion: 2,
+      id: 'demo-builtin',
+      name: 'Demo Builtin',
+      description: 'Flagship built-in app',
+      version: '1.0.0',
+      icon: 'icon.svg',
+      displayMode: 'sidebar',
+      hasMainView: true,
+      category: 'productivity',
+      highlights: ['Fast', 'Local-first'],
+      capabilities: { agent: true, workspace: true },
+    }),
+  )
+  writeFileSync(
+    join(fakePluginRoot, 'builtin-apps', 'demo-builtin', 'icon.svg'),
+    '<svg viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#4176E6"/></svg>',
+  )
+  writeFileSync(join(fakePluginRoot, 'builtin-apps', 'demo-builtin', 'ui', 'index.html'), '<h1>Builtin</h1>')
+  writeFileSync(join(fakePluginRoot, 'builtin-apps', 'demo-builtin', 'ui', 'dist', 'main.js'), '// built')
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: fakePluginRoot,
+  })
+  const installer = new AppInstaller(registry)
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  try {
+    await bridge.start()
+
+    // 1. GitHub, npm, semver & zip-slip parsers
+    const gh1 = parseGitHubLocation('omdsh-dev/cool-app@v1.2.0')
+    assert.equal(gh1.owner, 'omdsh-dev')
+    assert.equal(gh1.repo, 'cool-app')
+    assert.equal(gh1.ref, 'v1.2.0')
+    const gh2 = parseGitHubLocation('https://github.com/omdsh-dev/mono/tree/main/apps/notes')
+    assert.equal(gh2.ref, 'main')
+    assert.equal(gh2.subpath, 'apps/notes')
+
+    const npm1 = parseNpmSpec('@scope/dsh-app@2.1.0')
+    assert.equal(npm1.packageName, '@scope/dsh-app')
+    assert.equal(npm1.version, '2.1.0')
+    assert.equal(compareSemver('1.2.0', '1.1.9') > 0, true)
+
+    assert.throws(() => validateArchiveEntries(['../evil.txt'], dirs.base), /unsafe path traversal/)
+    assert.throws(() => validateArchiveEntries(['/etc/passwd'], dirs.base), /unsafe absolute path/)
+
+    // 2. Local directory inspect -> confirm (sidebar) -> checkUpdate -> updateInstalledApp
+    const localSrc = join(dirs.base, 'local-ext-app')
+    mkdirSync(join(localSrc, 'ui'), { recursive: true })
+    writeFileSync(
+      join(localSrc, 'app.json'),
+      JSON.stringify({
+        schemaVersion: 2,
+        id: 'ext-notes',
+        name: 'Ext Notes',
+        description: 'External local app',
+        version: '0.1.0',
+        icon: 'icon.svg',
+        hasMainView: true,
+        capabilities: { agent: true, workspace: true },
+      }),
+    )
+    writeFileSync(join(localSrc, 'ui', 'index.html'), '<h1>Ext v0.1.0</h1>')
+
+    const preview = await installer.inspectInstallSource({
+      sourceType: 'local',
+      location: localSrc,
+    })
+    assert.equal(preview.candidates.length, 1)
+    assert.equal(preview.candidates[0].id, 'ext-notes')
+    assert.equal(preview.candidates[0].suggestedDisplayMode, 'sidebar')
+
+    const installed = installer.confirmInstallApp(
+      {
+        stagingId: preview.stagingId,
+        candidateIndex: 0,
+        displayMode: 'sidebar',
+      },
+      { shellBinaryPath: join(PLUGIN_ROOT, 'native/bin/dsh-app-shell'), skipCodesign: true },
+    )
+    assert.equal(installed.appId, 'ext-notes')
+    assert.equal(installed.manifest.displayMode, 'sidebar')
+    assert.equal(installed.manifest.source?.kind, 'local')
+
+    // Bump source version -> checkAppUpdate detects update -> updateInstalledApp upgrades cleanly
+    writeFileSync(
+      join(localSrc, 'app.json'),
+      JSON.stringify({
+        schemaVersion: 2,
+        id: 'ext-notes',
+        name: 'Ext Notes',
+        description: 'External local app v2',
+        version: '0.2.0',
+        icon: 'icon.svg',
+        hasMainView: true,
+      }),
+    )
+    const updCheck = await installer.checkAppUpdate('ext-notes')
+    assert.equal(updCheck.hasUpdate, true)
+    assert.equal(updCheck.latestVersion, '0.2.0')
+    const updated = await installer.updateInstalledApp('ext-notes', {
+      shellBinaryPath: join(PLUGIN_ROOT, 'native/bin/dsh-app-shell'),
+      skipCodesign: true,
+    })
+    assert.equal(updated.manifest.version, '0.2.0')
+
+    // 3. Archive (.tar.gz) install + cancelInstallStaging
+    const tgzPath = join(dirs.base, 'ext-notes.tar.gz')
+    const tarRes = spawnSync('/usr/bin/tar', ['-czf', tgzPath, '-C', dirs.base, 'local-ext-app'])
+    assert.equal(tarRes.status, 0)
+    const archPreview = await installer.inspectInstallSource({
+      sourceType: 'archive',
+      location: tgzPath,
+    })
+    assert.equal(archPreview.candidates.length, 1)
+    assert.equal(installer.cancelStaging(archPreview.stagingId), true)
+
+    // 4. Built-in Apps catalog, install, preserve vault/ data on update
+    const catalog1 = listBuiltinApps(registry)
+    assert.equal(catalog1.length, 1)
+    assert.equal(catalog1[0].installed, false)
+    assert.equal(catalog1[0].highlights?.length, 2)
+
+    const bi = installBuiltinApp(registry, 'demo-builtin', {
+      displayMode: 'sidebar',
+      shellBinaryPath: join(PLUGIN_ROOT, 'native/bin/dsh-app-shell'),
+      skipCodesign: true,
+    })
+    assert.equal(bi.manifest.source?.kind, 'builtin')
+    assert.equal(bi.manifest.displayMode, 'sidebar')
+
+    // Simulate user data in vault/ and newer built-in version 1.1.0
+    mkdirSync(join(bi.appDir, 'vault'), { recursive: true })
+    writeFileSync(join(bi.appDir, 'vault', 'my-note.md'), 'keep me!', 'utf8')
+    writeFileSync(
+      join(fakePluginRoot, 'builtin-apps', 'demo-builtin', 'app.json'),
+      JSON.stringify({
+        schemaVersion: 2,
+        id: 'demo-builtin',
+        name: 'Demo Builtin',
+        description: 'Flagship built-in app',
+        version: '1.1.0',
+        icon: 'icon.svg',
+        displayMode: 'sidebar',
+        hasMainView: true,
+      }),
+    )
+    const catalog2 = listBuiltinApps(registry)
+    assert.equal(catalog2[0].installed, true)
+    assert.equal(catalog2[0].hasUpdate, true)
+
+    await installer.updateInstalledApp('demo-builtin', {
+      shellBinaryPath: join(PLUGIN_ROOT, 'native/bin/dsh-app-shell'),
+      skipCodesign: true,
+    })
+    assert.equal(registry.readManifest('demo-builtin')?.version, '1.1.0')
+    assert.equal(readFileSync(join(bi.appDir, 'vault', 'my-note.md'), 'utf8'), 'keep me!')
+  } finally {
+    installer.dispose()
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})
+
+test('v0.5 Pillar 5: Versioned Onboarding v2 & dynamic Better PTC / Better Ask scope hot-switching', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+  let activeAskFilter = undefined
+  let activePtcFilter = undefined
+  let activeVisualChatFilter = undefined
+  const registeredRpc = new Map()
+  const disposeCallbacks = []
+
+  const services = {
+    connection: {
+      rpc: {
+        handle(channel, fn) {
+          registeredRpc.set(channel, fn)
+          return () => registeredRpc.delete(channel)
+        },
+      },
+    },
+    webServer: { register: () => () => {} },
+    sessionController: ctx.sessionController,
+    betterAskUser: {
+      requireVisualForPreset: () => () => {},
+      setSessionScopeFilter(fn) {
+        activeAskFilter = fn
+      },
+    },
+    betterPtc: {
+      setScopeFilter(fn) {
+        activePtcFilter = fn
+      },
+    },
+    visualChat: {
+      setScopeFilter(fn) {
+        activeVisualChatFilter = fn
+      },
+    },
+  }
+
+  const fakeCtx = {
+    get: (k) => services[k],
+    inject(deps, cb) {
+      if (deps.every((d) => services[d] !== undefined)) {
+        cb(fakeCtx)
+      }
+    },
+    on(ev, cb) {
+      if (ev === 'dispose') disposeCallbacks.push(cb)
+      return () => {}
+    },
+  }
+
+  const prevDataDir = process.env.DSH_APP_CENTER_DIR
+  const prevAppsDir = process.env.DSH_APP_CENTER_APPLICATIONS_DIR
+  process.env.DSH_APP_CENTER_DIR = dirs.dataDir
+  process.env.DSH_APP_CENTER_APPLICATIONS_DIR = dirs.applicationsDir
+
+  try {
+    apply(fakeCtx)
+    const rpc = registeredRpc.get('/app-center')
+    const owner = { principal: { kind: 'owner' } }
+    const sig = new AbortController().signal
+
+    // Default state: onboardingCompletedVersion === 0, currentOnboardingVersion === 3, scopes default
+    const st0 = await rpc('getState', {}, sig, owner)
+    assert.equal(st0.ok, true)
+    assert.equal(st0.value.onboardingCompletedVersion, 0)
+    assert.equal(st0.value.currentOnboardingVersion, 3)
+    assert.deepEqual(st0.value.pluginScopes, {
+      betterPtc: 'app-center-only',
+      betterAsk: 'app-center-only',
+      visualChat: 'all',
+    })
+
+    // Dynamic filters installed immediately: betterAsk/betterPtc app-center-only
+    assert.equal(typeof activeAskFilter, 'function')
+    assert.equal(typeof activePtcFilter, 'function')
+    assert.equal(activeAskFilter({ preset: 'app-center-ordinary' }), true)
+    assert.equal(activeAskFilter({ preset: 'ptc', cwd: '/tmp/other-project' }), false)
+    assert.equal(activePtcFilter({ spec: { cwd: join(dirs.dataDir, 'apps', 'demo') } }), true)
+    assert.equal(activePtcFilter({ spec: { cwd: '/tmp/other-project' } }), false)
+
+    // completeOnboarding switches betterPtc -> 'all', keeps betterAsk -> 'app-center-only' live!
+    const doneRes = await rpc(
+      'completeOnboarding',
+      {
+        version: 3,
+        mode: 'ordinary',
+        pluginScopes: { betterPtc: 'all', betterAsk: 'app-center-only' },
+      },
+      sig,
+      owner,
+    )
+    assert.equal(doneRes.ok, true)
+    assert.equal(doneRes.value.onboardingCompletedVersion, 3)
+    assert.equal(activePtcFilter, null)
+    assert.equal(typeof activeAskFilter, 'function')
+
+    // setPluginScopes hot-switches betterAsk -> 'all', betterPtc -> 'app-center-only'
+    const scopeRes = await rpc(
+      'setPluginScopes',
+      { pluginScopes: { betterAsk: 'all', betterPtc: 'app-center-only' } },
+      sig,
+      owner,
+    )
+    assert.equal(scopeRes.ok, true)
+    assert.equal(activeAskFilter, null)
+    assert.equal(typeof activePtcFilter, 'function')
+  } finally {
+    for (const cb of disposeCallbacks) cb()
+    await new Promise((r) => setTimeout(r, 30))
+    if (prevDataDir === undefined) delete process.env.DSH_APP_CENTER_DIR
+    else process.env.DSH_APP_CENTER_DIR = prevDataDir
+    if (prevAppsDir === undefined) delete process.env.DSH_APP_CENTER_APPLICATIONS_DIR
+    else process.env.DSH_APP_CENTER_APPLICATIONS_DIR = prevAppsDir
+    dirs.cleanup()
+  }
+})
+
+test('v0.5 P1 regression: real built-in apps install & package as .app out-of-the-box (fresh dist mtime + DSH_APP_CENTER_PLUGIN_ROOT/NODE_PATH)', () => {
+  const dirs = makeTempDirs()
+  try {
+    const registry = new AppRegistry({
+      dataDir: dirs.dataDir,
+      applicationsDir: dirs.applicationsDir,
+      pluginRoot: PLUGIN_ROOT,
+    })
+    const shellBin = join(PLUGIN_ROOT, 'native/bin/dsh-app-shell')
+    for (const builtinId of ['knowledge-studio', 'paper-reader']) {
+      const installed = installBuiltinApp(registry, builtinId, {
+        displayMode: 'both',
+        shellBinaryPath: shellBin,
+        skipCodesign: true,
+      })
+      assert.equal(installed.manifest.displayMode, 'both')
+
+      // Incremental build check skips cleanly because prebuilt ui/dist/main.js mtime is fresh
+      const inc = runAppBuildIfPresent(installed.appDir, { pluginRoot: PLUGIN_ROOT })
+      assert.equal(inc.ran, false)
+      assert.equal(inc.skipped, true)
+
+      // Packaging via packageAppById works out-of-the-box with zero manual touch
+      const packed = packageAppById(installed.appId, {
+        dataDir: dirs.dataDir,
+        applicationsDir: dirs.applicationsDir,
+        pluginRoot: PLUGIN_ROOT,
+        shellBinaryPath: shellBin,
+      })
+      assert.equal(packed.signed, true)
+      assert.ok(existsSync(packed.bundlePath))
+
+      // Forced rebuild from isolated temp appDir also succeeds via DSH_APP_CENTER_PLUGIN_ROOT + NODE_PATH
+      const forced = runAppBuildIfPresent(installed.appDir, {
+        force: true,
+        pluginRoot: PLUGIN_ROOT,
+      })
+      assert.equal(forced.ran, true)
+    }
+  } finally {
+    dirs.cleanup()
+  }
+})
+
+test('Upgrade A: Global App Models (DeepSeek Flash high/low defaults, setAppModels RPC) & Zero-Session Direct LLM API (/v1/llm/*)', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+  let sessionCreateCount = 0
+  const selectedSessionModels = []
+  const llmStreamCalls = []
+
+  const origCreate = ctx.sessionController.create
+  ctx.sessionController.create = async (req) => {
+    sessionCreateCount += 1
+    return origCreate(req)
+  }
+  ctx.sessionController.selectModel = async (req) => {
+    selectedSessionModels.push(req)
+    return { ok: true }
+  }
+  ctx.sessionController.modelCatalog = async () => ({
+    default: { provider: 'openai', model: 'gpt-4o' },
+    routableProviders: ['openai', 'deepseek'],
+    groups: [
+      {
+        id: 'openai',
+        name: 'OpenAI',
+        models: [{ id: 'gpt-4o', name: 'GPT-4o' }],
+      },
+      {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        models: [
+          {
+            id: 'deepseek-v4-flash',
+            name: 'DeepSeek Flash',
+            reasoning: {
+              defaultEffort: 'medium',
+              efforts: [
+                { id: 'low', name: 'Low' },
+                { id: 'medium', name: 'Medium' },
+                { id: 'high', name: 'High' },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+    failures: [],
+  })
+
+  ctx.llm = {
+    async *stream(options) {
+      llmStreamCalls.push(options)
+      yield { type: 'reasoning-delta', index: 0, text: 'thinking...' }
+      yield { type: 'text-delta', index: 1, text: 'Hello ' }
+      yield { type: 'text-delta', index: 1, text: 'zero-session!' }
+      yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  }
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  try {
+    const info = await bridge.start()
+    const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge })
+    const owner = { principal: { kind: 'owner' } }
+    const sig = new AbortController().signal
+
+    // 1. resolveDefaultAppModels picks DeepSeek Flash (high / low) and falls back cleanly when Flash absent
+    const fallbackDef = resolveDefaultAppModels({
+      default: { provider: 'openai', model: 'gpt-4o' },
+      routableProviders: ['openai'],
+      groups: [{ id: 'openai', name: 'OpenAI', models: [{ id: 'gpt-4o', name: 'GPT-4o' }] }],
+      failures: [],
+    })
+    assert.equal(fallbackDef.primary?.model, 'gpt-4o')
+    assert.equal(fallbackDef.auxiliary?.model, 'gpt-4o')
+
+    // 2. getState returns effective DeepSeek Flash High / Low by default
+    const st0 = await rpc('getState', {}, sig, owner)
+    assert.equal(st0.ok, true)
+    assert.equal(st0.value.appModels.configured.primary, null)
+    assert.equal(st0.value.appModels.configured.auxiliary, null)
+    assert.deepEqual(st0.value.appModels.effective.primary, {
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      reasoningEffort: 'high',
+    })
+    assert.deepEqual(st0.value.appModels.effective.auxiliary, {
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      reasoningEffort: 'low',
+    })
+
+    // 3. Bridge /v1/llm/models, /v1/llm/complete, /v1/llm/stream call ctx.llm.stream directly with ZERO sessionController.create!
+    const draft = registry.createDraftApp({ idea: 'LLM Test App', name: 'LlmTester' })
+    const headers = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+
+    const modelsRes = await fetch(`${info.httpUrl}/v1/llm/models`, { headers }).then((r) => r.json())
+    assert.equal(modelsRes.ok, true)
+    assert.equal(modelsRes.effective.primary.model, 'deepseek-v4-flash')
+    assert.equal(modelsRes.effective.primary.reasoningEffort, 'high')
+    assert.equal(modelsRes.effective.auxiliary.reasoningEffort, 'low')
+
+    const compAux = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        role: 'auxiliary',
+        system: 'Translate cleanly.',
+        prompt: 'Hello',
+      }),
+    }).then((r) => r.json())
+    assert.equal(compAux.ok, true)
+    assert.equal(compAux.text, 'Hello zero-session!')
+    assert.equal(compAux.reasoning, 'thinking...')
+    assert.equal(compAux.usage?.totalTokens, 15)
+    assert.equal(compAux.model.model, 'deepseek-v4-flash')
+    assert.equal(compAux.model.reasoningEffort, 'low')
+
+    // SSE stream with primary role
+    const streamRes = await fetch(`${info.httpUrl}/v1/llm/stream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        role: 'primary',
+        messages: [
+          { role: 'user', content: 'Summarize paper' },
+          { role: 'assistant', content: 'Sure' },
+          { role: 'user', content: 'Go ahead' },
+        ],
+      }),
+    })
+    assert.equal(streamRes.status, 200)
+    assert.ok(streamRes.headers.get('content-type')?.includes('text/event-stream'))
+    const sseText = await streamRes.text()
+    assert.ok(sseText.includes('"type":"reasoning-delta"'))
+    assert.ok(sseText.includes('"type":"text-delta"'))
+    assert.ok(sseText.includes('"type":"done"'))
+    assert.equal(llmStreamCalls.at(-1)?.reasoningEffort, 'high')
+    assert.equal(sessionCreateCount, 0, 'Direct /v1/llm/* MUST NOT create any DSH session!')
+
+    // 4. setAppModels RPC persists override & resets back to default on null
+    const setCustom = await rpc(
+      'setAppModels',
+      { primary: { provider: 'openai', model: 'gpt-4o' } },
+      sig,
+      owner,
+    )
+    assert.equal(setCustom.ok, true)
+    assert.equal(setCustom.value.appModels.effective.primary?.model, 'gpt-4o')
+    assert.equal(setCustom.value.appModels.effective.auxiliary?.model, 'deepseek-v4-flash')
+
+    // POST /v1/agent/sessions without explicit model auto-applies effective primary model (gpt-4o)!
+    const sessRes = await fetch(`${info.httpUrl}/v1/agent/sessions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ preset: 'ptc' }),
+    }).then((r) => r.json())
+    assert.equal(sessRes.ok, true)
+    assert.equal(sessionCreateCount, 1)
+    assert.equal(selectedSessionModels.at(-1)?.model, 'gpt-4o')
+
+    const resetPrimary = await rpc('setAppModels', { primary: null }, sig, owner)
+    assert.equal(resetPrimary.ok, true)
+    assert.equal(resetPrimary.value.appModels.configured.primary, null)
+    assert.equal(resetPrimary.value.appModels.effective.primary?.model, 'deepseek-v4-flash')
+    assert.equal(resetPrimary.value.appModels.effective.primary?.reasoningEffort, 'high')
+
+    // 5. Disabling capabilities.agent blocks /v1/llm/complete with 403
+    registry.updateCapabilities(draft.appId, { agent: false })
+    const denied = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ prompt: 'blocked' }),
+    })
+    assert.equal(denied.status, 403)
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})
+
+test('v0.6 Wave 1: Zero-TCC per-app Info.plist, HelperManager IPC, centralized hotkeys, floating webhook/WS, and hidden-tag sessions CRUD', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+  const createPayloads = []
+  const deletedSessions = []
+
+  const origCreate = ctx.sessionController.create
+  ctx.sessionController.create = async (req) => {
+    createPayloads.push(req)
+    return origCreate(req)
+  }
+  ctx.sessionController.delete = async ({ sessionId }) => {
+    deletedSessions.push(sessionId)
+    return { deleted: true }
+  }
+
+  // 1. Verify Zero-TCC per-app Info.plist vs Helper Info.plist
+  const userPlist = buildInfoPlist({
+    manifest: {
+      schemaVersion: 2,
+      id: 'zero-tcc',
+      name: 'ZeroTCC',
+      description: 'test',
+      version: '1.0.0',
+      icon: 'icon.svg',
+    },
+    executableName: 'zero-tcc',
+  })
+  assert.equal(userPlist.includes('NSMicrophoneUsageDescription'), false, 'User .app must NOT declare NSMicrophoneUsageDescription')
+
+  const helperPlist = buildHelperInfoPlist()
+  assert.ok(helperPlist.includes(HELPER_BUNDLE_ID))
+  assert.ok(helperPlist.includes('<key>LSUIElement</key>'))
+  assert.ok(helperPlist.includes('<key>NSMicrophoneUsageDescription</key>'))
+
+  // 2. Verify HelperManager.ensureInstalled() installs once and skips re-install when SHA matches
+  const installOnlyHelper = new HelperManager({
+    dataDir: dirs.dataDir,
+    pluginRoot: PLUGIN_ROOT,
+    skipCodesign: true,
+    disabled: true,
+  })
+  const inst1 = installOnlyHelper.ensureInstalled()
+  assert.equal(inst1.installed, true)
+  assert.equal(inst1.updated, true)
+  const inst2 = installOnlyHelper.ensureInstalled()
+  assert.equal(inst2.installed, true)
+  assert.equal(inst2.updated, false, 'Helper must NOT be reinstalled/re-signed when SHA is unchanged')
+
+  // 3. Mock Helper HTTP server for full Bridge + RPC + WS E2E
+  const helperToken = 'helper-secret-token-v06-1234567890'
+  const helperCalls = []
+  const helperServer = createServer(async (req, res) => {
+    const u = new URL(req.url || '/', 'http://127.0.0.1')
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}
+    if (req.headers.authorization !== `Bearer ${helperToken}`) {
+      res.writeHead(401, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }))
+      return
+    }
+    helperCalls.push({ method: req.method, path: u.pathname, body })
+    const okJson = (payload) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(payload))
+    }
+    if (u.pathname === '/helper/health') {
+      return okJson({
+        ok: true,
+        pid: process.pid,
+        micPermission: 'authorized',
+        accessibilityTrusted: true,
+        hotkeys: [{ id: 'notes:toggle-floating', appId: 'notes', shortcut: 'opt+space', action: 'toggle-floating' }],
+        floatingPanels: [{ appId: 'notes', visible: true }],
+      })
+    }
+    if (u.pathname === '/helper/mic/start') return okJson({ ok: true, recordingId: 'rec-1' })
+    if (u.pathname === '/helper/mic/level') return okJson({ ok: true, recording: true, level: 0.42, durationMs: 320 })
+    if (u.pathname === '/helper/mic/stop') {
+      return okJson({ ok: true, wavBase64: Buffer.from('RIFFfakeWAVE').toString('base64'), durationMs: 950 })
+    }
+    if (u.pathname === '/helper/mic/cancel') return okJson({ ok: true })
+    if (u.pathname === '/helper/hotkeys/sync') {
+      return okJson({ ok: true, registered: (body.bindings || []).map((b) => b.id), conflicts: [] })
+    }
+    if (u.pathname === '/helper/floating/open') return okJson({ ok: true, visible: true })
+    if (u.pathname === '/helper/floating/toggle') return okJson({ ok: true, visible: true })
+    if (u.pathname === '/helper/floating/resize') return okJson({ ok: true })
+    if (u.pathname === '/helper/floating/close') return okJson({ ok: true, visible: false })
+    res.writeHead(404)
+    res.end('{}')
+  })
+
+  await new Promise((r) => helperServer.listen(0, '127.0.0.1', r))
+  const helperPort = helperServer.address().port
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const helperManager = new HelperManager({
+    dataDir: dirs.dataDir,
+    pluginRoot: PLUGIN_ROOT,
+    mockControlBaseUrl: `http://127.0.0.1:${helperPort}`,
+    mockToken: helperToken,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions, { helperManager })
+
+  try {
+    const info = await bridge.start()
+    const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge, helperManager })
+    const owner = { principal: { kind: 'owner' } }
+    const sig = new AbortController().signal
+
+    const draft = registry.createDraftApp({ idea: '随记应用', name: '随记' })
+    registry.updateCapabilities(draft.appId, { agent: true, stt: true })
+    const headers = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+
+    // 4. Centralized hotkeys RPC + conflict detection + Helper sync
+    const setHk1 = await rpc(
+      'setHotkey',
+      {
+        binding: {
+          id: `${draft.appId}:toggle-floating`,
+          appId: draft.appId,
+          shortcut: 'opt+space',
+          action: 'toggle-floating',
+          label: '随记悬浮胶囊',
+          enabled: true,
+        },
+      },
+      sig,
+      owner,
+    )
+    assert.equal(setHk1.ok, true)
+    assert.equal(setHk1.value.conflicts.length, 0)
+    assert.ok(helperCalls.some((c) => c.path === '/helper/hotkeys/sync'))
+
+    const setHkConflict = await rpc(
+      'setHotkey',
+      {
+        binding: {
+          id: 'other:hk',
+          appId: 'other',
+          shortcut: 'OPT+SPACE',
+          action: 'focus-app',
+          label: '冲突快捷键',
+          enabled: true,
+        },
+      },
+      sig,
+      owner,
+    )
+    assert.equal(setHkConflict.ok, true)
+    assert.equal(setHkConflict.value.conflicts.length, 1)
+
+    const listedHk = await rpc('listHotkeys', undefined, sig, owner)
+    assert.equal(listedHk.ok, true)
+    assert.equal(listedHk.value.hotkeys.length, 2)
+
+    const removedHk = await rpc('removeHotkey', { id: 'other:hk' }, sig, owner)
+    assert.equal(removedHk.ok, true)
+    assert.equal(removedHk.value.removed, true)
+
+    // 5. Helper status, floating open/close RPCs & Bridge endpoints
+    const helperSt = await rpc('getHelperStatus', undefined, sig, owner)
+    assert.equal(helperSt.ok, true)
+    assert.equal(helperSt.value.running, true)
+    assert.equal(helperSt.value.micPermission, 'authorized')
+
+    const openFl = await rpc('openAppFloating', { appId: draft.appId, width: 420, height: 72 }, sig, owner)
+    assert.equal(openFl.ok, true)
+    assert.equal(openFl.value.visible, true)
+
+    const resizeFl = await fetch(`${info.httpUrl}/v1/floating/resize`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ width: 420, height: 280 }),
+    }).then((r) => r.json())
+    assert.equal(resizeFl.ok, true)
+
+    const closeFl = await rpc('closeAppFloating', { appId: draft.appId }, sig, owner)
+    assert.equal(closeFl.ok, true)
+    assert.equal(closeFl.value.visible, false)
+
+    // 6. Helper-backed audio capture (`/v1/stt/record/{start,level,stop,cancel}`)
+    const recStart = await fetch(`${info.httpUrl}/v1/stt/record/start`, { method: 'POST', headers, body: '{}' }).then((r) => r.json())
+    assert.equal(recStart.ok, true)
+    assert.equal(recStart.recordingId, 'rec-1')
+    const recLevel = await fetch(`${info.httpUrl}/v1/stt/record/level`, { headers }).then((r) => r.json())
+    assert.equal(recLevel.level, 0.42)
+    const recStop = await fetch(`${info.httpUrl}/v1/stt/record/stop`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ transcribe: true }),
+    }).then((r) => r.json())
+    assert.equal(recStop.ok, true)
+    assert.ok(recStop.text.startsWith('transcribed('))
+    const recCancel = await fetch(`${info.httpUrl}/v1/stt/record/cancel`, { method: 'POST', headers, body: '{}' }).then((r) => r.json())
+    assert.equal(recCancel.ok, true)
+
+    // 7. Helper webhook `POST /v1/internal/helper/event` -> auth check + toggle-floating + WS broadcast!
+    const badWebhook = await fetch(`${info.httpUrl}/v1/internal/helper/event`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-DSH-Helper-Token': 'wrong' },
+      body: JSON.stringify({ type: 'hotkey:triggered', appId: draft.appId }),
+    })
+    assert.equal(badWebhook.status, 401)
+
+    const wsEventReceived = new Promise((resolveEv, rejectEv) => {
+      const ws = new WebSocket(`${info.wsUrl}?appId=${encodeURIComponent(draft.appId)}&token=${encodeURIComponent(draft.appToken)}`)
+      const timer = setTimeout(() => { ws.close(); rejectEv(new Error('WS hotkey event timeout')) }, 4_000)
+      ws.addEventListener('message', (ev) => {
+        const parsed = JSON.parse(String(ev.data))
+        if (parsed.type === 'ready') {
+          void fetch(`${info.httpUrl}/v1/internal/helper/event`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-DSH-Helper-Token': helperToken },
+            body: JSON.stringify({
+              type: 'hotkey:triggered',
+              bindingId: `${draft.appId}:toggle-floating`,
+              appId: draft.appId,
+              action: 'toggle-floating',
+              shortcut: 'opt+space',
+              phase: 'down',
+            }),
+          })
+        } else if (parsed.type === 'hotkey:triggered') {
+          clearTimeout(timer)
+          ws.close()
+          resolveEv(parsed)
+        }
+      })
+    })
+    const hkPayload = await wsEventReceived
+    assert.equal(hkPayload.shortcut, 'opt+space')
+    assert.ok(helperCalls.some((c) => c.path === '/helper/floating/toggle'))
+
+    // 8. Unified Hidden-Tag DSH Sessions (`scopeKey`, `hidden`, `PATCH`, `DELETE`, `listHiddenSessionIds`)
+    const s1 = await fetch(`${info.httpUrl}/v1/agent/sessions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ scopeKey: 'paper:1706', title: 'Attention 讨论', hidden: true }),
+    }).then((r) => r.json())
+    assert.equal(s1.ok, true)
+    assert.equal(s1.hidden, true)
+    assert.equal(s1.scopeKey, 'paper:1706')
+    assert.deepEqual(createPayloads.at(-1)?.metadata, {
+      dshAppCenter: true,
+      appId: draft.appId,
+      scopeKey: 'paper:1706',
+      hidden: true,
+    })
+
+    const s2 = await fetch(`${info.httpUrl}/v1/agent/sessions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ scopeKey: 'paper:2312', title: 'Mamba 讨论' }),
+    }).then((r) => r.json())
+    assert.equal(s2.ok, true)
+
+    const scopedList = await fetch(`${info.httpUrl}/v1/agent/sessions?scopeKey=paper:1706`, { headers }).then((r) => r.json())
+    assert.equal(scopedList.sessions.length, 1)
+    assert.equal(scopedList.sessions[0].id, s1.sessionId)
+
+    const msgs = await fetch(`${info.httpUrl}/v1/agent/sessions/${s1.sessionId}/messages`, { headers }).then((r) => r.json())
+    assert.equal(msgs.ok, true)
+    assert.equal(msgs.title, 'Attention 讨论')
+    assert.equal(msgs.scopeKey, 'paper:1706')
+    assert.ok(msgs.messages[0].id)
+
+    const patched = await fetch(`${info.httpUrl}/v1/agent/sessions/${s1.sessionId}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ title: 'Transformer 精读', scopeKey: 'paper:1706-v2' }),
+    }).then((r) => r.json())
+    assert.equal(patched.ok, true)
+    assert.equal(patched.session.title, 'Transformer 精读')
+
+    const hiddenRpc = await rpc('listHiddenSessionIds', undefined, sig, owner)
+    assert.equal(hiddenRpc.ok, true)
+    assert.ok(hiddenRpc.value.sessionIds.includes(s1.sessionId))
+    assert.ok(hiddenRpc.value.sessionIds.includes(s2.sessionId))
+
+    const delSess = await fetch(`${info.httpUrl}/v1/agent/sessions/${s1.sessionId}`, {
+      method: 'DELETE',
+      headers,
+    }).then((r) => r.json())
+    assert.equal(delSess.ok, true)
+    assert.equal(delSess.deleted, true)
+    assert.ok(deletedSessions.includes(s1.sessionId))
+
+    const hiddenAfterDel = await rpc('listHiddenSessionIds', undefined, sig, owner)
+    assert.equal(hiddenAfterDel.value.sessionIds.includes(s1.sessionId), false)
+
+    // 9. Wave 4: GenUI lazy runtime asset serving (`/v1/apps/:id/t/:tok/sdk/genui-assets/*.js` & `/v1/apps/:id/sdk/genui-assets/*.js`)
+    const genuiTokRes = await fetch(
+      `${info.httpUrl}/v1/apps/${draft.appId}/t/${encodeURIComponent(draft.appToken)}/sdk/genui-assets/echarts-core.js`,
+    )
+    assert.equal(genuiTokRes.status, 200)
+    assert.ok(genuiTokRes.headers.get('content-type')?.includes('javascript'))
+    assert.ok(genuiTokRes.headers.get('cache-control')?.includes('immutable'))
+    assert.ok((await genuiTokRes.text()).length > 1000)
+
+    const genuiLegacyRes = await fetch(
+      `${info.httpUrl}/v1/apps/${draft.appId}/sdk/genui-assets/mermaid.js?token=${encodeURIComponent(draft.appToken)}`,
+    )
+    assert.equal(genuiLegacyRes.status, 200)
+
+    const genuiBadName = await fetch(
+      `${info.httpUrl}/v1/apps/${draft.appId}/t/${encodeURIComponent(draft.appToken)}/sdk/genui-assets/..%2fpackage.json`,
+    )
+    assert.equal(genuiBadName.status, 404)
+
+    // 10. Wave 4: External Obsidian Vault FS endpoints (mkdir, rename-file, delete-file, hidden .obsidian/.trash filter, root protection)
+    const mkRes = await fetch(`${info.httpUrl}/v1/system/mkdir`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ path: 'vault/sub/deep' }),
+    }).then((r) => r.json())
+    assert.equal(mkRes.ok, true)
+
+    await fetch(`${info.httpUrl}/v1/system/write-file`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ path: 'vault/.obsidian/app.json', content: '{}' }),
+    })
+    await fetch(`${info.httpUrl}/v1/system/write-file`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ path: 'vault/.trash/old.md', content: 'old' }),
+    })
+    await fetch(`${info.httpUrl}/v1/system/write-file`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ path: 'vault/sub/draft.md', content: '# Draft' }),
+    })
+
+    // Default list-dir skips .obsidian and .trash
+    const listDefault = await fetch(`${info.httpUrl}/v1/system/list-dir`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ path: 'vault', recursive: true }),
+    }).then((r) => r.json())
+    assert.equal(listDefault.ok, true)
+    assert.equal(listDefault.entries.some((e) => e.name === '.obsidian' || e.name === '.trash'), false)
+    assert.equal(listDefault.entries.some((e) => e.name === 'draft.md'), true)
+
+    // includeHidden: true exposes dot-dirs when requested
+    const listHidden = await fetch(`${info.httpUrl}/v1/system/list-dir`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ path: 'vault', recursive: false, includeHidden: true }),
+    }).then((r) => r.json())
+    assert.equal(listHidden.entries.some((e) => e.name === '.obsidian'), true)
+
+    // rename-file moves file cleanly
+    const renRes = await fetch(`${info.httpUrl}/v1/system/rename-file`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ from: 'vault/sub/draft.md', to: 'vault/sub/final.md' }),
+    }).then((r) => r.json())
+    assert.equal(renRes.ok, true)
+
+    // delete-file deletes file, refuses deleting appDir root!
+    const delFile = await fetch(`${info.httpUrl}/v1/system/delete-file`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ path: 'vault/sub/final.md' }),
+    }).then((r) => r.json())
+    assert.equal(delFile.ok, true)
+    assert.equal(delFile.deleted, true)
+
+    const delAppRoot = await fetch(`${info.httpUrl}/v1/system/delete-file`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ path: draft.appDir, recursive: true }),
+    })
+    assert.equal(delAppRoot.status, 403)
+  } finally {
+    permissions.dispose()
+    helperManager.dispose()
+    await bridge.stop()
+    await new Promise((r) => helperServer.close(r))
+    dirs.cleanup()
+  }
+})
+
+test('Wave 5: Global Direct LLM Concurrency Queue (default 20, FIFO, abort-safe) & Structured JSON (native, silent fallback, 3x auto-retry)', async () => {
+  // 1. Direct unit tests for AsyncConcurrencyQueue & parseStrictJsonOutput
+  const q = new AsyncConcurrencyQueue(2)
+  assert.deepEqual(q.getStats(), { active: 0, queued: 0, maxConcurrency: 2 })
+  const r1 = await q.acquire()
+  const r2 = await q.acquire()
+  assert.deepEqual(q.getStats(), { active: 2, queued: 0, maxConcurrency: 2 })
+
+  const order = []
+  const acAborted = new AbortController()
+  const p3 = q.acquire().then((rel) => { order.push('p3'); return rel })
+  const pAborted = q.acquire(acAborted.signal)
+  const p4 = q.acquire().then((rel) => { order.push('p4'); return rel })
+  assert.equal(q.getStats().queued, 3)
+
+  // Abort queued waiter cleanly without leaking a slot
+  acAborted.abort()
+  await assert.rejects(() => pAborted, /Aborted/)
+  assert.equal(q.getStats().queued, 2)
+
+  // Release idempotency + FIFO wake
+  r1()
+  r1() // second call must be a no-op
+  const r3 = await p3
+  assert.deepEqual(order, ['p3'])
+  assert.equal(q.getStats().active, 2)
+
+  // Increasing limit wakes waiting p4 immediately
+  q.setLimit(3)
+  const r4 = await p4
+  assert.deepEqual(order, ['p3', 'p4'])
+  r2(); r3(); r4()
+  assert.deepEqual(q.getStats(), { active: 0, queued: 0, maxConcurrency: 3 })
+
+  // parseStrictJsonOutput handles raw, fenced ```json```, and outermost balanced JSON
+  assert.deepEqual(parseStrictJsonOutput('{"a":1}').value, { a: 1 })
+  assert.deepEqual(parseStrictJsonOutput('Here:\n```json\n{"b":[1,2]}\n```').value, { b: [1, 2] })
+  assert.deepEqual(parseStrictJsonOutput('Sure! {"c":"ok"} thanks.').value, { c: 'ok' })
+  assert.equal(parseStrictJsonOutput('not json at all').ok, false)
+
+  // 2. Full Bridge + RPC E2E tests
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+  let llmHandler = async function* () {
+    yield { type: 'text-delta', index: 0, text: '{"ok":true}' }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }
+  ctx.sessionController.modelCatalog = async () => ({
+    default: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' },
+    routableProviders: ['deepseek'],
+    groups: [
+      {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        models: [
+          {
+            id: 'deepseek-v4-flash',
+            name: 'DeepSeek Flash',
+            reasoning: {
+              defaultEffort: 'medium',
+              efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }],
+            },
+          },
+        ],
+      },
+    ],
+    failures: [],
+  })
+  ctx.llm = {
+    stream(options) {
+      return llmHandler(options)
+    },
+  }
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  try {
+    const info = await bridge.start()
+    const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge })
+    const owner = { principal: { kind: 'owner' } }
+    const sig = new AbortController().signal
+
+    // Default concurrency = 20 in getState & state.json; clamped bounds on setLlmMaxConcurrency
+    const st0 = await rpc('getState', {}, sig, owner)
+    assert.equal(st0.ok, true)
+    assert.equal(st0.value.llmMaxConcurrency, 20)
+    assert.deepEqual(st0.value.llmQueue, { active: 0, queued: 0, maxConcurrency: 20 })
+
+    const clampLow = await rpc('setLlmMaxConcurrency', { maxConcurrency: 0 }, sig, owner)
+    assert.equal(clampLow.ok, true)
+    assert.equal(clampLow.value.llmMaxConcurrency, 1)
+    const clampHigh = await rpc('setLlmMaxConcurrency', { maxConcurrency: 500 }, sig, owner)
+    assert.equal(clampHigh.ok, true)
+    assert.equal(clampHigh.value.llmMaxConcurrency, 100)
+
+    const setTwo = await rpc('setLlmMaxConcurrency', { maxConcurrency: 2 }, sig, owner)
+    assert.equal(setTwo.ok, true)
+    assert.equal(setTwo.value.llmMaxConcurrency, 2)
+    assert.equal(registry.getLlmMaxConcurrency(), 2)
+
+    const draft = registry.createDraftApp({ idea: 'Queue Test App', name: 'QueueTester' })
+    const headers = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+
+    // GET /v1/llm/models exposes llmQueue
+    const modelsJson = await fetch(`${info.httpUrl}/v1/llm/models`, { headers }).then((r) => r.json())
+    assert.deepEqual(modelsJson.llmQueue, { active: 0, queued: 0, maxConcurrency: 2 })
+
+    // 3. Concurrency enforcement: limit=2, fire 5 concurrent requests -> maxActive <= 2, FIFO order
+    let activeNow = 0
+    let maxActiveSeen = 0
+    const startedIds = []
+    llmHandler = async function* (opts) {
+      const tag = opts.messages?.[0]?.content?.[0]?.text || ''
+      startedIds.push(tag)
+      activeNow += 1
+      if (activeNow > maxActiveSeen) maxActiveSeen = activeNow
+      await new Promise((r) => setTimeout(r, 35))
+      activeNow -= 1
+      yield { type: 'text-delta', index: 0, text: `done:${tag}` }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+
+    const reqs = [1, 2, 3, 4, 5].map((i) =>
+      fetch(`${info.httpUrl}/v1/llm/complete`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ prompt: `req-${i}` }),
+      }).then((r) => r.json()),
+    )
+    const results = await Promise.all(reqs)
+    assert.equal(maxActiveSeen, 2, 'Active concurrent LLM calls must never exceed maxConcurrency=2')
+    assert.deepEqual(
+      results.map((r) => r.text),
+      ['done:req-1', 'done:req-2', 'done:req-3', 'done:req-4', 'done:req-5'],
+    )
+    assert.equal(startedIds.length, 5)
+    assert.deepEqual(bridge.getLlmQueueStats(), { active: 0, queued: 0, maxConcurrency: 2 })
+
+    // 4. Native responseFormat JSON success -> jsonMode: 'native', jsonRetries: 0, parsedJson populated
+    const recordedNativeOpts = []
+    llmHandler = async function* (opts) {
+      recordedNativeOpts.push(opts)
+      yield { type: 'text-delta', index: 0, text: '{"title":"Attention","tags":["NLP","Transformer"]}' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+    const nativeRes = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'Extract metadata',
+        jsonSchema: { name: 'paper_meta', schema: { type: 'object', properties: { title: { type: 'string' } } } },
+      }),
+    }).then((r) => r.json())
+    assert.equal(nativeRes.ok, true)
+    assert.equal(nativeRes.jsonMode, 'native')
+    assert.equal(nativeRes.jsonRetries, 0)
+    assert.deepEqual(nativeRes.parsedJson, { title: 'Attention', tags: ['NLP', 'Transformer'] })
+    assert.equal(recordedNativeOpts[0].responseFormat?.type, 'json_schema')
+
+    // 5. Silent fallback when native responseFormat throws/errors -> jsonMode: 'prompt-fallback', jsonRetries: 0
+    const fallbackCalls = []
+    llmHandler = async function* (opts) {
+      fallbackCalls.push(opts)
+      if (opts.responseFormat) {
+        const err = new Error('Unsupported parameter: responseFormat is not supported by this provider')
+        err.status = 400
+        throw err
+      }
+      yield { type: 'text-delta', index: 0, text: '```json\n{"fallback":true,"score":99}\n```' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+    const fbRes = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ prompt: 'Rate paper', responseFormat: 'json_object' }),
+    }).then((r) => r.json())
+    assert.equal(fbRes.ok, true)
+    assert.equal(fbRes.jsonMode, 'prompt-fallback')
+    assert.equal(fbRes.jsonRetries, 0)
+    assert.deepEqual(fbRes.parsedJson, { fallback: true, score: 99 })
+    assert.equal(JSON.parse(fbRes.text).fallback, true)
+    assert.equal(fallbackCalls.length, 2)
+    assert.ok(fallbackCalls[0].responseFormat)
+    assert.equal(fallbackCalls[1].responseFormat, undefined)
+    assert.ok(fallbackCalls[1].system?.includes('仅输出合法 JSON'))
+
+    // 6. Auto-retry on invalid JSON: 2 invalid outputs + valid JSON on 3rd attempt -> jsonRetries: 2
+    let retryAttempt = 0
+    const retryMessagesCounts = []
+    llmHandler = async function* (opts) {
+      retryAttempt += 1
+      retryMessagesCounts.push(opts.messages.length)
+      if (retryAttempt <= 2) {
+        yield { type: 'text-delta', index: 0, text: `Sorry, here is broken json {invalid_${retryAttempt}` }
+      } else {
+        yield { type: 'text-delta', index: 0, text: '{"recovered":true,"attempt":3}' }
+      }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+    const retryOkRes = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ prompt: 'Give JSON', json: true }),
+    }).then((r) => r.json())
+    assert.equal(retryOkRes.ok, true)
+    assert.equal(retryOkRes.jsonRetries, 2)
+    assert.deepEqual(retryOkRes.parsedJson, { recovered: true, attempt: 3 })
+    assert.deepEqual(retryMessagesCounts, [1, 3, 5], 'Each retry must append assistant + corrective user turn')
+
+    // 7. Exhausting all 3 retries (4 invalid outputs total) -> HTTP 502 LLM_INVALID_JSON with jsonRetries: 3
+    let failCount = 0
+    llmHandler = async function* () {
+      failCount += 1
+      yield { type: 'text-delta', index: 0, text: `still-broken-${failCount}` }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+    const failResp = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ prompt: 'Give JSON', json: true }),
+    })
+    assert.equal(failResp.status, 502)
+    const failBody = await failResp.json()
+    assert.equal(failBody.ok, false)
+    assert.equal(failBody.code, 'LLM_INVALID_JSON')
+    assert.equal(failBody.jsonRetries, 3)
+    assert.equal(failBody.lastText, 'still-broken-4')
+    assert.equal(failCount, 4)
   } finally {
     permissions.dispose()
     await bridge.stop()

@@ -12,24 +12,36 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { promisify } from 'node:util'
 import {
   APP_CENTER_RPC_CHANNEL,
+  CURRENT_ONBOARDING_VERSION,
+  normalizePluginScopes,
+  resolveDisplayMode,
   type AppCapabilities,
   type AppCenterRpcMethod,
   type AppCenterRpcResponse,
   type AppCenterRpcResults,
+  type AppDisplayMode,
   type CapabilityApprovalDecision,
   type CuaPolicy,
   type DefaultCuaPolicy,
+  type GlobalHotkeyBinding,
+  type HotkeyConflictInfo,
+  type InstallSourceType,
   type LiveBuildActivity,
+  type PluginScopes,
   type TimelineView,
   type UserMode,
 } from '../shared/types.ts'
 import {
   parseModelSelection,
   readLastAssistantText,
+  resolveAppModelsState,
   resolveHostModelCatalog,
   type CapabilityBridge,
 } from './bridge.ts'
+import { installBuiltinApp, listBuiltinApps } from './builtins.ts'
 import { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
+import type { HelperManager } from './helper-manager.ts'
+import { AppInstaller, pickLocalInstallPathMacOS } from './installer.ts'
 import type { LiveActivityTracker } from './live-activity.ts'
 import {
   getBundlePath,
@@ -61,9 +73,14 @@ export interface RpcHandlerDeps {
   registry: AppRegistry
   permissions: PermissionManager
   bridge: CapabilityBridge
+  helperManager?: HelperManager
+  installer?: AppInstaller
   liveActivity?: LiveActivityTracker
   shellBinaryPath?: string
+  skipCodesign?: boolean
+  onPluginScopesChanged?: (scopes: PluginScopes) => void
   openInFinder?: (targetPath: string, reveal: boolean) => Promise<void>
+  pickLocalInstallPath?: (kind: 'directory' | 'archive') => Promise<string | null>
   quitRunningApp?: (appId: string, bundlePath: string) => unknown
   launchBundle?: (bundlePath: string) => { bundlePath: string; launched: boolean }
 }
@@ -117,7 +134,18 @@ function resolveCreationPresetId(ctx: DshHostContext, mode: UserMode): string {
 }
 
 export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
-  const { ctx, registry, permissions, bridge } = deps
+  const { ctx, registry, permissions, bridge, helperManager } = deps
+  const installer = deps.installer ?? new AppInstaller(registry)
+
+  const getBridgeHttpUrl = () => bridge.getStatus()?.httpUrl
+  const syncHotkeysToHelper = async (
+    hotkeys: GlobalHotkeyBinding[],
+    localConflicts: HotkeyConflictInfo[] = [],
+  ): Promise<HotkeyConflictInfo[]> => {
+    if (!helperManager) return localConflicts
+    const synced = await helperManager.syncHotkeys(hotkeys)
+    return [...localConflicts, ...synced.conflicts]
+  }
 
   return async function handleAppCenterRpc(
     method: string,
@@ -131,18 +159,30 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
 
     const effectiveSignal = signal ?? new AbortController().signal
     const body = asObj(payload)
+    const bridgeHttpUrl = getBridgeHttpUrl()
 
     try {
       switch (method as AppCenterRpcMethod) {
         case 'getState': {
           const hostSessions = await registry.discoverAllHostSessions(ctx, effectiveSignal)
-          const [apps, activeBuilds, voice] = await Promise.all([
-            registry.listAppSummaries(ctx),
+          const [apps, activeBuilds, voice, appModelsRes, helperStatus] = await Promise.all([
+            registry.listAppSummaries(ctx, bridgeHttpUrl),
             registry.listActiveBuilds(ctx, hostSessions, deps.liveActivity),
             getVoiceStatus(ctx),
+            resolveAppModelsState(ctx, registry),
+            helperManager ? helperManager.getStatus() : Promise.resolve(undefined),
           ])
           return rpcOk<'getState'>({
             mode: registry.getMode(),
+            onboardingCompletedVersion: registry.getOnboardingCompletedVersion(),
+            currentOnboardingVersion: CURRENT_ONBOARDING_VERSION,
+            pluginScopes: registry.getPluginScopes(),
+            appModels: appModelsRes.state,
+            llmMaxConcurrency: registry.getLlmMaxConcurrency(),
+            llmQueue: bridge.getLlmQueueStats(),
+            builtinApps: listBuiltinApps(registry),
+            hotkeys: registry.listHotkeys(),
+            ...(helperStatus ? { helper: helperStatus } : {}),
             bridge: bridge.getStatus(),
             apps,
             activeBuilds,
@@ -170,14 +210,46 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
           return rpcOk<'setMode'>({ mode: saved })
         }
 
+        case 'completeOnboarding': {
+          const mode = body.mode as UserMode
+          if (mode !== 'ordinary' && mode !== 'professional') {
+            return rpcErr(
+              'app-center/bad-request',
+              'Invalid mode: expected "ordinary" or "professional".',
+            )
+          }
+          const version =
+            typeof body.version === 'number' && Number.isFinite(body.version) && body.version >= 1
+              ? Math.floor(body.version)
+              : CURRENT_ONBOARDING_VERSION
+          const scopes = normalizePluginScopes(
+            body.pluginScopes && typeof body.pluginScopes === 'object'
+              ? (body.pluginScopes as Partial<PluginScopes>)
+              : registry.getPluginScopes(),
+          )
+          const saved = registry.completeOnboarding({ version, mode, pluginScopes: scopes })
+          deps.onPluginScopesChanged?.(saved.pluginScopes)
+          return rpcOk<'completeOnboarding'>(saved)
+        }
+
+        case 'setPluginScopes': {
+          const patch =
+            body.pluginScopes && typeof body.pluginScopes === 'object'
+              ? (body.pluginScopes as Partial<PluginScopes>)
+              : {}
+          const scopes = registry.setPluginScopes(patch)
+          deps.onPluginScopesChanged?.(scopes)
+          return rpcOk<'setPluginScopes'>({ pluginScopes: scopes })
+        }
+
         case 'listApps': {
-          const apps = await registry.listAppSummaries(ctx)
+          const apps = await registry.listAppSummaries(ctx, bridgeHttpUrl)
           return rpcOk<'listApps'>({ apps })
         }
 
         case 'getApp': {
           const appId = typeof body.appId === 'string' ? body.appId.trim() : ''
-          const detail = await registry.getAppDetail(appId, ctx)
+          const detail = await registry.getAppDetail(appId, ctx, bridgeHttpUrl)
           if (!detail) {
             return rpcErr('app-center/not-found', `App not found: "${appId}"`, { appId })
           }
@@ -362,8 +434,10 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
           }
           const packed = packageApp(appDir, manifest, token, {
             applicationsDir: registry.applicationsDir,
+            dataDir: registry.dataDir,
             pluginRoot: registry.pluginRoot,
             shellBinaryPath: deps.shellBinaryPath,
+            skipCodesign: deps.skipCodesign,
           })
           let relaunched = false
           if (relaunch) {
@@ -385,18 +459,29 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             return rpcErr('app-center/not-found', `App not found: "${appId}"`, { appId })
           }
           let bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir)
-          if (!existsSync(bundlePath)) {
+          const bundleInstalled = existsSync(bundlePath)
+          const displayMode = resolveDisplayMode(manifest, bundleInstalled)
+          if (displayMode === 'sidebar' && !bundleInstalled) {
+            return rpcOk<'launchApp'>({
+              bundlePath,
+              launched: false,
+              mode: 'sidebar',
+            })
+          }
+          if (!bundleInstalled) {
             const appDir = registry.getAppDir(appId)
             const token = registry.getOrCreateToken(appId)
             const packed = packageApp(appDir, manifest, token, {
               applicationsDir: registry.applicationsDir,
+              dataDir: registry.dataDir,
               pluginRoot: registry.pluginRoot,
               shellBinaryPath: deps.shellBinaryPath,
+              skipCodesign: deps.skipCodesign,
             })
             bundlePath = packed.bundlePath
           }
           const result = (deps.launchBundle ?? launchBundle)(bundlePath)
-          return rpcOk<'launchApp'>(result)
+          return rpcOk<'launchApp'>({ ...result, mode: displayMode })
         }
 
         case 'quitApp': {
@@ -426,7 +511,41 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             uninstallBundle(bundlePath, registry.applicationsDir)
           }
           registry.deleteAppRecord(appId, { removeFiles })
+          await syncHotkeysToHelper(registry.listHotkeys())
           return rpcOk<'deleteApp'>({ deleted: true })
+        }
+
+        case 'updateAppMeta': {
+          const appId = typeof body.appId === 'string' ? body.appId.trim() : ''
+          if (!appId) {
+            return rpcErr('app-center/bad-request', 'appId is required.')
+          }
+          const displayMode =
+            body.displayMode === 'sidebar' ||
+            body.displayMode === 'app' ||
+            body.displayMode === 'both'
+              ? (body.displayMode as AppDisplayMode)
+              : undefined
+          registry.updateAppMeta(
+            {
+              appId,
+              name: typeof body.name === 'string' ? body.name : undefined,
+              description: typeof body.description === 'string' ? body.description : undefined,
+              iconSvg: typeof body.iconSvg === 'string' ? body.iconSvg : undefined,
+              iconDataUrl: typeof body.iconDataUrl === 'string' ? body.iconDataUrl : undefined,
+              displayMode,
+            },
+            {
+              shellBinaryPath: deps.shellBinaryPath,
+              skipCodesign: deps.skipCodesign,
+              quitRunningApp: deps.quitRunningApp,
+            },
+          )
+          const detail = await registry.getAppDetail(appId, ctx, bridgeHttpUrl)
+          if (!detail) {
+            return rpcErr('app-center/not-found', `App not found after update: "${appId}"`, { appId })
+          }
+          return rpcOk<'updateAppMeta'>({ app: detail.app })
         }
 
         case 'updateCapabilities': {
@@ -439,7 +558,7 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
               ? (body.cuaPolicy as CuaPolicy)
               : undefined
           registry.updateCapabilities(appId, capabilities, cuaPolicy)
-          const detail = await registry.getAppDetail(appId, ctx)
+          const detail = await registry.getAppDetail(appId, ctx, bridgeHttpUrl)
           if (!detail) {
             return rpcErr('app-center/not-found', `App not found after update: "${appId}"`, { appId })
           }
@@ -703,6 +822,247 @@ export function createAppCenterRpcDispatcher(deps: RpcHandlerDeps) {
             ...(selected.reasoningEffort ? { reasoningEffort: selected.reasoningEffort } : {}),
           })
           return rpcOk<'selectSessionModel'>({ ok: true })
+        }
+
+        case 'setAppModels': {
+          const patch: {
+            primary?: ReturnType<typeof parseModelSelection> | null
+            auxiliary?: ReturnType<typeof parseModelSelection> | null
+          } = {}
+          if ('primary' in body) {
+            patch.primary = body.primary === null ? null : (parseModelSelection(body.primary) ?? null)
+          }
+          if ('auxiliary' in body) {
+            patch.auxiliary = body.auxiliary === null ? null : (parseModelSelection(body.auxiliary) ?? null)
+          }
+          registry.setAppModelsConfig(patch)
+          const { state: appModels } = await resolveAppModelsState(ctx, registry)
+          return rpcOk<'setAppModels'>({ appModels })
+        }
+
+        case 'setLlmMaxConcurrency': {
+          const rawVal = Number(body.maxConcurrency)
+          if (!Number.isFinite(rawVal)) {
+            return rpcErr('app-center/bad-request', 'maxConcurrency must be a finite number.')
+          }
+          const saved = registry.setLlmMaxConcurrency(rawVal)
+          const llmQueue = bridge.setLlmMaxConcurrency(saved)
+          return rpcOk<'setLlmMaxConcurrency'>({
+            llmMaxConcurrency: saved,
+            llmQueue,
+          })
+        }
+
+        case 'inspectInstallSource': {
+          const sourceType = body.sourceType as InstallSourceType
+          if (
+            sourceType !== 'github' &&
+            sourceType !== 'npm' &&
+            sourceType !== 'archive' &&
+            sourceType !== 'local'
+          ) {
+            return rpcErr(
+              'app-center/bad-request',
+              'Invalid sourceType: expected "github", "npm", "archive", or "local".',
+            )
+          }
+          const location = typeof body.location === 'string' ? body.location.trim() : ''
+          if (!location) {
+            return rpcErr('app-center/bad-request', 'location is required.')
+          }
+          const preview = await installer.inspectInstallSource({
+            sourceType,
+            location,
+            ref: typeof body.ref === 'string' ? body.ref : undefined,
+            subpath: typeof body.subpath === 'string' ? body.subpath : undefined,
+          })
+          return rpcOk<'inspectInstallSource'>(preview)
+        }
+
+        case 'confirmInstallApp': {
+          const stagingId = typeof body.stagingId === 'string' ? body.stagingId.trim() : ''
+          if (!stagingId) {
+            return rpcErr('app-center/bad-request', 'stagingId is required.')
+          }
+          const displayMode: AppDisplayMode =
+            body.displayMode === 'app' || body.displayMode === 'both'
+              ? body.displayMode
+              : 'sidebar'
+          const installed = installer.confirmInstallApp(
+            {
+              stagingId,
+              candidateIndex:
+                typeof body.candidateIndex === 'number' ? body.candidateIndex : undefined,
+              appId: typeof body.appId === 'string' ? body.appId : undefined,
+              name: typeof body.name === 'string' ? body.name : undefined,
+              displayMode,
+              overwrite: body.overwrite === true,
+            },
+            {
+              shellBinaryPath: deps.shellBinaryPath,
+              skipCodesign: deps.skipCodesign,
+            },
+          )
+          const detail = await registry.getAppDetail(installed.appId, ctx, bridgeHttpUrl)
+          if (!detail) {
+            return rpcErr('app-center/internal', `Installed app "${installed.appId}" could not be loaded.`)
+          }
+          await syncHotkeysToHelper(registry.listHotkeys())
+          return rpcOk<'confirmInstallApp'>({ app: detail.app })
+        }
+
+        case 'cancelInstallStaging': {
+          const stagingId = typeof body.stagingId === 'string' ? body.stagingId.trim() : ''
+          const canceled = stagingId ? installer.cancelStaging(stagingId) : false
+          return rpcOk<'cancelInstallStaging'>({ canceled })
+        }
+
+        case 'checkAppUpdate': {
+          const appId = typeof body.appId === 'string' ? body.appId.trim() : ''
+          if (!appId) {
+            return rpcErr('app-center/bad-request', 'appId is required.')
+          }
+          const res = await installer.checkAppUpdate(appId)
+          return rpcOk<'checkAppUpdate'>(res)
+        }
+
+        case 'updateInstalledApp': {
+          const appId = typeof body.appId === 'string' ? body.appId.trim() : ''
+          if (!appId) {
+            return rpcErr('app-center/bad-request', 'appId is required.')
+          }
+          const updated = await installer.updateInstalledApp(appId, {
+            shellBinaryPath: deps.shellBinaryPath,
+            skipCodesign: deps.skipCodesign,
+          })
+          const detail = await registry.getAppDetail(updated.appId, ctx, bridgeHttpUrl)
+          if (!detail) {
+            return rpcErr('app-center/internal', `Updated app "${updated.appId}" could not be loaded.`)
+          }
+          return rpcOk<'updateInstalledApp'>({ app: detail.app })
+        }
+
+        case 'listBuiltinApps': {
+          return rpcOk<'listBuiltinApps'>({ builtins: listBuiltinApps(registry) })
+        }
+
+        case 'installBuiltinApp': {
+          const builtinId = typeof body.builtinId === 'string' ? body.builtinId.trim() : ''
+          if (!builtinId) {
+            return rpcErr('app-center/bad-request', 'builtinId is required.')
+          }
+          const displayMode =
+            body.displayMode === 'sidebar' ||
+            body.displayMode === 'app' ||
+            body.displayMode === 'both'
+              ? (body.displayMode as AppDisplayMode)
+              : undefined
+          const installed = installBuiltinApp(registry, builtinId, {
+            displayMode,
+            overwrite: body.overwrite === true,
+            shellBinaryPath: deps.shellBinaryPath,
+            skipCodesign: deps.skipCodesign,
+          })
+          const detail = await registry.getAppDetail(installed.appId, ctx, bridgeHttpUrl)
+          if (!detail) {
+            return rpcErr('app-center/internal', `Built-in app "${installed.appId}" could not be loaded.`)
+          }
+          await syncHotkeysToHelper(registry.listHotkeys())
+          return rpcOk<'installBuiltinApp'>({ app: detail.app })
+        }
+
+        case 'pickLocalInstallPath': {
+          const kind = body.kind === 'archive' ? 'archive' : 'directory'
+          const pickFn = deps.pickLocalInstallPath ?? pickLocalInstallPathMacOS
+          const picked = await pickFn(kind)
+          return rpcOk<'pickLocalInstallPath'>({ path: picked })
+        }
+
+        case 'listHotkeys': {
+          const hotkeys = registry.listHotkeys()
+          const conflicts = helperManager?.getLastHotkeyConflicts() ?? []
+          return rpcOk<'listHotkeys'>({ hotkeys, conflicts })
+        }
+
+        case 'setHotkey': {
+          const rawBinding = body.binding as GlobalHotkeyBinding | undefined
+          if (!rawBinding || typeof rawBinding !== 'object') {
+            return rpcErr('app-center/bad-request', 'binding object is required.')
+          }
+          const saved = registry.setHotkey(rawBinding)
+          const conflicts = await syncHotkeysToHelper(saved.hotkeys, saved.conflicts)
+          return rpcOk<'setHotkey'>({
+            binding: saved.binding,
+            hotkeys: saved.hotkeys,
+            conflicts,
+          })
+        }
+
+        case 'removeHotkey': {
+          const id = typeof body.id === 'string' ? body.id.trim() : ''
+          if (!id) {
+            return rpcErr('app-center/bad-request', 'id is required.')
+          }
+          const res = registry.removeHotkey(id)
+          const conflicts = await syncHotkeysToHelper(res.hotkeys)
+          return rpcOk<'removeHotkey'>({
+            removed: res.removed,
+            hotkeys: res.hotkeys,
+            conflicts,
+          })
+        }
+
+        case 'getHelperStatus': {
+          if (!helperManager) {
+            return rpcErr('app-center/unavailable', 'HelperManager is not available.')
+          }
+          const status = await helperManager.getStatus()
+          return rpcOk<'getHelperStatus'>(status)
+        }
+
+        case 'ensureHelperInstalled': {
+          if (!helperManager) {
+            return rpcErr('app-center/unavailable', 'HelperManager is not available.')
+          }
+          const status = await helperManager.getStatus({
+            ensure: true,
+            relaunch: body.relaunch === true,
+          })
+          if (status.running) {
+            await helperManager.syncHotkeys(registry.listHotkeys())
+          }
+          return rpcOk<'ensureHelperInstalled'>(status)
+        }
+
+        case 'openAppFloating': {
+          const appId = typeof body.appId === 'string' ? body.appId.trim() : ''
+          if (!appId) {
+            return rpcErr('app-center/bad-request', 'appId is required.')
+          }
+          const result = await bridge.openAppFloating(appId, {
+            mode: body.mode === 'capsule' || body.mode === 'panel' ? body.mode : undefined,
+            width: typeof body.width === 'number' ? body.width : undefined,
+            height: typeof body.height === 'number' ? body.height : undefined,
+            x: typeof body.x === 'number' ? body.x : undefined,
+            y: typeof body.y === 'number' ? body.y : undefined,
+            entry: typeof body.entry === 'string' ? body.entry : undefined,
+          })
+          return rpcOk<'openAppFloating'>(result)
+        }
+
+        case 'closeAppFloating': {
+          const appId = typeof body.appId === 'string' ? body.appId.trim() : ''
+          if (!appId) {
+            return rpcErr('app-center/bad-request', 'appId is required.')
+          }
+          const result = await bridge.closeAppFloating(appId)
+          return rpcOk<'closeAppFloating'>(result)
+        }
+
+        case 'listHiddenSessionIds': {
+          return rpcOk<'listHiddenSessionIds'>({
+            sessionIds: registry.listHiddenSessionIds(),
+          })
         }
 
         default:

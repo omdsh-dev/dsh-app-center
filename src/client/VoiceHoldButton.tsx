@@ -21,6 +21,35 @@ import {
 import type { DshClientContext, TranslateFn } from './types'
 import { startVoiceRecording, type VoiceRecorderSession } from './wav'
 
+interface HelperSttApi {
+  recordStart?: () => Promise<{ ok?: boolean; recordingId?: string }>
+  recordLevel?: () => Promise<{ ok?: boolean; recording?: boolean; level?: number; durationMs?: number }>
+  recordStop?: (opts?: { transcribe?: boolean }) => Promise<{
+    ok?: boolean
+    wavBase64?: string
+    text?: string
+    durationMs?: number
+  }>
+  recordCancel?: () => Promise<{ ok?: boolean }>
+}
+
+function getHelperSttApi(): HelperSttApi | null {
+  if (typeof globalThis === 'undefined') return null
+  const dshApp = (globalThis as unknown as { DSHApp?: { stt?: HelperSttApi } }).DSHApp
+  if (
+    dshApp?.stt
+    && typeof dshApp.stt.recordStart === 'function'
+    && typeof dshApp.stt.recordStop === 'function'
+  ) {
+    return dshApp.stt
+  }
+  return null
+}
+
+type ActiveRecorderHandle =
+  | { kind: 'browser'; session: VoiceRecorderSession }
+  | { kind: 'helper'; api: HelperSttApi; pollTimer: number | null }
+
 export type VoiceInputMode = 'hybrid' | 'hold' | 'toggle'
 
 export interface VoiceHoldButtonProps {
@@ -60,7 +89,7 @@ export function VoiceHoldButton({
   const [errorState, setErrorState] = useState<{ short: string; detail: string } | null>(null)
   const [speechRemoteTick, setSpeechRemoteTick] = useState(0)
 
-  const sessionRef = useRef<VoiceRecorderSession | null>(null)
+  const sessionRef = useRef<ActiveRecorderHandle | null>(null)
   const phaseRef = useRef<VoicePhase>('idle')
   const recordStyleRef = useRef<RecordStyle>('hold')
   const pressStartedAtRef = useRef<number>(0)
@@ -78,7 +107,10 @@ export function VoiceHoldButton({
   }, [ctx])
 
   void speechRemoteTick
-  const canUseSpeech = speechAvailable && (Boolean(transcribeAudioOverride) || (ctx ? hasClientSpeechRemote(ctx) : false))
+  const hasHelperMic = Boolean(getHelperSttApi())
+  const canUseSpeech =
+    (speechAvailable && (Boolean(transcribeAudioOverride) || (ctx ? hasClientSpeechRemote(ctx) : false)))
+    || hasHelperMic
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -107,20 +139,30 @@ export function VoiceHoldButton({
     [clearErrorTimer],
   )
 
+  const abortHandle = useCallback((handle: ActiveRecorderHandle | null) => {
+    if (!handle) return
+    if (handle.kind === 'browser') {
+      handle.session.cancel()
+    } else {
+      if (handle.pollTimer !== null) window.clearInterval(handle.pollTimer)
+      void handle.api.recordCancel?.().catch(() => {})
+    }
+  }, [])
+
   useEffect(() => {
     return () => {
       clearTimer()
       clearErrorTimer()
-      sessionRef.current?.cancel()
+      abortHandle(sessionRef.current)
       sessionRef.current = null
     }
-  }, [clearTimer, clearErrorTimer])
+  }, [abortHandle, clearTimer, clearErrorTimer])
 
   const finishRecording = useCallback(async () => {
     clearTimer()
-    const rec = sessionRef.current
+    const handle = sessionRef.current
     sessionRef.current = null
-    if (!rec) {
+    if (!handle) {
       setPhase('idle')
       setElapsedSec(0)
       setLevel(0)
@@ -129,12 +171,27 @@ export function VoiceHoldButton({
     setPhase('transcribing')
     setLevel(0)
     try {
-      const wav = await rec.stop()
-      const text = transcribeAudioOverride
-        ? await transcribeAudioOverride(wav.audioBase64)
-        : ctx
-          ? await transcribeAudioBase64(ctx, wav.audioBase64)
-          : ''
+      let text = ''
+      if (handle.kind === 'helper') {
+        if (handle.pollTimer !== null) window.clearInterval(handle.pollTimer)
+        const stopped = await handle.api.recordStop!({ transcribe: true })
+        if (typeof stopped?.text === 'string' && stopped.text.trim()) {
+          text = stopped.text.trim()
+        } else if (typeof stopped?.wavBase64 === 'string' && stopped.wavBase64) {
+          text = transcribeAudioOverride
+            ? await transcribeAudioOverride(stopped.wavBase64)
+            : ctx
+              ? await transcribeAudioBase64(ctx, stopped.wavBase64)
+              : ''
+        }
+      } else {
+        const wav = await handle.session.stop()
+        text = transcribeAudioOverride
+          ? await transcribeAudioOverride(wav.audioBase64)
+          : ctx
+            ? await transcribeAudioBase64(ctx, wav.audioBase64)
+            : ''
+      }
       if (!text) {
         showInlineError(t('voiceEmptyResult'))
       } else {
@@ -162,13 +219,13 @@ export function VoiceHoldButton({
     if (phaseRef.current === 'starting') {
       releasedDuringStartRef.current = 'cancel'
     }
-    sessionRef.current?.cancel()
+    abortHandle(sessionRef.current)
     sessionRef.current = null
     setErrorState(null)
     setPhase('idle')
     setLevel(0)
     setElapsedSec(0)
-  }, [clearErrorTimer, clearTimer])
+  }, [abortHandle, clearErrorTimer, clearTimer])
 
   const beginRecording = useCallback(
     async (initialStyle: RecordStyle) => {
@@ -185,20 +242,41 @@ export function VoiceHoldButton({
       setPhase('starting')
 
       try {
-        const rec = await startVoiceRecording((rms) => {
-          setLevel(rms)
-        })
+        let handle: ActiveRecorderHandle
+        const helperApi = getHelperSttApi()
+        if (helperApi) {
+          try {
+            await helperApi.recordStart!()
+            const pollTimer = typeof helperApi.recordLevel === 'function'
+              ? window.setInterval(() => {
+                  void helperApi.recordLevel?.()
+                    .then((res) => {
+                      if (typeof res?.level === 'number') setLevel(res.level)
+                    })
+                    .catch(() => {})
+                }, 120)
+              : null
+            handle = { kind: 'helper', api: helperApi, pollTimer }
+          } catch {
+            // Fall back to browser Web Audio recording if Helper mic is unavailable
+            const rec = await startVoiceRecording((rms) => setLevel(rms))
+            handle = { kind: 'browser', session: rec }
+          }
+        } else {
+          const rec = await startVoiceRecording((rms) => setLevel(rms))
+          handle = { kind: 'browser', session: rec }
+        }
 
         const pendingAction = releasedDuringStartRef.current as 'none' | 'lock' | 'finish' | 'cancel'
         releasedDuringStartRef.current = 'none'
 
         if (pendingAction === 'cancel') {
-          rec.cancel()
+          abortHandle(handle)
           setPhase('idle')
           return
         }
 
-        sessionRef.current = rec
+        sessionRef.current = handle
         recStartedAtRef.current = Date.now()
 
         if (pendingAction === 'finish') {
@@ -226,7 +304,7 @@ export function VoiceHoldButton({
         }
       }
     },
-    [canUseSpeech, clearErrorTimer, clearTimer, disabled, finishRecording, showInlineError, t],
+    [abortHandle, canUseSpeech, clearErrorTimer, clearTimer, disabled, finishRecording, showInlineError, t],
   )
 
   // Support Esc / Enter while locked recording is active

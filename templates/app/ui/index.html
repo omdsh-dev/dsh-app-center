@@ -5,20 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>DSH App</title>
   <link rel="stylesheet" href="/sdk/dsh-ui.css" />
-  <style>
-    .reply-card {
-      min-height: 120px;
-      padding: 16px;
-      border-radius: var(--ui-radius-card);
-      background: var(--ui-surface);
-      box-shadow: var(--ui-shadow-card);
-    }
-    .status-line {
-      font-size: 12px;
-      color: var(--ui-ink-3);
-      min-height: 18px;
-    }
-  </style>
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="dsh-page">
@@ -34,7 +21,7 @@
       <div class="dsh-field-shell">
         <textarea id="prompt-input" class="dsh-textarea" placeholder="输入你的需求，Enter 发送…"></textarea>
         <div class="dsh-field-bar">
-          <dsh-voice-input id="voice-btn" mode="hold" compact></dsh-voice-input>
+          <dsh-voice-input id="voice-btn" compact></dsh-voice-input>
           <button id="btn-send" type="button" class="dsh-btn dsh-btn-primary dsh-btn-sm">发送</button>
         </div>
       </div>
@@ -43,7 +30,7 @@
 
       <section class="dsh-tray">
         <div class="reply-card">
-          <dsh-markdown id="reply-md" content="准备就绪。输入一句话或按住语音按钮开始。"></dsh-markdown>
+          <dsh-markdown id="reply-md" content="准备就绪。输入一句话或使用语音按钮开始。"></dsh-markdown>
         </div>
       </section>
     </main>
@@ -51,80 +38,6 @@
 
   <script src="/sdk/dsh-app-sdk.js"></script>
   <script src="/sdk/dsh-ui.js"></script>
-  <script>
-    const SESSION_KEY = 'dsh.app.activeSessionId'
-    const titleEl = document.getElementById('app-title')
-    const descEl = document.getElementById('app-desc')
-    const inputEl = document.getElementById('prompt-input')
-    const sendBtn = document.getElementById('btn-send')
-    const newChatBtn = document.getElementById('btn-new-chat')
-    const voiceBtn = document.getElementById('voice-btn')
-    const statusLine = document.getElementById('status-line')
-    const replyMd = document.getElementById('reply-md')
-
-    let activeSessionId = localStorage.getItem(SESSION_KEY) || null
-    let busy = false
-
-    async function hydrateMeta() {
-      try {
-        const me = await window.DSHApp.me()
-        if (me && me.app) {
-          titleEl.textContent = me.app.name || '我的应用'
-          descEl.textContent = me.app.description || '输入内容或按住说话，立即开始处理。'
-          document.title = titleEl.textContent
-        }
-      } catch {
-        // Native shell automatically recovers or opens troubleshooting if needed
-      }
-    }
-
-    async function sendPrompt() {
-      const text = inputEl.value.trim()
-      if (!text || busy) return
-      busy = true
-      sendBtn.disabled = true
-      statusLine.textContent = '正在处理…'
-      try {
-        if (!activeSessionId) {
-          const created = await window.DSHApp.agent.createSession({ preset: 'ptc', title: titleEl.textContent })
-          activeSessionId = created.sessionId
-          localStorage.setItem(SESSION_KEY, activeSessionId)
-        }
-        inputEl.value = ''
-        const res = await window.DSHApp.agent.askAndWait(activeSessionId, text)
-        replyMd.content = res.replyText || '已完成处理。'
-        statusLine.textContent = ''
-      } catch (err) {
-        statusLine.textContent = ''
-        window.DSHUI.toast(err?.message || '处理失败，请重试', 'error')
-      } finally {
-        busy = false
-        sendBtn.disabled = false
-      }
-    }
-
-    sendBtn.addEventListener('click', sendPrompt)
-    inputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault()
-        void sendPrompt()
-      }
-    })
-    newChatBtn.addEventListener('click', () => {
-      activeSessionId = null
-      localStorage.removeItem(SESSION_KEY)
-      replyMd.content = '已开启新对话。'
-      window.DSHUI.toast('已切换新对话', 'info')
-    })
-    voiceBtn.addEventListener('dsh-transcript', (e) => {
-      const t = e.detail?.text || ''
-      if (t) inputEl.value = inputEl.value ? `${inputEl.value} ${t}` : t
-    })
-    voiceBtn.addEventListener('dsh-error', (e) => {
-      window.DSHUI.toast(e.detail?.message || '语音输入失败', 'error')
-    })
-
-    void hydrateMeta()
-  </script>
+  <script src="./dist/main.js"></script>
 </body>
 </html>

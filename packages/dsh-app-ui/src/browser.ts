@@ -1,0 +1,153 @@
+/**
+ * Standalone Browser Mount Bundle (`src/browser.ts` -> `dist/browser.js`):
+ * Exposes `window.DSHAppUI` for vanilla HTML APPs with zero React setup required.
+ */
+import React from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { AgentOutputView, type AgentOutputViewProps } from './AgentOutputView'
+import { CompactChatDock, type CompactChatDockProps } from './CompactChatDock'
+import {
+  MarkdownRich,
+  extractCitations,
+  extractVisualFences,
+  parseInlineTokens,
+  parseRichMarkdown,
+  type MarkdownRichProps,
+} from './MarkdownRich'
+import { QuickEditOverlay, computeAnnotationRegion, type QuickEditOverlayProps } from './QuickEditOverlay'
+import {
+  ResizablePanel,
+  ResizeHandle,
+  clampWidth,
+  useResizableWidth,
+  type ResizablePanelProps,
+} from './ResizableLayout'
+import { TimelineView, parseTimelineData, type TimelineViewProps } from './TimelineView'
+import { VoiceButton, type VoiceButtonProps } from './VoiceButton'
+
+export interface MountedWidgetHandle<P> {
+  update: (nextProps: P) => void
+  unmount: () => void
+}
+
+function mountComponent<P extends object>(
+  container: HTMLElement,
+  Component: React.ComponentType<P>,
+  initialProps: P,
+): MountedWidgetHandle<P> {
+  const root: Root = createRoot(container)
+  root.render(React.createElement(Component, initialProps))
+  return {
+    update(nextProps: P) {
+      root.render(React.createElement(Component, nextProps))
+    },
+    unmount() {
+      root.unmount()
+    },
+  }
+}
+
+export function mountAgentOutputView(
+  container: HTMLElement,
+  props: AgentOutputViewProps,
+): MountedWidgetHandle<AgentOutputViewProps> {
+  return mountComponent(container, AgentOutputView, props)
+}
+
+export function mountCompactChatDock(
+  container: HTMLElement,
+  props: CompactChatDockProps,
+): MountedWidgetHandle<CompactChatDockProps> {
+  return mountComponent(container, CompactChatDock, props)
+}
+
+export function mountQuickEditOverlay(
+  container: HTMLElement,
+  props: QuickEditOverlayProps,
+): MountedWidgetHandle<QuickEditOverlayProps> {
+  return mountComponent(container, QuickEditOverlay, props)
+}
+
+export function mountTimelineView(
+  container: HTMLElement,
+  props: TimelineViewProps,
+): MountedWidgetHandle<TimelineViewProps> {
+  return mountComponent(container, TimelineView, props)
+}
+
+export function mountMarkdownRich(
+  container: HTMLElement,
+  props: MarkdownRichProps,
+): MountedWidgetHandle<MarkdownRichProps> {
+  return mountComponent(container, MarkdownRich, props)
+}
+
+export function mountVoiceButton(
+  container: HTMLElement,
+  props: VoiceButtonProps,
+): MountedWidgetHandle<VoiceButtonProps> {
+  return mountComponent(container, VoiceButton, props)
+}
+
+export function mountResizablePanel(
+  container: HTMLElement,
+  props: ResizablePanelProps,
+): MountedWidgetHandle<ResizablePanelProps> {
+  return mountComponent(container, ResizablePanel, props)
+}
+
+export function injectStyles(cssText: string, id = 'dsh-app-ui-styles'): HTMLStyleElement | null {
+  if (typeof document === 'undefined') return null
+  const existing = document.getElementById(id) as HTMLStyleElement | null
+  if (existing) {
+    existing.textContent = cssText
+    return existing
+  }
+  const style = document.createElement('style')
+  style.id = id
+  style.textContent = cssText
+  document.head.appendChild(style)
+  return style
+}
+
+export const DSHAppUI = {
+  version: '0.1.0',
+  mountAgentOutputView,
+  mountCompactChatDock,
+  mountQuickEditOverlay,
+  mountTimelineView,
+  mountMarkdownRich,
+  mountVoiceButton,
+  mountResizablePanel,
+  injectStyles,
+  parseRichMarkdown,
+  parseInlineTokens,
+  extractVisualFences,
+  extractCitations,
+  parseTimelineData,
+  computeAnnotationRegion,
+  clampWidth,
+  useResizableWidth,
+  Components: {
+    AgentOutputView,
+    CompactChatDock,
+    QuickEditOverlay,
+    MarkdownRich,
+    TimelineView,
+    VoiceButton,
+    ResizablePanel,
+    ResizeHandle,
+  },
+}
+
+declare global {
+  interface Window {
+    DSHAppUI?: typeof DSHAppUI
+  }
+}
+
+if (typeof globalThis !== 'undefined') {
+  ;(globalThis as unknown as { DSHAppUI?: typeof DSHAppUI }).DSHAppUI = DSHAppUI
+}
+
+export default DSHAppUI

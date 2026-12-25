@@ -2,9 +2,9 @@
  * Build script for dsh-app-center (Host ESM bundle -> index.js, Client ModuleLoader bundle -> client.js).
  */
 import { build as esbuildBuild } from 'esbuild'
-import { existsSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, symlinkSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -32,6 +32,7 @@ async function buildHost() {
     },
     external: [
       '@deepseek-ai/*',
+      '@changfenhuang/dsh-genui',
       'dsh-better-ptc',
       'dsh-better-ask-user',
     ],
@@ -107,6 +108,37 @@ async function buildBuildPanel() {
   })
   console.log('[build] built build-panel.js')
 }
+
+/**
+ * Links local workspace subpackage (`packages/dsh-app-ui`) into `node_modules/`
+ * during local dev when not already installed from npm, keeping `package.json`
+ * free of `file:`/`link:`/`workspace:` dependencies for npm publish.
+ */
+function ensureLocalSubpackageLinks() {
+  const links = [
+    { pkgName: '@deepseek-ai/dsh-app-ui', sourceDir: join(root, 'packages', 'dsh-app-ui') },
+  ]
+  for (const { pkgName, sourceDir } of links) {
+    if (!existsSync(join(sourceDir, 'package.json'))) continue
+    const linkPath = join(root, 'node_modules', ...pkgName.split('/'))
+    try {
+      lstatSync(linkPath)
+      continue // already installed or linked
+    } catch {
+      // missing -> create relative symlink
+    }
+    try {
+      mkdirSync(dirname(linkPath), { recursive: true })
+      const relTarget = relative(dirname(linkPath), sourceDir)
+      symlinkSync(relTarget, linkPath, 'dir')
+      console.log(`[build] linked local subpackage node_modules/${pkgName} -> ${relTarget}`)
+    } catch {
+      // non-fatal if filesystem disallows symlinks
+    }
+  }
+}
+
+ensureLocalSubpackageLinks()
 
 if (!buildClientOnly) {
   await buildHost()

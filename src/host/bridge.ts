@@ -13,26 +13,50 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Duplex } from 'node:stream'
 import { dirname, join, resolve } from 'node:path'
 import type { AddressInfo } from 'node:net'
-import type {
-  AppCapabilityKey,
-  BridgeRuntimeFile,
-  BridgeStatusInfo,
-  ModelCatalogPayload,
-  ModelSelectionChoice,
-  TimelineView,
-  UserMode,
+import {
+  DEFAULT_LLM_MAX_CONCURRENCY,
+  normalizeLlmMaxConcurrency,
+  type AppCapabilityKey,
+  type AppModelRole,
+  type AppModelsState,
+  type BridgeRuntimeFile,
+  type BridgeStatusInfo,
+  type LlmQueueStats,
+  type ModelCatalogPayload,
+  type ModelSelectionChoice,
+  type TimelineView,
+  type UserMode,
 } from '../shared/types.ts'
 import type { LiveActivityTracker } from './live-activity.ts'
-import { getBundlePath } from './packager.ts'
+import type { HelperManager } from './helper-manager.ts'
+import { getBundlePath, launchBundle, SDK_SYNC_FILES } from './packager.ts'
 import { buildIterateInitialPrompt, presetIdForMode } from './presets.ts'
 import type { AppRegistry } from './registry.ts'
 import type { PermissionManager } from './permissions.ts'
 import { readVisualHtmlFile } from './visual-files.ts'
 import {
+  getMimeType,
+  injectEmbedBootstrapScript,
+  netFetchProxy,
+  resolveGenuiAssetFile,
+  resolveJailedFile,
+  systemDeleteFile,
+  systemListDir,
+  systemMkdir,
+  systemOpenExternal,
+  systemPickFile,
+  systemReadFile,
+  systemRenameFile,
+  systemRevealInFinder,
+  systemSaveFile,
+  systemWriteFile,
+} from './bridge-system.ts'
+import {
   getHostService,
   type DshComputerUseService,
   type DshCuaAccessService,
   type DshHostContext,
+  type DshLlmResponseFormat,
   type DshMcpManagerService,
   type DshScheduleService,
   type DshSessionController,
@@ -42,17 +66,23 @@ import {
 } from './types-dsh.ts'
 
 const WS_MAGIC_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
-const MAX_HTTP_BODY_BYTES = 16 * 1024 * 1024 // 16 MiB (supports base64 WAV audio)
+const MAX_HTTP_BODY_BYTES = 16 * 1024 * 1024 // 16 MiB (default; supports base64 WAV audio)
+const MAX_WRITE_BODY_BYTES = 70 * 1024 * 1024 // 70 MiB (base64 of 50 MiB PDFs/exports)
 const MAX_WS_FRAME_BYTES = 2 * 1024 * 1024
+const PUBLIC_SDK_FILES = new Set<string>(SDK_SYNC_FILES)
 
 /* ---------------- Session Message & Stream Extraction Helpers ---------------- */
 
 export interface ExtractedSessionMessage {
+  id: string
   role: 'user' | 'assistant'
   text: string
   content?: unknown
   seq?: number
   timestamp?: string
+  createdAt?: string
+  tools?: Array<{ id?: string; name: string; status?: string }>
+  visuals?: Array<Record<string, unknown>>
 }
 
 function extractTextFromContent(content: unknown): string {
@@ -109,7 +139,45 @@ function extractMessageFromEvent(ev: Record<string, unknown>): ExtractedSessionM
       : typeof tsRaw === 'number'
         ? new Date(tsRaw).toISOString()
         : undefined
-  return { role, text, content, seq, timestamp }
+  const id =
+    (typeof messageObj.id === 'string' && messageObj.id) ||
+    (typeof ev.id === 'string' && ev.id) ||
+    (seq !== undefined ? `msg-${seq}` : randomUUID())
+
+  const tools: Array<{ id?: string; name: string; status?: string }> = []
+  const visuals: Array<Record<string, unknown>> = []
+  if (Array.isArray(content)) {
+    for (const block of content) {
+      if (!block || typeof block !== 'object') continue
+      const rec = block as Record<string, unknown>
+      if (rec.type === 'tool-call' && typeof rec.name === 'string') {
+        tools.push({
+          id: typeof rec.id === 'string' ? rec.id : undefined,
+          name: rec.name,
+        })
+        if (rec.name === 'render_visual' && typeof rec.arguments === 'string') {
+          try {
+            const parsed = JSON.parse(rec.arguments) as Record<string, unknown>
+            if (parsed && typeof parsed === 'object') visuals.push(parsed)
+          } catch {
+            // ignore partial JSON
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    id,
+    role,
+    text,
+    content,
+    seq,
+    timestamp,
+    createdAt: timestamp,
+    ...(tools.length > 0 ? { tools } : {}),
+    ...(visuals.length > 0 ? { visuals } : {}),
+  }
 }
 
 export function extractMessagesFromRecords(records: unknown[] | undefined): {
@@ -372,6 +440,542 @@ export function parseModelSelection(raw: unknown): ModelSelectionChoice | undefi
       ? rec.reasoningEffort.trim()
       : undefined
   return { provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) }
+}
+
+/**
+ * Resolves default global App Models from the live host catalog:
+ * - Prefers DeepSeek Flash (provider matching `deepseek`, model matching `flash`)
+ *   with `reasoningEffort: 'high'` for `primary` and `reasoningEffort: 'low'` for `auxiliary`.
+ * - Falls back cleanly to catalog default or first available model when Flash isn't present.
+ */
+export function resolveDefaultAppModels(catalog: ModelCatalogPayload): {
+  primary: ModelSelectionChoice | null
+  auxiliary: ModelSelectionChoice | null
+} {
+  type Candidate = {
+    provider: string
+    model: string
+    efforts?: Array<{ id: string }>
+    defaultEffort?: string
+    isFlash: boolean
+  }
+
+  let matched: Candidate | null = null
+
+  // Priority 1: provider matches deepseek AND model id/name matches flash
+  for (const g of catalog.groups) {
+    const isDeepSeekProvider = /deepseek/i.test(g.id) || /deepseek/i.test(g.name)
+    if (!isDeepSeekProvider) continue
+    for (const m of g.models) {
+      if (/flash/i.test(m.id) || /flash/i.test(m.name)) {
+        matched = {
+          provider: g.id,
+          model: m.id,
+          efforts: m.reasoning?.efforts,
+          defaultEffort: m.reasoning?.defaultEffort,
+          isFlash: true,
+        }
+        break
+      }
+    }
+    if (matched) break
+  }
+
+  // Priority 2: any provider whose model id/name contains both deepseek and flash
+  if (!matched) {
+    for (const g of catalog.groups) {
+      for (const m of g.models) {
+        const label = `${g.id} ${g.name} ${m.id} ${m.name}`
+        if (/deepseek/i.test(label) && /flash/i.test(label)) {
+          matched = {
+            provider: g.id,
+            model: m.id,
+            efforts: m.reasoning?.efforts,
+            defaultEffort: m.reasoning?.defaultEffort,
+            isFlash: true,
+          }
+          break
+        }
+      }
+      if (matched) break
+    }
+  }
+
+  // Priority 3: catalog default selection (enriched with reasoning efforts if listed)
+  if (!matched && catalog.default) {
+    const g = catalog.groups.find((x) => x.id === catalog.default?.provider)
+    const m = g?.models.find((x) => x.id === catalog.default?.model)
+    matched = {
+      provider: catalog.default.provider,
+      model: catalog.default.model,
+      efforts: m?.reasoning?.efforts,
+      defaultEffort: m?.reasoning?.defaultEffort ?? catalog.default.reasoningEffort,
+      isFlash: /flash/i.test(catalog.default.model),
+    }
+  }
+
+  // Priority 4: first available model in catalog
+  if (!matched && catalog.groups.length > 0 && catalog.groups[0].models.length > 0) {
+    const g = catalog.groups[0]
+    const m = g.models[0]
+    matched = {
+      provider: g.id,
+      model: m.id,
+      efforts: m.reasoning?.efforts,
+      defaultEffort: m.reasoning?.defaultEffort,
+      isFlash: /flash/i.test(m.id) || /flash/i.test(m.name),
+    }
+  }
+
+  if (!matched) {
+    return { primary: null, auxiliary: null }
+  }
+
+  const pickEffort = (preferred: 'high' | 'low'): string | undefined => {
+    const efforts = matched!.efforts
+    if (Array.isArray(efforts) && efforts.length > 0) {
+      const exact = efforts.find((e) => e.id.toLowerCase() === preferred)
+      if (exact) return exact.id
+      return preferred === 'high' ? efforts[efforts.length - 1].id : efforts[0].id
+    }
+    if (matched!.isFlash) return preferred
+    return matched!.defaultEffort
+  }
+
+  const primaryEffort = pickEffort('high')
+  const auxiliaryEffort = pickEffort('low')
+
+  return {
+    primary: {
+      provider: matched.provider,
+      model: matched.model,
+      ...(primaryEffort ? { reasoningEffort: primaryEffort } : {}),
+    },
+    auxiliary: {
+      provider: matched.provider,
+      model: matched.model,
+      ...(auxiliaryEffort ? { reasoningEffort: auxiliaryEffort } : {}),
+    },
+  }
+}
+
+export async function resolveAppModelsState(
+  ctx: DshHostContext,
+  registry: AppRegistry,
+): Promise<{ state: AppModelsState; catalog: ModelCatalogPayload }> {
+  const catalog = await resolveHostModelCatalog(ctx)
+  const configured = registry.getAppModelsConfig()
+  const defaults = resolveDefaultAppModels(catalog)
+  return {
+    catalog,
+    state: {
+      configured,
+      effective: {
+        primary: configured.primary ?? defaults.primary,
+        auxiliary: configured.auxiliary ?? defaults.auxiliary,
+      },
+    },
+  }
+}
+
+const STRICT_JSON_PROMPT_SUFFIX =
+  'Return ONLY valid JSON with no surrounding markdown code fences or extra commentary. 仅输出合法 JSON，禁止 Markdown 代码块或任何解释文字。'
+
+/* ---------------- Global Direct LLM FIFO Concurrency Queue ---------------- */
+
+interface QueueWaiter {
+  resolve: (release: () => void) => void
+  reject: (err: Error) => void
+  signal?: AbortSignal
+  onAbort?: () => void
+  settled: boolean
+}
+
+export class AsyncConcurrencyQueue {
+  private limit: number
+  private active = 0
+  private readonly waiters: QueueWaiter[] = []
+
+  constructor(maxConcurrency = DEFAULT_LLM_MAX_CONCURRENCY) {
+    this.limit = normalizeLlmMaxConcurrency(maxConcurrency)
+  }
+
+  getStats(): LlmQueueStats {
+    return {
+      active: this.active,
+      queued: this.waiters.length,
+      maxConcurrency: this.limit,
+    }
+  }
+
+  setLimit(nextLimit: number): LlmQueueStats {
+    this.limit = normalizeLlmMaxConcurrency(nextLimit)
+    this.drain()
+    return this.getStats()
+  }
+
+  private createRelease(): () => void {
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      this.active = Math.max(0, this.active - 1)
+      this.drain()
+    }
+  }
+
+  private drain(): void {
+    while (this.active < this.limit && this.waiters.length > 0) {
+      const next = this.waiters.shift()!
+      if (next.settled) continue
+      if (next.signal && next.onAbort) {
+        next.signal.removeEventListener('abort', next.onAbort)
+      }
+      if (next.signal?.aborted) {
+        next.settled = true
+        next.reject(new Error('Aborted while waiting in LLM concurrency queue'))
+        continue
+      }
+      next.settled = true
+      this.active += 1
+      next.resolve(this.createRelease())
+    }
+  }
+
+  acquire(signal?: AbortSignal): Promise<() => void> {
+    if (signal?.aborted) {
+      return Promise.reject(new Error('Aborted before acquiring LLM concurrency slot'))
+    }
+    if (this.active < this.limit && this.waiters.length === 0) {
+      this.active += 1
+      return Promise.resolve(this.createRelease())
+    }
+    return new Promise<() => void>((resolve, reject) => {
+      const waiter: QueueWaiter = {
+        resolve,
+        reject,
+        signal,
+        settled: false,
+      }
+      if (signal) {
+        const onAbort = () => {
+          if (waiter.settled) return
+          waiter.settled = true
+          const idx = this.waiters.indexOf(waiter)
+          if (idx >= 0) this.waiters.splice(idx, 1)
+          reject(new Error('Aborted while waiting in LLM concurrency queue'))
+        }
+        waiter.onAbort = onAbort
+        signal.addEventListener('abort', onAbort, { once: true })
+      }
+      this.waiters.push(waiter)
+    })
+  }
+}
+
+/* ---------------- Strict JSON Extraction & Structured Output Helpers ---------------- */
+
+function extractOutermostBalancedJson(text: string): string | null {
+  let start = -1
+  let openChar = ''
+  let closeChar = ''
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]
+    if (ch === '{' || ch === '[') {
+      start = i
+      openChar = ch
+      closeChar = ch === '{' ? '}' : ']'
+      break
+    }
+  }
+  if (start === -1) return null
+
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i]
+    if (inString) {
+      if (escaped) {
+        escaped = false
+      } else if (ch === '\\') {
+        escaped = true
+      } else if (ch === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+    } else if (ch === openChar) {
+      depth += 1
+    } else if (ch === closeChar) {
+      depth -= 1
+      if (depth === 0) {
+        return text.slice(start, i + 1)
+      }
+    }
+  }
+  return null
+}
+
+export function parseStrictJsonOutput(
+  rawText: string,
+): { ok: true; value: unknown; normalizedText: string } | { ok: false; error: string } {
+  const trimmed = String(rawText ?? '').trim()
+  if (!trimmed) {
+    return { ok: false, error: 'Empty response text' }
+  }
+
+  let firstError = 'Invalid JSON'
+  try {
+    const value = JSON.parse(trimmed)
+    return { ok: true, value, normalizedText: trimmed }
+  } catch (err) {
+    firstError = err instanceof Error ? err.message : String(err)
+  }
+
+  // Try fenced ```json ... ``` or ``` ... ``` blocks
+  const fenceRegex = /```(?:json)?\s*([\s\S]*?)```/gi
+  let match: RegExpExecArray | null
+  while ((match = fenceRegex.exec(trimmed)) !== null) {
+    const candidate = match[1].trim()
+    if (!candidate) continue
+    try {
+      const value = JSON.parse(candidate)
+      return { ok: true, value, normalizedText: candidate }
+    } catch {
+      // try next fence
+    }
+  }
+
+  // Try outermost balanced {...} or [...]
+  const balanced = extractOutermostBalancedJson(trimmed)
+  if (balanced) {
+    try {
+      const value = JSON.parse(balanced)
+      return { ok: true, value, normalizedText: balanced }
+    } catch {
+      // fall through
+    }
+  }
+
+  return { ok: false, error: firstError }
+}
+
+interface StructuredJsonSpec {
+  requested: boolean
+  responseFormat?: DshLlmResponseFormat
+  jsonSchema?: Record<string, unknown>
+  maxRetries: number
+}
+
+function resolveStructuredJsonSpec(body: Record<string, unknown>): StructuredJsonSpec {
+  const maxRetriesRaw =
+    typeof body.jsonMaxRetries === 'number' && Number.isFinite(body.jsonMaxRetries)
+      ? Math.floor(body.jsonMaxRetries)
+      : 3
+  const maxRetries = Math.max(0, Math.min(5, maxRetriesRaw))
+
+  if (body.jsonSchema && typeof body.jsonSchema === 'object' && !Array.isArray(body.jsonSchema)) {
+    const schemaObj = body.jsonSchema as Record<string, unknown>
+    return {
+      requested: true,
+      responseFormat: { type: 'json_schema', json_schema: schemaObj },
+      jsonSchema: schemaObj,
+      maxRetries,
+    }
+  }
+
+  if (body.responseFormat === 'json_object') {
+    return {
+      requested: true,
+      responseFormat: { type: 'json_object' },
+      maxRetries,
+    }
+  }
+
+  if (
+    body.responseFormat &&
+    typeof body.responseFormat === 'object' &&
+    !Array.isArray(body.responseFormat)
+  ) {
+    const rf = body.responseFormat as Record<string, unknown>
+    if (
+      rf.type === 'json_schema' &&
+      rf.json_schema &&
+      typeof rf.json_schema === 'object' &&
+      !Array.isArray(rf.json_schema)
+    ) {
+      const schemaObj = rf.json_schema as Record<string, unknown>
+      return {
+        requested: true,
+        responseFormat: { type: 'json_schema', json_schema: schemaObj },
+        jsonSchema: schemaObj,
+        maxRetries,
+      }
+    }
+    if (rf.type === 'json_object') {
+      return {
+        requested: true,
+        responseFormat: { type: 'json_object' },
+        maxRetries,
+      }
+    }
+  }
+
+  if (body.json === true) {
+    return {
+      requested: true,
+      responseFormat: { type: 'json_object' },
+      maxRetries,
+    }
+  }
+
+  return { requested: false, maxRetries: 0 }
+}
+
+function shouldSilentFallbackFromNativeJson(
+  errMsg: string,
+  errCode?: string,
+  errStatus?: number,
+): boolean {
+  const code = String(errCode || '').toUpperCase()
+  if (
+    code === 'ABORTED' ||
+    code === 'INVALID_CREDENTIAL' ||
+    code === 'QUOTA_EXCEEDED' ||
+    code === 'ACCOUNT_QUOTA_EXCEEDED'
+  ) {
+    return false
+  }
+  if (errStatus === 401 || errStatus === 403 || errStatus === 429) {
+    return false
+  }
+  if (errStatus === 400 || errStatus === 422) {
+    return true
+  }
+  return /response.?format|json_schema|json_object|structured|unsupported|unknown.*param|invalid.*param|not.*support|unrecognized|extra_forbidden|bad.?request|schema/i.test(
+    `${code} ${errMsg}`,
+  )
+}
+
+function appendStrongJsonSystemPrompt(
+  existingSystem: string | undefined,
+  jsonSchema?: Record<string, unknown>,
+): string {
+  const parts: string[] = []
+  if (existingSystem && existingSystem.trim()) {
+    parts.push(existingSystem.trim())
+  }
+  if (jsonSchema) {
+    parts.push(`Required JSON schema:\n${JSON.stringify(jsonSchema)}`)
+  }
+  const combined = parts.join('\n\n')
+  if (!combined.includes('仅输出合法 JSON')) {
+    parts.push(STRICT_JSON_PROMPT_SUFFIX)
+  }
+  return parts.join('\n\n')
+}
+
+function buildDirectLlmOptions(
+  body: Record<string, unknown>,
+  resolvedModel: ModelSelectionChoice,
+  signal: AbortSignal,
+  structuredSpec?: StructuredJsonSpec,
+): {
+  provider: string
+  model: string
+  reasoningEffort?: string
+  system?: string
+  messages: Array<Record<string, unknown>>
+  temperature?: number
+  maxTokens?: number
+  stop?: string[]
+  responseFormat?: DshLlmResponseFormat
+  signal: AbortSignal
+} {
+  const systemParts: string[] = []
+  if (typeof body.system === 'string' && body.system.trim()) {
+    systemParts.push(body.system.trim())
+  }
+
+  const outMessages: Array<Record<string, unknown>> = []
+  if (Array.isArray(body.messages)) {
+    for (const raw of body.messages) {
+      if (!raw || typeof raw !== 'object') continue
+      const rec = raw as Record<string, unknown>
+      const role = typeof rec.role === 'string' ? rec.role.trim().toLowerCase() : 'user'
+      const text = extractTextFromContent(rec.content)
+      if (!text) continue
+      if (role === 'system') {
+        systemParts.push(text)
+      } else if (role === 'assistant') {
+        outMessages.push({
+          role: 'assistant',
+          id: randomUUID(),
+          content: [{ type: 'text', text }],
+          source: {
+            kind: 'model',
+            provider: resolvedModel.provider,
+            model: resolvedModel.model,
+          },
+        })
+      } else {
+        outMessages.push({
+          role: 'user',
+          content: [{ type: 'text', text }],
+        })
+      }
+    }
+  }
+
+  if (typeof body.prompt === 'string' && body.prompt.trim()) {
+    outMessages.push({
+      role: 'user',
+      content: [{ type: 'text', text: body.prompt }],
+    })
+  }
+
+  if (outMessages.length === 0) {
+    throw new Error('LLM request requires non-empty prompt or messages.')
+  }
+
+  if (structuredSpec?.requested || body.json === true) {
+    const combined = systemParts.join('\n\n')
+    if (structuredSpec?.jsonSchema && !combined.includes('Required JSON schema')) {
+      systemParts.push(`Required JSON schema:\n${JSON.stringify(structuredSpec.jsonSchema)}`)
+    }
+    if (!/\bjson\b/i.test(combined)) {
+      systemParts.push(STRICT_JSON_PROMPT_SUFFIX)
+    }
+  }
+
+  const system = systemParts.length > 0 ? systemParts.join('\n\n') : undefined
+  const temperature =
+    typeof body.temperature === 'number' && Number.isFinite(body.temperature)
+      ? body.temperature
+      : undefined
+  const maxTokens =
+    typeof body.maxTokens === 'number' && Number.isFinite(body.maxTokens) && body.maxTokens > 0
+      ? Math.floor(body.maxTokens)
+      : undefined
+  const stop = Array.isArray(body.stop)
+    ? body.stop.filter((s): s is string => typeof s === 'string' && s.length > 0)
+    : undefined
+
+  return {
+    provider: resolvedModel.provider,
+    model: resolvedModel.model,
+    ...(resolvedModel.reasoningEffort ? { reasoningEffort: resolvedModel.reasoningEffort } : {}),
+    ...(system ? { system } : {}),
+    messages: outMessages,
+    ...(temperature !== undefined ? { temperature } : {}),
+    ...(maxTokens !== undefined ? { maxTokens } : {}),
+    ...(stop && stop.length > 0 ? { stop } : {}),
+    ...(structuredSpec?.responseFormat ? { responseFormat: structuredSpec.responseFormat } : {}),
+    signal,
+  }
 }
 
 function extractStreamChunkText(chunk: unknown): string {
@@ -655,6 +1259,7 @@ export interface CapabilityBridgeOptions {
   port?: number
   wsPollIntervalMs?: number
   liveActivity?: LiveActivityTracker
+  helperManager?: HelperManager
 }
 
 interface PendingPanelQuestionEntry {
@@ -673,6 +1278,8 @@ export class CapabilityBridge {
   private readonly registry: AppRegistry
   private readonly permissions: PermissionManager
   private readonly liveActivity?: LiveActivityTracker
+  private readonly helperManager?: HelperManager
+  private readonly llmQueue: AsyncConcurrencyQueue
   private readonly host: string
   private readonly requestedPort: number
   private readonly wsPollIntervalMs: number
@@ -699,11 +1306,21 @@ export class CapabilityBridge {
     this.registry = registry
     this.permissions = permissions
     this.liveActivity = options?.liveActivity
+    this.helperManager = options?.helperManager
+    this.llmQueue = new AsyncConcurrencyQueue(registry.getLlmMaxConcurrency())
     this.host = options?.host ?? '127.0.0.1'
     this.requestedPort = options?.port ?? 0
     this.wsPollIntervalMs = options?.wsPollIntervalMs ?? 750
     this.runtimeFilePath = join(registry.dataDir, 'runtime.json')
     this.attachBuildPanelQuestionListener()
+  }
+
+  getLlmQueueStats(): LlmQueueStats {
+    return this.llmQueue.getStats()
+  }
+
+  setLlmMaxConcurrency(limit: number): LlmQueueStats {
+    return this.llmQueue.setLimit(limit)
   }
 
   getStatus(): BridgeStatusInfo | null {
@@ -789,8 +1406,93 @@ export class CapabilityBridge {
     }
 
     this.attachBuildPanelQuestionListener()
+    this.helperManager?.setBridgeUrl(`http://${this.host}:${this.boundPort}`)
 
     return this.getStatus()!
+  }
+
+  broadcastToApp(appId: string, payload: Record<string, unknown>): number {
+    let sent = 0
+    for (const client of this.wsClients) {
+      if (client.appId === appId) {
+        client.sendJson(payload)
+        sent += 1
+      }
+    }
+    return sent
+  }
+
+  private buildFloatingPanelOptions(
+    appId: string,
+    overrides?: {
+      url?: string
+      entry?: string
+      title?: string
+      width?: number
+      height?: number
+      x?: number
+      y?: number
+      mode?: 'capsule' | 'panel'
+      alwaysOnTop?: boolean
+      resizable?: boolean
+      movable?: boolean
+    },
+  ) {
+    const manifest = this.registry.readManifest(appId)
+    if (!manifest) {
+      throw new Error(`App "${appId}" not found.`)
+    }
+    const status = this.getStatus()
+    if (!status?.httpUrl) {
+      throw new Error('Capability Bridge is not running.')
+    }
+    const fl = manifest.runtime?.floating
+    const url =
+      (typeof overrides?.url === 'string' && overrides.url.trim()) ||
+      this.registry.buildFloatingUrl(manifest, status.httpUrl, overrides?.entry)
+    return {
+      appId,
+      url,
+      title: overrides?.title ?? fl?.title ?? manifest.name,
+      width: overrides?.width ?? fl?.width ?? 440,
+      height: overrides?.height ?? fl?.height ?? 72,
+      ...(typeof overrides?.x === 'number' ? { x: overrides.x } : typeof fl?.x === 'number' ? { x: fl.x } : {}),
+      ...(typeof overrides?.y === 'number' ? { y: overrides.y } : typeof fl?.y === 'number' ? { y: fl.y } : {}),
+      mode: overrides?.mode ?? ((fl?.height ?? 72) <= 120 ? ('capsule' as const) : ('panel' as const)),
+      alwaysOnTop: overrides?.alwaysOnTop ?? fl?.alwaysOnTop ?? true,
+      resizable: overrides?.resizable ?? false,
+      movable: overrides?.movable ?? fl?.movableByBackground ?? true,
+    }
+  }
+
+  async openAppFloating(
+    appId: string,
+    overrides?: Parameters<CapabilityBridge['buildFloatingPanelOptions']>[1],
+  ): Promise<{ ok: boolean; visible: boolean }> {
+    if (!this.helperManager) {
+      throw new Error('HelperManager is unavailable.')
+    }
+    const opts = this.buildFloatingPanelOptions(appId, overrides)
+    return await this.helperManager.floatingOpen(opts)
+  }
+
+  async toggleAppFloating(
+    appId: string,
+    overrides?: Parameters<CapabilityBridge['buildFloatingPanelOptions']>[1],
+  ): Promise<{ ok: boolean; visible: boolean }> {
+    if (!this.helperManager) {
+      throw new Error('HelperManager is unavailable.')
+    }
+    const opts = this.buildFloatingPanelOptions(appId, overrides)
+    return await this.helperManager.floatingToggle(opts)
+  }
+
+  async closeAppFloating(appId: string): Promise<{ ok: boolean; visible: boolean }> {
+    if (!this.helperManager) {
+      throw new Error('HelperManager is unavailable.')
+    }
+    const res = await this.helperManager.floatingClose(appId)
+    return { ok: Boolean(res.ok), visible: false }
   }
 
   private findLiveBuildPanelAppId(sessionId: string): string | undefined {
@@ -1007,13 +1709,68 @@ export class CapabilityBridge {
     res.end(body)
   }
 
-  private async readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  private parseCookieToken(req: IncomingMessage, appId: string): string {
+    const cookieHeader = typeof req.headers.cookie === 'string' ? req.headers.cookie : ''
+    if (!cookieHeader) return ''
+    const expectedName = `dsh_app_tok_${appId.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+    for (const part of cookieHeader.split(';')) {
+      const idx = part.indexOf('=')
+      if (idx <= 0) continue
+      const k = part.slice(0, idx).trim()
+      if (k === expectedName) {
+        try {
+          return decodeURIComponent(part.slice(idx + 1).trim())
+        } catch {
+          return part.slice(idx + 1).trim()
+        }
+      }
+    }
+    return ''
+  }
+
+  private authenticateAppAssetRequest(
+    req: IncomingMessage,
+    url: URL,
+    appId: string,
+  ): { token: string; fromQuery: boolean } | null {
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : ''
+    if (authHeader.toLowerCase().startsWith('bearer ')) {
+      const tok = authHeader.slice(7).trim()
+      if (this.registry.verifyToken(appId, tok)) return { token: tok, fromQuery: false }
+    }
+    const queryTok = (url.searchParams.get('token') ?? '').trim()
+    if (queryTok && this.registry.verifyToken(appId, queryTok)) {
+      return { token: queryTok, fromQuery: true }
+    }
+    const cookieTok = this.parseCookieToken(req, appId)
+    if (cookieTok && this.registry.verifyToken(appId, cookieTok)) {
+      return { token: cookieTok, fromQuery: false }
+    }
+    const referer = typeof req.headers.referer === 'string' ? req.headers.referer : ''
+    if (referer) {
+      try {
+        const refUrl = new URL(referer)
+        const refTok = (refUrl.searchParams.get('token') ?? '').trim()
+        if (refTok && this.registry.verifyToken(appId, refTok)) {
+          return { token: refTok, fromQuery: false }
+        }
+      } catch {
+        // ignore invalid referer
+      }
+    }
+    return null
+  }
+
+  private async readJsonBody(
+    req: IncomingMessage,
+    maxBytes = MAX_HTTP_BODY_BYTES,
+  ): Promise<Record<string, unknown>> {
     const chunks: Buffer[] = []
     let total = 0
     for await (const chunk of req) {
       const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
       total += buf.length
-      if (total > MAX_HTTP_BODY_BYTES) {
+      if (total > maxBytes) {
         throw new Error('Request body too large')
       }
       chunks.push(buf)
@@ -1198,6 +1955,219 @@ export class CapabilityBridge {
             mcp: Boolean(getHostService(this.ctx, 'mcpManager')),
           },
         })
+        return
+      }
+
+      // Public static SDK & GenUI lazy runtime assets (`/sdk/dsh-app-sdk.js`, `/sdk/genui-assets/*.js`)
+      if (method === 'GET' && pathname.startsWith('/sdk/')) {
+        const relFile = pathname.slice('/sdk/'.length)
+        if (relFile.startsWith('genui-assets/')) {
+          const assetFile = relFile.slice('genui-assets/'.length)
+          const resolvedAsset = resolveGenuiAssetFile(this.registry.pluginRoot, assetFile)
+          if (!resolvedAsset) {
+            this.sendJson(res, 404, { ok: false, error: 'GenUI asset not found.' })
+            return
+          }
+          const data = readFileSync(resolvedAsset)
+          this.setCorsHeaders(res)
+          res.writeHead(200, {
+            'Content-Type': 'application/javascript; charset=utf-8',
+            'Content-Length': data.byteLength,
+            'Cache-Control': 'public, max-age=31536000, immutable',
+          })
+          res.end(data)
+          return
+        }
+        if (!PUBLIC_SDK_FILES.has(relFile)) {
+          this.sendJson(res, 404, { ok: false, error: 'SDK asset not found.' })
+          return
+        }
+        const resolvedSdk = resolveJailedFile(join(this.registry.pluginRoot, 'sdk'), relFile)
+        if (!resolvedSdk) {
+          this.sendJson(res, 404, { ok: false, error: 'SDK asset not found.' })
+          return
+        }
+        const data = readFileSync(resolvedSdk)
+        this.setCorsHeaders(res)
+        res.writeHead(200, {
+          'Content-Type': getMimeType(resolvedSdk),
+          'Content-Length': data.byteLength,
+          'Cache-Control': 'no-store',
+        })
+        res.end(data)
+        return
+      }
+
+      // Embedded App UI & SDK Static Hosting:
+      //   GET /v1/apps/:appId/t/:token/(ui|sdk)/*   (token-in-path: works for nested CSS @font-face & ES modules in cross-site iframes without cookies!)
+      //   GET /v1/apps/:appId/(ui|sdk)/*            (legacy query/Bearer/Cookie/Referer auth)
+      const embeddedAppTokenMatch = /^\/v1\/apps\/([^/]+)\/t\/([^/]+)\/(ui|sdk)(?:\/(.*))?$/.exec(pathname)
+      const embeddedAppMatch = embeddedAppTokenMatch
+        ? null
+        : /^\/v1\/apps\/([^/]+)\/(ui|sdk)(?:\/(.*))?$/.exec(pathname)
+      if (method === 'GET' && (embeddedAppTokenMatch || embeddedAppMatch)) {
+        const targetAppId = decodeURIComponent(
+          embeddedAppTokenMatch ? embeddedAppTokenMatch[1] : embeddedAppMatch![1],
+        )
+        const pathToken = embeddedAppTokenMatch ? decodeURIComponent(embeddedAppTokenMatch[2]) : ''
+        const bucket = embeddedAppTokenMatch ? embeddedAppTokenMatch[3] : embeddedAppMatch![2]
+        const relAsset = (embeddedAppTokenMatch ? embeddedAppTokenMatch[4] : embeddedAppMatch![3]) ?? ''
+
+        let assetAuth: { token: string; fromQuery: boolean } | null = null
+        if (embeddedAppTokenMatch) {
+          if (pathToken && this.registry.verifyToken(targetAppId, pathToken)) {
+            assetAuth = { token: pathToken, fromQuery: false }
+          }
+        } else {
+          assetAuth = this.authenticateAppAssetRequest(req, url, targetAppId)
+        }
+        if (!assetAuth) {
+          this.sendJson(res, 401, {
+            ok: false,
+            error: 'Unauthorized: valid app token is required to load embedded app assets.',
+          })
+          return
+        }
+
+        if (bucket === 'sdk') {
+          if (relAsset.startsWith('genui-assets/')) {
+            const assetFile = relAsset.slice('genui-assets/'.length)
+            const resolvedAsset = resolveGenuiAssetFile(this.registry.pluginRoot, assetFile)
+            if (!resolvedAsset) {
+              this.sendJson(res, 404, { ok: false, error: 'GenUI asset not found.' })
+              return
+            }
+            const data = readFileSync(resolvedAsset)
+            this.setCorsHeaders(res)
+            res.writeHead(200, {
+              'Content-Type': 'application/javascript; charset=utf-8',
+              'Content-Length': data.byteLength,
+              'Cache-Control': 'public, max-age=31536000, immutable',
+            })
+            res.end(data)
+            return
+          }
+          const resolvedSdk = resolveJailedFile(join(this.registry.pluginRoot, 'sdk'), relAsset)
+          if (!resolvedSdk) {
+            this.sendJson(res, 404, { ok: false, error: 'SDK asset not found.' })
+            return
+          }
+          const data = readFileSync(resolvedSdk)
+          this.setCorsHeaders(res)
+          res.writeHead(200, {
+            'Content-Type': getMimeType(resolvedSdk),
+            'Content-Length': data.byteLength,
+            'Cache-Control': 'no-store',
+          })
+          res.end(data)
+          return
+        }
+
+        const manifest = this.registry.readManifest(targetAppId)
+        if (!manifest) {
+          this.sendJson(res, 404, { ok: false, error: `App "${targetAppId}" not found.` })
+          return
+        }
+        const appDir = this.registry.getAppDir(targetAppId)
+        const uiRoot = join(appDir, 'ui')
+        const defaultEntry = (manifest.runtime?.entry ?? 'ui/index.html')
+          .replace(/^\/+/, '')
+          .replace(/^ui\/+/, '') || 'index.html'
+        const targetRel = relAsset || defaultEntry
+        const resolvedUi = resolveJailedFile(uiRoot, targetRel)
+        if (!resolvedUi) {
+          this.sendJson(res, 404, { ok: false, error: `UI asset not found: ${targetRel}` })
+          return
+        }
+
+        const mime = getMimeType(resolvedUi)
+        const headers: Record<string, string | number | string[]> = {
+          'Content-Type': mime,
+          'Cache-Control': 'no-store',
+        }
+        if (assetAuth.fromQuery) {
+          const cookieName = `dsh_app_tok_${targetAppId.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+          headers['Set-Cookie'] = `${cookieName}=${encodeURIComponent(assetAuth.token)}; Path=/v1/apps/${encodeURIComponent(targetAppId)}/; HttpOnly; SameSite=Lax`
+        }
+
+        let payloadBuf: Buffer
+        if (mime.startsWith('text/html')) {
+          const rawHtml = readFileSync(resolvedUi, 'utf8')
+          const injected = injectEmbedBootstrapScript(rawHtml, {
+            appId: targetAppId,
+            token: assetAuth.token,
+            httpUrl: `http://${this.host}:${this.boundPort}`,
+            wsUrl: `ws://${this.host}:${this.boundPort}/ws`,
+            appDir,
+            embedded: true,
+          })
+          payloadBuf = Buffer.from(injected, 'utf8')
+        } else {
+          payloadBuf = readFileSync(resolvedUi)
+        }
+
+        this.setCorsHeaders(res)
+        headers['Content-Length'] = payloadBuf.byteLength
+        res.writeHead(200, headers)
+        res.end(payloadBuf)
+        return
+      }
+
+      // Internal Helper Event Webhook (`POST /v1/internal/helper/event`, authenticated via `X-DSH-Helper-Token`)
+      if (method === 'POST' && pathname === '/v1/internal/helper/event') {
+        const helperTok = typeof req.headers['x-dsh-helper-token'] === 'string'
+          ? req.headers['x-dsh-helper-token'].trim()
+          : ''
+        if (!this.helperManager || !this.helperManager.verifyHelperToken(helperTok)) {
+          this.sendJson(res, 401, { ok: false, error: 'Unauthorized helper event token.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const evType = typeof body.type === 'string' ? body.type.trim() : ''
+        const targetAppId = typeof body.appId === 'string' ? body.appId.trim() : ''
+        let handledAction: string | undefined
+
+        if (evType === 'hotkey:triggered' && targetAppId) {
+          const action = typeof body.action === 'string' ? body.action.trim() : 'custom'
+          handledAction = action
+          if (action === 'toggle-floating') {
+            try {
+              await this.toggleAppFloating(targetAppId)
+            } catch {
+              // non-fatal if app missing or helper busy
+            }
+          } else if (action === 'focus-app') {
+            const manifest = this.registry.readManifest(targetAppId)
+            if (manifest) {
+              const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir)
+              if (manifest.displayMode === 'app' && existsSync(bundlePath)) {
+                try {
+                  launchBundle(bundlePath)
+                } catch {
+                  // ignore
+                }
+              } else {
+                this.registry.writePendingNav({ view: 'detail', appId: targetAppId })
+              }
+            }
+          }
+          this.broadcastToApp(targetAppId, {
+            type: 'hotkey:triggered',
+            bindingId: body.bindingId,
+            id: body.bindingId,
+            appId: targetAppId,
+            action,
+            shortcut: body.shortcut,
+            phase: body.phase ?? 'down',
+          })
+        } else if (evType === 'floating:closed' && targetAppId) {
+          this.broadcastToApp(targetAppId, {
+            type: 'floating:closed',
+            appId: targetAppId,
+          })
+        }
+
+        this.sendJson(res, 200, { ok: true, type: evType, handledAction })
         return
       }
 
@@ -1812,22 +2782,75 @@ export class CapabilityBridge {
         const allowedPresets = new Set(['ptc', 'standard', 'minimal'])
         const preset = allowedPresets.has(presetRaw) ? presetRaw : 'ptc'
         const appDir = this.registry.getAppDir(appId)
+        const scopeKey =
+          typeof body.scopeKey === 'string' && body.scopeKey.trim()
+            ? body.scopeKey.trim()
+            : undefined
+        const hidden = body.hidden !== false
+        const title =
+          typeof body.title === 'string' && body.title.trim()
+            ? body.title.trim()
+            : undefined
 
-        const created = await controller.create({ cwd: appDir, agentPreset: preset })
+        const created = await controller.create({
+          cwd: appDir,
+          agentPreset: preset,
+          metadata: {
+            dshAppCenter: true,
+            appId,
+            ...(scopeKey ? { scopeKey } : {}),
+            hidden,
+          },
+        })
         const sessionId = created.sessionId ?? created.id
         if (!sessionId) {
           this.sendJson(res, 500, { ok: false, error: 'Failed to obtain sessionId from DSH' })
           return
         }
-        this.registry.tagSession(sessionId, appId, 'runtime', preset)
-        if (typeof body.title === 'string' && body.title.trim() && controller.rename) {
+
+        // Apply explicit model selection, or auto-apply global effective primary/role App Model
+        if (typeof controller.selectModel === 'function') {
           try {
-            await controller.rename({ sessionId, title: body.title.trim() })
+            let targetModel = parseModelSelection(body.model)
+            if (!targetModel) {
+              const role: AppModelRole = body.role === 'auxiliary' ? 'auxiliary' : 'primary'
+              const { state: appModelsState } = await resolveAppModelsState(this.ctx, this.registry)
+              targetModel = appModelsState.effective[role] ?? undefined
+            }
+            if (targetModel) {
+              await controller.selectModel({
+                sessionId,
+                provider: targetModel.provider,
+                model: targetModel.model,
+                ...(targetModel.reasoningEffort ? { reasoningEffort: targetModel.reasoningEffort } : {}),
+              })
+            }
+          } catch {
+            // Non-fatal: fall back to session default model
+          }
+        }
+
+        this.registry.tagSession(sessionId, appId, 'runtime', preset, {
+          title,
+          scopeKey,
+          hidden,
+        })
+        if (title && controller.rename) {
+          try {
+            await controller.rename({ sessionId, title })
           } catch {
             // Optional rename
           }
         }
-        this.sendJson(res, 200, { ok: true, sessionId, cwd: appDir, preset })
+        this.sendJson(res, 200, {
+          ok: true,
+          sessionId,
+          cwd: appDir,
+          preset,
+          title,
+          scopeKey,
+          hidden,
+        })
         return
       }
 
@@ -1835,8 +2858,70 @@ export class CapabilityBridge {
         if (!(await this.checkCapability(res, appId, 'agent', 'agent.listSessions', 'List agent sessions'))) {
           return
         }
+        const scopeKeyFilter = (url.searchParams.get('scopeKey') ?? '').trim()
         const sessions = await this.registry.listSessionsForApp(appId, this.ctx)
-        this.sendJson(res, 200, { ok: true, sessions: sessions.runtime, all: sessions })
+        const filteredRuntime = scopeKeyFilter
+          ? sessions.runtime.filter((s) => s.scopeKey === scopeKeyFilter)
+          : sessions.runtime
+        this.sendJson(res, 200, { ok: true, sessions: filteredRuntime, all: sessions })
+        return
+      }
+
+      // PATCH / DELETE /v1/agent/sessions/:sessionId
+      const agentSessionDirectMatch = /^\/v1\/agent\/sessions\/([^/]+)$/.exec(pathname)
+      if (agentSessionDirectMatch && (method === 'PATCH' || method === 'DELETE')) {
+        const sessionId = decodeURIComponent(agentSessionDirectMatch[1])
+        if (
+          !(await this.checkCapability(
+            res,
+            appId,
+            'agent',
+            method === 'PATCH' ? 'agent.updateSession' : 'agent.deleteSession',
+            method === 'PATCH' ? 'Update agent session' : 'Delete agent session',
+          ))
+        ) {
+          return
+        }
+        if (!(await this.verifySessionBelongsToApp(appId, sessionId))) {
+          this.sendJson(res, 403, { ok: false, error: `Session "${sessionId}" does not belong to app "${appId}".` })
+          return
+        }
+        const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+
+        if (method === 'PATCH') {
+          const body = await this.readJsonBody(req)
+          const patch: { title?: string; scopeKey?: string; hidden?: boolean; preview?: string } = {}
+          if (typeof body.title === 'string') patch.title = body.title.trim()
+          if (typeof body.scopeKey === 'string') patch.scopeKey = body.scopeKey.trim()
+          if (typeof body.hidden === 'boolean') patch.hidden = body.hidden
+          if (typeof body.preview === 'string') patch.preview = body.preview.trim()
+
+          const updated = this.registry.updateSessionTag(sessionId, patch)
+          if (patch.title && typeof controller?.rename === 'function') {
+            try {
+              await controller.rename({ sessionId, title: patch.title })
+            } catch {
+              // non-fatal
+            }
+          }
+          this.sendJson(res, 200, { ok: true, sessionId, session: updated })
+          return
+        }
+
+        // DELETE
+        this.registry.deleteSessionTag(sessionId)
+        if (controller) {
+          try {
+            if (typeof controller.delete === 'function') {
+              await controller.delete({ sessionId })
+            } else if (typeof controller.archive === 'function') {
+              await controller.archive({ sessionId })
+            }
+          } catch {
+            // non-fatal if underlying host does not support hard delete
+          }
+        }
+        this.sendJson(res, 200, { ok: true, sessionId, deleted: true })
         return
       }
 
@@ -1917,6 +3002,10 @@ export class CapabilityBridge {
             },
             signal,
           )
+          const previewText = extractTextFromContent(content).trim().slice(0, 120)
+          if (previewText) {
+            this.registry.updateSessionTag(sessionId, { preview: previewText })
+          }
           this.sendJson(res, 200, { ok: true, sessionId, requestId, result })
           return
         }
@@ -1963,9 +3052,12 @@ export class CapabilityBridge {
           })
           const records = Array.isArray(page.records) ? page.records : []
           const { messages, lastAssistantText } = extractMessagesFromRecords(records)
+          const tag = this.registry.getSessionTag(sessionId)
           this.sendJson(res, 200, {
             ok: true,
             sessionId,
+            title: tag?.title ?? '',
+            scopeKey: tag?.scopeKey,
             messages,
             lastAssistantText,
             cursor: page.cursor ?? 0,
@@ -2103,6 +3195,334 @@ export class CapabilityBridge {
         return
       }
 
+      /* -------- Direct Stateless Zero-Session LLM Endpoints (`ctx.llm.stream`) -------- */
+      if (pathname === '/v1/llm/models' && method === 'GET') {
+        if (!(await this.checkCapability(res, appId, 'agent', 'llm.models', 'Read configured app models'))) {
+          return
+        }
+        const { state: appModelsState, catalog } = await resolveAppModelsState(this.ctx, this.registry)
+        this.sendJson(res, 200, {
+          ok: true,
+          configured: appModelsState.configured,
+          effective: appModelsState.effective,
+          catalog,
+          llmQueue: this.llmQueue.getStats(),
+        })
+        return
+      }
+
+      if ((pathname === '/v1/llm/complete' || pathname === '/v1/llm/stream') && method === 'POST') {
+        const isStream = pathname === '/v1/llm/stream'
+        if (
+          !(await this.checkCapability(
+            res,
+            appId,
+            'agent',
+            isStream ? 'llm.stream' : 'llm.complete',
+            isStream ? 'Direct LLM streaming completion' : 'Direct LLM completion',
+          ))
+        ) {
+          return
+        }
+        const llm = getHostService<DshHostContext['llm']>(this.ctx, 'llm')
+        if (typeof llm?.stream !== 'function') {
+          this.sendJson(res, 503, { ok: false, error: 'DSH direct llm.stream service is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const role: AppModelRole = body.role === 'auxiliary' ? 'auxiliary' : 'primary'
+        let resolvedModel = parseModelSelection(body.model)
+        if (!resolvedModel) {
+          const { state: appModelsState } = await resolveAppModelsState(this.ctx, this.registry)
+          resolvedModel = appModelsState.effective[role] ?? undefined
+        }
+        if (!resolvedModel) {
+          this.sendJson(res, 503, {
+            ok: false,
+            error: 'No LLM model is configured or available in DSH.',
+          })
+          return
+        }
+
+        const structuredSpec = resolveStructuredJsonSpec(body)
+        let genOpts: ReturnType<typeof buildDirectLlmOptions>
+        try {
+          genOpts = buildDirectLlmOptions(body, resolvedModel, signal, structuredSpec)
+        } catch (err) {
+          this.sendJson(res, 400, {
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          })
+          return
+        }
+
+        // Acquire global direct-LLM concurrency slot (FIFO, abort-safe)
+        let releaseSlot: () => void
+        try {
+          releaseSlot = await this.llmQueue.acquire(signal)
+        } catch (err) {
+          if (!res.writableEnded) {
+            this.sendJson(res, 499, {
+              ok: false,
+              code: 'ABORTED',
+              error: err instanceof Error ? err.message : 'Request aborted while queued',
+            })
+          }
+          return
+        }
+
+        try {
+          if (!isStream) {
+            const runSingleAttempt = async (
+              opts: ReturnType<typeof buildDirectLlmOptions>,
+            ): Promise<
+              | {
+                  ok: true
+                  text: string
+                  reasoning: string
+                  finishReason: string
+                  usage?: Record<string, unknown>
+                }
+              | {
+                  ok: false
+                  aborted: boolean
+                  code: string
+                  message: string
+                  status?: number
+                }
+            > => {
+              let text = ''
+              let reasoning = ''
+              let finishReason = 'stop'
+              let usage: Record<string, unknown> | undefined
+              try {
+                for await (const chunk of llm.stream!(opts)) {
+                  if (!chunk || typeof chunk !== 'object') continue
+                  if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+                    text += chunk.text
+                  } else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') {
+                    reasoning += chunk.text
+                  } else if (chunk.type === 'usage' && chunk.usage) {
+                    usage = chunk.usage as Record<string, unknown>
+                  } else if (chunk.type === 'finish' && chunk.reason) {
+                    finishReason = chunk.reason.kind || 'stop'
+                    if (finishReason === 'error' || finishReason === 'aborted') {
+                      return {
+                        ok: false,
+                        aborted: finishReason === 'aborted' || signal.aborted,
+                        code: chunk.reason.failure?.code || (finishReason === 'aborted' ? 'ABORTED' : 'LLM_ERROR'),
+                        message: chunk.reason.failure?.message || `LLM finished with ${finishReason}`,
+                        status: chunk.reason.failure?.status,
+                      }
+                    }
+                  }
+                }
+              } catch (err) {
+                const rec = err as { code?: string; status?: number; message?: string }
+                return {
+                  ok: false,
+                  aborted: signal.aborted || rec?.code === 'ABORTED',
+                  code: typeof rec?.code === 'string' ? rec.code : 'LLM_ERROR',
+                  message: err instanceof Error ? err.message : String(err),
+                  status: typeof rec?.status === 'number' ? rec.status : undefined,
+                }
+              }
+              return { ok: true, text, reasoning, finishReason, usage }
+            }
+
+            if (!structuredSpec.requested) {
+              const attempt = await runSingleAttempt(genOpts)
+              if (!attempt.ok) {
+                this.sendJson(res, attempt.aborted ? 499 : 502, {
+                  ok: false,
+                  code: attempt.code,
+                  error: attempt.message,
+                })
+                return
+              }
+              this.sendJson(res, 200, {
+                ok: true,
+                text: attempt.text,
+                ...(attempt.reasoning ? { reasoning: attempt.reasoning } : {}),
+                finishReason: attempt.finishReason,
+                ...(attempt.usage ? { usage: attempt.usage } : {}),
+                model: resolvedModel,
+              })
+              return
+            }
+
+            // Structured JSON mode:
+            // 1) Try native responseFormat first.
+            // 2) If provider rejects native responseFormat, silently fall back to prompt-guided JSON.
+            // 3) Validate JSON & auto-retry up to structuredSpec.maxRetries (default 3) with corrective turn.
+            let jsonMode: 'native' | 'prompt-fallback' = genOpts.responseFormat
+              ? 'native'
+              : 'prompt-fallback'
+            let currentOpts: ReturnType<typeof buildDirectLlmOptions> = {
+              ...genOpts,
+              messages: [...genOpts.messages],
+            }
+            let jsonRetries = 0
+            let lastText = ''
+            let lastParseError = 'Invalid JSON'
+
+            while (true) {
+              if (signal.aborted) {
+                this.sendJson(res, 499, { ok: false, code: 'ABORTED', error: 'Request aborted.' })
+                return
+              }
+
+              let attempt = await runSingleAttempt(currentOpts)
+              if (
+                !attempt.ok &&
+                !attempt.aborted &&
+                jsonMode === 'native' &&
+                currentOpts.responseFormat &&
+                shouldSilentFallbackFromNativeJson(attempt.message, attempt.code, attempt.status)
+              ) {
+                // Silent fallback: strip native responseFormat & strengthen prompt-guided JSON instruction
+                jsonMode = 'prompt-fallback'
+                const { responseFormat: _stripped, ...restOpts } = currentOpts
+                currentOpts = {
+                  ...restOpts,
+                  system: appendStrongJsonSystemPrompt(restOpts.system, structuredSpec.jsonSchema),
+                }
+                attempt = await runSingleAttempt(currentOpts)
+              }
+
+              if (!attempt.ok) {
+                this.sendJson(res, attempt.aborted ? 499 : 502, {
+                  ok: false,
+                  code: attempt.code,
+                  error: attempt.message,
+                })
+                return
+              }
+
+              lastText = attempt.text
+              const parsed = parseStrictJsonOutput(attempt.text)
+              if (parsed.ok) {
+                this.sendJson(res, 200, {
+                  ok: true,
+                  text: parsed.normalizedText,
+                  parsedJson: parsed.value,
+                  jsonMode,
+                  jsonRetries,
+                  ...(attempt.reasoning ? { reasoning: attempt.reasoning } : {}),
+                  finishReason: attempt.finishReason,
+                  ...(attempt.usage ? { usage: attempt.usage } : {}),
+                  model: resolvedModel,
+                })
+                return
+              }
+
+              lastParseError = parsed.error
+              if (jsonRetries >= structuredSpec.maxRetries) {
+                this.sendJson(res, 502, {
+                  ok: false,
+                  code: 'LLM_INVALID_JSON',
+                  error: `Model output could not be parsed as valid JSON after ${jsonRetries} retries (${lastParseError}).`,
+                  jsonRetries,
+                  lastText,
+                })
+                return
+              }
+
+              jsonRetries += 1
+              currentOpts = {
+                ...currentOpts,
+                system: appendStrongJsonSystemPrompt(currentOpts.system, structuredSpec.jsonSchema),
+                messages: [
+                  ...currentOpts.messages,
+                  {
+                    role: 'assistant',
+                    id: randomUUID(),
+                    content: [{ type: 'text', text: attempt.text || '(empty response)' }],
+                    source: {
+                      kind: 'model',
+                      provider: resolvedModel.provider,
+                      model: resolvedModel.model,
+                    },
+                  },
+                  {
+                    role: 'user',
+                    content: [
+                      {
+                        type: 'text',
+                        text: `Your previous output could not be parsed as valid JSON (JSON.parse error: ${lastParseError}). Please output ONLY valid JSON with no markdown fences, no commentary, and no extra text. 仅输出合法 JSON，禁止 Markdown 代码块或任何解释文字。`,
+                      },
+                    ],
+                  },
+                ],
+              }
+            }
+          }
+
+          // SSE streaming path (`/v1/llm/stream`)
+          this.setCorsHeaders(res)
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
+            Connection: 'keep-alive',
+          })
+          const sendSse = (payload: Record<string, unknown>) => {
+            if (!res.writableEnded) {
+              res.write(`data: ${JSON.stringify(payload)}\n\n`)
+            }
+          }
+          let text = ''
+          let reasoning = ''
+          let finishReason = 'stop'
+          let usage: Record<string, unknown> | undefined
+          try {
+            for await (const chunk of llm.stream(genOpts)) {
+              if (signal.aborted || res.writableEnded) break
+              if (!chunk || typeof chunk !== 'object') continue
+              if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+                text += chunk.text
+                sendSse({ type: 'text-delta', text: chunk.text })
+              } else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') {
+                reasoning += chunk.text
+                sendSse({ type: 'reasoning-delta', text: chunk.text })
+              } else if (chunk.type === 'usage' && chunk.usage) {
+                usage = chunk.usage as Record<string, unknown>
+                sendSse({ type: 'usage', usage })
+              } else if (chunk.type === 'finish' && chunk.reason) {
+                finishReason = chunk.reason.kind || 'stop'
+                if (finishReason === 'error' || finishReason === 'aborted') {
+                  sendSse({
+                    type: 'error',
+                    code: chunk.reason.failure?.code || 'LLM_ERROR',
+                    error: chunk.reason.failure?.message || `LLM finished with ${finishReason}`,
+                  })
+                  res.end()
+                  return
+                }
+              }
+            }
+            sendSse({
+              type: 'done',
+              text,
+              ...(reasoning ? { reasoning } : {}),
+              finishReason,
+              ...(usage ? { usage } : {}),
+              model: resolvedModel,
+            })
+          } catch (err) {
+            sendSse({
+              type: 'error',
+              code: 'LLM_STREAM_ERROR',
+              error: err instanceof Error ? err.message : String(err),
+            })
+          } finally {
+            if (!res.writableEnded) res.end()
+          }
+          return
+        } finally {
+          releaseSlot()
+        }
+      }
+
       /* -------- STT Endpoints -------- */
       if (pathname === '/v1/stt/catalog' && method === 'GET') {
         if (!(await this.checkCapability(res, appId, 'stt', 'stt.catalog', 'Read STT catalog'))) {
@@ -2147,6 +3567,199 @@ export class CapabilityBridge {
           signal,
         )
         this.sendJson(res, 200, { ok: true, ...result })
+        return
+      }
+
+      /* -------- Helper-Backed Centralized Audio Capture (`/v1/stt/record/*`) -------- */
+      if (pathname === '/v1/stt/record/start' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'stt.recordStart', 'Start Helper audio recording'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const started = await this.helperManager.micStart()
+          this.sendJson(res, 200, started)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/stt/record/level' && method === 'GET') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'stt.recordLevel', 'Read Helper audio level'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const level = await this.helperManager.micLevel()
+          this.sendJson(res, 200, level)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/stt/record/stop' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'stt.recordStop', 'Stop Helper audio recording'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        try {
+          const stopped = await this.helperManager.micStop()
+          const wantsTranscribe = body.transcribe === true
+          if (wantsTranscribe && stopped.wavBase64) {
+            const speech = getHostService<DshSpeechController>(this.ctx, 'speechController')
+            if (!speech) {
+              this.sendJson(res, 503, {
+                ok: false,
+                error: 'DSH speechController (STT) is not available.',
+                wavBase64: stopped.wavBase64,
+                durationMs: stopped.durationMs,
+              })
+              return
+            }
+            const tr = await speech.transcribe(
+              {
+                audioBase64: stopped.wavBase64,
+                language: typeof body.language === 'string' ? body.language : undefined,
+                provider: typeof body.provider === 'string' ? body.provider : undefined,
+              },
+              signal,
+            )
+            this.sendJson(res, 200, {
+              ok: true,
+              wavBase64: stopped.wavBase64,
+              durationMs: stopped.durationMs,
+              ...tr,
+            })
+            return
+          }
+          this.sendJson(res, 200, stopped)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/stt/record/cancel' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'stt.recordCancel', 'Cancel Helper audio recording'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const canceled = await this.helperManager.micCancel()
+          this.sendJson(res, 200, canceled)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      /* -------- Helper-Backed Floating Window Endpoints (`/v1/floating/*`) -------- */
+      if (pathname === '/v1/floating/open' && method === 'POST') {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        try {
+          const result = await this.openAppFloating(appId, {
+            url: typeof body.url === 'string' ? body.url : undefined,
+            entry: typeof body.entry === 'string' ? body.entry : undefined,
+            title: typeof body.title === 'string' ? body.title : undefined,
+            width: typeof body.width === 'number' ? body.width : undefined,
+            height: typeof body.height === 'number' ? body.height : undefined,
+            x: typeof body.x === 'number' ? body.x : undefined,
+            y: typeof body.y === 'number' ? body.y : undefined,
+            mode: body.mode === 'capsule' || body.mode === 'panel' ? body.mode : undefined,
+            alwaysOnTop: typeof body.alwaysOnTop === 'boolean' ? body.alwaysOnTop : undefined,
+            resizable: typeof body.resizable === 'boolean' ? body.resizable : undefined,
+            movable: typeof body.movable === 'boolean' ? body.movable : undefined,
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/floating/toggle' && method === 'POST') {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        try {
+          const result = await this.toggleAppFloating(appId, {
+            url: typeof body.url === 'string' ? body.url : undefined,
+            entry: typeof body.entry === 'string' ? body.entry : undefined,
+            title: typeof body.title === 'string' ? body.title : undefined,
+            width: typeof body.width === 'number' ? body.width : undefined,
+            height: typeof body.height === 'number' ? body.height : undefined,
+            x: typeof body.x === 'number' ? body.x : undefined,
+            y: typeof body.y === 'number' ? body.y : undefined,
+            mode: body.mode === 'capsule' || body.mode === 'panel' ? body.mode : undefined,
+            alwaysOnTop: typeof body.alwaysOnTop === 'boolean' ? body.alwaysOnTop : undefined,
+            resizable: typeof body.resizable === 'boolean' ? body.resizable : undefined,
+            movable: typeof body.movable === 'boolean' ? body.movable : undefined,
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/floating/resize' && method === 'POST') {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const width = Number(body.width)
+        const height = Number(body.height)
+        if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+          this.sendJson(res, 400, { ok: false, error: 'Valid positive width and height are required.' })
+          return
+        }
+        try {
+          const result = await this.helperManager.floatingResize({
+            appId,
+            width,
+            height,
+            animate: typeof body.animate === 'boolean' ? body.animate : true,
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/floating/close' && method === 'POST') {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const result = await this.closeAppFloating(appId)
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
         return
       }
 
@@ -2369,6 +3982,226 @@ export class CapabilityBridge {
             ? await mcpManager.listServers()
             : (mcpManager?.servers ?? [])
         this.sendJson(res, 200, { ok: true, servers })
+        return
+      }
+
+      /* -------- System File / OS Endpoints (for Embedded iframe & CLI parity) -------- */
+      if (pathname === '/v1/system/pick-file' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const result = await systemPickFile({
+          title: typeof body.title === 'string' ? body.title : undefined,
+          multiple: body.multiple === true,
+          directories: body.directories === true,
+          canChooseDirectories: body.canChooseDirectories === true,
+          files: typeof body.files === 'boolean' ? body.files : undefined,
+          allowedExtensions: Array.isArray(body.allowedExtensions)
+            ? body.allowedExtensions.map(String)
+            : undefined,
+          extensions: Array.isArray(body.extensions) ? body.extensions.map(String) : undefined,
+          defaultDir: typeof body.defaultDir === 'string' ? body.defaultDir : undefined,
+        })
+        this.sendJson(res, 200, result)
+        return
+      }
+
+      if (pathname === '/v1/system/save-file' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const result = await systemSaveFile({
+          title: typeof body.title === 'string' ? body.title : undefined,
+          defaultName: typeof body.defaultName === 'string' ? body.defaultName : undefined,
+          defaultDir: typeof body.defaultDir === 'string' ? body.defaultDir : undefined,
+        })
+        this.sendJson(res, 200, result)
+        return
+      }
+
+      if (pathname === '/v1/system/read-file' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const appDir = this.registry.getAppDir(appId)
+        try {
+          const result = systemReadFile(appDir, {
+            path: typeof body.path === 'string' ? body.path : '',
+            encoding: body.encoding === 'base64' ? 'base64' : 'utf8',
+            maxBytes: typeof body.maxBytes === 'number' ? body.maxBytes : undefined,
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          const status = msg.includes('Access denied') ? 403 : msg.includes('not found') ? 404 : 400
+          this.sendJson(res, status, { ok: false, error: msg })
+        }
+        return
+      }
+
+      if (pathname === '/v1/system/write-file' && method === 'POST') {
+        const body = await this.readJsonBody(req, MAX_WRITE_BODY_BYTES)
+        const appDir = this.registry.getAppDir(appId)
+        try {
+          const result = systemWriteFile(appDir, {
+            path: typeof body.path === 'string' ? body.path : '',
+            content: typeof body.content === 'string' ? body.content : '',
+            encoding: body.encoding === 'base64' ? 'base64' : 'utf8',
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          const status = msg.includes('Access denied') ? 403 : 400
+          this.sendJson(res, status, { ok: false, error: msg })
+        }
+        return
+      }
+
+      if (pathname === '/v1/system/list-dir' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const appDir = this.registry.getAppDir(appId)
+        try {
+          const result = systemListDir(appDir, {
+            path: typeof body.path === 'string' ? body.path : undefined,
+            recursive: body.recursive === true,
+            maxDepth: typeof body.maxDepth === 'number' ? body.maxDepth : undefined,
+            includeHidden: body.includeHidden === true,
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          const status = msg.includes('Access denied') ? 403 : 400
+          this.sendJson(res, status, { ok: false, error: msg })
+        }
+        return
+      }
+
+      if (pathname === '/v1/system/delete-file' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const appDir = this.registry.getAppDir(appId)
+        try {
+          const result = systemDeleteFile(appDir, {
+            path: typeof body.path === 'string' ? body.path : '',
+            recursive: body.recursive === true,
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          const status =
+            msg.includes('Access denied') || msg.includes('Refusing')
+              ? 403
+              : msg.includes('not found')
+                ? 404
+                : 400
+          this.sendJson(res, status, { ok: false, error: msg })
+        }
+        return
+      }
+
+      if (pathname === '/v1/system/rename-file' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const appDir = this.registry.getAppDir(appId)
+        try {
+          const result = systemRenameFile(appDir, {
+            from: typeof body.from === 'string' ? body.from : '',
+            to: typeof body.to === 'string' ? body.to : '',
+            overwrite: body.overwrite === true,
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          const status =
+            msg.includes('Access denied') || msg.includes('Refusing')
+              ? 403
+              : msg.includes('not found')
+                ? 404
+                : msg.includes('already exists')
+                  ? 409
+                  : 400
+          this.sendJson(res, status, { ok: false, error: msg })
+        }
+        return
+      }
+
+      if (pathname === '/v1/system/mkdir' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const appDir = this.registry.getAppDir(appId)
+        try {
+          const result = systemMkdir(appDir, {
+            path: typeof body.path === 'string' ? body.path : '',
+            recursive: body.recursive !== false,
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          const status = msg.includes('Access denied') ? 403 : 400
+          this.sendJson(res, status, { ok: false, error: msg })
+        }
+        return
+      }
+
+      if (pathname === '/v1/system/reveal-in-finder' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const appDir = this.registry.getAppDir(appId)
+        try {
+          const result = await systemRevealInFinder(
+            appDir,
+            typeof body.path === 'string' ? body.path : '',
+          )
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          const status = msg.includes('Access denied') ? 403 : msg.includes('not found') ? 404 : 400
+          this.sendJson(res, status, { ok: false, error: msg })
+        }
+        return
+      }
+
+      if (pathname === '/v1/system/open-external' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const appDir = this.registry.getAppDir(appId)
+        try {
+          const result = await systemOpenExternal(
+            appDir,
+            typeof body.url === 'string'
+              ? body.url
+              : typeof body.path === 'string'
+                ? body.path
+                : '',
+          )
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          const status = msg.includes('Access denied') ? 403 : 400
+          this.sendJson(res, status, { ok: false, error: msg })
+        }
+        return
+      }
+
+      /* -------- Authenticated Network Proxy (CORS-free fetch, SSRF-protected) -------- */
+      if (pathname === '/v1/net/fetch' && method === 'POST') {
+        const body = await this.readJsonBody(req)
+        const targetUrl = typeof body.url === 'string' ? body.url.trim() : ''
+        if (!targetUrl) {
+          this.sendJson(res, 400, { ok: false, error: 'url is required.' })
+          return
+        }
+        try {
+          const result = await netFetchProxy(
+            {
+              url: targetUrl,
+              method: typeof body.method === 'string' ? body.method : 'GET',
+              headers:
+                body.headers && typeof body.headers === 'object' && !Array.isArray(body.headers)
+                  ? (body.headers as Record<string, string>)
+                  : undefined,
+              body: typeof body.body === 'string' ? body.body : undefined,
+              responseType: body.responseType === 'base64' ? 'base64' : 'text',
+              timeoutMs: typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined,
+            },
+            signal,
+          )
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          const status =
+            msg.includes('Blocked') || msg.includes('Unsupported protocol') ? 403 : 502
+          this.sendJson(res, status, { ok: false, error: msg })
+        }
         return
       }
 

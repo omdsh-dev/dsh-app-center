@@ -1,48 +1,45 @@
 # AGENTS.md — DSH 桌面 APP 模板
 
-> 这是 APP 中心的 v2 APP 模板。创建具体 APP 时，请将本文件更新为该 APP 的真实说明。
+> 这是 APP 中心的 v2 APP 模板（默认 `displayMode: "sidebar"`、`hasMainView: true`，严格 TypeScript + Git）。创建具体 APP 时，请将本文件更新为该 APP 的真实说明。
 
 ## 这个 APP 是什么
 
-说明给谁用、解决什么问题，以及它是 **AI 原生 / Agentic 桌面 APP**（调用 DSH Agent、远程 STT/TTS、CUA、定时任务、Skills/MCP）还是**纯功能 / 工具型 macOS APP**（无需 AI 能力时在 `app.json` 中关闭未使用的 `capabilities`）。
+说明给谁用、解决什么问题，以及它是 **AI 原生 / Agentic 桌面 APP**（调用无会话直连 LLM `DSHApp.llm.*`、隐藏标签会话 `DSHApp.agent.*`、零 TCC Helper 语音/悬浮窗/快捷键、远程 STT/TTS、CUA、Schedule、Skills/MCP、免跨域代理 `DSHApp.net.fetch`）还是**纯功能 / 工具型 macOS APP**（无需 AI 能力时在 `app.json` 中关闭未使用的 `capabilities`）。
 
-## 先读什么
+## 展示模式与双态托管
 
-- `app.json` — APP 身份、原生窗口/悬浮窗/托盘/快捷键配置与 DSH 能力权限清单（`schemaVersion: 2`）。
-- `README.md` 与 `docs/README.md` — 产品、交互与验证说明。
-- `ui/index.html` 与 `ui/floating.html` — 默认 macOS 原生外壳（Swift/AppKit + WKWebView）加载的界面入口。
-- `sdk/dsh-app-sdk.js` — 暴露 `window.DSHApp` 的零依赖 SDK。
+- **`displayMode: "sidebar"`（默认）**：动态注册到 DSH 左侧栏，融合式 34px 顶栏支持原位 Quick-Edit 速改与一键呼出悬浮胶囊；构建（`npm run build`）后立即生效。
+- **`displayMode: "app"` / `"both"`**：组装并 ad-hoc 签名到 `~/Applications/<Name>.app`（零 TCC 权限声明，不重复弹系统麦克风提示）。
+- **统一 SDK 兼容**：`window.DSHApp`（`/sdk/dsh-app-sdk.js`）在 DSH 侧栏 iframe、Helper 悬浮胶囊与独立 `.app` 中自动适配鉴权、`DSHApp.llm.*`、`DSHApp.agent.*`、`DSHApp.stt.record*`、`DSHApp.floating.*`、`DSHApp.system.*`、`DSHApp.net.fetch` 与明暗主题同步（`data-theme` + `prefers-color-scheme`）。
+
+## 两层 AI 与会话分流约定
+
+- **无状态工具任务**（翻译、摘要、标签、分类、提取、单次结构化输出）：严格使用 `DSHApp.llm.complete` / `DSHApp.llm.stream`（默认 DeepSeek Flash High/Low，**零会话创建**）。
+- **多轮交互对话与工具型 Agent 任务**：使用隐藏标签会话 `DSHApp.agent.createSession({ preset: 'ptc', hidden: true, scopeKey })` + `listSessions` / `getSessionMessages` / `updateSession` / `deleteSession`（持久化历史且自动隐藏于 DSH 主侧栏）；React 应用推荐复用 `@deepseek-ai/dsh-app-ui`（`AgentOutputView` / `CompactChatDock` / `ResizablePanel`）与官方 `@changfenhuang/dsh-genui/embed`（`GenuiBlock` + ```` ```dsh-ui ````）。
 
 ## UI/UX 设计基线（遵循内置 `uiux-design` Skill）
 
-- 浅色冷瓷灰画布（`#F6F7F9`）+ 纯白抬升面（`#FFFFFF`）；深色纯中性石墨灰（`#111214` / `#17181B` / `#1E2024`），自动响应 `prefers-color-scheme`。
-- 默认主色浅 `#4176E6` / 深 `#7AAAFF`，仅在主行动、激活与焦点处使用；重点区块使用同心圆角「外托盘 + 抬升内卡」结构。
-- 严禁左侧彩色高亮竖条（`border-left` / `::before` 彩条）、弹簧回弹过冲动效与廉价发光特效；动效统一使用无过冲 `cubic-bezier(0.22, 1, 0.36, 1)` 并尊重 `prefers-reduced-motion`。
-- 标准密度 `13.5px/20px`、`32px` 控件高度，数字/计时/计数统一 `tabular-nums`。
-
-## 与 DSH 的边界
-
-- 需要 DSH 能力的 APP 通过本地 Capability Bridge（`~/.dsh/app-center/runtime.json`）调用 DSH，并在启动时调用 `window.DSHApp.ensureDSH()`（若 DSH 未运行，原生外壳会自动尝试启动 DSH Desktop）。
-- 纯功能 / 工具型 APP 可仅使用原生 macOS 外壳能力（窗口、悬浮窗、菜单栏、系统通知、全局快捷键），并在 `app.json` 中关闭不需要的 AI 能力。
-- 不要复制或重写 DSH 的模型、会话、Agent、STT、TTS、CUA、定时任务等能力；不要改动 DSH 本体；不要绕过 `app.json` 的 `capabilities` 与高风险能力审批机制；不要自行注册 DSH 左侧栏入口。
+- 浅色冷瓷灰画布（`#F6F7F9`）+ 纯白抬升面（`#FFFFFF`）；深色纯中性石墨灰（`#111214` / `#17181B` / `#1E2024`），同时响应 `prefers-color-scheme` 与 `:root[data-theme="dark"]`。
+- 默认主色浅 `#4176E6` / 深 `#7AAAFF`，同心圆角托盘结构，克制去线框；严禁左侧彩色高亮竖条、弹簧回弹过冲动效与「已连接 DSH」状态条；标准密度 `13.5px/20px`、`tabular-nums`。
+- **通用交互工程标准**（详见插件 `skills/dsh-app-builder/references/04-uiux-and-interaction-patterns.md`）：侧边栏与右侧 Agent 输出区默认可拖拽调宽（复用 `ResizablePanel`）；清爽「主页」收敛输入与全局概览，避免顶部多排 Tab 与「当前/全局」对话割裂 Tab；文档/画布优先双栏语义框选并自动清场浮条；卡片操作按钮与打开热区必须平级隔离（严禁嵌套删除按钮防误删）。
 
 ## 代码规范与可维护性（强制 TypeScript + Git）
 
-- **强制 TypeScript**：所有应用业务逻辑与界面代码必须写在 `src/*.ts` / `src/*.tsx`（启用 `strict: true`），通过 `npm run check` / `npm run build` 编译到 `ui/dist/*.js`；**严禁手写难以维护的 `.js` 业务文件或在 HTML 中塞入大段内联 `<script>`**。
-- **使用 Git 版本控制**：若本机安装了 `git`，项目初始化与每次迭代修改完成后均应提交清晰的 commit（`git add -A && git commit -m "..."`），保证改动可追踪、可回滚。
+- **强制 TypeScript**：所有业务逻辑与界面代码写在 `src/*.ts`（`strict: true`），通过 `npm run check` / `npm run build` 编译到 `ui/dist/*.js`；禁止手写 `.js` 业务文件或在 HTML 中塞大段内联 `<script>`。
+- **使用 Git 版本控制**：项目初始化与每次迭代完成后提交清晰 commit（`git add -A && git commit -m "..."`）。
 
 ## 目录结构
 
-- `app.json` — APP 清单（`schemaVersion: 2`）
+- `app.json` — APP 清单（`schemaVersion: 2`，含 `displayMode`、`hasMainView`、`runtime`、`capabilities`、`permissions`）
 - `tsconfig.json` / `package.json` / `scripts/build.mjs` — 严格 TypeScript 类型检查与 esbuild 构建配置
 - `src/main.ts`（及按需 `src/floating.ts`、`src/types.d.ts`）— 应用 TypeScript 源码
-- `ui/index.html` / `ui/floating.html` / `ui/styles.css` — 原生外壳页面壳（引用 `./dist/*.js` 与 `/sdk/dsh-ui.*`）
-- `sdk/` — DSH App SDK、内置组件与 `.d.ts` 类型声明（打包与热重载时自动同步最新版）
-- `prototypes/*.html` — 与用户确认方案时生成的极简 HTML 原型
-- `icon.svg` — APP 图标（打包时自动生成 `.icns`）
+- `ui/index.html` / `ui/floating.html` / `ui/styles.css` — 页面入口（引用 `./dist/*.js` 与 `/sdk/dsh-ui.*`）
+- `sdk/` — DSH App SDK、内置组件与 `.d.ts` 类型声明（由 Host 自动同步最新版）
+- `prototypes/*.html` — 与用户确认方案时生成的轻量 HTML 原型
+- `icon.svg` — `1024×1024` 应用图标
 - `AGENTS.md` / `README.md` / `docs/README.md` — 文档
 
-## 验证与打包
+## 验证与交付
 
-- 修改界面或 `app.json` 后，可在 APP 中心点击「重新打包到 ~/Applications」或运行打包脚本生成签名后的 `.app`。
-- 记录每次改动实际运行过的验证命令与手动检查步骤。
+- `sidebar` 模式：运行 `npm run check` 确保类型检查与 `ui/dist/*.js` 编译通过，即刻在 DSH 侧栏打开验证。
+- `app` / `both` 模式：运行 `npm run check` 后通过打包脚本生成签名后的 `~/Applications/<Name>.app`（前端热重载用 `--reload-ui`，全量重打用 `--relaunch`）。

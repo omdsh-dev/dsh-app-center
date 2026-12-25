@@ -2,14 +2,24 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SRC="${SCRIPT_DIR}/AppCenterShell.swift"
 OUT_DIR="${SCRIPT_DIR}/bin"
-OUT_BIN="${OUT_DIR}/dsh-app-shell"
+
+SHELL_SRC="${SCRIPT_DIR}/AppCenterShell.swift"
+SHELL_BIN="${OUT_DIR}/dsh-app-shell"
+SHELL_HASH="${OUT_DIR}/dsh-app-shell.sha256"
+
+HELPER_SRC="${SCRIPT_DIR}/AppCenterHelper.swift"
+HELPER_BIN="${OUT_DIR}/dsh-app-helper"
+HELPER_HASH="${OUT_DIR}/dsh-app-helper.sha256"
 
 mkdir -p "${OUT_DIR}"
 
-echo "[build] Compiling ${SRC} -> ${OUT_BIN}"
+TARGET_ARCH="$(uname -m)"
+TARGET_TRIPLE="${TARGET_ARCH}-apple-macosx13.0"
+
+echo "[build] Compiling ${SHELL_SRC} -> ${SHELL_BIN} (${TARGET_TRIPLE})"
 /usr/bin/swiftc \
+  -target "${TARGET_TRIPLE}" \
   -O \
   -whole-module-optimization \
   -warnings-as-errors \
@@ -17,22 +27,47 @@ echo "[build] Compiling ${SRC} -> ${OUT_BIN}"
   -framework WebKit \
   -framework UserNotifications \
   -framework UniformTypeIdentifiers \
-  -framework Carbon \
   -framework Foundation \
-  "${SRC}" \
-  -o "${OUT_BIN}"
+  "${SHELL_SRC}" \
+  -o "${SHELL_BIN}"
 
-chmod +x "${OUT_BIN}"
+chmod +x "${SHELL_BIN}"
+/usr/bin/codesign --force --sign - "${SHELL_BIN}" >/dev/null 2>&1 || true
+/usr/bin/shasum -a 256 "${SHELL_SRC}" | awk '{print $1}' > "${SHELL_HASH}"
 
-# Ad-hoc codesign so macOS Gatekeeper/local execution is clean
-/usr/bin/codesign --force --sign - "${OUT_BIN}" >/dev/null 2>&1 || true
+echo "[build] Built: $(ls -lh "${SHELL_BIN}" | awk '{print $5, $9}')"
+echo "[build] Hash:  $(cat "${SHELL_HASH}")"
+echo "[build] Arch:  $(file "${SHELL_BIN}")"
 
-# Write Swift source SHA-256 fingerprint so `npm run check` blocks stale binaries
-HASH_FILE="${OUT_DIR}/dsh-app-shell.sha256"
-/usr/bin/shasum -a 256 "${SRC}" | awk '{print $1}' > "${HASH_FILE}"
+echo "[build] Compiling ${HELPER_SRC} -> ${HELPER_BIN} (${TARGET_TRIPLE})"
+/usr/bin/swiftc \
+  -target "${TARGET_TRIPLE}" \
+  -O \
+  -whole-module-optimization \
+  -warnings-as-errors \
+  -framework Cocoa \
+  -framework WebKit \
+  -framework AVFoundation \
+  -framework Carbon \
+  -framework ApplicationServices \
+  -framework CryptoKit \
+  -framework UniformTypeIdentifiers \
+  -framework Foundation \
+  "${HELPER_SRC}" \
+  -o "${HELPER_BIN}"
 
-echo "[build] Built: $(ls -lh "${OUT_BIN}" | awk '{print $5, $9}')"
-echo "[build] Hash:  $(cat "${HASH_FILE}")"
-echo "[build] Arch:  $(file "${OUT_BIN}")"
-echo "[build] Running self-test..."
-"${OUT_BIN}" --self-test
+chmod +x "${HELPER_BIN}"
+/usr/bin/codesign --force --sign - "${HELPER_BIN}" >/dev/null 2>&1 || true
+/usr/bin/shasum -a 256 "${HELPER_SRC}" | awk '{print $1}' > "${HELPER_HASH}"
+
+echo "[build] Built: $(ls -lh "${HELPER_BIN}" | awk '{print $5, $9}')"
+echo "[build] Hash:  $(cat "${HELPER_HASH}")"
+echo "[build] Arch:  $(file "${HELPER_BIN}")"
+
+echo "[build] Smoke-testing dsh-app-shell..."
+"${SHELL_BIN}" --version
+"${SHELL_BIN}" --self-test
+
+echo "[build] Smoke-testing dsh-app-helper..."
+"${HELPER_BIN}" --version
+"${HELPER_BIN}" --self-test

@@ -32,6 +32,100 @@ export type AppCapabilities = Record<AppCapabilityKey, boolean>
 export type CuaPolicy = 'ask' | 'allow_always' | 'deny'
 export type DefaultCuaPolicy = 'ask' | 'deny'
 export type AppFormFactor = 'window' | 'floating' | 'tray'
+export type AppDisplayMode = 'sidebar' | 'app' | 'both'
+export type AppSourceKind = 'created' | 'builtin' | 'github' | 'npm' | 'archive' | 'local'
+export type InstallSourceType = 'github' | 'npm' | 'archive' | 'local'
+export type PluginScopeMode = 'all' | 'app-center-only'
+
+export interface PluginScopes {
+  betterPtc: PluginScopeMode
+  betterAsk: PluginScopeMode
+  visualChat?: PluginScopeMode
+}
+
+export type GlobalHotkeyAction = 'toggle-floating' | 'focus-app' | 'custom'
+
+export interface GlobalHotkeyBinding {
+  id: string
+  appId: string
+  shortcut: string
+  action: GlobalHotkeyAction
+  label: string
+  enabled: boolean
+}
+
+export interface HotkeyConflictInfo {
+  id: string
+  shortcut: string
+  error: string
+}
+
+export interface HelperStatusInfo {
+  installed: boolean
+  running: boolean
+  pid?: number
+  port?: number
+  bundlePath: string
+  binarySha?: string
+  micPermission?: 'authorized' | 'denied' | 'notDetermined' | 'unknown'
+  accessibilityTrusted?: boolean
+  hotkeys?: string[]
+  floatingPanels?: string[]
+  hotkeyConflicts?: HotkeyConflictInfo[]
+  error?: string
+}
+
+export interface AppSourceMetadata {
+  kind: AppSourceKind
+  location?: string
+  ref?: string
+  subpath?: string
+  version?: string
+  builtinId?: string
+  installedAt?: string
+  updatedAt?: string
+}
+
+export interface BuiltinAppCatalogItem {
+  id: string
+  name: string
+  description: string
+  version: string
+  category?: string
+  highlights?: string[]
+  icon?: string
+  iconSvg?: string
+  iconDataUrl?: string
+  capabilities: AppCapabilities
+  hasMainView: boolean
+  suggestedDisplayMode: AppDisplayMode
+  installed: boolean
+  installedAppId?: string
+  installedVersion?: string
+  hasUpdate: boolean
+}
+
+export interface InstallAppCandidate {
+  index: number
+  id: string
+  name: string
+  description: string
+  version: string
+  icon?: string
+  iconSvg?: string
+  iconDataUrl?: string
+  capabilities: AppCapabilities
+  hasMainView: boolean
+  suggestedDisplayMode: AppDisplayMode
+  source: AppSourceMetadata
+  subpath?: string
+  alreadyInstalled?: boolean
+}
+
+export interface InstallPreviewPayload {
+  stagingId: string
+  candidates: InstallAppCandidate[]
+}
 
 export interface VoiceStatusInfo {
   sttAvailable: boolean
@@ -122,6 +216,11 @@ export interface AppManifestV2 {
   description: string
   version: string
   icon: string
+  displayMode?: AppDisplayMode
+  hasMainView?: boolean
+  source?: AppSourceMetadata
+  category?: string
+  highlights?: string[]
   createdAt?: string
   updatedAt?: string
   mode?: UserMode
@@ -138,6 +237,9 @@ export interface AppSessionInfo {
   id: string
   title: string
   initialPrompt?: string
+  scopeKey?: string
+  hidden?: boolean
+  preview?: string
   role: AppSessionRole
   running: boolean
   cwd?: string
@@ -204,6 +306,27 @@ export interface ModelSelectionChoice {
   reasoningEffort?: string
 }
 
+export type AppModelRole = 'primary' | 'auxiliary'
+
+export interface AppModelsConfig {
+  primary: ModelSelectionChoice | null
+  auxiliary: ModelSelectionChoice | null
+}
+
+export interface AppModelsState {
+  configured: AppModelsConfig
+  effective: {
+    primary: ModelSelectionChoice | null
+    auxiliary: ModelSelectionChoice | null
+  }
+}
+
+export interface LlmQueueStats {
+  active: number
+  queued: number
+  maxConcurrency: number
+}
+
 export interface ModelCatalogPayload {
   default: ModelSelectionChoice | null
   routableProviders: string[]
@@ -239,6 +362,10 @@ export interface AppSummary {
   running?: boolean
   runtimeType: 'native-shell' | 'custom'
   formFactor: AppFormFactor
+  displayMode: AppDisplayMode
+  hasMainView: boolean
+  source?: AppSourceMetadata
+  embedUrl?: string
   primaryShortcut?: string
   capabilities: AppCapabilities
   cuaPolicy: CuaPolicy
@@ -401,6 +528,15 @@ export interface DiagnosticsReport {
 
 export interface AppCenterStatePayload {
   mode: UserMode | null
+  onboardingCompletedVersion: number
+  currentOnboardingVersion: number
+  pluginScopes: PluginScopes
+  appModels: AppModelsState
+  llmMaxConcurrency: number
+  llmQueue?: LlmQueueStats
+  builtinApps: BuiltinAppCatalogItem[]
+  hotkeys?: GlobalHotkeyBinding[]
+  helper?: HelperStatusInfo
   bridge: BridgeStatusInfo | null
   apps: AppSummary[]
   activeBuilds?: ActiveBuildSummary[]
@@ -418,6 +554,8 @@ export interface AppCenterStatePayload {
 export type AppCenterRpcMethod =
   | 'getState'
   | 'setMode'
+  | 'completeOnboarding'
+  | 'setPluginScopes'
   | 'listApps'
   | 'getApp'
   | 'startCreate'
@@ -426,6 +564,7 @@ export type AppCenterRpcMethod =
   | 'quitApp'
   | 'repackApp'
   | 'deleteApp'
+  | 'updateAppMeta'
   | 'updateCapabilities'
   | 'resolveApproval'
   | 'readVisualFile'
@@ -438,10 +577,36 @@ export type AppCenterRpcMethod =
   | 'consumePendingNav'
   | 'getModelCatalog'
   | 'selectSessionModel'
+  | 'setAppModels'
+  | 'setLlmMaxConcurrency'
+  | 'inspectInstallSource'
+  | 'confirmInstallApp'
+  | 'cancelInstallStaging'
+  | 'checkAppUpdate'
+  | 'updateInstalledApp'
+  | 'listBuiltinApps'
+  | 'installBuiltinApp'
+  | 'pickLocalInstallPath'
+  | 'listHotkeys'
+  | 'setHotkey'
+  | 'removeHotkey'
+  | 'getHelperStatus'
+  | 'ensureHelperInstalled'
+  | 'openAppFloating'
+  | 'closeAppFloating'
+  | 'listHiddenSessionIds'
 
 export interface AppCenterRpcParams {
   getState: Record<string, never> | undefined
   setMode: { mode: UserMode }
+  completeOnboarding: {
+    version: number
+    mode: UserMode
+    pluginScopes: PluginScopes
+  }
+  setPluginScopes: {
+    pluginScopes: Partial<PluginScopes>
+  }
   listApps: Record<string, never> | undefined
   getApp: { appId: string }
   startCreate: {
@@ -461,6 +626,14 @@ export interface AppCenterRpcParams {
   quitApp: { appId: string }
   repackApp: { appId: string; relaunch?: boolean }
   deleteApp: { appId: string; removeFiles?: boolean }
+  updateAppMeta: {
+    appId: string
+    name?: string
+    description?: string
+    iconSvg?: string
+    iconDataUrl?: string
+    displayMode?: AppDisplayMode
+  }
   updateCapabilities: {
     appId: string
     capabilities: Partial<AppCapabilities>
@@ -496,11 +669,82 @@ export interface AppCenterRpcParams {
     model: string
     reasoningEffort?: string
   }
+  setAppModels: {
+    primary?: ModelSelectionChoice | null
+    auxiliary?: ModelSelectionChoice | null
+  }
+  setLlmMaxConcurrency: {
+    maxConcurrency: number
+  }
+  inspectInstallSource: {
+    sourceType: InstallSourceType
+    location: string
+    ref?: string
+    subpath?: string
+  }
+  confirmInstallApp: {
+    stagingId: string
+    candidateIndex?: number
+    appId?: string
+    name?: string
+    displayMode: AppDisplayMode
+    overwrite?: boolean
+  }
+  cancelInstallStaging: {
+    stagingId: string
+  }
+  checkAppUpdate: {
+    appId: string
+  }
+  updateInstalledApp: {
+    appId: string
+  }
+  listBuiltinApps: Record<string, never> | undefined
+  installBuiltinApp: {
+    builtinId: string
+    displayMode?: AppDisplayMode
+    overwrite?: boolean
+  }
+  pickLocalInstallPath: {
+    kind: 'directory' | 'archive'
+  }
+  listHotkeys: Record<string, never> | undefined
+  setHotkey: {
+    binding: GlobalHotkeyBinding
+  }
+  removeHotkey: {
+    id: string
+  }
+  getHelperStatus: Record<string, never> | undefined
+  ensureHelperInstalled: {
+    relaunch?: boolean
+  } | undefined
+  openAppFloating: {
+    appId: string
+    mode?: 'capsule' | 'panel'
+    width?: number
+    height?: number
+    x?: number
+    y?: number
+    entry?: string
+  }
+  closeAppFloating: {
+    appId: string
+  }
+  listHiddenSessionIds: Record<string, never> | undefined
 }
 
 export interface AppCenterRpcResults {
   getState: AppCenterStatePayload
   setMode: { mode: UserMode }
+  completeOnboarding: {
+    onboardingCompletedVersion: number
+    mode: UserMode
+    pluginScopes: PluginScopes
+  }
+  setPluginScopes: {
+    pluginScopes: PluginScopes
+  }
   listApps: { apps: AppSummary[] }
   getApp: AppDetail
   startCreate: {
@@ -516,6 +760,7 @@ export interface AppCenterRpcResults {
   launchApp: {
     bundlePath: string
     launched: boolean
+    mode?: AppDisplayMode
   }
   quitApp: {
     quitAttempted: boolean
@@ -528,6 +773,9 @@ export interface AppCenterRpcResults {
   }
   deleteApp: {
     deleted: true
+  }
+  updateAppMeta: {
+    app: AppSummary
   }
   updateCapabilities: {
     app: AppSummary
@@ -562,6 +810,65 @@ export interface AppCenterRpcResults {
   selectSessionModel: {
     ok: boolean
   }
+  setAppModels: {
+    appModels: AppModelsState
+  }
+  setLlmMaxConcurrency: {
+    llmMaxConcurrency: number
+    llmQueue: LlmQueueStats
+  }
+  inspectInstallSource: InstallPreviewPayload
+  confirmInstallApp: {
+    app: AppSummary
+  }
+  cancelInstallStaging: {
+    canceled: boolean
+  }
+  checkAppUpdate: {
+    hasUpdate: boolean
+    currentVersion: string
+    latestVersion?: string
+    reason?: string
+  }
+  updateInstalledApp: {
+    app: AppSummary
+  }
+  listBuiltinApps: {
+    builtins: BuiltinAppCatalogItem[]
+  }
+  installBuiltinApp: {
+    app: AppSummary
+  }
+  pickLocalInstallPath: {
+    path: string | null
+  }
+  listHotkeys: {
+    hotkeys: GlobalHotkeyBinding[]
+    conflicts: HotkeyConflictInfo[]
+  }
+  setHotkey: {
+    binding: GlobalHotkeyBinding
+    hotkeys: GlobalHotkeyBinding[]
+    conflicts: HotkeyConflictInfo[]
+  }
+  removeHotkey: {
+    removed: boolean
+    hotkeys: GlobalHotkeyBinding[]
+    conflicts: HotkeyConflictInfo[]
+  }
+  getHelperStatus: HelperStatusInfo
+  ensureHelperInstalled: HelperStatusInfo
+  openAppFloating: {
+    ok: boolean
+    visible: boolean
+  }
+  closeAppFloating: {
+    ok: boolean
+    visible: boolean
+  }
+  listHiddenSessionIds: {
+    sessionIds: string[]
+  }
 }
 
 export interface AppCenterRpcError {
@@ -576,10 +883,62 @@ export type AppCenterRpcResponse<M extends AppCenterRpcMethod> =
 
 export const APP_CENTER_RPC_CHANNEL = '/app-center'
 export const APP_CENTER_MODE_STORAGE_KEY = 'dsh-app-center.mode.v1'
+export const APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY = 'dsh-app-center.onboardingVersion.v1'
 export const APP_CENTER_SKIP_VERIFY_STORAGE_KEY = 'dsh-app-center.skipSelfVerify.v1'
 export const APP_CENTER_AUTO_VERIFY_STORAGE_KEY = 'dsh-app-center.autoVerify.v1'
+export const CURRENT_ONBOARDING_VERSION = 3
+export const DEFAULT_LLM_MAX_CONCURRENCY = 20
+export const MIN_LLM_MAX_CONCURRENCY = 1
+export const MAX_LLM_MAX_CONCURRENCY = 100
+
+export function normalizeLlmMaxConcurrency(value: unknown): number {
+  const num = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(num)) return DEFAULT_LLM_MAX_CONCURRENCY
+  return Math.max(MIN_LLM_MAX_CONCURRENCY, Math.min(MAX_LLM_MAX_CONCURRENCY, Math.floor(num)))
+}
+
+export const DEFAULT_PLUGIN_SCOPES: Required<PluginScopes> = {
+  betterPtc: 'app-center-only',
+  betterAsk: 'app-center-only',
+  visualChat: 'all',
+}
 export const PRESET_ORDINARY_ID = 'app-center-ordinary'
 export const PRESET_PROFESSIONAL_ID = 'app-center-professional'
+
+export function normalizePluginScopes(input?: Partial<PluginScopes> | null): Required<PluginScopes> {
+  return {
+    betterPtc: input?.betterPtc === 'all' ? 'all' : 'app-center-only',
+    betterAsk: input?.betterAsk === 'all' ? 'all' : 'app-center-only',
+    visualChat: input?.visualChat === 'app-center-only' ? 'app-center-only' : 'all',
+  }
+}
+
+export function deriveHasMainView(manifest: Pick<AppManifestV2, 'hasMainView' | 'runtime'>): boolean {
+  if (typeof manifest.hasMainView === 'boolean') return manifest.hasMainView
+  const rt = manifest.runtime
+  if (!rt) return true
+  if (rt.type === 'custom' && !rt.entry) return false
+  if (rt.window?.showOnLaunch === false && (rt.tray?.enabled || rt.floating?.enabled)) {
+    return false
+  }
+  return Boolean(rt.entry ?? 'ui/index.html')
+}
+
+export function resolveDisplayMode(
+  manifest: Pick<AppManifestV2, 'displayMode' | 'hasMainView' | 'runtime'>,
+  fallbackForLegacyBundleInstalled = false,
+): AppDisplayMode {
+  const hasMain = deriveHasMainView(manifest)
+  if (!hasMain) return 'app'
+  if (
+    manifest.displayMode === 'sidebar' ||
+    manifest.displayMode === 'app' ||
+    manifest.displayMode === 'both'
+  ) {
+    return manifest.displayMode
+  }
+  return fallbackForLegacyBundleInstalled ? 'app' : 'sidebar'
+}
 
 export function normalizeCapabilities(
   input?: Partial<AppCapabilities> | null,

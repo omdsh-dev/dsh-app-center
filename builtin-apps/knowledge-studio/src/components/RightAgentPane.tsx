@@ -1,0 +1,217 @@
+/**
+ * Right AI Panel powered by unified `AgentOutputView` (`mode="chat"`) from `@deepseek-ai/dsh-app-ui`
+ * + official `@changfenhuang/dsh-genui/embed` for `dsh-ui` interactive visuals!
+ *
+ * - ZERO「当前笔记 / 全局知识库」scope tabs!
+ * - On Home -> automatically Global Vault chat (`scopeKey: "vault:global"`).
+ * - On a Note -> seamlessly includes the open note as active context alongside any
+ *   dragged/selected chips while still searching the entire Obsidian vault!
+ */
+import React, { useCallback, useState } from 'react'
+import {
+  AgentOutputView,
+  type ChatMessage,
+  type CitationTarget,
+  type ContextChipItem,
+  type HistorySessionItem,
+  type QuickPromptItem,
+  type VisualBlockPayload,
+} from '@deepseek-ai/dsh-app-ui'
+import type { ActiveCenterView, ContextAttachment } from '../types'
+import { renderGenuiVisualBlock } from './GenuiVisualBlock'
+import { SUIJI_DRAG_MIME, type SuijiDragPayload } from './VaultSidebar'
+
+export interface RightAgentPaneProps {
+  activeView: ActiveCenterView
+  activeNoteTitle?: string
+  sessions: HistorySessionItem[]
+  activeSessionId: string | null
+  threadTitle: string
+  messages: ChatMessage[]
+  isRunning: boolean
+  elapsedSec: number
+  lastError: string | null
+  attachments: ContextAttachment[]
+  onSelectSession: (sessionId: string) => void
+  onNewSession: () => void
+  onDeleteSession: (sessionId: string) => void
+  onSend: (text: string) => void | Promise<void>
+  onStop: () => void
+  onRemoveAttachment: (id: string) => void
+  onDropVaultItem: (payload: SuijiDragPayload) => void
+  onCitationClick: (citation: CitationTarget) => void
+  onSaveReplyAsNote: (replyText: string) => void
+  onExportReplyAs: (replyText: string, format: 'docx' | 'pptx') => void
+}
+
+const QUICK_PROMPTS: QuickPromptItem[] = [
+  {
+    id: 'word-report',
+    label: '写 Word 深度报告',
+    prompt: '基于知识库与附加材料，梳理核心洞察并撰写结构化深度研究报告',
+  },
+  {
+    id: 'ppt-deck',
+    label: '生成 8 页汇报 PPT',
+    prompt: '基于知识库提炼核心论点与关键指标，输出一份 8 页汇报 PPT 方案',
+  },
+  {
+    id: 'compare',
+    label: '对比核心观点',
+    prompt: '对比知识库中相关笔记的核心观点与异同，用 [[笔记标题]] 标明出处',
+  },
+  {
+    id: 'genui-diagram',
+    label: '绘制知识脉络图',
+    prompt: '梳理当前知识库的脉络关系，并用 ```dsh-ui 输出一张清晰的可视化结构图',
+  },
+]
+
+export function RightAgentPane({
+  activeView,
+  activeNoteTitle,
+  sessions,
+  activeSessionId,
+  threadTitle,
+  messages,
+  isRunning,
+  elapsedSec,
+  lastError,
+  attachments,
+  onSelectSession,
+  onNewSession,
+  onDeleteSession,
+  onSend,
+  onStop,
+  onRemoveAttachment,
+  onDropVaultItem,
+  onCitationClick,
+  onSaveReplyAsNote,
+  onExportReplyAs,
+}: RightAgentPaneProps) {
+  const [dragOver, setDragOver] = useState(false)
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes(SUIJI_DRAG_MIME)) {
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+      if (!dragOver) setDragOver(true)
+    }
+  }
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setDragOver(false)
+    }
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    setDragOver(false)
+    const raw = e.dataTransfer.getData(SUIJI_DRAG_MIME)
+    if (!raw) return
+    e.preventDefault()
+    e.stopPropagation()
+    try {
+      const payload = JSON.parse(raw) as SuijiDragPayload
+      if (payload && payload.id && payload.title) {
+        onDropVaultItem(payload)
+      }
+    } catch {
+      // ignore invalid drag data
+    }
+  }
+
+  const contextChips: ContextChipItem[] = attachments.map((a) => ({
+    id: a.id,
+    kind: a.kind,
+    label: a.label,
+    preview: a.content.slice(0, 120),
+    meta: a.meta,
+  }))
+
+  const lastAssistantMsg = [...messages].reverse().find((m) => m.role === 'assistant' && m.text.trim())
+
+  const renderVisualBlock = useCallback(
+    (payload: VisualBlockPayload, idx: number) =>
+      renderGenuiVisualBlock(payload, idx, activeSessionId || undefined),
+    [activeSessionId],
+  )
+
+  const scopeHint =
+    activeView === 'note' && activeNoteTitle
+      ? `全库 + ${activeNoteTitle.slice(0, 12)}`
+      : '全局对话'
+
+  return (
+    <div
+      className={`sj-right-panel-inner ${dragOver ? 'is-drag-over' : ''}`}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      <div className="sj-agent-view-host">
+        <AgentOutputView
+          mode="chat"
+          locale="zh"
+          compactMode
+          showHeader
+          threadTitle={threadTitle}
+          scopeLabel={scopeHint}
+          sessions={sessions}
+          activeSessionId={activeSessionId || undefined}
+          onSelectSession={onSelectSession}
+          onNewSession={onNewSession}
+          onDeleteSession={onDeleteSession}
+          messages={messages}
+          emptyTitle="随时检索全库或撰写文档"
+          emptyDescription="将左侧任意笔记拖到这里，或在正文划词「丢给右侧 AI」附加重点上下文。"
+          quickPrompts={QUICK_PROMPTS}
+          renderVisualBlock={renderVisualBlock}
+          onCitationClick={onCitationClick}
+          isRunning={isRunning}
+          elapsedSec={elapsedSec}
+          lastError={lastError}
+          contextChips={contextChips}
+          onRemoveContextChip={onRemoveAttachment}
+          showComposer
+          showVoice
+          placeholder="问知识库任何问题，或要求生成笔记 / Word / PPT…"
+          onSend={onSend}
+          onStop={onStop}
+        />
+      </div>
+
+      {lastAssistantMsg && !isRunning && (
+        <div className="sj-reply-convert-bar">
+          <button
+            type="button"
+            className="sj-ghost-btn sj-ghost-btn-xs"
+            onClick={() => onSaveReplyAsNote(lastAssistantMsg.text)}
+          >
+            存为双链笔记
+          </button>
+          <button
+            type="button"
+            className="sj-ghost-btn sj-ghost-btn-xs"
+            onClick={() => onExportReplyAs(lastAssistantMsg.text, 'docx')}
+          >
+            导出 Word
+          </button>
+          <button
+            type="button"
+            className="sj-ghost-btn sj-ghost-btn-xs"
+            onClick={() => onExportReplyAs(lastAssistantMsg.text, 'pptx')}
+          >
+            导出 PPT
+          </button>
+        </div>
+      )}
+
+      {dragOver && (
+        <div className="sj-panel-drop-hint" aria-hidden="true">
+          松开即可将笔记作为 AI 上下文
+        </div>
+      )}
+    </div>
+  )
+}

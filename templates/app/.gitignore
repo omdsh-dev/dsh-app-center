@@ -1,0 +1,6 @@
+node_modules/
+ui/dist/
+.dsh-feedback/
+prototypes/
+.DS_Store
+*.log

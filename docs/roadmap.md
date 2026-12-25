@@ -1,46 +1,40 @@
 # 路线图与未决问题
 
-## 已完成（`0.2.0`，代码与自动化验证通过）
+## 已完成（`0.6.1` 升级主线）
 
-- **工程与构建体系**：TypeScript + esbuild 构建管线（`scripts/build.mjs`），产出 `index.js`（Host ESM）与 `client.js`（DSH ModuleLoader 封装），完整静态一致性校验（`scripts/check.mjs`，476/476）。
-- **Host 核心能力**（`src/host/`）：
-  - `AppRegistry`：管理 `~/.dsh/app-center/apps/<appId>/`、schemaVersion 1/2 `app.json`、`0600` 分 APP `tokens.json`、`state.json`、`app-sessions.json`（`build` / `runtime` 会话标签）。
-  - `CapabilityBridge`：`127.0.0.1:0` 回环 HTTP `/v1/*` + RFC 6455 WebSocket `/ws`（自动写入与清理 `runtime.json`），完整封装 `agent`、`stt`、`tts`、`cua`、`schedule`、`skills`、`mcp`。
-  - `PermissionManager`：manifest 显式声明 + `cua` 高风险能力分级交互审批（`allow_once` / `allow_always` / `deny` / 60s 超时）。
-  - `Packager` & `scripts/package-app.mjs`：组装 `~/Applications/<Name>.app`（`Info.plist`、`AppIcon.icns`、`0600` `app-runtime.json`、SDK）并 ad-hoc 签名。
-  - `/app-center` 所有者鉴权 RPC（13 个方法）与 `readVisualFile` 安全 HTML 读取。
-- **双预设与视觉原型 Ask**：
-  - `cordis.patch.yml`：禁用 `ui-user-questions`，挂载 `dsh-better-ptc`、`dsh-better-ask-user`、`@deepseek-ai/dsh-timeline` 与双创建预设（`app-center-ordinary` / `app-center-professional`，均基于原版 `ptc.patch.yml` 仅移除 `planning` 与 `tool-schedule`，并挂载 `dsh-better-ask-user/visual-mode`）。
-  - Host `ctx.betterAskUser.requireVisualForPreset` 钩子强制约束视觉原型问答。
-- **原生通用外壳与 SDK/CLI**：
-  - `native/AppCenterShell.swift` → 预编译产物 `native/bin/dsh-app-shell`（Swift/AppKit + WKWebView、主窗口/悬浮窗/托盘/通知/快捷键/自动拉起 DSH），`--self-test` 14/14 通过且 `codesign --verify` 有效。
-  - `sdk/dsh-app-sdk.js`（Browser `window.DSHApp` + Node ESM）、`dsh-app-sdk.d.ts`、`dsh-app-cli.mjs`，测试 7/7 通过。
-- **Client UI**（`src/client/`）：
-  - 首次模式选择与页头切换（`localStorage` + Host `state.json` 同步）。
-  - APP 列表（含真实空态）、APP 详情（启动/重新打包/迭代/卸载/8 项能力开关/统一 `build` & `runtime` 会话）、内联权限审批条。
-  - 极简 Creation Studio：官方 Timeline 进度视图、沙盒 HTML 视觉原型卡片（仅拦截 `activeSessionId`）、长按语音输入（16 kHz PCM16 WAV + STT）、一键「查看完整会话」。
-  - 全量简体中文 / English 双语字典（173 对匹配键）与纯 DSH `--dsw-alias-*` 主题 token。
-- **自动化测试**：`npm test` 13/13 通过（Host + SDK）；关联仓库 `dsh-better-ask-user` 视觉模式 103 passed, 0 failed（7 skipped）。
+- **单一常驻 Helper 与零 TCC 用户 `.app` 架构**：
+  - 新增 `native/AppCenterHelper.swift` → `native/bin/dsh-app-helper`（`+ .sha256`）与 `src/host/helper-manager.ts`，安装为唯一常驻 `~/.dsh/app-center/helper/DSH App Center Helper.app`（`LSUIElement = true`），集中持有麦克风 TCC、Carbon 全局快捷键与非抢焦 `FloatingNSPanel` 悬浮胶囊。
+  - 从用户 `.app` `Info.plist` 彻底移除 `NSMicrophoneUsageDescription`（由 `scripts/check.mjs` 静态守护），重打包永不重复触发系统权限弹窗；`./native/build.sh` 统一构建并自测 `dsh-app-shell` 与 `dsh-app-helper`。
+  - Bridge 暴露 `/v1/stt/record/{start,level,stop,cancel}`、`/v1/floating/{open,toggle,resize,close}`、`/v1/internal/helper/event`、`/sdk/genui-assets/:file` 与 Obsidian 完整文件系统路由 `/v1/system/{delete-file,rename-file,mkdir}`；共 43 个 RPC 支持集中快捷键管理（含冲突检测）、Helper 状态/安装、悬浮窗呼出、隐藏会话列表与全局直连 LLM 并发上限调整（`setLlmMaxConcurrency`）。
+- **可复用 UI 包 `@deepseek-ai/dsh-app-ui` 与官方 `@changfenhuang/dsh-genui` 集成**：
+  - `@deepseek-ai/dsh-app-ui`：按 `/uiux-design` 规范封装 `AgentOutputView`（统一 `build` / `chat` 模式、内置历史切换抽屉与 ```` ```dsh-ui ```` 围栏路由）、`ResizablePanel` / `ResizeHandle` / `useResizableWidth`（全屏拖拽护盾 + 宽度持久化）、`CompactChatDock`、`QuickEditOverlay`、`MarkdownRich`、`TimelineView`、`VoiceButton` 与 `./browser` 包。
+  - 官方 `@changfenhuang/dsh-genui`：直接作为标准 npm 依赖挂载在 `cordis.patch.yml`（`id: genui`），Host Bridge 离线代理其懒加载运行时资产，内置与自建 APP 通过 `@changfenhuang/dsh-genui/embed`（`GenuiBlock`）统一渲染交互式图表、Mermaid 与 3D 视图。
+- **严格两层 AI 模型分流、全局并发队列与结构化 JSON 自动回退重试**：
+  - 全局双角色模型（`primary` 默认 DeepSeek Flash `high`、`auxiliary` 默认 DeepSeek Flash `low`）与直连 API 最大并发数 `llmMaxConcurrency`（默认 `20`，范围 `1–100`）持久化于 `state.json`；Bridge 所有 `/v1/llm/{complete,stream}` 经全局 abort-safe FIFO `AsyncConcurrencyQueue` 调度（零会话创建）；`complete` 支持 `json`/`responseFormat`/`jsonSchema` 原生结构化输出、不支持时静默回退 prompt 模式与默认 3 次自动纠偏重试；多轮对话统一走隐藏标签 DSH 会话（`hidden: true`、`scopeKey` + CRUD 接口）并由客户端从 DSH 主对话侧栏隐藏。
+- **融合式 34px 侧栏嵌入页 + 可拖拽原位速改抽屉 + Onboarding v3**：
+  - `EmbeddedAppView` 升级为与 DSH 融合的 34px 无边框顶栏（纯图标原位 `QuickEditOverlay` + 可拖拽 `ResizablePanel` 构建抽屉、悬浮胶囊、刷新、独立窗与设置），设置中心新增「权限与 Helper 状态」「全局快捷键」「全局 APP 模型」；引导升级为 `CURRENT_ONBOARDING_VERSION = 3`（Better PTC / Better Ask 动态作用域 + 官方 GenUI 说明）。
+- **内置旗舰应用 v2.1.0 升级（`builtin-apps/`）**：
+  - **「随记」（`knowledge-studio` v2.1.0）**：升级为 **100% 原生 Obsidian Markdown Vault**（无需专有 `index.json`，支持直接打开/切换任意本机现有 Obsidian 文件夹，零 `.obsidian/` 侵入）；极简左侧栏 + 顶部默认 **「主页」**（统一输入/文件拖入中心 + 宽敞交互式知识关系图谱；主页自动全局对话，切到具体笔记自动带入上下文，彻底移除「当前笔记/全局」Tab）；左右双栏接入 `ResizablePanel`；接入 `@changfenhuang/dsh-genui/embed` 交互图表，保留纯 TS `.docx`/`.pptx` 导出、未知文件自动 Agent 回退与 Helper All-in-One 悬浮胶囊。
+  - **「论文阅读」（`paper-reader` v2.1.0）**：全屏书架首页（自动中文标题、摘要、亮点与标签过滤）+ **100% 严格纯直连 LLM 翻译/摘要/标签管线（零会话创建）**；阅读页升级为全文档统一适应页宽、**双模式「框选 / 选择」（默认 `框选`）在左右双栏同步生效且自动匹配语义区域（段落/表格/公式/图注，结构化注入而非盲目截图）**、高分原样保留复杂表格与大型展示公式 + **无碰撞纵向排布** + 条件词翻译、右侧 `ResizablePanel` `AgentOutputView` 问答与 GenUI 交互图表。
+- **既有基础能力持续演进**：极速创建链路（Fast-Track 智能闸门、预置 TS+Git 草稿、`.icns` SHA-256 缓存、TS 增量构建跳过）、外部多源安装与更新（GitHub / npm / 压缩包 zip-slip 防护 / 本地目录）、3 种展示形态（`sidebar` / `app` / `both`）与元数据编辑、子模块动态作用域（`dsh-better-ptc` / `dsh-better-ask-user`）、远程 STT/TTS 自动配置、纯 DSH 主题令牌与完整中英双语。
 
 ## 待真机人工验收
 
-- 在真实 macOS DSH Desktop 窗口安装/重载 bundle，完整走查：
-  1. 左侧栏入口 → 首次选择普通/专业模式 → 刷新/重开记忆 → 页头切换。
-  2. 普通模式新建真实 APP：Timeline 渲染、沙盒 HTML 原型卡片对比选择与放大预览、长按麦克风实测 STT、完成后打包到 `~/Applications`。
-  3. 专业模式新建/迭代流程：先输出方案与取舍再确认。
-  4. 独立 `.app` 双击启动、悬浮窗、菜单栏托盘、系统通知、全局快捷键、DSH 未启动时自动拉起。
-  5. 高风险 `cua` 请求触发 APP 中心内联审批卡片及 3 种决策结果。
+- 在真实 macOS DSH Desktop 窗口完整走查：
+  1. Onboarding v3：模式选择 + Better PTC / Better Ask 动态作用域热切换；验证官方 `@changfenhuang/dsh-genui` 在 DSH 主对话与 APP 内的离线图表渲染。
+  2. Helper 与权限收敛：首次使用语音仅触发一次 `DSH App Center Helper.app` 麦克风授权；重建/重打多个用户 `.app` 零重复弹窗；设置中心全局快捷键录制/冲突检测与 `Alt+Space` 呼出「随记」悬浮胶囊（含拖入文件、语音录音与保存确认）。
+  3. 融合式 34px 侧栏嵌入与可拖拽原位速改：在侧栏页面点击顶栏原位 Quick-Edit 框选修改，拖动右侧滑出抽屉调宽并验证自动刷新；验证应用内部隐藏标签会话不出现在 DSH 主对话侧栏。
+  4. 「随记」v2.1.0（打开本机真实 Obsidian 文件夹、主页统一输入与关系图谱、左右栏拖拽调宽、未知文件自动 Agent 入库、`.docx`/`.pptx` 导出）与「论文阅读」v2.1.0（全屏书架摘要/标签、左右双栏默认框选语义匹配、高分表格/公式无重叠排布、可拖拽 Q&A 与零会话创建）。
 
 ## 后续候选路线图（规划）
 
-- **APP 生态与体验增强**：APP 分类/搜索、图标自定义编辑器、创建过程原型历史对比回看。
-- **正式分发与签名**：Developer ID 正式签名、Apple 公证（notarization）、APP 自动更新与导入/导出。
-- **更多语言与 SDK**：面向自定义框架的 Python / Swift 原生轻量 SDK 封装模板。
+- **正式分发与签名**：Developer ID 正式签名、Apple 公证（notarization）、更丰富的签名信任校验。
+- **独立发布子包**：将 `@deepseek-ai/dsh-app-ui` 随主线发布至 npm，供外部社区 DSH APP 直接依赖。
+- **更多内置模板与行业精品应用**：面向代码评审、数据分析、语音会议纪要等场景的官方开箱即用应用。
 - **跨平台评估**：如用户提出需求，再评估 Windows / Linux 桌面端的原生外壳与打包方案（当前严格限定 macOS）。
 
 ## 未决问题（需要用户决策后再推进）
 
-1. **「DSH 特色」能力标准清单**：是否要将一组固定的 DSH 特色体验写入产品标准与新建模板引导？
-2. **正式签名、公证与分发策略**：当前仅本地 ad-hoc 签名，未来是否需要接入团队签名证书或在线分发？
-3. **跨设备模式/APP 同步**：当前模式记录与 APP 目录均为本机状态，是否需要云端或 profile 级同步？
-4. **跨平台支持优先级**：Windows / Linux / 远程 Web 客户端是否在后续计划内？
+1. **正式签名、公证与分发策略**：当前仅本地 ad-hoc 签名，未来是否需要接入团队签名证书或在线应用市场索引？
+2. **跨设备同步**：当前模式、引导版本、快捷键、模型设置与已装 APP 目录均为本机状态，是否需要 profile 级或云端同步？
+3. **跨平台支持优先级**：Windows / Linux / 远程 Web 客户端是否在后续计划内？

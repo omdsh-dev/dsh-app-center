@@ -1,0 +1,6 @@
+[submodule "packages/dsh-better-ptc"]
+	path = packages/dsh-better-ptc
+	url = https://github.com/omdsh-dev/dsh-better-ptc.git
+[submodule "packages/dsh-better-ask-user"]
+	path = packages/dsh-better-ask-user
+	url = https://github.com/omdsh-dev/dsh-better-ask-user.git
