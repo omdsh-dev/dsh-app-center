@@ -1630,6 +1630,10 @@ body.pr-embedded .pr-topbar {
   transition: background 110ms var(--ui-ease), box-shadow 110ms var(--ui-ease);
 }
 
+.pr-trans-block.is-untranslated {
+  opacity: 0.82;
+}
+
 .pr-trans-block.pr-trans-boxed {
   padding: 6px 10px;
   border: 1px solid var(--ui-line-2);
@@ -1832,6 +1836,40 @@ body.pr-embedded .pr-topbar {
   margin: 8px 0;
   border-radius: 10px;
   overflow: hidden;
+}
+
+.pr-genui-skeleton {
+  margin: 8px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--ui-bg-subtle);
+  border: 1px solid var(--ui-line-1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pr-genui-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ui-ink-2);
+}
+
+.pr-genui-skeleton-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pr-genui-skeleton-line {
+  display: block;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--ui-bg-muted);
+  animation: pr-pulse 1.2s ease-in-out infinite;
 }
 
 .pr-genui-fallback {

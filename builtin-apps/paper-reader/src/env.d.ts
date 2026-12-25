@@ -147,23 +147,68 @@ export interface DshAgentSessionSummary {
   sessionId?: string
   id?: string
   title?: string
+  initialPrompt?: string
   preview?: string
   scopeKey?: string
   hidden?: boolean
+  pinned?: boolean
+  role?: 'build' | 'runtime'
+  running?: boolean
+  cwd?: string
+  agentPreset?: string
   updatedAt?: string | number
   createdAt?: string | number
   messageCount?: number
+}
+
+export interface DshAgentToolTrace {
+  id?: string
+  name: string
+  status?: 'running' | 'done' | 'error' | string
+  summary?: string
+  input?: string
+  output?: string
+  durationMs?: number
+}
+
+export interface DshAgentTimelineTask {
+  id: string
+  parent: string | null
+  title: string
+  description?: string
+  status: 'pending' | 'active' | 'paused' | 'blocked' | 'done' | 'retired'
+  done?: [number, number]
+  timeShare?: number
+  remaining?: number
+  mode?: 'serial' | 'parallel'
+  note?: string
+  details?: string
+}
+
+export interface DshAgentTimelineTree {
+  id: string
+  title?: string
+  tasks: DshAgentTimelineTask[]
+  createdAt?: number
+  updatedAt?: number
+}
+
+export interface DshAgentTimelineView {
+  trees: DshAgentTimelineTree[]
+  activeTreeId: string | null
+  error: string | null
 }
 
 export interface DshAgentMessageRecord {
   id?: string
   role: 'user' | 'assistant'
   text: string
+  reasoning?: string
   content?: unknown
   seq?: number
   timestamp?: string
   createdAt?: string
-  tools?: Array<{ id?: string; name: string; status?: string; summary?: string; durationMs?: number; input?: string; output?: string }>
+  tools?: DshAgentToolTrace[]
   visuals?: Array<Record<string, unknown>>
 }
 
@@ -172,8 +217,11 @@ export interface DshAgentMessagesResult {
   sessionId: string
   title?: string
   scopeKey?: string
+  pinned?: boolean
+  messageCount?: number
   messages: DshAgentMessageRecord[]
   lastAssistantText: string
+  timeline?: DshAgentTimelineView | null
   cursor?: number
   hasMore?: boolean
   records?: unknown[]
@@ -186,6 +234,16 @@ export interface DshAgentAskAndWaitResult {
   state: Record<string, unknown> | null
   replyText: string
   messages: DshAgentMessageRecord[]
+}
+
+export interface DshAppEmbedConfig {
+  appId?: string
+  token?: string
+  httpUrl?: string
+  wsUrl?: string
+  appDir?: string
+  embedded?: boolean
+  [k: string]: unknown
 }
 
 export interface DshAppClientLike {
@@ -216,12 +274,16 @@ export interface DshAppClientLike {
       cwd?: string
       scopeKey?: string
       hidden?: boolean
+      pinned?: boolean
       role?: AppModelRole
       model?: string | ModelSelectionChoice
     }): Promise<{ sessionId?: string; id?: string; [k: string]: unknown }>
-    listSessions(queryOrScopeKey?: string | Record<string, string | number | boolean>): Promise<{
+    listSessions(
+      queryOrScopeKey?: string | Record<string, string | number | boolean | undefined>,
+    ): Promise<{
       ok?: boolean
       sessions?: DshAgentSessionSummary[]
+      total?: number
       [k: string]: unknown
     }>
     getSessionMessages?(
@@ -234,7 +296,14 @@ export interface DshAppClientLike {
     ): Promise<DshAgentMessagesResult>
     updateSession?(
       sessionId: string,
-      patch: { title?: string; scopeKey?: string; hidden?: boolean; preview?: string },
+      patch: {
+        title?: string
+        scopeKey?: string
+        hidden?: boolean
+        preview?: string
+        pinned?: boolean
+        messageCount?: number
+      },
     ): Promise<Record<string, unknown>>
     deleteSession?(sessionId: string): Promise<Record<string, unknown>>
     prompt(sessionId: string, opts: { text: string; attachments?: unknown[]; mode?: string }): Promise<Record<string, unknown>>
@@ -281,6 +350,6 @@ declare global {
     DSHApp?: DshAppClientLike
     DSHUI?: DshUiApi
     katex?: KaTeXGlobal
-    __DSH_APP_EMBED__?: Record<string, unknown>
+    __DSH_APP_EMBED__?: DshAppEmbedConfig
   }
 }

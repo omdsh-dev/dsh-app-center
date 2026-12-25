@@ -1,15 +1,20 @@
 /**
- * Visual Q&A Sidebar (`VisualQaSidebar.tsx`, v2.1) — Powered by Unified `AgentOutputView` (`mode="chat"`)
+ * Visual Q&A Sidebar (`VisualQaSidebar.tsx`, v2.2) — Powered by Unified `AgentOutputView` (`mode="chat"`)
  * from `@deepseek-ai/dsh-app-ui` + official `@changfenhuang/dsh-genui/embed` (`GenuiBlock`)
- * + Hidden-Tag DSH Session History (`scopeKey: "paper:" + paper.id`).
+ * + Hidden-Tag DSH Session History (`scopeKey: "paper:" + paper.id`) with Scalable Cross-Paper History.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AgentOutputView,
+  QuietSpinner,
+  formatSessionTitle,
+  normalizeAgentSessionMessages,
+  stripSystemReminders,
   type ChatMessage,
   type ChatToolTrace,
   type CitationTarget,
   type ContextChipItem,
+  type HistoryScopeFilterOption,
   type HistorySessionItem,
   type LiveActivityState,
   type QuickPromptItem,
@@ -22,7 +27,8 @@ import {
   processGenuiSpec,
   setGenuiAssetBase,
 } from '@changfenhuang/dsh-genui/embed'
-import type { DshAgentMessageRecord, DshAgentSessionSummary } from './env.d.ts'
+import type { DshAgentSessionSummary } from './env.d.ts'
+import { loadLibraryIndex } from './library.ts'
 import type { PaperRecord, QaContextAttachment } from './types.ts'
 
 export interface VisualQaSidebarProps {
@@ -37,11 +43,51 @@ export interface VisualQaSidebarProps {
   onToast?: (msg: string, tone?: 'info' | 'success' | 'error') => void
 }
 
-let genuiBaseInitialized = false
+const HISTORY_SCOPE_FILTERS: readonly HistoryScopeFilterOption[] = [
+  { id: 'paper', label: '当前论文' },
+  { id: 'all', label: '全部论文' },
+]
 
-function ensureGenuiAssetsConfigured(): void {
-  if (genuiBaseInitialized || typeof window === 'undefined') return
-  genuiBaseInitialized = true
+/**
+ * Configure GenUI lazy asset base URL 100% SYNCHRONOUSLY at module load
+ * (before any `<GenuiBlock>` can ever mount, preventing memoized 404/auth asset failures).
+ */
+function configureGenuiAssetBaseSync(): void {
+  if (typeof window === 'undefined') return
+
+  // Priority 1: DSH embedded iframe config (`window.__DSH_APP_EMBED__`)
+  const embed = window.__DSH_APP_EMBED__
+  if (
+    embed &&
+    typeof embed.httpUrl === 'string' &&
+    embed.httpUrl.trim() &&
+    typeof embed.appId === 'string' &&
+    embed.appId.trim() &&
+    typeof embed.token === 'string' &&
+    embed.token.trim()
+  ) {
+    try {
+      const base = `${embed.httpUrl.replace(/\/+$/, '')}/v1/apps/${encodeURIComponent(embed.appId)}/t/${encodeURIComponent(embed.token)}/sdk/genui-assets/`
+      setGenuiAssetBase(base)
+      return
+    } catch {
+      // fall through to Priority 2
+    }
+  }
+
+  // Priority 2: Parse authenticated Bridge path directly from `window.location.pathname`
+  const pathMatch = /^(\/v1\/apps\/[^/]+\/t\/[^/]+)\//.exec(window.location.pathname || '')
+  if (pathMatch && window.location.origin && window.location.origin !== 'null') {
+    try {
+      const base = `${window.location.origin.replace(/\/+$/, '')}${pathMatch[1]}/sdk/genui-assets/`
+      setGenuiAssetBase(base)
+      return
+    } catch {
+      // fall through to Priority 3
+    }
+  }
+
+  // Priority 3: Standalone native shell / local dev fallback + async runtime config upgrade
   try {
     setGenuiAssetBase('/sdk/genui-assets/')
   } catch {
@@ -58,6 +104,19 @@ function ensureGenuiAssetsConfigured(): void {
       // keep default /sdk/genui-assets/
     }
   })()
+}
+
+// Run synchronously at module initialization time (zero async race on 1st live GenUI render)
+configureGenuiAssetBaseSync()
+
+/** Deterministic lightweight FNV-1a content hash for fresh GenUI mounts. */
+function hashGenuiContent(content: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < content.length; i += 1) {
+    hash ^= content.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return `${(hash >>> 0).toString(36)}-${content.length}`
 }
 
 function renderKatexReact(latex: string, displayMode: boolean): React.ReactNode {
@@ -100,102 +159,147 @@ function sanitizeLegacySvg(raw: string): string {
     .trim()
 }
 
-function normalizeVisualFromRecord(raw: Record<string, unknown>): VisualBlockPayload | null {
-  const content = typeof raw.content === 'string' ? raw.content : ''
-  if (!content.trim()) return null
-  const kindRaw = String(raw.kind || 'dsh-ui').toLowerCase()
-  const kind: VisualBlockPayload['kind'] =
-    kindRaw === 'dsh-ui' || kindRaw === 'html' || kindRaw === 'diagram' || kindRaw === 'chart'
-      ? kindRaw
-      : 'svg'
-  return {
-    kind,
-    content,
-    title: typeof raw.title === 'string' ? raw.title : undefined,
-    caption: typeof raw.caption === 'string' ? raw.caption : undefined,
-    aspectRatio: typeof raw.aspectRatio === 'string' ? raw.aspectRatio : undefined,
-    height: typeof raw.height === 'number' ? raw.height : undefined,
-  }
+function formatShortPaperLabel(raw: string): string {
+  const clean = raw.replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  return clean.length <= 22 ? clean : `${clean.slice(0, 21).trimEnd()}…`
 }
 
-function normalizeAgentMessages(records: DshAgentMessageRecord[]): ChatMessage[] {
-  return records
-    .filter((r) => r && (r.role === 'user' || r.role === 'assistant'))
-    .map((r, idx) => {
-      let displayText = String(r.text || '')
-      if (r.role === 'user') {
-        const markerIdx = displayText.lastIndexOf('【用户问题】')
-        if (markerIdx >= 0) {
-          displayText = displayText.slice(markerIdx + '【用户问题】'.length).trim()
-        }
-      }
-      const tools: ChatToolTrace[] | undefined = Array.isArray(r.tools)
-        ? r.tools.map((t, ti) => ({
-            id: t.id || `tool-${idx}-${ti}`,
-            name: t.name,
-            summary: t.summary,
-            status: t.status === 'error' ? 'error' : t.status === 'running' ? 'running' : 'done',
-            durationMs: t.durationMs,
-            input: t.input,
-            output: t.output,
-          }))
-        : undefined
-      const visuals: VisualBlockPayload[] | undefined = Array.isArray(r.visuals)
-        ? r.visuals
-            .map((v) => normalizeVisualFromRecord(v))
-            .filter((v): v is VisualBlockPayload => v !== null)
-        : undefined
-      return {
-        id: r.id || `msg-${idx}-${r.seq ?? idx}`,
-        role: r.role,
-        text: displayText,
-        createdAt: r.createdAt || r.timestamp,
-        tools: tools && tools.length > 0 ? tools : undefined,
-        visuals: visuals && visuals.length > 0 ? visuals : undefined,
-      }
-    })
+function resolveSessionScopeLabel(
+  itemScopeKey: string | undefined,
+  currentScopeKey: string,
+  paperTitleMap: Record<string, string>,
+): string | undefined {
+  if (!itemScopeKey) return undefined
+  const mapped = paperTitleMap[itemScopeKey]
+  if (mapped) return formatShortPaperLabel(mapped)
+  if (itemScopeKey === currentScopeKey) return '当前论文'
+  if (itemScopeKey.startsWith('paper:')) {
+    const slug = itemScopeKey.slice('paper:'.length).trim()
+    return slug ? formatShortPaperLabel(slug) : undefined
+  }
+  return formatShortPaperLabel(itemScopeKey)
 }
 
 function normalizeSessions(
   list: DshAgentSessionSummary[] | undefined,
   activeSessionId: string | null,
+  currentScopeKey: string,
+  paperTitleMap: Record<string, string>,
 ): HistorySessionItem[] {
   if (!Array.isArray(list)) return []
   return list
     .map((item) => {
       const id = String(item.sessionId || item.id || '')
       if (!id) return null
+      const cleanPreview =
+        typeof item.preview === 'string' && item.preview.trim()
+          ? formatSessionTitle(item.preview, '')
+          : undefined
       return {
         id,
-        title: String(item.title || '新对话'),
-        preview: typeof item.preview === 'string' ? item.preview : undefined,
+        title: formatSessionTitle(String(item.title || ''), '新对话'),
+        preview: cleanPreview || undefined,
         updatedAt: item.updatedAt ?? item.createdAt,
         scopeKey: item.scopeKey,
-        messageCount: item.messageCount,
+        scopeLabel: resolveSessionScopeLabel(item.scopeKey, currentScopeKey, paperTitleMap),
+        messageCount: typeof item.messageCount === 'number' ? item.messageCount : undefined,
+        pinned: Boolean(item.pinned),
         active: id === activeSessionId,
       } as HistorySessionItem
     })
     .filter((s): s is HistorySessionItem => s !== null)
 }
 
+function formatCleanPreview(raw: string): string {
+  const stripped = stripSystemReminders(raw, { unwrapUserWrapper: true })
+    .replace(/(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:`{3,}|~{3,})/g, ' ')
+    .replace(/(?:`{3,}|~{3,})[^\n]*[\s\S]*$/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return stripped.slice(0, 90)
+}
+
+function stringifyLiveField(value: unknown, maxLen: number): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  let out: string
+  if (typeof value === 'string') {
+    out = value
+  } else {
+    try {
+      out = JSON.stringify(value, null, 2)
+    } catch {
+      out = String(value)
+    }
+  }
+  const trimmed = out.trim()
+  if (!trimmed) return undefined
+  return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen - 1)}…` : trimmed
+}
+
+function deriveLiveToolSummary(inputObj: unknown): string | undefined {
+  if (!inputObj || typeof inputObj !== 'object' || Array.isArray(inputObj)) return undefined
+  const rec = inputObj as Record<string, unknown>
+  for (const key of ['path', 'file_path', 'filePath', 'query', 'command', 'cmd', 'url', 'title', 'pattern']) {
+    const val = rec[key]
+    if (typeof val === 'string' && val.trim()) {
+      const compact = val.trim().replace(/\s+/g, ' ')
+      return compact.length > 72 ? `${compact.slice(0, 71)}…` : compact
+    }
+  }
+  return undefined
+}
+
 function GenuiFenceView({ payload, stateKey }: { payload: VisualBlockPayload; stateKey: string }) {
+  const contentHash = useMemo(() => hashGenuiContent(payload.content), [payload.content])
+
   const rendered = useMemo(() => {
+    if (payload.closed === false) {
+      return { status: 'streaming' as const }
+    }
     try {
       const parsed = JSON.parse(payload.content)
       const processed = processGenuiSpec(parsed)
-      if (isRenderableProcess(processed) && processed.spec) {
-        return { ok: true as const, spec: processed.spec }
+      const spec =
+        isRenderableProcess(processed) && processed.spec
+          ? processed.spec
+          : (processed.spec ?? processed.repaired)
+      if (spec) {
+        return { status: 'ready' as const, spec }
       }
-      return { ok: false as const, error: processed.errors.join('; ') || 'Invalid GenUI spec' }
+      return {
+        status: 'error' as const,
+        error: processed.errors.join('; ') || 'Invalid GenUI spec',
+      }
     } catch (err) {
-      return { ok: false as const, error: err instanceof Error ? err.message : String(err) }
+      return {
+        status: 'error' as const,
+        error: err instanceof Error ? err.message : String(err),
+      }
     }
-  }, [payload.content])
+  }, [payload.content, payload.closed])
 
-  if (!rendered.ok) {
+  if (rendered.status === 'streaming') {
+    return (
+      <div className="pr-genui-skeleton" role="status" aria-live="polite">
+        <div className="pr-genui-skeleton-row">
+          <QuietSpinner size={13} />
+          <span>
+            {payload.title ? `正在生成可视化视图：${payload.title}…` : '正在生成可视化视图…'}
+          </span>
+        </div>
+        <div className="pr-genui-skeleton-bars" aria-hidden="true">
+          <span className="pr-genui-skeleton-line" style={{ width: '76%' }} />
+          <span className="pr-genui-skeleton-line" style={{ width: '52%' }} />
+        </div>
+      </div>
+    )
+  }
+
+  if (rendered.status === 'error') {
     return (
       <div className="pr-genui-fallback">
-        <div className="pr-genui-fallback-head">GenUI 组件预览（加载或解析中）</div>
+        <div className="pr-genui-fallback-head">GenUI 组件预览（解析失败）</div>
         <pre className="pr-genui-fallback-code">
           <code>{payload.content}</code>
         </pre>
@@ -203,10 +307,16 @@ function GenuiFenceView({ payload, stateKey }: { payload: VisualBlockPayload; st
     )
   }
 
+  const mountKey = `${stateKey}:${contentHash}`
   return (
     <div className="pr-genui-wrap">
-      <ErrorBoundary label="GenUI">
-        <GenuiBlock spec={rendered.spec} stateKey={stateKey} animateEntrance={false} />
+      <ErrorBoundary key={mountKey} label="GenUI">
+        <GenuiBlock
+          key={mountKey}
+          spec={rendered.spec}
+          stateKey={mountKey}
+          animateEntrance={false}
+        />
       </ErrorBoundary>
     </div>
   )
@@ -224,9 +334,14 @@ export function VisualQaSidebar({
   onToast,
 }: VisualQaSidebarProps) {
   const scopeKey = `paper:${paper.id}`
+  const [historyScope, setHistoryScope] = useState<'paper' | 'all'>('paper')
+  const [paperTitleMap, setPaperTitleMap] = useState<Record<string, string>>(() => ({
+    [`paper:${paper.id}`]: paper.zhTitle || paper.title,
+  }))
   const [sessions, setSessions] = useState<HistorySessionItem[]>([])
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [sessionTimeline, setSessionTimeline] = useState<unknown>(null)
   const [isRunning, setIsRunning] = useState(false)
   const [elapsedSec, setElapsedSec] = useState(0)
   const [liveActivity, setLiveActivity] = useState<LiveActivityState | null>(null)
@@ -235,23 +350,67 @@ export function VisualQaSidebar({
 
   const unsubRef = useRef<(() => void) | null>(null)
   const activeSessionRef = useRef<string | null>(null)
+  const historyScopeRef = useRef<'paper' | 'all'>('paper')
+  const paperTitleMapRef = useRef<Record<string, string>>(paperTitleMap)
   const paperRef = useRef<PaperRecord>(paper)
   paperRef.current = paper
   activeSessionRef.current = activeSessionId
+  historyScopeRef.current = historyScope
+  paperTitleMapRef.current = paperTitleMap
 
+  // Keep paper title map synced with library index for readable cross-paper `scopeLabel` tags
   useEffect(() => {
-    ensureGenuiAssetsConfigured()
-  }, [])
+    let canceled = false
+    setPaperTitleMap((prev) => ({
+      ...prev,
+      [`paper:${paper.id}`]: paper.zhTitle || paper.title,
+    }))
+    void loadLibraryIndex()
+      .then((records) => {
+        if (canceled || !Array.isArray(records)) return
+        const nextMap: Record<string, string> = {
+          [`paper:${paper.id}`]: paper.zhTitle || paper.title,
+        }
+        for (const rec of records) {
+          if (rec?.id) {
+            nextMap[`paper:${rec.id}`] = rec.zhTitle || rec.title || rec.id
+          }
+        }
+        paperTitleMapRef.current = nextMap
+        setPaperTitleMap(nextMap)
+        setSessions((prev) =>
+          prev.map((s) => ({
+            ...s,
+            scopeLabel: resolveSessionScopeLabel(s.scopeKey, scopeKey, nextMap),
+          })),
+        )
+      })
+      .catch(() => {
+        // non-critical metadata enrichment
+      })
+    return () => {
+      canceled = true
+    }
+  }, [paper.id, paper.title, paper.zhTitle, scopeKey])
 
   const refreshSessions = useCallback(
-    async (selectId?: string | null): Promise<HistorySessionItem[]> => {
+    async (
+      selectId?: string | null,
+      scopeOverride?: 'paper' | 'all',
+    ): Promise<HistorySessionItem[]> => {
       const agent = window.DSHApp?.agent
       if (!agent?.listSessions) return []
+      const effectiveScope = scopeOverride ?? historyScopeRef.current
       try {
-        const res = await agent.listSessions({ scopeKey })
+        const res = await agent.listSessions(effectiveScope === 'all' ? {} : { scopeKey })
         const rawList = Array.isArray(res?.sessions) ? res.sessions : []
         const targetId = selectId !== undefined ? selectId : activeSessionRef.current
-        const normalized = normalizeSessions(rawList, targetId)
+        const normalized = normalizeSessions(
+          rawList,
+          targetId,
+          scopeKey,
+          paperTitleMapRef.current,
+        )
         setSessions(normalized)
         return normalized
       } catch {
@@ -268,8 +427,13 @@ export function VisualQaSidebar({
     try {
       const res = await fetcher(sessionId, { maxMessages: 80 })
       if (res && Array.isArray(res.messages)) {
-        setMessages(normalizeAgentMessages(res.messages))
+        setMessages(
+          normalizeAgentSessionMessages(
+            res.messages as unknown as ReadonlyArray<Record<string, unknown>>,
+          ),
+        )
       }
+      setSessionTimeline(res?.timeline ?? null)
     } catch (err) {
       console.warn('[paper-reader/qa] loadSessionMessages failed:', err)
     }
@@ -277,7 +441,10 @@ export function VisualQaSidebar({
 
   useEffect(() => {
     let canceled = false
+    setHistoryScope('paper')
+    historyScopeRef.current = 'paper'
     setMessages([])
+    setSessionTimeline(null)
     setActiveSessionId(null)
     setLastError(null)
     setIsRunning(false)
@@ -288,7 +455,7 @@ export function VisualQaSidebar({
     }
 
     void (async () => {
-      const list = await refreshSessions(null)
+      const list = await refreshSessions(null, 'paper')
       if (canceled) return
       if (list.length > 0) {
         const latest = list[0]
@@ -319,6 +486,16 @@ export function VisualQaSidebar({
     return () => clearInterval(timer)
   }, [isRunning])
 
+  const handleHistoryScopeChange = useCallback(
+    (nextScopeId: string) => {
+      const next: 'paper' | 'all' = nextScopeId === 'all' ? 'all' : 'paper'
+      setHistoryScope(next)
+      historyScopeRef.current = next
+      void refreshSessions(activeSessionRef.current, next)
+    },
+    [refreshSessions],
+  )
+
   const handleSelectSession = useCallback(
     async (sessionId: string) => {
       if (isRunning) {
@@ -327,6 +504,7 @@ export function VisualQaSidebar({
       }
       setActiveSessionId(sessionId)
       setLastError(null)
+      setSessionTimeline(null)
       setSessions((prev) => prev.map((s) => ({ ...s, active: s.id === sessionId })))
       await loadSessionMessages(sessionId)
     },
@@ -337,6 +515,7 @@ export function VisualQaSidebar({
     if (isRunning) return
     setActiveSessionId(null)
     setMessages([])
+    setSessionTimeline(null)
     setLastError(null)
     setSessions((prev) => prev.map((s) => ({ ...s, active: false })))
   }, [isRunning])
@@ -351,11 +530,46 @@ export function VisualQaSidebar({
         if (nextActive === null) {
           setActiveSessionId(null)
           setMessages([])
+          setSessionTimeline(null)
         }
         await refreshSessions(nextActive)
         onToast?.('已删除对话记录', 'info')
       } catch (err) {
         onToast?.(`删除对话失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+      }
+    },
+    [refreshSessions, onToast],
+  )
+
+  const handleRenameSession = useCallback(
+    async (sessionId: string, nextTitle: string) => {
+      const cleanTitle = formatSessionTitle(nextTitle, '')
+      if (!cleanTitle) return
+      const agent = window.DSHApp?.agent
+      if (!agent?.updateSession) return
+      try {
+        await agent.updateSession(sessionId, { title: cleanTitle })
+        await refreshSessions(activeSessionRef.current)
+        onToast?.('已更新对话标题', 'info')
+      } catch (err) {
+        onToast?.(`重命名失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+      }
+    },
+    [refreshSessions, onToast],
+  )
+
+  const handleTogglePinSession = useCallback(
+    async (sessionId: string, pinned: boolean) => {
+      const agent = window.DSHApp?.agent
+      if (!agent?.updateSession) return
+      try {
+        await agent.updateSession(sessionId, { pinned })
+        await refreshSessions(activeSessionRef.current)
+      } catch (err) {
+        onToast?.(
+          `${pinned ? '置顶' : '取消置顶'}失败：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        )
       }
     },
     [refreshSessions, onToast],
@@ -401,14 +615,14 @@ export function VisualQaSidebar({
 
       try {
         let sid = activeSessionRef.current
-        const shortTitle = question.replace(/\s+/g, ' ').slice(0, 32)
+        const cleanTitle = formatSessionTitle(question, '论文问答')
         if (!sid) {
           const created = await agent.createSession({
             preset: 'ptc',
             scopeKey,
             hidden: true,
             role: 'primary',
-            title: shortTitle,
+            title: cleanTitle,
           })
           sid = String(created.sessionId || created.id || '')
           if (!sid) throw new Error('未能创建论文问答会话')
@@ -468,6 +682,96 @@ export function VisualQaSidebar({
         const fullPrompt = promptParts.filter(Boolean).join('\n')
 
         let streamedBuffer = ''
+        let streamedReasoning = ''
+        const liveTools: ChatToolTrace[] = []
+        const liveToolsById = new Map<string, ChatToolTrace>()
+        const liveToolStartedAt = new Map<string, number>()
+
+        const syncStreamAssistant = () => {
+          const toolsSnapshot = liveTools.length > 0 ? liveTools.map((t) => ({ ...t })) : undefined
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === streamAssistantId
+                ? {
+                    ...m,
+                    text: streamedBuffer,
+                    ...(streamedReasoning ? { reasoning: streamedReasoning } : {}),
+                    ...(toolsSnapshot ? { tools: toolsSnapshot } : {}),
+                    streaming: true,
+                  }
+                : m,
+            ),
+          )
+        }
+
+        const upsertLiveTool = (trace: Partial<ChatToolTrace> & { name?: string }) => {
+          const toolName = String(trace.name || 'tool')
+          const id = trace.id || `live-tool-${liveTools.length}-${toolName}`
+          const existing = liveToolsById.get(id)
+          if (existing) {
+            if (trace.name) existing.name = trace.name
+            if (trace.summary) existing.summary = trace.summary
+            if (trace.status) existing.status = trace.status
+            if (trace.input) existing.input = trace.input
+            if (trace.output) existing.output = trace.output
+            if (typeof trace.durationMs === 'number' && Number.isFinite(trace.durationMs)) {
+              existing.durationMs = trace.durationMs
+            } else if (trace.status && trace.status !== 'running' && existing.durationMs === undefined) {
+              const startedAt = liveToolStartedAt.get(id)
+              if (startedAt) existing.durationMs = Math.max(0, Date.now() - startedAt)
+            }
+          } else {
+            const next: ChatToolTrace = {
+              id,
+              name: toolName,
+              status: trace.status || 'running',
+              ...(trace.summary ? { summary: trace.summary } : {}),
+              ...(trace.input ? { input: trace.input } : {}),
+              ...(trace.output ? { output: trace.output } : {}),
+              ...(typeof trace.durationMs === 'number' ? { durationMs: trace.durationMs } : {}),
+            }
+            liveTools.push(next)
+            liveToolsById.set(id, next)
+            if (next.status === 'running') {
+              liveToolStartedAt.set(id, Date.now())
+              // Clear pre-tool intermediate delta so the post-tool final reply streams cleanly
+              if (streamedBuffer.trim()) {
+                streamedBuffer = ''
+              }
+            }
+          }
+          if (trace.status === 'running' || !trace.status) {
+            setLiveActivity({
+              phase: 'tool',
+              toolName,
+              detail: trace.summary,
+            })
+          }
+          syncStreamAssistant()
+        }
+
+        const markLiveToolResult = (
+          callId: string | undefined,
+          rawOutput: unknown,
+          isError: boolean,
+          durationMs?: number,
+        ) => {
+          const target =
+            (callId ? liveToolsById.get(callId) : undefined) ||
+            [...liveTools].reverse().find((t) => t.status === 'running')
+          if (!target) return
+          target.status = isError ? 'error' : 'done'
+          const outStr = stringifyLiveField(rawOutput, 4000)
+          if (outStr) target.output = outStr
+          if (typeof durationMs === 'number' && Number.isFinite(durationMs)) {
+            target.durationMs = durationMs
+          } else if (target.durationMs === undefined) {
+            const startedAt = liveToolStartedAt.get(target.id)
+            if (startedAt) target.durationMs = Math.max(0, Date.now() - startedAt)
+          }
+          syncStreamAssistant()
+        }
+
         if (unsubRef.current) {
           unsubRef.current()
           unsubRef.current = null
@@ -475,19 +779,165 @@ export function VisualQaSidebar({
         if (agent.subscribe) {
           unsubRef.current = agent.subscribe(sid, (ev) => {
             const type = String(ev?.type || '')
-            if (type === 'text-delta' || type === 'assistant.delta') {
+            if (type === 'delta') {
+              const chunk =
+                ev.chunk && typeof ev.chunk === 'object'
+                  ? (ev.chunk as Record<string, unknown>)
+                  : null
+              const chunkType = typeof chunk?.type === 'string' ? chunk.type.toLowerCase() : ''
+              if (chunkType === 'reasoning-delta' || chunkType === 'thinking-delta') {
+                const delta =
+                  (typeof chunk?.text === 'string' && chunk.text) ||
+                  (typeof chunk?.delta === 'string' && chunk.delta) ||
+                  (typeof ev.text === 'string' && ev.text) ||
+                  ''
+                if (delta) {
+                  streamedReasoning += delta
+                  syncStreamAssistant()
+                }
+              } else if (
+                chunkType === 'tool-call' ||
+                chunkType === 'tool_call' ||
+                chunkType === 'tool_use' ||
+                chunkType === 'tool-input-start'
+              ) {
+                const toolName = String(chunk?.toolName || chunk?.name || 'tool')
+                const callId = String(chunk?.toolCallId || chunk?.callId || chunk?.id || '')
+                const rawIn = chunk?.input ?? chunk?.args ?? chunk?.arguments
+                upsertLiveTool({
+                  id: callId || undefined,
+                  name: toolName,
+                  status: 'running',
+                  summary: deriveLiveToolSummary(rawIn),
+                  input: stringifyLiveField(rawIn, 3000),
+                })
+              } else if (chunkType === 'tool-result' || chunkType === 'tool_result') {
+                const callId = String(
+                  chunk?.toolCallId || chunk?.callId || chunk?.tool_use_id || chunk?.id || '',
+                )
+                markLiveToolResult(
+                  callId || undefined,
+                  chunk?.output ?? chunk?.result ?? chunk?.content ?? chunk?.error,
+                  Boolean(chunk?.isError ?? chunk?.is_error ?? chunk?.error),
+                  typeof chunk?.durationMs === 'number' ? chunk.durationMs : undefined,
+                )
+              } else {
+                const delta =
+                  (typeof ev.text === 'string' && ev.text) ||
+                  (typeof chunk?.text === 'string' && chunk.text) ||
+                  (typeof chunk?.delta === 'string' && chunk.delta) ||
+                  ''
+                if (delta) {
+                  streamedBuffer += delta
+                  syncStreamAssistant()
+                }
+              }
+            } else if (type === 'text-delta' || type === 'assistant.delta') {
               const delta = String(ev.delta || ev.text || '')
               if (delta) {
                 streamedBuffer += delta
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === streamAssistantId ? { ...m, text: streamedBuffer, streaming: true } : m,
-                  ),
+                syncStreamAssistant()
+              }
+            } else if (type === 'reasoning-delta') {
+              const delta = String(ev.delta || ev.text || '')
+              if (delta) {
+                streamedReasoning += delta
+                syncStreamAssistant()
+              }
+            } else if (type === 'message') {
+              if (typeof ev.reasoning === 'string' && ev.reasoning.trim()) {
+                streamedReasoning = ev.reasoning
+              }
+              if (Array.isArray(ev.tools) && ev.tools.length > 0) {
+                for (const rawT of ev.tools) {
+                  if (!rawT || typeof rawT !== 'object') continue
+                  const t = rawT as Record<string, unknown>
+                  const statusRaw = typeof t.status === 'string' ? t.status : 'running'
+                  upsertLiveTool({
+                    id: typeof t.id === 'string' ? t.id : undefined,
+                    name: String(t.name || t.toolName || 'tool'),
+                    status:
+                      statusRaw === 'error'
+                        ? 'error'
+                        : statusRaw === 'done'
+                          ? 'done'
+                          : 'running',
+                    summary: typeof t.summary === 'string' ? t.summary : undefined,
+                    input: stringifyLiveField(t.input, 3000),
+                    output: stringifyLiveField(t.output, 4000),
+                    durationMs: typeof t.durationMs === 'number' ? t.durationMs : undefined,
+                  })
+                }
+              } else if (typeof ev.text === 'string' && ev.text.trim()) {
+                streamedBuffer = ev.text
+                syncStreamAssistant()
+              }
+            } else if (type === 'snapshot') {
+              const proj = ev.projections as Record<string, unknown> | undefined
+              if (proj && proj.timeline !== undefined) {
+                setSessionTimeline(proj.timeline)
+              }
+            } else if (type === 'event') {
+              const outer =
+                ev.event && typeof ev.event === 'object'
+                  ? (ev.event as Record<string, unknown>)
+                  : ev
+              const inner =
+                outer.event && typeof outer.event === 'object'
+                  ? (outer.event as Record<string, unknown>)
+                  : outer
+              const innerType = String(inner.type || '').toLowerCase()
+              const data =
+                inner.data && typeof inner.data === 'object'
+                  ? (inner.data as Record<string, unknown>)
+                  : inner
+              if (
+                innerType === 'tool/result' ||
+                innerType === 'tool-result' ||
+                innerType === 'tool_result'
+              ) {
+                const callId = String(
+                  data.toolCallId || data.callId || data.tool_use_id || data.id || '',
                 )
+                markLiveToolResult(
+                  callId || undefined,
+                  data.output ?? data.result ?? data.content ?? data.error,
+                  Boolean(data.isError ?? data.is_error ?? data.error),
+                  typeof data.durationMs === 'number' ? data.durationMs : undefined,
+                )
+              } else if (innerType.includes('tool')) {
+                const toolName = String(data.toolName || data.name || inner.name || 'tool')
+                const callId = String(data.toolCallId || data.callId || data.id || '')
+                const rawIn = data.input ?? data.args ?? data.arguments
+                upsertLiveTool({
+                  id: callId || undefined,
+                  name: toolName,
+                  status: 'running',
+                  summary:
+                    (typeof data.summary === 'string' && data.summary) ||
+                    deriveLiveToolSummary(rawIn),
+                  input: stringifyLiveField(rawIn, 3000),
+                })
               }
             } else if (type.includes('tool')) {
               const toolName = String(ev.toolName || ev.name || 'tool')
-              setLiveActivity({ phase: 'tool', toolName })
+              const callId = String(ev.toolCallId || ev.callId || ev.id || '')
+              if (type.includes('result')) {
+                markLiveToolResult(
+                  callId || undefined,
+                  ev.output ?? ev.result ?? ev.error,
+                  Boolean(ev.isError ?? ev.error),
+                  typeof ev.durationMs === 'number' ? ev.durationMs : undefined,
+                )
+              } else {
+                upsertLiveTool({
+                  id: callId || undefined,
+                  name: toolName,
+                  status: 'running',
+                  summary: typeof ev.summary === 'string' ? ev.summary : undefined,
+                  input: stringifyLiveField(ev.input ?? ev.args, 3000),
+                })
+              }
             }
           })
         }
@@ -501,8 +951,8 @@ export function VisualQaSidebar({
         const finalReply = (res?.replyText || streamedBuffer || '').trim()
         if (agent.updateSession) {
           void agent.updateSession(sid, {
-            ...(isFirstTurn ? { title: shortTitle } : {}),
-            preview: (finalReply || question).replace(/\s+/g, ' ').slice(0, 90),
+            ...(isFirstTurn ? { title: cleanTitle } : {}),
+            preview: formatCleanPreview(finalReply || question),
           })
         }
 
@@ -635,9 +1085,11 @@ export function VisualQaSidebar({
   const renderVisualBlock = useCallback(
     (payload: VisualBlockPayload, index: number) => {
       if (payload.kind === 'dsh-ui') {
+        const keySuffix =
+          payload.closed === false ? 'streaming' : hashGenuiContent(payload.content)
         return (
           <GenuiFenceView
-            key={`genui-${index}-${payload.title || 'spec'}`}
+            key={`genui-${index}-${keySuffix}`}
             payload={payload}
             stateKey={`pr-${paper.id}-${activeSessionId || 'draft'}-${index}`}
           />
@@ -675,18 +1127,31 @@ export function VisualQaSidebar({
         mode="chat"
         locale="zh"
         compactMode
+        stepDisplayMode="concise"
+        collapsedReplyMode="final-only"
+        timelineAutoCollapse={true}
+        timeline={sessionTimeline}
         className="pr-qa-output-view"
         showHeader
         threadTitle={activeSession?.title || '可视化问答'}
         scopeLabel={`p.${currentPage}`}
         sessions={sessions}
         activeSessionId={activeSessionId || undefined}
+        historyScopeFilters={[...HISTORY_SCOPE_FILTERS]}
+        activeHistoryScopeFilter={historyScope}
+        onHistoryScopeFilterChange={handleHistoryScopeChange}
         onSelectSession={(sid) => {
           void handleSelectSession(sid)
         }}
         onNewSession={handleNewSession}
         onDeleteSession={(sid) => {
           void handleDeleteSession(sid)
+        }}
+        onRenameSession={(sid, nextTitle) => {
+          void handleRenameSession(sid, nextTitle)
+        }}
+        onTogglePinSession={(sid, pinned) => {
+          void handleTogglePinSession(sid, pinned)
         }}
         headerActions={
           <button
