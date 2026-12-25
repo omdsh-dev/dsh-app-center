@@ -2823,6 +2823,7 @@ var ALLOWED_IMAGE_MEDIA_TYPES = /* @__PURE__ */ new Set([
   "image/webp"
 ]);
 var MAX_TOOL_INPUT_CHARS = 3e3;
+var MAX_TOOL_CODE_CHARS = 8e3;
 var MAX_TOOL_OUTPUT_CHARS = 4e3;
 var MAX_TOOL_SUMMARY_CHARS = 80;
 var MAX_CONTEXT_INJECTION_CHARS = 4e3;
@@ -3005,6 +3006,7 @@ function summarizeToolInput(raw) {
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
     const obj = parsed;
     const primaryKeys = [
+      "description",
       "path",
       "file_path",
       "filePath",
@@ -3124,6 +3126,80 @@ function extractToolOutputText(raw) {
   }
   return String(raw);
 }
+function capToolSummary(raw) {
+  const singleLine = raw.replace(/\s+/g, " ").trim();
+  if (!singleLine) return void 0;
+  return singleLine.length > MAX_TOOL_SUMMARY_CHARS ? `${singleLine.slice(0, MAX_TOOL_SUMMARY_CHARS - 1).trimEnd()}\u2026` : singleLine;
+}
+function parseRunCodeArguments(raw) {
+  if (raw === void 0 || raw === null) return {};
+  let parsed = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return {};
+    if (trimmed.startsWith("{")) {
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        return {};
+      }
+    } else {
+      return {};
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const obj = parsed;
+  const rawDesc = typeof obj.description === "string" ? obj.description.trim() : "";
+  const rawCode = typeof obj.code === "string" ? obj.code : typeof obj.script === "string" ? obj.script : typeof obj.source === "string" ? obj.source : "";
+  return {
+    ...rawDesc ? { description: rawDesc } : {},
+    ...rawCode.trim() ? { code: rawCode } : {}
+  };
+}
+function enrichToolTraceWithArgs(trace, toolName, rawArgs) {
+  if (rawArgs === void 0 || rawArgs === null) return;
+  if (toolName === "run_code") {
+    const { code, description } = parseRunCodeArguments(rawArgs);
+    if (description) {
+      const cleanDesc = capToolSummary(description);
+      if (cleanDesc) trace.summary = cleanDesc;
+    } else if (!trace.summary) {
+      const fallbackSummary = summarizeToolInput(rawArgs);
+      if (fallbackSummary) trace.summary = fallbackSummary;
+    }
+    if (code) {
+      const hadCode = Boolean(trace.code);
+      const cappedCode = capString(code, MAX_TOOL_CODE_CHARS);
+      if (!hadCode || cappedCode.length > (trace.code?.length ?? 0)) {
+        trace.code = cappedCode;
+      }
+      const cappedInput = capString(code, MAX_TOOL_INPUT_CHARS);
+      if (!hadCode || !trace.input || cappedInput.length > trace.input.length) {
+        trace.input = cappedInput;
+      }
+    } else if (!trace.input) {
+      const fallbackInput = stringifyToolInput(rawArgs);
+      if (fallbackInput) trace.input = fallbackInput;
+    }
+    return;
+  }
+  const nextSummary = summarizeToolInput(rawArgs);
+  if (nextSummary && !trace.summary) {
+    trace.summary = nextSummary;
+  }
+  const nextInput = stringifyToolInput(rawArgs);
+  if (nextInput && (!trace.input || nextInput.length > trace.input.length)) {
+    trace.input = nextInput;
+  }
+}
+function buildToolTraceFromCall(toolName, callId, rawArgs) {
+  const trace = {
+    ...callId ? { id: callId } : {},
+    name: toolName
+  };
+  enrichToolTraceWithArgs(trace, toolName, rawArgs);
+  return trace;
+}
 function extractReasoningFromContent(content, fallback) {
   const parts = [];
   if (Array.isArray(content)) {
@@ -3131,7 +3207,7 @@ function extractReasoningFromContent(content, fallback) {
       if (!block || typeof block !== "object") continue;
       const rec = block;
       if (rec.type === "reasoning" || rec.type === "thinking") {
-        const chunk = typeof rec.text === "string" ? rec.text : typeof rec.thinking === "string" ? rec.thinking : typeof rec.reasoning === "string" ? rec.reasoning : rec.content !== void 0 ? extractTextFromContent(rec.content) : "";
+        const chunk = typeof rec.text === "string" && rec.text.trim() ? rec.text : typeof rec.thinking === "string" && rec.thinking.trim() ? rec.thinking : typeof rec.reasoning === "string" && rec.reasoning.trim() ? rec.reasoning : rec.content !== void 0 ? extractTextFromContent(rec.content) : "";
         if (chunk.trim()) parts.push(chunk.trim());
       }
     }
@@ -3157,7 +3233,7 @@ function hasNonTextUserAttachment(content) {
   return false;
 }
 function parseEventTimestampMs(ev, data) {
-  const raw = ev.timestamp ?? ev.createdAt ?? data.timestamp ?? data.createdAt;
+  const raw = ev.time ?? ev.timestamp ?? ev.createdAt ?? data.time ?? data.timestamp ?? data.createdAt;
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
   if (typeof raw === "string" && raw.trim()) {
     const parsed = Date.parse(raw);
@@ -3180,12 +3256,14 @@ function extractToolResultsFromEvent(ev) {
   const tsMs = parseEventTimestampMs(ev, data);
   const evType = typeof ev.type === "string" ? ev.type : "";
   if (evType === "tool/result" || evType === "tool-result" || evType === "tool_result") {
-    const callIdCandidate = data.toolCallId ?? data.callId ?? data.tool_use_id ?? messageObj.toolCallId ?? messageObj.callId ?? messageObj.tool_use_id ?? ev.toolCallId ?? ev.callId ?? ev.tool_use_id ?? data.id ?? ev.id;
+    const messageSource = messageObj.source && typeof messageObj.source === "object" ? messageObj.source : void 0;
+    const dataSource = data.source && typeof data.source === "object" ? data.source : void 0;
+    const callIdCandidate = data.toolCallId ?? data.callId ?? data.tool_use_id ?? messageObj.toolCallId ?? messageObj.callId ?? messageObj.tool_use_id ?? messageSource?.toolCallId ?? messageSource?.callId ?? dataSource?.toolCallId ?? dataSource?.callId ?? ev.toolCallId ?? ev.callId ?? ev.tool_use_id ?? data.id ?? ev.id;
     const callId = typeof callIdCandidate === "string" && callIdCandidate.trim() ? callIdCandidate.trim() : void 0;
-    const nameCandidate = data.toolName ?? data.name ?? messageObj.toolName ?? messageObj.name ?? ev.toolName ?? ev.name;
+    const nameCandidate = data.toolName ?? data.name ?? messageObj.toolName ?? messageObj.name ?? messageSource?.toolName ?? messageSource?.name ?? dataSource?.toolName ?? dataSource?.name ?? ev.toolName ?? ev.name;
     const toolName = typeof nameCandidate === "string" && nameCandidate.trim() ? nameCandidate.trim() : void 0;
     const rawError = data.error ?? messageObj.error ?? ev.error;
-    const isError = data.isError === true || data.is_error === true || messageObj.isError === true || messageObj.is_error === true || ev.isError === true || ev.is_error === true || data.status === "error" || messageObj.status === "error" || ev.status === "error" || data.ok === false || Boolean(rawError && rawError !== false);
+    const isError = data.isError === true || data.is_error === true || messageObj.isError === true || messageObj.is_error === true || messageSource?.isError === true || ev.isError === true || ev.is_error === true || data.status === "error" || messageObj.status === "error" || ev.status === "error" || data.ok === false || Boolean(rawError && rawError !== false);
     const rawOut = data.output ?? data.result ?? data.content ?? messageObj.output ?? messageObj.result ?? messageObj.content ?? ev.output ?? ev.result ?? ev.content ?? (rawError && rawError !== true ? rawError : void 0);
     const output = capString(extractToolOutputText(rawOut).trim(), MAX_TOOL_OUTPUT_CHARS);
     const durationMs = parseNonNegativeDurationMs(
@@ -3279,10 +3357,13 @@ function extractMessageFromEvent(ev) {
     return null;
   }
   const seq = typeof ev.seq === "number" ? ev.seq : void 0;
-  const tsRaw = ev.timestamp ?? ev.createdAt ?? data.timestamp ?? data.createdAt;
+  const tsRaw = ev.time ?? ev.timestamp ?? ev.createdAt ?? data.time ?? data.timestamp ?? data.createdAt;
   const timestamp = typeof tsRaw === "string" ? tsRaw : typeof tsRaw === "number" ? new Date(tsRaw).toISOString() : void 0;
   const id = typeof messageObj.id === "string" && messageObj.id || typeof ev.id === "string" && ev.id || (seq !== void 0 ? `msg-${seq}` : randomUUID());
-  const reasoning = role === "assistant" ? extractReasoningFromContent(content, messageObj.reasoning ?? data.reasoning) : void 0;
+  const reasoning = role === "assistant" ? extractReasoningFromContent(
+    content,
+    messageObj.reasoning ?? messageObj.thinking ?? data.reasoning ?? data.thinking
+  ) : void 0;
   const tools = [];
   const visuals = [];
   if (role === "assistant" && Array.isArray(content)) {
@@ -3294,14 +3375,7 @@ function extractMessageFromEvent(ev) {
         if (!toolName) continue;
         const callId = typeof rec.id === "string" && rec.id || typeof rec.toolCallId === "string" && rec.toolCallId || typeof rec.callId === "string" && rec.callId || void 0;
         const rawArgs = rec.arguments !== void 0 ? rec.arguments : rec.input;
-        const input = stringifyToolInput(rawArgs);
-        const summary = summarizeToolInput(rawArgs);
-        tools.push({
-          ...callId ? { id: callId } : {},
-          name: toolName,
-          ...summary ? { summary } : {},
-          ...input ? { input } : {}
-        });
+        tools.push(buildToolTraceFromCall(toolName, callId, rawArgs));
         if (toolName === "render_visual") {
           if (typeof rawArgs === "string") {
             try {
@@ -3337,16 +3411,20 @@ function extractMessagesFromRecords(records) {
   }
   const toolTraceById = /* @__PURE__ */ new Map();
   const allTraces = [];
+  const ptcSubCallById = /* @__PURE__ */ new Map();
+  let ptcSubCallCounter = 0;
   let pendingContextInjections = [];
   let injectionBatchIndex = 0;
   let turnStartTsMs;
+  let hasExplicitTurnStart = false;
+  let stepStartTsMs;
   let seenAssistantInTurn = false;
   const attachToolResult = (res) => {
     let target = res.callId ? toolTraceById.get(res.callId) : void 0;
     if (!target && res.toolName) {
       for (let i = allTraces.length - 1; i >= 0; i -= 1) {
         const candidate = allTraces[i];
-        if (candidate.trace.name === res.toolName && candidate.trace.status === void 0) {
+        if (candidate.trace.name === res.toolName && (candidate.trace.status === void 0 || candidate.trace.status === "running")) {
           target = candidate;
           break;
         }
@@ -3363,6 +3441,21 @@ function extractMessagesFromRecords(records) {
       target.trace.durationMs = Math.round(res.tsMs - target.callTsMs);
     }
   };
+  const resolvePtcParentTrace = (data) => {
+    const rootCallId = typeof data.rootCallId === "string" && data.rootCallId.trim() ? data.rootCallId.trim() : void 0;
+    const parentCallId = typeof data.parentCallId === "string" && data.parentCallId.trim() ? data.parentCallId.trim() : void 0;
+    const direct = (rootCallId ? toolTraceById.get(rootCallId) : void 0) ?? (parentCallId ? toolTraceById.get(parentCallId) : void 0);
+    if (direct) return direct;
+    if (!rootCallId && !parentCallId) {
+      for (let i = allTraces.length - 1; i >= 0; i -= 1) {
+        const candidate = allTraces[i];
+        if (candidate.trace.name === "run_code" && (candidate.trace.status === void 0 || candidate.trace.status === "running")) {
+          return candidate;
+        }
+      }
+    }
+    return void 0;
+  };
   for (const record of records) {
     const ev = unwrapSessionEvent(record);
     if (!ev) continue;
@@ -3374,22 +3467,106 @@ function extractMessagesFromRecords(records) {
     for (const tr of toolResults) {
       attachToolResult(tr);
     }
-    const seqTag = typeof ev.seq === "number" ? String(ev.seq) : String(++injectionBatchIndex);
-    const extractedInjections = extractContextInjectionsFromEvent(ev, `ctx-${seqTag}`);
-    if (extractedInjections.length > 0) {
-      pendingContextInjections.push(...extractedInjections);
-    }
-    if (evType === "turn/started" || evType === "turn.started") {
-      if (evTsMs !== void 0 && (seenAssistantInTurn || turnStartTsMs === void 0)) {
-        turnStartTsMs = evTsMs;
-        seenAssistantInTurn = false;
+    if (evType === "tool/call") {
+      const callIdRaw = data.callId ?? data.toolCallId ?? data.id ?? ev.callId ?? ev.toolCallId;
+      const callId = typeof callIdRaw === "string" && callIdRaw.trim() ? callIdRaw.trim() : void 0;
+      const nameRaw = data.name ?? data.toolName ?? ev.name ?? ev.toolName;
+      const toolName = typeof nameRaw === "string" && nameRaw.trim() ? nameRaw.trim() : "";
+      const rawArgs = data.arguments !== void 0 ? data.arguments : data.args !== void 0 ? data.args : data.input !== void 0 ? data.input : ev.arguments ?? ev.args ?? ev.input;
+      let entry = callId ? toolTraceById.get(callId) : void 0;
+      if (!entry && toolName) {
+        for (let i = allTraces.length - 1; i >= 0; i -= 1) {
+          const candidate = allTraces[i];
+          if (candidate.trace.name === toolName && candidate.trace.status === void 0 && (!callId || !candidate.trace.id)) {
+            entry = candidate;
+            break;
+          }
+        }
+      }
+      if (entry) {
+        if (callId && !entry.trace.id) {
+          entry.trace.id = callId;
+          toolTraceById.set(callId, entry);
+        }
+        if (evTsMs !== void 0) {
+          entry.callTsMs = evTsMs;
+        }
+        if (entry.trace.status === void 0) {
+          entry.trace.status = "running";
+        }
+        enrichToolTraceWithArgs(entry.trace, entry.trace.name || toolName, rawArgs);
+      } else if (toolName) {
+        const trace = buildToolTraceFromCall(toolName, callId, rawArgs);
+        trace.status = "running";
+        const newEntry = { trace, callTsMs: evTsMs };
+        allTraces.push(newEntry);
+        if (callId) {
+          toolTraceById.set(callId, newEntry);
+        }
+        const lastMsg = messages[messages.length - 1];
+        if (seenAssistantInTurn && lastMsg && lastMsg.role === "assistant") {
+          if (!Array.isArray(lastMsg.tools)) lastMsg.tools = [];
+          lastMsg.tools.push(trace);
+        }
       }
       continue;
     }
-    if (evType === "turn/completed" || evType === "turn.completed" || evType === "turn/ended" || evType === "turn/finished") {
-      const lastMsg = messages[messages.length - 1];
-      if (lastMsg && lastMsg.role === "assistant") {
-        const turnDur = parseNonNegativeDurationMs(
+    if (evType === "tool/ptc-dispatch-start" || evType === "tool/ptc-dispatch") {
+      const parentEntry = resolvePtcParentTrace(data);
+      if (!parentEntry) continue;
+      if (!Array.isArray(parentEntry.trace.subCalls)) {
+        parentEntry.trace.subCalls = [];
+      }
+      const rawSubId = data.subCallId ?? data.callId ?? data.id ?? ev.subCallId;
+      const subCallId = typeof rawSubId === "string" && rawSubId.trim() ? rawSubId.trim() : void 0;
+      const rawSubName = data.name ?? data.toolName ?? ev.name ?? ev.toolName;
+      const subName = typeof rawSubName === "string" && rawSubName.trim() ? rawSubName.trim() : "tool";
+      const subArgs = data.arguments !== void 0 ? data.arguments : data.args !== void 0 ? data.args : data.input !== void 0 ? data.input : ev.arguments ?? ev.args ?? ev.input;
+      const subSummary = summarizeToolInput(subArgs);
+      const subInput = stringifyToolInput(subArgs);
+      let subEntry = subCallId ? ptcSubCallById.get(subCallId) : void 0;
+      if (!subEntry && evType === "tool/ptc-dispatch" && !subCallId) {
+        const runningMatch = [...parentEntry.trace.subCalls].reverse().find((s) => s.name === subName && s.status === "running");
+        if (runningMatch) {
+          subEntry = ptcSubCallById.get(runningMatch.id) ?? { subCall: runningMatch };
+        }
+      }
+      if (!subEntry) {
+        const resolvedId = subCallId ?? `${parentEntry.trace.id ?? "ptc"}:ptc:${++ptcSubCallCounter}`;
+        const subCall = {
+          id: resolvedId,
+          name: subName,
+          ...subSummary ? { summary: subSummary } : {},
+          ...subInput ? { input: subInput } : {},
+          status: "running"
+        };
+        parentEntry.trace.subCalls.push(subCall);
+        subEntry = {
+          subCall,
+          startTsMs: evType === "tool/ptc-dispatch-start" ? evTsMs : void 0
+        };
+        ptcSubCallById.set(resolvedId, subEntry);
+      } else {
+        if (subSummary && !subEntry.subCall.summary) {
+          subEntry.subCall.summary = subSummary;
+        }
+        if (subInput && (!subEntry.subCall.input || subInput.length > subEntry.subCall.input.length)) {
+          subEntry.subCall.input = subInput;
+        }
+        if (evType === "tool/ptc-dispatch-start" && evTsMs !== void 0 && subEntry.startTsMs === void 0) {
+          subEntry.startTsMs = evTsMs;
+        }
+      }
+      if (evType === "tool/ptc-dispatch") {
+        const rawError = data.error ?? ev.error;
+        const isError = data.isError === true || data.is_error === true || ev.isError === true || ev.is_error === true || data.status === "error" || data.ok === false || Boolean(rawError && rawError !== false);
+        const rawOut = data.output ?? data.result ?? data.content ?? ev.output ?? ev.result ?? ev.content ?? (rawError && rawError !== true ? rawError : void 0);
+        const output = capString(extractToolOutputText(rawOut).trim(), MAX_TOOL_OUTPUT_CHARS);
+        subEntry.subCall.status = isError ? "error" : "done";
+        if (output) {
+          subEntry.subCall.output = output;
+        }
+        const explicitSubDur = parseNonNegativeDurationMs(
           data.durationMs,
           data.duration_ms,
           data.elapsedMs,
@@ -3397,12 +3574,58 @@ function extractMessagesFromRecords(records) {
           ev.duration_ms,
           ev.elapsedMs
         );
-        if (turnDur !== void 0) {
-          lastMsg.durationMs = turnDur;
-        } else if (turnStartTsMs !== void 0 && evTsMs !== void 0 && evTsMs >= turnStartTsMs) {
-          lastMsg.durationMs = Math.round(evTsMs - turnStartTsMs);
+        if (explicitSubDur !== void 0) {
+          subEntry.subCall.durationMs = explicitSubDur;
+        } else if (subEntry.startTsMs !== void 0 && evTsMs !== void 0 && evTsMs >= subEntry.startTsMs) {
+          subEntry.subCall.durationMs = Math.round(evTsMs - subEntry.startTsMs);
         }
       }
+      continue;
+    }
+    const seqTag = typeof ev.seq === "number" ? String(ev.seq) : String(++injectionBatchIndex);
+    const extractedInjections = extractContextInjectionsFromEvent(ev, `ctx-${seqTag}`);
+    if (extractedInjections.length > 0) {
+      pendingContextInjections.push(...extractedInjections);
+    }
+    if (evType === "step/start" || evType === "step/started" || evType === "step.start" || evType === "step.started") {
+      if (evTsMs !== void 0) {
+        stepStartTsMs = evTsMs;
+      }
+      continue;
+    }
+    if (evType === "step/end" || evType === "step/ended" || evType === "step/completed" || evType === "step.end") {
+      stepStartTsMs = void 0;
+      continue;
+    }
+    if (evType === "turn/start" || evType === "turn/started" || evType === "turn.start" || evType === "turn.started") {
+      if (evTsMs !== void 0) {
+        turnStartTsMs = evTsMs;
+        hasExplicitTurnStart = true;
+        seenAssistantInTurn = false;
+        stepStartTsMs = void 0;
+      }
+      continue;
+    }
+    if (evType === "turn/end" || evType === "turn/ended" || evType === "turn/completed" || evType === "turn.end" || evType === "turn.completed" || evType === "turn/finished") {
+      const lastMsg = messages[messages.length - 1];
+      if (seenAssistantInTurn && lastMsg && lastMsg.role === "assistant") {
+        const turnDur = parseNonNegativeDurationMs(
+          data.turnDurationMs,
+          data.durationMs,
+          data.duration_ms,
+          data.elapsedMs,
+          ev.turnDurationMs,
+          ev.durationMs,
+          ev.duration_ms,
+          ev.elapsedMs
+        ) ?? (turnStartTsMs !== void 0 && evTsMs !== void 0 && evTsMs >= turnStartTsMs ? Math.round(evTsMs - turnStartTsMs) : void 0);
+        if (turnDur !== void 0) {
+          lastMsg.turnDurationMs = turnDur;
+          lastMsg.durationMs = turnDur;
+        }
+      }
+      hasExplicitTurnStart = false;
+      stepStartTsMs = void 0;
       continue;
     }
     const msg = extractMessageFromEvent(ev);
@@ -3413,10 +3636,12 @@ function extractMessagesFromRecords(records) {
       continue;
     }
     if (msg.role === "user") {
+      stepStartTsMs = void 0;
       if (seenAssistantInTurn) {
         turnStartTsMs = evTsMs;
+        hasExplicitTurnStart = false;
         seenAssistantInTurn = false;
-      } else if (evTsMs !== void 0) {
+      } else if (!hasExplicitTurnStart && evTsMs !== void 0) {
         turnStartTsMs = evTsMs;
       }
       messages.push(msg);
@@ -3427,6 +3652,19 @@ function extractMessagesFromRecords(records) {
       msg.contextInjections = pendingContextInjections;
       pendingContextInjections = [];
     }
+    if (msg.reasoning) {
+      const explicitReasoningDur = parseNonNegativeDurationMs(
+        data.reasoningDurationMs,
+        messageObj.reasoningDurationMs,
+        ev.reasoningDurationMs
+      );
+      if (explicitReasoningDur !== void 0) {
+        msg.reasoningDurationMs = explicitReasoningDur;
+      } else if (stepStartTsMs !== void 0 && evTsMs !== void 0 && evTsMs >= stepStartTsMs) {
+        msg.reasoningDurationMs = Math.round(evTsMs - stepStartTsMs);
+      }
+    }
+    stepStartTsMs = void 0;
     const explicitDurationMs = parseNonNegativeDurationMs(
       data.durationMs,
       data.duration_ms,
@@ -4484,6 +4722,31 @@ ${JSON.stringify(structuredSpec.jsonSchema)}`);
     ...stop && stop.length > 0 ? { stop } : {},
     ...structuredSpec?.responseFormat ? { responseFormat: structuredSpec.responseFormat } : {},
     signal
+  };
+}
+function classifyStreamChunk(chunk) {
+  if (typeof chunk === "string") return { text: chunk, reasoning: "" };
+  if (!chunk || typeof chunk !== "object") return { text: "", reasoning: "" };
+  const rec = chunk;
+  const chunkType = typeof rec.type === "string" ? rec.type : void 0;
+  const chunkKind = typeof rec.kind === "string" ? rec.kind : void 0;
+  const isReasoningChunk = chunkType === "reasoning-delta" || chunkType === "thinking-delta" || chunkType === "reasoning" || chunkType === "thinking" || chunkKind === "reasoning" || chunkKind === "thinking";
+  if (isReasoningChunk) {
+    const reasoningText = typeof rec.delta === "string" ? rec.delta : typeof rec.text === "string" ? rec.text : typeof rec.thinking === "string" ? rec.thinking : typeof rec.reasoning === "string" ? rec.reasoning : rec.delta && typeof rec.delta === "object" && typeof rec.delta.text === "string" ? String(rec.delta.text) : typeof rec.content === "string" ? rec.content : "";
+    return { text: "", reasoning: reasoningText, kind: "reasoning" };
+  }
+  if ((typeof rec.reasoning === "string" || typeof rec.thinking === "string") && typeof rec.delta !== "string" && typeof rec.text !== "string") {
+    return {
+      text: "",
+      reasoning: typeof rec.reasoning === "string" ? rec.reasoning : String(rec.thinking),
+      kind: "reasoning"
+    };
+  }
+  const text = extractStreamChunkText(chunk);
+  return {
+    text,
+    reasoning: "",
+    ...chunkType ? { kind: chunkType } : {}
   };
 }
 function extractStreamChunkText(chunk) {
@@ -7455,30 +7718,79 @@ var CapabilityBridge = class {
       };
       let livePendingContextInjections = [];
       let liveTurnStartTsMs;
+      let liveHasExplicitTurnStart = false;
+      let liveStepStartTsMs;
       let liveInjectionCounter = 0;
       const emitSessionEvent = (ev) => {
-        client.sendJson({ type: "event", sessionId, event: ev });
         const unwrapped = unwrapSessionEvent(ev);
-        if (!unwrapped) return;
+        if (!unwrapped) {
+          client.sendJson({ type: "event", sessionId, event: ev });
+          return;
+        }
+        const evType = typeof unwrapped.type === "string" ? unwrapped.type : "";
         const data = unwrapped.data && typeof unwrapped.data === "object" ? unwrapped.data : unwrapped;
         const evTsMs = parseEventTimestampMs(unwrapped, data);
+        let turnDurationMs;
+        if (evType === "turn/end" || evType === "turn/ended" || evType === "turn/completed" || evType === "turn.end" || evType === "turn.completed" || evType === "turn/finished") {
+          turnDurationMs = parseNonNegativeDurationMs(
+            data.turnDurationMs,
+            data.durationMs,
+            data.duration_ms,
+            data.elapsedMs,
+            unwrapped.turnDurationMs,
+            unwrapped.durationMs,
+            unwrapped.duration_ms,
+            unwrapped.elapsedMs
+          ) ?? (liveTurnStartTsMs !== void 0 && evTsMs !== void 0 && evTsMs >= liveTurnStartTsMs ? Math.round(evTsMs - liveTurnStartTsMs) : void 0);
+          liveHasExplicitTurnStart = false;
+          liveStepStartTsMs = void 0;
+        }
+        client.sendJson({
+          type: "event",
+          sessionId,
+          event: ev,
+          ...turnDurationMs !== void 0 ? { turnDurationMs } : {}
+        });
         const seqTag = typeof unwrapped.seq === "number" ? String(unwrapped.seq) : String(++liveInjectionCounter);
         const injections = extractContextInjectionsFromEvent(unwrapped, `ctx-${seqTag}`);
         if (injections.length > 0) {
           livePendingContextInjections.push(...injections);
         }
-        if (unwrapped.type === "user/message") {
+        if (evType === "turn/start" || evType === "turn/started" || evType === "turn.start" || evType === "turn.started") {
+          if (evTsMs !== void 0) {
+            liveTurnStartTsMs = evTsMs;
+            liveHasExplicitTurnStart = true;
+            liveStepStartTsMs = void 0;
+          }
+          return;
+        }
+        if (evType === "step/start" || evType === "step/started" || evType === "step.start" || evType === "step.started") {
+          if (evTsMs !== void 0) {
+            liveStepStartTsMs = evTsMs;
+          }
+          return;
+        }
+        if (evType === "step/end" || evType === "step/ended" || evType === "step/completed" || evType === "step.end") {
+          liveStepStartTsMs = void 0;
+          return;
+        }
+        if (evType === "user/message") {
           const toolResults = extractToolResultsFromEvent(unwrapped);
-          if (toolResults.length === 0 && evTsMs !== void 0) {
+          if (toolResults.length === 0 && evTsMs !== void 0 && !liveHasExplicitTurnStart) {
             liveTurnStartTsMs = evTsMs;
           }
           return;
         }
-        if (unwrapped.type === "assistant/message") {
+        if (evType === "assistant/message") {
           const extracted = extractMessageFromEvent(unwrapped);
           if (extracted) {
             const contextInjections = livePendingContextInjections.length > 0 ? livePendingContextInjections : void 0;
             livePendingContextInjections = [];
+            const reasoningDurationMs = extracted.reasoning ? parseNonNegativeDurationMs(
+              data.reasoningDurationMs,
+              unwrapped.reasoningDurationMs
+            ) ?? (liveStepStartTsMs !== void 0 && evTsMs !== void 0 && evTsMs >= liveStepStartTsMs ? Math.round(evTsMs - liveStepStartTsMs) : void 0) : void 0;
+            liveStepStartTsMs = void 0;
             const durationMs = liveTurnStartTsMs !== void 0 && evTsMs !== void 0 && evTsMs >= liveTurnStartTsMs ? Math.round(evTsMs - liveTurnStartTsMs) : void 0;
             client.sendJson({
               type: "message",
@@ -7486,6 +7798,7 @@ var CapabilityBridge = class {
               role: "assistant",
               text: extracted.text,
               ...extracted.reasoning ? { reasoning: extracted.reasoning } : {},
+              ...reasoningDurationMs !== void 0 ? { reasoningDurationMs } : {},
               ...extracted.tools ? { tools: extracted.tools } : {},
               ...contextInjections ? { contextInjections } : {},
               ...durationMs !== void 0 ? { durationMs } : {},
@@ -7524,13 +7837,15 @@ var CapabilityBridge = class {
               } else if (fType === "assistant-stream") {
                 const inner = frame.frame && typeof frame.frame === "object" ? frame.frame : frame;
                 const chunk = inner.chunk ?? frame.chunk;
-                const text = extractStreamChunkText(chunk);
+                const { text, reasoning, kind } = classifyStreamChunk(chunk);
                 client.sendJson({
                   type: "delta",
                   sessionId,
                   frame: inner,
                   chunk,
-                  text
+                  text,
+                  ...reasoning ? { reasoning } : {},
+                  ...kind ? { kind } : {}
                 });
               } else if (fType === "event") {
                 emitSessionEvent(frame.event ?? frame);

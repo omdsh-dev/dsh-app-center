@@ -4791,3 +4791,518 @@ test('4-layer backend: structured contextInjections, per-turn durationMs, and me
     dirs.cleanup()
   }
 })
+
+test('Real DSH PTC + DeepSeek-R1 session replay: ev.time, turn/start..turn/end, step reasoningDurationMs, run_code code/summary, ptc-dispatch subCalls, and WS relay', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+
+  const ptcCallId = 'call_00_V9OUtH4BHHPcFzPkyBFp7352'
+  const ptcSecondCallId = 'call_00_SECOND_SOURCE_ONLY'
+  const runCodeScript = [
+    'const sk = await tools.skill({ name: "paper-analysis" });',
+    'const r = await tools.bash({ description: "查找工作区中的论文资料", command: "pwd && ls -la" });',
+    'return { sk, files: r };',
+  ].join('\n')
+  const oversizedCode = `// header\n${'const v = 1;\n'.repeat(800)}` // > 8000 chars
+
+  const realDshRecords = [
+    {
+      type: 'event',
+      event: {
+        type: 'turn/start',
+        seq: 6,
+        time: 1798199993594,
+        data: { turn: 1 },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'user/message',
+        seq: 7,
+        time: 1798199993600,
+        data: {
+          message: {
+            content: [{ type: 'text', text: '帮我查找工作区中的论文资料并总结' }],
+          },
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'step/start',
+        seq: 8,
+        time: 1798199993650,
+        data: { turn: 1, step: 1 },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'assistant/message',
+        seq: 24,
+        time: 1798199996950,
+        data: {
+          message: {
+            id: 'msg-r1-step1',
+            content: [
+              {
+                type: 'reasoning',
+                text: '先加载 paper-analysis 技能并列出工作区文件，确认论文位置。',
+              },
+              {
+                type: 'tool-call',
+                id: ptcCallId,
+                name: 'run_code',
+                arguments: '{}',
+              },
+              {
+                type: 'tool-call',
+                id: ptcSecondCallId,
+                name: 'run_code',
+                arguments: JSON.stringify({
+                  description: '解析超长脚本验证截断边界',
+                  code: oversizedCode,
+                }),
+              },
+            ],
+          },
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'tool/call',
+        seq: 25,
+        time: 1798199997044,
+        data: {
+          turn: 1,
+          step: 1,
+          callId: ptcCallId,
+          name: 'run_code',
+          arguments: JSON.stringify({
+            code: runCodeScript,
+            description: '查找工作区中的论文资料',
+          }),
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'tool/ptc-dispatch-start',
+        seq: 26,
+        time: 1798199997048,
+        data: {
+          rootCallId: ptcCallId,
+          parentCallId: ptcCallId,
+          subCallId: `${ptcCallId}:ptc:1`,
+          name: 'skill',
+          arguments: { name: 'paper-analysis' },
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'tool/ptc-dispatch',
+        seq: 27,
+        time: 1798199997056,
+        data: {
+          rootCallId: ptcCallId,
+          parentCallId: ptcCallId,
+          subCallId: `${ptcCallId}:ptc:1`,
+          name: 'skill',
+          arguments: { name: 'paper-analysis' },
+          isError: false,
+          content: [{ type: 'text', text: 'Loaded paper-analysis skill' }],
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'tool/ptc-dispatch-start',
+        seq: 28,
+        time: 1798199997060,
+        data: {
+          rootCallId: ptcCallId,
+          parentCallId: ptcCallId,
+          subCallId: `${ptcCallId}:ptc:2`,
+          name: 'bash',
+          arguments: {
+            description: '查找工作区中的论文资料',
+            command: 'pwd && ls -la',
+          },
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'tool/ptc-dispatch',
+        seq: 29,
+        time: 1798199997084,
+        data: {
+          rootCallId: ptcCallId,
+          parentCallId: ptcCallId,
+          subCallId: `${ptcCallId}:ptc:2`,
+          name: 'bash',
+          arguments: {
+            description: '查找工作区中的论文资料',
+            command: 'pwd && ls -la',
+          },
+          isError: false,
+          content: [{ type: 'text', text: '/Users/menghuan/papers\nattention.pdf' }],
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'tool/ptc-dispatch-start',
+        seq: 30,
+        time: 1798199997090,
+        data: {
+          rootCallId: ptcCallId,
+          parentCallId: ptcCallId,
+          subCallId: `${ptcCallId}:ptc:3`,
+          name: 'read',
+          arguments: { file_path: '/Users/menghuan/papers/missing.pdf' },
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'tool/ptc-dispatch',
+        seq: 31,
+        time: 1798199997102,
+        data: {
+          rootCallId: ptcCallId,
+          parentCallId: ptcCallId,
+          subCallId: `${ptcCallId}:ptc:3`,
+          name: 'read',
+          arguments: { file_path: '/Users/menghuan/papers/missing.pdf' },
+          isError: true,
+          content: [{ type: 'text', text: 'ENOENT: no such file' }],
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'tool/result',
+        seq: 32,
+        time: 1798199997144,
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            role: 'tool',
+            toolCallId: ptcCallId,
+            source: { kind: 'tool', callId: ptcCallId, name: 'run_code' },
+            isError: false,
+            content: [{ type: 'text', text: '{"files":["attention.pdf"]}' }],
+          },
+        },
+      },
+    },
+    // Second tool/result using ONLY data.message.source.callId (without toolCallId)
+    {
+      type: 'event',
+      event: {
+        type: 'tool/result',
+        seq: 33,
+        time: 1798199997250,
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            role: 'tool',
+            source: { kind: 'tool', callId: ptcSecondCallId, name: 'run_code' },
+            isError: false,
+            content: [{ type: 'text', text: 'ok-second' }],
+          },
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'step/end',
+        seq: 34,
+        time: 1798199997260,
+        data: { turn: 1, step: 1 },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'step/start',
+        seq: 35,
+        time: 1798199997300,
+        data: { turn: 1, step: 2 },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'assistant/message',
+        seq: 257,
+        time: 1798200191100,
+        data: {
+          message: {
+            id: 'msg-r1-step2',
+            content: [
+              { type: 'reasoning', text: '已找到 attention.pdf，整理简明总结。' },
+              { type: 'text', text: '在工作区中找到了 1 篇论文：`attention.pdf`。' },
+            ],
+          },
+        },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'step/end',
+        seq: 258,
+        time: 1798200191150,
+        data: { turn: 1, step: 2 },
+      },
+    },
+    {
+      type: 'event',
+      event: {
+        type: 'turn/end',
+        seq: 259,
+        time: 1798200191192,
+        data: { turn: 1, reason: { kind: 'completed' } },
+      },
+    },
+  ]
+
+  ctx.sessionController.page = async (_req, signal) => {
+    assertSignal(signal, 'sessionController.page')
+    return {
+      cursor: 259,
+      hasMore: false,
+      records: realDshRecords,
+    }
+  }
+
+  ctx.sessionController.follow = async function* (req, signal) {
+    assertSignal(signal, 'sessionController.follow')
+    assert.equal(req.address?.kind, 'session')
+    yield {
+      type: 'snapshot',
+      cursor: 0,
+      records: [],
+      projections: {},
+      state: { running: true },
+    }
+    yield {
+      type: 'event',
+      event: realDshRecords[0].event, // turn/start
+    }
+    yield {
+      type: 'event',
+      event: realDshRecords[2].event, // step/start
+    }
+    yield {
+      type: 'assistant-stream',
+      frame: {
+        type: 'chunk',
+        chunk: { type: 'reasoning-delta', text: '思考流分片...' },
+      },
+    }
+    yield {
+      type: 'assistant-stream',
+      frame: {
+        type: 'chunk',
+        chunk: { type: 'text-delta', text: '正文流分片' },
+      },
+    }
+    yield {
+      type: 'event',
+      event: realDshRecords[3].event, // assistant/message step 1
+    }
+    yield {
+      type: 'event',
+      event: realDshRecords[4].event, // tool/call
+    }
+    yield {
+      type: 'event',
+      event: realDshRecords[7].event, // tool/ptc-dispatch-start (bash)
+    }
+    yield {
+      type: 'event',
+      event: realDshRecords[8].event, // tool/ptc-dispatch (bash)
+    }
+    yield {
+      type: 'event',
+      event: realDshRecords[11].event, // tool/result
+    }
+    yield {
+      type: 'event',
+      event: realDshRecords[17].event, // turn/end
+    }
+  }
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  try {
+    const info = await bridge.start()
+    const draft = registry.createDraftApp({ idea: 'PTC Replay Test', name: 'PtcReplayApp' })
+    const headers = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+
+    const sess = await fetch(`${info.httpUrl}/v1/agent/sessions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ preset: 'ptc', title: 'PTC R1 Replay' }),
+    }).then((r) => r.json())
+    assert.equal(sess.ok, true)
+
+    // 1. Verify GET /v1/agent/sessions/:id/messages extraction
+    const msgRes = await fetch(`${info.httpUrl}/v1/agent/sessions/${sess.sessionId}/messages`, {
+      headers,
+    }).then((r) => r.json())
+    assert.equal(msgRes.ok, true)
+    assert.equal(msgRes.messages.length, 3)
+
+    // User message parsed timestamp from ev.time
+    assert.equal(msgRes.messages[0].role, 'user')
+    assert.equal(msgRes.messages[0].text, '帮我查找工作区中的论文资料并总结')
+    assert.equal(msgRes.messages[0].timestamp, new Date(1798199993600).toISOString())
+
+    // Step 1 assistant message: reasoning + reasoningDurationMs + PTC run_code
+    const step1 = msgRes.messages[1]
+    assert.equal(step1.role, 'assistant')
+    assert.equal(step1.reasoning, '先加载 paper-analysis 技能并列出工作区文件，确认论文位置。')
+    assert.equal(step1.reasoningDurationMs, 1798199996950 - 1798199993650) // 3300ms
+    assert.equal(step1.tools.length, 2)
+
+    const ptcTool = step1.tools[0]
+    assert.equal(ptcTool.id, ptcCallId)
+    assert.equal(ptcTool.name, 'run_code')
+    assert.equal(ptcTool.summary, '查找工作区中的论文资料')
+    assert.equal(ptcTool.code, runCodeScript)
+    assert.equal(ptcTool.input, runCodeScript)
+    assert.equal(ptcTool.status, 'done')
+    assert.equal(ptcTool.output, '{"files":["attention.pdf"]}')
+    assert.equal(ptcTool.durationMs, 1798199997144 - 1798199997044) // 100ms from tool/call time
+
+    assert.ok(Array.isArray(ptcTool.subCalls))
+    assert.equal(ptcTool.subCalls.length, 3)
+
+    const [subSkill, subBash, subRead] = ptcTool.subCalls
+    assert.equal(subSkill.id, `${ptcCallId}:ptc:1`)
+    assert.equal(subSkill.name, 'skill')
+    assert.equal(subSkill.summary, 'paper-analysis')
+    assert.equal(subSkill.status, 'done')
+    assert.equal(subSkill.durationMs, 8)
+    assert.equal(subSkill.output, 'Loaded paper-analysis skill')
+
+    assert.equal(subBash.id, `${ptcCallId}:ptc:2`)
+    assert.equal(subBash.name, 'bash')
+    assert.equal(subBash.summary, '查找工作区中的论文资料')
+    assert.ok(subBash.input.includes('pwd && ls -la'))
+    assert.equal(subBash.status, 'done')
+    assert.equal(subBash.durationMs, 24)
+    assert.equal(subBash.output, '/Users/menghuan/papers\nattention.pdf')
+
+    assert.equal(subRead.id, `${ptcCallId}:ptc:3`)
+    assert.equal(subRead.name, 'read')
+    assert.equal(subRead.summary, '/Users/menghuan/papers/missing.pdf')
+    assert.equal(subRead.status, 'error')
+    assert.equal(subRead.durationMs, 12)
+    assert.equal(subRead.output, 'ENOENT: no such file')
+
+    // Second run_code: code capped <= 8000, input capped <= 3000, tool/result matched via message.source.callId
+    const secondTool = step1.tools[1]
+    assert.equal(secondTool.id, ptcSecondCallId)
+    assert.equal(secondTool.summary, '解析超长脚本验证截断边界')
+    assert.ok(secondTool.code.length <= 8000)
+    assert.ok(secondTool.code.length > 3000)
+    assert.ok(secondTool.input.length <= 3000)
+    assert.equal(secondTool.status, 'done')
+    assert.equal(secondTool.output, 'ok-second')
+    assert.equal(secondTool.durationMs, 1798199997250 - 1798199996950) // 300ms fallback to assistant/message time
+
+    // Step 2 final assistant message: reasoningDurationMs + exact turnDurationMs (turn/end - turn/start)
+    const step2 = msgRes.messages[2]
+    assert.equal(step2.role, 'assistant')
+    assert.equal(step2.reasoning, '已找到 attention.pdf，整理简明总结。')
+    assert.equal(step2.reasoningDurationMs, 1798200191100 - 1798199997300) // 193800ms
+    assert.equal(step2.text, '在工作区中找到了 1 篇论文：`attention.pdf`。')
+    assert.equal(step2.turnDurationMs, 1798200191192 - 1798199993594) // 197598ms
+    assert.equal(step2.durationMs, 1798200191192 - 1798199993594)
+
+    // 2. Verify live WS relay of reasoning deltas, PTC sub-call events, and turn/end turnDurationMs
+    const wsUrl = `${info.wsUrl}?appId=${encodeURIComponent(draft.appId)}&token=${encodeURIComponent(draft.appToken)}&sessionId=${encodeURIComponent(sess.sessionId)}`
+    const wsFrames = []
+    await new Promise((resolveWs, rejectWs) => {
+      const ws = new WebSocket(wsUrl)
+      const timeout = setTimeout(() => {
+        ws.close()
+        rejectWs(new Error(`WS PTC relay timed out; frames=${JSON.stringify(wsFrames)}`))
+      }, 4_000)
+      ws.addEventListener('message', (ev) => {
+        const parsed = JSON.parse(String(ev.data))
+        wsFrames.push(parsed)
+        const hasTurnEnd = wsFrames.some(
+          (f) => f.type === 'event' && f.event?.type === 'turn/end',
+        )
+        if (hasTurnEnd) {
+          clearTimeout(timeout)
+          ws.close()
+          resolveWs()
+        }
+      })
+      ws.addEventListener('error', (err) => {
+        clearTimeout(timeout)
+        rejectWs(err)
+      })
+    })
+
+    const reasoningDelta = wsFrames.find((f) => f.type === 'delta' && f.kind === 'reasoning')
+    assert.equal(reasoningDelta?.reasoning, '思考流分片...')
+    assert.equal(reasoningDelta?.text, '')
+
+    const textDelta = wsFrames.find((f) => f.type === 'delta' && f.text === '正文流分片')
+    assert.ok(textDelta, 'WS must relay text-delta cleanly')
+
+    const msgFrame = wsFrames.find((f) => f.type === 'message')
+    assert.equal(msgFrame?.reasoning, '先加载 paper-analysis 技能并列出工作区文件，确认论文位置。')
+    assert.equal(msgFrame?.reasoningDurationMs, 3300)
+
+    const eventTypes = wsFrames
+      .filter((f) => f.type === 'event')
+      .map((f) => f.event?.type)
+    assert.ok(eventTypes.includes('turn/start'))
+    assert.ok(eventTypes.includes('tool/call'))
+    assert.ok(eventTypes.includes('tool/ptc-dispatch-start'))
+    assert.ok(eventTypes.includes('tool/ptc-dispatch'))
+    assert.ok(eventTypes.includes('tool/result'))
+    assert.ok(eventTypes.includes('turn/end'))
+
+    const turnEndFrame = wsFrames.find((f) => f.type === 'event' && f.event?.type === 'turn/end')
+    assert.equal(turnEndFrame?.turnDurationMs, 1798200191192 - 1798199993594)
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})

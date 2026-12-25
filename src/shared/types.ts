@@ -345,14 +345,26 @@ export interface ContextInjectionRecord {
 
 export type AgentContextInjection = ContextInjectionRecord
 
+export interface ExtractedPtcSubCall {
+  id: string
+  name: string
+  summary?: string
+  input?: string
+  output?: string
+  status?: 'running' | 'done' | 'error'
+  durationMs?: number
+}
+
 export interface ExtractedToolTrace {
   id?: string
   name: string
   status?: 'running' | 'done' | 'error' | string
   summary?: string
+  code?: string
   input?: string
   output?: string
   durationMs?: number
+  subCalls?: ExtractedPtcSubCall[]
 }
 
 export interface ExtractedSessionMessage {
@@ -360,11 +372,13 @@ export interface ExtractedSessionMessage {
   role: 'user' | 'assistant'
   text: string
   reasoning?: string
+  reasoningDurationMs?: number
   content?: unknown
   seq?: number
   timestamp?: string
   createdAt?: string
   durationMs?: number
+  turnDurationMs?: number
   contextInjections?: ContextInjectionRecord[]
   tools?: ExtractedToolTrace[]
   visuals?: Array<Record<string, unknown>>

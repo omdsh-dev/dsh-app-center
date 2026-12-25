@@ -516,14 +516,26 @@ export interface AgentPromptOptions {
   mode?: string
 }
 
+export interface AgentPtcSubCall {
+  id: string
+  name: string
+  summary?: string
+  input?: string
+  output?: string
+  status?: 'running' | 'done' | 'error'
+  durationMs?: number
+}
+
 export interface AgentToolTrace {
   id?: string
   name: string
   status?: 'running' | 'done' | 'error' | string
   summary?: string
+  code?: string
   input?: string
   output?: string
   durationMs?: number
+  subCalls?: AgentPtcSubCall[]
 }
 
 export interface AgentTimelineTask {
@@ -572,11 +584,13 @@ export interface AgentMessageRecord {
   role: 'user' | 'assistant'
   text: string
   reasoning?: string
+  reasoningDurationMs?: number
   content?: unknown
   seq?: number
   timestamp?: string
   createdAt?: string
   durationMs?: number
+  turnDurationMs?: number
   contextInjections?: AgentContextInjection[]
   tools?: AgentToolTrace[]
   visuals?: Array<Record<string, unknown>>

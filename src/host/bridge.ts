@@ -22,6 +22,7 @@ import {
   type BridgeRuntimeFile,
   type BridgeStatusInfo,
   type ContextInjectionRecord,
+  type ExtractedPtcSubCall,
   type ExtractedSessionMessage,
   type ExtractedToolTrace,
   type LlmQueueStats,
@@ -88,9 +89,10 @@ const ALLOWED_IMAGE_MEDIA_TYPES = new Set<DshLlmImageMediaType>([
 
 /* ---------------- Session Message & Stream Extraction Helpers ---------------- */
 
-export type { ContextInjectionRecord, ExtractedSessionMessage, ExtractedToolTrace }
+export type { ContextInjectionRecord, ExtractedPtcSubCall, ExtractedSessionMessage, ExtractedToolTrace }
 
 const MAX_TOOL_INPUT_CHARS = 3000
+const MAX_TOOL_CODE_CHARS = 8000
 const MAX_TOOL_OUTPUT_CHARS = 4000
 const MAX_TOOL_SUMMARY_CHARS = 80
 const MAX_CONTEXT_INJECTION_CHARS = 4000
@@ -336,6 +338,7 @@ function summarizeToolInput(raw: unknown): string | undefined {
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     const obj = parsed as Record<string, unknown>
     const primaryKeys = [
+      'description',
       'path',
       'file_path',
       'filePath',
@@ -462,6 +465,102 @@ function extractToolOutputText(raw: unknown): string {
   return String(raw)
 }
 
+function capToolSummary(raw: string): string | undefined {
+  const singleLine = raw.replace(/\s+/g, ' ').trim()
+  if (!singleLine) return undefined
+  return singleLine.length > MAX_TOOL_SUMMARY_CHARS
+    ? `${singleLine.slice(0, MAX_TOOL_SUMMARY_CHARS - 1).trimEnd()}…`
+    : singleLine
+}
+
+function parseRunCodeArguments(raw: unknown): { code?: string; description?: string } {
+  if (raw === undefined || raw === null) return {}
+  let parsed: unknown = raw
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed) return {}
+    if (trimmed.startsWith('{')) {
+      try {
+        parsed = JSON.parse(trimmed)
+      } catch {
+        return {}
+      }
+    } else {
+      return {}
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+  const obj = parsed as Record<string, unknown>
+  const rawDesc = typeof obj.description === 'string' ? obj.description.trim() : ''
+  const rawCode =
+    typeof obj.code === 'string'
+      ? obj.code
+      : typeof obj.script === 'string'
+        ? obj.script
+        : typeof obj.source === 'string'
+          ? obj.source
+          : ''
+  return {
+    ...(rawDesc ? { description: rawDesc } : {}),
+    ...(rawCode.trim() ? { code: rawCode } : {}),
+  }
+}
+
+function enrichToolTraceWithArgs(
+  trace: ExtractedToolTrace,
+  toolName: string,
+  rawArgs: unknown,
+): void {
+  if (rawArgs === undefined || rawArgs === null) return
+  if (toolName === 'run_code') {
+    const { code, description } = parseRunCodeArguments(rawArgs)
+    if (description) {
+      const cleanDesc = capToolSummary(description)
+      if (cleanDesc) trace.summary = cleanDesc
+    } else if (!trace.summary) {
+      const fallbackSummary = summarizeToolInput(rawArgs)
+      if (fallbackSummary) trace.summary = fallbackSummary
+    }
+    if (code) {
+      const hadCode = Boolean(trace.code)
+      const cappedCode = capString(code, MAX_TOOL_CODE_CHARS)
+      if (!hadCode || cappedCode.length > (trace.code?.length ?? 0)) {
+        trace.code = cappedCode
+      }
+      const cappedInput = capString(code, MAX_TOOL_INPUT_CHARS)
+      if (!hadCode || !trace.input || cappedInput.length > trace.input.length) {
+        trace.input = cappedInput
+      }
+    } else if (!trace.input) {
+      const fallbackInput = stringifyToolInput(rawArgs)
+      if (fallbackInput) trace.input = fallbackInput
+    }
+    return
+  }
+
+  const nextSummary = summarizeToolInput(rawArgs)
+  if (nextSummary && !trace.summary) {
+    trace.summary = nextSummary
+  }
+  const nextInput = stringifyToolInput(rawArgs)
+  if (nextInput && (!trace.input || nextInput.length > trace.input.length)) {
+    trace.input = nextInput
+  }
+}
+
+function buildToolTraceFromCall(
+  toolName: string,
+  callId: string | undefined,
+  rawArgs: unknown,
+): ExtractedToolTrace {
+  const trace: ExtractedToolTrace = {
+    ...(callId ? { id: callId } : {}),
+    name: toolName,
+  }
+  enrichToolTraceWithArgs(trace, toolName, rawArgs)
+  return trace
+}
+
 function extractReasoningFromContent(content: unknown, fallback?: unknown): string | undefined {
   const parts: string[] = []
   if (Array.isArray(content)) {
@@ -470,11 +569,11 @@ function extractReasoningFromContent(content: unknown, fallback?: unknown): stri
       const rec = block as Record<string, unknown>
       if (rec.type === 'reasoning' || rec.type === 'thinking') {
         const chunk =
-          typeof rec.text === 'string'
+          typeof rec.text === 'string' && rec.text.trim()
             ? rec.text
-            : typeof rec.thinking === 'string'
+            : typeof rec.thinking === 'string' && rec.thinking.trim()
               ? rec.thinking
-              : typeof rec.reasoning === 'string'
+              : typeof rec.reasoning === 'string' && rec.reasoning.trim()
                 ? rec.reasoning
                 : rec.content !== undefined
                   ? extractTextFromContent(rec.content)
@@ -526,7 +625,13 @@ function parseEventTimestampMs(
   ev: Record<string, unknown>,
   data: Record<string, unknown>,
 ): number | undefined {
-  const raw = ev.timestamp ?? ev.createdAt ?? data.timestamp ?? data.createdAt
+  const raw =
+    ev.time ??
+    ev.timestamp ??
+    ev.createdAt ??
+    data.time ??
+    data.timestamp ??
+    data.createdAt
   if (typeof raw === 'number' && Number.isFinite(raw)) return raw
   if (typeof raw === 'string' && raw.trim()) {
     const parsed = Date.parse(raw)
@@ -563,6 +668,14 @@ function extractToolResultsFromEvent(ev: Record<string, unknown>): ExtractedTool
 
   const evType = typeof ev.type === 'string' ? ev.type : ''
   if (evType === 'tool/result' || evType === 'tool-result' || evType === 'tool_result') {
+    const messageSource =
+      messageObj.source && typeof messageObj.source === 'object'
+        ? (messageObj.source as Record<string, unknown>)
+        : undefined
+    const dataSource =
+      data.source && typeof data.source === 'object'
+        ? (data.source as Record<string, unknown>)
+        : undefined
     const callIdCandidate =
       data.toolCallId ??
       data.callId ??
@@ -570,6 +683,10 @@ function extractToolResultsFromEvent(ev: Record<string, unknown>): ExtractedTool
       messageObj.toolCallId ??
       messageObj.callId ??
       messageObj.tool_use_id ??
+      messageSource?.toolCallId ??
+      messageSource?.callId ??
+      dataSource?.toolCallId ??
+      dataSource?.callId ??
       ev.toolCallId ??
       ev.callId ??
       ev.tool_use_id ??
@@ -580,7 +697,16 @@ function extractToolResultsFromEvent(ev: Record<string, unknown>): ExtractedTool
         ? callIdCandidate.trim()
         : undefined
     const nameCandidate =
-      data.toolName ?? data.name ?? messageObj.toolName ?? messageObj.name ?? ev.toolName ?? ev.name
+      data.toolName ??
+      data.name ??
+      messageObj.toolName ??
+      messageObj.name ??
+      messageSource?.toolName ??
+      messageSource?.name ??
+      dataSource?.toolName ??
+      dataSource?.name ??
+      ev.toolName ??
+      ev.name
     const toolName =
       typeof nameCandidate === 'string' && nameCandidate.trim()
         ? nameCandidate.trim()
@@ -591,6 +717,7 @@ function extractToolResultsFromEvent(ev: Record<string, unknown>): ExtractedTool
       data.is_error === true ||
       messageObj.isError === true ||
       messageObj.is_error === true ||
+      messageSource?.isError === true ||
       ev.isError === true ||
       ev.is_error === true ||
       data.status === 'error' ||
@@ -742,7 +869,13 @@ function extractMessageFromEvent(ev: Record<string, unknown>): ExtractedSessionM
   }
 
   const seq = typeof ev.seq === 'number' ? ev.seq : undefined
-  const tsRaw = ev.timestamp ?? ev.createdAt ?? data.timestamp ?? data.createdAt
+  const tsRaw =
+    ev.time ??
+    ev.timestamp ??
+    ev.createdAt ??
+    data.time ??
+    data.timestamp ??
+    data.createdAt
   const timestamp =
     typeof tsRaw === 'string'
       ? tsRaw
@@ -756,7 +889,10 @@ function extractMessageFromEvent(ev: Record<string, unknown>): ExtractedSessionM
 
   const reasoning =
     role === 'assistant'
-      ? extractReasoningFromContent(content, messageObj.reasoning ?? data.reasoning)
+      ? extractReasoningFromContent(
+          content,
+          messageObj.reasoning ?? messageObj.thinking ?? data.reasoning ?? data.thinking,
+        )
       : undefined
 
   const tools: ExtractedToolTrace[] = []
@@ -779,14 +915,7 @@ function extractMessageFromEvent(ev: Record<string, unknown>): ExtractedSessionM
           (typeof rec.callId === 'string' && rec.callId) ||
           undefined
         const rawArgs = rec.arguments !== undefined ? rec.arguments : rec.input
-        const input = stringifyToolInput(rawArgs)
-        const summary = summarizeToolInput(rawArgs)
-        tools.push({
-          ...(callId ? { id: callId } : {}),
-          name: toolName,
-          ...(summary ? { summary } : {}),
-          ...(input ? { input } : {}),
-        })
+        tools.push(buildToolTraceFromCall(toolName, callId, rawArgs))
         if (toolName === 'render_visual') {
           if (typeof rawArgs === 'string') {
             try {
@@ -829,9 +958,13 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
 
   const toolTraceById = new Map<string, { trace: ExtractedToolTrace; callTsMs?: number }>()
   const allTraces: Array<{ trace: ExtractedToolTrace; callTsMs?: number }> = []
+  const ptcSubCallById = new Map<string, { subCall: ExtractedPtcSubCall; startTsMs?: number }>()
+  let ptcSubCallCounter = 0
   let pendingContextInjections: ContextInjectionRecord[] = []
   let injectionBatchIndex = 0
   let turnStartTsMs: number | undefined
+  let hasExplicitTurnStart = false
+  let stepStartTsMs: number | undefined
   let seenAssistantInTurn = false
 
   const attachToolResult = (res: ExtractedToolResultSignal) => {
@@ -839,7 +972,10 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
     if (!target && res.toolName) {
       for (let i = allTraces.length - 1; i >= 0; i -= 1) {
         const candidate = allTraces[i]
-        if (candidate.trace.name === res.toolName && candidate.trace.status === undefined) {
+        if (
+          candidate.trace.name === res.toolName &&
+          (candidate.trace.status === undefined || candidate.trace.status === 'running')
+        ) {
           target = candidate
           break
         }
@@ -861,6 +997,33 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
     }
   }
 
+  const resolvePtcParentTrace = (data: Record<string, unknown>) => {
+    const rootCallId =
+      typeof data.rootCallId === 'string' && data.rootCallId.trim()
+        ? data.rootCallId.trim()
+        : undefined
+    const parentCallId =
+      typeof data.parentCallId === 'string' && data.parentCallId.trim()
+        ? data.parentCallId.trim()
+        : undefined
+    const direct =
+      (rootCallId ? toolTraceById.get(rootCallId) : undefined) ??
+      (parentCallId ? toolTraceById.get(parentCallId) : undefined)
+    if (direct) return direct
+    if (!rootCallId && !parentCallId) {
+      for (let i = allTraces.length - 1; i >= 0; i -= 1) {
+        const candidate = allTraces[i]
+        if (
+          candidate.trace.name === 'run_code' &&
+          (candidate.trace.status === undefined || candidate.trace.status === 'running')
+        ) {
+          return candidate
+        }
+      }
+    }
+    return undefined
+  }
+
   for (const record of records) {
     const ev = unwrapSessionEvent(record)
     if (!ev) continue
@@ -877,31 +1040,155 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
       attachToolResult(tr)
     }
 
-    // Extract structured context injections (<system-reminder> / <skill_content>) without leaking user bubbles
-    const seqTag = typeof ev.seq === 'number' ? String(ev.seq) : String(++injectionBatchIndex)
-    const extractedInjections = extractContextInjectionsFromEvent(ev, `ctx-${seqTag}`)
-    if (extractedInjections.length > 0) {
-      pendingContextInjections.push(...extractedInjections)
-    }
+    // Handle standalone tool/call events enriching an announced tool-call (arguments & exact start time)
+    if (evType === 'tool/call') {
+      const callIdRaw =
+        data.callId ?? data.toolCallId ?? data.id ?? ev.callId ?? ev.toolCallId
+      const callId =
+        typeof callIdRaw === 'string' && callIdRaw.trim() ? callIdRaw.trim() : undefined
+      const nameRaw = data.name ?? data.toolName ?? ev.name ?? ev.toolName
+      const toolName =
+        typeof nameRaw === 'string' && nameRaw.trim() ? nameRaw.trim() : ''
+      const rawArgs =
+        data.arguments !== undefined
+          ? data.arguments
+          : data.args !== undefined
+            ? data.args
+            : data.input !== undefined
+              ? data.input
+              : ev.arguments ?? ev.args ?? ev.input
 
-    // Track explicit turn boundary events when present
-    if (evType === 'turn/started' || evType === 'turn.started') {
-      if (evTsMs !== undefined && (seenAssistantInTurn || turnStartTsMs === undefined)) {
-        turnStartTsMs = evTsMs
-        seenAssistantInTurn = false
+      let entry = callId ? toolTraceById.get(callId) : undefined
+      if (!entry && toolName) {
+        for (let i = allTraces.length - 1; i >= 0; i -= 1) {
+          const candidate = allTraces[i]
+          if (
+            candidate.trace.name === toolName &&
+            candidate.trace.status === undefined &&
+            (!callId || !candidate.trace.id)
+          ) {
+            entry = candidate
+            break
+          }
+        }
+      }
+
+      if (entry) {
+        if (callId && !entry.trace.id) {
+          entry.trace.id = callId
+          toolTraceById.set(callId, entry)
+        }
+        if (evTsMs !== undefined) {
+          entry.callTsMs = evTsMs
+        }
+        if (entry.trace.status === undefined) {
+          entry.trace.status = 'running'
+        }
+        enrichToolTraceWithArgs(entry.trace, entry.trace.name || toolName, rawArgs)
+      } else if (toolName) {
+        const trace = buildToolTraceFromCall(toolName, callId, rawArgs)
+        trace.status = 'running'
+        const newEntry = { trace, callTsMs: evTsMs }
+        allTraces.push(newEntry)
+        if (callId) {
+          toolTraceById.set(callId, newEntry)
+        }
+        const lastMsg = messages[messages.length - 1]
+        if (seenAssistantInTurn && lastMsg && lastMsg.role === 'assistant') {
+          if (!Array.isArray(lastMsg.tools)) lastMsg.tools = []
+          lastMsg.tools.push(trace)
+        }
       }
       continue
     }
 
-    if (
-      evType === 'turn/completed' ||
-      evType === 'turn.completed' ||
-      evType === 'turn/ended' ||
-      evType === 'turn/finished'
-    ) {
-      const lastMsg = messages[messages.length - 1]
-      if (lastMsg && lastMsg.role === 'assistant') {
-        const turnDur = parseNonNegativeDurationMs(
+    // Handle PTC nested sub-call lifecycle (`tool/ptc-dispatch-start` & `tool/ptc-dispatch`)
+    if (evType === 'tool/ptc-dispatch-start' || evType === 'tool/ptc-dispatch') {
+      const parentEntry = resolvePtcParentTrace(data)
+      if (!parentEntry) continue
+      if (!Array.isArray(parentEntry.trace.subCalls)) {
+        parentEntry.trace.subCalls = []
+      }
+      const rawSubId = data.subCallId ?? data.callId ?? data.id ?? ev.subCallId
+      const subCallId =
+        typeof rawSubId === 'string' && rawSubId.trim() ? rawSubId.trim() : undefined
+      const rawSubName = data.name ?? data.toolName ?? ev.name ?? ev.toolName
+      const subName =
+        typeof rawSubName === 'string' && rawSubName.trim() ? rawSubName.trim() : 'tool'
+      const subArgs =
+        data.arguments !== undefined
+          ? data.arguments
+          : data.args !== undefined
+            ? data.args
+            : data.input !== undefined
+              ? data.input
+              : ev.arguments ?? ev.args ?? ev.input
+      const subSummary = summarizeToolInput(subArgs)
+      const subInput = stringifyToolInput(subArgs)
+
+      let subEntry = subCallId ? ptcSubCallById.get(subCallId) : undefined
+      if (!subEntry && evType === 'tool/ptc-dispatch' && !subCallId) {
+        const runningMatch = [...parentEntry.trace.subCalls]
+          .reverse()
+          .find((s) => s.name === subName && s.status === 'running')
+        if (runningMatch) {
+          subEntry = ptcSubCallById.get(runningMatch.id) ?? { subCall: runningMatch }
+        }
+      }
+
+      if (!subEntry) {
+        const resolvedId =
+          subCallId ??
+          `${parentEntry.trace.id ?? 'ptc'}:ptc:${++ptcSubCallCounter}`
+        const subCall: ExtractedPtcSubCall = {
+          id: resolvedId,
+          name: subName,
+          ...(subSummary ? { summary: subSummary } : {}),
+          ...(subInput ? { input: subInput } : {}),
+          status: 'running',
+        }
+        parentEntry.trace.subCalls.push(subCall)
+        subEntry = {
+          subCall,
+          startTsMs: evType === 'tool/ptc-dispatch-start' ? evTsMs : undefined,
+        }
+        ptcSubCallById.set(resolvedId, subEntry)
+      } else {
+        if (subSummary && !subEntry.subCall.summary) {
+          subEntry.subCall.summary = subSummary
+        }
+        if (subInput && (!subEntry.subCall.input || subInput.length > subEntry.subCall.input.length)) {
+          subEntry.subCall.input = subInput
+        }
+        if (evType === 'tool/ptc-dispatch-start' && evTsMs !== undefined && subEntry.startTsMs === undefined) {
+          subEntry.startTsMs = evTsMs
+        }
+      }
+
+      if (evType === 'tool/ptc-dispatch') {
+        const rawError = data.error ?? ev.error
+        const isError =
+          data.isError === true ||
+          data.is_error === true ||
+          ev.isError === true ||
+          ev.is_error === true ||
+          data.status === 'error' ||
+          data.ok === false ||
+          Boolean(rawError && rawError !== false)
+        const rawOut =
+          data.output ??
+          data.result ??
+          data.content ??
+          ev.output ??
+          ev.result ??
+          ev.content ??
+          (rawError && rawError !== true ? rawError : undefined)
+        const output = capString(extractToolOutputText(rawOut).trim(), MAX_TOOL_OUTPUT_CHARS)
+        subEntry.subCall.status = isError ? 'error' : 'done'
+        if (output) {
+          subEntry.subCall.output = output
+        }
+        const explicitSubDur = parseNonNegativeDurationMs(
           data.durationMs,
           data.duration_ms,
           data.elapsedMs,
@@ -909,12 +1196,96 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
           ev.duration_ms,
           ev.elapsedMs,
         )
-        if (turnDur !== undefined) {
-          lastMsg.durationMs = turnDur
-        } else if (turnStartTsMs !== undefined && evTsMs !== undefined && evTsMs >= turnStartTsMs) {
-          lastMsg.durationMs = Math.round(evTsMs - turnStartTsMs)
+        if (explicitSubDur !== undefined) {
+          subEntry.subCall.durationMs = explicitSubDur
+        } else if (
+          subEntry.startTsMs !== undefined &&
+          evTsMs !== undefined &&
+          evTsMs >= subEntry.startTsMs
+        ) {
+          subEntry.subCall.durationMs = Math.round(evTsMs - subEntry.startTsMs)
         }
       }
+      continue
+    }
+
+    // Extract structured context injections (<system-reminder> / <skill_content>) without leaking user bubbles
+    const seqTag = typeof ev.seq === 'number' ? String(ev.seq) : String(++injectionBatchIndex)
+    const extractedInjections = extractContextInjectionsFromEvent(ev, `ctx-${seqTag}`)
+    if (extractedInjections.length > 0) {
+      pendingContextInjections.push(...extractedInjections)
+    }
+
+    // Track per-step boundaries for accurate reasoningDurationMs
+    if (
+      evType === 'step/start' ||
+      evType === 'step/started' ||
+      evType === 'step.start' ||
+      evType === 'step.started'
+    ) {
+      if (evTsMs !== undefined) {
+        stepStartTsMs = evTsMs
+      }
+      continue
+    }
+
+    if (
+      evType === 'step/end' ||
+      evType === 'step/ended' ||
+      evType === 'step/completed' ||
+      evType === 'step.end'
+    ) {
+      stepStartTsMs = undefined
+      continue
+    }
+
+    // Track explicit turn boundary events when present (`turn/start` & `turn/started`)
+    if (
+      evType === 'turn/start' ||
+      evType === 'turn/started' ||
+      evType === 'turn.start' ||
+      evType === 'turn.started'
+    ) {
+      if (evTsMs !== undefined) {
+        turnStartTsMs = evTsMs
+        hasExplicitTurnStart = true
+        seenAssistantInTurn = false
+        stepStartTsMs = undefined
+      }
+      continue
+    }
+
+    if (
+      evType === 'turn/end' ||
+      evType === 'turn/ended' ||
+      evType === 'turn/completed' ||
+      evType === 'turn.end' ||
+      evType === 'turn.completed' ||
+      evType === 'turn/finished'
+    ) {
+      const lastMsg = messages[messages.length - 1]
+      if (seenAssistantInTurn && lastMsg && lastMsg.role === 'assistant') {
+        const turnDur =
+          parseNonNegativeDurationMs(
+            data.turnDurationMs,
+            data.durationMs,
+            data.duration_ms,
+            data.elapsedMs,
+            ev.turnDurationMs,
+            ev.durationMs,
+            ev.duration_ms,
+            ev.elapsedMs,
+          ) ??
+          (turnStartTsMs !== undefined && evTsMs !== undefined && evTsMs >= turnStartTsMs
+            ? Math.round(evTsMs - turnStartTsMs)
+            : undefined)
+        if (turnDur !== undefined) {
+          lastMsg.turnDurationMs = turnDur
+          lastMsg.durationMs = turnDur
+        }
+      }
+      hasExplicitTurnStart = false
+      stepStartTsMs = undefined
       continue
     }
 
@@ -933,10 +1304,12 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
     }
 
     if (msg.role === 'user') {
+      stepStartTsMs = undefined
       if (seenAssistantInTurn) {
         turnStartTsMs = evTsMs
+        hasExplicitTurnStart = false
         seenAssistantInTurn = false
-      } else if (evTsMs !== undefined) {
+      } else if (!hasExplicitTurnStart && evTsMs !== undefined) {
         turnStartTsMs = evTsMs
       }
       messages.push(msg)
@@ -949,6 +1322,20 @@ export function extractMessagesFromRecords(records: unknown[] | undefined): {
       msg.contextInjections = pendingContextInjections
       pendingContextInjections = []
     }
+
+    if (msg.reasoning) {
+      const explicitReasoningDur = parseNonNegativeDurationMs(
+        data.reasoningDurationMs,
+        messageObj.reasoningDurationMs,
+        ev.reasoningDurationMs,
+      )
+      if (explicitReasoningDur !== undefined) {
+        msg.reasoningDurationMs = explicitReasoningDur
+      } else if (stepStartTsMs !== undefined && evTsMs !== undefined && evTsMs >= stepStartTsMs) {
+        msg.reasoningDurationMs = Math.round(evTsMs - stepStartTsMs)
+      }
+    }
+    stepStartTsMs = undefined
 
     const explicitDurationMs = parseNonNegativeDurationMs(
       data.durationMs,
@@ -2338,6 +2725,63 @@ function buildDirectLlmOptions(
     ...(stop && stop.length > 0 ? { stop } : {}),
     ...(structuredSpec?.responseFormat ? { responseFormat: structuredSpec.responseFormat } : {}),
     signal,
+  }
+}
+
+function classifyStreamChunk(chunk: unknown): {
+  text: string
+  reasoning: string
+  kind?: string
+} {
+  if (typeof chunk === 'string') return { text: chunk, reasoning: '' }
+  if (!chunk || typeof chunk !== 'object') return { text: '', reasoning: '' }
+  const rec = chunk as Record<string, unknown>
+  const chunkType = typeof rec.type === 'string' ? rec.type : undefined
+  const chunkKind = typeof rec.kind === 'string' ? rec.kind : undefined
+
+  const isReasoningChunk =
+    chunkType === 'reasoning-delta' ||
+    chunkType === 'thinking-delta' ||
+    chunkType === 'reasoning' ||
+    chunkType === 'thinking' ||
+    chunkKind === 'reasoning' ||
+    chunkKind === 'thinking'
+
+  if (isReasoningChunk) {
+    const reasoningText =
+      typeof rec.delta === 'string'
+        ? rec.delta
+        : typeof rec.text === 'string'
+          ? rec.text
+          : typeof rec.thinking === 'string'
+            ? rec.thinking
+            : typeof rec.reasoning === 'string'
+              ? rec.reasoning
+              : rec.delta && typeof rec.delta === 'object' && typeof (rec.delta as Record<string, unknown>).text === 'string'
+                ? String((rec.delta as Record<string, unknown>).text)
+                : typeof rec.content === 'string'
+                  ? rec.content
+                  : ''
+    return { text: '', reasoning: reasoningText, kind: 'reasoning' }
+  }
+
+  if (
+    (typeof rec.reasoning === 'string' || typeof rec.thinking === 'string') &&
+    typeof rec.delta !== 'string' &&
+    typeof rec.text !== 'string'
+  ) {
+    return {
+      text: '',
+      reasoning: typeof rec.reasoning === 'string' ? rec.reasoning : String(rec.thinking),
+      kind: 'reasoning',
+    }
+  }
+
+  const text = extractStreamChunkText(chunk)
+  return {
+    text,
+    reasoning: '',
+    ...(chunkType ? { kind: chunkType } : {}),
   }
 }
 
@@ -5889,16 +6333,55 @@ export class CapabilityBridge {
 
       let livePendingContextInjections: ContextInjectionRecord[] = []
       let liveTurnStartTsMs: number | undefined
+      let liveHasExplicitTurnStart = false
+      let liveStepStartTsMs: number | undefined
       let liveInjectionCounter = 0
 
       const emitSessionEvent = (ev: unknown) => {
-        client.sendJson({ type: 'event', sessionId, event: ev })
         const unwrapped = unwrapSessionEvent(ev)
-        if (!unwrapped) return
+        if (!unwrapped) {
+          client.sendJson({ type: 'event', sessionId, event: ev })
+          return
+        }
+        const evType = typeof unwrapped.type === 'string' ? unwrapped.type : ''
         const data = (
           unwrapped.data && typeof unwrapped.data === 'object' ? unwrapped.data : unwrapped
         ) as Record<string, unknown>
         const evTsMs = parseEventTimestampMs(unwrapped, data)
+
+        let turnDurationMs: number | undefined
+        if (
+          evType === 'turn/end' ||
+          evType === 'turn/ended' ||
+          evType === 'turn/completed' ||
+          evType === 'turn.end' ||
+          evType === 'turn.completed' ||
+          evType === 'turn/finished'
+        ) {
+          turnDurationMs =
+            parseNonNegativeDurationMs(
+              data.turnDurationMs,
+              data.durationMs,
+              data.duration_ms,
+              data.elapsedMs,
+              unwrapped.turnDurationMs,
+              unwrapped.durationMs,
+              unwrapped.duration_ms,
+              unwrapped.elapsedMs,
+            ) ??
+            (liveTurnStartTsMs !== undefined && evTsMs !== undefined && evTsMs >= liveTurnStartTsMs
+              ? Math.round(evTsMs - liveTurnStartTsMs)
+              : undefined)
+          liveHasExplicitTurnStart = false
+          liveStepStartTsMs = undefined
+        }
+
+        client.sendJson({
+          type: 'event',
+          sessionId,
+          event: ev,
+          ...(turnDurationMs !== undefined ? { turnDurationMs } : {}),
+        })
 
         const seqTag =
           typeof unwrapped.seq === 'number' ? String(unwrapped.seq) : String(++liveInjectionCounter)
@@ -5907,20 +6390,68 @@ export class CapabilityBridge {
           livePendingContextInjections.push(...injections)
         }
 
-        if (unwrapped.type === 'user/message') {
+        if (
+          evType === 'turn/start' ||
+          evType === 'turn/started' ||
+          evType === 'turn.start' ||
+          evType === 'turn.started'
+        ) {
+          if (evTsMs !== undefined) {
+            liveTurnStartTsMs = evTsMs
+            liveHasExplicitTurnStart = true
+            liveStepStartTsMs = undefined
+          }
+          return
+        }
+
+        if (
+          evType === 'step/start' ||
+          evType === 'step/started' ||
+          evType === 'step.start' ||
+          evType === 'step.started'
+        ) {
+          if (evTsMs !== undefined) {
+            liveStepStartTsMs = evTsMs
+          }
+          return
+        }
+
+        if (
+          evType === 'step/end' ||
+          evType === 'step/ended' ||
+          evType === 'step/completed' ||
+          evType === 'step.end'
+        ) {
+          liveStepStartTsMs = undefined
+          return
+        }
+
+        if (evType === 'user/message') {
           const toolResults = extractToolResultsFromEvent(unwrapped)
-          if (toolResults.length === 0 && evTsMs !== undefined) {
+          if (toolResults.length === 0 && evTsMs !== undefined && !liveHasExplicitTurnStart) {
             liveTurnStartTsMs = evTsMs
           }
           return
         }
 
-        if (unwrapped.type === 'assistant/message') {
+        if (evType === 'assistant/message') {
           const extracted = extractMessageFromEvent(unwrapped)
           if (extracted) {
             const contextInjections =
               livePendingContextInjections.length > 0 ? livePendingContextInjections : undefined
             livePendingContextInjections = []
+            const reasoningDurationMs = extracted.reasoning
+              ? parseNonNegativeDurationMs(
+                  data.reasoningDurationMs,
+                  unwrapped.reasoningDurationMs,
+                ) ??
+                (liveStepStartTsMs !== undefined &&
+                evTsMs !== undefined &&
+                evTsMs >= liveStepStartTsMs
+                  ? Math.round(evTsMs - liveStepStartTsMs)
+                  : undefined)
+              : undefined
+            liveStepStartTsMs = undefined
             const durationMs =
               liveTurnStartTsMs !== undefined && evTsMs !== undefined && evTsMs >= liveTurnStartTsMs
                 ? Math.round(evTsMs - liveTurnStartTsMs)
@@ -5931,6 +6462,7 @@ export class CapabilityBridge {
               role: 'assistant',
               text: extracted.text,
               ...(extracted.reasoning ? { reasoning: extracted.reasoning } : {}),
+              ...(reasoningDurationMs !== undefined ? { reasoningDurationMs } : {}),
               ...(extracted.tools ? { tools: extracted.tools } : {}),
               ...(contextInjections ? { contextInjections } : {}),
               ...(durationMs !== undefined ? { durationMs } : {}),
@@ -5974,13 +6506,15 @@ export class CapabilityBridge {
                   ? frame.frame
                   : frame) as Record<string, unknown>
                 const chunk = inner.chunk ?? frame.chunk
-                const text = extractStreamChunkText(chunk)
+                const { text, reasoning, kind } = classifyStreamChunk(chunk)
                 client.sendJson({
                   type: 'delta',
                   sessionId,
                   frame: inner,
                   chunk,
                   text,
+                  ...(reasoning ? { reasoning } : {}),
+                  ...(kind ? { kind } : {}),
                 })
               } else if (fType === 'event') {
                 emitSessionEvent(frame.event ?? frame)
