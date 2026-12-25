@@ -53,6 +53,8 @@ import {
 } from './bridge-system.ts'
 import {
   getHostService,
+  type DshAttachmentRef,
+  type DshAttachmentsService,
   type DshComputerUseService,
   type DshCuaAccessService,
   type DshHostContext,
@@ -239,6 +241,154 @@ export async function readLastAssistantText(
   return ''
 }
 
+function parseModalitiesForVision(val: unknown): boolean | undefined {
+  if (typeof val === 'boolean') return val
+  if (typeof val === 'string') {
+    const inputSide = val.includes('->') ? val.split('->')[0] : val
+    if (/\b(?:image|images|vision|multimodal)\b/i.test(inputSide)) return true
+    if (/\btext\b/i.test(inputSide)) return false
+    return undefined
+  }
+  if (Array.isArray(val)) {
+    const strItems = val.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    if (strItems.length === 0) return undefined
+    return strItems.some((item) => /image|vision|photo|picture|multimodal/i.test(item))
+  }
+  if (val && typeof val === 'object') {
+    const rec = val as Record<string, unknown>
+    if ('input' in rec) {
+      const fromInput = parseModalitiesForVision(rec.input)
+      if (fromInput !== undefined) return fromInput
+    }
+    for (const key of ['image', 'images', 'vision', 'imageInput', 'image_input', 'multimodal']) {
+      if (typeof rec[key] === 'boolean') return rec[key] as boolean
+    }
+  }
+  return undefined
+}
+
+function extractSupportsVisionFromRecord(raw: unknown): boolean | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const rec = raw as Record<string, unknown>
+
+  for (const key of [
+    'supportsVision',
+    'supports_vision',
+    'vision',
+    'supportsImages',
+    'supports_images',
+    'supportsImage',
+    'supportsImageInput',
+    'imageInput',
+    'image_input',
+    'multimodal',
+  ]) {
+    if (typeof rec[key] === 'boolean') return rec[key] as boolean
+  }
+
+  for (const key of ['inputModalities', 'input_modalities', 'modalities']) {
+    if (key in rec && rec[key] !== undefined) {
+      const parsed = parseModalitiesForVision(rec[key])
+      if (parsed !== undefined) return parsed
+    }
+  }
+
+  for (const nestedKey of ['capabilities', 'features', 'architecture', 'spec', 'meta']) {
+    const nested = rec[nestedKey]
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      const nRec = nested as Record<string, unknown>
+      for (const key of [
+        'supportsVision',
+        'vision',
+        'image',
+        'images',
+        'imageInput',
+        'image_input',
+        'multimodal',
+      ]) {
+        if (typeof nRec[key] === 'boolean') return nRec[key] as boolean
+      }
+      for (const key of ['inputModalities', 'input_modalities', 'modalities', 'modality']) {
+        if (key in nRec && nRec[key] !== undefined) {
+          const parsed = parseModalitiesForVision(nRec[key])
+          if (parsed !== undefined) return parsed
+        }
+      }
+    }
+  }
+
+  return undefined
+}
+
+async function enrichCatalogWithVisionInfo(
+  ctx: DshHostContext,
+  catalog: ModelCatalogPayload,
+): Promise<ModelCatalogPayload> {
+  if (catalog.groups.length === 0) return catalog
+  const llm = getHostService<DshHostContext['llm']>(ctx, 'llm')
+  if (!llm || (typeof llm.resolveModelInfo !== 'function' && typeof llm.listModels !== 'function')) {
+    return catalog
+  }
+  const needsEnrichment = catalog.groups.some((g) =>
+    g.models.some((m) => (m as { supportsVision?: boolean }).supportsVision === undefined),
+  )
+  if (!needsEnrichment) return catalog
+
+  const enrichedGroups = await Promise.all(
+    catalog.groups.map(async (group) => {
+      const groupNeeds = group.models.some(
+        (m) => (m as { supportsVision?: boolean }).supportsVision === undefined,
+      )
+      if (!groupNeeds) return group
+
+      let listedMap: Map<string, Record<string, unknown>> | null = null
+      if (typeof llm.listModels === 'function') {
+        try {
+          const rawListed = await llm.listModels(group.id)
+          if (Array.isArray(rawListed)) {
+            listedMap = new Map()
+            for (const item of rawListed) {
+              if (item && typeof item === 'object' && typeof (item as Record<string, unknown>).id === 'string') {
+                listedMap.set(String((item as Record<string, unknown>).id), item as Record<string, unknown>)
+              }
+            }
+          }
+        } catch {
+          // non-fatal enrichment failure
+        }
+      }
+
+      const models = await Promise.all(
+        group.models.map(async (model) => {
+          if ((model as { supportsVision?: boolean }).supportsVision !== undefined) {
+            return model
+          }
+          let supportsVision: boolean | undefined = listedMap
+            ? extractSupportsVisionFromRecord(listedMap.get(model.id))
+            : undefined
+          if (typeof llm.resolveModelInfo === 'function') {
+            try {
+              const info = await llm.resolveModelInfo(group.id, model.id)
+              const fromInfo = extractSupportsVisionFromRecord(info)
+              if (fromInfo !== undefined) supportsVision = fromInfo
+            } catch {
+              // non-fatal enrichment failure
+            }
+          }
+          if (supportsVision === undefined) return model
+          return { ...model, supportsVision } as typeof model
+        }),
+      )
+      return { ...group, models }
+    }),
+  )
+
+  return {
+    ...catalog,
+    groups: enrichedGroups,
+  }
+}
+
 export function normalizeModelCatalog(raw: unknown): ModelCatalogPayload {
   const empty: ModelCatalogPayload = {
     default: null,
@@ -280,10 +430,12 @@ export function normalizeModelCatalog(raw: unknown): ModelCatalogPayload {
                         }))
                         .filter((e) => e.id.length > 0)
                     : []
+                  const supportsVision = extractSupportsVisionFromRecord(m)
                   return {
                     id: String(m.id ?? ''),
                     name: String(m.name ?? m.id ?? ''),
                     ...(typeof m.description === 'string' ? { description: m.description } : {}),
+                    ...(supportsVision !== undefined ? { supportsVision } : {}),
                     ...(efforts.length > 0
                       ? {
                           reasoning: {
@@ -294,7 +446,7 @@ export function normalizeModelCatalog(raw: unknown): ModelCatalogPayload {
                           },
                         }
                       : {}),
-                  }
+                  } as ModelCatalogPayload['groups'][number]['models'][number]
                 })
                 .filter((m) => m.id.length > 0)
             : [],
@@ -331,7 +483,7 @@ export async function resolveHostModelCatalog(ctx: DshHostContext): Promise<Mode
     try {
       const normalized = normalizeModelCatalog(await controller.modelCatalog())
       if (normalized.groups.length > 0 || normalized.failures.length > 0) {
-        return normalized
+        return await enrichCatalogWithVisionInfo(ctx, normalized)
       }
     } catch {
       // In Cordis 4, calling a Service method directly binds `this.ctx` to the caller's ctx;
@@ -382,12 +534,17 @@ export async function resolveHostModelCatalog(ctx: DshHostContext): Promise<Mode
         const modelList = Array.isArray(rawModels) ? rawModels : []
         const entries = await Promise.all(
           modelList
-            .filter((m): m is { id: string; name?: string; description?: string } => Boolean(m && typeof m.id === 'string' && m.id))
+            .filter((m): m is { id: string; name?: string; description?: string; [key: string]: unknown } =>
+              Boolean(m && typeof m.id === 'string' && m.id),
+            )
             .map(async (model) => {
               let reasoning: ModelCatalogPayload['groups'][number]['models'][number]['reasoning'] | undefined
+              let supportsVision = extractSupportsVisionFromRecord(model)
               if (typeof llm.resolveModelInfo === 'function') {
                 try {
                   const info = await llm.resolveModelInfo(provider.id, model.id)
+                  const infoVision = extractSupportsVisionFromRecord(info)
+                  if (infoVision !== undefined) supportsVision = infoVision
                   const rawEfforts = info?.reasoning?.efforts
                   if (Array.isArray(rawEfforts) && rawEfforts.length > 0) {
                     const efforts = rawEfforts
@@ -407,15 +564,16 @@ export async function resolveHostModelCatalog(ctx: DshHostContext): Promise<Mode
                     }
                   }
                 } catch {
-                  // keep model without reasoning metadata if resolveModelInfo fails
+                  // keep model without reasoning/vision metadata if resolveModelInfo fails
                 }
               }
               return {
                 id: model.id,
                 name: typeof model.name === 'string' && model.name ? model.name : model.id,
                 ...(typeof model.description === 'string' ? { description: model.description } : {}),
+                ...(supportsVision !== undefined ? { supportsVision } : {}),
                 ...(reasoning ? { reasoning } : {}),
-              }
+              } as ModelCatalogPayload['groups'][number]['models'][number]
             }),
         )
         if (entries.length > 0) {
@@ -856,11 +1014,38 @@ function isImageUnsupportedError(
     code === 'INVALID_CREDENTIAL' ||
     code === 'QUOTA_EXCEEDED' ||
     code === 'ACCOUNT_QUOTA_EXCEEDED' ||
-    code === 'RATE_LIMITED'
+    code === 'RATE_LIMITED' ||
+    code === 'TRANSPORT' ||
+    code === 'TRANSPORT_ERROR' ||
+    code === 'NETWORK_ERROR' ||
+    code === 'TIMEOUT' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ECONNRESET' ||
+    code === 'ECONNREFUSED' ||
+    code === 'ENOTFOUND' ||
+    code === 'SERVICE_UNAVAILABLE' ||
+    code === 'BAD_GATEWAY' ||
+    code === 'GATEWAY_TIMEOUT' ||
+    code === 'OVERLOADED'
   ) {
     return false
   }
-  if (errStatus === 401 || errStatus === 403 || errStatus === 429) {
+  if (
+    errStatus === 401 ||
+    errStatus === 403 ||
+    errStatus === 408 ||
+    errStatus === 429 ||
+    errStatus === 502 ||
+    errStatus === 503 ||
+    errStatus === 504
+  ) {
+    return false
+  }
+  if (
+    /\b(?:transport\s+failed|network\s+error|timed?\s*out|socket\s+hang\s+up|econnreset|econnrefused|fetch\s+failed)\b/i.test(
+      errMsg,
+    )
+  ) {
     return false
   }
   if (/IMAGE_UNSUPPORTED|UNSUPPORTED_IMAGE|VISION_NOT_SUPPORTED|MULTIMODAL_NOT_SUPPORTED/i.test(code)) {
@@ -868,14 +1053,20 @@ function isImageUnsupportedError(
   }
   const haystack = `${code} ${errMsg}`
   return (
-    /(?:does\s+not|doesn't|not|cannot|can't|unable\s+to|no)\s+(?:support|accept|handle|process|allow)[\s\S]{0,40}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
+    /(?:does\s+not|doesn't|not|cannot|can't|unable\s+to|no)\s+(?:support|accept|handle|process|allow|include)[\s\S]{0,40}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
       haystack,
     ) ||
-    /\b(?:image|images|image_url|input_image|vision|multimodal)\b[\s\S]{0,40}(?:not\s+supported|unsupported|not\s+allowed|not\s+accepted|only\s+supported\s+by|disabled|disallowed)/i.test(
+    /\b(?:image|images|image_url|input_image|vision|multimodal)\b[\s\S]{0,40}(?:not\s+supported|unsupported|not\s+allowed|not\s+accepted|not\s+enabled|only\s+supported\s+by|disabled|disallowed)/i.test(
+      haystack,
+    ) ||
+    /\b(?:input_modalities|inputModalities)\b[\s\S]{0,60}\b(?:image|vision|unsupported|not\s+supported|not\s+allowed|does\s+not\s+include|only|invalid|mismatch)\b/i.test(
+      haystack,
+    ) ||
+    /\b(?:unsupported|invalid|not\s+supported|missing)\b[\s\S]{0,40}\b(?:input_modalities|inputModalities)\b/i.test(
       haystack,
     ) ||
     /\bunsupported\s+(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(haystack) ||
-    /\b(?:unsupported|invalid|unknown)\s+(?:content\s+type|part\s+type|modality|variant)[\s\S]{0,40}\b(?:image|image_url|input_image)\b/i.test(
+    /\b(?:unsupported|invalid|unknown)\s+(?:content\s+type|part\s+type|modality|modalities|variant)[\s\S]{0,40}\b(?:image|image_url|input_image|vision)\b/i.test(
       haystack,
     ) ||
     /\b(?:text[\s-]only|only\s+supports?\s+text|expected\s+[`'"]?text[`'"]?)\b/i.test(haystack)
@@ -1068,11 +1259,45 @@ function normalizeMessageContentParts(
   return fallbackText ? [{ type: 'text', text: fallbackText }] : []
 }
 
+function isImageContentPart(part: unknown): boolean {
+  if (!part || typeof part !== 'object') return false
+  const rec = part as Record<string, unknown>
+  if (rec.type === 'image' || rec.type === 'image_url') return true
+  if (
+    rec.attachment &&
+    typeof rec.attachment === 'object' &&
+    typeof (rec.attachment as Record<string, unknown>).mediaType === 'string' &&
+    String((rec.attachment as Record<string, unknown>).mediaType).toLowerCase().startsWith('image/')
+  ) {
+    return true
+  }
+  return false
+}
+
+function isInlineImageContentPart(
+  part: unknown,
+): part is { type: 'image'; mediaType: DshLlmImageMediaType; data: string; name?: string } {
+  if (!part || typeof part !== 'object') return false
+  const rec = part as Record<string, unknown>
+  return (
+    rec.type === 'image' &&
+    typeof rec.data === 'string' &&
+    typeof rec.mediaType === 'string' &&
+    !rec.attachment
+  )
+}
+
+function imageExtensionForMediaType(mediaType: string): string {
+  if (mediaType === 'image/png') return 'png'
+  if (mediaType === 'image/webp') return 'webp'
+  return 'jpg'
+}
+
 function messagesHaveImages(messages: Array<Record<string, unknown>>): boolean {
   for (const msg of messages) {
     if (!Array.isArray(msg.content)) continue
     for (const part of msg.content) {
-      if (part && typeof part === 'object' && (part as Record<string, unknown>).type === 'image') {
+      if (isImageContentPart(part)) {
         return true
       }
     }
@@ -1089,10 +1314,7 @@ function stripImagesFromMessages(
       out.push(msg)
       continue
     }
-    const textParts = msg.content.filter(
-      (part) =>
-        !(part && typeof part === 'object' && (part as Record<string, unknown>).type === 'image'),
-    )
+    const textParts = msg.content.filter((part) => !isImageContentPart(part))
     if (textParts.length > 0) {
       out.push({ ...msg, content: textParts })
     } else if (msg.role === 'user') {
@@ -1103,6 +1325,73 @@ function stripImagesFromMessages(
     }
   }
   return out
+}
+
+function stripImagesFromLlmOptions<T extends { messages: Array<Record<string, unknown>> }>(
+  opts: T,
+): T {
+  return {
+    ...opts,
+    messages: stripImagesFromMessages(opts.messages),
+  }
+}
+
+async function materializeLlmImageParts<T extends { messages: Array<Record<string, unknown>> }>(
+  ctx: DshHostContext,
+  genOpts: T,
+): Promise<T> {
+  if (!messagesHaveImages(genOpts.messages)) {
+    return genOpts
+  }
+  const attachments = getHostService<DshAttachmentsService>(ctx, 'attachments')
+  if (typeof attachments?.saveImage !== 'function') {
+    return genOpts
+  }
+
+  let changed = false
+  const nextMessages: Array<Record<string, unknown>> = []
+  for (const msg of genOpts.messages) {
+    if (!Array.isArray(msg.content)) {
+      nextMessages.push(msg)
+      continue
+    }
+    let msgChanged = false
+    const nextContent: unknown[] = []
+    for (const part of msg.content) {
+      if (!isInlineImageContentPart(part)) {
+        nextContent.push(part)
+        continue
+      }
+      const buf = Buffer.from(part.data, 'base64')
+      const ext = imageExtensionForMediaType(part.mediaType)
+      const ref = await attachments.saveImage({
+        data: buf,
+        mediaType: part.mediaType,
+        name: part.name || `llm-image.${ext}`,
+      })
+      if (!ref || typeof ref.attachmentId !== 'string' || !ref.attachmentId) {
+        throw new Error('DSH attachments.saveImage() returned an invalid attachment reference.')
+      }
+      const resolvedName = ref.name || part.name
+      const attachment: DshAttachmentRef = {
+        attachmentId: ref.attachmentId,
+        mediaType: ref.mediaType ?? part.mediaType,
+        bytes: ref.bytes ?? buf.byteLength,
+        ...(typeof ref.width === 'number' ? { width: ref.width } : {}),
+        ...(typeof ref.height === 'number' ? { height: ref.height } : {}),
+        ...(resolvedName ? { name: resolvedName } : {}),
+      }
+      nextContent.push({
+        type: 'image',
+        attachment,
+      })
+      msgChanged = true
+      changed = true
+    }
+    nextMessages.push(msgChanged ? { ...msg, content: nextContent } : msg)
+  }
+
+  return changed ? { ...genOpts, messages: nextMessages } : genOpts
 }
 
 function appendStrongJsonSystemPrompt(
@@ -3555,6 +3844,8 @@ export class CapabilityBridge {
         }
 
         try {
+          genOpts = await materializeLlmImageParts(this.ctx, genOpts)
+
           if (!isStream) {
             const runSingleAttempt = async (
               opts: ReturnType<typeof buildDirectLlmOptions>,
@@ -3634,10 +3925,7 @@ export class CapabilityBridge {
                   }
                 }
                 imageFallbackUsed = true
-                currentOpts = {
-                  ...currentOpts,
-                  messages: stripImagesFromMessages(currentOpts.messages),
-                }
+                currentOpts = stripImagesFromLlmOptions(currentOpts)
                 attempt = await runSingleAttempt(currentOpts)
               }
               return attempt
@@ -3866,10 +4154,7 @@ export class CapabilityBridge {
                 return
               }
               imageFallbackUsed = true
-              streamOpts = {
-                ...streamOpts,
-                messages: stripImagesFromMessages(streamOpts.messages),
-              }
+              streamOpts = stripImagesFromLlmOptions(streamOpts)
               pass = await runStreamPass()
             }
             if (!pass.ok) {

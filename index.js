@@ -1475,6 +1475,136 @@ async function readLastAssistantText(controller, sessionId, signal) {
   }
   return "";
 }
+function parseModalitiesForVision(val) {
+  if (typeof val === "boolean") return val;
+  if (typeof val === "string") {
+    const inputSide = val.includes("->") ? val.split("->")[0] : val;
+    if (/\b(?:image|images|vision|multimodal)\b/i.test(inputSide)) return true;
+    if (/\btext\b/i.test(inputSide)) return false;
+    return void 0;
+  }
+  if (Array.isArray(val)) {
+    const strItems = val.filter((v) => typeof v === "string" && v.trim().length > 0);
+    if (strItems.length === 0) return void 0;
+    return strItems.some((item) => /image|vision|photo|picture|multimodal/i.test(item));
+  }
+  if (val && typeof val === "object") {
+    const rec = val;
+    if ("input" in rec) {
+      const fromInput = parseModalitiesForVision(rec.input);
+      if (fromInput !== void 0) return fromInput;
+    }
+    for (const key of ["image", "images", "vision", "imageInput", "image_input", "multimodal"]) {
+      if (typeof rec[key] === "boolean") return rec[key];
+    }
+  }
+  return void 0;
+}
+function extractSupportsVisionFromRecord(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
+  const rec = raw;
+  for (const key of [
+    "supportsVision",
+    "supports_vision",
+    "vision",
+    "supportsImages",
+    "supports_images",
+    "supportsImage",
+    "supportsImageInput",
+    "imageInput",
+    "image_input",
+    "multimodal"
+  ]) {
+    if (typeof rec[key] === "boolean") return rec[key];
+  }
+  for (const key of ["inputModalities", "input_modalities", "modalities"]) {
+    if (key in rec && rec[key] !== void 0) {
+      const parsed = parseModalitiesForVision(rec[key]);
+      if (parsed !== void 0) return parsed;
+    }
+  }
+  for (const nestedKey of ["capabilities", "features", "architecture", "spec", "meta"]) {
+    const nested = rec[nestedKey];
+    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+      const nRec = nested;
+      for (const key of [
+        "supportsVision",
+        "vision",
+        "image",
+        "images",
+        "imageInput",
+        "image_input",
+        "multimodal"
+      ]) {
+        if (typeof nRec[key] === "boolean") return nRec[key];
+      }
+      for (const key of ["inputModalities", "input_modalities", "modalities", "modality"]) {
+        if (key in nRec && nRec[key] !== void 0) {
+          const parsed = parseModalitiesForVision(nRec[key]);
+          if (parsed !== void 0) return parsed;
+        }
+      }
+    }
+  }
+  return void 0;
+}
+async function enrichCatalogWithVisionInfo(ctx, catalog) {
+  if (catalog.groups.length === 0) return catalog;
+  const llm = getHostService(ctx, "llm");
+  if (!llm || typeof llm.resolveModelInfo !== "function" && typeof llm.listModels !== "function") {
+    return catalog;
+  }
+  const needsEnrichment = catalog.groups.some(
+    (g) => g.models.some((m) => m.supportsVision === void 0)
+  );
+  if (!needsEnrichment) return catalog;
+  const enrichedGroups = await Promise.all(
+    catalog.groups.map(async (group) => {
+      const groupNeeds = group.models.some(
+        (m) => m.supportsVision === void 0
+      );
+      if (!groupNeeds) return group;
+      let listedMap = null;
+      if (typeof llm.listModels === "function") {
+        try {
+          const rawListed = await llm.listModels(group.id);
+          if (Array.isArray(rawListed)) {
+            listedMap = /* @__PURE__ */ new Map();
+            for (const item of rawListed) {
+              if (item && typeof item === "object" && typeof item.id === "string") {
+                listedMap.set(String(item.id), item);
+              }
+            }
+          }
+        } catch {
+        }
+      }
+      const models = await Promise.all(
+        group.models.map(async (model) => {
+          if (model.supportsVision !== void 0) {
+            return model;
+          }
+          let supportsVision = listedMap ? extractSupportsVisionFromRecord(listedMap.get(model.id)) : void 0;
+          if (typeof llm.resolveModelInfo === "function") {
+            try {
+              const info = await llm.resolveModelInfo(group.id, model.id);
+              const fromInfo = extractSupportsVisionFromRecord(info);
+              if (fromInfo !== void 0) supportsVision = fromInfo;
+            } catch {
+            }
+          }
+          if (supportsVision === void 0) return model;
+          return { ...model, supportsVision };
+        })
+      );
+      return { ...group, models };
+    })
+  );
+  return {
+    ...catalog,
+    groups: enrichedGroups
+  };
+}
 function normalizeModelCatalog(raw) {
   const empty = {
     default: null,
@@ -1500,10 +1630,12 @@ function normalizeModelCatalog(raw) {
         name: String(e.name ?? e.id ?? ""),
         ...typeof e.description === "string" ? { description: e.description } : {}
       })).filter((e) => e.id.length > 0) : [];
+      const supportsVision = extractSupportsVisionFromRecord(m);
       return {
         id: String(m.id ?? ""),
         name: String(m.name ?? m.id ?? ""),
         ...typeof m.description === "string" ? { description: m.description } : {},
+        ...supportsVision !== void 0 ? { supportsVision } : {},
         ...efforts.length > 0 ? {
           reasoning: {
             efforts,
@@ -1533,7 +1665,7 @@ async function resolveHostModelCatalog(ctx) {
     try {
       const normalized = normalizeModelCatalog(await controller.modelCatalog());
       if (normalized.groups.length > 0 || normalized.failures.length > 0) {
-        return normalized;
+        return await enrichCatalogWithVisionInfo(ctx, normalized);
       }
     } catch {
     }
@@ -1574,11 +1706,16 @@ async function resolveHostModelCatalog(ctx) {
         const rawModels = await llm.listModels(provider.id);
         const modelList = Array.isArray(rawModels) ? rawModels : [];
         const entries = await Promise.all(
-          modelList.filter((m) => Boolean(m && typeof m.id === "string" && m.id)).map(async (model) => {
+          modelList.filter(
+            (m) => Boolean(m && typeof m.id === "string" && m.id)
+          ).map(async (model) => {
             let reasoning;
+            let supportsVision = extractSupportsVisionFromRecord(model);
             if (typeof llm.resolveModelInfo === "function") {
               try {
                 const info = await llm.resolveModelInfo(provider.id, model.id);
+                const infoVision = extractSupportsVisionFromRecord(info);
+                if (infoVision !== void 0) supportsVision = infoVision;
                 const rawEfforts = info?.reasoning?.efforts;
                 if (Array.isArray(rawEfforts) && rawEfforts.length > 0) {
                   const efforts = rawEfforts.filter((e) => Boolean(e && typeof e.id === "string" && e.id)).map((e) => ({
@@ -1600,6 +1737,7 @@ async function resolveHostModelCatalog(ctx) {
               id: model.id,
               name: typeof model.name === "string" && model.name ? model.name : model.id,
               ...typeof model.description === "string" ? { description: model.description } : {},
+              ...supportsVision !== void 0 ? { supportsVision } : {},
               ...reasoning ? { reasoning } : {}
             };
           })
@@ -1934,21 +2072,30 @@ function resolveStructuredJsonSpec(body) {
 }
 function isImageUnsupportedError(errMsg, errCode, errStatus) {
   const code = String(errCode || "").toUpperCase();
-  if (code === "ABORTED" || code === "INVALID_CREDENTIAL" || code === "QUOTA_EXCEEDED" || code === "ACCOUNT_QUOTA_EXCEEDED" || code === "RATE_LIMITED") {
+  if (code === "ABORTED" || code === "INVALID_CREDENTIAL" || code === "QUOTA_EXCEEDED" || code === "ACCOUNT_QUOTA_EXCEEDED" || code === "RATE_LIMITED" || code === "TRANSPORT" || code === "TRANSPORT_ERROR" || code === "NETWORK_ERROR" || code === "TIMEOUT" || code === "ETIMEDOUT" || code === "ECONNRESET" || code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "SERVICE_UNAVAILABLE" || code === "BAD_GATEWAY" || code === "GATEWAY_TIMEOUT" || code === "OVERLOADED") {
     return false;
   }
-  if (errStatus === 401 || errStatus === 403 || errStatus === 429) {
+  if (errStatus === 401 || errStatus === 403 || errStatus === 408 || errStatus === 429 || errStatus === 502 || errStatus === 503 || errStatus === 504) {
+    return false;
+  }
+  if (/\b(?:transport\s+failed|network\s+error|timed?\s*out|socket\s+hang\s+up|econnreset|econnrefused|fetch\s+failed)\b/i.test(
+    errMsg
+  )) {
     return false;
   }
   if (/IMAGE_UNSUPPORTED|UNSUPPORTED_IMAGE|VISION_NOT_SUPPORTED|MULTIMODAL_NOT_SUPPORTED/i.test(code)) {
     return true;
   }
   const haystack = `${code} ${errMsg}`;
-  return /(?:does\s+not|doesn't|not|cannot|can't|unable\s+to|no)\s+(?:support|accept|handle|process|allow)[\s\S]{0,40}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
+  return /(?:does\s+not|doesn't|not|cannot|can't|unable\s+to|no)\s+(?:support|accept|handle|process|allow|include)[\s\S]{0,40}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
     haystack
-  ) || /\b(?:image|images|image_url|input_image|vision|multimodal)\b[\s\S]{0,40}(?:not\s+supported|unsupported|not\s+allowed|not\s+accepted|only\s+supported\s+by|disabled|disallowed)/i.test(
+  ) || /\b(?:image|images|image_url|input_image|vision|multimodal)\b[\s\S]{0,40}(?:not\s+supported|unsupported|not\s+allowed|not\s+accepted|not\s+enabled|only\s+supported\s+by|disabled|disallowed)/i.test(
     haystack
-  ) || /\bunsupported\s+(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(haystack) || /\b(?:unsupported|invalid|unknown)\s+(?:content\s+type|part\s+type|modality|variant)[\s\S]{0,40}\b(?:image|image_url|input_image)\b/i.test(
+  ) || /\b(?:input_modalities|inputModalities)\b[\s\S]{0,60}\b(?:image|vision|unsupported|not\s+supported|not\s+allowed|does\s+not\s+include|only|invalid|mismatch)\b/i.test(
+    haystack
+  ) || /\b(?:unsupported|invalid|not\s+supported|missing)\b[\s\S]{0,40}\b(?:input_modalities|inputModalities)\b/i.test(
+    haystack
+  ) || /\bunsupported\s+(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(haystack) || /\b(?:unsupported|invalid|unknown)\s+(?:content\s+type|part\s+type|modality|modalities|variant)[\s\S]{0,40}\b(?:image|image_url|input_image|vision)\b/i.test(
     haystack
   ) || /\b(?:text[\s-]only|only\s+supports?\s+text|expected\s+[`'"]?text[`'"]?)\b/i.test(haystack);
 }
@@ -2097,11 +2244,30 @@ function normalizeMessageContentParts(content, allowImages, imageCounter) {
   const fallbackText = extractTextFromContent(content);
   return fallbackText ? [{ type: "text", text: fallbackText }] : [];
 }
+function isImageContentPart(part) {
+  if (!part || typeof part !== "object") return false;
+  const rec = part;
+  if (rec.type === "image" || rec.type === "image_url") return true;
+  if (rec.attachment && typeof rec.attachment === "object" && typeof rec.attachment.mediaType === "string" && String(rec.attachment.mediaType).toLowerCase().startsWith("image/")) {
+    return true;
+  }
+  return false;
+}
+function isInlineImageContentPart(part) {
+  if (!part || typeof part !== "object") return false;
+  const rec = part;
+  return rec.type === "image" && typeof rec.data === "string" && typeof rec.mediaType === "string" && !rec.attachment;
+}
+function imageExtensionForMediaType(mediaType) {
+  if (mediaType === "image/png") return "png";
+  if (mediaType === "image/webp") return "webp";
+  return "jpg";
+}
 function messagesHaveImages(messages) {
   for (const msg of messages) {
     if (!Array.isArray(msg.content)) continue;
     for (const part of msg.content) {
-      if (part && typeof part === "object" && part.type === "image") {
+      if (isImageContentPart(part)) {
         return true;
       }
     }
@@ -2115,9 +2281,7 @@ function stripImagesFromMessages(messages) {
       out.push(msg);
       continue;
     }
-    const textParts = msg.content.filter(
-      (part) => !(part && typeof part === "object" && part.type === "image")
-    );
+    const textParts = msg.content.filter((part) => !isImageContentPart(part));
     if (textParts.length > 0) {
       out.push({ ...msg, content: textParts });
     } else if (msg.role === "user") {
@@ -2128,6 +2292,64 @@ function stripImagesFromMessages(messages) {
     }
   }
   return out;
+}
+function stripImagesFromLlmOptions(opts) {
+  return {
+    ...opts,
+    messages: stripImagesFromMessages(opts.messages)
+  };
+}
+async function materializeLlmImageParts(ctx, genOpts) {
+  if (!messagesHaveImages(genOpts.messages)) {
+    return genOpts;
+  }
+  const attachments = getHostService(ctx, "attachments");
+  if (typeof attachments?.saveImage !== "function") {
+    return genOpts;
+  }
+  let changed = false;
+  const nextMessages = [];
+  for (const msg of genOpts.messages) {
+    if (!Array.isArray(msg.content)) {
+      nextMessages.push(msg);
+      continue;
+    }
+    let msgChanged = false;
+    const nextContent = [];
+    for (const part of msg.content) {
+      if (!isInlineImageContentPart(part)) {
+        nextContent.push(part);
+        continue;
+      }
+      const buf = Buffer.from(part.data, "base64");
+      const ext = imageExtensionForMediaType(part.mediaType);
+      const ref = await attachments.saveImage({
+        data: buf,
+        mediaType: part.mediaType,
+        name: part.name || `llm-image.${ext}`
+      });
+      if (!ref || typeof ref.attachmentId !== "string" || !ref.attachmentId) {
+        throw new Error("DSH attachments.saveImage() returned an invalid attachment reference.");
+      }
+      const resolvedName = ref.name || part.name;
+      const attachment = {
+        attachmentId: ref.attachmentId,
+        mediaType: ref.mediaType ?? part.mediaType,
+        bytes: ref.bytes ?? buf.byteLength,
+        ...typeof ref.width === "number" ? { width: ref.width } : {},
+        ...typeof ref.height === "number" ? { height: ref.height } : {},
+        ...resolvedName ? { name: resolvedName } : {}
+      };
+      nextContent.push({
+        type: "image",
+        attachment
+      });
+      msgChanged = true;
+      changed = true;
+    }
+    nextMessages.push(msgChanged ? { ...msg, content: nextContent } : msg);
+  }
+  return changed ? { ...genOpts, messages: nextMessages } : genOpts;
 }
 function appendStrongJsonSystemPrompt(existingSystem, jsonSchema) {
   const parts = [];
@@ -4166,6 +4388,7 @@ var CapabilityBridge = class {
           return;
         }
         try {
+          genOpts = await materializeLlmImageParts(this.ctx, genOpts);
           if (!isStream) {
             const runSingleAttempt = async (opts) => {
               let text2 = "";
@@ -4221,10 +4444,7 @@ var CapabilityBridge = class {
                   };
                 }
                 imageFallbackUsed2 = true;
-                currentOpts = {
-                  ...currentOpts,
-                  messages: stripImagesFromMessages(currentOpts.messages)
-                };
+                currentOpts = stripImagesFromLlmOptions(currentOpts);
                 attempt = await runSingleAttempt(currentOpts);
               }
               return attempt;
@@ -4411,10 +4631,7 @@ var CapabilityBridge = class {
                 return;
               }
               imageFallbackUsed = true;
-              streamOpts = {
-                ...streamOpts,
-                messages: stripImagesFromMessages(streamOpts.messages)
-              };
+              streamOpts = stripImagesFromLlmOptions(streamOpts);
               pass = await runStreamPass();
             }
             if (!pass.ok) {

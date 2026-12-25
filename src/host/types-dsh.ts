@@ -266,9 +266,35 @@ export type DshLlmResponseFormat =
 
 export type DshLlmImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp'
 
+export interface DshAttachmentRef {
+  attachmentId: string
+  mediaType: string
+  bytes?: number
+  width?: number
+  height?: number
+  name?: string
+}
+
+export interface DshAttachmentsService {
+  saveImage?(input: {
+    data: Uint8Array
+    mediaType: string
+    name?: string
+  }): Promise<{
+    attachmentId: string
+    mediaType?: string
+    bytes?: number
+    width?: number
+    height?: number
+    name?: string
+  }>
+  [key: string]: unknown
+}
+
 export type DshLlmContentPart =
   | { type: 'text'; text: string }
   | { type: 'image'; mediaType: DshLlmImageMediaType; data: string; name?: string }
+  | { type: 'image'; attachment: DshAttachmentRef }
 
 export interface DshLlmGenerateOptions {
   provider: string
@@ -302,9 +328,14 @@ export interface DshHostContext {
     list?(): unknown[]
     [key: string]: unknown
   }
+  attachments?: DshAttachmentsService
   llm?: {
     listProviders?(): Array<{ id: string; name?: string }>
-    listModels?(providerId?: string): Promise<Array<{ id: string; name?: string; description?: string }>> | Array<{ id: string; name?: string; description?: string }>
+    listModels?(
+      providerId?: string,
+    ):
+      | Promise<Array<{ id: string; name?: string; description?: string; [key: string]: unknown }>>
+      | Array<{ id: string; name?: string; description?: string; [key: string]: unknown }>
     resolveModelInfo?(
       providerId: string,
       modelId: string,
@@ -313,6 +344,11 @@ export interface DshHostContext {
         efforts?: Array<{ id: string; name?: string; description?: string }>
         defaultEffort?: string
       }
+      inputModalities?: unknown
+      modalities?: unknown
+      capabilities?: unknown
+      vision?: unknown
+      supportsVision?: unknown
       [key: string]: unknown
     }>
     stream?(options: DshLlmGenerateOptions): AsyncIterable<DshLlmStreamChunk>

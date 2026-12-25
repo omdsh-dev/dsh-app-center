@@ -3821,3 +3821,312 @@ test('Direct-LLM multimodal: images + multipart messages + jsonSchema retries + 
     dirs.cleanup()
   }
 })
+
+test('Direct-LLM VLM attachment materialization, vision catalog metadata, and IMAGE_UNSUPPORTED vs TRANSPORT classification', async () => {
+  const dirs = makeTempDirs()
+  const { ctx } = makeMockCtx()
+
+  const savedImages = []
+  let attSeq = 1
+  ctx.attachments = {
+    async saveImage(input) {
+      savedImages.push(input)
+      return {
+        attachmentId: `att-${attSeq++}`,
+        mediaType: input.mediaType,
+        bytes: input.data.byteLength,
+        width: 1024,
+        height: 768,
+        name: input.name,
+      }
+    },
+  }
+
+  let llmHandler = async function* () {
+    yield { type: 'text-delta', index: 0, text: '{"ok":true}' }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }
+
+  // Path 1: sessionController.modelCatalog() returns models without supportsVision,
+  // and ctx.llm.resolveModelInfo() enriches them with inputModalities / modalities / vision.
+  ctx.sessionController.modelCatalog = async () => ({
+    default: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' },
+    routableProviders: ['deepseek', 'google'],
+    groups: [
+      {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        models: [
+          { id: 'deepseek-v4-flash', name: 'DeepSeek Flash' },
+          { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
+        ],
+      },
+      {
+        id: 'google',
+        name: 'Google',
+        models: [{ id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' }],
+      },
+    ],
+    failures: [],
+  })
+
+  ctx.llm = {
+    listProviders() {
+      return [
+        { id: 'deepseek', name: 'DeepSeek' },
+        { id: 'google', name: 'Google' },
+      ]
+    },
+    async listModels(providerId) {
+      if (providerId === 'deepseek') {
+        return [
+          { id: 'deepseek-v4-flash', name: 'DeepSeek Flash', inputModalities: ['text'] },
+          { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
+        ]
+      }
+      if (providerId === 'google') {
+        return [{ id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', vision: true }]
+      }
+      return []
+    },
+    async resolveModelInfo(providerId, modelId) {
+      if (providerId === 'deepseek' && modelId === 'deepseek-v4-flash') {
+        return { inputModalities: ['text'] }
+      }
+      if (providerId === 'deepseek' && modelId === 'deepseek-v4-pro') {
+        return { modalities: { input: ['text', 'image'], output: ['text'] } }
+      }
+      if (providerId === 'google' && modelId === 'gemini-4-hydrogen') {
+        return { vision: true }
+      }
+      return {}
+    },
+    stream(options) {
+      return llmHandler(options)
+    },
+  }
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4, 5, 6])
+  const pngB64 = pngBytes.toString('base64')
+  const pngDataUrl = `data:image/png;base64,${pngB64}`
+
+  try {
+    const info = await bridge.start()
+    const draft = registry.createDraftApp({ idea: 'VLM Attachment Test App', name: 'VlmTester' })
+    const headers = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+
+    // 1. GET /v1/llm/models exposes supportsVision from resolveModelInfo / listModels (enriched over modelCatalog)
+    const modelsRes1 = await fetch(`${info.httpUrl}/v1/llm/models`, { headers }).then((r) => r.json())
+    assert.equal(modelsRes1.ok, true)
+    const dsGroup1 = modelsRes1.catalog.groups.find((g) => g.id === 'deepseek')
+    const googleGroup1 = modelsRes1.catalog.groups.find((g) => g.id === 'google')
+    assert.equal(dsGroup1.models.find((m) => m.id === 'deepseek-v4-flash')?.supportsVision, false)
+    assert.equal(dsGroup1.models.find((m) => m.id === 'deepseek-v4-pro')?.supportsVision, true)
+    assert.equal(googleGroup1.models.find((m) => m.id === 'gemini-4-hydrogen')?.supportsVision, true)
+
+    // Also verify direct llm.listProviders + listModels + resolveModelInfo path (without sessionController.modelCatalog)
+    const savedModelCatalogFn = ctx.sessionController.modelCatalog
+    ctx.sessionController.modelCatalog = undefined
+    const modelsRes2 = await fetch(`${info.httpUrl}/v1/llm/models`, { headers }).then((r) => r.json())
+    ctx.sessionController.modelCatalog = savedModelCatalogFn
+    const dsGroup2 = modelsRes2.catalog.groups.find((g) => g.id === 'deepseek')
+    const googleGroup2 = modelsRes2.catalog.groups.find((g) => g.id === 'google')
+    assert.equal(dsGroup2.models.find((m) => m.id === 'deepseek-v4-flash')?.supportsVision, false)
+    assert.equal(dsGroup2.models.find((m) => m.id === 'deepseek-v4-pro')?.supportsVision, true)
+    assert.equal(googleGroup2.models.find((m) => m.id === 'gemini-4-hydrogen')?.supportsVision, true)
+
+    // 2. /v1/llm/complete with images: [dataUrl] + jsonSchema materializes DSH attachment via attachments.saveImage
+    const recordedComplete = []
+    llmHandler = async function* (opts) {
+      recordedComplete.push(opts)
+      yield {
+        type: 'text-delta',
+        index: 0,
+        text: '{"columns":2,"figures":[{"id":"fig-1"}]}',
+      }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+
+    const completeRes = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'Inspect page layout',
+        images: [pngDataUrl],
+        jsonSchema: {
+          name: 'layout_result',
+          schema: { type: 'object', properties: { columns: { type: 'number' } } },
+        },
+      }),
+    }).then((r) => r.json())
+
+    assert.equal(completeRes.ok, true)
+    assert.equal(completeRes.jsonMode, 'native')
+    assert.equal(completeRes.jsonRetries, 0)
+    assert.deepEqual(completeRes.parsedJson, { columns: 2, figures: [{ id: 'fig-1' }] })
+
+    assert.equal(savedImages.length, 1)
+    assert.ok(savedImages[0].data instanceof Uint8Array, 'saveImage must receive Uint8Array/Buffer bytes')
+    assert.deepEqual(Buffer.from(savedImages[0].data), pngBytes)
+    assert.equal(savedImages[0].mediaType, 'image/png')
+    assert.equal(savedImages[0].name, 'llm-image.png')
+
+    assert.equal(recordedComplete.length, 1)
+    const sentParts = recordedComplete[0].messages[0].content
+    assert.equal(sentParts.length, 2)
+    assert.deepEqual(sentParts[0], { type: 'text', text: 'Inspect page layout' })
+    assert.deepEqual(sentParts[1], {
+      type: 'image',
+      attachment: {
+        attachmentId: 'att-1',
+        mediaType: 'image/png',
+        bytes: pngBytes.byteLength,
+        width: 1024,
+        height: 768,
+        name: 'llm-image.png',
+      },
+    })
+    assert.equal('data' in sentParts[1], false, 'Materialized attachment block must NOT include raw inline data')
+
+    // 3. allowImageFallback: true with attachments.saveImage strips attachment image block cleanly on text-only retry
+    const fallbackAttempts = []
+    llmHandler = async function* (opts) {
+      fallbackAttempts.push(opts)
+      const hasAttachmentImage = opts.messages.some(
+        (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image' && p.attachment?.attachmentId),
+      )
+      if (hasAttachmentImage) {
+        const err = new Error('Model input_modalities does not include image')
+        err.status = 400
+        throw err
+      }
+      yield { type: 'text-delta', index: 0, text: '{"columns":1,"fallback":true}' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+
+    const fbCompleteRes = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'Inspect page with fallback',
+        images: [pngDataUrl],
+        allowImageFallback: true,
+        jsonSchema: { name: 'layout', schema: { type: 'object' } },
+      }),
+    }).then((r) => r.json())
+
+    assert.equal(fbCompleteRes.ok, true)
+    assert.equal(fbCompleteRes.imageFallbackUsed, true)
+    assert.deepEqual(fbCompleteRes.parsedJson, { columns: 1, fallback: true })
+    assert.equal(fallbackAttempts.length, 2)
+    assert.equal(fallbackAttempts[0].messages[0].content[1].attachment?.attachmentId, 'att-2')
+    assert.deepEqual(fallbackAttempts[1].messages[0].content, [
+      { type: 'text', text: 'Inspect page with fallback' },
+    ])
+
+    // 4. /v1/llm/stream also materializes attachments and strips them cleanly on allowImageFallback
+    const streamAttempts = []
+    llmHandler = async function* (opts) {
+      streamAttempts.push(opts)
+      const hasAnyImage = opts.messages.some(
+        (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image'),
+      )
+      if (hasAnyImage) {
+        const err = new Error('vision not supported by this model')
+        err.status = 400
+        throw err
+      }
+      yield { type: 'text-delta', index: 0, text: 'attachment-stripped-stream' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+    const streamText = await fetch(`${info.httpUrl}/v1/llm/stream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'Stream with image',
+        images: [{ mediaType: 'image/png', data: pngB64, name: 'fig.png' }],
+        allowImageFallback: true,
+      }),
+    }).then((r) => r.text())
+
+    assert.ok(streamText.includes('"text":"attachment-stripped-stream"'))
+    assert.ok(streamText.includes('"imageFallbackUsed":true'))
+    assert.equal(streamAttempts.length, 2)
+    assert.equal(streamAttempts[0].messages[0].content[1].attachment?.attachmentId, 'att-3')
+    assert.equal(streamAttempts[0].messages[0].content[1].attachment?.name, 'fig.png')
+    assert.deepEqual(streamAttempts[1].messages[0].content, [
+      { type: 'text', text: 'Stream with image' },
+    ])
+
+    // 5. Explicit modality errors -> HTTP 400 IMAGE_UNSUPPORTED; transient TRANSPORT/TIMEOUT/network -> HTTP 502 (never IMAGE_UNSUPPORTED!)
+    for (const msg of [
+      'Model does not support image inputs',
+      'vision not supported',
+      'multimodal not supported for this deployment',
+      'unsupported input_modalities for model',
+    ]) {
+      llmHandler = async function* () {
+        const err = new Error(msg)
+        err.status = 400
+        throw err
+      }
+      const resp = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ prompt: 'check', images: [pngDataUrl] }),
+      })
+      assert.equal(resp.status, 400, `Expected 400 IMAGE_UNSUPPORTED for: ${msg}`)
+      const body = await resp.json()
+      assert.equal(body.code, 'IMAGE_UNSUPPORTED', `Expected IMAGE_UNSUPPORTED for: ${msg}`)
+    }
+
+    for (const transient of [
+      { message: 'DeepSeek Messages transport failed', code: 'TRANSPORT', status: undefined },
+      { message: 'Request timed out after 30000ms', code: 'TIMEOUT', status: 408 },
+      { message: 'fetch failed: ECONNRESET', code: 'NETWORK_ERROR', status: undefined },
+      { message: 'Service temporarily unavailable', code: 'SERVICE_UNAVAILABLE', status: 503 },
+    ]) {
+      let calls = 0
+      llmHandler = async function* () {
+        calls += 1
+        const err = new Error(transient.message)
+        if (transient.code) err.code = transient.code
+        if (transient.status) err.status = transient.status
+        throw err
+      }
+      const resp = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          prompt: 'check transient',
+          images: [pngDataUrl],
+          allowImageFallback: true,
+        }),
+      })
+      assert.equal(resp.status, 502, `Transient error must return 502: ${transient.message}`)
+      const body = await resp.json()
+      assert.notEqual(
+        body.code,
+        'IMAGE_UNSUPPORTED',
+        `Transient error must NOT be misclassified as IMAGE_UNSUPPORTED: ${transient.message}`,
+      )
+      assert.equal(calls, 1, `Transient error must NOT trigger text-only image fallback: ${transient.message}`)
+    }
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})
