@@ -105,6 +105,10 @@ function PaperReaderApp() {
   const [importStatus, setImportStatus] = useState<string | null>(null)
   const [dropActive, setDropActive] = useState<boolean>(false)
   const [attachments, setAttachments] = useState<QaContextAttachment[]>([])
+  const [translatingStats, setTranslatingStats] = useState<{ active: number; queued: number }>({
+    active: 0,
+    queued: 0,
+  })
   const [toastState, setToastState] = useState<ToastState | null>(null)
 
   const papersRef = useRef<PaperRecord[]>(papers)
@@ -422,6 +426,14 @@ function PaperReaderApp() {
           prev.map((p) => (p.id === paper.id ? { ...p, translatedPages } : p)),
         )
       },
+      onTranslatingCountChange: (activeCount, queuedCount) => {
+        if (canceled) return
+        setTranslatingStats((prev) =>
+          prev.active === activeCount && prev.queued === queuedCount
+            ? prev
+            : { active: activeCount, queued: queuedCount },
+        )
+      },
       onSelectionAction: (action, ctx) => {
         if (canceled) return
         setQaOpen(true)
@@ -532,6 +544,7 @@ function PaperReaderApp() {
 
     return () => {
       canceled = true
+      setTranslatingStats({ active: 0, queued: 0 })
       resizeObserver?.disconnect()
       snipCtrl.destroy()
       viewer.destroy()
@@ -815,6 +828,52 @@ function PaperReaderApp() {
             </div>
 
             <div className="pr-topbar-right" data-dsh-no-drag>
+              {mode !== 'original' &&
+                (translatingStats.active > 0 || translatingStats.queued > 0 ? (
+                  <button
+                    type="button"
+                    className="pr-concurrent-pill dsh-num"
+                    title={
+                      translatingStats.queued > 0
+                        ? `正在并发翻译 ${translatingStats.active} 页，队列中等待 ${translatingStats.queued} 页；点击将全文剩余页面也加入并发队列`
+                        : `正在并发翻译 ${translatingStats.active} 页；点击将全文剩余页面也加入并发队列`
+                    }
+                    onClick={() => {
+                      const added = viewerRef.current?.translateAllRemainingPages() ?? 0
+                      if (added > 0) {
+                        showToast(`已将全文其余 ${added} 页加入并发翻译队列`, 'info')
+                      } else {
+                        showToast('全文未译页面均已在并发队列中', 'info')
+                      }
+                    }}
+                  >
+                    <span className="pr-dot-pulse" />
+                    <span>
+                      {translatingStats.active > 0
+                        ? `并发翻译 ${translatingStats.active} 页`
+                        : `等待翻译 ${translatingStats.queued} 页`}
+                    </span>
+                  </button>
+                ) : (
+                  numPages > 0 &&
+                  (activePaper.translatedPages?.length ?? 0) < numPages && (
+                    <button
+                      type="button"
+                      className="pr-ghost-btn pr-translate-all-btn"
+                      title="使用并发队列并行翻译全文所有未译页面"
+                      onClick={() => {
+                        const added = viewerRef.current?.translateAllRemainingPages() ?? 0
+                        if (added > 0) {
+                          showToast(`已启动并发翻译剩余 ${added} 页…`, 'info')
+                        } else {
+                          showToast('全文所有页面均已翻译完成', 'success')
+                        }
+                      }}
+                    >
+                      <span>并发译全文</span>
+                    </button>
+                  )
+                ))}
               <div className="pr-seg pr-seg-interact" role="tablist" aria-label="交互模式">
                 <button
                   type="button"

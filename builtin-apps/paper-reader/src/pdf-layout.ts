@@ -31,8 +31,9 @@ import {
 } from './pdf-graphics.ts'
 import {
   computeUniformScale,
+  escapeHtml,
   getVlmCapabilityState,
-  refinePageLayoutWithVlm,
+  refinePageLayoutWithVlmDetailed,
   renderTranslatedBlockHtml,
   sanitizeFormulaConditionNote,
   translatePageBlocksPureLlm,
@@ -178,6 +179,7 @@ export interface PdfViewerCallbacks {
   onScaleChange?: (scale: number, zoomMode: ZoomMode) => void
   onTranslateStatusChange?: (page: number, status: PageTranslateStatus) => void
   onTranslatedPagesChange?: (translatedPages: number[]) => void
+  onTranslatingCountChange?: (activeCount: number, queuedCount: number) => void
   onSelectionAction?: (action: 'ask' | 'translate', ctx: TextSelectionContext) => void
   onBlockAsk?: (block: LayoutBlock, translatedText?: string) => void
   onToast?: (msg: string, tone?: 'info' | 'success' | 'error') => void
@@ -368,13 +370,19 @@ export class PdfPaperViewer {
   private layouts = new Map<number, PageLayout>()
   private pageGraphics = new Map<number, PageGraphicsData>()
   private vlmRefinedPages = new Set<number>()
+  private vlmActivePages = new Set<number>()
+  private vlmModelByPage = new Map<number, string>()
   private translationStore: PaperTranslationStore | null = null
   private translationVersions = new Map<number, number>()
   private pageStatuses = new Map<number, PageTranslateStatus>()
   private pageErrors = new Map<number, string>()
   private translateQueue: number[] = []
-  private translatingActive = false
+  private inFlightPages = new Set<number>()
+  private maxTranslateConcurrency = 4
+  private concurrencyResolved = false
   private translateGeneration = 0
+  private saveChainPromise: Promise<void> = Promise.resolve()
+  private savePending = false
   private zoomRenderTimer: ReturnType<typeof setTimeout> | null = null
 
   private observer: IntersectionObserver | null = null
@@ -537,7 +545,10 @@ export class PdfPaperViewer {
   public async loadPaper(paper: PaperRecord, pdfBytes: Uint8Array, initialMode?: ReadingMode): Promise<number> {
     this.translateGeneration += 1
     this.translateQueue = []
-    this.translatingActive = false
+    this.inFlightPages.clear()
+    this.vlmActivePages.clear()
+    this.vlmModelByPage.clear()
+    this.notifyTranslatingCount()
     this.hideSelectionPopover()
 
     if (this.observer) {
@@ -566,6 +577,8 @@ export class PdfPaperViewer {
     if (initialMode) this.mode = initialMode
     this.zoomMode = 'fit-width'
 
+    void this.ensureTranslateConcurrency()
+
     const pdfjs = await loadPdfJs()
     const dataCopy = new Uint8Array(pdfBytes.byteLength)
     dataCopy.set(pdfBytes)
@@ -584,13 +597,15 @@ export class PdfPaperViewer {
     const translatedPages: number[] = []
     for (const [pageStr, entry] of Object.entries(this.translationStore.pages)) {
       const pNum = Number(pageStr)
-      if (pNum > 0 && entry && Object.keys(entry.blocks).length > 0) {
-        this.pageStatuses.set(pNum, 'done')
-        this.translationVersions.set(pNum, 1)
+      if (pNum > 0 && entry) {
         if (entry.vlmRefined) {
           this.vlmRefinedPages.add(pNum)
         }
-        translatedPages.push(pNum)
+        if (Object.keys(entry.blocks).length > 0) {
+          this.pageStatuses.set(pNum, 'done')
+          this.translationVersions.set(pNum, 1)
+          translatedPages.push(pNum)
+        }
       }
     }
     translatedPages.sort((a, b) => a - b)
@@ -817,6 +832,8 @@ export class PdfPaperViewer {
     if (force && this.translationStore) {
       delete this.translationStore.pages[clamped]
       this.vlmRefinedPages.delete(clamped)
+      this.vlmActivePages.delete(clamped)
+      this.vlmModelByPage.delete(clamped)
       this.layouts.delete(clamped)
       this.pageErrors.delete(clamped)
       this.pageStatuses.set(clamped, 'queued')
@@ -826,8 +843,43 @@ export class PdfPaperViewer {
     this.enqueueTranslation(clamped, true)
   }
 
+  /**
+   * Enqueues all remaining untranslated pages in the document (prioritizing from `currentPage`
+   * forward, then wrapping around from page 1) into the concurrent translation pool.
+   */
+  public translateAllRemainingPages(): number {
+    if (!this.pdfDoc || !this.currentPaper || !this.translationStore) return 0
+    const orderedPages: number[] = []
+    for (let p = this.currentPage; p <= this.numPages; p += 1) orderedPages.push(p)
+    for (let p = 1; p < this.currentPage; p += 1) orderedPages.push(p)
+
+    let added = 0
+    for (const p of orderedPages) {
+      const existing = this.translationStore.pages[p]
+      if (existing && Object.keys(existing.blocks).length > 0) continue
+      if (this.inFlightPages.has(p) || this.translateQueue.includes(p)) continue
+      this.translateQueue.push(p)
+      this.pageErrors.delete(p)
+      this.pageStatuses.set(p, 'queued')
+      this.callbacks.onTranslateStatusChange?.(p, 'queued')
+      this.updateSlotStatusBadge(p)
+      added += 1
+    }
+
+    this.notifyTranslatingCount()
+    if (added > 0 || this.translateQueue.length > 0) {
+      void this.ensureTranslateConcurrency().then(() => this.drainTranslationQueue())
+      this.drainTranslationQueue()
+    }
+    return added
+  }
+
   public destroy(): void {
     this.translateGeneration += 1
+    this.translateQueue = []
+    this.inFlightPages.clear()
+    this.vlmActivePages.clear()
+    this.notifyTranslatingCount()
     if (this.zoomRenderTimer) clearTimeout(this.zoomRenderTimer)
     if (this.scrollRafId !== null) {
       cancelAnimationFrame(this.scrollRafId)
@@ -1102,6 +1154,7 @@ export class PdfPaperViewer {
         <div class="pr-page-bar-left">
           <span class="pr-page-label dsh-num">第 ${pageNum} 页</span>
           ${colBadge ? `<span class="pr-meta-pill">${colBadge}</span>` : ''}
+          ${this.renderVlmBadgeHtml(pageNum)}
         </div>
         <div class="pr-page-bar-right">
           ${targetMode !== 'original' ? `<span class="pr-status-pill" data-status="${status}">${statusText}</span>` : ''}
@@ -1785,22 +1838,102 @@ export class PdfPaperViewer {
     this.currentSelectionCtx = null
   }
 
-  /* ---------------- 100% Pure Direct LLM Translation Queue (ZERO DSH SESSIONS!) ---------------- */
+  /* ---------------- 100% Pure Direct LLM Concurrent Translation Pool (ZERO DSH SESSIONS!) ---------------- */
+
+  private async ensureTranslateConcurrency(): Promise<void> {
+    if (this.concurrencyResolved) return
+    this.concurrencyResolved = true
+    try {
+      const res = await window.DSHApp?.llm?.getModels?.()
+      const maxQ = res?.llmQueue?.maxConcurrency
+      const next = Math.min(6, Math.max(3, Math.floor((typeof maxQ === 'number' && Number.isFinite(maxQ) && maxQ > 0 ? maxQ : 12) / 3)))
+      this.maxTranslateConcurrency = next
+      if (this.translateQueue.length > 0 && this.inFlightPages.size < this.maxTranslateConcurrency) {
+        this.drainTranslationQueue()
+      }
+    } catch {
+      this.maxTranslateConcurrency = 4
+    }
+  }
+
+  private notifyTranslatingCount(): void {
+    this.callbacks.onTranslatingCountChange?.(this.inFlightPages.size, this.translateQueue.length)
+  }
+
+  private enqueueSaveTranslationStore(): Promise<void> {
+    const store = this.translationStore
+    if (!store) return Promise.resolve()
+    if (this.savePending) {
+      return this.saveChainPromise
+    }
+    this.savePending = true
+    const targetPaperId = store.paperId
+    const nextSave = this.saveChainPromise
+      .catch(() => {
+        // isolate prior write failure so subsequent saves always proceed
+      })
+      .then(async () => {
+        this.savePending = false
+        if (!this.translationStore || this.translationStore.paperId !== targetPaperId) return
+        await saveTranslationStore(this.translationStore)
+      })
+    this.saveChainPromise = nextSave
+    return nextSave
+  }
+
+  private isPageNearViewport(pageNum: number): boolean {
+    const slot = this.slots.get(pageNum)
+    if (!slot) return false
+    if (slot.renderedMode !== null) return true
+    if (Math.abs(pageNum - this.currentPage) <= 2) return true
+    const scrollViewport = this.containerEl.parentElement
+    if (!scrollViewport) return false
+    const vRect = scrollViewport.getBoundingClientRect()
+    const r = slot.rowEl.getBoundingClientRect()
+    return r.bottom >= vRect.top - 520 && r.top <= vRect.bottom + 520
+  }
 
   private schedulePageTranslation(page: number): void {
-    this.enqueueTranslation(page, true)
-    if (page + 1 <= this.numPages) {
-      this.enqueueTranslation(page + 1, false)
+    if (!this.currentPaper || !this.translationStore) return
+    const windowPages = [page, page + 1, page + 2, page + 3, page - 1, page + 4].filter(
+      (p) => p >= 1 && p <= this.numPages,
+    )
+    const prioritized: number[] = []
+    for (const p of windowPages) {
+      const existing = this.translationStore.pages[p]
+      if (existing && Object.keys(existing.blocks).length > 0) continue
+      if (this.inFlightPages.has(p)) continue
+      if (!prioritized.includes(p)) prioritized.push(p)
     }
+
+    if (prioritized.length === 0) {
+      this.drainTranslationQueue()
+      return
+    }
+
+    const prioritizedSet = new Set(prioritized)
+    this.translateQueue = [
+      ...prioritized,
+      ...this.translateQueue.filter((p) => !prioritizedSet.has(p)),
+    ]
+
+    for (const p of prioritized) {
+      this.pageErrors.delete(p)
+      this.pageStatuses.set(p, 'queued')
+      this.callbacks.onTranslateStatusChange?.(p, 'queued')
+      this.updateSlotStatusBadge(p)
+    }
+
+    this.notifyTranslatingCount()
+    void this.ensureTranslateConcurrency().then(() => this.drainTranslationQueue())
+    this.drainTranslationQueue()
   }
 
   private enqueueTranslation(page: number, highPriority: boolean): void {
     if (!this.currentPaper || !this.translationStore) return
     const existing = this.translationStore.pages[page]
     if (existing && Object.keys(existing.blocks).length > 0) return
-
-    const st = this.pageStatuses.get(page)
-    if (st === 'translating') return
+    if (this.inFlightPages.has(page)) return
 
     this.translateQueue = this.translateQueue.filter((p) => p !== page)
     if (highPriority) {
@@ -1812,21 +1945,26 @@ export class PdfPaperViewer {
     this.pageStatuses.set(page, 'queued')
     this.callbacks.onTranslateStatusChange?.(page, 'queued')
     this.updateSlotStatusBadge(page)
+    this.notifyTranslatingCount()
 
-    if (!this.translatingActive) {
-      void this.drainTranslationQueue()
-    }
+    void this.ensureTranslateConcurrency().then(() => this.drainTranslationQueue())
+    this.drainTranslationQueue()
   }
 
   private async capturePageJpegForVlm(pageNum: number): Promise<string | null> {
     const existingCanvas = this.slots.get(pageNum)?.canvas
-    if (existingCanvas && existingCanvas.width > 0 && existingCanvas.height > 0) {
-      return encodeCanvasForVlmJpeg(existingCanvas, 1024, 0.78)
+    if (
+      existingCanvas &&
+      existingCanvas.width > 0 &&
+      existingCanvas.height > 0 &&
+      Math.max(existingCanvas.width, existingCanvas.height) >= 960
+    ) {
+      return encodeCanvasForVlmJpeg(existingCanvas, 1280, 0.82)
     }
     if (!this.pdfDoc) return null
     try {
       const pdfPage = await this.pdfDoc.getPage(pageNum)
-      const viewport = pdfPage.getViewport({ scale: 1.0 })
+      const viewport = pdfPage.getViewport({ scale: 1.5 })
       const offscreen = document.createElement('canvas')
       offscreen.width = Math.max(1, Math.round(viewport.width))
       offscreen.height = Math.max(1, Math.round(viewport.height))
@@ -1835,117 +1973,187 @@ export class PdfPaperViewer {
       ctx.fillStyle = '#FFFFFF'
       ctx.fillRect(0, 0, offscreen.width, offscreen.height)
       await pdfPage.render({ canvasContext: ctx, viewport }).promise
-      return encodeCanvasForVlmJpeg(offscreen, 1024, 0.78)
+      return encodeCanvasForVlmJpeg(offscreen, 1280, 0.82)
     } catch {
+      if (existingCanvas && existingCanvas.width > 0 && existingCanvas.height > 0) {
+        return encodeCanvasForVlmJpeg(existingCanvas, 1280, 0.82)
+      }
       return null
     }
   }
 
-  private async drainTranslationQueue(): Promise<void> {
-    if (this.translatingActive) return
-    this.translatingActive = true
+  private drainTranslationQueue(): void {
     const gen = this.translateGeneration
+    while (
+      gen === this.translateGeneration &&
+      this.inFlightPages.size < this.maxTranslateConcurrency &&
+      this.translateQueue.length > 0
+    ) {
+      const page = this.translateQueue.shift()!
+      if (!this.currentPaper || !this.translationStore) break
+      if (this.inFlightPages.has(page)) continue
+      if (
+        this.translationStore.pages[page] &&
+        Object.keys(this.translationStore.pages[page].blocks).length > 0
+      ) {
+        continue
+      }
 
+      this.inFlightPages.add(page)
+      void this.runTranslateWorker(page, gen)
+    }
+    this.notifyTranslatingCount()
+  }
+
+  private async runTranslateWorker(page: number, gen: number): Promise<void> {
     try {
-      while (this.translateQueue.length > 0 && gen === this.translateGeneration) {
-        const page = this.translateQueue.shift()!
-        if (!this.currentPaper || !this.translationStore) break
-        if (this.translationStore.pages[page] && Object.keys(this.translationStore.pages[page].blocks).length > 0) {
-          continue
-        }
+      if (gen !== this.translateGeneration || !this.currentPaper || !this.translationStore) return
 
-        this.pageStatuses.set(page, 'translating')
-        this.callbacks.onTranslateStatusChange?.(page, 'translating')
-        this.updateSlotStatusBadge(page)
+      this.pageStatuses.set(page, 'translating')
+      this.callbacks.onTranslateStatusChange?.(page, 'translating')
+      this.updateSlotStatusBadge(page)
+      if (this.isPageNearViewport(page)) {
         await this.renderPage(page, true)
+      }
 
+      let layout = await this.ensurePageLayout(page)
+      if (!layout || gen !== this.translateGeneration || !this.currentPaper || !this.translationStore) {
+        return
+      }
+
+      // On-demand Hybrid VLM Layout Assist (ONLY on genuinely complex/ambiguous pages!)
+      let vlmRefined = this.vlmRefinedPages.has(page)
+      const graphics = this.pageGraphics.get(page)
+      const assist = shouldUseVlmLayoutAssist(layout, graphics)
+      if (assist.needed && getVlmCapabilityState() !== 'unsupported' && !vlmRefined) {
+        this.vlmActivePages.add(page)
+        this.updateSlotStatusBadge(page)
         try {
-          let layout = await this.ensurePageLayout(page)
-          if (!layout || gen !== this.translateGeneration) continue
-
-          // On-demand Hybrid VLM Layout Assist (ONLY on genuinely complex/ambiguous pages!)
-          let vlmRefined = this.vlmRefinedPages.has(page)
-          const graphics = this.pageGraphics.get(page)
-          const assist = shouldUseVlmLayoutAssist(layout, graphics)
-          if (assist.needed && getVlmCapabilityState() !== 'unsupported' && !vlmRefined) {
-            const pageJpeg = await this.capturePageJpegForVlm(page)
-            if (gen !== this.translateGeneration) break
-            if (pageJpeg) {
-              const refinement = await refinePageLayoutWithVlm({
-                page,
-                paperTitle: this.currentPaper.title,
-                layout,
-                pageImageDataUrl: pageJpeg,
-              })
-              if (gen !== this.translateGeneration) break
-              if (refinement) {
-                layout = applyVlmLayoutRefinement(layout, refinement)
-                this.layouts.set(page, layout)
-                this.vlmRefinedPages.add(page)
-                vlmRefined = true
-              }
+          const pageJpeg = await this.capturePageJpegForVlm(page)
+          if (gen !== this.translateGeneration || !this.currentPaper) return
+          if (pageJpeg) {
+            const vlmRes = await refinePageLayoutWithVlmDetailed({
+              page,
+              paperTitle: this.currentPaper.title,
+              layout,
+              pageImageDataUrl: pageJpeg,
+            })
+            if (gen !== this.translateGeneration) return
+            if (vlmRes.status === 'applied' && vlmRes.refinement) {
+              layout = applyVlmLayoutRefinement(layout, vlmRes.refinement)
+              this.layouts.set(page, layout)
+              this.vlmRefinedPages.add(page)
+              if (vlmRes.modelName) this.vlmModelByPage.set(page, vlmRes.modelName)
+              vlmRefined = true
+            } else if (vlmRes.status === 'checked') {
+              this.vlmRefinedPages.add(page)
+              if (vlmRes.modelName) this.vlmModelByPage.set(page, vlmRes.modelName)
+              vlmRefined = true
             }
           }
-
-          const targets = layout.blocks.filter((b) => b.translatable && b.text.length >= 3)
-          if (targets.length === 0) {
-            this.pageStatuses.set(page, 'done')
+        } finally {
+          this.vlmActivePages.delete(page)
+          if (gen === this.translateGeneration) {
             this.updateSlotStatusBadge(page)
-            continue
           }
-
-          // STRICT pure Direct LLM API (`DSHApp.llm.complete({ role: 'auxiliary' })`) — ZERO sessions!
-          const parsedMap = await translatePageBlocksPureLlm(
-            this.currentPaper.title,
-            page,
-            targets,
-          )
-          if (gen !== this.translateGeneration) break
-
-          this.translationStore.pages[page] = {
-            page,
-            translatedAt: new Date().toISOString(),
-            layoutVersion: CURRENT_LAYOUT_VERSION,
-            ...(vlmRefined ? { vlmRefined: true } : {}),
-            blocks: parsedMap,
-          }
-          await saveTranslationStore(this.translationStore)
-
-          const translatedPages = Object.keys(this.translationStore.pages)
-            .map((k) => Number(k))
-            .filter((n) => Number.isFinite(n) && n > 0)
-            .sort((a, b) => a - b)
-          this.callbacks.onTranslatedPagesChange?.(translatedPages)
-
-          this.translationVersions.set(page, (this.translationVersions.get(page) ?? 0) + 1)
-          this.pageStatuses.set(page, 'done')
-          this.pageErrors.delete(page)
-          this.callbacks.onTranslateStatusChange?.(page, 'done')
-          await this.renderPage(page, true)
-        } catch (err) {
-          if (gen !== this.translateGeneration) break
-          const errMsg = err instanceof Error ? err.message : String(err)
-          console.warn(`[paper-reader] pure-API translate page ${page} failed:`, errMsg)
-          this.pageErrors.set(page, errMsg)
-          this.pageStatuses.set(page, 'error')
-          this.callbacks.onTranslateStatusChange?.(page, 'error')
-          this.updateSlotStatusBadge(page)
-          this.callbacks.onToast?.(`第 ${page} 页翻译失败：${errMsg}`, 'error')
         }
       }
+
+      const targets = layout.blocks.filter((b) => b.translatable && b.text.length >= 3)
+      if (targets.length === 0) {
+        this.pageStatuses.set(page, 'done')
+        this.callbacks.onTranslateStatusChange?.(page, 'done')
+        this.updateSlotStatusBadge(page)
+        return
+      }
+
+      // STRICT pure Direct LLM API (`DSHApp.llm.complete({ role: 'auxiliary' })`) — ZERO sessions!
+      const parsedMap = await translatePageBlocksPureLlm(
+        this.currentPaper.title,
+        page,
+        targets,
+      )
+      if (gen !== this.translateGeneration || !this.translationStore) return
+
+      this.translationStore.pages[page] = {
+        page,
+        translatedAt: new Date().toISOString(),
+        layoutVersion: CURRENT_LAYOUT_VERSION,
+        ...(vlmRefined ? { vlmRefined: true } : {}),
+        blocks: parsedMap,
+      }
+      await this.enqueueSaveTranslationStore()
+      if (gen !== this.translateGeneration || !this.translationStore) return
+
+      const translatedPages = Object.keys(this.translationStore.pages)
+        .map((k) => Number(k))
+        .filter((n) => Number.isFinite(n) && n > 0)
+        .sort((a, b) => a - b)
+      this.callbacks.onTranslatedPagesChange?.(translatedPages)
+
+      this.translationVersions.set(page, (this.translationVersions.get(page) ?? 0) + 1)
+      this.pageStatuses.set(page, 'done')
+      this.pageErrors.delete(page)
+      this.callbacks.onTranslateStatusChange?.(page, 'done')
+      this.updateSlotStatusBadge(page)
+      if (this.isPageNearViewport(page)) {
+        await this.renderPage(page, true)
+      }
+    } catch (err) {
+      if (gen !== this.translateGeneration) return
+      const errMsg = err instanceof Error ? err.message : String(err)
+      console.warn(`[paper-reader] pure-API translate page ${page} failed:`, errMsg)
+      this.pageErrors.set(page, errMsg)
+      this.pageStatuses.set(page, 'error')
+      this.callbacks.onTranslateStatusChange?.(page, 'error')
+      this.updateSlotStatusBadge(page)
+      this.callbacks.onToast?.(`第 ${page} 页翻译失败：${errMsg}`, 'error')
     } finally {
-      this.translatingActive = false
+      this.vlmActivePages.delete(page)
+      if (gen === this.translateGeneration) {
+        this.inFlightPages.delete(page)
+        this.notifyTranslatingCount()
+        this.drainTranslationQueue()
+      }
     }
   }
 
+  private renderVlmBadgeHtml(pageNum: number): string {
+    if (this.vlmActivePages.has(pageNum)) {
+      return '<span class="pr-meta-pill pr-vlm-pill is-running" data-vlm-pill="1" title="视觉模型正在核对本页图表、算法框与公式边界">视觉排版中…</span>'
+    }
+    if (this.vlmRefinedPages.has(pageNum)) {
+      const modelName = this.vlmModelByPage.get(pageNum)
+      const tip = modelName
+        ? `已通过视觉模型 (${escapeHtml(modelName)}) 校准本页版面结构`
+        : '已通过视觉模型校准本页版面结构'
+      return `<span class="pr-meta-pill pr-vlm-pill is-done" data-vlm-pill="1" title="${tip}">视觉已校</span>`
+    }
+    return ''
+  }
+
   private renderSheetEmptyStateHtml(page: number, status: PageTranslateStatus): string {
-    if (status === 'translating' || status === 'queued') {
+    if (this.vlmActivePages.has(page)) {
       return `
         <div class="pr-sheet-state-badge">
           <span class="pr-dot-pulse"></span>
-          <span>${status === 'translating' ? `正在翻译第 ${page} 页…` : `等待翻译第 ${page} 页`}</span>
+          <span>视觉排版校准第 ${page} 页…</span>
         </div>
-        <p class="pr-sheet-state-hint">纯 API 辅助模型保留原始栏宽、KaTeX 公式与条件词翻译，完成后自动缓存到本地。</p>
+        <p class="pr-sheet-state-hint">正在调用视觉模型核对图表、算法框与公式边界，校准完成后立即并发生成中文译文。</p>
+      `
+    }
+    if (status === 'translating' || status === 'queued') {
+      const vlmDone = this.vlmRefinedPages.has(page)
+      return `
+        <div class="pr-sheet-state-badge">
+          <span class="pr-dot-pulse"></span>
+          <span>${status === 'translating' ? `正在翻译第 ${page} 页…` : `等待并发翻译第 ${page} 页`}</span>
+        </div>
+        <p class="pr-sheet-state-hint">${
+          vlmDone
+            ? '已完成视觉版面校准，纯 API 辅助模型正在保留原始栏宽与 KaTeX 公式生成译文。'
+            : '纯 API 辅助模型并发翻译并保留原始栏宽、KaTeX 公式与条件词，完成后自动缓存到本地。'
+        }</p>
       `
     }
     if (status === 'error') {
@@ -1972,6 +2180,22 @@ export class PdfPaperViewer {
       pill.dataset.status = status
       pill.textContent = this.formatStatusLabel(status)
     }
+
+    const barLeft = slot.rowEl.querySelector<HTMLElement>('.pr-page-bar-left')
+    if (barLeft) {
+      const existingVlm = barLeft.querySelector<HTMLElement>('[data-vlm-pill]')
+      const nextHtml = this.renderVlmBadgeHtml(page)
+      if (nextHtml) {
+        if (existingVlm) {
+          existingVlm.outerHTML = nextHtml
+        } else {
+          barLeft.insertAdjacentHTML('beforeend', nextHtml)
+        }
+      } else if (existingVlm) {
+        existingVlm.remove()
+      }
+    }
+
     const sheetState = slot.rowEl.querySelector<HTMLElement>('.pr-sheet-state')
     if (sheetState) {
       sheetState.innerHTML = this.renderSheetEmptyStateHtml(page, status)

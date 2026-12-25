@@ -439,23 +439,82 @@ export async function generatePaperMetadataPureLlm(
 
 export type VlmCapabilityState = 'unknown' | 'supported' | 'unsupported'
 
-let vlmCapability: VlmCapabilityState = 'unknown'
+export type VlmLayoutStatus = 'applied' | 'checked' | 'unsupported' | 'error'
 
-export function getVlmCapabilityState(): VlmCapabilityState {
-  return vlmCapability
+export interface VlmModelChoice {
+  provider: string
+  model: string
+  reasoningEffort?: string
+}
+
+export interface VlmLayoutAssistResult {
+  refinement: VlmLayoutRefinement | null
+  status: VlmLayoutStatus
+  modelName?: string
+}
+
+const AUXILIARY_ROLE_KEY = '__role:auxiliary__'
+const MAX_VLM_FALLBACK_PROBES = 4
+const MODELS_CATALOG_CACHE_TTL_MS = 60_000
+
+const vlmCapabilityByModel = new Map<string, VlmCapabilityState>()
+let resolvedVisionModel: VlmModelChoice | null | undefined = undefined
+let resolvedVisionUsesAuxiliaryRole = false
+let vlmAllUnsupported = false
+let vlmDiscoveryPromise: Promise<void> | null = null
+let cachedModelsCatalog: { fetchedAt: number; data: Record<string, unknown> | null } | null = null
+
+function makeModelKey(sel: Pick<VlmModelChoice, 'provider' | 'model'>): string {
+  return `${sel.provider}:${sel.model}`
+}
+
+export function getVlmCapabilityState(modelKey?: string): VlmCapabilityState {
+  if (modelKey) {
+    return vlmCapabilityByModel.get(modelKey) ?? 'unknown'
+  }
+  if (vlmAllUnsupported) return 'unsupported'
+  if (resolvedVisionUsesAuxiliaryRole || resolvedVisionModel) return 'supported'
+  for (const state of vlmCapabilityByModel.values()) {
+    if (state === 'supported') return 'supported'
+  }
+  return 'unknown'
 }
 
 export function resetVlmCapabilityCache(): void {
-  vlmCapability = 'unknown'
+  vlmCapabilityByModel.clear()
+  resolvedVisionModel = undefined
+  resolvedVisionUsesAuxiliaryRole = false
+  vlmAllUnsupported = false
+  vlmDiscoveryPromise = null
+  cachedModelsCatalog = null
 }
 
 function isVisionUnsupportedError(err: unknown): boolean {
-  const rec = err && typeof err === 'object' ? (err as { code?: unknown; message?: unknown }) : null
-  const code = String(rec?.code ?? '').toUpperCase()
+  const rec =
+    err && typeof err === 'object'
+      ? (err as { code?: unknown; status?: unknown; message?: unknown })
+      : null
+  const code = String(rec?.code ?? '').trim().toUpperCase()
+  const status = typeof rec?.status === 'number' ? rec.status : undefined
   const msg = err instanceof Error ? err.message : String(rec?.message ?? err ?? '')
+
+  // Explicitly detect vision/image modality unsupported error codes first
   if (/IMAGE_UNSUPPORTED|UNSUPPORTED_IMAGE|VISION_NOT_SUPPORTED|MULTIMODAL_NOT_SUPPORTED/i.test(code)) {
     return true
   }
+
+  // Never poison VLM capability on transient transport / timeout / abort / upstream 5xx errors
+  if (
+    /^(?:ABORTED|TIMEOUT|TRANSPORT|RATE_LIMIT|LLM_INVALID_JSON|NETWORK_ERROR|BAD_GATEWAY|SERVICE_UNAVAILABLE)$/.test(
+      code,
+    )
+  ) {
+    return false
+  }
+  if (status !== undefined && [401, 403, 429, 499, 500, 502, 503, 504].includes(status)) {
+    return false
+  }
+
   const haystack = `${code} ${msg}`
   return (
     /(?:does\s+not|doesn't|not|cannot|can't|unable\s+to|no)\s+(?:support|accept|handle|process|allow)[\s\S]{0,40}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
@@ -464,9 +523,191 @@ function isVisionUnsupportedError(err: unknown): boolean {
     /\b(?:image|images|image_url|input_image|vision|multimodal)\b[\s\S]{0,40}(?:not\s+supported|unsupported|not\s+allowed|not\s+accepted|only\s+supported\s+by|disabled|disallowed)/i.test(
       haystack,
     ) ||
-    /\bunsupported\s+(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(haystack) ||
+    /\bunsupported[\s\S]{0,20}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
+      haystack,
+    ) ||
     /\b(?:text[\s-]only|only\s+supports?\s+text)\b/i.test(haystack)
   )
+}
+
+interface CatalogModelEntry {
+  id: string
+  name?: string
+  description?: string
+  supportsVision?: boolean
+  vision?: boolean
+  multimodal?: boolean
+  capabilities?: { vision?: boolean; image?: boolean; multimodal?: boolean }
+  modalities?: string[]
+  reasoning?: { defaultEffort?: string }
+}
+
+interface CatalogGroupEntry {
+  id: string
+  name?: string
+  models?: CatalogModelEntry[]
+}
+
+const KNOWN_VISION_MODEL_RE =
+  /(?:gemini|gpt-(?!3\.5)|claude|deepseek-v4-pro|(?:^|[-_/])vl(?:$|[-_/0-9])|vision|multimodal)/i
+const FAST_VISION_MODEL_RE = /(?:flash|mini|haiku|sonnet|lite|turbo|fast|4o-mini|2\.5-flash|2\.0-flash)/i
+
+function isExplicitVisionFlag(entry: CatalogModelEntry | undefined): boolean {
+  if (!entry) return false
+  if (entry.supportsVision === true || entry.vision === true || entry.multimodal === true) return true
+  if (
+    entry.capabilities?.vision === true ||
+    entry.capabilities?.image === true ||
+    entry.capabilities?.multimodal === true
+  ) {
+    return true
+  }
+  if (
+    Array.isArray(entry.modalities) &&
+    entry.modalities.some((m) => /image|vision/i.test(String(m)))
+  ) {
+    return true
+  }
+  return false
+}
+
+function isExplicitNonVisionFlag(entry: CatalogModelEntry | undefined): boolean {
+  if (!entry) return false
+  if (entry.supportsVision === false) return true
+  if (entry.capabilities?.vision === false && entry.capabilities?.image === false) return true
+  return false
+}
+
+function parseModelSelection(value: unknown): VlmModelChoice | null {
+  const rec = asPlainRecord(value)
+  if (!rec) return null
+  const provider = typeof rec.provider === 'string' ? rec.provider.trim() : ''
+  const model = typeof rec.model === 'string' ? rec.model.trim() : ''
+  if (!provider || !model) return null
+  const reasoningEffort =
+    typeof rec.reasoningEffort === 'string' && rec.reasoningEffort.trim()
+      ? rec.reasoningEffort.trim()
+      : undefined
+  return reasoningEffort ? { provider, model, reasoningEffort } : { provider, model }
+}
+
+async function fetchModelsCatalogCached(): Promise<Record<string, unknown> | null> {
+  const now = Date.now()
+  if (cachedModelsCatalog && now - cachedModelsCatalog.fetchedAt < MODELS_CATALOG_CACHE_TTL_MS) {
+    return cachedModelsCatalog.data
+  }
+  const llm = typeof window !== 'undefined' ? window.DSHApp?.llm : undefined
+  if (!llm?.getModels) return null
+  try {
+    const res = await llm.getModels()
+    const data = asPlainRecord(res)
+    cachedModelsCatalog = { fetchedAt: now, data }
+    return data
+  } catch {
+    return cachedModelsCatalog?.data ?? null
+  }
+}
+
+interface RankedVisionCandidate {
+  choice: VlmModelChoice
+  key: string
+  score: number
+}
+
+function collectFallbackVisionCandidates(
+  modelsData: Record<string, unknown> | null,
+  excludeKeys: Set<string>,
+): VlmModelChoice[] {
+  if (!modelsData) return []
+  const effective = asPlainRecord(modelsData.effective)
+  const primary = parseModelSelection(effective?.primary)
+  const catalog = asPlainRecord(modelsData.catalog)
+  const rawGroups = Array.isArray(catalog?.groups) ? (catalog.groups as CatalogGroupEntry[]) : []
+
+  const catalogByKey = new Map<string, CatalogModelEntry>()
+  for (const grp of rawGroups) {
+    if (!grp || typeof grp.id !== 'string' || !Array.isArray(grp.models)) continue
+    for (const m of grp.models) {
+      if (!m || typeof m.id !== 'string') continue
+      catalogByKey.set(`${grp.id}:${m.id}`, m)
+    }
+  }
+
+  const ranked = new Map<string, RankedVisionCandidate>()
+  const consider = (choice: VlmModelChoice, entry: CatalogModelEntry | undefined, baseBonus: number) => {
+    const key = makeModelKey(choice)
+    if (excludeKeys.has(key)) return
+    if (vlmCapabilityByModel.get(key) === 'unsupported') return
+    if (isExplicitNonVisionFlag(entry)) return
+
+    const explicitVision = isExplicitVisionFlag(entry)
+    const haystack = `${choice.provider}/${choice.model} ${entry?.name ?? ''} ${entry?.description ?? ''}`
+    const familyVision = KNOWN_VISION_MODEL_RE.test(haystack)
+    if (!explicitVision && !familyVision && baseBonus <= 0) return
+
+    let score = baseBonus
+    if (explicitVision) score += 100
+    else if (familyVision) score += 50
+    if (FAST_VISION_MODEL_RE.test(choice.model)) score += 15
+    if (vlmCapabilityByModel.get(key) === 'supported') score += 200
+
+    const prev = ranked.get(key)
+    if (!prev || score > prev.score) {
+      ranked.set(key, { choice, key, score })
+    }
+  }
+
+  // 1. Check effective primary first (gets priority bonus if vision-capable or not explicitly non-vision)
+  if (primary) {
+    const pKey = makeModelKey(primary)
+    const pEntry = catalogByKey.get(pKey)
+    consider(primary, pEntry, 25)
+  }
+
+  // 2. Scan catalog groups for vision-capable models (`supportsVision === true` or known multimodal families)
+  for (const grp of rawGroups) {
+    if (!grp || typeof grp.id !== 'string' || !Array.isArray(grp.models)) continue
+    for (const m of grp.models) {
+      if (!m || typeof m.id !== 'string') continue
+      consider({ provider: grp.id, model: m.id }, m, 0)
+    }
+  }
+
+  return Array.from(ranked.values())
+    .sort((a, b) => b.score - a.score)
+    .map((item) => item.choice)
+}
+
+/**
+ * Resolves the best available vision-capable model for VLM layout assist:
+ * 1. Returns cached session vision model if already verified.
+ * 2. Prefers effective `auxiliary` model when not marked `'unsupported'`.
+ * 3. Falls back to `effective.primary` and `catalog.groups` models with `supportsVision === true`
+ *    or well-known multimodal families (`gemini`, `gpt-`, `claude`, `deepseek-v4-pro`, `vl`, `vision`).
+ */
+export async function resolveVisionModelForVlm(): Promise<VlmModelChoice | null> {
+  if (vlmAllUnsupported) return null
+  if (resolvedVisionModel && vlmCapabilityByModel.get(makeModelKey(resolvedVisionModel)) !== 'unsupported') {
+    return resolvedVisionModel
+  }
+
+  const modelsData = await fetchModelsCatalogCached()
+  if (!modelsData) return null
+
+  const effective = asPlainRecord(modelsData.effective)
+  const aux = parseModelSelection(effective?.auxiliary)
+  if (
+    aux &&
+    vlmCapabilityByModel.get(AUXILIARY_ROLE_KEY) !== 'unsupported' &&
+    vlmCapabilityByModel.get(makeModelKey(aux)) !== 'unsupported'
+  ) {
+    return aux
+  }
+
+  const exclude = new Set<string>()
+  if (aux) exclude.add(makeModelKey(aux))
+  const candidates = collectFallbackVisionCandidates(modelsData, exclude)
+  return candidates[0] ?? null
 }
 
 const VALID_BLOCK_KINDS = new Set<LayoutBlockKind>([
@@ -588,60 +829,100 @@ export interface RefinePageLayoutWithVlmOptions {
   timeoutMs?: number
 }
 
+function waitForPromiseOrAbort(promise: Promise<void>, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    const onAbort = () => resolve()
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.finally(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    })
+  })
+}
+
 /**
- * On-demand Hybrid VLM Layout Assist for genuinely complex/ambiguous pages.
- * - Strictly checks `vlmCapability` cache: on `IMAGE_UNSUPPORTED`, flips to `'unsupported'`
- *   so subsequent complex pages skip VLM in 0ms with ZERO error spam.
- * - Uses 15s timeout, `allowImageFallback: false`, strict `VLM_LAYOUT_SCHEMA`, and validates
- *   returned normalized coordinates (`0..1`) & block IDs.
- * - NEVER throws or blocks translation — any error/timeout silently returns `null`.
+ * On-demand Hybrid VLM Layout Assist with per-model capability caching and automatic
+ * vision-model fallback discovery:
+ * - Tries effective `auxiliary` model first (fast & cheap if multimodal).
+ * - If `auxiliary` explicitly reports `IMAGE_UNSUPPORTED`, inspects `DSHApp.llm.getModels()`
+ *   (`effective.primary`, then `catalog.groups`) for vision-capable models (`supportsVision === true`
+ *   or multimodal families `gemini`, `gpt-`, `claude`, `deepseek-v4-pro`, `vl`, `vision`),
+ *   caching the first working vision model for the session.
+ * - NEVER poisons VLM capability on transient `502` / `TRANSPORT` / `TIMEOUT` / `ABORTED` errors.
+ * - Returns `{ refinement, status, modelName }` and never throws.
  */
-export async function refinePageLayoutWithVlm(
+export async function refinePageLayoutWithVlmDetailed(
   opts: RefinePageLayoutWithVlmOptions,
-): Promise<VlmLayoutRefinement | null> {
-  if (vlmCapability === 'unsupported') return null
+): Promise<VlmLayoutAssistResult> {
+  if (vlmAllUnsupported) return { refinement: null, status: 'unsupported' }
   const llm = typeof window !== 'undefined' ? window.DSHApp?.llm : undefined
-  if (!llm?.complete || !opts.pageImageDataUrl) return null
+  if (!llm?.complete || !opts.pageImageDataUrl) {
+    return { refinement: null, status: 'error' }
+  }
 
   const { page, paperTitle, layout, pageImageDataUrl, signal } = opts
-  const timeoutMs = opts.timeoutMs ?? 15000
+  const timeoutMs = opts.timeoutMs ?? 20000
   const timeoutCtrl = new AbortController()
   let timer: ReturnType<typeof setTimeout> | null = null
 
   const onParentAbort = () => timeoutCtrl.abort(signal?.reason)
   if (signal) {
-    if (signal.aborted) return null
+    if (signal.aborted) return { refinement: null, status: 'error' }
     signal.addEventListener('abort', onParentAbort, { once: true })
   }
   if (timeoutMs > 0) {
     timer = setTimeout(() => timeoutCtrl.abort(new Error('VLM layout refinement timed out')), timeoutMs)
   }
 
+  // Coalesce concurrent cold-start vision-model discovery so simultaneous pages don't duplicate
+  // failing IMAGE_UNSUPPORTED probes against a text-only auxiliary model.
+  let ownsDiscovery = false
+  let releaseDiscovery = (): void => {}
+  const needsInitialDiscovery =
+    resolvedVisionModel === undefined && !resolvedVisionUsesAuxiliaryRole && !vlmAllUnsupported
+
   try {
+    if (needsInitialDiscovery) {
+      if (vlmDiscoveryPromise) {
+        await waitForPromiseOrAbort(vlmDiscoveryPromise, timeoutCtrl.signal)
+        if (timeoutCtrl.signal.aborted) return { refinement: null, status: 'error' }
+        if (vlmAllUnsupported) return { refinement: null, status: 'unsupported' }
+      } else {
+        ownsDiscovery = true
+        vlmDiscoveryPromise = new Promise<void>((resolve) => {
+          releaseDiscovery = resolve
+        })
+      }
+    }
+
     const safeW = Math.max(1, layout.width)
     const safeH = Math.max(1, layout.height)
     const r4 = (n: number) => Math.round(n * 1000) / 1000
 
-    const compactBlocks = layout.blocks.slice(0, 60).map((b) => ({
+    const compactBlocks = layout.blocks.slice(0, 65).map((b) => ({
       id: b.id,
       kind: b.kind,
       align: b.align ?? 'left',
       box: [r4(b.x / safeW), r4(b.y / safeH), r4(b.width / safeW), r4(b.height / safeH)],
-      text: b.text.slice(0, 72),
+      text: b.text.slice(0, 80),
     }))
-    const compactRegions = layout.nonTextRegions.slice(0, 24).map((r) => ({
+    const compactRegions = layout.nonTextRegions.slice(0, 28).map((r) => ({
       id: r.id,
       kind: r.kind,
       box: [r4(r.x / safeW), r4(r.y / safeH), r4(r.width / safeW), r4(r.height / safeH)],
     }))
 
     const systemPrompt = [
-      'You are an academic PDF layout verification assistant. Inspect the rendered page image alongside the geometric blocks/regions already extracted by PDF.js.',
-      'Return ONLY minimal JSON corrections when you spot genuine layout errors:',
-      '- `regions`: normalized [0..1] boxes (`xNorm, yNorm, wNorm, hNorm`) for missed/mis-sized `figure`, `table`, or `formula` plates, or `ignore` for false-positive figure crops.',
-      '- `reclassify`: fix wrong `kind` or `align` (`left`|`center`|`right`) on an existing `blockId`.',
-      '- `mergeBlockIds`: groups of existing `blockId`s that belong to one split formula/paragraph.',
-      '- `dropBlockIds`: existing `blockId`s that are leaked chart axis ticks, diagram node labels, or watermarks.',
+      'You are an academic PDF layout verification assistant. Carefully inspect the rendered page image alongside the candidate text `blocks` and `nonTextRegions` already extracted by PDF.js.',
+      'Return strict JSON matching the schema ONLY when you spot genuine layout errors to fix:',
+      '1. `regions`: normalized [0..1] boxes (`xNorm, yNorm, wNorm, hNorm`) with `kind` in `"figure" | "table" | "formula" | "ignore"`:',
+      '   - Correct any figure/chart/table/algorithm bounding box that clips part of a diagram OR accidentally swallows a separate caption, title, or algorithm header (set `captionBlockId` if a caption block belongs to it).',
+      '   - Flag side-by-side algorithms, structured tables, or diagrams explicitly as separate `"table"` (for tables & algorithm pseudocode boxes) or `"figure"` (for plots/diagrams/architecture charts) regions.',
+      '   - Use `kind: "ignore"` to remove false-positive figure crops that only cover normal prose or whitespace.',
+      '2. `dropBlockIds`: exact existing `blockId`s that are leaked diagram node labels, chart axis ticks, legend fragments inside figures, or page watermarks.',
+      '3. `reclassify`: fix misclassified captions (`caption`), display equations (`formula`), section headings (`heading`), running headers/footers (`header-footer`), or horizontal alignment (`align: "left" | "center" | "right"`) on existing `blockId`s.',
+      '4. `mergeBlockIds`: groups of existing `blockId`s that belong to a single split formula, caption, or paragraph.',
       'If the existing geometric layout is already accurate, return `{}`.',
       'Only reference exact `blockId`s from the input and output valid JSON only.',
     ].join('\n')
@@ -654,39 +935,173 @@ export async function refinePageLayoutWithVlm(
       nonTextRegions: compactRegions,
     })
 
-    const res = await llm.complete({
-      role: 'auxiliary',
-      system: systemPrompt,
-      prompt: userPrompt,
-      images: [pageImageDataUrl],
-      json: true,
-      jsonSchema: VLM_LAYOUT_SCHEMA,
-      jsonMaxRetries: 1,
-      allowImageFallback: false,
-      temperature: 0.1,
-      signal: timeoutCtrl.signal,
-    })
-
-    if (res?.imageFallbackUsed) {
-      vlmCapability = 'unsupported'
-      return null
-    }
-    vlmCapability = 'supported'
-
-    const parsed = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || '')
-    if (!parsed) return null
-
     const validBlockIds = new Set(layout.blocks.map((b) => b.id))
-    return validateVlmRefinement(parsed, validBlockIds)
-  } catch (err) {
-    if (isVisionUnsupportedError(err)) {
-      vlmCapability = 'unsupported'
+
+    const runSingleAttempt = async (target: {
+      useAuxiliaryRole?: boolean
+      model?: VlmModelChoice
+      key: string
+      label?: string
+    }): Promise<VlmLayoutAssistResult> => {
+      if (timeoutCtrl.signal.aborted) {
+        return { refinement: null, status: 'error', modelName: target.model?.model ?? target.label }
+      }
+      try {
+        const res = await llm.complete({
+          ...(target.useAuxiliaryRole ? { role: 'auxiliary' as const } : { model: target.model }),
+          system: systemPrompt,
+          prompt: userPrompt,
+          images: [pageImageDataUrl],
+          json: true,
+          jsonSchema: VLM_LAYOUT_SCHEMA,
+          jsonMaxRetries: 1,
+          allowImageFallback: false,
+          temperature: 0.1,
+          signal: timeoutCtrl.signal,
+        })
+
+        const actualModel = parseModelSelection(res?.model)
+        const actualKey = actualModel ? makeModelKey(actualModel) : target.key
+        const modelName = actualModel?.model ?? target.model?.model ?? target.label
+
+        if (res?.imageFallbackUsed) {
+          vlmCapabilityByModel.set(target.key, 'unsupported')
+          vlmCapabilityByModel.set(actualKey, 'unsupported')
+          return { refinement: null, status: 'unsupported', modelName }
+        }
+
+        vlmCapabilityByModel.set(target.key, 'supported')
+        vlmCapabilityByModel.set(actualKey, 'supported')
+        if (target.useAuxiliaryRole) {
+          resolvedVisionUsesAuxiliaryRole = true
+          if (actualModel) resolvedVisionModel = actualModel
+        } else {
+          resolvedVisionModel = actualModel ?? target.model ?? null
+        }
+
+        const parsed = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || '')
+        if (!parsed) {
+          return { refinement: null, status: 'checked', modelName }
+        }
+        const refinement = validateVlmRefinement(parsed, validBlockIds)
+        return {
+          refinement,
+          status: refinement ? 'applied' : 'checked',
+          modelName,
+        }
+      } catch (err) {
+        const modelName = target.model?.model ?? target.label
+        if (isVisionUnsupportedError(err)) {
+          vlmCapabilityByModel.set(target.key, 'unsupported')
+          return { refinement: null, status: 'unsupported', modelName }
+        }
+        return { refinement: null, status: 'error', modelName }
+      }
     }
-    return null
+
+    // Fast path 1: auxiliary role was already verified multimodal in this session
+    if (
+      resolvedVisionUsesAuxiliaryRole &&
+      vlmCapabilityByModel.get(AUXILIARY_ROLE_KEY) !== 'unsupported'
+    ) {
+      const res = await runSingleAttempt({
+        useAuxiliaryRole: true,
+        key: AUXILIARY_ROLE_KEY,
+        label: resolvedVisionModel?.model,
+      })
+      if (res.status !== 'unsupported') return res
+      resolvedVisionUsesAuxiliaryRole = false
+    }
+
+    // Fast path 2: an explicit fallback vision model was already verified in this session
+    if (
+      resolvedVisionModel &&
+      vlmCapabilityByModel.get(makeModelKey(resolvedVisionModel)) !== 'unsupported'
+    ) {
+      const key = makeModelKey(resolvedVisionModel)
+      const res = await runSingleAttempt({
+        model: resolvedVisionModel,
+        key,
+        label: resolvedVisionModel.model,
+      })
+      if (res.status !== 'unsupported') return res
+      resolvedVisionModel = undefined
+    }
+
+    // Step 1: Try effective `auxiliary` model first (fast & cheap if multimodal)
+    let triedAnyUnsupported = false
+    if (vlmCapabilityByModel.get(AUXILIARY_ROLE_KEY) !== 'unsupported') {
+      const auxRes = await runSingleAttempt({
+        useAuxiliaryRole: true,
+        key: AUXILIARY_ROLE_KEY,
+      })
+      if (auxRes.status !== 'unsupported') return auxRes
+      triedAnyUnsupported = true
+    } else {
+      triedAnyUnsupported = true
+    }
+
+    // Step 2: `auxiliary` returned IMAGE_UNSUPPORTED -> auto-discover vision model from catalog
+    const modelsData = await fetchModelsCatalogCached()
+    const effective = asPlainRecord(modelsData?.effective)
+    const auxEffective = parseModelSelection(effective?.auxiliary)
+    const excludeKeys = new Set<string>()
+    if (auxEffective) {
+      const auxEffectiveKey = makeModelKey(auxEffective)
+      vlmCapabilityByModel.set(auxEffectiveKey, 'unsupported')
+      excludeKeys.add(auxEffectiveKey)
+    }
+
+    const candidates = collectFallbackVisionCandidates(modelsData, excludeKeys).slice(
+      0,
+      MAX_VLM_FALLBACK_PROBES,
+    )
+
+    for (const cand of candidates) {
+      if (timeoutCtrl.signal.aborted) {
+        return { refinement: null, status: 'error' }
+      }
+      const key = makeModelKey(cand)
+      const attempt = await runSingleAttempt({
+        model: cand,
+        key,
+        label: cand.model,
+      })
+      if (attempt.status === 'applied' || attempt.status === 'checked') {
+        return attempt
+      }
+      if (attempt.status === 'error') {
+        // Transient error: do NOT mark VLM globally unsupported
+        return attempt
+      }
+      triedAnyUnsupported = true
+    }
+
+    if (triedAnyUnsupported) {
+      vlmAllUnsupported = true
+      resolvedVisionModel = null
+      resolvedVisionUsesAuxiliaryRole = false
+    }
+    return { refinement: null, status: 'unsupported' }
   } finally {
+    if (ownsDiscovery) {
+      vlmDiscoveryPromise = null
+      releaseDiscovery()
+    }
     if (timer) clearTimeout(timer)
     if (signal) signal.removeEventListener('abort', onParentAbort)
   }
+}
+
+/**
+ * Backward-compatible wrapper around `refinePageLayoutWithVlmDetailed` returning
+ * `VlmLayoutRefinement | null`.
+ */
+export async function refinePageLayoutWithVlm(
+  opts: RefinePageLayoutWithVlmOptions,
+): Promise<VlmLayoutRefinement | null> {
+  const res = await refinePageLayoutWithVlmDetailed(opts)
+  return res.refinement
 }
 
 export type KatexRenderFn = (tex: string, displayMode: boolean) => { html: string; ok: boolean }

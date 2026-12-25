@@ -17782,23 +17782,145 @@ ${firstPagesText.slice(0, 4800)}` : ""
     }
     return { zhTitle, summary, highlights, tags };
   }
-  var vlmCapability = "unknown";
-  function getVlmCapabilityState() {
-    return vlmCapability;
+  var AUXILIARY_ROLE_KEY = "__role:auxiliary__";
+  var MAX_VLM_FALLBACK_PROBES = 4;
+  var MODELS_CATALOG_CACHE_TTL_MS = 6e4;
+  var vlmCapabilityByModel = /* @__PURE__ */ new Map();
+  var resolvedVisionModel = void 0;
+  var resolvedVisionUsesAuxiliaryRole = false;
+  var vlmAllUnsupported = false;
+  var vlmDiscoveryPromise = null;
+  var cachedModelsCatalog = null;
+  function makeModelKey(sel) {
+    return `${sel.provider}:${sel.model}`;
+  }
+  function getVlmCapabilityState(modelKey) {
+    if (modelKey) {
+      return vlmCapabilityByModel.get(modelKey) ?? "unknown";
+    }
+    if (vlmAllUnsupported) return "unsupported";
+    if (resolvedVisionUsesAuxiliaryRole || resolvedVisionModel) return "supported";
+    for (const state of vlmCapabilityByModel.values()) {
+      if (state === "supported") return "supported";
+    }
+    return "unknown";
   }
   function isVisionUnsupportedError(err) {
     const rec = err && typeof err === "object" ? err : null;
-    const code = String(rec?.code ?? "").toUpperCase();
+    const code = String(rec?.code ?? "").trim().toUpperCase();
+    const status = typeof rec?.status === "number" ? rec.status : void 0;
     const msg = err instanceof Error ? err.message : String(rec?.message ?? err ?? "");
     if (/IMAGE_UNSUPPORTED|UNSUPPORTED_IMAGE|VISION_NOT_SUPPORTED|MULTIMODAL_NOT_SUPPORTED/i.test(code)) {
       return true;
+    }
+    if (/^(?:ABORTED|TIMEOUT|TRANSPORT|RATE_LIMIT|LLM_INVALID_JSON|NETWORK_ERROR|BAD_GATEWAY|SERVICE_UNAVAILABLE)$/.test(
+      code
+    )) {
+      return false;
+    }
+    if (status !== void 0 && [401, 403, 429, 499, 500, 502, 503, 504].includes(status)) {
+      return false;
     }
     const haystack = `${code} ${msg}`;
     return /(?:does\s+not|doesn't|not|cannot|can't|unable\s+to|no)\s+(?:support|accept|handle|process|allow)[\s\S]{0,40}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
       haystack
     ) || /\b(?:image|images|image_url|input_image|vision|multimodal)\b[\s\S]{0,40}(?:not\s+supported|unsupported|not\s+allowed|not\s+accepted|only\s+supported\s+by|disabled|disallowed)/i.test(
       haystack
-    ) || /\bunsupported\s+(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(haystack) || /\b(?:text[\s-]only|only\s+supports?\s+text)\b/i.test(haystack);
+    ) || /\bunsupported[\s\S]{0,20}\b(?:image|images|vision|multimodal|image_url|input_image)\b/i.test(
+      haystack
+    ) || /\b(?:text[\s-]only|only\s+supports?\s+text)\b/i.test(haystack);
+  }
+  var KNOWN_VISION_MODEL_RE = /(?:gemini|gpt-(?!3\.5)|claude|deepseek-v4-pro|(?:^|[-_/])vl(?:$|[-_/0-9])|vision|multimodal)/i;
+  var FAST_VISION_MODEL_RE = /(?:flash|mini|haiku|sonnet|lite|turbo|fast|4o-mini|2\.5-flash|2\.0-flash)/i;
+  function isExplicitVisionFlag(entry) {
+    if (!entry) return false;
+    if (entry.supportsVision === true || entry.vision === true || entry.multimodal === true) return true;
+    if (entry.capabilities?.vision === true || entry.capabilities?.image === true || entry.capabilities?.multimodal === true) {
+      return true;
+    }
+    if (Array.isArray(entry.modalities) && entry.modalities.some((m) => /image|vision/i.test(String(m)))) {
+      return true;
+    }
+    return false;
+  }
+  function isExplicitNonVisionFlag(entry) {
+    if (!entry) return false;
+    if (entry.supportsVision === false) return true;
+    if (entry.capabilities?.vision === false && entry.capabilities?.image === false) return true;
+    return false;
+  }
+  function parseModelSelection(value) {
+    const rec = asPlainRecord(value);
+    if (!rec) return null;
+    const provider = typeof rec.provider === "string" ? rec.provider.trim() : "";
+    const model = typeof rec.model === "string" ? rec.model.trim() : "";
+    if (!provider || !model) return null;
+    const reasoningEffort = typeof rec.reasoningEffort === "string" && rec.reasoningEffort.trim() ? rec.reasoningEffort.trim() : void 0;
+    return reasoningEffort ? { provider, model, reasoningEffort } : { provider, model };
+  }
+  async function fetchModelsCatalogCached() {
+    const now = Date.now();
+    if (cachedModelsCatalog && now - cachedModelsCatalog.fetchedAt < MODELS_CATALOG_CACHE_TTL_MS) {
+      return cachedModelsCatalog.data;
+    }
+    const llm = typeof window !== "undefined" ? window.DSHApp?.llm : void 0;
+    if (!llm?.getModels) return null;
+    try {
+      const res = await llm.getModels();
+      const data = asPlainRecord(res);
+      cachedModelsCatalog = { fetchedAt: now, data };
+      return data;
+    } catch {
+      return cachedModelsCatalog?.data ?? null;
+    }
+  }
+  function collectFallbackVisionCandidates(modelsData, excludeKeys) {
+    if (!modelsData) return [];
+    const effective = asPlainRecord(modelsData.effective);
+    const primary = parseModelSelection(effective?.primary);
+    const catalog = asPlainRecord(modelsData.catalog);
+    const rawGroups = Array.isArray(catalog?.groups) ? catalog.groups : [];
+    const catalogByKey = /* @__PURE__ */ new Map();
+    for (const grp of rawGroups) {
+      if (!grp || typeof grp.id !== "string" || !Array.isArray(grp.models)) continue;
+      for (const m of grp.models) {
+        if (!m || typeof m.id !== "string") continue;
+        catalogByKey.set(`${grp.id}:${m.id}`, m);
+      }
+    }
+    const ranked = /* @__PURE__ */ new Map();
+    const consider = (choice, entry, baseBonus) => {
+      const key = makeModelKey(choice);
+      if (excludeKeys.has(key)) return;
+      if (vlmCapabilityByModel.get(key) === "unsupported") return;
+      if (isExplicitNonVisionFlag(entry)) return;
+      const explicitVision = isExplicitVisionFlag(entry);
+      const haystack = `${choice.provider}/${choice.model} ${entry?.name ?? ""} ${entry?.description ?? ""}`;
+      const familyVision = KNOWN_VISION_MODEL_RE.test(haystack);
+      if (!explicitVision && !familyVision && baseBonus <= 0) return;
+      let score = baseBonus;
+      if (explicitVision) score += 100;
+      else if (familyVision) score += 50;
+      if (FAST_VISION_MODEL_RE.test(choice.model)) score += 15;
+      if (vlmCapabilityByModel.get(key) === "supported") score += 200;
+      const prev = ranked.get(key);
+      if (!prev || score > prev.score) {
+        ranked.set(key, { choice, key, score });
+      }
+    };
+    if (primary) {
+      const pKey = makeModelKey(primary);
+      const pEntry = catalogByKey.get(pKey);
+      consider(primary, pEntry, 25);
+    }
+    for (const grp of rawGroups) {
+      if (!grp || typeof grp.id !== "string" || !Array.isArray(grp.models)) continue;
+      for (const m of grp.models) {
+        if (!m || typeof m.id !== "string") continue;
+        consider({ provider: grp.id, model: m.id }, m, 0);
+      }
+    }
+    return Array.from(ranked.values()).sort((a, b) => b.score - a.score).map((item) => item.choice);
   }
   var VALID_BLOCK_KINDS = /* @__PURE__ */ new Set([
     "title",
@@ -17890,45 +18012,77 @@ ${firstPagesText.slice(0, 4800)}` : ""
     }
     return out;
   }
-  async function refinePageLayoutWithVlm(opts) {
-    if (vlmCapability === "unsupported") return null;
+  function waitForPromiseOrAbort(promise, signal) {
+    if (signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      const onAbort = () => resolve();
+      signal.addEventListener("abort", onAbort, { once: true });
+      promise.finally(() => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      });
+    });
+  }
+  async function refinePageLayoutWithVlmDetailed(opts) {
+    if (vlmAllUnsupported) return { refinement: null, status: "unsupported" };
     const llm = typeof window !== "undefined" ? window.DSHApp?.llm : void 0;
-    if (!llm?.complete || !opts.pageImageDataUrl) return null;
+    if (!llm?.complete || !opts.pageImageDataUrl) {
+      return { refinement: null, status: "error" };
+    }
     const { page, paperTitle, layout, pageImageDataUrl, signal } = opts;
-    const timeoutMs = opts.timeoutMs ?? 15e3;
+    const timeoutMs = opts.timeoutMs ?? 2e4;
     const timeoutCtrl = new AbortController();
     let timer2 = null;
     const onParentAbort = () => timeoutCtrl.abort(signal?.reason);
     if (signal) {
-      if (signal.aborted) return null;
+      if (signal.aborted) return { refinement: null, status: "error" };
       signal.addEventListener("abort", onParentAbort, { once: true });
     }
     if (timeoutMs > 0) {
       timer2 = setTimeout(() => timeoutCtrl.abort(new Error("VLM layout refinement timed out")), timeoutMs);
     }
+    let ownsDiscovery = false;
+    let releaseDiscovery = () => {
+    };
+    const needsInitialDiscovery = resolvedVisionModel === void 0 && !resolvedVisionUsesAuxiliaryRole && !vlmAllUnsupported;
     try {
+      if (needsInitialDiscovery) {
+        if (vlmDiscoveryPromise) {
+          await waitForPromiseOrAbort(vlmDiscoveryPromise, timeoutCtrl.signal);
+          if (timeoutCtrl.signal.aborted) return { refinement: null, status: "error" };
+          if (vlmAllUnsupported) return { refinement: null, status: "unsupported" };
+        } else {
+          ownsDiscovery = true;
+          vlmDiscoveryPromise = new Promise((resolve) => {
+            releaseDiscovery = resolve;
+          });
+        }
+      }
       const safeW = Math.max(1, layout.width);
       const safeH = Math.max(1, layout.height);
       const r4 = (n) => Math.round(n * 1e3) / 1e3;
-      const compactBlocks = layout.blocks.slice(0, 60).map((b) => ({
+      const compactBlocks = layout.blocks.slice(0, 65).map((b) => ({
         id: b.id,
         kind: b.kind,
         align: b.align ?? "left",
         box: [r4(b.x / safeW), r4(b.y / safeH), r4(b.width / safeW), r4(b.height / safeH)],
-        text: b.text.slice(0, 72)
+        text: b.text.slice(0, 80)
       }));
-      const compactRegions = layout.nonTextRegions.slice(0, 24).map((r) => ({
+      const compactRegions = layout.nonTextRegions.slice(0, 28).map((r) => ({
         id: r.id,
         kind: r.kind,
         box: [r4(r.x / safeW), r4(r.y / safeH), r4(r.width / safeW), r4(r.height / safeH)]
       }));
       const systemPrompt = [
-        "You are an academic PDF layout verification assistant. Inspect the rendered page image alongside the geometric blocks/regions already extracted by PDF.js.",
-        "Return ONLY minimal JSON corrections when you spot genuine layout errors:",
-        "- `regions`: normalized [0..1] boxes (`xNorm, yNorm, wNorm, hNorm`) for missed/mis-sized `figure`, `table`, or `formula` plates, or `ignore` for false-positive figure crops.",
-        "- `reclassify`: fix wrong `kind` or `align` (`left`|`center`|`right`) on an existing `blockId`.",
-        "- `mergeBlockIds`: groups of existing `blockId`s that belong to one split formula/paragraph.",
-        "- `dropBlockIds`: existing `blockId`s that are leaked chart axis ticks, diagram node labels, or watermarks.",
+        "You are an academic PDF layout verification assistant. Carefully inspect the rendered page image alongside the candidate text `blocks` and `nonTextRegions` already extracted by PDF.js.",
+        "Return strict JSON matching the schema ONLY when you spot genuine layout errors to fix:",
+        '1. `regions`: normalized [0..1] boxes (`xNorm, yNorm, wNorm, hNorm`) with `kind` in `"figure" | "table" | "formula" | "ignore"`:',
+        "   - Correct any figure/chart/table/algorithm bounding box that clips part of a diagram OR accidentally swallows a separate caption, title, or algorithm header (set `captionBlockId` if a caption block belongs to it).",
+        '   - Flag side-by-side algorithms, structured tables, or diagrams explicitly as separate `"table"` (for tables & algorithm pseudocode boxes) or `"figure"` (for plots/diagrams/architecture charts) regions.',
+        '   - Use `kind: "ignore"` to remove false-positive figure crops that only cover normal prose or whitespace.',
+        "2. `dropBlockIds`: exact existing `blockId`s that are leaked diagram node labels, chart axis ticks, legend fragments inside figures, or page watermarks.",
+        '3. `reclassify`: fix misclassified captions (`caption`), display equations (`formula`), section headings (`heading`), running headers/footers (`header-footer`), or horizontal alignment (`align: "left" | "center" | "right"`) on existing `blockId`s.',
+        "4. `mergeBlockIds`: groups of existing `blockId`s that belong to a single split formula, caption, or paragraph.",
         "If the existing geometric layout is already accurate, return `{}`.",
         "Only reference exact `blockId`s from the input and output valid JSON only."
       ].join("\n");
@@ -17939,33 +18093,131 @@ ${firstPagesText.slice(0, 4800)}` : ""
         blocks: compactBlocks,
         nonTextRegions: compactRegions
       });
-      const res = await llm.complete({
-        role: "auxiliary",
-        system: systemPrompt,
-        prompt: userPrompt,
-        images: [pageImageDataUrl],
-        json: true,
-        jsonSchema: VLM_LAYOUT_SCHEMA,
-        jsonMaxRetries: 1,
-        allowImageFallback: false,
-        temperature: 0.1,
-        signal: timeoutCtrl.signal
-      });
-      if (res?.imageFallbackUsed) {
-        vlmCapability = "unsupported";
-        return null;
-      }
-      vlmCapability = "supported";
-      const parsed = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || "");
-      if (!parsed) return null;
       const validBlockIds = new Set(layout.blocks.map((b) => b.id));
-      return validateVlmRefinement(parsed, validBlockIds);
-    } catch (err) {
-      if (isVisionUnsupportedError(err)) {
-        vlmCapability = "unsupported";
+      const runSingleAttempt = async (target) => {
+        if (timeoutCtrl.signal.aborted) {
+          return { refinement: null, status: "error", modelName: target.model?.model ?? target.label };
+        }
+        try {
+          const res = await llm.complete({
+            ...target.useAuxiliaryRole ? { role: "auxiliary" } : { model: target.model },
+            system: systemPrompt,
+            prompt: userPrompt,
+            images: [pageImageDataUrl],
+            json: true,
+            jsonSchema: VLM_LAYOUT_SCHEMA,
+            jsonMaxRetries: 1,
+            allowImageFallback: false,
+            temperature: 0.1,
+            signal: timeoutCtrl.signal
+          });
+          const actualModel = parseModelSelection(res?.model);
+          const actualKey = actualModel ? makeModelKey(actualModel) : target.key;
+          const modelName = actualModel?.model ?? target.model?.model ?? target.label;
+          if (res?.imageFallbackUsed) {
+            vlmCapabilityByModel.set(target.key, "unsupported");
+            vlmCapabilityByModel.set(actualKey, "unsupported");
+            return { refinement: null, status: "unsupported", modelName };
+          }
+          vlmCapabilityByModel.set(target.key, "supported");
+          vlmCapabilityByModel.set(actualKey, "supported");
+          if (target.useAuxiliaryRole) {
+            resolvedVisionUsesAuxiliaryRole = true;
+            if (actualModel) resolvedVisionModel = actualModel;
+          } else {
+            resolvedVisionModel = actualModel ?? target.model ?? null;
+          }
+          const parsed = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || "");
+          if (!parsed) {
+            return { refinement: null, status: "checked", modelName };
+          }
+          const refinement = validateVlmRefinement(parsed, validBlockIds);
+          return {
+            refinement,
+            status: refinement ? "applied" : "checked",
+            modelName
+          };
+        } catch (err) {
+          const modelName = target.model?.model ?? target.label;
+          if (isVisionUnsupportedError(err)) {
+            vlmCapabilityByModel.set(target.key, "unsupported");
+            return { refinement: null, status: "unsupported", modelName };
+          }
+          return { refinement: null, status: "error", modelName };
+        }
+      };
+      if (resolvedVisionUsesAuxiliaryRole && vlmCapabilityByModel.get(AUXILIARY_ROLE_KEY) !== "unsupported") {
+        const res = await runSingleAttempt({
+          useAuxiliaryRole: true,
+          key: AUXILIARY_ROLE_KEY,
+          label: resolvedVisionModel?.model
+        });
+        if (res.status !== "unsupported") return res;
+        resolvedVisionUsesAuxiliaryRole = false;
       }
-      return null;
+      if (resolvedVisionModel && vlmCapabilityByModel.get(makeModelKey(resolvedVisionModel)) !== "unsupported") {
+        const key = makeModelKey(resolvedVisionModel);
+        const res = await runSingleAttempt({
+          model: resolvedVisionModel,
+          key,
+          label: resolvedVisionModel.model
+        });
+        if (res.status !== "unsupported") return res;
+        resolvedVisionModel = void 0;
+      }
+      let triedAnyUnsupported = false;
+      if (vlmCapabilityByModel.get(AUXILIARY_ROLE_KEY) !== "unsupported") {
+        const auxRes = await runSingleAttempt({
+          useAuxiliaryRole: true,
+          key: AUXILIARY_ROLE_KEY
+        });
+        if (auxRes.status !== "unsupported") return auxRes;
+        triedAnyUnsupported = true;
+      } else {
+        triedAnyUnsupported = true;
+      }
+      const modelsData = await fetchModelsCatalogCached();
+      const effective = asPlainRecord(modelsData?.effective);
+      const auxEffective = parseModelSelection(effective?.auxiliary);
+      const excludeKeys = /* @__PURE__ */ new Set();
+      if (auxEffective) {
+        const auxEffectiveKey = makeModelKey(auxEffective);
+        vlmCapabilityByModel.set(auxEffectiveKey, "unsupported");
+        excludeKeys.add(auxEffectiveKey);
+      }
+      const candidates = collectFallbackVisionCandidates(modelsData, excludeKeys).slice(
+        0,
+        MAX_VLM_FALLBACK_PROBES
+      );
+      for (const cand of candidates) {
+        if (timeoutCtrl.signal.aborted) {
+          return { refinement: null, status: "error" };
+        }
+        const key = makeModelKey(cand);
+        const attempt = await runSingleAttempt({
+          model: cand,
+          key,
+          label: cand.model
+        });
+        if (attempt.status === "applied" || attempt.status === "checked") {
+          return attempt;
+        }
+        if (attempt.status === "error") {
+          return attempt;
+        }
+        triedAnyUnsupported = true;
+      }
+      if (triedAnyUnsupported) {
+        vlmAllUnsupported = true;
+        resolvedVisionModel = null;
+        resolvedVisionUsesAuxiliaryRole = false;
+      }
+      return { refinement: null, status: "unsupported" };
     } finally {
+      if (ownsDiscovery) {
+        vlmDiscoveryPromise = null;
+        releaseDiscovery();
+      }
       if (timer2) clearTimeout(timer2);
       if (signal) signal.removeEventListener("abort", onParentAbort);
     }
@@ -21396,13 +21648,19 @@ ${joined}`);
     layouts = /* @__PURE__ */ new Map();
     pageGraphics = /* @__PURE__ */ new Map();
     vlmRefinedPages = /* @__PURE__ */ new Set();
+    vlmActivePages = /* @__PURE__ */ new Set();
+    vlmModelByPage = /* @__PURE__ */ new Map();
     translationStore = null;
     translationVersions = /* @__PURE__ */ new Map();
     pageStatuses = /* @__PURE__ */ new Map();
     pageErrors = /* @__PURE__ */ new Map();
     translateQueue = [];
-    translatingActive = false;
+    inFlightPages = /* @__PURE__ */ new Set();
+    maxTranslateConcurrency = 4;
+    concurrencyResolved = false;
     translateGeneration = 0;
+    saveChainPromise = Promise.resolve();
+    savePending = false;
     zoomRenderTimer = null;
     observer = null;
     scrollRafId = null;
@@ -21547,7 +21805,10 @@ ${text2.slice(0, 2600)}`);
     async loadPaper(paper, pdfBytes, initialMode) {
       this.translateGeneration += 1;
       this.translateQueue = [];
-      this.translatingActive = false;
+      this.inFlightPages.clear();
+      this.vlmActivePages.clear();
+      this.vlmModelByPage.clear();
+      this.notifyTranslatingCount();
       this.hideSelectionPopover();
       if (this.observer) {
         this.observer.disconnect();
@@ -21572,6 +21833,7 @@ ${text2.slice(0, 2600)}`);
       this.currentPaper = paper;
       if (initialMode) this.mode = initialMode;
       this.zoomMode = "fit-width";
+      void this.ensureTranslateConcurrency();
       const pdfjs = await loadPdfJs();
       const dataCopy = new Uint8Array(pdfBytes.byteLength);
       dataCopy.set(pdfBytes);
@@ -21587,13 +21849,15 @@ ${text2.slice(0, 2600)}`);
       const translatedPages = [];
       for (const [pageStr, entry] of Object.entries(this.translationStore.pages)) {
         const pNum = Number(pageStr);
-        if (pNum > 0 && entry && Object.keys(entry.blocks).length > 0) {
-          this.pageStatuses.set(pNum, "done");
-          this.translationVersions.set(pNum, 1);
+        if (pNum > 0 && entry) {
           if (entry.vlmRefined) {
             this.vlmRefinedPages.add(pNum);
           }
-          translatedPages.push(pNum);
+          if (Object.keys(entry.blocks).length > 0) {
+            this.pageStatuses.set(pNum, "done");
+            this.translationVersions.set(pNum, 1);
+            translatedPages.push(pNum);
+          }
         }
       }
       translatedPages.sort((a, b) => a - b);
@@ -21793,6 +22057,8 @@ ${text2.slice(0, 2600)}`);
       if (force && this.translationStore) {
         delete this.translationStore.pages[clamped];
         this.vlmRefinedPages.delete(clamped);
+        this.vlmActivePages.delete(clamped);
+        this.vlmModelByPage.delete(clamped);
         this.layouts.delete(clamped);
         this.pageErrors.delete(clamped);
         this.pageStatuses.set(clamped, "queued");
@@ -21801,8 +22067,40 @@ ${text2.slice(0, 2600)}`);
       }
       this.enqueueTranslation(clamped, true);
     }
+    /**
+     * Enqueues all remaining untranslated pages in the document (prioritizing from `currentPage`
+     * forward, then wrapping around from page 1) into the concurrent translation pool.
+     */
+    translateAllRemainingPages() {
+      if (!this.pdfDoc || !this.currentPaper || !this.translationStore) return 0;
+      const orderedPages = [];
+      for (let p = this.currentPage; p <= this.numPages; p += 1) orderedPages.push(p);
+      for (let p = 1; p < this.currentPage; p += 1) orderedPages.push(p);
+      let added = 0;
+      for (const p of orderedPages) {
+        const existing = this.translationStore.pages[p];
+        if (existing && Object.keys(existing.blocks).length > 0) continue;
+        if (this.inFlightPages.has(p) || this.translateQueue.includes(p)) continue;
+        this.translateQueue.push(p);
+        this.pageErrors.delete(p);
+        this.pageStatuses.set(p, "queued");
+        this.callbacks.onTranslateStatusChange?.(p, "queued");
+        this.updateSlotStatusBadge(p);
+        added += 1;
+      }
+      this.notifyTranslatingCount();
+      if (added > 0 || this.translateQueue.length > 0) {
+        void this.ensureTranslateConcurrency().then(() => this.drainTranslationQueue());
+        this.drainTranslationQueue();
+      }
+      return added;
+    }
     destroy() {
       this.translateGeneration += 1;
+      this.translateQueue = [];
+      this.inFlightPages.clear();
+      this.vlmActivePages.clear();
+      this.notifyTranslatingCount();
       if (this.zoomRenderTimer) clearTimeout(this.zoomRenderTimer);
       if (this.scrollRafId !== null) {
         cancelAnimationFrame(this.scrollRafId);
@@ -22031,6 +22329,7 @@ ${text2.slice(0, 2600)}`);
         <div class="pr-page-bar-left">
           <span class="pr-page-label dsh-num">\u7B2C ${pageNum} \u9875</span>
           ${colBadge ? `<span class="pr-meta-pill">${colBadge}</span>` : ""}
+          ${this.renderVlmBadgeHtml(pageNum)}
         </div>
         <div class="pr-page-bar-right">
           ${targetMode !== "original" ? `<span class="pr-status-pill" data-status="${status}">${statusText}</span>` : ""}
@@ -22579,19 +22878,89 @@ ${text2.slice(0, 2600)}`);
       }
       this.currentSelectionCtx = null;
     }
-    /* ---------------- 100% Pure Direct LLM Translation Queue (ZERO DSH SESSIONS!) ---------------- */
-    schedulePageTranslation(page) {
-      this.enqueueTranslation(page, true);
-      if (page + 1 <= this.numPages) {
-        this.enqueueTranslation(page + 1, false);
+    /* ---------------- 100% Pure Direct LLM Concurrent Translation Pool (ZERO DSH SESSIONS!) ---------------- */
+    async ensureTranslateConcurrency() {
+      if (this.concurrencyResolved) return;
+      this.concurrencyResolved = true;
+      try {
+        const res = await window.DSHApp?.llm?.getModels?.();
+        const maxQ = res?.llmQueue?.maxConcurrency;
+        const next = Math.min(6, Math.max(3, Math.floor((typeof maxQ === "number" && Number.isFinite(maxQ) && maxQ > 0 ? maxQ : 12) / 3)));
+        this.maxTranslateConcurrency = next;
+        if (this.translateQueue.length > 0 && this.inFlightPages.size < this.maxTranslateConcurrency) {
+          this.drainTranslationQueue();
+        }
+      } catch {
+        this.maxTranslateConcurrency = 4;
       }
+    }
+    notifyTranslatingCount() {
+      this.callbacks.onTranslatingCountChange?.(this.inFlightPages.size, this.translateQueue.length);
+    }
+    enqueueSaveTranslationStore() {
+      const store2 = this.translationStore;
+      if (!store2) return Promise.resolve();
+      if (this.savePending) {
+        return this.saveChainPromise;
+      }
+      this.savePending = true;
+      const targetPaperId = store2.paperId;
+      const nextSave = this.saveChainPromise.catch(() => {
+      }).then(async () => {
+        this.savePending = false;
+        if (!this.translationStore || this.translationStore.paperId !== targetPaperId) return;
+        await saveTranslationStore(this.translationStore);
+      });
+      this.saveChainPromise = nextSave;
+      return nextSave;
+    }
+    isPageNearViewport(pageNum) {
+      const slot = this.slots.get(pageNum);
+      if (!slot) return false;
+      if (slot.renderedMode !== null) return true;
+      if (Math.abs(pageNum - this.currentPage) <= 2) return true;
+      const scrollViewport = this.containerEl.parentElement;
+      if (!scrollViewport) return false;
+      const vRect = scrollViewport.getBoundingClientRect();
+      const r = slot.rowEl.getBoundingClientRect();
+      return r.bottom >= vRect.top - 520 && r.top <= vRect.bottom + 520;
+    }
+    schedulePageTranslation(page) {
+      if (!this.currentPaper || !this.translationStore) return;
+      const windowPages = [page, page + 1, page + 2, page + 3, page - 1, page + 4].filter(
+        (p) => p >= 1 && p <= this.numPages
+      );
+      const prioritized = [];
+      for (const p of windowPages) {
+        const existing = this.translationStore.pages[p];
+        if (existing && Object.keys(existing.blocks).length > 0) continue;
+        if (this.inFlightPages.has(p)) continue;
+        if (!prioritized.includes(p)) prioritized.push(p);
+      }
+      if (prioritized.length === 0) {
+        this.drainTranslationQueue();
+        return;
+      }
+      const prioritizedSet = new Set(prioritized);
+      this.translateQueue = [
+        ...prioritized,
+        ...this.translateQueue.filter((p) => !prioritizedSet.has(p))
+      ];
+      for (const p of prioritized) {
+        this.pageErrors.delete(p);
+        this.pageStatuses.set(p, "queued");
+        this.callbacks.onTranslateStatusChange?.(p, "queued");
+        this.updateSlotStatusBadge(p);
+      }
+      this.notifyTranslatingCount();
+      void this.ensureTranslateConcurrency().then(() => this.drainTranslationQueue());
+      this.drainTranslationQueue();
     }
     enqueueTranslation(page, highPriority) {
       if (!this.currentPaper || !this.translationStore) return;
       const existing = this.translationStore.pages[page];
       if (existing && Object.keys(existing.blocks).length > 0) return;
-      const st = this.pageStatuses.get(page);
-      if (st === "translating") return;
+      if (this.inFlightPages.has(page)) return;
       this.translateQueue = this.translateQueue.filter((p) => p !== page);
       if (highPriority) {
         this.translateQueue.unshift(page);
@@ -22602,19 +22971,19 @@ ${text2.slice(0, 2600)}`);
       this.pageStatuses.set(page, "queued");
       this.callbacks.onTranslateStatusChange?.(page, "queued");
       this.updateSlotStatusBadge(page);
-      if (!this.translatingActive) {
-        void this.drainTranslationQueue();
-      }
+      this.notifyTranslatingCount();
+      void this.ensureTranslateConcurrency().then(() => this.drainTranslationQueue());
+      this.drainTranslationQueue();
     }
     async capturePageJpegForVlm(pageNum) {
       const existingCanvas = this.slots.get(pageNum)?.canvas;
-      if (existingCanvas && existingCanvas.width > 0 && existingCanvas.height > 0) {
-        return encodeCanvasForVlmJpeg(existingCanvas, 1024, 0.78);
+      if (existingCanvas && existingCanvas.width > 0 && existingCanvas.height > 0 && Math.max(existingCanvas.width, existingCanvas.height) >= 960) {
+        return encodeCanvasForVlmJpeg(existingCanvas, 1280, 0.82);
       }
       if (!this.pdfDoc) return null;
       try {
         const pdfPage = await this.pdfDoc.getPage(pageNum);
-        const viewport = pdfPage.getViewport({ scale: 1 });
+        const viewport = pdfPage.getViewport({ scale: 1.5 });
         const offscreen = document.createElement("canvas");
         offscreen.width = Math.max(1, Math.round(viewport.width));
         offscreen.height = Math.max(1, Math.round(viewport.height));
@@ -22623,101 +22992,156 @@ ${text2.slice(0, 2600)}`);
         ctx.fillStyle = "#FFFFFF";
         ctx.fillRect(0, 0, offscreen.width, offscreen.height);
         await pdfPage.render({ canvasContext: ctx, viewport }).promise;
-        return encodeCanvasForVlmJpeg(offscreen, 1024, 0.78);
+        return encodeCanvasForVlmJpeg(offscreen, 1280, 0.82);
       } catch {
+        if (existingCanvas && existingCanvas.width > 0 && existingCanvas.height > 0) {
+          return encodeCanvasForVlmJpeg(existingCanvas, 1280, 0.82);
+        }
         return null;
       }
     }
-    async drainTranslationQueue() {
-      if (this.translatingActive) return;
-      this.translatingActive = true;
+    drainTranslationQueue() {
       const gen = this.translateGeneration;
+      while (gen === this.translateGeneration && this.inFlightPages.size < this.maxTranslateConcurrency && this.translateQueue.length > 0) {
+        const page = this.translateQueue.shift();
+        if (!this.currentPaper || !this.translationStore) break;
+        if (this.inFlightPages.has(page)) continue;
+        if (this.translationStore.pages[page] && Object.keys(this.translationStore.pages[page].blocks).length > 0) {
+          continue;
+        }
+        this.inFlightPages.add(page);
+        void this.runTranslateWorker(page, gen);
+      }
+      this.notifyTranslatingCount();
+    }
+    async runTranslateWorker(page, gen) {
       try {
-        while (this.translateQueue.length > 0 && gen === this.translateGeneration) {
-          const page = this.translateQueue.shift();
-          if (!this.currentPaper || !this.translationStore) break;
-          if (this.translationStore.pages[page] && Object.keys(this.translationStore.pages[page].blocks).length > 0) {
-            continue;
-          }
-          this.pageStatuses.set(page, "translating");
-          this.callbacks.onTranslateStatusChange?.(page, "translating");
-          this.updateSlotStatusBadge(page);
+        if (gen !== this.translateGeneration || !this.currentPaper || !this.translationStore) return;
+        this.pageStatuses.set(page, "translating");
+        this.callbacks.onTranslateStatusChange?.(page, "translating");
+        this.updateSlotStatusBadge(page);
+        if (this.isPageNearViewport(page)) {
           await this.renderPage(page, true);
+        }
+        let layout = await this.ensurePageLayout(page);
+        if (!layout || gen !== this.translateGeneration || !this.currentPaper || !this.translationStore) {
+          return;
+        }
+        let vlmRefined = this.vlmRefinedPages.has(page);
+        const graphics = this.pageGraphics.get(page);
+        const assist = shouldUseVlmLayoutAssist(layout, graphics);
+        if (assist.needed && getVlmCapabilityState() !== "unsupported" && !vlmRefined) {
+          this.vlmActivePages.add(page);
+          this.updateSlotStatusBadge(page);
           try {
-            let layout = await this.ensurePageLayout(page);
-            if (!layout || gen !== this.translateGeneration) continue;
-            let vlmRefined = this.vlmRefinedPages.has(page);
-            const graphics = this.pageGraphics.get(page);
-            const assist = shouldUseVlmLayoutAssist(layout, graphics);
-            if (assist.needed && getVlmCapabilityState() !== "unsupported" && !vlmRefined) {
-              const pageJpeg = await this.capturePageJpegForVlm(page);
-              if (gen !== this.translateGeneration) break;
-              if (pageJpeg) {
-                const refinement = await refinePageLayoutWithVlm({
-                  page,
-                  paperTitle: this.currentPaper.title,
-                  layout,
-                  pageImageDataUrl: pageJpeg
-                });
-                if (gen !== this.translateGeneration) break;
-                if (refinement) {
-                  layout = applyVlmLayoutRefinement(layout, refinement);
-                  this.layouts.set(page, layout);
-                  this.vlmRefinedPages.add(page);
-                  vlmRefined = true;
-                }
+            const pageJpeg = await this.capturePageJpegForVlm(page);
+            if (gen !== this.translateGeneration || !this.currentPaper) return;
+            if (pageJpeg) {
+              const vlmRes = await refinePageLayoutWithVlmDetailed({
+                page,
+                paperTitle: this.currentPaper.title,
+                layout,
+                pageImageDataUrl: pageJpeg
+              });
+              if (gen !== this.translateGeneration) return;
+              if (vlmRes.status === "applied" && vlmRes.refinement) {
+                layout = applyVlmLayoutRefinement(layout, vlmRes.refinement);
+                this.layouts.set(page, layout);
+                this.vlmRefinedPages.add(page);
+                if (vlmRes.modelName) this.vlmModelByPage.set(page, vlmRes.modelName);
+                vlmRefined = true;
+              } else if (vlmRes.status === "checked") {
+                this.vlmRefinedPages.add(page);
+                if (vlmRes.modelName) this.vlmModelByPage.set(page, vlmRes.modelName);
+                vlmRefined = true;
               }
             }
-            const targets = layout.blocks.filter((b) => b.translatable && b.text.length >= 3);
-            if (targets.length === 0) {
-              this.pageStatuses.set(page, "done");
+          } finally {
+            this.vlmActivePages.delete(page);
+            if (gen === this.translateGeneration) {
               this.updateSlotStatusBadge(page);
-              continue;
             }
-            const parsedMap = await translatePageBlocksPureLlm(
-              this.currentPaper.title,
-              page,
-              targets
-            );
-            if (gen !== this.translateGeneration) break;
-            this.translationStore.pages[page] = {
-              page,
-              translatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-              layoutVersion: CURRENT_LAYOUT_VERSION,
-              ...vlmRefined ? { vlmRefined: true } : {},
-              blocks: parsedMap
-            };
-            await saveTranslationStore(this.translationStore);
-            const translatedPages = Object.keys(this.translationStore.pages).map((k) => Number(k)).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
-            this.callbacks.onTranslatedPagesChange?.(translatedPages);
-            this.translationVersions.set(page, (this.translationVersions.get(page) ?? 0) + 1);
-            this.pageStatuses.set(page, "done");
-            this.pageErrors.delete(page);
-            this.callbacks.onTranslateStatusChange?.(page, "done");
-            await this.renderPage(page, true);
-          } catch (err) {
-            if (gen !== this.translateGeneration) break;
-            const errMsg = err instanceof Error ? err.message : String(err);
-            console.warn(`[paper-reader] pure-API translate page ${page} failed:`, errMsg);
-            this.pageErrors.set(page, errMsg);
-            this.pageStatuses.set(page, "error");
-            this.callbacks.onTranslateStatusChange?.(page, "error");
-            this.updateSlotStatusBadge(page);
-            this.callbacks.onToast?.(`\u7B2C ${page} \u9875\u7FFB\u8BD1\u5931\u8D25\uFF1A${errMsg}`, "error");
           }
         }
+        const targets = layout.blocks.filter((b) => b.translatable && b.text.length >= 3);
+        if (targets.length === 0) {
+          this.pageStatuses.set(page, "done");
+          this.callbacks.onTranslateStatusChange?.(page, "done");
+          this.updateSlotStatusBadge(page);
+          return;
+        }
+        const parsedMap = await translatePageBlocksPureLlm(
+          this.currentPaper.title,
+          page,
+          targets
+        );
+        if (gen !== this.translateGeneration || !this.translationStore) return;
+        this.translationStore.pages[page] = {
+          page,
+          translatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          layoutVersion: CURRENT_LAYOUT_VERSION,
+          ...vlmRefined ? { vlmRefined: true } : {},
+          blocks: parsedMap
+        };
+        await this.enqueueSaveTranslationStore();
+        if (gen !== this.translateGeneration || !this.translationStore) return;
+        const translatedPages = Object.keys(this.translationStore.pages).map((k) => Number(k)).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+        this.callbacks.onTranslatedPagesChange?.(translatedPages);
+        this.translationVersions.set(page, (this.translationVersions.get(page) ?? 0) + 1);
+        this.pageStatuses.set(page, "done");
+        this.pageErrors.delete(page);
+        this.callbacks.onTranslateStatusChange?.(page, "done");
+        this.updateSlotStatusBadge(page);
+        if (this.isPageNearViewport(page)) {
+          await this.renderPage(page, true);
+        }
+      } catch (err) {
+        if (gen !== this.translateGeneration) return;
+        const errMsg = err instanceof Error ? err.message : String(err);
+        console.warn(`[paper-reader] pure-API translate page ${page} failed:`, errMsg);
+        this.pageErrors.set(page, errMsg);
+        this.pageStatuses.set(page, "error");
+        this.callbacks.onTranslateStatusChange?.(page, "error");
+        this.updateSlotStatusBadge(page);
+        this.callbacks.onToast?.(`\u7B2C ${page} \u9875\u7FFB\u8BD1\u5931\u8D25\uFF1A${errMsg}`, "error");
       } finally {
-        this.translatingActive = false;
+        this.vlmActivePages.delete(page);
+        if (gen === this.translateGeneration) {
+          this.inFlightPages.delete(page);
+          this.notifyTranslatingCount();
+          this.drainTranslationQueue();
+        }
       }
     }
+    renderVlmBadgeHtml(pageNum) {
+      if (this.vlmActivePages.has(pageNum)) {
+        return '<span class="pr-meta-pill pr-vlm-pill is-running" data-vlm-pill="1" title="\u89C6\u89C9\u6A21\u578B\u6B63\u5728\u6838\u5BF9\u672C\u9875\u56FE\u8868\u3001\u7B97\u6CD5\u6846\u4E0E\u516C\u5F0F\u8FB9\u754C">\u89C6\u89C9\u6392\u7248\u4E2D\u2026</span>';
+      }
+      if (this.vlmRefinedPages.has(pageNum)) {
+        const modelName = this.vlmModelByPage.get(pageNum);
+        const tip = modelName ? `\u5DF2\u901A\u8FC7\u89C6\u89C9\u6A21\u578B (${escapeHtml(modelName)}) \u6821\u51C6\u672C\u9875\u7248\u9762\u7ED3\u6784` : "\u5DF2\u901A\u8FC7\u89C6\u89C9\u6A21\u578B\u6821\u51C6\u672C\u9875\u7248\u9762\u7ED3\u6784";
+        return `<span class="pr-meta-pill pr-vlm-pill is-done" data-vlm-pill="1" title="${tip}">\u89C6\u89C9\u5DF2\u6821</span>`;
+      }
+      return "";
+    }
     renderSheetEmptyStateHtml(page, status) {
-      if (status === "translating" || status === "queued") {
+      if (this.vlmActivePages.has(page)) {
         return `
         <div class="pr-sheet-state-badge">
           <span class="pr-dot-pulse"></span>
-          <span>${status === "translating" ? `\u6B63\u5728\u7FFB\u8BD1\u7B2C ${page} \u9875\u2026` : `\u7B49\u5F85\u7FFB\u8BD1\u7B2C ${page} \u9875`}</span>
+          <span>\u89C6\u89C9\u6392\u7248\u6821\u51C6\u7B2C ${page} \u9875\u2026</span>
         </div>
-        <p class="pr-sheet-state-hint">\u7EAF API \u8F85\u52A9\u6A21\u578B\u4FDD\u7559\u539F\u59CB\u680F\u5BBD\u3001KaTeX \u516C\u5F0F\u4E0E\u6761\u4EF6\u8BCD\u7FFB\u8BD1\uFF0C\u5B8C\u6210\u540E\u81EA\u52A8\u7F13\u5B58\u5230\u672C\u5730\u3002</p>
+        <p class="pr-sheet-state-hint">\u6B63\u5728\u8C03\u7528\u89C6\u89C9\u6A21\u578B\u6838\u5BF9\u56FE\u8868\u3001\u7B97\u6CD5\u6846\u4E0E\u516C\u5F0F\u8FB9\u754C\uFF0C\u6821\u51C6\u5B8C\u6210\u540E\u7ACB\u5373\u5E76\u53D1\u751F\u6210\u4E2D\u6587\u8BD1\u6587\u3002</p>
+      `;
+      }
+      if (status === "translating" || status === "queued") {
+        const vlmDone = this.vlmRefinedPages.has(page);
+        return `
+        <div class="pr-sheet-state-badge">
+          <span class="pr-dot-pulse"></span>
+          <span>${status === "translating" ? `\u6B63\u5728\u7FFB\u8BD1\u7B2C ${page} \u9875\u2026` : `\u7B49\u5F85\u5E76\u53D1\u7FFB\u8BD1\u7B2C ${page} \u9875`}</span>
+        </div>
+        <p class="pr-sheet-state-hint">${vlmDone ? "\u5DF2\u5B8C\u6210\u89C6\u89C9\u7248\u9762\u6821\u51C6\uFF0C\u7EAF API \u8F85\u52A9\u6A21\u578B\u6B63\u5728\u4FDD\u7559\u539F\u59CB\u680F\u5BBD\u4E0E KaTeX \u516C\u5F0F\u751F\u6210\u8BD1\u6587\u3002" : "\u7EAF API \u8F85\u52A9\u6A21\u578B\u5E76\u53D1\u7FFB\u8BD1\u5E76\u4FDD\u7559\u539F\u59CB\u680F\u5BBD\u3001KaTeX \u516C\u5F0F\u4E0E\u6761\u4EF6\u8BCD\uFF0C\u5B8C\u6210\u540E\u81EA\u52A8\u7F13\u5B58\u5230\u672C\u5730\u3002"}</p>
       `;
       }
       if (status === "error") {
@@ -22742,6 +23166,20 @@ ${text2.slice(0, 2600)}`);
       if (pill) {
         pill.dataset.status = status;
         pill.textContent = this.formatStatusLabel(status);
+      }
+      const barLeft = slot.rowEl.querySelector(".pr-page-bar-left");
+      if (barLeft) {
+        const existingVlm = barLeft.querySelector("[data-vlm-pill]");
+        const nextHtml = this.renderVlmBadgeHtml(page);
+        if (nextHtml) {
+          if (existingVlm) {
+            existingVlm.outerHTML = nextHtml;
+          } else {
+            barLeft.insertAdjacentHTML("beforeend", nextHtml);
+          }
+        } else if (existingVlm) {
+          existingVlm.remove();
+        }
       }
       const sheetState = slot.rowEl.querySelector(".pr-sheet-state");
       if (sheetState) {
@@ -55097,6 +55535,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const [importStatus, setImportStatus] = (0, import_react53.useState)(null);
     const [dropActive, setDropActive] = (0, import_react53.useState)(false);
     const [attachments, setAttachments] = (0, import_react53.useState)([]);
+    const [translatingStats, setTranslatingStats] = (0, import_react53.useState)({
+      active: 0,
+      queued: 0
+    });
     const [toastState, setToastState] = (0, import_react53.useState)(null);
     const papersRef = (0, import_react53.useRef)(papers);
     papersRef.current = papers;
@@ -55381,6 +55823,12 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
             (prev) => prev.map((p) => p.id === paper.id ? { ...p, translatedPages } : p)
           );
         },
+        onTranslatingCountChange: (activeCount, queuedCount) => {
+          if (canceled) return;
+          setTranslatingStats(
+            (prev) => prev.active === activeCount && prev.queued === queuedCount ? prev : { active: activeCount, queued: queuedCount }
+          );
+        },
         onSelectionAction: (action, ctx) => {
           if (canceled) return;
           setQaOpen(true);
@@ -55485,6 +55933,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       })();
       return () => {
         canceled = true;
+        setTranslatingStats({ active: 0, queued: 0 });
         resizeObserver?.disconnect();
         snipCtrl.destroy();
         viewer.destroy();
@@ -55756,6 +56205,42 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
                 ] })
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "pr-topbar-right", "data-dsh-no-drag": true, children: [
+                mode !== "original" && (translatingStats.active > 0 || translatingStats.queued > 0 ? /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
+                  "button",
+                  {
+                    type: "button",
+                    className: "pr-concurrent-pill dsh-num",
+                    title: translatingStats.queued > 0 ? `\u6B63\u5728\u5E76\u53D1\u7FFB\u8BD1 ${translatingStats.active} \u9875\uFF0C\u961F\u5217\u4E2D\u7B49\u5F85 ${translatingStats.queued} \u9875\uFF1B\u70B9\u51FB\u5C06\u5168\u6587\u5269\u4F59\u9875\u9762\u4E5F\u52A0\u5165\u5E76\u53D1\u961F\u5217` : `\u6B63\u5728\u5E76\u53D1\u7FFB\u8BD1 ${translatingStats.active} \u9875\uFF1B\u70B9\u51FB\u5C06\u5168\u6587\u5269\u4F59\u9875\u9762\u4E5F\u52A0\u5165\u5E76\u53D1\u961F\u5217`,
+                    onClick: () => {
+                      const added = viewerRef.current?.translateAllRemainingPages() ?? 0;
+                      if (added > 0) {
+                        showToast(`\u5DF2\u5C06\u5168\u6587\u5176\u4F59 ${added} \u9875\u52A0\u5165\u5E76\u53D1\u7FFB\u8BD1\u961F\u5217`, "info");
+                      } else {
+                        showToast("\u5168\u6587\u672A\u8BD1\u9875\u9762\u5747\u5DF2\u5728\u5E76\u53D1\u961F\u5217\u4E2D", "info");
+                      }
+                    },
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "pr-dot-pulse" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { children: translatingStats.active > 0 ? `\u5E76\u53D1\u7FFB\u8BD1 ${translatingStats.active} \u9875` : `\u7B49\u5F85\u7FFB\u8BD1 ${translatingStats.queued} \u9875` })
+                    ]
+                  }
+                ) : numPages > 0 && (activePaper.translatedPages?.length ?? 0) < numPages && /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    className: "pr-ghost-btn pr-translate-all-btn",
+                    title: "\u4F7F\u7528\u5E76\u53D1\u961F\u5217\u5E76\u884C\u7FFB\u8BD1\u5168\u6587\u6240\u6709\u672A\u8BD1\u9875\u9762",
+                    onClick: () => {
+                      const added = viewerRef.current?.translateAllRemainingPages() ?? 0;
+                      if (added > 0) {
+                        showToast(`\u5DF2\u542F\u52A8\u5E76\u53D1\u7FFB\u8BD1\u5269\u4F59 ${added} \u9875\u2026`, "info");
+                      } else {
+                        showToast("\u5168\u6587\u6240\u6709\u9875\u9762\u5747\u5DF2\u7FFB\u8BD1\u5B8C\u6210", "success");
+                      }
+                    },
+                    children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { children: "\u5E76\u53D1\u8BD1\u5168\u6587" })
+                  }
+                )),
                 /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "pr-seg pr-seg-interact", role: "tablist", "aria-label": "\u4EA4\u4E92\u6A21\u5F0F", children: [
                   /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
                     "button",
