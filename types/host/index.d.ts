@@ -47,6 +47,7 @@ export interface CreateAppCenterServicesOptions {
         bundlePath: string;
         launched: boolean;
     };
+    openBuildPanel?: (appId: string, sessionId: string, appName?: string) => boolean;
 }
 /**
  * Mounts the 4 domain `TypertRemoteService`s, aggregate `ctx.appCenter`,

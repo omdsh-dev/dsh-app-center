@@ -209,6 +209,10 @@ export interface AppProvidedAction {
     allowDsh?: boolean;
     /** Default exposure to other DSH plugins via appCenterCapabilities (default true). */
     allowPlugins?: boolean;
+    /** Expose this action as a scoped agent tool ONLY inside this app's own runtime sessions (default false). */
+    exposeToSelfRuntime?: boolean;
+    /** Optional clean tool name (matching /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/) when exposed to self-runtime sessions. */
+    runtimeToolName?: string;
 }
 export interface ActionExposureFlags {
     allowOtherApps: boolean;
@@ -254,6 +258,8 @@ export interface ExposedCapabilityInfo {
     outputSchema?: Record<string, unknown>;
     exposure: ActionExposureFlags;
     dshToolName?: string;
+    exposeToSelfRuntime?: boolean;
+    runtimeToolName?: string;
     online: boolean;
 }
 export interface AppCapabilityCatalogEntry {
@@ -853,15 +859,37 @@ export interface StartCreateResult {
     sessionId: string;
     presetId: string;
 }
+export interface StartIterateRegion {
+    x?: number;
+    y?: number;
+    w?: number;
+    h?: number;
+    viewportWidth?: number;
+    viewportHeight?: number;
+}
 export interface StartIterateRequest {
     appId: string;
     instruction?: string;
     skipSelfVerify?: boolean;
     model?: ModelSelectionChoice;
+    screenshotDataUrl?: string;
+    region?: StartIterateRegion;
+    domHint?: string;
+    hasAnnotations?: boolean;
+    openBuildPanel?: boolean;
 }
 export interface StartIterateResult {
     sessionId: string;
     presetId: string;
+    buildPanelOpened?: boolean;
+    imageFallbackUsed?: boolean;
+}
+export interface OpenBuildPanelRequest {
+    appId: string;
+    sessionId: string;
+}
+export interface OpenBuildPanelResult {
+    opened: boolean;
 }
 export interface GetCreationPromptStatusRequest {
     sessionId: string;
@@ -1028,4 +1056,9 @@ export declare function resolveActionExposure(action: Pick<AppProvidedAction, 'a
  * Builds a deterministic DSH Agent tool name matching `[a-zA-Z0-9_-]+` (max 64 chars).
  */
 export declare function buildDshToolName(appId: string, actionName: string): string;
+/**
+ * Builds the scoped tool name exposed to an app's own runtime sessions.
+ * Uses `action.runtimeToolName` when declared and safe, otherwise `buildDshToolName`.
+ */
+export declare function buildSelfRuntimeToolName(appId: string, action: Pick<AppProvidedAction, 'name' | 'runtimeToolName'>): string;
 export declare function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undefined;

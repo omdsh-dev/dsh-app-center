@@ -20022,7 +20022,9 @@ var AppProvidedActionSchema = external_exports.object({
   readOnly: external_exports.boolean().optional().describe("Whether the action is side-effect free."),
   allowOtherApps: external_exports.boolean().optional().describe("Default exposure to other App Center apps (default true)."),
   allowDsh: external_exports.boolean().optional().describe("Default exposure as a DSH Agent tool (default false)."),
-  allowPlugins: external_exports.boolean().optional().describe("Default exposure to other DSH plugins (default true).")
+  allowPlugins: external_exports.boolean().optional().describe("Default exposure to other DSH plugins (default true)."),
+  exposeToSelfRuntime: external_exports.boolean().optional().describe("Expose this capability as a scoped tool ONLY inside this app\u2019s own runtime sessions (default false)."),
+  runtimeToolName: external_exports.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/).optional().describe("Optional clean tool name when exposed to this app\u2019s own runtime sessions.")
 }).describe("One capability action declared in app.json provides.actions.");
 var AppProvidesConfigSchema = external_exports.object({
   actions: external_exports.array(AppProvidedActionSchema).describe("Exposed capability actions.")
@@ -20041,6 +20043,8 @@ var ExposedCapabilityInfoSchema = external_exports.object({
   outputSchema: external_exports.record(external_exports.string(), external_exports.unknown()).optional(),
   exposure: ActionExposureFlagsSchema,
   dshToolName: external_exports.string().optional().describe("Registered DSH Agent tool name when allowDsh is enabled."),
+  exposeToSelfRuntime: external_exports.boolean().optional().describe("True when exposed as a scoped tool to the owning app\u2019s own runtime sessions."),
+  runtimeToolName: external_exports.string().optional().describe("Scoped self-runtime tool name when exposeToSelfRuntime is enabled."),
   online: external_exports.boolean().describe("True when ready to accept calls without waking.")
 }).describe("Runtime descriptor for one capability action exposed by an installed app.");
 var AppCapabilityCatalogEntrySchema = external_exports.object({
@@ -20548,15 +20552,37 @@ var StartCreateResultSchema = external_exports.object({
   sessionId: external_exports.string(),
   presetId: external_exports.string()
 });
+var StartIterateRegionSchema = external_exports.object({
+  x: external_exports.number().optional(),
+  y: external_exports.number().optional(),
+  w: external_exports.number().optional(),
+  h: external_exports.number().optional(),
+  viewportWidth: external_exports.number().optional(),
+  viewportHeight: external_exports.number().optional()
+}).describe("Normalized or viewport region selected in the quick-edit annotation overlay.");
 var StartIterateRequestSchema = external_exports.object({
   appId: external_exports.string().min(1).describe("Existing app identifier to iterate on."),
   instruction: external_exports.string().optional(),
   skipSelfVerify: external_exports.boolean().optional(),
-  model: ModelSelectionChoiceSchema.optional()
+  model: ModelSelectionChoiceSchema.optional(),
+  screenshotDataUrl: external_exports.string().optional().describe("Optional PNG/JPEG data URL of annotated quick-edit screenshot (<= 6MB)."),
+  region: StartIterateRegionSchema.optional(),
+  domHint: external_exports.string().optional().describe("Optional DOM element hint near the annotated region."),
+  hasAnnotations: external_exports.boolean().optional().describe("Whether visual annotations were drawn."),
+  openBuildPanel: external_exports.boolean().optional().describe("Open the standalone Swift Build Panel popup for this iteration session.")
 });
 var StartIterateResultSchema = external_exports.object({
   sessionId: external_exports.string(),
-  presetId: external_exports.string()
+  presetId: external_exports.string(),
+  buildPanelOpened: external_exports.boolean().optional(),
+  imageFallbackUsed: external_exports.boolean().optional()
+});
+var OpenBuildPanelRequestSchema = external_exports.object({
+  appId: external_exports.string().min(1).describe("Owning app identifier."),
+  sessionId: external_exports.string().min(1).describe("Active build or iteration session identifier.")
+});
+var OpenBuildPanelResultSchema = external_exports.object({
+  opened: external_exports.boolean().describe("Whether the standalone Swift Build Panel popup was opened or focused.")
 });
 var GetCreationPromptStatusRequestSchema = external_exports.object({
   sessionId: external_exports.string().min(1).describe("Creation or iteration session identifier.")
@@ -20913,6 +20939,13 @@ var APP_CENTER_REMOTE_SPEC = {
       "Start an iteration agent session for an existing app.",
       StartIterateRequestSchema,
       StartIterateResultSchema
+    ),
+    "appCenterBuilds/openBuildPanel": unaryWithRequest(
+      "appCenterBuilds",
+      "openBuildPanel",
+      "Open or focus the standalone Swift Build Panel popup for an app iteration session.",
+      OpenBuildPanelRequestSchema,
+      OpenBuildPanelResultSchema
     ),
     "appCenterBuilds/getCreationPromptStatus": unaryWithRequest(
       "appCenterBuilds",
@@ -23133,6 +23166,7 @@ function createAppCenterApi(ctx, hooks) {
     // ---- appCenterBuilds ----
     startCreate: (input2) => invokeRemote(ctx, "appCenterBuilds", "startCreate", [input2]),
     startIterate: (input2) => invokeRemote(ctx, "appCenterBuilds", "startIterate", [input2]),
+    openBuildPanel: (input2) => invokeRemote(ctx, "appCenterBuilds", "openBuildPanel", [input2]),
     getCreationPromptStatus: (sessionId) => invokeRemote(ctx, "appCenterBuilds", "getCreationPromptStatus", [
       { sessionId }
     ]),
@@ -34415,303 +34449,6 @@ function QuickEditOverlay({
     }
   );
 }
-function clampWidth(value, minWidth, maxWidth) {
-  const safeMin = Math.max(0, Math.min(minWidth, maxWidth));
-  const safeMax = Math.max(safeMin, maxWidth);
-  if (!Number.isFinite(value)) return safeMin;
-  return Math.round(Math.min(safeMax, Math.max(safeMin, value)));
-}
-function readStoredWidth(storageKey, defaultWidth, minWidth, maxWidth) {
-  if (!storageKey || typeof window === "undefined") {
-    return clampWidth(defaultWidth, minWidth, maxWidth);
-  }
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (raw !== null) {
-      const parsed = Number(raw);
-      if (Number.isFinite(parsed) && parsed > 0) {
-        return clampWidth(parsed, minWidth, maxWidth);
-      }
-    }
-  } catch {
-  }
-  return clampWidth(defaultWidth, minWidth, maxWidth);
-}
-function writeStoredWidth(storageKey, width) {
-  if (!storageKey || typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(storageKey, String(Math.round(width)));
-  } catch {
-  }
-}
-function useResizableWidth({
-  storageKey,
-  defaultWidth,
-  minWidth,
-  maxWidth,
-  side,
-  step = 16,
-  onResize,
-  onResizeEnd
-}) {
-  const [width, setWidthState] = (0, import_react18.useState)(
-    () => readStoredWidth(storageKey, defaultWidth, minWidth, maxWidth)
-  );
-  const [isDragging, setIsDragging] = (0, import_react18.useState)(false);
-  const latestOnResize = (0, import_react18.useRef)(onResize);
-  latestOnResize.current = onResize;
-  const latestOnResizeEnd = (0, import_react18.useRef)(onResizeEnd);
-  latestOnResizeEnd.current = onResizeEnd;
-  (0, import_react18.useEffect)(() => {
-    setWidthState((prev) => clampWidth(prev, minWidth, maxWidth));
-  }, [minWidth, maxWidth]);
-  const setWidth = (0, import_react18.useCallback)(
-    (next) => {
-      const clamped = clampWidth(next, minWidth, maxWidth);
-      setWidthState(clamped);
-      latestOnResize.current?.(clamped);
-    },
-    [minWidth, maxWidth]
-  );
-  const commitWidth = (0, import_react18.useCallback)(
-    (finalWidth) => {
-      const clamped = clampWidth(finalWidth, minWidth, maxWidth);
-      writeStoredWidth(storageKey, clamped);
-      latestOnResizeEnd.current?.(clamped);
-    },
-    [storageKey, minWidth, maxWidth]
-  );
-  const resetWidth = (0, import_react18.useCallback)(() => {
-    const clamped = clampWidth(defaultWidth, minWidth, maxWidth);
-    setWidthState(clamped);
-    writeStoredWidth(storageKey, clamped);
-    latestOnResize.current?.(clamped);
-    latestOnResizeEnd.current?.(clamped);
-  }, [defaultWidth, minWidth, maxWidth, storageKey]);
-  const handleProps = {
-    side,
-    currentWidth: width,
-    defaultWidth,
-    minWidth,
-    maxWidth,
-    step,
-    isDragging,
-    onWidthChange: setWidth,
-    onWidthCommit: commitWidth,
-    onReset: resetWidth,
-    onDraggingChange: setIsDragging
-  };
-  return {
-    width,
-    setWidth,
-    resetWidth,
-    isDragging,
-    handleProps
-  };
-}
-function ResizeHandle({
-  side,
-  currentWidth,
-  defaultWidth,
-  minWidth,
-  maxWidth,
-  step = 16,
-  label,
-  className,
-  isDragging: controlledDragging,
-  onWidthChange,
-  onWidthCommit,
-  onReset,
-  onDraggingChange
-}) {
-  const [internalDragging, setInternalDragging] = (0, import_react18.useState)(false);
-  const dragging = controlledDragging ?? internalDragging;
-  const widthRef = (0, import_react18.useRef)(currentWidth);
-  widthRef.current = currentWidth;
-  const setDragging = (0, import_react18.useCallback)(
-    (next) => {
-      setInternalDragging(next);
-      onDraggingChange?.(next);
-    },
-    [onDraggingChange]
-  );
-  const handlePointerDown = (0, import_react18.useCallback)(
-    (ev) => {
-      if (ev.button !== 0 && ev.pointerType === "mouse") return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      const startX = ev.clientX;
-      const startWidth = widthRef.current;
-      let latestWidth = startWidth;
-      setDragging(true);
-      const onPointerMove = (moveEv) => {
-        moveEv.preventDefault();
-        const delta = moveEv.clientX - startX;
-        const rawNext = side === "left" ? startWidth + delta : startWidth - delta;
-        const clamped = clampWidth(rawNext, minWidth, maxWidth);
-        if (clamped !== latestWidth) {
-          latestWidth = clamped;
-          onWidthChange(clamped);
-        }
-      };
-      const finishDrag = () => {
-        window.removeEventListener("pointermove", onPointerMove);
-        window.removeEventListener("pointerup", finishDrag);
-        window.removeEventListener("pointercancel", finishDrag);
-        setDragging(false);
-        onWidthCommit?.(latestWidth);
-      };
-      window.addEventListener("pointermove", onPointerMove, { passive: false });
-      window.addEventListener("pointerup", finishDrag);
-      window.addEventListener("pointercancel", finishDrag);
-    },
-    [side, minWidth, maxWidth, onWidthChange, onWidthCommit, setDragging]
-  );
-  const handleDoubleClick = (0, import_react18.useCallback)(
-    (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (onReset) {
-        onReset();
-      } else {
-        const clamped = clampWidth(defaultWidth, minWidth, maxWidth);
-        onWidthChange(clamped);
-        onWidthCommit?.(clamped);
-      }
-    },
-    [defaultWidth, minWidth, maxWidth, onReset, onWidthChange, onWidthCommit]
-  );
-  const handleKeyDown = (0, import_react18.useCallback)(
-    (ev) => {
-      const deltaStep = ev.shiftKey ? step * 3 : step;
-      let next = null;
-      if (ev.key === "ArrowLeft") {
-        next = side === "left" ? widthRef.current - deltaStep : widthRef.current + deltaStep;
-      } else if (ev.key === "ArrowRight") {
-        next = side === "left" ? widthRef.current + deltaStep : widthRef.current - deltaStep;
-      } else if (ev.key === "Home") {
-        next = minWidth;
-      } else if (ev.key === "End") {
-        next = maxWidth;
-      } else if (ev.key === "Enter" || ev.key === "0") {
-        next = defaultWidth;
-      }
-      if (next !== null) {
-        ev.preventDefault();
-        const clamped = clampWidth(next, minWidth, maxWidth);
-        onWidthChange(clamped);
-        onWidthCommit?.(clamped);
-      }
-    },
-    [side, step, minWidth, maxWidth, defaultWidth, onWidthChange, onWidthCommit]
-  );
-  const ariaLabel = label || (side === "left" ? "\u8C03\u6574\u5DE6\u4FA7\u680F\u5BBD\u5EA6\uFF08\u53CC\u51FB\u91CD\u7F6E\uFF09" : "\u8C03\u6574\u53F3\u4FA7\u680F\u5BBD\u5EA6\uFF08\u53CC\u51FB\u91CD\u7F6E\uFF09");
-  return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(import_jsx_runtime20.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
-      "div",
-      {
-        role: "separator",
-        "aria-orientation": "vertical",
-        "aria-label": ariaLabel,
-        "aria-valuemin": minWidth,
-        "aria-valuemax": maxWidth,
-        "aria-valuenow": Math.round(currentWidth),
-        tabIndex: 0,
-        title: ariaLabel,
-        className: ["dui-resize-handle", className || ""].filter(Boolean).join(" "),
-        "data-side": side,
-        "data-dragging": dragging ? "true" : void 0,
-        onPointerDown: handlePointerDown,
-        onDoubleClick: handleDoubleClick,
-        onKeyDown: handleKeyDown
-      }
-    ),
-    dragging && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "dui-resize-shield", "aria-hidden": "true" })
-  ] });
-}
-function ResizablePanel({
-  side,
-  width: controlledWidth,
-  defaultWidth = 320,
-  minWidth = 220,
-  maxWidth = 640,
-  storageKey,
-  collapsed = false,
-  step = 16,
-  handleLabel,
-  onWidthChange,
-  onResizeEnd,
-  className,
-  style,
-  children
-}) {
-  const { width: internalWidth, setWidth, resetWidth, isDragging, handleProps } = useResizableWidth({
-    storageKey,
-    defaultWidth,
-    minWidth,
-    maxWidth,
-    side,
-    step,
-    onResize: onWidthChange,
-    onResizeEnd
-  });
-  const activeWidth = controlledWidth !== void 0 ? clampWidth(controlledWidth, minWidth, maxWidth) : internalWidth;
-  const handleWidthChange = (0, import_react18.useCallback)(
-    (next) => {
-      if (controlledWidth !== void 0) {
-        onWidthChange?.(clampWidth(next, minWidth, maxWidth));
-      } else {
-        setWidth(next);
-      }
-    },
-    [controlledWidth, minWidth, maxWidth, onWidthChange, setWidth]
-  );
-  const handleReset = (0, import_react18.useCallback)(() => {
-    if (controlledWidth !== void 0) {
-      const clamped = clampWidth(defaultWidth, minWidth, maxWidth);
-      onWidthChange?.(clamped);
-      onResizeEnd?.(clamped);
-    } else {
-      resetWidth();
-    }
-  }, [controlledWidth, defaultWidth, minWidth, maxWidth, onWidthChange, onResizeEnd, resetWidth]);
-  return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(
-    "aside",
-    {
-      className: ["dui-root", "dui-resizable-panel", className || ""].filter(Boolean).join(" "),
-      "data-side": side,
-      "data-collapsed": collapsed ? "true" : void 0,
-      "data-dragging": isDragging ? "true" : void 0,
-      style: {
-        ...style,
-        width: collapsed ? 0 : `${activeWidth}px`
-      },
-      children: [
-        side === "right" && !collapsed && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
-          ResizeHandle,
-          {
-            ...handleProps,
-            currentWidth: activeWidth,
-            label: handleLabel,
-            onWidthChange: handleWidthChange,
-            onReset: handleReset
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "dui-resizable-panel-content", children }),
-        side === "left" && !collapsed && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
-          ResizeHandle,
-          {
-            ...handleProps,
-            currentWidth: activeWidth,
-            label: handleLabel,
-            onWidthChange: handleWidthChange,
-            onReset: handleReset
-          }
-        )
-      ]
-    }
-  );
-}
 
 // src/client/BuildStreamView.tsx
 var import_react20 = require("react");
@@ -42474,13 +42211,19 @@ var CSS = `
   white-space: normal;
 }
 
-/* ---- Fused 34px Sidebar Embedded View + In-Place Quick-Edit Drawer ---- */
+/* ---- Fused 34px Sidebar Embedded View ---- */
 
 .dsh-app-center-embed-shell {
+  position: relative;
+  width: 100%;
   height: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  margin: 0;
+  padding: 0;
   background: var(--ui-bg-base);
 }
 
@@ -42491,9 +42234,9 @@ var CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: calc(34px + var(--dsh-frame-top-clearance, 0px));
-  min-height: calc(34px + var(--dsh-frame-top-clearance, 0px));
-  padding: var(--dsh-frame-top-clearance, 0px) 10px 0 12px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px 0 12px;
   border-bottom: 1px solid var(--ui-line-hairline);
   background: var(--ui-bg-base);
 }
@@ -42544,6 +42287,7 @@ var CSS = `
 }
 
 .dsh-app-center-embed-icon-btn {
+  position: relative;
   appearance: none;
   flex: none;
   display: inline-flex;
@@ -42558,6 +42302,19 @@ var CSS = `
   color: var(--ui-ink-3);
   cursor: pointer;
   transition: background-color var(--ui-dur-fast) ease, color var(--ui-dur-fast) ease;
+}
+
+.dsh-app-center-embed-run-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+  box-shadow: 0 0 0 1.5px var(--ui-bg-base);
+  animation: dsh-app-center-pulse 1.6s ease-in-out infinite;
+  pointer-events: none;
 }
 
 @media (hover: hover) {
@@ -42596,7 +42353,8 @@ var CSS = `
 }
 
 .dsh-app-center-embed-workspace {
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
   min-height: 0;
   display: flex;
   overflow: hidden;
@@ -42605,67 +42363,25 @@ var CSS = `
 
 .dsh-app-center-embed-body {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--ui-bg-base);
-}
-
-.dsh-app-center-embed-drawer {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  background: var(--ui-bg-base);
-}
-
-.dsh-app-center-embed-drawer-head {
-  flex: none;
-  height: 36px;
-  padding: 0 8px 0 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border-bottom: 1px solid var(--ui-line-hairline);
-  background: var(--ui-bg-base);
-}
-
-.dsh-app-center-embed-drawer-title-group {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.dsh-app-center-embed-drawer-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ui-ink-1);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dsh-app-center-embed-drawer-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.dsh-app-center-embed-drawer-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+  background: var(--ui-bg-base);
 }
 
 .dsh-app-center-embed-iframe {
-  flex: 1;
+  flex: 1 1 auto;
   width: 100%;
   height: 100%;
+  min-height: 0;
   border: 0;
+  margin: 0;
+  padding: 0;
   display: block;
   background: var(--ui-bg-base);
 }
@@ -46710,6 +46426,7 @@ var APP_CENTER_MAIN_CHILDREN = {
 // src/client/EmbeddedAppView.tsx
 var import_react30 = require("react");
 var import_jsx_runtime32 = require("react/jsx-runtime");
+var IFRAME_SCREENSHOT_TIMEOUT_MS = 1800;
 function detectCurrentDshTheme() {
   if (typeof document === "undefined") return "light";
   const root = document.documentElement;
@@ -46723,26 +46440,9 @@ function detectCurrentDshTheme() {
   }
   return "light";
 }
-function buildQuickEditInstruction(payload) {
-  const parts = [payload.instruction.trim()];
-  if (payload.hasAnnotations) {
-    const meta3 = [`annotations=${payload.annotations.length}`];
-    if (payload.region) {
-      meta3.push(
-        `region=(x:${payload.region.x}, y:${payload.region.y}, w:${payload.region.w}, h:${payload.region.h} in ${payload.region.viewportWidth}x${payload.region.viewportHeight})`
-      );
-    }
-    if (payload.domHint) {
-      meta3.push(`target=${payload.domHint}`);
-    }
-    parts.push(`[Visual annotation context: ${meta3.join("; ")}]`);
-  }
-  return parts.join("\n\n");
-}
 function EmbeddedAppView({
   api,
   speechBridge,
-  sessionBridge,
   t,
   app,
   onAppUpdated,
@@ -46765,24 +46465,13 @@ function EmbeddedAppView({
     [pushToast]
   );
   const [quickEditOpen, setQuickEditOpen] = (0, import_react30.useState)(false);
+  const [quickEditCapturing, setQuickEditCapturing] = (0, import_react30.useState)(false);
+  const [quickEditScreenshot, setQuickEditScreenshot] = (0, import_react30.useState)(void 0);
   const [quickEditSubmitting, setQuickEditSubmitting] = (0, import_react30.useState)(false);
   const [quickEditError, setQuickEditError] = (0, import_react30.useState)(null);
-  const [drawerSessionId, setDrawerSessionId] = (0, import_react30.useState)(null);
-  const [drawerPrompt, setDrawerPrompt] = (0, import_react30.useState)("");
-  const [drawerMessages, setDrawerMessages] = (0, import_react30.useState)([]);
-  const [drawerRunning, setDrawerRunning] = (0, import_react30.useState)(false);
-  const [drawerHadRun, setDrawerHadRun] = (0, import_react30.useState)(false);
-  const [drawerElapsedSec, setDrawerElapsedSec] = (0, import_react30.useState)(0);
-  const [drawerAssistantText, setDrawerAssistantText] = (0, import_react30.useState)(void 0);
-  const [drawerTimeline, setDrawerTimeline] = (0, import_react30.useState)(void 0);
-  const [drawerActivity, setDrawerActivity] = (0, import_react30.useState)(null);
-  const [drawerError, setDrawerError] = (0, import_react30.useState)(null);
-  const [drawerSteerText, setDrawerSteerText] = (0, import_react30.useState)("");
-  const [drawerSendingSteer, setDrawerSendingSteer] = (0, import_react30.useState)(false);
-  const [drawerStopping, setDrawerStopping] = (0, import_react30.useState)(false);
-  const drawerStartedAtRef = (0, import_react30.useRef)(null);
-  const prevDrawerRunningRef = (0, import_react30.useRef)(false);
-  const drawerOptimisticRef = (0, import_react30.useRef)(null);
+  const [activeBuildSessionId, setActiveBuildSessionId] = (0, import_react30.useState)(null);
+  const [activeBuildRunning, setActiveBuildRunning] = (0, import_react30.useState)(false);
+  const prevBuildRunningRef = (0, import_react30.useRef)(false);
   const locale = (0, import_react30.useMemo)(
     () => t("cancel") === "Cancel" ? "en" : "zh",
     [t]
@@ -46827,66 +46516,35 @@ function EmbeddedAppView({
     };
   }, [postThemeToIframe]);
   (0, import_react30.useEffect)(() => {
-    if (!drawerSessionId || !drawerRunning) {
-      drawerStartedAtRef.current = null;
-      return void 0;
-    }
-    if (drawerStartedAtRef.current === null) {
-      drawerStartedAtRef.current = Date.now();
-    }
-    const id = window.setInterval(() => {
-      if (drawerStartedAtRef.current !== null) {
-        setDrawerElapsedSec(Math.max(0, Math.floor((Date.now() - drawerStartedAtRef.current) / 1e3)));
-      }
-    }, 1e3);
-    return () => window.clearInterval(id);
-  }, [drawerSessionId, drawerRunning]);
-  (0, import_react30.useEffect)(() => {
-    if (!drawerSessionId) return void 0;
+    if (!activeBuildSessionId) return void 0;
     let disposed = false;
     let timer;
     const poll = async () => {
       if (disposed) return;
-      let nextRunning = drawerRunning;
+      let nextRunning = prevBuildRunningRef.current;
       if (typeof document === "undefined" || !document.hidden) {
         try {
-          const st = await api.getCreationPromptStatus(drawerSessionId);
+          const st = await api.getCreationPromptStatus(activeBuildSessionId);
           if (disposed) return;
           nextRunning = Boolean(st.running);
-          setDrawerRunning(nextRunning);
-          if (nextRunning) setDrawerHadRun(true);
-          if (st.timeline !== void 0 && st.timeline !== null) {
-            setDrawerTimeline(st.timeline);
+          setActiveBuildRunning(nextRunning);
+          if (prevBuildRunningRef.current && !nextRunning) {
+            prevBuildRunningRef.current = false;
+            setActiveBuildSessionId(null);
+            if (!st.lastError) {
+              setReloadNonce((n) => n + 1);
+              setNotice({ kind: "status", text: t("embeddedQuickEditDoneReloaded") });
+            }
+            return;
           }
-          if (typeof st.lastAssistantText === "string" && st.lastAssistantText.trim()) {
-            setDrawerAssistantText(st.lastAssistantText);
-          }
-          if (Array.isArray(st.messages)) {
-            const normalized = normalizeAgentSessionMessages(
-              st.messages
-            );
-            const resolved = resolvePolledMessages(
-              normalized,
-              nextRunning,
-              drawerOptimisticRef.current
-            );
-            drawerOptimisticRef.current = resolved.nextOptimistic;
-            setDrawerMessages(resolved.messages);
-          }
-          setDrawerActivity(st.liveActivity ?? null);
-          setDrawerError(st.lastError ?? null);
-          if (prevDrawerRunningRef.current && !nextRunning && !st.lastError) {
-            setReloadNonce((n) => n + 1);
-            setNotice({ kind: "status", text: t("embeddedQuickEditDoneReloaded") });
-          }
-          prevDrawerRunningRef.current = nextRunning;
+          prevBuildRunningRef.current = nextRunning;
         } catch {
         }
       }
       if (!disposed) {
         timer = window.setTimeout(() => {
           void poll();
-        }, nextRunning ? 1200 : 3500);
+        }, nextRunning ? 1500 : 3e3);
       }
     };
     void poll();
@@ -46894,7 +46552,81 @@ function EmbeddedAppView({
       disposed = true;
       if (timer !== void 0) window.clearTimeout(timer);
     };
-  }, [api, drawerSessionId, t]);
+  }, [api, activeBuildSessionId, setNotice, t]);
+  const captureIframeScreenshot = (0, import_react30.useCallback)(async () => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win || typeof window === "undefined") return void 0;
+    const requestId = `qe-cap-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    return await new Promise((resolve) => {
+      let settled = false;
+      const finish = (dataUrl) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        window.removeEventListener("message", onMessage);
+        resolve(dataUrl);
+      };
+      const onMessage = (ev) => {
+        const data = ev?.data;
+        if (!data || typeof data !== "object" || data.type !== "dsh-capture-screenshot-result" || data.requestId !== requestId) {
+          return;
+        }
+        if (data.ok === true && typeof data.dataUrl === "string" && data.dataUrl.startsWith("data:image/")) {
+          finish(data.dataUrl);
+        } else {
+          finish(void 0);
+        }
+      };
+      const timer = window.setTimeout(() => finish(void 0), IFRAME_SCREENSHOT_TIMEOUT_MS);
+      window.addEventListener("message", onMessage);
+      try {
+        win.postMessage({ type: "dsh-capture-screenshot", requestId }, "*");
+      } catch {
+        finish(void 0);
+      }
+    });
+  }, []);
+  const handleQuickEditButtonClick = async () => {
+    if (quickEditCapturing) return;
+    if (activeBuildSessionId && activeBuildRunning) {
+      try {
+        const res = await api.openBuildPanel({
+          appId: app.id,
+          sessionId: activeBuildSessionId
+        });
+        if (!res.opened) {
+          api.navigateToView({
+            view: "create",
+            appId: app.id,
+            sessionId: activeBuildSessionId,
+            createdAt: (/* @__PURE__ */ new Date()).toISOString()
+          });
+        }
+      } catch {
+        api.navigateToView({
+          view: "create",
+          appId: app.id,
+          sessionId: activeBuildSessionId,
+          createdAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      }
+      return;
+    }
+    if (quickEditOpen) {
+      setQuickEditOpen(false);
+      setQuickEditScreenshot(void 0);
+      return;
+    }
+    setQuickEditError(null);
+    setQuickEditCapturing(true);
+    try {
+      const dataUrl = await captureIframeScreenshot();
+      setQuickEditScreenshot(dataUrl);
+    } finally {
+      setQuickEditCapturing(false);
+      setQuickEditOpen(true);
+    }
+  };
   const handleOpenFloating = async () => {
     if (openingFloating) return;
     setOpeningFloating(true);
@@ -46949,33 +46681,21 @@ function EmbeddedAppView({
     setQuickEditSubmitting(true);
     setQuickEditError(null);
     try {
-      const fullInstruction = buildQuickEditInstruction(payload);
       const res = await api.startIterate({
         appId: app.id,
-        instruction: fullInstruction,
-        skipSelfVerify: payload.skipSelfVerify
+        instruction: payload.instruction.trim(),
+        ...payload.screenshotDataUrl ? { screenshotDataUrl: payload.screenshotDataUrl } : {},
+        ...payload.region ? { region: payload.region } : {},
+        ...payload.domHint ? { domHint: payload.domHint } : {},
+        hasAnnotations: payload.hasAnnotations,
+        skipSelfVerify: payload.skipSelfVerify,
+        openBuildPanel: true
       });
-      const cleanPrompt = payload.instruction.trim();
-      const optId = `qe-opt-${Date.now()}`;
       setQuickEditOpen(false);
-      setDrawerSessionId(res.sessionId);
-      setDrawerPrompt(cleanPrompt);
-      if (cleanPrompt) {
-        drawerOptimisticRef.current = { id: optId, text: cleanPrompt, minCount: 1 };
-        setDrawerMessages([{ id: optId, role: "user", text: cleanPrompt, createdAt: Date.now() }]);
-      } else {
-        drawerOptimisticRef.current = null;
-        setDrawerMessages([]);
-      }
-      setDrawerRunning(true);
-      setDrawerHadRun(true);
-      prevDrawerRunningRef.current = true;
-      drawerStartedAtRef.current = Date.now();
-      setDrawerElapsedSec(0);
-      setDrawerAssistantText(void 0);
-      setDrawerTimeline(void 0);
-      setDrawerActivity(null);
-      setDrawerError(null);
+      setQuickEditScreenshot(void 0);
+      setActiveBuildSessionId(res.sessionId);
+      setActiveBuildRunning(true);
+      prevBuildRunningRef.current = true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setQuickEditError(formatText(t, "iterateStartError", { error: msg }));
@@ -46983,69 +46703,12 @@ function EmbeddedAppView({
       setQuickEditSubmitting(false);
     }
   };
-  const handleDrawerSendSteer = async (text) => {
-    const cleanText = text.trim();
-    if (!drawerSessionId || !cleanText || drawerSendingSteer) return;
-    setDrawerSendingSteer(true);
-    try {
-      const sent = await sessionBridge.steerSession(drawerSessionId, cleanText);
-      const optId = `qe-opt-${Date.now()}`;
-      if (!sent) {
-        const nextRes = await api.startIterate({
-          appId: app.id,
-          instruction: cleanText,
-          skipSelfVerify: true
-        });
-        drawerOptimisticRef.current = { id: optId, text: cleanText, minCount: 1 };
-        setDrawerMessages([{ id: optId, role: "user", text: cleanText, createdAt: Date.now() }]);
-        setDrawerSessionId(nextRes.sessionId);
-      } else {
-        setDrawerMessages((prev) => {
-          const nextMinCount = prev.length + 1;
-          drawerOptimisticRef.current = { id: optId, text: cleanText, minCount: nextMinCount };
-          return [...prev, { id: optId, role: "user", text: cleanText, createdAt: Date.now() }];
-        });
-      }
-      setDrawerSteerText("");
-      setDrawerRunning(true);
-      setDrawerHadRun(true);
-      prevDrawerRunningRef.current = true;
-      drawerStartedAtRef.current = Date.now();
-      setDrawerElapsedSec(0);
-    } catch (err) {
-      setDrawerError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setDrawerSendingSteer(false);
-    }
-  };
-  const handleDrawerStop = async () => {
-    if (!drawerSessionId || drawerStopping) return;
-    setDrawerStopping(true);
-    try {
-      await sessionBridge.cancelSession(drawerSessionId);
-      setDrawerRunning(false);
-      prevDrawerRunningRef.current = false;
-    } catch {
-    } finally {
-      setDrawerStopping(false);
-    }
-  };
-  const handlePopoutDrawer = () => {
-    if (!drawerSessionId) return;
-    api.navigateToView({
-      view: "create",
-      appId: app.id,
-      sessionId: drawerSessionId,
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-  };
   const transcribeOverride = (0, import_react30.useCallback)(
     (wavBase64) => speechBridge.transcribeAudio(wavBase64),
     [speechBridge]
   );
   const iconUrl = resolveAppIconUrl(app);
   const iframeSrc = app.embedUrl ? `${app.embedUrl}${app.embedUrl.includes("?") ? "&" : "?"}_r=${reloadNonce}` : null;
-  const drawerCompleted = !drawerRunning && drawerHadRun && !drawerError;
   return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
     "section",
     {
@@ -47060,19 +46723,20 @@ function EmbeddedAppView({
             /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-embed-name", title: app.name, children: app.name })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-header-right", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
               "button",
               {
                 type: "button",
                 className: "dsh-app-center-embed-icon-btn",
-                "data-active": quickEditOpen || Boolean(drawerSessionId) ? "true" : void 0,
+                disabled: quickEditCapturing,
+                "data-active": quickEditOpen || activeBuildRunning ? "true" : void 0,
                 "aria-label": t("embeddedQuickEdit"),
                 title: t("embeddedQuickEdit"),
-                onClick: () => {
-                  setQuickEditError(null);
-                  setQuickEditOpen((prev) => !prev);
-                },
-                children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(WandIcon, { size: 13 })
+                onClick: () => void handleQuickEditButtonClick(),
+                children: [
+                  quickEditCapturing ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(WandIcon, { size: 13 }),
+                  activeBuildRunning && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-embed-run-dot", "aria-hidden": "true" })
+                ]
               }
             ),
             hasFloatingRuntime && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
@@ -47125,161 +46789,68 @@ function EmbeddedAppView({
             renderSlot?.("app-center.embedded.toolbar", { app })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-workspace", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-body", children: [
-            iframeSrc ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
-              "iframe",
-              {
-                ref: iframeRef,
-                className: "dsh-app-center-embed-iframe",
-                src: iframeSrc,
-                title: app.name,
-                sandbox: "allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups",
-                onLoad: postThemeToIframe
-              },
-              `${app.id}:${reloadNonce}`
-            ) : /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-empty", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("h2", { className: "dsh-app-center-embed-empty-title", children: t("embeddedUnavailableTitle") }),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "dsh-app-center-embed-empty-desc", children: t("embeddedUnavailableDesc") }),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-empty-actions", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
-                  "button",
-                  {
-                    type: "button",
-                    className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
-                    onClick: () => setReloadNonce((n) => n + 1),
-                    children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(RefreshIcon, { size: 13 }),
-                      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("refresh") })
-                    ]
-                  }
-                ),
-                /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
-                  "button",
-                  {
-                    type: "button",
-                    className: "dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm",
-                    onClick: handleOpenTroubleshoot,
-                    children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("embeddedOpenTroubleshoot") })
-                  }
-                )
-              ] })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
-              QuickEditOverlay,
-              {
-                open: quickEditOpen,
-                position: "absolute",
-                locale,
-                defaultSkipSelfVerify: true,
-                submitting: quickEditSubmitting,
-                error: quickEditError,
-                voiceProps: {
-                  available: true,
-                  transcribeAudio: transcribeOverride
-                },
-                onClose: () => setQuickEditOpen(false),
-                onSubmit: handleQuickEditSubmit
-              }
-            )
-          ] }),
-          drawerSessionId && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
-            ResizablePanel,
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-embed-workspace", children: /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-body", children: [
+          iframeSrc ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+            "iframe",
             {
-              side: "right",
-              defaultWidth: 400,
-              minWidth: 300,
-              maxWidth: 720,
-              storageKey: "dsh-app-center.quickEditWidth",
-              className: "dsh-app-center-embed-drawer",
-              handleLabel: t("embeddedQuickEditResizeHandle"),
-              children: [
-                /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-drawer-head", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-drawer-title-group", children: [
-                    drawerRunning ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
-                      "span",
-                      {
-                        className: "dsh-app-center-dot",
-                        "data-state": drawerError ? "error" : drawerCompleted ? "done" : "idle",
-                        "aria-hidden": "true"
-                      }
-                    ),
-                    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-embed-drawer-title", children: t("embeddedQuickEditDrawerTitle") })
-                  ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-drawer-actions", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
-                      "button",
-                      {
-                        type: "button",
-                        className: "dsh-app-center-embed-icon-btn",
-                        "aria-label": t("embeddedQuickEditPopout"),
-                        title: t("embeddedQuickEditPopout"),
-                        onClick: handlePopoutDrawer,
-                        children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ExternalLinkIcon, { size: 13 })
-                      }
-                    ),
-                    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
-                      "button",
-                      {
-                        type: "button",
-                        className: "dsh-app-center-embed-icon-btn",
-                        "aria-label": t("dialogClose"),
-                        title: t("dialogClose"),
-                        onClick: () => {
-                          setDrawerSessionId(null);
-                          setDrawerMessages([]);
-                          drawerOptimisticRef.current = null;
-                        },
-                        children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(CloseIcon, { size: 13 })
-                      }
-                    )
-                  ] })
-                ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-embed-drawer-body", children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
-                  AgentOutputView,
-                  {
-                    mode: "build",
-                    locale,
-                    compactMode: true,
-                    stepDisplayMode: "concise",
-                    collapsedReplyMode: "final-only",
-                    timelineAutoCollapse: true,
-                    showHeader: false,
-                    appName: app.name,
-                    initialPrompt: drawerPrompt,
-                    messages: drawerMessages,
-                    lastAssistantText: drawerAssistantText,
-                    fallbackNarrative: drawerCompleted ? t("studioNarrativeDone") : drawerRunning ? t("studioNarrativeWorking") : t("studioNarrativeIdle"),
-                    liveActivity: drawerActivity ? {
-                      phase: drawerActivity.phase === "tool" || drawerActivity.phase === "subagent" ? drawerActivity.phase : "thinking",
-                      toolName: drawerActivity.toolName,
-                      detail: drawerActivity.detail,
-                      activeSubagents: drawerActivity.activeSubagents,
-                      recentActions: drawerActivity.recentActions
-                    } : null,
-                    timeline: drawerTimeline,
-                    isRunning: drawerRunning,
-                    isCompleted: drawerCompleted,
-                    elapsedSec: drawerElapsedSec,
-                    lastError: drawerError,
-                    showComposer: true,
-                    inputValue: drawerSteerText,
-                    onInputChange: setDrawerSteerText,
-                    onSend: (text) => void handleDrawerSendSteer(text),
-                    onStop: () => void handleDrawerStop(),
-                    sending: drawerSendingSteer,
-                    stopping: drawerStopping,
-                    placeholder: t("studioSteerPlaceholder"),
-                    voiceProps: {
-                      available: true,
-                      transcribeAudio: transcribeOverride
-                    }
-                  }
-                ) })
-              ]
+              ref: iframeRef,
+              className: "dsh-app-center-embed-iframe",
+              src: iframeSrc,
+              title: app.name,
+              sandbox: "allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups",
+              onLoad: postThemeToIframe
+            },
+            `${app.id}:${reloadNonce}`
+          ) : /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-empty", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("h2", { className: "dsh-app-center-embed-empty-title", children: t("embeddedUnavailableTitle") }),
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "dsh-app-center-embed-empty-desc", children: t("embeddedUnavailableDesc") }),
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-embed-empty-actions", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
+                  onClick: () => setReloadNonce((n) => n + 1),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(RefreshIcon, { size: 13 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("refresh") })
+                  ]
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+                "button",
+                {
+                  type: "button",
+                  className: "dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm",
+                  onClick: handleOpenTroubleshoot,
+                  children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("embeddedOpenTroubleshoot") })
+                }
+              )
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+            QuickEditOverlay,
+            {
+              open: quickEditOpen,
+              screenshotDataUrl: quickEditScreenshot,
+              position: "absolute",
+              locale,
+              defaultSkipSelfVerify: true,
+              submitting: quickEditSubmitting,
+              error: quickEditError,
+              captureDomHint: () => "",
+              voiceProps: {
+                available: true,
+                transcribeAudio: transcribeOverride
+              },
+              onClose: () => {
+                setQuickEditOpen(false);
+                setQuickEditScreenshot(void 0);
+              },
+              onSubmit: handleQuickEditSubmit
             }
           )
-        ] }),
+        ] }) }),
         /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
           ToastViewport,
           {

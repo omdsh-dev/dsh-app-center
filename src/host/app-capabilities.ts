@@ -24,6 +24,7 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { jsonSchemaToZod, sanitizeJsonSchema } from '../shared/json-schema-zod.ts'
 import {
   buildDshToolName,
+  buildSelfRuntimeToolName,
   resolveDisplayMode,
   type AppCapabilityCatalogEntry,
   type AppManifestV2,
@@ -334,6 +335,7 @@ export class AppCapabilitiesManager {
   private readonly registeredDshTools = new Map<string, RegisteredDshToolEntry>()
   private activeToolsService: DshToolsService | null = null
   private disposeDelegateInclusion: (() => void) | null = null
+  private disposeSelfRuntimeInclusion: (() => void) | null = null
   private disposed = false
 
   constructor(options: AppCapabilitiesManagerOptions) {
@@ -354,6 +356,7 @@ export class AppCapabilitiesManager {
       this.detachToolsService()
       this.activeToolsService = tools
       this.registerDelegateToDshInclusion(tools)
+      this.registerSelfRuntimeToolsInclusion(tools)
       this.syncAllDshTools()
     }
 
@@ -402,10 +405,18 @@ export class AppCapabilitiesManager {
       }
       this.disposeDelegateInclusion = null
     }
+    if (this.disposeSelfRuntimeInclusion) {
+      try {
+        this.disposeSelfRuntimeInclusion()
+      } catch {
+        // ignore
+      }
+      this.disposeSelfRuntimeInclusion = null
+    }
     this.activeToolsService = null
   }
 
-  private resolveDelegationAppIdFromScope(scope: unknown): string | null {
+  private resolveRuntimeAppIdFromScope(scope: unknown): string | null {
     if (!scope || typeof scope !== 'object') return null
     const rec = scope as Record<string, unknown>
     const sessionObj =
@@ -416,12 +427,17 @@ export class AppCapabilitiesManager {
     for (const candidate of candidates) {
       if (typeof candidate !== 'string' || !candidate) continue
       const tag = this.registry.getSessionTag(candidate)
-      // Strictly ONLY APP-owned non-delegated runtime sessions whose app permits DSH delegation
+      // Strictly ONLY APP-owned non-delegated runtime sessions
       if (tag && tag.role === 'runtime' && tag.delegated !== true) {
-        return this.canAppDelegateToDsh(tag.appId) ? tag.appId : null
+        return tag.appId
       }
     }
     return null
+  }
+
+  private resolveDelegationAppIdFromScope(scope: unknown): string | null {
+    const appId = this.resolveRuntimeAppIdFromScope(scope)
+    return appId && this.canAppDelegateToDsh(appId) ? appId : null
   }
 
   private buildDelegateToDshTool(): DshToolDefinition {
@@ -550,6 +566,125 @@ export class AppCapabilitiesManager {
       })
     } catch (err) {
       console.warn('[dsh-app-center] failed to include scoped delegate_to_dsh tool:', err)
+    }
+  }
+
+  private buildSelfRuntimeCapabilityTool(
+    manifest: AppManifestV2,
+    action: AppProvidedAction,
+    toolName: string,
+  ): DshToolDefinition {
+    const label = action.title ? `${action.title} — ` : ''
+    const parameters = toDshToolJsonSchema(action.inputSchema, { requireObjectRoot: true })
+    const timeoutMs = Math.min(
+      MAX_CAPABILITY_TIMEOUT_MS,
+      Math.max(500, Math.floor(action.timeoutMs ?? DEFAULT_CAPABILITY_TIMEOUT_MS)),
+    )
+    return {
+      name: toolName,
+      description: `[${manifest.name}] ${label}${action.description}`,
+      parameters,
+      host: 'independent',
+      timeoutMs,
+      isConcurrencySafe: () => action.readOnly === true,
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            appId: { type: 'string' },
+            action: { type: 'string' },
+            result: { description: 'Structured JSON result returned by the APP capability.' },
+            error: { type: 'string' },
+          },
+          required: ['ok', 'appId', 'action'],
+          additionalProperties: true,
+        },
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      execute: async (args: unknown, exec: DshToolRunContext) => {
+        const runtimeAppId = this.resolveRuntimeAppIdFromScope(exec?.agent)
+        if (runtimeAppId !== manifest.id) {
+          throw new Error(
+            `Self-runtime tool "${toolName}" is only available inside "${manifest.id}" runtime sessions.`,
+          )
+        }
+        const liveManifest = this.registry.readManifest(manifest.id)
+        const liveAction = liveManifest?.provides?.actions?.find((a) => a.name === action.name)
+        if (!liveAction || liveAction.exposeToSelfRuntime !== true) {
+          throw new Error(
+            `Capability "${manifest.id}/${action.name}" is not exposed to self-runtime sessions.`,
+          )
+        }
+        const outcome = await this.invokeCapability(
+          manifest.id,
+          action.name,
+          args,
+          undefined,
+          exec?.signal,
+        )
+        if (!outcome.ok) {
+          throw new Error(outcome.error || `Capability "${manifest.id}/${action.name}" failed.`)
+        }
+        return toLosslessJson({
+          ok: true,
+          appId: outcome.appId,
+          action: outcome.action,
+          ...(outcome.result !== undefined ? { result: outcome.result } : {}),
+        })
+      },
+    }
+  }
+
+  private buildSelfRuntimeToolsForApp(appId: string): DshToolDefinition[] {
+    if (this.disposed) return []
+    const manifest = this.registry.readManifest(appId)
+    const actions = manifest?.provides?.actions ?? []
+    if (!manifest || actions.length === 0) return []
+
+    const out: DshToolDefinition[] = []
+    const usedNames = new Set<string>()
+    for (const action of actions) {
+      if (action.exposeToSelfRuntime !== true) continue
+      let toolName = buildSelfRuntimeToolName(appId, action)
+      if (usedNames.has(toolName)) {
+        toolName = buildDshToolName(appId, action.name)
+      }
+      if (usedNames.has(toolName)) continue
+      // Avoid duplicating an identical tool name already registered globally via allowDsh
+      const globalEntry = this.registeredDshTools.get(`${appId}:${action.name}`)
+      if (globalEntry && globalEntry.toolName === toolName) continue
+      usedNames.add(toolName)
+      out.push(this.buildSelfRuntimeCapabilityTool(manifest, action, toolName))
+    }
+    return out
+  }
+
+  private registerSelfRuntimeToolsInclusion(tools: DshToolsService): void {
+    if (this.disposeSelfRuntimeInclusion) {
+      try {
+        this.disposeSelfRuntimeInclusion()
+      } catch {
+        // ignore
+      }
+      this.disposeSelfRuntimeInclusion = null
+    }
+    if (typeof tools.include !== 'function') return
+    try {
+      this.disposeSelfRuntimeInclusion = tools.include({
+        get: (name, scope) => {
+          const appId = this.resolveRuntimeAppIdFromScope(scope)
+          if (!appId) return undefined
+          return this.buildSelfRuntimeToolsForApp(appId).find((t) => t.name === name)
+        },
+        getAll: (scope) => {
+          const appId = this.resolveRuntimeAppIdFromScope(scope)
+          if (!appId) return []
+          return this.buildSelfRuntimeToolsForApp(appId)
+        },
+      })
+    } catch (err) {
+      console.warn('[dsh-app-center] failed to include scoped self-runtime tools:', err)
     }
   }
 
@@ -687,6 +822,11 @@ export class AppCapabilitiesManager {
   async syncApp(appId: string, emitEvent = true): Promise<void> {
     if (this.disposed) return
     this.syncDshToolsForApp(appId)
+    try {
+      this.activeToolsService?.notifyChange?.()
+    } catch {
+      // ignore
+    }
     if (emitEvent) this.notifyChanged(appId)
   }
 
@@ -835,6 +975,12 @@ export class AppCapabilitiesManager {
       ...(action.outputSchema ? { outputSchema: sanitizeJsonSchema(action.outputSchema) } : {}),
       exposure,
       ...(exposure.allowDsh ? { dshToolName: buildDshToolName(manifest.id, action.name) } : {}),
+      ...(action.exposeToSelfRuntime === true
+        ? {
+            exposeToSelfRuntime: true,
+            runtimeToolName: buildSelfRuntimeToolName(manifest.id, action),
+          }
+        : {}),
       online: action.mode === 'headless' ? true : wsOnline,
     }
   }

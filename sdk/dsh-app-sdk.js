@@ -1914,7 +1914,367 @@
     return client
   }
 
-  // Listen for DSH parent theme synchronization when embedded in DSH sidebar iframe
+  // Zero-TCC DOM -> SVG foreignObject -> Canvas live viewport screenshot serializer
+  const SCREENSHOT_STYLE_PROPS = [
+    'display',
+    'position',
+    'top',
+    'right',
+    'bottom',
+    'left',
+    'z-index',
+    'box-sizing',
+    'width',
+    'height',
+    'min-width',
+    'min-height',
+    'max-width',
+    'max-height',
+    'margin',
+    'padding',
+    'overflow',
+    'overflow-x',
+    'overflow-y',
+    'visibility',
+    'opacity',
+    'transform',
+    'transform-origin',
+    'clip-path',
+    'vertical-align',
+    'flex',
+    'flex-direction',
+    'flex-wrap',
+    'justify-content',
+    'align-items',
+    'align-content',
+    'align-self',
+    'gap',
+    'row-gap',
+    'column-gap',
+    'grid-template-columns',
+    'grid-template-rows',
+    'grid-column',
+    'grid-row',
+    'place-items',
+    'background-color',
+    'background-image',
+    'background-size',
+    'background-position',
+    'background-repeat',
+    'border-top',
+    'border-right',
+    'border-bottom',
+    'border-left',
+    'border-radius',
+    'outline',
+    'box-shadow',
+    'color',
+    'font-family',
+    'font-size',
+    'font-weight',
+    'font-style',
+    'line-height',
+    'letter-spacing',
+    'text-align',
+    'text-decoration',
+    'text-transform',
+    'text-overflow',
+    'white-space',
+    'word-break',
+    'overflow-wrap',
+    'list-style',
+    'fill',
+    'stroke',
+    'stroke-width',
+    'stroke-linecap',
+    'stroke-linejoin',
+    'stroke-dasharray',
+    'fill-opacity',
+    'stroke-opacity',
+  ]
+
+  function sanitizeBgImageForSvg(val) {
+    if (!val || val === 'none') return ''
+    // Keep pure CSS gradients and inline data: URLs; drop external url(...) to prevent canvas tainting
+    if (/url\s*\(\s*['"]?(?!data:)/i.test(val)) return 'none'
+    return val
+  }
+
+  function inlineComputedStylesToElement(origEl, cloneEl, getStyle) {
+    let cs
+    try {
+      cs = getStyle(origEl)
+    } catch {
+      return null
+    }
+    if (!cs) return null
+    const parts = []
+    for (let i = 0; i < SCREENSHOT_STYLE_PROPS.length; i += 1) {
+      const prop = SCREENSHOT_STYLE_PROPS[i]
+      let val = ''
+      try {
+        val = typeof cs.getPropertyValue === 'function' ? cs.getPropertyValue(prop) : cs[prop]
+      } catch {
+        continue
+      }
+      if (!val || val === 'initial' || val === 'auto' && prop !== 'overflow' && prop !== 'margin') {
+        continue
+      }
+      if (prop === 'background-image') {
+        val = sanitizeBgImageForSvg(val)
+        if (!val) continue
+      }
+      if (prop === 'box-shadow' && val === 'none') continue
+      if (prop === 'transform' && val === 'none') continue
+      if (prop === 'clip-path' && val === 'none') continue
+      if (prop === 'outline' && val.startsWith('0px')) continue
+      if (prop === 'opacity' && val === '1') continue
+      parts.push(`${prop}:${val}`)
+    }
+    if (parts.length > 0 && cloneEl && typeof cloneEl.setAttribute === 'function') {
+      cloneEl.setAttribute('style', parts.join(';'))
+    }
+    return cs
+  }
+
+  function tryInlineImageElement(doc, origImg, cloneImg) {
+    const src = origImg.currentSrc || origImg.getAttribute?.('src') || origImg.src || ''
+    if (!src) return
+    if (/^data:image\//i.test(src)) {
+      cloneImg.setAttribute('src', src)
+      return
+    }
+    if (origImg.complete && origImg.naturalWidth > 0 && origImg.naturalHeight > 0) {
+      try {
+        const c = doc.createElement('canvas')
+        const w = Math.min(2048, origImg.naturalWidth)
+        const h = Math.min(2048, origImg.naturalHeight)
+        c.width = w
+        c.height = h
+        const c2d = c.getContext?.('2d')
+        if (c2d) {
+          c2d.drawImage(origImg, 0, 0, w, h)
+          const dataUrl = c.toDataURL('image/png')
+          if (dataUrl && dataUrl.startsWith('data:image/')) {
+            cloneImg.setAttribute('src', dataUrl)
+            return
+          }
+        }
+      } catch {
+        // Cross-origin tainted image: strip src so SVG/canvas stays untainted
+      }
+    }
+    try {
+      cloneImg.removeAttribute?.('src')
+      cloneImg.removeAttribute?.('srcset')
+    } catch {
+      // ignore
+    }
+  }
+
+  async function captureViewportScreenshot(win, doc) {
+    if (!win || !doc || !doc.body || typeof win.getComputedStyle !== 'function') {
+      return { ok: false, error: 'DOM capture APIs unavailable' }
+    }
+    const vw = Math.max(1, Math.round(win.innerWidth || doc.documentElement?.clientWidth || 800))
+    const vh = Math.max(1, Math.round(win.innerHeight || doc.documentElement?.clientHeight || 600))
+    const dpr = Math.min(2, Math.max(1, Number(win.devicePixelRatio) || 1))
+
+    let rootBg = ''
+    try {
+      const bodyBg = win.getComputedStyle(doc.body)?.backgroundColor || ''
+      const htmlBg = doc.documentElement
+        ? win.getComputedStyle(doc.documentElement)?.backgroundColor || ''
+        : ''
+      const isTransparent = (c) => !c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)'
+      const isDark = doc.documentElement?.dataset?.theme === 'dark'
+      const fallbackBg = isDark ? '#18181b' : '#ffffff'
+      rootBg = !isTransparent(bodyBg) ? bodyBg : !isTransparent(htmlBg) ? htmlBg : fallbackBg
+    } catch {
+      rootBg = '#ffffff'
+    }
+
+    const clonedBody = doc.body.cloneNode(true)
+    const maxNodes = 4500
+    let visited = 0
+    const queue = [[doc.body, clonedBody]]
+
+    while (queue.length > 0 && visited < maxNodes) {
+      const pair = queue.shift()
+      const orig = pair[0]
+      const clone = pair[1]
+      if (!orig || !clone || orig.nodeType !== 1 || clone.nodeType !== 1) continue
+      visited += 1
+
+      const tag = String(orig.tagName || '').toLowerCase()
+      if (tag === 'script' || tag === 'noscript' || tag === 'link' || tag === 'meta' || tag === 'title') {
+        clone.parentNode?.removeChild?.(clone)
+        continue
+      }
+
+      const cs = inlineComputedStylesToElement(orig, clone, win.getComputedStyle.bind(win))
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) {
+        if (orig !== doc.body) {
+          clone.parentNode?.removeChild?.(clone)
+          continue
+        }
+      }
+
+      if (tag === 'canvas') {
+        let canvasUrl = ''
+        try {
+          canvasUrl = orig.toDataURL('image/png')
+        } catch {
+          canvasUrl = ''
+        }
+        if (canvasUrl && canvasUrl.startsWith('data:image/') && clone.parentNode) {
+          const img = doc.createElement('img')
+          img.setAttribute('src', canvasUrl)
+          const styleAttr = clone.getAttribute?.('style') || ''
+          if (styleAttr) img.setAttribute('style', styleAttr)
+          clone.parentNode.replaceChild(img, clone)
+          continue
+        }
+      } else if (tag === 'img') {
+        tryInlineImageElement(doc, orig, clone)
+      } else if (tag === 'iframe') {
+        if (clone.parentNode) {
+          const placeholder = doc.createElement('div')
+          const styleAttr = clone.getAttribute?.('style') || ''
+          if (styleAttr) placeholder.setAttribute('style', styleAttr)
+          clone.parentNode.replaceChild(placeholder, clone)
+          continue
+        }
+      } else if (tag === 'svg') {
+        try {
+          if (!clone.getAttribute?.('xmlns')) {
+            clone.setAttribute?.('xmlns', 'http://www.w3.org/2000/svg')
+          }
+          const rect = typeof orig.getBoundingClientRect === 'function' ? orig.getBoundingClientRect() : null
+          if (rect && rect.width > 0 && rect.height > 0) {
+            if (!clone.getAttribute?.('width')) clone.setAttribute?.('width', String(Math.round(rect.width)))
+            if (!clone.getAttribute?.('height')) clone.setAttribute?.('height', String(Math.round(rect.height)))
+          }
+        } catch {
+          // ignore
+        }
+      } else if (tag === 'input') {
+        const inputType = String(orig.type || 'text').toLowerCase()
+        if (inputType === 'checkbox' || inputType === 'radio') {
+          if (orig.checked) clone.setAttribute?.('checked', 'checked')
+          else clone.removeAttribute?.('checked')
+        } else if (inputType !== 'password') {
+          clone.setAttribute?.('value', String(orig.value ?? ''))
+        }
+      } else if (tag === 'textarea') {
+        clone.textContent = String(orig.value ?? '')
+      }
+
+      const origChildren = orig.children
+      const cloneChildren = clone.children
+      if (origChildren && cloneChildren) {
+        const count = Math.min(origChildren.length, cloneChildren.length)
+        for (let i = 0; i < count; i += 1) {
+          queue.push([origChildren[i], cloneChildren[i]])
+        }
+      }
+    }
+
+    const wrapper = doc.createElement('div')
+    wrapper.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml')
+    const scrollX = Number(win.scrollX || win.pageXOffset || 0)
+    const scrollY = Number(win.scrollY || win.pageYOffset || 0)
+    wrapper.setAttribute(
+      'style',
+      `width:${vw}px;height:${vh}px;overflow:hidden;margin:0;padding:0;background:${rootBg};position:relative;`,
+    )
+    if (scrollX !== 0 || scrollY !== 0) {
+      const existingStyle = clonedBody.getAttribute?.('style') || ''
+      clonedBody.setAttribute?.(
+        'style',
+        `${existingStyle};transform:translate(${-scrollX}px,${-scrollY}px);transform-origin:0 0;`,
+      )
+    }
+    wrapper.appendChild(clonedBody)
+
+    let xhtml = ''
+    try {
+      const Serializer = win.XMLSerializer || (typeof XMLSerializer !== 'undefined' ? XMLSerializer : null)
+      xhtml = Serializer ? new Serializer().serializeToString(wrapper) : wrapper.outerHTML || ''
+    } catch {
+      xhtml = wrapper.outerHTML || ''
+    }
+    if (!xhtml) {
+      return { ok: false, error: 'Failed to serialize DOM viewport' }
+    }
+
+    const svgMarkup =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}">` +
+      `<foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject>` +
+      `</svg>`
+    const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`
+
+    const ImgCtor = win.Image || (typeof Image !== 'undefined' ? Image : null)
+    if (!ImgCtor) {
+      return { ok: false, error: 'Image constructor unavailable' }
+    }
+
+    const loadedImg = await new Promise((resolveImg) => {
+      let done = false
+      const finish = (val) => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        resolveImg(val)
+      }
+      const timer = setTimeout(() => finish(null), 1500)
+      const img = new ImgCtor()
+      img.onload = () => finish(img)
+      img.onerror = () => finish(null)
+      img.src = svgDataUrl
+    })
+
+    if (!loadedImg) {
+      return { ok: false, error: 'Failed to rasterize SVG viewport snapshot' }
+    }
+
+    const renderAtScale = (scale, mimeType, quality) => {
+      const outCanvas = doc.createElement('canvas')
+      outCanvas.width = Math.max(1, Math.round(vw * scale))
+      outCanvas.height = Math.max(1, Math.round(vh * scale))
+      const ctx2d = outCanvas.getContext?.('2d')
+      if (!ctx2d) return ''
+      ctx2d.scale(scale, scale)
+      ctx2d.fillStyle = rootBg
+      ctx2d.fillRect(0, 0, vw, vh)
+      ctx2d.drawImage(loadedImg, 0, 0, vw, vh)
+      return quality !== undefined
+        ? outCanvas.toDataURL(mimeType, quality)
+        : outCanvas.toDataURL(mimeType)
+    }
+
+    try {
+      let dataUrl = renderAtScale(dpr, 'image/png')
+      // Guard against oversized payloads (> 5.5MB raw base64 chars -> ~4.1MB bytes)
+      if (dataUrl && dataUrl.length > 5_500_000 && dpr > 1) {
+        dataUrl = renderAtScale(1, 'image/png')
+      }
+      if (dataUrl && dataUrl.length > 5_500_000) {
+        dataUrl = renderAtScale(1, 'image/jpeg', 0.88)
+      }
+      if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+        return { ok: false, error: 'Empty rasterized screenshot' }
+      }
+      return { ok: true, dataUrl, width: vw, height: vh }
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Canvas export blocked',
+      }
+    }
+  }
+
+  // Listen for DSH parent theme synchronization & zero-TCC screenshot capture when embedded in DSH sidebar iframe
   if (
     typeof root !== 'undefined' &&
     typeof root.addEventListener === 'function' &&
@@ -1924,20 +2284,67 @@
     root.__DSH_THEME_LISTENER_ATTACHED__ = true
     root.addEventListener('message', (ev) => {
       const data = ev && ev.data
-      if (!data || typeof data !== 'object' || data.type !== 'dsh-theme') return
-      const theme = data.theme === 'dark' ? 'dark' : data.theme === 'light' ? 'light' : null
-      if (!theme) return
-      try {
-        const docEl = root.document.documentElement
-        if (docEl) {
-          docEl.dataset.theme = theme
-          docEl.style.colorScheme = theme
+      if (!data || typeof data !== 'object') return
+
+      if (data.type === 'dsh-theme') {
+        const theme = data.theme === 'dark' ? 'dark' : data.theme === 'light' ? 'light' : null
+        if (!theme) return
+        try {
+          const docEl = root.document.documentElement
+          if (docEl) {
+            docEl.dataset.theme = theme
+            docEl.style.colorScheme = theme
+          }
+          if (typeof root.dispatchEvent === 'function' && typeof root.CustomEvent === 'function') {
+            root.dispatchEvent(new root.CustomEvent('dsh:theme-change', { detail: { theme } }))
+          }
+        } catch {
+          // ignore
         }
-        if (typeof root.dispatchEvent === 'function' && typeof root.CustomEvent === 'function') {
-          root.dispatchEvent(new root.CustomEvent('dsh:theme-change', { detail: { theme } }))
-        }
-      } catch {
-        // ignore
+        return
+      }
+
+      if (data.type === 'dsh-capture-screenshot' && typeof data.requestId === 'string') {
+        const requestId = data.requestId
+        const replyTarget =
+          ev.source && typeof ev.source.postMessage === 'function'
+            ? ev.source
+            : root.parent && typeof root.parent.postMessage === 'function'
+              ? root.parent
+              : null
+        if (!replyTarget) return
+        void captureViewportScreenshot(root, root.document)
+          .then((res) => {
+            try {
+              replyTarget.postMessage(
+                {
+                  type: 'dsh-capture-screenshot-result',
+                  requestId,
+                  ok: Boolean(res && res.ok),
+                  ...(res && res.ok && res.dataUrl ? { dataUrl: res.dataUrl } : {}),
+                  ...(res && !res.ok && res.error ? { error: res.error } : {}),
+                },
+                '*',
+              )
+            } catch {
+              // ignore postMessage failures
+            }
+          })
+          .catch((err) => {
+            try {
+              replyTarget.postMessage(
+                {
+                  type: 'dsh-capture-screenshot-result',
+                  requestId,
+                  ok: false,
+                  error: err instanceof Error ? err.message : String(err),
+                },
+                '*',
+              )
+            } catch {
+              // ignore
+            }
+          })
       }
     })
   }

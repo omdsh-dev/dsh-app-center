@@ -238,6 +238,8 @@ export declare const AppProvidedActionSchema: z.ZodObject<{
     allowOtherApps: z.ZodOptional<z.ZodBoolean>;
     allowDsh: z.ZodOptional<z.ZodBoolean>;
     allowPlugins: z.ZodOptional<z.ZodBoolean>;
+    exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+    runtimeToolName: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export declare const AppProvidesConfigSchema: z.ZodObject<{
     actions: z.ZodArray<z.ZodObject<{
@@ -263,6 +265,8 @@ export declare const AppProvidesConfigSchema: z.ZodObject<{
         allowOtherApps: z.ZodOptional<z.ZodBoolean>;
         allowDsh: z.ZodOptional<z.ZodBoolean>;
         allowPlugins: z.ZodOptional<z.ZodBoolean>;
+        exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+        runtimeToolName: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const ExposedCapabilityInfoSchema: z.ZodObject<{
@@ -292,6 +296,8 @@ export declare const ExposedCapabilityInfoSchema: z.ZodObject<{
         allowPlugins: z.ZodBoolean;
     }, z.core.$strip>;
     dshToolName: z.ZodOptional<z.ZodString>;
+    exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+    runtimeToolName: z.ZodOptional<z.ZodString>;
     online: z.ZodBoolean;
 }, z.core.$strip>;
 export declare const AppCapabilityCatalogEntrySchema: z.ZodObject<{
@@ -329,6 +335,8 @@ export declare const AppCapabilityCatalogEntrySchema: z.ZodObject<{
             allowPlugins: z.ZodBoolean;
         }, z.core.$strip>;
         dshToolName: z.ZodOptional<z.ZodString>;
+        exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+        runtimeToolName: z.ZodOptional<z.ZodString>;
         online: z.ZodBoolean;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -549,6 +557,8 @@ export declare const AppSummarySchema: z.ZodObject<{
         allowOtherApps: z.ZodOptional<z.ZodBoolean>;
         allowDsh: z.ZodOptional<z.ZodBoolean>;
         allowPlugins: z.ZodOptional<z.ZodBoolean>;
+        exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+        runtimeToolName: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>>>;
 }, z.core.$strip>;
 export declare const AppManifestV2Schema: z.ZodObject<{
@@ -631,6 +641,8 @@ export declare const AppManifestV2Schema: z.ZodObject<{
             allowOtherApps: z.ZodOptional<z.ZodBoolean>;
             allowDsh: z.ZodOptional<z.ZodBoolean>;
             allowPlugins: z.ZodOptional<z.ZodBoolean>;
+            exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+            runtimeToolName: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -747,6 +759,8 @@ export declare const AppDetailSchema: z.ZodObject<{
             allowOtherApps: z.ZodOptional<z.ZodBoolean>;
             allowDsh: z.ZodOptional<z.ZodBoolean>;
             allowPlugins: z.ZodOptional<z.ZodBoolean>;
+            exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+            runtimeToolName: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>;
     manifest: z.ZodObject<{
@@ -829,6 +843,8 @@ export declare const AppDetailSchema: z.ZodObject<{
                 allowOtherApps: z.ZodOptional<z.ZodBoolean>;
                 allowDsh: z.ZodOptional<z.ZodBoolean>;
                 allowPlugins: z.ZodOptional<z.ZodBoolean>;
+                exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+                runtimeToolName: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>>;
         }, z.core.$strip>>;
     }, z.core.$strip>;
@@ -1334,6 +1350,8 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
             allowOtherApps: z.ZodOptional<z.ZodBoolean>;
             allowDsh: z.ZodOptional<z.ZodBoolean>;
             allowPlugins: z.ZodOptional<z.ZodBoolean>;
+            exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+            runtimeToolName: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>;
     activeBuilds: z.ZodOptional<z.ZodArray<z.ZodObject<{
@@ -1430,6 +1448,8 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
             allowPlugins: z.ZodBoolean;
         }, z.core.$strip>;
         dshToolName: z.ZodOptional<z.ZodString>;
+        exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+        runtimeToolName: z.ZodOptional<z.ZodString>;
         online: z.ZodBoolean;
     }, z.core.$strip>>>;
 }, z.core.$strip>;
@@ -1557,6 +1577,8 @@ export declare const AppCenterStreamEventSchema: z.ZodDiscriminatedUnion<[z.ZodO
             allowPlugins: z.ZodBoolean;
         }, z.core.$strip>;
         dshToolName: z.ZodOptional<z.ZodString>;
+        exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+        runtimeToolName: z.ZodOptional<z.ZodString>;
         online: z.ZodBoolean;
     }, z.core.$strip>>;
     timestamp: z.ZodNumber;
@@ -1709,6 +1731,8 @@ export declare const ListAppsResultSchema: z.ZodObject<{
             allowOtherApps: z.ZodOptional<z.ZodBoolean>;
             allowDsh: z.ZodOptional<z.ZodBoolean>;
             allowPlugins: z.ZodOptional<z.ZodBoolean>;
+            exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+            runtimeToolName: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -1874,6 +1898,8 @@ export declare const AppResultSchema: z.ZodObject<{
             allowOtherApps: z.ZodOptional<z.ZodBoolean>;
             allowDsh: z.ZodOptional<z.ZodBoolean>;
             allowPlugins: z.ZodOptional<z.ZodBoolean>;
+            exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+            runtimeToolName: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>;
 }, z.core.$strip>;
@@ -2008,6 +2034,8 @@ export declare const ListCapabilityCatalogResultSchema: z.ZodObject<{
                 allowPlugins: z.ZodBoolean;
             }, z.core.$strip>;
             dshToolName: z.ZodOptional<z.ZodString>;
+            exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+            runtimeToolName: z.ZodOptional<z.ZodString>;
             online: z.ZodBoolean;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
@@ -2044,6 +2072,8 @@ export declare const ListCapabilitiesResultSchema: z.ZodObject<{
             allowPlugins: z.ZodBoolean;
         }, z.core.$strip>;
         dshToolName: z.ZodOptional<z.ZodString>;
+        exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+        runtimeToolName: z.ZodOptional<z.ZodString>;
         online: z.ZodBoolean;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -2079,6 +2109,8 @@ export declare const GetCapabilitySchemaResultSchema: z.ZodObject<{
             allowPlugins: z.ZodBoolean;
         }, z.core.$strip>;
         dshToolName: z.ZodOptional<z.ZodString>;
+        exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+        runtimeToolName: z.ZodOptional<z.ZodString>;
         online: z.ZodBoolean;
     }, z.core.$strip>;
 }, z.core.$strip>;
@@ -2174,6 +2206,14 @@ export declare const StartCreateResultSchema: z.ZodObject<{
     sessionId: z.ZodString;
     presetId: z.ZodString;
 }, z.core.$strip>;
+export declare const StartIterateRegionSchema: z.ZodObject<{
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+    w: z.ZodOptional<z.ZodNumber>;
+    h: z.ZodOptional<z.ZodNumber>;
+    viewportWidth: z.ZodOptional<z.ZodNumber>;
+    viewportHeight: z.ZodOptional<z.ZodNumber>;
+}, z.core.$strip>;
 export declare const StartIterateRequestSchema: z.ZodObject<{
     appId: z.ZodString;
     instruction: z.ZodOptional<z.ZodString>;
@@ -2183,10 +2223,31 @@ export declare const StartIterateRequestSchema: z.ZodObject<{
         model: z.ZodString;
         reasoningEffort: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>>;
+    screenshotDataUrl: z.ZodOptional<z.ZodString>;
+    region: z.ZodOptional<z.ZodObject<{
+        x: z.ZodOptional<z.ZodNumber>;
+        y: z.ZodOptional<z.ZodNumber>;
+        w: z.ZodOptional<z.ZodNumber>;
+        h: z.ZodOptional<z.ZodNumber>;
+        viewportWidth: z.ZodOptional<z.ZodNumber>;
+        viewportHeight: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strip>>;
+    domHint: z.ZodOptional<z.ZodString>;
+    hasAnnotations: z.ZodOptional<z.ZodBoolean>;
+    openBuildPanel: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 export declare const StartIterateResultSchema: z.ZodObject<{
     sessionId: z.ZodString;
     presetId: z.ZodString;
+    buildPanelOpened: z.ZodOptional<z.ZodBoolean>;
+    imageFallbackUsed: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const OpenBuildPanelRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    sessionId: z.ZodString;
+}, z.core.$strip>;
+export declare const OpenBuildPanelResultSchema: z.ZodObject<{
+    opened: z.ZodBoolean;
 }, z.core.$strip>;
 export declare const GetCreationPromptStatusRequestSchema: z.ZodObject<{
     sessionId: z.ZodString;

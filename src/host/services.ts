@@ -11,7 +11,8 @@
  */
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { Context, Service } from '@deepseek-ai/cordis'
 import {
@@ -82,6 +83,8 @@ import {
   type LiveBuildActivity,
   type ModelCatalogPayload,
   type OpenAppFloatingRequest,
+  type OpenBuildPanelRequest,
+  type OpenBuildPanelResult,
   type OpenPathInFinderRequest,
   type OpenPathInFinderResult,
   type PendingNavIntent,
@@ -309,6 +312,7 @@ export interface AppCenterRuntimeDeps {
   pickLocalInstallPath?: (kind: 'directory' | 'archive') => Promise<string | null>
   quitRunningApp?: (appId: string, bundlePath: string) => unknown
   launchBundle?: (bundlePath: string) => { bundlePath: string; launched: boolean }
+  openBuildPanel?: (appId: string, sessionId: string, appName?: string) => boolean
   installSourceProviders: InstallSourceProvider[]
   lifecycleHooks: AppLifecycleHook[]
 }
@@ -348,6 +352,73 @@ function extractTimelineProjection(raw: unknown): TimelineView | null {
     return obj as unknown as TimelineView
   }
   return null
+}
+
+const MAX_QUICK_EDIT_SCREENSHOT_BYTES = 6 * 1024 * 1024
+
+function saveFeedbackScreenshotDataUrl(
+  appDir: string,
+  dataUrl: string,
+): { path: string; mediaType: 'image/png' | 'image/jpeg'; buffer: Buffer } | null {
+  const trimmed = dataUrl.trim()
+  const match = /^data:(image\/(?:png|jpeg|jpg));base64,([A-Za-z0-9+/=\s]+)$/i.exec(trimmed)
+  if (!match) return null
+  const rawMime = match[1]!.toLowerCase()
+  const mediaType: 'image/png' | 'image/jpeg' = rawMime === 'image/png' ? 'image/png' : 'image/jpeg'
+  const cleanB64 = match[2]!.replace(/\s+/g, '')
+  if (!cleanB64) return null
+  const buffer = Buffer.from(cleanB64, 'base64')
+  if (buffer.length === 0 || buffer.length > MAX_QUICK_EDIT_SCREENSHOT_BYTES) {
+    return null
+  }
+  const realAppDir = existsSync(appDir) ? realpathSync(appDir) : resolve(appDir)
+  const feedbackDir = resolve(realAppDir, '.dsh-feedback')
+  if (feedbackDir !== realAppDir && !feedbackDir.startsWith(realAppDir + sep)) {
+    return null
+  }
+  mkdirSync(feedbackDir, { recursive: true })
+  const ext = mediaType === 'image/jpeg' ? 'jpg' : 'png'
+  const filename = `quick-edit-${Date.now()}.${ext}`
+  const targetPath = resolve(feedbackDir, filename)
+  if (!targetPath.startsWith(feedbackDir + sep)) {
+    return null
+  }
+  writeFileSync(targetPath, buffer)
+  return { path: targetPath, mediaType, buffer }
+}
+
+function sanitizeIterateRegion(
+  raw: StartIterateRequest['region'],
+):
+  | {
+      x?: number
+      y?: number
+      w?: number
+      h?: number
+      viewportWidth?: number
+      viewportHeight?: number
+    }
+  | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const out: {
+    x?: number
+    y?: number
+    w?: number
+    h?: number
+    viewportWidth?: number
+    viewportHeight?: number
+  } = {}
+  if (typeof raw.x === 'number' && Number.isFinite(raw.x)) out.x = raw.x
+  if (typeof raw.y === 'number' && Number.isFinite(raw.y)) out.y = raw.y
+  if (typeof raw.w === 'number' && Number.isFinite(raw.w)) out.w = raw.w
+  if (typeof raw.h === 'number' && Number.isFinite(raw.h)) out.h = raw.h
+  if (typeof raw.viewportWidth === 'number' && Number.isFinite(raw.viewportWidth)) {
+    out.viewportWidth = raw.viewportWidth
+  }
+  if (typeof raw.viewportHeight === 'number' && Number.isFinite(raw.viewportHeight)) {
+    out.viewportHeight = raw.viewportHeight
+  }
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 function resolveCreationPresetId(ctx: DshHostContext, mode: UserMode): string {
@@ -1128,30 +1199,163 @@ export class AppCenterBuildsService extends TypertRemoteService {
       void Promise.resolve(controller.rename({ sessionId, title: iterTitle })).catch(() => {})
     }
 
+    const savedScreenshot =
+      typeof request.screenshotDataUrl === 'string' && request.screenshotDataUrl.trim()
+        ? saveFeedbackScreenshotDataUrl(appDir, request.screenshotDataUrl)
+        : null
+    const sanitizedRegion = sanitizeIterateRegion(request.region)
+    const sanitizedDomHint =
+      typeof request.domHint === 'string' && request.domHint.trim()
+        ? request.domHint.trim().slice(0, 180)
+        : undefined
+    const hasVisualFeedback = Boolean(
+      savedScreenshot || sanitizedRegion || sanitizedDomHint || request.hasAnnotations === true,
+    )
+
     const promptText = buildIterateInitialPrompt({
       manifest,
       appDir,
       pluginRoot: this.deps.registry.pluginRoot,
       instruction,
       skipSelfVerify,
+      ...(hasVisualFeedback
+        ? {
+            feedback: {
+              ...(savedScreenshot ? { annotationImagePath: savedScreenshot.path } : {}),
+              ...(sanitizedRegion ? { region: sanitizedRegion } : {}),
+              ...(sanitizedDomHint ? { domHint: sanitizedDomHint } : {}),
+              hasAnnotations: request.hasAnnotations === true || Boolean(savedScreenshot),
+            },
+          }
+        : {}),
     })
+
+    const textOnlyContent: Array<{ type: string; text?: string; [key: string]: unknown }> = [
+      { type: 'text', text: promptText },
+    ]
+    const content: Array<{ type: string; text?: string; [key: string]: unknown }> = [
+      ...textOnlyContent,
+    ]
+    if (savedScreenshot) {
+      content.push({
+        type: 'image',
+        mediaType: savedScreenshot.mediaType,
+        data: savedScreenshot.buffer.toString('base64'),
+        name:
+          savedScreenshot.mediaType === 'image/jpeg'
+            ? 'quick-edit-annotation.jpg'
+            : 'quick-edit-annotation.png',
+      })
+    }
+
+    const wantsBuildPanel = request.openBuildPanel === true
+    if (wantsBuildPanel) {
+      this.deps.bridge.claimPendingBuildPanelSession(sessionId, appId)
+    }
+
     const promptSignal = new AbortController().signal
-    void Promise.resolve(
-      controller.prompt(
-        {
-          sessionId,
-          requestId: randomUUID(),
-          content: [{ type: 'text', text: promptText }],
-          mode: 'queue',
-        },
-        promptSignal,
-      ),
-    ).catch(() => {})
+    let imageFallbackUsed = false
+    if (content.length > 1 || wantsBuildPanel) {
+      try {
+        await controller.prompt(
+          {
+            sessionId,
+            requestId: randomUUID(),
+            content,
+            mode: 'queue',
+          },
+          promptSignal,
+        )
+      } catch (primaryErr) {
+        if (content.length > 1) {
+          imageFallbackUsed = true
+          try {
+            await controller.prompt(
+              {
+                sessionId,
+                requestId: randomUUID(),
+                content: textOnlyContent,
+                mode: 'queue',
+              },
+              promptSignal,
+            )
+          } catch (fallbackErr) {
+            if (wantsBuildPanel) {
+              this.deps.bridge.releasePendingBuildPanelSession(sessionId)
+            }
+            throw new RemoteError(
+              'app-center/internal',
+              fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
+              {},
+            )
+          }
+        } else {
+          if (wantsBuildPanel) {
+            this.deps.bridge.releasePendingBuildPanelSession(sessionId)
+          }
+          throw new RemoteError(
+            'app-center/internal',
+            primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
+            {},
+          )
+        }
+      }
+    } else {
+      void Promise.resolve(
+        controller.prompt(
+          {
+            sessionId,
+            requestId: randomUUID(),
+            content: textOnlyContent,
+            mode: 'queue',
+          },
+          promptSignal,
+        ),
+      ).catch(() => {})
+    }
+
+    let buildPanelOpened: boolean | undefined
+    if (wantsBuildPanel) {
+      const openFn =
+        this.deps.openBuildPanel ??
+        ((id: string, sid: string, name?: string) => this.deps.bridge.openBuildPanel(id, sid, name))
+      buildPanelOpened = Boolean(openFn(appId, sessionId, manifest.name))
+      if (!buildPanelOpened) {
+        this.deps.bridge.releasePendingBuildPanelSession(sessionId)
+      }
+    }
 
     emitCordisEvent(this.deps.ctx, 'app-center/build-activity', { sessionId, appId })
     this.deps.events.push({ type: 'build-activity', sessionId, appId, timestamp: Date.now() })
 
-    return { sessionId, presetId }
+    return {
+      sessionId,
+      presetId,
+      ...(buildPanelOpened !== undefined ? { buildPanelOpened } : {}),
+      ...(imageFallbackUsed ? { imageFallbackUsed } : {}),
+    }
+  }
+
+  @Remote
+  async openBuildPanel(
+    request: OpenBuildPanelRequest,
+    _signal?: AbortSignal,
+  ): Promise<OpenBuildPanelResult> {
+    assertOwnerRemote(this.ctx, 'appCenterBuilds/openBuildPanel')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : ''
+    if (!appId || !sessionId) {
+      throw new RemoteError('app-center/bad-request', 'appId and sessionId are required.', {})
+    }
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    const openFn =
+      this.deps.openBuildPanel ??
+      ((id: string, sid: string, name?: string) => this.deps.bridge.openBuildPanel(id, sid, name))
+    const opened = Boolean(openFn(appId, sessionId, manifest.name))
+    return { opened }
   }
 
   @Remote

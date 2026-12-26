@@ -63,13 +63,18 @@ export declare class AppCapabilitiesManager {
     private readonly registeredDshTools;
     private activeToolsService;
     private disposeDelegateInclusion;
+    private disposeSelfRuntimeInclusion;
     private disposed;
     constructor(options: AppCapabilitiesManagerOptions);
     private bindToolsService;
     private detachToolsService;
+    private resolveRuntimeAppIdFromScope;
     private resolveDelegationAppIdFromScope;
     private buildDelegateToDshTool;
     private registerDelegateToDshInclusion;
+    private buildSelfRuntimeCapabilityTool;
+    private buildSelfRuntimeToolsForApp;
+    private registerSelfRuntimeToolsInclusion;
     private buildCapabilityDshTool;
     private disposeDshToolsForApp;
     private syncDshToolsForApp;

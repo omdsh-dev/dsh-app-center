@@ -66,6 +66,8 @@ import type {
   ListHotkeysResult,
   ModelCatalogPayload,
   OpenAppFloatingRequest,
+  OpenBuildPanelRequest,
+  OpenBuildPanelResult,
   OpenPathInFinderRequest,
   OpenPathInFinderResult,
   PickLocalInstallPathRequest,
@@ -154,6 +156,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceAppCenterBuilds {
     startCreate: (request: StartCreateRequest, signal?: AbortSignal) => Promise<RemoteResult<StartCreateResult>>
     startIterate: (request: StartIterateRequest, signal?: AbortSignal) => Promise<RemoteResult<StartIterateResult>>
+    openBuildPanel: (request: OpenBuildPanelRequest, signal?: AbortSignal) => Promise<RemoteResult<OpenBuildPanelResult>>
     getCreationPromptStatus: (request: GetCreationPromptStatusRequest, signal?: AbortSignal) => Promise<RemoteResult<CreationPromptStatus>>
     readVisualFile: (request: ReadVisualFileRequest, signal?: AbortSignal) => Promise<RemoteResult<ReadVisualFileResult>>
     getModelCatalog: (signal?: AbortSignal) => Promise<RemoteResult<ModelCatalogPayload>>
@@ -216,6 +219,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 
     'appCenterBuilds/startCreate': TypertRemoteNamespaceAppCenterBuilds['startCreate']
     'appCenterBuilds/startIterate': TypertRemoteNamespaceAppCenterBuilds['startIterate']
+    'appCenterBuilds/openBuildPanel': TypertRemoteNamespaceAppCenterBuilds['openBuildPanel']
     'appCenterBuilds/getCreationPromptStatus': TypertRemoteNamespaceAppCenterBuilds['getCreationPromptStatus']
     'appCenterBuilds/readVisualFile': TypertRemoteNamespaceAppCenterBuilds['readVisualFile']
     'appCenterBuilds/getModelCatalog': TypertRemoteNamespaceAppCenterBuilds['getModelCatalog']
@@ -513,6 +517,13 @@ export const APP_CENTER_REMOTE_SPEC: TypertRemoteSpec = {
       S.StartIterateRequestSchema,
       S.StartIterateResultSchema,
     ),
+    'appCenterBuilds/openBuildPanel': unaryWithRequest(
+      'appCenterBuilds',
+      'openBuildPanel',
+      'Open or focus the standalone Swift Build Panel popup for an app iteration session.',
+      S.OpenBuildPanelRequestSchema,
+      S.OpenBuildPanelResultSchema,
+    ),
     'appCenterBuilds/getCreationPromptStatus': unaryWithRequest(
       'appCenterBuilds',
       'getCreationPromptStatus',
@@ -729,6 +740,7 @@ export type AppCenterRemoteMethods = {
 
   readonly 'appCenterBuilds/startCreate': TypertRemoteMethod<{ readonly request: StartCreateRequest }, StartCreateResult>
   readonly 'appCenterBuilds/startIterate': TypertRemoteMethod<{ readonly request: StartIterateRequest }, StartIterateResult>
+  readonly 'appCenterBuilds/openBuildPanel': TypertRemoteMethod<{ readonly request: OpenBuildPanelRequest }, OpenBuildPanelResult>
   readonly 'appCenterBuilds/getCreationPromptStatus': TypertRemoteMethod<{ readonly request: GetCreationPromptStatusRequest }, CreationPromptStatus>
   readonly 'appCenterBuilds/readVisualFile': TypertRemoteMethod<{ readonly request: ReadVisualFileRequest }, ReadVisualFileResult>
   readonly 'appCenterBuilds/getModelCatalog': TypertRemoteMethod<Record<string, never>, ModelCatalogPayload>

@@ -1,36 +1,33 @@
 /**
- * Fused 34px Sidebar Embedded Main View + In-Place Quick-Edit (`EmbeddedAppView.tsx`):
- * - Sleek, borderless 34px header naturally fused with DSH chrome:
+ * Fused 34px Sidebar Embedded Main View + Standalone-Identical Quick-Edit (`EmbeddedAppView.tsx`):
+ * - Sleek, borderless 34px header naturally fused with DSH chrome (zero top/bottom gap):
  *   * Left: 16×16 app squircle icon + app name only (zero bulky mode pill).
  *   * Right: icon-only ghost buttons with crisp tooltips:
- *     Quick-Edit (`WandIcon`), Floating Capsule (`FloatingPanelIcon` when app supports
- *     floating), Reload (`RefreshIcon`), Open Standalone Window (`AppWindowIcon`),
+ *     Quick-Edit (`WandIcon`, with live running dot when an iteration build is active),
+ *     Floating Capsule (`FloatingPanelIcon` when app supports floating),
+ *     Reload (`RefreshIcon`), Open Standalone Window (`AppWindowIcon`),
  *     Settings (`SlidersIcon`).
- * - In-Place Quick-Edit:
- *   * Clicking Quick-Edit opens `QuickEditOverlay` (`position="absolute"`) directly over
- *     the iframe body with Box / Arrow / Freehand Pen annotation + `CompactChatDock`
- *     (Helper voice mic + text) + `"跳过自动校验"` switch.
- *   * Submitting calls `startIterate` RPC and opens an inline right-side slide-over drawer
- *     rendering unified `AgentOutputView` (`mode="build"`) live — and automatically
- *     reloads the iframe as soon as the iteration build finishes!
+ * - Standalone-Identical Quick-Edit:
+ *   * Clicking Quick-Edit captures a real zero-TCC screenshot from the embedded iframe
+ *     via `postMessage({ type: 'dsh-capture-screenshot' })` (with short timeout fallback)
+ *     and opens `QuickEditOverlay` (`position="absolute"`) directly over the real screenshot.
+ *   * Submitting composites annotations onto PNG and invokes `startIterate` with
+ *     `{ screenshotDataUrl, region, domHint, hasAnnotations, skipSelfVerify, openBuildPanel: true }`,
+ *     launching the exact same independent Swift Build Panel popup (`dsh-app-shell --build-panel`)
+ *     as standalone `.app` windows!
+ *   * Lightweight background polling tracks only the running indicator dot (clicking
+ *     Quick-Edit while running re-focuses the Swift Build Panel) and automatically reloads
+ *     the iframe when the iteration finishes.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AgentOutputView,
   QuickEditOverlay,
-  ResizablePanel,
-  normalizeAgentSessionMessages,
-  type ChatMessage,
-  type LiveActivityState,
   type QuickEditSubmitPayload,
 } from '../../packages/dsh-app-ui/dist/index.js'
-import { resolvePolledMessages, type OptimisticUserState } from './BuildStreamView'
 import type { AppCenterApi, EmbeddedAppFactoryProps } from './contract/slots'
 import {
   AppFallbackIcon,
   AppWindowIcon,
-  CloseIcon,
-  ExternalLinkIcon,
   FloatingPanelIcon,
   QuietSpinner,
   RefreshIcon,
@@ -43,7 +40,6 @@ import { CSS } from './styles'
 import { ToastViewport, useLocalToasts } from './Toast'
 import type {
   AppSummary,
-  LiveBuildActivity,
   SessionBridge,
   SpeechBridge,
   TranslateFn,
@@ -58,6 +54,8 @@ export interface EmbeddedAppViewProps {
   onAppUpdated?: (app: AppSummary) => void
   renderSlot?: EmbeddedAppFactoryProps['renderSlot']
 }
+
+const IFRAME_SCREENSHOT_TIMEOUT_MS = 1800
 
 function detectCurrentDshTheme(): 'light' | 'dark' {
   if (typeof document === 'undefined') return 'light'
@@ -78,27 +76,9 @@ function detectCurrentDshTheme(): 'light' | 'dark' {
   return 'light'
 }
 
-function buildQuickEditInstruction(payload: QuickEditSubmitPayload): string {
-  const parts: string[] = [payload.instruction.trim()]
-  if (payload.hasAnnotations) {
-    const meta: string[] = [`annotations=${payload.annotations.length}`]
-    if (payload.region) {
-      meta.push(
-        `region=(x:${payload.region.x}, y:${payload.region.y}, w:${payload.region.w}, h:${payload.region.h} in ${payload.region.viewportWidth}x${payload.region.viewportHeight})`,
-      )
-    }
-    if (payload.domHint) {
-      meta.push(`target=${payload.domHint}`)
-    }
-    parts.push(`[Visual annotation context: ${meta.join('; ')}]`)
-  }
-  return parts.join('\n\n')
-}
-
 export function EmbeddedAppView({
   api,
   speechBridge,
-  sessionBridge,
   t,
   app,
   onAppUpdated,
@@ -121,28 +101,16 @@ export function EmbeddedAppView({
     [pushToast],
   )
 
-  // In-place Quick-Edit overlay & slide-over build drawer state
+  // Quick-Edit overlay & lightweight active-build tracker (Build Panel runs in standalone Swift window)
   const [quickEditOpen, setQuickEditOpen] = useState(false)
+  const [quickEditCapturing, setQuickEditCapturing] = useState(false)
+  const [quickEditScreenshot, setQuickEditScreenshot] = useState<string | undefined>(undefined)
   const [quickEditSubmitting, setQuickEditSubmitting] = useState(false)
   const [quickEditError, setQuickEditError] = useState<string | null>(null)
 
-  const [drawerSessionId, setDrawerSessionId] = useState<string | null>(null)
-  const [drawerPrompt, setDrawerPrompt] = useState<string>('')
-  const [drawerMessages, setDrawerMessages] = useState<ChatMessage[]>([])
-  const [drawerRunning, setDrawerRunning] = useState(false)
-  const [drawerHadRun, setDrawerHadRun] = useState(false)
-  const [drawerElapsedSec, setDrawerElapsedSec] = useState(0)
-  const [drawerAssistantText, setDrawerAssistantText] = useState<string | undefined>(undefined)
-  const [drawerTimeline, setDrawerTimeline] = useState<unknown>(undefined)
-  const [drawerActivity, setDrawerActivity] = useState<LiveBuildActivity | null>(null)
-  const [drawerError, setDrawerError] = useState<string | null>(null)
-  const [drawerSteerText, setDrawerSteerText] = useState('')
-  const [drawerSendingSteer, setDrawerSendingSteer] = useState(false)
-  const [drawerStopping, setDrawerStopping] = useState(false)
-
-  const drawerStartedAtRef = useRef<number | null>(null)
-  const prevDrawerRunningRef = useRef<boolean>(false)
-  const drawerOptimisticRef = useRef<OptimisticUserState | null>(null)
+  const [activeBuildSessionId, setActiveBuildSessionId] = useState<string | null>(null)
+  const [activeBuildRunning, setActiveBuildRunning] = useState(false)
+  const prevBuildRunningRef = useRef<boolean>(false)
 
   const locale = useMemo<'zh' | 'en'>(
     () => (t('cancel') === 'Cancel' ? 'en' : 'zh'),
@@ -200,72 +168,38 @@ export function EmbeddedAppView({
     }
   }, [postThemeToIframe])
 
-  // Drawer elapsed timer while Quick-Edit iteration is running
+  // Lightweight background status polling ONLY while an active Quick-Edit session is running
   useEffect(() => {
-    if (!drawerSessionId || !drawerRunning) {
-      drawerStartedAtRef.current = null
-      return undefined
-    }
-    if (drawerStartedAtRef.current === null) {
-      drawerStartedAtRef.current = Date.now()
-    }
-    const id = window.setInterval(() => {
-      if (drawerStartedAtRef.current !== null) {
-        setDrawerElapsedSec(Math.max(0, Math.floor((Date.now() - drawerStartedAtRef.current) / 1000)))
-      }
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [drawerSessionId, drawerRunning])
-
-  // Poll Quick-Edit build session status & auto-reload iframe when finished
-  useEffect(() => {
-    if (!drawerSessionId) return undefined
+    if (!activeBuildSessionId) return undefined
     let disposed = false
     let timer: number | undefined
 
     const poll = async () => {
       if (disposed) return
-      let nextRunning = drawerRunning
+      let nextRunning = prevBuildRunningRef.current
       if (typeof document === 'undefined' || !document.hidden) {
         try {
-          const st = await api.getCreationPromptStatus(drawerSessionId)
+          const st = await api.getCreationPromptStatus(activeBuildSessionId)
           if (disposed) return
           nextRunning = Boolean(st.running)
-          setDrawerRunning(nextRunning)
-          if (nextRunning) setDrawerHadRun(true)
-          if (st.timeline !== undefined && st.timeline !== null) {
-            setDrawerTimeline(st.timeline)
-          }
-          if (typeof st.lastAssistantText === 'string' && st.lastAssistantText.trim()) {
-            setDrawerAssistantText(st.lastAssistantText)
-          }
-          if (Array.isArray(st.messages)) {
-            const normalized = normalizeAgentSessionMessages(
-              st.messages as unknown as ReadonlyArray<Record<string, unknown>>,
-            )
-            const resolved = resolvePolledMessages(
-              normalized,
-              nextRunning,
-              drawerOptimisticRef.current,
-            )
-            drawerOptimisticRef.current = resolved.nextOptimistic
-            setDrawerMessages(resolved.messages)
-          }
-          setDrawerActivity(st.liveActivity ?? null)
-          setDrawerError(st.lastError ?? null)
+          setActiveBuildRunning(nextRunning)
 
-          if (prevDrawerRunningRef.current && !nextRunning && !st.lastError) {
-            // Auto-reload iframe immediately upon build completion
-            setReloadNonce((n) => n + 1)
-            setNotice({ kind: 'status', text: t('embeddedQuickEditDoneReloaded') })
+          if (prevBuildRunningRef.current && !nextRunning) {
+            prevBuildRunningRef.current = false
+            setActiveBuildSessionId(null)
+            if (!st.lastError) {
+              setReloadNonce((n) => n + 1)
+              setNotice({ kind: 'status', text: t('embeddedQuickEditDoneReloaded') })
+            }
+            return
           }
-          prevDrawerRunningRef.current = nextRunning
+          prevBuildRunningRef.current = nextRunning
         } catch {
           // ignore transient poll failure
         }
       }
       if (!disposed) {
-        timer = window.setTimeout(() => { void poll() }, nextRunning ? 1200 : 3500)
+        timer = window.setTimeout(() => { void poll() }, nextRunning ? 1500 : 3000)
       }
     }
 
@@ -274,7 +208,94 @@ export function EmbeddedAppView({
       disposed = true
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [api, drawerSessionId, t]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, activeBuildSessionId, setNotice, t])
+
+  // Zero-TCC live viewport screenshot capture from the embedded iframe via postMessage
+  const captureIframeScreenshot = useCallback(async (): Promise<string | undefined> => {
+    const win = iframeRef.current?.contentWindow
+    if (!win || typeof window === 'undefined') return undefined
+    const requestId = `qe-cap-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    return await new Promise<string | undefined>((resolve) => {
+      let settled = false
+      const finish = (dataUrl?: string) => {
+        if (settled) return
+        settled = true
+        window.clearTimeout(timer)
+        window.removeEventListener('message', onMessage)
+        resolve(dataUrl)
+      }
+      const onMessage = (ev: MessageEvent) => {
+        const data = ev?.data
+        if (
+          !data ||
+          typeof data !== 'object' ||
+          data.type !== 'dsh-capture-screenshot-result' ||
+          data.requestId !== requestId
+        ) {
+          return
+        }
+        if (
+          data.ok === true &&
+          typeof data.dataUrl === 'string' &&
+          data.dataUrl.startsWith('data:image/')
+        ) {
+          finish(data.dataUrl)
+        } else {
+          finish(undefined)
+        }
+      }
+      const timer = window.setTimeout(() => finish(undefined), IFRAME_SCREENSHOT_TIMEOUT_MS)
+      window.addEventListener('message', onMessage)
+      try {
+        win.postMessage({ type: 'dsh-capture-screenshot', requestId }, '*')
+      } catch {
+        finish(undefined)
+      }
+    })
+  }, [])
+
+  const handleQuickEditButtonClick = async () => {
+    if (quickEditCapturing) return
+    // If a Quick-Edit build is currently running, re-focus its independent Swift Build Panel popup
+    if (activeBuildSessionId && activeBuildRunning) {
+      try {
+        const res = await api.openBuildPanel({
+          appId: app.id,
+          sessionId: activeBuildSessionId,
+        })
+        if (!res.opened) {
+          api.navigateToView({
+            view: 'create',
+            appId: app.id,
+            sessionId: activeBuildSessionId,
+            createdAt: new Date().toISOString(),
+          })
+        }
+      } catch {
+        api.navigateToView({
+          view: 'create',
+          appId: app.id,
+          sessionId: activeBuildSessionId,
+          createdAt: new Date().toISOString(),
+        })
+      }
+      return
+    }
+    if (quickEditOpen) {
+      setQuickEditOpen(false)
+      setQuickEditScreenshot(undefined)
+      return
+    }
+    setQuickEditError(null)
+    setQuickEditCapturing(true)
+    try {
+      const dataUrl = await captureIframeScreenshot()
+      setQuickEditScreenshot(dataUrl)
+    } finally {
+      setQuickEditCapturing(false)
+      setQuickEditOpen(true)
+    }
+  }
 
   const handleOpenFloating = async () => {
     if (openingFloating) return
@@ -334,99 +355,27 @@ export function EmbeddedAppView({
     setQuickEditSubmitting(true)
     setQuickEditError(null)
     try {
-      const fullInstruction = buildQuickEditInstruction(payload)
       const res = await api.startIterate({
         appId: app.id,
-        instruction: fullInstruction,
+        instruction: payload.instruction.trim(),
+        ...(payload.screenshotDataUrl ? { screenshotDataUrl: payload.screenshotDataUrl } : {}),
+        ...(payload.region ? { region: payload.region } : {}),
+        ...(payload.domHint ? { domHint: payload.domHint } : {}),
+        hasAnnotations: payload.hasAnnotations,
         skipSelfVerify: payload.skipSelfVerify,
+        openBuildPanel: true,
       })
-      const cleanPrompt = payload.instruction.trim()
-      const optId = `qe-opt-${Date.now()}`
       setQuickEditOpen(false)
-      setDrawerSessionId(res.sessionId)
-      setDrawerPrompt(cleanPrompt)
-      if (cleanPrompt) {
-        drawerOptimisticRef.current = { id: optId, text: cleanPrompt, minCount: 1 }
-        setDrawerMessages([{ id: optId, role: 'user', text: cleanPrompt, createdAt: Date.now() }])
-      } else {
-        drawerOptimisticRef.current = null
-        setDrawerMessages([])
-      }
-      setDrawerRunning(true)
-      setDrawerHadRun(true)
-      prevDrawerRunningRef.current = true
-      drawerStartedAtRef.current = Date.now()
-      setDrawerElapsedSec(0)
-      setDrawerAssistantText(undefined)
-      setDrawerTimeline(undefined)
-      setDrawerActivity(null)
-      setDrawerError(null)
+      setQuickEditScreenshot(undefined)
+      setActiveBuildSessionId(res.sessionId)
+      setActiveBuildRunning(true)
+      prevBuildRunningRef.current = true
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setQuickEditError(formatText(t, 'iterateStartError', { error: msg }))
     } finally {
       setQuickEditSubmitting(false)
     }
-  }
-
-  const handleDrawerSendSteer = async (text: string) => {
-    const cleanText = text.trim()
-    if (!drawerSessionId || !cleanText || drawerSendingSteer) return
-    setDrawerSendingSteer(true)
-    try {
-      const sent = await sessionBridge.steerSession(drawerSessionId, cleanText)
-      const optId = `qe-opt-${Date.now()}`
-      if (!sent) {
-        const nextRes = await api.startIterate({
-          appId: app.id,
-          instruction: cleanText,
-          skipSelfVerify: true,
-        })
-        drawerOptimisticRef.current = { id: optId, text: cleanText, minCount: 1 }
-        setDrawerMessages([{ id: optId, role: 'user', text: cleanText, createdAt: Date.now() }])
-        setDrawerSessionId(nextRes.sessionId)
-      } else {
-        setDrawerMessages((prev) => {
-          const nextMinCount = prev.length + 1
-          drawerOptimisticRef.current = { id: optId, text: cleanText, minCount: nextMinCount }
-          return [...prev, { id: optId, role: 'user', text: cleanText, createdAt: Date.now() }]
-        })
-      }
-      setDrawerSteerText('')
-      setDrawerRunning(true)
-      setDrawerHadRun(true)
-      prevDrawerRunningRef.current = true
-      drawerStartedAtRef.current = Date.now()
-      setDrawerElapsedSec(0)
-    } catch (err) {
-      setDrawerError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setDrawerSendingSteer(false)
-    }
-  }
-
-  const handleDrawerStop = async () => {
-    if (!drawerSessionId || drawerStopping) return
-    setDrawerStopping(true)
-    try {
-      await sessionBridge.cancelSession(drawerSessionId)
-      setDrawerRunning(false)
-      prevDrawerRunningRef.current = false
-    } catch {
-      // ignore
-    } finally {
-      setDrawerStopping(false)
-    }
-  }
-
-  const handlePopoutDrawer = () => {
-    if (!drawerSessionId) return
-    api.navigateToView({
-      view: 'create',
-      appId: app.id,
-      sessionId: drawerSessionId,
-      createdAt: new Date().toISOString(),
-    })
   }
 
   const transcribeOverride = useCallback(
@@ -438,7 +387,6 @@ export function EmbeddedAppView({
   const iframeSrc = app.embedUrl
     ? `${app.embedUrl}${app.embedUrl.includes('?') ? '&' : '?'}_r=${reloadNonce}`
     : null
-  const drawerCompleted = !drawerRunning && drawerHadRun && !drawerError
 
   return (
     <section
@@ -463,15 +411,16 @@ export function EmbeddedAppView({
           <button
             type="button"
             className="dsh-app-center-embed-icon-btn"
-            data-active={quickEditOpen || Boolean(drawerSessionId) ? 'true' : undefined}
+            disabled={quickEditCapturing}
+            data-active={quickEditOpen || activeBuildRunning ? 'true' : undefined}
             aria-label={t('embeddedQuickEdit')}
             title={t('embeddedQuickEdit')}
-            onClick={() => {
-              setQuickEditError(null)
-              setQuickEditOpen((prev) => !prev)
-            }}
+            onClick={() => void handleQuickEditButtonClick()}
           >
-            <WandIcon size={13} />
+            {quickEditCapturing ? <QuietSpinner size={12} /> : <WandIcon size={13} />}
+            {activeBuildRunning && (
+              <span className="dsh-app-center-embed-run-dot" aria-hidden="true" />
+            )}
           </button>
 
           {hasFloatingRuntime && (
@@ -563,130 +512,27 @@ export function EmbeddedAppView({
             </div>
           )}
 
-          {/* Cross-Mode In-Place Quick-Edit Overlay over iframe */}
+          {/* Standalone-Identical Quick-Edit Overlay over real captured iframe screenshot */}
           <QuickEditOverlay
             open={quickEditOpen}
+            screenshotDataUrl={quickEditScreenshot}
             position="absolute"
             locale={locale}
             defaultSkipSelfVerify={true}
             submitting={quickEditSubmitting}
             error={quickEditError}
+            captureDomHint={() => ''}
             voiceProps={{
               available: true,
               transcribeAudio: transcribeOverride,
             }}
-            onClose={() => setQuickEditOpen(false)}
+            onClose={() => {
+              setQuickEditOpen(false)
+              setQuickEditScreenshot(undefined)
+            }}
             onSubmit={handleQuickEditSubmit}
           />
         </div>
-
-        {/* Resizable Right-Side Slide-Over Drawer powered by ResizablePanel + AgentOutputView */}
-        {drawerSessionId && (
-          <ResizablePanel
-            side="right"
-            defaultWidth={400}
-            minWidth={300}
-            maxWidth={720}
-            storageKey="dsh-app-center.quickEditWidth"
-            className="dsh-app-center-embed-drawer"
-            handleLabel={t('embeddedQuickEditResizeHandle')}
-          >
-            <div className="dsh-app-center-embed-drawer-head">
-              <div className="dsh-app-center-embed-drawer-title-group">
-                {drawerRunning ? (
-                  <QuietSpinner size={12} />
-                ) : (
-                  <span
-                    className="dsh-app-center-dot"
-                    data-state={drawerError ? 'error' : drawerCompleted ? 'done' : 'idle'}
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="dsh-app-center-embed-drawer-title">
-                  {t('embeddedQuickEditDrawerTitle')}
-                </span>
-              </div>
-              <div className="dsh-app-center-embed-drawer-actions">
-                <button
-                  type="button"
-                  className="dsh-app-center-embed-icon-btn"
-                  aria-label={t('embeddedQuickEditPopout')}
-                  title={t('embeddedQuickEditPopout')}
-                  onClick={handlePopoutDrawer}
-                >
-                  <ExternalLinkIcon size={13} />
-                </button>
-                <button
-                  type="button"
-                  className="dsh-app-center-embed-icon-btn"
-                  aria-label={t('dialogClose')}
-                  title={t('dialogClose')}
-                  onClick={() => {
-                    setDrawerSessionId(null)
-                    setDrawerMessages([])
-                    drawerOptimisticRef.current = null
-                  }}
-                >
-                  <CloseIcon size={13} />
-                </button>
-              </div>
-            </div>
-
-            <div className="dsh-app-center-embed-drawer-body">
-              <AgentOutputView
-                mode="build"
-                locale={locale}
-                compactMode
-                stepDisplayMode="concise"
-                collapsedReplyMode="final-only"
-                timelineAutoCollapse={true}
-                showHeader={false}
-                appName={app.name}
-                initialPrompt={drawerPrompt}
-                messages={drawerMessages}
-                lastAssistantText={drawerAssistantText}
-                fallbackNarrative={
-                  drawerCompleted
-                    ? t('studioNarrativeDone')
-                    : drawerRunning
-                      ? t('studioNarrativeWorking')
-                      : t('studioNarrativeIdle')
-                }
-                liveActivity={
-                  drawerActivity
-                    ? ({
-                        phase:
-                          drawerActivity.phase === 'tool' || drawerActivity.phase === 'subagent'
-                            ? drawerActivity.phase
-                            : 'thinking',
-                        toolName: drawerActivity.toolName,
-                        detail: drawerActivity.detail,
-                        activeSubagents: drawerActivity.activeSubagents,
-                        recentActions: drawerActivity.recentActions,
-                      } satisfies LiveActivityState)
-                    : null
-                }
-                timeline={drawerTimeline}
-                isRunning={drawerRunning}
-                isCompleted={drawerCompleted}
-                elapsedSec={drawerElapsedSec}
-                lastError={drawerError}
-                showComposer
-                inputValue={drawerSteerText}
-                onInputChange={setDrawerSteerText}
-                onSend={(text) => void handleDrawerSendSteer(text)}
-                onStop={() => void handleDrawerStop()}
-                sending={drawerSendingSteer}
-                stopping={drawerStopping}
-                placeholder={t('studioSteerPlaceholder')}
-                voiceProps={{
-                  available: true,
-                  transcribeAudio: transcribeOverride,
-                }}
-              />
-            </div>
-          </ResizablePanel>
-        )}
       </div>
 
       <ToastViewport

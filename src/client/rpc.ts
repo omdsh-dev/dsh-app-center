@@ -46,6 +46,7 @@ import {
   type ModelProviderGroup,
   type ModelSelectionChoice,
   type ModelSlotEntry,
+  type OpenBuildPanelResult,
   type OpenPathInFinderResult,
   type PendingNavIntent,
   type PendingVisualAsk,
@@ -460,6 +461,8 @@ export function createAppCenterApi(
       invokeRemote<StartCreateResult>(ctx, 'appCenterBuilds', 'startCreate', [input]),
     startIterate: (input) =>
       invokeRemote<StartIterateResult>(ctx, 'appCenterBuilds', 'startIterate', [input]),
+    openBuildPanel: (input) =>
+      invokeRemote<OpenBuildPanelResult>(ctx, 'appCenterBuilds', 'openBuildPanel', [input]),
     getCreationPromptStatus: (sessionId) =>
       invokeRemote<CreationPromptStatus>(ctx, 'appCenterBuilds', 'getCreationPromptStatus', [
         { sessionId },

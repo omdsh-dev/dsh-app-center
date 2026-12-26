@@ -224,6 +224,15 @@ export const AppProvidedActionSchema = z
     allowOtherApps: z.boolean().optional().describe('Default exposure to other App Center apps (default true).'),
     allowDsh: z.boolean().optional().describe('Default exposure as a DSH Agent tool (default false).'),
     allowPlugins: z.boolean().optional().describe('Default exposure to other DSH plugins (default true).'),
+    exposeToSelfRuntime: z
+      .boolean()
+      .optional()
+      .describe('Expose this capability as a scoped tool ONLY inside this app’s own runtime sessions (default false).'),
+    runtimeToolName: z
+      .string()
+      .regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/)
+      .optional()
+      .describe('Optional clean tool name when exposed to this app’s own runtime sessions.'),
   })
   .describe('One capability action declared in app.json provides.actions.')
 
@@ -248,6 +257,14 @@ export const ExposedCapabilityInfoSchema = z
     outputSchema: z.record(z.string(), z.unknown()).optional(),
     exposure: ActionExposureFlagsSchema,
     dshToolName: z.string().optional().describe('Registered DSH Agent tool name when allowDsh is enabled.'),
+    exposeToSelfRuntime: z
+      .boolean()
+      .optional()
+      .describe('True when exposed as a scoped tool to the owning app’s own runtime sessions.'),
+    runtimeToolName: z
+      .string()
+      .optional()
+      .describe('Scoped self-runtime tool name when exposeToSelfRuntime is enabled.'),
     online: z.boolean().describe('True when ready to accept calls without waking.'),
   })
   .describe('Runtime descriptor for one capability action exposed by an installed app.')
@@ -862,15 +879,46 @@ export const StartCreateResultSchema = z.object({
   sessionId: z.string(),
   presetId: z.string(),
 })
+export const StartIterateRegionSchema = z
+  .object({
+    x: z.number().optional(),
+    y: z.number().optional(),
+    w: z.number().optional(),
+    h: z.number().optional(),
+    viewportWidth: z.number().optional(),
+    viewportHeight: z.number().optional(),
+  })
+  .describe('Normalized or viewport region selected in the quick-edit annotation overlay.')
+
 export const StartIterateRequestSchema = z.object({
   appId: z.string().min(1).describe('Existing app identifier to iterate on.'),
   instruction: z.string().optional(),
   skipSelfVerify: z.boolean().optional(),
   model: ModelSelectionChoiceSchema.optional(),
+  screenshotDataUrl: z
+    .string()
+    .optional()
+    .describe('Optional PNG/JPEG data URL of annotated quick-edit screenshot (<= 6MB).'),
+  region: StartIterateRegionSchema.optional(),
+  domHint: z.string().optional().describe('Optional DOM element hint near the annotated region.'),
+  hasAnnotations: z.boolean().optional().describe('Whether visual annotations were drawn.'),
+  openBuildPanel: z
+    .boolean()
+    .optional()
+    .describe('Open the standalone Swift Build Panel popup for this iteration session.'),
 })
 export const StartIterateResultSchema = z.object({
   sessionId: z.string(),
   presetId: z.string(),
+  buildPanelOpened: z.boolean().optional(),
+  imageFallbackUsed: z.boolean().optional(),
+})
+export const OpenBuildPanelRequestSchema = z.object({
+  appId: z.string().min(1).describe('Owning app identifier.'),
+  sessionId: z.string().min(1).describe('Active build or iteration session identifier.'),
+})
+export const OpenBuildPanelResultSchema = z.object({
+  opened: z.boolean().describe('Whether the standalone Swift Build Panel popup was opened or focused.'),
 })
 export const GetCreationPromptStatusRequestSchema = z.object({
   sessionId: z.string().min(1).describe('Creation or iteration session identifier.'),

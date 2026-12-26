@@ -61,6 +61,7 @@ export interface AppCenterApi {
     updateCapabilityPolicy: (input: import('../types').UpdateCapabilityPolicyRequest) => Promise<import('../types').UpdateCapabilityPolicyResult>;
     startCreate: (input: import('../types').StartCreateRequest) => Promise<import('../types').StartCreateResult>;
     startIterate: (input: import('../types').StartIterateRequest) => Promise<import('../types').StartIterateResult>;
+    openBuildPanel: (input: import('../types').OpenBuildPanelRequest) => Promise<import('../types').OpenBuildPanelResult>;
     getCreationPromptStatus: (sessionId: string) => Promise<import('../types').CreationPromptStatus>;
     readVisualFile: (input: import('../types').ReadVisualFileRequest) => Promise<import('../types').ReadVisualFileResult>;
     getModelCatalog: () => Promise<import('../types').ModelCatalogPayload>;
