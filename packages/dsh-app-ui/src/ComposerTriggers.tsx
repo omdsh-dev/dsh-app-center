@@ -129,11 +129,69 @@ export function fuzzyMatchComposerItem(item: ComposerTriggerItem, query: string)
   const scores = [
     scoreFieldMatch(item.label, q) * 1.0,
     scoreFieldMatch(item.value, q) * 0.92,
+    scoreFieldMatch(item.secondaryLabel, q) * 0.78,
     scoreFieldMatch(item.description, q) * 0.65,
     scoreFieldMatch(item.meta, q) * 0.55,
+    scoreFieldMatch(item.group, q) * 0.45,
     scoreFieldMatch(item.id, q) * 0.5,
   ]
   return Math.max(...scores)
+}
+
+export interface ComposerTriggerGroupSection {
+  group: string | null
+  items: Array<{ item: ComposerTriggerItem; flatIndex: number }>
+}
+
+/**
+ * Group trigger items by optional `item.group` in first-appearance order while
+ * producing deterministic flat indices aligned 1:1 with keyboard navigation.
+ */
+export function groupComposerTriggerItems(items: readonly ComposerTriggerItem[]): {
+  sections: ComposerTriggerGroupSection[]
+  flatItems: ComposerTriggerItem[]
+  hasGroups: boolean
+} {
+  if (items.length === 0) {
+    return { sections: [], flatItems: [], hasGroups: false }
+  }
+
+  let hasGroups = false
+  const buckets = new Map<string, ComposerTriggerItem[]>()
+  const order: string[] = []
+  const UNGROUPED_KEY = '\0__ungrouped__'
+
+  for (const item of items) {
+    const trimmed = typeof item.group === 'string' ? item.group.trim() : ''
+    if (trimmed) hasGroups = true
+    const key = trimmed || UNGROUPED_KEY
+    let list = buckets.get(key)
+    if (!list) {
+      list = []
+      buckets.set(key, list)
+      order.push(key)
+    }
+    list.push(item)
+  }
+
+  const sections: ComposerTriggerGroupSection[] = []
+  const flatItems: ComposerTriggerItem[] = []
+
+  for (const key of order) {
+    const list = buckets.get(key) ?? []
+    const sectionItems: Array<{ item: ComposerTriggerItem; flatIndex: number }> = []
+    for (const item of list) {
+      const flatIndex = flatItems.length
+      flatItems.push(item)
+      sectionItems.push({ item, flatIndex })
+    }
+    sections.push({
+      group: key === UNGROUPED_KEY ? null : key,
+      items: sectionItems,
+    })
+  }
+
+  return { sections, flatItems, hasGroups }
 }
 
 /**
@@ -208,18 +266,21 @@ function defaultTriggerTitle(char: string | undefined, locale: DuiLocale): strin
 }
 
 function renderItemLeading(item: ComposerTriggerItem, char?: string): React.ReactNode {
+  if (item.icon !== undefined && item.icon !== null) {
+    return item.icon
+  }
   const kind = (item.kind || '').toLowerCase()
   if (kind === 'command' || char === '/') {
-    return <TerminalIcon size={13} className="dui-trigger-item-icon" />
+    return <TerminalIcon size={15} className="dui-trigger-item-icon" />
   }
   if (kind === 'folder' || kind === 'directory') {
-    return <LayersIcon size={13} className="dui-trigger-item-icon" />
+    return <LayersIcon size={15} className="dui-trigger-item-icon" />
   }
   if (kind === 'note' || kind === 'file' || kind === 'doc') {
-    return <FileTextIcon size={13} className="dui-trigger-item-icon" />
+    return <FileTextIcon size={15} className="dui-trigger-item-icon" />
   }
   if (kind === 'search') {
-    return <SearchIcon size={13} className="dui-trigger-item-icon" />
+    return <SearchIcon size={15} className="dui-trigger-item-icon" />
   }
   if (kind === 'tag' || char === '#') {
     return (
@@ -235,7 +296,7 @@ function renderItemLeading(item: ComposerTriggerItem, char?: string): React.Reac
       </span>
     )
   }
-  return <SparklesIcon size={13} className="dui-trigger-item-icon" />
+  return <SparklesIcon size={15} className="dui-trigger-item-icon" />
 }
 
 export interface ComposerTriggerPopoverProps {
@@ -272,6 +333,7 @@ export function ComposerTriggerPopover({
   popoverRef,
 }: ComposerTriggerPopoverProps) {
   const listRef = useRef<HTMLDivElement | null>(null)
+  const grouped = useMemo(() => groupComposerTriggerItems(items), [items])
 
   useEffect(() => {
     if (!open || !listRef.current) return
@@ -279,36 +341,41 @@ export function ComposerTriggerPopover({
     if (activeEl && typeof activeEl.scrollIntoView === 'function') {
       activeEl.scrollIntoView({ block: 'nearest' })
     }
-  }, [open, activeIndex, items.length])
+  }, [open, activeIndex, grouped.flatItems.length])
 
   if (!open) return null
 
   const resolvedTitle = title || defaultTriggerTitle(char, locale)
   const resolvedEmpty = emptyText || (locale === 'en' ? 'No matches' : '没有匹配项')
-  const clampedActive = items.length > 0 ? Math.max(0, Math.min(activeIndex, items.length - 1)) : -1
+  const totalCount = grouped.flatItems.length
+  const clampedActive = totalCount > 0 ? Math.max(0, Math.min(activeIndex, totalCount - 1)) : -1
+  const showHeader = !grouped.hasGroups || Boolean(query && query.trim().length > 0)
 
   return (
     <div
       ref={popoverRef}
       className={['dui-trigger-popover', className || ''].filter(Boolean).join(' ')}
       data-placement={placement}
+      data-grouped={grouped.hasGroups ? 'true' : undefined}
       role="listbox"
       aria-label={resolvedTitle}
     >
-      <div className="dui-trigger-head">
-        <div className="dui-trigger-head-left">
-          {char && (
-            <span className="dui-trigger-char-badge dui-mono" aria-hidden="true">
-              {char}
-            </span>
-          )}
-          <span className="dui-trigger-title">{resolvedTitle}</span>
-          {query && <span className="dui-trigger-query">{query}</span>}
+      {showHeader && (
+        <div className="dui-trigger-head">
+          <div className="dui-trigger-head-left">
+            {char && (
+              <span className="dui-trigger-char-badge dui-mono" aria-hidden="true">
+                {char}
+              </span>
+            )}
+            <span className="dui-trigger-title">{resolvedTitle}</span>
+            {query && <span className="dui-trigger-query">{query}</span>}
+          </div>
+          <span className="dui-trigger-hint dui-num" aria-hidden="true">
+            ↑↓ · ⏎
+          </span>
         </div>
-        <span className="dui-trigger-hint dui-num" aria-hidden="true">
-          ↑↓ · ⏎
-        </span>
-      </div>
+      )}
 
       <div ref={listRef} className="dui-trigger-list">
         {loading ? (
@@ -316,44 +383,66 @@ export function ComposerTriggerPopover({
             <QuietSpinner size={12} />
             <span>{locale === 'en' ? 'Loading…' : '加载中…'}</span>
           </div>
-        ) : items.length === 0 ? (
+        ) : totalCount === 0 ? (
           <div className="dui-trigger-empty">{resolvedEmpty}</div>
         ) : (
-          items.map((item, idx) => {
-            const isActive = idx === clampedActive
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="option"
-                aria-selected={isActive}
-                data-active={isActive ? 'true' : undefined}
-                data-kind={item.kind || undefined}
-                className="dui-trigger-item"
-                onMouseDown={(e) => {
-                  // Prevent textarea blur so caret and focus stay intact
-                  e.preventDefault()
-                }}
-                onMouseEnter={() => onHoverIndex?.(idx)}
-                onClick={() => onSelectItem(item)}
-              >
-                <span className="dui-trigger-item-lead" aria-hidden="true">
-                  {renderItemLeading(item, char)}
-                </span>
-                <span className="dui-trigger-item-body">
-                  <span className="dui-trigger-item-top">
-                    <span className="dui-trigger-item-label">{item.label}</span>
-                    {item.meta && (
-                      <span className="dui-trigger-item-meta dui-num">{item.meta}</span>
+          grouped.sections.map((section, sectionIdx) => (
+            <div
+              key={section.group ?? `section-${sectionIdx}`}
+              className="dui-trigger-group"
+              role="group"
+              aria-label={section.group ?? undefined}
+            >
+              {section.group && (
+                <div className="dui-trigger-group-label" aria-hidden="true">
+                  {section.group}
+                </div>
+              )}
+              {section.items.map(({ item, flatIndex }) => {
+                const isActive = flatIndex === clampedActive
+                const hasRightAside = Boolean(item.description || item.meta)
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    data-active={isActive ? 'true' : undefined}
+                    data-kind={item.kind || undefined}
+                    className="dui-trigger-item"
+                    onMouseDown={(e) => {
+                      // Prevent textarea blur so caret and focus stay intact
+                      e.preventDefault()
+                    }}
+                    onMouseEnter={() => onHoverIndex?.(flatIndex)}
+                    onClick={() => onSelectItem(item)}
+                  >
+                    <span className="dui-trigger-item-lead" aria-hidden="true">
+                      {renderItemLeading(item, char)}
+                    </span>
+                    <span className="dui-trigger-item-main">
+                      <span className="dui-trigger-item-label">{item.label}</span>
+                      {item.secondaryLabel && (
+                        <span className="dui-trigger-item-secondary">{item.secondaryLabel}</span>
+                      )}
+                    </span>
+                    {hasRightAside && (
+                      <span className="dui-trigger-item-aside">
+                        {item.description && (
+                          <span className="dui-trigger-item-desc" title={item.description}>
+                            {item.description}
+                          </span>
+                        )}
+                        {item.meta && (
+                          <span className="dui-trigger-item-meta dui-num">{item.meta}</span>
+                        )}
+                      </span>
                     )}
-                  </span>
-                  {item.description && (
-                    <span className="dui-trigger-item-desc">{item.description}</span>
-                  )}
-                </span>
-              </button>
-            )
-          })
+                  </button>
+                )
+              })}
+            </div>
+          ))
         )}
       </div>
     </div>
@@ -505,7 +594,8 @@ export function useComposerTriggers({
           ;(res as Promise<ComposerTriggerItem[]>)
             .then((resolved) => {
               if (requestIdRef.current !== reqId) return
-              setItems(Array.isArray(resolved) ? resolved : [])
+              const arr = Array.isArray(resolved) ? resolved : []
+              setItems(groupComposerTriggerItems(arr).flatItems)
               setLoading(false)
             })
             .catch(() => {
@@ -514,7 +604,8 @@ export function useComposerTriggers({
               setLoading(false)
             })
         } else {
-          setItems(Array.isArray(res) ? res : [])
+          const arr = Array.isArray(res) ? res : []
+          setItems(groupComposerTriggerItems(arr).flatItems)
           setLoading(false)
         }
       } catch {
@@ -525,7 +616,7 @@ export function useComposerTriggers({
     }
 
     const baseList = activeConfig.items ?? []
-    setItems(filterComposerTriggerItems(baseList, activeQuery))
+    setItems(groupComposerTriggerItems(filterComposerTriggerItems(baseList, activeQuery)).flatItems)
     setLoading(false)
   }, [activeConfig, activeChar, activeQuery])
 

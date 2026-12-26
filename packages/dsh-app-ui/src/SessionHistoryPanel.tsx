@@ -9,7 +9,7 @@
  * - Client-side pagination (`pageSize = 25`) with clean `加载更多（剩余 N 条）` trigger.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckIcon, CloseIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon } from './icons'
+import { CheckIcon, CloseIcon, PencilIcon, PinIcon, PlusIcon, QuietSpinner, SearchIcon, TrashIcon } from './icons'
 import type { DuiLocale, HistoryScopeFilterOption, HistorySessionItem } from './types'
 
 export type SessionDateGroupKey = 'pinned' | 'today' | 'yesterday' | 'last7days' | 'older'
@@ -488,6 +488,8 @@ export function SessionHistoryPanel({
                       data-active={isCurrent ? 'true' : undefined}
                       data-highlighted={isHighlighted ? 'true' : undefined}
                       data-confirming={isConfirmingDelete ? 'true' : undefined}
+                      data-running={item.running ? 'true' : undefined}
+                      data-unread={item.unread ? 'true' : undefined}
                       role="option"
                       aria-selected={isCurrent}
                       onMouseEnter={() => setHighlightedIdx(itemIdx)}
@@ -537,6 +539,13 @@ export function SessionHistoryPanel({
                           >
                             <div className="dui-history-item-top">
                               <span className="dui-history-item-title-wrap">
+                                {item.unread && (
+                                  <span
+                                    className="dui-history-unread-dot"
+                                    aria-label={en ? 'Unread' : '未读'}
+                                    title={en ? 'Unread reply' : '有未读回复'}
+                                  />
+                                )}
                                 {item.pinned && (
                                   <PinIcon size={11} filled className="dui-history-pin-badge" />
                                 )}
@@ -545,6 +554,12 @@ export function SessionHistoryPanel({
                                 </span>
                               </span>
                               <span className="dui-history-item-meta dui-num">
+                                {item.running && (
+                                  <span className="dui-history-running-pill">
+                                    <QuietSpinner size={10} />
+                                    <span>{en ? 'Running' : '运行中'}</span>
+                                  </span>
+                                )}
                                 {msgCountLabel && (
                                   <span className="dui-history-item-count">{msgCountLabel}</span>
                                 )}

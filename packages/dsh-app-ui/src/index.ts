@@ -43,13 +43,35 @@ export {
 } from './SessionHistoryPanel'
 
 export {
+  ChatComposer,
+  resolveChatComposerActionState,
+  type ChatComposerActionState,
+  type ChatComposerProps,
+} from './ChatComposer'
+
+export {
+  ModelSelectorPopover,
+  buildNextModelSelection,
+  countCatalogModels,
+  fetchGlobalModelCatalog,
+  filterModelProviderGroups,
+  formatReasoningEffortLabel,
+  normalizeModelCatalogPayload,
+  resolveActiveModelDisplay,
+  type ActiveModelDisplay,
+  type ModelSelectorPopoverProps,
+} from './ModelSelectorPopover'
+
+export {
   ComposerTriggerPopover,
   applyComposerTriggerSelection,
   detectComposerTrigger,
   filterComposerTriggerItems,
   fuzzyMatchComposerItem,
+  groupComposerTriggerItems,
   useComposerTriggers,
   type ActiveComposerTrigger,
+  type ComposerTriggerGroupSection,
   type ComposerTriggerPopoverProps,
   type UseComposerTriggersOptions,
   type UseComposerTriggersResult,

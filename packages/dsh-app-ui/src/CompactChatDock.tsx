@@ -1,33 +1,29 @@
 /**
  * Unified Compact Chat Dock (`CompactChatDock.tsx`):
- * - Ultra-clean compact input + click-or-hold `VoiceButton` (Helper mic + browser fallback)
- *   + circular Send/Stop action button + expandable compact response/confirmation card.
- * - Designed to be reused identically by BOTH `QuickEditOverlay` AND 「随记」All-in-One Floating Capsule!
+ * - Powered directly by the global `ChatComposer` + expandable compact response/confirmation card.
+ * - Reused identically by `QuickEditOverlay`, 「随记」All-in-One Floating Capsule (`floating.tsx`),
+ *   and compact inline docks while remaining 100% backward-compatible with `onSubmit` & `variant="compact-rect"`.
  */
-import React, { useEffect, useRef, useState } from 'react'
-import {
-  ComposerTriggerPopover,
-  useComposerTriggers,
-} from './ComposerTriggers'
+import React from 'react'
+import { ChatComposer } from './ChatComposer'
 import {
   AlertCircleIcon,
-  ArrowUpIcon,
   CheckIcon,
   CloseIcon,
-  FileTextIcon,
-  ImageIcon,
   QuietSpinner,
-  StopIcon,
 } from './icons'
 import { MarkdownRich } from './MarkdownRich'
 import type {
+  ChatComposerSendMode,
   CitationTarget,
   ComposerTriggerConfig,
   ContextChipItem,
   DuiLocale,
+  DuiModelCatalogPayload,
+  DuiModelSelection,
   VisualBlockPayload,
 } from './types'
-import { VoiceButton, type VoiceButtonProps } from './VoiceButton'
+import type { VoiceButtonProps } from './VoiceButton'
 
 export interface CompactDockAction {
   id: string
@@ -51,18 +47,32 @@ export interface CompactChatDockProps {
   value?: string
   defaultValue?: string
   onChange?: (value: string) => void
-  onSubmit: (text: string) => void | Promise<void>
+  onSubmit?: (text: string, mode?: ChatComposerSendMode) => void | Promise<void>
+  onSend?: (text: string, mode?: ChatComposerSendMode) => void | Promise<void>
   onStop?: () => void
   placeholder?: string
   isRunning?: boolean
+  queuedCount?: number
+  supportSteerQueue?: boolean
   submitting?: boolean
   stopping?: boolean
   disabled?: boolean
   autoFocus?: boolean
   maxInputHeight?: number
+  minRows?: number
   showVoice?: boolean
   voiceProps?: Partial<Omit<VoiceButtonProps, 'onTranscript'>>
+  showModelSelector?: boolean
+  model?: DuiModelSelection | null
+  modelCatalog?: DuiModelCatalogPayload | null
+  loadModelCatalog?: () => Promise<DuiModelCatalogPayload | null>
+  onModelChange?: (next: DuiModelSelection) => void | Promise<void>
+  modelDisabled?: boolean
+  showAddButton?: boolean
+  addButtonLabel?: string
+  onAddClick?: () => void
   leading?: React.ReactNode
+  leftSlot?: React.ReactNode
   trailingExtra?: React.ReactNode
   footerLeft?: React.ReactNode
   footerRight?: React.ReactNode
@@ -71,7 +81,7 @@ export interface CompactChatDockProps {
   onAddContextChip?: (chip: ContextChipItem) => void
   triggers?: ComposerTriggerConfig[]
   triggerPlacement?: 'above' | 'below'
-  variant?: 'default' | 'compact-rect'
+  variant?: 'default' | 'hero' | 'compact-rect'
   error?: string | null
   response?: CompactDockResponse | null
   responsePlacement?: 'above' | 'below'
@@ -83,8 +93,6 @@ export interface CompactChatDockProps {
   renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
 }
 
-const MIN_TEXTAREA_H = 34
-const COMPACT_RECT_MIN_TEXTAREA_H = 26
 const DEFAULT_MAX_TEXTAREA_H = 128
 
 export function CompactChatDock({
@@ -92,17 +100,31 @@ export function CompactChatDock({
   defaultValue = '',
   onChange,
   onSubmit,
+  onSend,
   onStop,
   placeholder,
   isRunning = false,
+  queuedCount = 0,
+  supportSteerQueue = true,
   submitting = false,
   stopping = false,
   disabled = false,
   autoFocus = false,
   maxInputHeight = DEFAULT_MAX_TEXTAREA_H,
+  minRows,
   showVoice = true,
   voiceProps,
+  showModelSelector = false,
+  model,
+  modelCatalog,
+  loadModelCatalog,
+  onModelChange,
+  modelDisabled = false,
+  showAddButton,
+  addButtonLabel,
+  onAddClick,
   leading,
+  leftSlot,
   trailingExtra,
   footerLeft,
   footerRight,
@@ -122,64 +144,16 @@ export function CompactChatDock({
   renderMath,
   renderVisualBlock,
 }: CompactChatDockProps) {
-  const [internalValue, setInternalValue] = useState(defaultValue)
-  const isControlled = value !== undefined
-  const text = isControlled ? value : internalValue
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const isCompactRect = variant === 'compact-rect'
-  const minTextareaH = isCompactRect ? COMPACT_RECT_MIN_TEXTAREA_H : MIN_TEXTAREA_H
   const resolvedTriggerPlacement =
     triggerPlacement ?? (responsePlacement === 'above' ? 'above' : 'below')
 
-  const setText = (next: string) => {
-    if (!isControlled) setInternalValue(next)
-    onChange?.(next)
-  }
-
-  const triggerCtrl = useComposerTriggers({
-    value: text,
-    onChange: setText,
-    textareaRef,
-    triggers,
-    disabled: disabled || submitting,
-    placement: resolvedTriggerPlacement,
-    locale,
-    onAddChip: onAddContextChip,
-  })
-
-  useEffect(() => {
-    if (autoFocus) {
-      textareaRef.current?.focus()
-    }
-  }, [autoFocus])
-
-  useEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    const nextH = Math.min(maxInputHeight, Math.max(minTextareaH, el.scrollHeight))
-    el.style.height = `${nextH}px`
-  }, [text, maxInputHeight, minTextareaH])
-
-  const trimmed = text.trim()
-  const canSubmit = !disabled && !submitting && trimmed.length > 0
-
-  const handleSubmit = (e?: React.FormEvent) => {
-    e?.preventDefault()
-    if (!canSubmit) return
-    void onSubmit(trimmed)
-  }
-
-  const handleVoiceTranscript = (transcript: string) => {
-    const t = transcript.trim()
-    if (!t) return
-    const cur = text.trim()
-    setText(cur ? `${cur} ${t}` : t)
-    textareaRef.current?.focus()
+  const handleComposerSend = (text: string, mode?: ChatComposerSendMode) => {
+    const handler = onSend ?? onSubmit
+    return handler?.(text, mode)
   }
 
   const hasResponse = Boolean(response && response.status !== 'idle')
-  const showFooter = Boolean(footerLeft || footerRight)
 
   const responseCard = (
     <div className="dui-collapse" data-open={hasResponse ? 'true' : undefined}>
@@ -292,158 +266,53 @@ export function CompactChatDock({
       {responsePlacement === 'above' && responseCard}
 
       <div className="dui-dock-anchor">
-        {resolvedTriggerPlacement === 'above' && (
-          <ComposerTriggerPopover {...triggerCtrl.popoverProps} />
-        )}
-
-        <form className="dui-dock-shell" onSubmit={handleSubmit}>
-        {contextChips && contextChips.length > 0 && (
-          <div className="dui-context-bar dui-context-bar-compact" role="list" aria-label={locale === 'en' ? 'Attached context' : '已附加内容'}>
-            {contextChips.map((chip) => (
-              <span key={chip.id} className="dui-context-chip" role="listitem" title={chip.preview || chip.label}>
-                {chip.imageUrl ? (
-                  <img className="dui-context-chip-thumb" src={chip.imageUrl} alt="" />
-                ) : chip.kind === 'image' || chip.kind === 'region' ? (
-                  <ImageIcon size={12} className="dui-context-chip-icon" />
-                ) : (
-                  <FileTextIcon size={12} className="dui-context-chip-icon" />
-                )}
-                <span className="dui-context-chip-label">{chip.label}</span>
-                {onRemoveContextChip && (
-                  <button
-                    type="button"
-                    className="dui-context-chip-remove"
-                    aria-label={`${locale === 'en' ? 'Remove' : '移除'} ${chip.label}`}
-                    onClick={() => onRemoveContextChip(chip.id)}
-                  >
-                    <CloseIcon size={10} />
-                  </button>
-                )}
-              </span>
-            ))}
-          </div>
-        )}
-
-        <div className="dui-dock-input-row">
-          {leading && <div className="dui-dock-leading">{leading}</div>}
-
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            className="dui-dock-textarea"
-            value={text}
-            disabled={disabled || submitting}
-            placeholder={
-              placeholder ||
-              (locale === 'en'
-                ? 'Type a message or tap voice…'
-                : '输入想法，或点按/按住麦克风说话…')
-            }
-            onChange={(e) => {
-              const nextVal = e.target.value
-              setText(nextVal)
-              triggerCtrl.syncCursor(nextVal, e.target.selectionStart ?? nextVal.length)
-            }}
-            onClick={(e) => {
-              triggerCtrl.syncCursor(
-                e.currentTarget.value,
-                e.currentTarget.selectionStart ?? e.currentTarget.value.length,
-              )
-            }}
-            onKeyUp={(e) => {
-              if (
-                e.key === 'ArrowLeft' ||
-                e.key === 'ArrowRight' ||
-                e.key === 'Home' ||
-                e.key === 'End'
-              ) {
-                triggerCtrl.syncCursor(
-                  e.currentTarget.value,
-                  e.currentTarget.selectionStart ?? e.currentTarget.value.length,
-                )
-              }
-            }}
-            onCompositionStart={triggerCtrl.handleCompositionStart}
-            onCompositionEnd={triggerCtrl.handleCompositionEnd}
-            onKeyDown={(e) => {
-              if (triggerCtrl.handleKeyDown(e)) return
-              if (e.nativeEvent.isComposing) return
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                if (canSubmit) handleSubmit()
-              }
-            }}
-          />
-
-          <div className="dui-dock-trailing">
-            {trailingExtra}
-
-            {showVoice && (
-              <VoiceButton
-                compact
-                locale={locale}
-                disabled={disabled || submitting}
-                {...voiceProps}
-                onTranscript={handleVoiceTranscript}
-              />
-            )}
-
-            {isRunning && canSubmit && onStop && (
-              <button
-                type="button"
-                className="dui-composer-stop-secondary"
-                disabled={stopping}
-                aria-label={locale === 'en' ? 'Stop' : '停止'}
-                title={locale === 'en' ? 'Stop' : '停止'}
-                onClick={onStop}
-              >
-                {stopping ? <QuietSpinner size={12} /> : <StopIcon size={10} />}
-              </button>
-            )}
-
-            {isRunning && !canSubmit && onStop ? (
-              <button
-                type="button"
-                className="dui-composer-send dui-composer-send-stop"
-                disabled={stopping}
-                aria-label={locale === 'en' ? 'Stop' : '停止生成'}
-                title={locale === 'en' ? 'Stop' : '停止生成'}
-                onClick={onStop}
-              >
-                {stopping ? <QuietSpinner size={13} /> : <StopIcon size={11} />}
-              </button>
-            ) : (
-              <button
-                type="submit"
-                className="dui-composer-send"
-                disabled={!canSubmit}
-                aria-busy={submitting || undefined}
-                aria-label={locale === 'en' ? 'Send' : '发送'}
-                title={locale === 'en' ? 'Send (Enter)' : '发送 (Enter)'}
-              >
-                {submitting ? <QuietSpinner size={13} /> : <ArrowUpIcon size={15} />}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {showFooter && (
-          <div className="dui-dock-footer">
-            <div className="dui-dock-footer-left">{footerLeft}</div>
-            <div className="dui-dock-footer-right">{footerRight}</div>
-          </div>
-        )}
-
-        {error && (
-          <p className="dui-dock-error" role="alert">
-            {error}
-          </p>
-        )}
-        </form>
-
-        {resolvedTriggerPlacement === 'below' && (
-          <ComposerTriggerPopover {...triggerCtrl.popoverProps} />
-        )}
+        <ChatComposer
+          value={value}
+          defaultValue={defaultValue}
+          onChange={onChange}
+          onSend={handleComposerSend}
+          onStop={onStop}
+          placeholder={
+            placeholder ||
+            (locale === 'en'
+              ? 'Type a message or tap voice…'
+              : '输入想法，或点按/按住麦克风说话…')
+          }
+          isRunning={isRunning}
+          queuedCount={queuedCount}
+          supportSteerQueue={supportSteerQueue}
+          submitting={submitting}
+          stopping={stopping}
+          disabled={disabled}
+          autoFocus={autoFocus}
+          maxInputHeight={maxInputHeight}
+          minRows={minRows}
+          variant={variant}
+          showVoice={showVoice}
+          voiceProps={voiceProps}
+          showModelSelector={showModelSelector}
+          model={model}
+          modelCatalog={modelCatalog}
+          loadModelCatalog={loadModelCatalog}
+          onModelChange={onModelChange}
+          modelDisabled={modelDisabled}
+          showAddButton={showAddButton}
+          addButtonLabel={addButtonLabel}
+          onAddClick={onAddClick}
+          leading={leading}
+          leftSlot={leftSlot}
+          trailingExtra={trailingExtra}
+          footerLeft={footerLeft}
+          footerRight={footerRight}
+          contextChips={contextChips}
+          onRemoveContextChip={onRemoveContextChip}
+          onAddContextChip={onAddContextChip}
+          triggers={triggers}
+          triggerPlacement={resolvedTriggerPlacement}
+          error={error}
+          locale={locale}
+          formClassName="dui-dock-shell"
+        />
       </div>
 
       {responsePlacement === 'below' && responseCard}

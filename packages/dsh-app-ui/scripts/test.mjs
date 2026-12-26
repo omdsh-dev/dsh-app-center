@@ -33,9 +33,20 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
   it('exports all core components and utilities from dist/index.js', () => {
     const required = [
       'AgentOutputView',
+      'ChatComposer',
+      'resolveChatComposerActionState',
+      'ModelSelectorPopover',
+      'normalizeModelCatalogPayload',
+      'fetchGlobalModelCatalog',
+      'countCatalogModels',
+      'filterModelProviderGroups',
+      'formatReasoningEffortLabel',
+      'resolveActiveModelDisplay',
+      'buildNextModelSelection',
       'SessionHistoryPanel',
       'CompactChatDock',
       'ComposerTriggerPopover',
+      'groupComposerTriggerItems',
       'useComposerTriggers',
       'detectComposerTrigger',
       'fuzzyMatchComposerItem',
@@ -102,7 +113,11 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
     const api = globalThis.DSHAppUI
     assert.ok(api, 'globalThis.DSHAppUI should be attached')
     assert.equal(api.version, '0.1.0')
+    assert.equal(typeof api.ChatComposer, 'function')
+    assert.equal(typeof api.ModelSelectorPopover, 'function')
     assert.equal(typeof api.mountAgentOutputView, 'function')
+    assert.equal(typeof api.mountChatComposer, 'function')
+    assert.equal(typeof api.mountModelSelectorPopover, 'function')
     assert.equal(typeof api.mountCompactChatDock, 'function')
     assert.equal(typeof api.mountQuickEditOverlay, 'function')
     assert.equal(typeof api.mountResizablePanel, 'function')
@@ -110,8 +125,14 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
     assert.equal(typeof api.resolveMaxResizableWidth, 'function')
     assert.equal(typeof api.detectComposerTrigger, 'function')
     assert.equal(typeof api.filterComposerTriggerItems, 'function')
+    assert.equal(typeof api.groupComposerTriggerItems, 'function')
     assert.equal(typeof api.applyComposerTriggerSelection, 'function')
     assert.equal(typeof api.useComposerTriggers, 'function')
+    assert.equal(typeof api.resolveChatComposerActionState, 'function')
+    assert.equal(typeof api.normalizeModelCatalogPayload, 'function')
+    assert.equal(typeof api.fetchGlobalModelCatalog, 'function')
+    assert.equal(typeof api.Components.ChatComposer, 'function')
+    assert.equal(typeof api.Components.ModelSelectorPopover, 'function')
     assert.equal(typeof api.Components.ResizablePanel, 'function')
     assert.equal(typeof api.Components.ResizeHandle, 'function')
     assert.equal(typeof api.Components.ComposerTriggerPopover, 'function')
@@ -1566,11 +1587,472 @@ describe('/uiux-design CSS static guardrails', () => {
     assert.match(css, /\.dui-tray-inner\s*\{/)
     assert.match(css, /\.dui-compact-dock-rect\s+\.dui-dock-shell[\s\S]*?box-shadow:\s*none/)
     assert.match(css, /\.dui-trigger-popover\s*\{/)
+    assert.match(css, /\.dui-trigger-group-label\s*\{/)
+    assert.match(css, /\.dui-model-popover\s*\{/)
+    assert.match(css, /\.dui-composer-queue-btn\s*\{/)
+    assert.match(css, /\.dui-composer-queued-pill\s*\{/)
+    assert.match(css, /\.dui-history-live-badge\s*\{/)
+    assert.match(css, /\.dui-history-unread-badge\s*\{/)
+    assert.match(css, /\.dui-user-attachments\s*\{/)
   })
 
   it('contains zero hardcoded #hex or rgb()/rgba() color literals in dist/index.js', async () => {
     const js = await readFile(join(distDir, 'index.js'), 'utf8')
     assert.doesNotMatch(js, /#[0-9a-fA-F]{3,8}\b/, 'dist/index.js must not contain hardcoded hex colors')
     assert.doesNotMatch(js, /\brgba?\s*\(/i, 'dist/index.js must not contain hardcoded rgb/rgba colors')
+  })
+})
+
+describe('Global ChatComposer, Grouped Triggers, ModelSelectorPopover & History/Attachments (#22 + #24)', () => {
+  const sampleCatalog = {
+    default: { provider: 'deepseek', model: 'deepseek-v4.1-flash', reasoningEffort: 'high' },
+    routableProviders: ['deepseek', 'anthropic'],
+    groups: [
+      {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        models: [
+          {
+            id: 'deepseek-v4.1-flash',
+            name: 'DeepSeek-V4.1-Flash',
+            description: 'Fast reasoning model',
+            reasoning: {
+              defaultEffort: 'high',
+              efforts: [
+                { id: 'low', name: 'Low' },
+                { id: 'medium', name: 'Medium' },
+                { id: 'high', name: 'High' },
+                { id: 'xhigh', name: 'XHigh' },
+              ],
+            },
+          },
+          {
+            id: 'deepseek-chat',
+            name: 'DeepSeek-Chat',
+          },
+        ],
+      },
+      {
+        id: 'anthropic',
+        name: 'Anthropic',
+        models: [
+          {
+            id: 'claude-sonnet',
+            name: 'Claude Sonnet',
+            reasoning: {
+              defaultEffort: 'medium',
+              efforts: [
+                { id: 'low', name: 'Low' },
+                { id: 'medium', name: 'Medium' },
+                { id: 'high', name: 'High' },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  }
+
+  it('groupComposerTriggerItems preserves first-appearance groups and renders DSH native grouped popover', () => {
+    const items = [
+      {
+        id: 'add-file',
+        group: '添加',
+        label: '附加文件',
+        secondaryLabel: '本地或工作区',
+        description: '从磁盘选择文件加入上下文',
+        icon: React.createElement('span', { className: 'custom-row-icon' }, '+'),
+      },
+      {
+        id: 'cmd-summarize',
+        group: '指令',
+        label: '/summarize',
+        secondaryLabel: '总结',
+        description: '提炼当前文档核心观点',
+        kind: 'command',
+      },
+      {
+        id: 'add-note',
+        group: '添加',
+        label: '引用笔记',
+        secondaryLabel: '随记库',
+        description: '插入双向链接笔记',
+        kind: 'note',
+      },
+      {
+        id: 'tag-ai',
+        group: '标签',
+        label: '#research',
+        description: '研究与论文',
+        kind: 'tag',
+      },
+    ]
+
+    const grouped = ui.groupComposerTriggerItems(items)
+    assert.equal(grouped.hasGroups, true)
+    assert.deepEqual(
+      grouped.sections.map((s) => s.group),
+      ['添加', '指令', '标签'],
+    )
+    assert.deepEqual(
+      grouped.flatItems.map((i) => i.id),
+      ['add-file', 'add-note', 'cmd-summarize', 'tag-ai'],
+    )
+    assert.deepEqual(
+      grouped.sections[0].items.map((x) => x.flatIndex),
+      [0, 1],
+    )
+    assert.deepEqual(
+      grouped.sections[1].items.map((x) => x.flatIndex),
+      [2],
+    )
+
+    // Fuzzy search matches secondaryLabel & group
+    assert.ok(ui.fuzzyMatchComposerItem(items[0], '工作区') > 0)
+    assert.ok(ui.fuzzyMatchComposerItem(items[1], '指令') > 0)
+
+    const html = renderToStaticMarkup(
+      React.createElement(ui.ComposerTriggerPopover, {
+        open: true,
+        char: '/',
+        items,
+        activeIndex: 1,
+        onSelectItem: () => {},
+      }),
+    )
+    assert.match(html, /data-grouped="true"/)
+    assert.match(html, /dui-trigger-group-label[^>]*>添加</)
+    assert.match(html, /dui-trigger-group-label[^>]*>指令</)
+    assert.match(html, /dui-trigger-group-label[^>]*>标签</)
+    assert.match(html, /custom-row-icon/)
+    assert.match(html, /dui-trigger-item-secondary[^>]*>本地或工作区</)
+    assert.match(html, /dui-trigger-item-desc[^>]*title="从磁盘选择文件加入上下文"/)
+    // activeIndex=1 corresponds to `add-note` (2nd item in grouped order)
+    assert.match(html, /aria-selected="true"[^>]*data-active="true"[^>]*data-kind="note"/)
+  })
+
+  it('ModelSelectorPopover helpers normalize payloads, filter groups, resolve display & auto-discover from DSHApp', async () => {
+    // 1. Direct catalog payload
+    const direct = ui.normalizeModelCatalogPayload(sampleCatalog)
+    assert.ok(direct)
+    assert.equal(ui.countCatalogModels(direct), 3)
+    assert.equal(direct.default.model, 'deepseek-v4.1-flash')
+
+    // 2. Wrapped { ok, catalog, effective } payload (matching DSHApp.agent.getModelCatalog & DSHApp.llm.getModels)
+    const wrapped = ui.normalizeModelCatalogPayload({
+      ok: true,
+      effective: { primary: { provider: 'anthropic', model: 'claude-sonnet', reasoningEffort: 'medium' } },
+      catalog: {
+        default: null,
+        groups: sampleCatalog.groups,
+      },
+    })
+    assert.ok(wrapped)
+    assert.equal(wrapped.default.provider, 'anthropic')
+    assert.equal(wrapped.default.model, 'claude-sonnet')
+    assert.equal(ui.normalizeModelCatalogPayload({ groups: [] }), null)
+
+    // 3. Display resolution & filtering
+    const display = ui.resolveActiveModelDisplay(sampleCatalog, null, 'zh')
+    assert.equal(display.modelName, 'DeepSeek-V4.1-Flash')
+    assert.equal(display.effortId, 'high')
+    assert.equal(display.effortLabel, 'High')
+    assert.equal(display.supportedEfforts.length, 4)
+
+    const filtered = ui.filterModelProviderGroups(sampleCatalog.groups, 'claude')
+    assert.equal(filtered.length, 1)
+    assert.equal(filtered[0].id, 'anthropic')
+
+    // 4. Next selection preserves compatible reasoning effort or falls back to model default
+    const nextWithEffort = ui.buildNextModelSelection(
+      sampleCatalog.groups[1].models[0],
+      'anthropic',
+      { provider: 'deepseek', model: 'deepseek-v4.1-flash', reasoningEffort: 'high' },
+    )
+    assert.deepEqual(nextWithEffort, {
+      provider: 'anthropic',
+      model: 'claude-sonnet',
+      reasoningEffort: 'high',
+    })
+
+    const nextWithoutEffort = ui.buildNextModelSelection(
+      sampleCatalog.groups[0].models[1],
+      'deepseek',
+      { provider: 'deepseek', model: 'deepseek-v4.1-flash', reasoningEffort: 'high' },
+    )
+    assert.deepEqual(nextWithoutEffort, {
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+    })
+
+    // 5. Auto-discovery from globalThis.DSHApp.agent.getModelCatalog() and fallback to llm.models()
+    const prevDshApp = globalThis.DSHApp
+    try {
+      globalThis.DSHApp = {
+        agent: {
+          async getModelCatalog() {
+            return { ok: true, catalog: sampleCatalog }
+          },
+        },
+      }
+      const fromAgent = await ui.fetchGlobalModelCatalog()
+      assert.ok(fromAgent)
+      assert.equal(fromAgent.groups.length, 2)
+
+      globalThis.DSHApp = {
+        llm: {
+          async models() {
+            return sampleCatalog
+          },
+        },
+      }
+      const fromLlm = await ui.fetchGlobalModelCatalog()
+      assert.ok(fromLlm)
+      assert.equal(fromLlm.default.model, 'deepseek-v4.1-flash')
+
+      delete globalThis.DSHApp
+      assert.equal(await ui.fetchGlobalModelCatalog(), null)
+    } finally {
+      if (prevDshApp === undefined) delete globalThis.DSHApp
+      else globalThis.DSHApp = prevDshApp
+    }
+
+    // 6. SSR: renders trigger with model + effort when catalog exists, hides cleanly when empty
+    const triggerHtml = renderToStaticMarkup(
+      React.createElement(ui.ModelSelectorPopover, {
+        catalog: sampleCatalog,
+        value: { provider: 'deepseek', model: 'deepseek-v4.1-flash', reasoningEffort: 'high' },
+      }),
+    )
+    assert.match(triggerHtml, /DeepSeek-V4\.1-Flash/)
+    assert.match(triggerHtml, /dui-model-trigger-effort[^>]*>High</)
+
+    const hiddenHtml = renderToStaticMarkup(
+      React.createElement(ui.ModelSelectorPopover, {
+        catalog: null,
+        value: null,
+      }),
+    )
+    assert.equal(hiddenHtml, '')
+  })
+
+  it('ChatComposer NEVER disables textarea while isRunning and renders Steer/Queue/Stop & queuedCount cleanly', () => {
+    // Action state machine assertions
+    assert.deepEqual(
+      ui.resolveChatComposerActionState({
+        isRunning: true,
+        hasText: false,
+        supportSteerQueue: true,
+        hasOnStop: true,
+        disabled: false,
+        submitting: false,
+      }),
+      {
+        primaryAction: 'stop',
+        enterMode: 'steer',
+        canSend: false,
+        showQueueButton: false,
+        showSecondaryStop: false,
+      },
+    )
+
+    assert.deepEqual(
+      ui.resolveChatComposerActionState({
+        isRunning: true,
+        hasText: true,
+        supportSteerQueue: true,
+        hasOnStop: true,
+        disabled: false,
+        submitting: false,
+      }),
+      {
+        primaryAction: 'steer',
+        enterMode: 'steer',
+        canSend: true,
+        showQueueButton: true,
+        showSecondaryStop: true,
+      },
+    )
+
+    assert.deepEqual(
+      ui.resolveChatComposerActionState({
+        isRunning: true,
+        hasText: true,
+        supportSteerQueue: false,
+        hasOnStop: true,
+        disabled: false,
+        submitting: false,
+      }),
+      {
+        primaryAction: 'send',
+        enterMode: 'send',
+        canSend: true,
+        showQueueButton: false,
+        showSecondaryStop: true,
+      },
+    )
+
+    // 1. Running with empty input: textarea MUST NOT have disabled attribute; shows primary Stop button
+    const runningEmptyHtml = renderToStaticMarkup(
+      React.createElement(ui.ChatComposer, {
+        value: '',
+        isRunning: true,
+        queuedCount: 2,
+        onSend: () => {},
+        onStop: () => {},
+        showAddButton: true,
+        onAddClick: () => {},
+        showModelSelector: true,
+        modelCatalog: sampleCatalog,
+      }),
+    )
+    assert.match(runningEmptyHtml, /<textarea[^>]*class="dui-composer-textarea"/)
+    assert.doesNotMatch(runningEmptyHtml, /<textarea[^>]*disabled/)
+    assert.match(runningEmptyHtml, /data-action="stop"/)
+    assert.match(runningEmptyHtml, /已排队 2 条/)
+    assert.match(runningEmptyHtml, /dui-composer-add-btn/)
+    assert.match(runningEmptyHtml, /DeepSeek-V4\.1-Flash/)
+
+    // 2. Running with text & supportSteerQueue=true: textarea editable, shows Steer (插话) + Queue (排队) + secondary Stop
+    const runningWithTextHtml = renderToStaticMarkup(
+      React.createElement(ui.ChatComposer, {
+        value: '顺便补充一下性能测试',
+        isRunning: true,
+        supportSteerQueue: true,
+        onSend: () => {},
+        onStop: () => {},
+      }),
+    )
+    assert.doesNotMatch(runningWithTextHtml, /<textarea[^>]*disabled/)
+    assert.match(runningWithTextHtml, /data-action="steer"/)
+    assert.match(runningWithTextHtml, /插话发送 \(Enter\)/)
+    assert.match(runningWithTextHtml, /data-action="queue"/)
+    assert.match(runningWithTextHtml, /排队发送 \(⌘Enter\)/)
+    assert.match(runningWithTextHtml, /data-action="stop-secondary"/)
+
+    // 3. Hero variant & compact-rect variant
+    const heroHtml = renderToStaticMarkup(
+      React.createElement(ui.ChatComposer, {
+        variant: 'hero',
+        value: '',
+        onSend: () => {},
+        showModelSelector: true,
+        modelCatalog: sampleCatalog,
+        leftSlot: React.createElement('span', null, 'ModePill'),
+      }),
+    )
+    assert.match(heroHtml, /data-variant="hero"/)
+    assert.match(heroHtml, /ModePill/)
+    assert.match(heroHtml, /DeepSeek-V4\.1-Flash/)
+
+    // 4. AgentOutputView & CompactChatDock both power their inputs via ChatComposer & stay editable while isRunning
+    const agentRunningHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        messages: [],
+        isRunning: true,
+        queuedCount: 1,
+        inputValue: '换个角度分析',
+        onSend: () => {},
+        onStop: () => {},
+        showModelSelector: true,
+        modelCatalog: sampleCatalog,
+      }),
+    )
+    assert.match(agentRunningHtml, /dui-composer/)
+    assert.doesNotMatch(agentRunningHtml, /<textarea[^>]*disabled/)
+    assert.match(agentRunningHtml, /data-action="steer"/)
+    assert.match(agentRunningHtml, /data-action="queue"/)
+    assert.match(agentRunningHtml, /已排队 1 条/)
+    assert.match(agentRunningHtml, /DeepSeek-V4\.1-Flash/)
+
+    const dockRunningHtml = renderToStaticMarkup(
+      React.createElement(ui.CompactChatDock, {
+        variant: 'compact-rect',
+        value: '追加一句',
+        isRunning: true,
+        onSend: () => {},
+        onStop: () => {},
+        showModelSelector: true,
+        modelCatalog: sampleCatalog,
+      }),
+    )
+    assert.match(dockRunningHtml, /dui-composer/)
+    assert.doesNotMatch(dockRunningHtml, /<textarea[^>]*disabled/)
+    assert.match(dockRunningHtml, /data-action="steer"/)
+    assert.match(dockRunningHtml, /data-action="queue"/)
+  })
+
+  it('renders History running count & unread highlight badges and sent User Message attachments (#24)', () => {
+    const sessions = [
+      { id: 's1', title: '正在分析的论文', updatedAt: Date.now(), running: true },
+      { id: 's2', title: '后台跑完的对比', updatedAt: Date.now() - 60_000, running: true },
+      { id: 's3', title: '有新回复的会话', updatedAt: Date.now() - 120_000, unread: true },
+    ]
+
+    const viewHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        sessions,
+        activeSessionId: 's1',
+        onSelectSession: () => {},
+        messages: [
+          {
+            id: 'u-att',
+            role: 'user',
+            text: '请总结这两份资料',
+            attachments: [
+              { id: 'a1', kind: 'note', label: '架构设计.md', meta: 'docs/' },
+              { id: 'a2', kind: 'region', label: '图 3 框选', meta: 'p.4' },
+            ],
+          },
+          { id: 'a-reply', role: 'assistant', text: '好的，核心结论如下。' },
+        ],
+      }),
+    )
+
+    // Header History button: live running count + unread accent highlight
+    assert.match(viewHtml, /data-has-running="true"/)
+    assert.match(viewHtml, /data-has-unread="true"/)
+    assert.match(viewHtml, /dui-history-live-badge/)
+    assert.match(viewHtml, /2 运行中/)
+    assert.match(viewHtml, /dui-history-unread-badge/)
+
+    // Sent user message attachments rendered inside user bubble above text
+    assert.match(viewHtml, /dui-user-attachments/)
+    assert.match(viewHtml, /dui-user-attachment-chip/)
+    assert.match(viewHtml, /架构设计\.md/)
+    assert.match(viewHtml, /图 3 框选/)
+    assert.match(viewHtml, /请总结这两份资料/)
+
+    // SessionHistoryPanel rows: live spinner + 运行中 pill and unread dot
+    const panelHtml = renderToStaticMarkup(
+      React.createElement(ui.SessionHistoryPanel, {
+        sessions,
+        activeSessionId: 's1',
+        onSelectSession: () => {},
+      }),
+    )
+    assert.match(panelHtml, /data-running="true"/)
+    assert.match(panelHtml, /dui-history-running-pill/)
+    assert.match(panelHtml, /运行中/)
+    assert.match(panelHtml, /data-unread="true"/)
+    assert.match(panelHtml, /dui-history-unread-dot/)
+
+    // normalizeAgentSessionMessages preserves attachments even with empty text
+    const normalizedWithAtt = ui.normalizeAgentSessionMessages([
+      {
+        id: 'u-only-img',
+        role: 'user',
+        text: '',
+        attachments: [{ id: 'img1', kind: 'image', label: 'screenshot.png' }],
+      },
+    ])
+    assert.equal(normalizedWithAtt.length, 1)
+    assert.equal(normalizedWithAtt[0].attachments.length, 1)
+    assert.equal(normalizedWithAtt[0].attachments[0].label, 'screenshot.png')
+    const groupedWithAtt = ui.groupChatTurns(normalizedWithAtt)
+    assert.equal(groupedWithAtt.length, 1)
+    assert.equal(groupedWithAtt[0].kind, 'user')
   })
 })
