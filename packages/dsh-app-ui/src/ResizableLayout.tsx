@@ -15,6 +15,8 @@ export type ResizableSide = 'left' | 'right'
 
 export const DEFAULT_MIN_RESIZABLE_WIDTH = 140
 export const DEFAULT_MIN_SIBLING_WIDTH = 160
+export const DEFAULT_LEFT_PANEL_WIDTH = 280
+export const DEFAULT_RIGHT_PANEL_WIDTH = 440
 
 export interface UseResizableWidthOptions {
   storageKey?: string
@@ -423,7 +425,7 @@ function measureAvailableContainerWidth(panelEl: HTMLElement | null): number | n
 export function ResizablePanel({
   side,
   width: controlledWidth,
-  defaultWidth = 320,
+  defaultWidth,
   minWidth = DEFAULT_MIN_RESIZABLE_WIDTH,
   maxWidth,
   minSiblingWidth = DEFAULT_MIN_SIBLING_WIDTH,
@@ -437,6 +439,8 @@ export function ResizablePanel({
   style,
   children,
 }: ResizablePanelProps) {
+  const resolvedDefaultWidth =
+    defaultWidth ?? (side === 'left' ? DEFAULT_LEFT_PANEL_WIDTH : DEFAULT_RIGHT_PANEL_WIDTH)
   const panelRef = useRef<HTMLElement | null>(null)
   const [containerWidth, setContainerWidth] = useState<number | null>(null)
 
@@ -482,7 +486,7 @@ export function ResizablePanel({
     handleProps,
   } = useResizableWidth({
     storageKey,
-    defaultWidth,
+    defaultWidth: resolvedDefaultWidth,
     minWidth,
     maxWidth,
     minSiblingWidth,
@@ -522,13 +526,13 @@ export function ResizablePanel({
 
   const handleReset = useCallback(() => {
     if (controlledWidth !== undefined) {
-      const clamped = clampWidth(defaultWidth, minWidth, getLiveMaxWidth())
+      const clamped = clampWidth(resolvedDefaultWidth, minWidth, getLiveMaxWidth())
       onWidthChange?.(clamped)
       onResizeEnd?.(clamped)
     } else {
       resetWidth()
     }
-  }, [controlledWidth, defaultWidth, minWidth, getLiveMaxWidth, onWidthChange, onResizeEnd, resetWidth])
+  }, [controlledWidth, resolvedDefaultWidth, minWidth, getLiveMaxWidth, onWidthChange, onResizeEnd, resetWidth])
 
   return (
     <aside

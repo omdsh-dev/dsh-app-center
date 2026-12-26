@@ -937,9 +937,9 @@ function PaperReaderApp() {
 
             <ResizablePanel
               side="right"
-              defaultWidth={400}
+              defaultWidth={440}
               minWidth={300}
-              storageKey="pr-qa-width"
+              storageKey="pr-qa-width-v2"
               collapsed={!qaOpen}
               handleLabel="拖拽调整可视化问答面板宽度（双击重置）"
               onResizeEnd={() => {

@@ -22174,6 +22174,8 @@ ${vis.content}
   var import_jsx_runtime10 = __toESM(require_jsx_runtime(), 1);
   var DEFAULT_MIN_RESIZABLE_WIDTH = 140;
   var DEFAULT_MIN_SIBLING_WIDTH = 160;
+  var DEFAULT_LEFT_PANEL_WIDTH = 280;
+  var DEFAULT_RIGHT_PANEL_WIDTH = 440;
   function clampWidth(value, minWidth, maxWidth) {
     const finiteMin = Math.max(0, Number.isFinite(minWidth) ? minWidth : 0);
     const hasFiniteMax = maxWidth !== void 0 && Number.isFinite(maxWidth);
@@ -22457,7 +22459,7 @@ ${vis.content}
   function ResizablePanel({
     side,
     width: controlledWidth,
-    defaultWidth = 320,
+    defaultWidth,
     minWidth = DEFAULT_MIN_RESIZABLE_WIDTH,
     maxWidth,
     minSiblingWidth = DEFAULT_MIN_SIBLING_WIDTH,
@@ -22471,6 +22473,7 @@ ${vis.content}
     style: style2,
     children
   }) {
+    const resolvedDefaultWidth = defaultWidth ?? (side === "left" ? DEFAULT_LEFT_PANEL_WIDTH : DEFAULT_RIGHT_PANEL_WIDTH);
     const panelRef = (0, import_react13.useRef)(null);
     const [containerWidth, setContainerWidth] = (0, import_react13.useState)(null);
     (0, import_react13.useEffect)(() => {
@@ -22510,7 +22513,7 @@ ${vis.content}
       handleProps
     } = useResizableWidth({
       storageKey,
-      defaultWidth,
+      defaultWidth: resolvedDefaultWidth,
       minWidth,
       maxWidth,
       minSiblingWidth,
@@ -22543,13 +22546,13 @@ ${vis.content}
     );
     const handleReset = (0, import_react13.useCallback)(() => {
       if (controlledWidth !== void 0) {
-        const clamped = clampWidth(defaultWidth, minWidth, getLiveMaxWidth());
+        const clamped = clampWidth(resolvedDefaultWidth, minWidth, getLiveMaxWidth());
         onWidthChange?.(clamped);
         onResizeEnd?.(clamped);
       } else {
         resetWidth();
       }
-    }, [controlledWidth, defaultWidth, minWidth, getLiveMaxWidth, onWidthChange, onResizeEnd, resetWidth]);
+    }, [controlledWidth, resolvedDefaultWidth, minWidth, getLiveMaxWidth, onWidthChange, onResizeEnd, resetWidth]);
     return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
       "aside",
       {
