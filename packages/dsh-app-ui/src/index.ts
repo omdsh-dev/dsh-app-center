@@ -4,14 +4,21 @@
 
 export {
   AgentOutputView,
+  buildSelectionQuoteChip,
   buildWorkStepsSummary,
+  computeSelectionPopoverPosition,
   formatElapsedMmSs,
   formatLiveActivityLabel,
   formatRelativeTime,
   groupChatTurns,
   normalizeAgentSessionMessages,
+  prependQuotedChipsToMessage,
   stripSystemReminders,
   type AgentOutputViewProps,
+  type BuildSelectionQuoteChipOptions,
+  type SelectionPopoverPosition,
+  type SelectionPopoverRect,
+  type SelectionQuoteSource,
   type WorkStepsSummaryInfo,
 } from './AgentOutputView'
 

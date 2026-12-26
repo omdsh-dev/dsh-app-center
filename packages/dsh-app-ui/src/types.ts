@@ -323,6 +323,9 @@ export interface DshAppGlobalLike {
     models?: () => Promise<unknown>
     getModels?: () => Promise<unknown>
   }
+  system?: {
+    copyText?: (text: string) => Promise<unknown> | unknown
+  }
   window?: {
     setMovable?: (movable: boolean) => Promise<unknown>
   }

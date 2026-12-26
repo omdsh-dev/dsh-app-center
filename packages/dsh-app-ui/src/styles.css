@@ -1081,6 +1081,79 @@
   background: var(--dui-bg-subtle);
 }
 
+/* Selection-to-Chat Floating Popover */
+@keyframes dui-popover-enter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dui-selection-popover {
+  position: absolute;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--dui-radius-md);
+  background: var(--dui-bg-base);
+  box-shadow: var(--dui-shadow-popover);
+  user-select: none;
+  -webkit-user-select: none;
+  animation: dui-popover-enter var(--dui-dur-fast) var(--dui-ease) both;
+}
+
+.dui-selection-popover-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dui-ink-1);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-selection-popover-btn:hover {
+  background: var(--dui-bg-hover);
+}
+
+.dui-selection-popover-btn:active {
+  background: var(--dui-bg-selected);
+}
+
+.dui-selection-popover-btn-primary {
+  color: var(--dui-accent);
+}
+
+.dui-selection-popover-btn-primary:hover {
+  background: var(--dui-accent-soft);
+  color: var(--dui-accent);
+}
+
+.dui-selection-popover-sep {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  background: var(--dui-line-hairline);
+  margin: 0 1px;
+}
+
 /* ---------- Running Live Activity Strip ---------- */
 
 .dui-running-strip {

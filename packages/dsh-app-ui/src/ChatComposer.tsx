@@ -81,6 +81,8 @@ export interface ChatComposerProps {
   className?: string
   /** Optional extra class applied to the inner `<form>` shell (e.g. `dui-dock-shell`). */
   formClassName?: string
+  /** Optional ref forwarded to the underlying `<textarea>` for programmatic focus. */
+  inputRef?: React.Ref<HTMLTextAreaElement>
 }
 
 export interface ChatComposerActionState {
@@ -192,11 +194,24 @@ export function ChatComposer({
   locale = 'zh',
   className,
   formClassName,
+  inputRef,
 }: ChatComposerProps) {
   const [internalValue, setInternalValue] = useState(defaultValue)
   const isControlled = value !== undefined
   const text = isControlled ? value : internalValue
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+
+  const setTextareaEl = useCallback(
+    (el: HTMLTextAreaElement | null) => {
+      textareaRef.current = el
+      if (typeof inputRef === 'function') {
+        inputRef(el)
+      } else if (inputRef && 'current' in inputRef) {
+        ;(inputRef as React.MutableRefObject<HTMLTextAreaElement | null>).current = el
+      }
+    },
+    [inputRef],
+  )
 
   const isCompactRect = variant === 'compact-rect'
   const isHero = variant === 'hero'
@@ -412,7 +427,7 @@ export function ChatComposer({
 
   const renderTextarea = () => (
     <textarea
-      ref={textareaRef}
+      ref={setTextareaEl}
       rows={resolvedRows}
       className={isCompactRect ? 'dui-composer-textarea dui-dock-textarea' : 'dui-composer-textarea'}
       value={text}

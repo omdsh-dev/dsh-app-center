@@ -70,6 +70,7 @@ import type {
   ComposerTriggerConfig,
   ContextChipItem,
   ContextInjectionItem,
+  DshAppGlobalLike,
   DuiLocale,
   DuiModelCatalogPayload,
   DuiModelSelection,
@@ -85,6 +86,318 @@ import type {
 import type { VoiceButtonProps } from './VoiceButton'
 
 export { formatSessionTitle }
+
+/* -------------------------------------------------------------------------- *
+ * Selection-to-Chat Pure Helpers
+ * -------------------------------------------------------------------------- */
+
+export type SelectionQuoteSource = 'assistant' | 'user'
+
+export interface BuildSelectionQuoteChipOptions {
+  source?: SelectionQuoteSource
+  locale?: DuiLocale
+  id?: string
+  now?: number
+  maxPreviewChars?: number
+}
+
+export interface SelectionPopoverRect {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  width: number
+  height: number
+}
+
+export interface SelectionPopoverPosition {
+  left: number
+  top: number
+  placement: 'above' | 'below'
+}
+
+const DEFAULT_MAX_QUOTE_PREVIEW_CHARS = 2400
+const MIN_SELECTION_QUOTE_CHARS = 2
+const SELECTION_SCROLL_DISMISS_PX = 8
+const ASSISTANT_SELECTABLE_SELECTOR =
+  '.dui-turn-final, .dui-latest-text, .dui-step-thought-inline, .dui-l4-well'
+const USER_SELECTABLE_SELECTOR = '.dui-user-bubble-text'
+const ALL_SELECTABLE_SELECTOR = `${ASSISTANT_SELECTABLE_SELECTOR}, ${USER_SELECTABLE_SELECTOR}`
+const IGNORED_SELECTION_SELECTOR =
+  'input, textarea, select, button, [contenteditable="true"], .dui-selection-popover, .dui-user-attachments'
+
+/**
+ * Build a clean `ContextChipItem` from user-selected text inside `AgentOutputView`.
+ * Returns `null` when the trimmed text is empty or shorter than 2 characters.
+ */
+export function buildSelectionQuoteChip(
+  rawText: string,
+  options?: BuildSelectionQuoteChipOptions,
+): ContextChipItem | null {
+  const normalized = String(rawText ?? '')
+    .replace(/\r\n/g, '\n')
+    .trim()
+  if (normalized.length < MIN_SELECTION_QUOTE_CHARS) return null
+
+  const locale: DuiLocale = options?.locale === 'en' ? 'en' : 'zh'
+  const source: SelectionQuoteSource = options?.source === 'user' ? 'user' : 'assistant'
+  const maxPreviewChars =
+    typeof options?.maxPreviewChars === 'number' &&
+    Number.isFinite(options.maxPreviewChars) &&
+    options.maxPreviewChars >= MIN_SELECTION_QUOTE_CHARS
+      ? Math.floor(options.maxPreviewChars)
+      : DEFAULT_MAX_QUOTE_PREVIEW_CHARS
+
+  const preview =
+    normalized.length > maxPreviewChars
+      ? `${normalized.slice(0, maxPreviewChars - 1).trimEnd()}…`
+      : normalized
+
+  const singleLine = normalized.replace(/\s+/g, ' ').trim()
+  const maxSnippetLen = locale === 'en' ? 22 : 18
+  const snippet =
+    singleLine.length > maxSnippetLen
+      ? `${singleLine.slice(0, maxSnippetLen).trimEnd()}…`
+      : singleLine
+
+  const label = locale === 'en' ? `Quote: "${snippet}"` : `引用：「${snippet}」`
+  const meta =
+    source === 'user'
+      ? locale === 'en'
+        ? 'Snippet'
+        : '对话片段'
+      : locale === 'en'
+        ? 'AI reply'
+        : 'AI 回复'
+
+  const timestamp =
+    typeof options?.now === 'number' && Number.isFinite(options.now)
+      ? Math.floor(options.now)
+      : Date.now()
+  const id = options?.id && options.id.trim().length > 0 ? options.id.trim() : `quote-${timestamp}`
+
+  return {
+    id,
+    kind: 'text',
+    label,
+    preview,
+    meta,
+  }
+}
+
+/**
+ * Prepend one or more quoted context chips as a clean markdown blockquote block
+ * before the user's message (used by the built-in zero-breaking fallback when the
+ * host does not supply `onAddContextChip`).
+ */
+export function prependQuotedChipsToMessage(
+  message: string,
+  chips: readonly ContextChipItem[],
+  locale: DuiLocale = 'zh',
+): string {
+  if (!chips || chips.length === 0) return message
+
+  const blocks: string[] = []
+  for (const chip of chips) {
+    if (!chip) continue
+    const raw = String(chip.preview ?? chip.label ?? '')
+      .replace(/\r\n/g, '\n')
+      .trim()
+    if (!raw) continue
+    const quoted = raw
+      .split('\n')
+      .map((line: string) => (line.length > 0 ? `> ${line}` : '>'))
+      .join('\n')
+    blocks.push(quoted)
+  }
+
+  if (blocks.length === 0) return message
+
+  const header = locale === 'en' ? '[Quoted excerpt]' : '【引用对话片段】'
+  const quoteBlock = `${header}\n${blocks.join('\n\n')}`
+  const trimmedMsg = message.trim()
+  if (!trimmedMsg) return quoteBlock
+  return `${quoteBlock}\n\n${message}`
+}
+
+/**
+ * Compute viewport- and container-clamped coordinates (relative to `containerRect`)
+ * for the selection floating toolbar. Places above the selection by default and flips
+ * below when near the top edge.
+ */
+export function computeSelectionPopoverPosition(opts: {
+  selectionRect: SelectionPopoverRect
+  containerRect: SelectionPopoverRect
+  viewportWidth: number
+  viewportHeight: number
+  popoverWidth?: number
+  popoverHeight?: number
+  gap?: number
+  margin?: number
+}): SelectionPopoverPosition {
+  const {
+    selectionRect,
+    containerRect,
+    viewportWidth,
+    viewportHeight,
+    popoverWidth = 176,
+    popoverHeight = 34,
+    gap = 8,
+    margin = 8,
+  } = opts
+
+  const minX = Math.max(containerRect.left + margin, margin)
+  const maxX = Math.min(containerRect.right - margin, viewportWidth - margin)
+  const minY = Math.max(containerRect.top + margin, margin)
+  const maxY = Math.min(containerRect.bottom - margin, viewportHeight - margin)
+
+  const anchorCenterX = selectionRect.left + selectionRect.width / 2
+  const desiredLeft = anchorCenterX - popoverWidth / 2
+  const clampedViewportLeft = Math.min(
+    Math.max(desiredLeft, minX),
+    Math.max(minX, maxX - popoverWidth),
+  )
+
+  const aboveTop = selectionRect.top - popoverHeight - gap
+  const belowTop = selectionRect.bottom + gap
+
+  let placement: 'above' | 'below' = 'above'
+  let desiredTop = aboveTop
+  if (aboveTop < minY && belowTop + popoverHeight <= maxY) {
+    placement = 'below'
+    desiredTop = belowTop
+  } else if (aboveTop < minY && belowTop + popoverHeight > maxY) {
+    placement = 'below'
+    desiredTop = minY
+  }
+
+  const clampedViewportTop = Math.min(
+    Math.max(desiredTop, minY),
+    Math.max(minY, maxY - popoverHeight),
+  )
+
+  return {
+    left: Math.round(clampedViewportLeft - containerRect.left),
+    top: Math.round(clampedViewportTop - containerRect.top),
+    placement,
+  }
+}
+
+interface ActiveSelectionPopoverState {
+  text: string
+  source: SelectionQuoteSource
+  selectionRect: SelectionPopoverRect
+  left: number
+  top: number
+  placement: 'above' | 'below'
+}
+
+function nodeToElement(node: Node | null): Element | null {
+  if (!node) return null
+  return node.nodeType === 1 ? (node as Element) : node.parentElement
+}
+
+function readValidStreamSelection(streamEl: HTMLElement | null): {
+  text: string
+  source: SelectionQuoteSource
+  rect: SelectionPopoverRect
+} | null {
+  if (!streamEl || typeof window === 'undefined' || typeof window.getSelection !== 'function') {
+    return null
+  }
+  const activeEl = typeof document !== 'undefined' ? document.activeElement : null
+  if (
+    activeEl &&
+    streamEl.contains(activeEl) &&
+    activeEl.matches('input, textarea, select, [contenteditable="true"]')
+  ) {
+    return null
+  }
+
+  const sel = window.getSelection()
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null
+
+  const cleanText = sel.toString().replace(/\r\n/g, '\n').trim()
+  if (cleanText.length < MIN_SELECTION_QUOTE_CHARS) return null
+
+  const range = sel.getRangeAt(0)
+  if (!streamEl.contains(range.startContainer) || !streamEl.contains(range.endContainer)) {
+    return null
+  }
+
+  const startEl = nodeToElement(range.startContainer)
+  const endEl = nodeToElement(range.endContainer)
+  if (!startEl || !endEl) return null
+
+  if (startEl.closest(IGNORED_SELECTION_SELECTOR)) return null
+  if (endEl.closest(IGNORED_SELECTION_SELECTOR) && (range.endOffset > 0 || startEl === endEl)) {
+    return null
+  }
+
+  const startRegion = startEl.closest(ALL_SELECTABLE_SELECTOR)
+  const endRegion = endEl.closest(ALL_SELECTABLE_SELECTOR)
+  if (!startRegion && !endRegion) return null
+
+  const startInUser = Boolean(startEl.closest(USER_SELECTABLE_SELECTOR))
+  const endInUser = Boolean(endEl.closest(USER_SELECTABLE_SELECTOR))
+  const startInAssistant = Boolean(startEl.closest(ASSISTANT_SELECTABLE_SELECTOR))
+  const endInAssistant = Boolean(endEl.closest(ASSISTANT_SELECTABLE_SELECTOR))
+  const source: SelectionQuoteSource =
+    (startInUser && !endInAssistant) || (endInUser && !startInAssistant)
+      ? 'user'
+      : 'assistant'
+
+  let rawRect = range.getBoundingClientRect()
+  if (rawRect.width === 0 && rawRect.height === 0) {
+    const rects = range.getClientRects()
+    if (rects.length > 0) {
+      rawRect = rects[0]
+    }
+  }
+  if (rawRect.width === 0 && rawRect.height === 0) return null
+
+  return {
+    text: cleanText,
+    source,
+    rect: {
+      left: rawRect.left,
+      top: rawRect.top,
+      right: rawRect.right,
+      bottom: rawRect.bottom,
+      width: rawRect.width,
+      height: rawRect.height,
+    },
+  }
+}
+
+async function copyTextToClipboard(text: string): Promise<void> {
+  let copied = false
+  const dshCopy = (globalThis as { DSHApp?: DshAppGlobalLike }).DSHApp?.system?.copyText
+  if (typeof dshCopy === 'function') {
+    try {
+      await dshCopy(text)
+      copied = true
+    } catch {
+      // Fall through to navigator.clipboard
+    }
+  }
+  const clip = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
+  if (clip && typeof clip.writeText === 'function') {
+    try {
+      await clip.writeText(text)
+      copied = true
+    } catch {
+      // Ignore permission failure when fallback succeeded
+    }
+  }
+  if (!copied && typeof document !== 'undefined' && typeof document.execCommand === 'function') {
+    try {
+      document.execCommand('copy')
+    } catch {
+      // Ignore legacy fallback failure
+    }
+  }
+}
 
 /* -------------------------------------------------------------------------- *
  * Universal Message Normalization & Turn Grouping Helpers
@@ -2049,6 +2362,8 @@ export interface AgentOutputViewProps {
   contextChips?: ContextChipItem[]
   onRemoveContextChip?: (id: string) => void
   onAddContextChip?: (chip: ContextChipItem) => void
+  /** Enable text-selection floating toolbar (`添加到对话` | `复制`) in message regions. Defaults to `true` when `showComposer || Boolean(onAddContextChip)`. */
+  enableSelectionQuote?: boolean
 
   /* ---- Docked Composer (powered by unified ChatComposer) ---- */
   showComposer?: boolean
@@ -2138,6 +2453,7 @@ export function AgentOutputView({
   contextChips,
   onRemoveContextChip,
   onAddContextChip,
+  enableSelectionQuote,
 
   showComposer = true,
   inputValue,
@@ -2169,13 +2485,26 @@ export function AgentOutputView({
     mode ?? (Array.isArray(messages) ? 'chat' : 'build')
   const effectiveFoldCompleted =
     foldCompletedTurns !== undefined ? foldCompletedTurns : stepDisplayMode !== 'detailed'
+  const selectionQuoteEnabled =
+    enableSelectionQuote !== undefined
+      ? enableSelectionQuote
+      : Boolean(showComposer || onAddContextChip)
 
   const [historyOpen, setHistoryOpen] = useState(false)
   const [userScrolledUp, setUserScrolledUp] = useState(false)
+  const [internalQuoteChips, setInternalQuoteChips] = useState<ContextChipItem[]>([])
+  const [selectionPopover, setSelectionPopover] = useState<ActiveSelectionPopoverState | null>(null)
 
+  const stageRef = useRef<HTMLDivElement | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
+  const streamRef = useRef<HTMLDivElement | null>(null)
+  const popoverRef = useRef<HTMLDivElement | null>(null)
+  const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const historyMenuRef = useRef<HTMLDivElement | null>(null)
   const hadAskRef = useRef(false)
+  const pointerDownInStreamRef = useRef(false)
+  const quoteSeqRef = useRef(0)
+  const scrollOriginRef = useRef({ scrollTop: 0, scrollLeft: 0, winY: 0, winX: 0 })
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = scrollerRef.current
@@ -2240,7 +2569,259 @@ export function AgentOutputView({
     if (!el) return
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
     setUserScrolledUp(distanceFromBottom > 72)
+
+    if (selectionPopover) {
+      const origin = scrollOriginRef.current
+      if (
+        Math.abs(el.scrollTop - origin.scrollTop) >= SELECTION_SCROLL_DISMISS_PX ||
+        Math.abs(el.scrollLeft - origin.scrollLeft) >= SELECTION_SCROLL_DISMISS_PX
+      ) {
+        setSelectionPopover(null)
+      }
+    }
   }
+
+  const evaluateSelectionPopover = useCallback(() => {
+    if (!selectionQuoteEnabled) return
+    const found = readValidStreamSelection(streamRef.current)
+    const stageEl = stageRef.current
+    if (!found || !stageEl) {
+      setSelectionPopover(null)
+      return
+    }
+    const stageRect = stageEl.getBoundingClientRect()
+    const popWidth = popoverRef.current?.offsetWidth || (locale === 'en' ? 190 : 176)
+    const popHeight = popoverRef.current?.offsetHeight || 34
+    const pos = computeSelectionPopoverPosition({
+      selectionRect: found.rect,
+      containerRect: {
+        left: stageRect.left,
+        top: stageRect.top,
+        right: stageRect.right,
+        bottom: stageRect.bottom,
+        width: stageRect.width,
+        height: stageRect.height,
+      },
+      viewportWidth: typeof window !== 'undefined' ? window.innerWidth : stageRect.width,
+      viewportHeight: typeof window !== 'undefined' ? window.innerHeight : stageRect.height,
+      popoverWidth: popWidth,
+      popoverHeight: popHeight,
+    })
+    scrollOriginRef.current = {
+      scrollTop: scrollerRef.current?.scrollTop ?? 0,
+      scrollLeft: scrollerRef.current?.scrollLeft ?? 0,
+      winY: typeof window !== 'undefined' ? window.scrollY : 0,
+      winX: typeof window !== 'undefined' ? window.scrollX : 0,
+    }
+    setSelectionPopover({
+      text: found.text,
+      source: found.source,
+      selectionRect: found.rect,
+      left: pos.left,
+      top: pos.top,
+      placement: pos.placement,
+    })
+  }, [locale, selectionQuoteEnabled])
+
+  // Clear popover immediately if feature gets disabled
+  useEffect(() => {
+    if (!selectionQuoteEnabled) {
+      setSelectionPopover(null)
+    }
+  }, [selectionQuoteEnabled])
+
+  // Track pointer release after dragging from inside `.dui-stream`
+  useEffect(() => {
+    if (!selectionQuoteEnabled) return undefined
+    const onDocMouseUp = () => {
+      if (!pointerDownInStreamRef.current) return
+      pointerDownInStreamRef.current = false
+      window.requestAnimationFrame(() => {
+        evaluateSelectionPopover()
+      })
+    }
+    document.addEventListener('mouseup', onDocMouseUp)
+    return () => {
+      document.removeEventListener('mouseup', onDocMouseUp)
+    }
+  }, [evaluateSelectionPopover, selectionQuoteEnabled])
+
+  // Refine popover position once actual rendered width/height are known
+  useEffect(() => {
+    if (!selectionPopover || !popoverRef.current || !stageRef.current) return
+    const popW = popoverRef.current.offsetWidth
+    const popH = popoverRef.current.offsetHeight
+    if (popW <= 0 || popH <= 0) return
+    const stageRect = stageRef.current.getBoundingClientRect()
+    const next = computeSelectionPopoverPosition({
+      selectionRect: selectionPopover.selectionRect,
+      containerRect: {
+        left: stageRect.left,
+        top: stageRect.top,
+        right: stageRect.right,
+        bottom: stageRect.bottom,
+        width: stageRect.width,
+        height: stageRect.height,
+      },
+      viewportWidth: typeof window !== 'undefined' ? window.innerWidth : stageRect.width,
+      viewportHeight: typeof window !== 'undefined' ? window.innerHeight : stageRect.height,
+      popoverWidth: popW,
+      popoverHeight: popH,
+    })
+    if (
+      Math.abs(next.left - selectionPopover.left) > 1 ||
+      Math.abs(next.top - selectionPopover.top) > 1 ||
+      next.placement !== selectionPopover.placement
+    ) {
+      setSelectionPopover((prev) =>
+        prev
+          ? {
+              ...prev,
+              left: next.left,
+              top: next.top,
+              placement: next.placement,
+            }
+          : null,
+      )
+    }
+  }, [selectionPopover])
+
+  // Dismiss popover on outside mousedown, Escape, window scroll (>=8px), resize, or collapsed selection
+  useEffect(() => {
+    if (!selectionPopover) return undefined
+
+    const onMouseDown = (ev: MouseEvent) => {
+      if (popoverRef.current && popoverRef.current.contains(ev.target as Node)) {
+        return
+      }
+      setSelectionPopover(null)
+    }
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setSelectionPopover(null)
+      }
+    }
+
+    const onSelectionChange = () => {
+      const sel = typeof window !== 'undefined' ? window.getSelection?.() : null
+      if (!sel || sel.isCollapsed || sel.toString().trim().length < MIN_SELECTION_QUOTE_CHARS) {
+        setSelectionPopover(null)
+      }
+    }
+
+    const onWindowScroll = () => {
+      const origin = scrollOriginRef.current
+      if (
+        Math.abs(window.scrollY - origin.winY) >= SELECTION_SCROLL_DISMISS_PX ||
+        Math.abs(window.scrollX - origin.winX) >= SELECTION_SCROLL_DISMISS_PX
+      ) {
+        setSelectionPopover(null)
+      }
+    }
+
+    const onResize = () => {
+      setSelectionPopover(null)
+    }
+
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('selectionchange', onSelectionChange)
+    window.addEventListener('scroll', onWindowScroll, { passive: true })
+    window.addEventListener('resize', onResize)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('selectionchange', onSelectionChange)
+      window.removeEventListener('scroll', onWindowScroll)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [selectionPopover])
+
+  const focusComposerInput = useCallback(() => {
+    const focusNow = () => {
+      const el = composerTextareaRef.current
+      if (!el || el.disabled) return
+      el.focus()
+      const end = el.value.length
+      try {
+        el.setSelectionRange(end, end)
+      } catch {
+        // ignore if unsupported
+      }
+    }
+    focusNow()
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        if (
+          composerTextareaRef.current &&
+          typeof document !== 'undefined' &&
+          document.activeElement !== composerTextareaRef.current
+        ) {
+          focusNow()
+        }
+      })
+    }
+  }, [])
+
+  const handleCopySelection = useCallback(() => {
+    if (!selectionPopover) return
+    const textToCopy = selectionPopover.text
+    setSelectionPopover(null)
+    void copyTextToClipboard(textToCopy)
+  }, [selectionPopover])
+
+  const handleQuoteSelectionToChat = useCallback(() => {
+    if (!selectionPopover) return
+    const now = Date.now()
+    quoteSeqRef.current += 1
+    const baseChip = buildSelectionQuoteChip(selectionPopover.text, {
+      source: selectionPopover.source,
+      locale,
+      now,
+    })
+    setSelectionPopover(null)
+    if (typeof window !== 'undefined') {
+      try {
+        window.getSelection?.()?.removeAllRanges()
+      } catch {
+        // ignore
+      }
+    }
+    if (!baseChip) return
+
+    if (onAddContextChip) {
+      onAddContextChip(baseChip)
+    } else {
+      setInternalQuoteChips((prev) => {
+        if (prev.some((item) => item.preview === baseChip.preview)) {
+          return prev
+        }
+        const uniqueId = prev.some((item) => item.id === baseChip.id)
+          ? `${baseChip.id}-${quoteSeqRef.current}`
+          : baseChip.id
+        return [...prev, uniqueId === baseChip.id ? baseChip : { ...baseChip, id: uniqueId }]
+      })
+    }
+    focusComposerInput()
+  }, [focusComposerInput, locale, onAddContextChip, selectionPopover])
+
+  const mergedContextChips = useMemo(() => {
+    if (internalQuoteChips.length === 0) return contextChips
+    if (!contextChips || contextChips.length === 0) return internalQuoteChips
+    return [...contextChips, ...internalQuoteChips]
+  }, [contextChips, internalQuoteChips])
+
+  const handleRemoveMergedContextChip = useCallback(
+    (id: string) => {
+      if (internalQuoteChips.some((c) => c.id === id)) {
+        setInternalQuoteChips((prev) => prev.filter((c) => c.id !== id))
+        return
+      }
+      onRemoveContextChip?.(id)
+    },
+    [internalQuoteChips, onRemoveContextChip],
+  )
 
   const shouldShowHeader =
     showHeader !== undefined
@@ -2289,9 +2870,14 @@ export function AgentOutputView({
     (text: string, sendMode?: ChatComposerSendMode) => {
       if (!onSend) return
       setUserScrolledUp(false)
+      if (!onAddContextChip && internalQuoteChips.length > 0) {
+        const composed = prependQuotedChipsToMessage(text, internalQuoteChips, locale)
+        setInternalQuoteChips([])
+        return onSend(composed, sendMode)
+      }
       return onSend(text, sendMode)
     },
-    [onSend],
+    [internalQuoteChips, locale, onAddContextChip, onSend],
   )
 
   const lastEntry = groupedEntries.length > 0 ? groupedEntries[groupedEntries.length - 1] : null
@@ -2481,9 +3067,28 @@ export function AgentOutputView({
       )}
 
       {/* Main Scrollable Stream */}
-      <div className="dui-stream-stage">
+      <div ref={stageRef} className="dui-stream-stage">
         <div ref={scrollerRef} className="dui-stream-scroll" onScroll={handleScroll}>
-          <div className="dui-stream">
+          <div
+            ref={streamRef}
+            className="dui-stream"
+            onMouseDown={
+              selectionQuoteEnabled
+                ? () => {
+                    pointerDownInStreamRef.current = true
+                  }
+                : undefined
+            }
+            onKeyUp={
+              selectionQuoteEnabled
+                ? (ev) => {
+                    if (ev.shiftKey || ev.key === 'a' || ev.key === 'A') {
+                      window.requestAnimationFrame(() => evaluateSelectionPopover())
+                    }
+                  }
+                : undefined
+            }
+          >
             {lastError && (
               <p className="dui-notice" data-kind="error" role="alert">
                 {lastError}
@@ -2601,7 +3206,9 @@ export function AgentOutputView({
               <>
                 {cleanInitialPrompt && (
                   <div className="dui-user-row">
-                    <div className="dui-user-bubble">{cleanInitialPrompt}</div>
+                    <div className="dui-user-bubble">
+                      <div className="dui-user-bubble-text">{cleanInitialPrompt}</div>
+                    </div>
                   </div>
                 )}
 
@@ -2691,6 +3298,43 @@ export function AgentOutputView({
           </div>
         </div>
 
+        {selectionQuoteEnabled && selectionPopover && (
+          <div
+            ref={popoverRef}
+            className="dui-selection-popover"
+            role="toolbar"
+            aria-label={locale === 'en' ? 'Selection actions' : '划词操作'}
+            data-placement={selectionPopover.placement}
+            style={{
+              left: `${selectionPopover.left}px`,
+              top: `${selectionPopover.top}px`,
+            }}
+            onMouseDown={(ev) => ev.preventDefault()}
+          >
+            <button
+              type="button"
+              className="dui-selection-popover-btn dui-selection-popover-btn-primary"
+              data-action="quote"
+              aria-label={locale === 'en' ? 'Add to chat' : '添加到对话'}
+              onClick={handleQuoteSelectionToChat}
+            >
+              <PlusIcon size={12} />
+              <span>{locale === 'en' ? 'Add to chat' : '添加到对话'}</span>
+            </button>
+            <span className="dui-selection-popover-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className="dui-selection-popover-btn"
+              data-action="copy"
+              aria-label={locale === 'en' ? 'Copy' : '复制'}
+              onClick={handleCopySelection}
+            >
+              <CopyIcon size={12} />
+              <span>{locale === 'en' ? 'Copy' : '复制'}</span>
+            </button>
+          </div>
+        )}
+
         {userScrolledUp && (
           <button
             type="button"
@@ -2709,6 +3353,7 @@ export function AgentOutputView({
         <div className="dui-composer-dock">
           <div className="dui-composer-anchor">
             <ChatComposer
+              inputRef={composerTextareaRef}
               value={inputValue}
               defaultValue={defaultInputValue}
               onChange={onInputChange}
@@ -2729,8 +3374,12 @@ export function AgentOutputView({
               stopping={stopping}
               onSend={handleComposerSend}
               onStop={onStop}
-              contextChips={contextChips}
-              onRemoveContextChip={onRemoveContextChip}
+              contextChips={mergedContextChips}
+              onRemoveContextChip={
+                onRemoveContextChip || internalQuoteChips.length > 0
+                  ? handleRemoveMergedContextChip
+                  : undefined
+              }
               onAddContextChip={onAddContextChip}
               triggers={triggers}
               triggerPlacement={triggerPlacement}

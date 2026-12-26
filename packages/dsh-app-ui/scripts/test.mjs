@@ -72,6 +72,9 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
       'formatLiveActivityLabel',
       'formatRelativeTime',
       'stripSystemReminders',
+      'buildSelectionQuoteChip',
+      'prependQuotedChipsToMessage',
+      'computeSelectionPopoverPosition',
       'formatSessionTitle',
       'normalizeAgentSessionMessages',
       'groupChatTurns',
@@ -138,6 +141,9 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
     assert.equal(typeof api.Components.ComposerTriggerPopover, 'function')
     assert.equal(typeof api.extractVisualFences, 'function')
     assert.equal(typeof api.extractCitations, 'function')
+    assert.equal(typeof api.buildSelectionQuoteChip, 'function')
+    assert.equal(typeof api.prependQuotedChipsToMessage, 'function')
+    assert.equal(typeof api.computeSelectionPopoverPosition, 'function')
   })
 })
 
@@ -1594,6 +1600,8 @@ describe('/uiux-design CSS static guardrails', () => {
     assert.match(css, /\.dui-history-live-badge\s*\{/)
     assert.match(css, /\.dui-history-unread-badge\s*\{/)
     assert.match(css, /\.dui-user-attachments\s*\{/)
+    assert.match(css, /\.dui-selection-popover\s*\{/)
+    assert.match(css, /\.dui-selection-popover-btn\s*\{/)
   })
 
   it('contains zero hardcoded #hex or rgb()/rgba() color literals in dist/index.js', async () => {
@@ -2054,5 +2062,232 @@ describe('Global ChatComposer, Grouped Triggers, ModelSelectorPopover & History/
     const groupedWithAtt = ui.groupChatTurns(normalizedWithAtt)
     assert.equal(groupedWithAtt.length, 1)
     assert.equal(groupedWithAtt[0].kind, 'user')
+  })
+})
+
+describe('Global AgentOutputView Selection-to-Chat (Item 5)', () => {
+  it('buildSelectionQuoteChip formats ZH/EN labels, source meta, preview truncation & rejects <2-char selections', () => {
+    // Rejects empty, whitespace-only, and 1-char selections
+    assert.equal(ui.buildSelectionQuoteChip(''), null)
+    assert.equal(ui.buildSelectionQuoteChip('   \n\t  '), null)
+    assert.equal(ui.buildSelectionQuoteChip('a'), null)
+    assert.equal(ui.buildSelectionQuoteChip(' 中 '), null)
+
+    // Minimum 2-char selection succeeds
+    const minChip = ui.buildSelectionQuoteChip('  AI  ', { now: 1700000000000 })
+    assert.deepEqual(minChip, {
+      id: 'quote-1700000000000',
+      kind: 'text',
+      label: '引用：「AI」',
+      preview: 'AI',
+      meta: 'AI 回复',
+    })
+
+    // ZH assistant long multi-line text: collapses label whitespace & truncates to 18 chars + ellipsis, preserves preview lines
+    const zhLong = ui.buildSelectionQuoteChip(
+      '第一行关于注意力机制的详细解释非常长需要截断\n\n第二行补充说明',
+      { locale: 'zh', source: 'assistant', now: 1700000001234 },
+    )
+    assert.equal(zhLong.id, 'quote-1700000001234')
+    assert.equal(zhLong.kind, 'text')
+    assert.equal(zhLong.label, '引用：「第一行关于注意力机制的详细解释非常长…」')
+    assert.equal(zhLong.preview, '第一行关于注意力机制的详细解释非常长需要截断\n\n第二行补充说明')
+    assert.equal(zhLong.meta, 'AI 回复')
+
+    // ZH user bubble selection uses '对话片段' meta
+    const zhUser = ui.buildSelectionQuoteChip('帮我对比这两种架构方案', {
+      locale: 'zh',
+      source: 'user',
+      id: 'quote-custom-1',
+    })
+    assert.equal(zhUser.id, 'quote-custom-1')
+    assert.equal(zhUser.label, '引用：「帮我对比这两种架构方案」')
+    assert.equal(zhUser.meta, '对话片段')
+
+    // EN assistant & user formatting (22 char label limit)
+    const enAssistant = ui.buildSelectionQuoteChip(
+      'Scaled dot-product attention computes weights over all keys efficiently.',
+      { locale: 'en', source: 'assistant', now: 1700000002000 },
+    )
+    assert.equal(enAssistant.id, 'quote-1700000002000')
+    assert.equal(enAssistant.label, 'Quote: "Scaled dot-product att…"')
+    assert.equal(enAssistant.meta, 'AI reply')
+
+    const enUser = ui.buildSelectionQuoteChip('Compare option A and B', {
+      locale: 'en',
+      source: 'user',
+      now: 1700000003000,
+    })
+    assert.equal(enUser.label, 'Quote: "Compare option A and B"')
+    assert.equal(enUser.meta, 'Snippet')
+
+    // Default 2400-char preview cap & custom cap
+    const huge = 'X'.repeat(3000)
+    const cappedDefault = ui.buildSelectionQuoteChip(huge, { now: 1700000004000 })
+    assert.equal(cappedDefault.preview.length, 2400)
+    assert.ok(cappedDefault.preview.endsWith('…'))
+
+    const cappedCustom = ui.buildSelectionQuoteChip('Hello world from agent output', {
+      now: 1700000005000,
+      maxPreviewChars: 12,
+    })
+    assert.equal(cappedCustom.preview, 'Hello world…')
+  })
+
+  it('prependQuotedChipsToMessage formats single, multi-line, multiple chips & edge cases cleanly', () => {
+    // Empty chips returns original message unchanged
+    assert.equal(ui.prependQuotedChipsToMessage('普通问题', []), '普通问题')
+
+    // Single chip ZH
+    const chip1 = ui.buildSelectionQuoteChip('关键公式：Attention(Q, K, V) = softmax(QK^T / sqrt(d_k))V', {
+      now: 1,
+    })
+    const singleZh = ui.prependQuotedChipsToMessage('请解释分母的作用', [chip1], 'zh')
+    assert.equal(
+      singleZh,
+      '【引用对话片段】\n> 关键公式：Attention(Q, K, V) = softmax(QK^T / sqrt(d_k))V\n\n请解释分母的作用',
+    )
+
+    // Multi-line chip with blank line + second chip
+    const multiLineChip = ui.buildSelectionQuoteChip('第一段\r\n\r\n第二段', { now: 2 })
+    const secondChip = { id: 'q2', kind: 'text', label: '引用：「备用标签」' }
+    const multiZh = ui.prependQuotedChipsToMessage(
+      '对比这两段',
+      [multiLineChip, secondChip],
+      'zh',
+    )
+    assert.equal(
+      multiZh,
+      '【引用对话片段】\n> 第一段\n>\n> 第二段\n\n> 引用：「备用标签」\n\n对比这两段',
+    )
+
+    // EN locale header
+    const enChip = ui.buildSelectionQuoteChip('Latency dropped by 40%.', { locale: 'en', now: 3 })
+    const singleEn = ui.prependQuotedChipsToMessage('How was this measured?', [enChip], 'en')
+    assert.equal(
+      singleEn,
+      '[Quoted excerpt]\n> Latency dropped by 40%.\n\nHow was this measured?',
+    )
+
+    // Empty message returns quote block without trailing newlines; blank chips are ignored
+    const quoteOnly = ui.prependQuotedChipsToMessage(
+      '   ',
+      [{ id: 'empty', label: '   ', preview: '' }, chip1],
+      'zh',
+    )
+    assert.equal(
+      quoteOnly,
+      '【引用对话片段】\n> 关键公式：Attention(Q, K, V) = softmax(QK^T / sqrt(d_k))V',
+    )
+    assert.equal(
+      ui.prependQuotedChipsToMessage('still intact', [{ id: 'blank', label: '  ' }], 'zh'),
+      'still intact',
+    )
+  })
+
+  it('computeSelectionPopoverPosition clamps cleanly inside container & viewport and flips below near top edge', () => {
+    const containerRect = { left: 100, top: 44, right: 600, bottom: 700, width: 500, height: 656 }
+
+    // Normal mid-stream selection -> centered above selection
+    const above = ui.computeSelectionPopoverPosition({
+      selectionRect: { left: 260, top: 240, right: 420, bottom: 260, width: 160, height: 20 },
+      containerRect,
+      viewportWidth: 1200,
+      viewportHeight: 800,
+      popoverWidth: 180,
+      popoverHeight: 34,
+    })
+    assert.equal(above.placement, 'above')
+    // centerX = 340 -> viewportLeft = 250 -> container-relative left = 150
+    assert.equal(above.left, 150)
+    // viewportTop = 240 - 34 - 8 = 198 -> container-relative top = 154
+    assert.equal(above.top, 154)
+
+    // Selection near top of container -> flips below selection
+    const below = ui.computeSelectionPopoverPosition({
+      selectionRect: { left: 260, top: 56, right: 420, bottom: 76, width: 160, height: 20 },
+      containerRect,
+      viewportWidth: 1200,
+      viewportHeight: 800,
+      popoverWidth: 180,
+      popoverHeight: 34,
+    })
+    assert.equal(below.placement, 'below')
+    // viewportTop = 76 + 8 = 84 -> container-relative top = 40
+    assert.equal(below.top, 40)
+
+    // Selection near left & right edges -> clamped with 8px margin
+    const leftClamped = ui.computeSelectionPopoverPosition({
+      selectionRect: { left: 102, top: 200, right: 122, bottom: 220, width: 20, height: 20 },
+      containerRect,
+      viewportWidth: 1200,
+      viewportHeight: 800,
+      popoverWidth: 180,
+      popoverHeight: 34,
+    })
+    assert.equal(leftClamped.left, 8)
+
+    const rightClamped = ui.computeSelectionPopoverPosition({
+      selectionRect: { left: 570, top: 200, right: 598, bottom: 220, width: 28, height: 20 },
+      containerRect,
+      viewportWidth: 1200,
+      viewportHeight: 800,
+      popoverWidth: 180,
+      popoverHeight: 34,
+    })
+    assert.equal(rightClamped.left, 500 - 8 - 180)
+
+    // Tall selection spanning entire visible stage -> anchored cleanly near top margin
+    const tall = ui.computeSelectionPopoverPosition({
+      selectionRect: { left: 200, top: -120, right: 480, bottom: 920, width: 280, height: 1040 },
+      containerRect,
+      viewportWidth: 1200,
+      viewportHeight: 800,
+      popoverWidth: 180,
+      popoverHeight: 34,
+    })
+    assert.equal(tall.placement, 'below')
+    assert.equal(tall.top, 8)
+  })
+
+  it('AgentOutputView SSR preserves selectable user/assistant regions and accepts enableSelectionQuote + ChatComposer inputRef', () => {
+    const buildHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'build',
+        initialPrompt: 'Create a clean note editor',
+        lastAssistantText: 'Initial scaffold created.',
+        enableSelectionQuote: true,
+        onSend: () => {},
+      }),
+    )
+    assert.match(buildHtml, /dui-user-bubble-text[^>]*>Create a clean note editor</)
+    assert.match(buildHtml, /dui-latest-text/)
+    // Popover should NOT render in initial SSR without an active browser selection
+    assert.doesNotMatch(buildHtml, /dui-selection-popover/)
+
+    const chatNoQuoteHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        enableSelectionQuote: false,
+        messages: [
+          { id: 'u1', role: 'user', text: 'Hello' },
+          { id: 'a1', role: 'assistant', text: 'World' },
+        ],
+      }),
+    )
+    assert.match(chatNoQuoteHtml, /dui-turn-final/)
+    assert.doesNotMatch(chatNoQuoteHtml, /dui-selection-popover/)
+
+    // ChatComposer accepts inputRef prop cleanly while remaining a function component
+    const refObj = { current: null }
+    const composerHtml = renderToStaticMarkup(
+      React.createElement(ui.ChatComposer, {
+        inputRef: refObj,
+        value: 'Draft text',
+        onSend: () => {},
+      }),
+    )
+    assert.equal(typeof ui.ChatComposer, 'function')
+    assert.match(composerHtml, /Draft text/)
   })
 })

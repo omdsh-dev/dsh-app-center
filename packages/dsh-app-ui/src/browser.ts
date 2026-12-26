@@ -4,7 +4,13 @@
  */
 import React from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { AgentOutputView, type AgentOutputViewProps } from './AgentOutputView'
+import {
+  AgentOutputView,
+  buildSelectionQuoteChip,
+  computeSelectionPopoverPosition,
+  prependQuotedChipsToMessage,
+  type AgentOutputViewProps,
+} from './AgentOutputView'
 import {
   ChatComposer,
   resolveChatComposerActionState,
@@ -170,6 +176,9 @@ export const DSHAppUI = {
   extractCitations,
   parseTimelineData,
   computeAnnotationRegion,
+  buildSelectionQuoteChip,
+  prependQuotedChipsToMessage,
+  computeSelectionPopoverPosition,
   clampWidth,
   resolveMaxResizableWidth,
   useResizableWidth,
