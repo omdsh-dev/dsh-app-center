@@ -1,28 +1,37 @@
 /**
- * 随记 (knowledge-studio v2.1.0) — Native Obsidian Vault Workbench (React + Strict TS)
+ * 随记 (knowledge-studio v2.2.0) — Native Obsidian Vault Workbench (React + Strict TS)
  *
- * Wave 4 Architecture:
- *   - 100% Native Obsidian `.md` Vault (zero proprietary `index.json`, open any local Obsidian folder)
- *   - Decluttered Left Sidebar + Top Primary 「主页」 Hub (unified input/drop + full relation graph)
- *   - Drag-to-resize Left & Right panes via `ResizablePanel` (`@deepseek-ai/dsh-app-ui`)
- *   - ZERO「当前笔记 / 全局知识库」tab split: unified global chat (`vault:global`) that seamlessly
- *     includes the active open note as context when viewing a note
- *   - Official `@changfenhuang/dsh-genui/embed` renderer for ```` ```dsh-ui ```` visual blocks
+ * Upgraded Architecture:
+ *   - Unified Global `ChatComposer` + `ModelSelectorPopover` everywhere (HomeHub, Right AI, Floating Capsule)
+ *   - HomeHub main entry ALWAYS starts a brand-new parallel session without cancelling running sessions
+ *   - Full Steer (插话) & Queue (排队) support while sessions run live
+ *   - Sent attachment chips attach to user message bubbles, persist per-session, and clear immediately
+ *   - Zero state loss on sidebar switch (`suiji.uiState.v1`) + auto-reattach running sessions +
+ *     background multi-session live running counts & unread highlights
+ *   - Clean `lucide-react` icons, distraction-free BubbleMenu editor, custom right-click Context Menus,
+ *     and `/` slash-converged Word/PPT artifact compilation
  */
 import '@deepseek-ai/dsh-app-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { PanelLeft, PanelRight } from 'lucide-react'
 import {
   ResizablePanel,
   formatSessionTitle,
+  type ChatComposerSendMode,
   type ChatMessage,
   type CitationTarget,
   type ContextChipItem,
+  type DuiModelSelection,
   type HistorySessionItem,
   type LiveActivityState,
 } from '@deepseek-ai/dsh-app-ui'
 import { registerSuijiAgentCapabilityHandlers } from './capability-handlers'
-import { buildSuijiComposerTriggers } from './composer-triggers'
+import {
+  buildSuijiComposerTriggers,
+  parseSlashArtifactCommand,
+  type SuijiSlashActionId,
+} from './composer-triggers'
 import { ArtifactViewer } from './components/ArtifactViewer'
 import { initGenuiAssetBase } from './components/GenuiVisualBlock'
 import { HomeHub } from './components/HomeHub'
@@ -43,6 +52,15 @@ import type {
   WordDocumentSpec,
 } from './types'
 import { KnowledgeVault, createId, slugifyFilename } from './vault'
+import {
+  LS_SELECTED_MODEL_KEY,
+  attachmentsToContextChips,
+  loadSelectedModel,
+  loadWorkspaceUiState,
+  saveSelectedModel,
+  saveSessionMessageAttachments,
+  saveWorkspaceUiState,
+} from './workspace-state'
 
 const GLOBAL_SCOPE_KEY = 'vault:global'
 
@@ -59,10 +77,7 @@ function toast(message: string, tone: 'info' | 'success' | 'error' = 'info'): vo
 }
 
 function triggerBrowserDownload(bytes: Uint8Array | string, filename: string, mime: string): void {
-  const blobPart: BlobPart =
-    typeof bytes === 'string'
-      ? bytes
-      : new Uint8Array(bytes)
+  const blobPart: BlobPart = typeof bytes === 'string' ? bytes : new Uint8Array(bytes)
   const blob = new Blob([blobPart], { type: mime })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -100,7 +115,6 @@ function syncThemeAndShell(): void {
 
 function SuijiApp() {
   const [vaultVersion, setVaultVersion] = useState(0)
-  // Default view on launch: 「主页」 (unified input + full Obsidian knowledge graph)
   const [activeView, setActiveView] = useState<ActiveCenterView>('home')
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null)
   const [activeNoteMd, setActiveNoteMd] = useState('')
@@ -113,13 +127,18 @@ function SuijiApp() {
   const [ingestingCount, setIngestingCount] = useState(0)
   const [dropOverlayVisible, setDropOverlayVisible] = useState(false)
 
-  // Right AI panel (Single unified hidden-tag DSH session stream — ZERO scope tabs)
+  // Global selected model persisted across HomeHub, RightAgentPane & Floating Capsule
+  const [selectedModel, setSelectedModel] = useState<DuiModelSelection | null>(() => loadSelectedModel())
+
+  // Right AI panel (Unified hidden-tag DSH session stream with multi-session running/unread tracking)
   const [sessions, setSessions] = useState<HistorySessionItem[]>([])
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
+  const [unreadSessionIds, setUnreadSessionIds] = useState<string[]>([])
   const [threadTitle, setThreadTitle] = useState('随记 AI 对话')
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatTimeline, setChatTimeline] = useState<unknown>(null)
   const [chatRunning, setChatRunning] = useState(false)
+  const [queuedCount, setQueuedCount] = useState(0)
   const [chatLiveActivity, setChatLiveActivity] = useState<LiveActivityState | null>(null)
   const [elapsedSec, setElapsedSec] = useState(0)
   const [chatError, setChatError] = useState<string | null>(null)
@@ -127,20 +146,218 @@ function SuijiApp() {
 
   const hiddenFileInputRef = useRef<HTMLInputElement | null>(null)
   const vaultReadyRef = useRef<Promise<unknown> | null>(null)
+  const uiStateHydratedRef = useRef(false)
   const activeNoteIdRef = useRef<string | null>(null)
   activeNoteIdRef.current = activeNoteId
   const activeViewRef = useRef<ActiveCenterView>('home')
   activeViewRef.current = activeView
+  const activeSessionIdRef = useRef<string | null>(null)
+  activeSessionIdRef.current = activeSessionId
+  const unreadIdsRef = useRef<Set<string>>(new Set())
+  unreadIdsRef.current = new Set(unreadSessionIds)
+  const selectedModelRef = useRef<DuiModelSelection | null>(selectedModel)
+  selectedModelRef.current = selectedModel
+
+  // Track running sessions across polls & active live stream subscriptions
+  const prevRunningIdsRef = useRef<Set<string>>(new Set())
+  const localRunningSessionsRef = useRef<Set<string>>(new Set())
+  const attachAbortRef = useRef<AbortController | null>(null)
+  const attachingSessionIdRef = useRef<string | null>(null)
 
   const bumpVault = useCallback(() => setVaultVersion((v) => v + 1), [])
 
-  const refreshSessions = useCallback(async (currentActiveId: string | null) => {
-    const list = await sessionMgr.listSessions(GLOBAL_SCOPE_KEY, currentActiveId)
-    setSessions(list)
-    return list
+  const reloadVaultAndActiveNote = useCallback(async () => {
+    await vault.reload().catch(() => {})
+    bumpVault()
+    const curId = activeNoteIdRef.current
+    if (curId) {
+      const cur = vault.getItemById(curId)
+      if (cur) setActiveNoteMd(await vault.getNoteContent(cur))
+    }
+  }, [bumpVault])
+
+  const markSessionUnread = useCallback((sid: string) => {
+    if (!sid || sid === activeSessionIdRef.current) return
+    setUnreadSessionIds((prev) => {
+      if (prev.includes(sid)) return prev
+      const next = [...prev, sid]
+      unreadIdsRef.current = new Set(next)
+      return next
+    })
   }, [])
 
-  // Initial Obsidian vault scan + unified global session hydration
+  const clearSessionUnread = useCallback((sid: string) => {
+    if (!sid) return
+    setUnreadSessionIds((prev) => {
+      if (!prev.includes(sid)) return prev
+      const next = prev.filter((id) => id !== sid)
+      unreadIdsRef.current = new Set(next)
+      return next
+    })
+  }, [])
+
+  const detachCurrentAttach = useCallback(() => {
+    if (attachAbortRef.current) {
+      attachAbortRef.current.abort()
+      attachAbortRef.current = null
+    }
+    attachingSessionIdRef.current = null
+  }, [])
+
+  const refreshSessions = useCallback(
+    async (currentActiveId: string | null) => {
+      const list = await sessionMgr.listSessions(
+        GLOBAL_SCOPE_KEY,
+        currentActiveId,
+        unreadIdsRef.current,
+      )
+      const nowRunning = new Set<string>()
+      for (const s of list) {
+        if (s.running) nowRunning.add(s.id)
+      }
+
+      // Detect background sessions transitioning running: true -> false
+      let anyFinished = false
+      const newlyUnread: string[] = []
+      for (const prevId of prevRunningIdsRef.current) {
+        if (!nowRunning.has(prevId)) {
+          anyFinished = true
+          if (prevId !== activeSessionIdRef.current) {
+            newlyUnread.push(prevId)
+          }
+        }
+      }
+      prevRunningIdsRef.current = nowRunning
+
+      if (newlyUnread.length > 0) {
+        setUnreadSessionIds((prev) => {
+          const merged = Array.from(new Set([...prev, ...newlyUnread]))
+          unreadIdsRef.current = new Set(merged)
+          return merged
+        })
+      }
+
+      const unreadSet = unreadIdsRef.current
+      const decorated = list.map((s) => ({
+        ...s,
+        active: s.id === currentActiveId,
+        running: Boolean(s.running || localRunningSessionsRef.current.has(s.id)),
+        unread: Boolean(unreadSet.has(s.id) && s.id !== currentActiveId),
+      }))
+      setSessions(decorated)
+
+      if (anyFinished) {
+        void reloadVaultAndActiveNote()
+      }
+      return decorated
+    },
+    [reloadVaultAndActiveNote],
+  )
+
+  // Attach live WS stream to an already-running session (mount / session switch / visibilitychange)
+  const attachIfRunning = useCallback(
+    async (
+      sid: string,
+      knownRunning?: boolean,
+      baseMessages?: ChatMessage[],
+    ): Promise<boolean> => {
+      if (!sid) return false
+      if (localRunningSessionsRef.current.has(sid) || attachingSessionIdRef.current === sid) {
+        if (activeSessionIdRef.current === sid) {
+          setChatRunning(true)
+        }
+        return true
+      }
+
+      const isRunning =
+        knownRunning !== undefined ? knownRunning : await sessionMgr.getSessionRunningState(sid)
+      if (!isRunning) {
+        if (activeSessionIdRef.current === sid && !localRunningSessionsRef.current.has(sid)) {
+          setChatRunning(false)
+          setChatLiveActivity(null)
+        }
+        return false
+      }
+
+      if (activeSessionIdRef.current !== sid) return true
+
+      detachCurrentAttach()
+      const controller = new AbortController()
+      attachAbortRef.current = controller
+      attachingSessionIdRef.current = sid
+
+      const streamAssistantId = createId('a')
+      setChatRunning(true)
+      setChatLiveActivity({ phase: 'thinking', detail: '正在恢复后台会话实时输出…' })
+      setChatMessages((prev) => {
+        const list = baseMessages ?? prev
+        const last = list[list.length - 1]
+        if (last && last.role === 'assistant' && last.streaming) {
+          return list
+        }
+        return [
+          ...list,
+          {
+            id: streamAssistantId,
+            role: 'assistant',
+            text: '',
+            streaming: true,
+            createdAt: Date.now(),
+          },
+        ]
+      })
+
+      void (async () => {
+        try {
+          const attached = await sessionMgr.attachRunningSession(sid, {
+            streamAssistantId,
+            signal: controller.signal,
+            onStreamUpdate: ({ message, liveActivity, timeline }) => {
+              if (controller.signal.aborted || activeSessionIdRef.current !== sid) return
+              setChatLiveActivity(liveActivity)
+              if (timeline !== undefined) setChatTimeline(timeline)
+              setChatMessages((prev) => {
+                const idx = prev.findIndex((m) => m.id === streamAssistantId)
+                if (idx >= 0) {
+                  return prev.map((m) => (m.id === streamAssistantId ? { ...m, ...message } : m))
+                }
+                const last = prev[prev.length - 1]
+                if (last && last.role === 'assistant' && last.streaming) {
+                  return prev.map((m, i) => (i === prev.length - 1 ? { ...m, ...message, id: m.id } : m))
+                }
+                return [...prev, { ...message, id: streamAssistantId }]
+              })
+            },
+          })
+
+          if (controller.signal.aborted) return
+
+          if (activeSessionIdRef.current === sid) {
+            setChatMessages(attached.messages)
+            setChatTimeline(attached.timeline ?? null)
+            setChatRunning(false)
+            setQueuedCount(0)
+            setChatLiveActivity(null)
+          } else {
+            markSessionUnread(sid)
+          }
+
+          await reloadVaultAndActiveNote()
+          await refreshSessions(activeSessionIdRef.current)
+        } finally {
+          if (attachingSessionIdRef.current === sid) {
+            attachingSessionIdRef.current = null
+            attachAbortRef.current = null
+          }
+        }
+      })()
+
+      return true
+    },
+    [detachCurrentAttach, markSessionUnread, refreshSessions, reloadVaultAndActiveNote],
+  )
+
+  // Initial Obsidian vault scan + full workspace UI state restoration + session hydration & auto-reattach
   useEffect(() => {
     initGenuiAssetBase()
     let cancelled = false
@@ -153,50 +370,184 @@ function SuijiApp() {
       if (cancelled) return
       bumpVault()
 
+      const vaultPath = vault.getActiveVaultDescriptor().path
+      const persisted = loadWorkspaceUiState(vaultPath)
+
+      if (persisted) {
+        setLeftOpen(persisted.leftOpen)
+        setRightOpen(persisted.rightOpen)
+        setViewMode(persisted.viewMode)
+        if (persisted.selectedModel) {
+          setSelectedModel(persisted.selectedModel)
+          saveSelectedModel(persisted.selectedModel)
+        }
+        if (persisted.unreadSessionIds.length > 0) {
+          unreadIdsRef.current = new Set(persisted.unreadSessionIds)
+          setUnreadSessionIds(persisted.unreadSessionIds)
+        }
+
+        // Restore active view & note/export without snapping back to Home!
+        if (persisted.activeView === 'note' && persisted.activeNoteId) {
+          const restoredNote = vault.getItemById(persisted.activeNoteId)
+          if (restoredNote) {
+            setActiveNoteId(restoredNote.id)
+            setActiveView('note')
+            const md = await vault.getNoteContent(restoredNote)
+            if (!cancelled) setActiveNoteMd(md)
+          }
+        } else if (persisted.activeView === 'artifact' && persisted.activeExportId) {
+          const restoredExport = vault.getExportById(persisted.activeExportId)
+          if (restoredExport) {
+            setActiveExportId(restoredExport.id)
+            setActiveView('artifact')
+            if (persisted.activeNoteId && vault.getItemById(persisted.activeNoteId)) {
+              setActiveNoteId(persisted.activeNoteId)
+            }
+          }
+        }
+      }
+
       // Check if opened from Floating Capsule with ?sessionId=...
-      let initialSid = ''
+      let querySid = ''
       try {
-        initialSid = new URLSearchParams(window.location.search).get('sessionId') || ''
+        querySid = new URLSearchParams(window.location.search).get('sessionId') || ''
       } catch {
         // ignore
       }
 
-      const list = await sessionMgr.listSessions(GLOBAL_SCOPE_KEY, initialSid || null)
+      const preferredSid = querySid || persisted?.activeSessionId || ''
+      const list = await sessionMgr.listSessions(
+        GLOBAL_SCOPE_KEY,
+        preferredSid || null,
+        unreadIdsRef.current,
+      )
       if (cancelled) return
-      setSessions(list)
 
-      const targetSid = initialSid || list[0]?.id || ''
+      prevRunningIdsRef.current = new Set(list.filter((s) => s.running).map((s) => s.id))
+
+      const matchedPreferred =
+        preferredSid && list.some((s) => s.id === preferredSid) ? preferredSid : ''
+      const targetSid = querySid || matchedPreferred || list[0]?.id || ''
+
+      setSessions(
+        list.map((s) => ({
+          ...s,
+          active: s.id === targetSid,
+          unread: Boolean(unreadIdsRef.current.has(s.id) && s.id !== targetSid),
+        })),
+      )
+
       if (targetSid) {
+        activeSessionIdRef.current = targetSid
         setActiveSessionId(targetSid)
+        clearSessionUnread(targetSid)
         const loaded = await sessionMgr.loadSessionMessages(targetSid)
         if (!cancelled) {
           setChatMessages(loaded.messages)
           setChatTimeline(loaded.timeline ?? null)
           if (loaded.title) setThreadTitle(formatSessionTitle(loaded.title, '随记 AI 对话'))
-          setSessions((prev) => prev.map((s) => ({ ...s, active: s.id === targetSid })))
+          const sessionMeta = list.find((s) => s.id === targetSid)
+          const shouldReattach = Boolean(loaded.running || sessionMeta?.running)
+          if (shouldReattach) {
+            void attachIfRunning(targetSid, true, loaded.messages)
+          }
         }
       }
+
+      uiStateHydratedRef.current = true
     })()
 
-    // Sync vault updates written from Floating Capsule or another window
+    // Sync vault updates & selected model written from Floating Capsule or another window
     const onStorage = (ev: StorageEvent) => {
       if (ev.key === 'suiji.vault.syncTick.v2') {
-        void vault.reload().then(async () => {
-          bumpVault()
-          const curId = activeNoteIdRef.current
-          if (curId) {
-            const cur = vault.getItemById(curId)
-            if (cur) setActiveNoteMd(await vault.getNoteContent(cur))
-          }
-        })
+        void reloadVaultAndActiveNote()
+      } else if (ev.key === LS_SELECTED_MODEL_KEY) {
+        setSelectedModel(loadSelectedModel())
       }
     }
     window.addEventListener('storage', onStorage)
     return () => {
       cancelled = true
+      detachCurrentAttach()
       window.removeEventListener('storage', onStorage)
     }
-  }, [bumpVault])
+  }, [attachIfRunning, bumpVault, clearSessionUnread, detachCurrentAttach, reloadVaultAndActiveNote])
+
+  const activeVault = useMemo(() => vault.getActiveVaultDescriptor(), [vaultVersion])
+  const recentVaults = useMemo(() => vault.getRecentVaults(), [vaultVersion])
+  const allItems = useMemo(() => vault.getIndex().items, [vaultVersion])
+  const folders = useMemo(() => vault.getFolders(), [vaultVersion])
+  const filteredItems = useMemo(() => vault.searchItems(searchQuery), [vaultVersion, searchQuery])
+  const exportsList = useMemo(() => vault.getIndex().exports, [vaultVersion])
+  const allTags = useMemo(() => vault.getAllTags(), [vaultVersion])
+  const backlinkIndex = useMemo(() => vault.getBacklinkIndex(), [vaultVersion])
+
+  // Persist workspace UI state per vault path (Zero state loss on sidebar switch)
+  useEffect(() => {
+    if (!uiStateHydratedRef.current) return
+    saveWorkspaceUiState(activeVault.path, {
+      activeView,
+      activeNoteId,
+      activeExportId,
+      activeSessionId,
+      leftOpen,
+      rightOpen,
+      viewMode,
+      selectedModel,
+      unreadSessionIds,
+    })
+  }, [
+    activeVault.path,
+    activeView,
+    activeNoteId,
+    activeExportId,
+    activeSessionId,
+    leftOpen,
+    rightOpen,
+    viewMode,
+    selectedModel,
+    unreadSessionIds,
+  ])
+
+  // Re-check running state & background session statuses on visibilitychange / window focus
+  useEffect(() => {
+    const syncOnReturn = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return
+      const curSid = activeSessionIdRef.current
+      void refreshSessions(curSid)
+      if (curSid && !localRunningSessionsRef.current.has(curSid)) {
+        void (async () => {
+          const loaded = await sessionMgr.loadSessionMessages(curSid)
+          if (activeSessionIdRef.current !== curSid) return
+          if (loaded.running) {
+            setChatMessages(loaded.messages)
+            setChatTimeline(loaded.timeline ?? null)
+            void attachIfRunning(curSid, true, loaded.messages)
+          }
+        })()
+      }
+    }
+    document.addEventListener('visibilitychange', syncOnReturn)
+    window.addEventListener('focus', syncOnReturn)
+    return () => {
+      document.removeEventListener('visibilitychange', syncOnReturn)
+      window.removeEventListener('focus', syncOnReturn)
+    }
+  }, [attachIfRunning, refreshSessions])
+
+  // Periodic background poll every 3.5s while ANY session is running
+  const hasAnyRunningSession = useMemo(
+    () => chatRunning || sessions.some((s) => Boolean(s.running)),
+    [chatRunning, sessions],
+  )
+
+  useEffect(() => {
+    if (!hasAnyRunningSession) return
+    const timer = window.setInterval(() => {
+      void refreshSessions(activeSessionIdRef.current)
+    }, 3500)
+    return () => window.clearInterval(timer)
+  }, [hasAnyRunningSession, refreshSessions])
 
   // Running timer for AgentOutputView
   useEffect(() => {
@@ -210,37 +561,6 @@ function SuijiApp() {
     }, 500)
     return () => window.clearInterval(timer)
   }, [chatRunning])
-
-  const activeVault = useMemo(() => vault.getActiveVaultDescriptor(), [vaultVersion])
-  const recentVaults = useMemo(() => vault.getRecentVaults(), [vaultVersion])
-  const allItems = useMemo(() => vault.getIndex().items, [vaultVersion])
-  const folders = useMemo(() => vault.getFolders(), [vaultVersion])
-  const filteredItems = useMemo(() => vault.searchItems(searchQuery), [vaultVersion, searchQuery])
-  const exportsList = useMemo(() => vault.getIndex().exports, [vaultVersion])
-  const allTags = useMemo(() => vault.getAllTags(), [vaultVersion])
-  const backlinkIndex = useMemo(() => vault.getBacklinkIndex(), [vaultVersion])
-
-  const homeTriggers = useMemo(
-    () =>
-      buildSuijiComposerTriggers({
-        items: allItems,
-        folders,
-        allTags,
-        attachContextChips: false,
-      }),
-    [allItems, folders, allTags],
-  )
-
-  const rightTriggers = useMemo(
-    () =>
-      buildSuijiComposerTriggers({
-        items: allItems,
-        folders,
-        allTags,
-        attachContextChips: true,
-      }),
-    [allItems, folders, allTags],
-  )
 
   const activeNote = useMemo(
     () => (activeNoteId ? vault.getItemById(activeNoteId) || null : null),
@@ -259,6 +579,30 @@ function SuijiApp() {
     [exportsList, activeNoteId],
   )
 
+  const handleModelChange = useCallback(async (next: DuiModelSelection) => {
+    setSelectedModel(next)
+    saveSelectedModel(next)
+    const curSid = activeSessionIdRef.current
+    if (curSid) {
+      await sessionMgr.selectSessionModel(curSid, next)
+    }
+  }, [])
+
+  const handleCopyText = useCallback((text: string, label = '已复制到剪贴板') => {
+    if (window.DSHApp?.system?.copyText) {
+      void window.DSHApp.system
+        .copyText(text)
+        .then(() => toast(label, 'success'))
+        .catch(() => {
+          void navigator.clipboard?.writeText?.(text).catch(() => {})
+          toast(label, 'success')
+        })
+      return
+    }
+    void navigator.clipboard?.writeText?.(text).catch(() => {})
+    toast(label, 'success')
+  }, [])
+
   const handleSelectHome = useCallback(() => {
     setActiveExportId(null)
     setHighlightQuery(null)
@@ -276,7 +620,7 @@ function SuijiApp() {
     setActiveNoteMd(md)
   }, [])
 
-  // Register exposed ui-rpc capability: `app.knowledge-studio/openNote`
+  // Register exposed ui-rpc capability: `app.knowledge-studio/openNote` & self-runtime handlers
   useEffect(() => {
     const caps = window.DSHApp?.capabilities
     if (!caps?.registerHandler) return
@@ -289,8 +633,14 @@ function SuijiApp() {
         const withMd = lower.endsWith('.md') ? lower : `${lower}.md`
         const byPath =
           items.find((it) => it.notePath === normPath || it.id === normPath) ||
-          items.find((it) => it.notePath.toLowerCase() === lower || it.notePath.toLowerCase() === withMd) ||
-          items.find((it) => it.notePath.toLowerCase().endsWith(`/${lower}`) || it.notePath.toLowerCase().endsWith(`/${withMd}`))
+          items.find(
+            (it) => it.notePath.toLowerCase() === lower || it.notePath.toLowerCase() === withMd,
+          ) ||
+          items.find(
+            (it) =>
+              it.notePath.toLowerCase().endsWith(`/${lower}`) ||
+              it.notePath.toLowerCase().endsWith(`/${withMd}`),
+          )
         if (byPath) return byPath
       }
       if (reqTitle) {
@@ -429,7 +779,6 @@ function SuijiApp() {
         await handleSelectNote(existing.id)
         return
       }
-      // Obsidian behavior: clicking an unresolved [[new note]] creates a real `.md` file immediately!
       const { item, markdown } = await vault.createNote({
         title: targetName,
         topic: activeView === 'note' ? activeNote?.topic || '' : '',
@@ -450,7 +799,8 @@ function SuijiApp() {
 
   const handleCreateNote = useCallback(
     async (folder?: string) => {
-      const targetFolder = folder !== undefined ? folder : activeView === 'note' ? activeNote?.topic || '' : ''
+      const targetFolder =
+        folder !== undefined ? folder : activeView === 'note' ? activeNote?.topic || '' : ''
       const { item, markdown } = await vault.createNote({
         title: '未命名笔记',
         topic: targetFolder,
@@ -542,7 +892,9 @@ function SuijiApp() {
     setHighlightQuery(null)
     setActiveView('home')
     window.setTimeout(() => {
-      document.querySelector('.sj-home-graph-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      document
+        .querySelector('.sj-home-graph-section')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }, 60)
   }, [])
 
@@ -624,7 +976,10 @@ function SuijiApp() {
 
   const handleDropBrowserFiles = useCallback(
     (files: File[]) => {
-      const targetFolder = activeViewRef.current === 'note' ? vault.getItemById(activeNoteIdRef.current || '')?.topic || '' : ''
+      const targetFolder =
+        activeViewRef.current === 'note'
+          ? vault.getItemById(activeNoteIdRef.current || '')?.topic || ''
+          : ''
       for (const f of files) {
         void runIngestTask(() => ingest.ingestBrowserFile(f, targetFolder, makeIngestCallbacks()))
       }
@@ -839,14 +1194,21 @@ function SuijiApp() {
   }, [])
 
   const handleCompileArtifact = useCallback(
-    async (opts: { topicPrompt: string; sourceText?: string; format: 'docx' | 'pptx'; sourceIds?: string[] }) => {
+    async (opts: {
+      topicPrompt: string
+      sourceText?: string
+      format: 'docx' | 'pptx'
+      sourceIds?: string[]
+      overrideAttachments?: ContextAttachment[]
+    }) => {
       toast(opts.format === 'docx' ? '正在编译 Word 文档…' : '正在编排 16:9 PPT…', 'info')
+      const usedAttachments = opts.overrideAttachments ?? attachments
       try {
         if (opts.format === 'docx') {
           const spec = await sessionMgr.compileWordSpec({
             topicPrompt: opts.topicPrompt,
             sourceText: opts.sourceText,
-            attachments,
+            attachments: usedAttachments,
           })
           const bytes = generateDocx(spec)
           const record: ExportRecord = {
@@ -867,7 +1229,7 @@ function SuijiApp() {
           const spec = await sessionMgr.compilePptSpec({
             topicPrompt: opts.topicPrompt,
             sourceText: opts.sourceText,
-            attachments,
+            attachments: usedAttachments,
           })
           const bytes = generatePptx(spec)
           const record: ExportRecord = {
@@ -890,6 +1252,69 @@ function SuijiApp() {
       }
     },
     [activeNoteId, attachments, bumpVault],
+  )
+
+  const handleExportNoteAs = useCallback(
+    async (it: KnowledgeItem, fmt: 'docx' | 'pptx') => {
+      const sourceText =
+        activeNoteIdRef.current === it.id ? activeNoteMd : await vault.getNoteContent(it)
+      void handleCompileArtifact({
+        topicPrompt: `基于笔记《${it.title}》生成${fmt === 'docx' ? 'Word 专题报告' : '8页汇报PPT'}`,
+        sourceText,
+        format: fmt,
+        sourceIds: [it.id],
+      })
+    },
+    [activeNoteMd, handleCompileArtifact],
+  )
+
+  const handleSlashAction = useCallback(
+    (actionId: SuijiSlashActionId): boolean => {
+      if (actionId === 'import-file') {
+        void handlePickFiles()
+        return true
+      }
+      if (actionId === 'new-note') {
+        void handleCreateNote()
+        return true
+      }
+      if (actionId === 'export-word' || actionId === 'export-ppt') {
+        const fmt = actionId === 'export-word' ? 'docx' : 'pptx'
+        if (activeView === 'note' && activeNote) {
+          void handleExportNoteAs(activeNote, fmt)
+          return true
+        }
+        if (attachments.length > 0) {
+          const snap = attachments
+          setAttachments([])
+          void handleCompileArtifact({
+            topicPrompt:
+              fmt === 'docx'
+                ? '基于已附加材料与知识库生成 Word 专题报告'
+                : '基于已附加材料与知识库生成 8 页汇报 PPT',
+            format: fmt,
+            overrideAttachments: snap,
+          })
+          return true
+        }
+        // Let `/word ` or `/ppt ` insert into composer so user can type a topic
+        return false
+      }
+      return false
+    },
+    [activeNote, activeView, attachments, handleCompileArtifact, handleCreateNote, handleExportNoteAs, handlePickFiles],
+  )
+
+  const sharedTriggers = useMemo(
+    () =>
+      buildSuijiComposerTriggers({
+        items: allItems,
+        folders,
+        allTags,
+        attachContextChips: true,
+        onSlashAction: handleSlashAction,
+      }),
+    [allItems, folders, allTags, handleSlashAction],
   )
 
   // Context attachments (drag from Left Rail OR select text in Center Pane)
@@ -1008,25 +1433,54 @@ function SuijiApp() {
     toast('已将选中片段附加到右侧 AI', 'info')
   }, [])
 
-  // Right Panel Chat actions (Unified Hidden-Tag Global Sessions)
-  const handleSelectSession = useCallback(async (sid: string) => {
-    setActiveSessionId(sid)
-    setChatError(null)
-    const loaded = await sessionMgr.loadSessionMessages(sid)
-    setChatMessages(loaded.messages)
-    setChatTimeline(loaded.timeline ?? null)
-    if (loaded.title) setThreadTitle(formatSessionTitle(loaded.title, '随记 AI 对话'))
-    setSessions((prev) => prev.map((s) => ({ ...s, active: s.id === sid })))
-  }, [])
+  // Right Panel Chat actions (Unified Hidden-Tag Global Sessions + Auto-Reattach)
+  const handleSelectSession = useCallback(
+    async (sid: string) => {
+      detachCurrentAttach()
+      activeSessionIdRef.current = sid
+      setActiveSessionId(sid)
+      clearSessionUnread(sid)
+      setChatError(null)
+      setQueuedCount(0)
+
+      const loaded = await sessionMgr.loadSessionMessages(sid)
+      if (activeSessionIdRef.current !== sid) return
+
+      setChatMessages(loaded.messages)
+      setChatTimeline(loaded.timeline ?? null)
+      if (loaded.title) setThreadTitle(formatSessionTitle(loaded.title, '随记 AI 对话'))
+      setSessions((prev) =>
+        prev.map((s) => ({
+          ...s,
+          active: s.id === sid,
+          unread: s.id === sid ? false : s.unread,
+        })),
+      )
+
+      const isKnownRunning = Boolean(loaded.running || localRunningSessionsRef.current.has(sid))
+      if (isKnownRunning) {
+        void attachIfRunning(sid, true, loaded.messages)
+      } else {
+        setChatRunning(false)
+        setChatLiveActivity(null)
+      }
+    },
+    [attachIfRunning, clearSessionUnread, detachCurrentAttach],
+  )
 
   const handleNewSession = useCallback(() => {
+    detachCurrentAttach()
+    activeSessionIdRef.current = null
     setActiveSessionId(null)
     setChatMessages([])
     setChatTimeline(null)
+    setChatRunning(false)
+    setQueuedCount(0)
+    setChatLiveActivity(null)
     setChatError(null)
     setThreadTitle('随记 AI 对话')
     setSessions((prev) => prev.map((s) => ({ ...s, active: false })))
-  }, [])
+  }, [detachCurrentAttach])
 
   const handleRenameSession = useCallback(
     async (sid: string, nextTitle: string) => {
@@ -1051,6 +1505,7 @@ function SuijiApp() {
   const handleDeleteSession = useCallback(
     async (sid: string) => {
       await sessionMgr.deleteSession(sid)
+      clearSessionUnread(sid)
       const nextList = await refreshSessions(activeSessionId === sid ? null : activeSessionId)
       if (activeSessionId === sid) {
         if (nextList.length > 0) {
@@ -1060,22 +1515,120 @@ function SuijiApp() {
         }
       }
     },
-    [activeSessionId, handleNewSession, handleSelectSession, refreshSessions],
+    [activeSessionId, clearSessionUnread, handleNewSession, handleSelectSession, refreshSessions],
   )
 
-  const handleSendChat = useCallback(
-    async (text: string) => {
+  // Shared core runner supporting BOTH active-session chat (including Steer/Queue) AND brand-new HomeHub sessions
+  const dispatchChatPrompt = useCallback(
+    async (
+      text: string,
+      opts: {
+        mode?: ChatComposerSendMode
+        forceNewSession?: boolean
+      } = {},
+    ) => {
       const trimmed = text.trim()
-      if (!trimmed || chatRunning) return
+      if (!trimmed) return
 
-      setChatError(null)
-      setChatRunning(true)
-      setChatLiveActivity({ phase: 'thinking', detail: '正在分析知识库上下文…' })
+      // Intercept `/word ...` and `/ppt ...` directly into Artifact Compiler
+      const slashArtifact = parseSlashArtifactCommand(trimmed)
+      if (slashArtifact) {
+        const snapAttachments = attachments
+        setAttachments([])
+        const topic =
+          slashArtifact.topic ||
+          (activeView === 'note' && activeNote
+            ? `基于笔记《${activeNote.title}》生成${slashArtifact.format === 'docx' ? 'Word 专题报告' : '8页汇报PPT'}`
+            : slashArtifact.format === 'docx'
+              ? '基于知识库与附加材料撰写 Word 专题报告'
+              : '基于知识库与附加材料生成 8 页汇报 PPT')
+        void handleCompileArtifact({
+          topicPrompt: topic,
+          sourceText: activeView === 'note' && activeNote ? activeNoteMd : undefined,
+          format: slashArtifact.format,
+          sourceIds: activeView === 'note' && activeNote ? [activeNote.id] : [],
+          overrideAttachments: snapAttachments,
+        })
+        return
+      }
+
+      const forceNew = Boolean(opts.forceNewSession)
+      const currentAttachments = attachments
+      const sentChips = attachmentsToContextChips(currentAttachments)
+      // Immediately clear composer attachments so chips NEVER stay stuck in the input box!
+      if (currentAttachments.length > 0) {
+        setAttachments([])
+      }
+
+      // Case 1: Active session is ALREADY running -> Steer (插话) or Queue (排队) immediately!
+      if (!forceNew && chatRunning && activeSessionIdRef.current) {
+        const sid = activeSessionIdRef.current
+        const sendMode: 'steer' | 'queue' = opts.mode === 'queue' ? 'queue' : 'steer'
+        const optimisticUser: ChatMessage = {
+          id: createId('u'),
+          role: 'user',
+          text: trimmed,
+          createdAt: Date.now(),
+          ...(sentChips.length > 0 ? { attachments: sentChips } : {}),
+        }
+
+        if (sentChips.length > 0) {
+          saveSessionMessageAttachments(sid, {
+            text: trimmed,
+            createdAt: Date.now(),
+            attachments: sentChips,
+          })
+        }
+
+        if (sendMode === 'queue') {
+          setQueuedCount((c) => c + 1)
+        }
+
+        // Append optimistic user message while keeping active streaming assistant bubble at tail
+        setChatMessages((prev) => {
+          const last = prev[prev.length - 1]
+          if (last && last.role === 'assistant' && last.streaming) {
+            return [...prev.slice(0, -1), optimisticUser, last]
+          }
+          return [...prev, optimisticUser]
+        })
+
+        try {
+          await sessionMgr.steerOrQueueInSession({
+            sessionId: sid,
+            mode: sendMode,
+            userText: trimmed,
+            attachments: currentAttachments,
+            activeNoteId: activeView === 'note' ? activeNoteId : null,
+          })
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          if (sendMode === 'queue') setQueuedCount((c) => Math.max(0, c - 1))
+          setChatError(msg)
+          toast(`${sendMode === 'steer' ? '插话' : '排队'}失败：${msg}`, 'error')
+        }
+        return
+      }
+
+      // Case 2: Start new session (from HomeHub or blank Right AI) OR send next turn in idle session
+      if (forceNew) {
+        // Detach live viewer from previous running session WITHOUT cancelling it!
+        detachCurrentAttach()
+        activeSessionIdRef.current = null
+        setActiveSessionId(null)
+        setChatTimeline(null)
+        setQueuedCount(0)
+        setThreadTitle(formatSessionTitle(trimmed, '随记 AI 对话'))
+      }
+
+      const targetSessionId = forceNew ? null : activeSessionIdRef.current
+      const createdAt = Date.now()
       const optimisticUser: ChatMessage = {
         id: createId('u'),
         role: 'user',
         text: trimmed,
-        createdAt: Date.now(),
+        createdAt,
+        ...(sentChips.length > 0 ? { attachments: sentChips } : {}),
       }
       const streamAssistantId = createId('a')
       const streamingPlaceholder: ChatMessage = {
@@ -1083,24 +1636,61 @@ function SuijiApp() {
         role: 'assistant',
         text: '',
         streaming: true,
-        createdAt: Date.now(),
+        createdAt,
       }
-      setChatMessages((prev) => [...prev, optimisticUser, streamingPlaceholder])
+
+      setChatError(null)
+      setChatRunning(true)
+      setQueuedCount(0)
+      setChatLiveActivity({ phase: 'thinking', detail: '正在分析知识库上下文…' })
+      setChatMessages((prev) =>
+        forceNew ? [optimisticUser, streamingPlaceholder] : [...prev, optimisticUser, streamingPlaceholder],
+      )
+
+      if (targetSessionId && sentChips.length > 0) {
+        saveSessionMessageAttachments(targetSessionId, {
+          text: trimmed,
+          createdAt,
+          attachments: sentChips,
+        })
+      }
+
+      let trackedSid = targetSessionId
+      if (trackedSid) {
+        localRunningSessionsRef.current.add(trackedSid)
+      }
 
       try {
         const res = await sessionMgr.sendPromptInSession({
-          sessionId: activeSessionId,
+          sessionId: targetSessionId,
           scopeKey: GLOBAL_SCOPE_KEY,
           userText: trimmed,
-          attachments,
+          attachments: currentAttachments,
           activeNoteId: activeView === 'note' ? activeNoteId : null,
+          model: selectedModelRef.current,
           streamAssistantId,
           onSessionCreated: (newSid) => {
-            setActiveSessionId(newSid)
-            setThreadTitle(formatSessionTitle(trimmed, '随记 AI 对话'))
-            void refreshSessions(newSid)
+            trackedSid = newSid
+            localRunningSessionsRef.current.add(newSid)
+            prevRunningIdsRef.current.add(newSid)
+            if (sentChips.length > 0) {
+              saveSessionMessageAttachments(newSid, {
+                text: trimmed,
+                createdAt,
+                attachments: sentChips,
+              })
+            }
+            if (activeSessionIdRef.current === null || forceNew) {
+              activeSessionIdRef.current = newSid
+              setActiveSessionId(newSid)
+              setThreadTitle(formatSessionTitle(trimmed, '随记 AI 对话'))
+            }
+            void refreshSessions(activeSessionIdRef.current)
           },
           onStreamUpdate: ({ message, liveActivity, timeline }) => {
+            if (trackedSid && activeSessionIdRef.current && activeSessionIdRef.current !== trackedSid) {
+              return
+            }
             setChatLiveActivity(liveActivity)
             if (timeline !== undefined) {
               setChatTimeline(timeline)
@@ -1110,56 +1700,97 @@ function SuijiApp() {
             )
           },
         })
-        setActiveSessionId(res.sessionId)
-        setChatMessages(res.messages)
-        setChatTimeline(res.timeline ?? null)
-        if (!activeSessionId) setThreadTitle(formatSessionTitle(trimmed, '随记 AI 对话'))
-        await refreshSessions(res.sessionId)
-        // Reload vault so notes created by `suiji_exit_and_ingest` or `suiji_ingest_source` appear live
-        await vault.reload().catch(() => {})
-        bumpVault()
-        const curId = activeNoteIdRef.current
-        if (curId) {
-          const cur = vault.getItemById(curId)
-          if (cur) setActiveNoteMd(await vault.getNoteContent(cur))
+
+        trackedSid = res.sessionId
+        localRunningSessionsRef.current.delete(res.sessionId)
+
+        if (activeSessionIdRef.current === res.sessionId || activeSessionIdRef.current === null) {
+          activeSessionIdRef.current = res.sessionId
+          setActiveSessionId(res.sessionId)
+          setChatMessages(res.messages)
+          setChatTimeline(res.timeline ?? null)
+          if (!targetSessionId) setThreadTitle(formatSessionTitle(trimmed, '随记 AI 对话'))
+          setChatRunning(false)
+          setQueuedCount(0)
+          setChatLiveActivity(null)
+        } else {
+          // User switched away or started another session -> highlight as unread!
+          markSessionUnread(res.sessionId)
         }
+
+        await reloadVaultAndActiveNote()
+        await refreshSessions(activeSessionIdRef.current)
       } catch (err) {
+        if (trackedSid) {
+          localRunningSessionsRef.current.delete(trackedSid)
+        }
         const msg = err instanceof Error ? err.message : String(err)
-        setChatError(msg)
-        setChatMessages((prev) =>
-          prev.map((m) =>
-            m.id === streamAssistantId
-              ? { ...m, text: `请求失败：${msg}`, streaming: false, error: msg }
-              : m,
-          ),
-        )
+        if (!trackedSid || activeSessionIdRef.current === trackedSid) {
+          setChatError(msg)
+          setChatMessages((prev) =>
+            prev.map((m) =>
+              m.id === streamAssistantId
+                ? { ...m, text: `请求失败：${msg}`, streaming: false, error: msg }
+                : m,
+            ),
+          )
+          setChatRunning(false)
+          setQueuedCount(0)
+          setChatLiveActivity(null)
+        }
         toast(msg, 'error')
-      } finally {
-        setChatRunning(false)
-        setChatLiveActivity(null)
+        await refreshSessions(activeSessionIdRef.current)
       }
     },
-    [activeNoteId, activeSessionId, activeView, attachments, bumpVault, chatRunning, refreshSessions],
+    [
+      activeNote,
+      activeNoteId,
+      activeNoteMd,
+      activeView,
+      attachments,
+      chatRunning,
+      detachCurrentAttach,
+      handleCompileArtifact,
+      markSessionUnread,
+      refreshSessions,
+      reloadVaultAndActiveNote,
+    ],
   )
 
-  // HomeHub unified omnibox -> opens Right AI panel & streams in the unified Agent session!
+  const handleSendChat = useCallback(
+    (text: string, mode?: ChatComposerSendMode) => {
+      void dispatchChatPrompt(text, { mode, forceNewSession: false })
+    },
+    [dispatchChatPrompt],
+  )
+
+  // HomeHub unified omnibox -> ALWAYS starts a brand-new session and opens Right AI pane
+  // WITHOUT cancelling any previously running background session!
   const handleHomeSubmitInput = useCallback(
     (rawText: string) => {
       const trimmed = rawText.trim()
       if (!trimmed) return
-      setRightOpen(true)
-      void handleSendChat(trimmed)
+      const slashArtifact = parseSlashArtifactCommand(trimmed)
+      if (!slashArtifact) {
+        setRightOpen(true)
+      }
+      void dispatchChatPrompt(trimmed, { forceNewSession: true })
     },
-    [handleSendChat],
+    [dispatchChatPrompt],
   )
 
   const handleStopChat = useCallback(() => {
-    if (activeSessionId) {
-      void sessionMgr.cancelSession(activeSessionId)
+    const sid = activeSessionIdRef.current
+    if (sid) {
+      localRunningSessionsRef.current.delete(sid)
+      void sessionMgr.cancelSession(sid)
     }
+    detachCurrentAttach()
     setChatRunning(false)
+    setQueuedCount(0)
     setChatLiveActivity(null)
-  }, [activeSessionId])
+    void refreshSessions(sid)
+  }, [detachCurrentAttach, refreshSessions])
 
   const handleSaveReplyAsNote = useCallback(
     async (replyText: string) => {
@@ -1232,7 +1863,9 @@ function SuijiApp() {
       const dt = e.dataTransfer
       if (!dt) return
       const targetFolder =
-        activeViewRef.current === 'note' ? vault.getItemById(activeNoteIdRef.current || '')?.topic || '' : ''
+        activeViewRef.current === 'note'
+          ? vault.getItemById(activeNoteIdRef.current || '')?.topic || ''
+          : ''
       const files = Array.from(dt.files || [])
       if (files.length > 0) {
         for (const f of files) {
@@ -1242,7 +1875,9 @@ function SuijiApp() {
       }
       const droppedText = dt.getData('text/uri-list') || dt.getData('text/plain')
       if (droppedText && droppedText.trim()) {
-        void runIngestTask(() => ingest.ingestQuickInput(droppedText.trim(), targetFolder, makeIngestCallbacks()))
+        void runIngestTask(() =>
+          ingest.ingestQuickInput(droppedText.trim(), targetFolder, makeIngestCallbacks()),
+        )
       }
     }
 
@@ -1259,10 +1894,11 @@ function SuijiApp() {
   }, [makeIngestCallbacks, runIngestTask])
 
   const readyCount = allItems.filter((i) => i.status === 'ready').length
+  const heroContextChips = useMemo(() => attachmentsToContextChips(attachments), [attachments])
 
   return (
     <div className="sj-app">
-      {/* Slim Topbar — ZERO top mode tabs */}
+      {/* Slim Topbar — standalone native .app ONLY */}
       <header
         className="sj-topbar"
         onMouseDown={(e) => {
@@ -1279,10 +1915,7 @@ function SuijiApp() {
             title="展开/收起目录栏"
             aria-label="展开或收起目录栏"
           >
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <rect x="2" y="2.5" width="12" height="11" rx="2" />
-              <path d="M6 2.5v11" />
-            </svg>
+            <PanelLeft size={15} strokeWidth={1.7} />
           </button>
           <span className="sj-brand">随记</span>
           <span className="sj-brand-count dui-num">{readyCount} 篇</span>
@@ -1311,10 +1944,7 @@ function SuijiApp() {
             title="展开/收起 AI 对话栏"
             aria-label="展开或收起 AI 对话栏"
           >
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <rect x="2" y="2.5" width="12" height="11" rx="2" />
-              <path d="M10 2.5v11" />
-            </svg>
+            <PanelRight size={15} strokeWidth={1.7} />
           </button>
         </div>
       </header>
@@ -1362,6 +1992,16 @@ function SuijiApp() {
             onCreateFolder={(name) => void handleCreateFolder(name)}
             onRenameFolder={(oldPath, nextName) => void handleRenameFolder(oldPath, nextName)}
             onDeleteFolder={(folderPath) => void handleDeleteFolder(folderPath)}
+            onAttachNoteToAi={(id) => {
+              const it = vault.getItemById(id)
+              if (it) void handleDropVaultItem({ kind: 'note', id: it.id, title: it.title })
+            }}
+            onCopyWikilink={(title) => handleCopyText(`[[${title}]]`, `已复制双链 [[${title}]]`)}
+            onExportNoteAs={(it, fmt) => void handleExportNoteAs(it, fmt)}
+            onRevealRelPath={(relPath) => void handleRevealFile(vault.resolvePath(relPath))}
+            onRefreshVault={() => {
+              void reloadVaultAndActiveNote().then(() => toast('已刷新工作区', 'info'))
+            }}
             onOpenObsidianFolder={() => void handleOpenObsidianFolder()}
             onSwitchVault={(p) => void handleSwitchVault(p)}
             onSwitchDefaultVault={() => void handleSwitchDefaultVault()}
@@ -1419,16 +2059,11 @@ function SuijiApp() {
               onDeleteNote={(id) => void handleDeleteNote(id)}
               onRetryIngest={handleRetryIngest}
               onOpenSource={handleOpenSource}
+              onRevealNote={(notePath) => void handleRevealFile(vault.resolvePath(notePath))}
+              onCopyText={handleCopyText}
               onOpenWikilink={(target) => void handleOpenWikilink(target)}
               onOpenExport={handleSelectExport}
-              onExportNoteAs={(it, fmt) =>
-                void handleCompileArtifact({
-                  topicPrompt: `基于笔记《${it.title}》生成${fmt === 'docx' ? 'Word 专题报告' : '8页汇报PPT'}`,
-                  sourceText: activeNoteMd,
-                  format: fmt,
-                  sourceIds: [it.id],
-                })
-              }
+              onExportNoteAs={(it, fmt) => void handleExportNoteAs(it, fmt)}
               onSendSelectionToAi={handleSendSelectionToAi}
             />
           ) : (
@@ -1439,8 +2074,12 @@ function SuijiApp() {
               allTags={allTags}
               backlinks={backlinkIndex}
               ingestingCount={ingestingCount}
-              chatRunning={chatRunning}
-              triggers={homeTriggers}
+              triggers={sharedTriggers}
+              selectedModel={selectedModel}
+              onModelChange={handleModelChange}
+              contextChips={heroContextChips}
+              onRemoveContextChip={(id) => setAttachments((prev) => prev.filter((a) => a.id !== id))}
+              onAddContextChip={(chip) => void handleAddContextChip(chip)}
               leftOpen={leftOpen}
               rightOpen={rightOpen}
               onToggleLeft={() => setLeftOpen((v) => !v)}
@@ -1472,12 +2111,17 @@ function SuijiApp() {
             messages={chatMessages}
             timeline={chatTimeline}
             isRunning={chatRunning}
+            queuedCount={queuedCount}
             liveActivity={chatLiveActivity}
             elapsedSec={elapsedSec}
             lastError={chatError}
             attachments={attachments}
-            triggers={rightTriggers}
+            triggers={sharedTriggers}
+            selectedModel={selectedModel}
+            onModelChange={handleModelChange}
             onAddContextChip={(chip) => void handleAddContextChip(chip)}
+            onClearAttachments={() => setAttachments([])}
+            onCopyText={handleCopyText}
             onCollapseRight={() => setRightOpen(false)}
             onSelectSession={(sid) => void handleSelectSession(sid)}
             onNewSession={handleNewSession}
@@ -1496,7 +2140,10 @@ function SuijiApp() {
             onSaveReplyAsNote={(text) => void handleSaveReplyAsNote(text)}
             onExportReplyAs={(text, fmt) =>
               void handleCompileArtifact({
-                topicPrompt: fmt === 'docx' ? '将以下分析整理为标准 Word 深度报告' : '将以下分析整理为 16:9 汇报 PPT',
+                topicPrompt:
+                  fmt === 'docx'
+                    ? '将以下分析整理为标准 Word 深度报告'
+                    : '将以下分析整理为 16:9 汇报 PPT',
                 sourceText: text,
                 format: fmt,
               })

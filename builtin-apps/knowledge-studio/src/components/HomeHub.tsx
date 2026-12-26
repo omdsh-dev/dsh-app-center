@@ -2,22 +2,21 @@
  * 「主页」Hub (`HomeHub.tsx`) — Production-Polished Unified Omnibox + Recent Notes + Interactive Relation Graph:
  *   1. Compact Vault Overview Header: active vault pill, tabular-nums stats, prominent
  *      「打开 Obsidian 工作区」button, and subtle sidebar expand toggles when collapsed.
- *   2. Elevated Concentric Omnibox Card: routes text/voice through the Unified Agent Mode
- *      (Q&A / Note via `suiji_exit_and_ingest` / URL or File + Q&A via `suiji_ingest_source`),
- *      with global `#` / `@` / `/` trigger autocomplete (`useComposerTriggers` + `ComposerTriggerPopover`),
- *      file picker, direct drag-and-drop, and zero-TCC Helper voice.
+ *   2. Global Unified `<ChatComposer variant="hero" />` from `@deepseek-ai/dsh-app-ui`:
+ *      - NEVER disabled while `chatRunning` is true — users can always launch a brand-new
+ *        parallel session from HomeHub without interrupting running background sessions!
+ *      - Includes global `ModelSelectorPopover`, `#`/`@`/`/` grouped triggers, context chips,
+ *        file picker (`+`), drag-and-drop file ingest, and zero-TCC Helper voice.
  *   3. Crisp Recent Notes Grid for instant 1-click access.
- *   4. Well-Proportioned Interactive Obsidian Relation Graph on a subtle neutral dot-grid canvas
- *      with balanced centered node layouts tuned for both small (1–5) and large vaults.
+ *   4. Well-Proportioned Interactive Obsidian Relation Graph on a subtle neutral dot-grid canvas.
  */
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useMemo, useState } from 'react'
+import { Folder, FolderOpen, PanelLeftOpen, PanelRightOpen } from 'lucide-react'
 import {
-  ArrowUpIcon,
-  ComposerTriggerPopover,
-  PlusIcon,
-  VoiceButton,
-  useComposerTriggers,
+  ChatComposer,
   type ComposerTriggerConfig,
+  type ContextChipItem,
+  type DuiModelSelection,
 } from '@deepseek-ai/dsh-app-ui'
 import type { BacklinkIndex, KnowledgeItem, VaultDescriptor } from '../types'
 
@@ -28,8 +27,12 @@ export interface HomeHubProps {
   allTags: Array<{ tag: string; count: number }>
   backlinks: BacklinkIndex
   ingestingCount: number
-  chatRunning?: boolean
   triggers?: ComposerTriggerConfig[]
+  selectedModel: DuiModelSelection | null
+  onModelChange: (next: DuiModelSelection) => void | Promise<void>
+  contextChips?: ContextChipItem[]
+  onRemoveContextChip?: (id: string) => void
+  onAddContextChip?: (chip: ContextChipItem) => void
   leftOpen?: boolean
   rightOpen?: boolean
   onToggleLeft?: () => void
@@ -206,8 +209,12 @@ export function HomeHub({
   allTags,
   backlinks,
   ingestingCount,
-  chatRunning = false,
   triggers,
+  selectedModel,
+  onModelChange,
+  contextChips,
+  onRemoveContextChip,
+  onAddContextChip,
   leftOpen = true,
   rightOpen = true,
   onToggleLeft,
@@ -222,17 +229,6 @@ export function HomeHub({
   const [cardDragOver, setCardDragOver] = useState(false)
   const [graphTag, setGraphTag] = useState<string | null>(null)
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null)
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-
-  const triggerCtrl = useComposerTriggers({
-    value: inputVal,
-    onChange: setInputVal,
-    textareaRef,
-    triggers,
-    disabled: chatRunning,
-    placement: 'below',
-    locale: 'zh',
-  })
 
   const { nodes, edges } = useMemo(
     () => computeGraphLayout(items, backlinks, graphTag),
@@ -258,39 +254,24 @@ export function HomeHub({
   const hoveredNode = hoveredNodeId ? nodeMap.get(hoveredNodeId) || null : null
   const recentItems = useMemo(() => items.slice(0, 6), [items])
 
-  const handleSubmit = (e?: React.FormEvent) => {
-    e?.preventDefault()
-    const trimmed = inputVal.trim()
-    if (!trimmed || chatRunning) return
-    triggerCtrl.dismiss()
+  const handleSendFromHero = (rawText: string) => {
+    const trimmed = rawText.trim()
+    if (!trimmed) return
     setInputVal('')
     onSubmitInput(trimmed)
   }
 
-  const insertTriggerChar = (ch: '#' | '@' | '/') => {
-    const el = textareaRef.current
-    const start = el?.selectionStart ?? inputVal.length
-    const end = el?.selectionEnd ?? inputVal.length
-    const before = inputVal.slice(0, start)
-    const after = inputVal.slice(end)
-    const needsLeadingSpace = before.length > 0 && !/\s$/.test(before)
-    const inserted = `${needsLeadingSpace ? ' ' : ''}${ch}`
-    const nextVal = `${before}${inserted}${after}`
-    const nextCursor = before.length + inserted.length
-    setInputVal(nextVal)
-    window.requestAnimationFrame(() => {
-      const node = textareaRef.current
-      if (!node) return
-      node.focus()
-      node.setSelectionRange(nextCursor, nextCursor)
-      triggerCtrl.syncCursor(nextVal, nextCursor)
+  const appendTriggerChar = (ch: '#' | '@' | '/') => {
+    setInputVal((prev) => {
+      const needsSpace = prev.length > 0 && !/\s$/.test(prev)
+      return `${prev}${needsSpace ? ' ' : ''}${ch}`
     })
   }
 
   return (
     <div className="sj-home-scroll">
       <div className="sj-home-inner">
-        {/* 1. Compact Refined Vault Overview Header (ZERO triple "随记" repetition) */}
+        {/* 1. Compact Refined Vault Overview Header */}
         <header className="sj-home-header">
           <div className="sj-home-header-left">
             {!leftOpen && onToggleLeft && (
@@ -301,17 +282,12 @@ export function HomeHub({
                 title="展开目录栏"
                 aria-label="展开目录栏"
               >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                  <path d="M6 2.5v11" />
-                </svg>
+                <PanelLeftOpen size={15} strokeWidth={1.7} />
               </button>
             )}
             <div className="sj-home-vault-overview">
               <span className="sj-home-vault-pill" title={activeVault.path}>
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M2.2 4.2a1.2 1.2 0 0 1 1.2-1.2h3.1l1.4 1.6h4.7a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H3.4a1.2 1.2 0 0 1-1.2-1.2V4.2z" />
-                </svg>
+                <Folder size={13} strokeWidth={1.7} aria-hidden="true" />
                 <span className="sj-home-vault-name">{activeVault.name}</span>
               </span>
               <div className="sj-home-stats dui-num">
@@ -335,10 +311,7 @@ export function HomeHub({
               onClick={onOpenObsidianFolder}
               title="直接打开本地 Obsidian 仓库，零迁移、自动保护 .obsidian/"
             >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M2.2 4.2a1.2 1.2 0 0 1 1.2-1.2h3.1l1.4 1.6h4.7a1.2 1.2 0 0 1 1.2 1.2v1.2" />
-                <path d="M2.2 6.8h11.6l-1.2 5.4a1 1 0 0 1-1 .8H4.4a1 1 0 0 1-1-.8L2.2 6.8z" />
-              </svg>
+              <FolderOpen size={13} strokeWidth={1.7} aria-hidden="true" />
               <span>打开 Obsidian 工作区</span>
             </button>
             {!rightOpen && onToggleRight && (
@@ -349,16 +322,13 @@ export function HomeHub({
                 title="展开右侧 AI 面板"
                 aria-label="展开右侧 AI 面板"
               >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                  <path d="M10 2.5v11" />
-                </svg>
+                <PanelRightOpen size={15} strokeWidth={1.7} />
               </button>
             )}
           </div>
         </header>
 
-        {/* 2. Elevated Concentric Omnibox Card (Unified Agent + # / @ / / Triggers + File Drop) */}
+        {/* 2. Global Unified ChatComposer (variant="hero") — NEVER disabled while chatRunning */}
         <section
           className={`sj-hero-tray ${cardDragOver ? 'is-drag-over' : ''}`}
           aria-label="统一知识问答与投递"
@@ -383,117 +353,65 @@ export function HomeHub({
             }
           }}
         >
-          <div className="sj-hero-anchor">
-            <form className="sj-hero-card" onSubmit={handleSubmit}>
-              <textarea
-                ref={textareaRef}
-                className="sj-hero-textarea"
-                rows={3}
-                value={inputVal}
-                disabled={chatRunning}
-                onChange={(e) => {
-                  const nextVal = e.target.value
-                  setInputVal(nextVal)
-                  triggerCtrl.syncCursor(nextVal, e.target.selectionStart ?? nextVal.length)
-                }}
-                onClick={(e) => {
-                  triggerCtrl.syncCursor(
-                    e.currentTarget.value,
-                    e.currentTarget.selectionStart ?? e.currentTarget.value.length,
-                  )
-                }}
-                onKeyUp={(e) => {
-                  if (
-                    e.key === 'ArrowLeft' ||
-                    e.key === 'ArrowRight' ||
-                    e.key === 'Home' ||
-                    e.key === 'End'
-                  ) {
-                    triggerCtrl.syncCursor(
-                      e.currentTarget.value,
-                      e.currentTarget.selectionStart ?? e.currentTarget.value.length,
-                    )
-                  }
-                }}
-                onCompositionStart={triggerCtrl.handleCompositionStart}
-                onCompositionEnd={triggerCtrl.handleCompositionEnd}
-                onKeyDown={(e) => {
-                  if (triggerCtrl.handleKeyDown(e)) return
-                  if (e.nativeEvent.isComposing) return
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    handleSubmit()
-                  }
-                }}
-                placeholder={
-                  cardDragOver
-                    ? '松开文件，立即转写为 Obsidian 双链笔记…'
-                    : '问知识库、随手记灵感、粘贴网页链接入库并提问，或拖入任意文件…'
-                }
-              />
-              <div className="sj-hero-bar">
-                <div className="sj-hero-bar-left">
-                  <button type="button" className="sj-ghost-btn" onClick={onPickFiles}>
-                    <PlusIcon size={13} />
-                    <span>导入文件</span>
-                  </button>
-                  <VoiceButton
-                    compact
-                    mode="hybrid"
-                    locale="zh"
-                    disabled={chatRunning}
-                    onTranscript={(text) => {
-                      const t = text.trim()
-                      if (t) setInputVal((prev) => (prev.trim() ? `${prev.trim()} ${t}` : t))
-                    }}
-                  />
-                  <div className="sj-hero-trigger-hints" aria-label="快捷触发符">
-                    <button
-                      type="button"
-                      className="sj-trigger-chip-btn"
-                      onClick={() => insertTriggerChar('#')}
-                      title="按 # 插入标签"
-                    >
-                      # 标签
-                    </button>
-                    <button
-                      type="button"
-                      className="sj-trigger-chip-btn"
-                      onClick={() => insertTriggerChar('@')}
-                      title="按 @ 引用笔记或目录"
-                    >
-                      @ 引用
-                    </button>
-                    <button
-                      type="button"
-                      className="sj-trigger-chip-btn"
-                      onClick={() => insertTriggerChar('/')}
-                      title="按 / 调用快捷命令"
-                    >
-                      / 命令
-                    </button>
-                  </div>
-                  {ingestingCount > 0 && (
-                    <span className="sj-hero-ingesting">
-                      <span className="sj-spinner" />
-                      解析 {ingestingCount} 项…
-                    </span>
-                  )}
-                </div>
+          <ChatComposer
+            variant="hero"
+            locale="zh"
+            value={inputVal}
+            onChange={setInputVal}
+            onSend={handleSendFromHero}
+            triggers={triggers}
+            triggerPlacement="below"
+            showAddButton
+            addButtonLabel="导入本地文件"
+            onAddClick={onPickFiles}
+            showVoice
+            showModelSelector
+            model={selectedModel}
+            onModelChange={onModelChange}
+            contextChips={contextChips}
+            onRemoveContextChip={onRemoveContextChip}
+            onAddContextChip={onAddContextChip}
+            minRows={2}
+            placeholder={
+              cardDragOver
+                ? '松开文件，立即转写为 Obsidian 双链笔记…'
+                : '开启新对话：问知识库、随手记灵感、贴链接入库，或输入 / 快捷命令…'
+            }
+            leftSlot={
+              <div className="sj-hero-trigger-hints" aria-label="快捷触发符">
                 <button
-                  type="submit"
-                  className="sj-hero-submit"
-                  disabled={!inputVal.trim() || chatRunning}
-                  title="发送至随记统一 AI（Enter）"
-                  aria-label="发送"
+                  type="button"
+                  className="sj-trigger-chip-btn"
+                  onClick={() => appendTriggerChar('#')}
+                  title="按 # 插入标签"
                 >
-                  <ArrowUpIcon size={14} />
+                  # 标签
                 </button>
+                <button
+                  type="button"
+                  className="sj-trigger-chip-btn"
+                  onClick={() => appendTriggerChar('@')}
+                  title="按 @ 引用笔记或目录"
+                >
+                  @ 引用
+                </button>
+                <button
+                  type="button"
+                  className="sj-trigger-chip-btn"
+                  onClick={() => appendTriggerChar('/')}
+                  title="按 / 调用快捷命令与 Word/PPT 导出"
+                >
+                  / 命令
+                </button>
+                {ingestingCount > 0 && (
+                  <span className="sj-hero-ingesting">
+                    <span className="sj-spinner" />
+                    解析 {ingestingCount} 项…
+                  </span>
+                )}
               </div>
-            </form>
-
-            <ComposerTriggerPopover {...triggerCtrl.popoverProps} />
-          </div>
+            }
+          />
         </section>
 
         {/* 3. Crisp Recent Notes Grid */}

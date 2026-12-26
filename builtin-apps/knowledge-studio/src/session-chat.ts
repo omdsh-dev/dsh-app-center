@@ -18,6 +18,7 @@ import {
   type ChatMessage,
   type ChatToolTrace,
   type ContextInjectionItem,
+  type DuiModelSelection,
   type HistorySessionItem,
   type LiveActivityState,
   type PtcSubCallTrace,
@@ -26,6 +27,10 @@ import type { AgentMessageRecord, AgentSessionSummary } from './dsh-bridge'
 import { markdownToPptSpec, markdownToWordSpec } from './ooxml'
 import type { ContextAttachment, PptDeckSpec, PptSlide, WordDocumentSpec } from './types'
 import { KnowledgeVault, createId } from './vault'
+import {
+  clearSessionMessageAttachments,
+  mergeSessionMessageAttachments,
+} from './workspace-state'
 
 const USER_PROMPT_MARKER = '【用户问题】\n'
 
@@ -779,11 +784,18 @@ export function normalizeAgentMessages(records: AgentMessageRecord[]): ChatMessa
   return normalizeAgentSessionMessages(records as unknown as ReadonlyArray<Record<string, unknown>>)
 }
 
-function normalizeSessions(raw: AgentSessionSummary[], activeId: string | null): HistorySessionItem[] {
+function normalizeSessions(
+  raw: AgentSessionSummary[],
+  activeId: string | null,
+  unreadIds?: ReadonlySet<string>,
+): HistorySessionItem[] {
   return raw
     .map((s) => {
       const id = String(s.sessionId || s.id || '')
-      const rawPreview = typeof s.preview === 'string' ? stripSystemReminders(s.preview, { unwrapUserWrapper: true }) : ''
+      const rawPreview =
+        typeof s.preview === 'string'
+          ? stripSystemReminders(s.preview, { unwrapUserWrapper: true })
+          : ''
       return {
         id,
         title: formatSessionTitle(s.title || s.initialPrompt || '', '随记对话'),
@@ -792,6 +804,8 @@ function normalizeSessions(raw: AgentSessionSummary[], activeId: string | null):
         scopeKey: s.scopeKey || 'vault:global',
         messageCount: typeof s.messageCount === 'number' ? s.messageCount : undefined,
         pinned: Boolean(s.pinned),
+        running: Boolean(s.running),
+        unread: Boolean(unreadIds && unreadIds.has(id)),
         active: id === activeId,
       }
     })
@@ -941,7 +955,11 @@ function coercePptSpec(parsed: Record<string, unknown> | null, fallbackTitle: st
 export class SuijiSessionManager {
   constructor(private vault: KnowledgeVault) {}
 
-  async listSessions(scopeKey = 'vault:global', activeId: string | null = null): Promise<HistorySessionItem[]> {
+  async listSessions(
+    scopeKey = 'vault:global',
+    activeId: string | null = null,
+    unreadIds?: ReadonlySet<string>,
+  ): Promise<HistorySessionItem[]> {
     const api = window.DSHApp?.agent
     if (!api?.listSessions) return []
     try {
@@ -951,31 +969,61 @@ export class SuijiSessionManager {
         : Array.isArray(res?.items)
           ? res.items
           : []
-      return normalizeSessions(list, activeId)
+      return normalizeSessions(list, activeId, unreadIds)
     } catch {
       return []
     }
   }
 
-  async loadSessionMessages(
-    sessionId: string,
-  ): Promise<{ messages: ChatMessage[]; title?: string; timeline?: unknown }> {
+  async loadSessionMessages(sessionId: string): Promise<{
+    messages: ChatMessage[]
+    title?: string
+    timeline?: unknown
+    running: boolean
+    state?: Record<string, unknown> | null
+  }> {
     const api = window.DSHApp?.agent
     const loader = api?.getSessionMessages || api?.getMessages
-    if (!loader) return { messages: [], timeline: null }
+    if (!loader) return { messages: [], timeline: null, running: false, state: null }
     try {
       const res = await loader(sessionId, { maxMessages: 80 })
+      const normalized = normalizeAgentMessages(res?.messages || [])
+      const merged = mergeSessionMessageAttachments(sessionId, normalized)
+      const stateObj = (res?.state && typeof res.state === 'object' ? res.state : null) as
+        | Record<string, unknown>
+        | null
+      const running = Boolean(
+        res?.running ?? stateObj?.running ?? stateObj?.busy ?? stateObj?.active,
+      )
       return {
-        messages: normalizeAgentMessages(res?.messages || []),
+        messages: merged,
         title: res?.title ? formatSessionTitle(res.title, '随记 AI 对话') : undefined,
         timeline: res?.timeline ?? null,
+        running,
+        state: stateObj,
       }
     } catch {
-      return { messages: [], timeline: null }
+      return { messages: [], timeline: null, running: false, state: null }
     }
   }
 
-  async createHiddenSession(opts: { scopeKey?: string; title: string }): Promise<string> {
+  async getSessionRunningState(sessionId: string): Promise<boolean> {
+    const api = window.DSHApp?.agent
+    if (!api?.getState || !sessionId) return false
+    try {
+      const res = await api.getState(sessionId)
+      const st = res?.state
+      return Boolean(res?.running ?? st?.running ?? st?.busy ?? st?.active)
+    } catch {
+      return false
+    }
+  }
+
+  async createHiddenSession(opts: {
+    scopeKey?: string
+    title: string
+    model?: DuiModelSelection | null
+  }): Promise<string> {
     const api = window.DSHApp?.agent
     if (!api?.createSession) {
       throw new Error('DSH Agent 会话服务未连接，请确认 DeepSeek Harness 正在运行。')
@@ -987,10 +1035,16 @@ export class SuijiSessionManager {
       title: formatSessionTitle(opts.title, '随记对话'),
       cwd: this.vault.getVaultDiskPath() || undefined,
       role: 'primary',
+      ...(opts.model ? { model: opts.model } : {}),
     })
     const sid = String(created?.sessionId || created?.id || '')
     if (!sid) throw new Error('无法创建对话会话。')
     return sid
+  }
+
+  async selectSessionModel(sessionId: string, model: DuiModelSelection): Promise<void> {
+    if (!sessionId || !window.DSHApp?.agent?.selectModel) return
+    await window.DSHApp.agent.selectModel(sessionId, model).catch(() => {})
   }
 
   async renameSession(sessionId: string, nextTitle: string): Promise<void> {
@@ -1007,6 +1061,7 @@ export class SuijiSessionManager {
   }
 
   async deleteSession(sessionId: string): Promise<void> {
+    clearSessionMessageAttachments(sessionId)
     if (window.DSHApp?.agent?.deleteSession) {
       await window.DSHApp.agent.deleteSession(sessionId).catch(() => {})
     }
@@ -1018,12 +1073,121 @@ export class SuijiSessionManager {
     }
   }
 
+  async steerOrQueueInSession(opts: {
+    sessionId: string
+    mode: 'steer' | 'queue'
+    userText: string
+    attachments: ContextAttachment[]
+    activeNoteId?: string | null
+  }): Promise<void> {
+    const api = window.DSHApp?.agent
+    if (!api) throw new Error('DSH Agent 服务不可用。')
+    const promptText = await this.composeGroundedPrompt(
+      opts.userText,
+      opts.attachments,
+      opts.activeNoteId,
+    )
+    if (opts.mode === 'steer') {
+      if (api.steer) {
+        await api.steer(opts.sessionId, promptText)
+        return
+      }
+      if (api.prompt) {
+        await api.prompt(opts.sessionId, { text: promptText, mode: 'steer' })
+        return
+      }
+    } else {
+      if (api.queue) {
+        await api.queue(opts.sessionId, promptText)
+        return
+      }
+      if (api.prompt) {
+        await api.prompt(opts.sessionId, { text: promptText, mode: 'queue' })
+        return
+      }
+    }
+    throw new Error('当前 DSH Bridge 不支持插话或排队指令。')
+  }
+
+  async attachRunningSession(
+    sessionId: string,
+    opts: {
+      streamAssistantId?: string
+      onStreamUpdate?: (update: LiveStreamUpdate) => void
+      signal?: AbortSignal
+    } = {},
+  ): Promise<{
+    sessionId: string
+    messages: ChatMessage[]
+    timeline?: unknown
+    wasRunning: boolean
+  }> {
+    const api = window.DSHApp?.agent
+    if (!api || !sessionId) {
+      return { sessionId, messages: [], timeline: null, wasRunning: false }
+    }
+
+    let unsub: (() => void) | null = null
+    if (opts.onStreamUpdate && api.subscribe) {
+      const tracker = createLiveSessionStreamTracker(
+        opts.streamAssistantId || createId('a'),
+        opts.onStreamUpdate,
+      )
+      unsub = api.subscribe(sessionId, (ev) => {
+        if (!opts.signal?.aborted) tracker.handleEvent(ev)
+      })
+    }
+
+    const abortHandler = () => {
+      if (unsub) {
+        try {
+          unsub()
+        } catch {
+          // ignore
+        }
+        unsub = null
+      }
+    }
+    opts.signal?.addEventListener('abort', abortHandler, { once: true })
+
+    try {
+      if (api.wait) {
+        await api.wait(sessionId, { timeoutMs: 240000 }).catch(() => {})
+      } else {
+        const deadline = Date.now() + 240000
+        while (!opts.signal?.aborted && Date.now() < deadline) {
+          const stillRunning = await this.getSessionRunningState(sessionId)
+          if (!stillRunning) break
+          await new Promise((r) => setTimeout(r, 1500))
+        }
+      }
+    } finally {
+      opts.signal?.removeEventListener('abort', abortHandler)
+      if (unsub) {
+        try {
+          unsub()
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    const finalLoaded = await this.loadSessionMessages(sessionId)
+    return {
+      sessionId,
+      messages: finalLoaded.messages,
+      timeline: finalLoaded.timeline ?? null,
+      wasRunning: true,
+    }
+  }
+
   async sendPromptInSession(opts: {
     sessionId: string | null
     scopeKey?: string
     userText: string
     attachments: ContextAttachment[]
     activeNoteId?: string | null
+    model?: DuiModelSelection | null
     streamAssistantId?: string
     onSessionCreated?: (sessionId: string) => void
     onStreamUpdate?: (update: LiveStreamUpdate) => void
@@ -1040,6 +1204,7 @@ export class SuijiSessionManager {
       sid = await this.createHiddenSession({
         scopeKey: opts.scopeKey || 'vault:global',
         title: cleanTitle,
+        model: opts.model,
       })
       opts.onSessionCreated?.(sid)
     }
@@ -1081,10 +1246,10 @@ export class SuijiSessionManager {
     const messages =
       loaded.messages.length > 0
         ? loaded.messages
-        : [
+        : mergeSessionMessageAttachments(sid, [
             { id: createId('u'), role: 'user' as const, text: opts.userText, createdAt: Date.now() },
             { id: createId('a'), role: 'assistant' as const, text: waited.replyText || '', createdAt: Date.now() },
-          ]
+          ])
 
     return {
       sessionId: sid,

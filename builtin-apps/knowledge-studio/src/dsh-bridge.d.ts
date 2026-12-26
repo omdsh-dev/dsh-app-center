@@ -212,12 +212,23 @@ export interface AgentMessagesResult {
   scopeKey?: string
   pinned?: boolean
   messageCount?: number
+  running?: boolean
+  state?: Record<string, unknown> | null
   messages: AgentMessageRecord[]
   lastAssistantText: string
   timeline?: unknown
   cursor: number
   hasMore: boolean
   records: unknown[]
+}
+
+export interface AgentStateResult {
+  ok: boolean
+  sessionId: string
+  state: Record<string, unknown> | null
+  projections?: Record<string, unknown>
+  lastAssistantText?: string
+  running?: boolean
 }
 
 export interface AgentWaitResult {
@@ -239,6 +250,7 @@ export interface AgentSessionSummary {
   hidden?: boolean
   preview?: string
   pinned?: boolean
+  running?: boolean
   createdAt?: string | number
   updatedAt?: string | number
   messageCount?: number
@@ -304,6 +316,23 @@ export interface DSHAppClient {
       },
     ): Promise<Record<string, unknown>>
     deleteSession?(sessionId: string): Promise<Record<string, unknown>>
+    prompt?(
+      sessionId: string,
+      opts: { text: string; attachments?: unknown[]; mode?: 'steer' | 'queue' },
+    ): Promise<Record<string, unknown>>
+    steer?(sessionId: string, text: string, opts?: { attachments?: unknown[] }): Promise<Record<string, unknown>>
+    queue?(sessionId: string, text: string, opts?: { attachments?: unknown[] }): Promise<Record<string, unknown>>
+    getState?(sessionId: string): Promise<AgentStateResult>
+    wait?(
+      sessionId: string,
+      opts?: { timeoutMs?: number; afterSeq?: number; maxMessages?: number },
+    ): Promise<AgentWaitResult>
+    getModelCatalog?(): Promise<{ ok?: boolean; catalog?: unknown }>
+    selectModel?(
+      sessionId: string,
+      selection: ModelSelectionChoice,
+    ): Promise<{ ok?: boolean; model?: ModelSelectionChoice }>
+    listModels?(): Promise<Record<string, unknown>>
     cancel(sessionId: string): Promise<Record<string, unknown>>
     askAndWait(
       sessionId: string,

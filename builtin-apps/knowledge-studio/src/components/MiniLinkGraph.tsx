@@ -8,7 +8,7 @@
  *   - Header provides a smooth collapse toggle chevron + expand button to jump to full graph view.
  */
 import React, { useMemo, useState } from 'react'
-import { ChevronRightIcon } from '@deepseek-ai/dsh-app-ui'
+import { ChevronRight, Maximize2 } from 'lucide-react'
 import type { ActiveCenterView, BacklinkIndex, KnowledgeItem } from '../types'
 
 const LS_MINI_GRAPH_COLLAPSED = 'suiji.miniGraphCollapsed.v1'
@@ -280,7 +280,7 @@ export function MiniLinkGraph({
           onClick={toggleCollapsed}
         >
           <span className={`sj-folder-caret ${!collapsed ? 'is-open' : ''}`} aria-hidden="true">
-            <ChevronRightIcon size={11} />
+            <ChevronRight size={12} strokeWidth={1.75} />
           </span>
           <span className="sj-mini-graph-title">链接地图</span>
           <span className="sj-mini-graph-mode">{isLocalMode ? '局部' : '全局'}</span>
@@ -293,12 +293,7 @@ export function MiniLinkGraph({
           title="展开完整关系图谱"
           aria-label="展开完整关系图谱"
         >
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M9.5 2.5h4v4" />
-            <path d="M13.5 2.5L8.8 7.2" />
-            <path d="M6.5 13.5h-4v-4" />
-            <path d="M2.5 13.5l4.7-4.7" />
-          </svg>
+          <Maximize2 size={12} strokeWidth={1.7} />
         </button>
       </div>
 

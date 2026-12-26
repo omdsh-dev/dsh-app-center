@@ -4,6 +4,13 @@
  * from the unified Vault tree — zero top mode tabs needed!
  */
 import React, { useEffect, useState } from 'react'
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  PanelLeftOpen,
+  PanelRightOpen,
+} from 'lucide-react'
 import { MarkdownRich } from '@deepseek-ai/dsh-app-ui'
 import type { ExportRecord, PptDeckSpec, PptSlide, PptThemeId, WordBlock, WordDocumentSpec } from '../types'
 
@@ -247,14 +254,12 @@ export function ArtifactViewer({
                 title="展开目录栏"
                 aria-label="展开目录栏"
               >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                  <path d="M6 2.5v11" />
-                </svg>
+                <PanelLeftOpen size={14} strokeWidth={1.7} />
               </button>
             )}
             <button type="button" className="sj-ghost-btn" onClick={onBackToNotes}>
-              ← 返回笔记
+              <ArrowLeft size={13} strokeWidth={1.7} />
+              <span>返回笔记</span>
             </button>
             <span className="sj-crumb-sep">/</span>
             <span className="sj-crumb-title">{spec.title}</span>
@@ -285,10 +290,7 @@ export function ArtifactViewer({
                 title="展开右侧 AI 面板"
                 aria-label="展开右侧 AI 面板"
               >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                  <path d="M10 2.5v11" />
-                </svg>
+                <PanelRightOpen size={14} strokeWidth={1.7} />
               </button>
             )}
           </div>
@@ -346,14 +348,12 @@ export function ArtifactViewer({
                 title="展开目录栏"
                 aria-label="展开目录栏"
               >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                  <path d="M6 2.5v11" />
-                </svg>
+                <PanelLeftOpen size={14} strokeWidth={1.7} />
               </button>
             )}
             <button type="button" className="sj-ghost-btn" onClick={onBackToNotes}>
-              ← 返回笔记
+              <ArrowLeft size={13} strokeWidth={1.7} />
+              <span>返回笔记</span>
             </button>
             <span className="sj-crumb-sep">/</span>
             <span className="sj-crumb-title">{deck.title}</span>
@@ -379,7 +379,7 @@ export function ArtifactViewer({
               onClick={() => setSlideIdx((i) => Math.max(0, i - 1))}
               aria-label="上一页"
             >
-              ‹
+              <ChevronLeft size={14} strokeWidth={1.75} />
             </button>
             <button
               type="button"
@@ -388,7 +388,7 @@ export function ArtifactViewer({
               onClick={() => setSlideIdx((i) => Math.min(deck.slides.length - 1, i + 1))}
               aria-label="下一页"
             >
-              ›
+              <ChevronRight size={14} strokeWidth={1.75} />
             </button>
             {record.filePath && (
               <>
@@ -411,10 +411,7 @@ export function ArtifactViewer({
                 title="展开右侧 AI 面板"
                 aria-label="展开右侧 AI 面板"
               >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                  <path d="M10 2.5v11" />
-                </svg>
+                <PanelRightOpen size={14} strokeWidth={1.7} />
               </button>
             )}
           </div>

@@ -1,21 +1,21 @@
 /**
  * 随记 All-in-One Compact Desktop Floating Capsule (`ui/floating.html` + `ui/dist/floating.js`).
  *
- * Wave-2 Unified Architecture:
- *   - Compact rectangular native capsule (`360 × 44` collapsed, max `460px` expanded,
- *     edge-to-edge single `1px` border inside native `FloatingContainerView`, full-surface drag).
- *   - Unified Agent Mode: ALL text/voice submissions route through the same hidden-tag
- *     DSH session (`vault:global`) equipped with `suiji_exit_and_ingest` & `suiji_ingest_source`.
- *   - Direct file drop (HTML5 drop + native `window.dshFloating.onFilesDropped`) uses fast `IngestPipeline`.
- *   - Global `#` / `@` / `/` trigger autocomplete (`triggerPlacement="below"`).
- *   - Live cross-window Obsidian vault sync via `suiji.vault.syncTick.v2` & native theme sync via `window.dshFloating.setTheme`.
+ * Upgraded Architecture:
+ *   - Compact rectangular native capsule (`360 × 44` collapsed, max `460px` expanded).
+ *   - Global unified `ChatComposer` via `CompactChatDock` with `showModelSelector`,
+ *     Steer (插话) & Queue (排队) support (`queuedCount`), and grouped `#`/`@`/`/` triggers.
+ *   - Live cross-window Obsidian vault sync (`suiji.vault.syncTick.v2`) & model sync (`suiji.selectedModel.v1`).
  */
 import '@deepseek-ai/dsh-app-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { X } from 'lucide-react'
 import {
   CompactChatDock,
+  type ChatComposerSendMode,
   type CompactDockResponse,
+  type DuiModelSelection,
   type VisualBlockPayload,
 } from '@deepseek-ai/dsh-app-ui'
 import { registerSuijiAgentCapabilityHandlers } from './capability-handlers'
@@ -25,6 +25,11 @@ import { IngestPipeline } from './ingest'
 import { SuijiSessionManager } from './session-chat'
 import type { KnowledgeItem } from './types'
 import { KnowledgeVault, createId } from './vault'
+import {
+  LS_SELECTED_MODEL_KEY,
+  loadSelectedModel,
+  saveSelectedModel,
+} from './workspace-state'
 
 const CAPSULE_W = 360
 const COLLAPSED_H = 44
@@ -105,12 +110,18 @@ function FloatingCapsuleApp() {
   const [vaultVersion, setVaultVersion] = useState(0)
   const [inputVal, setInputVal] = useState('')
   const [busy, setBusy] = useState(false)
+  const [queuedCount, setQueuedCount] = useState(0)
   const [dragActive, setDragActive] = useState(false)
   const [response, setResponse] = useState<CompactDockResponse | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
+  const [selectedModel, setSelectedModel] = useState<DuiModelSelection | null>(() => loadSelectedModel())
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const vaultReadyRef = useRef<Promise<unknown> | null>(null)
+  const sessionIdRef = useRef<string | null>(sessionId)
+  sessionIdRef.current = sessionId
+  const selectedModelRef = useRef<DuiModelSelection | null>(selectedModel)
+  selectedModelRef.current = selectedModel
 
   const bumpVault = useCallback(() => setVaultVersion((v) => v + 1), [])
 
@@ -123,13 +134,14 @@ function FloatingCapsuleApp() {
     const onStorage = (ev: StorageEvent) => {
       if (ev.key === 'suiji.vault.syncTick.v2') {
         void vault.reload().then(() => bumpVault())
+      } else if (ev.key === LS_SELECTED_MODEL_KEY) {
+        setSelectedModel(loadSelectedModel())
       }
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [bumpVault])
 
-  // Register self-runtime `ui-rpc` capability handlers (`exitAndIngestNote`, `ingestSource`)
   useEffect(() => {
     return registerSuijiAgentCapabilityHandlers({
       vault,
@@ -140,8 +152,6 @@ function FloatingCapsuleApp() {
     })
   }, [bumpVault])
 
-  // Keep native floating window frame synced with rendered content height
-  // (covers both response card AND `#`/`@`/`/` autocomplete popover smoothly)
   useEffect(() => {
     const el = rootRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
@@ -160,7 +170,6 @@ function FloatingCapsuleApp() {
     return () => ro.disconnect()
   }, [response])
 
-  // Escape dismisses response first, or closes capsule
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -194,6 +203,14 @@ function FloatingCapsuleApp() {
   const resetPanel = useCallback(() => {
     setResponse(null)
     requestResize(COLLAPSED_H)
+  }, [])
+
+  const handleModelChange = useCallback(async (next: DuiModelSelection) => {
+    setSelectedModel(next)
+    saveSelectedModel(next)
+    if (sessionIdRef.current) {
+      await sessionMgr.selectSessionModel(sessionIdRef.current, next)
+    }
   }, [])
 
   const handleIngestPaths = useCallback(
@@ -293,7 +310,6 @@ function FloatingCapsuleApp() {
     [bumpVault, resetPanel],
   )
 
-  // Listen for native Helper `window.dshFloating.onFilesDropped(paths)`
   useEffect(() => {
     const unsub = window.dshFloating?.onFilesDropped?.((paths) => {
       if (Array.isArray(paths) && paths.length > 0) {
@@ -305,14 +321,43 @@ function FloatingCapsuleApp() {
     }
   }, [handleIngestPaths])
 
-  // Unified Agent Mode submission: handles pure Q&A, pure note (`suiji_exit_and_ingest`),
-  // pure URL/file ingest, and compound URL/file + Q&A (`suiji_ingest_source`) seamlessly!
+  // Unified Agent Mode submission with Steer (插话) & Queue (排队) support while busy
   const handleSubmitText = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, mode?: ChatComposerSendMode) => {
       const trimmed = rawText.trim()
-      if (!trimmed || busy) return
+      if (!trimmed) return
+
+      // If already running with an active session -> immediately Steer or Queue without blocking!
+      if (busy && sessionIdRef.current) {
+        const sendMode: 'steer' | 'queue' = mode === 'queue' ? 'queue' : 'steer'
+        setInputVal('')
+        if (sendMode === 'queue') {
+          setQueuedCount((c) => c + 1)
+        }
+        try {
+          await sessionMgr.steerOrQueueInSession({
+            sessionId: sessionIdRef.current,
+            mode: sendMode,
+            userText: trimmed,
+            attachments: [],
+          })
+        } catch (err) {
+          if (sendMode === 'queue') setQueuedCount((c) => Math.max(0, c - 1))
+          setResponse({
+            status: 'error',
+            title: sendMode === 'steer' ? '插话失败' : '排队失败',
+            text: err instanceof Error ? err.message : String(err),
+            onDismiss: resetPanel,
+          })
+        }
+        return
+      }
+
+      if (busy) return
+
       setInputVal('')
       setBusy(true)
+      setQueuedCount(0)
       setResponse({
         status: 'streaming',
         title: '随记 AI 处理中…',
@@ -322,12 +367,16 @@ function FloatingCapsuleApp() {
 
       try {
         const res = await sessionMgr.sendPromptInSession({
-          sessionId,
+          sessionId: sessionIdRef.current,
           scopeKey: 'vault:global',
           userText: trimmed,
           attachments: [],
+          model: selectedModelRef.current,
           streamAssistantId: createId('cap'),
-          onSessionCreated: (newSid) => setSessionId(newSid),
+          onSessionCreated: (newSid) => {
+            sessionIdRef.current = newSid
+            setSessionId(newSid)
+          },
           onStreamUpdate: ({ message, liveActivity }) => {
             let liveTitle = '随记 AI 处理中…'
             if (liveActivity?.phase === 'tool') {
@@ -348,6 +397,7 @@ function FloatingCapsuleApp() {
           },
         })
 
+        sessionIdRef.current = res.sessionId
         setSessionId(res.sessionId)
         await vault.reload().catch(() => {})
         bumpVault()
@@ -417,9 +467,10 @@ function FloatingCapsuleApp() {
         })
       } finally {
         setBusy(false)
+        setQueuedCount(0)
       }
     },
-    [bumpVault, busy, resetPanel, sessionId],
+    [bumpVault, busy, resetPanel],
   )
 
   const renderVisualBlock = useCallback(
@@ -461,15 +512,21 @@ function FloatingCapsuleApp() {
         triggers={triggers}
         value={inputVal}
         onChange={setInputVal}
-        onSubmit={handleSubmitText}
+        onSend={(text, mode) => void handleSubmitText(text, mode)}
         onStop={() => {
-          if (sessionId) void sessionMgr.cancelSession(sessionId)
+          if (sessionIdRef.current) void sessionMgr.cancelSession(sessionIdRef.current)
           setBusy(false)
+          setQueuedCount(0)
         }}
         placeholder={dragActive ? '松开文件立即转写入库…' : '问知识库、记想法，或输入 # @ /…'}
         isRunning={busy}
+        queuedCount={queuedCount}
+        supportSteerQueue={true}
         autoFocus
         showVoice
+        showModelSelector
+        model={selectedModel}
+        onModelChange={handleModelChange}
         elevated={false}
         locale="zh"
         response={response}
@@ -483,7 +540,7 @@ function FloatingCapsuleApp() {
             aria-label="收起悬浮胶囊"
             onClick={closeCapsule}
           >
-            ×
+            <X size={13} strokeWidth={1.75} />
           </button>
         }
       />
