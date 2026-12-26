@@ -63,5 +63,103 @@
   },
   "permissions": {
     "cuaPolicy": "ask"
+  },
+  "provides": {
+    "actions": [
+      {
+        "name": "searchNotes",
+        "description": "搜索「随记」本地 Obsidian Markdown 知识库中的笔记（支持关键词、标签与数量上限，无需打开界面即可后台执行）。",
+        "mode": "headless",
+        "handler": "handlers/search-notes.mjs",
+        "readOnly": true,
+        "timeoutMs": 10000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "搜索关键词（匹配标题、别名、路径、标签或正文；留空返回最近更新的笔记）"
+            },
+            "tag": {
+              "type": "string",
+              "description": "按标签过滤（可选，不带 # 前缀）"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "description": "最多返回条数（默认 10，最大 50）"
+            },
+            "vaultPath": {
+              "type": "string",
+              "description": "可选：指定要搜索的 Obsidian 工作区目录绝对路径（默认搜索随记默认 vault）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": { "type": "string" },
+                  "title": { "type": "string" },
+                  "snippet": { "type": "string" },
+                  "tags": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  },
+                  "updatedAt": { "type": "string" }
+                },
+                "required": ["path", "title", "snippet", "tags"]
+              }
+            },
+            "total": { "type": "integer" },
+            "vaultPath": { "type": "string" }
+          },
+          "required": ["notes", "total", "vaultPath"]
+        }
+      },
+      {
+        "name": "openNote",
+        "description": "在「随记」界面中直接打开并定位到指定笔记（支持按相对路径或标题/别名查找，并可高亮关键词；若界面未打开将自动唤醒并跳转）。",
+        "mode": "ui-rpc",
+        "wakeMode": "auto",
+        "readOnly": false,
+        "timeoutMs": 15000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "笔记相对路径（如 \"欢迎使用随记.md\" 或 \"产品方案/双向链接与工作流.md\"）"
+            },
+            "title": {
+              "type": "string",
+              "description": "笔记标题或别名（未提供 path 时按标题/别名查找）"
+            },
+            "highlight": {
+              "type": "string",
+              "description": "可选：打开笔记后定位并高亮显示的关键词"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "opened": { "type": "boolean" },
+            "path": { "type": "string" },
+            "title": { "type": "string" },
+            "highlighted": { "type": "boolean" }
+          },
+          "required": ["opened", "path", "title"]
+        }
+      }
+    ]
   }
 }

@@ -11,6 +11,7 @@
  */
 import React, { useMemo, useState } from 'react'
 import { BuiltinAppsSection } from './BuiltinAppsSection'
+import type { AppCenterRenderSlot } from './contract/slots'
 import {
   AppFallbackIcon,
   AppWindowIcon,
@@ -38,8 +39,9 @@ import {
   type BuiltinAppCatalogItem,
   type CapabilityApprovalDecision,
   type CapabilityApprovalRequest,
-  type DshClientContext,
+  type ModelBridge,
   type ModelSelectionChoice,
+  type SpeechBridge,
   type TranslateFn,
 } from './types'
 
@@ -55,7 +57,9 @@ const DISPLAY_AI_CAPABILITIES: readonly AppCapabilityKey[] = [
 ]
 
 export interface AppListProps {
-  ctx: DshClientContext
+  modelBridge?: ModelBridge
+  speechBridge?: SpeechBridge
+  renderSlot?: AppCenterRenderSlot
   t: TranslateFn
   headingId: string
   headingRef: React.RefObject<HTMLHeadingElement | null>
@@ -91,7 +95,9 @@ export interface AppListProps {
 }
 
 export function AppList({
-  ctx,
+  modelBridge,
+  speechBridge,
+  renderSlot,
   t,
   headingId,
   headingRef,
@@ -275,11 +281,15 @@ export function AppList({
           >
             <GearIcon size={15} />
           </button>
+
+          {renderSlot?.('app-center.header.actions', { activeView: 'list' })}
         </div>
       </header>
 
       <div className="dsh-app-center-scroll">
         <div className={hasApps ? 'dsh-app-center-container' : 'dsh-app-center-container-narrow'}>
+          {renderSlot?.('app-center.home.banner', {})}
+
           {notice && (
             <p
               className="dsh-app-center-notice"
@@ -367,7 +377,8 @@ export function AppList({
               </div>
 
               <IdeaComposer
-                ctx={ctx}
+                modelBridge={modelBridge}
+                speechBridge={speechBridge}
                 t={t}
                 value={instantIdea}
                 placeholder={t('emptyStudioPlaceholder')}
@@ -381,6 +392,7 @@ export function AppList({
                 onModelChange={setSelectedModel}
                 onChange={setInstantIdea}
                 onSubmit={() => void handleInstantSubmit()}
+                extraNode={renderSlot?.('app-center.create.composer.extra', {})}
               />
 
               <BuiltinAppsSection
@@ -393,6 +405,8 @@ export function AppList({
               />
 
               <StarterPreviewGrid t={t} onSelectIdea={(idea) => onStartCreate(idea)} />
+
+              {renderSlot?.('app-center.home.sections', {})}
             </div>
           ) : (
             <div className="dsh-app-center-library-stack">
@@ -564,6 +578,12 @@ export function AppList({
                             >
                               {t('chatModify')}
                             </button>
+                            <span
+                              className="dsh-app-center-slot-inline"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {renderSlot?.('app-center.app.card.actions', { app })}
+                            </span>
                           </div>
                         </div>
                       </article>
@@ -582,6 +602,8 @@ export function AppList({
                   onOpenApp={onOpenSmartApp}
                 />
               )}
+
+              {renderSlot?.('app-center.home.sections', {})}
             </div>
           )}
         </div>

@@ -5000,6 +5000,118 @@ export const CSS = `
   justify-content: flex-start;
 }
 
+/* ---- Exposed Capabilities (Schema) Section in App Detail ---- */
+
+.dsh-app-center-detail-capabilities {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dsh-app-center-cap-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 16px;
+}
+
+.dsh-app-center-cap-item + .dsh-app-center-cap-item {
+  border-top: 1px solid var(--ui-line-hairline);
+}
+
+.dsh-app-center-cap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dsh-app-center-cap-name-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dsh-app-center-cap-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-ink-1);
+}
+
+.dsh-app-center-cap-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ui-ink-2);
+}
+
+.dsh-app-center-cap-schemas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.dsh-app-center-cap-schema-box {
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dsh-app-center-cap-schema-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ui-ink-3);
+}
+
+.dsh-app-center-cap-schema-code {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--ui-ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 140px;
+  overflow: auto;
+}
+
+/* ---- Plugins Row Config Entry (plugins.row.config) ---- */
+
+.dsh-app-center-row-config {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0;
+  color: var(--ui-ink-1);
+}
+
+.dsh-app-center-row-config-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dsh-app-center-slot-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dsh-app-center-slot-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 /* ---- Unified @deepseek-ai/dsh-app-ui (.dui-*) Mapped Purely to DSH Host Tokens ---- */
 
 .dsh-app-center-page .dui-root {

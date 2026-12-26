@@ -13,12 +13,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { CloseIcon, MicIcon, QuietSpinner, StopIcon } from './icons'
 import { formatText } from './locale'
-import {
-  hasClientSpeechRemote,
-  subscribeRemoteNamespace,
-  transcribeAudioBase64,
-} from './rpc'
-import type { DshClientContext, TranslateFn } from './types'
+import type { SpeechBridge, TranslateFn } from './types'
 import { startVoiceRecording, type VoiceRecorderSession } from './wav'
 
 interface HelperSttApi {
@@ -53,7 +48,7 @@ type ActiveRecorderHandle =
 export type VoiceInputMode = 'hybrid' | 'hold' | 'toggle'
 
 export interface VoiceHoldButtonProps {
-  ctx?: DshClientContext
+  speechBridge?: SpeechBridge
   t: TranslateFn
   speechAvailable: boolean
   disabled?: boolean
@@ -61,7 +56,7 @@ export interface VoiceHoldButtonProps {
   mode?: VoiceInputMode
   /** Kept for compatibility; unified capsule always shows icon + concise label. */
   variant?: 'icon' | 'pill'
-  /** Optional standalone STT handler (used by Swift --build-panel without DSH Client ctx). */
+  /** Optional standalone STT handler (used by Swift --build-panel without DSH Client speechBridge). */
   transcribeAudioOverride?: (wavBase64: string) => Promise<string>
   onTranscript: (text: string) => void
 }
@@ -73,7 +68,7 @@ const HOLD_THRESHOLD_MS = 320
 const ERROR_AUTO_CLEAR_MS = 2800
 
 export function VoiceHoldButton({
-  ctx,
+  speechBridge,
   t,
   speechAvailable,
   disabled = false,
@@ -102,14 +97,14 @@ export function VoiceHoldButton({
   recordStyleRef.current = recordStyle
 
   useEffect(() => {
-    if (!ctx) return undefined
-    return subscribeRemoteNamespace(ctx, () => setSpeechRemoteTick((n) => n + 1))
-  }, [ctx])
+    if (!speechBridge) return undefined
+    return speechBridge.subscribeRemote(() => setSpeechRemoteTick((n) => n + 1))
+  }, [speechBridge])
 
   void speechRemoteTick
   const hasHelperMic = Boolean(getHelperSttApi())
   const canUseSpeech =
-    (speechAvailable && (Boolean(transcribeAudioOverride) || (ctx ? hasClientSpeechRemote(ctx) : false)))
+    (speechAvailable && (Boolean(transcribeAudioOverride) || (speechBridge ? speechBridge.hasSpeechRemote() : false)))
     || hasHelperMic
 
   const clearTimer = useCallback(() => {
@@ -180,16 +175,16 @@ export function VoiceHoldButton({
         } else if (typeof stopped?.wavBase64 === 'string' && stopped.wavBase64) {
           text = transcribeAudioOverride
             ? await transcribeAudioOverride(stopped.wavBase64)
-            : ctx
-              ? await transcribeAudioBase64(ctx, stopped.wavBase64)
+            : speechBridge
+              ? await speechBridge.transcribeAudio(stopped.wavBase64)
               : ''
         }
       } else {
         const wav = await handle.session.stop()
         text = transcribeAudioOverride
           ? await transcribeAudioOverride(wav.audioBase64)
-          : ctx
-            ? await transcribeAudioBase64(ctx, wav.audioBase64)
+          : speechBridge
+            ? await speechBridge.transcribeAudio(wav.audioBase64)
             : ''
       }
       if (!text) {
@@ -211,7 +206,7 @@ export function VoiceHoldButton({
     } finally {
       setElapsedSec(0)
     }
-  }, [clearTimer, ctx, onTranscript, showInlineError, t, transcribeAudioOverride])
+  }, [clearTimer, speechBridge, onTranscript, showInlineError, t, transcribeAudioOverride])
 
   const cancelRecording = useCallback(() => {
     clearTimer()

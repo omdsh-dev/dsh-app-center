@@ -5,18 +5,17 @@
  * Uses only DSH theme tokens (no hard-coded hex/rgb colors).
  */
 import React, { useCallback, useEffect, useState } from 'react'
+import type { AppCenterApi } from './contract/slots'
 import { ArrowLeftIcon, CheckIcon, QuietSpinner, RefreshIcon, ShieldAlertIcon } from './icons'
 import { formatText } from './locale'
-import { callAppCenterRpc } from './rpc'
 import type {
   DiagnosticCheckItem,
   DiagnosticsReport,
-  DshClientContext,
   TranslateFn,
 } from './types'
 
 export interface TroubleshootViewProps {
-  ctx: DshClientContext
+  api: AppCenterApi
   t: TranslateFn
   initialError?: string
   fromAppId?: string
@@ -31,7 +30,7 @@ function statusTone(status: DiagnosticCheckItem['status']): 'success' | 'warn' |
 }
 
 export function TroubleshootView({
-  ctx,
+  api,
   t,
   initialError,
   fromAppId,
@@ -47,7 +46,7 @@ export function TroubleshootView({
   const runCheck = useCallback(async () => {
     setChecking(true)
     try {
-      const next = await callAppCenterRpc(ctx, 'runDiagnostics', undefined)
+      const next = await api.runDiagnostics()
       setReport(next)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -55,7 +54,7 @@ export function TroubleshootView({
     } finally {
       setChecking(false)
     }
-  }, [ctx, t])
+  }, [api, t])
 
   useEffect(() => {
     void runCheck()
@@ -66,7 +65,7 @@ export function TroubleshootView({
     setFixing(true)
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'autoFixDiagnostics', checkIds ? { checkIds } : undefined)
+      const res = await api.autoFixDiagnostics(checkIds)
       setReport(res.report)
       setNotice({
         kind: 'status',

@@ -12,11 +12,10 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { CheckIcon, CloseIcon, ExpandIcon } from './icons'
 import { formatText } from './locale'
-import { callAppCenterRpc } from './rpc'
 import type {
   AskAnswerBatch,
-  DshClientContext,
   PendingVisualAsk,
+  SpeechBridge,
   TranslateFn,
   VisualAskOption,
   VisualAskQuestion,
@@ -166,12 +165,12 @@ function PrototypeFrame({ t, title, state, tall = false, onZoom }: PrototypeFram
 }
 
 export interface VisualAskCardProps {
-  ctx?: DshClientContext
+  speechBridge?: SpeechBridge
   t: TranslateFn
   ask: PendingVisualAsk
   appId?: string
   speechAvailable: boolean
-  /** Optional standalone visual HTML loader (used by Swift --build-panel). */
+  /** Visual HTML loader (`appCenterBuilds.readVisualFile` wrapper or standalone override). */
   loadVisualOverride?: (visualPath: string) => Promise<string>
   /** Optional standalone STT handler (used by Swift --build-panel). */
   transcribeAudioOverride?: (wavBase64: string) => Promise<string>
@@ -179,10 +178,9 @@ export interface VisualAskCardProps {
 }
 
 export function VisualAskCard({
-  ctx,
+  speechBridge,
   t,
   ask,
-  appId,
   speechAvailable,
   loadVisualOverride,
   transcribeAudioOverride,
@@ -281,13 +279,7 @@ export function VisualAskCard({
       })
       const loader = loadVisualOverride
         ? loadVisualOverride(visualPath).then((html) => ({ html }))
-        : ctx
-          ? callAppCenterRpc(ctx, 'readVisualFile', {
-              sessionId: ask.sessionId,
-              ...(appId ? { appId } : {}),
-              visualPath,
-            })
-          : Promise.reject(new Error('Visual loader unavailable'))
+        : Promise.reject(new Error('Visual loader unavailable'))
       void loader
         .then((res) => {
           if (cancelled) return
@@ -308,7 +300,7 @@ export function VisualAskCard({
     return () => {
       cancelled = true
     }
-  }, [ctx, ask.sessionId, appId, loadVisualOverride, pathsToFetch])
+  }, [loadVisualOverride, pathsToFetch])
 
   const resolveVisualState = useCallback(
     (visual?: VisualFilePayload, directPath?: string, directHtml?: string): ResolvedVisualState | undefined => {
@@ -728,9 +720,9 @@ export function VisualAskCard({
           placeholder={t('askCustomPlaceholder')}
           onChange={(e) => updateCustom(e.target.value)}
         />
-        {(ctx || transcribeAudioOverride) && (
+        {(speechBridge || transcribeAudioOverride) && (
           <VoiceHoldButton
-            ctx={ctx}
+            speechBridge={speechBridge}
             t={t}
             speechAvailable={speechAvailable}
             compact
@@ -1040,9 +1032,9 @@ export function VisualAskCard({
                 placeholder={t('askCustomPlaceholder')}
                 onChange={(e) => updateCustom(e.target.value)}
               />
-              {(ctx || transcribeAudioOverride) && (
+              {(speechBridge || transcribeAudioOverride) && (
                 <VoiceHoldButton
-                  ctx={ctx}
+                  speechBridge={speechBridge}
                   t={t}
                   speechAvailable={speechAvailable}
                   compact

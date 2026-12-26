@@ -14,6 +14,7 @@
  *      and offers immediate open CTA!
  */
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { AppCenterApi } from './contract/slots'
 import {
   AppFallbackIcon,
   AppWindowIcon,
@@ -28,13 +29,12 @@ import {
   QuietSpinner,
 } from './icons'
 import { formatText } from './locale'
-import { callAppCenterRpc, resolveAppIconUrl } from './rpc'
+import { resolveAppIconUrl } from './rpc'
 import {
   HIGH_RISK_CAPABILITIES,
   type AppCapabilityKey,
   type AppDisplayMode,
   type AppSummary,
-  type DshClientContext,
   type InstallAppCandidate,
   type InstallPreviewPayload,
   type InstallSourceType,
@@ -52,7 +52,7 @@ const DISPLAY_AI_CAPABILITIES: readonly AppCapabilityKey[] = [
 ]
 
 export interface InstallAppModalProps {
-  ctx: DshClientContext
+  api: AppCenterApi
   t: TranslateFn
   open: boolean
   onClose: () => void
@@ -68,7 +68,7 @@ const SOURCE_TABS: readonly { id: InstallSourceType; labelKey: string }[] = [
 ]
 
 export function InstallAppModal({
-  ctx,
+  api,
   t,
   open,
   onClose,
@@ -98,9 +98,9 @@ export function InstallAppModal({
   const cancelActiveStaging = useCallback(
     (stagingId?: string) => {
       if (!stagingId) return
-      void callAppCenterRpc(ctx, 'cancelInstallStaging', { stagingId }).catch(() => {})
+      void api.cancelInstallStaging(stagingId).catch(() => {})
     },
-    [ctx],
+    [api],
   )
 
   const resetModal = useCallback(() => {
@@ -148,7 +148,7 @@ export function InstallAppModal({
     setPickingPath(true)
     setError(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'pickLocalInstallPath', { kind })
+      const res = await api.pickLocalInstallPath(kind)
       if (res.path) {
         setLocation(res.path)
       }
@@ -171,7 +171,7 @@ export function InstallAppModal({
     setInspecting(true)
     setError(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'inspectInstallSource', {
+      const res = await api.inspectInstallSource({
         sourceType,
         location: trimmed,
         ...(sourceType === 'github' && refInput.trim() ? { ref: refInput.trim() } : {}),
@@ -203,7 +203,7 @@ export function InstallAppModal({
     setConfirming(true)
     setError(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'confirmInstallApp', {
+      const res = await api.confirmInstallApp({
         stagingId: preview.stagingId,
         candidateIndex: activeCandidate.index,
         name: customName.trim() || activeCandidate.name,

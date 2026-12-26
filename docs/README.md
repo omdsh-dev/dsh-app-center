@@ -3,8 +3,8 @@
 | 文档 | 内容 |
 |---|---|
 | [product.md](product.md) | APP 定义、双用户模式、Creation Studio 流程、权限与范围 |
-| [architecture.md](architecture.md) | 已实现架构、Host/Client 契约、本地 Bridge API、双预设与视觉 Ask 机制 |
-| [app-format.md](app-format.md) | APP 源目录、`app.json` v2、打包产物、`window.dshNative`、`DSHApp` SDK 与 CLI |
+| [architecture.md](architecture.md) | 已实现架构、Cordis 4 + Typert 域服务、Per-APP 能力暴露、前端 Slots/Store 组合、本地 Bridge API 与视觉 Ask 机制 |
+| [app-format.md](app-format.md) | APP 源目录、`app.json` v2（含 `provides.actions`）、三态托管、`window.dshNative`、`DSHApp` SDK 与 CLI |
 | [roadmap.md](roadmap.md) | 已完成项、待真机验收项、后续路线图与未决问题 |
 
 所有文档使用简体中文编写。状态约定：

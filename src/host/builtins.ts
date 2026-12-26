@@ -15,10 +15,11 @@ import {
   statSync,
   utimesSync,
 } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import {
   deriveHasMainView,
   normalizeCapabilities,
+  normalizeProvidesConfig,
   resolveDisplayMode,
   type AppDisplayMode,
   type AppManifestV2,
@@ -154,6 +155,9 @@ export function readBuiltinAppManifest(
       permissions: {
         cuaPolicy: raw.permissions?.cuaPolicy ?? 'ask',
       },
+      ...(normalizeProvidesConfig(raw.provides)
+        ? { provides: normalizeProvidesConfig(raw.provides) }
+        : {}),
     }
     return { dir, manifest }
   } catch {
@@ -262,7 +266,12 @@ export function installBuiltinApp(
         recursive: true,
         force: true,
         preserveTimestamps: true,
-        filter: (src) => !src.includes(`${sep}node_modules${sep}`) && !src.endsWith(`${sep}node_modules`),
+        filter: (src) => {
+          const rel = relative(from, src)
+          if (!rel) return true
+          const parts = rel.split(sep)
+          return !parts.includes('node_modules') && !parts.includes('.git')
+        },
       })
     } else {
       cpSync(from, to, { force: true, preserveTimestamps: true })

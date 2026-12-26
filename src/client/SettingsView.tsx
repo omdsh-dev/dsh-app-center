@@ -9,6 +9,7 @@
  *   7. Permissions & Local Storage (CUA default policy, local bridge status, Finder paths)
  */
 import React, { useCallback, useEffect, useState } from 'react'
+import type { AppCenterApi, AppCenterRenderSlot } from './contract/slots'
 import { HotkeyManager } from './HotkeyManager'
 import {
   ArrowLeftIcon,
@@ -20,7 +21,6 @@ import {
 } from './icons'
 import { formatText } from './locale'
 import { ModelSelector } from './ModelSelector'
-import { callAppCenterRpc, dispatchPluginScopesUpdatedEvent } from './rpc'
 import {
   DEFAULT_LLM_MAX_CONCURRENCY,
   MAX_LLM_MAX_CONCURRENCY,
@@ -31,11 +31,11 @@ import {
   type AppSummary,
   type BridgeStatusInfo,
   type DefaultCuaPolicy,
-  type DshClientContext,
   type GlobalHotkeyBinding,
   type HelperStatusInfo,
   type HotkeyConflictInfo,
   type LlmQueueStats,
+  type ModelBridge,
   type ModelSelectionChoice,
   type PluginScopeMode,
   type PluginScopes,
@@ -45,7 +45,9 @@ import {
 } from './types'
 
 export interface SettingsViewProps {
-  ctx: DshClientContext
+  api: AppCenterApi
+  modelBridge?: ModelBridge
+  renderSlot?: AppCenterRenderSlot
   t: TranslateFn
   mode: UserMode
   apps: readonly AppSummary[]
@@ -73,7 +75,9 @@ export interface SettingsViewProps {
 }
 
 export function SettingsView({
-  ctx,
+  api,
+  modelBridge,
+  renderSlot,
   t,
   mode,
   apps,
@@ -122,8 +126,8 @@ export function SettingsView({
   const refreshHelperAndHotkeys = useCallback(async () => {
     try {
       const [hRes, kRes] = await Promise.all([
-        callAppCenterRpc(ctx, 'getHelperStatus', undefined).catch(() => null),
-        callAppCenterRpc(ctx, 'listHotkeys', undefined).catch(() => null),
+        api.getHelperStatus().catch(() => null),
+        api.listHotkeys().catch(() => null),
       ])
       if (hRes) onHelperUpdated(hRes)
       if (kRes) {
@@ -133,7 +137,7 @@ export function SettingsView({
     } catch {
       // ignore transient errors
     }
-  }, [ctx, onHelperUpdated, onHotkeysUpdated])
+  }, [api, onHelperUpdated, onHotkeysUpdated])
 
   useEffect(() => {
     void refreshHelperAndHotkeys()
@@ -144,9 +148,7 @@ export function SettingsView({
     setHelperBusy(true)
     setNotice(null)
     try {
-      const next = await callAppCenterRpc(ctx, 'ensureHelperInstalled', {
-        relaunch: Boolean(helper?.running),
-      })
+      const next = await api.ensureHelperInstalled(Boolean(helper?.running))
       onHelperUpdated(next)
       if (next.hotkeyConflicts) setHotkeyConflicts(next.hotkeyConflicts)
       setNotice({ kind: 'status', text: t('helperInstallDone') })
@@ -163,7 +165,7 @@ export function SettingsView({
     setHotkeyBusy(true)
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'setHotkey', { binding })
+      const res = await api.setHotkey(binding)
       onHotkeysUpdated(res.hotkeys)
       setHotkeyConflicts(res.conflicts ?? [])
       setNotice({ kind: 'status', text: t('hotkeysSaved') })
@@ -180,7 +182,7 @@ export function SettingsView({
     setHotkeyBusy(true)
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'removeHotkey', { id })
+      const res = await api.removeHotkey(id)
       onHotkeysUpdated(res.hotkeys)
       setHotkeyConflicts(res.conflicts ?? [])
       setNotice({ kind: 'status', text: t('hotkeysRemoved') })
@@ -210,9 +212,7 @@ export function SettingsView({
       llmQueue: { ...prevQueue, maxConcurrency: normalized },
     })
     try {
-      const res = await callAppCenterRpc(ctx, 'setLlmMaxConcurrency', {
-        maxConcurrency: normalized,
-      })
+      const res = await api.setLlmMaxConcurrency(normalized)
       onLlmConcurrencyUpdated({
         llmMaxConcurrency: res.llmMaxConcurrency,
         llmQueue: res.llmQueue,
@@ -244,7 +244,7 @@ export function SettingsView({
     setSavingModelRole(role)
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'setAppModels', { [role]: next })
+      const res = await api.setAppModels({ [role]: next })
       onAppModelsUpdated(res.appModels)
       setNotice({
         kind: 'status',
@@ -266,16 +266,13 @@ export function SettingsView({
     setSavingScopeKey(key)
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'setPluginScopes', {
-        pluginScopes: { [key]: value },
-      })
+      const res = await api.setPluginScopes({ [key]: value })
       const normalized: Required<PluginScopes> = {
         betterPtc: res.pluginScopes.betterPtc,
         betterAsk: res.pluginScopes.betterAsk,
         visualChat: res.pluginScopes.visualChat === 'app-center-only' ? 'app-center-only' : 'all',
       }
       onPluginScopesUpdated(normalized)
-      dispatchPluginScopesUpdatedEvent(normalized)
       setNotice({ kind: 'status', text: t('pluginScopeSaved') })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -289,7 +286,7 @@ export function SettingsView({
     setSyncingVoice(true)
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'syncVoiceRemote', undefined)
+      const res = await api.syncVoiceRemote()
       onVoiceUpdated(res.voice)
       setNotice({ kind: 'status', text: t('settingsSyncVoiceDone') })
     } catch (err) {
@@ -305,7 +302,7 @@ export function SettingsView({
     setSavingPolicy(true)
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'setDefaultCuaPolicy', { policy })
+      const res = await api.setDefaultCuaPolicy(policy)
       onDefaultCuaPolicyUpdated(res.defaultCuaPolicy)
       setNotice({ kind: 'status', text: t('settingsCuaSaved') })
     } catch (err) {
@@ -319,7 +316,7 @@ export function SettingsView({
   const handleOpenFinder = async (target: 'appsDir' | 'applicationsDir') => {
     setOpeningTarget(target)
     try {
-      await callAppCenterRpc(ctx, 'openPathInFinder', { target })
+      await api.openPathInFinder({ target })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setNotice({ kind: 'error', text: formatText(t, 'settingsOpenFinderError', { error: msg }) })
@@ -368,6 +365,9 @@ export function SettingsView({
               {t('settingsTitle')}
             </h1>
           </nav>
+        </div>
+        <div className="dsh-app-center-topbar-right">
+          {renderSlot?.('app-center.header.actions', { activeView: 'settings' })}
         </div>
       </header>
 
@@ -463,7 +463,7 @@ export function SettingsView({
                   )}
                   <div className="dsh-app-center-settings-model-picker" data-composer-card="">
                     <ModelSelector
-                      ctx={ctx}
+                      modelBridge={modelBridge}
                       t={t}
                       value={appModels?.effective.primary ?? null}
                       autoSelectDefault={false}
@@ -504,7 +504,7 @@ export function SettingsView({
                   )}
                   <div className="dsh-app-center-settings-model-picker" data-composer-card="">
                     <ModelSelector
-                      ctx={ctx}
+                      modelBridge={modelBridge}
                       t={t}
                       value={appModels?.effective.auxiliary ?? null}
                       autoSelectDefault={false}
@@ -989,6 +989,8 @@ export function SettingsView({
               </div>
             </div>
           </section>
+
+          {renderSlot?.('app-center.settings.sections', {})}
         </div>
       </div>
     </div>

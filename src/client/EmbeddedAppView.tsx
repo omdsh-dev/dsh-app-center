@@ -20,13 +20,12 @@ import {
   QuickEditOverlay,
   ResizablePanel,
   normalizeAgentSessionMessages,
-} from '../../packages/dsh-app-ui/src/index'
-import type {
-  ChatMessage,
-  LiveActivityState,
-  QuickEditSubmitPayload,
-} from '../../packages/dsh-app-ui/src/types'
+  type ChatMessage,
+  type LiveActivityState,
+  type QuickEditSubmitPayload,
+} from '../../packages/dsh-app-ui/dist/index.js'
 import { resolvePolledMessages, type OptimisticUserState } from './BuildStreamView'
+import type { AppCenterApi, EmbeddedAppFactoryProps } from './contract/slots'
 import {
   AppFallbackIcon,
   AppWindowIcon,
@@ -39,28 +38,24 @@ import {
   WandIcon,
 } from './icons'
 import { formatText } from './locale'
-import {
-  callAppCenterRpc,
-  cancelDshSession,
-  dispatchAppsUpdatedEvent,
-  navigateToAppCenterView,
-  resolveAppIconUrl,
-  steerDshSession,
-  transcribeAudioBase64,
-} from './rpc'
+import { resolveAppIconUrl } from './rpc'
 import { CSS } from './styles'
 import type {
   AppSummary,
-  DshClientContext,
   LiveBuildActivity,
+  SessionBridge,
+  SpeechBridge,
   TranslateFn,
 } from './types'
 
 export interface EmbeddedAppViewProps {
-  ctx: DshClientContext
+  api: AppCenterApi
+  speechBridge: SpeechBridge
+  sessionBridge: SessionBridge
   t: TranslateFn
   app: AppSummary
   onAppUpdated?: (app: AppSummary) => void
+  renderSlot?: EmbeddedAppFactoryProps['renderSlot']
 }
 
 function detectCurrentDshTheme(): 'light' | 'dark' {
@@ -99,7 +94,15 @@ function buildQuickEditInstruction(payload: QuickEditSubmitPayload): string {
   return parts.join('\n\n')
 }
 
-export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewProps) {
+export function EmbeddedAppView({
+  api,
+  speechBridge,
+  sessionBridge,
+  t,
+  app,
+  onAppUpdated,
+  renderSlot,
+}: EmbeddedAppViewProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
   const [launchingStandalone, setLaunchingStandalone] = useState(false)
@@ -141,7 +144,8 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
   useEffect(() => {
     let cancelled = false
     setHasFloatingRuntime(app.formFactor === 'floating')
-    void callAppCenterRpc(ctx, 'getApp', { appId: app.id })
+    void api
+      .getApp(app.id)
       .then((detail) => {
         if (cancelled) return
         const fl = detail.manifest?.runtime?.floating
@@ -153,7 +157,7 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
     return () => {
       cancelled = true
     }
-  }, [ctx, app.id, app.formFactor])
+  }, [api, app.id, app.formFactor])
 
   const postThemeToIframe = useCallback(() => {
     const win = iframeRef.current?.contentWindow
@@ -221,9 +225,7 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
       let nextRunning = drawerRunning
       if (typeof document === 'undefined' || !document.hidden) {
         try {
-          const st = await callAppCenterRpc(ctx, 'getCreationPromptStatus', {
-            sessionId: drawerSessionId,
-          })
+          const st = await api.getCreationPromptStatus(drawerSessionId)
           if (disposed) return
           nextRunning = Boolean(st.running)
           setDrawerRunning(nextRunning)
@@ -269,14 +271,14 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
       disposed = true
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [ctx, drawerSessionId, t]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, drawerSessionId, t]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleOpenFloating = async () => {
     if (openingFloating) return
     setOpeningFloating(true)
     setNotice(null)
     try {
-      await callAppCenterRpc(ctx, 'openAppFloating', { appId: app.id })
+      await api.openAppFloating({ appId: app.id })
       setNotice({ kind: 'status', text: t('embeddedFloatingOpened') })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -292,15 +294,13 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
     setNotice(null)
     try {
       if (app.displayMode === 'sidebar') {
-        const updated = await callAppCenterRpc(ctx, 'updateAppMeta', {
+        const updated = await api.updateAppMeta({
           appId: app.id,
           displayMode: 'both',
         })
         onAppUpdated?.(updated.app)
-        const listRes = await callAppCenterRpc(ctx, 'listApps', undefined)
-        dispatchAppsUpdatedEvent(listRes.apps)
       }
-      await callAppCenterRpc(ctx, 'launchApp', { appId: app.id })
+      await api.launchApp(app.id)
       setNotice({ kind: 'status', text: formatText(t, 'launchSuccess', { name: app.name }) })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -311,7 +311,7 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
   }
 
   const handleOpenSettings = () => {
-    navigateToAppCenterView(ctx, {
+    api.navigateToView({
       view: 'detail',
       appId: app.id,
       createdAt: new Date().toISOString(),
@@ -319,7 +319,7 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
   }
 
   const handleOpenTroubleshoot = () => {
-    navigateToAppCenterView(ctx, {
+    api.navigateToView({
       view: 'troubleshoot',
       appId: app.id,
       createdAt: new Date().toISOString(),
@@ -332,7 +332,7 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
     setQuickEditError(null)
     try {
       const fullInstruction = buildQuickEditInstruction(payload)
-      const res = await callAppCenterRpc(ctx, 'startIterate', {
+      const res = await api.startIterate({
         appId: app.id,
         instruction: fullInstruction,
         skipSelfVerify: payload.skipSelfVerify,
@@ -371,10 +371,10 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
     if (!drawerSessionId || !cleanText || drawerSendingSteer) return
     setDrawerSendingSteer(true)
     try {
-      const sent = await steerDshSession(ctx, drawerSessionId, cleanText)
+      const sent = await sessionBridge.steerSession(drawerSessionId, cleanText)
       const optId = `qe-opt-${Date.now()}`
       if (!sent) {
-        const nextRes = await callAppCenterRpc(ctx, 'startIterate', {
+        const nextRes = await api.startIterate({
           appId: app.id,
           instruction: cleanText,
           skipSelfVerify: true,
@@ -406,7 +406,7 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
     if (!drawerSessionId || drawerStopping) return
     setDrawerStopping(true)
     try {
-      await cancelDshSession(ctx, drawerSessionId)
+      await sessionBridge.cancelSession(drawerSessionId)
       setDrawerRunning(false)
       prevDrawerRunningRef.current = false
     } catch {
@@ -418,7 +418,7 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
 
   const handlePopoutDrawer = () => {
     if (!drawerSessionId) return
-    navigateToAppCenterView(ctx, {
+    api.navigateToView({
       view: 'create',
       appId: app.id,
       sessionId: drawerSessionId,
@@ -427,8 +427,8 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
   }
 
   const transcribeOverride = useCallback(
-    (wavBase64: string) => transcribeAudioBase64(ctx, wavBase64),
-    [ctx],
+    (wavBase64: string) => speechBridge.transcribeAudio(wavBase64),
+    [speechBridge],
   )
 
   const iconUrl = resolveAppIconUrl(app)
@@ -529,6 +529,8 @@ export function EmbeddedAppView({ ctx, t, app, onAppUpdated }: EmbeddedAppViewPr
           >
             <SlidersIcon size={13} />
           </button>
+
+          {renderSlot?.('app-center.embedded.toolbar', { app })}
         </div>
       </header>
 

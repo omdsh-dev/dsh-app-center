@@ -8,8 +8,10 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { normalizeAgentSessionMessages } from '../../packages/dsh-app-ui/src/index'
-import type { ChatMessage } from '../../packages/dsh-app-ui/src/types'
+import {
+  normalizeAgentSessionMessages,
+  type ChatMessage,
+} from '../../packages/dsh-app-ui/dist/index.js'
 import {
   BuildStreamView,
   resolvePolledMessages,

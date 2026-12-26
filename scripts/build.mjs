@@ -1,8 +1,14 @@
 /**
- * Build script for dsh-app-center (Host ESM bundle -> index.js, Client ModuleLoader bundle -> client.js).
+ * Build script for dsh-app-center:
+ *   - Host ESM bundle -> index.js
+ *   - Typert Host & Remote artifacts -> typert.host.js (+ .d.ts), typert.remote-client.js (+ .d.ts)
+ *   - Shared runtime types -> types/shared/types.js (plus .d.ts files under types/)
+ *   - Client ModuleLoader bundle -> client.js
+ *   - Standalone Swift floating Build Panel -> build-panel.js
  */
 import { build as esbuildBuild } from 'esbuild'
-import { existsSync, lstatSync, mkdirSync, symlinkSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,31 +20,150 @@ const args = new Set(process.argv.slice(2))
 const buildHostOnly = args.has('--host') && !args.has('--client')
 const buildClientOnly = args.has('--client') && !args.has('--host')
 
+function resolveTscBin() {
+  const localBin = join(root, 'node_modules', '.bin', 'tsc')
+  return existsSync(localBin) ? localBin : 'tsc'
+}
+
+function emitDeclarations(tsconfigPath, label) {
+  const res = spawnSync(
+    resolveTscBin(),
+    [
+      '-p',
+      tsconfigPath,
+      '--noEmit',
+      'false',
+      '--declaration',
+      '--emitDeclarationOnly',
+      '--rewriteRelativeImportExtensions',
+      '--rootDir',
+      join(root, 'src'),
+      '--outDir',
+      join(root, 'types'),
+    ],
+    {
+      cwd: root,
+      stdio: 'inherit',
+    },
+  )
+  if (res.status !== 0) {
+    throw new Error(`[build] Failed to emit ${label} declarations (tsc exited ${res.status})`)
+  }
+  rewriteDtsExtensions(join(root, 'types'))
+}
+
+function rewriteDtsExtensions(dir) {
+  if (!existsSync(dir)) return
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      rewriteDtsExtensions(full)
+    } else if (entry.isFile() && entry.name.endsWith('.d.ts')) {
+      const src = readFileSync(full, 'utf8')
+      const rewritten = src.replace(
+        /((?:from\s+|import\s*\(\s*)(['"]))(\.\.?\/[^'"]+?)\.tsx?(\2)/g,
+        '$1$3.js$4',
+      )
+      if (rewritten !== src) {
+        writeFileSync(full, rewritten, 'utf8')
+      }
+    }
+  }
+}
+
 async function buildHost() {
   const entry = join(root, 'src/host/index.ts')
   if (!existsSync(entry)) {
     console.log('[build] skipping host: src/host/index.ts not found yet')
     return
   }
-  await esbuildBuild({
-    entryPoints: [entry],
-    outfile: join(root, 'index.js'),
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    target: 'node22',
-    banner: {
-      js: '/* Built from src/host/index.ts by scripts/build.mjs — do not edit directly. */',
-    },
-    external: [
-      '@deepseek-ai/*',
-      '@changfenhuang/dsh-genui',
-      'dsh-better-ptc',
-      'dsh-better-ask-user',
-    ],
-    logLevel: 'info',
-  })
-  console.log('[build] built index.js')
+
+  const hostExternals = [
+    '@deepseek-ai/*',
+    '@changfenhuang/dsh-genui',
+    'dsh-better-ptc',
+    'dsh-better-ask-user',
+    'zod',
+  ]
+
+  await Promise.all([
+    esbuildBuild({
+      entryPoints: [entry],
+      outfile: join(root, 'index.js'),
+      bundle: true,
+      format: 'esm',
+      platform: 'node',
+      target: 'node22',
+      banner: {
+        js: '/* Built from src/host/index.ts by scripts/build.mjs — do not edit directly. */',
+      },
+      external: hostExternals,
+      logLevel: 'info',
+    }),
+    esbuildBuild({
+      entryPoints: [join(root, 'src/shared/typert-host-entry.ts')],
+      outfile: join(root, 'typert.host.js'),
+      bundle: true,
+      format: 'esm',
+      platform: 'neutral',
+      target: 'es2022',
+      banner: {
+        js: '/* Built from src/shared/typert-host-entry.ts by scripts/build.mjs — do not edit directly. */',
+      },
+      external: ['@deepseek-ai/*', 'zod'],
+      logLevel: 'info',
+    }),
+    esbuildBuild({
+      entryPoints: [join(root, 'src/shared/typert-remote-entry.ts')],
+      outfile: join(root, 'typert.remote-client.js'),
+      bundle: true,
+      format: 'esm',
+      platform: 'neutral',
+      target: 'es2022',
+      banner: {
+        js: '/* Built from src/shared/typert-remote-entry.ts by scripts/build.mjs — do not edit directly. */',
+      },
+      external: ['@deepseek-ai/*', 'zod'],
+      logLevel: 'info',
+    }),
+    esbuildBuild({
+      entryPoints: [join(root, 'src/shared/types.ts')],
+      outfile: join(root, 'types/shared/types.js'),
+      bundle: true,
+      format: 'esm',
+      platform: 'neutral',
+      target: 'es2022',
+      banner: {
+        js: '/* Built from src/shared/types.ts by scripts/build.mjs — do not edit directly. */',
+      },
+      external: ['@deepseek-ai/*', 'zod'],
+      logLevel: 'info',
+    }),
+  ])
+
+  emitDeclarations(join(root, 'tsconfig.host.json'), 'host & shared')
+
+  await writeFile(
+    join(root, 'typert.host.d.ts'),
+    [
+      '/* Generated by scripts/build.mjs — do not edit directly. */',
+      "export { TYPERT, TYPERT as default } from './types/shared/typert.js'",
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  await writeFile(
+    join(root, 'typert.remote-client.d.ts'),
+    [
+      '/* Generated by scripts/build.mjs — do not edit directly. */',
+      "export { TYPERT_REMOTE, TYPERT_REMOTE as default } from './types/shared/typert.js'",
+      "export type { AppCenterRemoteMethods } from './types/shared/typert.js'",
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+
+  console.log('[build] built index.js, typert.host.js, typert.remote-client.js, and declarations')
 }
 
 async function buildClient() {
@@ -61,7 +186,7 @@ async function buildClient() {
         'react',
         'react-dom',
         'react/jsx-runtime',
-        '@deepseek-ai/*',
+        '@deepseek-ai/dsh-client-store',
       ],
       logLevel: 'info',
     })
@@ -84,6 +209,8 @@ async function buildClient() {
   } finally {
     await rm(tmpCjs, { force: true })
   }
+
+  emitDeclarations(join(root, 'tsconfig.client.json'), 'client')
 }
 
 async function buildBuildPanel() {

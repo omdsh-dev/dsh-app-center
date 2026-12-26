@@ -14,11 +14,12 @@
 import React, { useCallback, useEffect, useId, useRef } from 'react'
 import { ArrowUpIcon, QuietSpinner } from './icons'
 import { ModelSelector } from './ModelSelector'
-import type { DshClientContext, ModelSelectionChoice, TranslateFn } from './types'
+import type { ModelBridge, ModelSelectionChoice, SpeechBridge, TranslateFn } from './types'
 import { VoiceHoldButton } from './VoiceHoldButton'
 
 export interface IdeaComposerProps {
-  ctx: DshClientContext
+  modelBridge?: ModelBridge
+  speechBridge?: SpeechBridge
   t: TranslateFn
   value: string
   placeholder: string
@@ -33,13 +34,16 @@ export interface IdeaComposerProps {
   onModelChange: (next: ModelSelectionChoice) => void
   onChange: (next: string) => void
   onSubmit: () => void
+  /** Optional extra slot content (`app-center.create.composer.extra`). */
+  extraNode?: React.ReactNode
 }
 
 const MIN_TEXTAREA_HEIGHT = 52
 const MAX_TEXTAREA_HEIGHT = 200
 
 export function IdeaComposer({
-  ctx,
+  modelBridge,
+  speechBridge,
   t,
   value,
   placeholder,
@@ -54,6 +58,7 @@ export function IdeaComposer({
   onModelChange,
   onChange,
   onSubmit,
+  extraNode,
 }: IdeaComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const switchLabelId = useId()
@@ -135,11 +140,12 @@ export function IdeaComposer({
               {t('skipSelfVerifyLabel')}
             </span>
           </div>
+          {extraNode}
         </div>
 
         <div className="dsh-app-center-composer-trailing">
           <ModelSelector
-            ctx={ctx}
+            modelBridge={modelBridge}
             t={t}
             value={selectedModel}
             disabled={submitting}
@@ -147,7 +153,7 @@ export function IdeaComposer({
           />
 
           <VoiceHoldButton
-            ctx={ctx}
+            speechBridge={speechBridge}
             t={t}
             speechAvailable={speechAvailable}
             variant="pill"

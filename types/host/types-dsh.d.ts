@@ -1,0 +1,365 @@
+/**
+ * Structural interfaces for optional DSH Host Cordis services not bundled in devDependencies.
+ */
+export interface DshSessionListEntry {
+    id?: string;
+    sessionId?: string;
+    title?: string;
+    name?: string;
+    cwd?: string;
+    running?: boolean;
+    origin?: string;
+    parentSessionId?: string;
+    agentPreset?: string;
+    preset?: string;
+    createdAt?: string | number;
+    updatedAt?: string | number;
+    header?: {
+        cwd?: string;
+        title?: string;
+        origin?: string;
+        parentSession?: string;
+        agentPreset?: string;
+        createdAt?: string | number;
+        updatedAt?: string | number;
+        [key: string]: unknown;
+    };
+    [key: string]: unknown;
+}
+export type DshScheduleEditRequest = {
+    id: string;
+    action: 'update';
+    patch: Record<string, unknown>;
+} | {
+    id: string;
+    action: 'delete';
+};
+export interface DshSessionAddress {
+    kind: 'session';
+    sessionId: string;
+}
+export interface DshSessionPageResult {
+    cursor?: number;
+    records?: unknown[];
+    hasMore?: boolean;
+}
+export interface DshSessionWaitResult {
+    reason?: string;
+    state?: Record<string, unknown>;
+    output?: {
+        records?: unknown[];
+        truncated?: boolean;
+    };
+}
+export interface DshSessionController {
+    create(request: {
+        cwd?: string;
+        workspaceId?: string;
+        sessionId?: string;
+        agentPreset?: string;
+        metadata?: Record<string, unknown>;
+    }): Promise<{
+        id?: string;
+        sessionId?: string;
+        [key: string]: unknown;
+    }>;
+    list(request: Record<string, unknown>, signal: AbortSignal): Promise<DshSessionListEntry[] | {
+        sessions?: DshSessionListEntry[];
+        items?: DshSessionListEntry[];
+    }>;
+    prompt(request: {
+        sessionId: string;
+        requestId: string;
+        content: Array<{
+            type: string;
+            text?: string;
+            [key: string]: unknown;
+        }>;
+        mode: 'queue' | 'steer';
+    }, signal: AbortSignal): Promise<unknown>;
+    cancel(request: {
+        sessionId: string;
+    }): Promise<unknown> | unknown;
+    state(request: {
+        sessionId: string;
+    }, signal: AbortSignal): Promise<Record<string, unknown>>;
+    projections?(request: {
+        sessionId: string;
+    }, signal: AbortSignal): Promise<Record<string, unknown>>;
+    page?(request: {
+        address: DshSessionAddress;
+        throughSeq?: number;
+        beforeSeq?: number;
+        maxMessages?: number;
+    }, signal: AbortSignal): Promise<DshSessionPageResult>;
+    events?(request: {
+        address: DshSessionAddress;
+        throughSeq?: number;
+        beforeSeq?: number;
+        maxMessages?: number;
+    }, signal: AbortSignal): Promise<DshSessionPageResult>;
+    wait?(request: {
+        sessionId: string;
+        timeoutMs?: number;
+        afterSeq?: number;
+        maxMessages?: number;
+    }, signal: AbortSignal): Promise<DshSessionWaitResult>;
+    follow?(request: {
+        address: DshSessionAddress;
+        assistantStream?: boolean;
+        maxMessages?: number;
+        throughSeq?: number;
+        beforeSeq?: number;
+        activate?: boolean;
+    }, signal: AbortSignal): AsyncIterable<Record<string, unknown>>;
+    observeEvent?(request: {
+        address: DshSessionAddress;
+    }, signal: AbortSignal): AsyncIterable<Record<string, unknown>>;
+    observeState?(request: {
+        sessionId: string;
+    }, signal: AbortSignal): AsyncIterable<Record<string, unknown>>;
+    rename?(request: {
+        sessionId: string;
+        title: string;
+    }): Promise<unknown>;
+    delete?(request: {
+        sessionId: string;
+    }): Promise<unknown>;
+    archive?(request: {
+        sessionId: string;
+    }): Promise<unknown>;
+    modelCatalog?(): Promise<unknown>;
+    selectModel?(request: {
+        sessionId: string;
+        provider: string;
+        model: string;
+        reasoningEffort?: string;
+    }): Promise<unknown>;
+    [key: string]: unknown;
+}
+export interface DshSessionPersistence {
+    stat?(sessionId: string): Promise<{
+        cwd?: string;
+        header?: {
+            cwd?: string;
+        };
+        [key: string]: unknown;
+    } | null | undefined>;
+    [key: string]: unknown;
+}
+export interface DshSpeechController {
+    catalog(): Record<string, unknown> | Promise<Record<string, unknown>>;
+    configure?(patch: {
+        providerId?: string;
+        language?: string;
+    }): Promise<unknown> | unknown;
+    transcribe(request: {
+        audioBase64: string;
+        language?: string;
+        provider?: string;
+    }, signal: AbortSignal): Promise<Record<string, unknown>>;
+    [key: string]: unknown;
+}
+export interface DshSpeechToTextService {
+    entryId?: string;
+    snapshot?(): Record<string, unknown>;
+    configure?(patch: {
+        providerId?: string;
+        language?: string;
+    }): Promise<unknown> | unknown;
+    [key: string]: unknown;
+}
+export interface DshTextToSpeechService {
+    entryId?: string;
+    snapshot?(): Record<string, unknown>;
+    configure?(patch: {
+        voice?: string;
+        defaultProvider?: string;
+    }): Promise<unknown> | unknown;
+    resolve(request: {
+        text: string;
+        voice?: string;
+    }): unknown;
+    synthesize(spec: unknown, signal: AbortSignal): Promise<unknown> | AsyncIterable<unknown>;
+    [key: string]: unknown;
+}
+export interface DshSettingsService {
+    update?(entryId: string, patch: Record<string, unknown>): Promise<unknown> | unknown;
+    [key: string]: unknown;
+}
+export interface DshScheduleService {
+    list(request?: Record<string, unknown>): Promise<unknown> | unknown;
+    create(request: Record<string, unknown>, actorSessionId?: string, signal?: AbortSignal): Promise<unknown>;
+    view?(request: Record<string, unknown>): Promise<unknown>;
+    edit(request: DshScheduleEditRequest, actorSessionId?: string, signal?: AbortSignal): Promise<unknown>;
+    [key: string]: unknown;
+}
+export interface DshComputerUseService {
+    providerName?: string;
+    [key: string]: unknown;
+}
+export interface DshCuaAccessService {
+    runCode?(code: string, options?: Record<string, unknown>): Promise<unknown>;
+    run?(payload: Record<string, unknown>): Promise<unknown>;
+    [key: string]: unknown;
+}
+export interface DshMcpManagerService {
+    list?(): unknown;
+    listServers?(): unknown;
+    servers?: unknown;
+    callTool?(server: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
+    [key: string]: unknown;
+}
+export interface DshSkillService {
+    list?(): unknown;
+    snapshot?(): unknown;
+    [key: string]: unknown;
+}
+export interface DshLlmStreamChunk {
+    type: string;
+    index?: number;
+    text?: string;
+    usage?: {
+        inputTokens: number;
+        outputTokens: number;
+        totalTokens?: number;
+        cacheReadTokens?: number;
+        cacheWriteTokens?: number;
+        reasoningTokens?: number;
+    };
+    reason?: {
+        kind: string;
+        failure?: {
+            message?: string;
+            code?: string;
+            status?: number;
+        };
+    };
+    [key: string]: unknown;
+}
+export type DshLlmResponseFormat = {
+    type: 'json_object';
+} | {
+    type: 'json_schema';
+    json_schema: Record<string, unknown>;
+};
+export type DshLlmImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp';
+export interface DshAttachmentRef {
+    attachmentId: string;
+    mediaType: string;
+    bytes?: number;
+    width?: number;
+    height?: number;
+    name?: string;
+}
+export interface DshAttachmentsService {
+    saveImage?(input: {
+        data: Uint8Array;
+        mediaType: string;
+        name?: string;
+    }): Promise<{
+        attachmentId: string;
+        mediaType?: string;
+        bytes?: number;
+        width?: number;
+        height?: number;
+        name?: string;
+    }>;
+    [key: string]: unknown;
+}
+export type DshLlmContentPart = {
+    type: 'text';
+    text: string;
+} | {
+    type: 'image';
+    mediaType: DshLlmImageMediaType;
+    data: string;
+    name?: string;
+} | {
+    type: 'image';
+    attachment: DshAttachmentRef;
+};
+export interface DshLlmGenerateOptions {
+    provider: string;
+    model: string;
+    reasoningEffort?: string;
+    system?: string;
+    messages: Array<Record<string, unknown>>;
+    temperature?: number;
+    maxTokens?: number;
+    stop?: string[];
+    responseFormat?: DshLlmResponseFormat;
+    signal?: AbortSignal;
+    [key: string]: unknown;
+}
+export interface DshHostContext {
+    sessionController?: DshSessionController;
+    sessionPersistence?: DshSessionPersistence;
+    speechController?: DshSpeechController;
+    textToSpeech?: DshTextToSpeechService;
+    schedule?: DshScheduleService;
+    computerUse?: DshComputerUseService;
+    cuaAccess?: DshCuaAccessService;
+    mcpManager?: DshMcpManagerService;
+    skill?: DshSkillService;
+    skills?: DshSkillService;
+    agentPresets?: {
+        has?(id: string): boolean;
+        get?(id: string): unknown;
+        list?(): unknown[];
+        [key: string]: unknown;
+    };
+    attachments?: DshAttachmentsService;
+    llm?: {
+        listProviders?(): Array<{
+            id: string;
+            name?: string;
+        }>;
+        listModels?(providerId?: string): Promise<Array<{
+            id: string;
+            name?: string;
+            description?: string;
+            [key: string]: unknown;
+        }>> | Array<{
+            id: string;
+            name?: string;
+            description?: string;
+            [key: string]: unknown;
+        }>;
+        resolveModelInfo?(providerId: string, modelId: string): Promise<{
+            reasoning?: {
+                efforts?: Array<{
+                    id: string;
+                    name?: string;
+                    description?: string;
+                }>;
+                defaultEffort?: string;
+            };
+            inputModalities?: unknown;
+            modalities?: unknown;
+            capabilities?: unknown;
+            vision?: unknown;
+            supportsVision?: unknown;
+            [key: string]: unknown;
+        }>;
+        stream?(options: DshLlmGenerateOptions): AsyncIterable<DshLlmStreamChunk>;
+        models?: unknown;
+        [key: string]: unknown;
+    };
+    agentDefaultModel?: {
+        currentSelection?(): {
+            provider: string;
+            model: string;
+            reasoningEffort?: string;
+        } | null;
+        [key: string]: unknown;
+    };
+    get?<T = unknown>(name: string): T | undefined;
+    on?(event: string, listener: (...args: any[]) => void, options?: {
+        global?: boolean;
+        prepend?: boolean;
+    }): (() => void) | void;
+    inject?(deps: string[], callback: (ctx: DshHostContext) => void): unknown;
+    [key: string]: unknown;
+}
+export declare function getHostService<T>(ctx: DshHostContext, serviceName: string): T | undefined;

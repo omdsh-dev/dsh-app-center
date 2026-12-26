@@ -24,6 +24,7 @@ import {
   normalizeCapabilities,
   normalizeLlmMaxConcurrency,
   normalizePluginScopes,
+  normalizeProvidesConfig,
   resolveDisplayMode,
   type ActiveBuildSummary,
   type AppCapabilities,
@@ -814,6 +815,9 @@ export class AppRegistry {
               ? raw.permissions.cuaPolicy
               : 'ask',
         },
+        ...(normalizeProvidesConfig(raw.provides)
+          ? { provides: normalizeProvidesConfig(raw.provides) }
+          : {}),
       }
     } catch {
       return null
@@ -1710,6 +1714,9 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       buildSessionCount: sessions.build.length,
       runtimeSessionCount: sessions.runtime.length,
       runningSessionCount,
+      ...(manifest.provides?.actions?.length
+        ? { exposedActions: manifest.provides.actions }
+        : {}),
     }
   }
 

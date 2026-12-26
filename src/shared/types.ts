@@ -209,6 +209,63 @@ export interface AppRuntimeConfig {
   executable?: string
 }
 
+export type AppProvidedActionMode = 'headless' | 'ui-rpc'
+export type AppProvidedActionWakeMode = 'auto' | 'sidebar' | 'floating' | 'app' | 'none'
+
+export interface AppProvidedAction {
+  name: string
+  description: string
+  mode: AppProvidedActionMode
+  /** Relative path inside appDir for headless Node handler script (e.g. 'handlers/search-notes.mjs'). */
+  handler?: string
+  /** Wake strategy when ui-rpc APP is offline (default 'auto'). */
+  wakeMode?: AppProvidedActionWakeMode
+  /** Execution timeout in ms (default 15000, max 60000). */
+  timeoutMs?: number
+  /** JSON Schema describing input parameters. */
+  inputSchema: Record<string, unknown>
+  /** Optional JSON Schema describing the action's output. */
+  outputSchema?: Record<string, unknown>
+  /** True when the action performs no mutations. */
+  readOnly?: boolean
+}
+
+export interface AppProvidesConfig {
+  actions: AppProvidedAction[]
+}
+
+export interface ExposedCapabilityInfo {
+  appId: string
+  appName: string
+  namespace: string
+  endpoint: string
+  action: string
+  description: string
+  mode: AppProvidedActionMode
+  wakeMode?: AppProvidedActionWakeMode
+  timeoutMs?: number
+  readOnly: boolean
+  inputSchema: Record<string, unknown>
+  outputSchema?: Record<string, unknown>
+  online: boolean
+}
+
+export interface CapabilityInvokeOptions {
+  autoWake?: boolean
+  timeoutMs?: number
+}
+
+export interface CapabilityInvokeResult {
+  ok: boolean
+  appId: string
+  action: string
+  mode: AppProvidedActionMode
+  woke?: boolean
+  durationMs: number
+  result?: unknown
+  error?: string
+}
+
 export interface AppManifestV2 {
   schemaVersion: 1 | 2
   id: string
@@ -229,6 +286,7 @@ export interface AppManifestV2 {
   permissions?: {
     cuaPolicy?: CuaPolicy
   }
+  provides?: AppProvidesConfig
 }
 
 export type AppSessionRole = 'build' | 'runtime'
@@ -429,6 +487,7 @@ export interface AppSummary {
   buildSessionCount: number
   runtimeSessionCount: number
   runningSessionCount: number
+  exposedActions?: AppProvidedAction[]
 }
 
 export interface AppDetail {
@@ -554,7 +613,7 @@ export interface VisualAskRequestEvent {
   better?: Record<string, unknown>
 }
 
-/* ---------------- Host <-> Client RPC Contract (`/app-center`) ---------------- */
+/* ---------------- Host <-> Client Typert Remote Contracts ---------------- */
 
 export interface PendingNavIntent {
   view: 'troubleshoot' | 'create' | 'detail' | 'list'
@@ -603,339 +662,371 @@ export interface AppCenterStatePayload {
     applicationsDir: string
   }
   defaultCuaPolicy: DefaultCuaPolicy
+  exposedCapabilities?: ExposedCapabilityInfo[]
 }
 
-export type AppCenterRpcMethod =
-  | 'getState'
-  | 'setMode'
-  | 'completeOnboarding'
-  | 'setPluginScopes'
-  | 'listApps'
-  | 'getApp'
-  | 'startCreate'
-  | 'startIterate'
-  | 'launchApp'
-  | 'quitApp'
-  | 'repackApp'
-  | 'deleteApp'
-  | 'updateAppMeta'
-  | 'updateCapabilities'
-  | 'resolveApproval'
-  | 'readVisualFile'
-  | 'getCreationPromptStatus'
-  | 'syncVoiceRemote'
-  | 'setDefaultCuaPolicy'
-  | 'openPathInFinder'
-  | 'runDiagnostics'
-  | 'autoFixDiagnostics'
-  | 'consumePendingNav'
-  | 'getModelCatalog'
-  | 'selectSessionModel'
-  | 'setAppModels'
-  | 'setLlmMaxConcurrency'
-  | 'inspectInstallSource'
-  | 'confirmInstallApp'
-  | 'cancelInstallStaging'
-  | 'checkAppUpdate'
-  | 'updateInstalledApp'
-  | 'listBuiltinApps'
-  | 'installBuiltinApp'
-  | 'pickLocalInstallPath'
-  | 'listHotkeys'
-  | 'setHotkey'
-  | 'removeHotkey'
-  | 'getHelperStatus'
-  | 'ensureHelperInstalled'
-  | 'openAppFloating'
-  | 'closeAppFloating'
-  | 'listHiddenSessionIds'
+export type AppCenterStreamEvent =
+  | { type: 'apps-changed'; appId?: string; reason?: string; timestamp: number }
+  | { type: 'plugin-scopes-changed'; pluginScopes: PluginScopes; timestamp: number }
+  | { type: 'hidden-sessions-changed'; sessionIds: string[]; timestamp: number }
+  | { type: 'pending-nav'; nav: PendingNavIntent; timestamp: number }
+  | { type: 'approvals-changed'; pendingApprovals: CapabilityApprovalRequest[]; timestamp: number }
+  | { type: 'hotkeys-changed'; hotkeys: GlobalHotkeyBinding[]; conflicts: HotkeyConflictInfo[]; timestamp: number }
+  | { type: 'capabilities-changed'; appId?: string; capabilities: ExposedCapabilityInfo[]; timestamp: number }
+  | { type: 'navigate-app'; appId: string; reason?: string; timestamp: number }
+  | { type: 'build-activity'; sessionId: string; appId?: string; activeBuilds?: ActiveBuildSummary[]; timestamp: number }
+  | { type: 'state-invalidated'; reason?: string; timestamp: number }
 
-export interface AppCenterRpcParams {
-  getState: Record<string, never> | undefined
-  setMode: { mode: UserMode }
-  completeOnboarding: {
-    version: number
-    mode: UserMode
-    pluginScopes: PluginScopes
-  }
-  setPluginScopes: {
-    pluginScopes: Partial<PluginScopes>
-  }
-  listApps: Record<string, never> | undefined
-  getApp: { appId: string }
-  startCreate: {
-    idea: string
-    mode?: UserMode
-    name?: string
-    skipSelfVerify?: boolean
-    model?: ModelSelectionChoice
-  }
-  startIterate: {
-    appId: string
-    instruction?: string
-    skipSelfVerify?: boolean
-    model?: ModelSelectionChoice
-  }
-  launchApp: { appId: string }
-  quitApp: { appId: string }
-  repackApp: { appId: string; relaunch?: boolean }
-  deleteApp: { appId: string; removeFiles?: boolean }
-  updateAppMeta: {
-    appId: string
-    name?: string
-    description?: string
-    iconSvg?: string
-    iconDataUrl?: string
-    displayMode?: AppDisplayMode
-  }
-  updateCapabilities: {
-    appId: string
-    capabilities: Partial<AppCapabilities>
-    cuaPolicy?: CuaPolicy
-  }
-  resolveApproval: {
-    approvalId: string
-    decision: CapabilityApprovalDecision
-  }
-  readVisualFile: {
-    sessionId?: string
-    appId?: string
-    visualPath: string
-  }
-  getCreationPromptStatus: {
-    sessionId: string
-  }
-  syncVoiceRemote: Record<string, never> | undefined
-  setDefaultCuaPolicy: {
-    policy: DefaultCuaPolicy
-  }
-  openPathInFinder: {
-    target: 'appsDir' | 'applicationsDir' | 'appDir' | 'bundle'
-    appId?: string
-  }
-  runDiagnostics: Record<string, never> | undefined
-  autoFixDiagnostics: { checkIds?: string[] } | undefined
-  consumePendingNav: Record<string, never> | undefined
-  getModelCatalog: Record<string, never> | undefined
-  selectSessionModel: {
-    sessionId: string
-    provider: string
-    model: string
-    reasoningEffort?: string
-  }
-  setAppModels: {
-    primary?: ModelSelectionChoice | null
-    auxiliary?: ModelSelectionChoice | null
-  }
-  setLlmMaxConcurrency: {
-    maxConcurrency: number
-  }
-  inspectInstallSource: {
-    sourceType: InstallSourceType
-    location: string
-    ref?: string
-    subpath?: string
-  }
-  confirmInstallApp: {
-    stagingId: string
-    candidateIndex?: number
-    appId?: string
-    name?: string
-    displayMode: AppDisplayMode
-    overwrite?: boolean
-  }
-  cancelInstallStaging: {
-    stagingId: string
-  }
-  checkAppUpdate: {
-    appId: string
-  }
-  updateInstalledApp: {
-    appId: string
-  }
-  listBuiltinApps: Record<string, never> | undefined
-  installBuiltinApp: {
-    builtinId: string
-    displayMode?: AppDisplayMode
-    overwrite?: boolean
-  }
-  pickLocalInstallPath: {
-    kind: 'directory' | 'archive'
-  }
-  listHotkeys: Record<string, never> | undefined
-  setHotkey: {
-    binding: GlobalHotkeyBinding
-  }
-  removeHotkey: {
-    id: string
-  }
-  getHelperStatus: Record<string, never> | undefined
-  ensureHelperInstalled: {
-    relaunch?: boolean
-  } | undefined
-  openAppFloating: {
-    appId: string
-    mode?: 'capsule' | 'panel'
-    width?: number
-    height?: number
-    x?: number
-    y?: number
-    entry?: string
-  }
-  closeAppFloating: {
-    appId: string
-  }
-  listHiddenSessionIds: Record<string, never> | undefined
+/* ---- Domain 1: appCenterApps ---- */
+
+export interface GetAppRequest {
+  appId: string
 }
 
-export interface AppCenterRpcResults {
-  getState: AppCenterStatePayload
-  setMode: { mode: UserMode }
-  completeOnboarding: {
-    onboardingCompletedVersion: number
-    mode: UserMode
-    pluginScopes: PluginScopes
-  }
-  setPluginScopes: {
-    pluginScopes: PluginScopes
-  }
-  listApps: { apps: AppSummary[] }
-  getApp: AppDetail
-  startCreate: {
-    appId: string
-    appDir: string
-    sessionId: string
-    presetId: string
-  }
-  startIterate: {
-    sessionId: string
-    presetId: string
-  }
-  launchApp: {
-    bundlePath: string
-    launched: boolean
-    mode?: AppDisplayMode
-  }
-  quitApp: {
-    quitAttempted: boolean
-    signaledPids: number[]
-  }
-  repackApp: {
-    bundlePath: string
-    signed: boolean
-    relaunched?: boolean
-  }
-  deleteApp: {
-    deleted: true
-  }
-  updateAppMeta: {
-    app: AppSummary
-  }
-  updateCapabilities: {
-    app: AppSummary
-  }
-  resolveApproval: {
-    ok: true
-  }
-  readVisualFile: {
-    html: string
-    resolvedPath: string
-  }
-  getCreationPromptStatus: CreationPromptStatus
-  syncVoiceRemote: {
-    voice: VoiceStatusInfo
-  }
-  setDefaultCuaPolicy: {
-    defaultCuaPolicy: DefaultCuaPolicy
-  }
-  openPathInFinder: {
-    opened: boolean
-    path: string
-  }
-  runDiagnostics: DiagnosticsReport
-  autoFixDiagnostics: {
-    fixed: string[]
-    report: DiagnosticsReport
-  }
-  consumePendingNav: {
-    nav: PendingNavIntent | null
-  }
-  getModelCatalog: ModelCatalogPayload
-  selectSessionModel: {
-    ok: boolean
-  }
-  setAppModels: {
-    appModels: AppModelsState
-  }
-  setLlmMaxConcurrency: {
-    llmMaxConcurrency: number
-    llmQueue: LlmQueueStats
-  }
-  inspectInstallSource: InstallPreviewPayload
-  confirmInstallApp: {
-    app: AppSummary
-  }
-  cancelInstallStaging: {
-    canceled: boolean
-  }
-  checkAppUpdate: {
-    hasUpdate: boolean
-    currentVersion: string
-    latestVersion?: string
-    reason?: string
-  }
-  updateInstalledApp: {
-    app: AppSummary
-  }
-  listBuiltinApps: {
-    builtins: BuiltinAppCatalogItem[]
-  }
-  installBuiltinApp: {
-    app: AppSummary
-  }
-  pickLocalInstallPath: {
-    path: string | null
-  }
-  listHotkeys: {
-    hotkeys: GlobalHotkeyBinding[]
-    conflicts: HotkeyConflictInfo[]
-  }
-  setHotkey: {
-    binding: GlobalHotkeyBinding
-    hotkeys: GlobalHotkeyBinding[]
-    conflicts: HotkeyConflictInfo[]
-  }
-  removeHotkey: {
-    removed: boolean
-    hotkeys: GlobalHotkeyBinding[]
-    conflicts: HotkeyConflictInfo[]
-  }
-  getHelperStatus: HelperStatusInfo
-  ensureHelperInstalled: HelperStatusInfo
-  openAppFloating: {
-    ok: boolean
-    visible: boolean
-  }
-  closeAppFloating: {
-    ok: boolean
-    visible: boolean
-  }
-  listHiddenSessionIds: {
-    sessionIds: string[]
-  }
+export interface LaunchAppRequest {
+  appId: string
 }
 
-export interface AppCenterRpcError {
-  code: string
-  message: string
-  details: Record<string, unknown>
+export interface LaunchAppResult {
+  bundlePath: string
+  launched: boolean
+  mode?: AppDisplayMode
 }
 
-export type AppCenterRpcResponse<M extends AppCenterRpcMethod> =
-  | { ok: true; value: AppCenterRpcResults[M] }
-  | { ok: false; error: AppCenterRpcError }
+export interface QuitAppRequest {
+  appId: string
+}
 
-export const APP_CENTER_RPC_CHANNEL = '/app-center'
+export interface QuitAppResult {
+  quitAttempted: boolean
+  signaledPids: number[]
+}
+
+export interface RepackAppRequest {
+  appId: string
+  relaunch?: boolean
+}
+
+export interface RepackAppResult {
+  bundlePath: string
+  signed: boolean
+  relaunched?: boolean
+}
+
+export interface DeleteAppRequest {
+  appId: string
+  removeFiles?: boolean
+}
+
+export interface DeleteAppResult {
+  deleted: true
+}
+
+export interface UpdateAppMetaRequest {
+  appId: string
+  name?: string
+  description?: string
+  iconSvg?: string
+  iconDataUrl?: string
+  displayMode?: AppDisplayMode
+}
+
+export interface UpdateCapabilitiesRequest {
+  appId: string
+  capabilities: Partial<AppCapabilities>
+  cuaPolicy?: CuaPolicy
+}
+
+export interface InspectInstallSourceRequest {
+  sourceType: InstallSourceType
+  location: string
+  ref?: string
+  subpath?: string
+}
+
+export interface ConfirmInstallAppRequest {
+  stagingId: string
+  candidateIndex?: number
+  appId?: string
+  name?: string
+  displayMode: AppDisplayMode
+  overwrite?: boolean
+}
+
+export interface CancelInstallStagingRequest {
+  stagingId: string
+}
+
+export interface CancelInstallStagingResult {
+  canceled: boolean
+}
+
+export interface CheckAppUpdateRequest {
+  appId: string
+}
+
+export interface CheckAppUpdateResult {
+  hasUpdate: boolean
+  currentVersion: string
+  latestVersion?: string
+  reason?: string
+}
+
+export interface UpdateInstalledAppRequest {
+  appId: string
+}
+
+export interface InstallBuiltinAppRequest {
+  builtinId: string
+  displayMode?: AppDisplayMode
+  overwrite?: boolean
+}
+
+export interface PickLocalInstallPathRequest {
+  kind: 'directory' | 'archive'
+}
+
+export interface PickLocalInstallPathResult {
+  path: string | null
+}
+
+export interface ListExposedCapabilitiesRequest {
+  appId?: string
+}
+
+export interface ListExposedCapabilitiesResult {
+  capabilities: ExposedCapabilityInfo[]
+}
+
+export interface GetCapabilitySchemaRequest {
+  appId: string
+  action: string
+}
+
+export interface GetCapabilitySchemaResult {
+  capability: ExposedCapabilityInfo
+}
+
+export interface InvokeCapabilityRequest {
+  appId: string
+  action: string
+  input?: unknown
+  options?: CapabilityInvokeOptions
+}
+
+export interface ListAppsResult {
+  apps: AppSummary[]
+}
+
+export interface AppResult {
+  app: AppSummary
+}
+
+export interface ListBuiltinAppsResult {
+  builtins: BuiltinAppCatalogItem[]
+}
+
+/* ---- Domain 2: appCenterBuilds ---- */
+
+export interface StartCreateRequest {
+  idea: string
+  mode?: UserMode
+  name?: string
+  skipSelfVerify?: boolean
+  model?: ModelSelectionChoice
+}
+
+export interface StartCreateResult {
+  appId: string
+  appDir: string
+  sessionId: string
+  presetId: string
+}
+
+export interface StartIterateRequest {
+  appId: string
+  instruction?: string
+  skipSelfVerify?: boolean
+  model?: ModelSelectionChoice
+}
+
+export interface StartIterateResult {
+  sessionId: string
+  presetId: string
+}
+
+export interface GetCreationPromptStatusRequest {
+  sessionId: string
+}
+
+export interface ReadVisualFileRequest {
+  sessionId?: string
+  appId?: string
+  visualPath: string
+}
+
+export interface ReadVisualFileResult {
+  html: string
+  resolvedPath: string
+}
+
+export interface SelectSessionModelRequest {
+  sessionId: string
+  provider: string
+  model: string
+  reasoningEffort?: string
+}
+
+export interface SelectSessionModelResult {
+  ok: boolean
+}
+
+export interface ListHiddenSessionIdsResult {
+  sessionIds: string[]
+}
+
+/* ---- Domain 3: appCenterHelper ---- */
+
+export interface EnsureHelperInstalledRequest {
+  relaunch?: boolean
+}
+
+export interface ListHotkeysResult {
+  hotkeys: GlobalHotkeyBinding[]
+  conflicts: HotkeyConflictInfo[]
+}
+
+export interface SetHotkeyRequest {
+  binding: GlobalHotkeyBinding
+}
+
+export interface SetHotkeyResult {
+  binding: GlobalHotkeyBinding
+  hotkeys: GlobalHotkeyBinding[]
+  conflicts: HotkeyConflictInfo[]
+}
+
+export interface RemoveHotkeyRequest {
+  id: string
+}
+
+export interface RemoveHotkeyResult {
+  removed: boolean
+  hotkeys: GlobalHotkeyBinding[]
+  conflicts: HotkeyConflictInfo[]
+}
+
+export interface OpenAppFloatingRequest {
+  appId: string
+  mode?: 'capsule' | 'panel'
+  width?: number
+  height?: number
+  x?: number
+  y?: number
+  entry?: string
+}
+
+export interface CloseAppFloatingRequest {
+  appId: string
+}
+
+export interface AppFloatingResult {
+  ok: boolean
+  visible: boolean
+}
+
+/* ---- Domain 4: appCenterSettings ---- */
+
+export interface SetModeRequest {
+  mode: UserMode
+}
+
+export interface SetModeResult {
+  mode: UserMode
+}
+
+export interface CompleteOnboardingRequest {
+  version: number
+  mode: UserMode
+  pluginScopes: PluginScopes
+}
+
+export interface CompleteOnboardingResult {
+  onboardingCompletedVersion: number
+  mode: UserMode
+  pluginScopes: PluginScopes
+}
+
+export interface SetPluginScopesRequest {
+  pluginScopes: Partial<PluginScopes>
+}
+
+export interface SetPluginScopesResult {
+  pluginScopes: PluginScopes
+}
+
+export interface SetAppModelsRequest {
+  primary?: ModelSelectionChoice | null
+  auxiliary?: ModelSelectionChoice | null
+}
+
+export interface SetAppModelsResult {
+  appModels: AppModelsState
+}
+
+export interface SetLlmMaxConcurrencyRequest {
+  maxConcurrency: number
+}
+
+export interface SetLlmMaxConcurrencyResult {
+  llmMaxConcurrency: number
+  llmQueue: LlmQueueStats
+}
+
+export interface SetDefaultCuaPolicyRequest {
+  policy: DefaultCuaPolicy
+}
+
+export interface SetDefaultCuaPolicyResult {
+  defaultCuaPolicy: DefaultCuaPolicy
+}
+
+export interface ResolveApprovalRequest {
+  approvalId: string
+  decision: CapabilityApprovalDecision
+}
+
+export interface ResolveApprovalResult {
+  ok: true
+}
+
+export interface SyncVoiceRemoteResult {
+  voice: VoiceStatusInfo
+}
+
+export interface OpenPathInFinderRequest {
+  target: 'appsDir' | 'applicationsDir' | 'appDir' | 'bundle'
+  appId?: string
+}
+
+export interface OpenPathInFinderResult {
+  opened: boolean
+  path: string
+}
+
+export interface AutoFixDiagnosticsRequest {
+  checkIds?: string[]
+}
+
+export interface AutoFixDiagnosticsResult {
+  fixed: string[]
+  report: DiagnosticsReport
+}
+
+export interface ConsumePendingNavResult {
+  nav: PendingNavIntent | null
+}
+
 export const APP_CENTER_MODE_STORAGE_KEY = 'dsh-app-center.mode.v1'
 export const APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY = 'dsh-app-center.onboardingVersion.v1'
 export const APP_CENTER_SKIP_VERIFY_STORAGE_KEY = 'dsh-app-center.skipSelfVerify.v1'
@@ -1007,4 +1098,64 @@ export function normalizeCapabilities(
     skills: Boolean(input?.skills ?? false),
     workspace: Boolean(input?.workspace ?? true),
   }
+}
+
+const ACTION_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/
+
+export function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const rec = raw as Record<string, unknown>
+  if (!Array.isArray(rec.actions)) return undefined
+  const actions: AppProvidedAction[] = []
+  const seen = new Set<string>()
+  for (const item of rec.actions) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const a = item as Record<string, unknown>
+    const name = typeof a.name === 'string' ? a.name.trim() : ''
+    if (!name || !ACTION_NAME_PATTERN.test(name) || seen.has(name)) continue
+    const mode: AppProvidedActionMode = a.mode === 'ui-rpc' ? 'ui-rpc' : 'headless'
+    const description =
+      typeof a.description === 'string' && a.description.trim()
+        ? a.description.trim()
+        : `${name} action`
+    const handler =
+      typeof a.handler === 'string' && a.handler.trim() ? a.handler.trim() : undefined
+    if (mode === 'headless' && !handler) continue
+    const wakeMode: AppProvidedActionWakeMode | undefined =
+      a.wakeMode === 'auto' ||
+      a.wakeMode === 'sidebar' ||
+      a.wakeMode === 'floating' ||
+      a.wakeMode === 'app' ||
+      a.wakeMode === 'none'
+        ? a.wakeMode
+        : mode === 'ui-rpc'
+          ? 'auto'
+          : undefined
+    const timeoutMs =
+      typeof a.timeoutMs === 'number' && Number.isFinite(a.timeoutMs) && a.timeoutMs > 0
+        ? Math.min(60_000, Math.max(500, Math.floor(a.timeoutMs)))
+        : undefined
+    const inputSchema =
+      a.inputSchema && typeof a.inputSchema === 'object' && !Array.isArray(a.inputSchema)
+        ? (a.inputSchema as Record<string, unknown>)
+        : { type: 'object', properties: {}, additionalProperties: true }
+    const outputSchema =
+      a.outputSchema && typeof a.outputSchema === 'object' && !Array.isArray(a.outputSchema)
+        ? (a.outputSchema as Record<string, unknown>)
+        : undefined
+    const readOnly = a.readOnly === true
+    seen.add(name)
+    actions.push({
+      name,
+      description,
+      mode,
+      ...(handler ? { handler } : {}),
+      ...(wakeMode ? { wakeMode } : {}),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+      inputSchema,
+      ...(outputSchema ? { outputSchema } : {}),
+      readOnly,
+    })
+  }
+  return actions.length > 0 ? { actions } : undefined
 }

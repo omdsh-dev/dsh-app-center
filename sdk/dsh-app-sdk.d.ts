@@ -191,6 +191,53 @@ export interface NetFetchResult {
   byteLength: number
 }
 
+export interface ExposedCapabilityDescriptor {
+  appId: string
+  appName: string
+  namespace: string
+  endpoint: string
+  action: string
+  description: string
+  mode: 'headless' | 'ui-rpc'
+  wakeMode?: 'auto' | 'sidebar' | 'floating' | 'app' | 'none'
+  timeoutMs?: number
+  readOnly: boolean
+  inputSchema: Record<string, unknown>
+  outputSchema?: Record<string, unknown>
+  online: boolean
+}
+
+export interface CapabilityInvokeOptions {
+  autoWake?: boolean
+  timeoutMs?: number
+}
+
+export interface CapabilityInvokeResult {
+  ok: boolean
+  appId: string
+  action: string
+  mode: 'headless' | 'ui-rpc'
+  woke?: boolean
+  durationMs: number
+  result?: unknown
+  error?: string
+}
+
+export interface DSHCapabilitiesAPI {
+  registerHandler<Input = unknown, Output = unknown>(
+    action: string,
+    fn: (input: Input) => Output | Promise<Output>,
+  ): () => void
+  unregisterHandler(action: string): void
+  list(appId?: string): Promise<{ ok: boolean; capabilities: ExposedCapabilityDescriptor[] }>
+  invoke(
+    appId: string,
+    action: string,
+    input?: unknown,
+    options?: CapabilityInvokeOptions,
+  ): Promise<CapabilityInvokeResult>
+}
+
 export interface DSHAppEmbedConfig {
   appId: string
   token: string
@@ -756,6 +803,7 @@ export interface DSHAppClient {
   net: {
     fetch(url: string, opts?: NetFetchOptions): Promise<NetFetchResult>
   }
+  capabilities: DSHCapabilitiesAPI
   app: DSHNativeAppAPI
   quickEdit: DSHNativeQuickEditAPI
   window: DSHNativeWindowAPI

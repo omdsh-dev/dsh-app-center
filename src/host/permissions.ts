@@ -48,6 +48,8 @@ export class PermissionManager {
   private readonly approvalTimeoutMs: number
   private readonly registry: PermissionRegistryAdapter
   private readonly externalPrompter?: ExternalApprovalPrompter
+  private readonly changeListeners = new Set<(pending: CapabilityApprovalRequest[]) => void>()
+  private readonly requestListeners = new Set<(request: CapabilityApprovalRequest) => void>()
 
   constructor(
     registry: PermissionRegistryAdapter,
@@ -59,6 +61,41 @@ export class PermissionManager {
     this.registry = registry
     this.approvalTimeoutMs = options?.approvalTimeoutMs ?? 60_000
     this.externalPrompter = options?.externalPrompter
+  }
+
+  onChange(listener: (pending: CapabilityApprovalRequest[]) => void): () => void {
+    this.changeListeners.add(listener)
+    return () => {
+      this.changeListeners.delete(listener)
+    }
+  }
+
+  onApprovalRequested(listener: (request: CapabilityApprovalRequest) => void): () => void {
+    this.requestListeners.add(listener)
+    return () => {
+      this.requestListeners.delete(listener)
+    }
+  }
+
+  private emitChanged(): void {
+    const snapshot = this.listPendingApprovals()
+    for (const listener of [...this.changeListeners]) {
+      try {
+        listener(snapshot)
+      } catch {
+        // ignore listener failure
+      }
+    }
+  }
+
+  private emitRequested(request: CapabilityApprovalRequest): void {
+    for (const listener of [...this.requestListeners]) {
+      try {
+        listener(request)
+      } catch {
+        // ignore listener failure
+      }
+    }
   }
 
   listPendingApprovals(): CapabilityApprovalRequest[] {
@@ -143,6 +180,7 @@ export class PermissionManager {
           } catch {
             // ignore
           }
+          this.emitChanged()
           resolve('timeout')
         }, this.approvalTimeoutMs),
         resolve,
@@ -150,6 +188,8 @@ export class PermissionManager {
       if (typeof entry.timer.unref === 'function') entry.timer.unref()
 
       this.pending.set(approvalId, entry)
+      this.emitRequested(request)
+      this.emitChanged()
 
       // Launch dedicated macOS floating approval popup so the user does not have to switch to DSH
       if (this.externalPrompter) {
@@ -201,6 +241,7 @@ export class PermissionManager {
     } catch {
       // ignore
     }
+    this.emitChanged()
     entry.resolve(decision)
     return true
   }

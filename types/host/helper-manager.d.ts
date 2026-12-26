@@ -1,0 +1,136 @@
+import type { GlobalHotkeyBinding, HelperStatusInfo, HotkeyConflictInfo } from '../shared/types.js';
+export declare const HELPER_BUNDLE_ID = "com.deepseek.dsh.app-center.helper";
+export declare const HELPER_APP_NAME = "DSH App Center Helper.app";
+export declare const HELPER_EXECUTABLE_NAME = "dsh-app-helper";
+export interface HelperRuntimeRecord {
+    pid: number;
+    port: number;
+    token: string;
+    binarySha?: string;
+    capabilities?: {
+        mic?: boolean;
+        hotkey?: boolean;
+        floating?: boolean;
+    };
+}
+export interface FloatingOpenRequest {
+    appId: string;
+    url: string;
+    title?: string;
+    width?: number;
+    height?: number;
+    x?: number;
+    y?: number;
+    mode?: 'capsule' | 'panel';
+    alwaysOnTop?: boolean;
+    resizable?: boolean;
+    movable?: boolean;
+}
+export interface FloatingToggleRequest extends Partial<FloatingOpenRequest> {
+    appId: string;
+}
+export interface FloatingResizeRequest {
+    appId: string;
+    width: number;
+    height: number;
+    animate?: boolean;
+}
+export interface HelperManagerOptions {
+    dataDir: string;
+    pluginRoot: string;
+    helperBinaryPath?: string;
+    skipCodesign?: boolean;
+    disabled?: boolean;
+    fetchImpl?: typeof fetch;
+    mockControlBaseUrl?: string;
+    mockToken?: string;
+}
+export declare function buildHelperInfoPlist(): string;
+export declare class HelperManager {
+    readonly dataDir: string;
+    readonly pluginRoot: string;
+    readonly helperDir: string;
+    readonly bundlePath: string;
+    readonly runtimeFilePath: string;
+    readonly tokenFilePath: string;
+    private readonly helperBinaryPath;
+    private readonly skipCodesign;
+    private readonly disabled;
+    private readonly fetchImpl;
+    private readonly mockControlBaseUrl?;
+    private readonly mockToken?;
+    private bridgeUrl;
+    private child;
+    private lastConflicts;
+    private ensureInFlight;
+    constructor(options: HelperManagerOptions);
+    setBridgeUrl(url: string): void;
+    getHelperToken(): string;
+    verifyHelperToken(candidate: string): boolean;
+    getLastHotkeyConflicts(): HotkeyConflictInfo[];
+    private getExpectedBinarySha;
+    private getInstalledBinarySha;
+    isInstalled(): boolean;
+    /**
+     * Installs or updates `DSH App Center Helper.app` ONLY when missing or when
+     * `dsh-app-helper` SHA-256 changes. Never re-signs an up-to-date Helper bundle.
+     */
+    ensureInstalled(options?: {
+        force?: boolean;
+    }): {
+        installed: boolean;
+        updated: boolean;
+        binarySha?: string;
+        error?: string;
+    };
+    private readRuntimeFile;
+    private probeHealth;
+    private stopLocalProcess;
+    ensureRunning(options?: {
+        relaunch?: boolean;
+    }): Promise<HelperRuntimeRecord | null>;
+    private requestHelper;
+    getStatus(options?: {
+        ensure?: boolean;
+        relaunch?: boolean;
+    }): Promise<HelperStatusInfo>;
+    micStart(): Promise<{
+        ok: boolean;
+        recordingId?: string;
+    }>;
+    micLevel(): Promise<{
+        ok: boolean;
+        recording: boolean;
+        level: number;
+        durationMs: number;
+    }>;
+    micStop(): Promise<{
+        ok: boolean;
+        wavBase64: string;
+        durationMs: number;
+    }>;
+    micCancel(): Promise<{
+        ok: boolean;
+    }>;
+    syncHotkeys(bindings: GlobalHotkeyBinding[]): Promise<{
+        ok: boolean;
+        registered: string[];
+        conflicts: HotkeyConflictInfo[];
+    }>;
+    floatingOpen(opts: FloatingOpenRequest): Promise<{
+        ok: boolean;
+        visible: boolean;
+    }>;
+    floatingToggle(opts: FloatingToggleRequest): Promise<{
+        ok: boolean;
+        visible: boolean;
+    }>;
+    floatingResize(opts: FloatingResizeRequest): Promise<{
+        ok: boolean;
+    }>;
+    floatingClose(appId: string): Promise<{
+        ok: boolean;
+        visible?: boolean;
+    }>;
+    dispose(): void;
+}

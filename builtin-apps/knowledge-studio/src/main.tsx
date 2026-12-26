@@ -101,6 +101,7 @@ function SuijiApp() {
   const [activeView, setActiveView] = useState<ActiveCenterView>('home')
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null)
   const [activeNoteMd, setActiveNoteMd] = useState('')
+  const [highlightQuery, setHighlightQuery] = useState<string | null>(null)
   const [activeExportId, setActiveExportId] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<NoteViewMode>('read')
   const [searchQuery, setSearchQuery] = useState('')
@@ -122,6 +123,7 @@ function SuijiApp() {
   const [attachments, setAttachments] = useState<ContextAttachment[]>([])
 
   const hiddenFileInputRef = useRef<HTMLInputElement | null>(null)
+  const vaultReadyRef = useRef<Promise<unknown> | null>(null)
   const activeNoteIdRef = useRef<string | null>(null)
   activeNoteIdRef.current = activeNoteId
   const activeViewRef = useRef<ActiveCenterView>('home')
@@ -140,8 +142,11 @@ function SuijiApp() {
     initGenuiAssetBase()
     let cancelled = false
 
+    const initPromise = vault.init()
+    vaultReadyRef.current = initPromise
+
     void (async () => {
-      await vault.init()
+      await initPromise
       if (cancelled) return
       bumpVault()
 
@@ -231,18 +236,96 @@ function SuijiApp() {
 
   const handleSelectHome = useCallback(() => {
     setActiveExportId(null)
+    setHighlightQuery(null)
     setActiveView('home')
   }, [])
 
-  const handleSelectNote = useCallback(async (id: string) => {
+  const handleSelectNote = useCallback(async (id: string, highlight?: string | null) => {
     const item = vault.getItemById(id)
     if (!item) return
     setActiveExportId(null)
     setActiveNoteId(id)
+    setHighlightQuery(highlight && highlight.trim() ? highlight.trim() : null)
     setActiveView('note')
     const md = await vault.getNoteContent(item)
     setActiveNoteMd(md)
   }, [])
+
+  // Register exposed ui-rpc capability: `app.knowledge-studio/openNote`
+  useEffect(() => {
+    const caps = window.DSHApp?.capabilities
+    if (!caps?.registerHandler) return
+
+    const resolveTargetNote = (reqPath: string, reqTitle: string): KnowledgeItem | undefined => {
+      const items = vault.getIndex().items
+      const normPath = reqPath.replace(/\\/g, '/').replace(/^\/+/, '').trim()
+      if (normPath) {
+        const lower = normPath.toLowerCase()
+        const withMd = lower.endsWith('.md') ? lower : `${lower}.md`
+        const byPath =
+          items.find((it) => it.notePath === normPath || it.id === normPath) ||
+          items.find((it) => it.notePath.toLowerCase() === lower || it.notePath.toLowerCase() === withMd) ||
+          items.find((it) => it.notePath.toLowerCase().endsWith(`/${lower}`) || it.notePath.toLowerCase().endsWith(`/${withMd}`))
+        if (byPath) return byPath
+      }
+      if (reqTitle) {
+        const byTitle = vault.findItemByTitle(reqTitle)
+        if (byTitle) return byTitle
+        const lowerTitle = reqTitle.toLowerCase()
+        const fuzzy = items.find(
+          (it) =>
+            it.title.toLowerCase().includes(lowerTitle) ||
+            (it.aliases || []).some((a) => a.toLowerCase().includes(lowerTitle)),
+        )
+        if (fuzzy) return fuzzy
+      }
+      if (normPath) {
+        const fallback = vault.findItemByTitle(normPath)
+        if (fallback) return fallback
+      }
+      return undefined
+    }
+
+    const dispose = caps.registerHandler('openNote', async (rawInput) => {
+      const input = rawInput && typeof rawInput === 'object' ? rawInput : {}
+      const reqPath = typeof input.path === 'string' ? input.path.trim() : ''
+      const reqTitle = typeof input.title === 'string' ? input.title.trim() : ''
+      const highlight = typeof input.highlight === 'string' ? input.highlight.trim() : ''
+
+      if (!reqPath && !reqTitle) {
+        throw new Error('openNote requires at least `path` or `title`.')
+      }
+
+      if (vaultReadyRef.current) {
+        await vaultReadyRef.current
+      } else {
+        await vault.init()
+      }
+
+      let found = resolveTargetNote(reqPath, reqTitle)
+      if (!found) {
+        await vault.reload()
+        bumpVault()
+        found = resolveTargetNote(reqPath, reqTitle)
+      }
+      if (!found) {
+        throw new Error(`未找到笔记：${reqPath || reqTitle}`)
+      }
+
+      await handleSelectNote(found.id, highlight || null)
+      window.DSHApp?.window?.focus?.().catch(() => {})
+      return {
+        opened: true,
+        path: found.notePath,
+        title: found.title,
+        highlighted: Boolean(highlight),
+      }
+    })
+
+    return () => {
+      dispose()
+    }
+  }, [bumpVault, handleSelectNote])
 
   const handleSelectExport = useCallback((id: string) => {
     setActiveExportId(id)
@@ -1140,6 +1223,8 @@ function SuijiApp() {
               viewMode={viewMode}
               backlinks={activeBacklinks}
               relatedExports={relatedExports}
+              highlightQuery={highlightQuery}
+              onClearHighlight={() => setHighlightQuery(null)}
               onGoHome={handleSelectHome}
               onChangeViewMode={setViewMode}
               onSaveNote={(patch) => void handleSaveNote(patch)}

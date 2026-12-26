@@ -1,11 +1,22 @@
 # 路线图与未决问题
 
+## 已完成（`0.8.0` 原生 Cordis + Typert + Per-APP 能力暴露 + Slots/Store 主线）
+
+- **原生 Cordis 4 + Typert 域服务与实时推送流（彻底移除旧 `/app-center` Connection RPC）**：
+  - 将 Host 能力拆分为 4 个领域 `TypertRemoteService`（`appCenterApps`、`appCenterBuilds`、`appCenterHelper`、`appCenterSettings`，含 `@Remote({ mode: 'stream' }) watchEvents` 实时事件流）与聚合门面 `ctx.appCenter`（含直连 LLM 队列与第三方宿主扩展点），通过 `./typert`、`./remote`、`./types` 导出完整 Zod + JSON Schema 反射并注册到 `ctx.typert`；所有写操作远程调用强制 `owner` 主体鉴权。
+  - 配套子模块 `packages/dsh-better-ptc`（`betterPtc`）与 `packages/dsh-better-ask-user`（`betterAskUser` + Client `SlotFactory` `'better-ask-user.embedded-panel'`）同步升级为标准 Cordis + Typert 服务。
+- **Per-APP 动态能力暴露引擎（`app.<appId>/*`）**：
+  - 支持在 `app.json` 中声明 `provides.actions`（含 `inputSchema` / `outputSchema` JSON Schema），由 `src/host/app-capabilities.ts` 与 `src/shared/json-schema-zod.ts` 动态注册/回收每个 APP 独立的 Cordis Fiber 与 Typert 服务；提供 `headless`（隔离 Node 子进程，stdin/stdout JSON）与 `ui-rpc`（Bridge WS `capability:invoke`/`capability:result` 帧 + 离线自动唤醒）双执行模式，以及跨 APP 调用 SDK `DSHApp.capabilities.*` 与 Bridge `/v1/capabilities` 路由。
+  - 在内置旗舰应用「随记」（`builtin-apps/knowledge-studio` v2.2.0）落地双模式参考实现：`searchNotes`（`headless` + `handlers/search-notes.mjs`）与 `openNote`（`ui-rpc` + `wakeMode: 'auto'`）。
+- **前端 `dsh-client-ui-slots` + `dsh-client-store` 声明式组合架构**：
+  - Client 通过 `ctx.remote.$mount(TYPERT_REMOTE)` 挂载 4 域远程服务并接入 `appCenterSettings/watchEvents` 流，彻底消除 3 秒轮询与 `window.CustomEvent` DOM 总线；通过 `src/client/store.ts` 与 `ctx.appCenterClient` 消除组件裸 `ctx` 透传；开放 8 个 `app-center.*` 子槽位、注册 `plugins.row.config` 快捷配置行与 `'app-center.embedded-app'` 组件工厂，并在 `CreateStudio` 复用 `'better-ask-user.embedded-panel'`。
+
 ## 已完成（`0.6.1` 升级主线）
 
 - **单一常驻 Helper 与零 TCC 用户 `.app` 架构**：
   - 新增 `native/AppCenterHelper.swift` → `native/bin/dsh-app-helper`（`+ .sha256`）与 `src/host/helper-manager.ts`，安装为唯一常驻 `~/.dsh/app-center/helper/DSH App Center Helper.app`（`LSUIElement = true`），集中持有麦克风 TCC、Carbon 全局快捷键与非抢焦 `FloatingNSPanel` 悬浮胶囊。
   - 从用户 `.app` `Info.plist` 彻底移除 `NSMicrophoneUsageDescription`（由 `scripts/check.mjs` 静态守护），重打包永不重复触发系统权限弹窗；`./native/build.sh` 统一构建并自测 `dsh-app-shell` 与 `dsh-app-helper`。
-  - Bridge 暴露 `/v1/stt/record/{start,level,stop,cancel}`、`/v1/floating/{open,toggle,resize,close}`、`/v1/internal/helper/event`、`/sdk/genui-assets/:file` 与 Obsidian 完整文件系统路由 `/v1/system/{delete-file,rename-file,mkdir}`；共 43 个 RPC 支持集中快捷键管理（含冲突检测）、Helper 状态/安装、悬浮窗呼出、隐藏会话列表与全局直连 LLM 并发上限调整（`setLlmMaxConcurrency`）。
+  - Bridge 暴露 `/v1/stt/record/{start,level,stop,cancel}`、`/v1/floating/{open,toggle,resize,close}`、`/v1/internal/helper/event`、`/sdk/genui-assets/:file` 与 Obsidian 完整文件系统路由 `/v1/system/{delete-file,rename-file,mkdir}`；配合集中快捷键管理（含冲突检测）、Helper 状态/安装、悬浮窗呼出、隐藏会话列表与全局直连 LLM 并发上限调整。
 - **可复用 UI 包 `@deepseek-ai/dsh-app-ui` 与官方 `@changfenhuang/dsh-genui` 集成**：
   - `@deepseek-ai/dsh-app-ui`：按 `/uiux-design` 规范封装 `AgentOutputView`（统一 `build` / `chat` 模式、内置历史切换抽屉与 ```` ```dsh-ui ```` 围栏路由）、`ResizablePanel` / `ResizeHandle` / `useResizableWidth`（全屏拖拽护盾 + 宽度持久化）、`CompactChatDock`、`QuickEditOverlay`、`MarkdownRich`、`TimelineView`、`VoiceButton` 与 `./browser` 包。
   - 官方 `@changfenhuang/dsh-genui`：直接作为标准 npm 依赖挂载在 `cordis.patch.yml`（`id: genui`），Host Bridge 离线代理其懒加载运行时资产，内置与自建 APP 通过 `@changfenhuang/dsh-genui/embed`（`GenuiBlock`）统一渲染交互式图表、Mermaid 与 3D 视图。

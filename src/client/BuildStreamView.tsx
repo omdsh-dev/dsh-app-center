@@ -11,19 +11,21 @@
 import React, { useMemo } from 'react'
 import {
   AgentOutputView,
+  MarkdownRich,
   formatElapsedMmSs,
   formatLiveActivityLabel as formatDuiLiveActivityLabel,
-} from '../../packages/dsh-app-ui/src/AgentOutputView'
-import { MarkdownRich } from '../../packages/dsh-app-ui/src/MarkdownRich'
-import type { ChatMessage, LiveActivityState } from '../../packages/dsh-app-ui/src/types'
+  type ChatMessage,
+  type LiveActivityState,
+} from '../../packages/dsh-app-ui/dist/index.js'
 import { formatText } from './locale'
 import { ModelSelector } from './ModelSelector'
-import { TimelineView } from './TimelineView'
+import { TimelineView, type TimelineSessionSource } from './TimelineView'
 import type {
-  DshClientContext,
   LiveBuildActivity,
+  ModelBridge,
   ModelCatalogPayload,
   ModelSelectionChoice,
+  SpeechBridge,
   TranslateFn,
 } from './types'
 import { VoiceHoldButton } from './VoiceHoldButton'
@@ -170,7 +172,9 @@ export function CompactMarkdown({ text }: { text: string }) {
 }
 
 export interface BuildStreamViewProps {
-  ctx?: DshClientContext
+  sessionBridge?: TimelineSessionSource
+  modelBridge?: ModelBridge
+  speechBridge?: SpeechBridge
   t: TranslateFn
   sessionId: string
   appId?: string
@@ -215,7 +219,9 @@ export interface BuildStreamViewProps {
 }
 
 export function BuildStreamView({
-  ctx,
+  sessionBridge,
+  modelBridge,
+  speechBridge,
   t,
   sessionId,
   appName,
@@ -262,9 +268,9 @@ export function BuildStreamView({
     onSteerChange(trimmed ? `${trimmed} ${text}` : text)
   }
 
-  const customTimelineNode = ctx ? (
+  const customTimelineNode = sessionBridge ? (
     <TimelineView
-      ctx={ctx}
+      sessionBridge={sessionBridge}
       t={t}
       sessionId={sessionId}
       running={isRunning}
@@ -276,7 +282,6 @@ export function BuildStreamView({
     />
   ) : fallbackTimeline !== undefined && fallbackTimeline !== null ? (
     <TimelineView
-      ctx={{} as DshClientContext}
       t={t}
       sessionId={sessionId}
       running={isRunning}
@@ -291,7 +296,7 @@ export function BuildStreamView({
   const composerTrailing = (
     <>
       <ModelSelector
-        ctx={ctx}
+        modelBridge={modelBridge}
         t={t}
         sessionId={sessionId}
         value={selectedModel}
@@ -301,9 +306,9 @@ export function BuildStreamView({
         loadCatalogOverride={loadCatalogOverride}
         selectModelOverride={selectModelOverride}
       />
-      {(ctx || transcribeAudioOverride) && (
+      {(speechBridge || transcribeAudioOverride) && (
         <VoiceHoldButton
-          ctx={ctx}
+          speechBridge={speechBridge}
           t={t}
           speechAvailable={speechAvailable}
           variant="pill"

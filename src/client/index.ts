@@ -1,48 +1,108 @@
 /**
  * APP 中心 — DSH Desktop macOS client plugin entry point.
  *
- * Strictly gates on `document.documentElement.dataset.platform === 'darwin'`:
- * - Registers core App Center slots:
- *   1. `sidebar.panellist` (`id: 'app-center'`, `order: 20`)
- *   2. keyed `main` (`key: 'app-center'`)
- * - Dynamically registers/disposes DSH sidebar + embedded main slots for every
- *   App Center app where `hasMainView !== false` and `displayMode` is `'sidebar'`
- *   or `'both'` (`id/key: 'app-center-app:<appId>'`, `order: 30 + idx`), synced on
- *   startup and live via `dsh-app-center:apps-updated`.
- * - Provides `appCenterAskInterceptor` & `betterAskScope` so `dsh-better-ask-user`
- *   respects the live `pluginScopes.betterAsk` setting (`app-center-only` vs `all`)
- *   and yields via `next()` to official `ui-user-questions` for out-of-scope sessions.
+ * Full official DSH Cordis + `dsh-client-ui-slots` + `dsh-client-store` + Typert Remote architecture:
+ * - Strictly gates on `document.documentElement.dataset.platform === 'darwin'`.
+ * - Mounts `TYPERT_REMOTE` via `ctx.remote.$mount(TYPERT_REMOTE)` so `remote.appCenterApps`,
+ *   `remote.appCenterBuilds`, `remote.appCenterHelper`, and `remote.appCenterSettings` are live
+ *   Cordis services and dynamically discoverable via `ctx.typert.remotes`.
+ * - Owns a reactive `@deepseek-ai/dsh-client-store` (`defineStore`) updated live via the Host
+ *   Typert push stream `appCenterSettings/watchEvents(signal)` (ZERO 3s polling & ZERO
+ *   `window.CustomEvent` DOM event bus hacks!).
+ * - Registers:
+ *   1. Component Factory `'app-center.embedded-app'` (`ctx.slots.registerFactory`)
+ *   2. `sidebar.panellist` (`id: 'app-center'`, `order: 20`)
+ *   3. `main` (`key: 'app-center'`, `store`, `locale: 'app-center'`, `children`, `inject`)
+ *   4. `plugins.row.config` (`key: 'dsh-app-center#app-center'`, `SettingsRowEntry`)
+ *   5. Dynamic `sidebar.panellist` + `main` (`app-center-app:<id>`) slots rendering
+ *      `renderFactorySlot('app-center.embedded-app', ...)`
+ * - Provides typed client Cordis services: `ctx.appCenterClient`, `appCenterAskInterceptor`,
+ *   and `betterAskScope`.
  */
 import React, { useSyncExternalStore } from 'react'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { TYPERT_REMOTE } from '../shared/typert'
 import { AppCenterPage } from './AppCenterPage'
+import {
+  APP_CENTER_MAIN_CHILDREN,
+  type AppCenterClientService,
+  type AppCenterMainInjected,
+  type EmbeddedAppFactoryProps,
+  type EmbeddedAppInjected,
+  type SettingsRowInjected,
+} from './contract/slots'
 import { EmbeddedAppView } from './EmbeddedAppView'
 import { AppFallbackIcon, SidebarIcon } from './icons'
 import { en, NS, zh } from './locale'
 import {
-  APPS_UPDATED_EVENT,
-  PLUGIN_SCOPES_UPDATED_EVENT,
-  callAppCenterRpc,
+  createAppCenterApi,
+  createModelBridge,
+  createSessionBridge,
+  createSpeechBridge,
   getClientService,
+  isUserMode,
+  openWatchEventsStream,
+  readStoredMode,
+  readStoredOnboardingVersion,
   registerInjectedLayoutService,
   registerInjectedRemoteNamespace,
   resolveAppIconUrl,
+  selectDshPanel,
   sidebarPanelIdForApp,
+  writeStoredMode,
+  writeStoredOnboardingVersion,
 } from './rpc'
+import { SettingsRowEntry } from './SettingsRowEntry'
+import { createAppCenterStore } from './store'
 import {
   DEFAULT_PLUGIN_SCOPES,
   normalizePluginScopes,
   type AppCenterAskInterceptor,
+  type AppCenterStreamEvent,
   type AppSummary,
   type AskWaterfallHandler,
   type BetterAskScopeProvider,
   type BetterAskUserClientScopeService,
   type DshClientContext,
   type PendingNavIntent,
+  type PluginScopeMode,
   type PluginScopes,
   type TranslateFn,
+  type UserMode,
 } from './types'
 
+export type {
+  AppCenterApi,
+  AppCenterChildSlotKey,
+  AppCenterClientService,
+  AppCenterMainInjected,
+  AppCenterMainSlotProps,
+  AppCenterRenderFactorySlot,
+  AppCenterRenderSlot,
+  BetterAskEmbeddedPanelProps,
+  EmbeddedAppFactoryProps,
+  EmbeddedAppInjected,
+  SettingsRowConfigProps,
+  SettingsRowInjected,
+} from './contract/slots'
+export type {
+  AppCenterNotice,
+  AppCenterPageView,
+  AppCenterStoreActions,
+  AppCenterStoreHandle,
+  AppCenterStoreInstance,
+  AppCenterStoreState,
+} from './store'
+export type { AppCenterLocaleKey, LocaleKey } from './locale'
+
 export const inject = ['slots', 'locale']
+
+const APP_CENTER_REMOTE_NAMESPACES = [
+  'appCenterApps',
+  'appCenterBuilds',
+  'appCenterHelper',
+  'appCenterSettings',
+] as const
 
 export function resolveRequestSessionId(
   ctx: DshClientContext,
@@ -176,10 +236,36 @@ export function apply(ctx: DshClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'app-center: dictionaries')
   const t = ctx.locale.bind(NS)
 
-  // Live reactive plugin scope state (drives `betterAskScope` without restart)
-  let currentScopes: Required<PluginScopes> = { ...DEFAULT_PLUGIN_SCOPES }
+  // 1. Reactive dsh-client-store owning all synced backend + UI state
+  const appCenterStore = createAppCenterStore({
+    initialMode: readStoredMode(),
+    initialOnboardingVersion: readStoredOnboardingVersion(),
+  })
+  const store = appCenterStore.instance
+
+  // Track known App Center build session IDs & Better Ask scope listeners
   const knownAppCenterSessionIds = new Set<string>()
   const scopeListeners = new Set<() => void>()
+  let lastScopes: Required<PluginScopes> = { ...DEFAULT_PLUGIN_SCOPES }
+
+  const notifyScopeChanged = () => {
+    for (const listener of scopeListeners) {
+      try {
+        listener()
+      } catch {
+        // ignore listener failure
+      }
+    }
+    const betterAskScopeSvc = getClientService<BetterAskUserClientScopeService>(
+      ctx,
+      'betterAskUserScope',
+    )
+    try {
+      betterAskScopeSvc?.refresh?.()
+    } catch {
+      // ignore if older service version
+    }
+  }
 
   // Hide app-internal hidden-tag sessions cleanly from DSH's main chat sidebar
   const HIDDEN_SESSIONS_STYLE_ID = 'dsh-app-center-hidden-sessions'
@@ -216,17 +302,6 @@ export function apply(ctx: DshClientContext): void {
     styleEl.textContent = `${selectors.join(',\n')} { display: none !important; }`
   }
 
-  const refreshHiddenSessions = async () => {
-    try {
-      const res = await callAppCenterRpc(ctx, 'listHiddenSessionIds', undefined)
-      if (Array.isArray(res?.sessionIds)) {
-        applyHiddenSessionCss(res.sessionIds)
-      }
-    } catch {
-      // ignore when Host is unavailable
-    }
-  }
-
   ctx.effect(() => {
     return () => {
       if (typeof document !== 'undefined') {
@@ -235,47 +310,15 @@ export function apply(ctx: DshClientContext): void {
     }
   }, 'app-center: hidden sessions sidebar filter cleanup')
 
-  const notifyScopeChanged = () => {
-    for (const listener of scopeListeners) {
-      try {
-        listener()
-      } catch {
-        // ignore listener failure
-      }
-    }
-    const betterAskScopeSvc = getClientService<BetterAskUserClientScopeService>(
-      ctx,
-      'betterAskUserScope',
-    )
-    try {
-      betterAskScopeSvc?.refresh?.()
-    } catch {
-      // ignore if older service version
-    }
-  }
-
-  const updatePluginScopes = (next: PluginScopes) => {
-    const normalized = normalizePluginScopes(next)
-    if (
-      normalized.betterPtc === currentScopes.betterPtc
-      && normalized.betterAsk === currentScopes.betterAsk
-      && normalized.visualChat === currentScopes.visualChat
-    ) {
-      return
-    }
-    currentScopes = normalized
-    notifyScopeChanged()
-  }
-
   let askInterceptorRef: AppCenterAskInterceptor | null = null
 
   const isBetterAskInScope = (sessionId: string, request?: unknown): boolean => {
-    if (currentScopes.betterAsk === 'all') return true
+    const scopes = store.getSnapshot().pluginScopes
+    if (scopes.betterAsk === 'all') return true
     if (askInterceptorRef?.claims(sessionId)) return true
     if (knownAppCenterSessionIds.has(sessionId)) return true
     if (request && typeof request === 'object') {
       const rec = request as Record<string, unknown>
-      // Host dsh-better-ask-user attaches `better` only for in-scope agents
       if (rec.better !== undefined && rec.better !== null) return true
     }
     return false
@@ -295,48 +338,72 @@ export function apply(ctx: DshClientContext): void {
     },
   }
 
-  ctx.effect(() => {
-    const dispose = ctx.reflect?.provide?.('appCenterAskInterceptor', askInterceptor)
-      ?? ctx.provide?.('appCenterAskInterceptor', askInterceptor)
-    return () => {
-      if (typeof dispose === 'function') dispose()
-    }
-  }, 'app-center: ask interceptor')
+  // Forward-declared refresh helper wired into AppCenterApi
+  let refreshStateImpl: (silent?: boolean) => Promise<void> = async () => {}
 
-  ctx.effect(() => {
-    const dispose = ctx.reflect?.provide?.('betterAskScope', betterAskScopeProvider)
-      ?? ctx.provide?.('betterAskScope', betterAskScopeProvider)
-    return () => {
-      if (typeof dispose === 'function') dispose()
-    }
-  }, 'app-center: better ask scope')
-
-  // Dynamic Sidebar & Embedded Main View Registry
-  const latestAppsById = new Map<string, AppSummary>()
-  const appStoreListeners = new Set<() => void>()
-  const emitAppsStore = () => {
-    for (const fn of appStoreListeners) {
-      try {
-        fn()
-      } catch {
-        // ignore
-      }
-    }
-  }
-  const subscribeAppsStore = (listener: () => void) => {
-    appStoreListeners.add(listener)
-    return () => {
-      appStoreListeners.delete(listener)
-    }
+  const navigateToView = (nav: PendingNavIntent) => {
+    store.actions.setPendingNav(nav)
+    selectDshPanel(ctx, 'app-center')
   }
 
+  const api = createAppCenterApi(ctx, {
+    navigateToView,
+    refreshState: (silent = false) => refreshStateImpl(silent),
+  })
+  const speechBridge = createSpeechBridge(ctx)
+  const modelBridge = createModelBridge(ctx, api)
+  const sessionBridge = createSessionBridge(ctx, askInterceptor)
+
+  const embeddedAppInjected: EmbeddedAppInjected = {
+    api,
+    speechBridge,
+    sessionBridge,
+  }
+
+  // 2. Register Component Factory `'app-center.embedded-app'` (embeddable by dynamic panels & 3rd parties)
+  function EmbeddedAppFactoryComponent(props: EmbeddedAppFactoryProps) {
+    const boundT: TranslateFn = (key, params) =>
+      props.t(key as keyof typeof zh, params)
+    return React.createElement(EmbeddedAppView, {
+      api: props.api,
+      speechBridge: props.speechBridge,
+      sessionBridge: props.sessionBridge,
+      t: boundT,
+      app: props.app,
+      onAppUpdated: props.onAppUpdated,
+      renderSlot: props.renderSlot,
+    })
+  }
+
+  if (typeof ctx.slots.registerFactory === 'function') {
+    ctx.effect(
+      () =>
+        ctx.slots.registerFactory?.(
+          {
+            name: 'app-center.embedded-app',
+            scope: 'root',
+            locale: NS,
+            children: {
+              'app-center.embedded.toolbar': { kind: 'list', scope: 'root' },
+            },
+            inject: () => embeddedAppInjected,
+          },
+          EmbeddedAppFactoryComponent,
+        ),
+      'app-center: embedded-app component factory',
+    )
+  }
+
+  // 3. Dynamic Sidebar & Embedded Main View Registry (driven reactively by store.apps)
   interface DynamicSlotEntry {
     sidebarSignature: string
     disposeSidebar: () => void
     disposeMain: () => void
   }
-
   const dynamicSlots = new Map<string, DynamicSlotEntry>()
+
+  const getAppById = (appId: string): AppSummary | undefined =>
+    store.getSnapshot().apps.find((a) => a.id === appId)
 
   const disposeSlotEntry = (entry: DynamicSlotEntry) => {
     try {
@@ -353,14 +420,14 @@ export function apply(ctx: DshClientContext): void {
 
   const registerSidebarSlotForApp = (appId: string, order: number): (() => void) => {
     const panelId = sidebarPanelIdForApp(appId)
-    const IconComp = renderDynamicSidebarIcon(() => latestAppsById.get(appId))
+    const IconComp = renderDynamicSidebarIcon(() => getAppById(appId))
     return ctx.slots.inject('sidebar.panellist', () =>
       ctx.slots.register(
         {
           name: 'sidebar.panellist',
           id: panelId,
           order,
-          label: () => latestAppsById.get(appId)?.name ?? appId,
+          label: () => getAppById(appId)?.name ?? appId,
           locale: NS,
         },
         IconComp,
@@ -370,21 +437,33 @@ export function apply(ctx: DshClientContext): void {
 
   const registerMainSlotForApp = (appId: string): (() => void) => {
     const panelId = sidebarPanelIdForApp(appId)
-    function EmbeddedPanel(props: { t?: TranslateFn }) {
+    function DynamicEmbeddedMainPanel(
+      props: Partial<PropsRenderFactories> & { t?: TranslateFn },
+    ) {
       const currentApp = useSyncExternalStore(
-        subscribeAppsStore,
-        () => latestAppsById.get(appId),
+        (listener) => store.subscribe(listener),
+        () => getAppById(appId),
       )
       if (!currentApp) return null
-      return React.createElement(EmbeddedAppView, {
-        ctx,
+      const onAppUpdated = (updated: AppSummary) => {
+        store.actions.upsertApp(updated)
+      }
+      const directFallback = React.createElement(EmbeddedAppView, {
+        api,
+        speechBridge,
+        sessionBridge,
         t: props?.t ?? t,
         app: currentApp,
-        onAppUpdated: (updated: AppSummary) => {
-          latestAppsById.set(updated.id, updated)
-          emitAppsStore()
-        },
+        onAppUpdated,
       })
+      if (typeof props?.renderFactorySlot === 'function') {
+        return props.renderFactorySlot(
+          'app-center.embedded-app',
+          { app: currentApp, onAppUpdated },
+          { fallback: directFallback },
+        )
+      }
+      return directFallback
     }
     return ctx.slots.inject('main', () =>
       ctx.slots.register(
@@ -393,7 +472,7 @@ export function apply(ctx: DshClientContext): void {
           key: panelId,
           locale: NS,
         },
-        EmbeddedPanel,
+        DynamicEmbeddedMainPanel,
       ),
     )
   }
@@ -402,18 +481,14 @@ export function apply(ctx: DshClientContext): void {
     const eligible = apps.filter(isSidebarEligible)
     const eligibleIds = new Set(eligible.map((a) => a.id))
 
-    // Remove slots for apps no longer eligible (switched to app-only or deleted)
     for (const [id, entry] of dynamicSlots.entries()) {
       if (!eligibleIds.has(id)) {
         disposeSlotEntry(entry)
         dynamicSlots.delete(id)
-        latestAppsById.delete(id)
       }
     }
 
-    // Add or update eligible sidebar apps
     eligible.forEach((app, idx) => {
-      latestAppsById.set(app.id, app)
       const order = 30 + idx
       const sidebarSignature = `${order}|${app.name}|${app.iconDataUrl ?? ''}|${app.iconSvg ?? ''}`
       const existing = dynamicSlots.get(app.id)
@@ -423,7 +498,6 @@ export function apply(ctx: DshClientContext): void {
         const disposeMain = registerMainSlotForApp(app.id)
         dynamicSlots.set(app.id, { sidebarSignature, disposeSidebar, disposeMain })
       } else if (existing.sidebarSignature !== sidebarSignature) {
-        // Re-register ONLY sidebar.panellist so name/icon/order update live without reloading iframe!
         try {
           existing.disposeSidebar()
         } catch {
@@ -433,87 +507,268 @@ export function apply(ctx: DshClientContext): void {
         existing.sidebarSignature = sidebarSignature
       }
     })
-
-    emitAppsStore()
   }
 
-  // Dispose all dynamic slots cleanly when plugin unloads
   ctx.effect(() => {
     return () => {
       for (const entry of dynamicSlots.values()) {
         disposeSlotEntry(entry)
       }
       dynamicSlots.clear()
-      latestAppsById.clear()
     }
   }, 'app-center: dynamic sidebar slots')
 
-  // Listen to live app list & plugin scope updates from AppCenterPage / SettingsView / Onboarding
+  // Reactive store subscriber driving dynamic sidebar slots, Better Ask scope, and hidden session CSS
   ctx.effect(() => {
-    if (typeof window === 'undefined') return undefined
-    const onAppsUpdated = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ apps?: AppSummary[] }>).detail
-      if (Array.isArray(detail?.apps)) {
-        syncSidebarApps(detail.apps)
+    let lastAppsRef = store.getSnapshot().apps
+    let lastHiddenRef = store.getSnapshot().hiddenSessionIds
+    return store.subscribe(() => {
+      const snap = store.getSnapshot()
+      if (snap.apps !== lastAppsRef) {
+        lastAppsRef = snap.apps
+        syncSidebarApps(snap.apps)
       }
-      void refreshHiddenSessions()
-    }
-    const onScopesUpdated = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ pluginScopes?: PluginScopes }>).detail
-      if (detail?.pluginScopes) {
-        updatePluginScopes(detail.pluginScopes)
+      for (const b of snap.activeBuilds) {
+        if (b.sessionId) knownAppCenterSessionIds.add(b.sessionId)
       }
-    }
-    window.addEventListener(APPS_UPDATED_EVENT, onAppsUpdated)
-    window.addEventListener(PLUGIN_SCOPES_UPDATED_EVENT, onScopesUpdated)
-    return () => {
-      window.removeEventListener(APPS_UPDATED_EVENT, onAppsUpdated)
-      window.removeEventListener(PLUGIN_SCOPES_UPDATED_EVENT, onScopesUpdated)
-    }
-  }, 'app-center: live sidebar & scope sync listeners')
+      if (
+        snap.pluginScopes.betterPtc !== lastScopes.betterPtc
+        || snap.pluginScopes.betterAsk !== lastScopes.betterAsk
+        || snap.pluginScopes.visualChat !== lastScopes.visualChat
+      ) {
+        lastScopes = snap.pluginScopes
+        notifyScopeChanged()
+      }
+      if (snap.hiddenSessionIds !== lastHiddenRef) {
+        lastHiddenRef = snap.hiddenSessionIds
+        applyHiddenSessionCss(snap.hiddenSessionIds)
+      }
+    })
+  }, 'app-center: reactive store side effects')
 
-  // Initial startup hydration of sidebar apps + pluginScopes (even before user opens App Center)
-  const hydrateInitialState = async () => {
+  // 4. Full state hydration via Typert Remote (`appCenterSettings/getState` + `appCenterBuilds/listHiddenSessionIds`)
+  refreshStateImpl = async (silent = false) => {
+    if (!silent) store.actions.setLoading(true)
     try {
-      const state = await callAppCenterRpc(ctx, 'getState', undefined)
-      if (Array.isArray(state.apps)) {
-        syncSidebarApps(state.apps)
-      }
-      if (Array.isArray(state.activeBuilds)) {
-        for (const b of state.activeBuilds) {
-          if (b.sessionId) knownAppCenterSessionIds.add(b.sessionId)
+      const state = await api.getState()
+      store.actions.applyFullState(state)
+
+      // Sync onboarding version with localStorage
+      const hostCompletedVer =
+        typeof state.onboardingCompletedVersion === 'number' && state.onboardingCompletedVersion >= 0
+          ? state.onboardingCompletedVersion
+          : 0
+      const localCompletedVer = readStoredOnboardingVersion()
+      if (hostCompletedVer > 0) {
+        if (localCompletedVer !== hostCompletedVer) {
+          writeStoredOnboardingVersion(hostCompletedVer)
         }
+      } else if (hostCompletedVer === 0 && localCompletedVer > 0) {
+        writeStoredOnboardingVersion(0)
       }
-      if (state.pluginScopes) {
-        updatePluginScopes(state.pluginScopes)
+
+      // Sync user mode between client localStorage and Host state cleanly
+      const localMode = readStoredMode()
+      if (localMode === null && isUserMode(state.mode)) {
+        writeStoredMode(state.mode)
+        store.actions.setMode(state.mode)
+      } else if (localMode !== null && state.mode !== localMode) {
+        store.actions.setMode(localMode)
+        void api.setMode(localMode).catch(() => {})
       }
-      await refreshHiddenSessions()
+
+      if (state.pendingNav && typeof state.pendingNav.view === 'string') {
+        selectDshPanel(ctx, 'app-center')
+      }
+
+      const hiddenRes = await api.listHiddenSessionIds().catch(() => null)
+      if (Array.isArray(hiddenRes?.sessionIds)) {
+        store.actions.setHiddenSessionIds(hiddenRes.sessionIds)
+      }
     } catch {
-      // ignore if host connection is still initializing
+      // Non-fatal while Host connection or remotes are initializing
+    } finally {
+      if (!silent) store.actions.setLoading(false)
     }
   }
 
+  // 5. Handle live Typert stream events from `appCenterSettings/watchEvents(signal)`
+  const handleStreamEvent = async (event: AppCenterStreamEvent) => {
+    if (!event || typeof event !== 'object') return
+    switch (event.type) {
+      case 'apps-changed': {
+        const [appsRes, capsRes] = await Promise.all([
+          api.listApps().catch(() => null),
+          api.listExposedCapabilities().catch(() => null),
+        ])
+        if (appsRes && Array.isArray(appsRes.apps)) {
+          store.actions.setApps(appsRes.apps)
+        }
+        if (capsRes && Array.isArray(capsRes.capabilities)) {
+          store.actions.setExposedCapabilities(capsRes.capabilities)
+        }
+        break
+      }
+      case 'plugin-scopes-changed': {
+        store.actions.setPluginScopes(normalizePluginScopes(event.pluginScopes))
+        break
+      }
+      case 'hidden-sessions-changed': {
+        if (Array.isArray(event.sessionIds)) {
+          store.actions.setHiddenSessionIds(event.sessionIds)
+        }
+        break
+      }
+      case 'pending-nav': {
+        if (event.nav && typeof event.nav.view === 'string') {
+          store.actions.setPendingNav(event.nav)
+          selectDshPanel(ctx, 'app-center')
+        }
+        break
+      }
+      case 'approvals-changed': {
+        if (Array.isArray(event.pendingApprovals)) {
+          store.actions.setPendingApprovals(event.pendingApprovals)
+        }
+        break
+      }
+      case 'hotkeys-changed': {
+        store.actions.setHotkeys(event.hotkeys ?? [], event.conflicts ?? [])
+        break
+      }
+      case 'capabilities-changed': {
+        if (Array.isArray(event.capabilities)) {
+          store.actions.setExposedCapabilities(event.capabilities)
+        }
+        break
+      }
+      case 'navigate-app': {
+        if (typeof event.appId === 'string' && event.appId.length > 0) {
+          if (!getAppById(event.appId)) {
+            const appsRes = await api.listApps().catch(() => null)
+            if (appsRes && Array.isArray(appsRes.apps)) {
+              store.actions.setApps(appsRes.apps)
+            }
+          }
+          const panelId = sidebarPanelIdForApp(event.appId)
+          if (!selectDshPanel(ctx, panelId)) {
+            window.setTimeout(() => {
+              selectDshPanel(ctx, panelId)
+            }, 60)
+          }
+        }
+        break
+      }
+      case 'build-activity': {
+        if (event.sessionId) knownAppCenterSessionIds.add(event.sessionId)
+        if (Array.isArray(event.activeBuilds)) {
+          store.actions.setActiveBuilds(event.activeBuilds)
+        }
+        break
+      }
+      case 'state-invalidated': {
+        await refreshStateImpl(true)
+        break
+      }
+    }
+  }
+
+  // Live watchEvents stream loop with reconnect on `connection/reset` and capped exponential backoff
+  let startWatchStream: () => void = () => {}
+  let restartWatchStream: () => void = () => {}
+
   ctx.effect(() => {
     let disposed = false
-    const run = async () => {
-      if (disposed) return
-      await hydrateInitialState()
+    let activeAbort: AbortController | null = null
+    let reconnectTimer: number | undefined
+    let running = false
+    let backoffMs = 500
+
+    const clearReconnectTimer = () => {
+      if (reconnectTimer !== undefined) {
+        window.clearTimeout(reconnectTimer)
+        reconnectTimer = undefined
+      }
     }
-    void run()
-    const retryTimer = typeof window !== 'undefined'
-      ? window.setTimeout(() => {
-          if (!disposed && dynamicSlots.size === 0) void run()
-        }, 1800)
-      : undefined
+
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimer !== undefined) return
+      const delay = backoffMs
+      backoffMs = Math.min(5000, backoffMs * 2)
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = undefined
+        if (!disposed) void pump()
+      }, delay)
+    }
+
+    const pump = async () => {
+      if (disposed || running) return
+      const controller = new AbortController()
+      const handle = openWatchEventsStream(ctx, controller.signal)
+      if (!handle) {
+        scheduleReconnect()
+        return
+      }
+      activeAbort = controller
+      running = true
+      try {
+        await refreshStateImpl(true)
+        for await (const event of handle) {
+          if (disposed || controller.signal.aborted) break
+          backoffMs = 500
+          await handleStreamEvent(event)
+        }
+      } catch {
+        // Reconnect cleanly after transport reset or temporary offline period
+      } finally {
+        running = false
+        try {
+          handle.dispose?.()
+        } catch {
+          // ignore
+        }
+        if (activeAbort === controller) {
+          activeAbort = null
+        }
+        if (!disposed) {
+          scheduleReconnect()
+        }
+      }
+    }
+
+    startWatchStream = () => {
+      if (disposed || running) return
+      clearReconnectTimer()
+      backoffMs = 500
+      void pump()
+    }
+
+    restartWatchStream = () => {
+      if (disposed) return
+      clearReconnectTimer()
+      backoffMs = 500
+      activeAbort?.abort()
+      if (!running) {
+        void pump()
+      }
+    }
+
+    const disposeResetListener =
+      typeof ctx.on === 'function'
+        ? ctx.on('connection/reset', () => {
+            restartWatchStream()
+          })
+        : undefined
+
     return () => {
       disposed = true
-      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+      clearReconnectTimer()
+      activeAbort?.abort()
+      if (typeof disposeResetListener === 'function') disposeResetListener()
     }
-  }, 'app-center: initial sidebar & scope hydration')
+  }, 'app-center: typert watchEvents stream')
 
-  // Register waterfall listener at plugin load time (and automatically wait for
-  // `remote` via `ctx.inject(['remote'], ...)` when available so late-loaded
-  // remotes are caught without violating Cordis 4 strict-inject rules).
+  // 6. Mount TYPERT_REMOTE & capture all remote namespaces cleanly (Cordis 4 strict-inject safe)
   const attachRemoteWaterfall = (targetCtx: DshClientContext): (() => void) | undefined => {
     const remote = getClientService<DshClientContext['remote']>(targetCtx, 'remote')
     if (typeof remote?.$on !== 'function') return undefined
@@ -526,12 +781,69 @@ export function apply(ctx: DshClientContext): void {
     return typeof dispose === 'function' ? dispose : undefined
   }
 
-  let layoutService: { selectPanel?: (panelId: string | null) => void } | null = null
+  const mountTypertRemotes = (targetCtx: DshClientContext): (() => Promise<void> | void) => {
+    const remote = getClientService<DshClientContext['remote']>(targetCtx, 'remote')
+    let disposed = false
+    let unmount: (() => Promise<void> | void) | undefined
+
+    if (typeof remote?.$mount === 'function') {
+      void remote
+        .$mount(TYPERT_REMOTE)
+        .then((dispose) => {
+          if (disposed) {
+            void dispose?.()
+            return
+          }
+          unmount = dispose
+          // Capture mounted namespaces immediately if already present on context
+          for (const ns of APP_CENTER_REMOTE_NAMESPACES) {
+            const svc = getClientService(targetCtx, `remote.${ns}`)
+            if (svc !== undefined) {
+              registerInjectedRemoteNamespace(ctx, ns, svc)
+            }
+          }
+          void refreshStateImpl(false)
+          startWatchStream()
+        })
+        .catch(() => {
+          // Graceful fallback when remote.$mount fails or namespaces were pre-mounted
+          void refreshStateImpl(false)
+          startWatchStream()
+        })
+    } else {
+      // Minimal test mock without remote.$mount
+      void refreshStateImpl(false)
+      startWatchStream()
+    }
+
+    return () => {
+      disposed = true
+      return unmount?.()
+    }
+  }
 
   if (typeof ctx.inject === 'function') {
     ctx.inject(['remote'], (remoteCtx) => {
       remoteCtx.effect(() => attachRemoteWaterfall(remoteCtx), 'app-center: visual ask waterfall')
+      remoteCtx.effect(() => mountTypertRemotes(remoteCtx), 'app-center: mount TYPERT_REMOTE')
     })
+
+    for (const ns of APP_CENTER_REMOTE_NAMESPACES) {
+      ctx.inject([`remote.${ns}`], (nsCtx) => {
+        const svc = getClientService(nsCtx, `remote.${ns}`)
+        if (svc !== undefined) {
+          nsCtx.effect(() => {
+            const dispose = registerInjectedRemoteNamespace(ctx, ns, svc)
+            if (ns === 'appCenterSettings') {
+              void refreshStateImpl(true)
+              startWatchStream()
+            }
+            return dispose
+          }, `app-center: ${ns} remote capture`)
+        }
+      })
+    }
+
     ctx.inject(['remote.session'], (sessionRemoteCtx) => {
       const sessionRemote = getClientService(sessionRemoteCtx, 'remote.session')
       if (sessionRemote !== undefined) {
@@ -541,6 +853,7 @@ export function apply(ctx: DshClientContext): void {
         )
       }
     })
+
     ctx.inject(['remote.speech'], (speechRemoteCtx) => {
       const speechRemote = getClientService(speechRemoteCtx, 'remote.speech')
       if (speechRemote !== undefined) {
@@ -550,21 +863,35 @@ export function apply(ctx: DshClientContext): void {
         )
       }
     })
-    ctx.inject(['layout'], (layoutCtx) => {
-      const svc = getClientService<{ selectPanel?: (panelId: string | null) => void }>(layoutCtx, 'layout')
-      if (svc) {
-        layoutCtx.effect(() => {
-          layoutService = svc
-          const disposeReg = registerInjectedLayoutService(ctx, svc)
-          return () => {
-            disposeReg()
-            if (layoutService === svc) layoutService = null
-          }
-        }, 'app-center: layout service capture')
+
+    ctx.inject(['remote.userQuestions'], (uqRemoteCtx) => {
+      const uqRemote = getClientService(uqRemoteCtx, 'remote.userQuestions')
+      if (uqRemote !== undefined) {
+        uqRemoteCtx.effect(
+          () => registerInjectedRemoteNamespace(ctx, 'userQuestions', uqRemote),
+          'app-center: userQuestions remote capture',
+        )
       }
     })
+
+    ctx.inject(['layout'], (layoutCtx) => {
+      const svc = getClientService<{ selectPanel?: (panelId: string | null) => void }>(
+        layoutCtx,
+        'layout',
+      )
+      if (svc) {
+        layoutCtx.effect(
+          () => registerInjectedLayoutService(ctx, svc),
+          'app-center: layout service capture',
+        )
+      }
+    })
+
     ctx.inject(['betterAskUserScope'], (scopeCtx) => {
-      const svc = getClientService<BetterAskUserClientScopeService>(scopeCtx, 'betterAskUserScope')
+      const svc = getClientService<BetterAskUserClientScopeService>(
+        scopeCtx,
+        'betterAskUserScope',
+      )
       if (typeof svc?.setSessionScopeFilter === 'function') {
         scopeCtx.effect(() => {
           svc.setSessionScopeFilter?.((sessionId, request) => isBetterAskInScope(sessionId, request))
@@ -576,64 +903,65 @@ export function apply(ctx: DshClientContext): void {
     })
   } else {
     ctx.effect(() => attachRemoteWaterfall(ctx), 'app-center: visual ask waterfall')
+    ctx.effect(() => mountTypertRemotes(ctx), 'app-center: mount TYPERT_REMOTE')
   }
 
-  // Global cross-window navigation bridge (external APP / Swift build panel -> DSH APP Center)
-  ctx.effect(() => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined
-    let checking = false
-    let disposed = false
-    const checkPendingNav = async () => {
-      if (checking || disposed) return
-      checking = true
-      try {
-        const state = await callAppCenterRpc(ctx, 'getState', undefined)
-        if (Array.isArray(state.apps)) {
-          syncSidebarApps(state.apps)
-        }
-        if (Array.isArray(state.activeBuilds)) {
-          for (const b of state.activeBuilds) {
-            if (b.sessionId) knownAppCenterSessionIds.add(b.sessionId)
-          }
-        }
-        if (state.pluginScopes) {
-          updatePluginScopes(state.pluginScopes)
-        }
-        void refreshHiddenSessions()
-        const nav: PendingNavIntent | null | undefined = state.pendingNav
-        if (!nav || typeof nav.view !== 'string' || disposed) return
-        const layout = layoutService ?? getClientService<{ selectPanel?: (panelId: string | null) => void }>(ctx, 'layout')
-        try {
-          layout?.selectPanel?.('app-center')
-        } catch {
-          // ignore if main panel not yet registered
-        }
-        window.dispatchEvent(new CustomEvent('dsh-app-center:pending-nav', { detail: nav }))
-      } catch {
-        // ignore transient RPC unavailability
-      } finally {
-        checking = false
+  // 7. Provide typed client-side Cordis services (`ctx.appCenterClient`, `appCenterAskInterceptor`, `betterAskScope`)
+  const appCenterClientService: AppCenterClientService = {
+    store,
+    api,
+    askInterceptor,
+    betterAskScope: betterAskScopeProvider,
+    selectApp(appId: string): boolean {
+      const target = getAppById(appId)
+      if (target && isSidebarEligible(target)) {
+        return selectDshPanel(ctx, sidebarPanelIdForApp(appId))
       }
-    }
-    const onFocus = () => {
-      void checkPendingNav()
-    }
-    const onVisibility = () => {
-      if (!document.hidden) void checkPendingNav()
-    }
-    window.addEventListener('focus', onFocus)
-    document.addEventListener('visibilitychange', onVisibility)
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void checkPendingNav()
-    }, 3000)
-    return () => {
-      disposed = true
-      window.removeEventListener('focus', onFocus)
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.clearInterval(timer)
-    }
-  }, 'app-center: cross-window navigation')
+      store.actions.setView({ kind: 'detail', appId })
+      return selectDshPanel(ctx, 'app-center')
+    },
+    openCreate(initialIdea?: string): void {
+      store.actions.setView({ kind: 'create', initialIdea })
+      selectDshPanel(ctx, 'app-center')
+    },
+    openSettings(): void {
+      store.actions.setView({ kind: 'settings' })
+      selectDshPanel(ctx, 'app-center')
+    },
+    openDetail(appId: string): void {
+      store.actions.setView({ kind: 'detail', appId })
+      selectDshPanel(ctx, 'app-center')
+    },
+  }
 
+  ctx.effect(() => {
+    const dispose =
+      ctx.reflect?.provide?.('appCenterClient', appCenterClientService)
+      ?? ctx.provide?.('appCenterClient', appCenterClientService)
+    return () => {
+      if (typeof dispose === 'function') dispose()
+    }
+  }, 'app-center: client service facade')
+
+  ctx.effect(() => {
+    const dispose =
+      ctx.reflect?.provide?.('appCenterAskInterceptor', askInterceptor)
+      ?? ctx.provide?.('appCenterAskInterceptor', askInterceptor)
+    return () => {
+      if (typeof dispose === 'function') dispose()
+    }
+  }, 'app-center: ask interceptor')
+
+  ctx.effect(() => {
+    const dispose =
+      ctx.reflect?.provide?.('betterAskScope', betterAskScopeProvider)
+      ?? ctx.provide?.('betterAskScope', betterAskScopeProvider)
+    return () => {
+      if (typeof dispose === 'function') dispose()
+    }
+  }, 'app-center: better ask scope')
+
+  // 8. Register Core Slots: `sidebar.panellist`, `main` (`app-center`), and `plugins.row.config`
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register(
       {
@@ -647,22 +975,49 @@ export function apply(ctx: DshClientContext): void {
     ),
   )
 
-  function MainPanel(props: { t?: TranslateFn }) {
-    return React.createElement(AppCenterPage, {
-      ctx,
-      t: props?.t ?? t,
-      askInterceptor,
-    })
-  }
-
   ctx.slots.inject('main', () =>
     ctx.slots.register(
       {
         name: 'main',
         key: 'app-center',
+        store: appCenterStore.handle,
         locale: NS,
+        children: APP_CENTER_MAIN_CHILDREN,
+        inject: (): AppCenterMainInjected => ({
+          api,
+          modelBridge,
+          speechBridge,
+          sessionBridge,
+          askInterceptor,
+        }),
       },
-      MainPanel,
+      AppCenterPage,
+    ),
+  )
+
+  ctx.slots.inject('plugins.row.config', () =>
+    ctx.slots.register(
+      {
+        name: 'plugins.row.config',
+        key: 'dsh-app-center#app-center',
+        store: appCenterStore.handle,
+        locale: NS,
+        inject: (): SettingsRowInjected => ({
+          setMode: async (nextMode: UserMode) => {
+            writeStoredMode(nextMode)
+            store.actions.setMode(nextMode)
+            await api.setMode(nextMode)
+          },
+          setPluginScope: async (key: 'betterPtc' | 'betterAsk', value: PluginScopeMode) => {
+            const res = await api.setPluginScopes({ [key]: value })
+            store.actions.setPluginScopes(res.pluginScopes)
+          },
+          openAppCenterSettings: () => {
+            appCenterClientService.openSettings()
+          },
+        }),
+      },
+      SettingsRowEntry,
     ),
   )
 }

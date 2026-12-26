@@ -1603,6 +1603,205 @@
       },
     }
 
+    // --- Per-APP Capabilities Namespace (UI-RPC handler registration + cross-app discovery & invocation) ---
+    const capabilityHandlers = new Map()
+    let capWs = null
+    let capWsConnecting = false
+    let capWsReconnectTimer = null
+    let capWsAttempt = 0
+
+    function sendCapRegister(ws) {
+      if (!ws || ws.readyState !== 1) return
+      try {
+        ws.send(JSON.stringify({
+          type: 'capability:register',
+          actions: Array.from(capabilityHandlers.keys()),
+        }))
+      } catch {
+        // ignore send errors on closing socket
+      }
+    }
+
+    function closeCapabilityWs() {
+      if (capWsReconnectTimer) {
+        clearTimeout(capWsReconnectTimer)
+        capWsReconnectTimer = null
+      }
+      capWsConnecting = false
+      capWsAttempt = 0
+      if (capWs) {
+        const old = capWs
+        capWs = null
+        try {
+          old.close()
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    async function ensureCapabilityWs() {
+      if (capabilityHandlers.size === 0) return
+      if (capWs && (capWs.readyState === 0 || capWs.readyState === 1)) {
+        if (capWs.readyState === 1) sendCapRegister(capWs)
+        return
+      }
+      if (capWsConnecting) return
+      capWsConnecting = true
+      try {
+        const cfg = await resolveConfig(false)
+        if (!cfg.wsUrl && !cfg.httpUrl) {
+          capWsConnecting = false
+          return
+        }
+        const WS = getWebSocketCtor()
+        const url = buildWsUrl(cfg.wsUrl, cfg.httpUrl, {
+          appId: cfg.appId,
+          token: cfg.appToken,
+        })
+        const ws = new WS(url)
+        capWs = ws
+        capWsConnecting = false
+
+        const handleOpen = () => {
+          capWsAttempt = 0
+          sendCapRegister(ws)
+        }
+
+        const handleMessage = async (ev) => {
+          const raw = typeof ev === 'string' ? ev : ev?.data
+          if (typeof raw !== 'string') return
+          let msg
+          try {
+            msg = JSON.parse(raw)
+          } catch {
+            return
+          }
+          if (!msg || typeof msg !== 'object' || msg.type !== 'capability:invoke') return
+          const requestId = msg.requestId
+          const action = msg.action
+          if (typeof requestId !== 'string' || typeof action !== 'string') return
+          const handler = capabilityHandlers.get(action)
+          if (typeof handler !== 'function') {
+            try {
+              ws.send(JSON.stringify({
+                type: 'capability:result',
+                requestId,
+                ok: false,
+                error: `No UI capability handler registered for action "${action}".`,
+              }))
+            } catch {
+              // ignore
+            }
+            return
+          }
+          try {
+            const result = await handler(msg.input)
+            ws.send(JSON.stringify({
+              type: 'capability:result',
+              requestId,
+              ok: true,
+              result,
+            }))
+          } catch (err) {
+            try {
+              ws.send(JSON.stringify({
+                type: 'capability:result',
+                requestId,
+                ok: false,
+                error: err instanceof Error ? err.message : String(err),
+              }))
+            } catch {
+              // ignore
+            }
+          }
+        }
+
+        const handleClose = () => {
+          if (capWs === ws) capWs = null
+          if (capabilityHandlers.size > 0 && !capWsReconnectTimer) {
+            const delay = Math.min(10000, 400 * Math.pow(2, capWsAttempt))
+            capWsAttempt += 1
+            capWsReconnectTimer = setTimeout(() => {
+              capWsReconnectTimer = null
+              void ensureCapabilityWs()
+            }, delay)
+          }
+        }
+
+        if (typeof ws.addEventListener === 'function') {
+          ws.addEventListener('open', handleOpen)
+          ws.addEventListener('message', handleMessage)
+          ws.addEventListener('close', handleClose)
+        } else {
+          ws.onopen = handleOpen
+          ws.onmessage = handleMessage
+          ws.onclose = handleClose
+        }
+      } catch {
+        capWsConnecting = false
+        if (capabilityHandlers.size > 0 && !capWsReconnectTimer) {
+          const delay = Math.min(10000, 500 * Math.pow(2, capWsAttempt))
+          capWsAttempt += 1
+          capWsReconnectTimer = setTimeout(() => {
+            capWsReconnectTimer = null
+            void ensureCapabilityWs()
+          }, delay)
+        }
+      }
+    }
+
+    const capabilitiesApi = {
+      registerHandler(action, fn) {
+        if (!action || typeof action !== 'string') {
+          throw new DSHBridgeError('INVALID_ARG', 'action name is required for capabilities.registerHandler')
+        }
+        if (typeof fn !== 'function') {
+          throw new DSHBridgeError('INVALID_ARG', 'handler function is required for capabilities.registerHandler')
+        }
+        const key = action.trim()
+        capabilityHandlers.set(key, fn)
+        void ensureCapabilityWs()
+        return () => {
+          if (capabilityHandlers.get(key) === fn) {
+            capabilitiesApi.unregisterHandler(key)
+          }
+        }
+      },
+      unregisterHandler(action) {
+        if (!action || typeof action !== 'string') return
+        const key = action.trim()
+        capabilityHandlers.delete(key)
+        if (capabilityHandlers.size === 0) {
+          closeCapabilityWs()
+        } else if (capWs && capWs.readyState === 1) {
+          sendCapRegister(capWs)
+        }
+      },
+      async list(appId) {
+        const query = typeof appId === 'string' && appId.trim() ? { appId: appId.trim() } : undefined
+        return await request('GET', '/v1/capabilities', { query })
+      },
+      async invoke(appId, action, input, options) {
+        if (!appId || typeof appId !== 'string') {
+          throw new DSHBridgeError('INVALID_ARG', 'appId is required for capabilities.invoke')
+        }
+        if (!action || typeof action !== 'string') {
+          throw new DSHBridgeError('INVALID_ARG', 'action is required for capabilities.invoke')
+        }
+        return await request(
+          'POST',
+          `/v1/capabilities/${encodeURIComponent(appId.trim())}/${encodeURIComponent(action.trim())}`,
+          {
+            body: {
+              ...(input !== undefined ? { input } : {}),
+              ...(options && typeof options === 'object' ? { options } : {}),
+            },
+          },
+        )
+      },
+    }
+
     const appApi = {
       async reload() {
         const native = getNative()
@@ -1663,6 +1862,7 @@
       mcp,
       llm: llmApi,
       net: netApi,
+      capabilities: capabilitiesApi,
       app: appApi,
       quickEdit: quickEditApi,
       window: windowApi,

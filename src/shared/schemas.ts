@@ -1,0 +1,848 @@
+/**
+ * Zod v4 schemas with `.describe()` metadata for all dsh-app-center domain types,
+ * Typert Remote method inputs/outputs, and real-time stream events.
+ */
+import { z } from 'zod'
+
+export function toJsonSchema(schema: z.ZodType): Record<string, unknown> {
+  return z.toJSONSchema(schema, { unrepresentable: 'any' }) as Record<string, unknown>
+}
+
+/* ---------------- Core Domain Schemas ---------------- */
+
+export const UserModeSchema = z
+  .enum(['ordinary', 'professional'])
+  .describe('App Center user experience mode (ordinary or professional).')
+
+export const AppCapabilityKeySchema = z
+  .enum(['agent', 'stt', 'tts', 'cua', 'schedule', 'mcp', 'skills', 'workspace'])
+  .describe('One capability key declared by an App Center application.')
+
+export const AppCapabilitiesSchema = z
+  .object({
+    agent: z.boolean().describe('Access to DSH Agent sessions and direct LLM calls.'),
+    stt: z.boolean().describe('Access to speech-to-text transcription and Helper recording.'),
+    tts: z.boolean().describe('Access to text-to-speech synthesis.'),
+    cua: z.boolean().describe('Access to Computer Use Automation (high-risk, policy-gated).'),
+    schedule: z.boolean().describe('Access to scheduled jobs.'),
+    mcp: z.boolean().describe('Access to MCP servers.'),
+    skills: z.boolean().describe('Access to installed DSH skills.'),
+    workspace: z.boolean().describe('Access to jailed workspace filesystem helpers.'),
+  })
+  .describe('Full capability flags for an App Center application.')
+
+export const PartialAppCapabilitiesSchema = AppCapabilitiesSchema.partial().describe(
+  'Partial capability flags patch.',
+)
+
+export const CuaPolicySchema = z
+  .enum(['ask', 'allow_always', 'deny'])
+  .describe('Per-app Computer Use approval policy.')
+
+export const DefaultCuaPolicySchema = z
+  .enum(['ask', 'deny'])
+  .describe('Global default Computer Use approval policy.')
+
+export const AppFormFactorSchema = z
+  .enum(['window', 'floating', 'tray'])
+  .describe('Primary UI form factor of the app.')
+
+export const AppDisplayModeSchema = z
+  .enum(['sidebar', 'app', 'both'])
+  .describe('Where the app is presented: DSH sidebar, standalone .app, or both.')
+
+export const AppSourceKindSchema = z
+  .enum(['created', 'builtin', 'github', 'npm', 'archive', 'local'])
+  .describe('Origin kind of an installed application.')
+
+export const InstallSourceTypeSchema = z
+  .enum(['github', 'npm', 'archive', 'local'])
+  .describe('External installation source kind.')
+
+export const PluginScopeModeSchema = z
+  .enum(['all', 'app-center-only'])
+  .describe('Activation scope for bundled companion plugins.')
+
+export const PluginScopesSchema = z
+  .object({
+    betterPtc: PluginScopeModeSchema.describe('Scope for dsh-better-ptc.'),
+    betterAsk: PluginScopeModeSchema.describe('Scope for dsh-better-ask-user.'),
+    visualChat: PluginScopeModeSchema.optional().describe('Legacy visual chat scope.'),
+  })
+  .describe('Dynamic scope configuration for companion plugins.')
+
+export const GlobalHotkeyActionSchema = z
+  .enum(['toggle-floating', 'focus-app', 'custom'])
+  .describe('Action triggered by a centralized global shortcut.')
+
+export const GlobalHotkeyBindingSchema = z
+  .object({
+    id: z.string().min(1).describe('Stable hotkey binding identifier.'),
+    appId: z.string().min(1).describe('Owning app identifier.'),
+    shortcut: z.string().min(1).describe('Accelerator chord, e.g. CommandOrControl+Shift+Space.'),
+    action: GlobalHotkeyActionSchema,
+    label: z.string().describe('Human-readable label for Settings UI.'),
+    enabled: z.boolean().describe('Whether this shortcut is actively registered in Helper.'),
+  })
+  .describe('One centralized global hotkey binding managed by DSH App Center Helper.')
+
+export const HotkeyConflictInfoSchema = z
+  .object({
+    id: z.string().describe('Conflicting binding identifier.'),
+    shortcut: z.string().describe('Conflicting accelerator chord.'),
+    error: z.string().describe('Human-readable conflict description.'),
+  })
+  .describe('Conflict reported while validating or registering a global shortcut.')
+
+export const HelperStatusInfoSchema = z
+  .object({
+    installed: z.boolean().describe('Whether DSH App Center Helper.app is installed.'),
+    running: z.boolean().describe('Whether the Helper process is currently alive.'),
+    pid: z.number().optional().describe('Helper process PID.'),
+    port: z.number().optional().describe('Helper local HTTP control port.'),
+    bundlePath: z.string().describe('Filesystem path of DSH App Center Helper.app.'),
+    binarySha: z.string().optional().describe('SHA-256 of the installed Helper binary.'),
+    micPermission: z
+      .enum(['authorized', 'denied', 'notDetermined', 'unknown'])
+      .optional()
+      .describe('macOS microphone TCC permission state of Helper.'),
+    accessibilityTrusted: z
+      .boolean()
+      .optional()
+      .describe('Whether Helper is trusted for macOS Accessibility.'),
+    hotkeys: z.array(z.string()).optional().describe('Currently registered shortcut IDs.'),
+    floatingPanels: z.array(z.string()).optional().describe('App IDs with open floating panels.'),
+    hotkeyConflicts: z.array(HotkeyConflictInfoSchema).optional(),
+    error: z.string().optional(),
+  })
+  .describe('Runtime status of the single persistent DSH App Center Helper.app.')
+
+export const AppSourceMetadataSchema = z
+  .object({
+    kind: AppSourceKindSchema,
+    location: z.string().optional(),
+    ref: z.string().optional(),
+    subpath: z.string().optional(),
+    version: z.string().optional(),
+    builtinId: z.string().optional(),
+    installedAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .describe('Provenance metadata describing where an app came from.')
+
+export const AppProvidedActionModeSchema = z
+  .enum(['headless', 'ui-rpc'])
+  .describe('Execution mode: isolated Node headless script or live UI WebSocket RPC.')
+
+export const AppProvidedActionWakeModeSchema = z
+  .enum(['auto', 'sidebar', 'floating', 'app', 'none'])
+  .describe('How App Center wakes an offline ui-rpc app before dispatching.')
+
+export const AppProvidedActionSchema = z
+  .object({
+    name: z.string().min(1).describe('Action method name exposed under app.<appId>/<name>.'),
+    description: z.string().describe('Human and agent-readable description of what the action does.'),
+    mode: AppProvidedActionModeSchema,
+    handler: z
+      .string()
+      .optional()
+      .describe('Relative path inside appDir to the headless Node script (required for headless).'),
+    wakeMode: AppProvidedActionWakeModeSchema.optional(),
+    timeoutMs: z.number().int().positive().max(60_000).optional().describe('Timeout in milliseconds.'),
+    inputSchema: z.record(z.string(), z.unknown()).describe('JSON Schema for the action input.'),
+    outputSchema: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe('Optional JSON Schema for the action output.'),
+    readOnly: z.boolean().optional().describe('Whether the action is side-effect free.'),
+  })
+  .describe('One capability action declared in app.json provides.actions.')
+
+export const AppProvidesConfigSchema = z
+  .object({
+    actions: z.array(AppProvidedActionSchema).describe('Exposed capability actions.'),
+  })
+  .describe('Per-APP capability exposure configuration.')
+
+export const ExposedCapabilityInfoSchema = z
+  .object({
+    appId: z.string().describe('Owning app identifier.'),
+    appName: z.string().describe('Owning app display name.'),
+    namespace: z.string().describe('Dynamic Typert namespace (app.<appId>).'),
+    endpoint: z.string().describe('Canonical Typert endpoint (app.<appId>/<action>).'),
+    action: z.string().describe('Action name.'),
+    description: z.string().describe('Action description.'),
+    mode: AppProvidedActionModeSchema,
+    wakeMode: AppProvidedActionWakeModeSchema.optional(),
+    timeoutMs: z.number().optional(),
+    readOnly: z.boolean(),
+    inputSchema: z.record(z.string(), z.unknown()),
+    outputSchema: z.record(z.string(), z.unknown()).optional(),
+    online: z.boolean().describe('True when ready to accept calls without waking.'),
+  })
+  .describe('Runtime descriptor for one capability action exposed by an installed app.')
+
+export const CapabilityInvokeOptionsSchema = z
+  .object({
+    autoWake: z
+      .boolean()
+      .optional()
+      .describe('Automatically wake/navigate to offline ui-rpc apps (default true).'),
+    timeoutMs: z
+      .number()
+      .int()
+      .positive()
+      .max(60_000)
+      .optional()
+      .describe('Per-invocation timeout override in milliseconds.'),
+  })
+  .describe('Options controlling per-APP capability invocation.')
+
+export const CapabilityInvokeResultSchema = z
+  .object({
+    ok: z.boolean().describe('Whether the capability invocation succeeded.'),
+    appId: z.string().describe('Target app identifier.'),
+    action: z.string().describe('Target action name.'),
+    mode: AppProvidedActionModeSchema,
+    woke: z.boolean().optional().describe('True if App Center woke the app UI for this call.'),
+    durationMs: z.number().describe('Wall-clock duration in milliseconds.'),
+    result: z.unknown().optional().describe('Structured result returned by the action.'),
+    error: z.string().optional().describe('Error message if ok is false.'),
+  })
+  .describe('Result returned from invoking an exposed app capability.')
+
+export const ModelSelectionChoiceSchema = z
+  .object({
+    provider: z.string().min(1).describe('LLM provider identifier.'),
+    model: z.string().min(1).describe('Model identifier.'),
+    reasoningEffort: z.string().optional().describe('Optional reasoning effort tier.'),
+  })
+  .describe('Selected LLM provider, model, and optional reasoning effort.')
+
+export const AppModelsConfigSchema = z
+  .object({
+    primary: ModelSelectionChoiceSchema.nullable(),
+    auxiliary: ModelSelectionChoiceSchema.nullable(),
+  })
+  .describe('Two-tier app AI model configuration (primary and auxiliary).')
+
+export const AppModelsStateSchema = z
+  .object({
+    configured: AppModelsConfigSchema,
+    effective: AppModelsConfigSchema,
+  })
+  .describe('Configured and resolved effective two-tier app AI models.')
+
+export const LlmQueueStatsSchema = z
+  .object({
+    active: z.number().describe('Currently running direct LLM calls.'),
+    queued: z.number().describe('Pending direct LLM calls waiting in FIFO queue.'),
+    maxConcurrency: z.number().describe('Configured global max concurrency.'),
+  })
+  .describe('Global direct-LLM concurrency queue statistics.')
+
+export const ModelCatalogPayloadSchema = z
+  .object({
+    default: ModelSelectionChoiceSchema.nullable(),
+    routableProviders: z.array(z.string()),
+    groups: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        models: z.array(
+          z.object({
+            id: z.string(),
+            name: z.string(),
+            description: z.string().optional(),
+            reasoning: z
+              .object({
+                efforts: z.array(
+                  z.object({
+                    id: z.string(),
+                    name: z.string(),
+                    description: z.string().optional(),
+                  }),
+                ),
+                defaultEffort: z.string().optional(),
+              })
+              .optional(),
+          }),
+        ),
+      }),
+    ),
+    failures: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        message: z.string(),
+      }),
+    ),
+  })
+  .describe('Available Host LLM providers and models.')
+
+export const VoiceStatusInfoSchema = z
+  .object({
+    sttAvailable: z.boolean(),
+    sttProvider: z.string().nullable(),
+    sttIsRemote: z.boolean(),
+    ttsAvailable: z.boolean(),
+    ttsProvider: z.string().nullable(),
+    ttsIsRemote: z.boolean(),
+  })
+  .describe('Remote speech-to-text and text-to-speech availability status.')
+
+export const BridgeStatusInfoSchema = z
+  .object({
+    running: z.boolean(),
+    host: z.string(),
+    port: z.number(),
+    httpUrl: z.string(),
+    wsUrl: z.string(),
+    startedAt: z.string(),
+    runtimeFile: z.string(),
+  })
+  .describe('Local loopback Capability Bridge server status.')
+
+export const AppSummarySchema = z
+  .object({
+    id: z.string().describe('Unique app identifier.'),
+    name: z.string().describe('Display name.'),
+    description: z.string().describe('Short description.'),
+    version: z.string().describe('Semver version string.'),
+    icon: z.string().describe('Icon filename relative to appDir.'),
+    iconSvg: z.string().optional(),
+    iconDataUrl: z.string().optional(),
+    appDir: z.string(),
+    bundlePath: z.string(),
+    bundleInstalled: z.boolean(),
+    running: z.boolean().optional(),
+    runtimeType: z.enum(['native-shell', 'custom']),
+    formFactor: AppFormFactorSchema,
+    displayMode: AppDisplayModeSchema,
+    hasMainView: z.boolean(),
+    source: AppSourceMetadataSchema.optional(),
+    embedUrl: z.string().optional(),
+    primaryShortcut: z.string().optional(),
+    capabilities: AppCapabilitiesSchema,
+    cuaPolicy: CuaPolicySchema,
+    mode: UserModeSchema.optional(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    buildSessionCount: z.number(),
+    runtimeSessionCount: z.number(),
+    runningSessionCount: z.number(),
+    exposedActions: z.array(AppProvidedActionSchema).optional(),
+  })
+  .describe('Summary representation of an installed App Center application.')
+
+export const AppManifestV2Schema = z
+  .object({
+    schemaVersion: z.union([z.literal(1), z.literal(2)]),
+    id: z.string(),
+    name: z.string(),
+    description: z.string(),
+    version: z.string(),
+    icon: z.string(),
+    displayMode: AppDisplayModeSchema.optional(),
+    hasMainView: z.boolean().optional(),
+    source: AppSourceMetadataSchema.optional(),
+    category: z.string().optional(),
+    highlights: z.array(z.string()).optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+    mode: UserModeSchema.optional(),
+    runtime: z.record(z.string(), z.unknown()).optional(),
+    capabilities: PartialAppCapabilitiesSchema.optional(),
+    permissions: z.object({ cuaPolicy: CuaPolicySchema.optional() }).optional(),
+    provides: AppProvidesConfigSchema.optional(),
+  })
+  .describe('Parsed app.json manifest for an App Center application.')
+
+export const AppSessionInfoSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    initialPrompt: z.string().optional(),
+    scopeKey: z.string().optional(),
+    hidden: z.boolean().optional(),
+    preview: z.string().optional(),
+    pinned: z.boolean().optional(),
+    messageCount: z.number().optional(),
+    role: z.enum(['build', 'runtime']),
+    running: z.boolean(),
+    cwd: z.string().optional(),
+    agentPreset: z.string().optional(),
+    createdAt: z.union([z.string(), z.number()]).optional(),
+    updatedAt: z.union([z.string(), z.number()]).optional(),
+  })
+  .describe('Metadata for a build or runtime agent session belonging to an app.')
+
+export const AppDetailSchema = z
+  .object({
+    app: AppSummarySchema,
+    manifest: AppManifestV2Schema,
+    sessions: z.object({
+      build: z.array(AppSessionInfoSchema),
+      runtime: z.array(AppSessionInfoSchema),
+    }),
+  })
+  .describe('Detailed app metadata, full manifest, and categorized sessions.')
+
+export const BuiltinAppCatalogItemSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string(),
+    version: z.string(),
+    category: z.string().optional(),
+    highlights: z.array(z.string()).optional(),
+    icon: z.string().optional(),
+    iconSvg: z.string().optional(),
+    iconDataUrl: z.string().optional(),
+    capabilities: AppCapabilitiesSchema,
+    hasMainView: z.boolean(),
+    suggestedDisplayMode: AppDisplayModeSchema,
+    installed: z.boolean(),
+    installedAppId: z.string().optional(),
+    installedVersion: z.string().optional(),
+    hasUpdate: z.boolean(),
+  })
+  .describe('One bundled flagship application catalog entry.')
+
+export const InstallAppCandidateSchema = z
+  .object({
+    index: z.number(),
+    id: z.string(),
+    name: z.string(),
+    description: z.string(),
+    version: z.string(),
+    icon: z.string().optional(),
+    iconSvg: z.string().optional(),
+    iconDataUrl: z.string().optional(),
+    capabilities: AppCapabilitiesSchema,
+    hasMainView: z.boolean(),
+    suggestedDisplayMode: AppDisplayModeSchema,
+    source: AppSourceMetadataSchema,
+    subpath: z.string().optional(),
+    alreadyInstalled: z.boolean().optional(),
+  })
+  .describe('Staged candidate app ready for user review before installation.')
+
+export const InstallPreviewPayloadSchema = z
+  .object({
+    stagingId: z.string(),
+    candidates: z.array(InstallAppCandidateSchema),
+  })
+  .describe('Two-step installation inspection preview.')
+
+export const CapabilityApprovalDecisionSchema = z
+  .enum(['allow_once', 'allow_always', 'deny'])
+  .describe('User decision on a pending high-risk capability approval.')
+
+export const CapabilityApprovalRequestSchema = z
+  .object({
+    approvalId: z.string(),
+    appId: z.string(),
+    appName: z.string(),
+    capability: AppCapabilityKeySchema,
+    action: z.string(),
+    summary: z.string(),
+    details: z.record(z.string(), z.unknown()).optional(),
+    createdAt: z.number(),
+    expiresAt: z.number(),
+  })
+  .describe('Active pending approval request waiting for user confirmation.')
+
+export const PendingNavIntentSchema = z
+  .object({
+    view: z.enum(['troubleshoot', 'create', 'detail', 'list']),
+    appId: z.string().optional(),
+    sessionId: z.string().optional(),
+    error: z.string().optional(),
+    createdAt: z.string(),
+  })
+  .describe('Cross-window navigation intent targeting the App Center UI.')
+
+export const ActiveBuildSummarySchema = z
+  .object({
+    appId: z.string(),
+    appName: z.string(),
+    sessionId: z.string(),
+    title: z.string().optional(),
+    initialPrompt: z.string().optional(),
+    running: z.boolean(),
+    phase: z.enum(['thinking', 'tool', 'subagent', 'approval', 'question', 'idle']).optional(),
+    detail: z.string().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .describe('Live summary of an active app build or iteration session.')
+
+export const DiagnosticCheckItemSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    status: z.enum(['ok', 'warn', 'error']),
+    summary: z.string(),
+    detail: z.string().optional(),
+    fixable: z.boolean().optional(),
+  })
+  .describe('One self-check diagnostic result.')
+
+export const DiagnosticsReportSchema = z
+  .object({
+    checkedAt: z.string(),
+    overall: z.enum(['ok', 'warn', 'error']),
+    checks: z.array(DiagnosticCheckItemSchema),
+    bridgeUrl: z.string().optional(),
+  })
+  .describe('Complete App Center environment diagnostics report.')
+
+export const CreationPromptStatusSchema = z
+  .object({
+    running: z.boolean(),
+    timeline: z.record(z.string(), z.unknown()).nullable(),
+    lastError: z.string().optional(),
+    lastAssistantText: z.string().optional(),
+    messages: z.array(z.record(z.string(), z.unknown())).optional(),
+    appId: z.string().optional(),
+    appName: z.string().optional(),
+    title: z.string().optional(),
+    initialPrompt: z.string().optional(),
+    bundleInstalled: z.boolean().optional(),
+    pendingInput: z.array(z.enum(['approval', 'question', 'other'])).optional(),
+    liveActivity: z.record(z.string(), z.unknown()).optional(),
+  })
+  .describe('Live status, timeline projection, and messages for an active creation session.')
+
+export const AppCenterStatePayloadSchema = z
+  .object({
+    mode: UserModeSchema.nullable(),
+    onboardingCompletedVersion: z.number(),
+    currentOnboardingVersion: z.number(),
+    pluginScopes: PluginScopesSchema,
+    appModels: AppModelsStateSchema,
+    llmMaxConcurrency: z.number(),
+    llmQueue: LlmQueueStatsSchema.optional(),
+    builtinApps: z.array(BuiltinAppCatalogItemSchema),
+    hotkeys: z.array(GlobalHotkeyBindingSchema).optional(),
+    helper: HelperStatusInfoSchema.optional(),
+    bridge: BridgeStatusInfoSchema.nullable(),
+    apps: z.array(AppSummarySchema),
+    activeBuilds: z.array(ActiveBuildSummarySchema).optional(),
+    pendingApprovals: z.array(CapabilityApprovalRequestSchema),
+    pendingNav: PendingNavIntentSchema.nullable().optional(),
+    speechAvailable: z.boolean(),
+    voice: VoiceStatusInfoSchema,
+    paths: z.object({
+      appsDir: z.string(),
+      applicationsDir: z.string(),
+    }),
+    defaultCuaPolicy: DefaultCuaPolicySchema,
+    exposedCapabilities: z.array(ExposedCapabilityInfoSchema).optional(),
+  })
+  .describe('Complete App Center state snapshot synchronized to the Client store.')
+
+export const AppCenterStreamEventSchema = z
+  .discriminatedUnion('type', [
+    z.object({
+      type: z.literal('apps-changed'),
+      appId: z.string().optional(),
+      reason: z.string().optional(),
+      timestamp: z.number(),
+    }),
+    z.object({
+      type: z.literal('plugin-scopes-changed'),
+      pluginScopes: PluginScopesSchema,
+      timestamp: z.number(),
+    }),
+    z.object({
+      type: z.literal('hidden-sessions-changed'),
+      sessionIds: z.array(z.string()),
+      timestamp: z.number(),
+    }),
+    z.object({
+      type: z.literal('pending-nav'),
+      nav: PendingNavIntentSchema,
+      timestamp: z.number(),
+    }),
+    z.object({
+      type: z.literal('approvals-changed'),
+      pendingApprovals: z.array(CapabilityApprovalRequestSchema),
+      timestamp: z.number(),
+    }),
+    z.object({
+      type: z.literal('hotkeys-changed'),
+      hotkeys: z.array(GlobalHotkeyBindingSchema),
+      conflicts: z.array(HotkeyConflictInfoSchema),
+      timestamp: z.number(),
+    }),
+    z.object({
+      type: z.literal('capabilities-changed'),
+      appId: z.string().optional(),
+      capabilities: z.array(ExposedCapabilityInfoSchema),
+      timestamp: z.number(),
+    }),
+    z.object({
+      type: z.literal('navigate-app'),
+      appId: z.string(),
+      reason: z.string().optional(),
+      timestamp: z.number(),
+    }),
+    z.object({
+      type: z.literal('build-activity'),
+      sessionId: z.string(),
+      appId: z.string().optional(),
+      activeBuilds: z.array(ActiveBuildSummarySchema).optional(),
+      timestamp: z.number(),
+    }),
+    z.object({
+      type: z.literal('state-invalidated'),
+      reason: z.string().optional(),
+      timestamp: z.number(),
+    }),
+  ])
+  .describe('Real-time Host -> Client push event yielded by appCenterSettings/watchEvents.')
+
+/* ---------------- Method Request / Result Schemas ---------------- */
+
+// Domain 1: appCenterApps
+export const ListAppsResultSchema = z.object({ apps: z.array(AppSummarySchema) })
+export const GetAppRequestSchema = z.object({ appId: z.string().min(1).describe('Target app identifier.') })
+export const LaunchAppRequestSchema = z.object({ appId: z.string().min(1).describe('App to launch.') })
+export const LaunchAppResultSchema = z.object({
+  bundlePath: z.string(),
+  launched: z.boolean(),
+  mode: AppDisplayModeSchema.optional(),
+})
+export const QuitAppRequestSchema = z.object({ appId: z.string().min(1).describe('App to quit.') })
+export const QuitAppResultSchema = z.object({
+  quitAttempted: z.boolean(),
+  signaledPids: z.array(z.number()),
+})
+export const RepackAppRequestSchema = z.object({
+  appId: z.string().min(1).describe('App to repack into ~/Applications.'),
+  relaunch: z.boolean().optional().describe('Relaunch the .app bundle after repacking.'),
+})
+export const RepackAppResultSchema = z.object({
+  bundlePath: z.string(),
+  signed: z.boolean(),
+  relaunched: z.boolean().optional(),
+})
+export const DeleteAppRequestSchema = z.object({
+  appId: z.string().min(1).describe('App to uninstall and delete.'),
+  removeFiles: z.boolean().optional().describe('Also remove source directory under ~/.dsh/app-center/apps.'),
+})
+export const DeleteAppResultSchema = z.object({ deleted: z.literal(true) })
+export const UpdateAppMetaRequestSchema = z.object({
+  appId: z.string().min(1).describe('App identifier to edit.'),
+  name: z.string().optional().describe('Updated display name.'),
+  description: z.string().optional().describe('Updated short description.'),
+  iconSvg: z.string().optional().describe('Updated inline SVG icon markup.'),
+  iconDataUrl: z.string().optional().describe('Updated PNG/WebP icon data URL.'),
+  displayMode: AppDisplayModeSchema.optional().describe('Updated presentation mode.'),
+})
+export const UpdateCapabilitiesRequestSchema = z.object({
+  appId: z.string().min(1).describe('App identifier.'),
+  capabilities: PartialAppCapabilitiesSchema.describe('Capability flags to update.'),
+  cuaPolicy: CuaPolicySchema.optional().describe('Optional CUA policy override.'),
+})
+export const AppResultSchema = z.object({ app: AppSummarySchema })
+export const InspectInstallSourceRequestSchema = z.object({
+  sourceType: InstallSourceTypeSchema,
+  location: z.string().min(1).describe('Repository URL, npm spec, archive path, or local folder path.'),
+  ref: z.string().optional().describe('Optional Git branch/tag/commit ref.'),
+  subpath: z.string().optional().describe('Optional subdirectory within repo/archive.'),
+})
+export const ConfirmInstallAppRequestSchema = z.object({
+  stagingId: z.string().min(1).describe('Staging token returned by inspectInstallSource.'),
+  candidateIndex: z.number().int().nonnegative().optional(),
+  appId: z.string().optional(),
+  name: z.string().optional(),
+  displayMode: AppDisplayModeSchema,
+  overwrite: z.boolean().optional(),
+})
+export const CancelInstallStagingRequestSchema = z.object({
+  stagingId: z.string().min(1).describe('Staging token to cancel and clean up.'),
+})
+export const CancelInstallStagingResultSchema = z.object({ canceled: z.boolean() })
+export const CheckAppUpdateRequestSchema = z.object({ appId: z.string().min(1) })
+export const CheckAppUpdateResultSchema = z.object({
+  hasUpdate: z.boolean(),
+  currentVersion: z.string(),
+  latestVersion: z.string().optional(),
+  reason: z.string().optional(),
+})
+export const UpdateInstalledAppRequestSchema = z.object({ appId: z.string().min(1) })
+export const ListBuiltinAppsResultSchema = z.object({ builtins: z.array(BuiltinAppCatalogItemSchema) })
+export const InstallBuiltinAppRequestSchema = z.object({
+  builtinId: z.string().min(1).describe('Built-in flagship app identifier.'),
+  displayMode: AppDisplayModeSchema.optional(),
+  overwrite: z.boolean().optional(),
+})
+export const PickLocalInstallPathRequestSchema = z.object({
+  kind: z.enum(['directory', 'archive']).describe('Whether to pick a folder or archive file.'),
+})
+export const PickLocalInstallPathResultSchema = z.object({ path: z.string().nullable() })
+export const ListExposedCapabilitiesRequestSchema = z.object({
+  appId: z.string().optional().describe('Optional appId filter to list capabilities for one app.'),
+})
+export const ListExposedCapabilitiesResultSchema = z.object({
+  capabilities: z.array(ExposedCapabilityInfoSchema),
+})
+export const GetCapabilitySchemaRequestSchema = z.object({
+  appId: z.string().min(1).describe('Target app identifier.'),
+  action: z.string().min(1).describe('Target exposed action name.'),
+})
+export const GetCapabilitySchemaResultSchema = z.object({
+  capability: ExposedCapabilityInfoSchema,
+})
+export const InvokeCapabilityRequestSchema = z.object({
+  appId: z.string().min(1).describe('Target app identifier.'),
+  action: z.string().min(1).describe('Target exposed action name.'),
+  input: z.unknown().optional().describe('JSON input validated against the action inputSchema.'),
+  options: CapabilityInvokeOptionsSchema.optional(),
+})
+
+// Domain 2: appCenterBuilds
+export const StartCreateRequestSchema = z.object({
+  idea: z.string().min(1).describe('User prompt describing the app to create.'),
+  mode: UserModeSchema.optional(),
+  name: z.string().optional(),
+  skipSelfVerify: z.boolean().optional(),
+  model: ModelSelectionChoiceSchema.optional(),
+})
+export const StartCreateResultSchema = z.object({
+  appId: z.string(),
+  appDir: z.string(),
+  sessionId: z.string(),
+  presetId: z.string(),
+})
+export const StartIterateRequestSchema = z.object({
+  appId: z.string().min(1).describe('Existing app identifier to iterate on.'),
+  instruction: z.string().optional(),
+  skipSelfVerify: z.boolean().optional(),
+  model: ModelSelectionChoiceSchema.optional(),
+})
+export const StartIterateResultSchema = z.object({
+  sessionId: z.string(),
+  presetId: z.string(),
+})
+export const GetCreationPromptStatusRequestSchema = z.object({
+  sessionId: z.string().min(1).describe('Creation or iteration session identifier.'),
+})
+export const ReadVisualFileRequestSchema = z.object({
+  sessionId: z.string().optional(),
+  appId: z.string().optional(),
+  visualPath: z.string().min(1).describe('Relative or workspace path to local HTML prototype file.'),
+})
+export const ReadVisualFileResultSchema = z.object({
+  html: z.string(),
+  resolvedPath: z.string(),
+})
+export const SelectSessionModelRequestSchema = z.object({
+  sessionId: z.string().min(1),
+  provider: z.string().min(1),
+  model: z.string().min(1),
+  reasoningEffort: z.string().optional(),
+})
+export const SelectSessionModelResultSchema = z.object({ ok: z.boolean() })
+export const ListHiddenSessionIdsResultSchema = z.object({
+  sessionIds: z.array(z.string()),
+})
+
+// Domain 3: appCenterHelper
+export const EnsureHelperInstalledRequestSchema = z.object({
+  relaunch: z.boolean().optional().describe('Force-relaunch Helper after ensuring installation.'),
+})
+export const ListHotkeysResultSchema = z.object({
+  hotkeys: z.array(GlobalHotkeyBindingSchema),
+  conflicts: z.array(HotkeyConflictInfoSchema),
+})
+export const SetHotkeyRequestSchema = z.object({
+  binding: GlobalHotkeyBindingSchema,
+})
+export const SetHotkeyResultSchema = z.object({
+  binding: GlobalHotkeyBindingSchema,
+  hotkeys: z.array(GlobalHotkeyBindingSchema),
+  conflicts: z.array(HotkeyConflictInfoSchema),
+})
+export const RemoveHotkeyRequestSchema = z.object({
+  id: z.string().min(1).describe('Hotkey binding identifier to delete.'),
+})
+export const RemoveHotkeyResultSchema = z.object({
+  removed: z.boolean(),
+  hotkeys: z.array(GlobalHotkeyBindingSchema),
+  conflicts: z.array(HotkeyConflictInfoSchema),
+})
+export const OpenAppFloatingRequestSchema = z.object({
+  appId: z.string().min(1),
+  mode: z.enum(['capsule', 'panel']).optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+  entry: z.string().optional(),
+})
+export const CloseAppFloatingRequestSchema = z.object({ appId: z.string().min(1) })
+export const AppFloatingResultSchema = z.object({
+  ok: z.boolean(),
+  visible: z.boolean(),
+})
+
+// Domain 4: appCenterSettings
+export const SetModeRequestSchema = z.object({ mode: UserModeSchema })
+export const SetModeResultSchema = z.object({ mode: UserModeSchema })
+export const CompleteOnboardingRequestSchema = z.object({
+  version: z.number().int().positive(),
+  mode: UserModeSchema,
+  pluginScopes: PluginScopesSchema,
+})
+export const CompleteOnboardingResultSchema = z.object({
+  onboardingCompletedVersion: z.number(),
+  mode: UserModeSchema,
+  pluginScopes: PluginScopesSchema,
+})
+export const SetPluginScopesRequestSchema = z.object({
+  pluginScopes: PluginScopesSchema.partial(),
+})
+export const SetPluginScopesResultSchema = z.object({ pluginScopes: PluginScopesSchema })
+export const SetAppModelsRequestSchema = z.object({
+  primary: ModelSelectionChoiceSchema.nullable().optional(),
+  auxiliary: ModelSelectionChoiceSchema.nullable().optional(),
+})
+export const SetAppModelsResultSchema = z.object({ appModels: AppModelsStateSchema })
+export const SetLlmMaxConcurrencyRequestSchema = z.object({
+  maxConcurrency: z.number().int().min(1).max(100),
+})
+export const SetLlmMaxConcurrencyResultSchema = z.object({
+  llmMaxConcurrency: z.number(),
+  llmQueue: LlmQueueStatsSchema,
+})
+export const SetDefaultCuaPolicyRequestSchema = z.object({ policy: DefaultCuaPolicySchema })
+export const SetDefaultCuaPolicyResultSchema = z.object({
+  defaultCuaPolicy: DefaultCuaPolicySchema,
+})
+export const ResolveApprovalRequestSchema = z.object({
+  approvalId: z.string().min(1),
+  decision: CapabilityApprovalDecisionSchema,
+})
+export const ResolveApprovalResultSchema = z.object({ ok: z.literal(true) })
+export const SyncVoiceRemoteResultSchema = z.object({ voice: VoiceStatusInfoSchema })
+export const OpenPathInFinderRequestSchema = z.object({
+  target: z.enum(['appsDir', 'applicationsDir', 'appDir', 'bundle']),
+  appId: z.string().optional(),
+})
+export const OpenPathInFinderResultSchema = z.object({
+  opened: z.boolean(),
+  path: z.string(),
+})
+export const AutoFixDiagnosticsRequestSchema = z.object({
+  checkIds: z.array(z.string()).optional(),
+})
+export const AutoFixDiagnosticsResultSchema = z.object({
+  fixed: z.array(z.string()),
+  report: DiagnosticsReportSchema,
+})
+export const ConsumePendingNavResultSchema = z.object({
+  nav: PendingNavIntentSchema.nullable(),
+})

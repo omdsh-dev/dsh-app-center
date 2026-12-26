@@ -1,0 +1,1739 @@
+/**
+ * Cordis + Typert Domain Services for `dsh-app-center`.
+ *
+ * Replaces the legacy `/app-center` Connection RPC channel with 4 native DSH
+ * `TypertRemoteService` domains + 1 aggregate `AppCenterService` facade (`ctx.appCenter`):
+ *   1. `ctx.appCenterApps` (`appCenterApps/*`)
+ *   2. `ctx.appCenterBuilds` (`appCenterBuilds/*`)
+ *   3. `ctx.appCenterHelper` (`appCenterHelper/*`)
+ *   4. `ctx.appCenterSettings` (`appCenterSettings/*`, including live `watchEvents` stream)
+ *   5. `ctx.appCenter` (`AppCenterService` facade, direct LLM queue, extension hooks)
+ */
+import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync } from 'node:fs'
+import { promisify } from 'node:util'
+import { Context, Service } from '@deepseek-ai/cordis'
+import {
+  Remote,
+  RemoteError,
+  TypertRemoteService,
+  type RemoteStream,
+} from '@deepseek-ai/dsh-typert-protocol'
+import {
+  CURRENT_ONBOARDING_VERSION,
+  normalizePluginScopes,
+  resolveDisplayMode,
+  type AppCapabilities,
+  type AppCenterStatePayload,
+  type AppCenterStreamEvent,
+  type AppDetail,
+  type AppDisplayMode,
+  type AppFloatingResult,
+  type AppResult,
+  type AutoFixDiagnosticsRequest,
+  type AutoFixDiagnosticsResult,
+  type CancelInstallStagingRequest,
+  type CancelInstallStagingResult,
+  type CapabilityApprovalDecision,
+  type CapabilityApprovalRequest,
+  type CapabilityInvokeResult,
+  type CheckAppUpdateRequest,
+  type CheckAppUpdateResult,
+  type CloseAppFloatingRequest,
+  type CompleteOnboardingRequest,
+  type CompleteOnboardingResult,
+  type ConfirmInstallAppRequest,
+  type ConsumePendingNavResult,
+  type CreationPromptStatus,
+  type CuaPolicy,
+  type DefaultCuaPolicy,
+  type DeleteAppRequest,
+  type DeleteAppResult,
+  type DiagnosticsReport,
+  type EnsureHelperInstalledRequest,
+  type ExposedCapabilityInfo,
+  type ExtractedSessionMessage,
+  type GetAppRequest,
+  type GetCapabilitySchemaRequest,
+  type GetCapabilitySchemaResult,
+  type GetCreationPromptStatusRequest,
+  type GlobalHotkeyBinding,
+  type HelperStatusInfo,
+  type HotkeyConflictInfo,
+  type InspectInstallSourceRequest,
+  type InstallBuiltinAppRequest,
+  type InstallPreviewPayload,
+  type InvokeCapabilityRequest,
+  type LaunchAppRequest,
+  type LaunchAppResult,
+  type ListAppsResult,
+  type ListBuiltinAppsResult,
+  type ListExposedCapabilitiesRequest,
+  type ListExposedCapabilitiesResult,
+  type ListHiddenSessionIdsResult,
+  type ListHotkeysResult,
+  type LiveBuildActivity,
+  type ModelCatalogPayload,
+  type OpenAppFloatingRequest,
+  type OpenPathInFinderRequest,
+  type OpenPathInFinderResult,
+  type PendingNavIntent,
+  type PickLocalInstallPathRequest,
+  type PickLocalInstallPathResult,
+  type PluginScopes,
+  type QuitAppRequest,
+  type QuitAppResult,
+  type ReadVisualFileRequest,
+  type ReadVisualFileResult,
+  type RemoveHotkeyRequest,
+  type RemoveHotkeyResult,
+  type RepackAppRequest,
+  type RepackAppResult,
+  type ResolveApprovalRequest,
+  type ResolveApprovalResult,
+  type SelectSessionModelRequest,
+  type SelectSessionModelResult,
+  type SetAppModelsRequest,
+  type SetAppModelsResult,
+  type SetDefaultCuaPolicyRequest,
+  type SetDefaultCuaPolicyResult,
+  type SetHotkeyRequest,
+  type SetHotkeyResult,
+  type SetLlmMaxConcurrencyRequest,
+  type SetLlmMaxConcurrencyResult,
+  type SetModeRequest,
+  type SetModeResult,
+  type SetPluginScopesRequest,
+  type SetPluginScopesResult,
+  type StartCreateRequest,
+  type StartCreateResult,
+  type StartIterateRequest,
+  type StartIterateResult,
+  type SyncVoiceRemoteResult,
+  type TimelineView,
+  type UpdateAppMetaRequest,
+  type UpdateCapabilitiesRequest,
+  type UpdateInstalledAppRequest,
+  type UserMode,
+} from '../shared/types.ts'
+import type {} from '../shared/typert.ts'
+import type { AppCapabilitiesManager } from './app-capabilities.ts'
+import {
+  parseModelSelection,
+  readSessionMessages,
+  resolveAppModelsState,
+  resolveHostModelCatalog,
+  type CapabilityBridge,
+  type DirectLlmCompleteResult,
+  type DirectLlmRequestOptions,
+} from './bridge.ts'
+import { installBuiltinApp, listBuiltinApps } from './builtins.ts'
+import { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
+import type { HelperManager } from './helper-manager.ts'
+import { AppInstaller, pickLocalInstallPathMacOS } from './installer.ts'
+import { appendLiveStreamDraft, type LiveActivityTracker } from './live-activity.ts'
+import {
+  getBundlePath,
+  launchBundle,
+  packageApp,
+  quitRunningApp,
+  uninstallBundle,
+} from './packager.ts'
+import type { PermissionManager } from './permissions.ts'
+import {
+  buildCreateInitialPrompt,
+  buildIterateInitialPrompt,
+  presetIdForMode,
+} from './presets.ts'
+import type { AppRegistry } from './registry.ts'
+import {
+  getHostService,
+  type DshHostContext,
+  type DshSessionController,
+} from './types-dsh.ts'
+import { readVisualHtmlFile } from './visual-files.ts'
+import { ensureRemoteVoiceCapabilities, getVoiceStatus } from './voice-setup.ts'
+
+const execFileAsync = promisify(execFile)
+
+/* ---------------- Cordis Module Augmentation ---------------- */
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    appCenter: AppCenterService
+    appCenterApps: AppCenterAppsService
+    appCenterBuilds: AppCenterBuildsService
+    appCenterHelper: AppCenterHelperService
+    appCenterSettings: AppCenterSettingsService
+  }
+
+  interface Events {
+    'app-center/apps-changed'(payload: { appId?: string; reason?: string }): void
+    'app-center/app-launched'(payload: { appId: string; bundlePath: string; mode?: AppDisplayMode }): void
+    'app-center/hotkey-triggered'(payload: { bindingId: string; appId: string; action: string; shortcut?: string }): void
+    'app-center/approval-requested'(request: CapabilityApprovalRequest): void
+    'app-center/plugin-scopes-changed'(scopes: PluginScopes): void
+    'app-center/capabilities-changed'(payload: { appId?: string; capabilities: ExposedCapabilityInfo[] }): void
+    'app-center/navigate-app'(payload: { appId: string; reason?: string }): void
+    'app-center/hidden-sessions-changed'(sessionIds: string[]): void
+    'app-center/pending-nav'(nav: PendingNavIntent): void
+    'app-center/build-activity'(payload: { sessionId: string; appId?: string }): void
+  }
+}
+
+/* ---------------- Extension Contracts ---------------- */
+
+export interface InstallSourceProvider {
+  readonly id: string
+  matches(request: InspectInstallSourceRequest): boolean
+  inspect(request: InspectInstallSourceRequest): Promise<InstallPreviewPayload>
+}
+
+export interface AppLifecycleHook {
+  readonly id?: string
+  afterInstall?(payload: { appId: string; source?: string }): void | Promise<void>
+  afterUpdate?(payload: { appId: string }): void | Promise<void>
+  afterLaunch?(payload: { appId: string; bundlePath: string }): void | Promise<void>
+  afterDelete?(payload: { appId: string; removeFiles: boolean }): void | Promise<void>
+}
+
+/* ---------------- Live Push Event Hub ---------------- */
+
+interface StreamSubscriber {
+  queue: AppCenterStreamEvent[]
+  notify?: () => void
+  closed: boolean
+}
+
+export class AppCenterEventHub {
+  private readonly subscribers = new Set<StreamSubscriber>()
+
+  hasSubscribers(): boolean {
+    return this.subscribers.size > 0
+  }
+
+  subscriberCount(): number {
+    return this.subscribers.size
+  }
+
+  push(event: AppCenterStreamEvent): void {
+    for (const sub of [...this.subscribers]) {
+      if (sub.closed) continue
+      // Cap buffered events per slow consumer to keep memory bounded
+      if (sub.queue.length >= 256) {
+        sub.queue.shift()
+      }
+      sub.queue.push(event)
+      if (sub.notify) {
+        const wake = sub.notify
+        sub.notify = undefined
+        wake()
+      }
+    }
+  }
+
+  async *subscribe(signal?: AbortSignal): AsyncGenerator<AppCenterStreamEvent> {
+    if (signal?.aborted) return
+    const sub: StreamSubscriber = { queue: [], closed: false }
+    this.subscribers.add(sub)
+    const onAbort = () => {
+      sub.closed = true
+      if (sub.notify) {
+        const wake = sub.notify
+        sub.notify = undefined
+        wake()
+      }
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      while (!sub.closed && !signal?.aborted) {
+        if (sub.queue.length > 0) {
+          const item = sub.queue.shift()!
+          yield item
+          continue
+        }
+        await new Promise<void>((resolve) => {
+          sub.notify = resolve
+        })
+      }
+    } finally {
+      sub.closed = true
+      this.subscribers.delete(sub)
+      signal?.removeEventListener('abort', onAbort)
+    }
+  }
+
+  dispose(): void {
+    for (const sub of [...this.subscribers]) {
+      sub.closed = true
+      if (sub.notify) {
+        const wake = sub.notify
+        sub.notify = undefined
+        wake()
+      }
+    }
+    this.subscribers.clear()
+  }
+}
+
+/* ---------------- Shared Runtime Container ---------------- */
+
+export interface AppCenterRuntimeDeps {
+  ctx: DshHostContext
+  registry: AppRegistry
+  permissions: PermissionManager
+  bridge: CapabilityBridge
+  capabilities: AppCapabilitiesManager
+  events: AppCenterEventHub
+  helperManager?: HelperManager
+  installer: AppInstaller
+  liveActivity?: LiveActivityTracker
+  shellBinaryPath?: string
+  skipCodesign?: boolean
+  onPluginScopesChanged?: (scopes: PluginScopes) => void
+  openInFinder?: (targetPath: string, reveal: boolean) => Promise<void>
+  pickLocalInstallPath?: (kind: 'directory' | 'archive') => Promise<string | null>
+  quitRunningApp?: (appId: string, bundlePath: string) => unknown
+  launchBundle?: (bundlePath: string) => { bundlePath: string; launched: boolean }
+  installSourceProviders: InstallSourceProvider[]
+  lifecycleHooks: AppLifecycleHook[]
+}
+
+function assertOwnerRemote(ctx: Context, action: string): void {
+  const invocation = (ctx as unknown as {
+    invocation?: { peer?: { principal?: { kind?: string } } }
+  }).invocation
+  if (invocation && invocation.peer?.principal?.kind !== 'owner') {
+    throw new RemoteError(
+      'app-center/forbidden',
+      `Forbidden: owner principal required for ${action}.`,
+      { reason: 'owner-required' },
+    )
+  }
+}
+
+function emitCordisEvent(ctx: DshHostContext, event: string, ...args: unknown[]): void {
+  const emitter = (ctx as unknown as { emit?: (name: string, ...a: unknown[]) => void }).emit
+  if (typeof emitter === 'function') {
+    try {
+      emitter.call(ctx, event, ...args)
+    } catch {
+      // non-fatal
+    }
+  }
+}
+
+function extractTimelineProjection(raw: unknown): TimelineView | null {
+  if (!raw || typeof raw !== 'object') return null
+  const obj = raw as Record<string, unknown>
+  const direct = obj.timeline ?? (obj.values as Record<string, unknown> | undefined)?.timeline
+  if (direct && typeof direct === 'object' && Array.isArray((direct as TimelineView).trees)) {
+    return direct as TimelineView
+  }
+  if (Array.isArray(obj.trees)) {
+    return obj as unknown as TimelineView
+  }
+  return null
+}
+
+function resolveCreationPresetId(ctx: DshHostContext, mode: UserMode): string {
+  const desired = presetIdForMode(mode)
+  const presets = getHostService<{ has?: (id: string) => boolean; get?: (id: string) => unknown }>(
+    ctx,
+    'agentPresets',
+  )
+  if (presets) {
+    if (typeof presets.has === 'function' && !presets.has(desired)) return 'ptc'
+    if (typeof presets.get === 'function' && !presets.get(desired)) return 'ptc'
+  }
+  return desired
+}
+
+async function runLifecycleHooks(
+  hooks: readonly AppLifecycleHook[],
+  fn: (hook: AppLifecycleHook) => void | Promise<void>,
+): Promise<void> {
+  for (const hook of [...hooks]) {
+    try {
+      await fn(hook)
+    } catch {
+      // Isolate third-party hook failures
+    }
+  }
+}
+
+async function syncHotkeysToHelper(
+  deps: AppCenterRuntimeDeps,
+  hotkeys: GlobalHotkeyBinding[],
+  localConflicts: HotkeyConflictInfo[] = [],
+): Promise<HotkeyConflictInfo[]> {
+  if (!deps.helperManager) return localConflicts
+  const synced = await deps.helperManager.syncHotkeys(hotkeys)
+  return [...localConflicts, ...synced.conflicts]
+}
+
+/* ---------------- Domain 1: AppCenterAppsService (`appCenterApps/*`) ---------------- */
+
+export class AppCenterAppsService extends TypertRemoteService {
+  private readonly deps: AppCenterRuntimeDeps
+
+  constructor(ctx: Context, deps: AppCenterRuntimeDeps) {
+    super(ctx, 'appCenterApps', { namespace: 'appCenterApps' })
+    this.deps = deps
+  }
+
+  private bridgeHttpUrl(): string | undefined {
+    return this.deps.bridge.getStatus()?.httpUrl
+  }
+
+  private emitAppsChanged(appId?: string, reason?: string): void {
+    emitCordisEvent(this.deps.ctx, 'app-center/apps-changed', { appId, reason })
+    this.deps.events.push({
+      type: 'apps-changed',
+      ...(appId ? { appId } : {}),
+      ...(reason ? { reason } : {}),
+      timestamp: Date.now(),
+    })
+  }
+
+  @Remote
+  async listApps(_signal?: AbortSignal): Promise<ListAppsResult> {
+    const apps = await this.deps.registry.listAppSummaries(this.deps.ctx, this.bridgeHttpUrl())
+    return { apps }
+  }
+
+  @Remote
+  async getApp(request: GetAppRequest, _signal?: AbortSignal): Promise<AppDetail> {
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const detail = await this.deps.registry.getAppDetail(appId, this.deps.ctx, this.bridgeHttpUrl())
+    if (!detail) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    return detail
+  }
+
+  @Remote
+  async launchApp(request: LaunchAppRequest, _signal?: AbortSignal): Promise<LaunchAppResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/launchApp')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    let bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir)
+    const bundleInstalled = existsSync(bundlePath)
+    const displayMode = resolveDisplayMode(manifest, bundleInstalled)
+    if (displayMode === 'sidebar' && !bundleInstalled) {
+      return { bundlePath, launched: false, mode: 'sidebar' }
+    }
+    if (!bundleInstalled) {
+      const appDir = this.deps.registry.getAppDir(appId)
+      const token = this.deps.registry.getOrCreateToken(appId)
+      const packed = packageApp(appDir, manifest, token, {
+        applicationsDir: this.deps.registry.applicationsDir,
+        dataDir: this.deps.registry.dataDir,
+        pluginRoot: this.deps.registry.pluginRoot,
+        shellBinaryPath: this.deps.shellBinaryPath,
+        skipCodesign: this.deps.skipCodesign,
+      })
+      bundlePath = packed.bundlePath
+    }
+    const result = (this.deps.launchBundle ?? launchBundle)(bundlePath)
+    emitCordisEvent(this.deps.ctx, 'app-center/app-launched', {
+      appId,
+      bundlePath: result.bundlePath,
+      mode: displayMode,
+    })
+    await runLifecycleHooks(this.deps.lifecycleHooks, (h) =>
+      h.afterLaunch?.({ appId, bundlePath: result.bundlePath }),
+    )
+    return { ...result, mode: displayMode }
+  }
+
+  @Remote
+  async quitApp(request: QuitAppRequest, _signal?: AbortSignal): Promise<QuitAppResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/quitApp')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    const bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir)
+    const quitFn = this.deps.quitRunningApp ?? quitRunningApp
+    const res = quitFn(manifest.id, bundlePath) as
+      | { quitAttempted?: boolean; signaledPids?: number[] }
+      | undefined
+    return {
+      quitAttempted: Boolean(res?.quitAttempted ?? true),
+      signaledPids: Array.isArray(res?.signaledPids) ? res.signaledPids : [],
+    }
+  }
+
+  @Remote
+  async repackApp(request: RepackAppRequest, _signal?: AbortSignal): Promise<RepackAppResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/repackApp')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const relaunch = request?.relaunch === true
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    const appDir = this.deps.registry.getAppDir(appId)
+    const token = this.deps.registry.getOrCreateToken(appId)
+    const existingBundlePath = getBundlePath(
+      manifest.name,
+      manifest.id,
+      this.deps.registry.applicationsDir,
+    )
+    if (relaunch) {
+      const quitFn = this.deps.quitRunningApp ?? quitRunningApp
+      try {
+        quitFn(manifest.id, existingBundlePath)
+      } catch {
+        // best-effort quit before repack
+      }
+    }
+    const packed = packageApp(appDir, manifest, token, {
+      applicationsDir: this.deps.registry.applicationsDir,
+      dataDir: this.deps.registry.dataDir,
+      pluginRoot: this.deps.registry.pluginRoot,
+      shellBinaryPath: this.deps.shellBinaryPath,
+      skipCodesign: this.deps.skipCodesign,
+    })
+    let relaunched = false
+    if (relaunch) {
+      const launchFn = this.deps.launchBundle ?? launchBundle
+      launchFn(packed.bundlePath)
+      relaunched = true
+    }
+    await this.deps.capabilities.syncApp(appId)
+    this.emitAppsChanged(appId, 'repack')
+    return {
+      bundlePath: packed.bundlePath,
+      signed: packed.signed,
+      ...(relaunch ? { relaunched } : {}),
+    }
+  }
+
+  @Remote
+  async deleteApp(request: DeleteAppRequest, _signal?: AbortSignal): Promise<DeleteAppResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/deleteApp')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const removeFiles = request?.removeFiles === true
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    const bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir)
+    if (existsSync(bundlePath)) {
+      uninstallBundle(bundlePath, this.deps.registry.applicationsDir)
+    }
+    await this.deps.capabilities.unregisterApp(appId)
+    this.deps.registry.deleteAppRecord(appId, { removeFiles })
+    const hotkeys = this.deps.registry.listHotkeys()
+    const conflicts = await syncHotkeysToHelper(this.deps, hotkeys)
+    this.deps.events.push({
+      type: 'hotkeys-changed',
+      hotkeys,
+      conflicts,
+      timestamp: Date.now(),
+    })
+    this.emitAppsChanged(appId, 'delete')
+    await runLifecycleHooks(this.deps.lifecycleHooks, (h) =>
+      h.afterDelete?.({ appId, removeFiles }),
+    )
+    return { deleted: true }
+  }
+
+  @Remote
+  async updateAppMeta(request: UpdateAppMetaRequest, _signal?: AbortSignal): Promise<AppResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/updateAppMeta')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    const displayMode =
+      request.displayMode === 'sidebar' ||
+      request.displayMode === 'app' ||
+      request.displayMode === 'both'
+        ? request.displayMode
+        : undefined
+    this.deps.registry.updateAppMeta(
+      {
+        appId,
+        name: typeof request.name === 'string' ? request.name : undefined,
+        description: typeof request.description === 'string' ? request.description : undefined,
+        iconSvg: typeof request.iconSvg === 'string' ? request.iconSvg : undefined,
+        iconDataUrl: typeof request.iconDataUrl === 'string' ? request.iconDataUrl : undefined,
+        displayMode,
+      },
+      {
+        shellBinaryPath: this.deps.shellBinaryPath,
+        skipCodesign: this.deps.skipCodesign,
+        quitRunningApp: this.deps.quitRunningApp,
+      },
+    )
+    await this.deps.capabilities.syncApp(appId)
+    const detail = await this.deps.registry.getAppDetail(appId, this.deps.ctx, this.bridgeHttpUrl())
+    if (!detail) {
+      throw new RemoteError('app-center/not-found', `App not found after update: "${appId}"`, { appId })
+    }
+    this.emitAppsChanged(appId, 'update-meta')
+    await runLifecycleHooks(this.deps.lifecycleHooks, (h) => h.afterUpdate?.({ appId }))
+    return { app: detail.app }
+  }
+
+  @Remote
+  async updateCapabilities(
+    request: UpdateCapabilitiesRequest,
+    _signal?: AbortSignal,
+  ): Promise<AppResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/updateCapabilities')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const capabilities = (request?.capabilities ?? {}) as Partial<AppCapabilities>
+    const cuaPolicy =
+      request?.cuaPolicy === 'ask' ||
+      request?.cuaPolicy === 'allow_always' ||
+      request?.cuaPolicy === 'deny'
+        ? (request.cuaPolicy as CuaPolicy)
+        : undefined
+    this.deps.registry.updateCapabilities(appId, capabilities, cuaPolicy)
+    const detail = await this.deps.registry.getAppDetail(appId, this.deps.ctx, this.bridgeHttpUrl())
+    if (!detail) {
+      throw new RemoteError('app-center/not-found', `App not found after update: "${appId}"`, { appId })
+    }
+    this.emitAppsChanged(appId, 'update-capabilities')
+    return { app: detail.app }
+  }
+
+  @Remote
+  async inspectInstallSource(
+    request: InspectInstallSourceRequest,
+    _signal?: AbortSignal,
+  ): Promise<InstallPreviewPayload> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/inspectInstallSource')
+    for (const provider of this.deps.installSourceProviders) {
+      if (provider.matches(request)) {
+        return await provider.inspect(request)
+      }
+    }
+    const sourceType = request?.sourceType
+    if (
+      sourceType !== 'github' &&
+      sourceType !== 'npm' &&
+      sourceType !== 'archive' &&
+      sourceType !== 'local'
+    ) {
+      throw new RemoteError(
+        'app-center/bad-request',
+        'Invalid sourceType: expected "github", "npm", "archive", or "local".',
+        { field: 'sourceType' },
+      )
+    }
+    const location = typeof request?.location === 'string' ? request.location.trim() : ''
+    if (!location) {
+      throw new RemoteError('app-center/bad-request', 'location is required.', { field: 'location' })
+    }
+    return await this.deps.installer.inspectInstallSource({
+      sourceType,
+      location,
+      ref: typeof request.ref === 'string' ? request.ref : undefined,
+      subpath: typeof request.subpath === 'string' ? request.subpath : undefined,
+    })
+  }
+
+  @Remote
+  async confirmInstallApp(
+    request: ConfirmInstallAppRequest,
+    _signal?: AbortSignal,
+  ): Promise<AppResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/confirmInstallApp')
+    const stagingId = typeof request?.stagingId === 'string' ? request.stagingId.trim() : ''
+    if (!stagingId) {
+      throw new RemoteError('app-center/bad-request', 'stagingId is required.', { field: 'stagingId' })
+    }
+    const displayMode: AppDisplayMode =
+      request.displayMode === 'app' || request.displayMode === 'both'
+        ? request.displayMode
+        : 'sidebar'
+    const installed = this.deps.installer.confirmInstallApp(
+      {
+        stagingId,
+        candidateIndex: typeof request.candidateIndex === 'number' ? request.candidateIndex : undefined,
+        appId: typeof request.appId === 'string' ? request.appId : undefined,
+        name: typeof request.name === 'string' ? request.name : undefined,
+        displayMode,
+        overwrite: request.overwrite === true,
+      },
+      {
+        shellBinaryPath: this.deps.shellBinaryPath,
+        skipCodesign: this.deps.skipCodesign,
+      },
+    )
+    await this.deps.capabilities.syncApp(installed.appId)
+    const detail = await this.deps.registry.getAppDetail(
+      installed.appId,
+      this.deps.ctx,
+      this.bridgeHttpUrl(),
+    )
+    if (!detail) {
+      throw new RemoteError(
+        'app-center/internal',
+        `Installed app "${installed.appId}" could not be loaded.`,
+        {},
+      )
+    }
+    const hotkeys = this.deps.registry.listHotkeys()
+    const conflicts = await syncHotkeysToHelper(this.deps, hotkeys)
+    this.deps.events.push({ type: 'hotkeys-changed', hotkeys, conflicts, timestamp: Date.now() })
+    this.emitAppsChanged(installed.appId, 'install')
+    await runLifecycleHooks(this.deps.lifecycleHooks, (h) =>
+      h.afterInstall?.({ appId: installed.appId, source: 'external' }),
+    )
+    return { app: detail.app }
+  }
+
+  @Remote
+  async cancelInstallStaging(
+    request: CancelInstallStagingRequest,
+    _signal?: AbortSignal,
+  ): Promise<CancelInstallStagingResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/cancelInstallStaging')
+    const stagingId = typeof request?.stagingId === 'string' ? request.stagingId.trim() : ''
+    const canceled = stagingId ? this.deps.installer.cancelStaging(stagingId) : false
+    return { canceled }
+  }
+
+  @Remote
+  async checkAppUpdate(
+    request: CheckAppUpdateRequest,
+    _signal?: AbortSignal,
+  ): Promise<CheckAppUpdateResult> {
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    return await this.deps.installer.checkAppUpdate(appId)
+  }
+
+  @Remote
+  async updateInstalledApp(
+    request: UpdateInstalledAppRequest,
+    _signal?: AbortSignal,
+  ): Promise<AppResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/updateInstalledApp')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    const updated = await this.deps.installer.updateInstalledApp(appId, {
+      shellBinaryPath: this.deps.shellBinaryPath,
+      skipCodesign: this.deps.skipCodesign,
+    })
+    await this.deps.capabilities.syncApp(updated.appId)
+    const detail = await this.deps.registry.getAppDetail(
+      updated.appId,
+      this.deps.ctx,
+      this.bridgeHttpUrl(),
+    )
+    if (!detail) {
+      throw new RemoteError(
+        'app-center/internal',
+        `Updated app "${updated.appId}" could not be loaded.`,
+        {},
+      )
+    }
+    this.emitAppsChanged(updated.appId, 'update')
+    await runLifecycleHooks(this.deps.lifecycleHooks, (h) => h.afterUpdate?.({ appId: updated.appId }))
+    return { app: detail.app }
+  }
+
+  @Remote
+  async listBuiltinApps(_signal?: AbortSignal): Promise<ListBuiltinAppsResult> {
+    return { builtins: listBuiltinApps(this.deps.registry) }
+  }
+
+  @Remote
+  async installBuiltinApp(
+    request: InstallBuiltinAppRequest,
+    _signal?: AbortSignal,
+  ): Promise<AppResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/installBuiltinApp')
+    const builtinId = typeof request?.builtinId === 'string' ? request.builtinId.trim() : ''
+    if (!builtinId) {
+      throw new RemoteError('app-center/bad-request', 'builtinId is required.', { field: 'builtinId' })
+    }
+    const displayMode =
+      request.displayMode === 'sidebar' ||
+      request.displayMode === 'app' ||
+      request.displayMode === 'both'
+        ? request.displayMode
+        : undefined
+    const installed = installBuiltinApp(this.deps.registry, builtinId, {
+      displayMode,
+      overwrite: request.overwrite === true,
+      shellBinaryPath: this.deps.shellBinaryPath,
+      skipCodesign: this.deps.skipCodesign,
+    })
+    await this.deps.capabilities.syncApp(installed.appId)
+    const detail = await this.deps.registry.getAppDetail(
+      installed.appId,
+      this.deps.ctx,
+      this.bridgeHttpUrl(),
+    )
+    if (!detail) {
+      throw new RemoteError(
+        'app-center/internal',
+        `Built-in app "${installed.appId}" could not be loaded.`,
+        {},
+      )
+    }
+    const hotkeys = this.deps.registry.listHotkeys()
+    const conflicts = await syncHotkeysToHelper(this.deps, hotkeys)
+    this.deps.events.push({ type: 'hotkeys-changed', hotkeys, conflicts, timestamp: Date.now() })
+    this.emitAppsChanged(installed.appId, 'install-builtin')
+    await runLifecycleHooks(this.deps.lifecycleHooks, (h) =>
+      h.afterInstall?.({ appId: installed.appId, source: 'builtin' }),
+    )
+    return { app: detail.app }
+  }
+
+  @Remote
+  async pickLocalInstallPath(
+    request: PickLocalInstallPathRequest,
+    _signal?: AbortSignal,
+  ): Promise<PickLocalInstallPathResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/pickLocalInstallPath')
+    const kind = request?.kind === 'archive' ? 'archive' : 'directory'
+    const pickFn = this.deps.pickLocalInstallPath ?? pickLocalInstallPathMacOS
+    const picked = await pickFn(kind)
+    return { path: picked }
+  }
+
+  @Remote
+  async listExposedCapabilities(
+    request?: ListExposedCapabilitiesRequest,
+    _signal?: AbortSignal,
+  ): Promise<ListExposedCapabilitiesResult> {
+    const appId = typeof request?.appId === 'string' && request.appId.trim() ? request.appId.trim() : undefined
+    return { capabilities: this.deps.capabilities.listExposedCapabilities(appId) }
+  }
+
+  @Remote
+  async getCapabilitySchema(
+    request: GetCapabilitySchemaRequest,
+    _signal?: AbortSignal,
+  ): Promise<GetCapabilitySchemaResult> {
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const action = typeof request?.action === 'string' ? request.action.trim() : ''
+    if (!appId || !action) {
+      throw new RemoteError('app-center/bad-request', 'appId and action are required.', {})
+    }
+    const capability = this.deps.capabilities.getCapabilitySchema(appId, action)
+    if (!capability) {
+      throw new RemoteError(
+        'app-center/not-found',
+        `Capability "${appId}/${action}" not found.`,
+        { appId, action },
+      )
+    }
+    return { capability }
+  }
+
+  @Remote
+  async invokeCapability(
+    request: InvokeCapabilityRequest,
+    signal?: AbortSignal,
+  ): Promise<CapabilityInvokeResult> {
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const action = typeof request?.action === 'string' ? request.action.trim() : ''
+    if (!appId || !action) {
+      throw new RemoteError('app-center/bad-request', 'appId and action are required.', {})
+    }
+    const cap = this.deps.capabilities.getCapabilitySchema(appId, action)
+    if (!cap || !cap.readOnly) {
+      assertOwnerRemote(this.ctx, `appCenterApps/invokeCapability(${appId}/${action})`)
+    }
+    return await this.deps.capabilities.invokeCapability(
+      appId,
+      action,
+      request.input,
+      request.options,
+      signal,
+    )
+  }
+}
+
+/* ---------------- Domain 2: AppCenterBuildsService (`appCenterBuilds/*`) ---------------- */
+
+export class AppCenterBuildsService extends TypertRemoteService {
+  private readonly deps: AppCenterRuntimeDeps
+
+  constructor(ctx: Context, deps: AppCenterRuntimeDeps) {
+    super(ctx, 'appCenterBuilds', { namespace: 'appCenterBuilds' })
+    this.deps = deps
+  }
+
+  @Remote
+  async startCreate(request: StartCreateRequest, _signal?: AbortSignal): Promise<StartCreateResult> {
+    assertOwnerRemote(this.ctx, 'appCenterBuilds/startCreate')
+    const idea = typeof request?.idea === 'string' ? request.idea.trim() : ''
+    if (!idea) {
+      throw new RemoteError(
+        'app-center/bad-request',
+        'Please provide an idea describing the app you want to create.',
+        { field: 'idea' },
+      )
+    }
+    const controller = getHostService<DshSessionController>(this.deps.ctx, 'sessionController')
+    if (!controller) {
+      throw new RemoteError('app-center/unavailable', 'DSH sessionController is unavailable.', {
+        service: 'sessionController',
+      })
+    }
+    const mode: UserMode =
+      request.mode === 'ordinary' || request.mode === 'professional'
+        ? request.mode
+        : (this.deps.registry.getMode() ?? 'ordinary')
+    const name = typeof request.name === 'string' ? request.name.trim() : undefined
+    const skipSelfVerify = request.skipSelfVerify === true
+    const selectedModel = parseModelSelection(request.model)
+
+    const draft = this.deps.registry.createDraftApp({ idea, name, mode })
+    const presetId = resolveCreationPresetId(this.deps.ctx, mode)
+    const created = await controller.create({
+      cwd: draft.appDir,
+      agentPreset: presetId,
+    })
+    const sessionId = created.sessionId ?? created.id
+    if (!sessionId) {
+      throw new RemoteError('app-center/internal', 'DSH failed to create a creation session.', {})
+    }
+
+    if (selectedModel && typeof controller.selectModel === 'function') {
+      try {
+        await controller.selectModel({
+          sessionId,
+          provider: selectedModel.provider,
+          model: selectedModel.model,
+          ...(selectedModel.reasoningEffort ? { reasoningEffort: selectedModel.reasoningEffort } : {}),
+        })
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    const sessionTitle = `新建 ${draft.manifest.name}`
+    this.deps.registry.tagSession(sessionId, draft.appId, 'build', presetId, {
+      title: sessionTitle,
+      initialPrompt: idea,
+    })
+    if (typeof controller.rename === 'function') {
+      void Promise.resolve(controller.rename({ sessionId, title: sessionTitle })).catch(() => {})
+    }
+
+    const initialText = buildCreateInitialPrompt({
+      idea,
+      mode,
+      appId: draft.appId,
+      appDir: draft.appDir,
+      pluginRoot: this.deps.registry.pluginRoot,
+      skipSelfVerify,
+    })
+
+    const promptSignal = new AbortController().signal
+    void Promise.resolve(
+      controller.prompt(
+        {
+          sessionId,
+          requestId: randomUUID(),
+          content: [{ type: 'text', text: initialText }],
+          mode: 'queue',
+        },
+        promptSignal,
+      ),
+    ).catch(() => {})
+
+    emitCordisEvent(this.deps.ctx, 'app-center/apps-changed', { appId: draft.appId, reason: 'create' })
+    emitCordisEvent(this.deps.ctx, 'app-center/build-activity', { sessionId, appId: draft.appId })
+    const now = Date.now()
+    this.deps.events.push({ type: 'apps-changed', appId: draft.appId, reason: 'create', timestamp: now })
+    this.deps.events.push({ type: 'build-activity', sessionId, appId: draft.appId, timestamp: now })
+
+    return {
+      appId: draft.appId,
+      appDir: draft.appDir,
+      sessionId,
+      presetId,
+    }
+  }
+
+  @Remote
+  async startIterate(
+    request: StartIterateRequest,
+    _signal?: AbortSignal,
+  ): Promise<StartIterateResult> {
+    assertOwnerRemote(this.ctx, 'appCenterBuilds/startIterate')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    const controller = getHostService<DshSessionController>(this.deps.ctx, 'sessionController')
+    if (!controller) {
+      throw new RemoteError('app-center/unavailable', 'DSH sessionController is unavailable.', {
+        service: 'sessionController',
+      })
+    }
+    const mode: UserMode = manifest.mode ?? this.deps.registry.getMode() ?? 'ordinary'
+    const presetId = resolveCreationPresetId(this.deps.ctx, mode)
+    const appDir = this.deps.registry.getAppDir(appId)
+    const created = await controller.create({
+      cwd: appDir,
+      agentPreset: presetId,
+    })
+    const sessionId = created.sessionId ?? created.id
+    if (!sessionId) {
+      throw new RemoteError('app-center/internal', 'DSH failed to create an iteration session.', {})
+    }
+    const instruction =
+      typeof request.instruction === 'string' ? request.instruction.trim() : undefined
+    const skipSelfVerify = request.skipSelfVerify === true
+    const selectedModel = parseModelSelection(request.model)
+    if (selectedModel && typeof controller.selectModel === 'function') {
+      try {
+        await controller.selectModel({
+          sessionId,
+          provider: selectedModel.provider,
+          model: selectedModel.model,
+          ...(selectedModel.reasoningEffort ? { reasoningEffort: selectedModel.reasoningEffort } : {}),
+        })
+      } catch {
+        // Non-fatal
+      }
+    }
+    const iterTitle = instruction
+      ? instruction.split(/\r?\n/)[0]!.slice(0, 36)
+      : `迭代 ${manifest.name}`
+    this.deps.registry.tagSession(sessionId, appId, 'build', presetId, {
+      title: iterTitle,
+      initialPrompt: instruction,
+    })
+    if (typeof controller.rename === 'function') {
+      void Promise.resolve(controller.rename({ sessionId, title: iterTitle })).catch(() => {})
+    }
+
+    const promptText = buildIterateInitialPrompt({
+      manifest,
+      appDir,
+      pluginRoot: this.deps.registry.pluginRoot,
+      instruction,
+      skipSelfVerify,
+    })
+    const promptSignal = new AbortController().signal
+    void Promise.resolve(
+      controller.prompt(
+        {
+          sessionId,
+          requestId: randomUUID(),
+          content: [{ type: 'text', text: promptText }],
+          mode: 'queue',
+        },
+        promptSignal,
+      ),
+    ).catch(() => {})
+
+    emitCordisEvent(this.deps.ctx, 'app-center/build-activity', { sessionId, appId })
+    this.deps.events.push({ type: 'build-activity', sessionId, appId, timestamp: Date.now() })
+
+    return { sessionId, presetId }
+  }
+
+  @Remote
+  async getCreationPromptStatus(
+    request: GetCreationPromptStatusRequest,
+    signal?: AbortSignal,
+  ): Promise<CreationPromptStatus> {
+    const effectiveSignal = signal ?? new AbortController().signal
+    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : ''
+    if (!sessionId) {
+      throw new RemoteError('app-center/bad-request', 'sessionId is required.', { field: 'sessionId' })
+    }
+    const controller = getHostService<DshSessionController>(this.deps.ctx, 'sessionController')
+    let running = false
+    let lastError: string | undefined
+    let lastAssistantText: string | undefined
+    let messages: ExtractedSessionMessage[] = []
+    let timeline: TimelineView | null = null
+    let pendingInput: Array<'approval' | 'question' | 'other'> = []
+
+    if (controller) {
+      try {
+        const st = await controller.state({ sessionId }, effectiveSignal)
+        running = Boolean(st?.running ?? st?.busy ?? st?.active)
+        if (typeof st?.lastError === 'string') lastError = st.lastError
+        else if (typeof st?.error === 'string') lastError = st.error
+        if (Array.isArray(st?.pendingInput)) {
+          pendingInput = st.pendingInput.filter(
+            (item): item is 'approval' | 'question' | 'other' =>
+              item === 'approval' || item === 'question' || item === 'other',
+          )
+        }
+      } catch {
+        // Session may not be active yet
+      }
+      if (controller.projections) {
+        try {
+          const proj = await controller.projections({ sessionId }, effectiveSignal)
+          timeline = extractTimelineProjection(proj)
+        } catch {
+          // Optional
+        }
+      }
+      const extracted = await readSessionMessages(controller, sessionId, effectiveSignal, 60)
+      messages = extracted.messages
+      if (extracted.lastAssistantText) {
+        lastAssistantText = extracted.lastAssistantText
+      }
+    }
+
+    if (running && this.deps.liveActivity) {
+      messages = appendLiveStreamDraft(messages, this.deps.liveActivity.getLiveStreamMessage(sessionId))
+    }
+
+    const activeSubagents = await this.deps.registry.countActiveSubagents(
+      sessionId,
+      this.deps.ctx,
+      effectiveSignal,
+    )
+    const liveActivity: LiveBuildActivity = this.deps.liveActivity
+      ? this.deps.liveActivity.snapshot(sessionId, { running, activeSubagents, pendingInput })
+      : {
+          phase: pendingInput.includes('approval')
+            ? 'approval'
+            : pendingInput.includes('question')
+              ? 'question'
+              : !running
+                ? 'idle'
+                : activeSubagents > 0
+                  ? 'subagent'
+                  : 'thinking',
+          activeSubagents,
+        }
+
+    const tag = this.deps.registry.getSessionTag(sessionId)
+    let bundleInstalled: boolean | undefined
+    let appName: string | undefined
+    if (tag?.appId) {
+      const manifest = this.deps.registry.readManifest(tag.appId)
+      if (manifest) {
+        appName = manifest.name
+        bundleInstalled = existsSync(
+          getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir),
+        )
+      }
+    }
+
+    return {
+      running,
+      timeline,
+      lastError,
+      lastAssistantText,
+      messages,
+      appId: tag?.appId,
+      appName,
+      title: tag?.title,
+      initialPrompt: tag?.initialPrompt,
+      bundleInstalled,
+      pendingInput,
+      liveActivity,
+    }
+  }
+
+  @Remote
+  async readVisualFile(
+    request: ReadVisualFileRequest,
+    signal?: AbortSignal,
+  ): Promise<ReadVisualFileResult> {
+    assertOwnerRemote(this.ctx, 'appCenterBuilds/readVisualFile')
+    const effectiveSignal = signal ?? new AbortController().signal
+    const visualPath = typeof request?.visualPath === 'string' ? request.visualPath : ''
+    let appId = typeof request?.appId === 'string' ? request.appId.trim() : undefined
+    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : undefined
+
+    let sessionCwd: string | undefined
+    if (sessionId) {
+      const tag = this.deps.registry.getSessionTag(sessionId)
+      if (tag && !appId) appId = tag.appId
+      const sessions = await this.deps.registry.discoverAllHostSessions(
+        this.deps.ctx,
+        effectiveSignal,
+      )
+      const found = sessions.find((s) => (s.id ?? s.sessionId) === sessionId)
+      sessionCwd = found?.cwd ?? found?.header?.cwd
+    }
+
+    const appDir = appId ? this.deps.registry.getAppDir(appId) : undefined
+    return readVisualHtmlFile({
+      visualPath,
+      sessionCwd,
+      appDir,
+      dataDir: this.deps.registry.dataDir,
+    })
+  }
+
+  @Remote
+  async getModelCatalog(_signal?: AbortSignal): Promise<ModelCatalogPayload> {
+    return await resolveHostModelCatalog(this.deps.ctx)
+  }
+
+  @Remote
+  async selectSessionModel(
+    request: SelectSessionModelRequest,
+    _signal?: AbortSignal,
+  ): Promise<SelectSessionModelResult> {
+    assertOwnerRemote(this.ctx, 'appCenterBuilds/selectSessionModel')
+    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : ''
+    const selected = parseModelSelection(request)
+    if (!sessionId || !selected) {
+      throw new RemoteError(
+        'app-center/bad-request',
+        'sessionId, provider, and model are required.',
+        {},
+      )
+    }
+    const controller = getHostService<DshSessionController>(this.deps.ctx, 'sessionController')
+    if (typeof controller?.selectModel !== 'function') {
+      throw new RemoteError(
+        'app-center/unavailable',
+        'DSH sessionController.selectModel is unavailable.',
+        { service: 'sessionController' },
+      )
+    }
+    await controller.selectModel({
+      sessionId,
+      provider: selected.provider,
+      model: selected.model,
+      ...(selected.reasoningEffort ? { reasoningEffort: selected.reasoningEffort } : {}),
+    })
+    return { ok: true }
+  }
+
+  @Remote
+  async listHiddenSessionIds(_signal?: AbortSignal): Promise<ListHiddenSessionIdsResult> {
+    return { sessionIds: this.deps.registry.listHiddenSessionIds() }
+  }
+}
+
+/* ---------------- Domain 3: AppCenterHelperService (`appCenterHelper/*`) ---------------- */
+
+export class AppCenterHelperService extends TypertRemoteService {
+  private readonly deps: AppCenterRuntimeDeps
+
+  constructor(ctx: Context, deps: AppCenterRuntimeDeps) {
+    super(ctx, 'appCenterHelper', { namespace: 'appCenterHelper' })
+    this.deps = deps
+  }
+
+  @Remote
+  async getHelperStatus(_signal?: AbortSignal): Promise<HelperStatusInfo> {
+    if (!this.deps.helperManager) {
+      throw new RemoteError('app-center/unavailable', 'HelperManager is not available.', {
+        service: 'helperManager',
+      })
+    }
+    return await this.deps.helperManager.getStatus()
+  }
+
+  @Remote
+  async ensureHelperInstalled(
+    request?: EnsureHelperInstalledRequest,
+    _signal?: AbortSignal,
+  ): Promise<HelperStatusInfo> {
+    assertOwnerRemote(this.ctx, 'appCenterHelper/ensureHelperInstalled')
+    if (!this.deps.helperManager) {
+      throw new RemoteError('app-center/unavailable', 'HelperManager is not available.', {
+        service: 'helperManager',
+      })
+    }
+    const status = await this.deps.helperManager.getStatus({
+      ensure: true,
+      relaunch: request?.relaunch === true,
+    })
+    if (status.running) {
+      await this.deps.helperManager.syncHotkeys(this.deps.registry.listHotkeys())
+    }
+    this.deps.events.push({ type: 'state-invalidated', reason: 'helper-installed', timestamp: Date.now() })
+    return status
+  }
+
+  @Remote
+  async listHotkeys(_signal?: AbortSignal): Promise<ListHotkeysResult> {
+    const hotkeys = this.deps.registry.listHotkeys()
+    const conflicts = this.deps.helperManager?.getLastHotkeyConflicts() ?? []
+    return { hotkeys, conflicts }
+  }
+
+  @Remote
+  async setHotkey(request: SetHotkeyRequest, _signal?: AbortSignal): Promise<SetHotkeyResult> {
+    assertOwnerRemote(this.ctx, 'appCenterHelper/setHotkey')
+    const rawBinding = request?.binding
+    if (!rawBinding || typeof rawBinding !== 'object') {
+      throw new RemoteError('app-center/bad-request', 'binding object is required.', {
+        field: 'binding',
+      })
+    }
+    const saved = this.deps.registry.setHotkey(rawBinding)
+    const conflicts = await syncHotkeysToHelper(this.deps, saved.hotkeys, saved.conflicts)
+    this.deps.events.push({
+      type: 'hotkeys-changed',
+      hotkeys: saved.hotkeys,
+      conflicts,
+      timestamp: Date.now(),
+    })
+    return {
+      binding: saved.binding,
+      hotkeys: saved.hotkeys,
+      conflicts,
+    }
+  }
+
+  @Remote
+  async removeHotkey(
+    request: RemoveHotkeyRequest,
+    _signal?: AbortSignal,
+  ): Promise<RemoveHotkeyResult> {
+    assertOwnerRemote(this.ctx, 'appCenterHelper/removeHotkey')
+    const id = typeof request?.id === 'string' ? request.id.trim() : ''
+    if (!id) {
+      throw new RemoteError('app-center/bad-request', 'id is required.', { field: 'id' })
+    }
+    const res = this.deps.registry.removeHotkey(id)
+    const conflicts = await syncHotkeysToHelper(this.deps, res.hotkeys)
+    this.deps.events.push({
+      type: 'hotkeys-changed',
+      hotkeys: res.hotkeys,
+      conflicts,
+      timestamp: Date.now(),
+    })
+    return {
+      removed: res.removed,
+      hotkeys: res.hotkeys,
+      conflicts,
+    }
+  }
+
+  @Remote
+  async openAppFloating(
+    request: OpenAppFloatingRequest,
+    _signal?: AbortSignal,
+  ): Promise<AppFloatingResult> {
+    assertOwnerRemote(this.ctx, 'appCenterHelper/openAppFloating')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    return await this.deps.bridge.openAppFloating(appId, {
+      mode: request.mode === 'capsule' || request.mode === 'panel' ? request.mode : undefined,
+      width: typeof request.width === 'number' ? request.width : undefined,
+      height: typeof request.height === 'number' ? request.height : undefined,
+      x: typeof request.x === 'number' ? request.x : undefined,
+      y: typeof request.y === 'number' ? request.y : undefined,
+      entry: typeof request.entry === 'string' ? request.entry : undefined,
+    })
+  }
+
+  @Remote
+  async closeAppFloating(
+    request: CloseAppFloatingRequest,
+    _signal?: AbortSignal,
+  ): Promise<AppFloatingResult> {
+    assertOwnerRemote(this.ctx, 'appCenterHelper/closeAppFloating')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    return await this.deps.bridge.closeAppFloating(appId)
+  }
+}
+
+/* ---------------- Domain 4: AppCenterSettingsService (`appCenterSettings/*`) ---------------- */
+
+export class AppCenterSettingsService extends TypertRemoteService {
+  private readonly deps: AppCenterRuntimeDeps
+
+  constructor(ctx: Context, deps: AppCenterRuntimeDeps) {
+    super(ctx, 'appCenterSettings', { namespace: 'appCenterSettings' })
+    this.deps = deps
+  }
+
+  @Remote
+  async getState(signal?: AbortSignal): Promise<AppCenterStatePayload> {
+    const effectiveSignal = signal ?? new AbortController().signal
+    const bridgeHttpUrl = this.deps.bridge.getStatus()?.httpUrl
+    const hostSessions = await this.deps.registry.discoverAllHostSessions(
+      this.deps.ctx,
+      effectiveSignal,
+    )
+    const [apps, activeBuilds, voice, appModelsRes, helperStatus] = await Promise.all([
+      this.deps.registry.listAppSummaries(this.deps.ctx, bridgeHttpUrl),
+      this.deps.registry.listActiveBuilds(this.deps.ctx, hostSessions, this.deps.liveActivity),
+      getVoiceStatus(this.deps.ctx),
+      resolveAppModelsState(this.deps.ctx, this.deps.registry),
+      this.deps.helperManager ? this.deps.helperManager.getStatus() : Promise.resolve(undefined),
+    ])
+    return {
+      mode: this.deps.registry.getMode(),
+      onboardingCompletedVersion: this.deps.registry.getOnboardingCompletedVersion(),
+      currentOnboardingVersion: CURRENT_ONBOARDING_VERSION,
+      pluginScopes: this.deps.registry.getPluginScopes(),
+      appModels: appModelsRes.state,
+      llmMaxConcurrency: this.deps.registry.getLlmMaxConcurrency(),
+      llmQueue: this.deps.bridge.getLlmQueueStats(),
+      builtinApps: listBuiltinApps(this.deps.registry),
+      hotkeys: this.deps.registry.listHotkeys(),
+      ...(helperStatus ? { helper: helperStatus } : {}),
+      bridge: this.deps.bridge.getStatus(),
+      apps,
+      activeBuilds,
+      pendingApprovals: this.deps.permissions.listPendingApprovals(),
+      pendingNav: this.deps.registry.peekPendingNav(),
+      speechAvailable: voice.sttAvailable,
+      voice,
+      paths: {
+        appsDir: this.deps.registry.appsDir,
+        applicationsDir: this.deps.registry.applicationsDir,
+      },
+      defaultCuaPolicy: this.deps.registry.getDefaultCuaPolicy(),
+      exposedCapabilities: this.deps.capabilities.listExposedCapabilities(),
+    }
+  }
+
+  @Remote
+  async setMode(request: SetModeRequest, _signal?: AbortSignal): Promise<SetModeResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/setMode')
+    const mode = request?.mode
+    if (mode !== 'ordinary' && mode !== 'professional') {
+      throw new RemoteError(
+        'app-center/bad-request',
+        'Invalid mode: expected "ordinary" or "professional".',
+        { field: 'mode' },
+      )
+    }
+    const saved = this.deps.registry.setMode(mode)
+    this.deps.events.push({ type: 'state-invalidated', reason: 'mode', timestamp: Date.now() })
+    return { mode: saved }
+  }
+
+  @Remote
+  async completeOnboarding(
+    request: CompleteOnboardingRequest,
+    _signal?: AbortSignal,
+  ): Promise<CompleteOnboardingResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/completeOnboarding')
+    const mode = request?.mode
+    if (mode !== 'ordinary' && mode !== 'professional') {
+      throw new RemoteError(
+        'app-center/bad-request',
+        'Invalid mode: expected "ordinary" or "professional".',
+        { field: 'mode' },
+      )
+    }
+    const version =
+      typeof request.version === 'number' && Number.isFinite(request.version) && request.version >= 1
+        ? Math.floor(request.version)
+        : CURRENT_ONBOARDING_VERSION
+    const scopes = normalizePluginScopes(
+      request.pluginScopes && typeof request.pluginScopes === 'object'
+        ? request.pluginScopes
+        : this.deps.registry.getPluginScopes(),
+    )
+    const saved = this.deps.registry.completeOnboarding({ version, mode, pluginScopes: scopes })
+    this.deps.onPluginScopesChanged?.(saved.pluginScopes)
+    emitCordisEvent(this.deps.ctx, 'app-center/plugin-scopes-changed', saved.pluginScopes)
+    const now = Date.now()
+    this.deps.events.push({
+      type: 'plugin-scopes-changed',
+      pluginScopes: saved.pluginScopes,
+      timestamp: now,
+    })
+    this.deps.events.push({ type: 'state-invalidated', reason: 'onboarding', timestamp: now })
+    return saved
+  }
+
+  @Remote
+  async setPluginScopes(
+    request: SetPluginScopesRequest,
+    _signal?: AbortSignal,
+  ): Promise<SetPluginScopesResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/setPluginScopes')
+    const patch =
+      request?.pluginScopes && typeof request.pluginScopes === 'object'
+        ? request.pluginScopes
+        : {}
+    const scopes = this.deps.registry.setPluginScopes(patch)
+    this.deps.onPluginScopesChanged?.(scopes)
+    emitCordisEvent(this.deps.ctx, 'app-center/plugin-scopes-changed', scopes)
+    this.deps.events.push({
+      type: 'plugin-scopes-changed',
+      pluginScopes: scopes,
+      timestamp: Date.now(),
+    })
+    return { pluginScopes: scopes }
+  }
+
+  @Remote
+  async setAppModels(
+    request: SetAppModelsRequest,
+    _signal?: AbortSignal,
+  ): Promise<SetAppModelsResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/setAppModels')
+    const patch: {
+      primary?: ReturnType<typeof parseModelSelection> | null
+      auxiliary?: ReturnType<typeof parseModelSelection> | null
+    } = {}
+    if (request && 'primary' in request) {
+      patch.primary = request.primary === null ? null : (parseModelSelection(request.primary) ?? null)
+    }
+    if (request && 'auxiliary' in request) {
+      patch.auxiliary =
+        request.auxiliary === null ? null : (parseModelSelection(request.auxiliary) ?? null)
+    }
+    this.deps.registry.setAppModelsConfig(patch)
+    const { state: appModels } = await resolveAppModelsState(this.deps.ctx, this.deps.registry)
+    this.deps.events.push({ type: 'state-invalidated', reason: 'app-models', timestamp: Date.now() })
+    return { appModels }
+  }
+
+  @Remote
+  async setLlmMaxConcurrency(
+    request: SetLlmMaxConcurrencyRequest,
+    _signal?: AbortSignal,
+  ): Promise<SetLlmMaxConcurrencyResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/setLlmMaxConcurrency')
+    const rawVal = Number(request?.maxConcurrency)
+    if (!Number.isFinite(rawVal)) {
+      throw new RemoteError('app-center/bad-request', 'maxConcurrency must be a finite number.', {
+        field: 'maxConcurrency',
+      })
+    }
+    const saved = this.deps.registry.setLlmMaxConcurrency(rawVal)
+    const llmQueue = this.deps.bridge.setLlmMaxConcurrency(saved)
+    this.deps.events.push({
+      type: 'state-invalidated',
+      reason: 'llm-concurrency',
+      timestamp: Date.now(),
+    })
+    return { llmMaxConcurrency: saved, llmQueue }
+  }
+
+  @Remote
+  async setDefaultCuaPolicy(
+    request: SetDefaultCuaPolicyRequest,
+    _signal?: AbortSignal,
+  ): Promise<SetDefaultCuaPolicyResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/setDefaultCuaPolicy')
+    const policy = request?.policy
+    if (policy !== 'ask' && policy !== 'deny') {
+      throw new RemoteError(
+        'app-center/bad-request',
+        'Invalid policy: expected "ask" or "deny".',
+        { field: 'policy' },
+      )
+    }
+    const saved = this.deps.registry.setDefaultCuaPolicy(policy)
+    this.deps.events.push({ type: 'state-invalidated', reason: 'cua-policy', timestamp: Date.now() })
+    return { defaultCuaPolicy: saved }
+  }
+
+  @Remote
+  async resolveApproval(
+    request: ResolveApprovalRequest,
+    _signal?: AbortSignal,
+  ): Promise<ResolveApprovalResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/resolveApproval')
+    const approvalId = typeof request?.approvalId === 'string' ? request.approvalId.trim() : ''
+    const decision = request?.decision as CapabilityApprovalDecision
+    if (decision !== 'allow_once' && decision !== 'allow_always' && decision !== 'deny') {
+      throw new RemoteError('app-center/bad-request', 'Invalid approval decision.', {
+        field: 'decision',
+      })
+    }
+    const resolved = this.deps.permissions.resolveApproval(approvalId, decision)
+    if (!resolved) {
+      throw new RemoteError(
+        'app-center/not-found',
+        `Approval "${approvalId}" not found or already expired.`,
+        { approvalId },
+      )
+    }
+    return { ok: true }
+  }
+
+  @Remote
+  async syncVoiceRemote(_signal?: AbortSignal): Promise<SyncVoiceRemoteResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/syncVoiceRemote')
+    const result = await ensureRemoteVoiceCapabilities(this.deps.ctx)
+    this.deps.events.push({ type: 'state-invalidated', reason: 'voice', timestamp: Date.now() })
+    return { voice: result.voice }
+  }
+
+  @Remote
+  async openPathInFinder(
+    request: OpenPathInFinderRequest,
+    _signal?: AbortSignal,
+  ): Promise<OpenPathInFinderResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/openPathInFinder')
+    const target = request?.target
+    let resolvedPath = ''
+    let reveal = false
+
+    if (target === 'appsDir') {
+      this.deps.registry.ensureDataDirs()
+      resolvedPath = this.deps.registry.appsDir
+    } else if (target === 'applicationsDir') {
+      mkdirSync(this.deps.registry.applicationsDir, { recursive: true })
+      resolvedPath = this.deps.registry.applicationsDir
+    } else if (target === 'appDir' || target === 'bundle') {
+      const appId = typeof request.appId === 'string' ? request.appId.trim() : ''
+      const manifest = this.deps.registry.readManifest(appId)
+      if (!manifest) {
+        throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+      }
+      if (target === 'appDir') {
+        resolvedPath = this.deps.registry.getAppDir(appId)
+        if (!existsSync(resolvedPath)) {
+          throw new RemoteError('app-center/not-found', `App directory not found: "${appId}"`, {
+            appId,
+          })
+        }
+      } else {
+        resolvedPath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir)
+        if (!existsSync(resolvedPath)) {
+          throw new RemoteError(
+            'app-center/not-found',
+            `App bundle is not installed yet for "${manifest.name}".`,
+            { appId },
+          )
+        }
+        reveal = true
+      }
+    } else {
+      throw new RemoteError(
+        'app-center/bad-request',
+        'Invalid target: expected "appsDir", "applicationsDir", "appDir", or "bundle".',
+        { field: 'target' },
+      )
+    }
+
+    if (this.deps.openInFinder) {
+      await this.deps.openInFinder(resolvedPath, reveal)
+    } else {
+      const openArgs = reveal ? ['-R', resolvedPath] : [resolvedPath]
+      await execFileAsync('/usr/bin/open', openArgs)
+    }
+    return { opened: true, path: resolvedPath }
+  }
+
+  @Remote
+  async runDiagnostics(_signal?: AbortSignal): Promise<DiagnosticsReport> {
+    return await runDiagnostics({
+      ctx: this.deps.ctx,
+      registry: this.deps.registry,
+      bridge: this.deps.bridge,
+      shellBinaryPath: this.deps.shellBinaryPath,
+    })
+  }
+
+  @Remote
+  async autoFixDiagnostics(
+    request?: AutoFixDiagnosticsRequest,
+    _signal?: AbortSignal,
+  ): Promise<AutoFixDiagnosticsResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/autoFixDiagnostics')
+    const checkIds = Array.isArray(request?.checkIds)
+      ? request.checkIds.filter((x): x is string => typeof x === 'string')
+      : undefined
+    return await autoFixDiagnostics(
+      {
+        ctx: this.deps.ctx,
+        registry: this.deps.registry,
+        bridge: this.deps.bridge,
+        shellBinaryPath: this.deps.shellBinaryPath,
+      },
+      checkIds,
+    )
+  }
+
+  @Remote
+  async consumePendingNav(_signal?: AbortSignal): Promise<ConsumePendingNavResult> {
+    assertOwnerRemote(this.ctx, 'appCenterSettings/consumePendingNav')
+    const nav = this.deps.registry.consumePendingNav()
+    return { nav }
+  }
+
+  @Remote({ mode: 'stream' })
+  async *watchEvents(signal?: AbortSignal): RemoteStream<AppCenterStreamEvent> {
+    yield* this.deps.events.subscribe(signal)
+  }
+}
+
+/* ---------------- Aggregate Facade Service (`ctx.appCenter`) ---------------- */
+
+export class AppCenterService extends Service {
+  readonly apps: AppCenterAppsService
+  readonly builds: AppCenterBuildsService
+  readonly helper: AppCenterHelperService
+  readonly settings: AppCenterSettingsService
+  readonly capabilities: AppCapabilitiesManager
+  readonly events: AppCenterEventHub
+  private readonly deps: AppCenterRuntimeDeps
+
+  constructor(
+    ctx: Context,
+    deps: AppCenterRuntimeDeps,
+    domains: {
+      apps: AppCenterAppsService
+      builds: AppCenterBuildsService
+      helper: AppCenterHelperService
+      settings: AppCenterSettingsService
+    },
+  ) {
+    super(ctx, 'appCenter')
+    this.deps = deps
+    this.apps = domains.apps
+    this.builds = domains.builds
+    this.helper = domains.helper
+    this.settings = domains.settings
+    this.capabilities = deps.capabilities
+    this.events = deps.events
+  }
+
+  completeLlm(options: DirectLlmRequestOptions): Promise<DirectLlmCompleteResult> {
+    return this.deps.bridge.completeLlmDirect(options)
+  }
+
+  streamLlm(
+    options: DirectLlmRequestOptions,
+    onChunk?: (chunk: Record<string, unknown>) => void,
+  ): Promise<DirectLlmCompleteResult> {
+    return this.deps.bridge.streamLlmDirect(options, onChunk)
+  }
+
+  registerInstallSourceProvider(provider: InstallSourceProvider): () => void {
+    this.deps.installSourceProviders.push(provider)
+    return () => {
+      const idx = this.deps.installSourceProviders.indexOf(provider)
+      if (idx >= 0) this.deps.installSourceProviders.splice(idx, 1)
+    }
+  }
+
+  registerLifecycleHook(hook: AppLifecycleHook): () => void {
+    this.deps.lifecycleHooks.push(hook)
+    return () => {
+      const idx = this.deps.lifecycleHooks.indexOf(hook)
+      if (idx >= 0) this.deps.lifecycleHooks.splice(idx, 1)
+    }
+  }
+}

@@ -21,13 +21,17 @@ import {
   type AppModelsState,
   type BridgeRuntimeFile,
   type BridgeStatusInfo,
+  type CapabilityInvokeOptions,
+  type CapabilityInvokeResult,
   type ContextInjectionRecord,
+  type ExposedCapabilityInfo,
   type ExtractedPtcSubCall,
   type ExtractedSessionMessage,
   type ExtractedToolTrace,
   type LlmQueueStats,
   type ModelCatalogPayload,
   type ModelSelectionChoice,
+  type PendingNavIntent,
   type TimelineView,
   type UserMode,
 } from '../shared/types.ts'
@@ -2825,10 +2829,13 @@ function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
 class WsClient {
   readonly socket: Duplex
   readonly appId: string
+  readonly registeredCapabilities = new Set<string>()
+  private readonly onCloseCb: (client: WsClient) => void
   private buffer: Buffer = Buffer.alloc(0)
   private fragmentedOpcode: number | null = null
   private fragmentedChunks: Buffer[] = []
   private closed = false
+  private closeNotified = false
   private readonly subscriptions = new Map<string, () => void>()
 
   constructor(
@@ -2839,6 +2846,7 @@ class WsClient {
   ) {
     this.socket = socket
     this.appId = appId
+    this.onCloseCb = onClose
 
     socket.on('data', (chunk: Buffer) => {
       if (this.closed) return
@@ -2846,14 +2854,27 @@ class WsClient {
       this.drainFrames(onMessage)
     })
     const cleanup = () => {
-      if (this.closed) return
       this.closed = true
       this.clearSubscriptions()
-      onClose(this)
+      this.notifyClosedOnce()
     }
     socket.on('close', cleanup)
     socket.on('end', cleanup)
     socket.on('error', cleanup)
+  }
+
+  get isClosed(): boolean {
+    return this.closed || this.socket.destroyed
+  }
+
+  private notifyClosedOnce(): void {
+    if (this.closeNotified) return
+    this.closeNotified = true
+    try {
+      this.onCloseCb(this)
+    } catch {
+      // ignore
+    }
   }
 
   sendJson(payload: unknown): void {
@@ -2899,7 +2920,10 @@ class WsClient {
   }
 
   close(code = 1000): void {
-    if (this.closed) return
+    if (this.closed) {
+      this.notifyClosedOnce()
+      return
+    }
     this.closed = true
     this.clearSubscriptions()
     try {
@@ -2910,6 +2934,7 @@ class WsClient {
       // ignore
     }
     this.socket.destroy()
+    this.notifyClosedOnce()
   }
 
   private drainFrames(onMessage: (client: WsClient, text: string) => void): void {
@@ -3061,12 +3086,62 @@ async function collectTtsBytes(result: unknown): Promise<{ pcm: Buffer; sampleRa
 
 /* ---------------- Bridge Server ---------------- */
 
+export interface BridgeCapabilitiesProvider {
+  listExposedCapabilities(appIdFilter?: string): ExposedCapabilityInfo[]
+  invokeCapability(
+    appId: string,
+    action: string,
+    input?: unknown,
+    options?: CapabilityInvokeOptions,
+    signal?: AbortSignal,
+  ): Promise<CapabilityInvokeResult>
+}
+
+export interface DirectLlmRequestOptions {
+  role?: AppModelRole
+  model?: ModelSelectionChoice
+  system?: string
+  prompt?: string
+  messages?: Array<Record<string, unknown>>
+  images?: unknown[]
+  allowImageFallback?: boolean
+  temperature?: number
+  maxTokens?: number
+  stop?: string[]
+  json?: boolean
+  responseFormat?: unknown
+  jsonSchema?: Record<string, unknown>
+  jsonMaxRetries?: number
+  signal?: AbortSignal
+}
+
+export interface DirectLlmCompleteResult {
+  ok: boolean
+  text: string
+  parsedJson?: unknown
+  jsonMode?: 'native' | 'prompt-fallback'
+  jsonRetries?: number
+  imageFallbackUsed?: boolean
+  reasoning?: string
+  finishReason: string
+  usage?: Record<string, unknown>
+  model: ModelSelectionChoice
+}
+
 export interface CapabilityBridgeOptions {
   host?: string
   port?: number
   wsPollIntervalMs?: number
   liveActivity?: LiveActivityTracker
   helperManager?: HelperManager
+  onPendingNav?: (nav: PendingNavIntent) => void
+  onHotkeyTriggered?: (payload: {
+    bindingId: string
+    appId: string
+    action: string
+    shortcut?: string
+  }) => void
+  onHiddenSessionsChanged?: (sessionIds: string[]) => void
 }
 
 interface PendingPanelQuestionEntry {
@@ -3092,6 +3167,25 @@ export class CapabilityBridge {
   private readonly wsPollIntervalMs: number
   private readonly runtimeFilePath: string
   private readonly wsClients = new Set<WsClient>()
+  private readonly wsAppWaiters = new Map<string, Set<() => void>>()
+  private readonly pendingUiCapabilities = new Map<
+    string,
+    {
+      appId: string
+      resolve: (value: { ok: boolean; result?: unknown; error?: string }) => void
+      timer: ReturnType<typeof setTimeout>
+      cleanupAbort?: () => void
+    }
+  >()
+  private capabilitiesProvider: BridgeCapabilitiesProvider | null = null
+  private readonly onPendingNav?: (nav: PendingNavIntent) => void
+  private readonly onHotkeyTriggered?: (payload: {
+    bindingId: string
+    appId: string
+    action: string
+    shortcut?: string
+  }) => void
+  private readonly onHiddenSessionsChanged?: (sessionIds: string[]) => void
   private readonly buildPanels = new Map<string, { sessionId: string; proc: ChildProcess }>()
   private readonly pendingBuildPanelSessions = new Map<string, string>() // sessionId -> appId (claimed before spawn)
   private readonly pendingPanelQuestions = new Map<string, PendingPanelQuestionEntry>()
@@ -3118,8 +3212,237 @@ export class CapabilityBridge {
     this.host = options?.host ?? '127.0.0.1'
     this.requestedPort = options?.port ?? 0
     this.wsPollIntervalMs = options?.wsPollIntervalMs ?? 750
+    this.onPendingNav = options?.onPendingNav
+    this.onHotkeyTriggered = options?.onHotkeyTriggered
+    this.onHiddenSessionsChanged = options?.onHiddenSessionsChanged
     this.runtimeFilePath = join(registry.dataDir, 'runtime.json')
     this.attachBuildPanelQuestionListener()
+  }
+
+  setCapabilitiesProvider(provider: BridgeCapabilitiesProvider | null): void {
+    this.capabilitiesProvider = provider
+  }
+
+  hasAppWsClient(appId: string): boolean {
+    for (const client of this.wsClients) {
+      if (client.appId === appId && !client.isClosed) return true
+    }
+    return false
+  }
+
+  waitForAppWsClient(appId: string, timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
+    if (this.hasAppWsClient(appId)) return Promise.resolve(true)
+    if (signal?.aborted) return Promise.resolve(false)
+    return new Promise<boolean>((resolvePromise) => {
+      let settled = false
+      const done = (connected: boolean) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', onAbort)
+        const set = this.wsAppWaiters.get(appId)
+        if (set) {
+          set.delete(onConnect)
+          if (set.size === 0) this.wsAppWaiters.delete(appId)
+        }
+        resolvePromise(connected)
+      }
+      const onConnect = () => done(true)
+      const onAbort = () => done(false)
+      const timer = setTimeout(() => done(false), Math.max(200, timeoutMs))
+      if (typeof timer.unref === 'function') timer.unref()
+      signal?.addEventListener('abort', onAbort, { once: true })
+      let set = this.wsAppWaiters.get(appId)
+      if (!set) {
+        set = new Set()
+        this.wsAppWaiters.set(appId, set)
+      }
+      set.add(onConnect)
+    })
+  }
+
+  private notifyAppWsWaiters(appId: string): void {
+    const set = this.wsAppWaiters.get(appId)
+    if (!set || set.size === 0) return
+    for (const cb of [...set]) {
+      try {
+        cb()
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  invokeAppUiCapability(
+    appId: string,
+    action: string,
+    input: unknown,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<{ ok: boolean; result?: unknown; error?: string }> {
+    const candidates: WsClient[] = []
+    for (const client of this.wsClients) {
+      if (client.appId === appId && !client.isClosed) candidates.push(client)
+    }
+    if (candidates.length === 0) {
+      return Promise.resolve({ ok: false, error: `No connected WebSocket client for app "${appId}".` })
+    }
+    // Prefer a client that explicitly announced the requested capability action
+    const target =
+      [...candidates].reverse().find((c) => c.registeredCapabilities.has(action)) ??
+      candidates[candidates.length - 1]!
+
+    if (signal?.aborted) {
+      return Promise.resolve({ ok: false, error: 'Capability invocation aborted.' })
+    }
+
+    const requestId = randomUUID()
+    return new Promise((resolvePromise) => {
+      const finish = (outcome: { ok: boolean; result?: unknown; error?: string }) => {
+        const entry = this.pendingUiCapabilities.get(requestId)
+        if (!entry) return
+        this.pendingUiCapabilities.delete(requestId)
+        clearTimeout(entry.timer)
+        entry.cleanupAbort?.()
+        resolvePromise(outcome)
+      }
+
+      const timer = setTimeout(() => {
+        finish({
+          ok: false,
+          error: `UI RPC capability "${appId}/${action}" timed out after ${timeoutMs}ms.`,
+        })
+      }, Math.max(500, timeoutMs))
+      if (typeof timer.unref === 'function') timer.unref()
+
+      const onAbort = () => {
+        finish({ ok: false, error: `UI RPC capability "${appId}/${action}" was cancelled.` })
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+
+      this.pendingUiCapabilities.set(requestId, {
+        appId,
+        resolve: finish,
+        timer,
+        cleanupAbort: () => signal?.removeEventListener('abort', onAbort),
+      })
+
+      target.sendJson({
+        type: 'capability:invoke',
+        requestId,
+        appId,
+        action,
+        input,
+      })
+    })
+  }
+
+  async completeLlmDirect(options: DirectLlmRequestOptions): Promise<DirectLlmCompleteResult> {
+    const llm = getHostService<DshHostContext['llm']>(this.ctx, 'llm')
+    if (typeof llm?.stream !== 'function') {
+      throw new Error('DSH direct llm.stream service is not available.')
+    }
+    const role: AppModelRole = options.role === 'auxiliary' ? 'auxiliary' : 'primary'
+    const resolvedModel =
+      parseModelSelection(options.model) ??
+      (await resolveAppModelsState(this.ctx, this.registry)).state.effective[role] ??
+      undefined
+    if (!resolvedModel) {
+      throw new Error('No LLM model is configured or available in DSH.')
+    }
+    const body = options as unknown as Record<string, unknown>
+    const structuredSpec = resolveStructuredJsonSpec(body)
+    const effectiveSignal = options.signal ?? new AbortController().signal
+    let genOpts = buildDirectLlmOptions(body, resolvedModel, effectiveSignal, structuredSpec)
+    const release = await this.llmQueue.acquire(effectiveSignal)
+    try {
+      genOpts = await materializeLlmImageParts(this.ctx, genOpts)
+      let text = ''
+      let reasoning = ''
+      let finishReason = 'stop'
+      let usage: Record<string, unknown> | undefined
+      for await (const chunk of llm.stream(genOpts)) {
+        if (effectiveSignal.aborted) throw new Error('LLM request aborted')
+        if (!chunk || typeof chunk !== 'object') continue
+        if (chunk.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text
+        else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') reasoning += chunk.text
+        else if (chunk.type === 'usage' && chunk.usage) usage = chunk.usage as Record<string, unknown>
+        else if (chunk.type === 'finish' && chunk.reason) {
+          finishReason = typeof chunk.reason.kind === 'string' ? chunk.reason.kind : 'stop'
+        }
+      }
+      const parsedOut = structuredSpec ? parseStrictJsonOutput(text) : undefined
+      const parsedJson = parsedOut?.ok ? parsedOut.value : undefined
+      return {
+        ok: true,
+        text,
+        ...(parsedJson !== undefined ? { parsedJson, jsonMode: 'native' as const, jsonRetries: 0 } : {}),
+        ...(reasoning ? { reasoning } : {}),
+        finishReason,
+        ...(usage ? { usage } : {}),
+        model: resolvedModel,
+      }
+    } finally {
+      release()
+    }
+  }
+
+  async streamLlmDirect(
+    options: DirectLlmRequestOptions,
+    onChunk?: (chunk: Record<string, unknown>) => void,
+  ): Promise<DirectLlmCompleteResult> {
+    const llm = getHostService<DshHostContext['llm']>(this.ctx, 'llm')
+    if (typeof llm?.stream !== 'function') {
+      throw new Error('DSH direct llm.stream service is not available.')
+    }
+    const role: AppModelRole = options.role === 'auxiliary' ? 'auxiliary' : 'primary'
+    const resolvedModel =
+      parseModelSelection(options.model) ??
+      (await resolveAppModelsState(this.ctx, this.registry)).state.effective[role] ??
+      undefined
+    if (!resolvedModel) {
+      throw new Error('No LLM model is configured or available in DSH.')
+    }
+    const body = options as unknown as Record<string, unknown>
+    const structuredSpec = resolveStructuredJsonSpec(body)
+    const effectiveSignal = options.signal ?? new AbortController().signal
+    let genOpts = buildDirectLlmOptions(body, resolvedModel, effectiveSignal, structuredSpec)
+    const release = await this.llmQueue.acquire(effectiveSignal)
+    try {
+      genOpts = await materializeLlmImageParts(this.ctx, genOpts)
+      let text = ''
+      let reasoning = ''
+      let finishReason = 'stop'
+      let usage: Record<string, unknown> | undefined
+      for await (const chunk of llm.stream(genOpts)) {
+        if (effectiveSignal.aborted) throw new Error('LLM stream aborted')
+        if (!chunk || typeof chunk !== 'object') continue
+        if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+          text += chunk.text
+          onChunk?.({ type: 'text-delta', text: chunk.text })
+        } else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') {
+          reasoning += chunk.text
+          onChunk?.({ type: 'reasoning-delta', text: chunk.text })
+        } else if (chunk.type === 'usage' && chunk.usage) {
+          usage = chunk.usage as Record<string, unknown>
+          onChunk?.({ type: 'usage', usage })
+        } else if (chunk.type === 'finish' && chunk.reason) {
+          finishReason = typeof chunk.reason.kind === 'string' ? chunk.reason.kind : 'stop'
+        }
+      }
+      const donePayload: DirectLlmCompleteResult = {
+        ok: true,
+        text,
+        ...(reasoning ? { reasoning } : {}),
+        finishReason,
+        ...(usage ? { usage } : {}),
+        model: resolvedModel,
+      }
+      onChunk?.({ type: 'done', ...donePayload })
+      return donePayload
+    } finally {
+      release()
+    }
   }
 
   getLlmQueueStats(): LlmQueueStats {
@@ -3221,7 +3544,7 @@ export class CapabilityBridge {
   broadcastToApp(appId: string, payload: Record<string, unknown>): number {
     let sent = 0
     for (const client of this.wsClients) {
-      if (client.appId === appId) {
+      if (client.appId === appId && !client.isClosed) {
         client.sendJson(payload)
         sent += 1
       }
@@ -3440,7 +3763,12 @@ export class CapabilityBridge {
       entry.handoff()
     }
     this.pendingPanelQuestions.clear()
-    for (const client of this.wsClients) {
+    for (const entry of [...this.pendingUiCapabilities.values()]) {
+      entry.resolve({ ok: false, error: 'Capability Bridge is stopping.' })
+    }
+    this.pendingUiCapabilities.clear()
+    this.wsAppWaiters.clear()
+    for (const client of [...this.wsClients]) {
       client.close(1001)
     }
     this.wsClients.clear()
@@ -3954,10 +4282,17 @@ export class CapabilityBridge {
                   // ignore
                 }
               } else {
-                this.registry.writePendingNav({ view: 'detail', appId: targetAppId })
+                const nav = this.registry.writePendingNav({ view: 'detail', appId: targetAppId })
+                this.onPendingNav?.(nav)
               }
             }
           }
+          this.onHotkeyTriggered?.({
+            bindingId: typeof body.bindingId === 'string' ? body.bindingId : '',
+            appId: targetAppId,
+            action,
+            shortcut: typeof body.shortcut === 'string' ? body.shortcut : undefined,
+          })
           this.broadcastToApp(targetAppId, {
             type: 'hotkey:triggered',
             bindingId: body.bindingId,
@@ -4031,7 +4366,64 @@ export class CapabilityBridge {
         if (navSessionId) {
           this.handoffPendingPanelQuestion(navSessionId)
         }
+        this.onPendingNav?.(nav)
         this.sendJson(res, 200, { ok: true, nav })
+        return
+      }
+
+      /* -------- Per-APP Capability Discovery & Cross-App Invocation (`/v1/capabilities`) -------- */
+      if (method === 'GET' && pathname === '/v1/capabilities') {
+        const filterAppId = (url.searchParams.get('appId') ?? '').trim() || undefined
+        const capabilities = this.capabilitiesProvider
+          ? this.capabilitiesProvider.listExposedCapabilities(filterAppId)
+          : []
+        this.sendJson(res, 200, { ok: true, capabilities })
+        return
+      }
+
+      const capInvokeMatch = /^\/v1\/capabilities\/([^/]+)\/([^/]+)$/.exec(pathname)
+      if (capInvokeMatch && method === 'POST') {
+        const targetAppId = decodeURIComponent(capInvokeMatch[1]!)
+        const targetAction = decodeURIComponent(capInvokeMatch[2]!)
+        if (!this.capabilitiesProvider) {
+          this.sendJson(res, 503, { ok: false, error: 'AppCapabilitiesManager is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const rawOptions =
+          body.options && typeof body.options === 'object' && !Array.isArray(body.options)
+            ? (body.options as CapabilityInvokeOptions)
+            : undefined
+        try {
+          const outcome = await this.capabilitiesProvider.invokeCapability(
+            targetAppId,
+            targetAction,
+            body.input,
+            rawOptions,
+            signal,
+          )
+          this.sendJson(res, outcome.ok ? 200 : 500, outcome)
+        } catch (err) {
+          const code =
+            err && typeof err === 'object' && typeof (err as { code?: unknown }).code === 'string'
+              ? ((err as { code: string }).code)
+              : 'CAPABILITY_ERROR'
+          const status =
+            code === 'app-center/not-found'
+              ? 404
+              : code === 'app-center/bad-request'
+                ? 400
+                : code === 'app-center/forbidden'
+                  ? 403
+                  : code === 'app-center/capability-timeout'
+                    ? 504
+                    : 500
+          this.sendJson(res, status, {
+            ok: false,
+            code,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
         return
       }
 
@@ -4653,6 +5045,9 @@ export class CapabilityBridge {
           hidden,
           ...(pinned !== undefined ? { pinned } : {}),
         })
+        if (hidden) {
+          this.onHiddenSessionsChanged?.(this.registry.listHiddenSessionIds())
+        }
         if (title && controller.rename) {
           try {
             await controller.rename({ sessionId, title })
@@ -6240,9 +6635,21 @@ export class CapabilityBridge {
       },
       (c) => {
         this.wsClients.delete(c)
+        if (!this.hasAppWsClient(c.appId)) {
+          for (const [reqId, pending] of [...this.pendingUiCapabilities.entries()]) {
+            if (pending.appId === c.appId) {
+              pending.resolve({
+                ok: false,
+                error: `App "${c.appId}" WebSocket disconnected before completing capability call.`,
+              })
+              this.pendingUiCapabilities.delete(reqId)
+            }
+          }
+        }
       },
     )
     this.wsClients.add(client)
+    this.notifyAppWsWaiters(auth.appId)
     client.sendJson({ type: 'ready', appId: auth.appId })
 
     const initialSessionId = (url.searchParams.get('sessionId') ?? '').trim()
@@ -6265,6 +6672,32 @@ export class CapabilityBridge {
 
     if (msg.type === 'ping') {
       client.sendJson({ type: 'pong', ts: Date.now() })
+      return
+    }
+
+    if (msg.type === 'capability:register' && Array.isArray(msg.actions)) {
+      client.registeredCapabilities.clear()
+      for (const a of msg.actions) {
+        if (typeof a === 'string' && a.trim()) {
+          client.registeredCapabilities.add(a.trim())
+        }
+      }
+      client.sendJson({
+        type: 'capability:registered',
+        actions: [...client.registeredCapabilities],
+      })
+      return
+    }
+
+    if (msg.type === 'capability:result' && typeof msg.requestId === 'string') {
+      const pending = this.pendingUiCapabilities.get(msg.requestId)
+      if (pending && pending.appId === client.appId) {
+        pending.resolve({
+          ok: msg.ok !== false && typeof msg.error !== 'string',
+          ...('result' in msg ? { result: msg.result } : {}),
+          ...(typeof msg.error === 'string' ? { error: msg.error } : {}),
+        })
+      }
       return
     }
 

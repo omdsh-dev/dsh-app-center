@@ -2,19 +2,26 @@
  * dsh-app-center Host Entrypoint (Cordis plugin).
  *
  * macOS-only DSH Desktop plugin:
+ * - Mounts 4 domain TypertRemoteService Cordis services (`appCenterApps`, `appCenterBuilds`,
+ *   `appCenterHelper`, `appCenterSettings`) + aggregate facade `ctx.appCenter`
+ * - Registers strict Typert metadata & schemas (`TYPERT`) into `ctx.typert`
+ * - Dynamically registers per-APP exposed capabilities (`app.<appId>/*`) in child Cordis fibers
  * - Starts the local loopback Capability Bridge (`~/.dsh/app-center/runtime.json`)
- * - Registers the `/app-center` owner-authenticated RPC channel for the Client UI
- * - Cleans up bridge server, pending approvals, and runtime.json on dispose
+ * - Cleans up bridge server, capability fibers, event hub, and runtime.json on dispose
  */
 import { spawn } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
+import { Context } from '@deepseek-ai/cordis'
+import type { TypertContribution } from '@deepseek-ai/dsh-typert-registry'
 import {
   PRESET_ORDINARY_ID,
   PRESET_PROFESSIONAL_ID,
   type CapabilityApprovalDecision,
   type PluginScopes,
 } from '../shared/types.ts'
+import { TYPERT, TYPERT_REMOTE } from '../shared/typert.ts'
+import { AppCapabilitiesManager } from './app-capabilities.ts'
 import { CapabilityBridge } from './bridge.ts'
 import { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
 import { HelperManager } from './helper-manager.ts'
@@ -32,12 +39,19 @@ import {
 } from './packager.ts'
 import { PermissionManager, type ExternalApprovalPrompter } from './permissions.ts'
 import { AppRegistry } from './registry.ts'
-import { registerAppCenterRpc } from './rpc.ts'
-import { getHostService, type DshHostContext } from './types-dsh.ts'
 import {
-  bindRemoteVoiceSetup,
-  ensureRemoteVoiceCapabilities,
-} from './voice-setup.ts'
+  AppCenterAppsService,
+  AppCenterBuildsService,
+  AppCenterEventHub,
+  AppCenterHelperService,
+  AppCenterService,
+  AppCenterSettingsService,
+  type AppCenterRuntimeDeps,
+  type AppLifecycleHook,
+  type InstallSourceProvider,
+} from './services.ts'
+import { getHostService, type DshHostContext } from './types-dsh.ts'
+import { bindRemoteVoiceSetup } from './voice-setup.ts'
 
 interface BetterAskUserService {
   requireVisualForPreset?(
@@ -64,6 +78,39 @@ interface BetterPtcService {
   ): void
 }
 
+interface TypertRegistryLike {
+  register(contribution: TypertContribution): () => Promise<void> | void
+  getPackage?(packageName: string, face?: 'host' | 'client'): unknown
+}
+
+function isManagedByTypertLoader(ctx: Context): boolean {
+  const loader = (ctx as unknown as { get?: (key: string) => unknown }).get?.('loader') as
+    | {
+        entries?: () => Iterable<{ options?: { name?: string }; disabled?: boolean }>
+      }
+    | undefined
+  if (loader && typeof loader.entries === 'function') {
+    for (const entry of loader.entries()) {
+      if (entry?.options?.name === '@deepseek-ai/dsh-typert-loader' && !entry.disabled) {
+        return true
+      }
+    }
+  }
+  const root = (ctx as unknown as Record<symbol, unknown>)[Context.root] as
+    | { registry?: Map<unknown, unknown> }
+    | undefined
+  if (root?.registry && typeof root.registry.values === 'function') {
+    for (const runtime of root.registry.values()) {
+      const rec = runtime as { name?: string; plugin?: { name?: string } } | undefined
+      const pluginName = rec?.name ?? rec?.plugin?.name
+      if (pluginName === '@deepseek-ai/dsh-typert-loader' || pluginName === 'typert-loader') {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 function normalizeForPrefixCheck(p: string): string {
   const abs = resolve(p)
   try {
@@ -76,15 +123,18 @@ function normalizeForPrefixCheck(p: string): string {
 export function isAppCenterAgent(registry: AppRegistry, agent: unknown): boolean {
   if (!agent || typeof agent !== 'object') return false
   const rec = agent as Record<string, unknown>
-  const sessionObj = (rec.session && typeof rec.session === 'object'
-    ? (rec.session as Record<string, unknown>)
-    : undefined)
-  const configObj = (rec.config && typeof rec.config === 'object'
-    ? (rec.config as Record<string, unknown>)
-    : undefined)
-  const headerObj = (sessionObj?.header && typeof sessionObj.header === 'object'
-    ? (sessionObj.header as Record<string, unknown>)
-    : undefined)
+  const sessionObj =
+    rec.session && typeof rec.session === 'object'
+      ? (rec.session as Record<string, unknown>)
+      : undefined
+  const configObj =
+    rec.config && typeof rec.config === 'object'
+      ? (rec.config as Record<string, unknown>)
+      : undefined
+  const headerObj =
+    sessionObj?.header && typeof sessionObj.header === 'object'
+      ? (sessionObj.header as Record<string, unknown>)
+      : undefined
 
   const presetCandidates = [
     rec.preset,
@@ -216,32 +266,216 @@ function createNativeApprovalPrompter(pluginRoot: string): ExternalApprovalPromp
   }
 }
 
-export function apply(ctx: DshHostContext): void {
+function emitCordisEvent(ctx: DshHostContext, event: string, ...args: unknown[]): void {
+  const emitter = (ctx as unknown as { emit?: (name: string, ...a: unknown[]) => void }).emit
+  if (typeof emitter === 'function') {
+    try {
+      emitter.call(ctx, event, ...args)
+    } catch {
+      // non-fatal
+    }
+  }
+}
+
+export interface CreateAppCenterServicesOptions {
+  registry?: AppRegistry
+  installer?: AppInstaller
+  helperManager?: HelperManager
+  permissions?: PermissionManager
+  bridge?: CapabilityBridge
+  liveActivity?: LiveActivityTracker
+  shellBinaryPath?: string
+  skipCodesign?: boolean
+  wakeTimeoutMs?: number
+  onPluginScopesChanged?: (scopes: PluginScopes) => void
+  openInFinder?: (targetPath: string, reveal: boolean) => Promise<void>
+  pickLocalInstallPath?: (kind: 'directory' | 'archive') => Promise<string | null>
+  quitRunningApp?: (appId: string, bundlePath: string) => unknown
+  launchBundle?: (bundlePath: string) => { bundlePath: string; launched: boolean }
+}
+
+/**
+ * Mounts the 4 domain `TypertRemoteService`s, aggregate `ctx.appCenter`,
+ * `AppCapabilitiesManager`, and `TYPERT` registration onto a Cordis `Context`.
+ * Also exported for direct Host integration tests.
+ */
+export function mountAppCenterServices(
+  ctx: Context,
+  options: CreateAppCenterServicesOptions = {},
+): {
+  registry: AppRegistry
+  installer: AppInstaller
+  helperManager: HelperManager
+  permissions: PermissionManager
+  bridge: CapabilityBridge
+  capabilities: AppCapabilitiesManager
+  events: AppCenterEventHub
+  liveActivity: LiveActivityTracker
+  apps: AppCenterAppsService
+  builds: AppCenterBuildsService
+  helper: AppCenterHelperService
+  settings: AppCenterSettingsService
+  appCenter: AppCenterService
+  dispose: () => Promise<void>
+} {
+  const hostCtx = ctx as unknown as DshHostContext
+  const registry = options.registry ?? new AppRegistry()
+  const installer = options.installer ?? new AppInstaller(registry)
+  const helperManager =
+    options.helperManager ??
+    new HelperManager({
+      dataDir: registry.dataDir,
+      pluginRoot: registry.pluginRoot,
+    })
+  const liveActivity = options.liveActivity ?? new LiveActivityTracker()
+  const disposeActivity = liveActivity.attach(hostCtx)
+  const events = new AppCenterEventHub()
+  const permissions =
+    options.permissions ??
+    new PermissionManager(registry, {
+      externalPrompter: createNativeApprovalPrompter(registry.pluginRoot),
+    })
+
+  const bridge =
+    options.bridge ??
+    new CapabilityBridge(hostCtx, registry, permissions, {
+      liveActivity,
+      helperManager,
+      onPendingNav: (nav) => {
+        emitCordisEvent(hostCtx, 'app-center/pending-nav', nav)
+        events.push({ type: 'pending-nav', nav, timestamp: Date.now() })
+      },
+      onHotkeyTriggered: (payload) => {
+        emitCordisEvent(hostCtx, 'app-center/hotkey-triggered', payload)
+      },
+      onHiddenSessionsChanged: (sessionIds) => {
+        emitCordisEvent(hostCtx, 'app-center/hidden-sessions-changed', sessionIds)
+        events.push({ type: 'hidden-sessions-changed', sessionIds, timestamp: Date.now() })
+      },
+    })
+
+  const capabilities = new AppCapabilitiesManager({
+    ctx: hostCtx,
+    registry,
+    bridge,
+    hasActiveEventSubscribers: () => events.hasSubscribers(),
+    emitNavigateApp: (appId, reason) => {
+      emitCordisEvent(hostCtx, 'app-center/navigate-app', { appId, reason })
+      events.push({ type: 'navigate-app', appId, reason, timestamp: Date.now() })
+    },
+    onCapabilitiesChanged: (appId, caps) => {
+      emitCordisEvent(hostCtx, 'app-center/capabilities-changed', { appId, capabilities: caps })
+      events.push({
+        type: 'capabilities-changed',
+        ...(appId ? { appId } : {}),
+        capabilities: caps,
+        timestamp: Date.now(),
+      })
+    },
+    launchBundle: options.launchBundle,
+    shellBinaryPath: options.shellBinaryPath,
+    skipCodesign: options.skipCodesign,
+    wakeTimeoutMs: options.wakeTimeoutMs,
+  })
+  bridge.setCapabilitiesProvider(capabilities)
+
+  const unsubApprovalChange = permissions.onChange((pendingApprovals) => {
+    events.push({ type: 'approvals-changed', pendingApprovals, timestamp: Date.now() })
+  })
+  const unsubApprovalReq = permissions.onApprovalRequested((req) => {
+    emitCordisEvent(hostCtx, 'app-center/approval-requested', req)
+  })
+
+  const deps: AppCenterRuntimeDeps = {
+    ctx: hostCtx,
+    registry,
+    permissions,
+    bridge,
+    capabilities,
+    events,
+    helperManager,
+    installer,
+    liveActivity,
+    shellBinaryPath: options.shellBinaryPath,
+    skipCodesign: options.skipCodesign,
+    onPluginScopesChanged: options.onPluginScopesChanged,
+    openInFinder: options.openInFinder,
+    pickLocalInstallPath: options.pickLocalInstallPath,
+    quitRunningApp: options.quitRunningApp,
+    launchBundle: options.launchBundle,
+    installSourceProviders: [],
+    lifecycleHooks: [],
+  }
+
+  const apps = new AppCenterAppsService(ctx, deps)
+  const builds = new AppCenterBuildsService(ctx, deps)
+  const helper = new AppCenterHelperService(ctx, deps)
+  const settings = new AppCenterSettingsService(ctx, deps)
+  const appCenter = new AppCenterService(ctx, deps, { apps, builds, helper, settings })
+
+  // Register strict Typert metadata & invocation descriptors when `ctx.typert` is available
+  // AND `@deepseek-ai/dsh-typert-loader` is NOT managing `./typert` automatic registration
+  // (avoids duplicate `dsh-app-center#host` registration crash during real DSH Desktop boot).
+  ctx.inject(['typert' as never], (typertCtx: Context) => {
+    const typert = typertCtx.get('typert' as never) as TypertRegistryLike | undefined
+    if (!typert || typeof typert.register !== 'function') return
+    if (isManagedByTypertLoader(typertCtx)) return
+    if (typeof typert.getPackage === 'function' && typert.getPackage(TYPERT.package, 'host')) {
+      return
+    }
+    typert.register(TYPERT)
+  })
+
+  // Synchronize all installed apps' exposed capabilities (`app.<appId>/*`)
+  void capabilities.syncAll().catch((err) => {
+    console.error('[dsh-app-center] failed to sync per-app capabilities:', err)
+  })
+
+  const dispose = async () => {
+    unsubApprovalChange()
+    unsubApprovalReq()
+    events.dispose()
+    disposeActivity()
+    installer.dispose()
+    helperManager.dispose()
+    permissions.dispose()
+    await capabilities.dispose()
+    await bridge.stop()
+  }
+
+  return {
+    registry,
+    installer,
+    helperManager,
+    permissions,
+    bridge,
+    capabilities,
+    events,
+    liveActivity,
+    apps,
+    builds,
+    helper,
+    settings,
+    appCenter,
+    dispose,
+  }
+}
+
+export function apply(ctx: Context): void {
   // Platform gate: App Center is macOS-only
   if (process.platform !== 'darwin') {
     return
   }
 
-  const registry = new AppRegistry()
-  const installer = new AppInstaller(registry)
-  const helperManager = new HelperManager({
-    dataDir: registry.dataDir,
-    pluginRoot: registry.pluginRoot,
-  })
-  const liveActivity = new LiveActivityTracker()
-  const disposeActivity = liveActivity.attach(ctx)
-  const permissions = new PermissionManager(registry, {
-    externalPrompter: createNativeApprovalPrompter(registry.pluginRoot),
-  })
-  const bridge = new CapabilityBridge(ctx, registry, permissions, {
-    liveActivity,
-    helperManager,
-  })
-
+  const hostCtx = ctx as unknown as DshHostContext
   let activeBetterAskSvc: BetterAskUserService | null = null
   let activeBetterPtcSvc: BetterPtcService | null = null
 
-  const applyBetterAskScope = (svc: BetterAskUserService | null, scopes: PluginScopes) => {
+  const applyBetterAskScope = (
+    registry: AppRegistry,
+    svc: BetterAskUserService | null,
+    scopes: PluginScopes,
+  ) => {
     if (!svc?.setSessionScopeFilter) return
     if (scopes.betterAsk === 'all') {
       svc.setSessionScopeFilter(null)
@@ -250,7 +484,11 @@ export function apply(ctx: DshHostContext): void {
     }
   }
 
-  const applyBetterPtcScope = (svc: BetterPtcService | null, scopes: PluginScopes) => {
+  const applyBetterPtcScope = (
+    registry: AppRegistry,
+    svc: BetterPtcService | null,
+    scopes: PluginScopes,
+  ) => {
     if (!svc?.setScopeFilter) return
     if (scopes.betterPtc === 'all') {
       svc.setScopeFilter(null)
@@ -259,21 +497,10 @@ export function apply(ctx: DshHostContext): void {
     }
   }
 
-  const applyAllPluginScopes = (scopes: PluginScopes) => {
-    applyBetterAskScope(activeBetterAskSvc, scopes)
-    applyBetterPtcScope(activeBetterPtcSvc, scopes)
-  }
-
-  const disposeRpc = registerAppCenterRpc({
-    ctx,
-    registry,
-    permissions,
-    bridge,
-    helperManager,
-    installer,
-    liveActivity,
+  const runtime = mountAppCenterServices(ctx, {
     onPluginScopesChanged: (scopes) => {
-      applyAllPluginScopes(scopes)
+      applyBetterAskScope(runtime.registry, activeBetterAskSvc, scopes)
+      applyBetterPtcScope(runtime.registry, activeBetterPtcSvc, scopes)
     },
   })
 
@@ -283,7 +510,7 @@ export function apply(ctx: DshHostContext): void {
     const askSvc = getHostService<BetterAskUserService>(targetCtx, 'betterAskUser')
     if (!askSvc) return
     activeBetterAskSvc = askSvc
-    applyBetterAskScope(askSvc, registry.getPluginScopes())
+    applyBetterAskScope(runtime.registry, askSvc, runtime.registry.getPluginScopes())
 
     if (askSvc.requireVisualForPreset) {
       const d1 = askSvc.requireVisualForPreset(PRESET_ORDINARY_ID, {
@@ -305,72 +532,65 @@ export function apply(ctx: DshHostContext): void {
     const ptcSvc = getHostService<BetterPtcService>(targetCtx, 'betterPtc')
     if (!ptcSvc) return
     activeBetterPtcSvc = ptcSvc
-    applyBetterPtcScope(ptcSvc, registry.getPluginScopes())
+    applyBetterPtcScope(runtime.registry, ptcSvc, runtime.registry.getPluginScopes())
   }
 
-  if (typeof ctx.inject === 'function') {
-    ctx.inject(['betterAskUser'], (askCtx) => {
-      bindVisualPresetsAndScope(askCtx)
-      askCtx.on?.('dispose', () => {
-        if (activeBetterAskSvc) {
-          try {
-            activeBetterAskSvc.setSessionScopeFilter?.(null)
-          } catch {
-            // ignore
-          }
-          activeBetterAskSvc = null
+  ctx.inject(['betterAskUser' as never], (askCtx) => {
+    bindVisualPresetsAndScope(askCtx as unknown as DshHostContext)
+    askCtx.effect(() => () => {
+      if (activeBetterAskSvc) {
+        try {
+          activeBetterAskSvc.setSessionScopeFilter?.(null)
+        } catch {
+          // ignore
         }
-        for (const dispose of visualHookDisposers.splice(0)) {
-          try {
-            dispose()
-          } catch {
-            // ignore
-          }
+        activeBetterAskSvc = null
+      }
+      for (const dispose of visualHookDisposers.splice(0)) {
+        try {
+          dispose()
+        } catch {
+          // ignore
         }
-      })
-    })
-    ctx.inject(['betterPtc'], (ptcCtx) => {
-      bindBetterPtcScope(ptcCtx)
-      ptcCtx.on?.('dispose', () => {
-        if (activeBetterPtcSvc) {
-          try {
-            activeBetterPtcSvc.setScopeFilter?.(null)
-          } catch {
-            // ignore
-          }
-          activeBetterPtcSvc = null
+      }
+    }, 'app-center:betterAskUser-scope')
+  })
+
+  ctx.inject(['betterPtc' as never], (ptcCtx) => {
+    bindBetterPtcScope(ptcCtx as unknown as DshHostContext)
+    ptcCtx.effect(() => () => {
+      if (activeBetterPtcSvc) {
+        try {
+          activeBetterPtcSvc.setScopeFilter?.(null)
+        } catch {
+          // ignore
         }
-      })
-    })
-  } else {
-    bindVisualPresetsAndScope(ctx)
-    bindBetterPtcScope(ctx)
-  }
+        activeBetterPtcSvc = null
+      }
+    }, 'app-center:betterPtc-scope')
+  })
 
   // Auto-configure Voice Input (STT -> deepseek-asr) and Read Aloud (TTS -> deepseek-tts)
-  bindRemoteVoiceSetup(ctx)
+  bindRemoteVoiceSetup(hostCtx)
 
   // Start the local Capability Bridge asynchronously so plugin mount never blocks,
   // then lazily bootstrap the persistent Helper App and sync centralized hotkeys.
-  void bridge
+  void runtime.bridge
     .start()
     .then(async (status) => {
       if (!status?.running) return
-      const { hotkeys } = registry.syncAllAppDefaultHotkeys()
-      const rt = await helperManager.ensureRunning().catch(() => null)
+      const { hotkeys } = runtime.registry.syncAllAppDefaultHotkeys()
+      if (process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === '1') return
+      const rt = await runtime.helperManager.ensureRunning().catch(() => null)
       if (rt && hotkeys.length > 0) {
-        await helperManager.syncHotkeys(hotkeys).catch(() => {})
+        await runtime.helperManager.syncHotkeys(hotkeys).catch(() => {})
       }
     })
     .catch((err) => {
       console.error('[dsh-app-center] failed to start capability bridge:', err)
     })
 
-  ctx.on?.('dispose', () => {
-    disposeRpc()
-    disposeActivity()
-    installer.dispose()
-    helperManager.dispose()
+  ctx.effect(() => async () => {
     try {
       activeBetterAskSvc?.setSessionScopeFilter?.(null)
     } catch {
@@ -390,9 +610,8 @@ export function apply(ctx: DshHostContext): void {
         // ignore
       }
     }
-    permissions.dispose()
-    void bridge.stop()
-  })
+    await runtime.dispose()
+  }, 'app-center:lifecycle')
 }
 
 /**
@@ -469,7 +688,26 @@ export function reloadAppUiById(
   return { appId: manifest.id, bundlePath, ...res, built: buildRes.ran }
 }
 
-export { AppRegistry, AppInstaller, CapabilityBridge, HelperManager, LiveActivityTracker, PermissionManager, packageApp }
+export {
+  AppCapabilitiesManager,
+  AppCenterAppsService,
+  AppCenterBuildsService,
+  AppCenterEventHub,
+  AppCenterHelperService,
+  AppCenterService,
+  AppCenterSettingsService,
+  AppInstaller,
+  AppRegistry,
+  CapabilityBridge,
+  HelperManager,
+  LiveActivityTracker,
+  PermissionManager,
+  TYPERT,
+  TYPERT_REMOTE,
+  packageApp,
+  type AppLifecycleHook,
+  type InstallSourceProvider,
+}
 export { buildHelperInfoPlist, HELPER_BUNDLE_ID } from './helper-manager.ts'
 export {
   AsyncConcurrencyQueue,
@@ -494,8 +732,8 @@ export {
 } from './bridge-system.ts'
 export { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
 export { extractSanitizedToolDetail } from './live-activity.ts'
-export { createAppCenterRpcDispatcher, registerAppCenterRpc } from './rpc.ts'
 export { readVisualHtmlFile } from './visual-files.ts'
+export { jsonSchemaToZod, sanitizeJsonSchema } from '../shared/json-schema-zod.ts'
 export {
   buildInfoPlist,
   findRunningAppPids,

@@ -30,7 +30,7 @@ description: DSH App Center 创建与迭代 macOS APP（支持 DSH 侧栏嵌入�
 
 - **全形态窗口、Helper 悬浮胶囊、集中全局快捷键与 `displayMode`**：`references/01-windows-and-frameless.md`
 - **文件读写（含 `deleteFile`/`renameFile`/`mkdir`）、嵌入 iframe 兼容、`DSHApp.net.fetch`、`/sdk/dsh-ui` 与 `dsh-app-ui` / `@changfenhuang/dsh-genui` 复用**：`references/02-files-and-components.md`
-- **两层 AI 分流（纯直连 `DSHApp.llm` vs 隐藏标签会话 `DSHApp.agent`）、零 TCC Helper 录音、CUA 与速改**：`references/03-ai-voice-and-quick-edit.md`
+- **两层 AI 分流（纯直连 `DSHApp.llm` vs 隐藏标签会话 `DSHApp.agent`）、零 TCC Helper 录音、CUA、对外能力暴露（`provides.actions` + `DSHApp.capabilities`）与速改**：`references/03-ai-voice-and-quick-edit.md`
 - **通用 UI/UX 与交互工程标准（信息架构、可拖拽分栏、语义框选、防误触、渲染性能）**：`references/04-uiux-and-interaction-patterns.md`
 
 ## 3. 通用 UI/UX 与交互硬标准（每次构建默认继承）
@@ -53,6 +53,9 @@ description: DSH App Center 创建与迭代 macOS APP（支持 DSH 侧栏嵌入�
 - **强制 TypeScript + Git**：全部业务逻辑写在 `src/*.ts`（`strict: true`），编译至 `ui/dist/*.js`，禁止手写 `.js` 或大段内联 `<script>`；交付前跑 `npm run check` 并 `git commit`。
 - **双态主题与 UI 复用**：同时适配 `prefers-color-scheme` 与 `:root[data-theme="dark"]`；轻量单页直接引入 `/sdk/dsh-ui.{css,js}` + `/sdk/dsh-app-sdk.js`，复杂 React 工作台/分栏/对话/速改/可视化图表推荐直接复用 `@deepseek-ai/dsh-app-ui`（`AgentOutputView`、`CompactChatDock`、`QuickEditOverlay`、`ResizablePanel`、`VoiceButton`）与官方 `@changfenhuang/dsh-genui/embed`（`GenuiBlock` + ```` ```dsh-ui ````）。
 - **零冗余 UI & macOS 常识**：严禁放置「已连接/重连 DSH」状态条或重复速改按钮；悬浮窗精简单任务、按 `Esc` 隐藏；`hiddenInset` 用 38px `<dsh-titlebar>`；托盘默认纯 18×18 图标；`icon.svg` 用 `1024×1024` 留 ~9% 安全边距；确认需 `cua` 写 `cuaPolicy: "allow_always"`；尊重跳过自动校验开关并及时更新 4–6 步 `todo`。
+- **对外暴露能力（可选 `provides.actions`）**：当 APP 拥有值得被 DSH 其他插件、Agent 或其他 APP 调用的核心能力（如检索本地知识库、打开指定文档/页面）时，可在 `app.json` 声明 `provides.actions`（含 `inputSchema` / `outputSchema` JSON Schema）：
+  - `mode: "headless"`：提供独立 Node 脚本（`handlers/*.mjs`，stdin/stdout JSON），无需打开 UI 即可隔离执行（详见参考实现 `builtin-apps/knowledge-studio/handlers/search-notes.mjs`）。
+  - `mode: "ui-rpc"`：前端通过 `DSHApp.capabilities.registerHandler(action, fn)` 注册处理器，配合 `wakeMode: "auto"` 支持离线自动唤醒/跳转；调用其他 APP 能力可使用 `DSHApp.capabilities.list()` 与 `DSHApp.capabilities.invoke(appId, action, input)`。
 - **交付命令**：
   - `displayMode: "sidebar"`：`npm run check` 通过即可在 DSH 侧栏立即打开（含悬浮胶囊也可从侧栏 34px 顶栏图标或全局快捷键直接唤起，无需打包独立 `.app`！）。
   - `displayMode: "app" | "both"`：首次或改配置/图标跑 `node <pluginRoot>/scripts/package-app.mjs <appId> --relaunch`；仅改前端跑 `node <pluginRoot>/scripts/package-app.mjs <appId> --reload-ui`。

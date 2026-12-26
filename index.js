@@ -1,13 +1,61 @@
 /* Built from src/host/index.ts by scripts/build.mjs — do not edit directly. */
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __knownSymbol = (name2, symbol) => (symbol = Symbol[name2]) ? symbol : Symbol.for("Symbol." + name2);
+var __typeError = (msg) => {
+  throw TypeError(msg);
+};
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+var __decoratorStart = (base) => [, , , __create(base?.[__knownSymbol("metadata")] ?? null)];
+var __decoratorStrings = ["class", "method", "getter", "setter", "accessor", "field", "value", "get", "set"];
+var __expectFn = (fn) => fn !== void 0 && typeof fn !== "function" ? __typeError("Function expected") : fn;
+var __decoratorContext = (kind, name2, done, metadata, fns) => ({ kind: __decoratorStrings[kind], name: name2, metadata, addInitializer: (fn) => done._ ? __typeError("Already initialized") : fns.push(__expectFn(fn || null)) });
+var __decoratorMetadata = (array, target) => __defNormalProp(target, __knownSymbol("metadata"), array[3]);
+var __runInitializers = (array, flags, self, value) => {
+  for (var i = 0, fns = array[flags >> 1], n = fns && fns.length; i < n; i++) flags & 1 ? fns[i].call(self) : value = fns[i].call(self, value);
+  return value;
+};
+var __decorateElement = (array, flags, name2, decorators, target, extra) => {
+  var fn, it, done, ctx, access, k = flags & 7, s = !!(flags & 8), p = !!(flags & 16);
+  var j = k > 3 ? array.length + 1 : k ? s ? 1 : 2 : 0, key = __decoratorStrings[k + 5];
+  var initializers = k > 3 && (array[j - 1] = []), extraInitializers = array[j] || (array[j] = []);
+  var desc = k && (!p && !s && (target = target.prototype), k < 5 && (k > 3 || !p) && __getOwnPropDesc(k < 4 ? target : { get [name2]() {
+    return __privateGet(this, extra);
+  }, set [name2](x) {
+    return __privateSet(this, extra, x);
+  } }, name2));
+  k ? p && k < 4 && __name(extra, (k > 2 ? "set " : k > 1 ? "get " : "") + name2) : __name(target, name2);
+  for (var i = decorators.length - 1; i >= 0; i--) {
+    ctx = __decoratorContext(k, name2, done = {}, array[3], extraInitializers);
+    if (k) {
+      ctx.static = s, ctx.private = p, access = ctx.access = { has: p ? (x) => __privateIn(target, x) : (x) => name2 in x };
+      if (k ^ 3) access.get = p ? (x) => (k ^ 1 ? __privateGet : __privateMethod)(x, target, k ^ 4 ? extra : desc.get) : (x) => x[name2];
+      if (k > 2) access.set = p ? (x, y) => __privateSet(x, target, y, k ^ 4 ? extra : desc.set) : (x, y) => x[name2] = y;
+    }
+    it = (0, decorators[i])(k ? k < 4 ? p ? extra : desc[key] : k > 4 ? void 0 : { get: desc.get, set: desc.set } : target, ctx), done._ = 1;
+    if (k ^ 4 || it === void 0) __expectFn(it) && (k > 4 ? initializers.unshift(it) : k ? p ? extra = it : desc[key] = it : target = it);
+    else if (typeof it !== "object" || it === null) __typeError("Object expected");
+    else __expectFn(fn = it.get) && (desc.get = fn), __expectFn(fn = it.set) && (desc.set = fn), __expectFn(fn = it.init) && initializers.unshift(fn);
+  }
+  return k || __decoratorMetadata(array, target), desc && __defProp(target, name2, desc), p ? k ^ 4 ? extra : desc : target;
+};
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+var __accessCheck = (obj, member, msg) => member.has(obj) || __typeError("Cannot " + msg);
+var __privateIn = (member, obj) => Object(obj) !== obj ? __typeError('Cannot use the "in" operator on this value') : member.has(obj);
+var __privateGet = (obj, member, getter) => (__accessCheck(obj, member, "read from private field"), getter ? getter.call(obj) : member.get(obj));
+var __privateSet = (obj, member, value, setter) => (__accessCheck(obj, member, "write to private field"), setter ? setter.call(obj, value) : member.set(obj, value), value);
+var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "access private method"), method);
 
 // src/host/index.ts
-import { spawn as spawn3 } from "node:child_process";
-import { existsSync as existsSync11, realpathSync as realpathSync5 } from "node:fs";
-import { join as join10, resolve as resolve9, sep as sep5 } from "node:path";
+import { spawn as spawn4 } from "node:child_process";
+import { existsSync as existsSync12, realpathSync as realpathSync6 } from "node:fs";
+import { join as join10, resolve as resolve10, sep as sep6 } from "node:path";
+import { Context as Context3 } from "@deepseek-ai/cordis";
 
 // src/shared/types.ts
 var HIGH_RISK_CAPABILITIES = ["cua"];
-var APP_CENTER_RPC_CHANNEL = "/app-center";
 var CURRENT_ONBOARDING_VERSION = 3;
 var DEFAULT_LLM_MAX_CONCURRENCY = 20;
 var MIN_LLM_MAX_CONCURRENCY = 1;
@@ -56,16 +104,2696 @@ function normalizeCapabilities(input) {
     workspace: Boolean(input?.workspace ?? true)
   };
 }
+var ACTION_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+function normalizeProvidesConfig(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
+  const rec = raw;
+  if (!Array.isArray(rec.actions)) return void 0;
+  const actions = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of rec.actions) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const a = item;
+    const name2 = typeof a.name === "string" ? a.name.trim() : "";
+    if (!name2 || !ACTION_NAME_PATTERN.test(name2) || seen.has(name2)) continue;
+    const mode = a.mode === "ui-rpc" ? "ui-rpc" : "headless";
+    const description = typeof a.description === "string" && a.description.trim() ? a.description.trim() : `${name2} action`;
+    const handler = typeof a.handler === "string" && a.handler.trim() ? a.handler.trim() : void 0;
+    if (mode === "headless" && !handler) continue;
+    const wakeMode = a.wakeMode === "auto" || a.wakeMode === "sidebar" || a.wakeMode === "floating" || a.wakeMode === "app" || a.wakeMode === "none" ? a.wakeMode : mode === "ui-rpc" ? "auto" : void 0;
+    const timeoutMs = typeof a.timeoutMs === "number" && Number.isFinite(a.timeoutMs) && a.timeoutMs > 0 ? Math.min(6e4, Math.max(500, Math.floor(a.timeoutMs))) : void 0;
+    const inputSchema = a.inputSchema && typeof a.inputSchema === "object" && !Array.isArray(a.inputSchema) ? a.inputSchema : { type: "object", properties: {}, additionalProperties: true };
+    const outputSchema = a.outputSchema && typeof a.outputSchema === "object" && !Array.isArray(a.outputSchema) ? a.outputSchema : void 0;
+    const readOnly = a.readOnly === true;
+    seen.add(name2);
+    actions.push({
+      name: name2,
+      description,
+      mode,
+      ...handler ? { handler } : {},
+      ...wakeMode ? { wakeMode } : {},
+      ...timeoutMs !== void 0 ? { timeoutMs } : {},
+      inputSchema,
+      ...outputSchema ? { outputSchema } : {},
+      readOnly
+    });
+  }
+  return actions.length > 0 ? { actions } : void 0;
+}
+
+// src/shared/typert.ts
+import { z as z2 } from "zod";
+import { createTypertRemoteInfo } from "@deepseek-ai/dsh-typert-protocol/remote-info";
+
+// src/shared/schemas.ts
+import { z } from "zod";
+function toJsonSchema(schema) {
+  return z.toJSONSchema(schema, { unrepresentable: "any" });
+}
+var UserModeSchema = z.enum(["ordinary", "professional"]).describe("App Center user experience mode (ordinary or professional).");
+var AppCapabilityKeySchema = z.enum(["agent", "stt", "tts", "cua", "schedule", "mcp", "skills", "workspace"]).describe("One capability key declared by an App Center application.");
+var AppCapabilitiesSchema = z.object({
+  agent: z.boolean().describe("Access to DSH Agent sessions and direct LLM calls."),
+  stt: z.boolean().describe("Access to speech-to-text transcription and Helper recording."),
+  tts: z.boolean().describe("Access to text-to-speech synthesis."),
+  cua: z.boolean().describe("Access to Computer Use Automation (high-risk, policy-gated)."),
+  schedule: z.boolean().describe("Access to scheduled jobs."),
+  mcp: z.boolean().describe("Access to MCP servers."),
+  skills: z.boolean().describe("Access to installed DSH skills."),
+  workspace: z.boolean().describe("Access to jailed workspace filesystem helpers.")
+}).describe("Full capability flags for an App Center application.");
+var PartialAppCapabilitiesSchema = AppCapabilitiesSchema.partial().describe(
+  "Partial capability flags patch."
+);
+var CuaPolicySchema = z.enum(["ask", "allow_always", "deny"]).describe("Per-app Computer Use approval policy.");
+var DefaultCuaPolicySchema = z.enum(["ask", "deny"]).describe("Global default Computer Use approval policy.");
+var AppFormFactorSchema = z.enum(["window", "floating", "tray"]).describe("Primary UI form factor of the app.");
+var AppDisplayModeSchema = z.enum(["sidebar", "app", "both"]).describe("Where the app is presented: DSH sidebar, standalone .app, or both.");
+var AppSourceKindSchema = z.enum(["created", "builtin", "github", "npm", "archive", "local"]).describe("Origin kind of an installed application.");
+var InstallSourceTypeSchema = z.enum(["github", "npm", "archive", "local"]).describe("External installation source kind.");
+var PluginScopeModeSchema = z.enum(["all", "app-center-only"]).describe("Activation scope for bundled companion plugins.");
+var PluginScopesSchema = z.object({
+  betterPtc: PluginScopeModeSchema.describe("Scope for dsh-better-ptc."),
+  betterAsk: PluginScopeModeSchema.describe("Scope for dsh-better-ask-user."),
+  visualChat: PluginScopeModeSchema.optional().describe("Legacy visual chat scope.")
+}).describe("Dynamic scope configuration for companion plugins.");
+var GlobalHotkeyActionSchema = z.enum(["toggle-floating", "focus-app", "custom"]).describe("Action triggered by a centralized global shortcut.");
+var GlobalHotkeyBindingSchema = z.object({
+  id: z.string().min(1).describe("Stable hotkey binding identifier."),
+  appId: z.string().min(1).describe("Owning app identifier."),
+  shortcut: z.string().min(1).describe("Accelerator chord, e.g. CommandOrControl+Shift+Space."),
+  action: GlobalHotkeyActionSchema,
+  label: z.string().describe("Human-readable label for Settings UI."),
+  enabled: z.boolean().describe("Whether this shortcut is actively registered in Helper.")
+}).describe("One centralized global hotkey binding managed by DSH App Center Helper.");
+var HotkeyConflictInfoSchema = z.object({
+  id: z.string().describe("Conflicting binding identifier."),
+  shortcut: z.string().describe("Conflicting accelerator chord."),
+  error: z.string().describe("Human-readable conflict description.")
+}).describe("Conflict reported while validating or registering a global shortcut.");
+var HelperStatusInfoSchema = z.object({
+  installed: z.boolean().describe("Whether DSH App Center Helper.app is installed."),
+  running: z.boolean().describe("Whether the Helper process is currently alive."),
+  pid: z.number().optional().describe("Helper process PID."),
+  port: z.number().optional().describe("Helper local HTTP control port."),
+  bundlePath: z.string().describe("Filesystem path of DSH App Center Helper.app."),
+  binarySha: z.string().optional().describe("SHA-256 of the installed Helper binary."),
+  micPermission: z.enum(["authorized", "denied", "notDetermined", "unknown"]).optional().describe("macOS microphone TCC permission state of Helper."),
+  accessibilityTrusted: z.boolean().optional().describe("Whether Helper is trusted for macOS Accessibility."),
+  hotkeys: z.array(z.string()).optional().describe("Currently registered shortcut IDs."),
+  floatingPanels: z.array(z.string()).optional().describe("App IDs with open floating panels."),
+  hotkeyConflicts: z.array(HotkeyConflictInfoSchema).optional(),
+  error: z.string().optional()
+}).describe("Runtime status of the single persistent DSH App Center Helper.app.");
+var AppSourceMetadataSchema = z.object({
+  kind: AppSourceKindSchema,
+  location: z.string().optional(),
+  ref: z.string().optional(),
+  subpath: z.string().optional(),
+  version: z.string().optional(),
+  builtinId: z.string().optional(),
+  installedAt: z.string().optional(),
+  updatedAt: z.string().optional()
+}).describe("Provenance metadata describing where an app came from.");
+var AppProvidedActionModeSchema = z.enum(["headless", "ui-rpc"]).describe("Execution mode: isolated Node headless script or live UI WebSocket RPC.");
+var AppProvidedActionWakeModeSchema = z.enum(["auto", "sidebar", "floating", "app", "none"]).describe("How App Center wakes an offline ui-rpc app before dispatching.");
+var AppProvidedActionSchema = z.object({
+  name: z.string().min(1).describe("Action method name exposed under app.<appId>/<name>."),
+  description: z.string().describe("Human and agent-readable description of what the action does."),
+  mode: AppProvidedActionModeSchema,
+  handler: z.string().optional().describe("Relative path inside appDir to the headless Node script (required for headless)."),
+  wakeMode: AppProvidedActionWakeModeSchema.optional(),
+  timeoutMs: z.number().int().positive().max(6e4).optional().describe("Timeout in milliseconds."),
+  inputSchema: z.record(z.string(), z.unknown()).describe("JSON Schema for the action input."),
+  outputSchema: z.record(z.string(), z.unknown()).optional().describe("Optional JSON Schema for the action output."),
+  readOnly: z.boolean().optional().describe("Whether the action is side-effect free.")
+}).describe("One capability action declared in app.json provides.actions.");
+var AppProvidesConfigSchema = z.object({
+  actions: z.array(AppProvidedActionSchema).describe("Exposed capability actions.")
+}).describe("Per-APP capability exposure configuration.");
+var ExposedCapabilityInfoSchema = z.object({
+  appId: z.string().describe("Owning app identifier."),
+  appName: z.string().describe("Owning app display name."),
+  namespace: z.string().describe("Dynamic Typert namespace (app.<appId>)."),
+  endpoint: z.string().describe("Canonical Typert endpoint (app.<appId>/<action>)."),
+  action: z.string().describe("Action name."),
+  description: z.string().describe("Action description."),
+  mode: AppProvidedActionModeSchema,
+  wakeMode: AppProvidedActionWakeModeSchema.optional(),
+  timeoutMs: z.number().optional(),
+  readOnly: z.boolean(),
+  inputSchema: z.record(z.string(), z.unknown()),
+  outputSchema: z.record(z.string(), z.unknown()).optional(),
+  online: z.boolean().describe("True when ready to accept calls without waking.")
+}).describe("Runtime descriptor for one capability action exposed by an installed app.");
+var CapabilityInvokeOptionsSchema = z.object({
+  autoWake: z.boolean().optional().describe("Automatically wake/navigate to offline ui-rpc apps (default true)."),
+  timeoutMs: z.number().int().positive().max(6e4).optional().describe("Per-invocation timeout override in milliseconds.")
+}).describe("Options controlling per-APP capability invocation.");
+var CapabilityInvokeResultSchema = z.object({
+  ok: z.boolean().describe("Whether the capability invocation succeeded."),
+  appId: z.string().describe("Target app identifier."),
+  action: z.string().describe("Target action name."),
+  mode: AppProvidedActionModeSchema,
+  woke: z.boolean().optional().describe("True if App Center woke the app UI for this call."),
+  durationMs: z.number().describe("Wall-clock duration in milliseconds."),
+  result: z.unknown().optional().describe("Structured result returned by the action."),
+  error: z.string().optional().describe("Error message if ok is false.")
+}).describe("Result returned from invoking an exposed app capability.");
+var ModelSelectionChoiceSchema = z.object({
+  provider: z.string().min(1).describe("LLM provider identifier."),
+  model: z.string().min(1).describe("Model identifier."),
+  reasoningEffort: z.string().optional().describe("Optional reasoning effort tier.")
+}).describe("Selected LLM provider, model, and optional reasoning effort.");
+var AppModelsConfigSchema = z.object({
+  primary: ModelSelectionChoiceSchema.nullable(),
+  auxiliary: ModelSelectionChoiceSchema.nullable()
+}).describe("Two-tier app AI model configuration (primary and auxiliary).");
+var AppModelsStateSchema = z.object({
+  configured: AppModelsConfigSchema,
+  effective: AppModelsConfigSchema
+}).describe("Configured and resolved effective two-tier app AI models.");
+var LlmQueueStatsSchema = z.object({
+  active: z.number().describe("Currently running direct LLM calls."),
+  queued: z.number().describe("Pending direct LLM calls waiting in FIFO queue."),
+  maxConcurrency: z.number().describe("Configured global max concurrency.")
+}).describe("Global direct-LLM concurrency queue statistics.");
+var ModelCatalogPayloadSchema = z.object({
+  default: ModelSelectionChoiceSchema.nullable(),
+  routableProviders: z.array(z.string()),
+  groups: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      models: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          description: z.string().optional(),
+          reasoning: z.object({
+            efforts: z.array(
+              z.object({
+                id: z.string(),
+                name: z.string(),
+                description: z.string().optional()
+              })
+            ),
+            defaultEffort: z.string().optional()
+          }).optional()
+        })
+      )
+    })
+  ),
+  failures: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      message: z.string()
+    })
+  )
+}).describe("Available Host LLM providers and models.");
+var VoiceStatusInfoSchema = z.object({
+  sttAvailable: z.boolean(),
+  sttProvider: z.string().nullable(),
+  sttIsRemote: z.boolean(),
+  ttsAvailable: z.boolean(),
+  ttsProvider: z.string().nullable(),
+  ttsIsRemote: z.boolean()
+}).describe("Remote speech-to-text and text-to-speech availability status.");
+var BridgeStatusInfoSchema = z.object({
+  running: z.boolean(),
+  host: z.string(),
+  port: z.number(),
+  httpUrl: z.string(),
+  wsUrl: z.string(),
+  startedAt: z.string(),
+  runtimeFile: z.string()
+}).describe("Local loopback Capability Bridge server status.");
+var AppSummarySchema = z.object({
+  id: z.string().describe("Unique app identifier."),
+  name: z.string().describe("Display name."),
+  description: z.string().describe("Short description."),
+  version: z.string().describe("Semver version string."),
+  icon: z.string().describe("Icon filename relative to appDir."),
+  iconSvg: z.string().optional(),
+  iconDataUrl: z.string().optional(),
+  appDir: z.string(),
+  bundlePath: z.string(),
+  bundleInstalled: z.boolean(),
+  running: z.boolean().optional(),
+  runtimeType: z.enum(["native-shell", "custom"]),
+  formFactor: AppFormFactorSchema,
+  displayMode: AppDisplayModeSchema,
+  hasMainView: z.boolean(),
+  source: AppSourceMetadataSchema.optional(),
+  embedUrl: z.string().optional(),
+  primaryShortcut: z.string().optional(),
+  capabilities: AppCapabilitiesSchema,
+  cuaPolicy: CuaPolicySchema,
+  mode: UserModeSchema.optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  buildSessionCount: z.number(),
+  runtimeSessionCount: z.number(),
+  runningSessionCount: z.number(),
+  exposedActions: z.array(AppProvidedActionSchema).optional()
+}).describe("Summary representation of an installed App Center application.");
+var AppManifestV2Schema = z.object({
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  version: z.string(),
+  icon: z.string(),
+  displayMode: AppDisplayModeSchema.optional(),
+  hasMainView: z.boolean().optional(),
+  source: AppSourceMetadataSchema.optional(),
+  category: z.string().optional(),
+  highlights: z.array(z.string()).optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+  mode: UserModeSchema.optional(),
+  runtime: z.record(z.string(), z.unknown()).optional(),
+  capabilities: PartialAppCapabilitiesSchema.optional(),
+  permissions: z.object({ cuaPolicy: CuaPolicySchema.optional() }).optional(),
+  provides: AppProvidesConfigSchema.optional()
+}).describe("Parsed app.json manifest for an App Center application.");
+var AppSessionInfoSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  initialPrompt: z.string().optional(),
+  scopeKey: z.string().optional(),
+  hidden: z.boolean().optional(),
+  preview: z.string().optional(),
+  pinned: z.boolean().optional(),
+  messageCount: z.number().optional(),
+  role: z.enum(["build", "runtime"]),
+  running: z.boolean(),
+  cwd: z.string().optional(),
+  agentPreset: z.string().optional(),
+  createdAt: z.union([z.string(), z.number()]).optional(),
+  updatedAt: z.union([z.string(), z.number()]).optional()
+}).describe("Metadata for a build or runtime agent session belonging to an app.");
+var AppDetailSchema = z.object({
+  app: AppSummarySchema,
+  manifest: AppManifestV2Schema,
+  sessions: z.object({
+    build: z.array(AppSessionInfoSchema),
+    runtime: z.array(AppSessionInfoSchema)
+  })
+}).describe("Detailed app metadata, full manifest, and categorized sessions.");
+var BuiltinAppCatalogItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  version: z.string(),
+  category: z.string().optional(),
+  highlights: z.array(z.string()).optional(),
+  icon: z.string().optional(),
+  iconSvg: z.string().optional(),
+  iconDataUrl: z.string().optional(),
+  capabilities: AppCapabilitiesSchema,
+  hasMainView: z.boolean(),
+  suggestedDisplayMode: AppDisplayModeSchema,
+  installed: z.boolean(),
+  installedAppId: z.string().optional(),
+  installedVersion: z.string().optional(),
+  hasUpdate: z.boolean()
+}).describe("One bundled flagship application catalog entry.");
+var InstallAppCandidateSchema = z.object({
+  index: z.number(),
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  version: z.string(),
+  icon: z.string().optional(),
+  iconSvg: z.string().optional(),
+  iconDataUrl: z.string().optional(),
+  capabilities: AppCapabilitiesSchema,
+  hasMainView: z.boolean(),
+  suggestedDisplayMode: AppDisplayModeSchema,
+  source: AppSourceMetadataSchema,
+  subpath: z.string().optional(),
+  alreadyInstalled: z.boolean().optional()
+}).describe("Staged candidate app ready for user review before installation.");
+var InstallPreviewPayloadSchema = z.object({
+  stagingId: z.string(),
+  candidates: z.array(InstallAppCandidateSchema)
+}).describe("Two-step installation inspection preview.");
+var CapabilityApprovalDecisionSchema = z.enum(["allow_once", "allow_always", "deny"]).describe("User decision on a pending high-risk capability approval.");
+var CapabilityApprovalRequestSchema = z.object({
+  approvalId: z.string(),
+  appId: z.string(),
+  appName: z.string(),
+  capability: AppCapabilityKeySchema,
+  action: z.string(),
+  summary: z.string(),
+  details: z.record(z.string(), z.unknown()).optional(),
+  createdAt: z.number(),
+  expiresAt: z.number()
+}).describe("Active pending approval request waiting for user confirmation.");
+var PendingNavIntentSchema = z.object({
+  view: z.enum(["troubleshoot", "create", "detail", "list"]),
+  appId: z.string().optional(),
+  sessionId: z.string().optional(),
+  error: z.string().optional(),
+  createdAt: z.string()
+}).describe("Cross-window navigation intent targeting the App Center UI.");
+var ActiveBuildSummarySchema = z.object({
+  appId: z.string(),
+  appName: z.string(),
+  sessionId: z.string(),
+  title: z.string().optional(),
+  initialPrompt: z.string().optional(),
+  running: z.boolean(),
+  phase: z.enum(["thinking", "tool", "subagent", "approval", "question", "idle"]).optional(),
+  detail: z.string().optional(),
+  updatedAt: z.string().optional()
+}).describe("Live summary of an active app build or iteration session.");
+var DiagnosticCheckItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  status: z.enum(["ok", "warn", "error"]),
+  summary: z.string(),
+  detail: z.string().optional(),
+  fixable: z.boolean().optional()
+}).describe("One self-check diagnostic result.");
+var DiagnosticsReportSchema = z.object({
+  checkedAt: z.string(),
+  overall: z.enum(["ok", "warn", "error"]),
+  checks: z.array(DiagnosticCheckItemSchema),
+  bridgeUrl: z.string().optional()
+}).describe("Complete App Center environment diagnostics report.");
+var CreationPromptStatusSchema = z.object({
+  running: z.boolean(),
+  timeline: z.record(z.string(), z.unknown()).nullable(),
+  lastError: z.string().optional(),
+  lastAssistantText: z.string().optional(),
+  messages: z.array(z.record(z.string(), z.unknown())).optional(),
+  appId: z.string().optional(),
+  appName: z.string().optional(),
+  title: z.string().optional(),
+  initialPrompt: z.string().optional(),
+  bundleInstalled: z.boolean().optional(),
+  pendingInput: z.array(z.enum(["approval", "question", "other"])).optional(),
+  liveActivity: z.record(z.string(), z.unknown()).optional()
+}).describe("Live status, timeline projection, and messages for an active creation session.");
+var AppCenterStatePayloadSchema = z.object({
+  mode: UserModeSchema.nullable(),
+  onboardingCompletedVersion: z.number(),
+  currentOnboardingVersion: z.number(),
+  pluginScopes: PluginScopesSchema,
+  appModels: AppModelsStateSchema,
+  llmMaxConcurrency: z.number(),
+  llmQueue: LlmQueueStatsSchema.optional(),
+  builtinApps: z.array(BuiltinAppCatalogItemSchema),
+  hotkeys: z.array(GlobalHotkeyBindingSchema).optional(),
+  helper: HelperStatusInfoSchema.optional(),
+  bridge: BridgeStatusInfoSchema.nullable(),
+  apps: z.array(AppSummarySchema),
+  activeBuilds: z.array(ActiveBuildSummarySchema).optional(),
+  pendingApprovals: z.array(CapabilityApprovalRequestSchema),
+  pendingNav: PendingNavIntentSchema.nullable().optional(),
+  speechAvailable: z.boolean(),
+  voice: VoiceStatusInfoSchema,
+  paths: z.object({
+    appsDir: z.string(),
+    applicationsDir: z.string()
+  }),
+  defaultCuaPolicy: DefaultCuaPolicySchema,
+  exposedCapabilities: z.array(ExposedCapabilityInfoSchema).optional()
+}).describe("Complete App Center state snapshot synchronized to the Client store.");
+var AppCenterStreamEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("apps-changed"),
+    appId: z.string().optional(),
+    reason: z.string().optional(),
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("plugin-scopes-changed"),
+    pluginScopes: PluginScopesSchema,
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("hidden-sessions-changed"),
+    sessionIds: z.array(z.string()),
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("pending-nav"),
+    nav: PendingNavIntentSchema,
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("approvals-changed"),
+    pendingApprovals: z.array(CapabilityApprovalRequestSchema),
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("hotkeys-changed"),
+    hotkeys: z.array(GlobalHotkeyBindingSchema),
+    conflicts: z.array(HotkeyConflictInfoSchema),
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("capabilities-changed"),
+    appId: z.string().optional(),
+    capabilities: z.array(ExposedCapabilityInfoSchema),
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("navigate-app"),
+    appId: z.string(),
+    reason: z.string().optional(),
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("build-activity"),
+    sessionId: z.string(),
+    appId: z.string().optional(),
+    activeBuilds: z.array(ActiveBuildSummarySchema).optional(),
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("state-invalidated"),
+    reason: z.string().optional(),
+    timestamp: z.number()
+  })
+]).describe("Real-time Host -> Client push event yielded by appCenterSettings/watchEvents.");
+var ListAppsResultSchema = z.object({ apps: z.array(AppSummarySchema) });
+var GetAppRequestSchema = z.object({ appId: z.string().min(1).describe("Target app identifier.") });
+var LaunchAppRequestSchema = z.object({ appId: z.string().min(1).describe("App to launch.") });
+var LaunchAppResultSchema = z.object({
+  bundlePath: z.string(),
+  launched: z.boolean(),
+  mode: AppDisplayModeSchema.optional()
+});
+var QuitAppRequestSchema = z.object({ appId: z.string().min(1).describe("App to quit.") });
+var QuitAppResultSchema = z.object({
+  quitAttempted: z.boolean(),
+  signaledPids: z.array(z.number())
+});
+var RepackAppRequestSchema = z.object({
+  appId: z.string().min(1).describe("App to repack into ~/Applications."),
+  relaunch: z.boolean().optional().describe("Relaunch the .app bundle after repacking.")
+});
+var RepackAppResultSchema = z.object({
+  bundlePath: z.string(),
+  signed: z.boolean(),
+  relaunched: z.boolean().optional()
+});
+var DeleteAppRequestSchema = z.object({
+  appId: z.string().min(1).describe("App to uninstall and delete."),
+  removeFiles: z.boolean().optional().describe("Also remove source directory under ~/.dsh/app-center/apps.")
+});
+var DeleteAppResultSchema = z.object({ deleted: z.literal(true) });
+var UpdateAppMetaRequestSchema = z.object({
+  appId: z.string().min(1).describe("App identifier to edit."),
+  name: z.string().optional().describe("Updated display name."),
+  description: z.string().optional().describe("Updated short description."),
+  iconSvg: z.string().optional().describe("Updated inline SVG icon markup."),
+  iconDataUrl: z.string().optional().describe("Updated PNG/WebP icon data URL."),
+  displayMode: AppDisplayModeSchema.optional().describe("Updated presentation mode.")
+});
+var UpdateCapabilitiesRequestSchema = z.object({
+  appId: z.string().min(1).describe("App identifier."),
+  capabilities: PartialAppCapabilitiesSchema.describe("Capability flags to update."),
+  cuaPolicy: CuaPolicySchema.optional().describe("Optional CUA policy override.")
+});
+var AppResultSchema = z.object({ app: AppSummarySchema });
+var InspectInstallSourceRequestSchema = z.object({
+  sourceType: InstallSourceTypeSchema,
+  location: z.string().min(1).describe("Repository URL, npm spec, archive path, or local folder path."),
+  ref: z.string().optional().describe("Optional Git branch/tag/commit ref."),
+  subpath: z.string().optional().describe("Optional subdirectory within repo/archive.")
+});
+var ConfirmInstallAppRequestSchema = z.object({
+  stagingId: z.string().min(1).describe("Staging token returned by inspectInstallSource."),
+  candidateIndex: z.number().int().nonnegative().optional(),
+  appId: z.string().optional(),
+  name: z.string().optional(),
+  displayMode: AppDisplayModeSchema,
+  overwrite: z.boolean().optional()
+});
+var CancelInstallStagingRequestSchema = z.object({
+  stagingId: z.string().min(1).describe("Staging token to cancel and clean up.")
+});
+var CancelInstallStagingResultSchema = z.object({ canceled: z.boolean() });
+var CheckAppUpdateRequestSchema = z.object({ appId: z.string().min(1) });
+var CheckAppUpdateResultSchema = z.object({
+  hasUpdate: z.boolean(),
+  currentVersion: z.string(),
+  latestVersion: z.string().optional(),
+  reason: z.string().optional()
+});
+var UpdateInstalledAppRequestSchema = z.object({ appId: z.string().min(1) });
+var ListBuiltinAppsResultSchema = z.object({ builtins: z.array(BuiltinAppCatalogItemSchema) });
+var InstallBuiltinAppRequestSchema = z.object({
+  builtinId: z.string().min(1).describe("Built-in flagship app identifier."),
+  displayMode: AppDisplayModeSchema.optional(),
+  overwrite: z.boolean().optional()
+});
+var PickLocalInstallPathRequestSchema = z.object({
+  kind: z.enum(["directory", "archive"]).describe("Whether to pick a folder or archive file.")
+});
+var PickLocalInstallPathResultSchema = z.object({ path: z.string().nullable() });
+var ListExposedCapabilitiesRequestSchema = z.object({
+  appId: z.string().optional().describe("Optional appId filter to list capabilities for one app.")
+});
+var ListExposedCapabilitiesResultSchema = z.object({
+  capabilities: z.array(ExposedCapabilityInfoSchema)
+});
+var GetCapabilitySchemaRequestSchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier."),
+  action: z.string().min(1).describe("Target exposed action name.")
+});
+var GetCapabilitySchemaResultSchema = z.object({
+  capability: ExposedCapabilityInfoSchema
+});
+var InvokeCapabilityRequestSchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier."),
+  action: z.string().min(1).describe("Target exposed action name."),
+  input: z.unknown().optional().describe("JSON input validated against the action inputSchema."),
+  options: CapabilityInvokeOptionsSchema.optional()
+});
+var StartCreateRequestSchema = z.object({
+  idea: z.string().min(1).describe("User prompt describing the app to create."),
+  mode: UserModeSchema.optional(),
+  name: z.string().optional(),
+  skipSelfVerify: z.boolean().optional(),
+  model: ModelSelectionChoiceSchema.optional()
+});
+var StartCreateResultSchema = z.object({
+  appId: z.string(),
+  appDir: z.string(),
+  sessionId: z.string(),
+  presetId: z.string()
+});
+var StartIterateRequestSchema = z.object({
+  appId: z.string().min(1).describe("Existing app identifier to iterate on."),
+  instruction: z.string().optional(),
+  skipSelfVerify: z.boolean().optional(),
+  model: ModelSelectionChoiceSchema.optional()
+});
+var StartIterateResultSchema = z.object({
+  sessionId: z.string(),
+  presetId: z.string()
+});
+var GetCreationPromptStatusRequestSchema = z.object({
+  sessionId: z.string().min(1).describe("Creation or iteration session identifier.")
+});
+var ReadVisualFileRequestSchema = z.object({
+  sessionId: z.string().optional(),
+  appId: z.string().optional(),
+  visualPath: z.string().min(1).describe("Relative or workspace path to local HTML prototype file.")
+});
+var ReadVisualFileResultSchema = z.object({
+  html: z.string(),
+  resolvedPath: z.string()
+});
+var SelectSessionModelRequestSchema = z.object({
+  sessionId: z.string().min(1),
+  provider: z.string().min(1),
+  model: z.string().min(1),
+  reasoningEffort: z.string().optional()
+});
+var SelectSessionModelResultSchema = z.object({ ok: z.boolean() });
+var ListHiddenSessionIdsResultSchema = z.object({
+  sessionIds: z.array(z.string())
+});
+var EnsureHelperInstalledRequestSchema = z.object({
+  relaunch: z.boolean().optional().describe("Force-relaunch Helper after ensuring installation.")
+});
+var ListHotkeysResultSchema = z.object({
+  hotkeys: z.array(GlobalHotkeyBindingSchema),
+  conflicts: z.array(HotkeyConflictInfoSchema)
+});
+var SetHotkeyRequestSchema = z.object({
+  binding: GlobalHotkeyBindingSchema
+});
+var SetHotkeyResultSchema = z.object({
+  binding: GlobalHotkeyBindingSchema,
+  hotkeys: z.array(GlobalHotkeyBindingSchema),
+  conflicts: z.array(HotkeyConflictInfoSchema)
+});
+var RemoveHotkeyRequestSchema = z.object({
+  id: z.string().min(1).describe("Hotkey binding identifier to delete.")
+});
+var RemoveHotkeyResultSchema = z.object({
+  removed: z.boolean(),
+  hotkeys: z.array(GlobalHotkeyBindingSchema),
+  conflicts: z.array(HotkeyConflictInfoSchema)
+});
+var OpenAppFloatingRequestSchema = z.object({
+  appId: z.string().min(1),
+  mode: z.enum(["capsule", "panel"]).optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+  entry: z.string().optional()
+});
+var CloseAppFloatingRequestSchema = z.object({ appId: z.string().min(1) });
+var AppFloatingResultSchema = z.object({
+  ok: z.boolean(),
+  visible: z.boolean()
+});
+var SetModeRequestSchema = z.object({ mode: UserModeSchema });
+var SetModeResultSchema = z.object({ mode: UserModeSchema });
+var CompleteOnboardingRequestSchema = z.object({
+  version: z.number().int().positive(),
+  mode: UserModeSchema,
+  pluginScopes: PluginScopesSchema
+});
+var CompleteOnboardingResultSchema = z.object({
+  onboardingCompletedVersion: z.number(),
+  mode: UserModeSchema,
+  pluginScopes: PluginScopesSchema
+});
+var SetPluginScopesRequestSchema = z.object({
+  pluginScopes: PluginScopesSchema.partial()
+});
+var SetPluginScopesResultSchema = z.object({ pluginScopes: PluginScopesSchema });
+var SetAppModelsRequestSchema = z.object({
+  primary: ModelSelectionChoiceSchema.nullable().optional(),
+  auxiliary: ModelSelectionChoiceSchema.nullable().optional()
+});
+var SetAppModelsResultSchema = z.object({ appModels: AppModelsStateSchema });
+var SetLlmMaxConcurrencyRequestSchema = z.object({
+  maxConcurrency: z.number().int().min(1).max(100)
+});
+var SetLlmMaxConcurrencyResultSchema = z.object({
+  llmMaxConcurrency: z.number(),
+  llmQueue: LlmQueueStatsSchema
+});
+var SetDefaultCuaPolicyRequestSchema = z.object({ policy: DefaultCuaPolicySchema });
+var SetDefaultCuaPolicyResultSchema = z.object({
+  defaultCuaPolicy: DefaultCuaPolicySchema
+});
+var ResolveApprovalRequestSchema = z.object({
+  approvalId: z.string().min(1),
+  decision: CapabilityApprovalDecisionSchema
+});
+var ResolveApprovalResultSchema = z.object({ ok: z.literal(true) });
+var SyncVoiceRemoteResultSchema = z.object({ voice: VoiceStatusInfoSchema });
+var OpenPathInFinderRequestSchema = z.object({
+  target: z.enum(["appsDir", "applicationsDir", "appDir", "bundle"]),
+  appId: z.string().optional()
+});
+var OpenPathInFinderResultSchema = z.object({
+  opened: z.boolean(),
+  path: z.string()
+});
+var AutoFixDiagnosticsRequestSchema = z.object({
+  checkIds: z.array(z.string()).optional()
+});
+var AutoFixDiagnosticsResultSchema = z.object({
+  fixed: z.array(z.string()),
+  report: DiagnosticsReportSchema
+});
+var ConsumePendingNavResultSchema = z.object({
+  nav: PendingNavIntentSchema.nullable()
+});
+
+// src/shared/typert.ts
+var APP_CENTER_PACKAGE_NAME = "dsh-app-center";
+function makeCodec(typeSymbol, schema, description) {
+  let cachedJsonSchema;
+  return {
+    mode: "strict",
+    typeSymbol,
+    create: () => schema,
+    ...description ? { description } : {},
+    get jsonSchema() {
+      return cachedJsonSchema ??= toJsonSchema(schema);
+    }
+  };
+}
+function unaryNoArgs(service, method, description, resultSchema) {
+  return {
+    service,
+    description,
+    invocation: { kind: "direct" },
+    parameters: [],
+    cancellation: { parameter: "signal" },
+    result: makeCodec(`${APP_CENTER_PACKAGE_NAME}#${service}/${method}:result`, resultSchema)
+  };
+}
+function unaryWithRequest(service, method, description, requestSchema, resultSchema, options) {
+  const codec = makeCodec(`${APP_CENTER_PACKAGE_NAME}#${service}/${method}:request`, requestSchema);
+  return {
+    service,
+    description,
+    invocation: { kind: "direct" },
+    parameters: [
+      {
+        name: "request",
+        wire: "request",
+        description: `Request payload for ${service}/${method}.`,
+        source: "json",
+        codec,
+        strictCodec: codec,
+        ...options?.acceptsUndefined ? { acceptsUndefined: true } : {}
+      }
+    ],
+    cancellation: { parameter: "signal" },
+    result: makeCodec(`${APP_CENTER_PACKAGE_NAME}#${service}/${method}:result`, resultSchema)
+  };
+}
+function streamNoArgs(service, method, description, itemSchema) {
+  return {
+    service,
+    description,
+    mode: "stream",
+    invocation: { kind: "direct" },
+    parameters: [],
+    cancellation: { parameter: "signal" },
+    result: makeCodec(`${APP_CENTER_PACKAGE_NAME}#${service}/${method}:item`, itemSchema)
+  };
+}
+var APP_CENTER_REMOTE_SPEC = {
+  package: APP_CENTER_PACKAGE_NAME,
+  methods: {
+    // Domain 1: appCenterApps
+    "appCenterApps/listApps": unaryNoArgs(
+      "appCenterApps",
+      "listApps",
+      "List all installed App Center applications.",
+      ListAppsResultSchema
+    ),
+    "appCenterApps/getApp": unaryWithRequest(
+      "appCenterApps",
+      "getApp",
+      "Fetch detailed manifest, status, and sessions for one application.",
+      GetAppRequestSchema,
+      AppDetailSchema
+    ),
+    "appCenterApps/launchApp": unaryWithRequest(
+      "appCenterApps",
+      "launchApp",
+      "Launch an installed macOS .app bundle (packing first if needed).",
+      LaunchAppRequestSchema,
+      LaunchAppResultSchema
+    ),
+    "appCenterApps/quitApp": unaryWithRequest(
+      "appCenterApps",
+      "quitApp",
+      "Terminate running processes for an installed macOS .app bundle.",
+      QuitAppRequestSchema,
+      QuitAppResultSchema
+    ),
+    "appCenterApps/repackApp": unaryWithRequest(
+      "appCenterApps",
+      "repackApp",
+      "Rebuild and ad-hoc sign an application bundle into ~/Applications.",
+      RepackAppRequestSchema,
+      RepackAppResultSchema
+    ),
+    "appCenterApps/deleteApp": unaryWithRequest(
+      "appCenterApps",
+      "deleteApp",
+      "Uninstall an application bundle and optionally remove its source directory.",
+      DeleteAppRequestSchema,
+      DeleteAppResultSchema
+    ),
+    "appCenterApps/updateAppMeta": unaryWithRequest(
+      "appCenterApps",
+      "updateAppMeta",
+      "Update app display name, description, icon, or displayMode.",
+      UpdateAppMetaRequestSchema,
+      AppResultSchema
+    ),
+    "appCenterApps/updateCapabilities": unaryWithRequest(
+      "appCenterApps",
+      "updateCapabilities",
+      "Update an app\u2019s declared capabilities and per-app CUA policy.",
+      UpdateCapabilitiesRequestSchema,
+      AppResultSchema
+    ),
+    "appCenterApps/inspectInstallSource": unaryWithRequest(
+      "appCenterApps",
+      "inspectInstallSource",
+      "Stage and inspect an external app source (GitHub, npm, archive, or local folder).",
+      InspectInstallSourceRequestSchema,
+      InstallPreviewPayloadSchema
+    ),
+    "appCenterApps/confirmInstallApp": unaryWithRequest(
+      "appCenterApps",
+      "confirmInstallApp",
+      "Confirm and finalize installation of a staged external app.",
+      ConfirmInstallAppRequestSchema,
+      AppResultSchema
+    ),
+    "appCenterApps/cancelInstallStaging": unaryWithRequest(
+      "appCenterApps",
+      "cancelInstallStaging",
+      "Discard a staged external app installation preview.",
+      CancelInstallStagingRequestSchema,
+      CancelInstallStagingResultSchema
+    ),
+    "appCenterApps/checkAppUpdate": unaryWithRequest(
+      "appCenterApps",
+      "checkAppUpdate",
+      "Check if a newer version is available for an installed app.",
+      CheckAppUpdateRequestSchema,
+      CheckAppUpdateResultSchema
+    ),
+    "appCenterApps/updateInstalledApp": unaryWithRequest(
+      "appCenterApps",
+      "updateInstalledApp",
+      "Update an installed app in place from its origin source.",
+      UpdateInstalledAppRequestSchema,
+      AppResultSchema
+    ),
+    "appCenterApps/listBuiltinApps": unaryNoArgs(
+      "appCenterApps",
+      "listBuiltinApps",
+      "List bundled flagship applications and their install/update status.",
+      ListBuiltinAppsResultSchema
+    ),
+    "appCenterApps/installBuiltinApp": unaryWithRequest(
+      "appCenterApps",
+      "installBuiltinApp",
+      "Install or upgrade a bundled flagship application.",
+      InstallBuiltinAppRequestSchema,
+      AppResultSchema
+    ),
+    "appCenterApps/pickLocalInstallPath": unaryWithRequest(
+      "appCenterApps",
+      "pickLocalInstallPath",
+      "Open macOS file/folder picker for local app installation.",
+      PickLocalInstallPathRequestSchema,
+      PickLocalInstallPathResultSchema
+    ),
+    "appCenterApps/listExposedCapabilities": unaryWithRequest(
+      "appCenterApps",
+      "listExposedCapabilities",
+      "List all dynamically registered per-APP exposed capability actions.",
+      ListExposedCapabilitiesRequestSchema,
+      ListExposedCapabilitiesResultSchema,
+      { acceptsUndefined: true }
+    ),
+    "appCenterApps/getCapabilitySchema": unaryWithRequest(
+      "appCenterApps",
+      "getCapabilitySchema",
+      "Return the full metadata and JSON Schema for one app\u2019s exposed capability action.",
+      GetCapabilitySchemaRequestSchema,
+      GetCapabilitySchemaResultSchema
+    ),
+    "appCenterApps/invokeCapability": unaryWithRequest(
+      "appCenterApps",
+      "invokeCapability",
+      "Validate input and invoke an exposed capability action (headless or ui-rpc with auto-wake).",
+      InvokeCapabilityRequestSchema,
+      CapabilityInvokeResultSchema
+    ),
+    // Domain 2: appCenterBuilds
+    "appCenterBuilds/startCreate": unaryWithRequest(
+      "appCenterBuilds",
+      "startCreate",
+      "Scaffold a new app workspace and launch a guided creation agent session.",
+      StartCreateRequestSchema,
+      StartCreateResultSchema
+    ),
+    "appCenterBuilds/startIterate": unaryWithRequest(
+      "appCenterBuilds",
+      "startIterate",
+      "Start an iteration agent session for an existing app.",
+      StartIterateRequestSchema,
+      StartIterateResultSchema
+    ),
+    "appCenterBuilds/getCreationPromptStatus": unaryWithRequest(
+      "appCenterBuilds",
+      "getCreationPromptStatus",
+      "Read live status, timeline, messages, and activity for a build session.",
+      GetCreationPromptStatusRequestSchema,
+      CreationPromptStatusSchema
+    ),
+    "appCenterBuilds/readVisualFile": unaryWithRequest(
+      "appCenterBuilds",
+      "readVisualFile",
+      "Safely read a local HTML prototype file referenced by visual ask_user_question.",
+      ReadVisualFileRequestSchema,
+      ReadVisualFileResultSchema
+    ),
+    "appCenterBuilds/getModelCatalog": unaryNoArgs(
+      "appCenterBuilds",
+      "getModelCatalog",
+      "List available Host LLM providers and models.",
+      ModelCatalogPayloadSchema
+    ),
+    "appCenterBuilds/selectSessionModel": unaryWithRequest(
+      "appCenterBuilds",
+      "selectSessionModel",
+      "Switch the active LLM model for a build session.",
+      SelectSessionModelRequestSchema,
+      SelectSessionModelResultSchema
+    ),
+    "appCenterBuilds/listHiddenSessionIds": unaryNoArgs(
+      "appCenterBuilds",
+      "listHiddenSessionIds",
+      "Return IDs of hidden app-scoped runtime sessions excluded from the DSH chat sidebar.",
+      ListHiddenSessionIdsResultSchema
+    ),
+    // Domain 3: appCenterHelper
+    "appCenterHelper/getHelperStatus": unaryNoArgs(
+      "appCenterHelper",
+      "getHelperStatus",
+      "Inspect installation, running state, TCC permissions, and panels of DSH App Center Helper.app.",
+      HelperStatusInfoSchema
+    ),
+    "appCenterHelper/ensureHelperInstalled": unaryWithRequest(
+      "appCenterHelper",
+      "ensureHelperInstalled",
+      "Ensure DSH App Center Helper.app is installed, running, and synced with hotkeys.",
+      EnsureHelperInstalledRequestSchema,
+      HelperStatusInfoSchema,
+      { acceptsUndefined: true }
+    ),
+    "appCenterHelper/listHotkeys": unaryNoArgs(
+      "appCenterHelper",
+      "listHotkeys",
+      "List all centralized global shortcuts and any conflicts.",
+      ListHotkeysResultSchema
+    ),
+    "appCenterHelper/setHotkey": unaryWithRequest(
+      "appCenterHelper",
+      "setHotkey",
+      "Create or update a centralized global shortcut and sync to Helper.",
+      SetHotkeyRequestSchema,
+      SetHotkeyResultSchema
+    ),
+    "appCenterHelper/removeHotkey": unaryWithRequest(
+      "appCenterHelper",
+      "removeHotkey",
+      "Remove a centralized global shortcut and sync to Helper.",
+      RemoveHotkeyRequestSchema,
+      RemoveHotkeyResultSchema
+    ),
+    "appCenterHelper/openAppFloating": unaryWithRequest(
+      "appCenterHelper",
+      "openAppFloating",
+      "Open an app\u2019s non-activating floating capsule or panel via Helper.",
+      OpenAppFloatingRequestSchema,
+      AppFloatingResultSchema
+    ),
+    "appCenterHelper/closeAppFloating": unaryWithRequest(
+      "appCenterHelper",
+      "closeAppFloating",
+      "Close an app\u2019s floating panel via Helper.",
+      CloseAppFloatingRequestSchema,
+      AppFloatingResultSchema
+    ),
+    // Domain 4: appCenterSettings
+    "appCenterSettings/getState": unaryNoArgs(
+      "appCenterSettings",
+      "getState",
+      "Fetch complete App Center state snapshot for initializing the Client store.",
+      AppCenterStatePayloadSchema
+    ),
+    "appCenterSettings/setMode": unaryWithRequest(
+      "appCenterSettings",
+      "setMode",
+      "Switch user experience mode (ordinary or professional).",
+      SetModeRequestSchema,
+      SetModeResultSchema
+    ),
+    "appCenterSettings/completeOnboarding": unaryWithRequest(
+      "appCenterSettings",
+      "completeOnboarding",
+      "Mark onboarding completed and persist chosen mode and companion plugin scopes.",
+      CompleteOnboardingRequestSchema,
+      CompleteOnboardingResultSchema
+    ),
+    "appCenterSettings/setPluginScopes": unaryWithRequest(
+      "appCenterSettings",
+      "setPluginScopes",
+      "Hot-update companion plugin scopes (betterPtc, betterAsk) without restarting DSH.",
+      SetPluginScopesRequestSchema,
+      SetPluginScopesResultSchema
+    ),
+    "appCenterSettings/setAppModels": unaryWithRequest(
+      "appCenterSettings",
+      "setAppModels",
+      "Configure primary and auxiliary two-tier AI models for all apps.",
+      SetAppModelsRequestSchema,
+      SetAppModelsResultSchema
+    ),
+    "appCenterSettings/setLlmMaxConcurrency": unaryWithRequest(
+      "appCenterSettings",
+      "setLlmMaxConcurrency",
+      "Dynamically adjust the global direct-LLM concurrency limit (1-100).",
+      SetLlmMaxConcurrencyRequestSchema,
+      SetLlmMaxConcurrencyResultSchema
+    ),
+    "appCenterSettings/setDefaultCuaPolicy": unaryWithRequest(
+      "appCenterSettings",
+      "setDefaultCuaPolicy",
+      "Set global default Computer Use approval policy (ask or deny).",
+      SetDefaultCuaPolicyRequestSchema,
+      SetDefaultCuaPolicyResultSchema
+    ),
+    "appCenterSettings/resolveApproval": unaryWithRequest(
+      "appCenterSettings",
+      "resolveApproval",
+      "Approve or deny a pending high-risk capability approval request.",
+      ResolveApprovalRequestSchema,
+      ResolveApprovalResultSchema
+    ),
+    "appCenterSettings/syncVoiceRemote": unaryNoArgs(
+      "appCenterSettings",
+      "syncVoiceRemote",
+      "Probe and switch DSH STT/TTS providers to remote DeepSeek ASR/TTS.",
+      SyncVoiceRemoteResultSchema
+    ),
+    "appCenterSettings/openPathInFinder": unaryWithRequest(
+      "appCenterSettings",
+      "openPathInFinder",
+      "Open or reveal an App Center directory or .app bundle in macOS Finder.",
+      OpenPathInFinderRequestSchema,
+      OpenPathInFinderResultSchema
+    ),
+    "appCenterSettings/runDiagnostics": unaryNoArgs(
+      "appCenterSettings",
+      "runDiagnostics",
+      "Run environment, Bridge, Helper, and voice diagnostics.",
+      DiagnosticsReportSchema
+    ),
+    "appCenterSettings/autoFixDiagnostics": unaryWithRequest(
+      "appCenterSettings",
+      "autoFixDiagnostics",
+      "Attempt automatic remediation for fixable diagnostic warnings/errors.",
+      AutoFixDiagnosticsRequestSchema,
+      AutoFixDiagnosticsResultSchema,
+      { acceptsUndefined: true }
+    ),
+    "appCenterSettings/consumePendingNav": unaryNoArgs(
+      "appCenterSettings",
+      "consumePendingNav",
+      "Read and clear any pending cross-window navigation intent.",
+      ConsumePendingNavResultSchema
+    ),
+    "appCenterSettings/watchEvents": streamNoArgs(
+      "appCenterSettings",
+      "watchEvents",
+      "Open a live Typert push stream of App Center state, capability, approval, and navigation events.",
+      AppCenterStreamEventSchema
+    )
+  }
+};
+var TYPERT_REMOTE = createTypertRemoteInfo(
+  APP_CENTER_REMOTE_SPEC,
+  z2
+);
+var APP_CENTER_PACKAGE_MODEL = {
+  services: [
+    {
+      key: "appCenter",
+      exportName: "AppCenterService",
+      summary: "Aggregate App Center Host facade holding the 4 domain services, direct LLM queue execution, and third-party extension hooks.",
+      description: "Aggregate Cordis service facade (`ctx.appCenter`) for App Center Host capabilities and extension hooks.",
+      tags: [],
+      members: [
+        { kind: "property", name: "apps", signature: "readonly apps: AppCenterAppsService", summary: "App lifecycle, install, and per-APP capability service." },
+        { kind: "property", name: "builds", signature: "readonly builds: AppCenterBuildsService", summary: "Creation/iteration session and visual prototype service." },
+        { kind: "property", name: "helper", signature: "readonly helper: AppCenterHelperService", summary: "Persistent Helper, centralized hotkeys, and floating panels service." },
+        { kind: "property", name: "settings", signature: "readonly settings: AppCenterSettingsService", summary: "Settings, diagnostics, approvals, and live event stream service." },
+        { kind: "property", name: "capabilities", signature: "readonly capabilities: AppCapabilitiesManager", summary: "Per-APP dynamic Cordis + Typert capability registry and dispatcher." },
+        { kind: "method", name: "completeLlm", signature: "completeLlm(options: DirectLlmRequestOptions): Promise<DirectLlmCompleteResult>", summary: "Execute a stateless direct LLM completion via the global concurrency queue." },
+        { kind: "method", name: "streamLlm", signature: "streamLlm(options: DirectLlmRequestOptions, onChunk?: (chunk: Record<string, unknown>) => void): Promise<DirectLlmCompleteResult>", summary: "Execute a stateless streaming LLM completion via the global concurrency queue." },
+        { kind: "method", name: "registerInstallSourceProvider", signature: "registerInstallSourceProvider(provider: InstallSourceProvider): () => void", summary: "Register a third-party external app installation source provider." },
+        { kind: "method", name: "registerLifecycleHook", signature: "registerLifecycleHook(hook: AppLifecycleHook): () => void", summary: "Register a lifecycle hook observing app install, update, launch, and delete." }
+      ],
+      types: []
+    },
+    {
+      key: "appCenterApps",
+      exportName: "AppCenterAppsService",
+      summary: "App lifecycle, external installation, built-in catalog, and per-APP capability discovery & invocation.",
+      description: "TypertRemoteService (`appCenterApps/*`) for managing App Center applications and invoking exposed per-APP capabilities.",
+      tags: [],
+      members: Object.entries(APP_CENTER_REMOTE_SPEC.methods).filter(([ep]) => ep.startsWith("appCenterApps/")).map(([ep, spec]) => ({
+        kind: "method",
+        name: ep.slice("appCenterApps/".length),
+        signature: `@Remote ${ep.slice("appCenterApps/".length)}(${spec.parameters.length > 0 ? "request, signal?" : "signal?"})`,
+        summary: spec.description
+      })),
+      types: []
+    },
+    {
+      key: "appCenterBuilds",
+      exportName: "AppCenterBuildsService",
+      summary: "App creation/iteration sessions, visual Ask prototypes, model catalog, and hidden session index.",
+      description: "TypertRemoteService (`appCenterBuilds/*`) for build/iteration sessions.",
+      tags: [],
+      members: Object.entries(APP_CENTER_REMOTE_SPEC.methods).filter(([ep]) => ep.startsWith("appCenterBuilds/")).map(([ep, spec]) => ({
+        kind: "method",
+        name: ep.slice("appCenterBuilds/".length),
+        signature: `@Remote ${ep.slice("appCenterBuilds/".length)}(${spec.parameters.length > 0 ? "request, signal?" : "signal?"})`,
+        summary: spec.description
+      })),
+      types: []
+    },
+    {
+      key: "appCenterHelper",
+      exportName: "AppCenterHelperService",
+      summary: "Single persistent macOS Helper, centralized global hotkeys, and floating capsules.",
+      description: "TypertRemoteService (`appCenterHelper/*`) for DSH App Center Helper.app management.",
+      tags: [],
+      members: Object.entries(APP_CENTER_REMOTE_SPEC.methods).filter(([ep]) => ep.startsWith("appCenterHelper/")).map(([ep, spec]) => ({
+        kind: "method",
+        name: ep.slice("appCenterHelper/".length),
+        signature: `@Remote ${ep.slice("appCenterHelper/".length)}(${spec.parameters.length > 0 ? "request, signal?" : "signal?"})`,
+        summary: spec.description
+      })),
+      types: []
+    },
+    {
+      key: "appCenterSettings",
+      exportName: "AppCenterSettingsService",
+      summary: "Settings, onboarding, companion plugin scopes, AI models, diagnostics, approvals, and live watchEvents stream.",
+      description: "TypertRemoteService (`appCenterSettings/*`) for App Center configuration and live state stream.",
+      tags: [],
+      members: Object.entries(APP_CENTER_REMOTE_SPEC.methods).filter(([ep]) => ep.startsWith("appCenterSettings/")).map(([ep, spec]) => ({
+        kind: "method",
+        name: ep.slice("appCenterSettings/".length),
+        signature: spec.mode === "stream" ? `@Remote({ mode: 'stream' }) ${ep.slice("appCenterSettings/".length)}(signal?)` : `@Remote ${ep.slice("appCenterSettings/".length)}(${spec.parameters.length > 0 ? "request, signal?" : "signal?"})`,
+        summary: spec.description
+      })),
+      types: []
+    }
+  ],
+  events: [
+    { name: "app-center/apps-changed", mode: "emit", signature: "(payload: { appId?: string; reason?: string }) => void", summary: "Emitted when an app is created, installed, updated, repacked, or deleted.", tags: [] },
+    { name: "app-center/app-launched", mode: "emit", signature: "(payload: { appId: string; bundlePath: string; mode?: AppDisplayMode }) => void", summary: "Emitted when a standalone app bundle is launched.", tags: [] },
+    { name: "app-center/hotkey-triggered", mode: "emit", signature: "(payload: { bindingId: string; appId: string; action: string; shortcut?: string }) => void", summary: "Emitted when a centralized global hotkey fires from Helper.", tags: [] },
+    { name: "app-center/approval-requested", mode: "emit", signature: "(request: CapabilityApprovalRequest) => void", summary: "Emitted when a high-risk capability requires user approval.", tags: [] },
+    { name: "app-center/plugin-scopes-changed", mode: "emit", signature: "(scopes: PluginScopes) => void", summary: "Emitted when companion plugin scopes (betterPtc/betterAsk) change.", tags: [] },
+    { name: "app-center/capabilities-changed", mode: "emit", signature: "(payload: { appId?: string; capabilities: ExposedCapabilityInfo[] }) => void", summary: "Emitted when exposed per-APP capabilities are registered, updated, or removed.", tags: [] },
+    { name: "app-center/navigate-app", mode: "emit", signature: "(payload: { appId: string; reason?: string }) => void", summary: "Emitted when Host requests Client to focus/open an embedded sidebar app (e.g. ui-rpc auto-wake).", tags: [] },
+    { name: "app-center/hidden-sessions-changed", mode: "emit", signature: "(sessionIds: string[]) => void", summary: "Emitted when hidden app session IDs change.", tags: [] },
+    { name: "app-center/pending-nav", mode: "emit", signature: "(nav: PendingNavIntent) => void", summary: "Emitted when a cross-window navigation intent arrives.", tags: [] },
+    { name: "app-center/build-activity", mode: "emit", signature: "(payload: { sessionId: string; appId?: string }) => void", summary: "Emitted when build session activity changes.", tags: [] }
+  ],
+  objects: []
+};
+var TYPERT = {
+  package: APP_CENTER_PACKAGE_NAME,
+  face: "host",
+  schemas: [
+    { name: "AppSummary", create: () => AppSummarySchema },
+    { name: "AppDetail", create: () => AppDetailSchema },
+    { name: "AppManifestV2", create: () => AppManifestV2Schema },
+    { name: "AppProvidedAction", create: () => AppProvidedActionSchema },
+    { name: "ExposedCapabilityInfo", create: () => ExposedCapabilityInfoSchema },
+    { name: "CapabilityInvokeRequest", create: () => InvokeCapabilityRequestSchema },
+    { name: "CapabilityInvokeResult", create: () => CapabilityInvokeResultSchema },
+    { name: "AppCenterStatePayload", create: () => AppCenterStatePayloadSchema },
+    { name: "AppCenterStreamEvent", create: () => AppCenterStreamEventSchema },
+    { name: "StartCreateRequest", create: () => StartCreateRequestSchema },
+    { name: "GlobalHotkeyBinding", create: () => GlobalHotkeyBindingSchema },
+    { name: "PluginScopes", create: () => PluginScopesSchema },
+    { name: "HelperStatusInfo", create: () => HelperStatusInfoSchema },
+    { name: "DiagnosticsReport", create: () => DiagnosticsReportSchema }
+  ],
+  model: APP_CENTER_PACKAGE_MODEL,
+  get invocations() {
+    return TYPERT_REMOTE.descriptors;
+  }
+};
+
+// src/host/app-capabilities.ts
+import { spawn } from "node:child_process";
+import { existsSync as existsSync2, realpathSync, statSync as statSync2 } from "node:fs";
+import { isAbsolute as isAbsolute2, resolve as resolve2, sep } from "node:path";
+import { Context } from "@deepseek-ai/cordis";
+import {
+  RemoteError,
+  TypertRemoteService,
+  createTypertRemoteInfo as createTypertRemoteInfo2
+} from "@deepseek-ai/dsh-typert-protocol";
+import { z as z4 } from "zod";
+
+// src/shared/json-schema-zod.ts
+import { z as z3 } from "zod";
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function toLiteralSchema(val) {
+  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean" || val === null) {
+    return z3.literal(val);
+  }
+  return z3.unknown();
+}
+function buildUnion(members) {
+  if (members.length === 0) return z3.unknown();
+  if (members.length === 1) return members[0];
+  return z3.union(members);
+}
+function jsonSchemaToZod(schema, options = {}) {
+  if (!isPlainObject(schema)) {
+    return z3.unknown();
+  }
+  let result;
+  if ("const" in schema) {
+    result = toLiteralSchema(schema.const);
+  } else if (Array.isArray(schema.enum) && schema.enum.length > 0) {
+    const vals = schema.enum;
+    if (vals.every((v) => typeof v === "string")) {
+      result = z3.enum(vals);
+    } else {
+      result = buildUnion(vals.map(toLiteralSchema));
+    }
+  } else if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+    result = buildUnion(schema.anyOf.map((sub) => jsonSchemaToZod(sub, options)));
+  } else if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+    result = buildUnion(schema.oneOf.map((sub) => jsonSchemaToZod(sub, options)));
+  } else {
+    const rawType = schema.type;
+    let nullableFromType = false;
+    let effectiveType;
+    if (Array.isArray(rawType)) {
+      const types = rawType.filter((t) => typeof t === "string");
+      nullableFromType = types.includes("null");
+      const nonNull = types.filter((t) => t !== "null");
+      if (nonNull.length === 1) {
+        effectiveType = nonNull[0];
+      } else if (nonNull.length > 1) {
+        result = buildUnion(
+          nonNull.map((t) => jsonSchemaToZod({ ...schema, type: t }, options))
+        );
+        if (nullableFromType || schema.nullable === true) {
+          result = result.nullable();
+        }
+        return applyCommonModifiers(result, schema);
+      } else if (nullableFromType) {
+        effectiveType = "null";
+      }
+    } else if (typeof rawType === "string") {
+      effectiveType = rawType;
+    } else if (isPlainObject(schema.properties)) {
+      effectiveType = "object";
+    } else if ("items" in schema) {
+      effectiveType = "array";
+    }
+    switch (effectiveType) {
+      case "string": {
+        let s = z3.string();
+        if (typeof schema.minLength === "number" && Number.isFinite(schema.minLength)) {
+          s = s.min(Math.max(0, Math.floor(schema.minLength)));
+        }
+        if (typeof schema.maxLength === "number" && Number.isFinite(schema.maxLength)) {
+          s = s.max(Math.max(0, Math.floor(schema.maxLength)));
+        }
+        if (typeof schema.pattern === "string" && schema.pattern.length > 0) {
+          try {
+            s = s.regex(new RegExp(schema.pattern));
+          } catch {
+          }
+        }
+        result = s;
+        break;
+      }
+      case "number":
+      case "integer": {
+        let n = z3.number();
+        if (effectiveType === "integer") {
+          n = n.int();
+        }
+        if (typeof schema.minimum === "number" && Number.isFinite(schema.minimum)) {
+          n = n.min(schema.minimum);
+        }
+        if (typeof schema.maximum === "number" && Number.isFinite(schema.maximum)) {
+          n = n.max(schema.maximum);
+        }
+        if (typeof schema.exclusiveMinimum === "number" && Number.isFinite(schema.exclusiveMinimum)) {
+          n = n.gt(schema.exclusiveMinimum);
+        }
+        if (typeof schema.exclusiveMaximum === "number" && Number.isFinite(schema.exclusiveMaximum)) {
+          n = n.lt(schema.exclusiveMaximum);
+        }
+        result = n;
+        break;
+      }
+      case "boolean": {
+        result = z3.boolean();
+        break;
+      }
+      case "null": {
+        result = z3.null();
+        break;
+      }
+      case "array": {
+        const itemSchema = schema.items !== void 0 ? jsonSchemaToZod(schema.items, options) : z3.unknown();
+        let arr = z3.array(itemSchema);
+        if (typeof schema.minItems === "number" && Number.isFinite(schema.minItems)) {
+          arr = arr.min(Math.max(0, Math.floor(schema.minItems)));
+        }
+        if (typeof schema.maxItems === "number" && Number.isFinite(schema.maxItems)) {
+          arr = arr.max(Math.max(0, Math.floor(schema.maxItems)));
+        }
+        result = arr;
+        break;
+      }
+      case "object": {
+        const props = isPlainObject(schema.properties) ? schema.properties : {};
+        const requiredSet = new Set(
+          Array.isArray(schema.required) ? schema.required.filter((k) => typeof k === "string") : []
+        );
+        const shape = {};
+        for (const [key, propSchema] of Object.entries(props)) {
+          const converted = jsonSchemaToZod(propSchema, options);
+          shape[key] = requiredSet.has(key) ? converted : converted.optional();
+        }
+        const addProps = schema.additionalProperties;
+        if (addProps === false || options.strict === true && addProps === void 0) {
+          result = z3.strictObject(shape);
+        } else if (isPlainObject(addProps)) {
+          result = z3.object(shape).catchall(jsonSchemaToZod(addProps, options));
+        } else if (addProps === true) {
+          result = z3.looseObject(shape);
+        } else {
+          result = Object.keys(shape).length === 0 ? z3.record(z3.string(), z3.unknown()) : z3.looseObject(shape);
+        }
+        break;
+      }
+      default: {
+        result = z3.unknown();
+        break;
+      }
+    }
+    if (nullableFromType && effectiveType !== "null") {
+      result = result.nullable();
+    }
+  }
+  if (schema.nullable === true) {
+    result = result.nullable();
+  }
+  return applyCommonModifiers(result, schema);
+}
+function applyCommonModifiers(base, schema) {
+  let out = base;
+  if ("default" in schema && schema.default !== void 0) {
+    out = out.default(schema.default);
+  }
+  if (typeof schema.description === "string" && schema.description.trim()) {
+    out = out.describe(schema.description.trim());
+  }
+  return out;
+}
+function sanitizeJsonSchema(schema) {
+  if (!isPlainObject(schema)) {
+    return { type: "object", properties: {}, additionalProperties: true };
+  }
+  try {
+    const cloned = JSON.parse(JSON.stringify(schema));
+    return isPlainObject(cloned) ? cloned : { type: "object", properties: {}, additionalProperties: true };
+  } catch {
+    return { type: "object", properties: {}, additionalProperties: true };
+  }
+}
+
+// src/host/packager.ts
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, delimiter, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { deflateSync } from "node:zlib";
+function sanitizeBundleName(name2, fallbackId) {
+  const cleaned = (name2 || "").replace(/[/\\:\0]/g, " ").replace(/^\.+/, "").replace(/\s+/g, " ").trim().slice(0, 64);
+  return cleaned || fallbackId || "DSHApp";
+}
+function sanitizeExecutableName(appId) {
+  const cleaned = (appId || "dsh-app").replace(/[^a-zA-Z0-9_-]/g, "-").replace(/^-+|-+$/g, "");
+  return cleaned || "dsh-app";
+}
+function getBundleIdentifier(appId) {
+  return `com.deepseek.dsh.app.${(appId || "app").replace(/[^a-zA-Z0-9.-]/g, "-")}`;
+}
+function normalizeSvgForIcon(svgSource) {
+  const openTagMatch = /<svg\b([^>]*)>/i.exec(svgSource);
+  if (!openTagMatch) return svgSource;
+  const fullTag = openTagMatch[0];
+  let attrs = openTagMatch[1];
+  const widthMatch = /\bwidth\s*=\s*["']\s*([0-9]+(?:\.[0-9]+)?)(?:px)?\s*["']/i.exec(attrs);
+  const heightMatch = /\bheight\s*=\s*["']\s*([0-9]+(?:\.[0-9]+)?)(?:px)?\s*["']/i.exec(attrs);
+  const hasViewBox = /\bviewBox\s*=\s*["'][^"']+["']/i.test(attrs);
+  const hasPreserveAspect = /\bpreserveAspectRatio\s*=\s*["'][^"']+["']/i.test(attrs);
+  if (!hasViewBox) {
+    const vbW = widthMatch ? widthMatch[1] : "1024";
+    const vbH = heightMatch ? heightMatch[1] : "1024";
+    attrs = `${attrs} viewBox="0 0 ${vbW} ${vbH}"`;
+  }
+  if (/\bwidth\s*=\s*["'][^"']*["']/i.test(attrs)) {
+    attrs = attrs.replace(/\bwidth\s*=\s*["'][^"']*["']/i, 'width="1024"');
+  } else {
+    attrs = `${attrs} width="1024"`;
+  }
+  if (/\bheight\s*=\s*["'][^"']*["']/i.test(attrs)) {
+    attrs = attrs.replace(/\bheight\s*=\s*["'][^"']*["']/i, 'height="1024"');
+  } else {
+    attrs = `${attrs} height="1024"`;
+  }
+  if (hasPreserveAspect) {
+    attrs = attrs.replace(
+      /\bpreserveAspectRatio\s*=\s*["'][^"']*["']/i,
+      'preserveAspectRatio="xMidYMid meet"'
+    );
+  } else {
+    attrs = `${attrs} preserveAspectRatio="xMidYMid meet"`;
+  }
+  const normalizedTag = `<svg${attrs}>`;
+  return svgSource.slice(0, openTagMatch.index) + normalizedTag + svgSource.slice(openTagMatch.index + fullTag.length);
+}
+function getBundlePath(appName, appId, applicationsDir) {
+  const targetDir = resolve(
+    applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join(homedir(), "Applications")
+  );
+  const safeName = sanitizeBundleName(appName, appId);
+  return join(targetDir, `${safeName}.app`);
+}
+function escapeXml(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+function buildInfoPlist(params) {
+  const { manifest, executableName } = params;
+  const bundleId = `com.deepseek.dsh.app.${manifest.id.replace(/[^a-zA-Z0-9.-]/g, "-")}`;
+  const isAgentTrayOnly = manifest.runtime?.window?.showOnLaunch === false && manifest.runtime?.tray?.enabled === true;
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    "<dict>",
+    "  <key>CFBundleDevelopmentRegion</key>",
+    "  <string>zh_CN</string>",
+    "  <key>CFBundleDisplayName</key>",
+    `  <string>${escapeXml(manifest.name)}</string>`,
+    "  <key>CFBundleExecutable</key>",
+    `  <string>${escapeXml(executableName)}</string>`,
+    "  <key>CFBundleIconFile</key>",
+    "  <string>AppIcon</string>",
+    "  <key>CFBundleIdentifier</key>",
+    `  <string>${escapeXml(bundleId)}</string>`,
+    "  <key>CFBundleInfoDictionaryVersion</key>",
+    "  <string>6.0</string>",
+    "  <key>CFBundleName</key>",
+    `  <string>${escapeXml(manifest.name)}</string>`,
+    "  <key>CFBundlePackageType</key>",
+    "  <string>APPL</string>",
+    "  <key>CFBundleShortVersionString</key>",
+    `  <string>${escapeXml(manifest.version || "0.1.0")}</string>`,
+    "  <key>CFBundleVersion</key>",
+    `  <string>${escapeXml(manifest.version || "0.1.0")}</string>`,
+    "  <key>LSMinimumSystemVersion</key>",
+    "  <string>13.0</string>",
+    "  <key>NSHighResolutionCapable</key>",
+    "  <true/>",
+    "  <key>NSUserNotificationAlertStyle</key>",
+    "  <string>alert</string>",
+    "  <key>DSHAppId</key>",
+    `  <string>${escapeXml(manifest.id)}</string>`
+  ];
+  if (isAgentTrayOnly) {
+    lines.push("  <key>LSUIElement</key>", "  <true/>");
+  }
+  lines.push("</dict>", "</plist>", "");
+  return lines.join("\n");
+}
+var CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+function crc32(buf) {
+  let c = 4294967295;
+  for (let i = 0; i < buf.length; i += 1) {
+    c = CRC_TABLE[(c ^ buf[i]) & 255] ^ c >>> 8;
+  }
+  return (c ^ 4294967295) >>> 0;
+}
+function pngChunk(type, data) {
+  const typeBuf = Buffer.from(type, "ascii");
+  const lenBuf = Buffer.alloc(4);
+  lenBuf.writeUInt32BE(data.length, 0);
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+}
+function generateFallbackIconPng(size = 512) {
+  const stride = size * 4 + 1;
+  const raw = Buffer.alloc(stride * size);
+  const margin = Math.floor(size * 0.09);
+  const inner = size - margin * 2;
+  const radius = Math.floor(inner * 0.22);
+  const cx = size / 2;
+  const cy = size / 2;
+  for (let y = 0; y < size; y += 1) {
+    const rowOff = y * stride;
+    raw[rowOff] = 0;
+    for (let x = 0; x < size; x += 1) {
+      const px = rowOff + 1 + x * 4;
+      const lx = x - margin;
+      const ly = y - margin;
+      let inside = lx >= 0 && ly >= 0 && lx < inner && ly < inner;
+      if (inside) {
+        const dx = lx < radius ? radius - lx : lx >= inner - radius ? lx - (inner - radius - 1) : 0;
+        const dy = ly < radius ? radius - ly : ly >= inner - radius ? ly - (inner - radius - 1) : 0;
+        if (dx > 0 && dy > 0 && dx * dx + dy * dy > radius * radius) {
+          inside = false;
+        }
+      }
+      if (!inside) {
+        raw[px] = 0;
+        raw[px + 1] = 0;
+        raw[px + 2] = 0;
+        raw[px + 3] = 0;
+        continue;
+      }
+      const t = (lx + ly) / (inner * 2);
+      let r = Math.round(92 + (75 - 92) * t);
+      let g = Math.round(183 + (99 - 183) * t);
+      let b = Math.round(255 + (222 - 255) * t);
+      const nx = Math.abs(x - cx) / (size * 0.22);
+      const ny = Math.abs(y - cy) / (size * 0.22);
+      if (Math.pow(nx, 0.7) + Math.pow(ny, 0.7) <= 1) {
+        r = 250;
+        g = 252;
+        b = 255;
+      }
+      raw[px] = r;
+      raw[px + 1] = g;
+      raw[px + 2] = b;
+      raw[px + 3] = 255;
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+  const idat = deflateSync(raw, { level: 6 });
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", idat),
+    pngChunk("IEND", Buffer.alloc(0))
+  ]);
+}
+function computeIconCacheKey(iconSourcePath) {
+  const hash = createHash("sha256");
+  hash.update("icns-cache-v1:");
+  if (iconSourcePath && existsSync(iconSourcePath)) {
+    const ext = extname(iconSourcePath).toLowerCase();
+    hash.update(ext + ":");
+    if (ext === ".svg") {
+      hash.update(normalizeSvgForIcon(readFileSync(iconSourcePath, "utf8")));
+    } else {
+      hash.update(readFileSync(iconSourcePath));
+    }
+  } else {
+    hash.update("fallback-v1");
+  }
+  return hash.digest("hex");
+}
+function generateIcns(iconSourcePath, destIcnsPath, iconCacheDir) {
+  let cacheFilePath = null;
+  if (iconCacheDir) {
+    try {
+      const cacheKey = computeIconCacheKey(iconSourcePath);
+      cacheFilePath = join(iconCacheDir, `${cacheKey}.icns`);
+      if (existsSync(cacheFilePath) && statSync(cacheFilePath).size > 0) {
+        copyFileSync(cacheFilePath, destIcnsPath);
+        return true;
+      }
+    } catch {
+      cacheFilePath = null;
+    }
+  }
+  const workDir = mkdtempSync(join(tmpdir(), "dsh-app-icon-"));
+  try {
+    let basePngPath = null;
+    if (iconSourcePath && existsSync(iconSourcePath)) {
+      const ext = extname(iconSourcePath).toLowerCase();
+      if (ext === ".icns") {
+        copyFileSync(iconSourcePath, destIcnsPath);
+        return true;
+      }
+      if (ext === ".png") {
+        basePngPath = iconSourcePath;
+      } else if (ext === ".svg") {
+        const normalizedSvgPath = join(workDir, "normalized-icon.svg");
+        const rawSvg = readFileSync(iconSourcePath, "utf8");
+        writeFileSync(normalizedSvgPath, normalizeSvgForIcon(rawSvg), "utf8");
+        const ql = spawnSync(
+          "/usr/bin/qlmanage",
+          ["-t", "-s", "1024", "-o", workDir, normalizedSvgPath],
+          { encoding: "utf8", timeout: 8e3 }
+        );
+        if (ql.status === 0) {
+          const expected = join(workDir, `${basename(normalizedSvgPath)}.png`);
+          if (existsSync(expected)) {
+            basePngPath = expected;
+          } else {
+            const firstPng = readdirSync(workDir).find((f) => f.endsWith(".png"));
+            if (firstPng) basePngPath = join(workDir, firstPng);
+          }
+        }
+      }
+    }
+    if (!basePngPath || !existsSync(basePngPath)) {
+      basePngPath = join(workDir, "fallback.png");
+      writeFileSync(basePngPath, generateFallbackIconPng(512));
+    }
+    const iconsetDir = join(workDir, "AppIcon.iconset");
+    mkdirSync(iconsetDir, { recursive: true });
+    const sizes = [
+      [16, "icon_16x16.png"],
+      [32, "icon_16x16@2x.png"],
+      [32, "icon_32x32.png"],
+      [64, "icon_32x32@2x.png"],
+      [128, "icon_128x128.png"],
+      [256, "icon_128x128@2x.png"],
+      [256, "icon_256x256.png"],
+      [512, "icon_256x256@2x.png"],
+      [512, "icon_512x512.png"],
+      [1024, "icon_512x512@2x.png"]
+    ];
+    for (const [px, filename] of sizes) {
+      const res = spawnSync(
+        "/usr/bin/sips",
+        ["-z", String(px), String(px), basePngPath, "--out", join(iconsetDir, filename)],
+        { encoding: "utf8", timeout: 1e4 }
+      );
+      if (res.status !== 0) {
+        return false;
+      }
+    }
+    const iconutil = spawnSync(
+      "/usr/bin/iconutil",
+      ["-c", "icns", iconsetDir, "-o", destIcnsPath],
+      { encoding: "utf8", timeout: 15e3 }
+    );
+    const ok = iconutil.status === 0 && existsSync(destIcnsPath);
+    if (ok && cacheFilePath) {
+      try {
+        mkdirSync(iconCacheDir, { recursive: true });
+        copyFileSync(destIcnsPath, cacheFilePath);
+      } catch {
+      }
+    }
+    return ok;
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+}
+var SDK_SYNC_FILES = [
+  "dsh-app-sdk.js",
+  "dsh-app-sdk.mjs",
+  "dsh-app-sdk.d.ts",
+  "dsh-ui.css",
+  "dsh-ui.js",
+  "dsh-quick-edit.js"
+];
+function syncSdkFiles(pluginRoot, destDirs) {
+  const synced = [];
+  for (const sdkFile of SDK_SYNC_FILES) {
+    const sdkSrc = join(pluginRoot, "sdk", sdkFile);
+    if (!existsSync(sdkSrc)) continue;
+    for (const destDir of destDirs) {
+      mkdirSync(destDir, { recursive: true });
+      copyFileSync(sdkSrc, join(destDir, sdkFile));
+    }
+    synced.push(sdkFile);
+  }
+  return synced;
+}
+function getMaxMtimeMs(dirOrFile) {
+  if (!existsSync(dirOrFile)) return 0;
+  let st;
+  try {
+    st = statSync(dirOrFile);
+  } catch {
+    return 0;
+  }
+  if (!st.isDirectory()) return st.mtimeMs;
+  let maxMs = st.mtimeMs;
+  for (const entry of readdirSync(dirOrFile, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === ".git") continue;
+    const child = join(dirOrFile, entry.name);
+    const childMs = getMaxMtimeMs(child);
+    if (childMs > maxMs) maxMs = childMs;
+  }
+  return maxMs;
+}
+function getMinDistJsMtimeMs(distDir) {
+  if (!existsSync(distDir)) return 0;
+  const jsFiles = readdirSync(distDir).filter((f) => f.endsWith(".js"));
+  if (jsFiles.length === 0) return 0;
+  let minMs = Infinity;
+  for (const f of jsFiles) {
+    try {
+      const m = statSync(join(distDir, f)).mtimeMs;
+      if (m < minMs) minMs = m;
+    } catch {
+      return 0;
+    }
+  }
+  return Number.isFinite(minMs) ? minMs : 0;
+}
+function runAppBuildIfPresent(appDir, options) {
+  const buildScript = join(appDir, "scripts", "build.mjs");
+  if (!existsSync(buildScript)) return { ran: false };
+  if (!options?.force) {
+    const distDir = join(appDir, "ui", "dist");
+    const minDistMs = getMinDistJsMtimeMs(distDir);
+    if (minDistMs > 0) {
+      const newestInputMs = Math.max(
+        getMaxMtimeMs(join(appDir, "src")),
+        getMaxMtimeMs(buildScript),
+        getMaxMtimeMs(join(appDir, "tsconfig.json"))
+      );
+      if (newestInputMs > 0 && minDistMs >= newestInputMs) {
+        return { ran: false, skipped: true };
+      }
+    }
+  }
+  const env = { ...process.env };
+  const resolvedPluginRoot = options?.pluginRoot ? resolve(options.pluginRoot) : process.env.DSH_APP_CENTER_PLUGIN_ROOT;
+  if (resolvedPluginRoot) {
+    env.DSH_APP_CENTER_PLUGIN_ROOT = resolvedPluginRoot;
+    const pluginNodeModules = join(resolvedPluginRoot, "node_modules");
+    if (existsSync(pluginNodeModules)) {
+      env.NODE_PATH = env.NODE_PATH ? `${pluginNodeModules}${delimiter}${env.NODE_PATH}` : pluginNodeModules;
+    }
+  }
+  const res = spawnSync(process.execPath, [buildScript], {
+    cwd: appDir,
+    env,
+    encoding: "utf8",
+    timeout: 6e4
+  });
+  if (res.status !== 0) {
+    throw new Error(
+      `App TypeScript build failed (${buildScript}): ${(res.stderr || res.stdout || "unknown error").trim()}`
+    );
+  }
+  return { ran: true };
+}
+function packageApp(appDir, manifest, appToken, options) {
+  const applicationsDir = resolve(
+    options.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join(homedir(), "Applications")
+  );
+  mkdirSync(applicationsDir, { recursive: true });
+  const bundlePath = getBundlePath(manifest.name, manifest.id, applicationsDir);
+  const executableName = sanitizeExecutableName(manifest.id);
+  let sourceExecutable;
+  if (manifest.runtime?.type === "custom" && manifest.runtime.executable) {
+    const customPath = isAbsolute(manifest.runtime.executable) ? manifest.runtime.executable : resolve(appDir, manifest.runtime.executable);
+    if (!existsSync(customPath)) {
+      throw new Error(`Custom app executable not found: ${customPath}`);
+    }
+    sourceExecutable = customPath;
+  } else {
+    sourceExecutable = resolve(
+      options.shellBinaryPath ?? join(options.pluginRoot, "native", "bin", "dsh-app-shell")
+    );
+    if (!existsSync(sourceExecutable)) {
+      throw new Error(
+        `Native shell binary not found at ${sourceExecutable}. Build it via native/build.sh first.`
+      );
+    }
+  }
+  if (existsSync(bundlePath)) {
+    rmSync(bundlePath, { recursive: true, force: true });
+  }
+  const contentsDir = join(bundlePath, "Contents");
+  const macosDir = join(contentsDir, "MacOS");
+  const resourcesDir = join(contentsDir, "Resources");
+  mkdirSync(macosDir, { recursive: true });
+  mkdirSync(resourcesDir, { recursive: true });
+  const destExecutable = join(macosDir, executableName);
+  copyFileSync(sourceExecutable, destExecutable);
+  chmodSync(destExecutable, 493);
+  writeFileSync(
+    join(contentsDir, "Info.plist"),
+    buildInfoPlist({ manifest, executableName }),
+    "utf8"
+  );
+  const runtimeJsonPath = join(resourcesDir, "app-runtime.json");
+  writeFileSync(
+    runtimeJsonPath,
+    JSON.stringify(
+      {
+        appId: manifest.id,
+        appDir: resolve(appDir),
+        appToken
+      },
+      null,
+      2
+    ) + "\n",
+    { encoding: "utf8", mode: 384 }
+  );
+  chmodSync(runtimeJsonPath, 384);
+  syncSdkFiles(options.pluginRoot, [join(appDir, "sdk"), join(resourcesDir, "sdk")]);
+  const iconCandidate = manifest.icon ? resolve(appDir, manifest.icon) : null;
+  const iconCacheDir = join(
+    resolve(
+      options.dataDir ?? process.env.DSH_APP_CENTER_DIR ?? join(homedir(), ".dsh", "app-center")
+    ),
+    ".icon-cache"
+  );
+  const iconGenerated = generateIcns(iconCandidate, join(resourcesDir, "AppIcon.icns"), iconCacheDir);
+  let signed = false;
+  if (!options.skipCodesign && process.platform === "darwin") {
+    const signRes = spawnSync(
+      "/usr/bin/codesign",
+      ["--force", "--deep", "--sign", "-", bundlePath],
+      { encoding: "utf8", timeout: 3e4 }
+    );
+    if (signRes.status !== 0) {
+      throw new Error(
+        `codesign failed for ${bundlePath}: ${signRes.stderr || signRes.stdout || "unknown error"}`
+      );
+    }
+    signed = true;
+  }
+  return {
+    bundlePath,
+    executableName,
+    signed,
+    iconGenerated
+  };
+}
+function launchBundle(bundlePath) {
+  if (!existsSync(bundlePath)) {
+    throw new Error(`App bundle not found at ${bundlePath}. Package it first.`);
+  }
+  const res = spawnSync("/usr/bin/open", ["-a", bundlePath], {
+    encoding: "utf8",
+    timeout: 15e3
+  });
+  if (res.status !== 0) {
+    throw new Error(
+      `Failed to launch ${bundlePath}: ${res.stderr || res.stdout || "unknown error"}`
+    );
+  }
+  return { bundlePath, launched: true };
+}
+function findRunningAppPids(appId, bundlePath) {
+  if (process.platform !== "darwin") return [];
+  const executableName = sanitizeExecutableName(appId);
+  const exactExecPath = join(resolve(bundlePath), "Contents", "MacOS", executableName);
+  const res = spawnSync("/usr/bin/pgrep", ["-f", exactExecPath], {
+    encoding: "utf8",
+    timeout: 3e3
+  });
+  if (res.status !== 0 || !res.stdout) return [];
+  const pids = [];
+  for (const line of res.stdout.split(/\r?\n/)) {
+    const pid = Number(line.trim());
+    if (Number.isInteger(pid) && pid > 1 && pid !== process.pid) {
+      pids.push(pid);
+    }
+  }
+  return pids;
+}
+function quitRunningApp(appId, bundlePath) {
+  if (process.platform !== "darwin") {
+    return { quitAttempted: false, signaledPids: [] };
+  }
+  const bundleId = getBundleIdentifier(appId);
+  spawnSync(
+    "/usr/bin/osascript",
+    ["-e", `tell application id "${bundleId}" to quit`],
+    { encoding: "utf8", timeout: 3e3 }
+  );
+  const remaining = findRunningAppPids(appId, bundlePath);
+  const signaledPids = [];
+  for (const pid of remaining) {
+    try {
+      process.kill(pid, "SIGTERM");
+      signaledPids.push(pid);
+    } catch {
+    }
+  }
+  return { quitAttempted: true, signaledPids };
+}
+function reloadRunningAppUi(appId, bundlePath) {
+  const pids = findRunningAppPids(appId, bundlePath);
+  const signaledPids = [];
+  for (const pid of pids) {
+    try {
+      process.kill(pid, "SIGUSR1");
+      signaledPids.push(pid);
+    } catch {
+    }
+  }
+  return { signaled: signaledPids.length, pids: signaledPids };
+}
+function uninstallBundle(bundlePath, applicationsDir) {
+  const absBundle = resolve(bundlePath);
+  const absAppsDir = resolve(applicationsDir);
+  const rel = relative(absAppsDir, absBundle);
+  if (!absBundle.endsWith(".app") || !rel || rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(`Refusing to uninstall bundle outside applicationsDir: ${bundlePath}`);
+  }
+  if (!existsSync(absBundle)) return false;
+  rmSync(absBundle, { recursive: true, force: true });
+  return true;
+}
+
+// src/host/types-dsh.ts
+function getHostService(ctx, serviceName) {
+  if (typeof ctx.get === "function") {
+    return ctx.get(serviceName);
+  }
+  return ctx[serviceName];
+}
+
+// src/host/app-capabilities.ts
+var DEFAULT_CAPABILITY_TIMEOUT_MS = 15e3;
+var MAX_CAPABILITY_TIMEOUT_MS = 6e4;
+var DEFAULT_UI_WAKE_TIMEOUT_MS = 8e3;
+var MAX_HEADLESS_STDOUT_BYTES = 2 * 1024 * 1024;
+var MAX_HEADLESS_STDERR_BYTES = 256 * 1024;
+function resolveJailedHandlerPath(appDir, relHandler) {
+  const trimmed = String(relHandler || "").trim();
+  if (!trimmed || trimmed.includes("\0") || isAbsolute2(trimmed)) {
+    throw new RemoteError(
+      "app-center/bad-request",
+      `Invalid headless handler path "${relHandler}": must be a relative path inside the app directory.`,
+      { field: "handler" }
+    );
+  }
+  if (!existsSync2(appDir)) {
+    throw new RemoteError("app-center/not-found", `App directory does not exist: ${appDir}`, {});
+  }
+  const realAppDir = realpathSync(appDir);
+  const candidate = resolve2(realAppDir, trimmed);
+  if (candidate !== realAppDir && !candidate.startsWith(realAppDir + sep)) {
+    throw new RemoteError(
+      "app-center/forbidden",
+      `Headless handler "${relHandler}" escapes app directory.`,
+      { reason: "path-traversal" }
+    );
+  }
+  if (!existsSync2(candidate)) {
+    throw new RemoteError(
+      "app-center/not-found",
+      `Headless handler file not found: "${relHandler}".`,
+      {}
+    );
+  }
+  const realCandidate = realpathSync(candidate);
+  if (realCandidate !== realAppDir && !realCandidate.startsWith(realAppDir + sep)) {
+    throw new RemoteError(
+      "app-center/forbidden",
+      `Headless handler symlink "${relHandler}" escapes app directory.`,
+      { reason: "symlink-traversal" }
+    );
+  }
+  const st = statSync2(realCandidate);
+  if (!st.isFile()) {
+    throw new RemoteError(
+      "app-center/bad-request",
+      `Headless handler "${relHandler}" is not a regular file.`,
+      { field: "handler" }
+    );
+  }
+  return realCandidate;
+}
+function parseHeadlessJsonOutput(stdout) {
+  const trimmed = stdout.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Headless handler produced empty stdout." };
+  }
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const rec = parsed;
+      if (typeof rec.ok === "boolean") {
+        return {
+          ok: rec.ok,
+          ..."result" in rec ? { result: rec.result } : {},
+          ...typeof rec.error === "string" ? { error: rec.error } : {}
+        };
+      }
+      return { ok: true, result: parsed };
+    }
+    return { ok: true, result: parsed };
+  } catch {
+    const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      try {
+        const parsed = JSON.parse(lines[i]);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const rec = parsed;
+          if (typeof rec.ok === "boolean") {
+            return {
+              ok: rec.ok,
+              ..."result" in rec ? { result: rec.result } : {},
+              ...typeof rec.error === "string" ? { error: rec.error } : {}
+            };
+          }
+          return { ok: true, result: parsed };
+        }
+      } catch {
+      }
+    }
+    return {
+      ok: false,
+      error: `Headless handler returned invalid JSON: ${trimmed.slice(0, 240)}`
+    };
+  }
+}
+var AppCapabilitiesManager = class {
+  ctx;
+  registry;
+  bridge;
+  options;
+  fibers = /* @__PURE__ */ new Map();
+  disposed = false;
+  constructor(options) {
+    this.ctx = options.ctx;
+    this.registry = options.registry;
+    this.bridge = options.bridge;
+    this.options = options;
+  }
+  /**
+   * Scan all installed apps and synchronize their dynamic Cordis + Typert capability registrations.
+   */
+  async syncAll() {
+    if (this.disposed) return;
+    const installedIds = new Set(this.registry.listAppIds());
+    for (const existingId of [...this.fibers.keys()]) {
+      if (!installedIds.has(existingId)) {
+        await this.unregisterApp(existingId, false);
+      }
+    }
+    for (const appId of installedIds) {
+      await this.syncApp(appId, false);
+    }
+    this.notifyChanged(void 0);
+  }
+  /**
+   * Synchronize one app's dynamic Cordis service (`app.<appId>`) and Typert contribution
+   * (`dsh-app-center/app/<appId>`). Disposes any previous registration before re-registering.
+   */
+  async syncApp(appId, emitEvent = true) {
+    if (this.disposed) return;
+    await this.unregisterApp(appId, false);
+    const manifest = this.registry.readManifest(appId);
+    const actions = manifest?.provides?.actions ?? [];
+    if (!manifest || actions.length === 0) {
+      if (emitEvent) this.notifyChanged(appId);
+      return;
+    }
+    const namespace = `app.${appId}`;
+    const packageName = `dsh-app-center/app/${appId}`;
+    const contribution = this.buildContribution(manifest, namespace, packageName, actions);
+    const dispose = await this.mountAppFiber(manifest, namespace, packageName, actions, contribution);
+    this.fibers.set(appId, {
+      appId,
+      namespace,
+      packageName,
+      actions,
+      dispose
+    });
+    if (emitEvent) this.notifyChanged(appId);
+  }
+  async unregisterApp(appId, emitEvent = true) {
+    const existing = this.fibers.get(appId);
+    if (!existing) return;
+    this.fibers.delete(appId);
+    try {
+      await existing.dispose();
+    } catch {
+    }
+    if (emitEvent) this.notifyChanged(appId);
+  }
+  async dispose() {
+    this.disposed = true;
+    const entries = [...this.fibers.values()];
+    this.fibers.clear();
+    for (const entry of entries) {
+      try {
+        await entry.dispose();
+      } catch {
+      }
+    }
+  }
+  listExposedCapabilities(appIdFilter) {
+    const out = [];
+    const appIds = appIdFilter ? [appIdFilter] : this.registry.listAppIds();
+    for (const appId of appIds) {
+      const manifest = this.registry.readManifest(appId);
+      const actions = manifest?.provides?.actions ?? [];
+      if (!manifest || actions.length === 0) continue;
+      const namespace = `app.${appId}`;
+      const wsOnline = this.bridge.hasAppWsClient(appId);
+      for (const action of actions) {
+        out.push({
+          appId: manifest.id,
+          appName: manifest.name,
+          namespace,
+          endpoint: `${namespace}/${action.name}`,
+          action: action.name,
+          description: action.description,
+          mode: action.mode,
+          ...action.wakeMode ? { wakeMode: action.wakeMode } : {},
+          ...action.timeoutMs !== void 0 ? { timeoutMs: action.timeoutMs } : {},
+          readOnly: action.readOnly === true,
+          inputSchema: sanitizeJsonSchema(action.inputSchema),
+          ...action.outputSchema ? { outputSchema: sanitizeJsonSchema(action.outputSchema) } : {},
+          online: action.mode === "headless" ? true : wsOnline
+        });
+      }
+    }
+    return out;
+  }
+  getCapabilitySchema(appId, actionName) {
+    const caps = this.listExposedCapabilities(appId);
+    return caps.find((c) => c.action === actionName) ?? null;
+  }
+  async invokeCapability(appId, actionName, rawInput, options, signal) {
+    const startedAt = Date.now();
+    const manifest = this.registry.readManifest(appId);
+    if (!manifest) {
+      throw new RemoteError("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    const action = manifest.provides?.actions?.find((a) => a.name === actionName);
+    if (!action) {
+      throw new RemoteError(
+        "app-center/not-found",
+        `Action "${actionName}" is not exposed by app "${appId}".`,
+        { appId, action: actionName }
+      );
+    }
+    const inputSchema = jsonSchemaToZod(action.inputSchema);
+    const candidateInput = rawInput === void 0 ? {} : rawInput;
+    const parsedInput = inputSchema.safeParse(candidateInput);
+    if (!parsedInput.success) {
+      const issues = parsedInput.error.issues.map((i) => `${i.path.join(".") || "<root>"}: ${i.message}`).join("; ");
+      throw new RemoteError(
+        "app-center/bad-request",
+        `Invalid input for ${appId}/${actionName}: ${issues}`,
+        { field: "input" }
+      );
+    }
+    const validatedInput = parsedInput.data;
+    const timeoutMs = Math.min(
+      MAX_CAPABILITY_TIMEOUT_MS,
+      Math.max(500, Math.floor(options?.timeoutMs ?? action.timeoutMs ?? DEFAULT_CAPABILITY_TIMEOUT_MS))
+    );
+    if (action.mode === "headless") {
+      return await this.executeHeadless(manifest, action, validatedInput, timeoutMs, startedAt, signal);
+    }
+    return await this.executeUiRpc(
+      manifest,
+      action,
+      validatedInput,
+      timeoutMs,
+      options?.autoWake !== false,
+      startedAt,
+      signal
+    );
+  }
+  async executeHeadless(manifest, action, input, timeoutMs, startedAt, signal) {
+    const appDir = this.registry.getAppDir(manifest.id);
+    if (!action.handler) {
+      throw new RemoteError(
+        "app-center/bad-request",
+        `Headless action "${manifest.id}/${action.name}" has no handler script declared.`,
+        { field: "handler" }
+      );
+    }
+    const handlerPath = resolveJailedHandlerPath(appDir, action.handler);
+    const appToken = this.registry.getOrCreateToken(manifest.id);
+    const bridgeUrl = this.bridge.getStatus()?.httpUrl ?? "";
+    const payload = JSON.stringify({
+      appId: manifest.id,
+      appDir,
+      action: action.name,
+      input,
+      bridgeUrl,
+      appToken
+    });
+    return await new Promise((resolvePromise, rejectPromise) => {
+      if (signal?.aborted) {
+        rejectPromise(
+          new RemoteError(
+            "app-center/capability-failed",
+            `Capability "${manifest.id}/${action.name}" was aborted before launch.`,
+            { appId: manifest.id, action: action.name }
+          )
+        );
+        return;
+      }
+      const child = spawn(process.execPath, [handlerPath], {
+        cwd: appDir,
+        stdio: ["pipe", "pipe", "pipe"],
+        env: {
+          ...process.env,
+          DSH_APP_ID: manifest.id,
+          DSH_APP_DIR: appDir,
+          DSH_APP_TOKEN: appToken,
+          DSH_BRIDGE_HTTP_URL: bridgeUrl
+        }
+      });
+      let stdout = "";
+      let stdoutBytes = 0;
+      let stderr = "";
+      let stderrBytes = 0;
+      let settled = false;
+      let timedOut = false;
+      let aborted = false;
+      let overflowed = false;
+      const finish = (fn) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        fn();
+      };
+      const killChild = () => {
+        try {
+          if (!child.killed) child.kill("SIGKILL");
+        } catch {
+        }
+      };
+      const onAbort = () => {
+        aborted = true;
+        killChild();
+        finish(() => {
+          rejectPromise(
+            new RemoteError(
+              "app-center/capability-failed",
+              `Headless capability "${manifest.id}/${action.name}" was cancelled.`,
+              { appId: manifest.id, action: action.name }
+            )
+          );
+        });
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      const timer = setTimeout(() => {
+        timedOut = true;
+        killChild();
+        finish(() => {
+          rejectPromise(
+            new RemoteError(
+              "app-center/capability-timeout",
+              `Headless capability "${manifest.id}/${action.name}" timed out after ${timeoutMs}ms.`,
+              { appId: manifest.id, action: action.name, timeoutMs }
+            )
+          );
+        });
+      }, timeoutMs);
+      if (typeof timer.unref === "function") timer.unref();
+      child.stdout?.on("data", (chunk) => {
+        const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+        stdoutBytes += buf.byteLength;
+        if (stdoutBytes > MAX_HEADLESS_STDOUT_BYTES) {
+          overflowed = true;
+          killChild();
+          return;
+        }
+        stdout += buf.toString("utf8");
+      });
+      child.stderr?.on("data", (chunk) => {
+        const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+        if (stderrBytes < MAX_HEADLESS_STDERR_BYTES) {
+          stderrBytes += buf.byteLength;
+          stderr += buf.toString("utf8");
+        }
+      });
+      child.once("error", (err) => {
+        finish(() => {
+          rejectPromise(
+            new RemoteError(
+              "app-center/capability-failed",
+              `Failed to spawn headless capability "${manifest.id}/${action.name}": ${err.message}`,
+              { appId: manifest.id, action: action.name }
+            )
+          );
+        });
+      });
+      child.once("close", (code) => {
+        if (timedOut || aborted) return;
+        finish(() => {
+          const durationMs = Date.now() - startedAt;
+          if (overflowed) {
+            rejectPromise(
+              new RemoteError(
+                "app-center/capability-failed",
+                `Headless capability "${manifest.id}/${action.name}" exceeded ${MAX_HEADLESS_STDOUT_BYTES} bytes stdout limit.`,
+                { appId: manifest.id, action: action.name }
+              )
+            );
+            return;
+          }
+          const parsed = parseHeadlessJsonOutput(stdout);
+          if (code !== 0 && parsed.ok) {
+            resolvePromise({
+              ok: false,
+              appId: manifest.id,
+              action: action.name,
+              mode: "headless",
+              durationMs,
+              error: stderr.trim() || `Handler exited with code ${String(code)}.`
+            });
+            return;
+          }
+          if (!parsed.ok) {
+            resolvePromise({
+              ok: false,
+              appId: manifest.id,
+              action: action.name,
+              mode: "headless",
+              durationMs,
+              error: parsed.error || stderr.trim() || `Handler failed (exit ${String(code)}).`
+            });
+            return;
+          }
+          resolvePromise({
+            ok: true,
+            appId: manifest.id,
+            action: action.name,
+            mode: "headless",
+            durationMs,
+            result: parsed.result
+          });
+        });
+      });
+      try {
+        child.stdin?.write(payload + "\n");
+        child.stdin?.end();
+      } catch {
+      }
+    });
+  }
+  async executeUiRpc(manifest, action, input, timeoutMs, autoWake, startedAt, signal) {
+    let online = this.bridge.hasAppWsClient(manifest.id);
+    let woke = false;
+    const wakeMode = action.wakeMode ?? "auto";
+    if (!online && autoWake && wakeMode !== "none") {
+      const wakeAttempted = await this.wakeAppUi(manifest, wakeMode);
+      if (wakeAttempted) {
+        woke = true;
+        const wakeTimeout = Math.min(
+          timeoutMs,
+          this.options.wakeTimeoutMs ?? DEFAULT_UI_WAKE_TIMEOUT_MS
+        );
+        online = await this.bridge.waitForAppWsClient(manifest.id, wakeTimeout, signal);
+      }
+    }
+    if (!online) {
+      return {
+        ok: false,
+        appId: manifest.id,
+        action: action.name,
+        mode: "ui-rpc",
+        woke,
+        durationMs: Date.now() - startedAt,
+        error: wakeMode === "none" || !autoWake ? `App "${manifest.name}" (${manifest.id}) UI is offline (auto-wake disabled).` : `App "${manifest.name}" (${manifest.id}) UI did not connect within wake timeout.`
+      };
+    }
+    const elapsed = Date.now() - startedAt;
+    const remainingMs = Math.max(1e3, timeoutMs - elapsed);
+    const response = await this.bridge.invokeAppUiCapability(
+      manifest.id,
+      action.name,
+      input,
+      remainingMs,
+      signal
+    );
+    return {
+      ok: response.ok,
+      appId: manifest.id,
+      action: action.name,
+      mode: "ui-rpc",
+      ...woke ? { woke: true } : {},
+      durationMs: Date.now() - startedAt,
+      ...response.ok ? { result: response.result } : { error: response.error ?? "UI RPC failed." }
+    };
+  }
+  async wakeAppUi(manifest, wakeMode) {
+    const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir);
+    const bundleInstalled = existsSync2(bundlePath);
+    const displayMode = resolveDisplayMode(manifest, bundleInstalled);
+    const launchFn = this.options.launchBundle ?? launchBundle;
+    const tryLaunchBundle = () => {
+      try {
+        let targetBundle = bundlePath;
+        if (!existsSync2(targetBundle)) {
+          const appDir = this.registry.getAppDir(manifest.id);
+          const token = this.registry.getOrCreateToken(manifest.id);
+          const packed = packageApp(appDir, manifest, token, {
+            applicationsDir: this.registry.applicationsDir,
+            dataDir: this.registry.dataDir,
+            pluginRoot: this.registry.pluginRoot,
+            shellBinaryPath: this.options.shellBinaryPath,
+            skipCodesign: this.options.skipCodesign
+          });
+          targetBundle = packed.bundlePath;
+        }
+        launchFn(targetBundle);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (wakeMode === "floating") {
+      try {
+        await this.bridge.openAppFloating(manifest.id);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    if (wakeMode === "app" || wakeMode === "auto" && displayMode === "app") {
+      return tryLaunchBundle();
+    }
+    const hasClientStream = this.options.hasActiveEventSubscribers?.() ?? false;
+    if (hasClientStream && this.options.emitNavigateApp) {
+      this.options.emitNavigateApp(manifest.id, "capability-wake");
+      return true;
+    }
+    if (manifest.runtime?.floating?.enabled) {
+      try {
+        await this.bridge.openAppFloating(manifest.id);
+        return true;
+      } catch {
+      }
+    }
+    if (bundleInstalled || displayMode === "both") {
+      return tryLaunchBundle();
+    }
+    if (this.options.emitNavigateApp) {
+      this.options.emitNavigateApp(manifest.id, "capability-wake");
+      return true;
+    }
+    return false;
+  }
+  buildContribution(manifest, namespace, packageName, actions) {
+    const methods = {};
+    const schemas = [];
+    for (const action of actions) {
+      const cleanInputJsonSchema = sanitizeJsonSchema(action.inputSchema);
+      const cleanOutputJsonSchema = action.outputSchema ? sanitizeJsonSchema(action.outputSchema) : void 0;
+      const inputZod = jsonSchemaToZod(cleanInputJsonSchema);
+      const strictInputZod = jsonSchemaToZod(cleanInputJsonSchema, { strict: true });
+      const outputZod = cleanOutputJsonSchema ? jsonSchemaToZod(cleanOutputJsonSchema) : z4.unknown();
+      const inputCodec = {
+        mode: "strict",
+        typeSymbol: `${packageName}#${action.name}Input`,
+        create: () => inputZod,
+        jsonSchema: cleanInputJsonSchema
+      };
+      const strictInputCodec = {
+        mode: "strict",
+        typeSymbol: `${packageName}#${action.name}Input`,
+        create: () => strictInputZod,
+        jsonSchema: cleanInputJsonSchema
+      };
+      const outputCodec = {
+        mode: "strict",
+        typeSymbol: `${packageName}#${action.name}Output`,
+        create: () => outputZod,
+        ...cleanOutputJsonSchema ? { jsonSchema: cleanOutputJsonSchema } : { jsonSchema: {} }
+      };
+      schemas.push({
+        name: `${action.name}Input`,
+        create: () => inputZod
+      });
+      if (cleanOutputJsonSchema) {
+        schemas.push({
+          name: `${action.name}Output`,
+          create: () => outputZod
+        });
+      }
+      methods[`${namespace}/${action.name}`] = {
+        service: namespace,
+        description: action.description,
+        invocation: { kind: "direct" },
+        parameters: [
+          {
+            name: "input",
+            wire: "input",
+            description: `Validated input payload for ${manifest.name}/${action.name}.`,
+            source: "json",
+            codec: inputCodec,
+            strictCodec: strictInputCodec,
+            acceptsUndefined: true
+          }
+        ],
+        cancellation: { parameter: "signal" },
+        result: outputCodec
+      };
+    }
+    const remoteInfo = createTypertRemoteInfo2({ package: packageName, methods }, z4);
+    const model = {
+      services: [
+        {
+          key: namespace,
+          exportName: `AppCapabilityService_${manifest.id.replace(/[^A-Za-z0-9_]/g, "_")}`,
+          summary: `Dynamic capability service exposed by ${manifest.name} (${manifest.id}).`,
+          description: manifest.description || `Exposed capabilities for ${manifest.name}.`,
+          tags: [],
+          members: actions.map((a) => ({
+            kind: "method",
+            name: a.name,
+            signature: `${a.name}(input?, signal?): Promise<unknown>`,
+            summary: `[${a.mode}] ${a.description}`
+          })),
+          types: []
+        }
+      ],
+      events: [],
+      objects: []
+    };
+    return {
+      package: packageName,
+      face: "host",
+      schemas,
+      model,
+      get invocations() {
+        return remoteInfo.descriptors;
+      }
+    };
+  }
+  async mountAppFiber(manifest, namespace, packageName, actions, contribution) {
+    const manager = this;
+    const disposers = [];
+    const createServiceClass = () => {
+      class DynamicAppCapabilityService extends TypertRemoteService {
+        constructor(serviceCtx) {
+          super(serviceCtx, namespace, { namespace });
+        }
+      }
+      for (const action of actions) {
+        const handlerFn = async function(input, signal) {
+          const invocation = this.ctx.invocation;
+          if (!action.readOnly && invocation && invocation.peer?.principal?.kind !== "owner") {
+            throw new RemoteError(
+              "app-center/forbidden",
+              `Forbidden: owner principal required to invoke mutating action "${namespace}/${action.name}".`,
+              { reason: "owner-required" }
+            );
+          }
+          const outcome = await manager.invokeCapability(
+            manifest.id,
+            action.name,
+            input,
+            void 0,
+            signal
+          );
+          if (!outcome.ok) {
+            throw new RemoteError(
+              "app-center/capability-failed",
+              outcome.error ?? `Action "${namespace}/${action.name}" failed.`,
+              { appId: manifest.id, action: action.name }
+            );
+          }
+          return outcome.result;
+        };
+        Object.defineProperty(DynamicAppCapabilityService.prototype, action.name, {
+          value: handlerFn,
+          writable: true,
+          configurable: true,
+          enumerable: false
+        });
+      }
+      return DynamicAppCapabilityService;
+    };
+    const maybeCordis = this.ctx;
+    if (Context.is(maybeCordis) && typeof maybeCordis.plugin === "function") {
+      const ServiceClass = createServiceClass();
+      const fork = maybeCordis.plugin((appCtx) => {
+        new ServiceClass(appCtx);
+        appCtx.inject(["typert"], (typertCtx) => {
+          const typert = typertCtx.get("typert");
+          if (!typert || typeof typert.register !== "function") return;
+          typert.register(contribution);
+        });
+      });
+      await fork;
+      disposers.push(async () => {
+        await fork.dispose();
+      });
+    } else {
+      const typert = getHostService(this.ctx, "typert");
+      if (typert && typeof typert.register === "function") {
+        const d = typert.register(contribution);
+        if (typeof d === "function") disposers.push(d);
+      }
+    }
+    return async () => {
+      for (const fn of disposers.splice(0).reverse()) {
+        await fn();
+      }
+      void packageName;
+    };
+  }
+  notifyChanged(appId) {
+    if (!this.options.onCapabilitiesChanged) return;
+    try {
+      this.options.onCapabilitiesChanged(appId, this.listExposedCapabilities());
+    } catch {
+    }
+  }
+};
 
 // src/host/bridge.ts
-import { spawn } from "node:child_process";
+import { spawn as spawn2 } from "node:child_process";
 import { createHash as createHash2, randomUUID } from "node:crypto";
-import { chmodSync as chmodSync3, existsSync as existsSync5, mkdirSync as mkdirSync4, readFileSync as readFileSync5, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
+import { chmodSync as chmodSync3, existsSync as existsSync6, mkdirSync as mkdirSync4, readFileSync as readFileSync5, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
 import { createServer } from "node:http";
-import { dirname as dirname3, join as join5, resolve as resolve5 } from "node:path";
+import { dirname as dirname3, join as join5, resolve as resolve6 } from "node:path";
 
 // src/host/live-activity.ts
-import { basename } from "node:path";
+import { basename as basename2 } from "node:path";
 var MAX_TRACKED_SESSIONS = 64;
 var MAX_RECENT_ACTIONS = 4;
 var MAX_DETAIL_LEN = 60;
@@ -78,7 +2806,7 @@ function sanitizeShort(input, maxLen = MAX_DETAIL_LEN) {
 }
 function safeBaseName(pathVal) {
   if (typeof pathVal !== "string" || !pathVal.trim()) return void 0;
-  const base = basename(pathVal.trim());
+  const base = basename2(pathVal.trim());
   return sanitizeShort(base, 48);
 }
 function safeCommandSummary(cmdVal) {
@@ -515,576 +3243,6 @@ function appendLiveStreamDraft(messages, draft) {
   return [...messages, draft];
 }
 
-// src/host/packager.ts
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { basename as basename2, delimiter, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { deflateSync } from "node:zlib";
-function sanitizeBundleName(name2, fallbackId) {
-  const cleaned = (name2 || "").replace(/[/\\:\0]/g, " ").replace(/^\.+/, "").replace(/\s+/g, " ").trim().slice(0, 64);
-  return cleaned || fallbackId || "DSHApp";
-}
-function sanitizeExecutableName(appId) {
-  const cleaned = (appId || "dsh-app").replace(/[^a-zA-Z0-9_-]/g, "-").replace(/^-+|-+$/g, "");
-  return cleaned || "dsh-app";
-}
-function getBundleIdentifier(appId) {
-  return `com.deepseek.dsh.app.${(appId || "app").replace(/[^a-zA-Z0-9.-]/g, "-")}`;
-}
-function normalizeSvgForIcon(svgSource) {
-  const openTagMatch = /<svg\b([^>]*)>/i.exec(svgSource);
-  if (!openTagMatch) return svgSource;
-  const fullTag = openTagMatch[0];
-  let attrs = openTagMatch[1];
-  const widthMatch = /\bwidth\s*=\s*["']\s*([0-9]+(?:\.[0-9]+)?)(?:px)?\s*["']/i.exec(attrs);
-  const heightMatch = /\bheight\s*=\s*["']\s*([0-9]+(?:\.[0-9]+)?)(?:px)?\s*["']/i.exec(attrs);
-  const hasViewBox = /\bviewBox\s*=\s*["'][^"']+["']/i.test(attrs);
-  const hasPreserveAspect = /\bpreserveAspectRatio\s*=\s*["'][^"']+["']/i.test(attrs);
-  if (!hasViewBox) {
-    const vbW = widthMatch ? widthMatch[1] : "1024";
-    const vbH = heightMatch ? heightMatch[1] : "1024";
-    attrs = `${attrs} viewBox="0 0 ${vbW} ${vbH}"`;
-  }
-  if (/\bwidth\s*=\s*["'][^"']*["']/i.test(attrs)) {
-    attrs = attrs.replace(/\bwidth\s*=\s*["'][^"']*["']/i, 'width="1024"');
-  } else {
-    attrs = `${attrs} width="1024"`;
-  }
-  if (/\bheight\s*=\s*["'][^"']*["']/i.test(attrs)) {
-    attrs = attrs.replace(/\bheight\s*=\s*["'][^"']*["']/i, 'height="1024"');
-  } else {
-    attrs = `${attrs} height="1024"`;
-  }
-  if (hasPreserveAspect) {
-    attrs = attrs.replace(
-      /\bpreserveAspectRatio\s*=\s*["'][^"']*["']/i,
-      'preserveAspectRatio="xMidYMid meet"'
-    );
-  } else {
-    attrs = `${attrs} preserveAspectRatio="xMidYMid meet"`;
-  }
-  const normalizedTag = `<svg${attrs}>`;
-  return svgSource.slice(0, openTagMatch.index) + normalizedTag + svgSource.slice(openTagMatch.index + fullTag.length);
-}
-function getBundlePath(appName, appId, applicationsDir) {
-  const targetDir = resolve(
-    applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join(homedir(), "Applications")
-  );
-  const safeName = sanitizeBundleName(appName, appId);
-  return join(targetDir, `${safeName}.app`);
-}
-function escapeXml(value) {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-}
-function buildInfoPlist(params) {
-  const { manifest, executableName } = params;
-  const bundleId = `com.deepseek.dsh.app.${manifest.id.replace(/[^a-zA-Z0-9.-]/g, "-")}`;
-  const isAgentTrayOnly = manifest.runtime?.window?.showOnLaunch === false && manifest.runtime?.tray?.enabled === true;
-  const lines = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
-    '<plist version="1.0">',
-    "<dict>",
-    "  <key>CFBundleDevelopmentRegion</key>",
-    "  <string>zh_CN</string>",
-    "  <key>CFBundleDisplayName</key>",
-    `  <string>${escapeXml(manifest.name)}</string>`,
-    "  <key>CFBundleExecutable</key>",
-    `  <string>${escapeXml(executableName)}</string>`,
-    "  <key>CFBundleIconFile</key>",
-    "  <string>AppIcon</string>",
-    "  <key>CFBundleIdentifier</key>",
-    `  <string>${escapeXml(bundleId)}</string>`,
-    "  <key>CFBundleInfoDictionaryVersion</key>",
-    "  <string>6.0</string>",
-    "  <key>CFBundleName</key>",
-    `  <string>${escapeXml(manifest.name)}</string>`,
-    "  <key>CFBundlePackageType</key>",
-    "  <string>APPL</string>",
-    "  <key>CFBundleShortVersionString</key>",
-    `  <string>${escapeXml(manifest.version || "0.1.0")}</string>`,
-    "  <key>CFBundleVersion</key>",
-    `  <string>${escapeXml(manifest.version || "0.1.0")}</string>`,
-    "  <key>LSMinimumSystemVersion</key>",
-    "  <string>13.0</string>",
-    "  <key>NSHighResolutionCapable</key>",
-    "  <true/>",
-    "  <key>NSUserNotificationAlertStyle</key>",
-    "  <string>alert</string>",
-    "  <key>DSHAppId</key>",
-    `  <string>${escapeXml(manifest.id)}</string>`
-  ];
-  if (isAgentTrayOnly) {
-    lines.push("  <key>LSUIElement</key>", "  <true/>");
-  }
-  lines.push("</dict>", "</plist>", "");
-  return lines.join("\n");
-}
-var CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n += 1) {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) {
-      c = (c & 1) !== 0 ? 3988292384 ^ c >>> 1 : c >>> 1;
-    }
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-function crc32(buf) {
-  let c = 4294967295;
-  for (let i = 0; i < buf.length; i += 1) {
-    c = CRC_TABLE[(c ^ buf[i]) & 255] ^ c >>> 8;
-  }
-  return (c ^ 4294967295) >>> 0;
-}
-function pngChunk(type, data) {
-  const typeBuf = Buffer.from(type, "ascii");
-  const lenBuf = Buffer.alloc(4);
-  lenBuf.writeUInt32BE(data.length, 0);
-  const crcBuf = Buffer.alloc(4);
-  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
-  return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
-}
-function generateFallbackIconPng(size = 512) {
-  const stride = size * 4 + 1;
-  const raw = Buffer.alloc(stride * size);
-  const margin = Math.floor(size * 0.09);
-  const inner = size - margin * 2;
-  const radius = Math.floor(inner * 0.22);
-  const cx = size / 2;
-  const cy = size / 2;
-  for (let y = 0; y < size; y += 1) {
-    const rowOff = y * stride;
-    raw[rowOff] = 0;
-    for (let x = 0; x < size; x += 1) {
-      const px = rowOff + 1 + x * 4;
-      const lx = x - margin;
-      const ly = y - margin;
-      let inside = lx >= 0 && ly >= 0 && lx < inner && ly < inner;
-      if (inside) {
-        const dx = lx < radius ? radius - lx : lx >= inner - radius ? lx - (inner - radius - 1) : 0;
-        const dy = ly < radius ? radius - ly : ly >= inner - radius ? ly - (inner - radius - 1) : 0;
-        if (dx > 0 && dy > 0 && dx * dx + dy * dy > radius * radius) {
-          inside = false;
-        }
-      }
-      if (!inside) {
-        raw[px] = 0;
-        raw[px + 1] = 0;
-        raw[px + 2] = 0;
-        raw[px + 3] = 0;
-        continue;
-      }
-      const t = (lx + ly) / (inner * 2);
-      let r = Math.round(92 + (75 - 92) * t);
-      let g = Math.round(183 + (99 - 183) * t);
-      let b = Math.round(255 + (222 - 255) * t);
-      const nx = Math.abs(x - cx) / (size * 0.22);
-      const ny = Math.abs(y - cy) / (size * 0.22);
-      if (Math.pow(nx, 0.7) + Math.pow(ny, 0.7) <= 1) {
-        r = 250;
-        g = 252;
-        b = 255;
-      }
-      raw[px] = r;
-      raw[px + 1] = g;
-      raw[px + 2] = b;
-      raw[px + 3] = 255;
-    }
-  }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(size, 0);
-  ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-  const idat = deflateSync(raw, { level: 6 });
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", idat),
-    pngChunk("IEND", Buffer.alloc(0))
-  ]);
-}
-function computeIconCacheKey(iconSourcePath) {
-  const hash = createHash("sha256");
-  hash.update("icns-cache-v1:");
-  if (iconSourcePath && existsSync(iconSourcePath)) {
-    const ext = extname(iconSourcePath).toLowerCase();
-    hash.update(ext + ":");
-    if (ext === ".svg") {
-      hash.update(normalizeSvgForIcon(readFileSync(iconSourcePath, "utf8")));
-    } else {
-      hash.update(readFileSync(iconSourcePath));
-    }
-  } else {
-    hash.update("fallback-v1");
-  }
-  return hash.digest("hex");
-}
-function generateIcns(iconSourcePath, destIcnsPath, iconCacheDir) {
-  let cacheFilePath = null;
-  if (iconCacheDir) {
-    try {
-      const cacheKey = computeIconCacheKey(iconSourcePath);
-      cacheFilePath = join(iconCacheDir, `${cacheKey}.icns`);
-      if (existsSync(cacheFilePath) && statSync(cacheFilePath).size > 0) {
-        copyFileSync(cacheFilePath, destIcnsPath);
-        return true;
-      }
-    } catch {
-      cacheFilePath = null;
-    }
-  }
-  const workDir = mkdtempSync(join(tmpdir(), "dsh-app-icon-"));
-  try {
-    let basePngPath = null;
-    if (iconSourcePath && existsSync(iconSourcePath)) {
-      const ext = extname(iconSourcePath).toLowerCase();
-      if (ext === ".icns") {
-        copyFileSync(iconSourcePath, destIcnsPath);
-        return true;
-      }
-      if (ext === ".png") {
-        basePngPath = iconSourcePath;
-      } else if (ext === ".svg") {
-        const normalizedSvgPath = join(workDir, "normalized-icon.svg");
-        const rawSvg = readFileSync(iconSourcePath, "utf8");
-        writeFileSync(normalizedSvgPath, normalizeSvgForIcon(rawSvg), "utf8");
-        const ql = spawnSync(
-          "/usr/bin/qlmanage",
-          ["-t", "-s", "1024", "-o", workDir, normalizedSvgPath],
-          { encoding: "utf8", timeout: 8e3 }
-        );
-        if (ql.status === 0) {
-          const expected = join(workDir, `${basename2(normalizedSvgPath)}.png`);
-          if (existsSync(expected)) {
-            basePngPath = expected;
-          } else {
-            const firstPng = readdirSync(workDir).find((f) => f.endsWith(".png"));
-            if (firstPng) basePngPath = join(workDir, firstPng);
-          }
-        }
-      }
-    }
-    if (!basePngPath || !existsSync(basePngPath)) {
-      basePngPath = join(workDir, "fallback.png");
-      writeFileSync(basePngPath, generateFallbackIconPng(512));
-    }
-    const iconsetDir = join(workDir, "AppIcon.iconset");
-    mkdirSync(iconsetDir, { recursive: true });
-    const sizes = [
-      [16, "icon_16x16.png"],
-      [32, "icon_16x16@2x.png"],
-      [32, "icon_32x32.png"],
-      [64, "icon_32x32@2x.png"],
-      [128, "icon_128x128.png"],
-      [256, "icon_128x128@2x.png"],
-      [256, "icon_256x256.png"],
-      [512, "icon_256x256@2x.png"],
-      [512, "icon_512x512.png"],
-      [1024, "icon_512x512@2x.png"]
-    ];
-    for (const [px, filename] of sizes) {
-      const res = spawnSync(
-        "/usr/bin/sips",
-        ["-z", String(px), String(px), basePngPath, "--out", join(iconsetDir, filename)],
-        { encoding: "utf8", timeout: 1e4 }
-      );
-      if (res.status !== 0) {
-        return false;
-      }
-    }
-    const iconutil = spawnSync(
-      "/usr/bin/iconutil",
-      ["-c", "icns", iconsetDir, "-o", destIcnsPath],
-      { encoding: "utf8", timeout: 15e3 }
-    );
-    const ok = iconutil.status === 0 && existsSync(destIcnsPath);
-    if (ok && cacheFilePath) {
-      try {
-        mkdirSync(iconCacheDir, { recursive: true });
-        copyFileSync(destIcnsPath, cacheFilePath);
-      } catch {
-      }
-    }
-    return ok;
-  } finally {
-    rmSync(workDir, { recursive: true, force: true });
-  }
-}
-var SDK_SYNC_FILES = [
-  "dsh-app-sdk.js",
-  "dsh-app-sdk.mjs",
-  "dsh-app-sdk.d.ts",
-  "dsh-ui.css",
-  "dsh-ui.js",
-  "dsh-quick-edit.js"
-];
-function syncSdkFiles(pluginRoot, destDirs) {
-  const synced = [];
-  for (const sdkFile of SDK_SYNC_FILES) {
-    const sdkSrc = join(pluginRoot, "sdk", sdkFile);
-    if (!existsSync(sdkSrc)) continue;
-    for (const destDir of destDirs) {
-      mkdirSync(destDir, { recursive: true });
-      copyFileSync(sdkSrc, join(destDir, sdkFile));
-    }
-    synced.push(sdkFile);
-  }
-  return synced;
-}
-function getMaxMtimeMs(dirOrFile) {
-  if (!existsSync(dirOrFile)) return 0;
-  let st;
-  try {
-    st = statSync(dirOrFile);
-  } catch {
-    return 0;
-  }
-  if (!st.isDirectory()) return st.mtimeMs;
-  let maxMs = st.mtimeMs;
-  for (const entry of readdirSync(dirOrFile, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name === ".git") continue;
-    const child = join(dirOrFile, entry.name);
-    const childMs = getMaxMtimeMs(child);
-    if (childMs > maxMs) maxMs = childMs;
-  }
-  return maxMs;
-}
-function getMinDistJsMtimeMs(distDir) {
-  if (!existsSync(distDir)) return 0;
-  const jsFiles = readdirSync(distDir).filter((f) => f.endsWith(".js"));
-  if (jsFiles.length === 0) return 0;
-  let minMs = Infinity;
-  for (const f of jsFiles) {
-    try {
-      const m = statSync(join(distDir, f)).mtimeMs;
-      if (m < minMs) minMs = m;
-    } catch {
-      return 0;
-    }
-  }
-  return Number.isFinite(minMs) ? minMs : 0;
-}
-function runAppBuildIfPresent(appDir, options) {
-  const buildScript = join(appDir, "scripts", "build.mjs");
-  if (!existsSync(buildScript)) return { ran: false };
-  if (!options?.force) {
-    const distDir = join(appDir, "ui", "dist");
-    const minDistMs = getMinDistJsMtimeMs(distDir);
-    if (minDistMs > 0) {
-      const newestInputMs = Math.max(
-        getMaxMtimeMs(join(appDir, "src")),
-        getMaxMtimeMs(buildScript),
-        getMaxMtimeMs(join(appDir, "tsconfig.json"))
-      );
-      if (newestInputMs > 0 && minDistMs >= newestInputMs) {
-        return { ran: false, skipped: true };
-      }
-    }
-  }
-  const env = { ...process.env };
-  const resolvedPluginRoot = options?.pluginRoot ? resolve(options.pluginRoot) : process.env.DSH_APP_CENTER_PLUGIN_ROOT;
-  if (resolvedPluginRoot) {
-    env.DSH_APP_CENTER_PLUGIN_ROOT = resolvedPluginRoot;
-    const pluginNodeModules = join(resolvedPluginRoot, "node_modules");
-    if (existsSync(pluginNodeModules)) {
-      env.NODE_PATH = env.NODE_PATH ? `${pluginNodeModules}${delimiter}${env.NODE_PATH}` : pluginNodeModules;
-    }
-  }
-  const res = spawnSync(process.execPath, [buildScript], {
-    cwd: appDir,
-    env,
-    encoding: "utf8",
-    timeout: 6e4
-  });
-  if (res.status !== 0) {
-    throw new Error(
-      `App TypeScript build failed (${buildScript}): ${(res.stderr || res.stdout || "unknown error").trim()}`
-    );
-  }
-  return { ran: true };
-}
-function packageApp(appDir, manifest, appToken, options) {
-  const applicationsDir = resolve(
-    options.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join(homedir(), "Applications")
-  );
-  mkdirSync(applicationsDir, { recursive: true });
-  const bundlePath = getBundlePath(manifest.name, manifest.id, applicationsDir);
-  const executableName = sanitizeExecutableName(manifest.id);
-  let sourceExecutable;
-  if (manifest.runtime?.type === "custom" && manifest.runtime.executable) {
-    const customPath = isAbsolute(manifest.runtime.executable) ? manifest.runtime.executable : resolve(appDir, manifest.runtime.executable);
-    if (!existsSync(customPath)) {
-      throw new Error(`Custom app executable not found: ${customPath}`);
-    }
-    sourceExecutable = customPath;
-  } else {
-    sourceExecutable = resolve(
-      options.shellBinaryPath ?? join(options.pluginRoot, "native", "bin", "dsh-app-shell")
-    );
-    if (!existsSync(sourceExecutable)) {
-      throw new Error(
-        `Native shell binary not found at ${sourceExecutable}. Build it via native/build.sh first.`
-      );
-    }
-  }
-  if (existsSync(bundlePath)) {
-    rmSync(bundlePath, { recursive: true, force: true });
-  }
-  const contentsDir = join(bundlePath, "Contents");
-  const macosDir = join(contentsDir, "MacOS");
-  const resourcesDir = join(contentsDir, "Resources");
-  mkdirSync(macosDir, { recursive: true });
-  mkdirSync(resourcesDir, { recursive: true });
-  const destExecutable = join(macosDir, executableName);
-  copyFileSync(sourceExecutable, destExecutable);
-  chmodSync(destExecutable, 493);
-  writeFileSync(
-    join(contentsDir, "Info.plist"),
-    buildInfoPlist({ manifest, executableName }),
-    "utf8"
-  );
-  const runtimeJsonPath = join(resourcesDir, "app-runtime.json");
-  writeFileSync(
-    runtimeJsonPath,
-    JSON.stringify(
-      {
-        appId: manifest.id,
-        appDir: resolve(appDir),
-        appToken
-      },
-      null,
-      2
-    ) + "\n",
-    { encoding: "utf8", mode: 384 }
-  );
-  chmodSync(runtimeJsonPath, 384);
-  syncSdkFiles(options.pluginRoot, [join(appDir, "sdk"), join(resourcesDir, "sdk")]);
-  const iconCandidate = manifest.icon ? resolve(appDir, manifest.icon) : null;
-  const iconCacheDir = join(
-    resolve(
-      options.dataDir ?? process.env.DSH_APP_CENTER_DIR ?? join(homedir(), ".dsh", "app-center")
-    ),
-    ".icon-cache"
-  );
-  const iconGenerated = generateIcns(iconCandidate, join(resourcesDir, "AppIcon.icns"), iconCacheDir);
-  let signed = false;
-  if (!options.skipCodesign && process.platform === "darwin") {
-    const signRes = spawnSync(
-      "/usr/bin/codesign",
-      ["--force", "--deep", "--sign", "-", bundlePath],
-      { encoding: "utf8", timeout: 3e4 }
-    );
-    if (signRes.status !== 0) {
-      throw new Error(
-        `codesign failed for ${bundlePath}: ${signRes.stderr || signRes.stdout || "unknown error"}`
-      );
-    }
-    signed = true;
-  }
-  return {
-    bundlePath,
-    executableName,
-    signed,
-    iconGenerated
-  };
-}
-function launchBundle(bundlePath) {
-  if (!existsSync(bundlePath)) {
-    throw new Error(`App bundle not found at ${bundlePath}. Package it first.`);
-  }
-  const res = spawnSync("/usr/bin/open", ["-a", bundlePath], {
-    encoding: "utf8",
-    timeout: 15e3
-  });
-  if (res.status !== 0) {
-    throw new Error(
-      `Failed to launch ${bundlePath}: ${res.stderr || res.stdout || "unknown error"}`
-    );
-  }
-  return { bundlePath, launched: true };
-}
-function findRunningAppPids(appId, bundlePath) {
-  if (process.platform !== "darwin") return [];
-  const executableName = sanitizeExecutableName(appId);
-  const exactExecPath = join(resolve(bundlePath), "Contents", "MacOS", executableName);
-  const res = spawnSync("/usr/bin/pgrep", ["-f", exactExecPath], {
-    encoding: "utf8",
-    timeout: 3e3
-  });
-  if (res.status !== 0 || !res.stdout) return [];
-  const pids = [];
-  for (const line of res.stdout.split(/\r?\n/)) {
-    const pid = Number(line.trim());
-    if (Number.isInteger(pid) && pid > 1 && pid !== process.pid) {
-      pids.push(pid);
-    }
-  }
-  return pids;
-}
-function quitRunningApp(appId, bundlePath) {
-  if (process.platform !== "darwin") {
-    return { quitAttempted: false, signaledPids: [] };
-  }
-  const bundleId = getBundleIdentifier(appId);
-  spawnSync(
-    "/usr/bin/osascript",
-    ["-e", `tell application id "${bundleId}" to quit`],
-    { encoding: "utf8", timeout: 3e3 }
-  );
-  const remaining = findRunningAppPids(appId, bundlePath);
-  const signaledPids = [];
-  for (const pid of remaining) {
-    try {
-      process.kill(pid, "SIGTERM");
-      signaledPids.push(pid);
-    } catch {
-    }
-  }
-  return { quitAttempted: true, signaledPids };
-}
-function reloadRunningAppUi(appId, bundlePath) {
-  const pids = findRunningAppPids(appId, bundlePath);
-  const signaledPids = [];
-  for (const pid of pids) {
-    try {
-      process.kill(pid, "SIGUSR1");
-      signaledPids.push(pid);
-    } catch {
-    }
-  }
-  return { signaled: signaledPids.length, pids: signaledPids };
-}
-function uninstallBundle(bundlePath, applicationsDir) {
-  const absBundle = resolve(bundlePath);
-  const absAppsDir = resolve(applicationsDir);
-  const rel = relative(absAppsDir, absBundle);
-  if (!absBundle.endsWith(".app") || !rel || rel.startsWith("..") || isAbsolute(rel)) {
-    throw new Error(`Refusing to uninstall bundle outside applicationsDir: ${bundlePath}`);
-  }
-  if (!existsSync(absBundle)) return false;
-  rmSync(absBundle, { recursive: true, force: true });
-  return true;
-}
-
 // src/host/presets.ts
 import { join as join2 } from "node:path";
 function presetIdForMode(mode) {
@@ -1176,28 +3334,18 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import {
   chmodSync as chmodSync2,
   cpSync,
-  existsSync as existsSync2,
+  existsSync as existsSync3,
   mkdirSync as mkdirSync2,
   readdirSync as readdirSync2,
   readFileSync as readFileSync2,
-  realpathSync,
+  realpathSync as realpathSync2,
   rmSync as rmSync2,
-  statSync as statSync2,
+  statSync as statSync3,
   writeFileSync as writeFileSync2
 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { dirname, join as join3, resolve as resolve2, sep } from "node:path";
+import { dirname, join as join3, resolve as resolve3, sep as sep2 } from "node:path";
 import { fileURLToPath } from "node:url";
-
-// src/host/types-dsh.ts
-function getHostService(ctx, serviceName) {
-  if (typeof ctx.get === "function") {
-    return ctx.get(serviceName);
-  }
-  return ctx[serviceName];
-}
-
-// src/host/registry.ts
 var APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 var MAX_INLINE_ICON_BYTES = 64 * 1024;
 var MAX_INLINE_RASTER_ICON_BYTES = 512 * 1024;
@@ -1308,10 +3456,10 @@ function derivePrimaryShortcut(manifest) {
   return void 0;
 }
 function resolvePluginRoot(startDir) {
-  let current = startDir ? resolve2(startDir) : dirname(fileURLToPath(import.meta.url));
+  let current = startDir ? resolve3(startDir) : dirname(fileURLToPath(import.meta.url));
   for (let i = 0; i < 6; i += 1) {
     const pkgPath = join3(current, "package.json");
-    if (existsSync2(pkgPath)) {
+    if (existsSync3(pkgPath)) {
       try {
         const parsed = JSON.parse(readFileSync2(pkgPath, "utf8"));
         if (parsed?.name === "dsh-app-center") {
@@ -1324,15 +3472,15 @@ function resolvePluginRoot(startDir) {
     if (parent === current) break;
     current = parent;
   }
-  return resolve2(dirname(fileURLToPath(import.meta.url)));
+  return resolve3(dirname(fileURLToPath(import.meta.url)));
 }
 function isValidAppId(appId) {
   return typeof appId === "string" && APP_ID_PATTERN.test(appId);
 }
 function normalizePathSafe(p) {
-  const abs = resolve2(p);
+  const abs = resolve3(p);
   try {
-    return existsSync2(abs) ? realpathSync(abs) : abs;
+    return existsSync3(abs) ? realpathSync2(abs) : abs;
   } catch {
     return abs;
   }
@@ -1340,7 +3488,7 @@ function normalizePathSafe(p) {
 function pathMatchesAppDir(cwd, appDirReal) {
   if (!cwd) return false;
   const cwdReal = normalizePathSafe(cwd);
-  return cwdReal === appDirReal || cwdReal.startsWith(appDirReal + sep);
+  return cwdReal === appDirReal || cwdReal.startsWith(appDirReal + sep2);
 }
 function writeJsonFile(filePath, data, mode) {
   mkdirSync2(dirname(filePath), { recursive: true });
@@ -1354,7 +3502,7 @@ function writeJsonFile(filePath, data, mode) {
   }
 }
 function readJsonFile(filePath, fallback) {
-  if (!existsSync2(filePath)) return fallback;
+  if (!existsSync3(filePath)) return fallback;
   try {
     return JSON.parse(readFileSync2(filePath, "utf8"));
   } catch {
@@ -1395,14 +3543,14 @@ var AppRegistry = class {
   pendingNavPath;
   statCache = /* @__PURE__ */ new Map();
   constructor(options) {
-    this.dataDir = resolve2(
+    this.dataDir = resolve3(
       options?.dataDir ?? process.env.DSH_APP_CENTER_DIR ?? join3(homedir2(), ".dsh", "app-center")
     );
     this.appsDir = join3(this.dataDir, "apps");
-    this.applicationsDir = resolve2(
+    this.applicationsDir = resolve3(
       options?.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join3(homedir2(), "Applications")
     );
-    this.pluginRoot = resolve2(options?.pluginRoot ?? resolvePluginRoot());
+    this.pluginRoot = resolve3(options?.pluginRoot ?? resolvePluginRoot());
     this.statePath = join3(this.dataDir, "state.json");
     this.tokensPath = join3(this.dataDir, "tokens.json");
     this.sessionsPath = join3(this.dataDir, "app-sessions.json");
@@ -1710,7 +3858,7 @@ var AppRegistry = class {
   }
   consumePendingNav() {
     const nav = this.peekPendingNav();
-    if (existsSync2(this.pendingNavPath)) {
+    if (existsSync3(this.pendingNavPath)) {
       try {
         rmSync2(this.pendingNavPath, { force: true });
       } catch {
@@ -1760,7 +3908,7 @@ var AppRegistry = class {
   readManifest(appId) {
     if (!isValidAppId(appId)) return null;
     const manifestPath = join3(this.appsDir, appId, "app.json");
-    if (!existsSync2(manifestPath)) return null;
+    if (!existsSync3(manifestPath)) return null;
     try {
       const raw = JSON.parse(readFileSync2(manifestPath, "utf8"));
       if (!raw || typeof raw !== "object") return null;
@@ -1788,7 +3936,8 @@ var AppRegistry = class {
         capabilities: normalizeCapabilities(raw.capabilities),
         permissions: {
           cuaPolicy: raw.permissions?.cuaPolicy === "allow_always" || raw.permissions?.cuaPolicy === "deny" ? raw.permissions.cuaPolicy : "ask"
-        }
+        },
+        ...normalizeProvidesConfig(raw.provides) ? { provides: normalizeProvidesConfig(raw.provides) } : {}
       };
     } catch {
       return null;
@@ -1813,13 +3962,13 @@ var AppRegistry = class {
     return normalized;
   }
   listAppIds() {
-    if (!existsSync2(this.appsDir)) return [];
+    if (!existsSync3(this.appsDir)) return [];
     const entries = readdirSync2(this.appsDir, { withFileTypes: true });
     const ids = [];
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       if (!isValidAppId(entry.name)) continue;
-      if (existsSync2(join3(this.appsDir, entry.name, "app.json"))) {
+      if (existsSync3(join3(this.appsDir, entry.name, "app.json"))) {
         ids.push(entry.name);
       }
     }
@@ -1832,14 +3981,14 @@ var AppRegistry = class {
     let baseId = slugifyAppId(params.name?.trim() || displayName);
     let appId = baseId;
     let attempt = 2;
-    while (existsSync2(join3(this.appsDir, appId))) {
+    while (existsSync3(join3(this.appsDir, appId))) {
       appId = `${baseId.slice(0, 50)}-${attempt}`;
       attempt += 1;
     }
     const appDir = this.getAppDir(appId);
     mkdirSync2(appDir, { recursive: true });
     const templateDir = join3(this.pluginRoot, "templates", "app");
-    if (existsSync2(templateDir)) {
+    if (existsSync3(templateDir)) {
       cpSync(templateDir, appDir, { recursive: true, force: true });
     }
     for (const sdkFile of [
@@ -1851,7 +4000,7 @@ var AppRegistry = class {
       "dsh-quick-edit.js"
     ]) {
       const sdkSrc = join3(this.pluginRoot, "sdk", sdkFile);
-      if (existsSync2(sdkSrc)) {
+      if (existsSync3(sdkSrc)) {
         const sdkDestDir = join3(appDir, "sdk");
         mkdirSync2(sdkDestDir, { recursive: true });
         cpSync(sdkSrc, join3(sdkDestDir, sdkFile), { force: true });
@@ -2108,7 +4257,7 @@ prototypes/
     };
     const saved = this.writeManifest(appId, manifest);
     const appToken = this.getOrCreateToken(appId);
-    if (!existsSync2(join3(appDir, ".git"))) {
+    if (!existsSync3(join3(appDir, ".git"))) {
       try {
         const res = spawnSync2("git", ["init", "-b", "main"], { cwd: appDir, encoding: "utf8", timeout: 3e3 });
         if (res.status !== 0) {
@@ -2128,7 +4277,7 @@ prototypes/
     const appDir = this.getAppDir(params.appId);
     const oldName = manifest.name;
     const oldBundlePath = getBundlePath(oldName, manifest.id, this.applicationsDir);
-    const oldBundleInstalled = existsSync2(oldBundlePath);
+    const oldBundleInstalled = existsSync3(oldBundlePath);
     let nextName = manifest.name;
     if (typeof params.name === "string") {
       const trimmed = params.name.trim().slice(0, 64);
@@ -2194,14 +4343,14 @@ prototypes/
     const quitFn = options?.quitRunningApp ?? quitRunningApp;
     const wantsBundle = nextDisplayMode === "app" || nextDisplayMode === "both";
     if (!wantsBundle) {
-      if (existsSync2(oldBundlePath)) {
+      if (existsSync3(oldBundlePath)) {
         try {
           quitFn(saved.id, oldBundlePath);
         } catch {
         }
         uninstallBundle(oldBundlePath, this.applicationsDir);
       }
-      if (newBundlePath !== oldBundlePath && existsSync2(newBundlePath)) {
+      if (newBundlePath !== oldBundlePath && existsSync3(newBundlePath)) {
         try {
           quitFn(saved.id, newBundlePath);
         } catch {
@@ -2210,15 +4359,15 @@ prototypes/
       }
     } else {
       const nameChanged = oldBundlePath !== newBundlePath;
-      if (nameChanged && existsSync2(oldBundlePath)) {
+      if (nameChanged && existsSync3(oldBundlePath)) {
         try {
           quitFn(saved.id, oldBundlePath);
         } catch {
         }
         uninstallBundle(oldBundlePath, this.applicationsDir);
       }
-      if (!existsSync2(newBundlePath) || nameChanged || iconChanged) {
-        if (existsSync2(newBundlePath)) {
+      if (!existsSync3(newBundlePath) || nameChanged || iconChanged) {
+        if (existsSync3(newBundlePath)) {
           try {
             quitFn(saved.id, newBundlePath);
           } catch {
@@ -2465,10 +4614,10 @@ prototypes/
     const appDirReal = normalizePathSafe(appDir);
     const tryReadSvg = (relPath) => {
       if (!relPath.toLowerCase().endsWith(".svg")) return void 0;
-      const iconPath = resolve2(appDir, relPath);
-      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync2(iconPath)) return void 0;
+      const iconPath = resolve3(appDir, relPath);
+      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync3(iconPath)) return void 0;
       try {
-        const st = statSync2(iconPath);
+        const st = statSync3(iconPath);
         if (!st.isFile() || st.size > MAX_INLINE_ICON_BYTES) return void 0;
         const content = readFileSync2(iconPath, "utf8");
         if (!content.includes("<svg") || /<script\b/i.test(content)) return void 0;
@@ -2484,10 +4633,10 @@ prototypes/
       else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) mime = "image/jpeg";
       else if (lower.endsWith(".webp")) mime = "image/webp";
       if (!mime) return void 0;
-      const iconPath = resolve2(appDir, relPath);
-      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync2(iconPath)) return void 0;
+      const iconPath = resolve3(appDir, relPath);
+      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync3(iconPath)) return void 0;
       try {
-        const st = statSync2(iconPath);
+        const st = statSync3(iconPath);
         if (!st.isFile() || st.size === 0 || st.size > MAX_INLINE_RASTER_ICON_BYTES) return void 0;
         const b64 = readFileSync2(iconPath).toString("base64");
         return `data:${mime};base64,${b64}`;
@@ -2508,7 +4657,7 @@ prototypes/
   buildSummary(manifest, sessions, bridgeHttpUrl) {
     const appDir = this.getAppDir(manifest.id);
     const bundlePath = getBundlePath(manifest.name, manifest.id, this.applicationsDir);
-    const bundleInstalled = existsSync2(bundlePath);
+    const bundleInstalled = existsSync3(bundlePath);
     const running = bundleInstalled ? findRunningAppPids(manifest.id, bundlePath).length > 0 : false;
     const runningSessionCount = sessions.build.filter((s) => s.running).length + sessions.runtime.filter((s) => s.running).length;
     const hasMainView = deriveHasMainView(manifest);
@@ -2549,7 +4698,8 @@ prototypes/
       updatedAt: manifest.updatedAt ?? manifest.createdAt ?? fallbackTime,
       buildSessionCount: sessions.build.length,
       runtimeSessionCount: sessions.runtime.length,
-      runningSessionCount
+      runningSessionCount,
+      ...manifest.provides?.actions?.length ? { exposedActions: manifest.provides.actions } : {}
     };
   }
   async countActiveSubagents(parentSessionId, ctx, signal) {
@@ -2636,7 +4786,7 @@ prototypes/
     this.removeHotkeysForApp(appId);
     if (options?.removeFiles) {
       const appDir = this.getAppDir(appId);
-      if (existsSync2(appDir)) {
+      if (existsSync3(appDir)) {
         rmSync2(appDir, { recursive: true, force: true });
       }
     }
@@ -2645,19 +4795,19 @@ prototypes/
 };
 
 // src/host/visual-files.ts
-import { existsSync as existsSync3, realpathSync as realpathSync2, statSync as statSync3, readFileSync as readFileSync3 } from "node:fs";
-import { extname as extname2, isAbsolute as isAbsolute2, relative as relative2, resolve as resolve3 } from "node:path";
+import { existsSync as existsSync4, realpathSync as realpathSync3, statSync as statSync4, readFileSync as readFileSync3 } from "node:fs";
+import { extname as extname2, isAbsolute as isAbsolute3, relative as relative2, resolve as resolve4 } from "node:path";
 var MAX_VISUAL_FILE_BYTES = 256 * 1024;
 function isContainedIn(targetRealPath, rootPath) {
   if (!rootPath) return false;
   let rootReal;
   try {
-    rootReal = existsSync3(rootPath) ? realpathSync2(rootPath) : resolve3(rootPath);
+    rootReal = existsSync4(rootPath) ? realpathSync3(rootPath) : resolve4(rootPath);
   } catch {
-    rootReal = resolve3(rootPath);
+    rootReal = resolve4(rootPath);
   }
   const rel = relative2(rootReal, targetRealPath);
-  return rel === "" || !rel.startsWith("..") && !isAbsolute2(rel);
+  return rel === "" || !rel.startsWith("..") && !isAbsolute3(rel);
 }
 function readVisualHtmlFile(options) {
   const raw = typeof options.visualPath === "string" ? options.visualPath.trim() : "";
@@ -2678,16 +4828,16 @@ function readVisualHtmlFile(options) {
     throw new Error("No allowed root directories configured for visual file read");
   }
   let candidate;
-  if (isAbsolute2(raw)) {
-    candidate = resolve3(raw);
+  if (isAbsolute3(raw)) {
+    candidate = resolve4(raw);
   } else {
     const baseDir = options.sessionCwd || options.appDir || options.dataDir;
-    candidate = resolve3(baseDir, raw);
+    candidate = resolve4(baseDir, raw);
   }
-  if (!existsSync3(candidate)) {
+  if (!existsSync4(candidate)) {
     throw new Error(`Visual file not found: ${raw}`);
   }
-  const realTarget = realpathSync2(candidate);
+  const realTarget = realpathSync3(candidate);
   const realExt = extname2(realTarget).toLowerCase();
   if (realExt !== ".html" && realExt !== ".htm") {
     throw new Error("Resolved visual file target must be .html or .htm");
@@ -2696,7 +4846,7 @@ function readVisualHtmlFile(options) {
   if (!withinAllowedRoot) {
     throw new Error("Access denied: visualPath escapes allowed session/app directories");
   }
-  const st = statSync3(realTarget);
+  const st = statSync4(realTarget);
   if (!st.isFile()) {
     throw new Error("visualPath must point to a regular file");
   }
@@ -2716,20 +4866,20 @@ function readVisualHtmlFile(options) {
 import { execFile } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import {
-  existsSync as existsSync4,
+  existsSync as existsSync5,
   mkdirSync as mkdirSync3,
   readdirSync as readdirSync3,
   readFileSync as readFileSync4,
-  realpathSync as realpathSync3,
+  realpathSync as realpathSync4,
   renameSync,
   rmSync as rmSync3,
-  statSync as statSync4,
+  statSync as statSync5,
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
 import { homedir as homedir3 } from "node:os";
-import { basename as basename3, dirname as dirname2, extname as extname3, isAbsolute as isAbsolute3, join as join4, relative as relative3, resolve as resolve4, sep as sep2 } from "node:path";
+import { basename as basename3, dirname as dirname2, extname as extname3, isAbsolute as isAbsolute4, join as join4, relative as relative3, resolve as resolve5, sep as sep3 } from "node:path";
 import { promisify } from "node:util";
 var execFileAsync = promisify(execFile);
 var MAX_SYSTEM_FILE_BYTES = 50 * 1024 * 1024;
@@ -2763,7 +4913,7 @@ function getMimeType(filePath) {
   return MIME_TYPES[extname3(filePath).toLowerCase()] ?? "application/octet-stream";
 }
 function resolveJailedFile(rootDir, relUrlPath) {
-  const realRoot = existsSync4(rootDir) ? realpathSync3(rootDir) : resolve4(rootDir);
+  const realRoot = existsSync5(rootDir) ? realpathSync4(rootDir) : resolve5(rootDir);
   let decoded = "";
   try {
     decoded = decodeURIComponent(relUrlPath);
@@ -2774,16 +4924,16 @@ function resolveJailedFile(rootDir, relUrlPath) {
   if (!cleanRel || cleanRel.includes("\0") || cleanRel.split("/").includes("..")) {
     return null;
   }
-  const candidate = resolve4(realRoot, cleanRel);
-  if (candidate !== realRoot && !candidate.startsWith(realRoot + sep2)) {
+  const candidate = resolve5(realRoot, cleanRel);
+  if (candidate !== realRoot && !candidate.startsWith(realRoot + sep3)) {
     return null;
   }
-  if (!existsSync4(candidate)) return null;
-  const realCandidate = realpathSync3(candidate);
-  if (realCandidate !== realRoot && !realCandidate.startsWith(realRoot + sep2)) {
+  if (!existsSync5(candidate)) return null;
+  const realCandidate = realpathSync4(candidate);
+  if (realCandidate !== realRoot && !realCandidate.startsWith(realRoot + sep3)) {
     return null;
   }
-  const st = statSync4(realCandidate);
+  const st = statSync5(realCandidate);
   if (!st.isFile()) return null;
   return realCandidate;
 }
@@ -2792,11 +4942,11 @@ function resolveGenuiAssetFile(pluginRoot, filename) {
   if (!GENUI_ASSET_FILENAME_RE.test(filename)) return null;
   let pkgJsonPath = null;
   try {
-    const req = createRequire(join4(resolve4(pluginRoot), "package.json"));
+    const req = createRequire(join4(resolve5(pluginRoot), "package.json"));
     pkgJsonPath = req.resolve("@changfenhuang/dsh-genui/package.json");
   } catch {
-    const direct = join4(resolve4(pluginRoot), "node_modules", "@changfenhuang", "dsh-genui", "package.json");
-    if (existsSync4(direct)) pkgJsonPath = direct;
+    const direct = join4(resolve5(pluginRoot), "node_modules", "@changfenhuang", "dsh-genui", "package.json");
+    if (existsSync5(direct)) pkgJsonPath = direct;
   }
   if (!pkgJsonPath) return null;
   const assetsDir = join4(dirname2(pkgJsonPath), "lib", "assets");
@@ -2830,25 +4980,25 @@ var BLOCKED_PATH_PREFIXES = () => {
     "/etc/sudoers",
     "/private/etc/shadow",
     "/private/etc/sudoers"
-  ].map((p) => resolve4(p));
+  ].map((p) => resolve5(p));
 };
 function isBlockedSensitivePath(targetPath) {
-  const abs = resolve4(targetPath);
+  const abs = resolve5(targetPath);
   let real = abs;
   try {
-    if (existsSync4(abs)) {
-      real = realpathSync3(abs);
+    if (existsSync5(abs)) {
+      real = realpathSync4(abs);
     } else {
       const parent = dirname2(abs);
-      if (existsSync4(parent)) {
-        real = join4(realpathSync3(parent), basename3(abs));
+      if (existsSync5(parent)) {
+        real = join4(realpathSync4(parent), basename3(abs));
       }
     }
   } catch {
     real = abs;
   }
   for (const blocked of BLOCKED_PATH_PREFIXES()) {
-    if (abs === blocked || abs.startsWith(blocked + sep2) || real === blocked || real.startsWith(blocked + sep2)) {
+    if (abs === blocked || abs.startsWith(blocked + sep3) || real === blocked || real.startsWith(blocked + sep3)) {
       return true;
     }
   }
@@ -2857,14 +5007,14 @@ function isBlockedSensitivePath(targetPath) {
 function resolveAppSystemPath(appDir, inputPath, opts) {
   const raw = typeof inputPath === "string" ? inputPath.trim() : "";
   if (!raw) {
-    if (opts?.allowDefaultToAppDir) return resolve4(appDir);
+    if (opts?.allowDefaultToAppDir) return resolve5(appDir);
     throw new Error("path is required.");
   }
   if (raw.includes("\0")) {
     throw new Error("Invalid path.");
   }
   const expanded = raw.startsWith("~/") ? join4(homedir3(), raw.slice(2)) : raw;
-  const resolvedPath = isAbsolute3(expanded) ? resolve4(expanded) : resolve4(appDir, expanded);
+  const resolvedPath = isAbsolute4(expanded) ? resolve5(expanded) : resolve5(appDir, expanded);
   if (isBlockedSensitivePath(resolvedPath)) {
     throw new Error(`Access denied to protected system path: ${resolvedPath}`);
   }
@@ -2886,8 +5036,8 @@ async function systemPickFile(opts) {
   if (!chooseDir && exts.length > 0) {
     clauses.push(`of type {${exts.map((e) => `"${e}"`).join(", ")}}`);
   }
-  if (opts.defaultDir && existsSync4(opts.defaultDir)) {
-    clauses.push(`default location (POSIX file "${escapeAppleScriptString(resolve4(opts.defaultDir))}")`);
+  if (opts.defaultDir && existsSync5(opts.defaultDir)) {
+    clauses.push(`default location (POSIX file "${escapeAppleScriptString(resolve5(opts.defaultDir))}")`);
   }
   const cmd = chooseDir ? `choose folder ${clauses.join(" ")}` : `choose file ${clauses.join(" ")}`;
   const script = multiple ? `try
@@ -2924,8 +5074,8 @@ async function systemSaveFile(opts) {
   if (opts.defaultName && opts.defaultName.trim()) {
     clauses.push(`default name "${escapeAppleScriptString(opts.defaultName.trim())}"`);
   }
-  if (opts.defaultDir && existsSync4(opts.defaultDir)) {
-    clauses.push(`default location (POSIX file "${escapeAppleScriptString(resolve4(opts.defaultDir))}")`);
+  if (opts.defaultDir && existsSync5(opts.defaultDir)) {
+    clauses.push(`default location (POSIX file "${escapeAppleScriptString(resolve5(opts.defaultDir))}")`);
   }
   const script = `try
 set p to choose file name ${clauses.join(" ")}
@@ -2945,10 +5095,10 @@ end try`;
 }
 function systemReadFile(appDir, opts) {
   const filePath = resolveAppSystemPath(appDir, opts.path);
-  if (!existsSync4(filePath)) {
+  if (!existsSync5(filePath)) {
     throw new Error(`File not found: ${filePath}`);
   }
-  const st = statSync4(filePath);
+  const st = statSync5(filePath);
   if (!st.isFile()) {
     throw new Error(`Not a regular file: ${filePath}`);
   }
@@ -2984,15 +5134,15 @@ function systemWriteFile(appDir, opts) {
   };
 }
 function assertNotProtectedRootTarget(appDir, targetPath, verb) {
-  const absTarget = resolve4(targetPath);
-  const realTarget = existsSync4(absTarget) ? realpathSync3(absTarget) : absTarget;
+  const absTarget = resolve5(targetPath);
+  const realTarget = existsSync5(absTarget) ? realpathSync4(absTarget) : absTarget;
   const protectedDirs = [
     "/",
-    resolve4(homedir3()),
-    resolve4(appDir)
-  ].map((p) => existsSync4(p) ? realpathSync3(p) : resolve4(p));
+    resolve5(homedir3()),
+    resolve5(appDir)
+  ].map((p) => existsSync5(p) ? realpathSync4(p) : resolve5(p));
   for (const prot of protectedDirs) {
-    if (realTarget === prot || prot.startsWith(realTarget + sep2) || absTarget === prot || prot.startsWith(absTarget + sep2)) {
+    if (realTarget === prot || prot.startsWith(realTarget + sep3) || absTarget === prot || prot.startsWith(absTarget + sep3)) {
       throw new Error(`Refusing to ${verb} protected root or ancestor directory: ${absTarget}`);
     }
   }
@@ -3000,10 +5150,10 @@ function assertNotProtectedRootTarget(appDir, targetPath, verb) {
 function systemDeleteFile(appDir, opts) {
   const filePath = resolveAppSystemPath(appDir, opts.path);
   assertNotProtectedRootTarget(appDir, filePath, "delete");
-  if (!existsSync4(filePath)) {
+  if (!existsSync5(filePath)) {
     throw new Error(`Path not found: ${filePath}`);
   }
-  const st = statSync4(filePath);
+  const st = statSync5(filePath);
   if (st.isDirectory() && opts.recursive !== true) {
     throw new Error(`Refusing to delete directory without recursive: true (${filePath})`);
   }
@@ -3015,10 +5165,10 @@ function systemRenameFile(appDir, opts) {
   const toPath = resolveAppSystemPath(appDir, opts.to);
   assertNotProtectedRootTarget(appDir, fromPath, "rename");
   assertNotProtectedRootTarget(appDir, toPath, "overwrite");
-  if (!existsSync4(fromPath)) {
+  if (!existsSync5(fromPath)) {
     throw new Error(`Source path not found: ${fromPath}`);
   }
-  if (fromPath !== toPath && existsSync4(toPath) && opts.overwrite !== true) {
+  if (fromPath !== toPath && existsSync5(toPath) && opts.overwrite !== true) {
     throw new Error(`Destination already exists: ${toPath}`);
   }
   mkdirSync3(dirname2(toPath), { recursive: true });
@@ -3032,10 +5182,10 @@ function systemMkdir(appDir, opts) {
 }
 function systemListDir(appDir, opts) {
   const targetDir = resolveAppSystemPath(appDir, opts.path, { allowDefaultToAppDir: true });
-  if (!existsSync4(targetDir)) {
+  if (!existsSync5(targetDir)) {
     return { ok: true, path: targetDir, entries: [] };
   }
-  const st = statSync4(targetDir);
+  const st = statSync5(targetDir);
   if (!st.isDirectory()) {
     throw new Error(`Not a directory: ${targetDir}`);
   }
@@ -3056,7 +5206,7 @@ function systemListDir(appDir, opts) {
       const full = join4(dir, dirent.name);
       let childStat;
       try {
-        childStat = statSync4(full);
+        childStat = statSync5(full);
       } catch {
         continue;
       }
@@ -3083,7 +5233,7 @@ function systemListDir(appDir, opts) {
 }
 async function systemRevealInFinder(appDir, targetPath) {
   const resolved = resolveAppSystemPath(appDir, targetPath);
-  if (!existsSync4(resolved)) {
+  if (!existsSync5(resolved)) {
     throw new Error(`Path not found: ${resolved}`);
   }
   if (process.platform === "darwin") {
@@ -3104,7 +5254,7 @@ async function systemOpenExternal(appDir, target) {
     throw new Error(`Unsupported URL scheme: ${raw.split(":")[0]}`);
   }
   const resolved = resolveAppSystemPath(appDir, raw);
-  if (!existsSync4(resolved)) {
+  if (!existsSync5(resolved)) {
     throw new Error(`File not found: ${resolved}`);
   }
   if (process.platform === "darwin") {
@@ -4629,9 +6779,9 @@ var AsyncConcurrencyQueue = class {
       this.active += 1;
       return Promise.resolve(this.createRelease());
     }
-    return new Promise((resolve10, reject) => {
+    return new Promise((resolve11, reject) => {
       const waiter = {
-        resolve: resolve10,
+        resolve: resolve11,
         reject,
         signal,
         settled: false
@@ -5236,28 +7386,42 @@ function encodeWsFrame(opcode, payload) {
 var WsClient = class {
   socket;
   appId;
+  registeredCapabilities = /* @__PURE__ */ new Set();
+  onCloseCb;
   buffer = Buffer.alloc(0);
   fragmentedOpcode = null;
   fragmentedChunks = [];
   closed = false;
+  closeNotified = false;
   subscriptions = /* @__PURE__ */ new Map();
   constructor(socket, appId, onMessage, onClose) {
     this.socket = socket;
     this.appId = appId;
+    this.onCloseCb = onClose;
     socket.on("data", (chunk) => {
       if (this.closed) return;
       this.buffer = Buffer.concat([this.buffer, chunk]);
       this.drainFrames(onMessage);
     });
     const cleanup = () => {
-      if (this.closed) return;
       this.closed = true;
       this.clearSubscriptions();
-      onClose(this);
+      this.notifyClosedOnce();
     };
     socket.on("close", cleanup);
     socket.on("end", cleanup);
     socket.on("error", cleanup);
+  }
+  get isClosed() {
+    return this.closed || this.socket.destroyed;
+  }
+  notifyClosedOnce() {
+    if (this.closeNotified) return;
+    this.closeNotified = true;
+    try {
+      this.onCloseCb(this);
+    } catch {
+    }
   }
   sendJson(payload) {
     if (this.closed || this.socket.destroyed) return;
@@ -5295,7 +7459,10 @@ var WsClient = class {
     this.subscriptions.clear();
   }
   close(code = 1e3) {
-    if (this.closed) return;
+    if (this.closed) {
+      this.notifyClosedOnce();
+      return;
+    }
     this.closed = true;
     this.clearSubscriptions();
     try {
@@ -5305,6 +7472,7 @@ var WsClient = class {
     } catch {
     }
     this.socket.destroy();
+    this.notifyClosedOnce();
   }
   drainFrames(onMessage) {
     while (this.buffer.length >= 2) {
@@ -5453,6 +7621,12 @@ var CapabilityBridge = class {
   wsPollIntervalMs;
   runtimeFilePath;
   wsClients = /* @__PURE__ */ new Set();
+  wsAppWaiters = /* @__PURE__ */ new Map();
+  pendingUiCapabilities = /* @__PURE__ */ new Map();
+  capabilitiesProvider = null;
+  onPendingNav;
+  onHotkeyTriggered;
+  onHiddenSessionsChanged;
   buildPanels = /* @__PURE__ */ new Map();
   pendingBuildPanelSessions = /* @__PURE__ */ new Map();
   // sessionId -> appId (claimed before spawn)
@@ -5473,8 +7647,205 @@ var CapabilityBridge = class {
     this.host = options?.host ?? "127.0.0.1";
     this.requestedPort = options?.port ?? 0;
     this.wsPollIntervalMs = options?.wsPollIntervalMs ?? 750;
+    this.onPendingNav = options?.onPendingNav;
+    this.onHotkeyTriggered = options?.onHotkeyTriggered;
+    this.onHiddenSessionsChanged = options?.onHiddenSessionsChanged;
     this.runtimeFilePath = join5(registry.dataDir, "runtime.json");
     this.attachBuildPanelQuestionListener();
+  }
+  setCapabilitiesProvider(provider) {
+    this.capabilitiesProvider = provider;
+  }
+  hasAppWsClient(appId) {
+    for (const client of this.wsClients) {
+      if (client.appId === appId && !client.isClosed) return true;
+    }
+    return false;
+  }
+  waitForAppWsClient(appId, timeoutMs, signal) {
+    if (this.hasAppWsClient(appId)) return Promise.resolve(true);
+    if (signal?.aborted) return Promise.resolve(false);
+    return new Promise((resolvePromise) => {
+      let settled = false;
+      const done = (connected) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        const set2 = this.wsAppWaiters.get(appId);
+        if (set2) {
+          set2.delete(onConnect);
+          if (set2.size === 0) this.wsAppWaiters.delete(appId);
+        }
+        resolvePromise(connected);
+      };
+      const onConnect = () => done(true);
+      const onAbort = () => done(false);
+      const timer = setTimeout(() => done(false), Math.max(200, timeoutMs));
+      if (typeof timer.unref === "function") timer.unref();
+      signal?.addEventListener("abort", onAbort, { once: true });
+      let set = this.wsAppWaiters.get(appId);
+      if (!set) {
+        set = /* @__PURE__ */ new Set();
+        this.wsAppWaiters.set(appId, set);
+      }
+      set.add(onConnect);
+    });
+  }
+  notifyAppWsWaiters(appId) {
+    const set = this.wsAppWaiters.get(appId);
+    if (!set || set.size === 0) return;
+    for (const cb of [...set]) {
+      try {
+        cb();
+      } catch {
+      }
+    }
+  }
+  invokeAppUiCapability(appId, action, input, timeoutMs, signal) {
+    const candidates = [];
+    for (const client of this.wsClients) {
+      if (client.appId === appId && !client.isClosed) candidates.push(client);
+    }
+    if (candidates.length === 0) {
+      return Promise.resolve({ ok: false, error: `No connected WebSocket client for app "${appId}".` });
+    }
+    const target = [...candidates].reverse().find((c) => c.registeredCapabilities.has(action)) ?? candidates[candidates.length - 1];
+    if (signal?.aborted) {
+      return Promise.resolve({ ok: false, error: "Capability invocation aborted." });
+    }
+    const requestId = randomUUID();
+    return new Promise((resolvePromise) => {
+      const finish = (outcome) => {
+        const entry = this.pendingUiCapabilities.get(requestId);
+        if (!entry) return;
+        this.pendingUiCapabilities.delete(requestId);
+        clearTimeout(entry.timer);
+        entry.cleanupAbort?.();
+        resolvePromise(outcome);
+      };
+      const timer = setTimeout(() => {
+        finish({
+          ok: false,
+          error: `UI RPC capability "${appId}/${action}" timed out after ${timeoutMs}ms.`
+        });
+      }, Math.max(500, timeoutMs));
+      if (typeof timer.unref === "function") timer.unref();
+      const onAbort = () => {
+        finish({ ok: false, error: `UI RPC capability "${appId}/${action}" was cancelled.` });
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.pendingUiCapabilities.set(requestId, {
+        appId,
+        resolve: finish,
+        timer,
+        cleanupAbort: () => signal?.removeEventListener("abort", onAbort)
+      });
+      target.sendJson({
+        type: "capability:invoke",
+        requestId,
+        appId,
+        action,
+        input
+      });
+    });
+  }
+  async completeLlmDirect(options) {
+    const llm = getHostService(this.ctx, "llm");
+    if (typeof llm?.stream !== "function") {
+      throw new Error("DSH direct llm.stream service is not available.");
+    }
+    const role = options.role === "auxiliary" ? "auxiliary" : "primary";
+    const resolvedModel = parseModelSelection(options.model) ?? (await resolveAppModelsState(this.ctx, this.registry)).state.effective[role] ?? void 0;
+    if (!resolvedModel) {
+      throw new Error("No LLM model is configured or available in DSH.");
+    }
+    const body = options;
+    const structuredSpec = resolveStructuredJsonSpec(body);
+    const effectiveSignal = options.signal ?? new AbortController().signal;
+    let genOpts = buildDirectLlmOptions(body, resolvedModel, effectiveSignal, structuredSpec);
+    const release = await this.llmQueue.acquire(effectiveSignal);
+    try {
+      genOpts = await materializeLlmImageParts(this.ctx, genOpts);
+      let text = "";
+      let reasoning = "";
+      let finishReason = "stop";
+      let usage;
+      for await (const chunk of llm.stream(genOpts)) {
+        if (effectiveSignal.aborted) throw new Error("LLM request aborted");
+        if (!chunk || typeof chunk !== "object") continue;
+        if (chunk.type === "text-delta" && typeof chunk.text === "string") text += chunk.text;
+        else if (chunk.type === "reasoning-delta" && typeof chunk.text === "string") reasoning += chunk.text;
+        else if (chunk.type === "usage" && chunk.usage) usage = chunk.usage;
+        else if (chunk.type === "finish" && chunk.reason) {
+          finishReason = typeof chunk.reason.kind === "string" ? chunk.reason.kind : "stop";
+        }
+      }
+      const parsedOut = structuredSpec ? parseStrictJsonOutput(text) : void 0;
+      const parsedJson = parsedOut?.ok ? parsedOut.value : void 0;
+      return {
+        ok: true,
+        text,
+        ...parsedJson !== void 0 ? { parsedJson, jsonMode: "native", jsonRetries: 0 } : {},
+        ...reasoning ? { reasoning } : {},
+        finishReason,
+        ...usage ? { usage } : {},
+        model: resolvedModel
+      };
+    } finally {
+      release();
+    }
+  }
+  async streamLlmDirect(options, onChunk) {
+    const llm = getHostService(this.ctx, "llm");
+    if (typeof llm?.stream !== "function") {
+      throw new Error("DSH direct llm.stream service is not available.");
+    }
+    const role = options.role === "auxiliary" ? "auxiliary" : "primary";
+    const resolvedModel = parseModelSelection(options.model) ?? (await resolveAppModelsState(this.ctx, this.registry)).state.effective[role] ?? void 0;
+    if (!resolvedModel) {
+      throw new Error("No LLM model is configured or available in DSH.");
+    }
+    const body = options;
+    const structuredSpec = resolveStructuredJsonSpec(body);
+    const effectiveSignal = options.signal ?? new AbortController().signal;
+    let genOpts = buildDirectLlmOptions(body, resolvedModel, effectiveSignal, structuredSpec);
+    const release = await this.llmQueue.acquire(effectiveSignal);
+    try {
+      genOpts = await materializeLlmImageParts(this.ctx, genOpts);
+      let text = "";
+      let reasoning = "";
+      let finishReason = "stop";
+      let usage;
+      for await (const chunk of llm.stream(genOpts)) {
+        if (effectiveSignal.aborted) throw new Error("LLM stream aborted");
+        if (!chunk || typeof chunk !== "object") continue;
+        if (chunk.type === "text-delta" && typeof chunk.text === "string") {
+          text += chunk.text;
+          onChunk?.({ type: "text-delta", text: chunk.text });
+        } else if (chunk.type === "reasoning-delta" && typeof chunk.text === "string") {
+          reasoning += chunk.text;
+          onChunk?.({ type: "reasoning-delta", text: chunk.text });
+        } else if (chunk.type === "usage" && chunk.usage) {
+          usage = chunk.usage;
+          onChunk?.({ type: "usage", usage });
+        } else if (chunk.type === "finish" && chunk.reason) {
+          finishReason = typeof chunk.reason.kind === "string" ? chunk.reason.kind : "stop";
+        }
+      }
+      const donePayload = {
+        ok: true,
+        text,
+        ...reasoning ? { reasoning } : {},
+        finishReason,
+        ...usage ? { usage } : {},
+        model: resolvedModel
+      };
+      onChunk?.({ type: "done", ...donePayload });
+      return donePayload;
+    } finally {
+      release();
+    }
   }
   getLlmQueueStats() {
     return this.llmQueue.getStats();
@@ -5506,19 +7877,19 @@ var CapabilityBridge = class {
       this.handleUpgrade(req, socket);
     });
     this.server = server;
-    await new Promise((resolve10, reject) => {
+    await new Promise((resolve11, reject) => {
       server.once("error", reject);
       server.listen(this.requestedPort, this.host, () => {
         server.removeListener("error", reject);
-        resolve10();
+        resolve11();
       });
     });
     if (this.stopped) {
       this.server = null;
       this.boundPort = 0;
       server.closeAllConnections?.();
-      await new Promise((resolve10) => {
-        server.close(() => resolve10());
+      await new Promise((resolve11) => {
+        server.close(() => resolve11());
       });
       return {
         running: false,
@@ -5559,7 +7930,7 @@ var CapabilityBridge = class {
   broadcastToApp(appId, payload) {
     let sent = 0;
     for (const client of this.wsClients) {
-      if (client.appId === appId) {
+      if (client.appId === appId && !client.isClosed) {
         client.sendJson(payload);
         sent += 1;
       }
@@ -5726,7 +8097,12 @@ var CapabilityBridge = class {
       entry.handoff();
     }
     this.pendingPanelQuestions.clear();
-    for (const client of this.wsClients) {
+    for (const entry of [...this.pendingUiCapabilities.values()]) {
+      entry.resolve({ ok: false, error: "Capability Bridge is stopping." });
+    }
+    this.pendingUiCapabilities.clear();
+    this.wsAppWaiters.clear();
+    for (const client of [...this.wsClients]) {
       client.close(1001);
     }
     this.wsClients.clear();
@@ -5742,11 +8118,11 @@ var CapabilityBridge = class {
       this.server = null;
       this.boundPort = 0;
       srv.closeAllConnections?.();
-      await new Promise((resolve10) => {
-        srv.close(() => resolve10());
+      await new Promise((resolve11) => {
+        srv.close(() => resolve11());
       });
     }
-    if (existsSync5(this.runtimeFilePath)) {
+    if (existsSync6(this.runtimeFilePath)) {
       try {
         const parsed = JSON.parse(readFileSync5(this.runtimeFilePath, "utf8"));
         if (parsed.pid === process.pid) {
@@ -5886,7 +8262,7 @@ var CapabilityBridge = class {
       }
     }
     const shellBin = join5(this.registry.pluginRoot, "native", "bin", "dsh-app-shell");
-    if (!existsSync5(shellBin)) return false;
+    if (!existsSync6(shellBin)) return false;
     const token = this.registry.getOrCreateToken(appId);
     const panelUrl = `http://${this.host}:${this.boundPort}/v1/ui/build-panel?appId=${encodeURIComponent(appId)}&sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(token)}`;
     const payload = {
@@ -5901,7 +8277,7 @@ var CapabilityBridge = class {
     };
     const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
     try {
-      const child = spawn(shellBin, ["--build-panel", "--build-panel-payload", encoded], {
+      const child = spawn2(shellBin, ["--build-panel", "--build-panel-payload", encoded], {
         stdio: "ignore",
         detached: false
       });
@@ -6156,16 +8532,23 @@ var CapabilityBridge = class {
             const manifest = this.registry.readManifest(targetAppId);
             if (manifest) {
               const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir);
-              if (manifest.displayMode === "app" && existsSync5(bundlePath)) {
+              if (manifest.displayMode === "app" && existsSync6(bundlePath)) {
                 try {
                   launchBundle(bundlePath);
                 } catch {
                 }
               } else {
-                this.registry.writePendingNav({ view: "detail", appId: targetAppId });
+                const nav = this.registry.writePendingNav({ view: "detail", appId: targetAppId });
+                this.onPendingNav?.(nav);
               }
             }
           }
+          this.onHotkeyTriggered?.({
+            bindingId: typeof body.bindingId === "string" ? body.bindingId : "",
+            appId: targetAppId,
+            action,
+            shortcut: typeof body.shortcut === "string" ? body.shortcut : void 0
+          });
           this.broadcastToApp(targetAppId, {
             type: "hotkey:triggered",
             bindingId: body.bindingId,
@@ -6228,7 +8611,44 @@ var CapabilityBridge = class {
         if (navSessionId) {
           this.handoffPendingPanelQuestion(navSessionId);
         }
+        this.onPendingNav?.(nav);
         this.sendJson(res, 200, { ok: true, nav });
+        return;
+      }
+      if (method === "GET" && pathname === "/v1/capabilities") {
+        const filterAppId = (url.searchParams.get("appId") ?? "").trim() || void 0;
+        const capabilities = this.capabilitiesProvider ? this.capabilitiesProvider.listExposedCapabilities(filterAppId) : [];
+        this.sendJson(res, 200, { ok: true, capabilities });
+        return;
+      }
+      const capInvokeMatch = /^\/v1\/capabilities\/([^/]+)\/([^/]+)$/.exec(pathname);
+      if (capInvokeMatch && method === "POST") {
+        const targetAppId = decodeURIComponent(capInvokeMatch[1]);
+        const targetAction = decodeURIComponent(capInvokeMatch[2]);
+        if (!this.capabilitiesProvider) {
+          this.sendJson(res, 503, { ok: false, error: "AppCapabilitiesManager is not available." });
+          return;
+        }
+        const body = await this.readJsonBody(req);
+        const rawOptions = body.options && typeof body.options === "object" && !Array.isArray(body.options) ? body.options : void 0;
+        try {
+          const outcome = await this.capabilitiesProvider.invokeCapability(
+            targetAppId,
+            targetAction,
+            body.input,
+            rawOptions,
+            signal
+          );
+          this.sendJson(res, outcome.ok ? 200 : 500, outcome);
+        } catch (err) {
+          const code = err && typeof err === "object" && typeof err.code === "string" ? err.code : "CAPABILITY_ERROR";
+          const status = code === "app-center/not-found" ? 404 : code === "app-center/bad-request" ? 400 : code === "app-center/forbidden" ? 403 : code === "app-center/capability-timeout" ? 504 : 500;
+          this.sendJson(res, status, {
+            ok: false,
+            code,
+            error: err instanceof Error ? err.message : String(err)
+          });
+        }
         return;
       }
       if (method === "GET" && pathname === "/v1/ui/build-panel") {
@@ -6250,7 +8670,7 @@ var CapabilityBridge = class {
       }
       if (method === "GET" && pathname === "/v1/ui/build-panel.js") {
         const bundlePath = join5(this.registry.pluginRoot, "build-panel.js");
-        if (!existsSync5(bundlePath)) {
+        if (!existsSync6(bundlePath)) {
           this.sendJson(res, 404, { ok: false, error: "build-panel.js bundle not found. Run npm run build." });
           return;
         }
@@ -6330,9 +8750,9 @@ var CapabilityBridge = class {
         }
         let safeImagePath;
         if (typeof body.annotationImagePath === "string" && body.annotationImagePath.trim()) {
-          const absAppDir = resolve5(appDir);
-          const candidate = resolve5(body.annotationImagePath.trim());
-          if ((candidate === absAppDir || candidate.startsWith(absAppDir + "/")) && existsSync5(candidate)) {
+          const absAppDir = resolve6(appDir);
+          const candidate = resolve6(body.annotationImagePath.trim());
+          if ((candidate === absAppDir || candidate.startsWith(absAppDir + "/")) && existsSync6(candidate)) {
             safeImagePath = candidate;
           }
         }
@@ -6618,7 +9038,7 @@ var CapabilityBridge = class {
         const live = this.liveActivity ? this.liveActivity.snapshot(sessionId, { running, activeSubagents: 0, pendingInput }) : void 0;
         const tag = this.registry.getSessionTag(sessionId);
         const manifest = this.registry.readManifest(appId);
-        const bundleInstalled = manifest ? existsSync5(getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir)) : void 0;
+        const bundleInstalled = manifest ? existsSync6(getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir)) : void 0;
         this.sendJson(res, 200, {
           ok: true,
           sessionId,
@@ -6749,6 +9169,9 @@ var CapabilityBridge = class {
           hidden,
           ...pinned !== void 0 ? { pinned } : {}
         });
+        if (hidden) {
+          this.onHiddenSessionsChanged?.(this.registry.listHiddenSessionIds());
+        }
         if (title && controller.rename) {
           try {
             await controller.rename({ sessionId, title });
@@ -8088,9 +10511,21 @@ var CapabilityBridge = class {
       },
       (c) => {
         this.wsClients.delete(c);
+        if (!this.hasAppWsClient(c.appId)) {
+          for (const [reqId, pending] of [...this.pendingUiCapabilities.entries()]) {
+            if (pending.appId === c.appId) {
+              pending.resolve({
+                ok: false,
+                error: `App "${c.appId}" WebSocket disconnected before completing capability call.`
+              });
+              this.pendingUiCapabilities.delete(reqId);
+            }
+          }
+        }
       }
     );
     this.wsClients.add(client);
+    this.notifyAppWsWaiters(auth.appId);
     client.sendJson({ type: "ready", appId: auth.appId });
     const initialSessionId = (url.searchParams.get("sessionId") ?? "").trim();
     if (initialSessionId) {
@@ -8110,6 +10545,30 @@ var CapabilityBridge = class {
     }
     if (msg.type === "ping") {
       client.sendJson({ type: "pong", ts: Date.now() });
+      return;
+    }
+    if (msg.type === "capability:register" && Array.isArray(msg.actions)) {
+      client.registeredCapabilities.clear();
+      for (const a of msg.actions) {
+        if (typeof a === "string" && a.trim()) {
+          client.registeredCapabilities.add(a.trim());
+        }
+      }
+      client.sendJson({
+        type: "capability:registered",
+        actions: [...client.registeredCapabilities]
+      });
+      return;
+    }
+    if (msg.type === "capability:result" && typeof msg.requestId === "string") {
+      const pending = this.pendingUiCapabilities.get(msg.requestId);
+      if (pending && pending.appId === client.appId) {
+        pending.resolve({
+          ok: msg.ok !== false && typeof msg.error !== "string",
+          ..."result" in msg ? { result: msg.result } : {},
+          ...typeof msg.error === "string" ? { error: msg.error } : {}
+        });
+      }
       return;
     }
     if (msg.type === "unsubscribe" && typeof msg.sessionId === "string") {
@@ -8372,18 +10831,18 @@ var CapabilityBridge = class {
 };
 
 // src/host/helper-manager.ts
-import { spawn as spawn2, spawnSync as spawnSync3 } from "node:child_process";
+import { spawn as spawn3, spawnSync as spawnSync3 } from "node:child_process";
 import { createHash as createHash3, randomBytes as randomBytes2, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 import {
   chmodSync as chmodSync4,
   copyFileSync as copyFileSync2,
-  existsSync as existsSync6,
+  existsSync as existsSync7,
   mkdirSync as mkdirSync5,
   readFileSync as readFileSync6,
   rmSync as rmSync4,
   writeFileSync as writeFileSync5
 } from "node:fs";
-import { dirname as dirname4, join as join6, resolve as resolve6 } from "node:path";
+import { dirname as dirname4, join as join6, resolve as resolve7 } from "node:path";
 var HELPER_BUNDLE_ID = "com.deepseek.dsh.app-center.helper";
 var HELPER_APP_NAME = "DSH App Center Helper.app";
 var HELPER_EXECUTABLE_NAME = "dsh-app-helper";
@@ -8451,13 +10910,13 @@ var HelperManager = class {
   lastConflicts = [];
   ensureInFlight = null;
   constructor(options) {
-    this.dataDir = resolve6(options.dataDir);
-    this.pluginRoot = resolve6(options.pluginRoot);
+    this.dataDir = resolve7(options.dataDir);
+    this.pluginRoot = resolve7(options.pluginRoot);
     this.helperDir = join6(this.dataDir, "helper");
     this.bundlePath = join6(this.helperDir, HELPER_APP_NAME);
     this.runtimeFilePath = join6(this.dataDir, "helper-runtime.json");
     this.tokenFilePath = join6(this.dataDir, "helper-token");
-    this.helperBinaryPath = resolve6(
+    this.helperBinaryPath = resolve7(
       options.helperBinaryPath ?? join6(this.pluginRoot, "native", "bin", HELPER_EXECUTABLE_NAME)
     );
     this.skipCodesign = options.skipCodesign === true;
@@ -8471,7 +10930,7 @@ var HelperManager = class {
   }
   getHelperToken() {
     if (this.mockToken) return this.mockToken;
-    if (existsSync6(this.tokenFilePath)) {
+    if (existsSync7(this.tokenFilePath)) {
       try {
         const existing = readFileSync6(this.tokenFilePath, "utf8").trim();
         if (existing.length >= 24) return existing;
@@ -8500,14 +10959,14 @@ var HelperManager = class {
   }
   getExpectedBinarySha() {
     const shaFile = `${this.helperBinaryPath}.sha256`;
-    if (existsSync6(shaFile)) {
+    if (existsSync7(shaFile)) {
       try {
         const recorded = readFileSync6(shaFile, "utf8").trim();
         if (recorded) return recorded;
       } catch {
       }
     }
-    if (!existsSync6(this.helperBinaryPath)) return null;
+    if (!existsSync7(this.helperBinaryPath)) return null;
     try {
       return createHash3("sha256").update(readFileSync6(this.helperBinaryPath)).digest("hex");
     } catch {
@@ -8516,7 +10975,7 @@ var HelperManager = class {
   }
   getInstalledBinarySha() {
     const shaPath = join6(this.bundlePath, "Contents", "Resources", "binary.sha256");
-    if (!existsSync6(shaPath)) return null;
+    if (!existsSync7(shaPath)) return null;
     try {
       return readFileSync6(shaPath, "utf8").trim() || null;
     } catch {
@@ -8525,7 +10984,7 @@ var HelperManager = class {
   }
   isInstalled() {
     if (this.mockControlBaseUrl) return true;
-    return existsSync6(
+    return existsSync7(
       join6(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME)
     );
   }
@@ -8540,7 +10999,7 @@ var HelperManager = class {
     if (process.platform !== "darwin") {
       return { installed: false, updated: false, error: "Helper App is macOS-only." };
     }
-    if (!existsSync6(this.helperBinaryPath)) {
+    if (!existsSync7(this.helperBinaryPath)) {
       return {
         installed: false,
         updated: false,
@@ -8550,12 +11009,12 @@ var HelperManager = class {
     const expectedSha = this.getExpectedBinarySha() ?? "";
     const installedSha = this.getInstalledBinarySha();
     const execPath = join6(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME);
-    if (!options?.force && existsSync6(execPath) && installedSha && installedSha === expectedSha) {
+    if (!options?.force && existsSync7(execPath) && installedSha && installedSha === expectedSha) {
       return { installed: true, updated: false, binarySha: installedSha };
     }
     this.stopLocalProcess();
     mkdirSync5(this.helperDir, { recursive: true });
-    if (existsSync6(this.bundlePath)) {
+    if (existsSync7(this.bundlePath)) {
       rmSync4(this.bundlePath, { recursive: true, force: true });
     }
     const contentsDir = join6(this.bundlePath, "Contents");
@@ -8584,7 +11043,7 @@ var HelperManager = class {
     return { installed: true, updated: true, binarySha: expectedSha };
   }
   readRuntimeFile() {
-    if (!existsSync6(this.runtimeFilePath)) return null;
+    if (!existsSync7(this.runtimeFilePath)) return null;
     try {
       const raw = JSON.parse(readFileSync6(this.runtimeFilePath, "utf8"));
       if (typeof raw.pid === "number" && typeof raw.port === "number" && raw.port > 0 && typeof raw.token === "string" && raw.token.length > 0) {
@@ -8629,7 +11088,7 @@ var HelperManager = class {
       } catch {
       }
     }
-    if (existsSync6(this.runtimeFilePath)) {
+    if (existsSync7(this.runtimeFilePath)) {
       try {
         rmSync4(this.runtimeFilePath, { force: true });
       } catch {
@@ -8680,7 +11139,7 @@ var HelperManager = class {
         this.runtimeFilePath,
         ...inst.binarySha ? ["--binary-sha", inst.binarySha] : []
       ];
-      const child = spawn2(execPath, args, {
+      const child = spawn3(execPath, args, {
         stdio: ["ignore", "pipe", "ignore"],
         detached: false
       });
@@ -8918,34 +11377,34 @@ import { execFile as execFile2, spawnSync as spawnSync4 } from "node:child_proce
 import { randomUUID as randomUUID2 } from "node:crypto";
 import {
   cpSync as cpSync3,
-  existsSync as existsSync8,
+  existsSync as existsSync9,
   lstatSync,
   mkdirSync as mkdirSync7,
   mkdtempSync as mkdtempSync2,
   readdirSync as readdirSync5,
   readFileSync as readFileSync8,
-  realpathSync as realpathSync4,
+  realpathSync as realpathSync5,
   rmSync as rmSync6,
-  statSync as statSync6,
+  statSync as statSync7,
   utimesSync as utimesSync2,
   writeFileSync as writeFileSync6
 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { basename as basename4, extname as extname4, isAbsolute as isAbsolute4, join as join8, normalize, relative as relative4, resolve as resolve8, sep as sep4 } from "node:path";
+import { basename as basename4, extname as extname4, isAbsolute as isAbsolute5, join as join8, normalize, relative as relative5, resolve as resolve9, sep as sep5 } from "node:path";
 import { promisify as promisify2 } from "node:util";
 
 // src/host/builtins.ts
 import {
   cpSync as cpSync2,
-  existsSync as existsSync7,
+  existsSync as existsSync8,
   mkdirSync as mkdirSync6,
   readdirSync as readdirSync4,
   readFileSync as readFileSync7,
   rmSync as rmSync5,
-  statSync as statSync5,
+  statSync as statSync6,
   utimesSync
 } from "node:fs";
-import { join as join7, resolve as resolve7, sep as sep3 } from "node:path";
+import { join as join7, relative as relative4, resolve as resolve8, sep as sep4 } from "node:path";
 var MAX_INLINE_ICON_BYTES2 = 128 * 1024;
 var MAX_INLINE_RASTER_BYTES = 512 * 1024;
 function compareSemver(a, b) {
@@ -8969,14 +11428,14 @@ function compareSemver(a, b) {
   return pa[3] > pb[3] ? 1 : -1;
 }
 function readBuiltinIconPreview(dir, iconFile) {
-  const absDir = resolve7(dir);
+  const absDir = resolve8(dir);
   const readSvg = (rel) => {
     if (!rel.toLowerCase().endsWith(".svg")) return void 0;
-    const p = resolve7(absDir, rel);
-    if (p !== absDir && !p.startsWith(absDir + sep3)) return void 0;
-    if (!existsSync7(p)) return void 0;
+    const p = resolve8(absDir, rel);
+    if (p !== absDir && !p.startsWith(absDir + sep4)) return void 0;
+    if (!existsSync8(p)) return void 0;
     try {
-      const st = statSync5(p);
+      const st = statSync6(p);
       if (!st.isFile() || st.size > MAX_INLINE_ICON_BYTES2) return void 0;
       const content = readFileSync7(p, "utf8");
       if (!content.includes("<svg") || /<script\b/i.test(content)) return void 0;
@@ -8989,11 +11448,11 @@ function readBuiltinIconPreview(dir, iconFile) {
     const lower = rel.toLowerCase();
     const mime = lower.endsWith(".png") ? "image/png" : lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "image/jpeg" : lower.endsWith(".webp") ? "image/webp" : null;
     if (!mime) return void 0;
-    const p = resolve7(absDir, rel);
-    if (p !== absDir && !p.startsWith(absDir + sep3)) return void 0;
-    if (!existsSync7(p)) return void 0;
+    const p = resolve8(absDir, rel);
+    if (p !== absDir && !p.startsWith(absDir + sep4)) return void 0;
+    if (!existsSync8(p)) return void 0;
     try {
-      const st = statSync5(p);
+      const st = statSync6(p);
       if (!st.isFile() || st.size === 0 || st.size > MAX_INLINE_RASTER_BYTES) return void 0;
       return `data:${mime};base64,${readFileSync7(p).toString("base64")}`;
     } catch {
@@ -9013,13 +11472,13 @@ function readBuiltinIconPreview(dir, iconFile) {
   return {};
 }
 function getBuiltinAppsRoot(pluginRoot) {
-  return join7(resolve7(pluginRoot), "builtin-apps");
+  return join7(resolve8(pluginRoot), "builtin-apps");
 }
 function readBuiltinAppManifest(pluginRoot, builtinId) {
   if (!isValidAppId(builtinId)) return null;
   const dir = join7(getBuiltinAppsRoot(pluginRoot), builtinId);
   const manifestPath = join7(dir, "app.json");
-  if (!existsSync7(manifestPath)) return null;
+  if (!existsSync8(manifestPath)) return null;
   try {
     const raw = JSON.parse(readFileSync7(manifestPath, "utf8"));
     if (!raw || typeof raw !== "object") return null;
@@ -9043,7 +11502,8 @@ function readBuiltinAppManifest(pluginRoot, builtinId) {
       capabilities: normalizeCapabilities(raw.capabilities),
       permissions: {
         cuaPolicy: raw.permissions?.cuaPolicy ?? "ask"
-      }
+      },
+      ...normalizeProvidesConfig(raw.provides) ? { provides: normalizeProvidesConfig(raw.provides) } : {}
     };
     return { dir, manifest };
   } catch {
@@ -9052,7 +11512,7 @@ function readBuiltinAppManifest(pluginRoot, builtinId) {
 }
 function listBuiltinApps(registry) {
   const builtinsRoot = getBuiltinAppsRoot(registry.pluginRoot);
-  if (!existsSync7(builtinsRoot)) return [];
+  if (!existsSync8(builtinsRoot)) return [];
   const installedIds = registry.listAppIds();
   const installedByBuiltinId = /* @__PURE__ */ new Map();
   for (const appId of installedIds) {
@@ -9116,7 +11576,7 @@ function installBuiltinApp(registry, builtinId, options) {
   const preserveDirs = /* @__PURE__ */ new Set(["vault", "library", "data", ".dsh-feedback"]);
   for (const entry of readdirSync4(srcDir, { withFileTypes: true })) {
     if (entry.name === "node_modules" || entry.name === ".git") continue;
-    if (existing && preserveDirs.has(entry.name) && existsSync7(join7(appDir, entry.name))) {
+    if (existing && preserveDirs.has(entry.name) && existsSync8(join7(appDir, entry.name))) {
       continue;
     }
     const from = join7(srcDir, entry.name);
@@ -9127,7 +11587,12 @@ function installBuiltinApp(registry, builtinId, options) {
         recursive: true,
         force: true,
         preserveTimestamps: true,
-        filter: (src) => !src.includes(`${sep3}node_modules${sep3}`) && !src.endsWith(`${sep3}node_modules`)
+        filter: (src) => {
+          const rel = relative4(from, src);
+          if (!rel) return true;
+          const parts = rel.split(sep4);
+          return !parts.includes("node_modules") && !parts.includes(".git");
+        }
       });
     } else {
       cpSync2(from, to, { force: true, preserveTimestamps: true });
@@ -9135,7 +11600,7 @@ function installBuiltinApp(registry, builtinId, options) {
   }
   syncSdkFiles(registry.pluginRoot, [join7(appDir, "sdk")]);
   const distDir = join7(appDir, "ui", "dist");
-  const prebuiltJsFiles = existsSync7(distDir) ? readdirSync4(distDir).filter((f) => f.endsWith(".js")) : [];
+  const prebuiltJsFiles = existsSync8(distDir) ? readdirSync4(distDir).filter((f) => f.endsWith(".js")) : [];
   if (prebuiltJsFiles.length > 0) {
     const nowDate = /* @__PURE__ */ new Date();
     for (const f of prebuiltJsFiles) {
@@ -9184,7 +11649,7 @@ function installBuiltinApp(registry, builtinId, options) {
   const token = registry.getOrCreateToken(appId);
   const bundlePath = getBundlePath(saved.name, saved.id, registry.applicationsDir);
   if (displayMode === "app" || displayMode === "both") {
-    if (existsSync7(bundlePath)) {
+    if (existsSync8(bundlePath)) {
       try {
         quitRunningApp(saved.id, bundlePath);
       } catch {
@@ -9197,7 +11662,7 @@ function installBuiltinApp(registry, builtinId, options) {
       shellBinaryPath: options?.shellBinaryPath,
       skipCodesign: options?.skipCodesign
     });
-  } else if (existsSync7(bundlePath)) {
+  } else if (existsSync8(bundlePath)) {
     try {
       quitRunningApp(saved.id, bundlePath);
     } catch {
@@ -9265,7 +11730,7 @@ function parseGitHubLocation(location, explicitRef, explicitSubpath) {
   if (!/^[a-zA-Z0-9._-]+$/.test(owner) || !/^[a-zA-Z0-9._-]+$/.test(repo)) {
     throw new Error(`Invalid GitHub owner/repo: "${owner}/${repo}"`);
   }
-  if (subpath && (subpath.includes("..") || isAbsolute4(subpath))) {
+  if (subpath && (subpath.includes("..") || isAbsolute5(subpath))) {
     throw new Error(`Invalid subpath: "${subpath}"`);
   }
   if (ref && !/^[a-zA-Z0-9._/-]+$/.test(ref)) {
@@ -9313,7 +11778,7 @@ function parseNpmSpec(location, explicitRef) {
   };
 }
 function validateArchiveEntries(entries, destDir) {
-  const absDest = resolve8(destDir);
+  const absDest = resolve9(destDir);
   for (const rawEntry of entries) {
     const entry = rawEntry.replace(/\r$/, "").trim();
     if (!entry) continue;
@@ -9321,25 +11786,25 @@ function validateArchiveEntries(entries, destDir) {
       throw new Error(`Archive contains unsafe absolute path: "${entry}"`);
     }
     const normalized = normalize(entry);
-    if (normalized === ".." || normalized.startsWith(".." + sep4) || normalized.split(/[\\/]/).includes("..")) {
+    if (normalized === ".." || normalized.startsWith(".." + sep5) || normalized.split(/[\\/]/).includes("..")) {
       throw new Error(`Archive contains unsafe path traversal entry: "${entry}"`);
     }
-    const target = resolve8(absDest, normalized);
-    if (target !== absDest && !target.startsWith(absDest + sep4)) {
+    const target = resolve9(absDest, normalized);
+    if (target !== absDest && !target.startsWith(absDest + sep5)) {
       throw new Error(`Archive entry escapes staging directory: "${entry}"`);
     }
   }
 }
 function assertExtractedTreeContained(rootDir) {
-  const realRoot = realpathSync4(rootDir);
+  const realRoot = realpathSync5(rootDir);
   const walk = (dir) => {
     for (const entry of readdirSync5(dir, { withFileTypes: true })) {
       const full = join8(dir, entry.name);
       const lst = lstatSync(full);
       if (lst.isSymbolicLink()) {
-        const realTarget = realpathSync4(full);
-        if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep4)) {
-          throw new Error(`Extracted symlink escapes staging directory: "${relative4(rootDir, full)}"`);
+        const realTarget = realpathSync5(full);
+        if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep5)) {
+          throw new Error(`Extracted symlink escapes staging directory: "${relative5(rootDir, full)}"`);
         }
         continue;
       }
@@ -9351,8 +11816,8 @@ function assertExtractedTreeContained(rootDir) {
   walk(rootDir);
 }
 function extractArchiveSafely(archivePath, destDir) {
-  const absArchive = resolve8(archivePath);
-  if (!existsSync8(absArchive)) {
+  const absArchive = resolve9(archivePath);
+  if (!existsSync9(absArchive)) {
     throw new Error(`Archive file not found: ${absArchive}`);
   }
   const lower = absArchive.toLowerCase();
@@ -9404,14 +11869,14 @@ function slugifyCandidateId(input) {
   return `app-${Date.now().toString(36)}`;
 }
 function readCandidateIcon(dir, iconRel) {
-  const absDir = resolve8(dir);
+  const absDir = resolve9(dir);
   const trySvg = (rel) => {
     if (!rel.toLowerCase().endsWith(".svg")) return void 0;
-    const p = resolve8(absDir, rel);
-    if (p !== absDir && !p.startsWith(absDir + sep4)) return void 0;
-    if (!existsSync8(p)) return void 0;
+    const p = resolve9(absDir, rel);
+    if (p !== absDir && !p.startsWith(absDir + sep5)) return void 0;
+    if (!existsSync9(p)) return void 0;
     try {
-      const st = statSync6(p);
+      const st = statSync7(p);
       if (!st.isFile() || st.size > MAX_INLINE_ICON_BYTES3) return void 0;
       const content = readFileSync8(p, "utf8");
       if (!content.includes("<svg") || /<script\b/i.test(content)) return void 0;
@@ -9424,11 +11889,11 @@ function readCandidateIcon(dir, iconRel) {
     const lower = rel.toLowerCase();
     const mime = lower.endsWith(".png") ? "image/png" : lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "image/jpeg" : lower.endsWith(".webp") ? "image/webp" : null;
     if (!mime) return void 0;
-    const p = resolve8(absDir, rel);
-    if (p !== absDir && !p.startsWith(absDir + sep4)) return void 0;
-    if (!existsSync8(p)) return void 0;
+    const p = resolve9(absDir, rel);
+    if (p !== absDir && !p.startsWith(absDir + sep5)) return void 0;
+    if (!existsSync9(p)) return void 0;
     try {
-      const st = statSync6(p);
+      const st = statSync7(p);
       if (!st.isFile() || st.size === 0 || st.size > MAX_INLINE_RASTER_BYTES2) return void 0;
       return `data:${mime};base64,${readFileSync8(p).toString("base64")}`;
     } catch {
@@ -9449,7 +11914,7 @@ function readCandidateIcon(dir, iconRel) {
 }
 function parseCandidateManifest(dir, sourceBase, index, registry, subpath) {
   const manifestPath = join8(dir, "app.json");
-  if (!existsSync8(manifestPath)) return null;
+  if (!existsSync9(manifestPath)) return null;
   try {
     const raw = JSON.parse(readFileSync8(manifestPath, "utf8"));
     if (!raw || typeof raw !== "object") return null;
@@ -9473,7 +11938,8 @@ function parseCandidateManifest(dir, sourceBase, index, registry, subpath) {
       capabilities: normalizeCapabilities(raw.capabilities),
       permissions: {
         cuaPolicy: raw.permissions?.cuaPolicy ?? "ask"
-      }
+      },
+      ...normalizeProvidesConfig(raw.provides) ? { provides: normalizeProvidesConfig(raw.provides) } : {}
     };
     const hasMainView = deriveHasMainView(manifest);
     const suggestedDisplayMode = resolveDisplayMode(manifest, false);
@@ -9510,15 +11976,15 @@ function parseCandidateManifest(dir, sourceBase, index, registry, subpath) {
   }
 }
 function discoverCandidates(rootDir, sourceBase, registry, requestedSubpath) {
-  const absRoot = resolve8(rootDir);
+  const absRoot = resolve9(rootDir);
   let scanRoot = absRoot;
   if (requestedSubpath) {
     const cleanSub = requestedSubpath.replace(/^\/+|\/+$/g, "");
-    const candidate = resolve8(absRoot, cleanSub);
-    if (candidate !== absRoot && !candidate.startsWith(absRoot + sep4)) {
+    const candidate = resolve9(absRoot, cleanSub);
+    if (candidate !== absRoot && !candidate.startsWith(absRoot + sep5)) {
       throw new Error(`Invalid subpath "${requestedSubpath}"`);
     }
-    if (!existsSync8(candidate) || !statSync6(candidate).isDirectory()) {
+    if (!existsSync9(candidate) || !statSync7(candidate).isDirectory()) {
       throw new Error(`Subpath "${requestedSubpath}" not found inside source.`);
     }
     scanRoot = candidate;
@@ -9570,7 +12036,7 @@ var AppInstaller = class {
     const rec = this.stagings.get(stagingId);
     if (!rec) return false;
     this.stagings.delete(stagingId);
-    if (rec.ownsTempDir && existsSync8(rec.tempDir)) {
+    if (rec.ownsTempDir && existsSync9(rec.tempDir)) {
       try {
         rmSync6(rec.tempDir, { recursive: true, force: true });
       } catch {
@@ -9593,8 +12059,8 @@ var AppInstaller = class {
     let effectiveSubpath = params.subpath?.trim() || void 0;
     try {
       if (sourceType === "local") {
-        const abs = resolve8(location);
-        if (!existsSync8(abs) || !statSync6(abs).isDirectory()) {
+        const abs = resolve9(location);
+        if (!existsSync9(abs) || !statSync7(abs).isDirectory()) {
           throw new Error(`Local directory not found: ${abs}`);
         }
         tempDir = abs;
@@ -9606,7 +12072,7 @@ var AppInstaller = class {
           subpath: effectiveSubpath
         };
       } else if (sourceType === "archive") {
-        const absArchive = resolve8(location);
+        const absArchive = resolve9(location);
         tempDir = mkdtempSync2(join8(tmpdir2(), "dsh-install-archive-"));
         extractArchiveSafely(absArchive, tempDir);
         scanDir = tempDir;
@@ -9657,7 +12123,7 @@ var AppInstaller = class {
         candidates: candidates.map((c) => c.preview)
       };
     } catch (err) {
-      if (ownsTempDir && tempDir && existsSync8(tempDir)) {
+      if (ownsTempDir && tempDir && existsSync9(tempDir)) {
         try {
           rmSync6(tempDir, { recursive: true, force: true });
         } catch {
@@ -9678,7 +12144,7 @@ var AppInstaller = class {
       timeout: 6e4,
       env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
     });
-    if (cloned.status === 0 && existsSync8(repoDir)) {
+    if (cloned.status === 0 && existsSync9(repoDir)) {
       return;
     }
     const refPart = parsed.ref || "HEAD";
@@ -9751,7 +12217,7 @@ var AppInstaller = class {
     }
     const appDir = this.registry.getAppDir(desiredId);
     this.registry.ensureDataDirs();
-    if (existsSync8(appDir) && params.overwrite) {
+    if (existsSync9(appDir) && params.overwrite) {
       const preserveDirs = /* @__PURE__ */ new Set(["vault", "library", "data", ".dsh-feedback"]);
       for (const entry of readdirSync5(appDir, { withFileTypes: true })) {
         if (preserveDirs.has(entry.name)) continue;
@@ -9765,15 +12231,15 @@ var AppInstaller = class {
       force: true,
       preserveTimestamps: true,
       filter: (src) => {
-        const rel = relative4(candidate.dir, src);
+        const rel = relative5(candidate.dir, src);
         if (!rel) return true;
-        const first = rel.split(sep4)[0];
+        const first = rel.split(sep5)[0];
         return first !== ".git" && first !== "node_modules";
       }
     });
     syncSdkFiles(this.registry.pluginRoot, [join8(appDir, "sdk")]);
     const distDir = join8(appDir, "ui", "dist");
-    const prebuiltJsFiles = existsSync8(distDir) ? readdirSync5(distDir).filter((f) => f.endsWith(".js")) : [];
+    const prebuiltJsFiles = existsSync9(distDir) ? readdirSync5(distDir).filter((f) => f.endsWith(".js")) : [];
     const hasPrebuiltDist = prebuiltJsFiles.length > 0;
     if (hasPrebuiltDist) {
       const nowDate = /* @__PURE__ */ new Date();
@@ -9785,12 +12251,12 @@ var AppInstaller = class {
       }
     }
     const pkgJsonPath = join8(appDir, "package.json");
-    if (existsSync8(pkgJsonPath)) {
+    if (existsSync9(pkgJsonPath)) {
       try {
         const pkg = JSON.parse(readFileSync8(pkgJsonPath, "utf8"));
         const hasRuntimeDeps = pkg.dependencies && Object.keys(pkg.dependencies).length > 0;
-        const needsDevDepsForBuild = !hasPrebuiltDist && existsSync8(join8(appDir, "scripts", "build.mjs")) && pkg.devDependencies && Object.keys(pkg.devDependencies).length > 0;
-        if ((hasRuntimeDeps || needsDevDepsForBuild) && !existsSync8(join8(appDir, "node_modules"))) {
+        const needsDevDepsForBuild = !hasPrebuiltDist && existsSync9(join8(appDir, "scripts", "build.mjs")) && pkg.devDependencies && Object.keys(pkg.devDependencies).length > 0;
+        if ((hasRuntimeDeps || needsDevDepsForBuild) && !existsSync9(join8(appDir, "node_modules"))) {
           spawnSync4("npm", ["install", "--no-audit", "--no-fund"], {
             cwd: appDir,
             encoding: "utf8",
@@ -9830,7 +12296,7 @@ var AppInstaller = class {
     const token = this.registry.getOrCreateToken(desiredId);
     const bundlePath = getBundlePath(saved.name, saved.id, this.registry.applicationsDir);
     if (displayMode === "app" || displayMode === "both") {
-      if (existsSync8(bundlePath)) {
+      if (existsSync9(bundlePath)) {
         try {
           quitRunningApp(saved.id, bundlePath);
         } catch {
@@ -9843,7 +12309,7 @@ var AppInstaller = class {
         shellBinaryPath: options?.shellBinaryPath,
         skipCodesign: options?.skipCodesign
       });
-    } else if (existsSync8(bundlePath)) {
+    } else if (existsSync9(bundlePath)) {
       try {
         quitRunningApp(saved.id, bundlePath);
       } catch {
@@ -9881,12 +12347,12 @@ var AppInstaller = class {
       };
     }
     if (source.kind === "local") {
-      if (!source.location || !existsSync8(source.location)) {
+      if (!source.location || !existsSync9(source.location)) {
         return { hasUpdate: false, currentVersion, reason: "Local source directory no longer exists." };
       }
       const sourceDir = source.subpath ? join8(source.location, source.subpath) : source.location;
       const manifestPath = join8(sourceDir, "app.json");
-      if (!existsSync8(manifestPath)) {
+      if (!existsSync9(manifestPath)) {
         return { hasUpdate: false, currentVersion, reason: "Source app.json not found." };
       }
       const raw = JSON.parse(readFileSync8(manifestPath, "utf8"));
@@ -9962,7 +12428,7 @@ var AppInstaller = class {
       const candidateIndex = matchIdx >= 0 ? matchIdx : 0;
       const currentDisplayMode = resolveDisplayMode(
         manifest,
-        existsSync8(getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir))
+        existsSync9(getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir))
       );
       return this.confirmInstallApp(
         {
@@ -9997,10 +12463,41 @@ var PermissionManager = class {
   approvalTimeoutMs;
   registry;
   externalPrompter;
+  changeListeners = /* @__PURE__ */ new Set();
+  requestListeners = /* @__PURE__ */ new Set();
   constructor(registry, options) {
     this.registry = registry;
     this.approvalTimeoutMs = options?.approvalTimeoutMs ?? 6e4;
     this.externalPrompter = options?.externalPrompter;
+  }
+  onChange(listener) {
+    this.changeListeners.add(listener);
+    return () => {
+      this.changeListeners.delete(listener);
+    };
+  }
+  onApprovalRequested(listener) {
+    this.requestListeners.add(listener);
+    return () => {
+      this.requestListeners.delete(listener);
+    };
+  }
+  emitChanged() {
+    const snapshot = this.listPendingApprovals();
+    for (const listener of [...this.changeListeners]) {
+      try {
+        listener(snapshot);
+      } catch {
+      }
+    }
+  }
+  emitRequested(request) {
+    for (const listener of [...this.requestListeners]) {
+      try {
+        listener(request);
+      } catch {
+      }
+    }
   }
   listPendingApprovals() {
     return Array.from(this.pending.values()).map((entry) => entry.request);
@@ -10057,7 +12554,7 @@ var PermissionManager = class {
       createdAt: now,
       expiresAt: now + this.approvalTimeoutMs
     };
-    const decision = await new Promise((resolve10) => {
+    const decision = await new Promise((resolve11) => {
       const entry = {
         request,
         timer: setTimeout(() => {
@@ -10067,12 +12564,15 @@ var PermissionManager = class {
             cur?.cancelExternalPrompt?.();
           } catch {
           }
-          resolve10("timeout");
+          this.emitChanged();
+          resolve11("timeout");
         }, this.approvalTimeoutMs),
-        resolve: resolve10
+        resolve: resolve11
       };
       if (typeof entry.timer.unref === "function") entry.timer.unref();
       this.pending.set(approvalId, entry);
+      this.emitRequested(request);
+      this.emitChanged();
       if (this.externalPrompter) {
         try {
           const cancelFn = this.externalPrompter(request, (chosen) => {
@@ -10117,6 +12617,7 @@ var PermissionManager = class {
       entry.cancelExternalPrompt?.();
     } catch {
     }
+    this.emitChanged();
     entry.resolve(decision);
     return true;
   }
@@ -10133,14 +12634,20 @@ var PermissionManager = class {
   }
 };
 
-// src/host/rpc.ts
+// src/host/services.ts
 import { execFile as execFile3 } from "node:child_process";
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { existsSync as existsSync10, mkdirSync as mkdirSync8 } from "node:fs";
+import { existsSync as existsSync11, mkdirSync as mkdirSync8 } from "node:fs";
 import { promisify as promisify3 } from "node:util";
+import { Service } from "@deepseek-ai/cordis";
+import {
+  Remote,
+  RemoteError as RemoteError2,
+  TypertRemoteService as TypertRemoteService2
+} from "@deepseek-ai/dsh-typert-protocol";
 
 // src/host/diagnostics.ts
-import { accessSync, constants as fsConstants, existsSync as existsSync9, readFileSync as readFileSync9 } from "node:fs";
+import { accessSync, constants as fsConstants, existsSync as existsSync10, readFileSync as readFileSync9 } from "node:fs";
 import { join as join9 } from "node:path";
 
 // src/host/voice-setup.ts
@@ -10324,7 +12831,7 @@ async function runDiagnostics(deps) {
   const bridgeStatus = bridge.getStatus();
   const runtimeFile = join9(registry.dataDir, "runtime.json");
   let runtimeMatches = false;
-  if (bridgeStatus?.running && existsSync9(runtimeFile)) {
+  if (bridgeStatus?.running && existsSync10(runtimeFile)) {
     try {
       const parsed = JSON.parse(readFileSync9(runtimeFile, "utf8"));
       runtimeMatches = parsed.httpUrl === bridgeStatus.httpUrl;
@@ -10386,7 +12893,7 @@ async function runDiagnostics(deps) {
     join9(registry.pluginRoot, "sdk", "dsh-quick-edit.js"),
     join9(registry.pluginRoot, "sdk", "dsh-ui.js")
   ];
-  const missingQuickEdit = quickEditFiles.filter((p) => !existsSync9(p));
+  const missingQuickEdit = quickEditFiles.filter((p) => !existsSync10(p));
   checks.push({
     id: "quick-edit-artifacts",
     title: "\u5708\u9009\u901F\u6539\u4E0E\u72EC\u7ACB\u6784\u5EFA\u6D6E\u7A97\u4EA7\u7269",
@@ -10401,7 +12908,7 @@ async function runDiagnostics(deps) {
     const manifest = registry.readManifest(id);
     if (!manifest) continue;
     const bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
-    if (!existsSync9(bundlePath)) {
+    if (!existsSync10(bundlePath)) {
       missingBundles.push(manifest.name || id);
     }
   }
@@ -10430,7 +12937,7 @@ async function autoFixDiagnostics(deps, checkIds) {
     try {
       const status = bridge.getStatus();
       const runtimeFile = join9(registry.dataDir, "runtime.json");
-      const needsRestart = !status?.running || !existsSync9(runtimeFile);
+      const needsRestart = !status?.running || !existsSync10(runtimeFile);
       if (needsRestart) {
         await bridge.stop();
         await bridge.start();
@@ -10454,7 +12961,7 @@ async function autoFixDiagnostics(deps, checkIds) {
       if (!manifest) continue;
       const token = registry.getOrCreateToken(id);
       const bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
-      if (!existsSync9(bundlePath)) {
+      if (!existsSync10(bundlePath)) {
         try {
           packageApp(registry.getAppDir(id), manifest, token, {
             applicationsDir: registry.applicationsDir,
@@ -10472,16 +12979,90 @@ async function autoFixDiagnostics(deps, checkIds) {
   return { fixed, report };
 }
 
-// src/host/rpc.ts
+// src/host/services.ts
 var execFileAsync3 = promisify3(execFile3);
-function asObj(payload) {
-  return payload && typeof payload === "object" ? payload : {};
+var AppCenterEventHub = class {
+  subscribers = /* @__PURE__ */ new Set();
+  hasSubscribers() {
+    return this.subscribers.size > 0;
+  }
+  subscriberCount() {
+    return this.subscribers.size;
+  }
+  push(event) {
+    for (const sub of [...this.subscribers]) {
+      if (sub.closed) continue;
+      if (sub.queue.length >= 256) {
+        sub.queue.shift();
+      }
+      sub.queue.push(event);
+      if (sub.notify) {
+        const wake = sub.notify;
+        sub.notify = void 0;
+        wake();
+      }
+    }
+  }
+  async *subscribe(signal) {
+    if (signal?.aborted) return;
+    const sub = { queue: [], closed: false };
+    this.subscribers.add(sub);
+    const onAbort = () => {
+      sub.closed = true;
+      if (sub.notify) {
+        const wake = sub.notify;
+        sub.notify = void 0;
+        wake();
+      }
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      while (!sub.closed && !signal?.aborted) {
+        if (sub.queue.length > 0) {
+          const item = sub.queue.shift();
+          yield item;
+          continue;
+        }
+        await new Promise((resolve11) => {
+          sub.notify = resolve11;
+        });
+      }
+    } finally {
+      sub.closed = true;
+      this.subscribers.delete(sub);
+      signal?.removeEventListener("abort", onAbort);
+    }
+  }
+  dispose() {
+    for (const sub of [...this.subscribers]) {
+      sub.closed = true;
+      if (sub.notify) {
+        const wake = sub.notify;
+        sub.notify = void 0;
+        wake();
+      }
+    }
+    this.subscribers.clear();
+  }
+};
+function assertOwnerRemote(ctx, action) {
+  const invocation = ctx.invocation;
+  if (invocation && invocation.peer?.principal?.kind !== "owner") {
+    throw new RemoteError2(
+      "app-center/forbidden",
+      `Forbidden: owner principal required for ${action}.`,
+      { reason: "owner-required" }
+    );
+  }
 }
-function rpcOk(value) {
-  return { ok: true, value };
-}
-function rpcErr(code, message, details = {}) {
-  return { ok: false, error: { code, message, details } };
+function emitCordisEvent(ctx, event, ...args) {
+  const emitter = ctx.emit;
+  if (typeof emitter === "function") {
+    try {
+      emitter.call(ctx, event, ...args);
+    } catch {
+    }
+  }
 }
 function extractTimelineProjection(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -10502,871 +13083,1194 @@ function resolveCreationPresetId(ctx, mode) {
     "agentPresets"
   );
   if (presets) {
-    if (typeof presets.has === "function" && !presets.has(desired)) {
-      return "ptc";
-    }
-    if (typeof presets.get === "function" && !presets.get(desired)) {
-      return "ptc";
-    }
+    if (typeof presets.has === "function" && !presets.has(desired)) return "ptc";
+    if (typeof presets.get === "function" && !presets.get(desired)) return "ptc";
   }
   return desired;
 }
-function createAppCenterRpcDispatcher(deps) {
-  const { ctx, registry, permissions, bridge, helperManager } = deps;
-  const installer = deps.installer ?? new AppInstaller(registry);
-  const getBridgeHttpUrl = () => bridge.getStatus()?.httpUrl;
-  const syncHotkeysToHelper = async (hotkeys, localConflicts = []) => {
-    if (!helperManager) return localConflicts;
-    const synced = await helperManager.syncHotkeys(hotkeys);
-    return [...localConflicts, ...synced.conflicts];
-  };
-  return async function handleAppCenterRpc(method, payload, signal, peer) {
-    if (peer?.principal?.kind !== "owner") {
-      return rpcErr("app-center/forbidden", "Forbidden: owner principal required.");
-    }
-    const effectiveSignal = signal ?? new AbortController().signal;
-    const body = asObj(payload);
-    const bridgeHttpUrl = getBridgeHttpUrl();
+async function runLifecycleHooks(hooks, fn) {
+  for (const hook of [...hooks]) {
     try {
-      switch (method) {
-        case "getState": {
-          const hostSessions = await registry.discoverAllHostSessions(ctx, effectiveSignal);
-          const [apps, activeBuilds, voice, appModelsRes, helperStatus] = await Promise.all([
-            registry.listAppSummaries(ctx, bridgeHttpUrl),
-            registry.listActiveBuilds(ctx, hostSessions, deps.liveActivity),
-            getVoiceStatus(ctx),
-            resolveAppModelsState(ctx, registry),
-            helperManager ? helperManager.getStatus() : Promise.resolve(void 0)
-          ]);
-          return rpcOk({
-            mode: registry.getMode(),
-            onboardingCompletedVersion: registry.getOnboardingCompletedVersion(),
-            currentOnboardingVersion: CURRENT_ONBOARDING_VERSION,
-            pluginScopes: registry.getPluginScopes(),
-            appModels: appModelsRes.state,
-            llmMaxConcurrency: registry.getLlmMaxConcurrency(),
-            llmQueue: bridge.getLlmQueueStats(),
-            builtinApps: listBuiltinApps(registry),
-            hotkeys: registry.listHotkeys(),
-            ...helperStatus ? { helper: helperStatus } : {},
-            bridge: bridge.getStatus(),
-            apps,
-            activeBuilds,
-            pendingApprovals: permissions.listPendingApprovals(),
-            pendingNav: registry.peekPendingNav(),
-            speechAvailable: voice.sttAvailable,
-            voice,
-            paths: {
-              appsDir: registry.appsDir,
-              applicationsDir: registry.applicationsDir
-            },
-            defaultCuaPolicy: registry.getDefaultCuaPolicy()
-          });
-        }
-        case "setMode": {
-          const mode = body.mode;
-          if (mode !== "ordinary" && mode !== "professional") {
-            return rpcErr(
-              "app-center/bad-request",
-              'Invalid mode: expected "ordinary" or "professional".'
-            );
-          }
-          const saved = registry.setMode(mode);
-          return rpcOk({ mode: saved });
-        }
-        case "completeOnboarding": {
-          const mode = body.mode;
-          if (mode !== "ordinary" && mode !== "professional") {
-            return rpcErr(
-              "app-center/bad-request",
-              'Invalid mode: expected "ordinary" or "professional".'
-            );
-          }
-          const version = typeof body.version === "number" && Number.isFinite(body.version) && body.version >= 1 ? Math.floor(body.version) : CURRENT_ONBOARDING_VERSION;
-          const scopes = normalizePluginScopes(
-            body.pluginScopes && typeof body.pluginScopes === "object" ? body.pluginScopes : registry.getPluginScopes()
-          );
-          const saved = registry.completeOnboarding({ version, mode, pluginScopes: scopes });
-          deps.onPluginScopesChanged?.(saved.pluginScopes);
-          return rpcOk(saved);
-        }
-        case "setPluginScopes": {
-          const patch = body.pluginScopes && typeof body.pluginScopes === "object" ? body.pluginScopes : {};
-          const scopes = registry.setPluginScopes(patch);
-          deps.onPluginScopesChanged?.(scopes);
-          return rpcOk({ pluginScopes: scopes });
-        }
-        case "listApps": {
-          const apps = await registry.listAppSummaries(ctx, bridgeHttpUrl);
-          return rpcOk({ apps });
-        }
-        case "getApp": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          const detail = await registry.getAppDetail(appId, ctx, bridgeHttpUrl);
-          if (!detail) {
-            return rpcErr("app-center/not-found", `App not found: "${appId}"`, { appId });
-          }
-          return rpcOk(detail);
-        }
-        case "startCreate": {
-          const idea = typeof body.idea === "string" ? body.idea.trim() : "";
-          if (!idea) {
-            return rpcErr(
-              "app-center/bad-request",
-              "Please provide an idea describing the app you want to create."
-            );
-          }
-          const controller = getHostService(ctx, "sessionController");
-          if (!controller) {
-            return rpcErr("app-center/unavailable", "DSH sessionController is unavailable.");
-          }
-          const mode = body.mode === "ordinary" || body.mode === "professional" ? body.mode : registry.getMode() ?? "ordinary";
-          const name2 = typeof body.name === "string" ? body.name.trim() : void 0;
-          const skipSelfVerify = body.skipSelfVerify === true;
-          const selectedModel = parseModelSelection(body.model);
-          const draft = registry.createDraftApp({ idea, name: name2, mode });
-          const presetId = resolveCreationPresetId(ctx, mode);
-          const created = await controller.create({
-            cwd: draft.appDir,
-            agentPreset: presetId
-          });
-          const sessionId = created.sessionId ?? created.id;
-          if (!sessionId) {
-            return rpcErr("app-center/internal", "DSH failed to create a creation session.");
-          }
-          if (selectedModel && typeof controller.selectModel === "function") {
-            try {
-              await controller.selectModel({
-                sessionId,
-                provider: selectedModel.provider,
-                model: selectedModel.model,
-                ...selectedModel.reasoningEffort ? { reasoningEffort: selectedModel.reasoningEffort } : {}
-              });
-            } catch {
-            }
-          }
-          const sessionTitle = `\u65B0\u5EFA ${draft.manifest.name}`;
-          registry.tagSession(sessionId, draft.appId, "build", presetId, {
-            title: sessionTitle,
-            initialPrompt: idea
-          });
-          if (typeof controller.rename === "function") {
-            void Promise.resolve(controller.rename({ sessionId, title: sessionTitle })).catch(() => {
-            });
-          }
-          const initialText = buildCreateInitialPrompt({
-            idea,
-            mode,
-            appId: draft.appId,
-            appDir: draft.appDir,
-            pluginRoot: registry.pluginRoot,
-            skipSelfVerify
-          });
-          const promptSignal = new AbortController().signal;
-          void Promise.resolve(
-            controller.prompt(
-              {
-                sessionId,
-                requestId: randomUUID4(),
-                content: [{ type: "text", text: initialText }],
-                mode: "queue"
-              },
-              promptSignal
-            )
-          ).catch(() => {
-          });
-          return rpcOk({
-            appId: draft.appId,
-            appDir: draft.appDir,
-            sessionId,
-            presetId
-          });
-        }
-        case "startIterate": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          const manifest = registry.readManifest(appId);
-          if (!manifest) {
-            return rpcErr("app-center/not-found", `App not found: "${appId}"`, { appId });
-          }
-          const controller = getHostService(ctx, "sessionController");
-          if (!controller) {
-            return rpcErr("app-center/unavailable", "DSH sessionController is unavailable.");
-          }
-          const mode = manifest.mode ?? registry.getMode() ?? "ordinary";
-          const presetId = resolveCreationPresetId(ctx, mode);
-          const appDir = registry.getAppDir(appId);
-          const created = await controller.create({
-            cwd: appDir,
-            agentPreset: presetId
-          });
-          const sessionId = created.sessionId ?? created.id;
-          if (!sessionId) {
-            return rpcErr("app-center/internal", "DSH failed to create an iteration session.");
-          }
-          const instruction = typeof body.instruction === "string" ? body.instruction.trim() : void 0;
-          const skipSelfVerify = body.skipSelfVerify === true;
-          const selectedModel = parseModelSelection(body.model);
-          if (selectedModel && typeof controller.selectModel === "function") {
-            try {
-              await controller.selectModel({
-                sessionId,
-                provider: selectedModel.provider,
-                model: selectedModel.model,
-                ...selectedModel.reasoningEffort ? { reasoningEffort: selectedModel.reasoningEffort } : {}
-              });
-            } catch {
-            }
-          }
-          const iterTitle = instruction ? instruction.split(/\r?\n/)[0].slice(0, 36) : `\u8FED\u4EE3 ${manifest.name}`;
-          registry.tagSession(sessionId, appId, "build", presetId, {
-            title: iterTitle,
-            initialPrompt: instruction
-          });
-          if (typeof controller.rename === "function") {
-            void Promise.resolve(controller.rename({ sessionId, title: iterTitle })).catch(() => {
-            });
-          }
-          const promptText = buildIterateInitialPrompt({
-            manifest,
-            appDir,
-            pluginRoot: registry.pluginRoot,
-            instruction,
-            skipSelfVerify
-          });
-          const promptSignal = new AbortController().signal;
-          void Promise.resolve(
-            controller.prompt(
-              {
-                sessionId,
-                requestId: randomUUID4(),
-                content: [{ type: "text", text: promptText }],
-                mode: "queue"
-              },
-              promptSignal
-            )
-          ).catch(() => {
-          });
-          return rpcOk({ sessionId, presetId });
-        }
-        case "repackApp": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          const relaunch = body.relaunch === true;
-          const manifest = registry.readManifest(appId);
-          if (!manifest) {
-            return rpcErr("app-center/not-found", `App not found: "${appId}"`, { appId });
-          }
-          const appDir = registry.getAppDir(appId);
-          const token = registry.getOrCreateToken(appId);
-          const existingBundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
-          if (relaunch) {
-            const quitFn = deps.quitRunningApp ?? quitRunningApp;
-            try {
-              quitFn(manifest.id, existingBundlePath);
-            } catch {
-            }
-          }
-          const packed = packageApp(appDir, manifest, token, {
-            applicationsDir: registry.applicationsDir,
-            dataDir: registry.dataDir,
-            pluginRoot: registry.pluginRoot,
-            shellBinaryPath: deps.shellBinaryPath,
-            skipCodesign: deps.skipCodesign
-          });
-          let relaunched = false;
-          if (relaunch) {
-            const launchFn = deps.launchBundle ?? launchBundle;
-            launchFn(packed.bundlePath);
-            relaunched = true;
-          }
-          return rpcOk({
-            bundlePath: packed.bundlePath,
-            signed: packed.signed,
-            ...relaunch ? { relaunched } : {}
-          });
-        }
-        case "launchApp": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          const manifest = registry.readManifest(appId);
-          if (!manifest) {
-            return rpcErr("app-center/not-found", `App not found: "${appId}"`, { appId });
-          }
-          let bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
-          const bundleInstalled = existsSync10(bundlePath);
-          const displayMode = resolveDisplayMode(manifest, bundleInstalled);
-          if (displayMode === "sidebar" && !bundleInstalled) {
-            return rpcOk({
-              bundlePath,
-              launched: false,
-              mode: "sidebar"
-            });
-          }
-          if (!bundleInstalled) {
-            const appDir = registry.getAppDir(appId);
-            const token = registry.getOrCreateToken(appId);
-            const packed = packageApp(appDir, manifest, token, {
-              applicationsDir: registry.applicationsDir,
-              dataDir: registry.dataDir,
-              pluginRoot: registry.pluginRoot,
-              shellBinaryPath: deps.shellBinaryPath,
-              skipCodesign: deps.skipCodesign
-            });
-            bundlePath = packed.bundlePath;
-          }
-          const result = (deps.launchBundle ?? launchBundle)(bundlePath);
-          return rpcOk({ ...result, mode: displayMode });
-        }
-        case "quitApp": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          const manifest = registry.readManifest(appId);
-          if (!manifest) {
-            return rpcErr("app-center/not-found", `App not found: "${appId}"`, { appId });
-          }
-          const bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
-          const quitFn = deps.quitRunningApp ?? quitRunningApp;
-          const res = quitFn(manifest.id, bundlePath);
-          return rpcOk({
-            quitAttempted: Boolean(res?.quitAttempted ?? true),
-            signaledPids: Array.isArray(res?.signaledPids) ? res.signaledPids : []
-          });
-        }
-        case "deleteApp": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          const removeFiles = body.removeFiles === true;
-          const manifest = registry.readManifest(appId);
-          if (!manifest) {
-            return rpcErr("app-center/not-found", `App not found: "${appId}"`, { appId });
-          }
-          const bundlePath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
-          if (existsSync10(bundlePath)) {
-            uninstallBundle(bundlePath, registry.applicationsDir);
-          }
-          registry.deleteAppRecord(appId, { removeFiles });
-          await syncHotkeysToHelper(registry.listHotkeys());
-          return rpcOk({ deleted: true });
-        }
-        case "updateAppMeta": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          if (!appId) {
-            return rpcErr("app-center/bad-request", "appId is required.");
-          }
-          const displayMode = body.displayMode === "sidebar" || body.displayMode === "app" || body.displayMode === "both" ? body.displayMode : void 0;
-          registry.updateAppMeta(
-            {
-              appId,
-              name: typeof body.name === "string" ? body.name : void 0,
-              description: typeof body.description === "string" ? body.description : void 0,
-              iconSvg: typeof body.iconSvg === "string" ? body.iconSvg : void 0,
-              iconDataUrl: typeof body.iconDataUrl === "string" ? body.iconDataUrl : void 0,
-              displayMode
-            },
-            {
-              shellBinaryPath: deps.shellBinaryPath,
-              skipCodesign: deps.skipCodesign,
-              quitRunningApp: deps.quitRunningApp
-            }
-          );
-          const detail = await registry.getAppDetail(appId, ctx, bridgeHttpUrl);
-          if (!detail) {
-            return rpcErr("app-center/not-found", `App not found after update: "${appId}"`, { appId });
-          }
-          return rpcOk({ app: detail.app });
-        }
-        case "updateCapabilities": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          const capabilities = body.capabilities ?? {};
-          const cuaPolicy = body.cuaPolicy === "ask" || body.cuaPolicy === "allow_always" || body.cuaPolicy === "deny" ? body.cuaPolicy : void 0;
-          registry.updateCapabilities(appId, capabilities, cuaPolicy);
-          const detail = await registry.getAppDetail(appId, ctx, bridgeHttpUrl);
-          if (!detail) {
-            return rpcErr("app-center/not-found", `App not found after update: "${appId}"`, { appId });
-          }
-          return rpcOk({ app: detail.app });
-        }
-        case "resolveApproval": {
-          const approvalId = typeof body.approvalId === "string" ? body.approvalId.trim() : "";
-          const decision = body.decision;
-          if (decision !== "allow_once" && decision !== "allow_always" && decision !== "deny") {
-            return rpcErr("app-center/bad-request", "Invalid approval decision.");
-          }
-          const resolved = permissions.resolveApproval(approvalId, decision);
-          if (!resolved) {
-            return rpcErr(
-              "app-center/not-found",
-              `Approval "${approvalId}" not found or already expired.`,
-              { approvalId }
-            );
-          }
-          return rpcOk({ ok: true });
-        }
-        case "readVisualFile": {
-          const visualPath = typeof body.visualPath === "string" ? body.visualPath : "";
-          let appId = typeof body.appId === "string" ? body.appId.trim() : void 0;
-          const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : void 0;
-          let sessionCwd;
-          if (sessionId) {
-            const tag = registry.getSessionTag(sessionId);
-            if (tag && !appId) appId = tag.appId;
-            const sessions = await registry.discoverAllHostSessions(ctx, effectiveSignal);
-            const found = sessions.find((s) => (s.id ?? s.sessionId) === sessionId);
-            sessionCwd = found?.cwd ?? found?.header?.cwd;
-          }
-          const appDir = appId ? registry.getAppDir(appId) : void 0;
-          const result = readVisualHtmlFile({
-            visualPath,
-            sessionCwd,
-            appDir,
-            dataDir: registry.dataDir
-          });
-          return rpcOk(result);
-        }
-        case "getCreationPromptStatus": {
-          const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
-          if (!sessionId) {
-            return rpcErr("app-center/bad-request", "sessionId is required.");
-          }
-          const controller = getHostService(ctx, "sessionController");
-          let running = false;
-          let lastError;
-          let lastAssistantText;
-          let messages = [];
-          let timeline = null;
-          let pendingInput = [];
-          if (controller) {
-            try {
-              const st = await controller.state({ sessionId }, effectiveSignal);
-              running = Boolean(st?.running ?? st?.busy ?? st?.active);
-              if (typeof st?.lastError === "string") lastError = st.lastError;
-              else if (typeof st?.error === "string") lastError = st.error;
-              if (Array.isArray(st?.pendingInput)) {
-                pendingInput = st.pendingInput.filter(
-                  (item) => item === "approval" || item === "question" || item === "other"
-                );
-              }
-            } catch {
-            }
-            if (controller.projections) {
-              try {
-                const proj = await controller.projections({ sessionId }, effectiveSignal);
-                timeline = extractTimelineProjection(proj);
-              } catch {
-              }
-            }
-            const extracted = await readSessionMessages(controller, sessionId, effectiveSignal, 60);
-            messages = extracted.messages;
-            if (extracted.lastAssistantText) {
-              lastAssistantText = extracted.lastAssistantText;
-            }
-          }
-          if (running && deps.liveActivity) {
-            messages = appendLiveStreamDraft(
-              messages,
-              deps.liveActivity.getLiveStreamMessage(sessionId)
-            );
-          }
-          const activeSubagents = await registry.countActiveSubagents(
-            sessionId,
-            ctx,
-            effectiveSignal
-          );
-          const liveActivity = deps.liveActivity ? deps.liveActivity.snapshot(sessionId, {
-            running,
-            activeSubagents,
-            pendingInput
-          }) : {
-            phase: pendingInput.includes("approval") ? "approval" : pendingInput.includes("question") ? "question" : !running ? "idle" : activeSubagents > 0 ? "subagent" : "thinking",
-            activeSubagents
-          };
-          const tag = registry.getSessionTag(sessionId);
-          let bundleInstalled;
-          let appName;
-          if (tag?.appId) {
-            const manifest = registry.readManifest(tag.appId);
-            if (manifest) {
-              appName = manifest.name;
-              bundleInstalled = existsSync10(
-                getBundlePath(manifest.name, manifest.id, registry.applicationsDir)
-              );
-            }
-          }
-          return rpcOk({
-            running,
-            timeline,
-            lastError,
-            lastAssistantText,
-            messages,
-            appId: tag?.appId,
-            appName,
-            title: tag?.title,
-            initialPrompt: tag?.initialPrompt,
-            bundleInstalled,
-            pendingInput,
-            liveActivity
-          });
-        }
-        case "syncVoiceRemote": {
-          const result = await ensureRemoteVoiceCapabilities(ctx);
-          return rpcOk({ voice: result.voice });
-        }
-        case "setDefaultCuaPolicy": {
-          const policy = body.policy;
-          if (policy !== "ask" && policy !== "deny") {
-            return rpcErr(
-              "app-center/bad-request",
-              'Invalid policy: expected "ask" or "deny".'
-            );
-          }
-          const saved = registry.setDefaultCuaPolicy(policy);
-          return rpcOk({ defaultCuaPolicy: saved });
-        }
-        case "openPathInFinder": {
-          const target = body.target;
-          let resolvedPath = "";
-          let reveal = false;
-          if (target === "appsDir") {
-            registry.ensureDataDirs();
-            resolvedPath = registry.appsDir;
-          } else if (target === "applicationsDir") {
-            mkdirSync8(registry.applicationsDir, { recursive: true });
-            resolvedPath = registry.applicationsDir;
-          } else if (target === "appDir" || target === "bundle") {
-            const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-            const manifest = registry.readManifest(appId);
-            if (!manifest) {
-              return rpcErr("app-center/not-found", `App not found: "${appId}"`, { appId });
-            }
-            if (target === "appDir") {
-              resolvedPath = registry.getAppDir(appId);
-              if (!existsSync10(resolvedPath)) {
-                return rpcErr("app-center/not-found", `App directory not found: "${appId}"`, { appId });
-              }
-            } else {
-              resolvedPath = getBundlePath(manifest.name, manifest.id, registry.applicationsDir);
-              if (!existsSync10(resolvedPath)) {
-                return rpcErr(
-                  "app-center/not-found",
-                  `App bundle is not installed yet for "${manifest.name}".`,
-                  { appId }
-                );
-              }
-              reveal = true;
-            }
-          } else {
-            return rpcErr(
-              "app-center/bad-request",
-              'Invalid target: expected "appsDir", "applicationsDir", "appDir", or "bundle".'
-            );
-          }
-          if (deps.openInFinder) {
-            await deps.openInFinder(resolvedPath, reveal);
-          } else {
-            const openArgs = reveal ? ["-R", resolvedPath] : [resolvedPath];
-            await execFileAsync3("/usr/bin/open", openArgs);
-          }
-          return rpcOk({ opened: true, path: resolvedPath });
-        }
-        case "runDiagnostics": {
-          const report = await runDiagnostics({
-            ctx,
-            registry,
-            bridge,
-            shellBinaryPath: deps.shellBinaryPath
-          });
-          return rpcOk(report);
-        }
-        case "autoFixDiagnostics": {
-          const checkIds = Array.isArray(body.checkIds) ? body.checkIds.filter((x) => typeof x === "string") : void 0;
-          const result = await autoFixDiagnostics(
-            {
-              ctx,
-              registry,
-              bridge,
-              shellBinaryPath: deps.shellBinaryPath
-            },
-            checkIds
-          );
-          return rpcOk(result);
-        }
-        case "consumePendingNav": {
-          const nav = registry.consumePendingNav();
-          return rpcOk({ nav });
-        }
-        case "getModelCatalog": {
-          const catalog = await resolveHostModelCatalog(ctx);
-          return rpcOk(catalog);
-        }
-        case "selectSessionModel": {
-          const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
-          const selected = parseModelSelection(body);
-          if (!sessionId || !selected) {
-            return rpcErr("app-center/bad-request", "sessionId, provider, and model are required.");
-          }
-          const controller = getHostService(ctx, "sessionController");
-          if (typeof controller?.selectModel !== "function") {
-            return rpcErr("app-center/unavailable", "DSH sessionController.selectModel is unavailable.");
-          }
-          await controller.selectModel({
-            sessionId,
-            provider: selected.provider,
-            model: selected.model,
-            ...selected.reasoningEffort ? { reasoningEffort: selected.reasoningEffort } : {}
-          });
-          return rpcOk({ ok: true });
-        }
-        case "setAppModels": {
-          const patch = {};
-          if ("primary" in body) {
-            patch.primary = body.primary === null ? null : parseModelSelection(body.primary) ?? null;
-          }
-          if ("auxiliary" in body) {
-            patch.auxiliary = body.auxiliary === null ? null : parseModelSelection(body.auxiliary) ?? null;
-          }
-          registry.setAppModelsConfig(patch);
-          const { state: appModels } = await resolveAppModelsState(ctx, registry);
-          return rpcOk({ appModels });
-        }
-        case "setLlmMaxConcurrency": {
-          const rawVal = Number(body.maxConcurrency);
-          if (!Number.isFinite(rawVal)) {
-            return rpcErr("app-center/bad-request", "maxConcurrency must be a finite number.");
-          }
-          const saved = registry.setLlmMaxConcurrency(rawVal);
-          const llmQueue = bridge.setLlmMaxConcurrency(saved);
-          return rpcOk({
-            llmMaxConcurrency: saved,
-            llmQueue
-          });
-        }
-        case "inspectInstallSource": {
-          const sourceType = body.sourceType;
-          if (sourceType !== "github" && sourceType !== "npm" && sourceType !== "archive" && sourceType !== "local") {
-            return rpcErr(
-              "app-center/bad-request",
-              'Invalid sourceType: expected "github", "npm", "archive", or "local".'
-            );
-          }
-          const location = typeof body.location === "string" ? body.location.trim() : "";
-          if (!location) {
-            return rpcErr("app-center/bad-request", "location is required.");
-          }
-          const preview = await installer.inspectInstallSource({
-            sourceType,
-            location,
-            ref: typeof body.ref === "string" ? body.ref : void 0,
-            subpath: typeof body.subpath === "string" ? body.subpath : void 0
-          });
-          return rpcOk(preview);
-        }
-        case "confirmInstallApp": {
-          const stagingId = typeof body.stagingId === "string" ? body.stagingId.trim() : "";
-          if (!stagingId) {
-            return rpcErr("app-center/bad-request", "stagingId is required.");
-          }
-          const displayMode = body.displayMode === "app" || body.displayMode === "both" ? body.displayMode : "sidebar";
-          const installed = installer.confirmInstallApp(
-            {
-              stagingId,
-              candidateIndex: typeof body.candidateIndex === "number" ? body.candidateIndex : void 0,
-              appId: typeof body.appId === "string" ? body.appId : void 0,
-              name: typeof body.name === "string" ? body.name : void 0,
-              displayMode,
-              overwrite: body.overwrite === true
-            },
-            {
-              shellBinaryPath: deps.shellBinaryPath,
-              skipCodesign: deps.skipCodesign
-            }
-          );
-          const detail = await registry.getAppDetail(installed.appId, ctx, bridgeHttpUrl);
-          if (!detail) {
-            return rpcErr("app-center/internal", `Installed app "${installed.appId}" could not be loaded.`);
-          }
-          await syncHotkeysToHelper(registry.listHotkeys());
-          return rpcOk({ app: detail.app });
-        }
-        case "cancelInstallStaging": {
-          const stagingId = typeof body.stagingId === "string" ? body.stagingId.trim() : "";
-          const canceled = stagingId ? installer.cancelStaging(stagingId) : false;
-          return rpcOk({ canceled });
-        }
-        case "checkAppUpdate": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          if (!appId) {
-            return rpcErr("app-center/bad-request", "appId is required.");
-          }
-          const res = await installer.checkAppUpdate(appId);
-          return rpcOk(res);
-        }
-        case "updateInstalledApp": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          if (!appId) {
-            return rpcErr("app-center/bad-request", "appId is required.");
-          }
-          const updated = await installer.updateInstalledApp(appId, {
-            shellBinaryPath: deps.shellBinaryPath,
-            skipCodesign: deps.skipCodesign
-          });
-          const detail = await registry.getAppDetail(updated.appId, ctx, bridgeHttpUrl);
-          if (!detail) {
-            return rpcErr("app-center/internal", `Updated app "${updated.appId}" could not be loaded.`);
-          }
-          return rpcOk({ app: detail.app });
-        }
-        case "listBuiltinApps": {
-          return rpcOk({ builtins: listBuiltinApps(registry) });
-        }
-        case "installBuiltinApp": {
-          const builtinId = typeof body.builtinId === "string" ? body.builtinId.trim() : "";
-          if (!builtinId) {
-            return rpcErr("app-center/bad-request", "builtinId is required.");
-          }
-          const displayMode = body.displayMode === "sidebar" || body.displayMode === "app" || body.displayMode === "both" ? body.displayMode : void 0;
-          const installed = installBuiltinApp(registry, builtinId, {
-            displayMode,
-            overwrite: body.overwrite === true,
-            shellBinaryPath: deps.shellBinaryPath,
-            skipCodesign: deps.skipCodesign
-          });
-          const detail = await registry.getAppDetail(installed.appId, ctx, bridgeHttpUrl);
-          if (!detail) {
-            return rpcErr("app-center/internal", `Built-in app "${installed.appId}" could not be loaded.`);
-          }
-          await syncHotkeysToHelper(registry.listHotkeys());
-          return rpcOk({ app: detail.app });
-        }
-        case "pickLocalInstallPath": {
-          const kind = body.kind === "archive" ? "archive" : "directory";
-          const pickFn = deps.pickLocalInstallPath ?? pickLocalInstallPathMacOS;
-          const picked = await pickFn(kind);
-          return rpcOk({ path: picked });
-        }
-        case "listHotkeys": {
-          const hotkeys = registry.listHotkeys();
-          const conflicts = helperManager?.getLastHotkeyConflicts() ?? [];
-          return rpcOk({ hotkeys, conflicts });
-        }
-        case "setHotkey": {
-          const rawBinding = body.binding;
-          if (!rawBinding || typeof rawBinding !== "object") {
-            return rpcErr("app-center/bad-request", "binding object is required.");
-          }
-          const saved = registry.setHotkey(rawBinding);
-          const conflicts = await syncHotkeysToHelper(saved.hotkeys, saved.conflicts);
-          return rpcOk({
-            binding: saved.binding,
-            hotkeys: saved.hotkeys,
-            conflicts
-          });
-        }
-        case "removeHotkey": {
-          const id = typeof body.id === "string" ? body.id.trim() : "";
-          if (!id) {
-            return rpcErr("app-center/bad-request", "id is required.");
-          }
-          const res = registry.removeHotkey(id);
-          const conflicts = await syncHotkeysToHelper(res.hotkeys);
-          return rpcOk({
-            removed: res.removed,
-            hotkeys: res.hotkeys,
-            conflicts
-          });
-        }
-        case "getHelperStatus": {
-          if (!helperManager) {
-            return rpcErr("app-center/unavailable", "HelperManager is not available.");
-          }
-          const status = await helperManager.getStatus();
-          return rpcOk(status);
-        }
-        case "ensureHelperInstalled": {
-          if (!helperManager) {
-            return rpcErr("app-center/unavailable", "HelperManager is not available.");
-          }
-          const status = await helperManager.getStatus({
-            ensure: true,
-            relaunch: body.relaunch === true
-          });
-          if (status.running) {
-            await helperManager.syncHotkeys(registry.listHotkeys());
-          }
-          return rpcOk(status);
-        }
-        case "openAppFloating": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          if (!appId) {
-            return rpcErr("app-center/bad-request", "appId is required.");
-          }
-          const result = await bridge.openAppFloating(appId, {
-            mode: body.mode === "capsule" || body.mode === "panel" ? body.mode : void 0,
-            width: typeof body.width === "number" ? body.width : void 0,
-            height: typeof body.height === "number" ? body.height : void 0,
-            x: typeof body.x === "number" ? body.x : void 0,
-            y: typeof body.y === "number" ? body.y : void 0,
-            entry: typeof body.entry === "string" ? body.entry : void 0
-          });
-          return rpcOk(result);
-        }
-        case "closeAppFloating": {
-          const appId = typeof body.appId === "string" ? body.appId.trim() : "";
-          if (!appId) {
-            return rpcErr("app-center/bad-request", "appId is required.");
-          }
-          const result = await bridge.closeAppFloating(appId);
-          return rpcOk(result);
-        }
-        case "listHiddenSessionIds": {
-          return rpcOk({
-            sessionIds: registry.listHiddenSessionIds()
-          });
-        }
-        default:
-          return rpcErr("app-center/method-not-found", `Unknown RPC method: "${method}"`, { method });
-      }
-    } catch (err) {
-      return rpcErr(
-        "app-center/internal",
-        err instanceof Error ? err.message : String(err)
-      );
-    }
-  };
-}
-function registerAppCenterRpc(deps) {
-  const dispatcher = createAppCenterRpcDispatcher(deps);
-  let disposeHandle;
-  const attach = (targetCtx) => {
-    try {
-      const connection = getHostService(
-        targetCtx,
-        "connection"
-      );
-      if (!connection?.rpc?.handle) return;
-      const res = connection.rpc.handle(APP_CENTER_RPC_CHANNEL, dispatcher);
-      if (typeof res === "function") {
-        disposeHandle = res;
-      }
-    } catch (err) {
-      console.error("[dsh-app-center] failed to register /app-center RPC channel:", err);
-    }
-  };
-  if (typeof deps.ctx.inject === "function") {
-    deps.ctx.inject(["connection", "webServer"], (scope) => {
-      attach(scope);
-    });
-  } else {
-    attach(deps.ctx);
-  }
-  return () => {
-    try {
-      disposeHandle?.();
+      await fn(hook);
     } catch {
     }
-  };
+  }
 }
+async function syncHotkeysToHelper(deps, hotkeys, localConflicts = []) {
+  if (!deps.helperManager) return localConflicts;
+  const synced = await deps.helperManager.syncHotkeys(hotkeys);
+  return [...localConflicts, ...synced.conflicts];
+}
+var _invokeCapability_dec, _getCapabilitySchema_dec, _listExposedCapabilities_dec, _pickLocalInstallPath_dec, _installBuiltinApp_dec, _listBuiltinApps_dec, _updateInstalledApp_dec, _checkAppUpdate_dec, _cancelInstallStaging_dec, _confirmInstallApp_dec, _inspectInstallSource_dec, _updateCapabilities_dec, _updateAppMeta_dec, _deleteApp_dec, _repackApp_dec, _quitApp_dec, _launchApp_dec, _getApp_dec, _listApps_dec, _a, _init;
+var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_dec = [Remote], _getApp_dec = [Remote], _launchApp_dec = [Remote], _quitApp_dec = [Remote], _repackApp_dec = [Remote], _deleteApp_dec = [Remote], _updateAppMeta_dec = [Remote], _updateCapabilities_dec = [Remote], _inspectInstallSource_dec = [Remote], _confirmInstallApp_dec = [Remote], _cancelInstallStaging_dec = [Remote], _checkAppUpdate_dec = [Remote], _updateInstalledApp_dec = [Remote], _listBuiltinApps_dec = [Remote], _installBuiltinApp_dec = [Remote], _pickLocalInstallPath_dec = [Remote], _listExposedCapabilities_dec = [Remote], _getCapabilitySchema_dec = [Remote], _invokeCapability_dec = [Remote], _a) {
+  constructor(ctx, deps) {
+    super(ctx, "appCenterApps", { namespace: "appCenterApps" });
+    __runInitializers(_init, 5, this);
+    __publicField(this, "deps");
+    this.deps = deps;
+  }
+  bridgeHttpUrl() {
+    return this.deps.bridge.getStatus()?.httpUrl;
+  }
+  emitAppsChanged(appId, reason) {
+    emitCordisEvent(this.deps.ctx, "app-center/apps-changed", { appId, reason });
+    this.deps.events.push({
+      type: "apps-changed",
+      ...appId ? { appId } : {},
+      ...reason ? { reason } : {},
+      timestamp: Date.now()
+    });
+  }
+  async listApps(_signal) {
+    const apps = await this.deps.registry.listAppSummaries(this.deps.ctx, this.bridgeHttpUrl());
+    return { apps };
+  }
+  async getApp(request, _signal) {
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const detail = await this.deps.registry.getAppDetail(appId, this.deps.ctx, this.bridgeHttpUrl());
+    if (!detail) {
+      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    return detail;
+  }
+  async launchApp(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/launchApp");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const manifest = this.deps.registry.readManifest(appId);
+    if (!manifest) {
+      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    let bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir);
+    const bundleInstalled = existsSync11(bundlePath);
+    const displayMode = resolveDisplayMode(manifest, bundleInstalled);
+    if (displayMode === "sidebar" && !bundleInstalled) {
+      return { bundlePath, launched: false, mode: "sidebar" };
+    }
+    if (!bundleInstalled) {
+      const appDir = this.deps.registry.getAppDir(appId);
+      const token = this.deps.registry.getOrCreateToken(appId);
+      const packed = packageApp(appDir, manifest, token, {
+        applicationsDir: this.deps.registry.applicationsDir,
+        dataDir: this.deps.registry.dataDir,
+        pluginRoot: this.deps.registry.pluginRoot,
+        shellBinaryPath: this.deps.shellBinaryPath,
+        skipCodesign: this.deps.skipCodesign
+      });
+      bundlePath = packed.bundlePath;
+    }
+    const result = (this.deps.launchBundle ?? launchBundle)(bundlePath);
+    emitCordisEvent(this.deps.ctx, "app-center/app-launched", {
+      appId,
+      bundlePath: result.bundlePath,
+      mode: displayMode
+    });
+    await runLifecycleHooks(
+      this.deps.lifecycleHooks,
+      (h) => h.afterLaunch?.({ appId, bundlePath: result.bundlePath })
+    );
+    return { ...result, mode: displayMode };
+  }
+  async quitApp(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/quitApp");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const manifest = this.deps.registry.readManifest(appId);
+    if (!manifest) {
+      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    const bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir);
+    const quitFn = this.deps.quitRunningApp ?? quitRunningApp;
+    const res = quitFn(manifest.id, bundlePath);
+    return {
+      quitAttempted: Boolean(res?.quitAttempted ?? true),
+      signaledPids: Array.isArray(res?.signaledPids) ? res.signaledPids : []
+    };
+  }
+  async repackApp(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/repackApp");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const relaunch = request?.relaunch === true;
+    const manifest = this.deps.registry.readManifest(appId);
+    if (!manifest) {
+      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    const appDir = this.deps.registry.getAppDir(appId);
+    const token = this.deps.registry.getOrCreateToken(appId);
+    const existingBundlePath = getBundlePath(
+      manifest.name,
+      manifest.id,
+      this.deps.registry.applicationsDir
+    );
+    if (relaunch) {
+      const quitFn = this.deps.quitRunningApp ?? quitRunningApp;
+      try {
+        quitFn(manifest.id, existingBundlePath);
+      } catch {
+      }
+    }
+    const packed = packageApp(appDir, manifest, token, {
+      applicationsDir: this.deps.registry.applicationsDir,
+      dataDir: this.deps.registry.dataDir,
+      pluginRoot: this.deps.registry.pluginRoot,
+      shellBinaryPath: this.deps.shellBinaryPath,
+      skipCodesign: this.deps.skipCodesign
+    });
+    let relaunched = false;
+    if (relaunch) {
+      const launchFn = this.deps.launchBundle ?? launchBundle;
+      launchFn(packed.bundlePath);
+      relaunched = true;
+    }
+    await this.deps.capabilities.syncApp(appId);
+    this.emitAppsChanged(appId, "repack");
+    return {
+      bundlePath: packed.bundlePath,
+      signed: packed.signed,
+      ...relaunch ? { relaunched } : {}
+    };
+  }
+  async deleteApp(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/deleteApp");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const removeFiles = request?.removeFiles === true;
+    const manifest = this.deps.registry.readManifest(appId);
+    if (!manifest) {
+      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    const bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir);
+    if (existsSync11(bundlePath)) {
+      uninstallBundle(bundlePath, this.deps.registry.applicationsDir);
+    }
+    await this.deps.capabilities.unregisterApp(appId);
+    this.deps.registry.deleteAppRecord(appId, { removeFiles });
+    const hotkeys = this.deps.registry.listHotkeys();
+    const conflicts = await syncHotkeysToHelper(this.deps, hotkeys);
+    this.deps.events.push({
+      type: "hotkeys-changed",
+      hotkeys,
+      conflicts,
+      timestamp: Date.now()
+    });
+    this.emitAppsChanged(appId, "delete");
+    await runLifecycleHooks(
+      this.deps.lifecycleHooks,
+      (h) => h.afterDelete?.({ appId, removeFiles })
+    );
+    return { deleted: true };
+  }
+  async updateAppMeta(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/updateAppMeta");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    if (!appId) {
+      throw new RemoteError2("app-center/bad-request", "appId is required.", { field: "appId" });
+    }
+    const displayMode = request.displayMode === "sidebar" || request.displayMode === "app" || request.displayMode === "both" ? request.displayMode : void 0;
+    this.deps.registry.updateAppMeta(
+      {
+        appId,
+        name: typeof request.name === "string" ? request.name : void 0,
+        description: typeof request.description === "string" ? request.description : void 0,
+        iconSvg: typeof request.iconSvg === "string" ? request.iconSvg : void 0,
+        iconDataUrl: typeof request.iconDataUrl === "string" ? request.iconDataUrl : void 0,
+        displayMode
+      },
+      {
+        shellBinaryPath: this.deps.shellBinaryPath,
+        skipCodesign: this.deps.skipCodesign,
+        quitRunningApp: this.deps.quitRunningApp
+      }
+    );
+    await this.deps.capabilities.syncApp(appId);
+    const detail = await this.deps.registry.getAppDetail(appId, this.deps.ctx, this.bridgeHttpUrl());
+    if (!detail) {
+      throw new RemoteError2("app-center/not-found", `App not found after update: "${appId}"`, { appId });
+    }
+    this.emitAppsChanged(appId, "update-meta");
+    await runLifecycleHooks(this.deps.lifecycleHooks, (h) => h.afterUpdate?.({ appId }));
+    return { app: detail.app };
+  }
+  async updateCapabilities(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/updateCapabilities");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const capabilities = request?.capabilities ?? {};
+    const cuaPolicy = request?.cuaPolicy === "ask" || request?.cuaPolicy === "allow_always" || request?.cuaPolicy === "deny" ? request.cuaPolicy : void 0;
+    this.deps.registry.updateCapabilities(appId, capabilities, cuaPolicy);
+    const detail = await this.deps.registry.getAppDetail(appId, this.deps.ctx, this.bridgeHttpUrl());
+    if (!detail) {
+      throw new RemoteError2("app-center/not-found", `App not found after update: "${appId}"`, { appId });
+    }
+    this.emitAppsChanged(appId, "update-capabilities");
+    return { app: detail.app };
+  }
+  async inspectInstallSource(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/inspectInstallSource");
+    for (const provider of this.deps.installSourceProviders) {
+      if (provider.matches(request)) {
+        return await provider.inspect(request);
+      }
+    }
+    const sourceType = request?.sourceType;
+    if (sourceType !== "github" && sourceType !== "npm" && sourceType !== "archive" && sourceType !== "local") {
+      throw new RemoteError2(
+        "app-center/bad-request",
+        'Invalid sourceType: expected "github", "npm", "archive", or "local".',
+        { field: "sourceType" }
+      );
+    }
+    const location = typeof request?.location === "string" ? request.location.trim() : "";
+    if (!location) {
+      throw new RemoteError2("app-center/bad-request", "location is required.", { field: "location" });
+    }
+    return await this.deps.installer.inspectInstallSource({
+      sourceType,
+      location,
+      ref: typeof request.ref === "string" ? request.ref : void 0,
+      subpath: typeof request.subpath === "string" ? request.subpath : void 0
+    });
+  }
+  async confirmInstallApp(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/confirmInstallApp");
+    const stagingId = typeof request?.stagingId === "string" ? request.stagingId.trim() : "";
+    if (!stagingId) {
+      throw new RemoteError2("app-center/bad-request", "stagingId is required.", { field: "stagingId" });
+    }
+    const displayMode = request.displayMode === "app" || request.displayMode === "both" ? request.displayMode : "sidebar";
+    const installed = this.deps.installer.confirmInstallApp(
+      {
+        stagingId,
+        candidateIndex: typeof request.candidateIndex === "number" ? request.candidateIndex : void 0,
+        appId: typeof request.appId === "string" ? request.appId : void 0,
+        name: typeof request.name === "string" ? request.name : void 0,
+        displayMode,
+        overwrite: request.overwrite === true
+      },
+      {
+        shellBinaryPath: this.deps.shellBinaryPath,
+        skipCodesign: this.deps.skipCodesign
+      }
+    );
+    await this.deps.capabilities.syncApp(installed.appId);
+    const detail = await this.deps.registry.getAppDetail(
+      installed.appId,
+      this.deps.ctx,
+      this.bridgeHttpUrl()
+    );
+    if (!detail) {
+      throw new RemoteError2(
+        "app-center/internal",
+        `Installed app "${installed.appId}" could not be loaded.`,
+        {}
+      );
+    }
+    const hotkeys = this.deps.registry.listHotkeys();
+    const conflicts = await syncHotkeysToHelper(this.deps, hotkeys);
+    this.deps.events.push({ type: "hotkeys-changed", hotkeys, conflicts, timestamp: Date.now() });
+    this.emitAppsChanged(installed.appId, "install");
+    await runLifecycleHooks(
+      this.deps.lifecycleHooks,
+      (h) => h.afterInstall?.({ appId: installed.appId, source: "external" })
+    );
+    return { app: detail.app };
+  }
+  async cancelInstallStaging(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/cancelInstallStaging");
+    const stagingId = typeof request?.stagingId === "string" ? request.stagingId.trim() : "";
+    const canceled = stagingId ? this.deps.installer.cancelStaging(stagingId) : false;
+    return { canceled };
+  }
+  async checkAppUpdate(request, _signal) {
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    if (!appId) {
+      throw new RemoteError2("app-center/bad-request", "appId is required.", { field: "appId" });
+    }
+    return await this.deps.installer.checkAppUpdate(appId);
+  }
+  async updateInstalledApp(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/updateInstalledApp");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    if (!appId) {
+      throw new RemoteError2("app-center/bad-request", "appId is required.", { field: "appId" });
+    }
+    const updated = await this.deps.installer.updateInstalledApp(appId, {
+      shellBinaryPath: this.deps.shellBinaryPath,
+      skipCodesign: this.deps.skipCodesign
+    });
+    await this.deps.capabilities.syncApp(updated.appId);
+    const detail = await this.deps.registry.getAppDetail(
+      updated.appId,
+      this.deps.ctx,
+      this.bridgeHttpUrl()
+    );
+    if (!detail) {
+      throw new RemoteError2(
+        "app-center/internal",
+        `Updated app "${updated.appId}" could not be loaded.`,
+        {}
+      );
+    }
+    this.emitAppsChanged(updated.appId, "update");
+    await runLifecycleHooks(this.deps.lifecycleHooks, (h) => h.afterUpdate?.({ appId: updated.appId }));
+    return { app: detail.app };
+  }
+  async listBuiltinApps(_signal) {
+    return { builtins: listBuiltinApps(this.deps.registry) };
+  }
+  async installBuiltinApp(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/installBuiltinApp");
+    const builtinId = typeof request?.builtinId === "string" ? request.builtinId.trim() : "";
+    if (!builtinId) {
+      throw new RemoteError2("app-center/bad-request", "builtinId is required.", { field: "builtinId" });
+    }
+    const displayMode = request.displayMode === "sidebar" || request.displayMode === "app" || request.displayMode === "both" ? request.displayMode : void 0;
+    const installed = installBuiltinApp(this.deps.registry, builtinId, {
+      displayMode,
+      overwrite: request.overwrite === true,
+      shellBinaryPath: this.deps.shellBinaryPath,
+      skipCodesign: this.deps.skipCodesign
+    });
+    await this.deps.capabilities.syncApp(installed.appId);
+    const detail = await this.deps.registry.getAppDetail(
+      installed.appId,
+      this.deps.ctx,
+      this.bridgeHttpUrl()
+    );
+    if (!detail) {
+      throw new RemoteError2(
+        "app-center/internal",
+        `Built-in app "${installed.appId}" could not be loaded.`,
+        {}
+      );
+    }
+    const hotkeys = this.deps.registry.listHotkeys();
+    const conflicts = await syncHotkeysToHelper(this.deps, hotkeys);
+    this.deps.events.push({ type: "hotkeys-changed", hotkeys, conflicts, timestamp: Date.now() });
+    this.emitAppsChanged(installed.appId, "install-builtin");
+    await runLifecycleHooks(
+      this.deps.lifecycleHooks,
+      (h) => h.afterInstall?.({ appId: installed.appId, source: "builtin" })
+    );
+    return { app: detail.app };
+  }
+  async pickLocalInstallPath(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterApps/pickLocalInstallPath");
+    const kind = request?.kind === "archive" ? "archive" : "directory";
+    const pickFn = this.deps.pickLocalInstallPath ?? pickLocalInstallPathMacOS;
+    const picked = await pickFn(kind);
+    return { path: picked };
+  }
+  async listExposedCapabilities(request, _signal) {
+    const appId = typeof request?.appId === "string" && request.appId.trim() ? request.appId.trim() : void 0;
+    return { capabilities: this.deps.capabilities.listExposedCapabilities(appId) };
+  }
+  async getCapabilitySchema(request, _signal) {
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const action = typeof request?.action === "string" ? request.action.trim() : "";
+    if (!appId || !action) {
+      throw new RemoteError2("app-center/bad-request", "appId and action are required.", {});
+    }
+    const capability = this.deps.capabilities.getCapabilitySchema(appId, action);
+    if (!capability) {
+      throw new RemoteError2(
+        "app-center/not-found",
+        `Capability "${appId}/${action}" not found.`,
+        { appId, action }
+      );
+    }
+    return { capability };
+  }
+  async invokeCapability(request, signal) {
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const action = typeof request?.action === "string" ? request.action.trim() : "";
+    if (!appId || !action) {
+      throw new RemoteError2("app-center/bad-request", "appId and action are required.", {});
+    }
+    const cap = this.deps.capabilities.getCapabilitySchema(appId, action);
+    if (!cap || !cap.readOnly) {
+      assertOwnerRemote(this.ctx, `appCenterApps/invokeCapability(${appId}/${action})`);
+    }
+    return await this.deps.capabilities.invokeCapability(
+      appId,
+      action,
+      request.input,
+      request.options,
+      signal
+    );
+  }
+};
+_init = __decoratorStart(_a);
+__decorateElement(_init, 1, "listApps", _listApps_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "getApp", _getApp_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "launchApp", _launchApp_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "quitApp", _quitApp_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "repackApp", _repackApp_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "deleteApp", _deleteApp_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "updateAppMeta", _updateAppMeta_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "updateCapabilities", _updateCapabilities_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "inspectInstallSource", _inspectInstallSource_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "confirmInstallApp", _confirmInstallApp_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "cancelInstallStaging", _cancelInstallStaging_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "checkAppUpdate", _checkAppUpdate_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "updateInstalledApp", _updateInstalledApp_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "listBuiltinApps", _listBuiltinApps_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "installBuiltinApp", _installBuiltinApp_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "pickLocalInstallPath", _pickLocalInstallPath_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "listExposedCapabilities", _listExposedCapabilities_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "getCapabilitySchema", _getCapabilitySchema_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "invokeCapability", _invokeCapability_dec, AppCenterAppsService);
+__decoratorMetadata(_init, AppCenterAppsService);
+var _listHiddenSessionIds_dec, _selectSessionModel_dec, _getModelCatalog_dec, _readVisualFile_dec, _getCreationPromptStatus_dec, _startIterate_dec, _startCreate_dec, _a2, _init2;
+var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCreate_dec = [Remote], _startIterate_dec = [Remote], _getCreationPromptStatus_dec = [Remote], _readVisualFile_dec = [Remote], _getModelCatalog_dec = [Remote], _selectSessionModel_dec = [Remote], _listHiddenSessionIds_dec = [Remote], _a2) {
+  constructor(ctx, deps) {
+    super(ctx, "appCenterBuilds", { namespace: "appCenterBuilds" });
+    __runInitializers(_init2, 5, this);
+    __publicField(this, "deps");
+    this.deps = deps;
+  }
+  async startCreate(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterBuilds/startCreate");
+    const idea = typeof request?.idea === "string" ? request.idea.trim() : "";
+    if (!idea) {
+      throw new RemoteError2(
+        "app-center/bad-request",
+        "Please provide an idea describing the app you want to create.",
+        { field: "idea" }
+      );
+    }
+    const controller = getHostService(this.deps.ctx, "sessionController");
+    if (!controller) {
+      throw new RemoteError2("app-center/unavailable", "DSH sessionController is unavailable.", {
+        service: "sessionController"
+      });
+    }
+    const mode = request.mode === "ordinary" || request.mode === "professional" ? request.mode : this.deps.registry.getMode() ?? "ordinary";
+    const name2 = typeof request.name === "string" ? request.name.trim() : void 0;
+    const skipSelfVerify = request.skipSelfVerify === true;
+    const selectedModel = parseModelSelection(request.model);
+    const draft = this.deps.registry.createDraftApp({ idea, name: name2, mode });
+    const presetId = resolveCreationPresetId(this.deps.ctx, mode);
+    const created = await controller.create({
+      cwd: draft.appDir,
+      agentPreset: presetId
+    });
+    const sessionId = created.sessionId ?? created.id;
+    if (!sessionId) {
+      throw new RemoteError2("app-center/internal", "DSH failed to create a creation session.", {});
+    }
+    if (selectedModel && typeof controller.selectModel === "function") {
+      try {
+        await controller.selectModel({
+          sessionId,
+          provider: selectedModel.provider,
+          model: selectedModel.model,
+          ...selectedModel.reasoningEffort ? { reasoningEffort: selectedModel.reasoningEffort } : {}
+        });
+      } catch {
+      }
+    }
+    const sessionTitle = `\u65B0\u5EFA ${draft.manifest.name}`;
+    this.deps.registry.tagSession(sessionId, draft.appId, "build", presetId, {
+      title: sessionTitle,
+      initialPrompt: idea
+    });
+    if (typeof controller.rename === "function") {
+      void Promise.resolve(controller.rename({ sessionId, title: sessionTitle })).catch(() => {
+      });
+    }
+    const initialText = buildCreateInitialPrompt({
+      idea,
+      mode,
+      appId: draft.appId,
+      appDir: draft.appDir,
+      pluginRoot: this.deps.registry.pluginRoot,
+      skipSelfVerify
+    });
+    const promptSignal = new AbortController().signal;
+    void Promise.resolve(
+      controller.prompt(
+        {
+          sessionId,
+          requestId: randomUUID4(),
+          content: [{ type: "text", text: initialText }],
+          mode: "queue"
+        },
+        promptSignal
+      )
+    ).catch(() => {
+    });
+    emitCordisEvent(this.deps.ctx, "app-center/apps-changed", { appId: draft.appId, reason: "create" });
+    emitCordisEvent(this.deps.ctx, "app-center/build-activity", { sessionId, appId: draft.appId });
+    const now = Date.now();
+    this.deps.events.push({ type: "apps-changed", appId: draft.appId, reason: "create", timestamp: now });
+    this.deps.events.push({ type: "build-activity", sessionId, appId: draft.appId, timestamp: now });
+    return {
+      appId: draft.appId,
+      appDir: draft.appDir,
+      sessionId,
+      presetId
+    };
+  }
+  async startIterate(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterBuilds/startIterate");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const manifest = this.deps.registry.readManifest(appId);
+    if (!manifest) {
+      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    const controller = getHostService(this.deps.ctx, "sessionController");
+    if (!controller) {
+      throw new RemoteError2("app-center/unavailable", "DSH sessionController is unavailable.", {
+        service: "sessionController"
+      });
+    }
+    const mode = manifest.mode ?? this.deps.registry.getMode() ?? "ordinary";
+    const presetId = resolveCreationPresetId(this.deps.ctx, mode);
+    const appDir = this.deps.registry.getAppDir(appId);
+    const created = await controller.create({
+      cwd: appDir,
+      agentPreset: presetId
+    });
+    const sessionId = created.sessionId ?? created.id;
+    if (!sessionId) {
+      throw new RemoteError2("app-center/internal", "DSH failed to create an iteration session.", {});
+    }
+    const instruction = typeof request.instruction === "string" ? request.instruction.trim() : void 0;
+    const skipSelfVerify = request.skipSelfVerify === true;
+    const selectedModel = parseModelSelection(request.model);
+    if (selectedModel && typeof controller.selectModel === "function") {
+      try {
+        await controller.selectModel({
+          sessionId,
+          provider: selectedModel.provider,
+          model: selectedModel.model,
+          ...selectedModel.reasoningEffort ? { reasoningEffort: selectedModel.reasoningEffort } : {}
+        });
+      } catch {
+      }
+    }
+    const iterTitle = instruction ? instruction.split(/\r?\n/)[0].slice(0, 36) : `\u8FED\u4EE3 ${manifest.name}`;
+    this.deps.registry.tagSession(sessionId, appId, "build", presetId, {
+      title: iterTitle,
+      initialPrompt: instruction
+    });
+    if (typeof controller.rename === "function") {
+      void Promise.resolve(controller.rename({ sessionId, title: iterTitle })).catch(() => {
+      });
+    }
+    const promptText = buildIterateInitialPrompt({
+      manifest,
+      appDir,
+      pluginRoot: this.deps.registry.pluginRoot,
+      instruction,
+      skipSelfVerify
+    });
+    const promptSignal = new AbortController().signal;
+    void Promise.resolve(
+      controller.prompt(
+        {
+          sessionId,
+          requestId: randomUUID4(),
+          content: [{ type: "text", text: promptText }],
+          mode: "queue"
+        },
+        promptSignal
+      )
+    ).catch(() => {
+    });
+    emitCordisEvent(this.deps.ctx, "app-center/build-activity", { sessionId, appId });
+    this.deps.events.push({ type: "build-activity", sessionId, appId, timestamp: Date.now() });
+    return { sessionId, presetId };
+  }
+  async getCreationPromptStatus(request, signal) {
+    const effectiveSignal = signal ?? new AbortController().signal;
+    const sessionId = typeof request?.sessionId === "string" ? request.sessionId.trim() : "";
+    if (!sessionId) {
+      throw new RemoteError2("app-center/bad-request", "sessionId is required.", { field: "sessionId" });
+    }
+    const controller = getHostService(this.deps.ctx, "sessionController");
+    let running = false;
+    let lastError;
+    let lastAssistantText;
+    let messages = [];
+    let timeline = null;
+    let pendingInput = [];
+    if (controller) {
+      try {
+        const st = await controller.state({ sessionId }, effectiveSignal);
+        running = Boolean(st?.running ?? st?.busy ?? st?.active);
+        if (typeof st?.lastError === "string") lastError = st.lastError;
+        else if (typeof st?.error === "string") lastError = st.error;
+        if (Array.isArray(st?.pendingInput)) {
+          pendingInput = st.pendingInput.filter(
+            (item) => item === "approval" || item === "question" || item === "other"
+          );
+        }
+      } catch {
+      }
+      if (controller.projections) {
+        try {
+          const proj = await controller.projections({ sessionId }, effectiveSignal);
+          timeline = extractTimelineProjection(proj);
+        } catch {
+        }
+      }
+      const extracted = await readSessionMessages(controller, sessionId, effectiveSignal, 60);
+      messages = extracted.messages;
+      if (extracted.lastAssistantText) {
+        lastAssistantText = extracted.lastAssistantText;
+      }
+    }
+    if (running && this.deps.liveActivity) {
+      messages = appendLiveStreamDraft(messages, this.deps.liveActivity.getLiveStreamMessage(sessionId));
+    }
+    const activeSubagents = await this.deps.registry.countActiveSubagents(
+      sessionId,
+      this.deps.ctx,
+      effectiveSignal
+    );
+    const liveActivity = this.deps.liveActivity ? this.deps.liveActivity.snapshot(sessionId, { running, activeSubagents, pendingInput }) : {
+      phase: pendingInput.includes("approval") ? "approval" : pendingInput.includes("question") ? "question" : !running ? "idle" : activeSubagents > 0 ? "subagent" : "thinking",
+      activeSubagents
+    };
+    const tag = this.deps.registry.getSessionTag(sessionId);
+    let bundleInstalled;
+    let appName;
+    if (tag?.appId) {
+      const manifest = this.deps.registry.readManifest(tag.appId);
+      if (manifest) {
+        appName = manifest.name;
+        bundleInstalled = existsSync11(
+          getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir)
+        );
+      }
+    }
+    return {
+      running,
+      timeline,
+      lastError,
+      lastAssistantText,
+      messages,
+      appId: tag?.appId,
+      appName,
+      title: tag?.title,
+      initialPrompt: tag?.initialPrompt,
+      bundleInstalled,
+      pendingInput,
+      liveActivity
+    };
+  }
+  async readVisualFile(request, signal) {
+    assertOwnerRemote(this.ctx, "appCenterBuilds/readVisualFile");
+    const effectiveSignal = signal ?? new AbortController().signal;
+    const visualPath = typeof request?.visualPath === "string" ? request.visualPath : "";
+    let appId = typeof request?.appId === "string" ? request.appId.trim() : void 0;
+    const sessionId = typeof request?.sessionId === "string" ? request.sessionId.trim() : void 0;
+    let sessionCwd;
+    if (sessionId) {
+      const tag = this.deps.registry.getSessionTag(sessionId);
+      if (tag && !appId) appId = tag.appId;
+      const sessions = await this.deps.registry.discoverAllHostSessions(
+        this.deps.ctx,
+        effectiveSignal
+      );
+      const found = sessions.find((s) => (s.id ?? s.sessionId) === sessionId);
+      sessionCwd = found?.cwd ?? found?.header?.cwd;
+    }
+    const appDir = appId ? this.deps.registry.getAppDir(appId) : void 0;
+    return readVisualHtmlFile({
+      visualPath,
+      sessionCwd,
+      appDir,
+      dataDir: this.deps.registry.dataDir
+    });
+  }
+  async getModelCatalog(_signal) {
+    return await resolveHostModelCatalog(this.deps.ctx);
+  }
+  async selectSessionModel(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterBuilds/selectSessionModel");
+    const sessionId = typeof request?.sessionId === "string" ? request.sessionId.trim() : "";
+    const selected = parseModelSelection(request);
+    if (!sessionId || !selected) {
+      throw new RemoteError2(
+        "app-center/bad-request",
+        "sessionId, provider, and model are required.",
+        {}
+      );
+    }
+    const controller = getHostService(this.deps.ctx, "sessionController");
+    if (typeof controller?.selectModel !== "function") {
+      throw new RemoteError2(
+        "app-center/unavailable",
+        "DSH sessionController.selectModel is unavailable.",
+        { service: "sessionController" }
+      );
+    }
+    await controller.selectModel({
+      sessionId,
+      provider: selected.provider,
+      model: selected.model,
+      ...selected.reasoningEffort ? { reasoningEffort: selected.reasoningEffort } : {}
+    });
+    return { ok: true };
+  }
+  async listHiddenSessionIds(_signal) {
+    return { sessionIds: this.deps.registry.listHiddenSessionIds() };
+  }
+};
+_init2 = __decoratorStart(_a2);
+__decorateElement(_init2, 1, "startCreate", _startCreate_dec, AppCenterBuildsService);
+__decorateElement(_init2, 1, "startIterate", _startIterate_dec, AppCenterBuildsService);
+__decorateElement(_init2, 1, "getCreationPromptStatus", _getCreationPromptStatus_dec, AppCenterBuildsService);
+__decorateElement(_init2, 1, "readVisualFile", _readVisualFile_dec, AppCenterBuildsService);
+__decorateElement(_init2, 1, "getModelCatalog", _getModelCatalog_dec, AppCenterBuildsService);
+__decorateElement(_init2, 1, "selectSessionModel", _selectSessionModel_dec, AppCenterBuildsService);
+__decorateElement(_init2, 1, "listHiddenSessionIds", _listHiddenSessionIds_dec, AppCenterBuildsService);
+__decoratorMetadata(_init2, AppCenterBuildsService);
+var _closeAppFloating_dec, _openAppFloating_dec, _removeHotkey_dec, _setHotkey_dec, _listHotkeys_dec, _ensureHelperInstalled_dec, _getHelperStatus_dec, _a3, _init3;
+var AppCenterHelperService = class extends (_a3 = TypertRemoteService2, _getHelperStatus_dec = [Remote], _ensureHelperInstalled_dec = [Remote], _listHotkeys_dec = [Remote], _setHotkey_dec = [Remote], _removeHotkey_dec = [Remote], _openAppFloating_dec = [Remote], _closeAppFloating_dec = [Remote], _a3) {
+  constructor(ctx, deps) {
+    super(ctx, "appCenterHelper", { namespace: "appCenterHelper" });
+    __runInitializers(_init3, 5, this);
+    __publicField(this, "deps");
+    this.deps = deps;
+  }
+  async getHelperStatus(_signal) {
+    if (!this.deps.helperManager) {
+      throw new RemoteError2("app-center/unavailable", "HelperManager is not available.", {
+        service: "helperManager"
+      });
+    }
+    return await this.deps.helperManager.getStatus();
+  }
+  async ensureHelperInstalled(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterHelper/ensureHelperInstalled");
+    if (!this.deps.helperManager) {
+      throw new RemoteError2("app-center/unavailable", "HelperManager is not available.", {
+        service: "helperManager"
+      });
+    }
+    const status = await this.deps.helperManager.getStatus({
+      ensure: true,
+      relaunch: request?.relaunch === true
+    });
+    if (status.running) {
+      await this.deps.helperManager.syncHotkeys(this.deps.registry.listHotkeys());
+    }
+    this.deps.events.push({ type: "state-invalidated", reason: "helper-installed", timestamp: Date.now() });
+    return status;
+  }
+  async listHotkeys(_signal) {
+    const hotkeys = this.deps.registry.listHotkeys();
+    const conflicts = this.deps.helperManager?.getLastHotkeyConflicts() ?? [];
+    return { hotkeys, conflicts };
+  }
+  async setHotkey(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterHelper/setHotkey");
+    const rawBinding = request?.binding;
+    if (!rawBinding || typeof rawBinding !== "object") {
+      throw new RemoteError2("app-center/bad-request", "binding object is required.", {
+        field: "binding"
+      });
+    }
+    const saved = this.deps.registry.setHotkey(rawBinding);
+    const conflicts = await syncHotkeysToHelper(this.deps, saved.hotkeys, saved.conflicts);
+    this.deps.events.push({
+      type: "hotkeys-changed",
+      hotkeys: saved.hotkeys,
+      conflicts,
+      timestamp: Date.now()
+    });
+    return {
+      binding: saved.binding,
+      hotkeys: saved.hotkeys,
+      conflicts
+    };
+  }
+  async removeHotkey(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterHelper/removeHotkey");
+    const id = typeof request?.id === "string" ? request.id.trim() : "";
+    if (!id) {
+      throw new RemoteError2("app-center/bad-request", "id is required.", { field: "id" });
+    }
+    const res = this.deps.registry.removeHotkey(id);
+    const conflicts = await syncHotkeysToHelper(this.deps, res.hotkeys);
+    this.deps.events.push({
+      type: "hotkeys-changed",
+      hotkeys: res.hotkeys,
+      conflicts,
+      timestamp: Date.now()
+    });
+    return {
+      removed: res.removed,
+      hotkeys: res.hotkeys,
+      conflicts
+    };
+  }
+  async openAppFloating(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterHelper/openAppFloating");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    if (!appId) {
+      throw new RemoteError2("app-center/bad-request", "appId is required.", { field: "appId" });
+    }
+    return await this.deps.bridge.openAppFloating(appId, {
+      mode: request.mode === "capsule" || request.mode === "panel" ? request.mode : void 0,
+      width: typeof request.width === "number" ? request.width : void 0,
+      height: typeof request.height === "number" ? request.height : void 0,
+      x: typeof request.x === "number" ? request.x : void 0,
+      y: typeof request.y === "number" ? request.y : void 0,
+      entry: typeof request.entry === "string" ? request.entry : void 0
+    });
+  }
+  async closeAppFloating(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterHelper/closeAppFloating");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    if (!appId) {
+      throw new RemoteError2("app-center/bad-request", "appId is required.", { field: "appId" });
+    }
+    return await this.deps.bridge.closeAppFloating(appId);
+  }
+};
+_init3 = __decoratorStart(_a3);
+__decorateElement(_init3, 1, "getHelperStatus", _getHelperStatus_dec, AppCenterHelperService);
+__decorateElement(_init3, 1, "ensureHelperInstalled", _ensureHelperInstalled_dec, AppCenterHelperService);
+__decorateElement(_init3, 1, "listHotkeys", _listHotkeys_dec, AppCenterHelperService);
+__decorateElement(_init3, 1, "setHotkey", _setHotkey_dec, AppCenterHelperService);
+__decorateElement(_init3, 1, "removeHotkey", _removeHotkey_dec, AppCenterHelperService);
+__decorateElement(_init3, 1, "openAppFloating", _openAppFloating_dec, AppCenterHelperService);
+__decorateElement(_init3, 1, "closeAppFloating", _closeAppFloating_dec, AppCenterHelperService);
+__decoratorMetadata(_init3, AppCenterHelperService);
+var _watchEvents_dec, _consumePendingNav_dec, _autoFixDiagnostics_dec, _runDiagnostics_dec, _openPathInFinder_dec, _syncVoiceRemote_dec, _resolveApproval_dec, _setDefaultCuaPolicy_dec, _setLlmMaxConcurrency_dec, _setAppModels_dec, _setPluginScopes_dec, _completeOnboarding_dec, _setMode_dec, _getState_dec, _a4, _init4;
+var AppCenterSettingsService = class extends (_a4 = TypertRemoteService2, _getState_dec = [Remote], _setMode_dec = [Remote], _completeOnboarding_dec = [Remote], _setPluginScopes_dec = [Remote], _setAppModels_dec = [Remote], _setLlmMaxConcurrency_dec = [Remote], _setDefaultCuaPolicy_dec = [Remote], _resolveApproval_dec = [Remote], _syncVoiceRemote_dec = [Remote], _openPathInFinder_dec = [Remote], _runDiagnostics_dec = [Remote], _autoFixDiagnostics_dec = [Remote], _consumePendingNav_dec = [Remote], _watchEvents_dec = [Remote({ mode: "stream" })], _a4) {
+  constructor(ctx, deps) {
+    super(ctx, "appCenterSettings", { namespace: "appCenterSettings" });
+    __runInitializers(_init4, 5, this);
+    __publicField(this, "deps");
+    this.deps = deps;
+  }
+  async getState(signal) {
+    const effectiveSignal = signal ?? new AbortController().signal;
+    const bridgeHttpUrl = this.deps.bridge.getStatus()?.httpUrl;
+    const hostSessions = await this.deps.registry.discoverAllHostSessions(
+      this.deps.ctx,
+      effectiveSignal
+    );
+    const [apps, activeBuilds, voice, appModelsRes, helperStatus] = await Promise.all([
+      this.deps.registry.listAppSummaries(this.deps.ctx, bridgeHttpUrl),
+      this.deps.registry.listActiveBuilds(this.deps.ctx, hostSessions, this.deps.liveActivity),
+      getVoiceStatus(this.deps.ctx),
+      resolveAppModelsState(this.deps.ctx, this.deps.registry),
+      this.deps.helperManager ? this.deps.helperManager.getStatus() : Promise.resolve(void 0)
+    ]);
+    return {
+      mode: this.deps.registry.getMode(),
+      onboardingCompletedVersion: this.deps.registry.getOnboardingCompletedVersion(),
+      currentOnboardingVersion: CURRENT_ONBOARDING_VERSION,
+      pluginScopes: this.deps.registry.getPluginScopes(),
+      appModels: appModelsRes.state,
+      llmMaxConcurrency: this.deps.registry.getLlmMaxConcurrency(),
+      llmQueue: this.deps.bridge.getLlmQueueStats(),
+      builtinApps: listBuiltinApps(this.deps.registry),
+      hotkeys: this.deps.registry.listHotkeys(),
+      ...helperStatus ? { helper: helperStatus } : {},
+      bridge: this.deps.bridge.getStatus(),
+      apps,
+      activeBuilds,
+      pendingApprovals: this.deps.permissions.listPendingApprovals(),
+      pendingNav: this.deps.registry.peekPendingNav(),
+      speechAvailable: voice.sttAvailable,
+      voice,
+      paths: {
+        appsDir: this.deps.registry.appsDir,
+        applicationsDir: this.deps.registry.applicationsDir
+      },
+      defaultCuaPolicy: this.deps.registry.getDefaultCuaPolicy(),
+      exposedCapabilities: this.deps.capabilities.listExposedCapabilities()
+    };
+  }
+  async setMode(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/setMode");
+    const mode = request?.mode;
+    if (mode !== "ordinary" && mode !== "professional") {
+      throw new RemoteError2(
+        "app-center/bad-request",
+        'Invalid mode: expected "ordinary" or "professional".',
+        { field: "mode" }
+      );
+    }
+    const saved = this.deps.registry.setMode(mode);
+    this.deps.events.push({ type: "state-invalidated", reason: "mode", timestamp: Date.now() });
+    return { mode: saved };
+  }
+  async completeOnboarding(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/completeOnboarding");
+    const mode = request?.mode;
+    if (mode !== "ordinary" && mode !== "professional") {
+      throw new RemoteError2(
+        "app-center/bad-request",
+        'Invalid mode: expected "ordinary" or "professional".',
+        { field: "mode" }
+      );
+    }
+    const version = typeof request.version === "number" && Number.isFinite(request.version) && request.version >= 1 ? Math.floor(request.version) : CURRENT_ONBOARDING_VERSION;
+    const scopes = normalizePluginScopes(
+      request.pluginScopes && typeof request.pluginScopes === "object" ? request.pluginScopes : this.deps.registry.getPluginScopes()
+    );
+    const saved = this.deps.registry.completeOnboarding({ version, mode, pluginScopes: scopes });
+    this.deps.onPluginScopesChanged?.(saved.pluginScopes);
+    emitCordisEvent(this.deps.ctx, "app-center/plugin-scopes-changed", saved.pluginScopes);
+    const now = Date.now();
+    this.deps.events.push({
+      type: "plugin-scopes-changed",
+      pluginScopes: saved.pluginScopes,
+      timestamp: now
+    });
+    this.deps.events.push({ type: "state-invalidated", reason: "onboarding", timestamp: now });
+    return saved;
+  }
+  async setPluginScopes(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/setPluginScopes");
+    const patch = request?.pluginScopes && typeof request.pluginScopes === "object" ? request.pluginScopes : {};
+    const scopes = this.deps.registry.setPluginScopes(patch);
+    this.deps.onPluginScopesChanged?.(scopes);
+    emitCordisEvent(this.deps.ctx, "app-center/plugin-scopes-changed", scopes);
+    this.deps.events.push({
+      type: "plugin-scopes-changed",
+      pluginScopes: scopes,
+      timestamp: Date.now()
+    });
+    return { pluginScopes: scopes };
+  }
+  async setAppModels(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/setAppModels");
+    const patch = {};
+    if (request && "primary" in request) {
+      patch.primary = request.primary === null ? null : parseModelSelection(request.primary) ?? null;
+    }
+    if (request && "auxiliary" in request) {
+      patch.auxiliary = request.auxiliary === null ? null : parseModelSelection(request.auxiliary) ?? null;
+    }
+    this.deps.registry.setAppModelsConfig(patch);
+    const { state: appModels } = await resolveAppModelsState(this.deps.ctx, this.deps.registry);
+    this.deps.events.push({ type: "state-invalidated", reason: "app-models", timestamp: Date.now() });
+    return { appModels };
+  }
+  async setLlmMaxConcurrency(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/setLlmMaxConcurrency");
+    const rawVal = Number(request?.maxConcurrency);
+    if (!Number.isFinite(rawVal)) {
+      throw new RemoteError2("app-center/bad-request", "maxConcurrency must be a finite number.", {
+        field: "maxConcurrency"
+      });
+    }
+    const saved = this.deps.registry.setLlmMaxConcurrency(rawVal);
+    const llmQueue = this.deps.bridge.setLlmMaxConcurrency(saved);
+    this.deps.events.push({
+      type: "state-invalidated",
+      reason: "llm-concurrency",
+      timestamp: Date.now()
+    });
+    return { llmMaxConcurrency: saved, llmQueue };
+  }
+  async setDefaultCuaPolicy(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/setDefaultCuaPolicy");
+    const policy = request?.policy;
+    if (policy !== "ask" && policy !== "deny") {
+      throw new RemoteError2(
+        "app-center/bad-request",
+        'Invalid policy: expected "ask" or "deny".',
+        { field: "policy" }
+      );
+    }
+    const saved = this.deps.registry.setDefaultCuaPolicy(policy);
+    this.deps.events.push({ type: "state-invalidated", reason: "cua-policy", timestamp: Date.now() });
+    return { defaultCuaPolicy: saved };
+  }
+  async resolveApproval(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/resolveApproval");
+    const approvalId = typeof request?.approvalId === "string" ? request.approvalId.trim() : "";
+    const decision = request?.decision;
+    if (decision !== "allow_once" && decision !== "allow_always" && decision !== "deny") {
+      throw new RemoteError2("app-center/bad-request", "Invalid approval decision.", {
+        field: "decision"
+      });
+    }
+    const resolved = this.deps.permissions.resolveApproval(approvalId, decision);
+    if (!resolved) {
+      throw new RemoteError2(
+        "app-center/not-found",
+        `Approval "${approvalId}" not found or already expired.`,
+        { approvalId }
+      );
+    }
+    return { ok: true };
+  }
+  async syncVoiceRemote(_signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/syncVoiceRemote");
+    const result = await ensureRemoteVoiceCapabilities(this.deps.ctx);
+    this.deps.events.push({ type: "state-invalidated", reason: "voice", timestamp: Date.now() });
+    return { voice: result.voice };
+  }
+  async openPathInFinder(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/openPathInFinder");
+    const target = request?.target;
+    let resolvedPath = "";
+    let reveal = false;
+    if (target === "appsDir") {
+      this.deps.registry.ensureDataDirs();
+      resolvedPath = this.deps.registry.appsDir;
+    } else if (target === "applicationsDir") {
+      mkdirSync8(this.deps.registry.applicationsDir, { recursive: true });
+      resolvedPath = this.deps.registry.applicationsDir;
+    } else if (target === "appDir" || target === "bundle") {
+      const appId = typeof request.appId === "string" ? request.appId.trim() : "";
+      const manifest = this.deps.registry.readManifest(appId);
+      if (!manifest) {
+        throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+      }
+      if (target === "appDir") {
+        resolvedPath = this.deps.registry.getAppDir(appId);
+        if (!existsSync11(resolvedPath)) {
+          throw new RemoteError2("app-center/not-found", `App directory not found: "${appId}"`, {
+            appId
+          });
+        }
+      } else {
+        resolvedPath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir);
+        if (!existsSync11(resolvedPath)) {
+          throw new RemoteError2(
+            "app-center/not-found",
+            `App bundle is not installed yet for "${manifest.name}".`,
+            { appId }
+          );
+        }
+        reveal = true;
+      }
+    } else {
+      throw new RemoteError2(
+        "app-center/bad-request",
+        'Invalid target: expected "appsDir", "applicationsDir", "appDir", or "bundle".',
+        { field: "target" }
+      );
+    }
+    if (this.deps.openInFinder) {
+      await this.deps.openInFinder(resolvedPath, reveal);
+    } else {
+      const openArgs = reveal ? ["-R", resolvedPath] : [resolvedPath];
+      await execFileAsync3("/usr/bin/open", openArgs);
+    }
+    return { opened: true, path: resolvedPath };
+  }
+  async runDiagnostics(_signal) {
+    return await runDiagnostics({
+      ctx: this.deps.ctx,
+      registry: this.deps.registry,
+      bridge: this.deps.bridge,
+      shellBinaryPath: this.deps.shellBinaryPath
+    });
+  }
+  async autoFixDiagnostics(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/autoFixDiagnostics");
+    const checkIds = Array.isArray(request?.checkIds) ? request.checkIds.filter((x) => typeof x === "string") : void 0;
+    return await autoFixDiagnostics(
+      {
+        ctx: this.deps.ctx,
+        registry: this.deps.registry,
+        bridge: this.deps.bridge,
+        shellBinaryPath: this.deps.shellBinaryPath
+      },
+      checkIds
+    );
+  }
+  async consumePendingNav(_signal) {
+    assertOwnerRemote(this.ctx, "appCenterSettings/consumePendingNav");
+    const nav = this.deps.registry.consumePendingNav();
+    return { nav };
+  }
+  async *watchEvents(signal) {
+    yield* this.deps.events.subscribe(signal);
+  }
+};
+_init4 = __decoratorStart(_a4);
+__decorateElement(_init4, 1, "getState", _getState_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "setMode", _setMode_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "completeOnboarding", _completeOnboarding_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "setPluginScopes", _setPluginScopes_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "setAppModels", _setAppModels_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "setLlmMaxConcurrency", _setLlmMaxConcurrency_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "setDefaultCuaPolicy", _setDefaultCuaPolicy_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "resolveApproval", _resolveApproval_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "syncVoiceRemote", _syncVoiceRemote_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "openPathInFinder", _openPathInFinder_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "runDiagnostics", _runDiagnostics_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "autoFixDiagnostics", _autoFixDiagnostics_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "consumePendingNav", _consumePendingNav_dec, AppCenterSettingsService);
+__decorateElement(_init4, 1, "watchEvents", _watchEvents_dec, AppCenterSettingsService);
+__decoratorMetadata(_init4, AppCenterSettingsService);
+var AppCenterService = class extends Service {
+  apps;
+  builds;
+  helper;
+  settings;
+  capabilities;
+  events;
+  deps;
+  constructor(ctx, deps, domains) {
+    super(ctx, "appCenter");
+    this.deps = deps;
+    this.apps = domains.apps;
+    this.builds = domains.builds;
+    this.helper = domains.helper;
+    this.settings = domains.settings;
+    this.capabilities = deps.capabilities;
+    this.events = deps.events;
+  }
+  completeLlm(options) {
+    return this.deps.bridge.completeLlmDirect(options);
+  }
+  streamLlm(options, onChunk) {
+    return this.deps.bridge.streamLlmDirect(options, onChunk);
+  }
+  registerInstallSourceProvider(provider) {
+    this.deps.installSourceProviders.push(provider);
+    return () => {
+      const idx = this.deps.installSourceProviders.indexOf(provider);
+      if (idx >= 0) this.deps.installSourceProviders.splice(idx, 1);
+    };
+  }
+  registerLifecycleHook(hook) {
+    this.deps.lifecycleHooks.push(hook);
+    return () => {
+      const idx = this.deps.lifecycleHooks.indexOf(hook);
+      if (idx >= 0) this.deps.lifecycleHooks.splice(idx, 1);
+    };
+  }
+};
 
 // src/host/index.ts
+function isManagedByTypertLoader(ctx) {
+  const loader = ctx.get?.("loader");
+  if (loader && typeof loader.entries === "function") {
+    for (const entry of loader.entries()) {
+      if (entry?.options?.name === "@deepseek-ai/dsh-typert-loader" && !entry.disabled) {
+        return true;
+      }
+    }
+  }
+  const root = ctx[Context3.root];
+  if (root?.registry && typeof root.registry.values === "function") {
+    for (const runtime of root.registry.values()) {
+      const rec = runtime;
+      const pluginName = rec?.name ?? rec?.plugin?.name;
+      if (pluginName === "@deepseek-ai/dsh-typert-loader" || pluginName === "typert-loader") {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 function normalizeForPrefixCheck(p) {
-  const abs = resolve9(p);
+  const abs = resolve10(p);
   try {
-    return existsSync11(abs) ? realpathSync5(abs) : abs;
+    return existsSync12(abs) ? realpathSync6(abs) : abs;
   } catch {
     return abs;
   }
@@ -11403,7 +14307,7 @@ function isAppCenterAgent(registry, agent) {
   for (const cwd of cwdCandidates) {
     if (typeof cwd === "string" && cwd.trim()) {
       const realCwd = normalizeForPrefixCheck(cwd);
-      if (realCwd === appsDirReal || realCwd.startsWith(appsDirReal + sep5)) {
+      if (realCwd === appsDirReal || realCwd.startsWith(appsDirReal + sep6)) {
         return true;
       }
     }
@@ -11429,7 +14333,7 @@ function isAppCenterPtcContext(registry, ptcCtx) {
   for (const p of paths) {
     if (typeof p === "string" && p.trim()) {
       const realP = normalizeForPrefixCheck(p);
-      if (realP === appsDirReal || realP.startsWith(appsDirReal + sep5)) {
+      if (realP === appsDirReal || realP.startsWith(appsDirReal + sep6)) {
         return true;
       }
     }
@@ -11440,7 +14344,7 @@ var name = "dsh-app-center";
 function createNativeApprovalPrompter(pluginRoot) {
   const shellBin = join10(pluginRoot, "native", "bin", "dsh-app-shell");
   return (request, onDecision) => {
-    if (process.platform !== "darwin" || process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1" || !existsSync11(shellBin)) {
+    if (process.platform !== "darwin" || process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1" || !existsSync12(shellBin)) {
       return void 0;
     }
     const payload = {
@@ -11453,7 +14357,7 @@ function createNativeApprovalPrompter(pluginRoot) {
       timeoutMs: Math.max(5e3, request.expiresAt - Date.now())
     };
     const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
-    const child = spawn3(shellBin, ["--approval-dialog", "--approval-payload", encoded], {
+    const child = spawn4(shellBin, ["--approval-dialog", "--approval-payload", encoded], {
       stdio: ["ignore", "pipe", "ignore"]
     });
     let out = "";
@@ -11477,28 +14381,147 @@ function createNativeApprovalPrompter(pluginRoot) {
     };
   };
 }
+function emitCordisEvent2(ctx, event, ...args) {
+  const emitter = ctx.emit;
+  if (typeof emitter === "function") {
+    try {
+      emitter.call(ctx, event, ...args);
+    } catch {
+    }
+  }
+}
+function mountAppCenterServices(ctx, options = {}) {
+  const hostCtx = ctx;
+  const registry = options.registry ?? new AppRegistry();
+  const installer = options.installer ?? new AppInstaller(registry);
+  const helperManager = options.helperManager ?? new HelperManager({
+    dataDir: registry.dataDir,
+    pluginRoot: registry.pluginRoot
+  });
+  const liveActivity = options.liveActivity ?? new LiveActivityTracker();
+  const disposeActivity = liveActivity.attach(hostCtx);
+  const events = new AppCenterEventHub();
+  const permissions = options.permissions ?? new PermissionManager(registry, {
+    externalPrompter: createNativeApprovalPrompter(registry.pluginRoot)
+  });
+  const bridge = options.bridge ?? new CapabilityBridge(hostCtx, registry, permissions, {
+    liveActivity,
+    helperManager,
+    onPendingNav: (nav) => {
+      emitCordisEvent2(hostCtx, "app-center/pending-nav", nav);
+      events.push({ type: "pending-nav", nav, timestamp: Date.now() });
+    },
+    onHotkeyTriggered: (payload) => {
+      emitCordisEvent2(hostCtx, "app-center/hotkey-triggered", payload);
+    },
+    onHiddenSessionsChanged: (sessionIds) => {
+      emitCordisEvent2(hostCtx, "app-center/hidden-sessions-changed", sessionIds);
+      events.push({ type: "hidden-sessions-changed", sessionIds, timestamp: Date.now() });
+    }
+  });
+  const capabilities = new AppCapabilitiesManager({
+    ctx: hostCtx,
+    registry,
+    bridge,
+    hasActiveEventSubscribers: () => events.hasSubscribers(),
+    emitNavigateApp: (appId, reason) => {
+      emitCordisEvent2(hostCtx, "app-center/navigate-app", { appId, reason });
+      events.push({ type: "navigate-app", appId, reason, timestamp: Date.now() });
+    },
+    onCapabilitiesChanged: (appId, caps) => {
+      emitCordisEvent2(hostCtx, "app-center/capabilities-changed", { appId, capabilities: caps });
+      events.push({
+        type: "capabilities-changed",
+        ...appId ? { appId } : {},
+        capabilities: caps,
+        timestamp: Date.now()
+      });
+    },
+    launchBundle: options.launchBundle,
+    shellBinaryPath: options.shellBinaryPath,
+    skipCodesign: options.skipCodesign,
+    wakeTimeoutMs: options.wakeTimeoutMs
+  });
+  bridge.setCapabilitiesProvider(capabilities);
+  const unsubApprovalChange = permissions.onChange((pendingApprovals) => {
+    events.push({ type: "approvals-changed", pendingApprovals, timestamp: Date.now() });
+  });
+  const unsubApprovalReq = permissions.onApprovalRequested((req) => {
+    emitCordisEvent2(hostCtx, "app-center/approval-requested", req);
+  });
+  const deps = {
+    ctx: hostCtx,
+    registry,
+    permissions,
+    bridge,
+    capabilities,
+    events,
+    helperManager,
+    installer,
+    liveActivity,
+    shellBinaryPath: options.shellBinaryPath,
+    skipCodesign: options.skipCodesign,
+    onPluginScopesChanged: options.onPluginScopesChanged,
+    openInFinder: options.openInFinder,
+    pickLocalInstallPath: options.pickLocalInstallPath,
+    quitRunningApp: options.quitRunningApp,
+    launchBundle: options.launchBundle,
+    installSourceProviders: [],
+    lifecycleHooks: []
+  };
+  const apps = new AppCenterAppsService(ctx, deps);
+  const builds = new AppCenterBuildsService(ctx, deps);
+  const helper = new AppCenterHelperService(ctx, deps);
+  const settings = new AppCenterSettingsService(ctx, deps);
+  const appCenter = new AppCenterService(ctx, deps, { apps, builds, helper, settings });
+  ctx.inject(["typert"], (typertCtx) => {
+    const typert = typertCtx.get("typert");
+    if (!typert || typeof typert.register !== "function") return;
+    if (isManagedByTypertLoader(typertCtx)) return;
+    if (typeof typert.getPackage === "function" && typert.getPackage(TYPERT.package, "host")) {
+      return;
+    }
+    typert.register(TYPERT);
+  });
+  void capabilities.syncAll().catch((err) => {
+    console.error("[dsh-app-center] failed to sync per-app capabilities:", err);
+  });
+  const dispose = async () => {
+    unsubApprovalChange();
+    unsubApprovalReq();
+    events.dispose();
+    disposeActivity();
+    installer.dispose();
+    helperManager.dispose();
+    permissions.dispose();
+    await capabilities.dispose();
+    await bridge.stop();
+  };
+  return {
+    registry,
+    installer,
+    helperManager,
+    permissions,
+    bridge,
+    capabilities,
+    events,
+    liveActivity,
+    apps,
+    builds,
+    helper,
+    settings,
+    appCenter,
+    dispose
+  };
+}
 function apply(ctx) {
   if (process.platform !== "darwin") {
     return;
   }
-  const registry = new AppRegistry();
-  const installer = new AppInstaller(registry);
-  const helperManager = new HelperManager({
-    dataDir: registry.dataDir,
-    pluginRoot: registry.pluginRoot
-  });
-  const liveActivity = new LiveActivityTracker();
-  const disposeActivity = liveActivity.attach(ctx);
-  const permissions = new PermissionManager(registry, {
-    externalPrompter: createNativeApprovalPrompter(registry.pluginRoot)
-  });
-  const bridge = new CapabilityBridge(ctx, registry, permissions, {
-    liveActivity,
-    helperManager
-  });
+  const hostCtx = ctx;
   let activeBetterAskSvc = null;
   let activeBetterPtcSvc = null;
-  const applyBetterAskScope = (svc, scopes) => {
+  const applyBetterAskScope = (registry, svc, scopes) => {
     if (!svc?.setSessionScopeFilter) return;
     if (scopes.betterAsk === "all") {
       svc.setSessionScopeFilter(null);
@@ -11506,7 +14529,7 @@ function apply(ctx) {
       svc.setSessionScopeFilter((agent) => isAppCenterAgent(registry, agent));
     }
   };
-  const applyBetterPtcScope = (svc, scopes) => {
+  const applyBetterPtcScope = (registry, svc, scopes) => {
     if (!svc?.setScopeFilter) return;
     if (scopes.betterPtc === "all") {
       svc.setScopeFilter(null);
@@ -11514,20 +14537,10 @@ function apply(ctx) {
       svc.setScopeFilter((ptcCtx) => isAppCenterPtcContext(registry, ptcCtx));
     }
   };
-  const applyAllPluginScopes = (scopes) => {
-    applyBetterAskScope(activeBetterAskSvc, scopes);
-    applyBetterPtcScope(activeBetterPtcSvc, scopes);
-  };
-  const disposeRpc = registerAppCenterRpc({
-    ctx,
-    registry,
-    permissions,
-    bridge,
-    helperManager,
-    installer,
-    liveActivity,
+  const runtime = mountAppCenterServices(ctx, {
     onPluginScopesChanged: (scopes) => {
-      applyAllPluginScopes(scopes);
+      applyBetterAskScope(runtime.registry, activeBetterAskSvc, scopes);
+      applyBetterPtcScope(runtime.registry, activeBetterPtcSvc, scopes);
     }
   });
   const visualHookDisposers = [];
@@ -11535,7 +14548,7 @@ function apply(ctx) {
     const askSvc = getHostService(targetCtx, "betterAskUser");
     if (!askSvc) return;
     activeBetterAskSvc = askSvc;
-    applyBetterAskScope(askSvc, registry.getPluginScopes());
+    applyBetterAskScope(runtime.registry, askSvc, runtime.registry.getPluginScopes());
     if (askSvc.requireVisualForPreset) {
       const d1 = askSvc.requireVisualForPreset(PRESET_ORDINARY_ID, {
         required: true,
@@ -11553,60 +14566,52 @@ function apply(ctx) {
     const ptcSvc = getHostService(targetCtx, "betterPtc");
     if (!ptcSvc) return;
     activeBetterPtcSvc = ptcSvc;
-    applyBetterPtcScope(ptcSvc, registry.getPluginScopes());
+    applyBetterPtcScope(runtime.registry, ptcSvc, runtime.registry.getPluginScopes());
   };
-  if (typeof ctx.inject === "function") {
-    ctx.inject(["betterAskUser"], (askCtx) => {
-      bindVisualPresetsAndScope(askCtx);
-      askCtx.on?.("dispose", () => {
-        if (activeBetterAskSvc) {
-          try {
-            activeBetterAskSvc.setSessionScopeFilter?.(null);
-          } catch {
-          }
-          activeBetterAskSvc = null;
+  ctx.inject(["betterAskUser"], (askCtx) => {
+    bindVisualPresetsAndScope(askCtx);
+    askCtx.effect(() => () => {
+      if (activeBetterAskSvc) {
+        try {
+          activeBetterAskSvc.setSessionScopeFilter?.(null);
+        } catch {
         }
-        for (const dispose of visualHookDisposers.splice(0)) {
-          try {
-            dispose();
-          } catch {
-          }
+        activeBetterAskSvc = null;
+      }
+      for (const dispose of visualHookDisposers.splice(0)) {
+        try {
+          dispose();
+        } catch {
         }
-      });
-    });
-    ctx.inject(["betterPtc"], (ptcCtx) => {
-      bindBetterPtcScope(ptcCtx);
-      ptcCtx.on?.("dispose", () => {
-        if (activeBetterPtcSvc) {
-          try {
-            activeBetterPtcSvc.setScopeFilter?.(null);
-          } catch {
-          }
-          activeBetterPtcSvc = null;
+      }
+    }, "app-center:betterAskUser-scope");
+  });
+  ctx.inject(["betterPtc"], (ptcCtx) => {
+    bindBetterPtcScope(ptcCtx);
+    ptcCtx.effect(() => () => {
+      if (activeBetterPtcSvc) {
+        try {
+          activeBetterPtcSvc.setScopeFilter?.(null);
+        } catch {
         }
-      });
-    });
-  } else {
-    bindVisualPresetsAndScope(ctx);
-    bindBetterPtcScope(ctx);
-  }
-  bindRemoteVoiceSetup(ctx);
-  void bridge.start().then(async (status) => {
+        activeBetterPtcSvc = null;
+      }
+    }, "app-center:betterPtc-scope");
+  });
+  bindRemoteVoiceSetup(hostCtx);
+  void runtime.bridge.start().then(async (status) => {
     if (!status?.running) return;
-    const { hotkeys } = registry.syncAllAppDefaultHotkeys();
-    const rt = await helperManager.ensureRunning().catch(() => null);
+    const { hotkeys } = runtime.registry.syncAllAppDefaultHotkeys();
+    if (process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1") return;
+    const rt = await runtime.helperManager.ensureRunning().catch(() => null);
     if (rt && hotkeys.length > 0) {
-      await helperManager.syncHotkeys(hotkeys).catch(() => {
+      await runtime.helperManager.syncHotkeys(hotkeys).catch(() => {
       });
     }
   }).catch((err) => {
     console.error("[dsh-app-center] failed to start capability bridge:", err);
   });
-  ctx.on?.("dispose", () => {
-    disposeRpc();
-    disposeActivity();
-    installer.dispose();
-    helperManager.dispose();
+  ctx.effect(() => async () => {
     try {
       activeBetterAskSvc?.setSessionScopeFilter?.(null);
     } catch {
@@ -11623,9 +14628,8 @@ function apply(ctx) {
       } catch {
       }
     }
-    permissions.dispose();
-    void bridge.stop();
-  });
+    await runtime.dispose();
+  }, "app-center:lifecycle");
 }
 function packageAppById(appId, options) {
   const registry = new AppRegistry({
@@ -11674,6 +14678,13 @@ function reloadAppUiById(appId, options) {
   return { appId: manifest.id, bundlePath, ...res, built: buildRes.ran };
 }
 export {
+  AppCapabilitiesManager,
+  AppCenterAppsService,
+  AppCenterBuildsService,
+  AppCenterEventHub,
+  AppCenterHelperService,
+  AppCenterService,
+  AppCenterSettingsService,
   AppInstaller,
   AppRegistry,
   AsyncConcurrencyQueue,
@@ -11685,6 +14696,8 @@ export {
   REMOTE_STT_PROVIDER_ID,
   REMOTE_TTS_PROVIDER_ID,
   SDK_SYNC_FILES,
+  TYPERT,
+  TYPERT_REMOTE,
   apply,
   assertSafePublicUrl,
   autoFixDiagnostics,
@@ -11692,7 +14705,6 @@ export {
   buildHelperInfoPlist,
   buildInfoPlist,
   compareSemver,
-  createAppCenterRpcDispatcher,
   ensureRemoteStt,
   ensureRemoteTts,
   ensureRemoteVoiceCapabilities,
@@ -11707,8 +14719,10 @@ export {
   isAppCenterAgent,
   isAppCenterPtcContext,
   isPrivateOrReservedIp,
+  jsonSchemaToZod,
   launchBundle,
   listBuiltinApps,
+  mountAppCenterServices,
   name,
   netFetchProxy,
   normalizeSvgForIcon,
@@ -11721,7 +14735,6 @@ export {
   quitRunningApp,
   readBuiltinAppManifest,
   readVisualHtmlFile,
-  registerAppCenterRpc,
   reloadAppUiById,
   reloadRunningAppUi,
   resolveAppModelsState,
@@ -11729,6 +14742,7 @@ export {
   resolveJailedFile,
   runAppBuildIfPresent,
   runDiagnostics,
+  sanitizeJsonSchema,
   syncSdkFiles,
   uninstallBundle,
   validateArchiveEntries

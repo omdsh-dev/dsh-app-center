@@ -4,7 +4,7 @@
  * Every key MUST exist identically in both `zh` and `en`.
  */
 
-export const NS = 'appCenter'
+export const NS = 'app-center' as const
 
 export const zh = {
   // Core & Header
@@ -579,6 +579,24 @@ export const zh = {
   askNeedConfirm: '需要你确认',
   askLetAiDecide: '由 AI 自主决定，不再询问',
   askLetAiDecidePayload: '请由你自主决定剩余细节，不要再继续询问，直接按最佳方案实现并打包交付。',
+
+  // Exposed Capabilities (Schema) in App Detail
+  detailCapabilitiesSection: '暴露的能力接口 (Schema)',
+  detailCapabilitiesDesc: '其他 DSH 插件或 Agent 可通过 Typert 发现并调用该应用暴露的能力接口。',
+  detailCapabilitiesEmpty: '该应用尚未在 app.json 中声明对外暴露的能力接口。',
+  detailCapabilityMode_headless: '无头后台 (headless)',
+  detailCapabilityMode_uiRpc: '界面 RPC (ui-rpc)',
+  detailCapabilityReadOnly: '只读',
+  detailCapabilityMutating: '操作',
+  detailCapabilitySchemaInput: '输入 Schema',
+  detailCapabilitySchemaOutput: '输出 Schema',
+  detailCapabilityWakeMode: '唤醒：{mode}',
+
+  // Plugins Row Config Entry (`plugins.row.config`)
+  rowConfigSummary: '管理协作模式、增强插件范围与桌面应用能力',
+  rowConfigOpenSettings: '打开 APP 中心设置 →',
+  rowConfigModeLabel: '创建协作模式',
+  rowConfigScopesLabel: '增强插件作用范围',
 }
 
 export const en: Record<keyof typeof zh, string> = {
@@ -1154,13 +1172,32 @@ export const en: Record<keyof typeof zh, string> = {
   askNeedConfirm: 'Needs confirmation',
   askLetAiDecide: 'Let AI decide, stop asking',
   askLetAiDecidePayload: 'Please decide the remaining details autonomously, stop asking further questions, and implement and package the best solution directly.',
+
+  // Exposed Capabilities (Schema) in App Detail
+  detailCapabilitiesSection: 'Exposed Capabilities (Schema)',
+  detailCapabilitiesDesc: 'Other DSH plugins or agents can discover and invoke these capabilities via Typert.',
+  detailCapabilitiesEmpty: 'This app has not declared any exposed capabilities in app.json.',
+  detailCapabilityMode_headless: 'Headless',
+  detailCapabilityMode_uiRpc: 'UI RPC',
+  detailCapabilityReadOnly: 'Read-only',
+  detailCapabilityMutating: 'Action',
+  detailCapabilitySchemaInput: 'Input Schema',
+  detailCapabilitySchemaOutput: 'Output Schema',
+  detailCapabilityWakeMode: 'Wake: {mode}',
+
+  // Plugins Row Config Entry (`plugins.row.config`)
+  rowConfigSummary: 'Manage collaboration mode, plugin scopes, and desktop apps',
+  rowConfigOpenSettings: 'Open App Center Settings →',
+  rowConfigModeLabel: 'Collaboration mode',
+  rowConfigScopesLabel: 'Enhanced plugin scopes',
 }
 
-export type LocaleKey = keyof typeof zh
+export type AppCenterLocaleKey = keyof typeof zh
+export type LocaleKey = AppCenterLocaleKey
 
 /** Simple `{param}` interpolation helper for fallback or custom formatting. */
 export function formatText(
-  t: (key: string, params?: Record<string, string | number>) => string,
+  t: (key: LocaleKey, params?: Record<string, string | number>) => string,
   key: LocaleKey,
   params?: Record<string, string | number>,
 ): string {

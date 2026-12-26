@@ -2,41 +2,34 @@
  * DSH Native Model & Reasoning Effort Selector (`ModelSelector.tsx`).
  *
  * Strategy:
- * 1. Inside DSH Desktop (`ctx` present and `ui-model-selection` registered on
+ * 1. Inside DSH Desktop (`modelBridge` present and `ui-model-selection` registered on
  *    `conversation.input.model`): directly mounts DSH Desktop's REAL native
  *    `ModelSelect` component (portaled MenuSurface, search, reasoning effort,
  *    provider ordering, `conversation.input.model.label` badges, and shared
- *    `ctx.modelDirectories` state for active sessions, plus a lightweight
+ *    session directory state for active sessions, plus a lightweight
  *    pre-session directory store before a session exists in Stage 1).
  * 2. Outside DSH Desktop (standalone Swift `--build-panel` or when the native
  *    slot is unavailable): renders a DSH-token-identical fallback matching
  *    `ModelSelect.module.css`.
  *
  * Strict Cordis 4 safety:
- * - NEVER accesses `ctx.remote.session` directly without inject.
- * - Always resolves dotted remote namespaces via `getRemoteNamespace(ctx, 'session')`
- *   and falls back to `/app-center` RPC (`getModelCatalog` / `selectSessionModel`).
+ * - Zero raw `ctx` prop; resolves session remote & `appCenterBuilds` Typert
+ *   remote (`getModelCatalog` / `selectSessionModel`) through `modelBridge`.
  * - Zero `@deepseek-ai/dsh-client-ui-primitives` imports and zero hard-coded colors.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { CheckIcon, ChevronRightIcon, QuietSpinner } from './icons'
-import {
-  callAppCenterRpc,
-  getClientService,
-  getRemoteNamespace,
-  subscribeRemoteNamespace,
-} from './rpc'
 import type {
-  DshClientContext,
-  ModelCatalogItem,
+  ModelBridge,
   ModelCatalogPayload,
   ModelProviderGroup,
   ModelSelectionChoice,
+  ModelSlotEntry,
   TranslateFn,
 } from './types'
 
 export interface ModelSelectorProps {
-  ctx?: DshClientContext
+  modelBridge?: ModelBridge
   t: TranslateFn
   sessionId?: string
   value: ModelSelectionChoice | null
@@ -47,7 +40,7 @@ export interface ModelSelectorProps {
   /** Fallback menu popover opening direction (default: 'up'). */
   menuPlacement?: 'up' | 'down'
   onChange: (next: ModelSelectionChoice) => void | Promise<void>
-  /** Optional standalone catalog loader (used in Swift --build-panel without Cordis ctx). */
+  /** Optional standalone catalog loader (used in Swift --build-panel without ModelBridge). */
   loadCatalogOverride?: () => Promise<ModelCatalogPayload>
   /** Optional standalone session model switcher (used in Swift --build-panel). */
   selectModelOverride?: (selection: ModelSelectionChoice) => Promise<void>
@@ -80,12 +73,6 @@ interface NativeModelSelectInjected {
   >
 }
 
-interface NativeSlotEntry {
-  component: unknown
-  inject?: (...args: unknown[]) => Record<string, unknown>
-  locale?: string
-}
-
 const EMPTY_CATALOG: ModelCatalogPayload = {
   default: null,
   routableProviders: [],
@@ -93,143 +80,21 @@ const EMPTY_CATALOG: ModelCatalogPayload = {
   failures: [],
 }
 
-const NOOP_SUBSCRIBE = () => () => {}
-
-function unwrapRemotePayload(raw: unknown): unknown {
-  if (raw && typeof raw === 'object' && 'ok' in raw) {
-    const rec = raw as { ok?: boolean; value?: unknown }
-    if (rec.ok === true && 'value' in rec) return rec.value
-  }
-  return raw
-}
-
-function normalizeClientCatalog(raw: unknown): ModelCatalogPayload {
-  const unwrapped = unwrapRemotePayload(raw)
-  if (!unwrapped || typeof unwrapped !== 'object') return EMPTY_CATALOG
-  const rec = unwrapped as Record<string, unknown>
-  const defRaw = rec.default && typeof rec.default === 'object' ? (rec.default as Record<string, unknown>) : null
-  const defaultSel: ModelSelectionChoice | null =
-    defRaw && typeof defRaw.provider === 'string' && typeof defRaw.model === 'string'
-      ? {
-          provider: defRaw.provider,
-          model: defRaw.model,
-          ...(typeof defRaw.reasoningEffort === 'string' ? { reasoningEffort: defRaw.reasoningEffort } : {}),
-        }
-      : null
-  const groups: ModelProviderGroup[] = Array.isArray(rec.groups)
-    ? rec.groups
-        .filter((g): g is Record<string, unknown> => Boolean(g && typeof g === 'object'))
-        .map((g) => ({
-          id: String(g.id ?? ''),
-          name: String(g.name ?? g.id ?? ''),
-          models: Array.isArray(g.models)
-            ? g.models
-                .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
-                .map((m): ModelCatalogItem => {
-                  const rRaw = m.reasoning && typeof m.reasoning === 'object'
-                    ? (m.reasoning as Record<string, unknown>)
-                    : null
-                  const efforts = rRaw && Array.isArray(rRaw.efforts)
-                    ? rRaw.efforts
-                        .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === 'object'))
-                        .map((e) => ({
-                          id: String(e.id ?? ''),
-                          name: String(e.name ?? e.id ?? ''),
-                          ...(typeof e.description === 'string' ? { description: e.description } : {}),
-                        }))
-                        .filter((e) => e.id.length > 0)
-                    : []
-                  return {
-                    id: String(m.id ?? ''),
-                    name: String(m.name ?? m.id ?? ''),
-                    ...(typeof m.description === 'string' ? { description: m.description } : {}),
-                    ...(efforts.length > 0
-                      ? {
-                          reasoning: {
-                            efforts,
-                            ...(typeof rRaw?.defaultEffort === 'string'
-                              ? { defaultEffort: rRaw.defaultEffort }
-                              : {}),
-                          },
-                        }
-                      : {}),
-                  }
-                })
-                .filter((m) => m.id.length > 0)
-            : [],
-        }))
-        .filter((g) => g.id.length > 0 && g.models.length > 0)
-    : []
-  const failures = Array.isArray(rec.failures)
-    ? rec.failures
-        .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === 'object'))
-        .map((f) => ({
-          id: String(f.id ?? ''),
-          name: String(f.name ?? f.id ?? ''),
-          message: String(f.message ?? ''),
-        }))
-        .filter((f) => f.id.length > 0)
-    : []
-  return {
-    default: defaultSel,
-    routableProviders: Array.isArray(rec.routableProviders)
-      ? rec.routableProviders.filter((p): p is string => typeof p === 'string')
-      : groups.map((g) => g.id),
-    groups,
-    failures,
-  }
-}
-
 async function fetchCatalogSafely(
-  ctx?: DshClientContext,
+  modelBridge?: ModelBridge,
   loadCatalogOverride?: () => Promise<ModelCatalogPayload>,
 ): Promise<ModelCatalogPayload> {
   if (loadCatalogOverride) {
     return loadCatalogOverride()
   }
-  if (!ctx) return EMPTY_CATALOG
-
-  let next: ModelCatalogPayload = EMPTY_CATALOG
-  let lastError: unknown = null
-
-  // 1. Direct DSH Client Remote (`remote.session.modelCatalog`)
-  const remoteSession = getRemoteNamespace(ctx, 'session')
-  if (typeof remoteSession?.modelCatalog === 'function') {
-    try {
-      const raw = await remoteSession.modelCatalog()
-      if (raw && typeof raw === 'object' && (raw as { ok?: boolean }).ok === false) {
-        const errObj = (raw as { error?: { code?: string; message?: string } }).error
-        lastError = new Error(errObj?.message || errObj?.code || 'modelCatalog failed')
-      } else {
-        next = normalizeClientCatalog(raw)
-      }
-    } catch (err) {
-      lastError = err
-    }
-  }
-
-  // 2. Host `/app-center` RPC (`getModelCatalog`, backed by `resolveHostModelCatalog`)
-  if (next.groups.length === 0) {
-    try {
-      const viaRpc = await callAppCenterRpc(ctx, 'getModelCatalog', undefined)
-      if (viaRpc.groups.length > 0 || viaRpc.failures.length > 0 || !lastError) {
-        next = viaRpc
-      }
-    } catch (err) {
-      if (!lastError) lastError = err
-    }
-  }
-
-  if (next.groups.length === 0 && next.failures.length === 0 && lastError) {
-    throw lastError
-  }
-  return next
+  if (!modelBridge) return EMPTY_CATALOG
+  return modelBridge.fetchCatalog()
 }
 
 async function applySessionModelSafely(
   selection: ModelSelectionChoice,
   opts: {
-    ctx?: DshClientContext
+    modelBridge?: ModelBridge
     sessionId?: string
     selectModelOverride?: (selection: ModelSelectionChoice) => Promise<void>
   },
@@ -238,50 +103,8 @@ async function applySessionModelSafely(
     await opts.selectModelOverride(selection)
     return
   }
-  if (!opts.sessionId || !opts.ctx) return
-
-  const remoteSession = getRemoteNamespace(opts.ctx, 'session')
-  let applied = false
-  if (typeof remoteSession?.selectModel === 'function') {
-    try {
-      const res = await remoteSession.selectModel({
-        sessionId: opts.sessionId,
-        provider: selection.provider,
-        model: selection.model,
-        ...(selection.reasoningEffort ? { reasoningEffort: selection.reasoningEffort } : {}),
-      })
-      if (!res || res.ok !== false) applied = true
-    } catch {
-      // Fall back to App Center RPC
-    }
-  }
-  if (!applied) {
-    await callAppCenterRpc(opts.ctx, 'selectSessionModel', {
-      sessionId: opts.sessionId,
-      provider: selection.provider,
-      model: selection.model,
-      ...(selection.reasoningEffort ? { reasoningEffort: selection.reasoningEffort } : {}),
-    })
-  }
-}
-
-function getSlotEntries(ctx: DshClientContext | undefined, key: string): readonly NativeSlotEntry[] {
-  if (!ctx) return []
-  const slots = getClientService<DshClientContext['slots']>(ctx, 'slots')
-  if (!slots) return []
-  try {
-    if (typeof slots.entriesOfSlot === 'function') {
-      const entries = slots.entriesOfSlot(key)
-      if (Array.isArray(entries) && entries.length > 0) return entries
-    }
-    if (typeof slots.entries === 'function') {
-      const entries = slots.entries(key)
-      if (Array.isArray(entries) && entries.length > 0) return entries
-    }
-  } catch {
-    // Ignore strict slot access errors
-  }
-  return []
+  if (!opts.sessionId || !opts.modelBridge) return
+  await opts.modelBridge.applySessionModel(opts.sessionId, selection)
 }
 
 function createLocalDirectoryStore(initial: NativeDirectorySnapshot): NativeDirectoryStore & {
@@ -331,7 +154,7 @@ function isSameSelection(
  * backed by a pre-session local directory store (Stage 1).
  */
 function NativeDshModelSelect({
-  ctx,
+  modelBridge,
   entry,
   sessionId,
   value,
@@ -339,8 +162,8 @@ function NativeDshModelSelect({
   autoSelectDefault = true,
   onChange,
 }: {
-  ctx: DshClientContext
-  entry: NativeSlotEntry
+  modelBridge: ModelBridge
+  entry: ModelSlotEntry
   sessionId?: string
   value: ModelSelectionChoice | null
   disabled: boolean
@@ -353,20 +176,14 @@ function NativeDshModelSelect({
   valueRef.current = value
 
   // Re-evaluate when the session list changes (handles newly created sessionId binding)
-  const sessionsService = getClientService<DshClientContext['sessions']>(ctx, 'sessions')
-  const sessionList = sessionsService?.list
   const listSnapshot = useSyncExternalStore(
-    useCallback(
-      (listener: () => void) => (sessionList ? sessionList.subscribe(listener) : NOOP_SUBSCRIBE()),
-      [sessionList],
-    ),
-    useCallback(() => (sessionList ? sessionList.getSnapshot() : undefined), [sessionList]),
+    useCallback((listener: () => void) => modelBridge.subscribeSessions(listener), [modelBridge]),
+    useCallback(() => modelBridge.getSessionsSnapshot(), [modelBridge]),
   )
 
   // Try attaching to DSH's real per-session ModelDirectory when sessionId is bound
   const sessionInjected = useMemo<NativeModelSelectInjected | null>(() => {
     if (!sessionId || typeof entry.inject !== 'function') return null
-    // Touch listSnapshot so we retry once the session appears in ctx.sessions
     void listSnapshot?.byId?.[sessionId]
     try {
       const res = entry.inject(sessionId) as Partial<NativeModelSelectInjected> | undefined
@@ -400,7 +217,7 @@ function NativeDshModelSelect({
         error: null,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ctx],
+    [modelBridge],
   )
 
   // Sync controlled `value` into localStore when operating in pre-session mode
@@ -419,7 +236,7 @@ function NativeDshModelSelect({
     const cur = localStore.getSnapshot()
     if (cur.status === 'loading') return
     localStore.patch({ status: 'loading', error: null })
-    void fetchCatalogSafely(ctx)
+    void fetchCatalogSafely(modelBridge)
       .then((cat) => {
         const current = valueRef.current ?? localStore.getSnapshot().current ?? cat.default
         const routable = current
@@ -444,7 +261,7 @@ function NativeDshModelSelect({
           error: err instanceof Error ? err.message : String(err),
         })
       })
-  }, [ctx, localStore])
+  }, [modelBridge, localStore, autoSelectDefault])
 
   // Trigger initial load on mount & automatically reload if `remote.session` becomes ready late
   useEffect(() => {
@@ -453,12 +270,12 @@ function NativeDshModelSelect({
       return undefined
     }
     loadLocalCatalog()
-    return subscribeRemoteNamespace(ctx, () => {
+    return modelBridge.subscribeRemote(() => {
       if (localStore.getSnapshot().groups.length === 0) {
         loadLocalCatalog()
       }
     })
-  }, [ctx, sessionInjected, loadLocalCatalog, localStore])
+  }, [modelBridge, sessionInjected, loadLocalCatalog, localStore])
 
   // Mirror session-backed selection back to parent `onChange`
   useEffect(() => {
@@ -491,7 +308,7 @@ function NativeDshModelSelect({
       localStore.patch({ status: 'selecting', pending: normalized, error: null })
       try {
         if (sessionId) {
-          await applySessionModelSafely(normalized, { ctx, sessionId })
+          await applySessionModelSafely(normalized, { modelBridge, sessionId })
         }
         await onChangeRef.current(normalized)
         localStore.patch({
@@ -508,21 +325,14 @@ function NativeDshModelSelect({
         return { ok: false as const, error: { code: 'app-center/select-failed', message: msg } }
       }
     },
-    [ctx, sessionId, localStore],
+    [modelBridge, sessionId, localStore],
   )
 
   // Bind DSH's native `model` locale dictionary
-  const modelT = useMemo(() => {
-    const locale = getClientService<DshClientContext['locale']>(ctx, 'locale')
-    if (typeof locale?.bind === 'function') {
-      try {
-        return locale.bind(entry.locale || 'model')
-      } catch {
-        // fallback below
-      }
-    }
-    return (key: string) => key
-  }, [ctx, entry.locale])
+  const modelT = useMemo(
+    () => modelBridge.bindLocale(entry.locale || 'model'),
+    [modelBridge, entry.locale],
+  )
 
   // Render DSH's child `conversation.input.model.label` slot if registered
   const renderLabelSlot = useCallback(
@@ -531,22 +341,18 @@ function NativeDshModelSelect({
       owner: Record<string, unknown>,
       opts?: { fallback?: React.ReactNode },
     ): React.ReactNode => {
-      const labelEntries = getSlotEntries(ctx, slotKey)
+      const labelEntries = modelBridge.getSlotEntries(slotKey)
       const labelEntry = labelEntries[0]
       if (labelEntry && typeof labelEntry.component === 'function') {
         const LabelComp = labelEntry.component as React.ComponentType<Record<string, unknown>>
-        const locale = getClientService<DshClientContext['locale']>(ctx, 'locale')
-        const labelT =
-          labelEntry.locale && typeof locale?.bind === 'function'
-            ? locale.bind(labelEntry.locale)
-            : modelT
+        const labelT = labelEntry.locale ? modelBridge.bindLocale(labelEntry.locale) : modelT
         return React.createElement(LabelComp, { ...owner, t: labelT })
       }
       if (opts && 'fallback' in opts) return opts.fallback
       const model = owner.model as { name?: string } | undefined
       return model?.name ?? null
     },
-    [ctx, modelT],
+    [modelBridge, modelT],
   )
 
   const NativeComp = entry.component as React.ComponentType<Record<string, unknown>>
@@ -591,7 +397,7 @@ class NativeSelectorErrorBoundary extends React.Component<
  * rendering fails.
  */
 function FallbackModelSelector({
-  ctx,
+  modelBridge,
   t,
   sessionId,
   value,
@@ -618,7 +424,7 @@ function FallbackModelSelector({
     setLoading(true)
     setErrorText(null)
     try {
-      const next = await fetchCatalogSafely(ctx, loadCatalogOverride)
+      const next = await fetchCatalogSafely(modelBridge, loadCatalogOverride)
       setCatalog(next)
       if (autoSelectDefault && !value && next.default) {
         void onChange(next.default)
@@ -628,13 +434,13 @@ function FallbackModelSelector({
     } finally {
       setLoading(false)
     }
-  }, [ctx, loadCatalogOverride, value, onChange])
+  }, [modelBridge, loadCatalogOverride, value, onChange, autoSelectDefault])
 
   useEffect(() => {
     void loadCatalog()
     // Load once on mount so the trigger shows the active default model
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctx, loadCatalogOverride])
+  }, [modelBridge, loadCatalogOverride])
 
   useEffect(() => {
     if (!open) return undefined
@@ -718,7 +524,7 @@ function FallbackModelSelector({
     setErrorText(null)
     setSwitching(true)
     try {
-      await applySessionModelSafely(next, { ctx, sessionId, selectModelOverride })
+      await applySessionModelSafely(next, { modelBridge, sessionId, selectModelOverride })
       await onChange(next)
       setOpen(false)
       setPane('root')
@@ -963,7 +769,7 @@ function FallbackModelSelector({
 
 export function ModelSelector(props: ModelSelectorProps) {
   const {
-    ctx,
+    modelBridge,
     sessionId,
     value,
     disabled = false,
@@ -976,20 +782,17 @@ export function ModelSelector(props: ModelSelectorProps) {
   // Prefer DSH Desktop's native `conversation.input.model` slot whenever available
   // and not running in standalone override mode (Swift --build-panel).
   const nativeEntry = useMemo(() => {
-    if (!ctx || loadCatalogOverride || selectModelOverride) return null
-    const entries = getSlotEntries(ctx, 'conversation.input.model')
-    const head = entries[0]
-    if (head && typeof head.component === 'function') return head
-    return null
-  }, [ctx, loadCatalogOverride, selectModelOverride])
+    if (!modelBridge || loadCatalogOverride || selectModelOverride) return null
+    return modelBridge.getNativeModelSlotEntry()
+  }, [modelBridge, loadCatalogOverride, selectModelOverride])
 
   const fallbackEl = <FallbackModelSelector {...props} />
 
-  if (ctx && nativeEntry) {
+  if (modelBridge && nativeEntry) {
     return (
       <NativeSelectorErrorBoundary fallback={fallbackEl}>
         <NativeDshModelSelect
-          ctx={ctx}
+          modelBridge={modelBridge}
           entry={nativeEntry}
           sessionId={sessionId}
           value={value}

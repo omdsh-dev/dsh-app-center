@@ -107,3 +107,81 @@ await DSHApp.tts.speak('今日共有 3 项待办事项。')
 - **独立 `.app` 标准有框主窗（`default` / `hiddenInset`）**：原生外壳在标题栏右上角挂载纯图标速改按钮并拉起独立 Swift 构建浮窗（`dsh-app-shell --build-panel`）。
 - **严禁在应用页面内手动重复放置「界面速改/圈选修改」按钮**。
 - 主视图与 Helper 悬浮窗互通状态优先使用 Bridge API / 持久化文件或 `BroadcastChannel`。
+
+## 6. Per-APP 对外能力暴露（`provides.actions` + `DSHApp.capabilities`）
+
+APP 可以在 `app.json` 中声明 `provides.actions`，由 APP 中心 Host 自动转换为 Zod 校验并动态注册为 Cordis `TypertRemoteService`（命名空间 `app.<appId>`）与 `ctx.typert` 能力条目，使其他 DSH 插件、Agent 工具或其他 APP 能够基于 JSON Schema 动态发现并调用本应用。
+
+### 6.1 在 `app.json` 中声明 `provides.actions`
+
+```json
+{
+  "provides": {
+    "actions": [
+      {
+        "name": "searchNotes",
+        "description": "后台检索本地 Markdown 笔记（无需打开 UI）",
+        "mode": "headless",
+        "handler": "handlers/search-notes.mjs",
+        "readOnly": true,
+        "timeoutMs": 10000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": { "type": "string", "description": "搜索关键词" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "notes": { "type": "array", "items": { "type": "object" } },
+            "total": { "type": "integer" }
+          },
+          "required": ["notes", "total"]
+        }
+      },
+      {
+        "name": "openNote",
+        "description": "打开并定位到指定笔记（离线时自动唤醒界面）",
+        "mode": "ui-rpc",
+        "wakeMode": "auto",
+        "readOnly": false,
+        "timeoutMs": 15000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string", "description": "相对路径" },
+            "title": { "type": "string", "description": "标题或别名" },
+            "highlight": { "type": "string", "description": "可选高亮关键词" }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}
+```
+
+### 6.2 `headless` 隔离脚本协议（`handlers/*.mjs`）
+
+Host 绝不将用户脚本 `import()` 进主进程，而是在隔离 Node 子进程中运行 `<appDir>/<handler>`（带 `realpath` 路径围栏、超时与输出上限）：
+- **stdin**：单个 JSON 对象 `{ appId, appDir, action, input, bridgeUrl, appToken }`
+- **stdout**：单个 JSON 对象 `{ ok: true, result }` 或 `{ ok: false, error }`
+
+### 6.3 `ui-rpc` 前端注册与跨 APP 互调（`DSHApp.capabilities`）
+
+```ts
+// 1. 注册 ui-rpc 处理器（SDK 自动建立/复用 Bridge WS 连接响应 capability:invoke 帧）
+const dispose = DSHApp.capabilities.registerHandler('openNote', async (input) => {
+  await openNoteByPathOrTitle(input.path, input.title, input.highlight)
+  return { opened: true, path: currentPath, title: currentTitle }
+})
+
+// 2. 发现与调用其他 APP 暴露的能力（Bridge GET /v1/capabilities & POST /v1/capabilities/:appId/:action）
+const { capabilities } = await DSHApp.capabilities.list()
+const res = await DSHApp.capabilities.invoke('knowledge-studio', 'searchNotes', { query: 'Typert', limit: 5 })
+```
+
+> 完整参考实现见内置应用「随记」：`builtin-apps/knowledge-studio/app.json`、`handlers/search-notes.mjs` 与 `src/main.tsx`。

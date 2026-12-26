@@ -1,32 +1,6 @@
 /**
- * Structural interfaces for DSH 0.3.0-rc.4 Host Cordis Context and Services.
- * Kept self-contained so dsh-app-center builds with zero DSH npm peer dependencies.
+ * Structural interfaces for optional DSH Host Cordis services not bundled in devDependencies.
  */
-
-export interface DshRpcPeer {
-  principal?: {
-    kind?: string
-    [key: string]: unknown
-  }
-  [key: string]: unknown
-}
-
-export interface DshRpcService {
-  handle(
-    channel: string,
-    handler: (
-      method: string,
-      payload: unknown,
-      signal: AbortSignal,
-      peer: DshRpcPeer,
-    ) => unknown | Promise<unknown>,
-  ): (() => void) | void
-}
-
-export interface DshConnectionService {
-  rpc?: DshRpcService
-  [key: string]: unknown
-}
 
 export interface DshSessionListEntry {
   id?: string
@@ -311,7 +285,6 @@ export interface DshLlmGenerateOptions {
 }
 
 export interface DshHostContext {
-  connection?: DshConnectionService
   sessionController?: DshSessionController
   sessionPersistence?: DshSessionPersistence
   speechController?: DshSpeechController

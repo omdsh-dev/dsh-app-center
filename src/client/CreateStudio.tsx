@@ -1,29 +1,27 @@
 /**
  * Version B · Editorial Stream 2-Stage Creation Studio (`CreateStudio.tsx`):
- * - Stage 1: Borderless top bar (`‹ APP 中心 / 新建应用` + subtle right hint) +
- *   centered floating `IdeaComposer` + tactile `StarterPreviewGrid`.
- * - Stage 2:
- *   - Borderless top bar: `‹ APP 中心 / <AppName> [single status pill]` on left;
- *     `应用详情` + `↗ 完整会话` on right.
- *   - Centered scrollable Editorial Build Stream (`max-width: 720px`):
- *     user requirement bubble -> APP 中心 narrative ->
- *     inline `SessionApprovalCard` (live `uiSession.pendingInteractions` or
- *     Host `pendingInput` fallback) -> live working Activity Pulse (tool /
- *     subagent label + `MM:SS` elapsed timer + recent action breadcrumb) ->
- *     frameless `TimelineView` or inline `VisualAskCard` -> concentric Completion Card.
- *   - Floating docked capsule steer bar at bottom with borderless input,
- *     `VoiceHoldButton`, circular blue `↑` send button, and soft-danger `■ 停止`.
- * - Preserves deterministic `appCenterAskInterceptor` claim/release & waterfall
- *   handoff so only `active.sessionId` is intercepted while Stage 2 is mounted.
+ * - Consumes typed verbs/bridges (`api`, `sessionBridge`, `modelBridge`, `speechBridge`),
+ *   `renderSlot`, and `renderFactorySlot` — ZERO raw `ctx` prop-drilling!
+ * - Renders `dsh-better-ask-user`'s `'better-ask-user.embedded-panel'` via
+ *   `renderFactorySlot('better-ask-user.embedded-panel', ...)` with graceful fallback
+ *   to `betterAskUserEmbed` or `VisualAskCard`.
+ * - Renders child slots `'app-center.header.actions'` and `'app-center.create.composer.extra'`.
  */
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { normalizeAgentSessionMessages } from '../../packages/dsh-app-ui/src/index'
-import type { ChatMessage } from '../../packages/dsh-app-ui/src/types'
+import {
+  normalizeAgentSessionMessages,
+  type ChatMessage,
+} from '../../packages/dsh-app-ui/dist/index.js'
 import {
   BuildStreamView,
   resolvePolledMessages,
   type OptimisticUserState,
 } from './BuildStreamView'
+import type {
+  AppCenterApi,
+  AppCenterRenderFactorySlot,
+  AppCenterRenderSlot,
+} from './contract/slots'
 import {
   ArrowLeftIcon,
   ExternalLinkIcon,
@@ -31,35 +29,31 @@ import {
 } from './icons'
 import { IdeaComposer } from './IdeaComposer'
 import { formatText } from './locale'
-import {
-  callAppCenterRpc,
-  cancelDshSession,
-  getClientService,
-  getRemoteNamespace,
-  openDshSession,
-  steerDshSession,
-} from './rpc'
 import { SessionApprovalCard } from './SessionApprovalCard'
 import { StarterPreviewGrid } from './StarterPreviewGrid'
 import {
   APP_CENTER_AUTO_VERIFY_STORAGE_KEY,
   type AppCenterAskInterceptor,
-  type AskAnswerBatch,
-  type BetterAskUserEmbedService,
-  type DshClientContext,
   type LiveBuildActivity,
+  type ModelBridge,
   type ModelSelectionChoice,
   type PendingApprovalInteraction,
   type PendingInteractionLike,
   type PendingVisualAsk,
+  type SessionBridge,
+  type SpeechBridge,
   type TranslateFn,
   type UserMode,
-  type VisualAskQuestion,
 } from './types'
 import { VisualAskCard } from './VisualAskCard'
 
 export interface CreateStudioProps {
-  ctx: DshClientContext
+  api: AppCenterApi
+  sessionBridge: SessionBridge
+  modelBridge: ModelBridge
+  speechBridge: SpeechBridge
+  renderSlot?: AppCenterRenderSlot
+  renderFactorySlot?: AppCenterRenderFactorySlot
   t: TranslateFn
   mode: UserMode
   speechAvailable: boolean
@@ -83,9 +77,7 @@ interface ActiveCreationState {
   initialPrompt?: string
 }
 
-const DELEGATED_SYMBOL = Symbol('app-center-ask-delegated')
 const NOOP_SUBSCRIBE = () => () => {}
-const EMPTY_MAP_SNAPSHOT = (): Map<string, PendingInteractionLike> | undefined => undefined
 
 function deriveDraftName(idea: string, fallback: string): string {
   const cleaned = idea.trim().replace(/\s+/g, ' ')
@@ -104,28 +96,13 @@ function isPendingApproval(
   )
 }
 
-function resolveRequestSessionId(
-  ctx: DshClientContext,
-  owner: unknown,
-  request: Record<string, unknown>,
-): string | undefined {
-  if (typeof request.sessionId === 'string' && request.sessionId.length > 0) {
-    return request.sessionId
-  }
-  const sessions = getClientService<DshClientContext['sessions']>(ctx, 'sessions')
-  if (typeof sessions?.scopeOf === 'function') {
-    const fromOwner = sessions.scopeOf(owner)
-    if (fromOwner) return fromOwner
-    if (request.agent !== undefined) {
-      const fromAgent = sessions.scopeOf(request.agent)
-      if (fromAgent) return fromAgent
-    }
-  }
-  return undefined
-}
-
 export function CreateStudio({
-  ctx,
+  api,
+  sessionBridge,
+  modelBridge,
+  speechBridge,
+  renderSlot,
+  renderFactorySlot,
   t,
   mode,
   speechAvailable,
@@ -146,7 +123,6 @@ export function CreateStudio({
   const [skipSelfVerify, setSkipSelfVerify] = useState<boolean>(() => {
     try {
       const saved = window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY)
-      // Speed default: auto-verify OFF -> skipSelfVerify = true unless explicitly enabled
       return saved !== 'true'
     } catch {
       return true
@@ -210,37 +186,26 @@ export function CreateStudio({
       : null,
   )
 
-  // Live session running flag from ctx.sessions.list (strict Cordis 4 via getClientService)
-  const sessionsService = getClientService<DshClientContext['sessions']>(ctx, 'sessions')
-  const sessionList = sessionsService?.list
+  // Live session running flag via SessionBridge
   const listSnapshot = useSyncExternalStore(
-    useCallback(
-      (listener: () => void) => (sessionList ? sessionList.subscribe(listener) : NOOP_SUBSCRIBE()),
-      [sessionList],
-    ),
-    useCallback(() => (sessionList ? sessionList.getSnapshot() : undefined), [sessionList]),
+    useCallback((listener: () => void) => sessionBridge.subscribeSessions(listener), [sessionBridge]),
+    useCallback(() => sessionBridge.getSessionsSnapshot(), [sessionBridge]),
   )
 
-  // Live pending interactions from ctx.uiSession.pendingInteractions (strict Cordis 4 via getClientService)
-  const uiSessionService = getClientService<DshClientContext['uiSession']>(ctx, 'uiSession')
-  const pendingInteractionsStore = uiSessionService?.pendingInteractions
+  // Live pending interactions via SessionBridge
   const pendingInteractionsMap = useSyncExternalStore(
     useCallback(
-      (listener: () => void) =>
-        pendingInteractionsStore ? pendingInteractionsStore.subscribe(listener) : NOOP_SUBSCRIBE(),
-      [pendingInteractionsStore],
+      (listener: () => void) => sessionBridge.subscribePendingInteractions(listener),
+      [sessionBridge],
     ),
-    useCallback(
-      () =>
-        pendingInteractionsStore ? pendingInteractionsStore.getSnapshot() : EMPTY_MAP_SNAPSHOT(),
-      [pendingInteractionsStore],
-    ),
+    useCallback(() => sessionBridge.getPendingInteractionsSnapshot(), [sessionBridge]),
   )
 
   const activeSessionId = active?.sessionId
 
-  // Live inline embed service from `dsh-better-ask-user` (strict Cordis 4 via getClientService)
-  const embedService = getClientService<BetterAskUserEmbedService>(ctx, 'betterAskUserEmbed')
+  // Live inline embed presence from `dsh-better-ask-user`
+  const embedService = sessionBridge.getBetterAskEmbedService()
+  const hasBetterAskFactory = sessionBridge.hasBetterAskPanelFactory()
   const embeddedPending = useSyncExternalStore(
     useCallback(
       (listener: () => void) =>
@@ -252,7 +217,10 @@ export function CreateStudio({
       [embedService, activeSessionId],
     ),
   )
-  const hasEmbeddedAsk = Boolean(activeSessionId && embeddedPending)
+  const hasBetterAskProvider = hasBetterAskFactory || Boolean(embedService)
+  const hasEmbeddedAsk = Boolean(
+    activeSessionId && (embeddedPending || (hasBetterAskFactory && pendingInput.includes('question'))),
+  )
   const hasAnyAsk = hasEmbeddedAsk || Boolean(pendingAsk)
 
   const rawPendingInteraction = activeSessionId
@@ -275,7 +243,7 @@ export function CreateStudio({
     if (isRunning) setHadRunningTurn(true)
   }, [isRunning])
 
-  // Smooth 1-second local elapsed timer while running (synced with Host elapsedMs when larger)
+  // Smooth 1-second local elapsed stopwatch while running
   useEffect(() => {
     if (!activeSessionId || !isRunning) {
       runStartedAtRef.current = null
@@ -301,7 +269,7 @@ export function CreateStudio({
     return () => window.clearTimeout(timer)
   }, [studioNotice])
 
-  // Stage 2: Poll Host `getCreationPromptStatus` (1200ms while running, 3500ms while idle)
+  // Stage 2: Poll active build prompt status while a build session is open
   useEffect(() => {
     if (!activeSessionId) return undefined
     let disposed = false
@@ -312,9 +280,7 @@ export function CreateStudio({
       let nextRunning = isRunningRef.current
       if (typeof document === 'undefined' || !document.hidden) {
         try {
-          const status = await callAppCenterRpc(ctx, 'getCreationPromptStatus', {
-            sessionId: activeSessionId,
-          })
+          const status = await api.getCreationPromptStatus(activeSessionId)
           if (disposed) return
           const statusRunning = Boolean(status.running)
           nextRunning = statusRunning
@@ -341,7 +307,6 @@ export function CreateStudio({
           setPendingInput(Array.isArray(status.pendingInput) ? status.pendingInput : [])
           setLiveActivity(status.liveActivity ?? null)
 
-          // Sync elapsed baseline with Host tracker if re-entering an already-running build
           const hostElapsedMs = status.liveActivity?.elapsedMs
           if (
             statusRunning
@@ -396,155 +361,18 @@ export function CreateStudio({
       disposed = true
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [ctx, activeSessionId])
+  }, [api, activeSessionId])
 
-  // Stage 2: Fallback `askInterceptor` claim ONLY when `betterAskUserEmbed` is absent.
-  // When `embedService` IS present, let `dsh-better-ask-user` own `user-questions/request`
-  // and `publishContinuedQuestions` cleanly, and render `EmbeddedQuestionPanel` inline!
+  // Stage 2: Fallback waterfall claim ONLY when `dsh-better-ask-user` is absent
   useEffect(() => {
-    if (!activeSessionId || embedService) return undefined
-    const remote = getClientService<DshClientContext['remote']>(ctx, 'remote')
-    const remoteUserQuestions = getRemoteNamespace(ctx, 'userQuestions')
-
-    const handleQuestionRequest = async (
-      owner: unknown,
-      rawRequest: unknown,
-      next: () => Promise<unknown>,
-    ): Promise<unknown> => {
-      if (!rawRequest || typeof rawRequest !== 'object') {
-        return next()
-      }
-      const request = rawRequest as Record<string, unknown>
-      const targetSessionId = resolveRequestSessionId(ctx, owner, request)
-      // Strict isolation: ALWAYS pass through every other DSH session untouched!
-      if (targetSessionId !== activeSessionId) {
-        return next()
-      }
-
-      const rawQuestions = Array.isArray(request.questions)
-        ? (request.questions as VisualAskQuestion[])
-        : []
-      if (rawQuestions.length === 0) {
-        return next()
-      }
-
-      const waitInfo = request.wait as { callId?: string; timed?: boolean } | undefined
-      const callId = typeof waitInfo?.callId === 'string'
-        ? waitInfo.callId
-        : (typeof request.callId === 'string' ? request.callId : undefined)
-      const requestSignal = request.signal instanceof AbortSignal ? request.signal : undefined
-
-      // Foreground wait claim if timed (mirrors dsh-better-ask-user)
-      const claimAbort = new AbortController()
-      const combinedSignal = requestSignal
-        ? AbortSignal.any([claimAbort.signal, requestSignal])
-        : claimAbort.signal
-      let claim: (AsyncIterable<{ remainingMs: number }> & { dispose?(): void }) | undefined
-      let claimEnded: Promise<never> | undefined
-
-      try {
-        if (
-          waitInfo?.timed === true
-          && callId !== undefined
-          && typeof remoteUserQuestions?.attachWait === 'function'
-        ) {
-          claim = remoteUserQuestions.attachWait(activeSessionId, callId, combinedSignal)
-          const iter = claim[Symbol.asyncIterator]()
-          const opening = await iter.next()
-          if (opening.done) {
-            return await next()
-          }
-          claimEnded = (async () => {
-            await iter.next()
-            throw new Error('foreground wait ended')
-          })()
-        }
-
-        const askKey = `${activeSessionId}:${callId ?? Date.now()}:${Math.random().toString(36).slice(2, 8)}`
-        let resolveAsk!: (answer: AskAnswerBatch) => void
-        let rejectAsk!: (reason?: unknown) => void
-        const answerPromise = new Promise<AskAnswerBatch>((res, rej) => {
-          resolveAsk = res
-          rejectAsk = rej
-        })
-
-        const onAbort = () => {
-          const err = new Error('ask_user_question was aborted') as Error & { code?: string }
-          err.name = 'UserQuestionError'
-          err.code = 'ASK_ABORTED'
-          rejectAsk(err)
-        }
-        if (combinedSignal.aborted) {
-          onAbort()
-        } else {
-          combinedSignal.addEventListener('abort', onAbort, { once: true })
-        }
-
-        delegatePendingRef.current = () => {
-          rejectAsk(DELEGATED_SYMBOL)
-        }
-
-        setPendingAsk({
-          key: askKey,
-          sessionId: activeSessionId,
-          callId,
-          questions: rawQuestions,
-          resolve: (answer) => {
-            setPendingAsk((cur) => (cur?.key === askKey ? null : cur))
-            delegatePendingRef.current = null
-            resolveAsk(answer)
-          },
-          reject: (reason) => {
-            setPendingAsk((cur) => (cur?.key === askKey ? null : cur))
-            delegatePendingRef.current = null
-            rejectAsk(reason)
-          },
-        })
-
-        try {
-          return await (claimEnded
-            ? Promise.race([answerPromise, claimEnded])
-            : answerPromise)
-        } catch (err) {
-          setPendingAsk((cur) => (cur?.key === askKey ? null : cur))
-          delegatePendingRef.current = null
-          if (err === DELEGATED_SYMBOL) {
-            claimAbort.abort()
-            claim?.dispose?.()
-            return await next()
-          }
-          throw err
-        } finally {
-          combinedSignal.removeEventListener('abort', onAbort)
-        }
-      } finally {
-        claimAbort.abort()
-        claim?.dispose?.()
-      }
-    }
-
-    const releaseInterceptorClaim = askInterceptor?.claim(activeSessionId, handleQuestionRequest)
-
-    // Fallback: if mounted standalone without plugin-level interceptor, subscribe directly
-    let disposeDirectListener: (() => void) | undefined
-    if (!askInterceptor && typeof remote?.$on === 'function') {
-      const dispose = remote.$on(
-        'user-questions/request',
-        function (this: unknown, rawRequest: unknown, next: () => Promise<unknown>) {
-          return handleQuestionRequest(this, rawRequest, next)
-        },
-      )
-      if (typeof dispose === 'function') disposeDirectListener = dispose
-    }
-
+    if (!activeSessionId || hasBetterAskProvider) return undefined
+    const handle = sessionBridge.claimFallbackAskWaterfall(activeSessionId, setPendingAsk)
+    delegatePendingRef.current = handle.delegate
     return () => {
-      releaseInterceptorClaim?.()
-      delegatePendingRef.current?.()
       delegatePendingRef.current = null
-      setPendingAsk(null)
-      disposeDirectListener?.()
+      handle.dispose()
     }
-  }, [ctx, activeSessionId, askInterceptor, embedService])
+  }, [sessionBridge, activeSessionId, hasBetterAskProvider])
 
   // Stage 1 submit (supports both New App creation and Text-First Iterate Entry Mode)
   const handleStartCreate = async (event?: React.FormEvent) => {
@@ -555,7 +383,7 @@ export function CreateStudio({
     setStartError(null)
     try {
       if (iterateApp) {
-        const result = await callAppCenterRpc(ctx, 'startIterate', {
+        const result = await api.startIterate({
           appId: iterateApp.appId,
           instruction: trimmed,
           skipSelfVerify,
@@ -570,7 +398,7 @@ export function CreateStudio({
           initialPrompt: trimmed,
         })
       } else {
-        const result = await callAppCenterRpc(ctx, 'startCreate', {
+        const result = await api.startCreate({
           idea: trimmed,
           mode,
           skipSelfVerify,
@@ -607,19 +435,12 @@ export function CreateStudio({
     }
   }
 
-  const appendSteerTranscript = useCallback((text: string) => {
-    setSteerText((prev) => {
-      const trimmed = prev.trim()
-      return trimmed ? `${trimmed} ${text}` : text
-    })
-  }, [])
-
   const handleOpenFullSession = () => {
     if (!active) return
     askInterceptor?.release(active.sessionId)
     delegatePendingRef.current?.()
     delegatePendingRef.current = null
-    openDshSession(ctx, active.sessionId)
+    sessionBridge.openSession(active.sessionId)
   }
 
   const handleSendSteer = async (event?: React.FormEvent) => {
@@ -629,10 +450,10 @@ export function CreateStudio({
     setSendingSteer(true)
     setStudioNotice(null)
     try {
-      const sent = await steerDshSession(ctx, active.sessionId, text)
+      const sent = await sessionBridge.steerSession(active.sessionId, text)
       const optId = `studio-opt-${Date.now()}`
       if (!sent) {
-        const nextRes = await callAppCenterRpc(ctx, 'startIterate', {
+        const nextRes = await api.startIterate({
           appId: active.appId,
           instruction: text,
           skipSelfVerify,
@@ -666,7 +487,7 @@ export function CreateStudio({
     if (!active || stopping) return
     setStopping(true)
     try {
-      await cancelDshSession(ctx, active.sessionId)
+      await sessionBridge.cancelSession(active.sessionId)
       setPollRunning(false)
     } catch {
       /* ignore cancel error */
@@ -679,7 +500,7 @@ export function CreateStudio({
     if (!active || launching) return
     setLaunching(true)
     try {
-      await callAppCenterRpc(ctx, 'launchApp', { appId: active.appId })
+      await api.launchApp(active.appId)
       setStudioNotice({
         kind: 'status',
         text: formatText(t, 'launchSuccess', { name: active.appName }),
@@ -694,6 +515,18 @@ export function CreateStudio({
       setLaunching(false)
     }
   }
+
+  const loadVisualForSession = useCallback(
+    async (visualPath: string) => {
+      const res = await api.readVisualFile({
+        sessionId: active?.sessionId,
+        ...(active?.appId ? { appId: active.appId } : {}),
+        visualPath,
+      })
+      return res.html
+    },
+    [api, active?.sessionId, active?.appId],
+  )
 
   // ---- Render Stage 1: New App Entry OR Text-First Iterate Entry Mode ----
   if (!active) {
@@ -733,6 +566,7 @@ export function CreateStudio({
             <span className="dsh-app-center-topbar-hint">
               {isIterateMode ? t('iterateHeaderSubtitle') : t('studioHeaderSubtitle')}
             </span>
+            {renderSlot?.('app-center.header.actions', { activeView: 'create' })}
           </div>
         </header>
 
@@ -750,7 +584,8 @@ export function CreateStudio({
             </div>
 
             <IdeaComposer
-              ctx={ctx}
+              modelBridge={modelBridge}
+              speechBridge={speechBridge}
               t={t}
               value={idea}
               placeholder={
@@ -772,6 +607,7 @@ export function CreateStudio({
                 if (startError) setStartError(null)
               }}
               onSubmit={() => void handleStartCreate()}
+              extraNode={renderSlot?.('app-center.create.composer.extra', {})}
             />
 
             {startError && (
@@ -839,7 +675,7 @@ export function CreateStudio({
 
   const approvalNode = hasAnyApproval ? (
     <SessionApprovalCard
-      ctx={ctx}
+      resolveLocaleText={sessionBridge.resolveLocaleText}
       t={t}
       approval={pendingApproval}
       onOpenFullSession={handleOpenFullSession}
@@ -850,36 +686,53 @@ export function CreateStudio({
     />
   ) : undefined
 
-  const askNode =
-    hasEmbeddedAsk && embedService?.EmbeddedQuestionPanel ? (
-      <div className="dsh-app-center-embed-ask">
-        <embedService.EmbeddedQuestionPanel
-          sessionId={active.sessionId}
-          letAiDecideLabel={t('askLetAiDecide')}
-          letAiDecideMessage={t('askLetAiDecidePayload')}
-          onLetAiDecide={() => {
-            setPollRunning(true)
-            setHadRunningTurn(true)
-          }}
-        />
-      </div>
-    ) : pendingAsk ? (
-      <VisualAskCard
-        ctx={ctx}
-        t={t}
-        ask={pendingAsk}
-        appId={active.appId}
-        speechAvailable={speechAvailable}
-        onSubmitted={() => {
-          setPollRunning(true)
-          setHadRunningTurn(true)
-        }}
-      />
-    ) : undefined
+  const letAiDecideHandler = () => {
+    setPollRunning(true)
+    setHadRunningTurn(true)
+  }
+
+  const legacyEmbedFallback = embedService?.EmbeddedQuestionPanel ? (
+    <embedService.EmbeddedQuestionPanel
+      sessionId={active.sessionId}
+      letAiDecideLabel={t('askLetAiDecide')}
+      letAiDecideMessage={t('askLetAiDecidePayload')}
+      onLetAiDecide={letAiDecideHandler}
+    />
+  ) : null
+
+  const askNode = hasEmbeddedAsk ? (
+    <div className="dsh-app-center-embed-ask">
+      {renderFactorySlot
+        ? renderFactorySlot(
+            'better-ask-user.embedded-panel',
+            {
+              sessionId: active.sessionId,
+              letAiDecideLabel: t('askLetAiDecide'),
+              letAiDecideMessage: t('askLetAiDecidePayload'),
+              onLetAiDecide: letAiDecideHandler,
+            },
+            { fallback: legacyEmbedFallback },
+          )
+        : legacyEmbedFallback}
+    </div>
+  ) : pendingAsk ? (
+    <VisualAskCard
+      speechBridge={speechBridge}
+      t={t}
+      ask={pendingAsk}
+      appId={active.appId}
+      speechAvailable={speechAvailable}
+      loadVisualOverride={loadVisualForSession}
+      onSubmitted={() => {
+        setPollRunning(true)
+        setHadRunningTurn(true)
+      }}
+    />
+  ) : undefined
 
   return (
     <div className="dsh-app-center-view">
-      {/* Editorial Top Bar: ‹ APP 中心 / <AppName> [single status pill] | 应用详情 + ↗ 完整会话 */}
+      {/* Editorial Top Bar */}
       <header className="dsh-app-center-topbar" data-window-drag="">
         <div className="dsh-app-center-topbar-left">
           <nav className="dsh-app-center-breadcrumb" aria-label="Breadcrumb">
@@ -925,11 +778,14 @@ export function CreateStudio({
             <ExternalLinkIcon size={12} />
             <span>{t('studioViewFullSession')}</span>
           </button>
+          {renderSlot?.('app-center.header.actions', { activeView: 'create' })}
         </div>
       </header>
 
       <BuildStreamView
-        ctx={ctx}
+        sessionBridge={sessionBridge}
+        modelBridge={modelBridge}
+        speechBridge={speechBridge}
         t={t}
         sessionId={active.sessionId}
         appId={active.appId}

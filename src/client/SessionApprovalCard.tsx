@@ -10,20 +10,19 @@ import React, { useState } from 'react'
 import { ExternalLinkIcon, QuietSpinner, ShieldAlertIcon } from './icons'
 import { formatText } from './locale'
 import type {
-  DshClientContext,
   PendingApprovalInteraction,
   PendingApprovalOutcome,
   TranslateFn,
 } from './types'
 
 function resolveApprovalReason(
-  ctx: DshClientContext,
+  resolveLocaleText: ((value: unknown) => string | undefined) | undefined,
   approval: PendingApprovalInteraction,
   t: TranslateFn,
 ): string {
   if (approval.displayReason !== undefined && approval.displayReason !== null) {
     try {
-      const resolved = ctx.locale?.resolveText?.(approval.displayReason)
+      const resolved = resolveLocaleText?.(approval.displayReason)
       if (typeof resolved === 'string' && resolved.trim().length > 0) {
         return resolved.trim()
       }
@@ -41,7 +40,7 @@ function resolveApprovalReason(
 }
 
 export interface SessionApprovalCardProps {
-  ctx: DshClientContext
+  resolveLocaleText?: (value: unknown) => string | undefined
   t: TranslateFn
   approval: PendingApprovalInteraction | null
   onOpenFullSession: () => void
@@ -49,7 +48,7 @@ export interface SessionApprovalCardProps {
 }
 
 export function SessionApprovalCard({
-  ctx,
+  resolveLocaleText,
   t,
   approval,
   onOpenFullSession,
@@ -106,7 +105,7 @@ export function SessionApprovalCard({
     )
   }
 
-  const reasonText = resolveApprovalReason(ctx, approval, t)
+  const reasonText = resolveApprovalReason(resolveLocaleText, approval, t)
   const isBusy = busyOutcome !== null
 
   return (

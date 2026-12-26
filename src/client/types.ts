@@ -97,15 +97,70 @@ export interface BetterAskUserClientScopeService {
   refresh?(): void
 }
 
-/** Minimal DSH 0.3.0-rc.4 Client Context surface consumed by App Center. */
+export interface DshSessionListSnapshot {
+  byId?: Record<string, { id: string; running?: boolean; title?: string; cwd?: string }>
+  projectionsBySession?: Record<string, { values?: Record<string, unknown> }>
+}
+
+export interface SpeechBridge {
+  hasSpeechRemote(): boolean
+  transcribeAudio(wavBase64: string, signal?: AbortSignal): Promise<string>
+  subscribeRemote(listener: () => void): () => void
+}
+
+export interface ModelSlotEntry {
+  component: unknown
+  inject?: (...args: unknown[]) => Record<string, unknown>
+  locale?: string
+}
+
+export interface ModelBridge {
+  fetchCatalog(): Promise<import('../shared/types').ModelCatalogPayload>
+  applySessionModel(
+    sessionId: string,
+    selection: import('../shared/types').ModelSelectionChoice,
+  ): Promise<void>
+  getNativeModelSlotEntry(): ModelSlotEntry | null
+  getSlotEntries(key: string): readonly ModelSlotEntry[]
+  bindLocale(ns: string): TranslateFn
+  subscribeSessions(listener: () => void): () => void
+  getSessionsSnapshot(): DshSessionListSnapshot | undefined
+  subscribeRemote(listener: () => void): () => void
+}
+
+export interface SessionTimelineFace {
+  getSnapshot(): unknown
+  subscribe(listener: () => void): () => void
+}
+
+export interface SessionBridge {
+  openSession(sessionId: string): boolean
+  steerSession(sessionId: string, text: string, signal?: AbortSignal): Promise<boolean>
+  cancelSession(sessionId: string, signal?: AbortSignal): Promise<boolean>
+  subscribeSessions(listener: () => void): () => void
+  getSessionsSnapshot(): DshSessionListSnapshot | undefined
+  getTimelineFace(sessionId: string): SessionTimelineFace | undefined
+  subscribePendingInteractions(listener: () => void): () => void
+  getPendingInteractionsSnapshot(): Map<string, PendingInteractionLike> | undefined
+  resolveLocaleText(value: unknown): string | undefined
+  getBetterAskEmbedService(): BetterAskUserEmbedService | undefined
+  hasBetterAskPanelFactory(): boolean
+  claimFallbackAskWaterfall(
+    sessionId: string,
+    onAsk: (ask: PendingVisualAsk | null) => void,
+  ): { dispose: () => void; delegate: () => void }
+}
+
+/** Minimal DSH 0.3.0-rc.4 Client Context surface consumed by App Center's entry layer (`src/client/index.ts`). */
 export interface DshClientContext {
   get?<T = unknown>(key: string): T | undefined
   inject?(deps: readonly string[], callback: (ctx: DshClientContext) => void): (() => void) | void
+  on?(event: string, listener: (...args: unknown[]) => void): () => void
   provide?(name: string, value: unknown): (() => void) | void
   reflect?: {
     provide(name: string, value: unknown): (() => void) | void
   }
-  effect(fn: () => (() => void) | void, label?: string): () => void
+  effect(fn: () => (() => void) | Promise<(() => void) | void> | void, label?: string): () => void
   locale: {
     register(ns: string, dicts: Record<string, Record<string, string>>): () => void
     bind(ns: string): (key: string, params?: Record<string, string | number>) => string
@@ -114,6 +169,8 @@ export interface DshClientContext {
   slots: {
     inject(name: string, fn: () => (() => void) | void): () => void
     register(meta: Record<string, unknown>, component: unknown): () => void
+    registerFactory?(meta: Record<string, unknown>, component: unknown): () => void
+    factory?(name: string): unknown
     entries?(key: string): ReadonlyArray<{
       component: unknown
       options?: Record<string, unknown>
@@ -184,10 +241,12 @@ export interface DshClientContext {
     ): Promise<T>
   }
   remote?: {
+    $mount?(contribution: unknown): Promise<() => Promise<void> | void>
     $on?(
       event: string,
       listener: (this: unknown, request: unknown, next: () => Promise<unknown>) => Promise<unknown>,
     ): () => void
+    [namespace: string]: unknown
     speech?: {
       transcribe(
         request: { audioBase64: string; providerId?: string; language?: string },

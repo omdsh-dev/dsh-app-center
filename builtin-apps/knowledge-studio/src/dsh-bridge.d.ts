@@ -365,6 +365,20 @@ export interface DSHAppClient {
     focus?(): Promise<{ ok: boolean }>
     show?(): Promise<{ ok: boolean }>
   }
+  capabilities?: {
+    registerHandler(
+      action: string,
+      fn: (input: Record<string, unknown>) => unknown | Promise<unknown>,
+    ): () => void
+    unregisterHandler(action: string): void
+    list(appId?: string): Promise<{ ok: boolean; capabilities: Array<Record<string, unknown>> }>
+    invoke(
+      appId: string,
+      action: string,
+      input?: unknown,
+      options?: { autoWake?: boolean; timeoutMs?: number },
+    ): Promise<Record<string, unknown>>
+  }
 }
 
 export interface DSHUIApi {

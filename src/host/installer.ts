@@ -36,6 +36,7 @@ import { promisify } from 'node:util'
 import {
   deriveHasMainView,
   normalizeCapabilities,
+  normalizeProvidesConfig,
   resolveDisplayMode,
   type AppDisplayMode,
   type AppManifestV2,
@@ -403,6 +404,9 @@ function parseCandidateManifest(
       permissions: {
         cuaPolicy: raw.permissions?.cuaPolicy ?? 'ask',
       },
+      ...(normalizeProvidesConfig(raw.provides)
+        ? { provides: normalizeProvidesConfig(raw.provides) }
+        : {}),
     }
 
     const hasMainView = deriveHasMainView(manifest)

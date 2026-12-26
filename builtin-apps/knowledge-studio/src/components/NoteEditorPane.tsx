@@ -21,6 +21,8 @@ export interface NoteEditorPaneProps {
   viewMode: NoteViewMode
   backlinks: BacklinkEntry[]
   relatedExports: ExportRecord[]
+  highlightQuery?: string | null
+  onClearHighlight?: () => void
   onGoHome: () => void
   onChangeViewMode: (mode: NoteViewMode) => void
   onSaveNote: (patch: { title: string; topic: string; tags: string[]; markdown: string }) => void
@@ -52,6 +54,8 @@ export function NoteEditorPane({
   viewMode,
   backlinks,
   relatedExports,
+  highlightQuery,
+  onClearHighlight,
   onGoHome,
   onChangeViewMode,
   onSaveNote,
@@ -84,6 +88,49 @@ export function NoteEditorPane({
     setAcState(null)
     setSelPop(null)
   }, [item?.id, item?.updatedAt, markdown])
+
+  useEffect(() => {
+    const q = (highlightQuery || '').trim()
+    if (!q || !item) return
+    const qLower = q.toLowerCase()
+    const timer = window.setTimeout(() => {
+      if (viewMode === 'edit' && editorRef.current) {
+        const ta = editorRef.current
+        const idx = ta.value.toLowerCase().indexOf(qLower)
+        if (idx >= 0) {
+          ta.focus()
+          ta.setSelectionRange(idx, idx + q.length)
+        }
+        return
+      }
+      const rootEl = containerRef.current
+      if (!rootEl) return
+      const proseHost = rootEl.querySelector('.sj-prose-host')
+      if (!proseHost) return
+      const walker = document.createTreeWalker(proseHost, NodeFilter.SHOW_TEXT)
+      let node = walker.nextNode()
+      while (node) {
+        const txt = node.textContent || ''
+        const idx = txt.toLowerCase().indexOf(qLower)
+        if (idx >= 0 && node.parentElement) {
+          node.parentElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          try {
+            const range = document.createRange()
+            range.setStart(node, idx)
+            range.setEnd(node, Math.min(txt.length, idx + q.length))
+            const sel = window.getSelection()
+            sel?.removeAllRanges()
+            sel?.addRange(range)
+          } catch {
+            // ignore selection edge cases
+          }
+          break
+        }
+        node = walker.nextNode()
+      }
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [highlightQuery, item?.id, markdown, viewMode])
 
   const commitSave = useCallback(
     (overrides?: { title?: string; topic?: string; tags?: string[]; markdown?: string }) => {
@@ -500,6 +547,17 @@ export function NoteEditorPane({
           </button>
         </div>
       </div>
+
+      {highlightQuery && highlightQuery.trim() && (
+        <div className="sj-status-strip is-info">
+          <span>已定位关键词：「{highlightQuery.trim()}」</span>
+          {onClearHighlight && (
+            <button type="button" className="sj-ghost-btn" onClick={onClearHighlight}>
+              清除
+            </button>
+          )}
+        </div>
+      )}
 
       {item.status === 'processing' && (
         <div className="sj-status-strip is-info">

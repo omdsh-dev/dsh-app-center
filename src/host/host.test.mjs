@@ -17,7 +17,19 @@ import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { Context } from '@deepseek-ai/cordis'
+import { TypertGatewayService } from '@deepseek-ai/dsh-api-gateway'
+import { isTypertRemoteMethod, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
+import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry'
+import { createDSHApp } from '../../sdk/dsh-app-sdk.mjs'
 import {
+  AppCapabilitiesManager,
+  AppCenterAppsService,
+  AppCenterBuildsService,
+  AppCenterEventHub,
+  AppCenterHelperService,
+  AppCenterService,
+  AppCenterSettingsService,
   AppInstaller,
   AppRegistry,
   AsyncConcurrencyQueue,
@@ -28,18 +40,21 @@ import {
   PermissionManager,
   REMOTE_STT_PROVIDER_ID,
   REMOTE_TTS_PROVIDER_ID,
+  TYPERT,
+  TYPERT_REMOTE,
   apply,
   assertSafePublicUrl,
   buildHelperInfoPlist,
   buildInfoPlist,
   compareSemver,
-  createAppCenterRpcDispatcher,
   ensureRemoteVoiceCapabilities,
   extractSanitizedToolDetail,
   getVoiceStatus,
   installBuiltinApp,
   isPrivateOrReservedIp,
+  jsonSchemaToZod,
   listBuiltinApps,
+  mountAppCenterServices,
   normalizeSvgForIcon,
   packageApp,
   packageAppById,
@@ -52,6 +67,134 @@ import {
   uninstallBundle,
   validateArchiveEntries,
 } from '../../index.js'
+
+function syncMocksToCordisCtx(cordisCtx, mockCtx) {
+  if (!mockCtx || typeof mockCtx !== 'object') return
+  for (const [key, val] of Object.entries(mockCtx)) {
+    if (key === 'get' || key === 'inject' || key === 'on' || key === 'emit') continue
+    if (val !== undefined && cordisCtx.get(key) !== val) {
+      cordisCtx.provide(key, val)
+    }
+  }
+}
+
+function createCordisCtxWithMocks(mockCtx) {
+  const cordisCtx = new Context()
+  syncMocksToCordisCtx(cordisCtx, mockCtx)
+  return cordisCtx
+}
+
+const DOMAIN_METHOD_MAP = {
+  listApps: ['appCenterApps', 'listApps', false],
+  getApp: ['appCenterApps', 'getApp', true],
+  launchApp: ['appCenterApps', 'launchApp', true],
+  quitApp: ['appCenterApps', 'quitApp', true],
+  repackApp: ['appCenterApps', 'repackApp', true],
+  deleteApp: ['appCenterApps', 'deleteApp', true],
+  updateAppMeta: ['appCenterApps', 'updateAppMeta', true],
+  updateCapabilities: ['appCenterApps', 'updateCapabilities', true],
+  inspectInstallSource: ['appCenterApps', 'inspectInstallSource', true],
+  confirmInstallApp: ['appCenterApps', 'confirmInstallApp', true],
+  cancelInstallStaging: ['appCenterApps', 'cancelInstallStaging', true],
+  checkAppUpdate: ['appCenterApps', 'checkAppUpdate', true],
+  updateInstalledApp: ['appCenterApps', 'updateInstalledApp', true],
+  listBuiltinApps: ['appCenterApps', 'listBuiltinApps', false],
+  installBuiltinApp: ['appCenterApps', 'installBuiltinApp', true],
+  pickLocalInstallPath: ['appCenterApps', 'pickLocalInstallPath', true],
+  listExposedCapabilities: ['appCenterApps', 'listExposedCapabilities', true],
+  getCapabilitySchema: ['appCenterApps', 'getCapabilitySchema', true],
+  invokeCapability: ['appCenterApps', 'invokeCapability', true],
+
+  startCreate: ['appCenterBuilds', 'startCreate', true],
+  startIterate: ['appCenterBuilds', 'startIterate', true],
+  getCreationPromptStatus: ['appCenterBuilds', 'getCreationPromptStatus', true],
+  readVisualFile: ['appCenterBuilds', 'readVisualFile', true],
+  getModelCatalog: ['appCenterBuilds', 'getModelCatalog', false],
+  selectSessionModel: ['appCenterBuilds', 'selectSessionModel', true],
+  listHiddenSessionIds: ['appCenterBuilds', 'listHiddenSessionIds', false],
+
+  getHelperStatus: ['appCenterHelper', 'getHelperStatus', false],
+  ensureHelperInstalled: ['appCenterHelper', 'ensureHelperInstalled', true],
+  listHotkeys: ['appCenterHelper', 'listHotkeys', false],
+  setHotkey: ['appCenterHelper', 'setHotkey', true],
+  removeHotkey: ['appCenterHelper', 'removeHotkey', true],
+  openAppFloating: ['appCenterHelper', 'openAppFloating', true],
+  closeAppFloating: ['appCenterHelper', 'closeAppFloating', true],
+
+  getState: ['appCenterSettings', 'getState', false],
+  setMode: ['appCenterSettings', 'setMode', true],
+  completeOnboarding: ['appCenterSettings', 'completeOnboarding', true],
+  setPluginScopes: ['appCenterSettings', 'setPluginScopes', true],
+  setAppModels: ['appCenterSettings', 'setAppModels', true],
+  setLlmMaxConcurrency: ['appCenterSettings', 'setLlmMaxConcurrency', true],
+  setDefaultCuaPolicy: ['appCenterSettings', 'setDefaultCuaPolicy', true],
+  resolveApproval: ['appCenterSettings', 'resolveApproval', true],
+  syncVoiceRemote: ['appCenterSettings', 'syncVoiceRemote', false],
+  openPathInFinder: ['appCenterSettings', 'openPathInFinder', true],
+  runDiagnostics: ['appCenterSettings', 'runDiagnostics', false],
+  autoFixDiagnostics: ['appCenterSettings', 'autoFixDiagnostics', true],
+  consumePendingNav: ['appCenterSettings', 'consumePendingNav', false],
+}
+
+function createTypertTestCaller(deps) {
+  const cordisCtx = createCordisCtxWithMocks(deps.ctx)
+  mountAppCenterServices(cordisCtx, {
+    registry: deps.registry,
+    permissions: deps.permissions,
+    bridge: deps.bridge,
+    helperManager: deps.helperManager,
+    installer: deps.installer,
+    liveActivity: deps.liveActivity,
+    shellBinaryPath: deps.shellBinaryPath,
+    skipCodesign: deps.skipCodesign,
+    onPluginScopesChanged: deps.onPluginScopesChanged,
+    openInFinder: deps.openInFinder,
+    pickLocalInstallPath: deps.pickLocalInstallPath,
+    quitRunningApp: deps.quitRunningApp,
+    launchBundle: deps.launchBundle,
+  })
+  return async function callTypert(method, payload, signal, peer) {
+    syncMocksToCordisCtx(cordisCtx, deps.ctx)
+    const entry = DOMAIN_METHOD_MAP[method]
+    if (!entry) {
+      return {
+        ok: false,
+        error: { code: 'app-center/method-not-found', message: `Unknown method: ${method}`, details: { method } },
+      }
+    }
+    const [serviceKey, fnName, takesPayload] = entry
+    const callCtx = peer
+      ? cordisCtx.extend({
+          invocation: {
+            request: { namespace: serviceKey, method: fnName, args: {} },
+            service: serviceKey,
+            peer,
+            signal: signal ?? new AbortController().signal,
+          },
+        })
+      : cordisCtx
+    const svc = callCtx.get(serviceKey)
+    try {
+      const value = takesPayload
+        ? await svc[fnName](payload, signal)
+        : await svc[fnName](signal)
+      return { ok: true, value }
+    } catch (err) {
+      const re = remoteErrorOf(err)
+      if (re) {
+        return { ok: false, error: { code: re.code, message: re.message, details: re.details } }
+      }
+      return {
+        ok: false,
+        error: {
+          code: 'app-center/internal',
+          message: err instanceof Error ? err.message : String(err),
+          details: {},
+        },
+      }
+    }
+  }
+}
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -799,15 +942,15 @@ test('RPC dispatcher & Cordis apply: strict 0.3.0-rc.4 Connection RPC envelope, 
 
   try {
     await bridge.start()
-    const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge })
+    const rpc = createTypertTestCaller({ ctx, registry, permissions, bridge })
     const owner = { principal: { kind: 'owner' } }
     const guest = { principal: { kind: 'guest' } }
     const signal = new AbortController().signal
 
-    // Non-owner rejected with structured Connection RPC error envelope
-    const forbidden = await rpc('getState', {}, signal, guest)
+    // Non-owner rejected with structured RemoteError on mutating Typert calls
+    const forbidden = await rpc('setMode', { mode: 'professional' }, signal, guest)
     assert.equal(forbidden.ok, false)
-    assert.equal(typeof forbidden.error.code, 'string')
+    assert.equal(forbidden.error.code, 'app-center/forbidden')
     assert.equal(typeof forbidden.error.message, 'string')
     assert.equal(typeof forbidden.error.details, 'object')
 
@@ -860,7 +1003,7 @@ test('RPC dispatcher & Cordis apply: strict 0.3.0-rc.4 Connection RPC envelope, 
     // repackApp({ relaunch: true }) quits old instance, repacks, and relaunches
     const quitCalls = []
     const launchCalls = []
-    const relaunchRpc = createAppCenterRpcDispatcher({
+    const relaunchRpc = createTypertTestCaller({
       ctx,
       registry,
       permissions,
@@ -914,23 +1057,13 @@ test('RPC dispatcher & Cordis apply: strict 0.3.0-rc.4 Connection RPC envelope, 
     // Verify apply(ctx) binds betterAskUser visual-required hooks for both presets & disposes cleanly
     const prevEnv = process.env.DSH_APP_CENTER_DIR
     process.env.DSH_APP_CENTER_DIR = join(dirs.base, 'apply-test-data')
-    let disposeCb = null
-    const applyCtx = {
-      ...ctx,
-      connection: { rpc: { handle: () => () => {} } },
-      inject(_deps, cb) {
-        cb(applyCtx)
-      },
-      on(ev, cb) {
-        if (ev === 'dispose') disposeCb = cb
-      },
-    }
-    apply(applyCtx)
+    const applyCtx = createCordisCtxWithMocks(ctx)
+    await applyCtx.plugin({ name: 'dsh-app-center', apply })
     assert.deepEqual(
       visualPresetRegistrations.map((r) => r.presetId),
       ['app-center-ordinary', 'app-center-professional'],
     )
-    disposeCb?.()
+    await applyCtx.fiber.dispose()
     if (prevEnv === undefined) delete process.env.DSH_APP_CENTER_DIR
     else process.env.DSH_APP_CENTER_DIR = prevEnv
   } finally {
@@ -1112,7 +1245,7 @@ test('Settings Center Host support: formFactor/primaryShortcut, defaultCuaPolicy
 
   try {
     await bridge.start()
-    const rpc = createAppCenterRpcDispatcher({
+    const rpc = createTypertTestCaller({
       ctx,
       registry,
       permissions,
@@ -1227,66 +1360,17 @@ test('Settings Center Host support: formFactor/primaryShortcut, defaultCuaPolicy
 test('Cordis 4 strict-inject proxy regression: zero undeclared ctx.<prop> accesses across apply, RPC, and Bridge', async () => {
   const dirs = makeTempDirs()
   const { ctx: backing, visualPresetRegistrations } = makeMockCtx()
-  const registeredRpc = new Map()
-  const disposeCallbacks = []
-
-  const services = {
-    connection: {
-      rpc: {
-        handle(channel, fn) {
-          if (!services.webServer) {
-            throw new Error('connection: RPC channels require a WebServer')
-          }
-          registeredRpc.set(channel, fn)
-          return () => registeredRpc.delete(channel)
-        },
-      },
-    },
-    webServer: {
-      register() {
-        return () => {}
-      },
-    },
-    sessionController: backing.sessionController,
-    speechController: backing.speechController,
-    textToSpeech: backing.textToSpeech,
-    schedule: backing.schedule,
-    computerUse: backing.computerUse,
-    cuaAccess: backing.cuaAccess,
-    skill: backing.skill,
-    mcpManager: backing.mcpManager,
-    betterAskUser: backing.betterAskUser,
-    // Intentionally omit optional services like `sessionPersistence`, `agentPresets`, `llm`, `skills`
-    // to prove missing optional services NEVER fall through to direct proxy property reads.
-  }
-
-  function makeStrictCordisCtx(declaredInjects = new Set()) {
-    const coreMethods = {
-      get(name) {
-        return services[name]
-      },
-      inject(deps, cb) {
-        const nextSet = new Set([...declaredInjects, ...deps])
-        const allPresent = deps.every((d) => services[d] !== undefined)
-        if (allPresent) {
-          cb(makeStrictCordisCtx(nextSet))
-        }
-      },
-      on(event, cb) {
-        if (event === 'dispose') disposeCallbacks.push(cb)
-        return () => {}
-      },
-    }
-
-    return new Proxy(coreMethods, {
-      get(target, prop, receiver) {
-        if (typeof prop === 'symbol') return Reflect.get(target, prop, receiver)
-        if (prop in target) return Reflect.get(target, prop, receiver)
-        if (declaredInjects.has(prop)) return services[prop]
-        throw new Error(`cannot get property "${String(prop)}" without inject`)
-      },
-    })
-  }
+  const cordisCtx = new Context()
+  cordisCtx.plugin(TypertRegistry)
+  cordisCtx.provide('sessionController', backing.sessionController)
+  cordisCtx.provide('speechController', backing.speechController)
+  cordisCtx.provide('textToSpeech', backing.textToSpeech)
+  cordisCtx.provide('schedule', backing.schedule)
+  cordisCtx.provide('computerUse', backing.computerUse)
+  cordisCtx.provide('cuaAccess', backing.cuaAccess)
+  cordisCtx.provide('skill', backing.skill)
+  cordisCtx.provide('mcpManager', backing.mcpManager)
+  cordisCtx.provide('betterAskUser', backing.betterAskUser)
 
   const prevDataDir = process.env.DSH_APP_CENTER_DIR
   const prevAppsDir = process.env.DSH_APP_CENTER_APPLICATIONS_DIR
@@ -1294,13 +1378,16 @@ test('Cordis 4 strict-inject proxy regression: zero undeclared ctx.<prop> access
   process.env.DSH_APP_CENTER_APPLICATIONS_DIR = dirs.applicationsDir
 
   try {
-    const strictRootCtx = makeStrictCordisCtx()
-
-    // 1. apply(strictRootCtx) must succeed without triggering any strict-inject error
-    apply(strictRootCtx)
+    // 1. apply(cordisCtx) mounts all 4 TypertRemoteServices + ctx.appCenter + TYPERT cleanly
+    await cordisCtx.plugin({ name: 'dsh-app-center', apply })
+    assert.ok(cordisCtx.get('appCenter'), 'ctx.appCenter facade must be mounted')
+    assert.ok(cordisCtx.get('appCenterApps'), 'ctx.appCenterApps must be mounted')
+    assert.ok(cordisCtx.get('appCenterBuilds'), 'ctx.appCenterBuilds must be mounted')
+    assert.ok(cordisCtx.get('appCenterHelper'), 'ctx.appCenterHelper must be mounted')
+    assert.ok(cordisCtx.get('appCenterSettings'), 'ctx.appCenterSettings must be mounted')
     assert.ok(
-      registeredRpc.has('/app-center'),
-      'RPC channel must register via ctx.inject(["connection", "webServer"])',
+      cordisCtx.typert.getPackage('dsh-app-center', 'host'),
+      'TYPERT package must register in ctx.typert',
     )
     assert.deepEqual(
       visualPresetRegistrations.map((r) => r.presetId),
@@ -1312,23 +1399,18 @@ test('Cordis 4 strict-inject proxy regression: zero undeclared ctx.<prop> access
     for (let i = 0; i < 40 && !existsSync(runtimePath); i += 1) {
       await new Promise((r) => setTimeout(r, 25))
     }
-    assert.ok(existsSync(runtimePath), 'CapabilityBridge must start cleanly under strict Cordis proxy')
+    assert.ok(existsSync(runtimePath), 'CapabilityBridge must start cleanly under real Cordis 4 context')
     const runtime = JSON.parse(readFileSync(runtimePath, 'utf8'))
 
-    // 2. Exercise RPC dispatcher under strict proxy (including missing optional services!)
-    const rpc = registeredRpc.get('/app-center')
-    const owner = { principal: { kind: 'owner' } }
-    const sig = new AbortController().signal
+    // 2. Exercise Typert services directly (including missing optional services!)
+    const stateVal = await cordisCtx.get('appCenterSettings').getState()
+    assert.equal(stateVal.speechAvailable, true)
 
-    const stateRes = await rpc('getState', {}, sig, owner)
-    assert.equal(stateRes.ok, true)
-    assert.equal(stateRes.value.speechAvailable, true)
+    const created = await cordisCtx.get('appCenterBuilds').startCreate({ idea: '严格注入测试', name: 'StrictApp' })
+    assert.ok(created.sessionId)
 
-    const created = await rpc('startCreate', { idea: '严格注入测试', name: 'StrictApp' }, sig, owner)
-    assert.equal(created.ok, true)
-
-    const status = await rpc('getCreationPromptStatus', { sessionId: created.value.sessionId }, sig, owner)
-    assert.equal(status.ok, true)
+    const status = await cordisCtx.get('appCenterBuilds').getCreationPromptStatus({ sessionId: created.sessionId })
+    assert.equal(typeof status.running, 'boolean')
 
     // 3. Exercise Bridge HTTP routes (including /v1/health which probes missing optional services!)
     const health = await (await fetch(`${runtime.httpUrl}/v1/health`)).json()
@@ -1336,8 +1418,7 @@ test('Cordis 4 strict-inject proxy regression: zero undeclared ctx.<prop> access
     assert.equal(health.services.agent, true)
     assert.equal(health.services.skills, true)
   } finally {
-    for (const cb of disposeCallbacks) cb()
-    // Give async bridge.stop() a tick to clean up runtime.json
+    await cordisCtx.fiber.dispose()
     await new Promise((r) => setTimeout(r, 30))
     if (prevDataDir === undefined) delete process.env.DSH_APP_CENTER_DIR
     else process.env.DSH_APP_CENTER_DIR = prevDataDir
@@ -1347,68 +1428,11 @@ test('Cordis 4 strict-inject proxy regression: zero undeclared ctx.<prop> access
   }
 })
 
-test('RPC registration waits for BOTH connection AND webServer (prevents HTTP 405 regression)', async () => {
+test('Typert contribution registers reactively when ctx.typert mounts after dsh-app-center', async () => {
   const dirs = makeTempDirs()
   const { ctx: backing } = makeMockCtx()
-  const pendingInjects = []
-  const registeredChannels = []
-  const disposeCallbacks = []
-
-  const mounted = {
-    // connection arrives BEFORE webServer (real DSH Desktop startup order)
-    connection: null,
-    webServer: undefined,
-    sessionController: backing.sessionController,
-  }
-
-  function makeScope(declared = new Set()) {
-    const core = {
-      get(name) {
-        if (name === 'connection' && mounted.connection) {
-          return {
-            rpc: {
-              handle(channel) {
-                // Mirror dsh-client-connection/lib/index.js: owner.get('webServer')
-                if (core.get('webServer') === undefined) {
-                  throw new Error('connection: RPC channels require a WebServer')
-                }
-                registeredChannels.push(channel)
-                return () => {}
-              },
-            },
-          }
-        }
-        return mounted[name]
-      },
-      inject(deps, cb) {
-        const entry = { deps, cb, fired: false }
-        pendingInjects.push(entry)
-        tryFireInjects()
-      },
-      on(event, cb) {
-        if (event === 'dispose') disposeCallbacks.push(cb)
-        return () => {}
-      },
-    }
-    return new Proxy(core, {
-      get(target, prop, receiver) {
-        if (typeof prop === 'symbol' || prop in target) return Reflect.get(target, prop, receiver)
-        if (declared.has(prop)) return core.get(prop)
-        throw new Error(`cannot get property "${String(prop)}" without inject`)
-      },
-    })
-  }
-  mounted.connection = { ready: true }
-
-  function tryFireInjects() {
-    for (const entry of pendingInjects) {
-      if (entry.fired) continue
-      if (entry.deps.every((d) => mounted[d] !== undefined)) {
-        entry.fired = true
-        entry.cb(makeScope(new Set(entry.deps)))
-      }
-    }
-  }
+  const cordisCtx = new Context()
+  cordisCtx.provide('sessionController', backing.sessionController)
 
   const prevDataDir = process.env.DSH_APP_CENTER_DIR
   const prevAppsDir = process.env.DSH_APP_CENTER_APPLICATIONS_DIR
@@ -1416,16 +1440,19 @@ test('RPC registration waits for BOTH connection AND webServer (prevents HTTP 40
   process.env.DSH_APP_CENTER_APPLICATIONS_DIR = dirs.applicationsDir
 
   try {
-    apply(makeScope())
-    // While webServer is still unmounted, /app-center MUST NOT attempt registration yet
-    assert.deepEqual(registeredChannels, [])
+    // Mount dsh-app-center BEFORE TypertRegistry
+    await cordisCtx.plugin({ name: 'dsh-app-center', apply })
+    assert.equal(cordisCtx.get('typert'), undefined)
+    assert.ok(cordisCtx.get('appCenterSettings'))
 
-    // Once webServer mounts, /app-center registers cleanly on the first try
-    mounted.webServer = { register: () => () => {} }
-    tryFireInjects()
-    assert.deepEqual(registeredChannels, ['/app-center'])
+    // Once TypertRegistry mounts, ctx.inject(['typert']) registers TYPERT atomically
+    await cordisCtx.plugin(TypertRegistry)
+    const pkg = cordisCtx.typert.getPackage('dsh-app-center', 'host')
+    assert.ok(pkg, 'dsh-app-center host Typert package must register once typert mounts')
+    assert.ok(cordisCtx.typert.local.get('appCenterSettings/getState'))
+    assert.ok(cordisCtx.typert.local.get('appCenterSettings/watchEvents'))
   } finally {
-    for (const cb of disposeCallbacks) cb()
+    await cordisCtx.fiber.dispose()
     await new Promise((r) => setTimeout(r, 30))
     if (prevDataDir === undefined) delete process.env.DSH_APP_CENTER_DIR
     else process.env.DSH_APP_CENTER_DIR = prevDataDir
@@ -1472,7 +1499,7 @@ test('Live-test Host fixes: subagent exclusion + activeSubagents count, LiveActi
 
   try {
     await bridge.start()
-    const rpc = createAppCenterRpcDispatcher({
+    const rpc = createTypertTestCaller({
       ctx,
       registry,
       permissions,
@@ -1775,7 +1802,7 @@ test('v0.3 UX: external floating CUA prompter, quick-edit iterate + status, pend
     assert.equal(navRes.ok, true)
 
     let quitCalled = false
-    const rpc = createAppCenterRpcDispatcher({
+    const rpc = createTypertTestCaller({
       ctx,
       registry,
       permissions,
@@ -1876,7 +1903,7 @@ test('v0.4 features: skipSelfVerify toggle, native modelCatalog/selectModel, las
 
   try {
     const info = await bridge.start()
-    const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge })
+    const rpc = createTypertTestCaller({ ctx, registry, permissions, bridge })
     const owner = { principal: { kind: 'owner' } }
     const sig = new AbortController().signal
 
@@ -2156,7 +2183,7 @@ test('v0.5 Pillar 1 & 3: TS draft scaffold, icon cache, incremental build skip, 
 
   try {
     const info = await bridge.start()
-    const rpc = createAppCenterRpcDispatcher({
+    const rpc = createTypertTestCaller({
       ctx,
       registry,
       permissions,
@@ -2532,51 +2559,20 @@ test('v0.5 Pillar 5: Versioned Onboarding v2 & dynamic Better PTC / Better Ask s
   const { ctx } = makeMockCtx()
   let activeAskFilter = undefined
   let activePtcFilter = undefined
-  let activeVisualChatFilter = undefined
-  const registeredRpc = new Map()
-  const disposeCallbacks = []
 
-  const services = {
-    connection: {
-      rpc: {
-        handle(channel, fn) {
-          registeredRpc.set(channel, fn)
-          return () => registeredRpc.delete(channel)
-        },
-      },
+  const cordisCtx = new Context()
+  cordisCtx.provide('sessionController', ctx.sessionController)
+  cordisCtx.provide('betterAskUser', {
+    requireVisualForPreset: () => () => {},
+    setSessionScopeFilter(fn) {
+      activeAskFilter = fn
     },
-    webServer: { register: () => () => {} },
-    sessionController: ctx.sessionController,
-    betterAskUser: {
-      requireVisualForPreset: () => () => {},
-      setSessionScopeFilter(fn) {
-        activeAskFilter = fn
-      },
+  })
+  cordisCtx.provide('betterPtc', {
+    setScopeFilter(fn) {
+      activePtcFilter = fn
     },
-    betterPtc: {
-      setScopeFilter(fn) {
-        activePtcFilter = fn
-      },
-    },
-    visualChat: {
-      setScopeFilter(fn) {
-        activeVisualChatFilter = fn
-      },
-    },
-  }
-
-  const fakeCtx = {
-    get: (k) => services[k],
-    inject(deps, cb) {
-      if (deps.every((d) => services[d] !== undefined)) {
-        cb(fakeCtx)
-      }
-    },
-    on(ev, cb) {
-      if (ev === 'dispose') disposeCallbacks.push(cb)
-      return () => {}
-    },
-  }
+  })
 
   const prevDataDir = process.env.DSH_APP_CENTER_DIR
   const prevAppsDir = process.env.DSH_APP_CENTER_APPLICATIONS_DIR
@@ -2584,17 +2580,14 @@ test('v0.5 Pillar 5: Versioned Onboarding v2 & dynamic Better PTC / Better Ask s
   process.env.DSH_APP_CENTER_APPLICATIONS_DIR = dirs.applicationsDir
 
   try {
-    apply(fakeCtx)
-    const rpc = registeredRpc.get('/app-center')
-    const owner = { principal: { kind: 'owner' } }
-    const sig = new AbortController().signal
+    await cordisCtx.plugin({ name: 'dsh-app-center', apply })
+    const settingsSvc = cordisCtx.get('appCenterSettings')
 
     // Default state: onboardingCompletedVersion === 0, currentOnboardingVersion === 3, scopes default
-    const st0 = await rpc('getState', {}, sig, owner)
-    assert.equal(st0.ok, true)
-    assert.equal(st0.value.onboardingCompletedVersion, 0)
-    assert.equal(st0.value.currentOnboardingVersion, 3)
-    assert.deepEqual(st0.value.pluginScopes, {
+    const st0 = await settingsSvc.getState()
+    assert.equal(st0.onboardingCompletedVersion, 0)
+    assert.equal(st0.currentOnboardingVersion, 3)
+    assert.deepEqual(st0.pluginScopes, {
       betterPtc: 'app-center-only',
       betterAsk: 'app-center-only',
       visualChat: 'all',
@@ -2609,33 +2602,23 @@ test('v0.5 Pillar 5: Versioned Onboarding v2 & dynamic Better PTC / Better Ask s
     assert.equal(activePtcFilter({ spec: { cwd: '/tmp/other-project' } }), false)
 
     // completeOnboarding switches betterPtc -> 'all', keeps betterAsk -> 'app-center-only' live!
-    const doneRes = await rpc(
-      'completeOnboarding',
-      {
-        version: 3,
-        mode: 'ordinary',
-        pluginScopes: { betterPtc: 'all', betterAsk: 'app-center-only' },
-      },
-      sig,
-      owner,
-    )
-    assert.equal(doneRes.ok, true)
-    assert.equal(doneRes.value.onboardingCompletedVersion, 3)
+    const doneRes = await settingsSvc.completeOnboarding({
+      version: 3,
+      mode: 'ordinary',
+      pluginScopes: { betterPtc: 'all', betterAsk: 'app-center-only' },
+    })
+    assert.equal(doneRes.onboardingCompletedVersion, 3)
     assert.equal(activePtcFilter, null)
     assert.equal(typeof activeAskFilter, 'function')
 
     // setPluginScopes hot-switches betterAsk -> 'all', betterPtc -> 'app-center-only'
-    const scopeRes = await rpc(
-      'setPluginScopes',
-      { pluginScopes: { betterAsk: 'all', betterPtc: 'app-center-only' } },
-      sig,
-      owner,
-    )
-    assert.equal(scopeRes.ok, true)
+    await settingsSvc.setPluginScopes({
+      pluginScopes: { betterAsk: 'all', betterPtc: 'app-center-only' },
+    })
     assert.equal(activeAskFilter, null)
     assert.equal(typeof activePtcFilter, 'function')
   } finally {
-    for (const cb of disposeCallbacks) cb()
+    await cordisCtx.fiber.dispose()
     await new Promise((r) => setTimeout(r, 30))
     if (prevDataDir === undefined) delete process.env.DSH_APP_CENTER_DIR
     else process.env.DSH_APP_CENTER_DIR = prevDataDir
@@ -2757,7 +2740,7 @@ test('Upgrade A: Global App Models (DeepSeek Flash high/low defaults, setAppMode
 
   try {
     const info = await bridge.start()
-    const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge })
+    const rpc = createTypertTestCaller({ ctx, registry, permissions, bridge })
     const owner = { principal: { kind: 'owner' } }
     const sig = new AbortController().signal
 
@@ -2994,7 +2977,7 @@ test('v0.6 Wave 1: Zero-TCC per-app Info.plist, HelperManager IPC, centralized h
 
   try {
     const info = await bridge.start()
-    const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge, helperManager })
+    const rpc = createTypertTestCaller({ ctx, registry, permissions, bridge, helperManager })
     const owner = { principal: { kind: 'owner' } }
     const sig = new AbortController().signal
 
@@ -3360,7 +3343,7 @@ test('Wave 5: Global Direct LLM Concurrency Queue (default 20, FIFO, abort-safe)
 
   try {
     const info = await bridge.start()
-    const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge })
+    const rpc = createTypertTestCaller({ ctx, registry, permissions, bridge })
     const owner = { principal: { kind: 'owner' } }
     const sig = new AbortController().signal
 
@@ -4725,7 +4708,7 @@ test('4-layer backend: structured contextInjections, per-turn durationMs, and me
   })
   const permissions = new PermissionManager(registry)
   const bridge = new CapabilityBridge(ctx, registry, permissions)
-  const rpc = createAppCenterRpcDispatcher({ ctx, registry, permissions, bridge })
+  const rpc = createTypertTestCaller({ ctx, registry, permissions, bridge })
   const owner = { principal: { kind: 'owner' } }
   const sig = new AbortController().signal
 
@@ -5305,8 +5288,13 @@ test('Real DSH PTC + DeepSeek-R1 session replay: ev.time, turn/start..turn/end, 
         )
         if (hasTurnEnd) {
           clearTimeout(timeout)
+          const doneTimer = setTimeout(() => resolveWs(), 150)
+          doneTimer.unref?.()
+          ws.addEventListener('close', () => {
+            clearTimeout(doneTimer)
+            resolveWs()
+          }, { once: true })
           ws.close()
-          resolveWs()
         }
       })
       ws.addEventListener('error', (err) => {
@@ -5341,6 +5329,627 @@ test('Real DSH PTC + DeepSeek-R1 session replay: ev.time, turn/start..turn/end, 
   } finally {
     permissions.dispose()
     await bridge.stop()
+    dirs.cleanup()
+  }
+})
+
+
+test('v0.7 Cordis + Typert + TypertGateway: 4 domain services, ctx.appCenter facade, schemas, JSON Schema, and owner-only enforcement', async () => {
+  const dirs = makeTempDirs('dsh-typert-core-')
+  const { ctx: mockBacking } = makeMockCtx()
+  const cordisCtx = new Context()
+
+  // Mount real DSH TypertRegistry + mock remoteAccess + real TypertGatewayService
+  cordisCtx.plugin(TypertRegistry)
+  cordisCtx.provide('remoteAccess', {
+    decide: () => ({ kind: 'allow' }),
+  })
+  cordisCtx.plugin(TypertGatewayService, {})
+  cordisCtx.provide('sessionController', mockBacking.sessionController)
+  cordisCtx.provide('speechController', mockBacking.speechController)
+  cordisCtx.provide('textToSpeech', mockBacking.textToSpeech)
+  cordisCtx.provide('llm', {
+    listProviders: () => [{ id: 'deepseek', name: 'DeepSeek' }],
+    listModels: async () => [{ id: 'deepseek-v4-flash', name: 'DeepSeek Flash' }],
+    async *stream() {
+      yield { type: 'text-delta', index: 0, text: 'hello from appCenter.completeLlm' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  })
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const runtime = mountAppCenterServices(cordisCtx, { registry, skipCodesign: true })
+
+  try {
+    await runtime.bridge.start()
+
+    // 1. All 4 domain services + aggregate ctx.appCenter facade are registered on Cordis Context
+    assert.ok(cordisCtx.get('appCenter') instanceof AppCenterService)
+    assert.ok(cordisCtx.get('appCenterApps') instanceof AppCenterAppsService)
+    assert.ok(cordisCtx.get('appCenterBuilds') instanceof AppCenterBuildsService)
+    assert.ok(cordisCtx.get('appCenterHelper') instanceof AppCenterHelperService)
+    assert.ok(cordisCtx.get('appCenterSettings') instanceof AppCenterSettingsService)
+
+    // 2. Dynamic discovery via ctx.typert: package model, Zod schemas, JSON Schema projection, local & remote descriptors
+    const pkg = cordisCtx.typert.getPackage('dsh-app-center', 'host')
+    assert.ok(pkg, 'dsh-app-center host package must be registered in ctx.typert')
+    assert.ok(pkg.model.services.length >= 5)
+    assert.ok(pkg.model.events.some((e) => e.name === 'app-center/capabilities-changed'))
+
+    const schemas = cordisCtx.typert.list({ package: 'dsh-app-center' })
+    assert.ok(schemas.length >= 10, 'expected >= 10 registered Zod schemas')
+
+    const appSummaryJsonSchema = cordisCtx.typert.toJSONSchema('dsh-app-center#AppSummary')
+    assert.equal(appSummaryJsonSchema.type, 'object')
+    assert.ok(appSummaryJsonSchema.properties?.id)
+
+    const getStateDesc = cordisCtx.typert.local.get('appCenterSettings/getState')
+    assert.ok(getStateDesc, 'appCenterSettings/getState descriptor must be registered')
+    assert.equal(isTypertRemoteMethod(getStateDesc), true)
+
+    const watchEventsDesc = cordisCtx.typert.local.get('appCenterSettings/watchEvents')
+    assert.ok(watchEventsDesc)
+    assert.equal(watchEventsDesc.mode, 'stream')
+
+    // Register TYPERT_REMOTE into ctx.typert.remotes (mirroring Client $mount)
+    const disposeRemotes = cordisCtx.typert.remotes.register(TYPERT_REMOTE)
+    try {
+      const remoteList = cordisCtx.typert.remotes.list()
+      assert.ok(remoteList.length >= 45, `expected >= 45 remote endpoints, got ${remoteList.length}`)
+      const setModeDesc = cordisCtx.typert.remotes.get('appCenterSettings/setMode')
+      assert.ok(setModeDesc && isTypertRemoteMethod(setModeDesc))
+      assert.ok(setModeDesc.input().jsonSchema, 'remote method input() must expose JSON Schema')
+    } finally {
+      await disposeRemotes()
+    }
+
+    // 3. Real TypertGatewayService dispatch & owner-only enforcement
+    const gateway = cordisCtx.get('typertGateway')
+    const makePeer = (kind) => ({
+      id: `peer-${kind}`,
+      ctx: cordisCtx,
+      principal: { kind },
+      signal: new AbortController().signal,
+      interactions: kind === 'owner' ? 'answer' : 'none',
+      dispose: async () => {},
+    })
+    const ownerPeer = makePeer('owner')
+    const viewerPeer = makePeer('share-viewer')
+
+    // Non-owner can call read-only endpoint (getState)
+    const viewerState = await gateway.invoke({
+      namespace: 'appCenterSettings',
+      method: 'getState',
+      args: {},
+      peer: viewerPeer,
+    })
+    assert.equal(viewerState.currentOnboardingVersion, 3)
+
+    // Non-owner is FORBIDDEN from calling mutating endpoint (setMode)
+    await assert.rejects(
+      () =>
+        gateway.invoke({
+          namespace: 'appCenterSettings',
+          method: 'setMode',
+          args: { request: { mode: 'professional' } },
+          peer: viewerPeer,
+        }),
+      (err) => remoteErrorOf(err)?.code === 'app-center/forbidden',
+    )
+
+    // Owner succeeds via Gateway
+    const ownerSetMode = await gateway.invoke({
+      namespace: 'appCenterSettings',
+      method: 'setMode',
+      args: { request: { mode: 'professional' } },
+      peer: ownerPeer,
+    })
+    assert.deepEqual(ownerSetMode, { mode: 'professional' })
+
+    // In-process trusted Cordis call (ctx.invocation === undefined) succeeds
+    const directMode = await cordisCtx.get('appCenterSettings').setMode({ mode: 'ordinary' })
+    assert.deepEqual(directMode, { mode: 'ordinary' })
+
+    // 4. ctx.appCenter facade: completeLlm, streamLlm, registerInstallSourceProvider, registerLifecycleHook, Cordis events
+    const appCenter = cordisCtx.get('appCenter')
+    const llmOut = await appCenter.completeLlm({ prompt: 'hi' })
+    assert.equal(llmOut.ok, true)
+    assert.equal(llmOut.text, 'hello from appCenter.completeLlm')
+
+    const streamedChunks = []
+    const streamOut = await appCenter.streamLlm({ prompt: 'hi' }, (c) => streamedChunks.push(c))
+    assert.equal(streamOut.ok, true)
+    assert.ok(streamedChunks.some((c) => c.type === 'text-delta'))
+
+    const offProvider = appCenter.registerInstallSourceProvider({
+      id: 'custom-test-provider',
+      matches: (req) => req.location.startsWith('custom://'),
+      inspect: async () => ({ stagingId: 'stg-custom-1', candidates: [] }),
+    })
+    try {
+      const inspected = await appCenter.apps.inspectInstallSource({
+        sourceType: 'local',
+        location: 'custom://demo',
+      })
+      assert.equal(inspected.stagingId, 'stg-custom-1')
+    } finally {
+      offProvider()
+    }
+
+    const hookEvents = []
+    const cordisEvents = []
+    const offHook = appCenter.registerLifecycleHook({
+      afterInstall: (p) => hookEvents.push(`install:${p.appId}`),
+      afterDelete: (p) => hookEvents.push(`delete:${p.appId}`),
+    })
+    cordisCtx.on('app-center/apps-changed', (p) => cordisEvents.push(p))
+    try {
+      const installed = await appCenter.apps.installBuiltinApp({
+        builtinId: 'knowledge-studio',
+        displayMode: 'sidebar',
+      })
+      assert.equal(installed.app.id, 'knowledge-studio')
+      await appCenter.apps.deleteApp({ appId: 'knowledge-studio', removeFiles: true })
+      assert.deepEqual(hookEvents, ['install:knowledge-studio', 'delete:knowledge-studio'])
+      assert.ok(cordisEvents.some((e) => e.appId === 'knowledge-studio' && e.reason === 'install-builtin'))
+      assert.ok(cordisEvents.some((e) => e.appId === 'knowledge-studio' && e.reason === 'delete'))
+    } finally {
+      offHook()
+    }
+  } finally {
+    await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('v0.7 Live Typert stream appCenterSettings/watchEvents pushes real-time events without polling', async () => {
+  const dirs = makeTempDirs('dsh-watch-events-')
+  const { ctx: mockBacking } = makeMockCtx()
+  const cordisCtx = new Context()
+  cordisCtx.plugin(TypertRegistry)
+  cordisCtx.provide('sessionController', mockBacking.sessionController)
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const runtime = mountAppCenterServices(cordisCtx, { registry, skipCodesign: true })
+
+  const ac = new AbortController()
+  const received = []
+  const streamTask = (async () => {
+    for await (const ev of runtime.settings.watchEvents(ac.signal)) {
+      received.push(ev)
+      if (received.length >= 4) {
+        ac.abort()
+        break
+      }
+    }
+  })()
+
+  try {
+    // Allow generator to enter subscribe()
+    await new Promise((r) => setTimeout(r, 20))
+    assert.equal(runtime.events.hasSubscribers(), true)
+
+    await runtime.settings.setMode({ mode: 'professional' })
+    await runtime.settings.setPluginScopes({ pluginScopes: { betterPtc: 'all' } })
+    await runtime.helper.setHotkey({
+      binding: {
+        id: 'demo:hk1',
+        appId: 'demo',
+        shortcut: 'opt+shift+d',
+        action: 'toggle-floating',
+        label: 'Demo Hotkey',
+        enabled: true,
+      },
+    })
+    runtime.events.push({ type: 'navigate-app', appId: 'knowledge-studio', reason: 'test', timestamp: Date.now() })
+
+    await streamTask
+    const types = received.map((e) => e.type)
+    assert.ok(types.includes('state-invalidated'))
+    assert.ok(types.includes('plugin-scopes-changed'))
+    assert.ok(types.includes('hotkeys-changed'))
+    assert.ok(types.includes('navigate-app'))
+    assert.equal(runtime.events.hasSubscribers(), false)
+  } finally {
+    ac.abort()
+    await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* registration/teardown, headless child process, and ui-rpc auto-wake', async () => {
+  const dirs = makeTempDirs('dsh-app-caps-')
+  const { ctx: mockBacking } = makeMockCtx()
+  const cordisCtx = new Context()
+  cordisCtx.plugin(TypertRegistry)
+  cordisCtx.provide('remoteAccess', { decide: () => ({ kind: 'allow' }) })
+  cordisCtx.plugin(TypertGatewayService, {})
+  cordisCtx.provide('sessionController', mockBacking.sessionController)
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const runtime = mountAppCenterServices(cordisCtx, {
+    registry,
+    skipCodesign: true,
+    wakeTimeoutMs: 4000,
+  })
+
+  try {
+    const bridgeInfo = await runtime.bridge.start()
+
+    // 0. Unit check jsonSchemaToZod
+    const zodObj = jsonSchemaToZod({
+      type: 'object',
+      properties: {
+        query: { type: 'string', minLength: 1, description: 'Search query' },
+        limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
+        tags: { type: 'array', items: { type: 'string' } },
+        mode: { enum: ['fast', 'deep'] },
+        note: { type: ['string', 'null'] },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    })
+    const parsedGood = zodObj.parse({ query: 'hello', mode: 'fast', note: null })
+    assert.equal(parsedGood.query, 'hello')
+    assert.equal(parsedGood.limit, 10)
+    assert.equal(parsedGood.note, null)
+    assert.equal(zodObj.safeParse({ limit: 5 }).success, false, 'missing required query must fail')
+    assert.equal(zodObj.safeParse({ query: 'hi', extra: 1 }).success, false, 'additionalProperties: false must reject extra keys')
+
+    // 1. Install built-in knowledge-studio (which declares headless searchNotes + ui-rpc openNote!)
+    const installed = await runtime.apps.installBuiltinApp({
+      builtinId: 'knowledge-studio',
+      displayMode: 'sidebar',
+    })
+    assert.equal(installed.app.id, 'knowledge-studio')
+
+    // Verify dynamic Cordis service `app.knowledge-studio` & Typert package `dsh-app-center/app/knowledge-studio`
+    assert.ok(cordisCtx.get('app.knowledge-studio'), 'dynamic Cordis service app.knowledge-studio must be mounted')
+    const appPkg = cordisCtx.typert.getPackage('dsh-app-center/app/knowledge-studio', 'host')
+    assert.ok(appPkg, 'dynamic Typert package dsh-app-center/app/knowledge-studio must be registered')
+    const searchDesc = cordisCtx.typert.local.get('app.knowledge-studio/searchNotes')
+    const openDesc = cordisCtx.typert.local.get('app.knowledge-studio/openNote')
+    assert.ok(searchDesc && isTypertRemoteMethod(searchDesc))
+    assert.ok(openDesc && isTypertRemoteMethod(openDesc))
+
+    const searchInputJsonSchema = cordisCtx.typert.toJSONSchema(
+      'dsh-app-center/app/knowledge-studio#searchNotesInput',
+    )
+    assert.equal(searchInputJsonSchema.type, 'object')
+    assert.ok(searchInputJsonSchema.properties?.query)
+
+    // Discovery via appCenterApps.listExposedCapabilities & getCapabilitySchema
+    const listedCaps = await runtime.apps.listExposedCapabilities({ appId: 'knowledge-studio' })
+    assert.equal(listedCaps.capabilities.length, 2)
+    const schemaInfo = await runtime.apps.getCapabilitySchema({
+      appId: 'knowledge-studio',
+      action: 'searchNotes',
+    })
+    assert.equal(schemaInfo.capability.mode, 'headless')
+    assert.equal(schemaInfo.capability.readOnly, true)
+
+    // 2. Execute real headless handler `knowledge-studio/handlers/search-notes.mjs` against a real temp vault
+    const vaultDir = join(dirs.base, 'test-vault')
+    mkdirSync(vaultDir, { recursive: true })
+    writeFileSync(
+      join(vaultDir, 'typert-notes.md'),
+      '---\ntags: [architecture, typert]\n---\n# Typert Architecture\nDynamic capability discovery works smoothly.\n',
+      'utf8',
+    )
+
+    const searchOutcome = await runtime.apps.invokeCapability({
+      appId: 'knowledge-studio',
+      action: 'searchNotes',
+      input: { query: 'Dynamic capability', vaultPath: vaultDir, limit: 5 },
+    })
+    assert.equal(searchOutcome.ok, true)
+    assert.equal(searchOutcome.mode, 'headless')
+    assert.ok(Array.isArray(searchOutcome.result?.notes))
+    assert.equal(searchOutcome.result.notes.length, 1)
+    assert.equal(searchOutcome.result.notes[0].path, 'typert-notes.md')
+    assert.equal(searchOutcome.result.notes[0].title, 'typert-notes')
+
+    // Also invoke directly through TypertGatewayService (`app.knowledge-studio/searchNotes`)!
+    const gateway = cordisCtx.get('typertGateway')
+    const ownerPeer = {
+      id: 'owner-cap-peer',
+      ctx: cordisCtx,
+      principal: { kind: 'owner' },
+      signal: new AbortController().signal,
+      interactions: 'answer',
+      dispose: async () => {},
+    }
+    const gwResult = await gateway.invoke({
+      namespace: 'app.knowledge-studio',
+      method: 'searchNotes',
+      args: { input: { query: 'Typert', vaultPath: vaultDir } },
+      peer: ownerPeer,
+    })
+    assert.equal(gwResult.notes.length, 1)
+
+    // 3. Test input validation rejection, path-traversal rejection, and timeout kill on a custom test app
+    const capApp = registry.createDraftApp({ idea: 'Cap Tester', name: 'CapTester' })
+    mkdirSync(join(capApp.appDir, 'handlers'), { recursive: true })
+    writeFileSync(
+      join(capApp.appDir, 'handlers', 'slow.mjs'),
+      'setTimeout(() => { process.stdout.write(JSON.stringify({ ok: true, result: "late" })) }, 10000)\n',
+      'utf8',
+    )
+    registry.writeManifest(capApp.appId, {
+      ...capApp.manifest,
+      provides: {
+        actions: [
+          {
+            name: 'escape',
+            description: 'Attempt path traversal',
+            mode: 'headless',
+            handler: '../outside.mjs',
+            readOnly: true,
+            inputSchema: { type: 'object', properties: {} },
+          },
+          {
+            name: 'slow',
+            description: 'Times out',
+            mode: 'headless',
+            handler: 'handlers/slow.mjs',
+            timeoutMs: 600,
+            readOnly: true,
+            inputSchema: {
+              type: 'object',
+              properties: { requiredKey: { type: 'string', minLength: 2 } },
+              required: ['requiredKey'],
+            },
+          },
+        ],
+      },
+    })
+    await runtime.capabilities.syncApp(capApp.appId)
+
+    // Bad input rejected before spawn
+    await assert.rejects(
+      () => runtime.apps.invokeCapability({ appId: capApp.appId, action: 'slow', input: { requiredKey: '' } }),
+      (err) => remoteErrorOf(err)?.code === 'app-center/bad-request',
+    )
+    // Path traversal rejected before spawn
+    await assert.rejects(
+      () => runtime.apps.invokeCapability({ appId: capApp.appId, action: 'escape', input: {} }),
+      (err) => remoteErrorOf(err)?.code === 'app-center/forbidden',
+    )
+    // Timeout kills child process cleanly
+    await assert.rejects(
+      () =>
+        runtime.apps.invokeCapability({
+          appId: capApp.appId,
+          action: 'slow',
+          input: { requiredKey: 'ok' },
+          options: { timeoutMs: 500 },
+        }),
+      (err) => remoteErrorOf(err)?.code === 'app-center/capability-timeout',
+    )
+
+    // 4. UI-RPC execution + auto-wake via watchEvents `navigate-app` + DSHApp.capabilities SDK end-to-end!
+    const ksToken = registry.getOrCreateToken('knowledge-studio')
+    const wakeAc = new AbortController()
+    const wakeEvents = []
+    let unregisterSdkHandler = null
+
+    const watchTask = (async () => {
+      for await (const ev of runtime.settings.watchEvents(wakeAc.signal)) {
+        wakeEvents.push(ev)
+        if (ev.type === 'navigate-app' && ev.appId === 'knowledge-studio') {
+          // Simulate Client opening knowledge-studio UI -> SDK connects WS & registers 'openNote' handler
+          const ksSdk = createDSHApp({
+            httpUrl: bridgeInfo.httpUrl,
+            wsUrl: bridgeInfo.wsUrl,
+            appId: 'knowledge-studio',
+            appToken: ksToken,
+          })
+          unregisterSdkHandler = ksSdk.capabilities.registerHandler('openNote', async (input) => ({
+            opened: true,
+            path: input.path,
+            highlight: input.highlight ?? null,
+          }))
+          wakeAc.abort()
+          break
+        }
+      }
+    })()
+
+    await new Promise((r) => setTimeout(r, 20))
+
+    // Call openNote while knowledge-studio UI is OFFLINE -> triggers auto-wake via navigate-app!
+    const openRes = await runtime.apps.invokeCapability({
+      appId: 'knowledge-studio',
+      action: 'openNote',
+      input: { path: 'typert-notes.md', highlight: 'Dynamic' },
+    })
+    await watchTask
+    assert.equal(openRes.ok, true)
+    assert.equal(openRes.mode, 'ui-rpc')
+    assert.equal(openRes.woke, true)
+    assert.deepEqual(openRes.result, {
+      opened: true,
+      path: 'typert-notes.md',
+      highlight: 'Dynamic',
+    })
+    assert.ok(wakeEvents.some((e) => e.type === 'navigate-app' && e.appId === 'knowledge-studio'))
+
+    // 5. Cross-app discovery & invocation via Bridge HTTP `/v1/capabilities` & `/v1/capabilities/:appId/:action`
+    const callerSdk = createDSHApp({
+      httpUrl: bridgeInfo.httpUrl,
+      wsUrl: bridgeInfo.wsUrl,
+      appId: capApp.appId,
+      appToken: capApp.appToken,
+    })
+    const httpList = await callerSdk.capabilities.list('knowledge-studio')
+    assert.equal(httpList.ok, true)
+    assert.equal(httpList.capabilities.length, 2)
+    assert.equal(httpList.capabilities.find((c) => c.action === 'openNote')?.online, true)
+
+    const httpInvoke = await callerSdk.capabilities.invoke('knowledge-studio', 'openNote', {
+      path: 'second-note.md',
+    })
+    assert.equal(httpInvoke.ok, true)
+    assert.equal(httpInvoke.result.path, 'second-note.md')
+
+    // 5b. Clean WS close (opcode 0x8 via unregisterHandler -> ws.close()) MUST evict the WsClient
+    //     immediately (no zombie online: true), and a subsequent invokeCapability MUST auto-wake again!
+    unregisterSdkHandler?.()
+    for (let i = 0; i < 40 && runtime.bridge.hasAppWsClient('knowledge-studio'); i += 1) {
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    assert.equal(
+      runtime.bridge.hasAppWsClient('knowledge-studio'),
+      false,
+      'clean WS close must remove WsClient from wsClients without leaking zombie socket',
+    )
+    const afterCloseCaps = await runtime.apps.listExposedCapabilities({ appId: 'knowledge-studio' })
+    assert.equal(
+      afterCloseCaps.capabilities.find((c) => c.action === 'openNote')?.online,
+      false,
+      'openNote must report online: false after clean WS close',
+    )
+
+    // Repeat auto-wake after clean WS close!
+    const wakeAc2 = new AbortController()
+    let unregisterSdkHandler2 = null
+    const watchTask2 = (async () => {
+      for await (const ev of runtime.settings.watchEvents(wakeAc2.signal)) {
+        if (ev.type === 'navigate-app' && ev.appId === 'knowledge-studio') {
+          const ksSdk2 = createDSHApp({
+            httpUrl: bridgeInfo.httpUrl,
+            wsUrl: bridgeInfo.wsUrl,
+            appId: 'knowledge-studio',
+            appToken: ksToken,
+          })
+          unregisterSdkHandler2 = ksSdk2.capabilities.registerHandler('openNote', async (input) => ({
+            opened: true,
+            reawakened: true,
+            path: input.path,
+          }))
+          wakeAc2.abort()
+          break
+        }
+      }
+    })()
+    await new Promise((r) => setTimeout(r, 20))
+    const openRes2 = await runtime.apps.invokeCapability({
+      appId: 'knowledge-studio',
+      action: 'openNote',
+      input: { path: 'reawakened-note.md' },
+    })
+    await watchTask2
+    assert.equal(openRes2.ok, true)
+    assert.equal(openRes2.woke, true)
+    assert.deepEqual(openRes2.result, {
+      opened: true,
+      reawakened: true,
+      path: 'reawakened-note.md',
+    })
+    unregisterSdkHandler2?.()
+
+    // 6. Teardown on app deletion removes dynamic Cordis service & Typert package completely
+    await runtime.apps.deleteApp({ appId: 'knowledge-studio', removeFiles: true })
+    assert.equal(cordisCtx.typert.getPackage('dsh-app-center/app/knowledge-studio', 'host'), undefined)
+    assert.equal(cordisCtx.typert.local.get('app.knowledge-studio/searchNotes'), undefined)
+    assert.equal(cordisCtx.get('app.knowledge-studio'), undefined)
+  } finally {
+    await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    dirs.cleanup()
+  }
+})
+
+
+test('v0.7 E2E regressions: typert-loader coexistence (no duplicate registration) & installBuiltinApp under node_modules/ pluginRoot', async () => {
+  const dirs = makeTempDirs('dsh-e2e-reg-')
+  try {
+    // 1. When @deepseek-ai/dsh-typert-loader is active in ctx.loader, dsh-app-center MUST NOT manually register TYPERT
+    //    so typert-loader can register the package's `./typert` export without throwing duplicate package face errors.
+    const cordisCtx = new Context()
+    await cordisCtx.plugin(TypertRegistry)
+    cordisCtx.provide('loader', {
+      entries: () => [{ options: { name: '@deepseek-ai/dsh-typert-loader' }, disabled: false }],
+    })
+    const registry = new AppRegistry({
+      dataDir: dirs.dataDir,
+      applicationsDir: dirs.applicationsDir,
+      pluginRoot: PLUGIN_ROOT,
+    })
+    const runtime = mountAppCenterServices(cordisCtx, { registry, skipCodesign: true })
+    try {
+      assert.equal(
+        cordisCtx.typert.getPackage('dsh-app-center', 'host'),
+        undefined,
+        'manual TYPERT registration must yield when @deepseek-ai/dsh-typert-loader is active',
+      )
+      // Simulating typert-loader registering `./typert` afterwards succeeds cleanly without duplicate error!
+      const disposeLoaderReg = cordisCtx.typert.register(TYPERT)
+      assert.ok(cordisCtx.typert.getPackage('dsh-app-center', 'host'))
+      await disposeLoaderReg()
+    } finally {
+      await runtime.dispose()
+      await cordisCtx.fiber.dispose()
+    }
+
+    // 2. When dsh-app-center is installed under `<profile>/node_modules/dsh-app-center`,
+    //    installBuiltinApp MUST copy all subdirectories (`handlers/`, `ui/`, etc.) while excluding only nested `node_modules/`.
+    const fakePluginRoot = join(dirs.base, 'profile', 'node_modules', 'dsh-app-center')
+    const fakeBuiltinDir = join(fakePluginRoot, 'builtin-apps', 'knowledge-studio')
+    mkdirSync(join(fakeBuiltinDir, 'handlers'), { recursive: true })
+    mkdirSync(join(fakeBuiltinDir, 'ui', 'dist'), { recursive: true })
+    mkdirSync(join(fakeBuiltinDir, 'ui', 'node_modules', 'ignored-pkg'), { recursive: true })
+    mkdirSync(join(fakePluginRoot, 'sdk'), { recursive: true })
+    writeFileSync(join(fakePluginRoot, 'package.json'), JSON.stringify({ name: 'dsh-app-center', version: '0.7.0' }))
+    writeFileSync(
+      join(fakeBuiltinDir, 'app.json'),
+      readFileSync(join(PLUGIN_ROOT, 'builtin-apps', 'knowledge-studio', 'app.json'), 'utf8'),
+    )
+    writeFileSync(
+      join(fakeBuiltinDir, 'handlers', 'search-notes.mjs'),
+      readFileSync(join(PLUGIN_ROOT, 'builtin-apps', 'knowledge-studio', 'handlers', 'search-notes.mjs'), 'utf8'),
+    )
+    writeFileSync(join(fakeBuiltinDir, 'ui', 'index.html'), '<!doctype html><html><body>OK</body></html>')
+    writeFileSync(join(fakeBuiltinDir, 'ui', 'dist', 'main.js'), 'console.log("ok")')
+    writeFileSync(join(fakeBuiltinDir, 'ui', 'node_modules', 'ignored-pkg', 'index.js'), 'ignored')
+
+    const nmRegistry = new AppRegistry({
+      dataDir: join(dirs.base, 'nm-data'),
+      applicationsDir: join(dirs.base, 'nm-apps'),
+      pluginRoot: fakePluginRoot,
+    })
+    const installed = installBuiltinApp(nmRegistry, 'knowledge-studio', {
+      displayMode: 'sidebar',
+      skipCodesign: true,
+    })
+    assert.ok(
+      existsSync(join(installed.appDir, 'handlers', 'search-notes.mjs')),
+      'handlers/search-notes.mjs must be copied even when pluginRoot is inside node_modules/',
+    )
+    assert.ok(
+      existsSync(join(installed.appDir, 'ui', 'dist', 'main.js')),
+      'ui/dist/main.js must be copied even when pluginRoot is inside node_modules/',
+    )
+    assert.equal(
+      existsSync(join(installed.appDir, 'ui', 'node_modules')),
+      false,
+      'nested node_modules inside builtin app subdirectory must still be excluded',
+    )
+  } finally {
     dirs.cleanup()
   }
 })

@@ -12,6 +12,7 @@
  * compliant with DSH host CSS token rules.
  */
 import React, { useEffect, useId, useRef, useState } from 'react'
+import type { AppCenterApi } from './contract/slots'
 import {
   AppFallbackIcon,
   AppWindowIcon,
@@ -22,11 +23,10 @@ import {
   UploadIcon,
 } from './icons'
 import { formatText } from './locale'
-import { callAppCenterRpc, resolveAppIconUrl, svgToDataUrl } from './rpc'
+import { resolveAppIconUrl, svgToDataUrl } from './rpc'
 import type {
   AppDisplayMode,
   AppSummary,
-  DshClientContext,
   TranslateFn,
 } from './types'
 
@@ -119,7 +119,7 @@ function buildToneDotUrl(tone: PaletteTone): string {
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
 export interface EditAppModalProps {
-  ctx: DshClientContext
+  api: AppCenterApi
   t: TranslateFn
   app: AppSummary | null
   open: boolean
@@ -128,7 +128,7 @@ export interface EditAppModalProps {
 }
 
 export function EditAppModal({
-  ctx,
+  api,
   t,
   app,
   open,
@@ -244,7 +244,7 @@ export function EditAppModal({
     setSaving(true)
     setError(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'updateAppMeta', {
+      const res = await api.updateAppMeta({
         appId: app.id,
         name: trimmedName,
         description: description.trim(),

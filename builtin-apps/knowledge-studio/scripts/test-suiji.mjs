@@ -10,7 +10,8 @@
  *   5. Manifest v2.1.0 & zero stale `dsh-visual-chat` references across `src/` & `scripts/`
  */
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -362,7 +363,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(capsuleIntent.fallbackClassifyIntent('帮我总结一下刚才的会议纪要').intent, 'qa')
   assert.equal(capsuleIntent.fallbackClassifyIntent('明天下午三点同步产品路线图，重点对齐悬浮窗体验').intent, 'note')
 
-  // --- 5. Manifest v2.2.0 & Zero `dsh-visual-chat` References ---
+  // --- 5. Manifest v2.2.0, Exposed Capabilities (`provides.actions`), & Headless `searchNotes` Handler ---
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.id, 'knowledge-studio')
   assert.equal(manifest.name, '随记')
@@ -371,6 +372,67 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(manifest.hasMainView, true)
   assert.equal(manifest.runtime.floating.entry, 'ui/floating.html')
   assert.equal(manifest.runtime.hotkeys[0].shortcut, 'Alt+Space')
+
+  assert.ok(Array.isArray(manifest.provides?.actions), 'app.json must declare provides.actions')
+  const searchAction = manifest.provides.actions.find((a) => a.name === 'searchNotes')
+  const openAction = manifest.provides.actions.find((a) => a.name === 'openNote')
+  assert.equal(searchAction?.mode, 'headless')
+  assert.equal(searchAction?.readOnly, true)
+  assert.equal(searchAction?.handler, 'handlers/search-notes.mjs')
+  assert.equal(openAction?.mode, 'ui-rpc')
+  assert.equal(openAction?.wakeMode, 'auto')
+  assert.equal(openAction?.readOnly, false)
+
+  // Test headless handler `handlers/search-notes.mjs` via child process stdin/stdout
+  const handlerPath = join(ROOT, searchAction.handler)
+  assert.ok(existsSync(handlerPath), 'handlers/search-notes.mjs must exist')
+
+  const tempAppDir = join(workDir, 'headless-app')
+  mkdirSync(join(tempAppDir, 'vault', '设计'), { recursive: true })
+  mkdirSync(join(tempAppDir, 'vault', '.obsidian'), { recursive: true })
+  mkdirSync(join(tempAppDir, 'vault', '.trash'), { recursive: true })
+  writeFileSync(join(tempAppDir, 'vault', '.obsidian', 'hidden.md'), '# Hidden')
+  writeFileSync(join(tempAppDir, 'vault', '.trash', 'deleted.md'), '# Deleted')
+  writeFileSync(
+    join(tempAppDir, 'vault', '欢迎使用随记.md'),
+    '---\ntags: [使用指南, 随记]\naliases: [Welcome]\nupdated: 2026-12-25\n---\n这是一个支持双向链接与 #本地优先 的知识库。',
+  )
+  writeFileSync(
+    join(tempAppDir, 'vault', '设计', '架构草案.md'),
+    '---\ntags: [架构]\n---\n讨论 Typert 能力暴露与零拷贝检索方案。',
+  )
+
+  const runSearch = (appDir, input) => {
+    const res = spawnSync(process.execPath, [handlerPath], {
+      input: JSON.stringify({ appId: 'knowledge-studio', appDir, action: 'searchNotes', input }),
+      encoding: 'utf8',
+    })
+    assert.equal(res.status, 0, `search-notes.mjs exited ${res.status}: ${res.stderr}`)
+    return JSON.parse(res.stdout)
+  }
+
+  const rQuery = runSearch(tempAppDir, { query: 'Typert', limit: 5 })
+  assert.equal(rQuery.ok, true)
+  assert.equal(rQuery.result.total, 1)
+  assert.equal(rQuery.result.notes[0].path, '设计/架构草案.md')
+  assert.equal(rQuery.result.notes[0].title, '架构草案')
+  assert.ok(rQuery.result.notes[0].snippet.includes('Typert'))
+  assert.deepEqual(rQuery.result.notes[0].tags, ['架构'])
+
+  const rTag = runSearch(tempAppDir, { tag: '本地优先' })
+  assert.equal(rTag.ok, true)
+  assert.equal(rTag.result.notes.length, 1)
+  assert.equal(rTag.result.notes[0].path, '欢迎使用随记.md')
+
+  const rAll = runSearch(tempAppDir, { limit: 1 })
+  assert.equal(rAll.ok, true)
+  assert.equal(rAll.result.total, 2, 'must exclude .obsidian and .trash')
+  assert.equal(rAll.result.notes.length, 1, 'must respect limit')
+
+  const rEmpty = runSearch(join(workDir, 'non-existent-app'), { query: 'anything' })
+  assert.equal(rEmpty.ok, true)
+  assert.deepEqual(rEmpty.result.notes, [])
+  assert.equal(rEmpty.result.total, 0)
 
   const srcFiles = [...collectSourceFiles(join(ROOT, 'src')), join(ROOT, 'scripts', 'build.mjs')]
   for (const fp of srcFiles) {
@@ -383,7 +445,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   }
 
   console.log(
-    '[test-suiji] PASS: native Obsidian vault (zero index.json, .obsidian/.trash ignored, mkdir/renameFile/deleteFile), YAML aliases/![[embed]], preset zero-session + unknown-file hidden Agent, capsule intent, GenUI wiring, and app.json v2.1.0 verified.',
+    '[test-suiji] PASS: native Obsidian vault, YAML aliases/![[embed]], preset zero-session + unknown-file hidden Agent, capsule intent, GenUI wiring, app.json provides.actions (searchNotes/openNote), and headless search-notes.mjs verified.',
   )
 } finally {
   rmSync(workDir, { recursive: true, force: true })

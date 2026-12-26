@@ -471,6 +471,52 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
       return
     }
 
+    if (req.method === 'GET' && url.pathname === '/v1/capabilities') {
+      const appIdFilter = url.searchParams.get('appId')
+      const caps = [
+        {
+          appId: 'knowledge-studio',
+          appName: '随记',
+          namespace: 'app.knowledge-studio',
+          endpoint: 'app.knowledge-studio/searchNotes',
+          action: 'searchNotes',
+          description: 'Search notes',
+          mode: 'headless',
+          readOnly: true,
+          inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+          online: true,
+        },
+        {
+          appId: 'demo-app',
+          appName: 'Demo App',
+          namespace: 'app.demo-app',
+          endpoint: 'app.demo-app/openNote',
+          action: 'openNote',
+          description: 'Open note in UI',
+          mode: 'ui-rpc',
+          wakeMode: 'auto',
+          readOnly: false,
+          inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+          online: true,
+        },
+      ]
+      return sendJson(200, {
+        ok: true,
+        capabilities: appIdFilter ? caps.filter((c) => c.appId === appIdFilter) : caps,
+      })
+    }
+    const capInvokeMatch = /^\/v1\/capabilities\/([^/]+)\/([^/]+)$/.exec(url.pathname)
+    if (req.method === 'POST' && capInvokeMatch) {
+      return sendJson(200, {
+        ok: true,
+        appId: decodeURIComponent(capInvokeMatch[1]),
+        action: decodeURIComponent(capInvokeMatch[2]),
+        mode: 'headless',
+        durationMs: 12,
+        result: { echoed: jsonBody?.input ?? null, options: jsonBody?.options ?? null },
+      })
+    }
+
     return sendJson(404, { ok: false, error: `Not found: ${req.method} ${url.pathname}` })
   })
 
@@ -524,6 +570,31 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
             if (parsed.sessionId === 'sess-reconnect' && connIndex === 1) {
               setTimeout(() => socket.destroy(), 30)
             }
+          } else if (parsed.type === 'capability:register' && Array.isArray(parsed.actions)) {
+            socket.write(
+              encodeWsTextFrame(
+                JSON.stringify({
+                  type: 'capability:registered',
+                  actions: parsed.actions,
+                }),
+              ),
+            )
+            // Immediately dispatch a test capability:invoke frame for 'openNote' when registered
+            if (parsed.actions.includes('openNote')) {
+              socket.write(
+                encodeWsTextFrame(
+                  JSON.stringify({
+                    type: 'capability:invoke',
+                    requestId: 'req-cap-1',
+                    appId: validAppId,
+                    action: 'openNote',
+                    input: { path: 'notes/hello.md' },
+                  }),
+                ),
+              )
+            }
+          } else if (parsed.type === 'capability:result') {
+            server.emit('capabilityResult', parsed)
           }
         } catch {}
       }
@@ -537,6 +608,7 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
         port,
         httpUrl: `http://127.0.0.1:${port}`,
         wsUrl: `ws://127.0.0.1:${port}/ws`,
+        server,
         requests,
         getWsConnectCount: () => wsConnectCount,
         resetWsCount: () => {
@@ -1047,6 +1119,57 @@ describe('DSH App SDK & CLI', () => {
     } finally {
       if (prevEmbed === undefined) delete globalThis.__DSH_APP_EMBED__
       else globalThis.__DSH_APP_EMBED__ = prevEmbed
+    }
+  })
+
+  it('supports DSHApp.capabilities discovery, cross-app invoke, and UI-RPC WS handler dispatch', async () => {
+    const client = createDSHApp({
+      httpUrl: bridge.httpUrl,
+      wsUrl: bridge.wsUrl,
+      appId: 'demo-app',
+      appToken: 'secret-tok-123',
+    })
+
+    // 1. Discover all and filtered capabilities
+    const allCaps = await client.capabilities.list()
+    assert.equal(allCaps.ok, true)
+    assert.equal(allCaps.capabilities.length, 2)
+    const filtered = await client.capabilities.list('knowledge-studio')
+    assert.equal(filtered.capabilities.length, 1)
+    assert.equal(filtered.capabilities[0].action, 'searchNotes')
+
+    // 2. Cross-app invoke over Bridge HTTP
+    const invoked = await client.capabilities.invoke(
+      'knowledge-studio',
+      'searchNotes',
+      { query: 'attention' },
+      { timeoutMs: 5000 },
+    )
+    assert.equal(invoked.ok, true)
+    assert.deepEqual(invoked.result, {
+      echoed: { query: 'attention' },
+      options: { timeoutMs: 5000 },
+    })
+
+    // 3. Register UI-RPC handler -> auto-opens WS, receives capability:invoke, sends capability:result
+    const resultPromise = new Promise((resolveRes, rejectRes) => {
+      const timer = setTimeout(() => rejectRes(new Error('Timed out waiting for capability:result')), 3000)
+      bridge.server.once('capabilityResult', (frame) => {
+        clearTimeout(timer)
+        resolveRes(frame)
+      })
+    })
+    const unregister = client.capabilities.registerHandler('openNote', async (input) => ({
+      opened: true,
+      notePath: input.path,
+    }))
+    try {
+      const resultFrame = await resultPromise
+      assert.equal(resultFrame.requestId, 'req-cap-1')
+      assert.equal(resultFrame.ok, true)
+      assert.deepEqual(resultFrame.result, { opened: true, notePath: 'notes/hello.md' })
+    } finally {
+      unregister()
     }
   })
 })

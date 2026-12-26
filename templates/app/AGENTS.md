@@ -30,7 +30,8 @@
 
 ## 目录结构
 
-- `app.json` — APP 清单（`schemaVersion: 2`，含 `displayMode`、`hasMainView`、`runtime`、`capabilities`、`permissions`）
+- `app.json` — APP 清单（`schemaVersion: 2`，含 `displayMode`、`hasMainView`、`runtime`、`capabilities`、`permissions` 及可选对外能力声明 `provides.actions`）
+- `handlers/*.mjs` — 可选无界面后台能力脚本（`mode: "headless"`，stdin/stdout JSON 协议）
 - `tsconfig.json` / `package.json` / `scripts/build.mjs` — 严格 TypeScript 类型检查与 esbuild 构建配置
 - `src/main.ts`（及按需 `src/floating.ts`、`src/types.d.ts`）— 应用 TypeScript 源码
 - `ui/index.html` / `ui/floating.html` / `ui/styles.css` — 页面入口（引用 `./dist/*.js` 与 `/sdk/dsh-ui.*`）

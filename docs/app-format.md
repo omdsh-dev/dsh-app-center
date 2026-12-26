@@ -1,6 +1,6 @@
-# APP 目录、Manifest v2、Helper 架构与 SDK 规范
+# APP 目录、Manifest v2、Helper 架构、对外能力暴露与 SDK 规范
 
-> **状态：已实现。** `HelperManager`、`AppRegistry`、`AppInstaller`、`BuiltinsCatalog`、`Packager`、`native/bin/dsh-app-helper`、`native/bin/dsh-app-shell`、`sdk/dsh-app-sdk.js`、`sdk/dsh-app-cli.mjs`、`packages/dsh-app-ui` 与官方 `@changfenhuang/dsh-genui` 集成均已按本规范落地。
+> **状态：已实现。** `HelperManager`、`AppRegistry`、`AppCapabilitiesManager`、`AppInstaller`、`BuiltinsCatalog`、`Packager`、`native/bin/dsh-app-helper`、`native/bin/dsh-app-shell`、`sdk/dsh-app-sdk.js`、`sdk/dsh-app-cli.mjs`、`packages/dsh-app-ui` 与官方 `@changfenhuang/dsh-genui` 集成均已按本规范落地。
 
 ## 存储与产物路径
 
@@ -21,14 +21,15 @@
 
 ```text
 ~/.dsh/app-center/apps/<appId>/
-├─ app.json             身份、展示形态、运行时/悬浮胶囊/快捷键配置、能力、权限与来源元数据（schemaVersion: 2）
+├─ app.json             身份、展示形态、运行时/悬浮胶囊/快捷键配置、能力、权限、来源元数据与可选对外能力 provides.actions（schemaVersion: 2）
 ├─ icon.svg             APP 图标（1024×1024，留 ~9% macOS squircle 安全边距）
 ├─ tsconfig.json        strict: true TypeScript 配置
 ├─ package.json         build / typecheck / check 脚本
 ├─ scripts/build.mjs    esbuild + tsc 极速构建脚本（src/*.ts -> ui/dist/*.js）
+├─ handlers/            可选：mode: "headless" 对外能力脚本（独立 Node 子进程，stdin/stdout JSON 协议）
 ├─ src/
 │  ├─ types.d.ts        引用 ../sdk/dsh-app-sdk.d.ts 与 Window.DSHUI
-│  ├─ main.ts           主视图 TypeScript 源码
+│  ├─ main.ts           主视图 TypeScript 源码（可调用 DSHApp.capabilities.registerHandler 注册 ui-rpc 能力）
 │  └─ floating.ts       可选悬浮胶囊 TypeScript 源码
 ├─ ui/
 │  ├─ index.html        主视图入口（加载 /sdk/dsh-ui.css、./styles.css、/sdk/dsh-app-sdk.js、./dist/main.js）
@@ -113,6 +114,43 @@
   },
   "permissions": {
     "cuaPolicy": "ask"
+  },
+  "provides": {
+    "actions": [
+      {
+        "name": "searchNotes",
+        "description": "在后台检索本地笔记（无需打开 UI）",
+        "mode": "headless",
+        "handler": "handlers/search-notes.mjs",
+        "readOnly": true,
+        "timeoutMs": 10000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": { "type": "string", "description": "搜索关键词" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "openNote",
+        "description": "在应用界面中打开指定笔记（离线自动唤醒）",
+        "mode": "ui-rpc",
+        "wakeMode": "auto",
+        "readOnly": false,
+        "timeoutMs": 15000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string" },
+            "title": { "type": "string" },
+            "highlight": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
   }
 }
 ```
@@ -122,15 +160,24 @@
 - `displayMode`：`"sidebar" | "app" | "both"`（主视图默认 `"sidebar"`；无主视图固定 `"app"`）。
 - `hasMainView`：`boolean`，声明应用是否具有常规主视图（缺失时由 `deriveHasMainView` 推导）。
 - `runtime.floating`：声明 `entry`、`mode`（`'capsule' | 'panel'`）、默认宽高与 `alwaysOnTop`；支持在任意 `displayMode` 下由常驻 Helper 托管唤起。
-- `runtime.hotkeys`：声明默认全局快捷键数组 `{ id, shortcut, action: 'toggle-floating' | 'focus-app' | string, label? }`，应用安装/启动时自动注册至 APP 中心集中快捷键表（含冲突检测，可在设置中心与详情页随时修改）。
+- `runtime.hotkeys`：声明默认全局快捷键数组 `{ id, shortcut, action: 'toggle-floating' | 'focus-app' | string, label? }`，应用安装/启动时自动注册至 APP 中心集中快捷键表。
 - `source`（`AppSourceMetadata`）：`kind: 'created' | 'builtin' | 'github' | 'npm' | 'archive' | 'local'` 等溯源信息。
 - `capabilities`：8 项能力开关；`permissions.cuaPolicy`：`"ask"` / `"allow_always"` / `"deny"`。
+- `provides.actions`（`AppProvidedAction[]`）：可选对外暴露的能力列表，供 APP 中心自动动态注册为 Cordis + Typert 端点 `app.<appId>/<action>`（由 `jsonSchemaToZod` 转换为实时 Zod 校验与 JSON Schema 反射元数据）：
+  - `name`：动作名（如 `searchNotes`、`openNote`）。
+  - `description`：给其他插件与 Agent 阅读的功能描述。
+  - `mode`：`"headless"`（隔离 Node 子进程执行 `handler`）或 `"ui-rpc"`（经 Bridge WS 路由到前端 `DSHApp.capabilities.registerHandler`）。
+  - `handler`：仅 `headless` 模式必填，相对 `<appDir>` 的脚本路径（经 `realpath` 校验严防目录穿越）。子进程从 stdin 读取 `{ appId, appDir, action, input, bridgeUrl, appToken }` JSON，向 stdout 输出 `{ ok, result, error }` JSON。
+  - `wakeMode`：仅 `ui-rpc` 模式有效，`"auto" | "sidebar" | "floating" | "app" | "none"`（默认 `"auto"`），定义 APP 离线时的自动唤醒/跳转策略。
+  - `timeoutMs`：单次执行超时（默认 `15000`，最大 `60000`）。
+  - `readOnly`：`boolean`，只读动作标记；非只读动作远程调用强制校验 owner 主体。
+  - `inputSchema` / `outputSchema`：标准 JSON Schema 对象（支持 `object`、`string`、`number`、`integer`、`boolean`、`array`、`enum`、`const`、`nullable`、`required`、`additionalProperties`、`minLength`/`maxLength`、`minimum`/`maximum`、`description`、`default`）。
 
 ## 三态托管：侧栏融合主视图、Helper 悬浮胶囊与零 TCC 独立 `.app`
 
 1. **DSH 侧栏融合主视图（`displayMode: "sidebar" | "both"`）**：
-   - Bridge 通过路径携带令牌的 `GET /v1/apps/<appId>/t/<token>/ui/<entry>?embedded=1`（向后兼容 `/v1/apps/<appId>/ui/<entry>?token=<token>&embedded=1`）托管页面、相对字体/CSS/ESM/Worker 与 `/sdk/*`，并自动注入 `window.__DSH_APP_EMBED__`。
-   - `EmbeddedAppView` 提供融合式 **34px 无边框极简顶栏**（图标 + 名称；右侧纯图标原位 Quick-Edit、悬浮胶囊、刷新、独立窗与设置）与沙盒 `<iframe>`，实时同步 `dsh-theme` 宿主题。
+   - Bridge 通过路径携带令牌的 `GET /v1/apps/<appId>/t/<token>/ui/<entry>?embedded=1` 托管页面、相对字体/CSS/ESM/Worker 与 `/sdk/*`，并自动注入 `window.__DSH_APP_EMBED__`。
+   - 动态侧栏面板 `app-center-app:<id>` 通过 `SlotFactory` `'app-center.embedded-app'` 渲染融合式 **34px 无边框极简顶栏**（图标 + 名称；右侧纯图标原位 Quick-Edit、悬浮胶囊、刷新、独立窗、设置与 `app-center.embedded.toolbar` 扩展槽位）与沙盒 `<iframe>`，实时同步 `dsh-theme` 宿主题。
 2. **Helper 全局悬浮胶囊（`DSHApp.floating.*` + `window.dshFloating`）**：
    - 由 `DSH App Center Helper.app` 托管为非抢焦无边框透明 `FloatingNSPanel` + `DragAwareWKWebView`，页内自动注入 `window.dshFloating.{resize,close,setPosition,startDrag,onFilesDropped}`，支持原生文件拖入与 HTML5 drop。
 3. **零 TCC 独立 macOS `.app`（`displayMode: "app" | "both"`）**：
@@ -155,27 +202,30 @@
 同时兼容 DSH 侧栏嵌入 iframe、Helper 悬浮胶囊与独立 `.app` 原生外壳（完整类型见 `sdk/dsh-app-sdk.d.ts`）：
 
 - **基础**：`configure`, `getRuntimeConfig`, `ensureDSH`, `health`, `me`, `isNativeShell`, `isEmbedded`
+- **`capabilities`（Per-APP 对外能力注册与跨 APP 互调）**：
+  - `registerHandler(action, fn)` → 返回注销函数；自动建立/复用 Bridge WS 连接接收 `capability:invoke` 帧并回发 `capability:result`。
+  - `unregisterHandler(action)`
+  - `list(appId?)` → 调 `GET /v1/capabilities` 查询已注册的跨 APP 暴露能力与 JSON Schema。
+  - `invoke(appId, action, input?, options?: { autoWake?, timeoutMs? })` → 调 `POST /v1/capabilities/:appId/:action` 执行目标 APP 能力。
 - **`llm`（严格无状态直连模型 — 零 DSH 会话创建 + 全局并发队列 + 结构化 JSON 自动回退重试）**：
   - `getModels()` → `{ ok, configured, effective, catalog, llmQueue: { active, queued, maxConcurrency } }`
-  - `complete({ role?: 'primary' | 'auxiliary', model?, system?, prompt?, messages?, temperature?, maxTokens?, stop?, json?, responseFormat?, jsonSchema?, jsonMaxRetries?, signal? })` → `{ ok, text, parsedJson?, jsonMode?: 'native' | 'prompt-fallback', jsonRetries?, reasoning?, finishReason, usage?, model }`（全局 FIFO 并发队列默认上限 `20`；开启 `json` / `responseFormat` / `jsonSchema` 时优先走原生 API 结构化格式，不支持时静默回退 prompt 约束并自动纠偏重试最多 3 次，耗尽返回 `502 LLM_INVALID_JSON`）
-  - `stream(opts, onChunk)` → 经同一全局 FIFO 并发队列 SSE 流式回调（`text-delta` / `reasoning-delta` / `usage` / `done` / `error`）并 resolve 最终结果
+  - `complete({ role?, model?, system?, prompt?, messages?, temperature?, maxTokens?, stop?, json?, responseFormat?, jsonSchema?, jsonMaxRetries?, signal? })` → `{ ok, text, parsedJson?, jsonMode?, jsonRetries?, reasoning?, finishReason, usage?, model }`
+  - `stream(opts, onChunk)` → 经同一全局 FIFO 并发队列 SSE 流式回调并 resolve 最终结果
 - **`agent`（隐藏标签多轮会话与统一历史管理）**：
-  - `createSession({ preset?, title?, cwd?, scopeKey?, hidden?, role?, model? })`（默认 `hidden: true`，未传 `model` 自动沿用全局生效主/辅模型）
+  - `createSession({ preset?, title?, cwd?, scopeKey?, hidden?, role?, model? })`（默认 `hidden: true`）
   - `listSessions(queryOrScopeKey?)`、`getSessionMessages(sessionId, opts?)`、`updateSession(sessionId, patch)`、`deleteSession(sessionId)`
   - `prompt`, `askAndWait`, `getMessages`, `getLastReply`, `wait`, `cancel`, `getState`, `listModels`, `subscribe(sessionId, onEvent)`
-- **`stt`（零 TCC Helper 录音优先）**：
-  - `recordStart()`, `recordLevel()`, `recordStop({ transcribe?, language?, provider? })`, `recordCancel()`
-  - `catalog`, `transcribe`, `transcribeWav`, `startRecording`, `recordAndTranscribe`, `encodePcm16Wav`
+- **`stt`（零 TCC Helper 录音优先）**：`recordStart()`, `recordLevel()`, `recordStop({ transcribe?, language?, provider? })`, `recordCancel()`, `catalog`, `transcribe`, `transcribeWav`, `startRecording`, `recordAndTranscribe`, `encodePcm16Wav`
 - **`floating`（Helper 托管悬浮胶囊）**：`open`, `toggle`, `resize`, `close`, `show`, `hide`, `setFrame`, `setAlwaysOnTop`, `load`
-- **`hotkey`**：`onTrigger(cb)`（在侧栏 iframe 中自动走 Bridge WS 订阅 Helper 热键事件）、`register`/`unregister`
+- **`hotkey`**：`onTrigger(cb)`、`register`/`unregister`
 - **`tts` / `cua` / `schedule` / `skills` / `mcp`**：`synthesize`/`speak`、`status`/`run`、`list`/`create`/`update`/`delete`、`list`
-- **`net`**：`fetch(url, { method?, headers?, body?, responseType?: 'text' | 'base64', timeoutMs?, signal? })`（免跨域本地代理，屏蔽私网与元数据 IP）
-- **`system`**：`pickFile`, `saveFile`, `readFile`, `writeFile`, `listDir`（支持 `includeHidden?: boolean`，默认跳过 `.obsidian`/`.trash` 等隐藏点文件/目录）, `deleteFile`（防删根目录/主目录/`appDir`）, `renameFile`, `mkdir`, `revealInFinder`, `openExternal`, `copyText`, `readClipboard`, `quit`（独立 `.app` 走 `window.dshNative`，嵌入 iframe 与悬浮窗自动路由 Bridge `/v1/system/*`）
+- **`net`**：`fetch(url, { method?, headers?, body?, responseType?: 'text' | 'base64', timeoutMs?, signal? })`
+- **`system`**：`pickFile`, `saveFile`, `readFile`, `writeFile`, `listDir`, `deleteFile`, `renameFile`, `mkdir`, `revealInFinder`, `openExternal`, `copyText`, `readClipboard`, `quit`
 - **原生外壳透传**：`window`, `tray`, `notify`, `app`, `quickEdit`
 
 ### 2. 可复用 UI 与 GenUI 嵌入渲染（`packages/dsh-app-ui` + `@changfenhuang/dsh-genui`）
 
-- **`@deepseek-ai/dsh-app-ui`**（`packages/dsh-app-ui`）：`AgentOutputView`、`CompactChatDock`、`QuickEditOverlay`、`ResizablePanel`、`ResizeHandle`、`useResizableWidth`、`clampWidth`、`MarkdownRich`（支持 ```` ```dsh-ui ```` 围栏）、`TimelineView`、`VoiceButton`（及 `./styles.css`、`./browser`）。
+- **`@deepseek-ai/dsh-app-ui`**（`packages/dsh-app-ui`）：`AgentOutputView`、`CompactChatDock`、`QuickEditOverlay`、`ResizablePanel`、`ResizeHandle`、`useResizableWidth`、`clampWidth`、`MarkdownRich`、`TimelineView`、`VoiceButton`（及 `./styles.css`、`./browser`）。
 - **`@changfenhuang/dsh-genui/embed`**：`GenuiBlock`、`ErrorBoundary`、`processGenuiSpec`、`setGenuiAssetBase`（指向 Bridge `/sdk/genui-assets/` 实现离线图表/Mermaid/3D 渲染）。
 
 ### 3. `sdk/dsh-app-cli.mjs`（语言无关 CLI）

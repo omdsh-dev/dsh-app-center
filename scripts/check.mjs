@@ -33,6 +33,12 @@ function readJson(relativePath) {
   }
 }
 
+function resolveExportDefault(entry) {
+  if (typeof entry === 'string') return entry
+  if (entry && typeof entry === 'object' && typeof entry.default === 'string') return entry.default
+  return undefined
+}
+
 const requiredFiles = [
   'README.md',
   'AGENTS.md',
@@ -44,6 +50,8 @@ const requiredFiles = [
   'index.js',
   'client.js',
   'build-panel.js',
+  'typert.host.js',
+  'typert.remote-client.js',
   'icon.svg',
   'locale/en.json',
   'locale/zh.json',
@@ -55,7 +63,12 @@ const requiredFiles = [
   'prompts/ordinary-user.md',
   'prompts/professional-user.md',
   'src/shared/types.ts',
+  'src/shared/json-schema-zod.ts',
+  'src/shared/schemas.ts',
+  'src/shared/typert.ts',
   'src/host/index.ts',
+  'src/host/services.ts',
+  'src/host/app-capabilities.ts',
   'src/host/registry.ts',
   'src/host/packager.ts',
   'src/host/bridge.ts',
@@ -63,13 +76,15 @@ const requiredFiles = [
   'src/host/builtins.ts',
   'src/host/helper-manager.ts',
   'src/host/installer.ts',
-  'src/host/rpc.ts',
   'src/host/presets.ts',
   'src/host/permissions.ts',
   'src/host/visual-files.ts',
   'src/host/voice-setup.ts',
   'src/host/live-activity.ts',
   'src/host/diagnostics.ts',
+  'src/client/contract/slots.ts',
+  'src/client/store.ts',
+  'src/client/SettingsRowEntry.tsx',
   'sdk/dsh-ui.css',
   'sdk/dsh-ui.js',
   'sdk/dsh-quick-edit.js',
@@ -108,6 +123,8 @@ for (const file of requiredFiles) {
   check(existsSync(join(root, file)), 'missing required file: ' + file)
 }
 
+check(!existsSync(join(root, 'src/host/rpc.ts')), 'legacy src/host/rpc.ts must be removed (migrated to native Typert services)')
+
 /* ---------------- package.json ---------------- */
 const pkg = readJson('package.json')
 if (pkg !== undefined) {
@@ -123,11 +140,14 @@ if (pkg !== undefined) {
   check(pkg.dsh?.client?.platform === 'web', 'dsh.client.platform must be web')
   check(pkg.dsh?.client?.immediately === true, 'dsh.client.immediately must be true')
   for (const dep of [
+    '@deepseek-ai/dsh-typert-registry',
+    '@deepseek-ai/dsh-client-ui-slots',
     '@deepseek-ai/dsh-client-locale',
     '@deepseek-ai/dsh-client-ui-sidebar',
     '@deepseek-ai/dsh-client-ui-layout',
     '@deepseek-ai/dsh-client-ui-workspace',
     '@deepseek-ai/dsh-api-session-controller',
+    '@deepseek-ai/dsh-api-gateway',
     '@deepseek-ai/dsh-api-remotes',
     '@deepseek-ai/dsh-client-connection',
   ]) {
@@ -137,19 +157,25 @@ if (pkg !== undefined) {
   const exportTargets = {
     '.': './index.js',
     './client': './client.js',
+    './typert': './typert.host.js',
+    './remote': './typert.remote-client.js',
     './icon': './icon.svg',
     './package.json': './package.json',
   }
   for (const [key, target] of Object.entries(exportTargets)) {
-    check(pkg.exports?.[key] === target, 'package.json export ' + key + ' must point to ' + target)
+    const actual = resolveExportDefault(pkg.exports?.[key])
+    check(actual === target, 'package.json export ' + key + ' must point to ' + target + ' (got ' + actual + ')')
     check(existsSync(join(root, target)), 'export target missing: ' + target)
   }
+  check(Boolean(pkg.exports?.['./types']), 'package.json must export ./types')
   check(pkg.exports?.['./locale/*.json'] === './locale/*.json', 'package.json must export ./locale/*.json')
   check(Array.isArray(pkg.files), 'package.json must declare files')
   for (const entry of [
     'index.js',
     'client.js',
     'build-panel.js',
+    'typert.host.js',
+    'typert.remote-client.js',
     'cordis.patch.yml',
     'icon.svg',
     'locale/*.json',
@@ -233,6 +259,58 @@ if (existsSync(builtinAppsRoot)) {
   }
 }
 
+/* ---------------- Reference Per-APP Capabilities (knowledge-studio) ---------------- */
+{
+  const ksManifest = readJson('builtin-apps/knowledge-studio/app.json')
+  const actions = Array.isArray(ksManifest?.provides?.actions) ? ksManifest.provides.actions : []
+  check(actions.length >= 2, 'builtin-apps/knowledge-studio/app.json must declare provides.actions (searchNotes & openNote)')
+  const searchNotes = actions.find((a) => a?.name === 'searchNotes')
+  const openNote = actions.find((a) => a?.name === 'openNote')
+  check(
+    searchNotes?.mode === 'headless' &&
+      searchNotes?.readOnly === true &&
+      searchNotes?.handler === 'handlers/search-notes.mjs' &&
+      typeof searchNotes?.inputSchema === 'object',
+    'knowledge-studio searchNotes must be headless, readOnly: true, with handlers/search-notes.mjs and inputSchema',
+  )
+  check(
+    openNote?.mode === 'ui-rpc' &&
+      openNote?.wakeMode === 'auto' &&
+      openNote?.readOnly === false &&
+      typeof openNote?.inputSchema === 'object',
+    'knowledge-studio openNote must be ui-rpc, wakeMode: auto, readOnly: false, with inputSchema',
+  )
+  const searchHandlerRel = 'builtin-apps/knowledge-studio/handlers/search-notes.mjs'
+  check(existsSync(join(root, searchHandlerRel)), 'missing headless handler: ' + searchHandlerRel)
+  if (existsSync(join(root, searchHandlerRel))) {
+    const res = spawnSync(process.execPath, ['--check', join(root, searchHandlerRel)], { encoding: 'utf8' })
+    check(res.status === 0, 'node --check failed for ' + searchHandlerRel + ': ' + (res.stderr || res.stdout || 'unknown error'))
+  }
+}
+
+/* ---------------- Client Slot & Factory Contracts ---------------- */
+if (existsSync(join(root, 'src/client/contract/slots.ts'))) {
+  const slotsContract = read('src/client/contract/slots.ts')
+  for (const token of [
+    'interface SlotMap',
+    'interface SlotFactoryMap',
+    "'plugins.row.config'",
+    "'app-center.header.actions'",
+    "'app-center.home.banner'",
+    "'app-center.home.sections'",
+    "'app-center.app.card.actions'",
+    "'app-center.app.detail.sections'",
+    "'app-center.embedded.toolbar'",
+    "'app-center.settings.sections'",
+    "'app-center.create.composer.extra'",
+    "'app-center.embedded-app'",
+    "'better-ask-user.embedded-panel'",
+    'appCenterClient',
+  ]) {
+    check(slotsContract.includes(token), 'src/client/contract/slots.ts must declare ' + token)
+  }
+}
+
 /* ---------------- locale/*.json ---------------- */
 for (const [file, expectedTitle] of [
   ['locale/zh.json', 'APP 中心'],
@@ -285,6 +363,17 @@ check(client.includes('--dsw-alias-'), 'client.js must consume DSH theme tokens'
 check(
   !/(?<![`'"])\bremote(?:\?\.|\.)(session|speech|userQuestions)\b/.test(client),
   'client.js must resolve dotted remote namespaces via getRemoteNamespace (Cordis 4 strict-inject)',
+)
+check(
+  !client.includes("'/app-center'") && !client.includes('"/app-center"'),
+  'client.js must not reference removed legacy /app-center Connection RPC channel',
+)
+
+/* ---------------- index.js (Host bundle) ---------------- */
+const hostBundle = read('index.js')
+check(
+  !hostBundle.includes("handle('/app-center'") && !hostBundle.includes('handle("/app-center"'),
+  'index.js must not register removed legacy /app-center Connection RPC handler',
 )
 
 /* ---------------- Client Locale Dictionaries (src/client/locale.ts or client.js) ---------------- */
@@ -362,6 +451,7 @@ if (appTemplate !== undefined) {
   check(!JSON.stringify(appTemplate).includes('TODO'), 'app template must not contain raw TODO tokens')
 }
 
+/* ---------------- Shared Types & Typert Contracts ---------------- */
 const sharedTypes = read('src/shared/types.ts')
 for (const token of [
   'AppFormFactor',
@@ -372,32 +462,31 @@ for (const token of [
   'InstallPreviewPayload',
   'VoiceStatusInfo',
   'DefaultCuaPolicy',
-  'syncVoiceRemote',
-  'setDefaultCuaPolicy',
-  'openPathInFinder',
-  'completeOnboarding',
-  'setPluginScopes',
   'AppModelsState',
-  'setAppModels',
   'DEFAULT_LLM_MAX_CONCURRENCY',
   'LlmQueueStats',
-  'setLlmMaxConcurrency',
   'GlobalHotkeyBinding',
   'HelperStatusInfo',
-  'listHotkeys',
-  'setHotkey',
-  'removeHotkey',
-  'getHelperStatus',
-  'ensureHelperInstalled',
-  'openAppFloating',
-  'closeAppFloating',
-  'listHiddenSessionIds',
-  'updateAppMeta',
-  'inspectInstallSource',
-  'confirmInstallApp',
-  'installBuiltinApp',
+  'AppProvidedAction',
+  'AppProvidesConfig',
+  'ExposedCapabilityInfo',
+  'CapabilityInvokeResult',
+  'AppCenterStreamEvent',
 ]) {
   check(sharedTypes.includes(token), 'src/shared/types.ts must export/declare ' + token)
+}
+
+const typertSrc = read('src/shared/typert.ts')
+for (const token of [
+  'TYPERT_REMOTE',
+  'TYPERT',
+  'appCenterApps/listExposedCapabilities',
+  'appCenterApps/invokeCapability',
+  'appCenterBuilds/listHiddenSessionIds',
+  'appCenterHelper/getHelperStatus',
+  'appCenterSettings/watchEvents',
+]) {
+  check(typertSrc.includes(token), 'src/shared/typert.ts must declare ' + token)
 }
 
 /* ---------------- Zero-TCC Per-App Info.plist Invariant ---------------- */
@@ -430,7 +519,21 @@ for (const [swiftFile, binFile, hashFile] of [
 }
 
 /* ---------------- Syntax Check ---------------- */
-for (const file of ['index.js', 'client.js', 'build-panel.js', 'sdk/dsh-app-sdk.js', 'sdk/dsh-ui.js', 'sdk/dsh-quick-edit.js', 'skills/dsh-app-builder/scripts/init-app.mjs', 'scripts/build.mjs', 'scripts/check.mjs', 'scripts/package-app.mjs']) {
+for (const file of [
+  'index.js',
+  'client.js',
+  'build-panel.js',
+  'typert.host.js',
+  'typert.remote-client.js',
+  'sdk/dsh-app-sdk.js',
+  'sdk/dsh-ui.js',
+  'sdk/dsh-quick-edit.js',
+  'skills/dsh-app-builder/scripts/init-app.mjs',
+  'scripts/build.mjs',
+  'scripts/check.mjs',
+  'scripts/package-app.mjs',
+]) {
+  if (!existsSync(join(root, file))) continue
   const result = spawnSync(process.execPath, ['--check', join(root, file)], { encoding: 'utf8' })
   check(result.status === 0, 'node --check failed for ' + file + ': ' + (result.stderr || result.stdout || 'unknown error'))
 }

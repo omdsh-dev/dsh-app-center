@@ -1,0 +1,2234 @@
+/**
+ * Zod v4 schemas with `.describe()` metadata for all dsh-app-center domain types,
+ * Typert Remote method inputs/outputs, and real-time stream events.
+ */
+import { z } from 'zod';
+export declare function toJsonSchema(schema: z.ZodType): Record<string, unknown>;
+export declare const UserModeSchema: z.ZodEnum<{
+    ordinary: "ordinary";
+    professional: "professional";
+}>;
+export declare const AppCapabilityKeySchema: z.ZodEnum<{
+    agent: "agent";
+    stt: "stt";
+    tts: "tts";
+    cua: "cua";
+    schedule: "schedule";
+    mcp: "mcp";
+    skills: "skills";
+    workspace: "workspace";
+}>;
+export declare const AppCapabilitiesSchema: z.ZodObject<{
+    agent: z.ZodBoolean;
+    stt: z.ZodBoolean;
+    tts: z.ZodBoolean;
+    cua: z.ZodBoolean;
+    schedule: z.ZodBoolean;
+    mcp: z.ZodBoolean;
+    skills: z.ZodBoolean;
+    workspace: z.ZodBoolean;
+}, z.core.$strip>;
+export declare const PartialAppCapabilitiesSchema: z.ZodObject<{
+    agent: z.ZodOptional<z.ZodBoolean>;
+    stt: z.ZodOptional<z.ZodBoolean>;
+    tts: z.ZodOptional<z.ZodBoolean>;
+    cua: z.ZodOptional<z.ZodBoolean>;
+    schedule: z.ZodOptional<z.ZodBoolean>;
+    mcp: z.ZodOptional<z.ZodBoolean>;
+    skills: z.ZodOptional<z.ZodBoolean>;
+    workspace: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const CuaPolicySchema: z.ZodEnum<{
+    ask: "ask";
+    allow_always: "allow_always";
+    deny: "deny";
+}>;
+export declare const DefaultCuaPolicySchema: z.ZodEnum<{
+    ask: "ask";
+    deny: "deny";
+}>;
+export declare const AppFormFactorSchema: z.ZodEnum<{
+    window: "window";
+    floating: "floating";
+    tray: "tray";
+}>;
+export declare const AppDisplayModeSchema: z.ZodEnum<{
+    sidebar: "sidebar";
+    app: "app";
+    both: "both";
+}>;
+export declare const AppSourceKindSchema: z.ZodEnum<{
+    created: "created";
+    builtin: "builtin";
+    github: "github";
+    npm: "npm";
+    archive: "archive";
+    local: "local";
+}>;
+export declare const InstallSourceTypeSchema: z.ZodEnum<{
+    github: "github";
+    npm: "npm";
+    archive: "archive";
+    local: "local";
+}>;
+export declare const PluginScopeModeSchema: z.ZodEnum<{
+    all: "all";
+    "app-center-only": "app-center-only";
+}>;
+export declare const PluginScopesSchema: z.ZodObject<{
+    betterPtc: z.ZodEnum<{
+        all: "all";
+        "app-center-only": "app-center-only";
+    }>;
+    betterAsk: z.ZodEnum<{
+        all: "all";
+        "app-center-only": "app-center-only";
+    }>;
+    visualChat: z.ZodOptional<z.ZodEnum<{
+        all: "all";
+        "app-center-only": "app-center-only";
+    }>>;
+}, z.core.$strip>;
+export declare const GlobalHotkeyActionSchema: z.ZodEnum<{
+    custom: "custom";
+    "toggle-floating": "toggle-floating";
+    "focus-app": "focus-app";
+}>;
+export declare const GlobalHotkeyBindingSchema: z.ZodObject<{
+    id: z.ZodString;
+    appId: z.ZodString;
+    shortcut: z.ZodString;
+    action: z.ZodEnum<{
+        custom: "custom";
+        "toggle-floating": "toggle-floating";
+        "focus-app": "focus-app";
+    }>;
+    label: z.ZodString;
+    enabled: z.ZodBoolean;
+}, z.core.$strip>;
+export declare const HotkeyConflictInfoSchema: z.ZodObject<{
+    id: z.ZodString;
+    shortcut: z.ZodString;
+    error: z.ZodString;
+}, z.core.$strip>;
+export declare const HelperStatusInfoSchema: z.ZodObject<{
+    installed: z.ZodBoolean;
+    running: z.ZodBoolean;
+    pid: z.ZodOptional<z.ZodNumber>;
+    port: z.ZodOptional<z.ZodNumber>;
+    bundlePath: z.ZodString;
+    binarySha: z.ZodOptional<z.ZodString>;
+    micPermission: z.ZodOptional<z.ZodEnum<{
+        unknown: "unknown";
+        authorized: "authorized";
+        denied: "denied";
+        notDetermined: "notDetermined";
+    }>>;
+    accessibilityTrusted: z.ZodOptional<z.ZodBoolean>;
+    hotkeys: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    floatingPanels: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    hotkeyConflicts: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        shortcut: z.ZodString;
+        error: z.ZodString;
+    }, z.core.$strip>>>;
+    error: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const AppSourceMetadataSchema: z.ZodObject<{
+    kind: z.ZodEnum<{
+        created: "created";
+        builtin: "builtin";
+        github: "github";
+        npm: "npm";
+        archive: "archive";
+        local: "local";
+    }>;
+    location: z.ZodOptional<z.ZodString>;
+    ref: z.ZodOptional<z.ZodString>;
+    subpath: z.ZodOptional<z.ZodString>;
+    version: z.ZodOptional<z.ZodString>;
+    builtinId: z.ZodOptional<z.ZodString>;
+    installedAt: z.ZodOptional<z.ZodString>;
+    updatedAt: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const AppProvidedActionModeSchema: z.ZodEnum<{
+    headless: "headless";
+    "ui-rpc": "ui-rpc";
+}>;
+export declare const AppProvidedActionWakeModeSchema: z.ZodEnum<{
+    floating: "floating";
+    sidebar: "sidebar";
+    app: "app";
+    auto: "auto";
+    none: "none";
+}>;
+export declare const AppProvidedActionSchema: z.ZodObject<{
+    name: z.ZodString;
+    description: z.ZodString;
+    mode: z.ZodEnum<{
+        headless: "headless";
+        "ui-rpc": "ui-rpc";
+    }>;
+    handler: z.ZodOptional<z.ZodString>;
+    wakeMode: z.ZodOptional<z.ZodEnum<{
+        floating: "floating";
+        sidebar: "sidebar";
+        app: "app";
+        auto: "auto";
+        none: "none";
+    }>>;
+    timeoutMs: z.ZodOptional<z.ZodNumber>;
+    inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+    outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+    readOnly: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const AppProvidesConfigSchema: z.ZodObject<{
+    actions: z.ZodArray<z.ZodObject<{
+        name: z.ZodString;
+        description: z.ZodString;
+        mode: z.ZodEnum<{
+            headless: "headless";
+            "ui-rpc": "ui-rpc";
+        }>;
+        handler: z.ZodOptional<z.ZodString>;
+        wakeMode: z.ZodOptional<z.ZodEnum<{
+            floating: "floating";
+            sidebar: "sidebar";
+            app: "app";
+            auto: "auto";
+            none: "none";
+        }>>;
+        timeoutMs: z.ZodOptional<z.ZodNumber>;
+        inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+        outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        readOnly: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const ExposedCapabilityInfoSchema: z.ZodObject<{
+    appId: z.ZodString;
+    appName: z.ZodString;
+    namespace: z.ZodString;
+    endpoint: z.ZodString;
+    action: z.ZodString;
+    description: z.ZodString;
+    mode: z.ZodEnum<{
+        headless: "headless";
+        "ui-rpc": "ui-rpc";
+    }>;
+    wakeMode: z.ZodOptional<z.ZodEnum<{
+        floating: "floating";
+        sidebar: "sidebar";
+        app: "app";
+        auto: "auto";
+        none: "none";
+    }>>;
+    timeoutMs: z.ZodOptional<z.ZodNumber>;
+    readOnly: z.ZodBoolean;
+    inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+    outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+    online: z.ZodBoolean;
+}, z.core.$strip>;
+export declare const CapabilityInvokeOptionsSchema: z.ZodObject<{
+    autoWake: z.ZodOptional<z.ZodBoolean>;
+    timeoutMs: z.ZodOptional<z.ZodNumber>;
+}, z.core.$strip>;
+export declare const CapabilityInvokeResultSchema: z.ZodObject<{
+    ok: z.ZodBoolean;
+    appId: z.ZodString;
+    action: z.ZodString;
+    mode: z.ZodEnum<{
+        headless: "headless";
+        "ui-rpc": "ui-rpc";
+    }>;
+    woke: z.ZodOptional<z.ZodBoolean>;
+    durationMs: z.ZodNumber;
+    result: z.ZodOptional<z.ZodUnknown>;
+    error: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const ModelSelectionChoiceSchema: z.ZodObject<{
+    provider: z.ZodString;
+    model: z.ZodString;
+    reasoningEffort: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const AppModelsConfigSchema: z.ZodObject<{
+    primary: z.ZodNullable<z.ZodObject<{
+        provider: z.ZodString;
+        model: z.ZodString;
+        reasoningEffort: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+    auxiliary: z.ZodNullable<z.ZodObject<{
+        provider: z.ZodString;
+        model: z.ZodString;
+        reasoningEffort: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const AppModelsStateSchema: z.ZodObject<{
+    configured: z.ZodObject<{
+        primary: z.ZodNullable<z.ZodObject<{
+            provider: z.ZodString;
+            model: z.ZodString;
+            reasoningEffort: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+        auxiliary: z.ZodNullable<z.ZodObject<{
+            provider: z.ZodString;
+            model: z.ZodString;
+            reasoningEffort: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+    }, z.core.$strip>;
+    effective: z.ZodObject<{
+        primary: z.ZodNullable<z.ZodObject<{
+            provider: z.ZodString;
+            model: z.ZodString;
+            reasoningEffort: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+        auxiliary: z.ZodNullable<z.ZodObject<{
+            provider: z.ZodString;
+            model: z.ZodString;
+            reasoningEffort: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const LlmQueueStatsSchema: z.ZodObject<{
+    active: z.ZodNumber;
+    queued: z.ZodNumber;
+    maxConcurrency: z.ZodNumber;
+}, z.core.$strip>;
+export declare const ModelCatalogPayloadSchema: z.ZodObject<{
+    default: z.ZodNullable<z.ZodObject<{
+        provider: z.ZodString;
+        model: z.ZodString;
+        reasoningEffort: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+    routableProviders: z.ZodArray<z.ZodString>;
+    groups: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        models: z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            name: z.ZodString;
+            description: z.ZodOptional<z.ZodString>;
+            reasoning: z.ZodOptional<z.ZodObject<{
+                efforts: z.ZodArray<z.ZodObject<{
+                    id: z.ZodString;
+                    name: z.ZodString;
+                    description: z.ZodOptional<z.ZodString>;
+                }, z.core.$strip>>;
+                defaultEffort: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
+        }, z.core.$strip>>;
+    }, z.core.$strip>>;
+    failures: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        message: z.ZodString;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const VoiceStatusInfoSchema: z.ZodObject<{
+    sttAvailable: z.ZodBoolean;
+    sttProvider: z.ZodNullable<z.ZodString>;
+    sttIsRemote: z.ZodBoolean;
+    ttsAvailable: z.ZodBoolean;
+    ttsProvider: z.ZodNullable<z.ZodString>;
+    ttsIsRemote: z.ZodBoolean;
+}, z.core.$strip>;
+export declare const BridgeStatusInfoSchema: z.ZodObject<{
+    running: z.ZodBoolean;
+    host: z.ZodString;
+    port: z.ZodNumber;
+    httpUrl: z.ZodString;
+    wsUrl: z.ZodString;
+    startedAt: z.ZodString;
+    runtimeFile: z.ZodString;
+}, z.core.$strip>;
+export declare const AppSummarySchema: z.ZodObject<{
+    id: z.ZodString;
+    name: z.ZodString;
+    description: z.ZodString;
+    version: z.ZodString;
+    icon: z.ZodString;
+    iconSvg: z.ZodOptional<z.ZodString>;
+    iconDataUrl: z.ZodOptional<z.ZodString>;
+    appDir: z.ZodString;
+    bundlePath: z.ZodString;
+    bundleInstalled: z.ZodBoolean;
+    running: z.ZodOptional<z.ZodBoolean>;
+    runtimeType: z.ZodEnum<{
+        custom: "custom";
+        "native-shell": "native-shell";
+    }>;
+    formFactor: z.ZodEnum<{
+        window: "window";
+        floating: "floating";
+        tray: "tray";
+    }>;
+    displayMode: z.ZodEnum<{
+        sidebar: "sidebar";
+        app: "app";
+        both: "both";
+    }>;
+    hasMainView: z.ZodBoolean;
+    source: z.ZodOptional<z.ZodObject<{
+        kind: z.ZodEnum<{
+            created: "created";
+            builtin: "builtin";
+            github: "github";
+            npm: "npm";
+            archive: "archive";
+            local: "local";
+        }>;
+        location: z.ZodOptional<z.ZodString>;
+        ref: z.ZodOptional<z.ZodString>;
+        subpath: z.ZodOptional<z.ZodString>;
+        version: z.ZodOptional<z.ZodString>;
+        builtinId: z.ZodOptional<z.ZodString>;
+        installedAt: z.ZodOptional<z.ZodString>;
+        updatedAt: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+    embedUrl: z.ZodOptional<z.ZodString>;
+    primaryShortcut: z.ZodOptional<z.ZodString>;
+    capabilities: z.ZodObject<{
+        agent: z.ZodBoolean;
+        stt: z.ZodBoolean;
+        tts: z.ZodBoolean;
+        cua: z.ZodBoolean;
+        schedule: z.ZodBoolean;
+        mcp: z.ZodBoolean;
+        skills: z.ZodBoolean;
+        workspace: z.ZodBoolean;
+    }, z.core.$strip>;
+    cuaPolicy: z.ZodEnum<{
+        ask: "ask";
+        allow_always: "allow_always";
+        deny: "deny";
+    }>;
+    mode: z.ZodOptional<z.ZodEnum<{
+        ordinary: "ordinary";
+        professional: "professional";
+    }>>;
+    createdAt: z.ZodString;
+    updatedAt: z.ZodString;
+    buildSessionCount: z.ZodNumber;
+    runtimeSessionCount: z.ZodNumber;
+    runningSessionCount: z.ZodNumber;
+    exposedActions: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        name: z.ZodString;
+        description: z.ZodString;
+        mode: z.ZodEnum<{
+            headless: "headless";
+            "ui-rpc": "ui-rpc";
+        }>;
+        handler: z.ZodOptional<z.ZodString>;
+        wakeMode: z.ZodOptional<z.ZodEnum<{
+            floating: "floating";
+            sidebar: "sidebar";
+            app: "app";
+            auto: "auto";
+            none: "none";
+        }>>;
+        timeoutMs: z.ZodOptional<z.ZodNumber>;
+        inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+        outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        readOnly: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>>>;
+}, z.core.$strip>;
+export declare const AppManifestV2Schema: z.ZodObject<{
+    schemaVersion: z.ZodUnion<readonly [z.ZodLiteral<1>, z.ZodLiteral<2>]>;
+    id: z.ZodString;
+    name: z.ZodString;
+    description: z.ZodString;
+    version: z.ZodString;
+    icon: z.ZodString;
+    displayMode: z.ZodOptional<z.ZodEnum<{
+        sidebar: "sidebar";
+        app: "app";
+        both: "both";
+    }>>;
+    hasMainView: z.ZodOptional<z.ZodBoolean>;
+    source: z.ZodOptional<z.ZodObject<{
+        kind: z.ZodEnum<{
+            created: "created";
+            builtin: "builtin";
+            github: "github";
+            npm: "npm";
+            archive: "archive";
+            local: "local";
+        }>;
+        location: z.ZodOptional<z.ZodString>;
+        ref: z.ZodOptional<z.ZodString>;
+        subpath: z.ZodOptional<z.ZodString>;
+        version: z.ZodOptional<z.ZodString>;
+        builtinId: z.ZodOptional<z.ZodString>;
+        installedAt: z.ZodOptional<z.ZodString>;
+        updatedAt: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+    category: z.ZodOptional<z.ZodString>;
+    highlights: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    createdAt: z.ZodOptional<z.ZodString>;
+    updatedAt: z.ZodOptional<z.ZodString>;
+    mode: z.ZodOptional<z.ZodEnum<{
+        ordinary: "ordinary";
+        professional: "professional";
+    }>>;
+    runtime: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+    capabilities: z.ZodOptional<z.ZodObject<{
+        agent: z.ZodOptional<z.ZodBoolean>;
+        stt: z.ZodOptional<z.ZodBoolean>;
+        tts: z.ZodOptional<z.ZodBoolean>;
+        cua: z.ZodOptional<z.ZodBoolean>;
+        schedule: z.ZodOptional<z.ZodBoolean>;
+        mcp: z.ZodOptional<z.ZodBoolean>;
+        skills: z.ZodOptional<z.ZodBoolean>;
+        workspace: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>>;
+    permissions: z.ZodOptional<z.ZodObject<{
+        cuaPolicy: z.ZodOptional<z.ZodEnum<{
+            ask: "ask";
+            allow_always: "allow_always";
+            deny: "deny";
+        }>>;
+    }, z.core.$strip>>;
+    provides: z.ZodOptional<z.ZodObject<{
+        actions: z.ZodArray<z.ZodObject<{
+            name: z.ZodString;
+            description: z.ZodString;
+            mode: z.ZodEnum<{
+                headless: "headless";
+                "ui-rpc": "ui-rpc";
+            }>;
+            handler: z.ZodOptional<z.ZodString>;
+            wakeMode: z.ZodOptional<z.ZodEnum<{
+                floating: "floating";
+                sidebar: "sidebar";
+                app: "app";
+                auto: "auto";
+                none: "none";
+            }>>;
+            timeoutMs: z.ZodOptional<z.ZodNumber>;
+            inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+            outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            readOnly: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const AppSessionInfoSchema: z.ZodObject<{
+    id: z.ZodString;
+    title: z.ZodString;
+    initialPrompt: z.ZodOptional<z.ZodString>;
+    scopeKey: z.ZodOptional<z.ZodString>;
+    hidden: z.ZodOptional<z.ZodBoolean>;
+    preview: z.ZodOptional<z.ZodString>;
+    pinned: z.ZodOptional<z.ZodBoolean>;
+    messageCount: z.ZodOptional<z.ZodNumber>;
+    role: z.ZodEnum<{
+        runtime: "runtime";
+        build: "build";
+    }>;
+    running: z.ZodBoolean;
+    cwd: z.ZodOptional<z.ZodString>;
+    agentPreset: z.ZodOptional<z.ZodString>;
+    createdAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+    updatedAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+}, z.core.$strip>;
+export declare const AppDetailSchema: z.ZodObject<{
+    app: z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        description: z.ZodString;
+        version: z.ZodString;
+        icon: z.ZodString;
+        iconSvg: z.ZodOptional<z.ZodString>;
+        iconDataUrl: z.ZodOptional<z.ZodString>;
+        appDir: z.ZodString;
+        bundlePath: z.ZodString;
+        bundleInstalled: z.ZodBoolean;
+        running: z.ZodOptional<z.ZodBoolean>;
+        runtimeType: z.ZodEnum<{
+            custom: "custom";
+            "native-shell": "native-shell";
+        }>;
+        formFactor: z.ZodEnum<{
+            window: "window";
+            floating: "floating";
+            tray: "tray";
+        }>;
+        displayMode: z.ZodEnum<{
+            sidebar: "sidebar";
+            app: "app";
+            both: "both";
+        }>;
+        hasMainView: z.ZodBoolean;
+        source: z.ZodOptional<z.ZodObject<{
+            kind: z.ZodEnum<{
+                created: "created";
+                builtin: "builtin";
+                github: "github";
+                npm: "npm";
+                archive: "archive";
+                local: "local";
+            }>;
+            location: z.ZodOptional<z.ZodString>;
+            ref: z.ZodOptional<z.ZodString>;
+            subpath: z.ZodOptional<z.ZodString>;
+            version: z.ZodOptional<z.ZodString>;
+            builtinId: z.ZodOptional<z.ZodString>;
+            installedAt: z.ZodOptional<z.ZodString>;
+            updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+        embedUrl: z.ZodOptional<z.ZodString>;
+        primaryShortcut: z.ZodOptional<z.ZodString>;
+        capabilities: z.ZodObject<{
+            agent: z.ZodBoolean;
+            stt: z.ZodBoolean;
+            tts: z.ZodBoolean;
+            cua: z.ZodBoolean;
+            schedule: z.ZodBoolean;
+            mcp: z.ZodBoolean;
+            skills: z.ZodBoolean;
+            workspace: z.ZodBoolean;
+        }, z.core.$strip>;
+        cuaPolicy: z.ZodEnum<{
+            ask: "ask";
+            allow_always: "allow_always";
+            deny: "deny";
+        }>;
+        mode: z.ZodOptional<z.ZodEnum<{
+            ordinary: "ordinary";
+            professional: "professional";
+        }>>;
+        createdAt: z.ZodString;
+        updatedAt: z.ZodString;
+        buildSessionCount: z.ZodNumber;
+        runtimeSessionCount: z.ZodNumber;
+        runningSessionCount: z.ZodNumber;
+        exposedActions: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            name: z.ZodString;
+            description: z.ZodString;
+            mode: z.ZodEnum<{
+                headless: "headless";
+                "ui-rpc": "ui-rpc";
+            }>;
+            handler: z.ZodOptional<z.ZodString>;
+            wakeMode: z.ZodOptional<z.ZodEnum<{
+                floating: "floating";
+                sidebar: "sidebar";
+                app: "app";
+                auto: "auto";
+                none: "none";
+            }>>;
+            timeoutMs: z.ZodOptional<z.ZodNumber>;
+            inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+            outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            readOnly: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+    }, z.core.$strip>;
+    manifest: z.ZodObject<{
+        schemaVersion: z.ZodUnion<readonly [z.ZodLiteral<1>, z.ZodLiteral<2>]>;
+        id: z.ZodString;
+        name: z.ZodString;
+        description: z.ZodString;
+        version: z.ZodString;
+        icon: z.ZodString;
+        displayMode: z.ZodOptional<z.ZodEnum<{
+            sidebar: "sidebar";
+            app: "app";
+            both: "both";
+        }>>;
+        hasMainView: z.ZodOptional<z.ZodBoolean>;
+        source: z.ZodOptional<z.ZodObject<{
+            kind: z.ZodEnum<{
+                created: "created";
+                builtin: "builtin";
+                github: "github";
+                npm: "npm";
+                archive: "archive";
+                local: "local";
+            }>;
+            location: z.ZodOptional<z.ZodString>;
+            ref: z.ZodOptional<z.ZodString>;
+            subpath: z.ZodOptional<z.ZodString>;
+            version: z.ZodOptional<z.ZodString>;
+            builtinId: z.ZodOptional<z.ZodString>;
+            installedAt: z.ZodOptional<z.ZodString>;
+            updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+        category: z.ZodOptional<z.ZodString>;
+        highlights: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        createdAt: z.ZodOptional<z.ZodString>;
+        updatedAt: z.ZodOptional<z.ZodString>;
+        mode: z.ZodOptional<z.ZodEnum<{
+            ordinary: "ordinary";
+            professional: "professional";
+        }>>;
+        runtime: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        capabilities: z.ZodOptional<z.ZodObject<{
+            agent: z.ZodOptional<z.ZodBoolean>;
+            stt: z.ZodOptional<z.ZodBoolean>;
+            tts: z.ZodOptional<z.ZodBoolean>;
+            cua: z.ZodOptional<z.ZodBoolean>;
+            schedule: z.ZodOptional<z.ZodBoolean>;
+            mcp: z.ZodOptional<z.ZodBoolean>;
+            skills: z.ZodOptional<z.ZodBoolean>;
+            workspace: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>;
+        permissions: z.ZodOptional<z.ZodObject<{
+            cuaPolicy: z.ZodOptional<z.ZodEnum<{
+                ask: "ask";
+                allow_always: "allow_always";
+                deny: "deny";
+            }>>;
+        }, z.core.$strip>>;
+        provides: z.ZodOptional<z.ZodObject<{
+            actions: z.ZodArray<z.ZodObject<{
+                name: z.ZodString;
+                description: z.ZodString;
+                mode: z.ZodEnum<{
+                    headless: "headless";
+                    "ui-rpc": "ui-rpc";
+                }>;
+                handler: z.ZodOptional<z.ZodString>;
+                wakeMode: z.ZodOptional<z.ZodEnum<{
+                    floating: "floating";
+                    sidebar: "sidebar";
+                    app: "app";
+                    auto: "auto";
+                    none: "none";
+                }>>;
+                timeoutMs: z.ZodOptional<z.ZodNumber>;
+                inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+                outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+                readOnly: z.ZodOptional<z.ZodBoolean>;
+            }, z.core.$strip>>;
+        }, z.core.$strip>>;
+    }, z.core.$strip>;
+    sessions: z.ZodObject<{
+        build: z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            title: z.ZodString;
+            initialPrompt: z.ZodOptional<z.ZodString>;
+            scopeKey: z.ZodOptional<z.ZodString>;
+            hidden: z.ZodOptional<z.ZodBoolean>;
+            preview: z.ZodOptional<z.ZodString>;
+            pinned: z.ZodOptional<z.ZodBoolean>;
+            messageCount: z.ZodOptional<z.ZodNumber>;
+            role: z.ZodEnum<{
+                runtime: "runtime";
+                build: "build";
+            }>;
+            running: z.ZodBoolean;
+            cwd: z.ZodOptional<z.ZodString>;
+            agentPreset: z.ZodOptional<z.ZodString>;
+            createdAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+            updatedAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+        }, z.core.$strip>>;
+        runtime: z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            title: z.ZodString;
+            initialPrompt: z.ZodOptional<z.ZodString>;
+            scopeKey: z.ZodOptional<z.ZodString>;
+            hidden: z.ZodOptional<z.ZodBoolean>;
+            preview: z.ZodOptional<z.ZodString>;
+            pinned: z.ZodOptional<z.ZodBoolean>;
+            messageCount: z.ZodOptional<z.ZodNumber>;
+            role: z.ZodEnum<{
+                runtime: "runtime";
+                build: "build";
+            }>;
+            running: z.ZodBoolean;
+            cwd: z.ZodOptional<z.ZodString>;
+            agentPreset: z.ZodOptional<z.ZodString>;
+            createdAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+            updatedAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+        }, z.core.$strip>>;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const BuiltinAppCatalogItemSchema: z.ZodObject<{
+    id: z.ZodString;
+    name: z.ZodString;
+    description: z.ZodString;
+    version: z.ZodString;
+    category: z.ZodOptional<z.ZodString>;
+    highlights: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    icon: z.ZodOptional<z.ZodString>;
+    iconSvg: z.ZodOptional<z.ZodString>;
+    iconDataUrl: z.ZodOptional<z.ZodString>;
+    capabilities: z.ZodObject<{
+        agent: z.ZodBoolean;
+        stt: z.ZodBoolean;
+        tts: z.ZodBoolean;
+        cua: z.ZodBoolean;
+        schedule: z.ZodBoolean;
+        mcp: z.ZodBoolean;
+        skills: z.ZodBoolean;
+        workspace: z.ZodBoolean;
+    }, z.core.$strip>;
+    hasMainView: z.ZodBoolean;
+    suggestedDisplayMode: z.ZodEnum<{
+        sidebar: "sidebar";
+        app: "app";
+        both: "both";
+    }>;
+    installed: z.ZodBoolean;
+    installedAppId: z.ZodOptional<z.ZodString>;
+    installedVersion: z.ZodOptional<z.ZodString>;
+    hasUpdate: z.ZodBoolean;
+}, z.core.$strip>;
+export declare const InstallAppCandidateSchema: z.ZodObject<{
+    index: z.ZodNumber;
+    id: z.ZodString;
+    name: z.ZodString;
+    description: z.ZodString;
+    version: z.ZodString;
+    icon: z.ZodOptional<z.ZodString>;
+    iconSvg: z.ZodOptional<z.ZodString>;
+    iconDataUrl: z.ZodOptional<z.ZodString>;
+    capabilities: z.ZodObject<{
+        agent: z.ZodBoolean;
+        stt: z.ZodBoolean;
+        tts: z.ZodBoolean;
+        cua: z.ZodBoolean;
+        schedule: z.ZodBoolean;
+        mcp: z.ZodBoolean;
+        skills: z.ZodBoolean;
+        workspace: z.ZodBoolean;
+    }, z.core.$strip>;
+    hasMainView: z.ZodBoolean;
+    suggestedDisplayMode: z.ZodEnum<{
+        sidebar: "sidebar";
+        app: "app";
+        both: "both";
+    }>;
+    source: z.ZodObject<{
+        kind: z.ZodEnum<{
+            created: "created";
+            builtin: "builtin";
+            github: "github";
+            npm: "npm";
+            archive: "archive";
+            local: "local";
+        }>;
+        location: z.ZodOptional<z.ZodString>;
+        ref: z.ZodOptional<z.ZodString>;
+        subpath: z.ZodOptional<z.ZodString>;
+        version: z.ZodOptional<z.ZodString>;
+        builtinId: z.ZodOptional<z.ZodString>;
+        installedAt: z.ZodOptional<z.ZodString>;
+        updatedAt: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>;
+    subpath: z.ZodOptional<z.ZodString>;
+    alreadyInstalled: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const InstallPreviewPayloadSchema: z.ZodObject<{
+    stagingId: z.ZodString;
+    candidates: z.ZodArray<z.ZodObject<{
+        index: z.ZodNumber;
+        id: z.ZodString;
+        name: z.ZodString;
+        description: z.ZodString;
+        version: z.ZodString;
+        icon: z.ZodOptional<z.ZodString>;
+        iconSvg: z.ZodOptional<z.ZodString>;
+        iconDataUrl: z.ZodOptional<z.ZodString>;
+        capabilities: z.ZodObject<{
+            agent: z.ZodBoolean;
+            stt: z.ZodBoolean;
+            tts: z.ZodBoolean;
+            cua: z.ZodBoolean;
+            schedule: z.ZodBoolean;
+            mcp: z.ZodBoolean;
+            skills: z.ZodBoolean;
+            workspace: z.ZodBoolean;
+        }, z.core.$strip>;
+        hasMainView: z.ZodBoolean;
+        suggestedDisplayMode: z.ZodEnum<{
+            sidebar: "sidebar";
+            app: "app";
+            both: "both";
+        }>;
+        source: z.ZodObject<{
+            kind: z.ZodEnum<{
+                created: "created";
+                builtin: "builtin";
+                github: "github";
+                npm: "npm";
+                archive: "archive";
+                local: "local";
+            }>;
+            location: z.ZodOptional<z.ZodString>;
+            ref: z.ZodOptional<z.ZodString>;
+            subpath: z.ZodOptional<z.ZodString>;
+            version: z.ZodOptional<z.ZodString>;
+            builtinId: z.ZodOptional<z.ZodString>;
+            installedAt: z.ZodOptional<z.ZodString>;
+            updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>;
+        subpath: z.ZodOptional<z.ZodString>;
+        alreadyInstalled: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const CapabilityApprovalDecisionSchema: z.ZodEnum<{
+    allow_always: "allow_always";
+    deny: "deny";
+    allow_once: "allow_once";
+}>;
+export declare const CapabilityApprovalRequestSchema: z.ZodObject<{
+    approvalId: z.ZodString;
+    appId: z.ZodString;
+    appName: z.ZodString;
+    capability: z.ZodEnum<{
+        agent: "agent";
+        stt: "stt";
+        tts: "tts";
+        cua: "cua";
+        schedule: "schedule";
+        mcp: "mcp";
+        skills: "skills";
+        workspace: "workspace";
+    }>;
+    action: z.ZodString;
+    summary: z.ZodString;
+    details: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+    createdAt: z.ZodNumber;
+    expiresAt: z.ZodNumber;
+}, z.core.$strip>;
+export declare const PendingNavIntentSchema: z.ZodObject<{
+    view: z.ZodEnum<{
+        troubleshoot: "troubleshoot";
+        create: "create";
+        detail: "detail";
+        list: "list";
+    }>;
+    appId: z.ZodOptional<z.ZodString>;
+    sessionId: z.ZodOptional<z.ZodString>;
+    error: z.ZodOptional<z.ZodString>;
+    createdAt: z.ZodString;
+}, z.core.$strip>;
+export declare const ActiveBuildSummarySchema: z.ZodObject<{
+    appId: z.ZodString;
+    appName: z.ZodString;
+    sessionId: z.ZodString;
+    title: z.ZodOptional<z.ZodString>;
+    initialPrompt: z.ZodOptional<z.ZodString>;
+    running: z.ZodBoolean;
+    phase: z.ZodOptional<z.ZodEnum<{
+        thinking: "thinking";
+        tool: "tool";
+        subagent: "subagent";
+        approval: "approval";
+        question: "question";
+        idle: "idle";
+    }>>;
+    detail: z.ZodOptional<z.ZodString>;
+    updatedAt: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const DiagnosticCheckItemSchema: z.ZodObject<{
+    id: z.ZodString;
+    title: z.ZodString;
+    status: z.ZodEnum<{
+        error: "error";
+        ok: "ok";
+        warn: "warn";
+    }>;
+    summary: z.ZodString;
+    detail: z.ZodOptional<z.ZodString>;
+    fixable: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const DiagnosticsReportSchema: z.ZodObject<{
+    checkedAt: z.ZodString;
+    overall: z.ZodEnum<{
+        error: "error";
+        ok: "ok";
+        warn: "warn";
+    }>;
+    checks: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        title: z.ZodString;
+        status: z.ZodEnum<{
+            error: "error";
+            ok: "ok";
+            warn: "warn";
+        }>;
+        summary: z.ZodString;
+        detail: z.ZodOptional<z.ZodString>;
+        fixable: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>>;
+    bridgeUrl: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const CreationPromptStatusSchema: z.ZodObject<{
+    running: z.ZodBoolean;
+    timeline: z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+    lastError: z.ZodOptional<z.ZodString>;
+    lastAssistantText: z.ZodOptional<z.ZodString>;
+    messages: z.ZodOptional<z.ZodArray<z.ZodRecord<z.ZodString, z.ZodUnknown>>>;
+    appId: z.ZodOptional<z.ZodString>;
+    appName: z.ZodOptional<z.ZodString>;
+    title: z.ZodOptional<z.ZodString>;
+    initialPrompt: z.ZodOptional<z.ZodString>;
+    bundleInstalled: z.ZodOptional<z.ZodBoolean>;
+    pendingInput: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+        approval: "approval";
+        question: "question";
+        other: "other";
+    }>>>;
+    liveActivity: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+}, z.core.$strip>;
+export declare const AppCenterStatePayloadSchema: z.ZodObject<{
+    mode: z.ZodNullable<z.ZodEnum<{
+        ordinary: "ordinary";
+        professional: "professional";
+    }>>;
+    onboardingCompletedVersion: z.ZodNumber;
+    currentOnboardingVersion: z.ZodNumber;
+    pluginScopes: z.ZodObject<{
+        betterPtc: z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>;
+        betterAsk: z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>;
+        visualChat: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>>;
+    }, z.core.$strip>;
+    appModels: z.ZodObject<{
+        configured: z.ZodObject<{
+            primary: z.ZodNullable<z.ZodObject<{
+                provider: z.ZodString;
+                model: z.ZodString;
+                reasoningEffort: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
+            auxiliary: z.ZodNullable<z.ZodObject<{
+                provider: z.ZodString;
+                model: z.ZodString;
+                reasoningEffort: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
+        }, z.core.$strip>;
+        effective: z.ZodObject<{
+            primary: z.ZodNullable<z.ZodObject<{
+                provider: z.ZodString;
+                model: z.ZodString;
+                reasoningEffort: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
+            auxiliary: z.ZodNullable<z.ZodObject<{
+                provider: z.ZodString;
+                model: z.ZodString;
+                reasoningEffort: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
+        }, z.core.$strip>;
+    }, z.core.$strip>;
+    llmMaxConcurrency: z.ZodNumber;
+    llmQueue: z.ZodOptional<z.ZodObject<{
+        active: z.ZodNumber;
+        queued: z.ZodNumber;
+        maxConcurrency: z.ZodNumber;
+    }, z.core.$strip>>;
+    builtinApps: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        description: z.ZodString;
+        version: z.ZodString;
+        category: z.ZodOptional<z.ZodString>;
+        highlights: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        icon: z.ZodOptional<z.ZodString>;
+        iconSvg: z.ZodOptional<z.ZodString>;
+        iconDataUrl: z.ZodOptional<z.ZodString>;
+        capabilities: z.ZodObject<{
+            agent: z.ZodBoolean;
+            stt: z.ZodBoolean;
+            tts: z.ZodBoolean;
+            cua: z.ZodBoolean;
+            schedule: z.ZodBoolean;
+            mcp: z.ZodBoolean;
+            skills: z.ZodBoolean;
+            workspace: z.ZodBoolean;
+        }, z.core.$strip>;
+        hasMainView: z.ZodBoolean;
+        suggestedDisplayMode: z.ZodEnum<{
+            sidebar: "sidebar";
+            app: "app";
+            both: "both";
+        }>;
+        installed: z.ZodBoolean;
+        installedAppId: z.ZodOptional<z.ZodString>;
+        installedVersion: z.ZodOptional<z.ZodString>;
+        hasUpdate: z.ZodBoolean;
+    }, z.core.$strip>>;
+    hotkeys: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        appId: z.ZodString;
+        shortcut: z.ZodString;
+        action: z.ZodEnum<{
+            custom: "custom";
+            "toggle-floating": "toggle-floating";
+            "focus-app": "focus-app";
+        }>;
+        label: z.ZodString;
+        enabled: z.ZodBoolean;
+    }, z.core.$strip>>>;
+    helper: z.ZodOptional<z.ZodObject<{
+        installed: z.ZodBoolean;
+        running: z.ZodBoolean;
+        pid: z.ZodOptional<z.ZodNumber>;
+        port: z.ZodOptional<z.ZodNumber>;
+        bundlePath: z.ZodString;
+        binarySha: z.ZodOptional<z.ZodString>;
+        micPermission: z.ZodOptional<z.ZodEnum<{
+            unknown: "unknown";
+            authorized: "authorized";
+            denied: "denied";
+            notDetermined: "notDetermined";
+        }>>;
+        accessibilityTrusted: z.ZodOptional<z.ZodBoolean>;
+        hotkeys: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        floatingPanels: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        hotkeyConflicts: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            shortcut: z.ZodString;
+            error: z.ZodString;
+        }, z.core.$strip>>>;
+        error: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+    bridge: z.ZodNullable<z.ZodObject<{
+        running: z.ZodBoolean;
+        host: z.ZodString;
+        port: z.ZodNumber;
+        httpUrl: z.ZodString;
+        wsUrl: z.ZodString;
+        startedAt: z.ZodString;
+        runtimeFile: z.ZodString;
+    }, z.core.$strip>>;
+    apps: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        description: z.ZodString;
+        version: z.ZodString;
+        icon: z.ZodString;
+        iconSvg: z.ZodOptional<z.ZodString>;
+        iconDataUrl: z.ZodOptional<z.ZodString>;
+        appDir: z.ZodString;
+        bundlePath: z.ZodString;
+        bundleInstalled: z.ZodBoolean;
+        running: z.ZodOptional<z.ZodBoolean>;
+        runtimeType: z.ZodEnum<{
+            custom: "custom";
+            "native-shell": "native-shell";
+        }>;
+        formFactor: z.ZodEnum<{
+            window: "window";
+            floating: "floating";
+            tray: "tray";
+        }>;
+        displayMode: z.ZodEnum<{
+            sidebar: "sidebar";
+            app: "app";
+            both: "both";
+        }>;
+        hasMainView: z.ZodBoolean;
+        source: z.ZodOptional<z.ZodObject<{
+            kind: z.ZodEnum<{
+                created: "created";
+                builtin: "builtin";
+                github: "github";
+                npm: "npm";
+                archive: "archive";
+                local: "local";
+            }>;
+            location: z.ZodOptional<z.ZodString>;
+            ref: z.ZodOptional<z.ZodString>;
+            subpath: z.ZodOptional<z.ZodString>;
+            version: z.ZodOptional<z.ZodString>;
+            builtinId: z.ZodOptional<z.ZodString>;
+            installedAt: z.ZodOptional<z.ZodString>;
+            updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+        embedUrl: z.ZodOptional<z.ZodString>;
+        primaryShortcut: z.ZodOptional<z.ZodString>;
+        capabilities: z.ZodObject<{
+            agent: z.ZodBoolean;
+            stt: z.ZodBoolean;
+            tts: z.ZodBoolean;
+            cua: z.ZodBoolean;
+            schedule: z.ZodBoolean;
+            mcp: z.ZodBoolean;
+            skills: z.ZodBoolean;
+            workspace: z.ZodBoolean;
+        }, z.core.$strip>;
+        cuaPolicy: z.ZodEnum<{
+            ask: "ask";
+            allow_always: "allow_always";
+            deny: "deny";
+        }>;
+        mode: z.ZodOptional<z.ZodEnum<{
+            ordinary: "ordinary";
+            professional: "professional";
+        }>>;
+        createdAt: z.ZodString;
+        updatedAt: z.ZodString;
+        buildSessionCount: z.ZodNumber;
+        runtimeSessionCount: z.ZodNumber;
+        runningSessionCount: z.ZodNumber;
+        exposedActions: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            name: z.ZodString;
+            description: z.ZodString;
+            mode: z.ZodEnum<{
+                headless: "headless";
+                "ui-rpc": "ui-rpc";
+            }>;
+            handler: z.ZodOptional<z.ZodString>;
+            wakeMode: z.ZodOptional<z.ZodEnum<{
+                floating: "floating";
+                sidebar: "sidebar";
+                app: "app";
+                auto: "auto";
+                none: "none";
+            }>>;
+            timeoutMs: z.ZodOptional<z.ZodNumber>;
+            inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+            outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            readOnly: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+    }, z.core.$strip>>;
+    activeBuilds: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        appId: z.ZodString;
+        appName: z.ZodString;
+        sessionId: z.ZodString;
+        title: z.ZodOptional<z.ZodString>;
+        initialPrompt: z.ZodOptional<z.ZodString>;
+        running: z.ZodBoolean;
+        phase: z.ZodOptional<z.ZodEnum<{
+            thinking: "thinking";
+            tool: "tool";
+            subagent: "subagent";
+            approval: "approval";
+            question: "question";
+            idle: "idle";
+        }>>;
+        detail: z.ZodOptional<z.ZodString>;
+        updatedAt: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>>;
+    pendingApprovals: z.ZodArray<z.ZodObject<{
+        approvalId: z.ZodString;
+        appId: z.ZodString;
+        appName: z.ZodString;
+        capability: z.ZodEnum<{
+            agent: "agent";
+            stt: "stt";
+            tts: "tts";
+            cua: "cua";
+            schedule: "schedule";
+            mcp: "mcp";
+            skills: "skills";
+            workspace: "workspace";
+        }>;
+        action: z.ZodString;
+        summary: z.ZodString;
+        details: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        createdAt: z.ZodNumber;
+        expiresAt: z.ZodNumber;
+    }, z.core.$strip>>;
+    pendingNav: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+        view: z.ZodEnum<{
+            troubleshoot: "troubleshoot";
+            create: "create";
+            detail: "detail";
+            list: "list";
+        }>;
+        appId: z.ZodOptional<z.ZodString>;
+        sessionId: z.ZodOptional<z.ZodString>;
+        error: z.ZodOptional<z.ZodString>;
+        createdAt: z.ZodString;
+    }, z.core.$strip>>>;
+    speechAvailable: z.ZodBoolean;
+    voice: z.ZodObject<{
+        sttAvailable: z.ZodBoolean;
+        sttProvider: z.ZodNullable<z.ZodString>;
+        sttIsRemote: z.ZodBoolean;
+        ttsAvailable: z.ZodBoolean;
+        ttsProvider: z.ZodNullable<z.ZodString>;
+        ttsIsRemote: z.ZodBoolean;
+    }, z.core.$strip>;
+    paths: z.ZodObject<{
+        appsDir: z.ZodString;
+        applicationsDir: z.ZodString;
+    }, z.core.$strip>;
+    defaultCuaPolicy: z.ZodEnum<{
+        ask: "ask";
+        deny: "deny";
+    }>;
+    exposedCapabilities: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        appId: z.ZodString;
+        appName: z.ZodString;
+        namespace: z.ZodString;
+        endpoint: z.ZodString;
+        action: z.ZodString;
+        description: z.ZodString;
+        mode: z.ZodEnum<{
+            headless: "headless";
+            "ui-rpc": "ui-rpc";
+        }>;
+        wakeMode: z.ZodOptional<z.ZodEnum<{
+            floating: "floating";
+            sidebar: "sidebar";
+            app: "app";
+            auto: "auto";
+            none: "none";
+        }>>;
+        timeoutMs: z.ZodOptional<z.ZodNumber>;
+        readOnly: z.ZodBoolean;
+        inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+        outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        online: z.ZodBoolean;
+    }, z.core.$strip>>>;
+}, z.core.$strip>;
+export declare const AppCenterStreamEventSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
+    type: z.ZodLiteral<"apps-changed">;
+    appId: z.ZodOptional<z.ZodString>;
+    reason: z.ZodOptional<z.ZodString>;
+    timestamp: z.ZodNumber;
+}, z.core.$strip>, z.ZodObject<{
+    type: z.ZodLiteral<"plugin-scopes-changed">;
+    pluginScopes: z.ZodObject<{
+        betterPtc: z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>;
+        betterAsk: z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>;
+        visualChat: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>>;
+    }, z.core.$strip>;
+    timestamp: z.ZodNumber;
+}, z.core.$strip>, z.ZodObject<{
+    type: z.ZodLiteral<"hidden-sessions-changed">;
+    sessionIds: z.ZodArray<z.ZodString>;
+    timestamp: z.ZodNumber;
+}, z.core.$strip>, z.ZodObject<{
+    type: z.ZodLiteral<"pending-nav">;
+    nav: z.ZodObject<{
+        view: z.ZodEnum<{
+            troubleshoot: "troubleshoot";
+            create: "create";
+            detail: "detail";
+            list: "list";
+        }>;
+        appId: z.ZodOptional<z.ZodString>;
+        sessionId: z.ZodOptional<z.ZodString>;
+        error: z.ZodOptional<z.ZodString>;
+        createdAt: z.ZodString;
+    }, z.core.$strip>;
+    timestamp: z.ZodNumber;
+}, z.core.$strip>, z.ZodObject<{
+    type: z.ZodLiteral<"approvals-changed">;
+    pendingApprovals: z.ZodArray<z.ZodObject<{
+        approvalId: z.ZodString;
+        appId: z.ZodString;
+        appName: z.ZodString;
+        capability: z.ZodEnum<{
+            agent: "agent";
+            stt: "stt";
+            tts: "tts";
+            cua: "cua";
+            schedule: "schedule";
+            mcp: "mcp";
+            skills: "skills";
+            workspace: "workspace";
+        }>;
+        action: z.ZodString;
+        summary: z.ZodString;
+        details: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        createdAt: z.ZodNumber;
+        expiresAt: z.ZodNumber;
+    }, z.core.$strip>>;
+    timestamp: z.ZodNumber;
+}, z.core.$strip>, z.ZodObject<{
+    type: z.ZodLiteral<"hotkeys-changed">;
+    hotkeys: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        appId: z.ZodString;
+        shortcut: z.ZodString;
+        action: z.ZodEnum<{
+            custom: "custom";
+            "toggle-floating": "toggle-floating";
+            "focus-app": "focus-app";
+        }>;
+        label: z.ZodString;
+        enabled: z.ZodBoolean;
+    }, z.core.$strip>>;
+    conflicts: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        shortcut: z.ZodString;
+        error: z.ZodString;
+    }, z.core.$strip>>;
+    timestamp: z.ZodNumber;
+}, z.core.$strip>, z.ZodObject<{
+    type: z.ZodLiteral<"capabilities-changed">;
+    appId: z.ZodOptional<z.ZodString>;
+    capabilities: z.ZodArray<z.ZodObject<{
+        appId: z.ZodString;
+        appName: z.ZodString;
+        namespace: z.ZodString;
+        endpoint: z.ZodString;
+        action: z.ZodString;
+        description: z.ZodString;
+        mode: z.ZodEnum<{
+            headless: "headless";
+            "ui-rpc": "ui-rpc";
+        }>;
+        wakeMode: z.ZodOptional<z.ZodEnum<{
+            floating: "floating";
+            sidebar: "sidebar";
+            app: "app";
+            auto: "auto";
+            none: "none";
+        }>>;
+        timeoutMs: z.ZodOptional<z.ZodNumber>;
+        readOnly: z.ZodBoolean;
+        inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+        outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        online: z.ZodBoolean;
+    }, z.core.$strip>>;
+    timestamp: z.ZodNumber;
+}, z.core.$strip>, z.ZodObject<{
+    type: z.ZodLiteral<"navigate-app">;
+    appId: z.ZodString;
+    reason: z.ZodOptional<z.ZodString>;
+    timestamp: z.ZodNumber;
+}, z.core.$strip>, z.ZodObject<{
+    type: z.ZodLiteral<"build-activity">;
+    sessionId: z.ZodString;
+    appId: z.ZodOptional<z.ZodString>;
+    activeBuilds: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        appId: z.ZodString;
+        appName: z.ZodString;
+        sessionId: z.ZodString;
+        title: z.ZodOptional<z.ZodString>;
+        initialPrompt: z.ZodOptional<z.ZodString>;
+        running: z.ZodBoolean;
+        phase: z.ZodOptional<z.ZodEnum<{
+            thinking: "thinking";
+            tool: "tool";
+            subagent: "subagent";
+            approval: "approval";
+            question: "question";
+            idle: "idle";
+        }>>;
+        detail: z.ZodOptional<z.ZodString>;
+        updatedAt: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>>;
+    timestamp: z.ZodNumber;
+}, z.core.$strip>, z.ZodObject<{
+    type: z.ZodLiteral<"state-invalidated">;
+    reason: z.ZodOptional<z.ZodString>;
+    timestamp: z.ZodNumber;
+}, z.core.$strip>], "type">;
+export declare const ListAppsResultSchema: z.ZodObject<{
+    apps: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        description: z.ZodString;
+        version: z.ZodString;
+        icon: z.ZodString;
+        iconSvg: z.ZodOptional<z.ZodString>;
+        iconDataUrl: z.ZodOptional<z.ZodString>;
+        appDir: z.ZodString;
+        bundlePath: z.ZodString;
+        bundleInstalled: z.ZodBoolean;
+        running: z.ZodOptional<z.ZodBoolean>;
+        runtimeType: z.ZodEnum<{
+            custom: "custom";
+            "native-shell": "native-shell";
+        }>;
+        formFactor: z.ZodEnum<{
+            window: "window";
+            floating: "floating";
+            tray: "tray";
+        }>;
+        displayMode: z.ZodEnum<{
+            sidebar: "sidebar";
+            app: "app";
+            both: "both";
+        }>;
+        hasMainView: z.ZodBoolean;
+        source: z.ZodOptional<z.ZodObject<{
+            kind: z.ZodEnum<{
+                created: "created";
+                builtin: "builtin";
+                github: "github";
+                npm: "npm";
+                archive: "archive";
+                local: "local";
+            }>;
+            location: z.ZodOptional<z.ZodString>;
+            ref: z.ZodOptional<z.ZodString>;
+            subpath: z.ZodOptional<z.ZodString>;
+            version: z.ZodOptional<z.ZodString>;
+            builtinId: z.ZodOptional<z.ZodString>;
+            installedAt: z.ZodOptional<z.ZodString>;
+            updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+        embedUrl: z.ZodOptional<z.ZodString>;
+        primaryShortcut: z.ZodOptional<z.ZodString>;
+        capabilities: z.ZodObject<{
+            agent: z.ZodBoolean;
+            stt: z.ZodBoolean;
+            tts: z.ZodBoolean;
+            cua: z.ZodBoolean;
+            schedule: z.ZodBoolean;
+            mcp: z.ZodBoolean;
+            skills: z.ZodBoolean;
+            workspace: z.ZodBoolean;
+        }, z.core.$strip>;
+        cuaPolicy: z.ZodEnum<{
+            ask: "ask";
+            allow_always: "allow_always";
+            deny: "deny";
+        }>;
+        mode: z.ZodOptional<z.ZodEnum<{
+            ordinary: "ordinary";
+            professional: "professional";
+        }>>;
+        createdAt: z.ZodString;
+        updatedAt: z.ZodString;
+        buildSessionCount: z.ZodNumber;
+        runtimeSessionCount: z.ZodNumber;
+        runningSessionCount: z.ZodNumber;
+        exposedActions: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            name: z.ZodString;
+            description: z.ZodString;
+            mode: z.ZodEnum<{
+                headless: "headless";
+                "ui-rpc": "ui-rpc";
+            }>;
+            handler: z.ZodOptional<z.ZodString>;
+            wakeMode: z.ZodOptional<z.ZodEnum<{
+                floating: "floating";
+                sidebar: "sidebar";
+                app: "app";
+                auto: "auto";
+                none: "none";
+            }>>;
+            timeoutMs: z.ZodOptional<z.ZodNumber>;
+            inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+            outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            readOnly: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const GetAppRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+}, z.core.$strip>;
+export declare const LaunchAppRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+}, z.core.$strip>;
+export declare const LaunchAppResultSchema: z.ZodObject<{
+    bundlePath: z.ZodString;
+    launched: z.ZodBoolean;
+    mode: z.ZodOptional<z.ZodEnum<{
+        sidebar: "sidebar";
+        app: "app";
+        both: "both";
+    }>>;
+}, z.core.$strip>;
+export declare const QuitAppRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+}, z.core.$strip>;
+export declare const QuitAppResultSchema: z.ZodObject<{
+    quitAttempted: z.ZodBoolean;
+    signaledPids: z.ZodArray<z.ZodNumber>;
+}, z.core.$strip>;
+export declare const RepackAppRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    relaunch: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const RepackAppResultSchema: z.ZodObject<{
+    bundlePath: z.ZodString;
+    signed: z.ZodBoolean;
+    relaunched: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const DeleteAppRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    removeFiles: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const DeleteAppResultSchema: z.ZodObject<{
+    deleted: z.ZodLiteral<true>;
+}, z.core.$strip>;
+export declare const UpdateAppMetaRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    name: z.ZodOptional<z.ZodString>;
+    description: z.ZodOptional<z.ZodString>;
+    iconSvg: z.ZodOptional<z.ZodString>;
+    iconDataUrl: z.ZodOptional<z.ZodString>;
+    displayMode: z.ZodOptional<z.ZodEnum<{
+        sidebar: "sidebar";
+        app: "app";
+        both: "both";
+    }>>;
+}, z.core.$strip>;
+export declare const UpdateCapabilitiesRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    capabilities: z.ZodObject<{
+        agent: z.ZodOptional<z.ZodBoolean>;
+        stt: z.ZodOptional<z.ZodBoolean>;
+        tts: z.ZodOptional<z.ZodBoolean>;
+        cua: z.ZodOptional<z.ZodBoolean>;
+        schedule: z.ZodOptional<z.ZodBoolean>;
+        mcp: z.ZodOptional<z.ZodBoolean>;
+        skills: z.ZodOptional<z.ZodBoolean>;
+        workspace: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>;
+    cuaPolicy: z.ZodOptional<z.ZodEnum<{
+        ask: "ask";
+        allow_always: "allow_always";
+        deny: "deny";
+    }>>;
+}, z.core.$strip>;
+export declare const AppResultSchema: z.ZodObject<{
+    app: z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        description: z.ZodString;
+        version: z.ZodString;
+        icon: z.ZodString;
+        iconSvg: z.ZodOptional<z.ZodString>;
+        iconDataUrl: z.ZodOptional<z.ZodString>;
+        appDir: z.ZodString;
+        bundlePath: z.ZodString;
+        bundleInstalled: z.ZodBoolean;
+        running: z.ZodOptional<z.ZodBoolean>;
+        runtimeType: z.ZodEnum<{
+            custom: "custom";
+            "native-shell": "native-shell";
+        }>;
+        formFactor: z.ZodEnum<{
+            window: "window";
+            floating: "floating";
+            tray: "tray";
+        }>;
+        displayMode: z.ZodEnum<{
+            sidebar: "sidebar";
+            app: "app";
+            both: "both";
+        }>;
+        hasMainView: z.ZodBoolean;
+        source: z.ZodOptional<z.ZodObject<{
+            kind: z.ZodEnum<{
+                created: "created";
+                builtin: "builtin";
+                github: "github";
+                npm: "npm";
+                archive: "archive";
+                local: "local";
+            }>;
+            location: z.ZodOptional<z.ZodString>;
+            ref: z.ZodOptional<z.ZodString>;
+            subpath: z.ZodOptional<z.ZodString>;
+            version: z.ZodOptional<z.ZodString>;
+            builtinId: z.ZodOptional<z.ZodString>;
+            installedAt: z.ZodOptional<z.ZodString>;
+            updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+        embedUrl: z.ZodOptional<z.ZodString>;
+        primaryShortcut: z.ZodOptional<z.ZodString>;
+        capabilities: z.ZodObject<{
+            agent: z.ZodBoolean;
+            stt: z.ZodBoolean;
+            tts: z.ZodBoolean;
+            cua: z.ZodBoolean;
+            schedule: z.ZodBoolean;
+            mcp: z.ZodBoolean;
+            skills: z.ZodBoolean;
+            workspace: z.ZodBoolean;
+        }, z.core.$strip>;
+        cuaPolicy: z.ZodEnum<{
+            ask: "ask";
+            allow_always: "allow_always";
+            deny: "deny";
+        }>;
+        mode: z.ZodOptional<z.ZodEnum<{
+            ordinary: "ordinary";
+            professional: "professional";
+        }>>;
+        createdAt: z.ZodString;
+        updatedAt: z.ZodString;
+        buildSessionCount: z.ZodNumber;
+        runtimeSessionCount: z.ZodNumber;
+        runningSessionCount: z.ZodNumber;
+        exposedActions: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            name: z.ZodString;
+            description: z.ZodString;
+            mode: z.ZodEnum<{
+                headless: "headless";
+                "ui-rpc": "ui-rpc";
+            }>;
+            handler: z.ZodOptional<z.ZodString>;
+            wakeMode: z.ZodOptional<z.ZodEnum<{
+                floating: "floating";
+                sidebar: "sidebar";
+                app: "app";
+                auto: "auto";
+                none: "none";
+            }>>;
+            timeoutMs: z.ZodOptional<z.ZodNumber>;
+            inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+            outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            readOnly: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const InspectInstallSourceRequestSchema: z.ZodObject<{
+    sourceType: z.ZodEnum<{
+        github: "github";
+        npm: "npm";
+        archive: "archive";
+        local: "local";
+    }>;
+    location: z.ZodString;
+    ref: z.ZodOptional<z.ZodString>;
+    subpath: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const ConfirmInstallAppRequestSchema: z.ZodObject<{
+    stagingId: z.ZodString;
+    candidateIndex: z.ZodOptional<z.ZodNumber>;
+    appId: z.ZodOptional<z.ZodString>;
+    name: z.ZodOptional<z.ZodString>;
+    displayMode: z.ZodEnum<{
+        sidebar: "sidebar";
+        app: "app";
+        both: "both";
+    }>;
+    overwrite: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const CancelInstallStagingRequestSchema: z.ZodObject<{
+    stagingId: z.ZodString;
+}, z.core.$strip>;
+export declare const CancelInstallStagingResultSchema: z.ZodObject<{
+    canceled: z.ZodBoolean;
+}, z.core.$strip>;
+export declare const CheckAppUpdateRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+}, z.core.$strip>;
+export declare const CheckAppUpdateResultSchema: z.ZodObject<{
+    hasUpdate: z.ZodBoolean;
+    currentVersion: z.ZodString;
+    latestVersion: z.ZodOptional<z.ZodString>;
+    reason: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const UpdateInstalledAppRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+}, z.core.$strip>;
+export declare const ListBuiltinAppsResultSchema: z.ZodObject<{
+    builtins: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        description: z.ZodString;
+        version: z.ZodString;
+        category: z.ZodOptional<z.ZodString>;
+        highlights: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        icon: z.ZodOptional<z.ZodString>;
+        iconSvg: z.ZodOptional<z.ZodString>;
+        iconDataUrl: z.ZodOptional<z.ZodString>;
+        capabilities: z.ZodObject<{
+            agent: z.ZodBoolean;
+            stt: z.ZodBoolean;
+            tts: z.ZodBoolean;
+            cua: z.ZodBoolean;
+            schedule: z.ZodBoolean;
+            mcp: z.ZodBoolean;
+            skills: z.ZodBoolean;
+            workspace: z.ZodBoolean;
+        }, z.core.$strip>;
+        hasMainView: z.ZodBoolean;
+        suggestedDisplayMode: z.ZodEnum<{
+            sidebar: "sidebar";
+            app: "app";
+            both: "both";
+        }>;
+        installed: z.ZodBoolean;
+        installedAppId: z.ZodOptional<z.ZodString>;
+        installedVersion: z.ZodOptional<z.ZodString>;
+        hasUpdate: z.ZodBoolean;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const InstallBuiltinAppRequestSchema: z.ZodObject<{
+    builtinId: z.ZodString;
+    displayMode: z.ZodOptional<z.ZodEnum<{
+        sidebar: "sidebar";
+        app: "app";
+        both: "both";
+    }>>;
+    overwrite: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const PickLocalInstallPathRequestSchema: z.ZodObject<{
+    kind: z.ZodEnum<{
+        archive: "archive";
+        directory: "directory";
+    }>;
+}, z.core.$strip>;
+export declare const PickLocalInstallPathResultSchema: z.ZodObject<{
+    path: z.ZodNullable<z.ZodString>;
+}, z.core.$strip>;
+export declare const ListExposedCapabilitiesRequestSchema: z.ZodObject<{
+    appId: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const ListExposedCapabilitiesResultSchema: z.ZodObject<{
+    capabilities: z.ZodArray<z.ZodObject<{
+        appId: z.ZodString;
+        appName: z.ZodString;
+        namespace: z.ZodString;
+        endpoint: z.ZodString;
+        action: z.ZodString;
+        description: z.ZodString;
+        mode: z.ZodEnum<{
+            headless: "headless";
+            "ui-rpc": "ui-rpc";
+        }>;
+        wakeMode: z.ZodOptional<z.ZodEnum<{
+            floating: "floating";
+            sidebar: "sidebar";
+            app: "app";
+            auto: "auto";
+            none: "none";
+        }>>;
+        timeoutMs: z.ZodOptional<z.ZodNumber>;
+        readOnly: z.ZodBoolean;
+        inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+        outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        online: z.ZodBoolean;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const GetCapabilitySchemaRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    action: z.ZodString;
+}, z.core.$strip>;
+export declare const GetCapabilitySchemaResultSchema: z.ZodObject<{
+    capability: z.ZodObject<{
+        appId: z.ZodString;
+        appName: z.ZodString;
+        namespace: z.ZodString;
+        endpoint: z.ZodString;
+        action: z.ZodString;
+        description: z.ZodString;
+        mode: z.ZodEnum<{
+            headless: "headless";
+            "ui-rpc": "ui-rpc";
+        }>;
+        wakeMode: z.ZodOptional<z.ZodEnum<{
+            floating: "floating";
+            sidebar: "sidebar";
+            app: "app";
+            auto: "auto";
+            none: "none";
+        }>>;
+        timeoutMs: z.ZodOptional<z.ZodNumber>;
+        readOnly: z.ZodBoolean;
+        inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+        outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        online: z.ZodBoolean;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const InvokeCapabilityRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    action: z.ZodString;
+    input: z.ZodOptional<z.ZodUnknown>;
+    options: z.ZodOptional<z.ZodObject<{
+        autoWake: z.ZodOptional<z.ZodBoolean>;
+        timeoutMs: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const StartCreateRequestSchema: z.ZodObject<{
+    idea: z.ZodString;
+    mode: z.ZodOptional<z.ZodEnum<{
+        ordinary: "ordinary";
+        professional: "professional";
+    }>>;
+    name: z.ZodOptional<z.ZodString>;
+    skipSelfVerify: z.ZodOptional<z.ZodBoolean>;
+    model: z.ZodOptional<z.ZodObject<{
+        provider: z.ZodString;
+        model: z.ZodString;
+        reasoningEffort: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const StartCreateResultSchema: z.ZodObject<{
+    appId: z.ZodString;
+    appDir: z.ZodString;
+    sessionId: z.ZodString;
+    presetId: z.ZodString;
+}, z.core.$strip>;
+export declare const StartIterateRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    instruction: z.ZodOptional<z.ZodString>;
+    skipSelfVerify: z.ZodOptional<z.ZodBoolean>;
+    model: z.ZodOptional<z.ZodObject<{
+        provider: z.ZodString;
+        model: z.ZodString;
+        reasoningEffort: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const StartIterateResultSchema: z.ZodObject<{
+    sessionId: z.ZodString;
+    presetId: z.ZodString;
+}, z.core.$strip>;
+export declare const GetCreationPromptStatusRequestSchema: z.ZodObject<{
+    sessionId: z.ZodString;
+}, z.core.$strip>;
+export declare const ReadVisualFileRequestSchema: z.ZodObject<{
+    sessionId: z.ZodOptional<z.ZodString>;
+    appId: z.ZodOptional<z.ZodString>;
+    visualPath: z.ZodString;
+}, z.core.$strip>;
+export declare const ReadVisualFileResultSchema: z.ZodObject<{
+    html: z.ZodString;
+    resolvedPath: z.ZodString;
+}, z.core.$strip>;
+export declare const SelectSessionModelRequestSchema: z.ZodObject<{
+    sessionId: z.ZodString;
+    provider: z.ZodString;
+    model: z.ZodString;
+    reasoningEffort: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const SelectSessionModelResultSchema: z.ZodObject<{
+    ok: z.ZodBoolean;
+}, z.core.$strip>;
+export declare const ListHiddenSessionIdsResultSchema: z.ZodObject<{
+    sessionIds: z.ZodArray<z.ZodString>;
+}, z.core.$strip>;
+export declare const EnsureHelperInstalledRequestSchema: z.ZodObject<{
+    relaunch: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const ListHotkeysResultSchema: z.ZodObject<{
+    hotkeys: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        appId: z.ZodString;
+        shortcut: z.ZodString;
+        action: z.ZodEnum<{
+            custom: "custom";
+            "toggle-floating": "toggle-floating";
+            "focus-app": "focus-app";
+        }>;
+        label: z.ZodString;
+        enabled: z.ZodBoolean;
+    }, z.core.$strip>>;
+    conflicts: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        shortcut: z.ZodString;
+        error: z.ZodString;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const SetHotkeyRequestSchema: z.ZodObject<{
+    binding: z.ZodObject<{
+        id: z.ZodString;
+        appId: z.ZodString;
+        shortcut: z.ZodString;
+        action: z.ZodEnum<{
+            custom: "custom";
+            "toggle-floating": "toggle-floating";
+            "focus-app": "focus-app";
+        }>;
+        label: z.ZodString;
+        enabled: z.ZodBoolean;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const SetHotkeyResultSchema: z.ZodObject<{
+    binding: z.ZodObject<{
+        id: z.ZodString;
+        appId: z.ZodString;
+        shortcut: z.ZodString;
+        action: z.ZodEnum<{
+            custom: "custom";
+            "toggle-floating": "toggle-floating";
+            "focus-app": "focus-app";
+        }>;
+        label: z.ZodString;
+        enabled: z.ZodBoolean;
+    }, z.core.$strip>;
+    hotkeys: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        appId: z.ZodString;
+        shortcut: z.ZodString;
+        action: z.ZodEnum<{
+            custom: "custom";
+            "toggle-floating": "toggle-floating";
+            "focus-app": "focus-app";
+        }>;
+        label: z.ZodString;
+        enabled: z.ZodBoolean;
+    }, z.core.$strip>>;
+    conflicts: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        shortcut: z.ZodString;
+        error: z.ZodString;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const RemoveHotkeyRequestSchema: z.ZodObject<{
+    id: z.ZodString;
+}, z.core.$strip>;
+export declare const RemoveHotkeyResultSchema: z.ZodObject<{
+    removed: z.ZodBoolean;
+    hotkeys: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        appId: z.ZodString;
+        shortcut: z.ZodString;
+        action: z.ZodEnum<{
+            custom: "custom";
+            "toggle-floating": "toggle-floating";
+            "focus-app": "focus-app";
+        }>;
+        label: z.ZodString;
+        enabled: z.ZodBoolean;
+    }, z.core.$strip>>;
+    conflicts: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        shortcut: z.ZodString;
+        error: z.ZodString;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const OpenAppFloatingRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    mode: z.ZodOptional<z.ZodEnum<{
+        capsule: "capsule";
+        panel: "panel";
+    }>>;
+    width: z.ZodOptional<z.ZodNumber>;
+    height: z.ZodOptional<z.ZodNumber>;
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+    entry: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const CloseAppFloatingRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+}, z.core.$strip>;
+export declare const AppFloatingResultSchema: z.ZodObject<{
+    ok: z.ZodBoolean;
+    visible: z.ZodBoolean;
+}, z.core.$strip>;
+export declare const SetModeRequestSchema: z.ZodObject<{
+    mode: z.ZodEnum<{
+        ordinary: "ordinary";
+        professional: "professional";
+    }>;
+}, z.core.$strip>;
+export declare const SetModeResultSchema: z.ZodObject<{
+    mode: z.ZodEnum<{
+        ordinary: "ordinary";
+        professional: "professional";
+    }>;
+}, z.core.$strip>;
+export declare const CompleteOnboardingRequestSchema: z.ZodObject<{
+    version: z.ZodNumber;
+    mode: z.ZodEnum<{
+        ordinary: "ordinary";
+        professional: "professional";
+    }>;
+    pluginScopes: z.ZodObject<{
+        betterPtc: z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>;
+        betterAsk: z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>;
+        visualChat: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>>;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const CompleteOnboardingResultSchema: z.ZodObject<{
+    onboardingCompletedVersion: z.ZodNumber;
+    mode: z.ZodEnum<{
+        ordinary: "ordinary";
+        professional: "professional";
+    }>;
+    pluginScopes: z.ZodObject<{
+        betterPtc: z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>;
+        betterAsk: z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>;
+        visualChat: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>>;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const SetPluginScopesRequestSchema: z.ZodObject<{
+    pluginScopes: z.ZodObject<{
+        betterPtc: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>>;
+        betterAsk: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>>;
+        visualChat: z.ZodOptional<z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>>>;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const SetPluginScopesResultSchema: z.ZodObject<{
+    pluginScopes: z.ZodObject<{
+        betterPtc: z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>;
+        betterAsk: z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>;
+        visualChat: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            "app-center-only": "app-center-only";
+        }>>;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const SetAppModelsRequestSchema: z.ZodObject<{
+    primary: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+        provider: z.ZodString;
+        model: z.ZodString;
+        reasoningEffort: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>>;
+    auxiliary: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+        provider: z.ZodString;
+        model: z.ZodString;
+        reasoningEffort: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>>;
+}, z.core.$strip>;
+export declare const SetAppModelsResultSchema: z.ZodObject<{
+    appModels: z.ZodObject<{
+        configured: z.ZodObject<{
+            primary: z.ZodNullable<z.ZodObject<{
+                provider: z.ZodString;
+                model: z.ZodString;
+                reasoningEffort: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
+            auxiliary: z.ZodNullable<z.ZodObject<{
+                provider: z.ZodString;
+                model: z.ZodString;
+                reasoningEffort: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
+        }, z.core.$strip>;
+        effective: z.ZodObject<{
+            primary: z.ZodNullable<z.ZodObject<{
+                provider: z.ZodString;
+                model: z.ZodString;
+                reasoningEffort: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
+            auxiliary: z.ZodNullable<z.ZodObject<{
+                provider: z.ZodString;
+                model: z.ZodString;
+                reasoningEffort: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
+        }, z.core.$strip>;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const SetLlmMaxConcurrencyRequestSchema: z.ZodObject<{
+    maxConcurrency: z.ZodNumber;
+}, z.core.$strip>;
+export declare const SetLlmMaxConcurrencyResultSchema: z.ZodObject<{
+    llmMaxConcurrency: z.ZodNumber;
+    llmQueue: z.ZodObject<{
+        active: z.ZodNumber;
+        queued: z.ZodNumber;
+        maxConcurrency: z.ZodNumber;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const SetDefaultCuaPolicyRequestSchema: z.ZodObject<{
+    policy: z.ZodEnum<{
+        ask: "ask";
+        deny: "deny";
+    }>;
+}, z.core.$strip>;
+export declare const SetDefaultCuaPolicyResultSchema: z.ZodObject<{
+    defaultCuaPolicy: z.ZodEnum<{
+        ask: "ask";
+        deny: "deny";
+    }>;
+}, z.core.$strip>;
+export declare const ResolveApprovalRequestSchema: z.ZodObject<{
+    approvalId: z.ZodString;
+    decision: z.ZodEnum<{
+        allow_always: "allow_always";
+        deny: "deny";
+        allow_once: "allow_once";
+    }>;
+}, z.core.$strip>;
+export declare const ResolveApprovalResultSchema: z.ZodObject<{
+    ok: z.ZodLiteral<true>;
+}, z.core.$strip>;
+export declare const SyncVoiceRemoteResultSchema: z.ZodObject<{
+    voice: z.ZodObject<{
+        sttAvailable: z.ZodBoolean;
+        sttProvider: z.ZodNullable<z.ZodString>;
+        sttIsRemote: z.ZodBoolean;
+        ttsAvailable: z.ZodBoolean;
+        ttsProvider: z.ZodNullable<z.ZodString>;
+        ttsIsRemote: z.ZodBoolean;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const OpenPathInFinderRequestSchema: z.ZodObject<{
+    target: z.ZodEnum<{
+        appDir: "appDir";
+        appsDir: "appsDir";
+        applicationsDir: "applicationsDir";
+        bundle: "bundle";
+    }>;
+    appId: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const OpenPathInFinderResultSchema: z.ZodObject<{
+    opened: z.ZodBoolean;
+    path: z.ZodString;
+}, z.core.$strip>;
+export declare const AutoFixDiagnosticsRequestSchema: z.ZodObject<{
+    checkIds: z.ZodOptional<z.ZodArray<z.ZodString>>;
+}, z.core.$strip>;
+export declare const AutoFixDiagnosticsResultSchema: z.ZodObject<{
+    fixed: z.ZodArray<z.ZodString>;
+    report: z.ZodObject<{
+        checkedAt: z.ZodString;
+        overall: z.ZodEnum<{
+            error: "error";
+            ok: "ok";
+            warn: "warn";
+        }>;
+        checks: z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            title: z.ZodString;
+            status: z.ZodEnum<{
+                error: "error";
+                ok: "ok";
+                warn: "warn";
+            }>;
+            summary: z.ZodString;
+            detail: z.ZodOptional<z.ZodString>;
+            fixable: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>;
+        bridgeUrl: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>;
+}, z.core.$strip>;
+export declare const ConsumePendingNavResultSchema: z.ZodObject<{
+    nav: z.ZodNullable<z.ZodObject<{
+        view: z.ZodEnum<{
+            troubleshoot: "troubleshoot";
+            create: "create";
+            detail: "detail";
+            list: "list";
+        }>;
+        appId: z.ZodOptional<z.ZodString>;
+        sessionId: z.ZodOptional<z.ZodString>;
+        error: z.ZodOptional<z.ZodString>;
+        createdAt: z.ZodString;
+    }, z.core.$strip>>;
+}, z.core.$strip>;

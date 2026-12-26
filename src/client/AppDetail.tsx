@@ -8,6 +8,7 @@
  * - Unified Conversations (`构建与迭代` / `运行记录`).
  */
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { AppCenterApi, AppCenterRenderSlot } from './contract/slots'
 import { EditAppModal } from './EditAppModal'
 import { HotkeyManager } from './HotkeyManager'
 import {
@@ -27,14 +28,15 @@ import {
   TrashIcon,
 } from './icons'
 import { formatText } from './locale'
-import { callAppCenterRpc, openDshSession, resolveAppIconUrl } from './rpc'
+import { resolveAppIconUrl } from './rpc'
 import {
   HIGH_RISK_CAPABILITIES,
   type AppCapabilityKey,
   type AppDetail as AppDetailData,
+  type AppProvidedAction,
   type AppSessionInfo,
   type AppSummary,
-  type DshClientContext,
+  type ExposedCapabilityInfo,
   type GlobalHotkeyBinding,
   type HotkeyConflictInfo,
   type TranslateFn,
@@ -51,7 +53,10 @@ const DISPLAY_AI_CAPABILITIES: readonly AppCapabilityKey[] = [
 ]
 
 export interface AppDetailProps {
-  ctx: DshClientContext
+  api: AppCenterApi
+  openSession: (sessionId: string) => boolean
+  renderSlot?: AppCenterRenderSlot
+  exposedCapabilities?: readonly ExposedCapabilityInfo[]
   t: TranslateFn
   appId: string
   onBack: () => void
@@ -65,6 +70,15 @@ export interface AppDetailProps {
     sessionId: string,
     initialPrompt?: string,
   ) => void
+}
+
+function summarizeSchema(schema?: Record<string, unknown>): string {
+  if (!schema || typeof schema !== 'object') return '{}'
+  try {
+    return JSON.stringify(schema, null, 2)
+  } catch {
+    return '{}'
+  }
 }
 
 function formatUpdatedAt(value?: string | number): string {
@@ -84,7 +98,10 @@ function formatUpdatedAt(value?: string | number): string {
 }
 
 export function AppDetail({
-  ctx,
+  api,
+  openSession,
+  renderSlot,
+  exposedCapabilities,
   t,
   appId,
   onBack,
@@ -117,17 +134,23 @@ export function AppDetail({
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null)
   const confirmTitleId = useId()
 
+  const [detailCaps, setDetailCaps] = useState<ExposedCapabilityInfo[]>([])
+
   const loadDetail = useCallback(async () => {
     setLoading(true)
     try {
-      const [data, hk] = await Promise.all([
-        callAppCenterRpc(ctx, 'getApp', { appId }),
-        callAppCenterRpc(ctx, 'listHotkeys', undefined).catch(() => null),
+      const [data, hk, caps] = await Promise.all([
+        api.getApp(appId),
+        api.listHotkeys().catch(() => null),
+        api.listExposedCapabilities(appId).catch(() => null),
       ])
       setDetail(data)
       if (hk) {
         setHotkeys(hk.hotkeys)
         setHotkeyConflicts(hk.conflicts ?? [])
+      }
+      if (caps && Array.isArray(caps.capabilities)) {
+        setDetailCaps(caps.capabilities)
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -135,14 +158,14 @@ export function AppDetail({
     } finally {
       setLoading(false)
     }
-  }, [ctx, appId])
+  }, [api, appId])
 
   const handleSaveHotkey = async (binding: GlobalHotkeyBinding) => {
     if (hotkeyBusy) return
     setHotkeyBusy(true)
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'setHotkey', { binding })
+      const res = await api.setHotkey(binding)
       setHotkeys(res.hotkeys)
       setHotkeyConflicts(res.conflicts ?? [])
       setNotice({ kind: 'status', text: t('hotkeysSaved') })
@@ -159,7 +182,7 @@ export function AppDetail({
     setHotkeyBusy(true)
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'removeHotkey', { id })
+      const res = await api.removeHotkey(id)
       setHotkeys(res.hotkeys)
       setHotkeyConflicts(res.conflicts ?? [])
       setNotice({ kind: 'status', text: t('hotkeysRemoved') })
@@ -215,7 +238,7 @@ export function AppDetail({
     if (!detail) return
     setBusyAction('launch')
     try {
-      await callAppCenterRpc(ctx, 'launchApp', { appId: detail.app.id })
+      await api.launchApp(detail.app.id)
       setNotice({ kind: 'status', text: formatText(t, 'launchSuccess', { name: detail.app.name }) })
       void loadDetail()
     } catch (err) {
@@ -230,7 +253,7 @@ export function AppDetail({
     if (!detail) return
     setBusyAction('quit')
     try {
-      await callAppCenterRpc(ctx, 'quitApp', { appId: detail.app.id })
+      await api.quitApp(detail.app.id)
       setNotice({ kind: 'status', text: formatText(t, 'quitSuccess', { name: detail.app.name }) })
       void loadDetail()
     } catch (err) {
@@ -246,10 +269,7 @@ export function AppDetail({
     setMenuOpen(false)
     setBusyAction(relaunch ? 'relaunch' : 'repack')
     try {
-      const res = await callAppCenterRpc(ctx, 'repackApp', {
-        appId: detail.app.id,
-        ...(relaunch ? { relaunch: true } : {}),
-      })
+      const res = await api.repackApp(detail.app.id, relaunch ? true : undefined)
       setNotice({
         kind: 'status',
         text: relaunch
@@ -270,7 +290,7 @@ export function AppDetail({
     setBusyAction('checkUpdate')
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'checkAppUpdate', { appId: detail.app.id })
+      const res = await api.checkAppUpdate(detail.app.id)
       setUpdateInfo({
         hasUpdate: res.hasUpdate,
         currentVersion: res.currentVersion,
@@ -295,7 +315,7 @@ export function AppDetail({
     setBusyAction('update')
     setNotice(null)
     try {
-      const res = await callAppCenterRpc(ctx, 'updateInstalledApp', { appId: detail.app.id })
+      const res = await api.updateInstalledApp(detail.app.id)
       setUpdateInfo(null)
       setNotice({
         kind: 'status',
@@ -318,7 +338,7 @@ export function AppDetail({
     if (!detail) return
     setMenuOpen(false)
     try {
-      await callAppCenterRpc(ctx, 'openPathInFinder', { target, appId: detail.app.id })
+      await api.openPathInFinder({ target, appId: detail.app.id })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setNotice({ kind: 'error', text: formatText(t, 'settingsOpenFinderError', { error: msg }) })
@@ -334,7 +354,7 @@ export function AppDetail({
     if (!detail) return
     setBusyAction('delete')
     try {
-      await callAppCenterRpc(ctx, 'deleteApp', { appId: detail.app.id, removeFiles })
+      await api.deleteApp(detail.app.id, removeFiles)
       setConfirmOpen(false)
       onDeleted(detail.app.name)
     } catch (err) {
@@ -364,6 +384,28 @@ export function AppDetail({
     || app?.source?.kind === 'npm'
     || app?.source?.kind === 'builtin',
   )
+  const manifestActions: readonly AppProvidedAction[] = detail?.manifest?.provides?.actions ?? []
+  const liveCapsForApp = (exposedCapabilities ?? []).filter((item) => item.appId === appId)
+  const resolvedCaps: readonly ExposedCapabilityInfo[] =
+    detailCaps.length > 0
+      ? detailCaps
+      : liveCapsForApp.length > 0
+        ? liveCapsForApp
+        : manifestActions.map((act) => ({
+            appId,
+            appName: app?.name ?? appId,
+            namespace: `app.${appId}`,
+            endpoint: `app.${appId}/${act.name}`,
+            action: act.name,
+            description: act.description,
+            mode: act.mode,
+            wakeMode: act.wakeMode,
+            timeoutMs: act.timeoutMs,
+            readOnly: Boolean(act.readOnly),
+            inputSchema: act.inputSchema,
+            outputSchema: act.outputSchema,
+            online: act.mode === 'headless',
+          }))
 
   return (
     <div className="dsh-app-center-view">
@@ -492,6 +534,8 @@ export function AppDetail({
                 </div>
               )}
             </div>
+
+            {renderSlot?.('app-center.header.actions', { activeView: 'detail' })}
           </div>
         )}
       </header>
@@ -661,6 +705,81 @@ export function AppDetail({
                 </div>
               </section>
 
+              {/* Exposed Capabilities (Schema) */}
+              {resolvedCaps.length > 0 && (
+                <section
+                  className="dsh-app-center-detail-capabilities"
+                  aria-label={t('detailCapabilitiesSection')}
+                >
+                  <h2 className="dsh-app-center-settings-label">
+                    {t('detailCapabilitiesSection')}
+                  </h2>
+                  <p className="dsh-app-center-settings-group-hint">
+                    {t('detailCapabilitiesDesc')}
+                  </p>
+                  <div className="dsh-app-center-settings-card">
+                    {resolvedCaps.map((cap) => (
+                      <div key={cap.endpoint} className="dsh-app-center-cap-item">
+                        <div className="dsh-app-center-cap-head">
+                          <div className="dsh-app-center-cap-name-row">
+                            <span className="dsh-app-center-cap-name dsh-app-center-mono">
+                              {cap.endpoint}
+                            </span>
+                            <span
+                              className="dsh-app-center-pill"
+                              data-tone={cap.mode === 'headless' ? 'success' : 'business'}
+                            >
+                              {cap.mode === 'headless'
+                                ? t('detailCapabilityMode_headless')
+                                : t('detailCapabilityMode_uiRpc')}
+                            </span>
+                            <span className="dsh-app-center-pill">
+                              {cap.readOnly
+                                ? t('detailCapabilityReadOnly')
+                                : t('detailCapabilityMutating')}
+                            </span>
+                            {cap.mode === 'ui-rpc' && cap.wakeMode && (
+                              <span className="dsh-app-center-pill">
+                                {formatText(t, 'detailCapabilityWakeMode', { mode: cap.wakeMode })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {cap.description && (
+                          <p className="dsh-app-center-cap-desc">{cap.description}</p>
+                        )}
+                        <div className="dsh-app-center-cap-schemas">
+                          <div className="dsh-app-center-cap-schema-box">
+                            <span className="dsh-app-center-cap-schema-label">
+                              {t('detailCapabilitySchemaInput')}
+                            </span>
+                            <pre className="dsh-app-center-cap-schema-code">
+                              {summarizeSchema(cap.inputSchema)}
+                            </pre>
+                          </div>
+                          {cap.outputSchema && (
+                            <div className="dsh-app-center-cap-schema-box">
+                              <span className="dsh-app-center-cap-schema-label">
+                                {t('detailCapabilitySchemaOutput')}
+                              </span>
+                              <pre className="dsh-app-center-cap-schema-code">
+                                {summarizeSchema(cap.outputSchema)}
+                              </pre>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {detail && (
+                <div className="dsh-app-center-slot-stack">
+                  {renderSlot?.('app-center.app.detail.sections', { app, detail })}
+                </div>
+              )}
+
               {/* Per-App Global Shortcuts */}
               <section className="dsh-app-center-detail-hotkeys" aria-label={t('hotkeysDetailSection')}>
                 <h2 className="dsh-app-center-settings-label">{t('hotkeysDetailSection')}</h2>
@@ -772,7 +891,7 @@ export function AppDetail({
                                   title={t('openRawSession')}
                                   onClick={(e) => {
                                     e.stopPropagation()
-                                    openDshSession(ctx, session.id)
+                                    openSession(session.id)
                                   }}
                                 >
                                   <ExternalLinkIcon size={13} />
@@ -787,7 +906,7 @@ export function AppDetail({
                             key={session.id}
                             type="button"
                             className="dsh-app-center-session-row"
-                            onClick={() => openDshSession(ctx, session.id)}
+                            onClick={() => openSession(session.id)}
                           >
                             <span className="dsh-app-center-session-left">
                               <span
@@ -817,7 +936,7 @@ export function AppDetail({
               </section>
 
               <EditAppModal
-                ctx={ctx}
+                api={api}
                 t={t}
                 app={app}
                 open={editOpen}

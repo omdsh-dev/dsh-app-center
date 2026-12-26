@@ -12,35 +12,43 @@ import React, { useCallback, useMemo, useSyncExternalStore } from 'react'
 import {
   TimelineView as DuiTimelineView,
   parseTimelineData,
-} from '../../packages/dsh-app-ui/src/TimelineView'
-import { getClientService } from './rpc'
-import type { DshClientContext, TranslateFn } from './types'
+} from '../../packages/dsh-app-ui/dist/index.js'
+import type { SessionBridge, TranslateFn } from './types'
 
 const NOOP_SUBSCRIBE = () => () => {}
 const EMPTY_SNAPSHOT = () => undefined
 
-/** Subscribe live to `ctx.sessions` timeline projection + fallback RPC view. */
+export type TimelineSessionSource = Pick<
+  SessionBridge,
+  'subscribeSessions' | 'getSessionsSnapshot' | 'getTimelineFace'
+>
+
+/** Subscribe live to session timeline projection + fallback view. */
 function useSessionTimelineProjection(
-  ctx: DshClientContext,
+  sessionBridge: TimelineSessionSource | undefined,
   sessionId: string,
   fallbackTimeline?: unknown,
 ): { raw: unknown; liveRunning: boolean | undefined } {
-  const sessions = getClientService<DshClientContext['sessions']>(ctx, 'sessions')
-  const list = sessions?.list
-
   const listSnapshot = useSyncExternalStore(
-    useCallback((listener: () => void) => (list ? list.subscribe(listener) : () => {}), [list]),
-    useCallback(() => (list ? list.getSnapshot() : undefined), [list]),
+    useCallback(
+      (listener: () => void) =>
+        sessionBridge ? sessionBridge.subscribeSessions(listener) : NOOP_SUBSCRIBE(),
+      [sessionBridge],
+    ),
+    useCallback(
+      () => (sessionBridge ? sessionBridge.getSessionsSnapshot() : undefined),
+      [sessionBridge],
+    ),
   )
 
   const face = useMemo(() => {
     try {
-      return sessions?.binding?.(sessionId)?.session.projections.faceOf('timeline')
+      return sessionBridge?.getTimelineFace(sessionId)
     } catch {
       return undefined
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- listSnapshot triggers re-check when binding attaches
-  }, [sessions, sessionId, listSnapshot])
+  }, [sessionBridge, sessionId, listSnapshot])
 
   const liveRaw = useSyncExternalStore(
     useCallback((listener: () => void) => (face ? face.subscribe(listener) : NOOP_SUBSCRIBE()), [face]),
@@ -55,7 +63,7 @@ function useSessionTimelineProjection(
 }
 
 export interface TimelineViewProps {
-  ctx: DshClientContext
+  sessionBridge?: TimelineSessionSource
   t: TranslateFn
   sessionId: string
   running: boolean
@@ -72,7 +80,7 @@ export interface TimelineViewProps {
 }
 
 export function TimelineView({
-  ctx,
+  sessionBridge,
   t,
   sessionId,
   running,
@@ -83,7 +91,7 @@ export function TimelineView({
   autoCollapseOnComplete = false,
   className,
 }: TimelineViewProps) {
-  const { raw, liveRunning } = useSessionTimelineProjection(ctx, sessionId, fallbackTimeline)
+  const { raw, liveRunning } = useSessionTimelineProjection(sessionBridge, sessionId, fallbackTimeline)
   const effectiveRunning = liveRunning ?? running
   const locale = useMemo<'zh' | 'en'>(
     () => (t('cancel') === 'Cancel' ? 'en' : 'zh'),
