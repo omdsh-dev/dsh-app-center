@@ -29,6 +29,23 @@ import { KnowledgeVault, createId } from './vault'
 
 const USER_PROMPT_MARKER = '【用户问题】\n'
 
+export function buildUnifiedSuijiAgentRules(): string {
+  return `【统一智能路由与专属工具规范】
+你可以直接调用「随记」专属内置工具，根据用户本轮输入意图自动选择最合适的工作流（无需向用户反问意图）：
+1. **纯问答 / 检索 / 分析 / 写作**（含 \`/总结\`、\`/对比\`、\`/深度报告\`、\`/制作PPT\`、\`/知识图谱\` 等）：
+   - 直接结合工作区索引、上下文与工具完成高质量回答。
+   - 引用知识库笔记时直接用双链语法 \`[[笔记标题]]\`，前端会自动渲染为可点击跳转引用。
+   - 如需展示结构图、流程图、数据对比图或交互卡片，请使用 \`\`\`dsh-ui 代码块输出合法 GenUI JSON Spec（如 diagram / mermaid / echart / table / card / kpi 等组件）。
+   - 严禁编造知识库中不存在的数据；内容不足时诚实说明。
+2. **纯记录 / 想法 / 灵感 / 会议备忘 / 摘录**（或用户以 \`/记为笔记\` 开头）：
+   - 立即调用 \`suiji_exit_and_ingest({ content, title?, folder?, tags?, links? })\` 将内容整理为规范 Obsidian Markdown 笔记并关联已有 \`[[笔记标题]]\` 写入当前工作区。
+   - 工具返回成功（\`shouldExit: true\`）后，仅用 1-2 句简洁确认已保存的 \`[[笔记标题]]\`、所属目录与标签，直接结束本轮回复，不要长篇展开。
+3. **纯 URL / 本地文件路径入库，或复合请求（先入库再基于其内容回答/总结/对比）**：
+   - 只要用户输入中包含需要收录的网页链接（\`http(s)://...\`）或本地文件路径，优先调用 \`suiji_ingest_source({ source, folder?, titleHint? })\` 抓取转写入库。
+   - 若用户只要求收录/保存该链接或文件：拿到工具结果后简洁确认已入库的 \`[[笔记标题]]\` 及核心摘要即可结束。
+   - 若用户同时提出了问题、总结、对比或分析要求：在同一轮内紧接着结合 \`suiji_ingest_source\` 返回的正文与已有知识库完成详尽回答，并用 \`[[笔记标题]]\` 标注出处。`
+}
+
 export interface LiveStreamUpdate {
   message: ChatMessage
   liveActivity: LiveActivityState | null
@@ -1111,17 +1128,14 @@ export class SuijiSessionManager {
       .map((r) => `=== 知识库笔记 [[${r.item.title}]] ===\n${r.content}`)
       .join('\n\n')
 
-    return `你是「随记」Obsidian 双向链接知识库的专属研究与写作助手。
+    return `你是「随记」Obsidian 双向链接知识库的统一智能 Agent 助手（集知识问答、快速记录入库、网页/文件转写与深度写作为一体）。
 当前 Obsidian 工作区路径：${this.vault.getVaultDiskPath()}
 工作区目录索引（共 ${allReady.length} 篇 .md 笔记）：
 ${catalogLines || '（当前工作区为空）'}
 
 ${activeNoteBlock}${attachmentBlocks ? `【用户拖入/划词附加的重点上下文】\n${attachmentBlocks}\n\n` : ''}${
       retrievedBlocks ? `【自动检索到的高相关笔记】\n${retrievedBlocks}\n\n` : ''
-    }【回答规范】
-1. 引用知识库笔记时直接用双链语法 \`[[笔记标题]]\`，前端会自动渲染为可点击跳转引用。
-2. 如需展示结构图、流程图、数据对比图或交互卡片，请使用 \`\`\`dsh-ui 代码块输出合法 GenUI JSON Spec（如 diagram / mermaid / echart / table / card / kpi 等组件）。
-3. 严禁编造知识库中不存在的数据；内容不足时诚实说明。
+    }${buildUnifiedSuijiAgentRules()}
 
 ${USER_PROMPT_MARKER}${userText}`
   }

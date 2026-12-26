@@ -9,6 +9,10 @@ import type { ExportRecord, PptDeckSpec, PptSlide, PptThemeId, WordBlock, WordDo
 
 export interface ArtifactViewerProps {
   record: ExportRecord
+  leftOpen?: boolean
+  rightOpen?: boolean
+  onToggleLeft?: () => void
+  onToggleRight?: () => void
   onBackToNotes: () => void
   onExportDocx: (spec: WordDocumentSpec, record: ExportRecord) => void
   onExportMarkdown: (spec: WordDocumentSpec) => void
@@ -191,6 +195,10 @@ function SlideCanvasBody({
 
 export function ArtifactViewer({
   record,
+  leftOpen = true,
+  rightOpen = true,
+  onToggleLeft,
+  onToggleRight,
   onBackToNotes,
   onExportDocx,
   onExportMarkdown,
@@ -231,6 +239,20 @@ export function ArtifactViewer({
       <div className="sj-center-inner">
         <div className="sj-ctx-bar">
           <div className="sj-ctx-left">
+            {!leftOpen && onToggleLeft && (
+              <button
+                type="button"
+                className="sj-icon-btn sj-pane-toggle-embedded"
+                onClick={onToggleLeft}
+                title="展开目录栏"
+                aria-label="展开目录栏"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                  <path d="M6 2.5v11" />
+                </svg>
+              </button>
+            )}
             <button type="button" className="sj-ghost-btn" onClick={onBackToNotes}>
               ← 返回笔记
             </button>
@@ -255,6 +277,20 @@ export function ArtifactViewer({
             <button type="button" className="sj-primary-btn-sm" onClick={() => onExportDocx(spec, record)}>
               导出 .docx
             </button>
+            {!rightOpen && onToggleRight && (
+              <button
+                type="button"
+                className="sj-icon-btn sj-pane-toggle-embedded"
+                onClick={onToggleRight}
+                title="展开右侧 AI 面板"
+                aria-label="展开右侧 AI 面板"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                  <path d="M10 2.5v11" />
+                </svg>
+              </button>
+            )}
           </div>
         </div>
 
@@ -302,6 +338,20 @@ export function ArtifactViewer({
       <div className="sj-center-inner">
         <div className="sj-ctx-bar">
           <div className="sj-ctx-left">
+            {!leftOpen && onToggleLeft && (
+              <button
+                type="button"
+                className="sj-icon-btn sj-pane-toggle-embedded"
+                onClick={onToggleLeft}
+                title="展开目录栏"
+                aria-label="展开目录栏"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                  <path d="M6 2.5v11" />
+                </svg>
+              </button>
+            )}
             <button type="button" className="sj-ghost-btn" onClick={onBackToNotes}>
               ← 返回笔记
             </button>
@@ -353,6 +403,20 @@ export function ArtifactViewer({
             <button type="button" className="sj-primary-btn-sm" onClick={() => onExportPptx(deck, record)}>
               导出 .pptx
             </button>
+            {!rightOpen && onToggleRight && (
+              <button
+                type="button"
+                className="sj-icon-btn sj-pane-toggle-embedded"
+                onClick={onToggleRight}
+                title="展开右侧 AI 面板"
+                aria-label="展开右侧 AI 面板"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                  <path d="M10 2.5v11" />
+                </svg>
+              </button>
+            )}
           </div>
         </div>
 

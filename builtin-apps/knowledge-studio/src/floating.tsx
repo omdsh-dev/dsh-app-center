@@ -1,36 +1,34 @@
 /**
- * 随记 All-in-One Desktop Floating Capsule (`ui/floating.html` + `ui/dist/floating.js`).
+ * 随记 All-in-One Compact Desktop Floating Capsule (`ui/floating.html` + `ui/dist/floating.js`).
  *
- * Features:
- *   - Compact draggable desktop capsule (`420 × 64` collapsed, smoothly resizes via `window.dshFloating.resize`)
- *   - Drag-drop ANY file/link/text directly onto the capsule (HTML5 drop + native `window.dshFloating.onFilesDropped`)
- *   - Click-toggle OR Press-and-hold zero-TCC Helper voice + text input via `CompactChatDock` (`@deepseek-ai/dsh-app-ui`)
- *   - Official `@changfenhuang/dsh-genui/embed` renderer for ```` ```dsh-ui ```` visual blocks
- *   - Auto-Intent Routing (`classifyCapsuleIntent` via stateless `DSHApp.llm.complete({ role: 'auxiliary', json: true })`):
- *       * Note / Transcription -> expands preview + suggested `[[wikilinks]]` and asks explicit user confirmation
- *         (`整理并加双链入库` / `原文保存` / `改作问答` / `取消`) — NEVER saves silently!
- *       * Q&A / Search -> expands downward and answers via unified hidden-tag DSH session (`vault:global`),
- *         with `在主界面继续` button to focus the main app on that session!
+ * Wave-2 Unified Architecture:
+ *   - Compact rectangular native capsule (`360 × 44` collapsed, max `460px` expanded,
+ *     edge-to-edge single `1px` border inside native `FloatingContainerView`, full-surface drag).
+ *   - Unified Agent Mode: ALL text/voice submissions route through the same hidden-tag
+ *     DSH session (`vault:global`) equipped with `suiji_exit_and_ingest` & `suiji_ingest_source`.
+ *   - Direct file drop (HTML5 drop + native `window.dshFloating.onFilesDropped`) uses fast `IngestPipeline`.
+ *   - Global `#` / `@` / `/` trigger autocomplete (`triggerPlacement="below"`).
+ *   - Live cross-window Obsidian vault sync via `suiji.vault.syncTick.v2` & native theme sync via `window.dshFloating.setTheme`.
  */
 import '@deepseek-ai/dsh-app-ui/styles.css'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   CompactChatDock,
   type CompactDockResponse,
   type VisualBlockPayload,
 } from '@deepseek-ai/dsh-app-ui'
-import { classifyCapsuleIntent } from './capsule-intent'
+import { registerSuijiAgentCapabilityHandlers } from './capability-handlers'
+import { buildSuijiComposerTriggers } from './composer-triggers'
 import { initGenuiAssetBase, renderGenuiVisualBlock } from './components/GenuiVisualBlock'
-import { IngestPipeline, isLikelyUrl } from './ingest'
+import { IngestPipeline } from './ingest'
 import { SuijiSessionManager } from './session-chat'
-import type { CapsuleIntentResult, KnowledgeItem } from './types'
-import { KnowledgeVault } from './vault'
-import { appendWikilinksSection } from './wikilinks'
+import type { KnowledgeItem } from './types'
+import { KnowledgeVault, createId } from './vault'
 
-const CAPSULE_W = 420
-const COLLAPSED_H = 64
-const MAX_EXPANDED_H = 480
+const CAPSULE_W = 360
+const COLLAPSED_H = 44
+const MAX_EXPANDED_H = 460
 
 const vault = new KnowledgeVault()
 const ingest = new IngestPipeline(vault)
@@ -68,12 +66,29 @@ function openMainWorkspace(sessionId?: string | null): void {
   closeCapsule()
 }
 
+function applyCapsuleTheme(theme: 'light' | 'dark'): void {
+  document.documentElement.dataset.theme = theme
+  document.documentElement.style.colorScheme = theme
+  try {
+    window.dshFloating?.setTheme?.(theme)
+  } catch {
+    // ignore
+  }
+}
+
 function syncCapsuleTheme(): void {
   try {
     const qTheme = new URLSearchParams(window.location.search).get('theme')
     if (qTheme === 'dark' || qTheme === 'light') {
-      document.documentElement.dataset.theme = qTheme
-      document.documentElement.style.colorScheme = qTheme
+      applyCapsuleTheme(qTheme)
+    } else if (typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(prefers-color-scheme: dark)')
+      applyCapsuleTheme(mql.matches ? 'dark' : 'light')
+      mql.addEventListener?.('change', (ev) => {
+        if (!new URLSearchParams(window.location.search).get('theme')) {
+          applyCapsuleTheme(ev.matches ? 'dark' : 'light')
+        }
+      })
     }
   } catch {
     // ignore
@@ -81,34 +96,66 @@ function syncCapsuleTheme(): void {
   window.addEventListener('message', (ev: MessageEvent) => {
     const data = ev.data as { type?: string; theme?: string } | null
     if (data && data.type === 'dsh-theme' && (data.theme === 'dark' || data.theme === 'light')) {
-      document.documentElement.dataset.theme = data.theme
-      document.documentElement.style.colorScheme = data.theme
+      applyCapsuleTheme(data.theme)
     }
   })
 }
 
 function FloatingCapsuleApp() {
+  const [vaultVersion, setVaultVersion] = useState(0)
   const [inputVal, setInputVal] = useState('')
   const [busy, setBusy] = useState(false)
   const [dragActive, setDragActive] = useState(false)
   const [response, setResponse] = useState<CompactDockResponse | null>(null)
-  const [qaSessionId, setQaSessionId] = useState<string | null>(null)
+  const [sessionId, setSessionId] = useState<string | null>(null)
 
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const vaultReadyRef = useRef<Promise<unknown> | null>(null)
+
+  const bumpVault = useCallback(() => setVaultVersion((v) => v + 1), [])
 
   useEffect(() => {
     initGenuiAssetBase()
-    void vault.init()
-  }, [])
+    const initPromise = vault.init()
+    vaultReadyRef.current = initPromise
+    void initPromise.then(() => bumpVault())
+
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === 'suiji.vault.syncTick.v2') {
+        void vault.reload().then(() => bumpVault())
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [bumpVault])
+
+  // Register self-runtime `ui-rpc` capability handlers (`exitAndIngestNote`, `ingestSource`)
+  useEffect(() => {
+    return registerSuijiAgentCapabilityHandlers({
+      vault,
+      ingest,
+      ensureReady: () => vaultReadyRef.current || vault.init(),
+      onVaultMutated: () => bumpVault(),
+      sourceRef: '随记悬浮胶囊',
+    })
+  }, [bumpVault])
 
   // Keep native floating window frame synced with rendered content height
+  // (covers both response card AND `#`/`@`/`/` autocomplete popover smoothly)
   useEffect(() => {
     const el = rootRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => {
-      const h = el.scrollHeight
-      requestResize(response && response.status !== 'idle' ? Math.max(h + 6, 160) : COLLAPSED_H)
-    })
+    const syncHeight = () => {
+      const h = Math.ceil(el.scrollHeight)
+      const hasResponse = Boolean(response && response.status !== 'idle')
+      if (hasResponse || h > COLLAPSED_H + 2) {
+        requestResize(Math.max(COLLAPSED_H, h))
+      } else {
+        requestResize(COLLAPSED_H)
+      }
+    }
+    syncHeight()
+    const ro = new ResizeObserver(syncHeight)
     ro.observe(el)
     return () => ro.disconnect()
   }, [response])
@@ -129,123 +176,25 @@ function FloatingCapsuleApp() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [response])
 
+  const allItems = useMemo(() => vault.getIndex().items, [vaultVersion])
+  const folders = useMemo(() => vault.getFolders(), [vaultVersion])
+  const allTags = useMemo(() => vault.getAllTags(), [vaultVersion])
+
+  const triggers = useMemo(
+    () =>
+      buildSuijiComposerTriggers({
+        items: allItems,
+        folders,
+        allTags,
+        attachContextChips: false,
+      }),
+    [allItems, folders, allTags],
+  )
+
   const resetPanel = useCallback(() => {
     setResponse(null)
     requestResize(COLLAPSED_H)
   }, [])
-
-  const runQaTurn = useCallback(
-    async (question: string) => {
-      setBusy(true)
-      setResponse({
-        status: 'streaming',
-        title: '正在检索「随记」知识库…',
-        text: '',
-        onDismiss: resetPanel,
-      })
-
-      try {
-        const res = await sessionMgr.sendPromptInSession({
-          sessionId: qaSessionId,
-          scopeKey: 'vault:global',
-          userText: question,
-          attachments: [],
-        })
-        setQaSessionId(res.sessionId)
-        setResponse({
-          status: 'done',
-          title: '随记问答',
-          text: res.replyText || '已完成检索。',
-          onDismiss: resetPanel,
-          actions: [
-            {
-              id: 'continue-main',
-              label: '在主界面继续',
-              primary: true,
-              onClick: () => openMainWorkspace(res.sessionId),
-            },
-            {
-              id: 'save-qa-note',
-              label: '存为笔记',
-              onClick: () => {
-                void vault
-                  .createNote({
-                    title: question.slice(0, 26),
-                    topic: '',
-                    tags: ['胶囊问答'],
-                    markdown: res.replyText,
-                    sourceRef: '随记悬浮胶囊问答',
-                  })
-                  .then(() => {
-                    setResponse({
-                      status: 'done',
-                      title: '已存入随记知识库',
-                      text: `已保存笔记《${question.slice(0, 26)}》。`,
-                      onDismiss: resetPanel,
-                    })
-                  })
-              },
-            },
-            {
-              id: 'dismiss',
-              label: '收起',
-              onClick: resetPanel,
-            },
-          ],
-        })
-      } catch (err) {
-        setResponse({
-          status: 'error',
-          title: '问答失败',
-          text: err instanceof Error ? err.message : String(err),
-          onDismiss: resetPanel,
-        })
-      } finally {
-        setBusy(false)
-      }
-    },
-    [qaSessionId, resetPanel],
-  )
-
-  const confirmSaveNote = useCallback(
-    async (intent: CapsuleIntentResult, cleaned: boolean) => {
-      const title = (intent.title || intent.rawInput.slice(0, 24) || '随手记').trim()
-      let body = cleaned ? intent.cleanedMarkdown || intent.rawInput : intent.rawInput
-      if (cleaned && intent.suggestedLinks && intent.suggestedLinks.length > 0) {
-        body = appendWikilinksSection(body, intent.suggestedLinks)
-      }
-      const cleanFolder = intent.topic && intent.topic !== '未分类' && intent.topic !== '全部' ? intent.topic : ''
-      const { item } = await vault.createNote({
-        title,
-        topic: cleanFolder,
-        tags: intent.tags && intent.tags.length > 0 ? intent.tags : ['随手记'],
-        summary: intent.summary,
-        markdown: body,
-        sourceType: 'note',
-        sourceRef: '随记悬浮胶囊记录',
-      })
-      setResponse({
-        status: 'done',
-        title: '已入库',
-        text: `已保存为笔记 **[[${item.title}]]**（${item.topic || '根目录'}）。`,
-        onDismiss: resetPanel,
-        actions: [
-          {
-            id: 'open-main',
-            label: '在主界面查看',
-            primary: true,
-            onClick: () => openMainWorkspace(),
-          },
-          {
-            id: 'close-ok',
-            label: '完成',
-            onClick: resetPanel,
-          },
-        ],
-      })
-    },
-    [resetPanel],
-  )
 
   const handleIngestPaths = useCallback(
     async (paths: string[]) => {
@@ -254,7 +203,7 @@ function FloatingCapsuleApp() {
       setResponse({
         status: 'streaming',
         title: `正在解析 ${paths.length} 个文件…`,
-        text: '常见格式零会话转写；未知或复杂格式自动交由后台 Agent 工具解析。',
+        text: '常见格式零会话转写；复杂格式自动交由后台 Agent 工具解析。',
         onDismiss: resetPanel,
       })
 
@@ -265,6 +214,7 @@ function FloatingCapsuleApp() {
           onUpdate: () => {},
           onComplete: (item: KnowledgeItem) => {
             savedTitles.push(item.title)
+            bumpVault()
           },
           onError: (_it, err) => {
             errors.push(err.message)
@@ -293,7 +243,7 @@ function FloatingCapsuleApp() {
         })
       }
     },
-    [resetPanel],
+    [bumpVault, resetPanel],
   )
 
   const handleIngestBrowserFiles = useCallback(
@@ -311,7 +261,10 @@ function FloatingCapsuleApp() {
       for (const f of files) {
         await ingest.ingestBrowserFile(f, '', {
           onUpdate: () => {},
-          onComplete: (item) => savedTitles.push(item.title),
+          onComplete: (item) => {
+            savedTitles.push(item.title)
+            bumpVault()
+          },
           onError: (_it, err) => errors.push(err.message),
         })
       }
@@ -337,7 +290,7 @@ function FloatingCapsuleApp() {
         })
       }
     },
-    [resetPanel],
+    [bumpVault, resetPanel],
   )
 
   // Listen for native Helper `window.dshFloating.onFilesDropped(paths)`
@@ -352,115 +305,127 @@ function FloatingCapsuleApp() {
     }
   }, [handleIngestPaths])
 
+  // Unified Agent Mode submission: handles pure Q&A, pure note (`suiji_exit_and_ingest`),
+  // pure URL/file ingest, and compound URL/file + Q&A (`suiji_ingest_source`) seamlessly!
   const handleSubmitText = useCallback(
     async (rawText: string) => {
       const trimmed = rawText.trim()
       if (!trimmed || busy) return
       setInputVal('')
-
-      // Direct URL drop/paste -> immediately fetch & transcribe
-      if (isLikelyUrl(trimmed)) {
-        setBusy(true)
-        setResponse({
-          status: 'streaming',
-          title: '正在抓取网页并转写…',
-          text: trimmed,
-          onDismiss: resetPanel,
-        })
-        try {
-          const item = await ingest.ingestUrl(trimmed, '', { onUpdate: () => {} })
-          setResponse({
-            status: item.status === 'ready' ? 'done' : 'error',
-            title: item.status === 'ready' ? '网页已转写入库' : '网页抓取失败',
-            text: item.status === 'ready' ? `已保存笔记 **[[${item.title}]]**。\n\n${item.summary}` : item.errorMessage || '失败',
-            onDismiss: resetPanel,
-            actions: [
-              { id: 'open', label: '在主界面查看', primary: true, onClick: () => openMainWorkspace() },
-              { id: 'close', label: '完成', onClick: resetPanel },
-            ],
-          })
-        } finally {
-          setBusy(false)
-        }
-        return
-      }
-
-      // Auto-intent classification via pure stateless auxiliary LLM (ZERO sessions!)
       setBusy(true)
       setResponse({
         status: 'streaming',
-        title: '识别意图（记录 / 问答）…',
+        title: '随记 AI 处理中…',
         text: '',
         onDismiss: resetPanel,
       })
 
       try {
-        const titles = vault.getIndex().items.map((x) => x.title)
-        const folders = vault.getFolders()
-        const classified = await classifyCapsuleIntent(trimmed, titles, folders)
-        setBusy(false)
+        const res = await sessionMgr.sendPromptInSession({
+          sessionId,
+          scopeKey: 'vault:global',
+          userText: trimmed,
+          attachments: [],
+          streamAssistantId: createId('cap'),
+          onSessionCreated: (newSid) => setSessionId(newSid),
+          onStreamUpdate: ({ message, liveActivity }) => {
+            let liveTitle = '随记 AI 处理中…'
+            if (liveActivity?.phase === 'tool') {
+              if (liveActivity.toolName?.includes('exit_and_ingest')) {
+                liveTitle = '正在整理并存入知识库…'
+              } else if (liveActivity.toolName?.includes('ingest_source')) {
+                liveTitle = '正在抓取来源并入库…'
+              } else {
+                liveTitle = liveActivity.detail ? `执行中 · ${liveActivity.detail}` : '正在检索知识库…'
+              }
+            }
+            setResponse({
+              status: 'streaming',
+              title: liveTitle,
+              text: message.text || '',
+              onDismiss: resetPanel,
+            })
+          },
+        })
 
-        if (classified.intent === 'qa') {
-          await runQaTurn(classified.refinedQuestion || trimmed)
-          return
-        }
+        setSessionId(res.sessionId)
+        await vault.reload().catch(() => {})
+        bumpVault()
 
-        // Intent = 'note': ALWAYS ask explicit user confirmation before saving!
-        const linksPreview =
-          classified.suggestedLinks && classified.suggestedLinks.length > 0
-            ? `\n\n**推荐双链**：${classified.suggestedLinks.map((l) => `[[${l}]]`).join(' · ')}`
-            : ''
-        const folderLabel = classified.topic && classified.topic !== '未分类' ? classified.topic : '根目录'
-        const previewMd = `**${classified.title || '随手记'}** · \`${folderLabel}\`\n\n${
-          classified.cleanedMarkdown || trimmed
-        }${linksPreview}`
+        const usedIngestTool = res.messages.some((m) =>
+          (m.tools || []).some(
+            (t) =>
+              t.name.includes('exit_and_ingest') ||
+              t.name.includes('ingest_source') ||
+              t.name === 'exitAndIngestNote' ||
+              t.name === 'ingestSource',
+          ),
+        )
 
         setResponse({
-          status: 'confirm',
-          title: '识别为「记录 / 转录」，确认入库方式',
-          text: previewMd,
+          status: 'done',
+          title: usedIngestTool ? '已处理并同步知识库' : '随记助手',
+          text: res.replyText || '已完成。',
           onDismiss: resetPanel,
           actions: [
             {
-              id: 'save-clean',
-              label: '整理并加双链入库',
+              id: 'continue-main',
+              label: '在主界面继续',
               primary: true,
-              onClick: () => void confirmSaveNote(classified, true),
+              onClick: () => openMainWorkspace(res.sessionId),
             },
+            ...(!usedIngestTool && res.replyText.trim()
+              ? [
+                  {
+                    id: 'save-qa-note',
+                    label: '存为笔记',
+                    onClick: () => {
+                      void vault
+                        .createNote({
+                          title: trimmed.slice(0, 26),
+                          topic: '',
+                          tags: ['胶囊问答'],
+                          markdown: res.replyText,
+                          sourceRef: '随记悬浮胶囊对话',
+                        })
+                        .then(() => {
+                          bumpVault()
+                          setResponse({
+                            status: 'confirm',
+                            title: '已存入随记知识库',
+                            text: `已保存笔记 **[[${trimmed.slice(0, 26)}]]**。`,
+                            onDismiss: resetPanel,
+                          })
+                        })
+                    },
+                  },
+                ]
+              : []),
             {
-              id: 'save-raw',
-              label: '原文保存',
-              onClick: () => void confirmSaveNote(classified, false),
-            },
-            {
-              id: 'switch-qa',
-              label: '改作问答',
-              onClick: () => void runQaTurn(trimmed),
-            },
-            {
-              id: 'cancel',
-              label: '取消',
+              id: 'dismiss',
+              label: '收起',
               onClick: resetPanel,
             },
           ],
         })
       } catch (err) {
-        setBusy(false)
         setResponse({
           status: 'error',
-          title: '意图识别失败',
+          title: '处理失败',
           text: err instanceof Error ? err.message : String(err),
           onDismiss: resetPanel,
         })
+      } finally {
+        setBusy(false)
       }
     },
-    [busy, confirmSaveNote, resetPanel, runQaTurn],
+    [bumpVault, busy, resetPanel, sessionId],
   )
 
   const renderVisualBlock = useCallback(
     (payload: VisualBlockPayload, idx: number) =>
-      renderGenuiVisualBlock(payload, idx, qaSessionId || undefined),
-    [qaSessionId],
+      renderGenuiVisualBlock(payload, idx, sessionId || undefined),
+    [sessionId],
   )
 
   return (
@@ -491,38 +456,25 @@ function FloatingCapsuleApp() {
       }}
     >
       <CompactChatDock
+        variant="compact-rect"
+        triggerPlacement="below"
+        triggers={triggers}
         value={inputVal}
         onChange={setInputVal}
         onSubmit={handleSubmitText}
         onStop={() => {
-          if (qaSessionId) void sessionMgr.cancelSession(qaSessionId)
+          if (sessionId) void sessionMgr.cancelSession(sessionId)
           setBusy(false)
         }}
-        placeholder={dragActive ? '松开文件立即转写入「随记」…' : '说想法、问知识库，或拖入任意文件…'}
+        placeholder={dragActive ? '松开文件立即转写入库…' : '问知识库、记想法，或输入 # @ /…'}
         isRunning={busy}
         autoFocus
         showVoice
-        elevated
+        elevated={false}
         locale="zh"
         response={response}
         responsePlacement="below"
         renderVisualBlock={renderVisualBlock}
-        leading={
-          <button
-            type="button"
-            className="sj-capsule-drag-grip"
-            title="拖动悬浮胶囊（双击打开主界面）"
-            aria-label="拖动悬浮胶囊"
-            onMouseDown={(e) => {
-              if (e.button !== 0 || e.detail >= 2) return
-              window.dshFloating?.startDrag?.()
-              void window.DSHApp?.window?.startDrag?.().catch(() => {})
-            }}
-            onDoubleClick={() => openMainWorkspace(qaSessionId)}
-          >
-            <span className="sj-grip-dots" aria-hidden="true" />
-          </button>
-        }
         trailingExtra={
           <button
             type="button"

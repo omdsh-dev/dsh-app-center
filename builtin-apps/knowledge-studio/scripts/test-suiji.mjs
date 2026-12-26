@@ -67,6 +67,8 @@ try {
   const ingestMod = await loadTsModule('src/ingest.ts', 'ingest.mjs')
   const vaultMod = await loadTsModule('src/vault.ts', 'vault.mjs')
   const mdRoundtrip = await loadTsModule('src/markdown-roundtrip.ts', 'markdown-roundtrip.mjs')
+  const capHandlers = await loadTsModule('src/capability-handlers.ts', 'capability-handlers.mjs')
+  const composerTriggers = await loadTsModule('src/composer-triggers.ts', 'composer-triggers.mjs')
 
   // --- 1. Native Obsidian Frontmatter, Aliases, Wikilinks & ![[embed]] ---
   const sampleMd = `---
@@ -505,11 +507,15 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
   assert.equal(manifest.runtime.floating.entry, 'ui/floating.html')
+  assert.equal(manifest.runtime.floating.width, 360)
+  assert.equal(manifest.runtime.floating.height, 44)
   assert.equal(manifest.runtime.hotkeys[0].shortcut, 'Alt+Space')
 
   assert.ok(Array.isArray(manifest.provides?.actions), 'app.json must declare provides.actions')
   const searchAction = manifest.provides.actions.find((a) => a.name === 'searchNotes')
   const openAction = manifest.provides.actions.find((a) => a.name === 'openNote')
+  const exitIngestAction = manifest.provides.actions.find((a) => a.name === 'exitAndIngestNote')
+  const ingestSourceAction = manifest.provides.actions.find((a) => a.name === 'ingestSource')
   assert.equal(searchAction?.title, '搜索笔记')
   assert.equal(searchAction?.mode, 'headless')
   assert.equal(searchAction?.readOnly, true)
@@ -524,6 +530,149 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(openAction?.allowOtherApps, true)
   assert.equal(openAction?.allowDsh, false)
   assert.equal(openAction?.allowPlugins, true)
+
+  // --- 6. Wave-2 Self-Runtime Dedicated Tools (`suiji_exit_and_ingest` & `suiji_ingest_source`) ---
+  assert.equal(exitIngestAction?.title, '退出并入库')
+  assert.equal(exitIngestAction?.runtimeToolName, 'suiji_exit_and_ingest')
+  assert.equal(exitIngestAction?.mode, 'ui-rpc')
+  assert.equal(exitIngestAction?.exposeToSelfRuntime, true)
+  assert.equal(exitIngestAction?.allowDsh, false)
+  assert.equal(exitIngestAction?.allowOtherApps, false)
+  assert.equal(exitIngestAction?.allowPlugins, false)
+
+  assert.equal(ingestSourceAction?.title, '按地址入库')
+  assert.equal(ingestSourceAction?.runtimeToolName, 'suiji_ingest_source')
+  assert.equal(ingestSourceAction?.mode, 'ui-rpc')
+  assert.equal(ingestSourceAction?.exposeToSelfRuntime, true)
+  assert.equal(ingestSourceAction?.allowDsh, false)
+  assert.equal(ingestSourceAction?.allowOtherApps, false)
+  assert.equal(ingestSourceAction?.allowPlugins, false)
+
+  // Live handler execution: exitAndIngestNote
+  const mutatedItems = []
+  const exitRes = await capHandlers.handleExitAndIngestNote(
+    {
+      vault: obsVault,
+      ingest: testIngest,
+      onVaultMutated: (it) => mutatedItems.push(it.id),
+    },
+    {
+      title: '随记统一 Agent 备忘',
+      folder: '设计',
+      tags: ['#Agent', '双链'],
+      links: ['年度项目总览'],
+      content: '统一 Agent 支持纯问答、纯入库与 URL 复合问答。',
+    },
+  )
+  assert.equal(exitRes.saved, true)
+  assert.equal(exitRes.shouldExit, true)
+  assert.equal(exitRes.title, '随记统一 Agent 备忘')
+  assert.equal(exitRes.path, '设计/随记统一 Agent 备忘.md')
+  assert.equal(exitRes.folder, '设计')
+  assert.deepEqual(exitRes.tags, ['Agent', '双链'])
+  assert.ok(lsStore.get('suiji.vault.syncTick.v2'), 'exitAndIngestNote must update suiji.vault.syncTick.v2')
+  assert.ok(mutatedItems.includes('设计/随记统一 Agent 备忘.md'))
+  const savedExitBody = await obsVault.getNoteContent(obsVault.getItemById('设计/随记统一 Agent 备忘.md'))
+  assert.ok(savedExitBody.includes('[[年度项目总览]]'), 'exitAndIngestNote must append requested wikilinks')
+
+  // Live handler execution: ingestSource (URL + local file path)
+  globalThis.window.DSHApp.net = {
+    fetch: async (url) => ({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      url,
+      contentType: 'text/html; charset=utf-8',
+      headers: {},
+      body: '<html><head><title>DSH 技术解读</title></head><body><article><p>DSH 支持统一 Agent 工具调用与本地 Obsidian 知识库双向链接沉淀，大幅提升端侧研究效率与工作流闭环。</p></article></body></html>',
+      byteLength: 180,
+    }),
+  }
+  const urlIngestRes = await capHandlers.handleIngestSource(
+    {
+      vault: obsVault,
+      ingest: testIngest,
+      onVaultMutated: (it) => mutatedItems.push(it.id),
+    },
+    {
+      source: 'https://example.com/dsh-article',
+      folder: '研究笔记',
+      titleHint: 'DSH 网页入库笔记',
+    },
+  )
+  assert.equal(urlIngestRes.ingested, true)
+  assert.equal(urlIngestRes.title, 'DSH 网页入库笔记')
+  assert.ok(urlIngestRes.path.endsWith('.md'))
+  assert.equal(urlIngestRes.folder, '研究笔记')
+  assert.ok(urlIngestRes.content.length > 0, 'ingestSource must return content for compound follow-up Q&A')
+
+  diskFiles.set('/tmp/suiji-source-sample.txt', '本地样本文档内容：探讨端侧增量检索与图谱布局。')
+  const fileIngestRes = await capHandlers.handleIngestSource(
+    { vault: obsVault, ingest: testIngest },
+    { source: '/tmp/suiji-source-sample.txt', folder: '' },
+  )
+  assert.equal(fileIngestRes.ingested, true)
+  assert.ok(fileIngestRes.content.length > 0)
+
+  // --- 7. Global `#` / `@` / `/` Composer Triggers Builder ---
+  const chipTriggers = composerTriggers.buildSuijiComposerTriggers({
+    items: obsVault.getIndex().items,
+    folders: obsVault.getFolders(),
+    allTags: obsVault.getAllTags(),
+    attachContextChips: true,
+  })
+  assert.deepEqual(
+    chipTriggers.map((t) => t.char),
+    ['#', '@', '/'],
+  )
+  const hashTrigger = chipTriggers.find((t) => t.char === '#')
+  const atTrigger = chipTriggers.find((t) => t.char === '@')
+  const slashTrigger = chipTriggers.find((t) => t.char === '/')
+  assert.ok(hashTrigger.items.length > 0, '# trigger must list vault tags with counts')
+  assert.ok(hashTrigger.items.every((it) => it.insertText.startsWith('#') && it.insertText.endsWith(' ')))
+  assert.ok(atTrigger.items.some((it) => it.kind === 'note' && it.chip), '@ trigger with attachContextChips must provide chips')
+  assert.ok(atTrigger.items.some((it) => it.kind === 'folder' && it.chip), '@ trigger must include folders')
+  assert.equal(atTrigger.onSelect?.(atTrigger.items[0]), 'consume')
+  assert.deepEqual(
+    slashTrigger.items.map((it) => it.label),
+    ['/总结', '/对比', '/深度报告', '/制作PPT', '/知识图谱', '/记为笔记'],
+  )
+
+  const inlineTriggers = composerTriggers.buildSuijiComposerTriggers({
+    items: obsVault.getIndex().items,
+    folders: obsVault.getFolders(),
+    allTags: obsVault.getAllTags(),
+    attachContextChips: false,
+  })
+  const inlineAt = inlineTriggers.find((t) => t.char === '@')
+  const firstNoteOpt = inlineAt.items.find((it) => it.kind === 'note')
+  assert.ok(firstNoteOpt.insertText.startsWith('@[['), 'inline @ trigger must insert @[[Note]]')
+  assert.equal(firstNoteOpt.chip, undefined)
+
+  // --- 8. Wave-2 Layout, Unlimited Resizable Sidebars, Embedded Topbar & Unified Prompt Checks ---
+  const mainSrc = readFileSync(join(ROOT, 'src', 'main.tsx'), 'utf8')
+  assert.equal(mainSrc.includes('maxWidth={400}'), false, 'left ResizablePanel must omit maxWidth')
+  assert.equal(mainSrc.includes('maxWidth={680}'), false, 'right ResizablePanel must omit maxWidth')
+  assert.ok(mainSrc.includes('registerSuijiAgentCapabilityHandlers'), 'main.tsx must register Wave-2 capability handlers')
+
+  const floatingSrc = readFileSync(join(ROOT, 'src', 'floating.tsx'), 'utf8')
+  assert.ok(floatingSrc.includes('variant="compact-rect"'), 'floating.tsx must use compact-rect variant')
+  assert.ok(floatingSrc.includes('triggerPlacement="below"'), 'floating.tsx must set triggerPlacement="below"')
+  assert.ok(floatingSrc.includes('registerSuijiAgentCapabilityHandlers'), 'floating.tsx must register Wave-2 capability handlers')
+  assert.ok(floatingSrc.includes('setTheme'), 'floating.tsx must sync theme via window.dshFloating.setTheme')
+
+  const floatingCss = readFileSync(join(ROOT, 'ui', 'floating.css'), 'utf8')
+  assert.equal(/padding:\s*6px/.test(floatingCss), false, 'ui/floating.css must remove outer padding: 6px')
+
+  const mainCss = readFileSync(join(ROOT, 'ui', 'styles.css'), 'utf8')
+  assert.ok(
+    /:root\[data-shell="embedded"\]\s*\.sj-topbar\s*\{[^}]*display:\s*none/.test(mainCss),
+    'ui/styles.css must hide .sj-topbar in embedded mode',
+  )
+
+  const sessionChatSrc = readFileSync(join(ROOT, 'src', 'session-chat.ts'), 'utf8')
+  assert.ok(sessionChatSrc.includes('suiji_exit_and_ingest'), 'session-chat.ts must instruct suiji_exit_and_ingest')
+  assert.ok(sessionChatSrc.includes('suiji_ingest_source'), 'session-chat.ts must instruct suiji_ingest_source')
 
   // Test headless handler `handlers/search-notes.mjs` via child process stdin/stdout
   const handlerPath = join(ROOT, searchAction.handler)

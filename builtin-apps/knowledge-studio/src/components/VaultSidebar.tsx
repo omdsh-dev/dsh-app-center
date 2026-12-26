@@ -62,6 +62,7 @@ export interface VaultSidebarProps {
   onSwitchVault: (path: string) => void
   onSwitchDefaultVault: () => void
   onToggleCapsule: () => void
+  onCollapseLeft?: () => void
 }
 
 function formatCompactVaultPath(path: string, isDefault?: boolean): string {
@@ -104,6 +105,7 @@ export function VaultSidebar({
   onSwitchVault,
   onSwitchDefaultVault,
   onToggleCapsule,
+  onCollapseLeft,
 }: VaultSidebarProps) {
   const [vaultMenuOpen, setVaultMenuOpen] = useState(false)
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({})
@@ -576,7 +578,7 @@ export function VaultSidebar({
         )}
       </div>
 
-      {/* 2. Top Primary Home Nav Item */}
+      {/* 2. Top Primary Home Nav Item + Embedded Sidebar Collapse Toggle */}
       <div className="sj-nav-primary">
         <button
           type="button"
@@ -589,6 +591,20 @@ export function VaultSidebar({
           </svg>
           <span>主页</span>
         </button>
+        {onCollapseLeft && (
+          <button
+            type="button"
+            className="sj-icon-btn sj-pane-toggle-embedded"
+            onClick={onCollapseLeft}
+            title="收起目录栏"
+            aria-label="收起目录栏"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+              <rect x="2" y="2.5" width="12" height="11" rx="2" />
+              <path d="M6 2.5v11" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* 3. Quiet Search Input */}

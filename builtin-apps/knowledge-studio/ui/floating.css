@@ -1,71 +1,59 @@
 /* ==========================================================================
- * 随记 All-in-One Desktop Floating Capsule (`ui/floating.html`)
- * Clean, calm, concentric tray capsule aligned with /uiux-design.
+ * 随记 Compact Rectangular Desktop Floating Capsule (`ui/floating.html`)
+ * Fills native `FloatingContainerView` (360×44, 10px radius) edge-to-edge
+ * with a single crisp 1px border and ZERO outer padding or shadow halo.
  * ========================================================================== */
 
 html, body, #floating-root {
   margin: 0;
   padding: 0;
+  width: 100%;
   background: transparent;
   overflow: hidden;
 }
 
 .sj-capsule-root {
-  padding: 6px;
-  border-radius: 18px;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: transparent;
   transition: box-shadow 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sj-capsule-root.is-drag-over {
-  box-shadow: inset 0 0 0 2px var(--dui-accent, #4176E6);
-}
-
-.sj-capsule-drag-grip {
-  appearance: none;
-  flex: none;
-  width: 22px;
-  height: 30px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: grab;
-  -webkit-app-region: drag;
-  padding: 0;
-}
-
-.sj-capsule-drag-grip:active { cursor: grabbing; }
-.sj-capsule-drag-grip:hover { background: var(--dui-bg-hover, rgba(15, 23, 42, 0.05)); }
-
-.sj-grip-dots {
-  width: 4px;
-  height: 14px;
-  border-radius: 2px;
-  background: radial-gradient(circle, currentColor 1.2px, transparent 1.3px) 0 0 / 4px 4.5px repeat-y;
-  color: var(--dui-ink-3, #767D8C);
-  opacity: 0.7;
+  box-shadow: inset 0 0 0 1.5px var(--dui-accent);
 }
 
 .sj-capsule-close {
   appearance: none;
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--dui-ink-3, #767D8C);
-  font-size: 16px;
+  color: var(--dui-ink-3);
+  font-size: 15px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 110ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 110ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 110ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sj-capsule-root:hover .sj-capsule-close,
+.sj-capsule-root:focus-within .sj-capsule-close {
+  opacity: 0.92;
 }
 
 .sj-capsule-close:hover {
-  background: var(--dui-bg-hover, rgba(15, 23, 42, 0.06));
-  color: var(--dui-ink-1, #14161A);
+  opacity: 1;
+  background: var(--dui-bg-hover);
+  color: var(--dui-ink-1);
 }

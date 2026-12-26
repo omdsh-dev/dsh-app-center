@@ -17,9 +17,12 @@ import {
   formatSessionTitle,
   type ChatMessage,
   type CitationTarget,
+  type ContextChipItem,
   type HistorySessionItem,
   type LiveActivityState,
 } from '@deepseek-ai/dsh-app-ui'
+import { registerSuijiAgentCapabilityHandlers } from './capability-handlers'
+import { buildSuijiComposerTriggers } from './composer-triggers'
 import { ArtifactViewer } from './components/ArtifactViewer'
 import { initGenuiAssetBase } from './components/GenuiVisualBlock'
 import { HomeHub } from './components/HomeHub'
@@ -217,6 +220,28 @@ function SuijiApp() {
   const allTags = useMemo(() => vault.getAllTags(), [vaultVersion])
   const backlinkIndex = useMemo(() => vault.getBacklinkIndex(), [vaultVersion])
 
+  const homeTriggers = useMemo(
+    () =>
+      buildSuijiComposerTriggers({
+        items: allItems,
+        folders,
+        allTags,
+        attachContextChips: false,
+      }),
+    [allItems, folders, allTags],
+  )
+
+  const rightTriggers = useMemo(
+    () =>
+      buildSuijiComposerTriggers({
+        items: allItems,
+        folders,
+        allTags,
+        attachContextChips: true,
+      }),
+    [allItems, folders, allTags],
+  )
+
   const activeNote = useMemo(
     () => (activeNoteId ? vault.getItemById(activeNoteId) || null : null),
     [vaultVersion, activeNoteId],
@@ -286,7 +311,7 @@ function SuijiApp() {
       return undefined
     }
 
-    const dispose = caps.registerHandler('openNote', async (rawInput) => {
+    const disposeOpen = caps.registerHandler('openNote', async (rawInput) => {
       const input = rawInput && typeof rawInput === 'object' ? rawInput : {}
       const reqPath = typeof input.path === 'string' ? input.path.trim() : ''
       const reqTitle = typeof input.title === 'string' ? input.title.trim() : ''
@@ -322,8 +347,24 @@ function SuijiApp() {
       }
     })
 
+    const disposeAgentCaps = registerSuijiAgentCapabilityHandlers({
+      vault,
+      ingest,
+      ensureReady: () => vaultReadyRef.current || vault.init(),
+      onVaultMutated: (item) => {
+        bumpVault()
+        if (activeViewRef.current === 'note' && activeNoteIdRef.current === item.id) {
+          void vault.getNoteContent(item).then((md) => {
+            if (activeNoteIdRef.current === item.id) setActiveNoteMd(md)
+          })
+        }
+      },
+      sourceRef: '随记 AI 智能入库',
+    })
+
     return () => {
-      dispose()
+      disposeOpen()
+      disposeAgentCaps()
     }
   }, [bumpVault, handleSelectNote])
 
@@ -579,13 +620,6 @@ function SuijiApp() {
       },
     }),
     [bumpVault],
-  )
-
-  const handleHomeSubmitInput = useCallback(
-    (rawText: string) => {
-      void runIngestTask(() => ingest.ingestQuickInput(rawText, '', makeIngestCallbacks()))
-    },
-    [makeIngestCallbacks, runIngestTask],
   )
 
   const handleDropBrowserFiles = useCallback(
@@ -904,6 +938,60 @@ function SuijiApp() {
     }
   }, [])
 
+  const handleAddContextChip = useCallback(async (chip: ContextChipItem) => {
+    if (chip.id.startsWith('note:')) {
+      const noteId = chip.id.slice('note:'.length)
+      const item = vault.getItemById(noteId)
+      if (!item) return
+      const content = await vault.getNoteContent(item)
+      setAttachments((prev) => {
+        if (prev.some((a) => a.noteId === item.id)) return prev
+        return [
+          ...prev,
+          {
+            id: createId('att'),
+            kind: 'note',
+            label: item.title,
+            noteId: item.id,
+            content,
+            meta: item.topic || '根目录',
+          },
+        ]
+      })
+      return
+    }
+    if (chip.id.startsWith('folder:')) {
+      const folderPath = chip.id.slice('folder:'.length)
+      const prefix = `${folderPath}/`
+      const folderNotes = vault
+        .getIndex()
+        .items.filter((it) => it.topic === folderPath || it.topic.startsWith(prefix))
+        .slice(0, 8)
+      const chunks: string[] = []
+      let used = 0
+      for (const note of folderNotes) {
+        const md = await vault.getNoteContent(note)
+        const block = `### [[${note.title}]] (${note.notePath})\n${md.slice(0, 2400)}`
+        if (used + block.length > 10000) break
+        chunks.push(block)
+        used += block.length
+      }
+      setAttachments((prev) => {
+        if (prev.some((a) => a.id === chip.id)) return prev
+        return [
+          ...prev,
+          {
+            id: chip.id,
+            kind: 'file',
+            label: chip.label,
+            content: chunks.join('\n\n') || `目录「${folderPath}」中暂无笔记。`,
+            meta: chip.meta,
+          },
+        ]
+      })
+    }
+  }, [])
+
   const handleSendSelectionToAi = useCallback((selectedText: string, sourceTitle: string, sourceNoteId: string) => {
     setRightOpen(true)
     setAttachments((prev) => [
@@ -1027,6 +1115,14 @@ function SuijiApp() {
         setChatTimeline(res.timeline ?? null)
         if (!activeSessionId) setThreadTitle(formatSessionTitle(trimmed, '随记 AI 对话'))
         await refreshSessions(res.sessionId)
+        // Reload vault so notes created by `suiji_exit_and_ingest` or `suiji_ingest_source` appear live
+        await vault.reload().catch(() => {})
+        bumpVault()
+        const curId = activeNoteIdRef.current
+        if (curId) {
+          const cur = vault.getItemById(curId)
+          if (cur) setActiveNoteMd(await vault.getNoteContent(cur))
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         setChatError(msg)
@@ -1043,7 +1139,18 @@ function SuijiApp() {
         setChatLiveActivity(null)
       }
     },
-    [activeNoteId, activeSessionId, activeView, attachments, chatRunning, refreshSessions],
+    [activeNoteId, activeSessionId, activeView, attachments, bumpVault, chatRunning, refreshSessions],
+  )
+
+  // HomeHub unified omnibox -> opens Right AI panel & streams in the unified Agent session!
+  const handleHomeSubmitInput = useCallback(
+    (rawText: string) => {
+      const trimmed = rawText.trim()
+      if (!trimmed) return
+      setRightOpen(true)
+      void handleSendChat(trimmed)
+    },
+    [handleSendChat],
   )
 
   const handleStopChat = useCallback(() => {
@@ -1088,7 +1195,7 @@ function SuijiApp() {
       toast('悬浮胶囊需要最新 DSH Helper 支持（快捷键 Alt+Space）', 'info')
       return
     }
-    void fn({ entry: 'ui/floating.html', width: 420, height: 64, mode: 'capsule', alwaysOnTop: true }).catch((err) =>
+    void fn({ entry: 'ui/floating.html', width: 360, height: 44, mode: 'capsule', alwaysOnTop: true }).catch((err) =>
       toast(`无法打开悬浮胶囊：${err instanceof Error ? err.message : String(err)}`, 'error'),
     )
   }, [])
@@ -1216,8 +1323,7 @@ function SuijiApp() {
         <ResizablePanel
           side="left"
           defaultWidth={244}
-          minWidth={196}
-          maxWidth={400}
+          minWidth={160}
           storageKey="suiji-left-width"
           collapsed={!leftOpen}
           handleLabel="调整左侧目录栏宽度"
@@ -1260,6 +1366,7 @@ function SuijiApp() {
             onSwitchVault={(p) => void handleSwitchVault(p)}
             onSwitchDefaultVault={() => void handleSwitchDefaultVault()}
             onToggleCapsule={handleToggleCapsule}
+            onCollapseLeft={() => setLeftOpen(false)}
           />
         </ResizablePanel>
 
@@ -1267,6 +1374,10 @@ function SuijiApp() {
           {activeView === 'artifact' && activeExport ? (
             <ArtifactViewer
               record={activeExport}
+              leftOpen={leftOpen}
+              rightOpen={rightOpen}
+              onToggleLeft={() => setLeftOpen((v) => !v)}
+              onToggleRight={() => setRightOpen((v) => !v)}
               onBackToNotes={() => {
                 setActiveExportId(null)
                 setActiveView(activeNoteId ? 'note' : 'home')
@@ -1298,6 +1409,10 @@ function SuijiApp() {
               relatedExports={relatedExports}
               highlightQuery={highlightQuery}
               onClearHighlight={() => setHighlightQuery(null)}
+              leftOpen={leftOpen}
+              rightOpen={rightOpen}
+              onToggleLeft={() => setLeftOpen((v) => !v)}
+              onToggleRight={() => setRightOpen((v) => !v)}
               onGoHome={handleSelectHome}
               onChangeViewMode={setViewMode}
               onSaveNote={(patch) => void handleSaveNote(patch)}
@@ -1324,6 +1439,12 @@ function SuijiApp() {
               allTags={allTags}
               backlinks={backlinkIndex}
               ingestingCount={ingestingCount}
+              chatRunning={chatRunning}
+              triggers={homeTriggers}
+              leftOpen={leftOpen}
+              rightOpen={rightOpen}
+              onToggleLeft={() => setLeftOpen((v) => !v)}
+              onToggleRight={() => setRightOpen((v) => !v)}
               onSubmitInput={handleHomeSubmitInput}
               onPickFiles={() => void handlePickFiles()}
               onDropFiles={handleDropBrowserFiles}
@@ -1336,8 +1457,7 @@ function SuijiApp() {
         <ResizablePanel
           side="right"
           defaultWidth={380}
-          minWidth={290}
-          maxWidth={680}
+          minWidth={240}
           storageKey="suiji-right-width"
           collapsed={!rightOpen}
           handleLabel="调整右侧 AI 对话栏宽度"
@@ -1356,6 +1476,9 @@ function SuijiApp() {
             elapsedSec={elapsedSec}
             lastError={chatError}
             attachments={attachments}
+            triggers={rightTriggers}
+            onAddContextChip={(chip) => void handleAddContextChip(chip)}
+            onCollapseRight={() => setRightOpen(false)}
             onSelectSession={(sid) => void handleSelectSession(sid)}
             onNewSession={handleNewSession}
             onDeleteSession={(sid) => void handleDeleteSession(sid)}

@@ -32,8 +32,8 @@
     "floating": {
       "enabled": true,
       "entry": "ui/floating.html",
-      "width": 420,
-      "height": 64,
+      "width": 360,
+      "height": 44,
       "mode": "capsule",
       "alwaysOnTop": true,
       "shortcut": "Alt+Space",
@@ -166,6 +166,109 @@
             "highlighted": { "type": "boolean" }
           },
           "required": ["opened", "path", "title"]
+        }
+      },
+      {
+        "name": "exitAndIngestNote",
+        "title": "退出并入库",
+        "runtimeToolName": "suiji_exit_and_ingest",
+        "description": "将用户的随手记录、想法、备忘或整理好的 Markdown 笔记直接保存为当前 Obsidian 工作区的标准 .md 双链笔记，并返回保存结果以简洁结束本轮对话。",
+        "mode": "ui-rpc",
+        "wakeMode": "auto",
+        "readOnly": false,
+        "exposeToSelfRuntime": true,
+        "allowOtherApps": false,
+        "allowDsh": false,
+        "allowPlugins": false,
+        "timeoutMs": 15000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "content": {
+              "type": "string",
+              "description": "要入库的 Markdown 笔记正文（无需重复一级标题）"
+            },
+            "title": {
+              "type": "string",
+              "description": "可选：精炼中文笔记标题（留空时从正文首行自动生成）"
+            },
+            "folder": {
+              "type": "string",
+              "description": "可选：目标目录相对路径（留空表示根目录，支持多级目录如 产品方案/2026）"
+            },
+            "tags": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "可选：标签列表（不带 # 前缀）"
+            },
+            "links": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "可选：需关联的已有笔记标题列表（自动追加 [[双向链接]]）"
+            }
+          },
+          "required": ["content"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "saved": { "type": "boolean" },
+            "shouldExit": { "type": "boolean" },
+            "title": { "type": "string" },
+            "path": { "type": "string" },
+            "folder": { "type": "string" },
+            "tags": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "required": ["saved", "shouldExit", "title", "path"]
+        }
+      },
+      {
+        "name": "ingestSource",
+        "title": "按地址入库",
+        "runtimeToolName": "suiji_ingest_source",
+        "description": "抓取网页链接（http(s)://...）或解析本地文件路径并转写为标准 Obsidian .md 双链笔记存入知识库，返回标题、路径、目录、摘要与正文，便于直接确认入库或在同轮中继续基于其内容作答。",
+        "mode": "ui-rpc",
+        "wakeMode": "auto",
+        "readOnly": false,
+        "exposeToSelfRuntime": true,
+        "allowOtherApps": false,
+        "allowDsh": false,
+        "allowPlugins": false,
+        "timeoutMs": 60000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "description": "网页 URL（http:// 或 https://）或本地文件绝对路径"
+            },
+            "folder": {
+              "type": "string",
+              "description": "可选：目标目录相对路径（留空表示根目录）"
+            },
+            "titleHint": {
+              "type": "string",
+              "description": "可选：建议的笔记标题"
+            }
+          },
+          "required": ["source"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "ingested": { "type": "boolean" },
+            "title": { "type": "string" },
+            "path": { "type": "string" },
+            "folder": { "type": "string" },
+            "summary": { "type": "string" },
+            "content": { "type": "string" }
+          },
+          "required": ["ingested", "title", "path", "folder", "summary", "content"]
         }
       }
     ]

@@ -27,6 +27,10 @@ export interface NoteEditorPaneProps {
   relatedExports: ExportRecord[]
   highlightQuery?: string | null
   onClearHighlight?: () => void
+  leftOpen?: boolean
+  rightOpen?: boolean
+  onToggleLeft?: () => void
+  onToggleRight?: () => void
   onGoHome: () => void
   onChangeViewMode: (mode: NoteViewMode) => void
   onSaveNote: (patch: { title: string; topic: string; tags: string[]; markdown: string }) => void
@@ -54,6 +58,10 @@ export function NoteEditorPane({
   relatedExports,
   highlightQuery,
   onClearHighlight,
+  leftOpen = true,
+  rightOpen = true,
+  onToggleLeft,
+  onToggleRight,
   onGoHome,
   onChangeViewMode,
   onSaveNote,
@@ -404,6 +412,20 @@ export function NoteEditorPane({
     <div ref={containerRef} className="sj-center-inner" onMouseUp={handleSourceMouseUp}>
       <div className="sj-ctx-bar">
         <div className="sj-ctx-left">
+          {!leftOpen && onToggleLeft && (
+            <button
+              type="button"
+              className="sj-icon-btn sj-pane-toggle-embedded"
+              onClick={onToggleLeft}
+              title="展开目录栏"
+              aria-label="展开目录栏"
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                <path d="M6 2.5v11" />
+              </svg>
+            </button>
+          )}
           <button type="button" className="sj-ghost-btn" onClick={onGoHome}>
             主页
           </button>
@@ -484,6 +506,20 @@ export function NoteEditorPane({
           >
             <TrashIcon size={14} />
           </button>
+          {!rightOpen && onToggleRight && (
+            <button
+              type="button"
+              className="sj-icon-btn sj-pane-toggle-embedded"
+              onClick={onToggleRight}
+              title="展开右侧 AI 面板"
+              aria-label="展开右侧 AI 面板"
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                <path d="M10 2.5v11" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
 

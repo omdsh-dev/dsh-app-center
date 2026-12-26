@@ -399,6 +399,7 @@ export interface DSHNativeMeta {
 export interface DSHFloatingGlobal {
   resize(width: number, height: number): void
   close(): void
+  setTheme?(theme: 'light' | 'dark'): void
   setPosition?(x: number, y: number): void
   startDrag?(): void
   onFilesDropped?(cb: (paths: string[]) => void): () => void

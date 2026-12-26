@@ -12,6 +12,7 @@ import {
   AgentOutputView,
   type ChatMessage,
   type CitationTarget,
+  type ComposerTriggerConfig,
   type ContextChipItem,
   type HistorySessionItem,
   type LiveActivityState,
@@ -35,6 +36,9 @@ export interface RightAgentPaneProps {
   elapsedSec: number
   lastError: string | null
   attachments: ContextAttachment[]
+  triggers?: ComposerTriggerConfig[]
+  onAddContextChip?: (chip: ContextChipItem) => void
+  onCollapseRight?: () => void
   onSelectSession: (sessionId: string) => void
   onNewSession: () => void
   onDeleteSession: (sessionId: string) => void | Promise<void>
@@ -85,6 +89,9 @@ export function RightAgentPane({
   elapsedSec,
   lastError,
   attachments,
+  triggers,
+  onAddContextChip,
+  onCollapseRight,
   onSelectSession,
   onNewSession,
   onDeleteSession,
@@ -169,6 +176,22 @@ export function RightAgentPane({
           showHeader
           threadTitle={threadTitle}
           scopeLabel={scopeHint}
+          headerActions={
+            onCollapseRight ? (
+              <button
+                type="button"
+                className="dui-icon-btn dui-icon-btn-sm sj-pane-toggle-embedded"
+                onClick={onCollapseRight}
+                title="收起右侧 AI 面板"
+                aria-label="收起右侧 AI 面板"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                  <path d="M10 2.5v11" />
+                </svg>
+              </button>
+            ) : undefined
+          }
           sessions={sessions}
           activeSessionId={activeSessionId || undefined}
           onSelectSession={onSelectSession}
@@ -178,8 +201,8 @@ export function RightAgentPane({
           onTogglePinSession={onTogglePinSession}
           messages={messages}
           timeline={timeline}
-          emptyTitle="随时检索全库或撰写文档"
-          emptyDescription="将左侧任意笔记拖到这里，或在正文划词「丢给右侧 AI」附加重点上下文。"
+          emptyTitle="随时问答、记灵感或分析链接"
+          emptyDescription="拖入左侧笔记、划词引用，或直接输入 # 标签 / @ 引用 / 命令。"
           quickPrompts={QUICK_PROMPTS}
           renderVisualBlock={renderVisualBlock}
           onCitationClick={onCitationClick}
@@ -189,9 +212,11 @@ export function RightAgentPane({
           lastError={lastError}
           contextChips={contextChips}
           onRemoveContextChip={onRemoveAttachment}
+          onAddContextChip={onAddContextChip}
+          triggers={triggers}
           showComposer
           showVoice
-          placeholder="问知识库任何问题，或要求生成笔记 / Word / PPT…"
+          placeholder="问知识库、随手记灵感、贴链接分析…（输入 # @ / 触发补全）"
           onSend={onSend}
           onStop={onStop}
         />

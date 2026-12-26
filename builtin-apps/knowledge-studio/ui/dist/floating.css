@@ -1,4 +1,4 @@
-/* ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/styles.css */
+/* ../../packages/dsh-app-ui/src/styles.css */
 :root {
   color-scheme: light dark;
   --dui-font-sans:
@@ -2231,10 +2231,14 @@
   padding: 8px clamp(12px, 3vw, 22px) 14px;
   background: var(--dui-bg-base);
 }
-.dui-composer-card {
+.dui-composer-anchor {
+  position: relative;
   width: 100%;
   max-width: var(--dsh-chat-content-width, 760px);
   margin: 0 auto;
+}
+.dui-composer-card {
+  width: 100%;
   border-radius: 16px;
   background: var(--dui-bg-composer);
   box-shadow: var(--dui-shadow-composer);
@@ -2443,6 +2447,10 @@
   flex-direction: column;
   gap: 8px;
 }
+.dui-dock-anchor {
+  position: relative;
+  width: 100%;
+}
 .dui-dock-shell {
   display: flex;
   flex-direction: column;
@@ -2458,6 +2466,234 @@
 }
 .dui-dock-shell:focus-within {
   box-shadow: var(--dui-shadow-composer-focus);
+}
+.dui-compact-dock-rect {
+  gap: 6px;
+}
+.dui-compact-dock-rect .dui-dock-shell,
+.dui-compact-dock-rect.dui-compact-dock-elevated .dui-dock-shell {
+  min-height: 44px;
+  padding: 6px 8px 6px 10px;
+  gap: 4px;
+  border-radius: var(--dui-radius-md);
+  border: 1px solid var(--dui-line-1);
+  background: var(--dui-bg-base);
+  box-shadow: none;
+  transition: border-color var(--dui-dur-fast) var(--dui-ease);
+}
+.dui-compact-dock-rect .dui-dock-shell:focus-within {
+  border-color: color-mix(in srgb, var(--dui-accent) 52%, var(--dui-line-1));
+  box-shadow: none;
+}
+.dui-compact-dock-rect .dui-dock-input-row {
+  min-height: 30px;
+  gap: 6px;
+}
+.dui-compact-dock-rect .dui-dock-textarea {
+  min-height: 26px;
+  padding: 3px 2px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.dui-compact-dock-rect .dui-composer-send {
+  width: 28px;
+  height: 28px;
+}
+.dui-compact-dock-rect .dui-dock-response {
+  border-radius: var(--dui-radius-md);
+  border: 1px solid var(--dui-line-1);
+  box-shadow: none;
+}
+.dui-compact-dock-rect .dui-trigger-popover[data-placement=below] {
+  position: relative;
+  top: auto;
+  bottom: auto;
+  margin-top: 4px;
+  border-radius: var(--dui-radius-md);
+  border: 1px solid var(--dui-line-1);
+  box-shadow: none;
+}
+@keyframes dui-trigger-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.dui-trigger-popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--dui-radius-lg);
+  background: var(--dui-bg-base);
+  box-shadow: var(--dui-shadow-popover);
+  overflow: hidden;
+  animation: dui-trigger-enter var(--dui-dur-fast) var(--dui-ease);
+}
+.dui-trigger-popover[data-placement=above] {
+  bottom: calc(100% + 6px);
+}
+.dui-trigger-popover[data-placement=below] {
+  top: calc(100% + 6px);
+}
+.dui-trigger-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--dui-line-hairline);
+  background: var(--dui-bg-subtle);
+}
+.dui-trigger-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dui-trigger-char-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--dui-radius-xs);
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  color: var(--dui-ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  flex: none;
+}
+.dui-trigger-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dui-ink-2);
+  white-space: nowrap;
+}
+.dui-trigger-query {
+  font-size: 11.5px;
+  color: var(--dui-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dui-trigger-hint {
+  flex: none;
+  font-size: 11px;
+  color: var(--dui-ink-4);
+  white-space: nowrap;
+}
+.dui-trigger-list {
+  max-height: 224px;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dui-trigger-item {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--dui-radius-sm);
+  background: transparent;
+  color: var(--dui-ink-1);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+.dui-trigger-item:hover {
+  background: var(--dui-bg-hover);
+}
+.dui-trigger-item[data-active=true] {
+  background: var(--dui-bg-selected);
+}
+.dui-trigger-item-lead {
+  flex: none;
+  width: 18px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dui-ink-3);
+}
+.dui-trigger-item[data-active=true] .dui-trigger-item-lead {
+  color: var(--dui-accent);
+}
+.dui-trigger-item-icon {
+  flex: none;
+}
+.dui-trigger-item-glyph {
+  font-family: var(--dui-font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.dui-trigger-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dui-trigger-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.dui-trigger-item-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dui-ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dui-trigger-item-meta {
+  flex: none;
+  font-size: 11px;
+  color: var(--dui-ink-3);
+  background: var(--dui-bg-subtle);
+  padding: 1px 6px;
+  border-radius: var(--dui-radius-xs);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dui-trigger-item-desc {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--dui-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dui-trigger-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 10px;
+  font-size: 12px;
+  color: var(--dui-ink-3);
 }
 .dui-dock-input-row {
   display: flex;
