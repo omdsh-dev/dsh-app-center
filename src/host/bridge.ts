@@ -5875,7 +5875,7 @@ export class CapabilityBridge {
             ...(previewText ? { preview: previewText } : {}),
             messageCount: nextMessageCount,
           })
-          this.sendJson(res, 200, { ok: true, sessionId, requestId, result })
+          this.sendJson(res, 200, { ok: true, sessionId, requestId, mode, result })
           return
         }
 
@@ -5936,6 +5936,18 @@ export class CapabilityBridge {
               // best-effort timeline projection
             }
           }
+          let st: Record<string, unknown> | null = null
+          if (typeof controller.state === 'function') {
+            try {
+              const rawState = await controller.state({ sessionId }, signal)
+              if (rawState && typeof rawState === 'object') {
+                st = rawState as Record<string, unknown>
+              }
+            } catch {
+              // best-effort running state hydration
+            }
+          }
+          const running = Boolean(st?.running ?? st?.busy ?? st?.active)
           const tag = this.registry.getSessionTag(sessionId)
           this.sendJson(res, 200, {
             ok: true,
@@ -5944,6 +5956,8 @@ export class CapabilityBridge {
             scopeKey: tag?.scopeKey,
             pinned: Boolean(tag?.pinned),
             ...(typeof tag?.messageCount === 'number' ? { messageCount: tag.messageCount } : {}),
+            running,
+            state: st ?? null,
             messages,
             lastAssistantText,
             timeline,

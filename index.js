@@ -10798,7 +10798,7 @@ ${promptText}` : promptText;
             ...previewText ? { preview: previewText } : {},
             messageCount: nextMessageCount
           });
-          this.sendJson(res, 200, { ok: true, sessionId, requestId, result });
+          this.sendJson(res, 200, { ok: true, sessionId, requestId, mode, result });
           return;
         }
         if (action === "cancel" && method === "POST") {
@@ -10850,6 +10850,17 @@ ${promptText}` : promptText;
             } catch {
             }
           }
+          let st = null;
+          if (typeof controller.state === "function") {
+            try {
+              const rawState = await controller.state({ sessionId }, signal);
+              if (rawState && typeof rawState === "object") {
+                st = rawState;
+              }
+            } catch {
+            }
+          }
+          const running = Boolean(st?.running ?? st?.busy ?? st?.active);
           const tag = this.registry.getSessionTag(sessionId);
           this.sendJson(res, 200, {
             ok: true,
@@ -10858,6 +10869,8 @@ ${promptText}` : promptText;
             scopeKey: tag?.scopeKey,
             pinned: Boolean(tag?.pinned),
             ...typeof tag?.messageCount === "number" ? { messageCount: tag.messageCount } : {},
+            running,
+            state: st ?? null,
             messages,
             lastAssistantText,
             timeline,

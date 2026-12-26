@@ -181,7 +181,55 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
       return sendJson(200, { ok: true, sessionId: 'sess-100', deleted: true })
     }
     if (req.method === 'POST' && url.pathname === '/v1/agent/sessions/sess-100/prompt') {
-      return sendJson(200, { ok: true, accepted: true, text: jsonBody?.text, mode: jsonBody?.mode || 'default' })
+      const mode = jsonBody?.mode === 'steer' ? 'steer' : 'queue'
+      return sendJson(200, {
+        ok: true,
+        sessionId: 'sess-100',
+        requestId: 'req-mock-1',
+        mode,
+        accepted: true,
+        text: jsonBody?.text,
+        attachments: jsonBody?.attachments,
+      })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/agent/sessions/sess-100/select-model') {
+      return sendJson(200, {
+        ok: true,
+        model: {
+          provider: jsonBody?.provider,
+          model: jsonBody?.model,
+          ...(jsonBody?.reasoningEffort ? { reasoningEffort: jsonBody.reasoningEffort } : {}),
+        },
+      })
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/agent/model-catalog') {
+      return sendJson(200, {
+        ok: true,
+        catalog: {
+          default: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' },
+          routableProviders: ['deepseek'],
+          groups: [
+            {
+              id: 'deepseek',
+              name: 'DeepSeek',
+              models: [
+                {
+                  id: 'deepseek-v4-flash',
+                  name: 'DeepSeek-V4-Flash',
+                  reasoning: {
+                    efforts: [
+                      { id: 'low', name: 'Low' },
+                      { id: 'high', name: 'High' },
+                    ],
+                    defaultEffort: 'high',
+                  },
+                },
+              ],
+            },
+          ],
+          failures: [],
+        },
+      })
     }
     if (req.method === 'POST' && url.pathname === '/v1/agent/sessions/sess-100/cancel') {
       return sendJson(200, { ok: true, canceled: true })
@@ -200,6 +248,11 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
       return sendJson(200, {
         ok: true,
         sessionId: 'sess-100',
+        running: true,
+        state: {
+          running: true,
+          model: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' },
+        },
         cursor: 4,
         hasMore: false,
         lastAssistantText: fullReply,
@@ -821,6 +874,55 @@ describe('DSH App SDK & CLI', () => {
 
     const models = await client.agent.listModels()
     assert.equal(models.models.length, 2)
+
+    // Model catalog, session model selection, steer/queue helpers, and running-state hydration
+    const catalogRes = await client.agent.getModelCatalog()
+    assert.equal(catalogRes.ok, true)
+    assert.equal(catalogRes.catalog.default?.provider, 'deepseek')
+    assert.equal(catalogRes.catalog.default?.model, 'deepseek-v4-flash')
+    assert.deepEqual(catalogRes.catalog.routableProviders, ['deepseek'])
+    assert.equal(catalogRes.catalog.groups.length, 1)
+    assert.deepEqual(catalogRes.catalog.failures, [])
+
+    const selectedRes = await client.agent.selectModel('sess-100', {
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      reasoningEffort: 'low',
+    })
+    assert.equal(selectedRes.ok, true)
+    assert.deepEqual(selectedRes.model, {
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      reasoningEffort: 'low',
+    })
+
+    await assert.rejects(
+      () => client.agent.selectModel('', { provider: 'deepseek', model: 'deepseek-v4-flash' }),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
+    await assert.rejects(
+      () => client.agent.selectModel('sess-100', { provider: 'deepseek' }),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
+
+    const steered = await client.agent.steer('sess-100', 'Interrupt with new focus', {
+      attachments: [{ type: 'file', path: 'notes/a.md' }],
+    })
+    assert.equal(steered.ok, true)
+    assert.equal(steered.mode, 'steer')
+    assert.equal(steered.text, 'Interrupt with new focus')
+    assert.deepEqual(steered.attachments, [{ type: 'file', path: 'notes/a.md' }])
+
+    const queued = await client.agent.queue('sess-100', 'Follow up afterwards', {
+      attachments: [{ type: 'file', path: 'notes/b.md' }],
+    })
+    assert.equal(queued.ok, true)
+    assert.equal(queued.mode, 'queue')
+    assert.equal(queued.text, 'Follow up afterwards')
+    assert.deepEqual(queued.attachments, [{ type: 'file', path: 'notes/b.md' }])
+
+    assert.equal(msgs.running, true)
+    assert.equal(msgs.state?.running, true)
 
     // WebSocket subscribe + auto-reconnect test
     const received = []

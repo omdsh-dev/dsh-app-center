@@ -7066,3 +7066,177 @@ process.stdin.on('end', () => {
     dirs.cleanup()
   }
 })
+
+test('CapabilityBridge + SDK: model-catalog, select-model, steer/queue prompt modes, and GET /messages running-state hydration', async () => {
+  const dirs = makeTempDirs()
+  const { ctx, prompts } = makeMockCtx()
+  const modelSwitches = []
+  let mockSessionState = {
+    running: true,
+    model: { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' },
+  }
+  let stateShouldThrow = false
+
+  ctx.sessionController.modelCatalog = async () => ({
+    default: { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' },
+    routableProviders: ['deepseek'],
+    groups: [
+      {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        models: [
+          {
+            id: 'deepseek-chat',
+            name: 'DeepSeek Chat',
+            reasoning: {
+              defaultEffort: 'high',
+              efforts: [
+                { id: 'low', name: 'Low' },
+                { id: 'high', name: 'High' },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+    failures: [],
+  })
+  ctx.sessionController.selectModel = async (req) => {
+    modelSwitches.push(req)
+    return { ok: true }
+  }
+  ctx.sessionController.state = async () => {
+    if (stateShouldThrow) {
+      throw new Error('simulated transient state lookup failure')
+    }
+    return mockSessionState
+  }
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry, { approvalTimeoutMs: 5_000 })
+  const bridge = new CapabilityBridge(ctx, registry, permissions, { wsPollIntervalMs: 50 })
+
+  try {
+    const status = await bridge.start()
+    const draft = registry.createDraftApp({ idea: 'Model & Steer Sync App', name: 'Sync Tester' })
+    const otherApp = registry.createDraftApp({ idea: 'Other App', name: 'Other Tester' })
+
+    // Unauthenticated /v1/agent/model-catalog is rejected with 401
+    const unauthCat = await fetch(`${status.httpUrl}/v1/agent/model-catalog`)
+    assert.equal(unauthCat.status, 401)
+
+    const sdk = createDSHApp({
+      httpUrl: status.httpUrl,
+      wsUrl: status.wsUrl,
+      appId: draft.appId,
+      appToken: draft.appToken,
+    })
+
+    // 1. GET /v1/agent/model-catalog via SDK returns exact ModelCatalogPayload
+    const catRes = await sdk.agent.getModelCatalog()
+    assert.equal(catRes.ok, true)
+    assert.deepEqual(catRes.catalog.default, {
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      reasoningEffort: 'high',
+    })
+    assert.deepEqual(catRes.catalog.routableProviders, ['deepseek'])
+    assert.equal(catRes.catalog.groups.length, 1)
+    assert.equal(catRes.catalog.groups[0].models[0].id, 'deepseek-chat')
+    assert.deepEqual(catRes.catalog.failures, [])
+
+    // 2. Create session & switch model via SDK agent.selectModel
+    const created = await sdk.agent.createSession({ preset: 'ptc', title: 'Sync Chat' })
+    assert.equal(created.ok, true)
+    const sessionId = created.sessionId
+
+    const switchCountBefore = modelSwitches.length
+    const selected = await sdk.agent.selectModel(sessionId, {
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      reasoningEffort: 'low',
+    })
+    assert.equal(selected.ok, true)
+    assert.deepEqual(selected.model, {
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      reasoningEffort: 'low',
+    })
+    assert.equal(modelSwitches.length, switchCountBefore + 1)
+    assert.deepEqual(modelSwitches.at(-1), {
+      sessionId,
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      reasoningEffort: 'low',
+    })
+
+    // Cross-app select-model is rejected with 403
+    const otherSdk = createDSHApp({
+      httpUrl: status.httpUrl,
+      wsUrl: status.wsUrl,
+      appId: otherApp.appId,
+      appToken: otherApp.appToken,
+    })
+    await assert.rejects(
+      () => otherSdk.agent.selectModel(sessionId, { provider: 'deepseek', model: 'deepseek-chat' }),
+      (err) => err.status === 403,
+    )
+
+    // 3. Steer & Queue prompt modes via SDK return { ok, sessionId, requestId, mode, result }
+    const steerRes = await sdk.agent.steer(sessionId, 'Switch angle right now', {
+      attachments: [{ type: 'file', path: 'notes/plan.md' }],
+    })
+    assert.equal(steerRes.ok, true)
+    assert.equal(steerRes.sessionId, sessionId)
+    assert.ok(typeof steerRes.requestId === 'string' && steerRes.requestId.length > 0)
+    assert.equal(steerRes.mode, 'steer')
+    assert.ok('result' in steerRes)
+    assert.equal(prompts.at(-1)?.req.mode, 'steer')
+    assert.equal(prompts.at(-1)?.req.content.length, 2)
+
+    const queueRes = await sdk.agent.queue(sessionId, 'Run next after current turn', {
+      attachments: [{ type: 'file', path: 'notes/next.md' }],
+    })
+    assert.equal(queueRes.ok, true)
+    assert.equal(queueRes.sessionId, sessionId)
+    assert.ok(typeof queueRes.requestId === 'string' && queueRes.requestId.length > 0)
+    assert.equal(queueRes.mode, 'queue')
+    assert.ok('result' in queueRes)
+    assert.equal(prompts.at(-1)?.req.mode, 'queue')
+    assert.equal(prompts.at(-1)?.req.content.length, 2)
+
+    // 4. GET /v1/agent/sessions/:id/messages hydrates running + state across states & error fallback
+    const msgRunning = await sdk.agent.getMessages(sessionId)
+    assert.equal(msgRunning.ok, true)
+    assert.equal(msgRunning.running, true)
+    assert.deepEqual(msgRunning.state, mockSessionState)
+
+    mockSessionState = { busy: true }
+    const msgBusy = await sdk.agent.getMessages(sessionId)
+    assert.equal(msgBusy.running, true)
+    assert.deepEqual(msgBusy.state, { busy: true })
+
+    mockSessionState = { active: true }
+    const msgActive = await sdk.agent.getMessages(sessionId)
+    assert.equal(msgActive.running, true)
+    assert.deepEqual(msgActive.state, { active: true })
+
+    mockSessionState = { running: false }
+    const msgIdle = await sdk.agent.getMessages(sessionId)
+    assert.equal(msgIdle.running, false)
+    assert.deepEqual(msgIdle.state, { running: false })
+
+    stateShouldThrow = true
+    const msgFallback = await sdk.agent.getMessages(sessionId)
+    assert.equal(msgFallback.ok, true)
+    assert.equal(msgFallback.running, false)
+    assert.equal(msgFallback.state, null)
+  } finally {
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})

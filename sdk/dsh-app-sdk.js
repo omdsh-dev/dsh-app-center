@@ -570,6 +570,14 @@
           body: { text, attachments, mode },
         })
       },
+      async steer(sessionId, text, { attachments } = {}) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await agent.prompt(sessionId, { text, attachments, mode: 'steer' })
+      },
+      async queue(sessionId, text, { attachments } = {}) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        return await agent.prompt(sessionId, { text, attachments, mode: 'queue' })
+      },
       async cancel(sessionId) {
         if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
         return await request('POST', `/v1/agent/sessions/${encodeURIComponent(sessionId)}/cancel`, {
@@ -625,6 +633,22 @@
           messages: Array.isArray(waited?.messages) ? waited.messages : [],
           records: Array.isArray(waited?.records) ? waited.records : [],
         }
+      },
+      async getModelCatalog() {
+        return await request('GET', '/v1/agent/model-catalog')
+      },
+      async selectModel(sessionId, { provider, model, reasoningEffort } = {}) {
+        if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
+        if (!provider || !model) {
+          throw new DSHBridgeError('INVALID_ARG', 'provider and model are required for agent.selectModel')
+        }
+        return await request('POST', `/v1/agent/sessions/${encodeURIComponent(sessionId)}/select-model`, {
+          body: {
+            provider,
+            model,
+            ...(reasoningEffort ? { reasoningEffort } : {}),
+          },
+        })
       },
       async listModels() {
         return await request('GET', '/v1/agent/models')

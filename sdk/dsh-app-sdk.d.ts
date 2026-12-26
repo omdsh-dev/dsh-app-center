@@ -291,10 +291,50 @@ export interface DSHAppEmbedConfig {
 
 export type LlmModelRole = 'primary' | 'auxiliary'
 
-export interface LlmModelSelection {
+export interface ModelSelection {
   provider: string
   model: string
   reasoningEffort?: string
+}
+
+export type LlmModelSelection = ModelSelection
+
+export interface ModelReasoningEffort {
+  id: string
+  name: string
+  description?: string
+}
+
+export interface ModelReasoningSpec {
+  efforts: ModelReasoningEffort[]
+  defaultEffort?: string
+}
+
+export interface ModelCatalogItem {
+  id: string
+  name: string
+  description?: string
+  supportsVision?: boolean
+  reasoning?: ModelReasoningSpec
+}
+
+export interface ModelProviderGroup {
+  id: string
+  name: string
+  models: ModelCatalogItem[]
+}
+
+export interface ModelCatalogFailure {
+  id: string
+  name: string
+  message: string
+}
+
+export interface ModelCatalogPayload {
+  default: ModelSelection | null
+  routableProviders: string[]
+  groups: ModelProviderGroup[]
+  failures: ModelCatalogFailure[]
 }
 
 export type LlmImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp'
@@ -403,24 +443,7 @@ export interface LlmModelsResult {
     auxiliary: LlmModelSelection | null
   }
   llmQueue?: LlmQueueStats
-  catalog: {
-    default: LlmModelSelection | null
-    routableProviders: string[]
-    groups: Array<{
-      id: string
-      name: string
-      models: Array<{
-        id: string
-        name: string
-        description?: string
-        reasoning?: {
-          efforts: Array<{ id: string; name: string; description?: string }>
-          defaultEffort?: string
-        }
-      }>
-    }>
-    failures: Array<{ id: string; name: string; message: string }>
-  }
+  catalog: ModelCatalogPayload
 }
 
 export type Unsubscribe = (() => void) & {
@@ -599,10 +622,49 @@ export interface AgentSessionUpdatePatch {
   messageCount?: number
 }
 
+export type AgentPromptMode = 'queue' | 'steer'
+
+export interface AgentSessionState {
+  running?: boolean
+  busy?: boolean
+  active?: boolean
+  model?: ModelSelection | null
+  [key: string]: unknown
+}
+
 export interface AgentPromptOptions {
   text: string
   attachments?: unknown[]
-  mode?: string
+  mode?: AgentPromptMode
+}
+
+export interface AgentPromptResult {
+  ok: boolean
+  sessionId: string
+  requestId?: string
+  mode?: AgentPromptMode
+  result?: unknown
+  [key: string]: unknown
+}
+
+export interface AgentModelCatalogResult {
+  ok: boolean
+  catalog: ModelCatalogPayload
+}
+
+export interface AgentSelectModelResult {
+  ok: boolean
+  model: ModelSelection
+}
+
+export interface AgentStateResult {
+  ok: boolean
+  sessionId: string
+  state: AgentSessionState | null
+  projections?: Record<string, unknown>
+  lastAssistantText?: string
+  running?: boolean
+  [key: string]: unknown
 }
 
 export interface AgentPtcSubCall {
@@ -694,6 +756,8 @@ export interface AgentMessagesResult {
   scopeKey?: string
   pinned?: boolean
   messageCount?: number
+  running?: boolean
+  state?: AgentSessionState | null
   messages: AgentMessageRecord[]
   lastAssistantText: string
   timeline?: AgentTimelineView | null
@@ -720,7 +784,7 @@ export interface AgentWaitResult {
 
 export interface AgentAskAndWaitOptions extends AgentWaitOptions {
   attachments?: unknown[]
-  mode?: string
+  mode?: AgentPromptMode
 }
 
 export interface AgentSubscribeOptions {
@@ -796,13 +860,17 @@ export interface DSHAppClient {
     getSessionMessages(sessionId: string, opts?: { maxMessages?: number; throughSeq?: number; beforeSeq?: number }): Promise<AgentMessagesResult>
     updateSession(sessionId: string, patch: AgentSessionUpdatePatch): Promise<{ ok: boolean; sessionId: string; session: AgentSessionSummary | null }>
     deleteSession(sessionId: string): Promise<Record<string, unknown>>
-    prompt(sessionId: string, opts: AgentPromptOptions): Promise<Record<string, unknown>>
+    prompt(sessionId: string, opts: AgentPromptOptions): Promise<AgentPromptResult>
+    steer(sessionId: string, text: string, opts?: { attachments?: unknown[] }): Promise<AgentPromptResult>
+    queue(sessionId: string, text: string, opts?: { attachments?: unknown[] }): Promise<AgentPromptResult>
     cancel(sessionId: string): Promise<Record<string, unknown>>
-    getState(sessionId: string): Promise<Record<string, unknown>>
+    getState(sessionId: string): Promise<AgentStateResult>
     getMessages(sessionId: string, opts?: { maxMessages?: number; throughSeq?: number; beforeSeq?: number }): Promise<AgentMessagesResult>
     getLastReply(sessionId: string): Promise<string>
     wait(sessionId: string, opts?: AgentWaitOptions): Promise<AgentWaitResult>
     askAndWait(sessionId: string, text: string, opts?: AgentAskAndWaitOptions): Promise<AgentWaitResult>
+    getModelCatalog(): Promise<AgentModelCatalogResult>
+    selectModel(sessionId: string, selection: ModelSelection): Promise<AgentSelectModelResult>
     listModels(): Promise<Record<string, unknown>>
     subscribe(sessionId: string, onEvent: (event: Record<string, unknown>) => void, opts?: AgentSubscribeOptions): Unsubscribe
   }
