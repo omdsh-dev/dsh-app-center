@@ -744,8 +744,91 @@ final class FloatingNSPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+final class FloatingContainerView: NSView {
+    private static let lightSurfaceColor = NSColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
+    private static let darkSurfaceColor = NSColor(srgbRed: 0x17 / 255.0, green: 0x18 / 255.0, blue: 0x1B / 255.0, alpha: 1.0)
+
+    var mode: String {
+        didSet {
+            if oldValue != mode {
+                applyChrome()
+                window?.invalidateShadow()
+            }
+        }
+    }
+
+    init(frame: NSRect, mode: String) {
+        self.mode = mode
+        super.init(frame: frame)
+        self.wantsLayer = true
+        self.layerContentsRedrawPolicy = .onSetNeedsDisplay
+        applyChrome()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        applyChrome()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyChrome()
+        window?.invalidateShadow()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        applyChrome()
+        window?.invalidateShadow()
+    }
+
+    func applyChrome() {
+        if !wantsLayer {
+            wantsLayer = true
+        }
+        guard let layer = self.layer else { return }
+        if mode == "capsule" {
+            layer.cornerRadius = FloatingPanelManager.capsuleCornerRadius
+            layer.cornerCurve = .circular
+            layer.masksToBounds = true
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            layer.backgroundColor = (isDark ? Self.darkSurfaceColor : Self.lightSurfaceColor).cgColor
+            layer.borderWidth = 0
+            layer.borderColor = nil
+        } else {
+            layer.cornerRadius = 0
+            layer.masksToBounds = false
+            layer.backgroundColor = NSColor.clear.cgColor
+            layer.borderWidth = 0
+            layer.borderColor = nil
+        }
+    }
+}
+
 final class DragAwareWKWebView: WKWebView {
     var onFilesDropped: (([String]) -> Void)?
+    private(set) var lastLeftMouseDownEvent: NSEvent?
+
+    func clearLastLeftMouseDown() {
+        lastLeftMouseDownEvent = nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.type == .leftMouseDown {
+            lastLeftMouseDownEvent = event
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        lastLeftMouseDownEvent = nil
+        super.mouseUp(with: event)
+    }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let pasteboard = sender.draggingPasteboard
@@ -770,10 +853,76 @@ final class WeakFloatingMessageHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
-final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHandler, WKUIDelegate {
+final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
+    static let capsuleDefaultWidth: CGFloat = 360
+    static let capsuleDefaultHeight: CGFloat = 44
+    static let capsuleMinWidth: CGFloat = 240
+    static let capsuleMinHeight: CGFloat = 40
+    static let capsuleCornerRadius: CGFloat = 10
+
+    static let panelDefaultWidth: CGFloat = 380
+    static let panelDefaultHeight: CGFloat = 520
+    static let panelMinWidth: CGFloat = 120
+    static let panelMinHeight: CGFloat = 40
+
+    static func minSize(for mode: String) -> NSSize {
+        if mode == "capsule" {
+            return NSSize(width: capsuleMinWidth, height: capsuleMinHeight)
+        }
+        return NSSize(width: panelMinWidth, height: panelMinHeight)
+    }
+
+    static func computeClampedFrame(_ frame: NSRect, visibleFrame visible: NSRect, mode: String) -> NSRect {
+        let minSz = minSize(for: mode)
+        let maxW = max(minSz.width, visible.width - 16)
+        let maxH = max(minSz.height, visible.height - 16)
+        let w = min(maxW, max(minSz.width, frame.size.width))
+        let h = min(maxH, max(minSz.height, frame.size.height))
+        let minX = visible.minX + 8
+        let maxX = max(minX, visible.maxX - w - 8)
+        let minY = visible.minY + 8
+        let maxY = max(minY, visible.maxY - h - 8)
+        let x = max(minX, min(frame.origin.x, maxX))
+        let y = max(minY, min(frame.origin.y, maxY))
+        return NSRect(x: x, y: y, width: w, height: h)
+    }
+
+    static func computeResizedFrame(
+        currentFrame old: NSRect,
+        width: CGFloat,
+        height: CGFloat,
+        visibleFrame visible: NSRect,
+        mode: String,
+        anchor: String
+    ) -> NSRect {
+        let minSz = minSize(for: mode)
+        let maxW = max(minSz.width, visible.width - 16)
+        let maxH = max(minSz.height, visible.height - 16)
+        let targetW = min(maxW, max(minSz.width, width))
+        let targetH = min(maxH, max(minSz.height, height))
+
+        let rawX: CGFloat
+        switch anchor {
+        case "top-center":
+            rawX = old.midX - targetW / 2.0
+        case "top-right":
+            rawX = old.maxX - targetW
+        default:
+            rawX = old.minX
+        }
+        // Top-edge anchored when expanding/collapsing vertically
+        let rawY: CGFloat = old.maxY - targetH
+        return computeClampedFrame(
+            NSRect(x: rawX, y: rawY, width: targetW, height: targetH),
+            visibleFrame: visible,
+            mode: mode
+        )
+    }
+
     private final class PanelEntry {
         let appId: String
         let panel: FloatingNSPanel
+        let containerView: FloatingContainerView
         let webView: DragAwareWKWebView
         var url: String
         var title: String
@@ -785,6 +934,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         init(
             appId: String,
             panel: FloatingNSPanel,
+            containerView: FloatingContainerView,
             webView: DragAwareWKWebView,
             url: String,
             title: String,
@@ -795,6 +945,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         ) {
             self.appId = appId
             self.panel = panel
+            self.containerView = containerView
             self.webView = webView
             self.url = url
             self.title = title
@@ -809,7 +960,24 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
     private var appIdByWebView: [ObjectIdentifier: String] = [:]
     var onPanelClosed: ((String) -> Void)?
 
-    private func buildInjectedScript(appId: String, mode: String) -> String {
+    private func resolveAppearance(params: [String: Any], url: URL?) -> NSAppearance? {
+        var themeStr = (params["theme"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if (themeStr == nil || themeStr!.isEmpty), let url = url,
+           let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let q = comps.queryItems?.first(where: { $0.name == "theme" })?.value {
+            themeStr = q.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        switch themeStr {
+        case "dark":
+            return NSAppearance(named: .darkAqua)
+        case "light":
+            return NSAppearance(named: .aqua)
+        default:
+            return nil
+        }
+    }
+
+    func buildInjectedScript(appId: String, mode: String) -> String {
         let appIdJson = jsonStringify(appId)
         let modeJson = jsonStringify(mode)
         return """
@@ -854,15 +1022,157 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             } catch (e) {}
           };
 
-          document.addEventListener('mousedown', function(ev) {
-            if (ev.button !== 0 || ev.detail >= 2) return;
-            var target = ev.target;
-            if (!target || typeof target.closest !== 'function') return;
-            if (target.closest('button, a, input, textarea, select, [contenteditable="true"], [data-dsh-no-drag]')) return;
-            if (target.closest('[data-dsh-drag]')) {
-              invoke('startDrag').catch(function() {});
+          var INTERACTIVE_SELECTOR = [
+            'input',
+            'textarea',
+            'select',
+            'option',
+            'button',
+            'a',
+            '[role="button"]',
+            '[role="textbox"]',
+            '[role="combobox"]',
+            '[role="listbox"]',
+            '[role="option"]',
+            '[role="menuitem"]',
+            '[contenteditable="true"]',
+            '[contenteditable=""]',
+            '[data-dsh-no-drag]'
+          ].join(',');
+
+          var SELECTABLE_SELECTOR = [
+            '.dui-dock-response-body',
+            '.dui-markdown',
+            'pre',
+            'code',
+            '[data-dsh-selectable]'
+          ].join(',');
+
+          var DRAG_THRESHOLD_SQ = 9;
+          var EDGE_MARGIN_PX = 6;
+          var pendingDragCleanup = null;
+
+          function cancelPendingDrag() {
+            if (pendingDragCleanup) {
+              pendingDragCleanup();
+              pendingDragCleanup = null;
             }
+          }
+
+          function triggerNativeDrag() {
+            cancelPendingDrag();
+            try {
+              var sel = window.getSelection && window.getSelection();
+              if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+                sel.removeAllRanges();
+              }
+            } catch (e) {}
+            invoke('startDrag').catch(function() {});
+          }
+
+          document.addEventListener('mousedown', function(ev) {
+            cancelPendingDrag();
+            if (ev.button !== 0 || ev.detail >= 2) return;
+            if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+
+            var rawTarget = ev.target;
+            var target = (rawTarget && rawTarget.nodeType === 3) ? rawTarget.parentElement : rawTarget;
+            if (!target || typeof target.closest !== 'function') return;
+
+            if (target.closest(INTERACTIVE_SELECTOR)) return;
+
+            if (target.closest('[data-dsh-drag]')) {
+              triggerNativeDrag();
+              return;
+            }
+
+            var currentMode = (window.dshFloating && window.dshFloating.mode) || \(modeJson);
+            if (currentMode !== 'capsule') return;
+
+            if (target.closest(SELECTABLE_SELECTOR)) return;
+
+            var vw = window.innerWidth || 0;
+            var vh = window.innerHeight || 0;
+            if (
+              ev.clientX <= EDGE_MARGIN_PX ||
+              ev.clientY <= EDGE_MARGIN_PX ||
+              (vw > 0 && ev.clientX >= vw - EDGE_MARGIN_PX) ||
+              (vh > 0 && ev.clientY >= vh - EDGE_MARGIN_PX)
+            ) {
+              triggerNativeDrag();
+              return;
+            }
+
+            var startX = ev.screenX;
+            var startY = ev.screenY;
+
+            function onMove(moveEv) {
+              if ((moveEv.buttons & 1) === 0) {
+                cancelPendingDrag();
+                return;
+              }
+              var dx = moveEv.screenX - startX;
+              var dy = moveEv.screenY - startY;
+              if (dx * dx + dy * dy >= DRAG_THRESHOLD_SQ) {
+                triggerNativeDrag();
+              }
+            }
+
+            function onEnd() {
+              cancelPendingDrag();
+            }
+
+            window.addEventListener('mousemove', onMove, true);
+            window.addEventListener('mouseup', onEnd, true);
+            window.addEventListener('blur', onEnd, true);
+            pendingDragCleanup = function() {
+              window.removeEventListener('mousemove', onMove, true);
+              window.removeEventListener('mouseup', onEnd, true);
+              window.removeEventListener('blur', onEnd, true);
+            };
           }, true);
+
+          var lastSyncedTheme = null;
+          function syncThemeToNative(theme) {
+            var normalized = (theme === 'dark' || theme === 'light') ? theme : '';
+            if (!normalized || normalized === lastSyncedTheme) return;
+            lastSyncedTheme = normalized;
+            invoke('setTheme', { theme: normalized }).catch(function() {});
+          }
+
+          function readDocTheme() {
+            var root = document.documentElement;
+            if (!root) return '';
+            return root.getAttribute('data-theme') || root.getAttribute('data-dsh-theme') || '';
+          }
+
+          function attachThemeObserver() {
+            syncThemeToNative(readDocTheme());
+            if (typeof MutationObserver === 'function' && document.documentElement) {
+              try {
+                var themeObserver = new MutationObserver(function() {
+                  syncThemeToNative(readDocTheme());
+                });
+                themeObserver.observe(document.documentElement, {
+                  attributes: true,
+                  attributeFilter: ['data-theme', 'data-dsh-theme']
+                });
+              } catch (e) {}
+            }
+          }
+
+          window.addEventListener('message', function(ev) {
+            var data = ev && ev.data;
+            if (data && data.type === 'dsh-theme' && (data.theme === 'dark' || data.theme === 'light')) {
+              syncThemeToNative(data.theme);
+            }
+          });
+
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', attachThemeObserver, { once: true });
+          } else {
+            attachThemeObserver();
+          }
 
           window.dshFloating = {
             __injected: true,
@@ -907,14 +1217,20 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         let resizable = (params["resizable"] as? Bool) ?? (mode == "panel")
         let movable = (params["movable"] as? Bool) ?? true
 
-        let defaultW: Double = (mode == "capsule") ? 320 : 380
-        let defaultH: Double = (mode == "capsule") ? 56 : 520
-        let width = CGFloat(max(120, numberValue(params["width"]) ?? defaultW))
-        let height = CGFloat(max(40, numberValue(params["height"]) ?? defaultH))
+        let minSz = FloatingPanelManager.minSize(for: mode)
+        let defaultW: Double = (mode == "capsule")
+            ? Double(FloatingPanelManager.capsuleDefaultWidth)
+            : Double(FloatingPanelManager.panelDefaultWidth)
+        let defaultH: Double = (mode == "capsule")
+            ? Double(FloatingPanelManager.capsuleDefaultHeight)
+            : Double(FloatingPanelManager.panelDefaultHeight)
+        let width = CGFloat(max(Double(minSz.width), numberValue(params["width"]) ?? defaultW))
+        let height = CGFloat(max(Double(minSz.height), numberValue(params["height"]) ?? defaultH))
 
         let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
 
         if let existing = panels[appId] {
+            let modeChanged = existing.mode != mode
             existing.title = title
             existing.mode = mode
             existing.alwaysOnTop = alwaysOnTop
@@ -923,6 +1239,16 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             existing.panel.title = title
             existing.panel.level = alwaysOnTop ? .floating : .normal
             existing.panel.isMovable = movable
+            existing.panel.minSize = minSz
+            if let appearance = resolveAppearance(params: params, url: targetURL) {
+                existing.panel.appearance = appearance
+            }
+            existing.containerView.mode = mode
+            existing.containerView.applyChrome()
+            if modeChanged {
+                let js = "if (window.dshFloating) { window.dshFloating.mode = \(jsonStringify(mode)); }"
+                existing.webView.evaluateJavaScript(js, completionHandler: nil)
+            }
             if resizable {
                 existing.panel.styleMask.insert(.resizable)
             } else {
@@ -931,8 +1257,8 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
 
             if params["width"] != nil || params["height"] != nil || params["x"] != nil || params["y"] != nil {
                 var frame = existing.panel.frame
-                let targetW = numberValue(params["width"]).map { CGFloat(max(120, $0)) } ?? frame.size.width
-                let targetH = numberValue(params["height"]).map { CGFloat(max(40, $0)) } ?? frame.size.height
+                let targetW = numberValue(params["width"]).map { CGFloat(max(Double(minSz.width), $0)) } ?? frame.size.width
+                let targetH = numberValue(params["height"]).map { CGFloat(max(Double(minSz.height), $0)) } ?? frame.size.height
                 if let x = numberValue(params["x"]) {
                     frame.origin.x = CGFloat(x)
                 } else if mode == "capsule" {
@@ -944,8 +1270,10 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                     frame.origin.y = frame.maxY - targetH
                 }
                 frame.size = NSSize(width: targetW, height: targetH)
-                existing.panel.setFrame(clampFrame(frame, to: existing.panel.screen ?? NSScreen.main), display: true)
-                existing.panel.invalidateShadow()
+                existing.panel.setFrame(
+                    clampFrame(frame, to: existing.panel.screen ?? NSScreen.main, mode: mode),
+                    display: true
+                )
             }
 
             if existing.url != urlStr {
@@ -954,6 +1282,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             }
 
             existing.panel.orderFrontRegardless()
+            existing.panel.invalidateShadow()
             return (200, ["ok": true, "visible": true, "appId": appId])
         }
 
@@ -969,7 +1298,8 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         let originY = CGFloat(numberValue(params["y"]) ?? Double(defaultY))
         let initialRect = clampFrame(
             NSRect(x: originX, y: originY, width: width, height: height),
-            to: NSScreen.main
+            to: NSScreen.main,
+            mode: mode
         )
 
         var styleMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
@@ -994,6 +1324,10 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         panel.isMovable = movable
         panel.isMovableByWindowBackground = false
         panel.isReleasedWhenClosed = false
+        panel.minSize = minSz
+        if let appearance = resolveAppearance(params: params, url: targetURL) {
+            panel.appearance = appearance
+        }
         panel.delegate = self
 
         let ucc = WKUserContentController()
@@ -1009,12 +1343,19 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         cfg.userContentController = ucc
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
 
-        let webView = DragAwareWKWebView(
+        let containerView = FloatingContainerView(
             frame: NSRect(origin: .zero, size: initialRect.size),
+            mode: mode
+        )
+        containerView.autoresizingMask = [.width, .height]
+
+        let webView = DragAwareWKWebView(
+            frame: containerView.bounds,
             configuration: cfg
         )
         webView.autoresizingMask = [.width, .height]
         webView.uiDelegate = self
+        webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
         if #available(macOS 13.3, *) {
             webView.isInspectable = true
@@ -1026,12 +1367,15 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             }
         }
 
-        panel.contentView = webView
+        containerView.addSubview(webView)
+        panel.contentView = containerView
+        containerView.applyChrome()
         webView.load(URLRequest(url: targetURL))
 
         let entry = PanelEntry(
             appId: appId,
             panel: panel,
+            containerView: containerView,
             webView: webView,
             url: urlStr,
             title: title,
@@ -1044,6 +1388,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         appIdByWebView[ObjectIdentifier(webView)] = appId
 
         panel.orderFrontRegardless()
+        panel.invalidateShadow()
         return (200, ["ok": true, "visible": true, "appId": appId])
     }
 
@@ -1062,6 +1407,10 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                 if let urlStr = params["url"] as? String, !urlStr.isEmpty,
                    urlStr != existing.url, let targetURL = URL(string: urlStr) {
                     existing.url = urlStr
+                    if let appearance = resolveAppearance(params: params, url: targetURL) {
+                        existing.panel.appearance = appearance
+                        existing.containerView.applyChrome()
+                    }
                     existing.webView.load(URLRequest(url: targetURL))
                 }
                 if let onTop = params["alwaysOnTop"] as? Bool {
@@ -1069,6 +1418,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                     existing.panel.level = onTop ? .floating : .normal
                 }
                 existing.panel.orderFrontRegardless()
+                existing.panel.invalidateShadow()
                 return (200, ["ok": true, "visible": true, "appId": appId])
             }
         }
@@ -1101,7 +1451,8 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             width: CGFloat(w),
             height: CGFloat(h),
             animate: animate,
-            anchor: anchor
+            anchor: anchor,
+            mode: entry.mode
         )
         return (200, [
             "ok": true,
@@ -1152,13 +1503,9 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         appIdByWebView.removeAll()
     }
 
-    private func clampFrame(_ frame: NSRect, to screen: NSScreen?) -> NSRect {
+    private func clampFrame(_ frame: NSRect, to screen: NSScreen?, mode: String) -> NSRect {
         let visible = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-        let w = min(visible.width - 16, max(120, frame.size.width))
-        let h = min(visible.height - 16, max(40, frame.size.height))
-        let x = max(visible.minX + 8, min(frame.origin.x, visible.maxX - w - 8))
-        let y = max(visible.minY + 8, min(frame.origin.y, visible.maxY - h - 8))
-        return NSRect(x: x, y: y, width: w, height: h)
+        return FloatingPanelManager.computeClampedFrame(frame, visibleFrame: visible, mode: mode)
     }
 
     @discardableResult
@@ -1167,25 +1514,29 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         width: CGFloat,
         height: CGFloat,
         animate: Bool,
-        anchor: String
+        anchor: String,
+        mode: String
     ) -> NSRect {
         let screen = panel.screen ?? NSScreen.main
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-        let targetW = min(visible.width - 16, max(120, width))
-        let targetH = min(visible.height - 16, max(40, height))
-        let old = panel.frame
-
-        let rawX: CGFloat = (anchor == "top-center") ? (old.midX - targetW / 2.0) : old.minX
-        let rawY: CGFloat = old.maxY - targetH
-        let nextFrame = clampFrame(NSRect(x: rawX, y: rawY, width: targetW, height: targetH), to: screen)
+        let nextFrame = FloatingPanelManager.computeResizedFrame(
+            currentFrame: panel.frame,
+            width: width,
+            height: height,
+            visibleFrame: visible,
+            mode: mode,
+            anchor: anchor
+        )
 
         if animate {
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.18
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().setFrame(nextFrame, display: true)
-            }, completionHandler: {
-                panel.invalidateShadow()
+            }, completionHandler: { [weak panel] in
+                DispatchQueue.main.async {
+                    panel?.invalidateShadow()
+                }
             })
         } else {
             panel.setFrame(nextFrame, display: true)
@@ -1196,12 +1547,28 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
 
     // MARK: NSWindowDelegate
 
+    func windowDidResize(_ notification: Notification) {
+        if let win = notification.object as? NSWindow {
+            win.invalidateShadow()
+        }
+    }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         sender.orderOut(nil)
         if let match = panels.values.first(where: { $0.panel === sender }) {
             onPanelClosed?(match.appId)
         }
         return false
+    }
+
+    // MARK: WKNavigationDelegate
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let appId = appIdByWebView[ObjectIdentifier(webView)],
+           let entry = panels[appId] {
+            entry.containerView.applyChrome()
+            entry.panel.invalidateShadow()
+        }
     }
 
     // MARK: WKScriptMessageHandler
@@ -1234,7 +1601,14 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             let animate = (params["animate"] as? Bool) ?? true
             let anchor = (params["anchor"] as? String)?.lowercased()
                 ?? (entry.mode == "capsule" ? "top-center" : "top-left")
-            let next = applyResize(panel: entry.panel, width: CGFloat(w), height: CGFloat(h), animate: animate, anchor: anchor)
+            let next = applyResize(
+                panel: entry.panel,
+                width: CGFloat(w),
+                height: CGFloat(h),
+                animate: animate,
+                anchor: anchor,
+                mode: entry.mode
+            )
             resolve(true, [
                 "ok": true,
                 "width": Int(round(next.size.width)),
@@ -1253,13 +1627,44 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             }
             var frame = entry.panel.frame
             frame.origin = NSPoint(x: CGFloat(x), y: CGFloat(y))
-            let clamped = clampFrame(frame, to: entry.panel.screen ?? NSScreen.main)
+            let clamped = clampFrame(frame, to: entry.panel.screen ?? NSScreen.main, mode: entry.mode)
             entry.panel.setFrameOrigin(clamped.origin)
+            entry.panel.invalidateShadow()
             resolve(true, ["ok": true, "x": Int(round(clamped.origin.x)), "y": Int(round(clamped.origin.y))])
 
+        case "setTheme":
+            let theme = (params["theme"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+            let nextAppearance: NSAppearance?
+            switch theme {
+            case "dark":
+                nextAppearance = NSAppearance(named: .darkAqua)
+            case "light":
+                nextAppearance = NSAppearance(named: .aqua)
+            default:
+                nextAppearance = nil
+            }
+            if entry.panel.appearance?.name != nextAppearance?.name {
+                entry.panel.appearance = nextAppearance
+                entry.containerView.applyChrome()
+                entry.panel.invalidateShadow()
+            }
+            resolve(true, ["ok": true])
+
         case "startDrag":
-            if entry.movable, let event = NSApp.currentEvent {
-                entry.panel.performDrag(with: event)
+            if entry.movable {
+                let leftButtonHeld = (NSEvent.pressedMouseButtons & 1) != 0
+                let savedEvent: NSEvent? = {
+                    if let ev = entry.webView.lastLeftMouseDownEvent, ev.window === entry.panel {
+                        return ev
+                    }
+                    return nil
+                }()
+                let dragEvent = savedEvent ?? NSApp.currentEvent
+                if leftButtonHeld, let event = dragEvent,
+                   event.type == .leftMouseDown || event.type == .leftMouseDragged {
+                    entry.webView.clearLastLeftMouseDown()
+                    entry.panel.performDrag(with: event)
+                }
             }
             resolve(true, ["ok": true])
 
@@ -1970,6 +2375,78 @@ func runHelperSelfTests() -> Int32 {
     } catch {
         assertCheck("http.server.lifecycle", false, error.localizedDescription)
     }
+
+    // 7. Floating capsule default geometry, top-edge resize anchoring, clamping & injected script
+    assertCheck(
+        "floating.capsule.defaults",
+        FloatingPanelManager.capsuleDefaultWidth == 360 &&
+        FloatingPanelManager.capsuleDefaultHeight == 44 &&
+        FloatingPanelManager.capsuleMinWidth == 240 &&
+        FloatingPanelManager.capsuleMinHeight == 40 &&
+        FloatingPanelManager.capsuleCornerRadius == 10
+    )
+
+    let visibleScreen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+    let collapsedCapsule = NSRect(x: 540, y: 836, width: 360, height: 44) // maxY = 880, midX = 720
+    let expandedCapsule = FloatingPanelManager.computeResizedFrame(
+        currentFrame: collapsedCapsule,
+        width: 360,
+        height: 300,
+        visibleFrame: visibleScreen,
+        mode: "capsule",
+        anchor: "top-center"
+    )
+    assertCheck(
+        "floating.capsule.resize_top_anchored",
+        expandedCapsule.size.width == 360 &&
+        expandedCapsule.size.height == 300 &&
+        expandedCapsule.maxY == collapsedCapsule.maxY &&
+        expandedCapsule.midX == collapsedCapsule.midX,
+        "frame=\(expandedCapsule)"
+    )
+
+    let tinyCapsule = FloatingPanelManager.computeResizedFrame(
+        currentFrame: collapsedCapsule,
+        width: 100,
+        height: 20,
+        visibleFrame: visibleScreen,
+        mode: "capsule",
+        anchor: "top-center"
+    )
+    assertCheck(
+        "floating.capsule.min_size_clamp",
+        tinyCapsule.size.width == 240 && tinyCapsule.size.height == 40 && tinyCapsule.maxY == collapsedCapsule.maxY,
+        "frame=\(tinyCapsule)"
+    )
+
+    let bottomCapsule = NSRect(x: 10, y: 20, width: 360, height: 44)
+    let bottomExpanded = FloatingPanelManager.computeResizedFrame(
+        currentFrame: bottomCapsule,
+        width: 360,
+        height: 300,
+        visibleFrame: visibleScreen,
+        mode: "capsule",
+        anchor: "top-center"
+    )
+    assertCheck(
+        "floating.capsule.screen_clamp",
+        bottomExpanded.minY >= visibleScreen.minY + 8 &&
+        bottomExpanded.maxY <= visibleScreen.maxY - 8 &&
+        bottomExpanded.minX >= visibleScreen.minX + 8 &&
+        bottomExpanded.maxX <= visibleScreen.maxX - 8,
+        "frame=\(bottomExpanded)"
+    )
+
+    let floatingMgr = FloatingPanelManager()
+    let injected = floatingMgr.buildInjectedScript(appId: "test-app", mode: "capsule")
+    assertCheck(
+        "floating.capsule.injected_drag_script",
+        injected.contains("INTERACTIVE_SELECTOR") &&
+        injected.contains(".dui-dock-response-body") &&
+        injected.contains("data-dsh-no-drag") &&
+        injected.contains("triggerNativeDrag") &&
+        injected.contains("setTheme")
+    )
 
     let failed = checks.filter { !$0.1 }
     let summary: [String: Any] = [
