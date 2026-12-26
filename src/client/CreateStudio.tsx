@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   normalizeAgentSessionMessages,
+  type ChatComposerSendMode,
   type ChatMessage,
 } from '../../packages/dsh-app-ui/dist/index.js'
 import {
@@ -455,14 +456,20 @@ export function CreateStudio({
     sessionBridge.openSession(active.sessionId)
   }
 
-  const handleSendSteer = async (event?: React.FormEvent) => {
-    event?.preventDefault()
-    if (!active || !steerText.trim() || sendingSteer) return
-    const text = steerText.trim()
+  const handleSendSteer = async (submittedText?: string, mode?: ChatComposerSendMode) => {
+    const text = (submittedText ?? steerText).trim()
+    if (!active || !text || sendingSteer) return
+    const resolvedMode: 'steer' | 'queue' | undefined =
+      mode === 'steer' || mode === 'queue' ? mode : undefined
     setSendingSteer(true)
     setStudioNotice(null)
     try {
-      const sent = await sessionBridge.steerSession(active.sessionId, text)
+      const sent = await sessionBridge.steerSession(
+        active.sessionId,
+        text,
+        undefined,
+        resolvedMode,
+      )
       const optId = `studio-opt-${Date.now()}`
       if (!sent) {
         const nextRes = await api.startIterate({
@@ -482,8 +489,10 @@ export function CreateStudio({
         })
       }
       setSteerText('')
-      runStartedAtRef.current = Date.now()
-      setElapsedSec(0)
+      if (!isRunningRef.current || !sent) {
+        runStartedAtRef.current = Date.now()
+        setElapsedSec(0)
+      }
       setPollRunning(true)
       setHadRunningTurn(true)
       setStudioNotice({ kind: 'status', text: t('studioSteerSent') })
@@ -812,7 +821,7 @@ export function CreateStudio({
         stopping={stopping}
         speechAvailable={speechAvailable}
         onSteerChange={setSteerText}
-        onSendSteer={(e) => void handleSendSteer(e)}
+        onSendSteer={(text, mode) => void handleSendSteer(text, mode)}
         onStop={() => void handleStop()}
         selectedModel={selectedModel}
         onModelChange={setSelectedModel}

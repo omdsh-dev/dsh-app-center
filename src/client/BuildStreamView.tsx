@@ -14,6 +14,7 @@ import {
   MarkdownRich,
   formatElapsedMmSs,
   formatLiveActivityLabel as formatDuiLiveActivityLabel,
+  type ChatComposerSendMode,
   type ChatMessage,
   type LiveActivityState,
 } from '../../packages/dsh-app-ui/dist/index.js'
@@ -205,7 +206,7 @@ export interface BuildStreamViewProps {
   /** Optional standalone STT handler (used by Swift --build-panel without DSH Client ctx). */
   transcribeAudioOverride?: (wavBase64: string) => Promise<string>
   onSteerChange: (value: string) => void
-  onSendSteer: (event?: React.FormEvent) => void
+  onSendSteer: (text?: string, mode?: ChatComposerSendMode) => void | Promise<void>
   onStop: () => void
   /** Model selector props */
   selectedModel: ModelSelectionChoice | null
@@ -360,7 +361,7 @@ export function BuildStreamView({
         showVoice={false}
         inputValue={steerText}
         onInputChange={onSteerChange}
-        onSend={() => onSendSteer()}
+        onSend={(text, mode) => onSendSteer(text, mode)}
         onStop={onStop}
         sending={sendingSteer}
         stopping={stopping}

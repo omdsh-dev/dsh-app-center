@@ -9,7 +9,7 @@
  * `SessionApprovalCard` integration.
  */
 import React from 'react';
-import { AgentOutputView, formatElapsedMmSs, type ChatMessage } from '../../packages/dsh-app-ui/dist/index.js';
+import { AgentOutputView, formatElapsedMmSs, type ChatComposerSendMode, type ChatMessage } from '../../packages/dsh-app-ui/dist/index.js';
 import { type TimelineSessionSource } from './TimelineView';
 import type { LiveBuildActivity, ModelBridge, ModelCatalogPayload, ModelSelectionChoice, SpeechBridge, TranslateFn } from './types';
 export { AgentOutputView, formatElapsedMmSs };
@@ -71,7 +71,7 @@ export interface BuildStreamViewProps {
     /** Optional standalone STT handler (used by Swift --build-panel without DSH Client ctx). */
     transcribeAudioOverride?: (wavBase64: string) => Promise<string>;
     onSteerChange: (value: string) => void;
-    onSendSteer: (event?: React.FormEvent) => void;
+    onSendSteer: (text?: string, mode?: ChatComposerSendMode) => void | Promise<void>;
     onStop: () => void;
     /** Model selector props */
     selectedModel: ModelSelectionChoice | null;

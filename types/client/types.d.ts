@@ -113,7 +113,7 @@ export interface SessionTimelineFace {
 }
 export interface SessionBridge {
     openSession(sessionId: string): boolean;
-    steerSession(sessionId: string, text: string, signal?: AbortSignal): Promise<boolean>;
+    steerSession(sessionId: string, text: string, signal?: AbortSignal, mode?: 'steer' | 'queue'): Promise<boolean>;
     cancelSession(sessionId: string, signal?: AbortSignal): Promise<boolean>;
     subscribeSessions(listener: () => void): () => void;
     getSessionsSnapshot(): DshSessionListSnapshot | undefined;

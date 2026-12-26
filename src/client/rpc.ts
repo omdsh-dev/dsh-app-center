@@ -514,12 +514,13 @@ export function openDshSession(ctx: DshClientContext, sessionId: string): boolea
   return false
 }
 
-/** Send a follow-up / steering message into a creation or iteration session. */
+/** Send a follow-up / steering or queued message into a creation or iteration session. */
 export async function steerDshSession(
   ctx: DshClientContext,
   sessionId: string,
   text: string,
   signal?: AbortSignal,
+  mode?: 'steer' | 'queue',
 ): Promise<boolean> {
   const sessions = getSessions(ctx)
   if (typeof sessions?.using !== 'function') return false
@@ -530,9 +531,15 @@ export async function steerDshSession(
       return false
     }
     if (typeof session.prompt !== 'function') return false
+    const resolvedMode: 'steer' | 'queue' =
+      mode === 'steer' || mode === 'queue'
+        ? mode
+        : snap?.running === true
+          ? 'steer'
+          : 'queue'
     const result = await session.prompt(
       [{ type: 'text', text }],
-      snap?.running === true ? 'steer' : 'queue',
+      resolvedMode,
       signal,
     )
     if (!result.ok) {
@@ -839,7 +846,8 @@ export function createSessionBridge(
 ): SessionBridge {
   return {
     openSession: (sessionId) => openDshSession(ctx, sessionId),
-    steerSession: (sessionId, text, signal) => steerDshSession(ctx, sessionId, text, signal),
+    steerSession: (sessionId, text, signal, mode) =>
+      steerDshSession(ctx, sessionId, text, signal, mode),
     cancelSession: (sessionId, signal) => cancelDshSession(ctx, sessionId, signal),
 
     subscribeSessions(listener: () => void) {

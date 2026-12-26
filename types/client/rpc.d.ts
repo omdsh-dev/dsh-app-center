@@ -57,8 +57,8 @@ export declare function createAppCenterApi(ctx: DshClientContext, hooks: {
 }): AppCenterApi;
 /** Open a session in the standard full DSH conversation view. */
 export declare function openDshSession(ctx: DshClientContext, sessionId: string): boolean;
-/** Send a follow-up / steering message into a creation or iteration session. */
-export declare function steerDshSession(ctx: DshClientContext, sessionId: string, text: string, signal?: AbortSignal): Promise<boolean>;
+/** Send a follow-up / steering or queued message into a creation or iteration session. */
+export declare function steerDshSession(ctx: DshClientContext, sessionId: string, text: string, signal?: AbortSignal, mode?: 'steer' | 'queue'): Promise<boolean>;
 /** Cancel/stop a currently running creation session. */
 export declare function cancelDshSession(ctx: DshClientContext, sessionId: string, signal?: AbortSignal): Promise<boolean>;
 /** Check whether client-side DSH speech remote is reachable. */

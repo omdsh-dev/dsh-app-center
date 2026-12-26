@@ -6290,6 +6290,13 @@ export const CSS = `
   background: var(--dui-bg-subtle);
   box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
 }
+.dsh-app-center-page .dui-tray-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px 6px;
+}
 .dsh-app-center-page .dui-tray-inner {
   border-radius: var(--dui-radius-lg);
   background: var(--dui-bg-base);
@@ -6316,6 +6323,7 @@ export const CSS = `
   transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
 }
 .dsh-app-center-page .dui-btn-sm { height: var(--dui-control-sm-h); padding: 0 10px; font-size: 12px; }
+.dsh-app-center-page .dui-btn-xs { height: 24px; padding: 0 8px; font-size: 12px; border-radius: 6px; }
 .dsh-app-center-page .dui-btn-primary { background: var(--dui-accent); color: var(--dui-on-solid); }
 .dsh-app-center-page .dui-btn-primary:hover:not(:disabled) { background: var(--dui-accent-hover); }
 .dsh-app-center-page .dui-btn-subtle { background: var(--dui-bg-subtle); color: var(--dui-ink-1); }
@@ -6337,6 +6345,7 @@ export const CSS = `
   color: var(--dui-ink-2);
   cursor: pointer;
 }
+.dsh-app-center-page .dui-icon-btn-sm { width: 28px; height: 28px; }
 .dsh-app-center-page .dui-icon-btn-xs { width: 22px; height: 22px; }
 
 .dsh-app-center-page .dui-pill {
@@ -6404,7 +6413,66 @@ export const CSS = `
 /* Unified History Switcher & Panel (.dui-history-*) */
 .dsh-app-center-page .dui-history-anchor { position: relative; }
 .dsh-app-center-page .dui-history-trigger { gap: 5px; }
+.dsh-app-center-page .dui-history-trigger[data-has-unread='true'] {
+  background: var(--dui-accent-soft);
+  color: var(--dui-accent);
+  box-shadow: inset 0 0 0 1px var(--dui-accent-ring);
+}
+.dsh-app-center-page .dui-history-trigger[data-has-unread='true']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dui-accent) 16%, transparent);
+}
 .dsh-app-center-page .dui-history-count { font-size: 11px; padding: 1px 5px; border-radius: 999px; background: var(--dui-bg-subtle); color: var(--dui-ink-3); }
+.dsh-app-center-page .dui-history-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--dui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  color: var(--dui-ink-2);
+  white-space: nowrap;
+}
+.dsh-app-center-page .dui-history-unread-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--dui-accent);
+  color: var(--dui-on-solid);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.dsh-app-center-page .dui-history-unread-badge .dui-history-unread-dot {
+  background: var(--dui-on-solid);
+  width: 5px;
+  height: 5px;
+}
+.dsh-app-center-page .dui-history-unread-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--dui-accent);
+  flex: none;
+}
+.dsh-app-center-page .dui-history-running-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--dui-accent-soft);
+  color: var(--dui-accent);
+  white-space: nowrap;
+}
 .dsh-app-center-page .dui-history-drawer {
   position: absolute;
   top: calc(100% + 6px);
@@ -6521,7 +6589,8 @@ export const CSS = `
 .dsh-app-center-page .dui-history-item-title-wrap { display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 1; }
 .dsh-app-center-page .dui-history-pin-badge { flex: none; color: var(--dui-accent); }
 .dsh-app-center-page .dui-history-item-title { font-size: 13px; font-weight: 500; color: var(--dui-ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dsh-app-center-page .dui-history-item[data-active='true'] .dui-history-item-title { font-weight: 600; }
+.dsh-app-center-page .dui-history-item[data-active='true'] .dui-history-item-title,
+.dsh-app-center-page .dui-history-item[data-unread='true'] .dui-history-item-title { font-weight: 600; color: var(--dui-ink-1); }
 .dsh-app-center-page .dui-history-item-meta { flex: none; display: inline-flex; align-items: center; gap: 5px; }
 .dsh-app-center-page .dui-history-item-count { font-size: 10.5px; padding: 1px 5px; border-radius: 999px; background: var(--dui-bg-subtle); color: var(--dui-ink-3); }
 .dsh-app-center-page .dui-history-item-time { flex: none; font-size: 11px; color: var(--dui-ink-3); }
@@ -6583,6 +6652,33 @@ export const CSS = `
   color: var(--dui-ink-1);
   font-size: var(--dsh-content-font-size, 14px);
   line-height: 22px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dsh-app-center-page .dui-user-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.dsh-app-center-page .dui-user-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  font-size: 11.5px;
+  line-height: 1;
+  color: var(--dui-ink-2);
+  white-space: nowrap;
+}
+.dsh-app-center-page .dui-user-bubble-text {
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -6947,6 +7043,7 @@ export const CSS = `
   justify-content: center;
   flex: none;
 }
+.dsh-app-center-page .dui-completion-copy { min-width: 0; flex: 1; }
 .dsh-app-center-page .dui-completion-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--dui-ink-1); }
 .dsh-app-center-page .dui-completion-desc { margin: 2px 0 0; font-size: 12px; color: var(--dui-ink-3); }
 .dsh-app-center-page .dui-completion-actions { display: flex; align-items: center; gap: 8px; }
@@ -7087,12 +7184,17 @@ export const CSS = `
 .dsh-app-center-page .dui-step-lane { padding: 6px; border-radius: var(--dui-radius-sm); background: var(--dui-bg-subtle); }
 .dsh-app-center-page .dui-step-lane-caption { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dui-ink-3); margin-bottom: 4px; padding: 0 4px; }
 
+/* Unified Global ChatComposer (.dui-composer-*) */
 .dsh-app-center-page .dui-composer-dock { flex: none; padding: 6px clamp(12px, 3vw, 24px) 12px; background: var(--dui-bg-base); }
 .dsh-app-center-page .dui-composer-anchor {
   position: relative;
   width: 100%;
   max-width: var(--dsh-chat-content-width, 748px);
   margin: 0 auto;
+}
+.dsh-app-center-page .dui-composer {
+  position: relative;
+  width: 100%;
 }
 .dsh-app-center-page .dui-composer-card {
   width: 100%;
@@ -7101,11 +7203,62 @@ export const CSS = `
   border-radius: var(--dsw-radius-panel, 16px);
   background: var(--dui-bg-composer);
   box-shadow: var(--dui-shadow-composer);
-  transition: box-shadow var(--dui-dur) var(--dui-ease);
+  transition: box-shadow var(--dui-dur) var(--dui-ease), border-color var(--dui-dur-fast) var(--dui-ease);
+  overflow: visible;
 }
 .dsh-app-center-page .dui-composer-card:focus-within { box-shadow: var(--dui-shadow-composer-focus); }
-.dsh-app-center-page .dui-composer-scroll { padding: 8px 12px 4px; }
+.dsh-app-center-page .dui-composer[data-variant='hero'] .dui-composer-card {
+  border-radius: 18px;
+  box-shadow: var(--dui-shadow-float);
+}
+.dsh-app-center-page .dui-composer[data-variant='hero'] .dui-composer-card:focus-within {
+  box-shadow: var(--dui-shadow-composer-focus);
+}
+.dsh-app-center-page .dui-composer[data-variant='hero'] .dui-composer-scroll {
+  padding: 14px 16px 6px;
+}
+.dsh-app-center-page .dui-composer[data-variant='hero'] .dui-composer-textarea {
+  min-height: 54px;
+  font-size: 14.5px;
+  line-height: 22px;
+}
+.dsh-app-center-page .dui-composer[data-variant='hero'] .dui-composer-row {
+  padding: 6px 12px 11px;
+}
+.dsh-app-center-page .dui-composer[data-variant='compact-rect'] .dui-composer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 44px;
+  padding: 6px 8px 6px 10px;
+  border-radius: var(--dui-radius-md);
+  border: 1px solid var(--dui-line-1);
+  background: var(--dui-bg-base);
+  box-shadow: none;
+}
+.dsh-app-center-page .dui-composer[data-variant='compact-rect'] .dui-composer-card:focus-within {
+  border-color: color-mix(in srgb, var(--dui-accent) 52%, var(--dui-line-1));
+  box-shadow: none;
+}
+.dsh-app-center-page .dui-composer[data-variant='compact-rect'] .dui-composer-send {
+  width: 28px;
+  height: 28px;
+}
+.dsh-app-center-page .dui-composer-scroll {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px 4px;
+}
+.dsh-app-center-page .dui-composer-leading {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding-top: 2px;
+}
 .dsh-app-center-page .dui-composer-textarea {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   min-height: 36px;
   border: 0;
@@ -7121,7 +7274,73 @@ export const CSS = `
 .dsh-app-center-page .dui-composer-textarea::placeholder { color: var(--dui-ink-4); }
 .dsh-app-center-page .dui-composer-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px 7px 12px; }
 .dsh-app-center-page .dui-composer-tools,
-.dsh-app-center-page .dui-composer-trailing { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dsh-app-center-page .dui-composer-trailing { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.dsh-app-center-page .dui-composer-add-btn {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dui-ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+.dsh-app-center-page .dui-composer-add-btn:hover:not(:disabled) {
+  background: var(--dui-bg-hover);
+  color: var(--dui-ink-1);
+}
+.dsh-app-center-page .dui-composer-add-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.dsh-app-center-page .dui-composer-queued-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--dui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  color: var(--dui-ink-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+}
+.dsh-app-center-page .dui-composer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.dsh-app-center-page .dui-composer-queue-btn {
+  appearance: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  color: var(--dui-ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease), opacity var(--dui-dur-fast) var(--dui-ease);
+}
+.dsh-app-center-page .dui-composer-queue-btn:hover:not(:disabled) {
+  background: var(--dui-bg-muted);
+  color: var(--dui-ink-1);
+}
+.dsh-app-center-page .dui-composer-queue-btn:disabled { opacity: 0.42; cursor: not-allowed; }
 .dsh-app-center-page .dui-composer-send {
   appearance: none;
   width: 32px;
@@ -7131,14 +7350,27 @@ export const CSS = `
   border-radius: 999px;
   background: var(--dui-accent);
   color: var(--dui-on-solid);
+  font: inherit;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex: none;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), opacity var(--dui-dur-fast) var(--dui-ease);
 }
+.dsh-app-center-page .dui-composer-send:hover:not(:disabled) { background: var(--dui-accent-hover); }
 .dsh-app-center-page .dui-composer-send:disabled { opacity: 0.36; cursor: not-allowed; }
+.dsh-app-center-page .dui-composer-send-steer-pill {
+  width: auto;
+  height: 30px;
+  padding: 0 10px 0 11px;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.dsh-app-center-page .dui-composer-steer-label { line-height: 1; }
 .dsh-app-center-page .dui-composer-send-stop { background: var(--dui-ink-1); color: var(--dui-bg-base); }
+.dsh-app-center-page .dui-composer-send-stop:hover:not(:disabled) { background: var(--dui-ink-2); }
 .dsh-app-center-page .dui-composer-stop-secondary {
   appearance: none;
   width: 28px;
@@ -7146,27 +7378,201 @@ export const CSS = `
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--dui-danger-soft);
-  color: var(--dui-danger);
+  background: var(--dui-bg-subtle);
+  color: var(--dui-ink-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex: none;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+.dsh-app-center-page .dui-composer-stop-secondary:hover:not(:disabled) {
+  background: var(--dui-bg-muted);
+  color: var(--dui-ink-1);
+}
+.dsh-app-center-page .dui-composer-footer { padding: 6px 12px 9px; }
+.dsh-app-center-page .dui-composer[data-variant='compact-rect'] .dui-composer-footer { padding: 4px 2px 0; }
+.dsh-app-center-page .dui-composer-error { padding: 0 12px 8px; }
+.dsh-app-center-page .dui-composer[data-variant='compact-rect'] .dui-composer-error { padding: 0 2px; }
+.dsh-app-center-page .dui-composer .dui-voice-capsule-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dui-ink-2);
+}
+.dsh-app-center-page .dui-composer .dui-voice-capsule-icon:hover {
+  background: var(--dui-bg-hover);
+  color: var(--dui-ink-1);
+}
+
+/* Global ModelSelectorPopover (.dui-model-*) */
+.dsh-app-center-page .dui-model-selector {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.dsh-app-center-page .dui-model-trigger {
+  appearance: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--dui-radius-sm);
+  background: transparent;
+  color: var(--dui-ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 230px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+.dsh-app-center-page .dui-model-trigger:hover:not(:disabled),
+.dsh-app-center-page .dui-model-trigger[aria-expanded='true'] {
+  background: var(--dui-bg-hover);
+  color: var(--dui-ink-1);
+}
+.dsh-app-center-page .dui-model-trigger:disabled { opacity: 0.45; cursor: not-allowed; }
+.dsh-app-center-page .dui-model-trigger-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-app-center-page .dui-model-trigger-effort { flex: none; font-size: 11.5px; font-weight: 400; color: var(--dui-ink-3); }
+.dsh-app-center-page .dui-model-trigger-chevron { flex: none; color: var(--dui-ink-3); transition: transform var(--dui-dur-fast) var(--dui-ease); }
+.dsh-app-center-page .dui-model-chevron-open { transform: rotate(180deg); }
+.dsh-app-center-page .dui-model-popover {
+  position: absolute;
+  right: 0;
+  z-index: 70;
+  width: 280px;
+  max-width: min(320px, 86vw);
+  border-radius: 14px;
+  border: 1px solid var(--dui-line-1);
+  background: var(--dui-bg-base);
+  box-shadow: var(--dui-shadow-popover);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: dui-trigger-enter var(--dui-dur-fast) var(--dui-ease);
+}
+.dsh-app-center-page .dui-model-popover[data-placement='above'] { bottom: calc(100% + 6px); }
+.dsh-app-center-page .dui-model-popover[data-placement='below'] { top: calc(100% + 6px); }
+.dsh-app-center-page .dui-model-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--dui-line-hairline);
+}
+.dsh-app-center-page .dui-model-search-icon { flex: none; color: var(--dui-ink-3); }
+.dsh-app-center-page .dui-model-search {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--dui-ink-1);
+  font: inherit;
+  font-size: 12.5px;
+}
+.dsh-app-center-page .dui-model-search::placeholder { color: var(--dui-ink-4); }
+.dsh-app-center-page .dui-model-list {
+  max-height: 248px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dsh-app-center-page .dui-model-group { display: flex; flex-direction: column; gap: 1px; }
+.dsh-app-center-page .dui-model-group-label {
+  padding: 4px 8px 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dui-ink-3);
+  user-select: none;
+}
+.dsh-app-center-page .dui-model-option {
+  appearance: none;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dui-ink-1);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease);
+}
+.dsh-app-center-page .dui-model-option:hover:not(:disabled) { background: var(--dui-bg-hover); }
+.dsh-app-center-page .dui-model-option[data-selected='true'] { background: var(--dui-bg-selected); }
+.dsh-app-center-page .dui-model-option-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dsh-app-center-page .dui-model-option-name { font-size: 12.5px; font-weight: 500; color: var(--dui-ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-app-center-page .dui-model-option-desc { font-size: 11.5px; color: var(--dui-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-app-center-page .dui-model-option-check { flex: none; color: var(--dui-accent); display: inline-flex; align-items: center; }
+.dsh-app-center-page .dui-model-empty { padding: 14px 10px; text-align: center; font-size: 12px; color: var(--dui-ink-3); }
+.dsh-app-center-page .dui-model-effort-section {
+  padding: 8px 10px 9px;
+  border-top: 1px solid var(--dui-line-hairline);
+  background: var(--dui-bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dsh-app-center-page .dui-model-effort-title { font-size: 11px; font-weight: 500; color: var(--dui-ink-3); }
+.dsh-app-center-page .dui-model-effort-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.dsh-app-center-page .dui-model-effort-pill {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 44px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  color: var(--dui-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+.dsh-app-center-page .dui-model-effort-pill:hover:not(:disabled) {
+  background: var(--dui-bg-hover);
+  color: var(--dui-ink-1);
+}
+.dsh-app-center-page .dui-model-effort-pill[data-active='true'] {
+  background: var(--dui-bg-selected);
+  color: var(--dui-ink-1);
+  box-shadow: inset 0 0 0 1px var(--dui-line-2);
+  font-weight: 600;
 }
 
 /* Unified VoiceButton (.dui-voice-*) */
 .dsh-app-center-page .dui-voice-capsule {
   display: inline-flex;
   align-items: center;
-  height: 28px;
-  max-width: 220px;
+  height: 30px;
+  max-width: 240px;
   border-radius: var(--dui-radius-sm);
   background: var(--dui-bg-subtle);
   color: var(--dui-ink-2);
   overflow: hidden;
   flex: none;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease), box-shadow var(--dui-dur-fast) var(--dui-ease);
 }
+.dsh-app-center-page .dui-voice-capsule-compact { height: 28px; }
+.dsh-app-center-page .dui-voice-capsule-icon { width: 30px; }
 .dsh-app-center-page .dui-voice-capsule[data-state='recording'],
 .dsh-app-center-page .dui-voice-capsule[data-state='recording-locked'] {
   border-radius: 999px;
@@ -7178,38 +7584,49 @@ export const CSS = `
   border-radius: 999px;
   background: var(--dui-danger-soft);
   color: var(--dui-danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dui-danger) 28%, transparent);
 }
+.dsh-app-center-page .dui-voice-capsule[data-state='unavailable'] { opacity: 0.45; }
 .dsh-app-center-page .dui-voice-main {
   appearance: none;
   border: 0;
   height: 100%;
-  padding: 0 8px;
+  padding: 0 9px;
   background: transparent;
   color: inherit;
   font: inherit;
   font-size: 12px;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   cursor: pointer;
   white-space: nowrap;
 }
+.dsh-app-center-page .dui-voice-capsule-icon .dui-voice-main { width: 100%; padding: 0; }
+.dsh-app-center-page .dui-voice-main:disabled { cursor: not-allowed; }
+.dsh-app-center-page .dui-voice-text,
+.dsh-app-center-page .dui-voice-hint { overflow: hidden; text-overflow: ellipsis; }
 .dsh-app-center-page .dui-voice-cancel {
   appearance: none;
   border: 0;
-  width: 22px;
+  width: 24px;
   height: 100%;
   padding: 0;
-  background: transparent;
+  background: color-mix(in srgb, var(--dui-accent) 10%, transparent);
   color: inherit;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
 }
-.dsh-app-center-page .dui-voice-rec-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.dsh-app-center-page .dui-voice-cancel:hover { background: color-mix(in srgb, var(--dui-accent) 18%, transparent); }
+.dsh-app-center-page .dui-voice-rec-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.dsh-app-center-page .dui-voice-stop-dot { display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .dsh-app-center-page .dui-voice-bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
-.dsh-app-center-page .dui-voice-bar { width: 2px; border-radius: 999px; background: currentColor; }
+.dsh-app-center-page .dui-voice-bar { width: 2px; border-radius: 999px; background: currentColor; transition: height 80ms var(--dui-ease); }
+.dsh-app-center-page .dui-voice-timer { font-size: 11.5px; }
 
 /* CompactChatDock (.dui-compact-dock / .dui-dock-*) */
 .dsh-app-center-page .dui-compact-dock { width: 100%; display: flex; flex-direction: column; gap: 8px; }
@@ -7278,7 +7695,8 @@ export const CSS = `
   z-index: 60;
   display: flex;
   flex-direction: column;
-  border-radius: var(--dui-radius-lg);
+  border-radius: 14px;
+  border: 1px solid var(--dui-line-1);
   background: var(--dui-bg-base);
   box-shadow: var(--dui-shadow-popover);
   overflow: hidden;
@@ -7316,20 +7734,28 @@ export const CSS = `
 .dsh-app-center-page .dui-trigger-title { font-size: 11.5px; font-weight: 600; color: var(--dui-ink-2); white-space: nowrap; }
 .dsh-app-center-page .dui-trigger-query { font-size: 11.5px; color: var(--dui-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsh-app-center-page .dui-trigger-hint { flex: none; font-size: 11px; color: var(--dui-ink-4); white-space: nowrap; }
-.dsh-app-center-page .dui-trigger-list { max-height: 224px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+.dsh-app-center-page .dui-trigger-list { max-height: 280px; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+.dsh-app-center-page .dui-trigger-group { display: flex; flex-direction: column; gap: 1px; }
+.dsh-app-center-page .dui-trigger-group-label {
+  padding: 4px 10px 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--dui-ink-3);
+  user-select: none;
+}
 .dsh-app-center-page .dui-trigger-item {
   appearance: none;
   border: 0;
   width: 100%;
-  padding: 6px 8px;
-  border-radius: var(--dui-radius-sm);
+  padding: 7px 10px;
+  border-radius: 9px;
   background: transparent;
   color: var(--dui-ink-1);
   font: inherit;
   text-align: left;
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 9px;
   cursor: pointer;
   transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
 }
@@ -7338,18 +7764,19 @@ export const CSS = `
 .dsh-app-center-page .dui-trigger-item-lead {
   flex: none;
   width: 18px;
-  height: 20px;
+  height: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--dui-ink-3);
+  color: var(--dui-ink-2);
 }
-.dsh-app-center-page .dui-trigger-item[data-active='true'] .dui-trigger-item-lead { color: var(--dui-accent); }
+.dsh-app-center-page .dui-trigger-item[data-active='true'] .dui-trigger-item-lead { color: var(--dui-ink-1); }
 .dsh-app-center-page .dui-trigger-item-icon { flex: none; }
-.dsh-app-center-page .dui-trigger-item-glyph { font-family: var(--dui-font-mono); font-size: 12.5px; font-weight: 600; line-height: 1; }
-.dsh-app-center-page .dui-trigger-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.dsh-app-center-page .dui-trigger-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.dsh-app-center-page .dui-trigger-item-glyph { font-family: var(--dui-font-mono); font-size: 13px; font-weight: 600; line-height: 1; }
+.dsh-app-center-page .dui-trigger-item-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; }
 .dsh-app-center-page .dui-trigger-item-label { font-size: 13px; font-weight: 500; color: var(--dui-ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-app-center-page .dui-trigger-item-secondary { font-size: 12px; color: var(--dui-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-app-center-page .dui-trigger-item-aside { flex: 0 1 auto; max-width: 48%; min-width: 0; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
 .dsh-app-center-page .dui-trigger-item-meta {
   flex: none;
   font-size: 11px;
@@ -7362,7 +7789,7 @@ export const CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dsh-app-center-page .dui-trigger-item-desc { font-size: 12px; line-height: 17px; color: var(--dui-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-app-center-page .dui-trigger-item-desc { font-size: 12px; line-height: 17px; color: var(--dui-ink-3); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsh-app-center-page .dui-trigger-empty { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 14px 10px; font-size: 12px; color: var(--dui-ink-3); }
 
 .dsh-app-center-page .dui-dock-input-row { display: flex; align-items: center; gap: 8px; }
@@ -7392,8 +7819,27 @@ export const CSS = `
   border-top: 1px solid var(--dui-line-hairline);
 }
 .dsh-app-center-page .dui-dock-footer-left,
-.dsh-app-center-page .dui-dock-footer-right { display: flex; align-items: center; gap: 8px; }
-.dsh-app-center-page .dui-dock-error { margin: 0; font-size: 12px; color: var(--dui-danger); }
+.dsh-app-center-page .dui-dock-footer-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dsh-app-center-page .dui-dock-error { margin: 0; padding: 0 2px; font-size: 12px; color: var(--dui-danger); }
+
+.dsh-app-center-page .dui-dock-response {
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--dui-bg-base);
+  box-shadow: var(--dui-shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dsh-app-center-page .dui-dock-response-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dsh-app-center-page .dui-dock-response-title-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dsh-app-center-page .dui-dock-status-icon { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 999px; }
+.dsh-app-center-page .dui-dock-status-icon[data-tone='success'] { background: var(--dui-success-soft); color: var(--dui-success); }
+.dsh-app-center-page .dui-dock-status-icon[data-tone='danger'] { background: var(--dui-danger-soft); color: var(--dui-danger); }
+.dsh-app-center-page .dui-dock-response-title { font-size: 12.5px; font-weight: 600; color: var(--dui-ink-1); }
+.dsh-app-center-page .dui-dock-response-body { max-height: 220px; overflow-y: auto; }
+.dsh-app-center-page .dui-dock-response-detail { margin: 0; font-size: 12px; color: var(--dui-ink-3); }
+.dsh-app-center-page .dui-dock-response-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 
 .dsh-app-center-page .dui-switch-field { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--dui-ink-2); cursor: pointer; user-select: none; }
 .dsh-app-center-page .dui-switch {

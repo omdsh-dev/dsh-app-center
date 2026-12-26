@@ -10,6 +10,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   normalizeAgentSessionMessages,
+  type ChatComposerSendMode,
   type ChatMessage,
 } from '../../packages/dsh-app-ui/dist/index.js'
 import {
@@ -469,15 +470,17 @@ function BuildPanelApp({ cfg }: { cfg: BuildPanelBootConfig }) {
     [bridgeFetch, cfg.sessionId],
   )
 
-  const handleSendSteer = async () => {
-    const text = steerText.trim()
+  const handleSendSteer = async (submittedText?: string, mode?: ChatComposerSendMode) => {
+    const text = (submittedText ?? steerText).trim()
     if (!text || sendingSteer) return
+    const resolvedMode: 'steer' | 'queue' =
+      mode === 'steer' || mode === 'queue' ? mode : running ? 'steer' : 'queue'
     setSendingSteer(true)
     setNotice(null)
     try {
       await bridgeFetch(`/v1/app/iterate/${encodeURIComponent(cfg.sessionId)}/steer`, {
         method: 'POST',
-        body: JSON.stringify({ text, mode: running ? 'steer' : 'queue' }),
+        body: JSON.stringify({ text, mode: resolvedMode }),
       })
       const optId = `bp-opt-${Date.now()}`
       setMessages((prev) => {
@@ -486,8 +489,10 @@ function BuildPanelApp({ cfg }: { cfg: BuildPanelBootConfig }) {
         return [...prev, { id: optId, role: 'user', text, createdAt: Date.now() }]
       })
       setSteerText('')
-      startedAtRef.current = Date.now()
-      setElapsedSec(0)
+      if (!running) {
+        startedAtRef.current = Date.now()
+        setElapsedSec(0)
+      }
       setRunning(true)
       setHadRunning(true)
       setNotice({ kind: 'status', text: translateZh('studioSteerSent') })
@@ -690,7 +695,7 @@ function BuildPanelApp({ cfg }: { cfg: BuildPanelBootConfig }) {
             speechAvailable={speechAvailable}
             transcribeAudioOverride={transcribeAudioOverride}
             onSteerChange={setSteerText}
-            onSendSteer={() => void handleSendSteer()}
+            onSendSteer={(text, mode) => void handleSendSteer(text, mode)}
             onStop={() => void handleStop()}
             selectedModel={selectedModel}
             onModelChange={setSelectedModel}
