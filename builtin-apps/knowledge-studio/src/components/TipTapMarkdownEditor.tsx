@@ -1,16 +1,34 @@
 /**
- * TipTap v3 WYSIWYG Obsidian Markdown Editor (`TipTapMarkdownEditor.tsx`):
- *   - Mature TipTap + ProseMirror + `tiptap-markdown` with lossless Obsidian Markdown round-trip
- *     (headings, bold/italic/strike, bullet/ordered/task lists, code blocks, blockquotes,
- *      tables, links, `[[wikilinks]]`, `[[Note|Alias]]`, `![[embed]]`, inline `#tags`).
- *   - Custom `WikiLink` inline atom node: interactive click-to-open/create pill + `[[` input rule
- *     + live caret-anchored `[[` wikilink autocomplete popover.
- *   - Inline `#tag` visual pill decoration (editable text, zero escaping) + `#` tag autocomplete.
- *   - Custom `GenuiCodeBlock` ReactNodeView: renders ```` ```dsh-ui ```` fences live via
- *     `<GenuiVisualBlock>` with a quiet source/preview toggle inside the block.
- *   - Calm formatting toolbar + floating selection action bar preserving `丢给右侧 AI`.
+ * TipTap v3 Distraction-Free WYSIWYG Obsidian Markdown Editor (`TipTapMarkdownEditor.tsx`):
+ *   - Calm Notion/Obsidian writing canvas — NO permanently-pinned formatting toolbar!
+ *   - Sleek floating BubbleMenu / selection toolbar appearing smoothly above selected text:
+ *     Bold / Italic / Strike / Inline Code / H1–H3 / Link / 「丢给右侧 AI」 (all crisp `lucide-react` icons).
+ *   - Custom `WikiLink` inline atom node + `[[` & `#` caret-anchored autocomplete popovers.
+ *   - Custom `GenuiCodeBlock` ReactNodeView for live ```` ```dsh-ui ```` rendering.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import {
+  Bold,
+  Check,
+  Code,
+  Heading1,
+  Heading2,
+  Heading3,
+  Italic,
+  Link2,
+  Sparkles,
+  Strikethrough,
+  Unlink,
+  X,
+} from 'lucide-react'
 import { InputRule, Node as TiptapNode, Extension, mergeAttributes } from '@tiptap/core'
 import CodeBlock from '@tiptap/extension-code-block'
 import Link from '@tiptap/extension-link'
@@ -34,7 +52,6 @@ import {
 } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Markdown } from 'tiptap-markdown'
-import { SparklesIcon } from '@deepseek-ai/dsh-app-ui'
 import type { KnowledgeItem } from '../types'
 import {
   detectActiveTagTrigger,
@@ -44,6 +61,11 @@ import {
 } from '../markdown-roundtrip'
 import { detectActiveWikilinkTrigger, findWikilinkMatches, resolveWikilinkTarget } from '../wikilinks'
 import { GenuiVisualBlock } from './GenuiVisualBlock'
+
+export interface TipTapMarkdownEditorHandle {
+  insertWikilinkTrigger: () => void
+  getSelectedText: () => string
+}
 
 export interface TipTapMarkdownEditorProps {
   noteId: string
@@ -75,12 +97,6 @@ interface MarkdownStorageShape {
   }
 }
 
-/**
- * Custom ReactNodeView for CodeBlock:
- *   - Renders ```` ```dsh-ui ```` fences live via `<GenuiVisualBlock>` with a quiet toggle
- *     to inspect/edit the raw JSON spec right in place.
- *   - Renders all other fenced code blocks as calm editable `<pre><code>` blocks.
- */
 function GenuiCodeBlockView({ node, updateAttributes }: ReactNodeViewProps) {
   const language = String(node.attrs.language || '').trim()
   const isGenui = language.toLowerCase() === 'dsh-ui'
@@ -152,7 +168,9 @@ const CodeBlockWithGenui = CodeBlock.extend({
         parse: {
           setup(markdownit: { set: (opts: Record<string, unknown>) => void }) {
             markdownit.set({
-              langPrefix: (this as { options?: { languageClassPrefix?: string } }).options?.languageClassPrefix ?? 'language-',
+              langPrefix:
+                (this as { options?: { languageClassPrefix?: string } }).options?.languageClassPrefix ??
+                'language-',
             })
           },
           updateDOM(element: HTMLElement) {
@@ -164,10 +182,6 @@ const CodeBlockWithGenui = CodeBlock.extend({
   },
 })
 
-/**
- * Custom Obsidian `[[Target]]` / `[[Target|Alias]]` / `![[Embed]]` inline atom Node.
- * Clicking a pill opens or creates the linked note immediately.
- */
 const WikiLinkNode = TiptapNode.create<{
   onOpenWikilink?: (target: string) => void
   isResolved?: (target: string) => boolean
@@ -264,10 +278,6 @@ const WikiLinkNode = TiptapNode.create<{
 
 const inlineTagPluginKey = new PluginKey('suiji-inline-tags')
 
-/**
- * ProseMirror Decoration plugin that visually styles inline `#tags` as calm pills
- * while keeping them 100% native editable plain text in Markdown.
- */
 const InlineTagDecoration = Extension.create({
   name: 'inlineTagDecoration',
   addProseMirrorPlugins() {
@@ -303,674 +313,705 @@ type AutocompleteState =
   | { kind: 'wikilink'; rangeFrom: number; rangeTo: number; query: string; index: number; x: number; y: number }
   | { kind: 'tag'; rangeFrom: number; rangeTo: number; query: string; index: number; x: number; y: number }
 
-export function TipTapMarkdownEditor({
-  noteId,
-  markdown,
-  allItems,
-  allTags,
-  highlightQuery,
-  onChangeMarkdown,
-  onSaveRequest,
-  onOpenWikilink,
-  onSendSelectionToAi,
-}: TipTapMarkdownEditorProps) {
-  const hostRef = useRef<HTMLDivElement | null>(null)
-  const lastEmittedMdRef = useRef<string>(markdown)
-  const lastNoteIdRef = useRef<string>(noteId)
-  const allItemsRef = useRef(allItems)
-  allItemsRef.current = allItems
-  const onOpenWikilinkRef = useRef(onOpenWikilink)
-  onOpenWikilinkRef.current = onOpenWikilink
-  const onChangeRef = useRef(onChangeMarkdown)
-  onChangeRef.current = onChangeMarkdown
-  const onSaveRef = useRef(onSaveRequest)
-  onSaveRef.current = onSaveRequest
+export const TipTapMarkdownEditor = forwardRef<TipTapMarkdownEditorHandle, TipTapMarkdownEditorProps>(
+  function TipTapMarkdownEditor(
+    {
+      noteId,
+      markdown,
+      allItems,
+      allTags,
+      highlightQuery,
+      onChangeMarkdown,
+      onSaveRequest,
+      onOpenWikilink,
+      onSendSelectionToAi,
+    },
+    ref,
+  ) {
+    const hostRef = useRef<HTMLDivElement | null>(null)
+    const lastEmittedMdRef = useRef<string>(markdown)
+    const lastNoteIdRef = useRef<string>(noteId)
+    const allItemsRef = useRef(allItems)
+    allItemsRef.current = allItems
+    const onOpenWikilinkRef = useRef(onOpenWikilink)
+    onOpenWikilinkRef.current = onOpenWikilink
+    const onChangeRef = useRef(onChangeMarkdown)
+    onChangeRef.current = onChangeMarkdown
+    const onSaveRef = useRef(onSaveRequest)
+    onSaveRef.current = onSaveRequest
 
-  const [acState, setAcState] = useState<AutocompleteState | null>(null)
-  const acStateRef = useRef<AutocompleteState | null>(null)
-  acStateRef.current = acState
+    const [acState, setAcState] = useState<AutocompleteState | null>(null)
+    const acStateRef = useRef<AutocompleteState | null>(null)
+    acStateRef.current = acState
 
-  const [selBar, setSelBar] = useState<{ text: string; x: number; y: number } | null>(null)
+    const [selBar, setSelBar] = useState<{ text: string; x: number; y: number } | null>(null)
+    const [linkEditorOpen, setLinkEditorOpen] = useState(false)
+    const [linkDraft, setLinkDraft] = useState('')
+    const linkInputRef = useRef<HTMLInputElement | null>(null)
 
-  const acMatches = useMemo<Array<{ key: string; label: string; meta: string; rawTag?: string }>>(() => {
-    if (!acState) return []
-    if (acState.kind === 'wikilink') {
-      return findWikilinkMatches(allItems, acState.query, noteId, 7).map((it) => ({
-        key: it.id,
-        label: it.title,
-        meta: it.topic || '根目录',
-      }))
-    }
-    const q = acState.query.trim().toLowerCase()
-    return allTags
-      .filter((t) => (!q ? true : t.tag.toLowerCase().includes(q)))
-      .slice(0, 7)
-      .map((t) => ({
-        key: t.tag,
-        label: `#${t.tag}`,
-        meta: `${t.count} 篇`,
-        rawTag: t.tag,
-      }))
-  }, [acState, allItems, allTags, noteId])
+    const acMatches = useMemo<Array<{ key: string; label: string; meta: string; rawTag?: string }>>(() => {
+      if (!acState) return []
+      if (acState.kind === 'wikilink') {
+        return findWikilinkMatches(allItems, acState.query, noteId, 7).map((it) => ({
+          key: it.id,
+          label: it.title,
+          meta: it.topic || '根目录',
+        }))
+      }
+      const q = acState.query.trim().toLowerCase()
+      return allTags
+        .filter((t) => (!q ? true : t.tag.toLowerCase().includes(q)))
+        .slice(0, 7)
+        .map((t) => ({
+          key: t.tag,
+          label: `#${t.tag}`,
+          meta: `${t.count} 篇`,
+          rawTag: t.tag,
+        }))
+    }, [acState, allItems, allTags, noteId])
 
-  const acMatchesRef = useRef(acMatches)
-  acMatchesRef.current = acMatches
+    const acMatchesRef = useRef(acMatches)
+    acMatchesRef.current = acMatches
 
-  const getCleanMarkdown = useCallback((ed: { storage: unknown } | null): string => {
-    if (!ed) return ''
-    const raw = (ed.storage as MarkdownStorageShape).markdown?.getMarkdown?.() ?? ''
-    return postprocessObsidianMarkdown(raw)
-  }, [])
+    const getCleanMarkdown = useCallback((ed: { storage: unknown } | null): string => {
+      if (!ed) return ''
+      const raw = (ed.storage as MarkdownStorageShape).markdown?.getMarkdown?.() ?? ''
+      return postprocessObsidianMarkdown(raw)
+    }, [])
 
-  const applyAutocompleteChoice = useCallback(
-    (ed: ReturnType<typeof useEditor>, state: AutocompleteState, choiceLabel?: string) => {
-      if (!ed) return
-      if (state.kind === 'wikilink') {
-        const target = (choiceLabel || state.query).trim()
-        if (!target) {
+    const applyAutocompleteChoice = useCallback(
+      (ed: ReturnType<typeof useEditor>, state: AutocompleteState, choiceLabel?: string) => {
+        if (!ed) return
+        if (state.kind === 'wikilink') {
+          const target = (choiceLabel || state.query).trim()
+          if (!target) {
+            setAcState(null)
+            return
+          }
+          ed.chain()
+            .focus()
+            .deleteRange({ from: state.rangeFrom, to: state.rangeTo })
+            .insertContent([
+              { type: 'wikilink', attrs: { target, alias: '', embed: false } },
+              { type: 'text', text: ' ' },
+            ])
+            .run()
+          setAcState(null)
+          return
+        }
+        const tag = (choiceLabel || state.query).replace(/^#/, '').trim()
+        if (!tag) {
           setAcState(null)
           return
         }
         ed.chain()
           .focus()
           .deleteRange({ from: state.rangeFrom, to: state.rangeTo })
-          .insertContent([
-            { type: 'wikilink', attrs: { target, alias: '', embed: false } },
-            { type: 'text', text: ' ' },
-          ])
+          .insertContent(`#${tag} `)
           .run()
         setAcState(null)
-        return
-      }
-      const tag = (choiceLabel || state.query).replace(/^#/, '').trim()
-      if (!tag) {
-        setAcState(null)
-        return
-      }
-      ed.chain()
-        .focus()
-        .deleteRange({ from: state.rangeFrom, to: state.rangeTo })
-        .insertContent(`#${tag} `)
-        .run()
-      setAcState(null)
-    },
-    [],
-  )
+      },
+      [],
+    )
 
-  const editor = useEditor(
-    {
-      immediatelyRender: true,
-      shouldRerenderOnTransaction: false,
-      extensions: [
-        StarterKit.configure({
-          link: false,
-          codeBlock: false,
-        }),
-        CodeBlockWithGenui,
-        Link.configure({
-          openOnClick: false,
-          autolink: true,
-          HTMLAttributes: {
-            class: 'sj-tt-link',
-            rel: 'noopener noreferrer',
+    const editor = useEditor(
+      {
+        immediatelyRender: true,
+        shouldRerenderOnTransaction: false,
+        extensions: [
+          StarterKit.configure({
+            link: false,
+            codeBlock: false,
+          }),
+          CodeBlockWithGenui,
+          Link.configure({
+            openOnClick: false,
+            autolink: true,
+            HTMLAttributes: {
+              class: 'sj-tt-link',
+              rel: 'noopener noreferrer',
+            },
+          }),
+          Placeholder.configure({
+            placeholder: '开始写作… 选中文本浮出格式栏，输入 [[ 插入双向链接，输入 # 添加标签',
+          }),
+          TaskList,
+          TaskItem.configure({ nested: true }),
+          Table.configure({ resizable: false }),
+          TableRow,
+          TableHeader,
+          TableCell,
+          WikiLinkNode.configure({
+            onOpenWikilink: (target) => onOpenWikilinkRef.current(target),
+            isResolved: (target) => Boolean(resolveWikilinkTarget(allItemsRef.current, target)),
+          }),
+          InlineTagDecoration,
+          Markdown.configure({
+            html: true,
+            tightLists: true,
+            bulletListMarker: '-',
+            linkify: false,
+            breaks: false,
+            transformPastedText: true,
+            transformCopiedText: true,
+          }),
+        ],
+        content: preprocessObsidianMarkdown(markdown),
+        editorProps: {
+          attributes: {
+            class: 'sj-tt-prose',
+            spellcheck: 'false',
           },
-        }),
-        Placeholder.configure({
-          placeholder: '开始写作… 支持 Markdown 快捷输入，输入 [[ 插入双向链接，输入 # 添加标签',
-        }),
-        TaskList,
-        TaskItem.configure({ nested: true }),
-        Table.configure({ resizable: false }),
-        TableRow,
-        TableHeader,
-        TableCell,
-        WikiLinkNode.configure({
-          onOpenWikilink: (target) => onOpenWikilinkRef.current(target),
-          isResolved: (target) => Boolean(resolveWikilinkTarget(allItemsRef.current, target)),
-        }),
-        InlineTagDecoration,
-        Markdown.configure({
-          html: true,
-          tightLists: true,
-          bulletListMarker: '-',
-          linkify: false,
-          breaks: false,
-          transformPastedText: true,
-          transformCopiedText: true,
-        }),
-      ],
-      content: preprocessObsidianMarkdown(markdown),
-      editorProps: {
-        attributes: {
-          class: 'sj-tt-prose',
-          spellcheck: 'false',
-        },
-        handleClick: (_view, _pos, event) => {
-          const targetEl = event.target as HTMLElement | null
-          const wikiEl = targetEl?.closest?.('[data-wikilink]') as HTMLElement | null
-          if (wikiEl) {
-            const targetName = wikiEl.getAttribute('data-wikilink') || ''
-            if (targetName) {
-              event.preventDefault()
-              event.stopPropagation()
-              onOpenWikilinkRef.current(targetName)
-              return true
-            }
-          }
-          const linkEl = targetEl?.closest?.('a[href]') as HTMLAnchorElement | null
-          if (linkEl && (event.metaKey || event.ctrlKey || linkEl.getAttribute('href')?.startsWith('http'))) {
-            const href = linkEl.getAttribute('href') || ''
-            if (href) {
-              event.preventDefault()
-              if (window.DSHApp?.system?.openExternal) {
-                void window.DSHApp.system.openExternal(href).catch(() => {})
-              } else {
-                window.open(href, '_blank', 'noopener,noreferrer')
+          handleClick: (_view, _pos, event) => {
+            const targetEl = event.target as HTMLElement | null
+            const wikiEl = targetEl?.closest?.('[data-wikilink]') as HTMLElement | null
+            if (wikiEl) {
+              const targetName = wikiEl.getAttribute('data-wikilink') || ''
+              if (targetName) {
+                event.preventDefault()
+                event.stopPropagation()
+                onOpenWikilinkRef.current(targetName)
+                return true
               }
+            }
+            const linkEl = targetEl?.closest?.('a[href]') as HTMLAnchorElement | null
+            if (linkEl && (event.metaKey || event.ctrlKey || linkEl.getAttribute('href')?.startsWith('http'))) {
+              const href = linkEl.getAttribute('href') || ''
+              if (href) {
+                event.preventDefault()
+                if (window.DSHApp?.system?.openExternal) {
+                  void window.DSHApp.system.openExternal(href).catch(() => {})
+                } else {
+                  window.open(href, '_blank', 'noopener,noreferrer')
+                }
+                return true
+              }
+            }
+            return false
+          },
+          handleKeyDown: (_view, event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+              event.preventDefault()
+              const md = getCleanMarkdown(editorRef.current)
+              lastEmittedMdRef.current = md
+              onSaveRef.current(md)
               return true
             }
-          }
-          return false
-        },
-        handleKeyDown: (_view, event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-            event.preventDefault()
-            const md = getCleanMarkdown(editorRef.current)
-            lastEmittedMdRef.current = md
-            onSaveRef.current(md)
-            return true
-          }
-          const curAc = acStateRef.current
-          if (!curAc) return false
-          const list = acMatchesRef.current
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            setAcState(null)
-            return true
-          }
-          if (event.key === 'ArrowDown' && list.length > 0) {
-            event.preventDefault()
-            setAcState((prev) => (prev ? { ...prev, index: (prev.index + 1) % list.length } : null))
-            return true
-          }
-          if (event.key === 'ArrowUp' && list.length > 0) {
-            event.preventDefault()
-            setAcState((prev) => (prev ? { ...prev, index: (prev.index - 1 + list.length) % list.length } : null))
-            return true
-          }
-          if (event.key === 'Enter' || event.key === 'Tab') {
-            const picked = list[curAc.index] || list[0]
-            if (picked) {
+            const curAc = acStateRef.current
+            if (!curAc) return false
+            const list = acMatchesRef.current
+            if (event.key === 'Escape') {
               event.preventDefault()
-              applyAutocompleteChoice(
-                editorRef.current,
-                curAc,
-                curAc.kind === 'tag' ? picked.rawTag || picked.label : picked.label,
+              setAcState(null)
+              return true
+            }
+            if (event.key === 'ArrowDown' && list.length > 0) {
+              event.preventDefault()
+              setAcState((prev) => (prev ? { ...prev, index: (prev.index + 1) % list.length } : null))
+              return true
+            }
+            if (event.key === 'ArrowUp' && list.length > 0) {
+              event.preventDefault()
+              setAcState((prev) =>
+                prev ? { ...prev, index: (prev.index - 1 + list.length) % list.length } : null,
               )
               return true
             }
-            if (curAc.kind === 'wikilink' && curAc.query.trim()) {
-              event.preventDefault()
-              applyAutocompleteChoice(editorRef.current, curAc, curAc.query.trim())
-              return true
+            if (event.key === 'Enter' || event.key === 'Tab') {
+              const picked = list[curAc.index] || list[0]
+              if (picked) {
+                event.preventDefault()
+                applyAutocompleteChoice(
+                  editorRef.current,
+                  curAc,
+                  curAc.kind === 'tag' ? picked.rawTag || picked.label : picked.label,
+                )
+                return true
+              }
+              if (curAc.kind === 'wikilink' && curAc.query.trim()) {
+                event.preventDefault()
+                applyAutocompleteChoice(editorRef.current, curAc, curAc.query.trim())
+                return true
+              }
             }
-          }
-          return false
+            return false
+          },
         },
-      },
-      onUpdate: ({ editor: ed }) => {
-        const md = getCleanMarkdown(ed)
-        lastEmittedMdRef.current = md
-        onChangeRef.current(md)
-        updateTriggersAndSelection(ed)
-      },
-      onSelectionUpdate: ({ editor: ed }) => {
-        updateTriggersAndSelection(ed)
-      },
-      onBlur: ({ editor: ed }) => {
-        const md = getCleanMarkdown(ed)
-        if (md !== lastEmittedMdRef.current) {
+        onUpdate: ({ editor: ed }) => {
+          const md = getCleanMarkdown(ed)
           lastEmittedMdRef.current = md
           onChangeRef.current(md)
-        }
-        onSaveRef.current(md)
-        // Small delay so autocomplete click registers cleanly before closing
-        window.setTimeout(() => {
-          if (!hostRef.current?.contains(document.activeElement)) {
-            setAcState(null)
+          updateTriggersAndSelection(ed)
+        },
+        onSelectionUpdate: ({ editor: ed }) => {
+          updateTriggersAndSelection(ed)
+        },
+        onBlur: ({ editor: ed }) => {
+          const md = getCleanMarkdown(ed)
+          if (md !== lastEmittedMdRef.current) {
+            lastEmittedMdRef.current = md
+            onChangeRef.current(md)
           }
-        }, 120)
-      },
-    },
-    [],
-  )
-
-  const editorRef = useRef(editor)
-  editorRef.current = editor
-
-  const updateTriggersAndSelection = useCallback((ed: ReturnType<typeof useEditor>) => {
-    if (!ed || !hostRef.current) return
-    const { selection } = ed.state
-    const { from, to, empty } = selection
-    const hostRect = hostRef.current.getBoundingClientRect()
-
-    // 1. Floating selection bar (quick format + 丢给右侧 AI)
-    if (!empty) {
-      const selectedText = ed.state.doc.textBetween(from, to, '\n').trim()
-      if (selectedText.length >= 2) {
-        try {
-          const startCoords = ed.view.coordsAtPos(from)
-          const endCoords = ed.view.coordsAtPos(to)
-          const midX = (startCoords.left + endCoords.right) / 2 - hostRect.left
-          const topY = Math.min(startCoords.top, endCoords.top) - hostRect.top - 42
-          setSelBar({
-            text: selectedText,
-            x: Math.max(12, Math.min(hostRect.width - 252, midX - 118)),
-            y: Math.max(8, topY),
-          })
-        } catch {
-          setSelBar(null)
-        }
-      } else {
-        setSelBar(null)
-      }
-      setAcState(null)
-      return
-    }
-
-    setSelBar(null)
-
-    // 2. Caret-anchored `[[` wikilink & `#` tag autocomplete triggers
-    const $pos = selection.$from
-    if ($pos.parent.type.name === 'codeBlock') {
-      setAcState(null)
-      return
-    }
-    const textBefore = $pos.parent.textBetween(0, $pos.parentOffset, '\uFFFC', '\uFFFC')
-    const blockStartPos = from - $pos.parentOffset
-
-    const wikiTrig = detectActiveWikilinkTrigger(textBefore, textBefore.length)
-    if (wikiTrig) {
-      try {
-        const coords = ed.view.coordsAtPos(from)
-        setAcState((prev) => ({
-          kind: 'wikilink',
-          rangeFrom: blockStartPos + wikiTrig.start,
-          rangeTo: from,
-          query: wikiTrig.query,
-          index: prev?.kind === 'wikilink' && prev.query === wikiTrig.query ? prev.index : 0,
-          x: Math.max(8, Math.min(hostRect.width - 292, coords.left - hostRect.left)),
-          y: Math.max(36, coords.bottom - hostRect.top + 6),
-        }))
-      } catch {
-        setAcState(null)
-      }
-      return
-    }
-
-    const tagTrig = detectActiveTagTrigger(textBefore, textBefore.length)
-    if (tagTrig) {
-      try {
-        const coords = ed.view.coordsAtPos(from)
-        setAcState((prev) => ({
-          kind: 'tag',
-          rangeFrom: blockStartPos + tagTrig.start,
-          rangeTo: from,
-          query: tagTrig.query,
-          index: prev?.kind === 'tag' && prev.query === tagTrig.query ? prev.index : 0,
-          x: Math.max(8, Math.min(hostRect.width - 248, coords.left - hostRect.left)),
-          y: Math.max(36, coords.bottom - hostRect.top + 6),
-        }))
-      } catch {
-        setAcState(null)
-      }
-      return
-    }
-
-    setAcState(null)
-  }, [])
-
-  // Sync external note switch or external markdown change into TipTap without cursor-jump loops
-  useEffect(() => {
-    if (!editor) return
-    const noteChanged = lastNoteIdRef.current !== noteId
-    const externallyChanged = markdown !== lastEmittedMdRef.current
-    if (!noteChanged && !externallyChanged) return
-    lastNoteIdRef.current = noteId
-    lastEmittedMdRef.current = markdown
-    setAcState(null)
-    setSelBar(null)
-    editor.commands.setContent(preprocessObsidianMarkdown(markdown), { emitUpdate: false })
-  }, [editor, noteId, markdown])
-
-  // Highlight query locator inside TipTap prose
-  useEffect(() => {
-    const q = (highlightQuery || '').trim()
-    if (!q || !hostRef.current) return
-    const qLower = q.toLowerCase()
-    const timer = window.setTimeout(() => {
-      const prose = hostRef.current?.querySelector('.sj-tt-prose')
-      if (!prose) return
-      const walker = document.createTreeWalker(prose, NodeFilter.SHOW_TEXT)
-      let node = walker.nextNode()
-      while (node) {
-        const txt = node.textContent || ''
-        const idx = txt.toLowerCase().indexOf(qLower)
-        if (idx >= 0 && node.parentElement) {
-          node.parentElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
-          try {
-            const range = document.createRange()
-            range.setStart(node, idx)
-            range.setEnd(node, Math.min(txt.length, idx + q.length))
-            const sel = window.getSelection()
-            sel?.removeAllRanges()
-            sel?.addRange(range)
-          } catch {
-            // ignore
-          }
-          break
-        }
-        node = walker.nextNode()
-      }
-    }, 90)
-    return () => window.clearTimeout(timer)
-  }, [highlightQuery, noteId, markdown])
-
-  // Track active formatting marks cleanly via useEditorState
-  const fmt = useEditorState({
-    editor,
-    selector: ({ editor: ed }) => {
-      if (!ed) {
-        return {
-          h1: false,
-          h2: false,
-          h3: false,
-          bold: false,
-          italic: false,
-          strike: false,
-          code: false,
-          bulletList: false,
-          orderedList: false,
-          taskList: false,
-          blockquote: false,
-          codeBlock: false,
-          inTable: false,
-        }
-      }
-      return {
-        h1: ed.isActive('heading', { level: 1 }),
-        h2: ed.isActive('heading', { level: 2 }),
-        h3: ed.isActive('heading', { level: 3 }),
-        bold: ed.isActive('bold'),
-        italic: ed.isActive('italic'),
-        strike: ed.isActive('strike'),
-        code: ed.isActive('code'),
-        bulletList: ed.isActive('bulletList'),
-        orderedList: ed.isActive('orderedList'),
-        taskList: ed.isActive('taskList'),
-        blockquote: ed.isActive('blockquote'),
-        codeBlock: ed.isActive('codeBlock'),
-        inTable: ed.isActive('table'),
-      }
-    },
-  })
-
-  return (
-    <div ref={hostRef} className="sj-tt-host">
-      {/* Subtle, calm formatting toolbar */}
-      <div className="sj-tt-toolbar" role="toolbar" aria-label="Markdown 格式工具栏">
-        <div className="sj-tt-tb-group">
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.h1 ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
-            title="一级标题"
-          >
-            H1
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.h2 ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
-            title="二级标题"
-          >
-            H2
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.h3 ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}
-            title="三级标题"
-          >
-            H3
-          </button>
-        </div>
-
-        <span className="sj-tt-tb-sep" aria-hidden="true" />
-
-        <div className="sj-tt-tb-group">
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.bold ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleBold().run()}
-            title="加粗 (⌘B)"
-          >
-            <strong>B</strong>
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.italic ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleItalic().run()}
-            title="斜体 (⌘I)"
-          >
-            <em>I</em>
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.strike ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleStrike().run()}
-            title="删除线"
-          >
-            <s>S</s>
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-tb-btn sj-tt-tb-mono ${fmt?.code ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleCode().run()}
-            title="行内代码"
-          >
-            {'<>'}
-          </button>
-        </div>
-
-        <span className="sj-tt-tb-sep" aria-hidden="true" />
-
-        <div className="sj-tt-tb-group">
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.bulletList ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleBulletList().run()}
-            title="无序列表"
-          >
-            • 列表
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.orderedList ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-            title="有序列表"
-          >
-            1. 编号
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.taskList ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleTaskList().run()}
-            title="任务清单"
-          >
-            ☑ 待办
-          </button>
-        </div>
-
-        <span className="sj-tt-tb-sep" aria-hidden="true" />
-
-        <div className="sj-tt-tb-group">
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.blockquote ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleBlockquote().run()}
-            title="引用块"
-          >
-            引用
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.codeBlock ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
-            title="代码块"
-          >
-            代码块
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-tb-btn ${fmt?.inTable ? 'is-active' : ''}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() =>
-              editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+          onSaveRef.current(md)
+          window.setTimeout(() => {
+            if (!hostRef.current?.contains(document.activeElement)) {
+              setAcState(null)
+              setLinkEditorOpen(false)
             }
-            title="插入表格"
-          >
-            表格
-          </button>
-          <button
-            type="button"
-            className="sj-tt-tb-btn sj-tt-tb-mono"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor?.chain().focus().insertContent('[[').run()}
-            title="插入双向链接 [["
-          >
-            [[双链
-          </button>
-        </div>
-      </div>
+          }, 120)
+        },
+      },
+      [],
+    )
 
-      {/* Main WYSIWYG Editor Surface */}
-      <EditorContent editor={editor} className="sj-tt-editor-content" />
+    const editorRef = useRef(editor)
+    editorRef.current = editor
 
-      {/* Caret-anchored [[wikilink]] / #tag Autocomplete Popover */}
-      {acState && (acMatches.length > 0 || (acState.kind === 'wikilink' && acState.query.trim())) && (
-        <div
-          className="sj-ac-popover"
-          style={{ left: `${acState.x}px`, top: `${acState.y}px` }}
-          role="listbox"
-          aria-label={acState.kind === 'wikilink' ? '双向链接补全' : '标签补全'}
-        >
-          <div className="sj-ac-head">
-            {acState.kind === 'wikilink' ? '插入 [[双向链接]]' : '插入 #标签'}
+    useImperativeHandle(
+      ref,
+      () => ({
+        insertWikilinkTrigger: () => {
+          editorRef.current?.chain().focus().insertContent('[[').run()
+        },
+        getSelectedText: () => {
+          const ed = editorRef.current
+          if (!ed) return ''
+          const { from, to, empty } = ed.state.selection
+          if (empty) return ''
+          return ed.state.doc.textBetween(from, to, '\n').trim()
+        },
+      }),
+      [],
+    )
+
+    const updateTriggersAndSelection = useCallback((ed: ReturnType<typeof useEditor>) => {
+      if (!ed || !hostRef.current) return
+      const { selection } = ed.state
+      const { from, to, empty } = selection
+      const hostRect = hostRef.current.getBoundingClientRect()
+
+      // 1. Sleek floating BubbleMenu above selected text
+      if (!empty) {
+        const selectedText = ed.state.doc.textBetween(from, to, '\n').trim()
+        if (selectedText.length >= 1) {
+          try {
+            const startCoords = ed.view.coordsAtPos(from)
+            const endCoords = ed.view.coordsAtPos(to)
+            const bubbleW = 396
+            const midX = (startCoords.left + endCoords.right) / 2 - hostRect.left
+            const aboveY = Math.min(startCoords.top, endCoords.top) - hostRect.top - 46
+            const belowY = Math.max(startCoords.bottom, endCoords.bottom) - hostRect.top + 8
+            const clampedX = Math.max(4, Math.min(Math.max(4, hostRect.width - bubbleW), midX - bubbleW / 2))
+            const y = aboveY < 4 ? belowY : aboveY
+            setSelBar({
+              text: selectedText,
+              x: clampedX,
+              y,
+            })
+          } catch {
+            setSelBar(null)
+          }
+        } else {
+          setSelBar(null)
+          setLinkEditorOpen(false)
+        }
+        setAcState(null)
+        return
+      }
+
+      setSelBar(null)
+      setLinkEditorOpen(false)
+
+      // 2. Caret-anchored `[[` wikilink & `#` tag autocomplete triggers
+      const $pos = selection.$from
+      if ($pos.parent.type.name === 'codeBlock') {
+        setAcState(null)
+        return
+      }
+      const textBefore = $pos.parent.textBetween(0, $pos.parentOffset, '\uFFFC', '\uFFFC')
+      const blockStartPos = from - $pos.parentOffset
+
+      const wikiTrig = detectActiveWikilinkTrigger(textBefore, textBefore.length)
+      if (wikiTrig) {
+        try {
+          const coords = ed.view.coordsAtPos(from)
+          setAcState((prev) => ({
+            kind: 'wikilink',
+            rangeFrom: blockStartPos + wikiTrig.start,
+            rangeTo: from,
+            query: wikiTrig.query,
+            index: prev?.kind === 'wikilink' && prev.query === wikiTrig.query ? prev.index : 0,
+            x: Math.max(8, Math.min(hostRect.width - 292, coords.left - hostRect.left)),
+            y: Math.max(24, coords.bottom - hostRect.top + 6),
+          }))
+        } catch {
+          setAcState(null)
+        }
+        return
+      }
+
+      const tagTrig = detectActiveTagTrigger(textBefore, textBefore.length)
+      if (tagTrig) {
+        try {
+          const coords = ed.view.coordsAtPos(from)
+          setAcState((prev) => ({
+            kind: 'tag',
+            rangeFrom: blockStartPos + tagTrig.start,
+            rangeTo: from,
+            query: tagTrig.query,
+            index: prev?.kind === 'tag' && prev.query === tagTrig.query ? prev.index : 0,
+            x: Math.max(8, Math.min(hostRect.width - 248, coords.left - hostRect.left)),
+            y: Math.max(24, coords.bottom - hostRect.top + 6),
+          }))
+        } catch {
+          setAcState(null)
+        }
+        return
+      }
+
+      setAcState(null)
+    }, [])
+
+    useEffect(() => {
+      if (!editor) return
+      const noteChanged = lastNoteIdRef.current !== noteId
+      const externallyChanged = markdown !== lastEmittedMdRef.current
+      if (!noteChanged && !externallyChanged) return
+      lastNoteIdRef.current = noteId
+      lastEmittedMdRef.current = markdown
+      setAcState(null)
+      setSelBar(null)
+      setLinkEditorOpen(false)
+      editor.commands.setContent(preprocessObsidianMarkdown(markdown), { emitUpdate: false })
+    }, [editor, noteId, markdown])
+
+    useEffect(() => {
+      const q = (highlightQuery || '').trim()
+      if (!q || !hostRef.current) return
+      const qLower = q.toLowerCase()
+      const timer = window.setTimeout(() => {
+        const prose = hostRef.current?.querySelector('.sj-tt-prose')
+        if (!prose) return
+        const walker = document.createTreeWalker(prose, NodeFilter.SHOW_TEXT)
+        let node = walker.nextNode()
+        while (node) {
+          const txt = node.textContent || ''
+          const idx = txt.toLowerCase().indexOf(qLower)
+          if (idx >= 0 && node.parentElement) {
+            node.parentElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            try {
+              const range = document.createRange()
+              range.setStart(node, idx)
+              range.setEnd(node, Math.min(txt.length, idx + q.length))
+              const sel = window.getSelection()
+              sel?.removeAllRanges()
+              sel?.addRange(range)
+            } catch {
+              // ignore
+            }
+            break
+          }
+          node = walker.nextNode()
+        }
+      }, 90)
+      return () => window.clearTimeout(timer)
+    }, [highlightQuery, noteId, markdown])
+
+    useEffect(() => {
+      if (linkEditorOpen) {
+        window.requestAnimationFrame(() => {
+          linkInputRef.current?.focus()
+          linkInputRef.current?.select()
+        })
+      }
+    }, [linkEditorOpen])
+
+    const fmt = useEditorState({
+      editor,
+      selector: ({ editor: ed }) => {
+        if (!ed) {
+          return {
+            h1: false,
+            h2: false,
+            h3: false,
+            bold: false,
+            italic: false,
+            strike: false,
+            code: false,
+            link: false,
+            linkHref: '',
+          }
+        }
+        const attrs = ed.getAttributes('link') as { href?: string }
+        return {
+          h1: ed.isActive('heading', { level: 1 }),
+          h2: ed.isActive('heading', { level: 2 }),
+          h3: ed.isActive('heading', { level: 3 }),
+          bold: ed.isActive('bold'),
+          italic: ed.isActive('italic'),
+          strike: ed.isActive('strike'),
+          code: ed.isActive('code'),
+          link: ed.isActive('link'),
+          linkHref: typeof attrs?.href === 'string' ? attrs.href : '',
+        }
+      },
+    })
+
+    const applyLink = () => {
+      const raw = linkDraft.trim()
+      setLinkEditorOpen(false)
+      if (!editor) return
+      if (!raw) {
+        editor.chain().focus().unsetLink().run()
+        return
+      }
+      const href = /^https?:\/\//i.test(raw) || raw.startsWith('mailto:') ? raw : `https://${raw}`
+      editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
+    }
+
+    return (
+      <div ref={hostRef} className="sj-tt-host">
+        {/* Clean Distraction-Free WYSIWYG Writing Surface (NO permanently-pinned toolbar) */}
+        <EditorContent editor={editor} className="sj-tt-editor-content" />
+
+        {/* Caret-anchored [[wikilink]] / #tag Autocomplete Popover */}
+        {acState && (acMatches.length > 0 || (acState.kind === 'wikilink' && acState.query.trim())) && (
+          <div
+            className="sj-ac-popover"
+            style={{ left: `${acState.x}px`, top: `${acState.y}px` }}
+            role="listbox"
+            aria-label={acState.kind === 'wikilink' ? '双向链接补全' : '标签补全'}
+          >
+            <div className="sj-ac-head">
+              {acState.kind === 'wikilink' ? '插入 [[双向链接]]' : '插入 #标签'}
+            </div>
+            {acMatches.map((m, idx) => (
+              <button
+                key={m.key}
+                type="button"
+                className={`sj-ac-row ${idx === acState.index ? 'is-active' : ''}`}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  applyAutocompleteChoice(
+                    editor,
+                    acState,
+                    acState.kind === 'tag' ? m.rawTag || m.label : m.label,
+                  )
+                }}
+              >
+                <span className="sj-ac-title">{m.label}</span>
+                <span className="sj-ac-topic">{m.meta}</span>
+              </button>
+            ))}
+            {acState.kind === 'wikilink' && acMatches.length === 0 && acState.query.trim() && (
+              <button
+                type="button"
+                className="sj-ac-row is-active"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  applyAutocompleteChoice(editor, acState, acState.query.trim())
+                }}
+              >
+                <span className="sj-ac-title">创建链接 [[{acState.query.trim()}]]</span>
+                <span className="sj-ac-topic">新笔记</span>
+              </button>
+            )}
           </div>
-          {acMatches.map((m, idx) => (
-            <button
-              key={m.key}
-              type="button"
-              className={`sj-ac-row ${idx === acState.index ? 'is-active' : ''}`}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                applyAutocompleteChoice(
-                  editor,
-                  acState,
-                  acState.kind === 'tag' ? m.rawTag || m.label : m.label,
-                )
-              }}
-            >
-              <span className="sj-ac-title">{m.label}</span>
-              <span className="sj-ac-topic">{m.meta}</span>
-            </button>
-          ))}
-          {acState.kind === 'wikilink' && acMatches.length === 0 && acState.query.trim() && (
-            <button
-              type="button"
-              className="sj-ac-row is-active"
-              onMouseDown={(e) => {
-                e.preventDefault()
-                applyAutocompleteChoice(editor, acState, acState.query.trim())
-              }}
-            >
-              <span className="sj-ac-title">创建链接 [[{acState.query.trim()}]]</span>
-              <span className="sj-ac-topic">新笔记</span>
-            </button>
-          )}
-        </div>
-      )}
+        )}
 
-      {/* Calm Floating Selection Bubble (Inline Format + 丢给右侧 AI) */}
-      {selBar && (
-        <div
-          className="sj-tt-bubble"
-          style={{ left: `${selBar.x}px`, top: `${selBar.y}px` }}
-          role="toolbar"
-          aria-label="选区快捷操作"
-        >
-          <button
-            type="button"
-            className={`sj-tt-bubble-btn ${fmt?.bold ? 'is-active' : ''}`}
-            onMouseDown={(e) => {
-              e.preventDefault()
-              editor?.chain().focus().toggleBold().run()
-            }}
-            title="加粗"
+        {/* Floating BubbleMenu Selection Toolbar */}
+        {selBar && (
+          <div
+            className="sj-tt-bubble"
+            style={{ left: `${selBar.x}px`, top: `${selBar.y}px` }}
+            role="toolbar"
+            aria-label="选区格式与快捷操作"
           >
-            <strong>B</strong>
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-bubble-btn ${fmt?.italic ? 'is-active' : ''}`}
-            onMouseDown={(e) => {
-              e.preventDefault()
-              editor?.chain().focus().toggleItalic().run()
-            }}
-            title="斜体"
-          >
-            <em>I</em>
-          </button>
-          <button
-            type="button"
-            className={`sj-tt-bubble-btn sj-tt-tb-mono ${fmt?.code ? 'is-active' : ''}`}
-            onMouseDown={(e) => {
-              e.preventDefault()
-              editor?.chain().focus().toggleCode().run()
-            }}
-            title="行内代码"
-          >
-            {'<>'}
-          </button>
-          <span className="sj-tt-bubble-sep" aria-hidden="true" />
-          <button
-            type="button"
-            className="sj-tt-bubble-ai"
-            onMouseDown={(e) => {
-              e.preventDefault()
-              onSendSelectionToAi(selBar.text)
-              setSelBar(null)
-              window.getSelection()?.removeAllRanges()
-            }}
-          >
-            <SparklesIcon size={12} />
-            <span>丢给右侧 AI</span>
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
+            {linkEditorOpen ? (
+              <div className="sj-tt-bubble-link-row">
+                <input
+                  ref={linkInputRef}
+                  type="url"
+                  className="sj-tt-bubble-link-input"
+                  value={linkDraft}
+                  placeholder="https://…"
+                  aria-label="输入链接地址"
+                  onChange={(e) => setLinkDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      applyLink()
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault()
+                      setLinkEditorOpen(false)
+                      editor?.commands.focus()
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="sj-tt-bubble-btn is-active"
+                  title="应用链接"
+                  aria-label="应用链接"
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    applyLink()
+                  }}
+                >
+                  <Check size={13} strokeWidth={1.8} />
+                </button>
+                {fmt?.link && (
+                  <button
+                    type="button"
+                    className="sj-tt-bubble-btn"
+                    title="移除链接"
+                    aria-label="移除链接"
+                    onMouseDown={(e) => {
+                      e.preventDefault()
+                      setLinkEditorOpen(false)
+                      editor?.chain().focus().unsetLink().run()
+                    }}
+                  >
+                    <Unlink size={13} strokeWidth={1.7} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="sj-tt-bubble-btn"
+                  title="取消"
+                  aria-label="取消"
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    setLinkEditorOpen(false)
+                    editor?.commands.focus()
+                  }}
+                >
+                  <X size={13} strokeWidth={1.7} />
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={`sj-tt-bubble-btn ${fmt?.bold ? 'is-active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    editor?.chain().focus().toggleBold().run()
+                  }}
+                  title="加粗 (⌘B)"
+                  aria-label="加粗"
+                >
+                  <Bold size={13} strokeWidth={1.9} />
+                </button>
+                <button
+                  type="button"
+                  className={`sj-tt-bubble-btn ${fmt?.italic ? 'is-active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    editor?.chain().focus().toggleItalic().run()
+                  }}
+                  title="斜体 (⌘I)"
+                  aria-label="斜体"
+                >
+                  <Italic size={13} strokeWidth={1.8} />
+                </button>
+                <button
+                  type="button"
+                  className={`sj-tt-bubble-btn ${fmt?.strike ? 'is-active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    editor?.chain().focus().toggleStrike().run()
+                  }}
+                  title="删除线"
+                  aria-label="删除线"
+                >
+                  <Strikethrough size={13} strokeWidth={1.8} />
+                </button>
+                <button
+                  type="button"
+                  className={`sj-tt-bubble-btn ${fmt?.code ? 'is-active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    editor?.chain().focus().toggleCode().run()
+                  }}
+                  title="行内代码"
+                  aria-label="行内代码"
+                >
+                  <Code size={13} strokeWidth={1.8} />
+                </button>
+
+                <span className="sj-tt-bubble-sep" aria-hidden="true" />
+
+                <button
+                  type="button"
+                  className={`sj-tt-bubble-btn ${fmt?.h1 ? 'is-active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    editor?.chain().focus().toggleHeading({ level: 1 }).run()
+                  }}
+                  title="一级标题"
+                  aria-label="一级标题"
+                >
+                  <Heading1 size={14} strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  className={`sj-tt-bubble-btn ${fmt?.h2 ? 'is-active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    editor?.chain().focus().toggleHeading({ level: 2 }).run()
+                  }}
+                  title="二级标题"
+                  aria-label="二级标题"
+                >
+                  <Heading2 size={14} strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  className={`sj-tt-bubble-btn ${fmt?.h3 ? 'is-active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    editor?.chain().focus().toggleHeading({ level: 3 }).run()
+                  }}
+                  title="三级标题"
+                  aria-label="三级标题"
+                >
+                  <Heading3 size={14} strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  className={`sj-tt-bubble-btn ${fmt?.link ? 'is-active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    setLinkDraft(fmt?.linkHref || '')
+                    setLinkEditorOpen(true)
+                  }}
+                  title="插入或编辑链接"
+                  aria-label="插入或编辑链接"
+                >
+                  <Link2 size={13} strokeWidth={1.8} />
+                </button>
+
+                <span className="sj-tt-bubble-sep" aria-hidden="true" />
+
+                <button
+                  type="button"
+                  className="sj-tt-bubble-ai"
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    onSendSelectionToAi(selBar.text)
+                    setSelBar(null)
+                    window.getSelection()?.removeAllRanges()
+                  }}
+                >
+                  <Sparkles size={12} strokeWidth={1.8} />
+                  <span>丢给右侧 AI</span>
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  },
+)

@@ -81,10 +81,11 @@ const esbuildPath = resolvePackage('esbuild')
 const genuiPkgPath = resolvePackage('@changfenhuang/dsh-genui/package.json')
 const genuiRoot = genuiPkgPath ? dirname(genuiPkgPath) : null
 const hasTiptap = Boolean(resolvePackage('@tiptap/react'))
+const hasLucide = Boolean(resolvePackage('lucide-react'))
 
 if (runCheck) {
-  if ((!pluginRoot || !genuiRoot || !hasTiptap) && !args.has('--force-rebuild') && existsSync(mainOutFile) && existsSync(floatingOutFile)) {
-    console.log('[knowledge-studio] Workspace/TipTap packages unavailable in isolated copy; skipping tsc check.')
+  if ((!pluginRoot || !genuiRoot || !hasTiptap || !hasLucide) && !args.has('--force-rebuild') && existsSync(mainOutFile) && existsSync(floatingOutFile)) {
+    console.log('[knowledge-studio] Workspace/TipTap/lucide-react packages unavailable in isolated copy; skipping tsc check.')
   } else {
     const tscBin = resolveTscBin()
     const tc = spawnSync(tscBin, ['-p', join(ROOT, 'tsconfig.json'), '--noEmit'], {
@@ -99,12 +100,12 @@ if (runCheck) {
   if (typecheckOnly) process.exit(0)
 }
 
-if (!esbuildPath || !pluginRoot || !genuiRoot || !hasTiptap) {
+if (!esbuildPath || !pluginRoot || !genuiRoot || !hasTiptap || !hasLucide) {
   if (!args.has('--force-rebuild') && existsSync(mainOutFile) && existsSync(floatingOutFile)) {
-    console.log('[knowledge-studio] esbuild/workspace/tiptap packages not found; reusing prebuilt ui/dist/{main,floating}.js')
+    console.log('[knowledge-studio] esbuild/workspace/tiptap/lucide-react packages not found; reusing prebuilt ui/dist/{main,floating}.js')
     process.exit(0)
   }
-  console.error('[knowledge-studio] Could not resolve esbuild, packages/dsh-app-ui, @changfenhuang/dsh-genui, or @tiptap/react.')
+  console.error('[knowledge-studio] Could not resolve esbuild, packages/dsh-app-ui, @changfenhuang/dsh-genui, @tiptap/react, or lucide-react.')
   process.exit(1)
 }
 
@@ -463,6 +464,7 @@ const nodePaths = Array.from(
   new Set(
     [
       join(ROOT, 'node_modules'),
+      ...(ENV_PLUGIN_ROOT ? [join(ENV_PLUGIN_ROOT, 'builtin-apps', 'knowledge-studio', 'node_modules')] : []),
       join(pluginRoot, 'builtin-apps', 'knowledge-studio', 'node_modules'),
       join(pluginRoot, 'node_modules'),
       join(pluginRoot, 'packages', 'dsh-app-ui', 'node_modules'),

@@ -2,24 +2,36 @@
  * Right AI Panel powered by unified `AgentOutputView` (`mode="chat"`) from `@deepseek-ai/dsh-app-ui`
  * + official `@changfenhuang/dsh-genui/embed` for `dsh-ui` interactive visuals!
  *
- * - ZERO「当前笔记 / 全局知识库」scope tabs!
- * - On Home -> automatically Global Vault chat (`scopeKey: "vault:global"`).
- * - On a Note -> seamlessly includes the open note as active context alongside any
- *   dragged/selected chips while still searching the entire Obsidian vault!
+ * - Unified `ChatComposer` with `showModelSelector`, Steer/Queue (`onSend(text, mode)`),
+ *   `queuedCount`, and live History running/unread badges.
+ * - Custom right-click `ContextMenu` (`新建对话`, `清空已附加内容`, `复制最新回复`,
+ *   `将最新回复存为双链笔记`, `导出最新回复为 Word`, `导出最新回复为 PPT`).
  */
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
+import {
+  Copy,
+  FileDown,
+  FilePlus2,
+  MessageSquarePlus,
+  PanelRightClose,
+  Presentation,
+  XCircle,
+} from 'lucide-react'
 import {
   AgentOutputView,
+  type ChatComposerSendMode,
   type ChatMessage,
   type CitationTarget,
   type ComposerTriggerConfig,
   type ContextChipItem,
+  type DuiModelSelection,
   type HistorySessionItem,
   type LiveActivityState,
   type QuickPromptItem,
   type VisualBlockPayload,
 } from '@deepseek-ai/dsh-app-ui'
 import type { ActiveCenterView, ContextAttachment } from '../types'
+import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
 import { renderGenuiVisualBlock } from './GenuiVisualBlock'
 import { SUIJI_DRAG_MIME, type SuijiDragPayload } from './VaultSidebar'
 
@@ -32,19 +44,24 @@ export interface RightAgentPaneProps {
   messages: ChatMessage[]
   timeline?: unknown
   isRunning: boolean
+  queuedCount?: number
   liveActivity?: LiveActivityState | null
   elapsedSec: number
   lastError: string | null
   attachments: ContextAttachment[]
   triggers?: ComposerTriggerConfig[]
+  selectedModel: DuiModelSelection | null
+  onModelChange: (next: DuiModelSelection) => void | Promise<void>
   onAddContextChip?: (chip: ContextChipItem) => void
+  onClearAttachments?: () => void
+  onCopyText?: (text: string, label?: string) => void
   onCollapseRight?: () => void
   onSelectSession: (sessionId: string) => void
   onNewSession: () => void
   onDeleteSession: (sessionId: string) => void | Promise<void>
   onRenameSession?: (sessionId: string, nextTitle: string) => void | Promise<void>
   onTogglePinSession?: (sessionId: string, pinned: boolean) => void | Promise<void>
-  onSend: (text: string) => void | Promise<void>
+  onSend: (text: string, mode?: ChatComposerSendMode) => void | Promise<void>
   onStop: () => void
   onRemoveAttachment: (id: string) => void
   onDropVaultItem: (payload: SuijiDragPayload) => void
@@ -85,12 +102,17 @@ export function RightAgentPane({
   messages,
   timeline,
   isRunning,
+  queuedCount = 0,
   liveActivity,
   elapsedSec,
   lastError,
   attachments,
   triggers,
+  selectedModel,
+  onModelChange,
   onAddContextChip,
+  onClearAttachments,
+  onCopyText,
   onCollapseRight,
   onSelectSession,
   onNewSession,
@@ -106,6 +128,7 @@ export function RightAgentPane({
   onExportReplyAs,
 }: RightAgentPaneProps) {
   const [dragOver, setDragOver] = useState(false)
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null)
 
   const handleDragOver = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes(SUIJI_DRAG_MIME)) {
@@ -158,12 +181,84 @@ export function RightAgentPane({
       ? `全库 + ${activeNoteTitle.slice(0, 12)}`
       : '全局对话'
 
+  const ctxMenuEntries = useMemo<ContextMenuEntry[]>(() => {
+    const list: ContextMenuEntry[] = [
+      {
+        id: 'ai-new-chat',
+        label: '新建对话',
+        icon: <MessageSquarePlus size={14} strokeWidth={1.65} />,
+        onSelect: () => onNewSession(),
+      },
+    ]
+
+    if (attachments.length > 0 && onClearAttachments) {
+      list.push({
+        id: 'ai-clear-att',
+        label: `清空已附加内容 (${attachments.length})`,
+        icon: <XCircle size={14} strokeWidth={1.65} />,
+        onSelect: () => onClearAttachments(),
+      })
+    }
+
+    if (lastAssistantMsg) {
+      list.push({ type: 'separator', id: 'ai-sep-reply' })
+      list.push({
+        id: 'ai-copy-reply',
+        label: '复制最新回复',
+        icon: <Copy size={14} strokeWidth={1.65} />,
+        onSelect: () => {
+          if (onCopyText) {
+            onCopyText(lastAssistantMsg.text, '已复制最新回复')
+          } else {
+            void navigator.clipboard?.writeText?.(lastAssistantMsg.text).catch(() => {})
+          }
+        },
+      })
+      list.push({
+        id: 'ai-save-note',
+        label: '将最新回复存为双链笔记',
+        icon: <FilePlus2 size={14} strokeWidth={1.65} />,
+        onSelect: () => onSaveReplyAsNote(lastAssistantMsg.text),
+      })
+      list.push({
+        id: 'ai-export-word',
+        label: '导出最新回复为 Word',
+        icon: <FileDown size={14} strokeWidth={1.65} />,
+        onSelect: () => onExportReplyAs(lastAssistantMsg.text, 'docx'),
+      })
+      list.push({
+        id: 'ai-export-ppt',
+        label: '导出最新回复为 PPT',
+        icon: <Presentation size={14} strokeWidth={1.65} />,
+        onSelect: () => onExportReplyAs(lastAssistantMsg.text, 'pptx'),
+      })
+    }
+
+    return list
+  }, [
+    attachments.length,
+    lastAssistantMsg,
+    onClearAttachments,
+    onCopyText,
+    onExportReplyAs,
+    onNewSession,
+    onSaveReplyAsNote,
+  ])
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement | null
+    if (target?.closest('textarea, input')) return
+    e.preventDefault()
+    setCtxMenu({ x: e.clientX, y: e.clientY })
+  }
+
   return (
     <div
       className={`sj-right-panel-inner ${dragOver ? 'is-drag-over' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
+      onContextMenu={handleContextMenu}
     >
       <div className="sj-agent-view-host">
         <AgentOutputView
@@ -185,10 +280,7 @@ export function RightAgentPane({
                 title="收起右侧 AI 面板"
                 aria-label="收起右侧 AI 面板"
               >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                  <path d="M10 2.5v11" />
-                </svg>
+                <PanelRightClose size={14} strokeWidth={1.7} />
               </button>
             ) : undefined
           }
@@ -207,6 +299,8 @@ export function RightAgentPane({
           renderVisualBlock={renderVisualBlock}
           onCitationClick={onCitationClick}
           isRunning={isRunning}
+          queuedCount={queuedCount}
+          supportSteerQueue={true}
           liveActivity={liveActivity}
           elapsedSec={elapsedSec}
           lastError={lastError}
@@ -216,6 +310,9 @@ export function RightAgentPane({
           triggers={triggers}
           showComposer
           showVoice
+          showModelSelector
+          model={selectedModel}
+          onModelChange={onModelChange}
           placeholder="问知识库、随手记灵感、贴链接分析…（输入 # @ / 触发补全）"
           onSend={onSend}
           onStop={onStop}
@@ -229,21 +326,24 @@ export function RightAgentPane({
             className="sj-ghost-btn sj-ghost-btn-xs"
             onClick={() => onSaveReplyAsNote(lastAssistantMsg.text)}
           >
-            存为双链笔记
+            <FilePlus2 size={12} strokeWidth={1.65} />
+            <span>存为双链笔记</span>
           </button>
           <button
             type="button"
             className="sj-ghost-btn sj-ghost-btn-xs"
             onClick={() => onExportReplyAs(lastAssistantMsg.text, 'docx')}
           >
-            导出 Word
+            <FileDown size={12} strokeWidth={1.65} />
+            <span>导出 Word</span>
           </button>
           <button
             type="button"
             className="sj-ghost-btn sj-ghost-btn-xs"
             onClick={() => onExportReplyAs(lastAssistantMsg.text, 'pptx')}
           >
-            导出 PPT
+            <Presentation size={12} strokeWidth={1.65} />
+            <span>导出 PPT</span>
           </button>
         </div>
       )}
@@ -253,6 +353,15 @@ export function RightAgentPane({
           松开即可将笔记作为 AI 上下文
         </div>
       )}
+
+      <ContextMenu
+        open={Boolean(ctxMenu)}
+        x={ctxMenu?.x ?? 0}
+        y={ctxMenu?.y ?? 0}
+        entries={ctxMenuEntries}
+        ariaLabel="右侧 AI 快捷菜单"
+        onClose={() => setCtxMenu(null)}
+      />
     </div>
   )
 }

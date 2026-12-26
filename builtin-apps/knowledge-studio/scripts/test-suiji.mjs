@@ -49,6 +49,12 @@ const workDir = mkdtempSync(join(tmpdir(), 'suiji-v21-test-'))
 try {
   const esbuild = resolveEsbuild()
 
+  const pluginRoot = CANDIDATE_ROOTS.find((base) => existsSync(join(base, 'packages', 'dsh-app-ui', 'src', 'index.ts')))
+  const testNodePaths = [
+    join(ROOT, 'node_modules'),
+    ...(pluginRoot ? [join(pluginRoot, 'node_modules'), join(pluginRoot, 'packages', 'dsh-app-ui', 'node_modules')] : []),
+  ].filter((p) => existsSync(p))
+
   async function loadTsModule(relSrc, outName) {
     const outfile = join(workDir, outName)
     await esbuild.build({
@@ -58,6 +64,19 @@ try {
       format: 'esm',
       platform: 'node',
       target: 'node20',
+      nodePaths: testNodePaths,
+      plugins: pluginRoot
+        ? [
+            {
+              name: 'resolve-workspace-ui',
+              setup(build) {
+                build.onResolve({ filter: /^@deepseek-ai\/dsh-app-ui$/ }, () => ({
+                  path: join(pluginRoot, 'packages', 'dsh-app-ui', 'src', 'index.ts'),
+                }))
+              },
+            },
+          ]
+        : [],
     })
     return await import(pathToFileURL(outfile).href)
   }
@@ -69,6 +88,8 @@ try {
   const mdRoundtrip = await loadTsModule('src/markdown-roundtrip.ts', 'markdown-roundtrip.mjs')
   const capHandlers = await loadTsModule('src/capability-handlers.ts', 'capability-handlers.mjs')
   const composerTriggers = await loadTsModule('src/composer-triggers.ts', 'composer-triggers.mjs')
+  const workspaceState = await loadTsModule('src/workspace-state.ts', 'workspace-state.mjs')
+  const sessionChat = await loadTsModule('src/session-chat.ts', 'session-chat.mjs')
 
   // --- 1. Native Obsidian Frontmatter, Aliases, Wikilinks & ![[embed]] ---
   const sampleMd = `---
@@ -614,12 +635,17 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(fileIngestRes.ingested, true)
   assert.ok(fileIngestRes.content.length > 0)
 
-  // --- 7. Global `#` / `@` / `/` Composer Triggers Builder ---
+  // --- 7. Global Grouped `#` / `@` / `/` Composer Triggers Builder + `/word` & `/ppt` Convergence ---
+  const triggeredActions = []
   const chipTriggers = composerTriggers.buildSuijiComposerTriggers({
     items: obsVault.getIndex().items,
     folders: obsVault.getFolders(),
     allTags: obsVault.getAllTags(),
     attachContextChips: true,
+    onSlashAction: (actionId) => {
+      triggeredActions.push(actionId)
+      return true
+    },
   })
   assert.deepEqual(
     chipTriggers.map((t) => t.char),
@@ -629,14 +655,39 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const atTrigger = chipTriggers.find((t) => t.char === '@')
   const slashTrigger = chipTriggers.find((t) => t.char === '/')
   assert.ok(hashTrigger.items.length > 0, '# trigger must list vault tags with counts')
-  assert.ok(hashTrigger.items.every((it) => it.insertText.startsWith('#') && it.insertText.endsWith(' ')))
-  assert.ok(atTrigger.items.some((it) => it.kind === 'note' && it.chip), '@ trigger with attachContextChips must provide chips')
-  assert.ok(atTrigger.items.some((it) => it.kind === 'folder' && it.chip), '@ trigger must include folders')
+  assert.ok(hashTrigger.items.every((it) => it.group === '标签' && it.icon && it.insertText.startsWith('#') && it.insertText.endsWith(' ')))
+  assert.ok(atTrigger.items.some((it) => it.kind === 'note' && it.group === '笔记' && it.icon && it.chip), '@ trigger must group notes under 笔记 with lucide icon & chip')
+  assert.ok(atTrigger.items.some((it) => it.kind === 'folder' && it.group === '目录' && it.icon && it.chip), '@ trigger must group folders under 目录 with lucide icon & chip')
   assert.equal(atTrigger.onSelect?.(atTrigger.items[0]), 'consume')
-  assert.deepEqual(
-    slashTrigger.items.map((it) => it.label),
-    ['/总结', '/对比', '/深度报告', '/制作PPT', '/知识图谱', '/记为笔记'],
-  )
+
+  // Grouped slash commands (`添加`, `导出与生成`, `指令`) + secondaryLabel + lucide icons
+  const slashGroups = Array.from(new Set(slashTrigger.items.map((it) => it.group)))
+  assert.deepEqual(slashGroups, ['添加', '导出与生成', '指令'])
+  assert.ok(slashTrigger.items.every((it) => Boolean(it.icon && it.secondaryLabel && it.description)))
+  const wordCmd = slashTrigger.items.find((it) => it.id === 'cmd-word')
+  const pptCmd = slashTrigger.items.find((it) => it.id === 'cmd-ppt')
+  assert.equal(wordCmd?.label, '导出 Word')
+  assert.equal(wordCmd?.secondaryLabel, 'word')
+  assert.equal(wordCmd?.group, '导出与生成')
+  assert.equal(pptCmd?.label, '生成 PPT')
+  assert.equal(pptCmd?.secondaryLabel, 'ppt')
+  assert.equal(pptCmd?.group, '导出与生成')
+  assert.equal(slashTrigger.onSelect?.(wordCmd), 'consume')
+  assert.equal(slashTrigger.onSelect?.(pptCmd), 'consume')
+  assert.deepEqual(triggeredActions, ['export-word', 'export-ppt'])
+
+  // parseSlashArtifactCommand pure parser
+  assert.deepEqual(composerTriggers.parseSlashArtifactCommand('/word'), { format: 'docx', topic: '' })
+  assert.deepEqual(composerTriggers.parseSlashArtifactCommand('/word 2026端侧架构方案'), {
+    format: 'docx',
+    topic: '2026端侧架构方案',
+  })
+  assert.deepEqual(composerTriggers.parseSlashArtifactCommand('/ppt 季度总结汇报'), {
+    format: 'pptx',
+    topic: '季度总结汇报',
+  })
+  assert.equal(composerTriggers.parseSlashArtifactCommand('/总结 笔记'), null)
+  assert.equal(composerTriggers.parseSlashArtifactCommand('普通问答 /word'), null)
 
   const inlineTriggers = composerTriggers.buildSuijiComposerTriggers({
     items: obsVault.getIndex().items,
@@ -649,17 +700,173 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.ok(firstNoteOpt.insertText.startsWith('@[['), 'inline @ trigger must insert @[[Note]]')
   assert.equal(firstNoteOpt.chip, undefined)
 
-  // --- 8. Wave-2 Layout, Unlimited Resizable Sidebars, Embedded Topbar & Unified Prompt Checks ---
+  // --- 7b. Workspace UI State Persistence, Model Persistence & Sent Message Attachments Merge ---
+  const modelSel = { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' }
+  workspaceState.saveSelectedModel(modelSel)
+  assert.deepEqual(workspaceState.loadSelectedModel(), modelSel)
+
+  workspaceState.saveWorkspaceUiState('/obs-vault/', {
+    activeView: 'note',
+    activeNoteId: '设计/系统架构.md',
+    activeExportId: null,
+    activeSessionId: 'sess-42',
+    leftOpen: true,
+    rightOpen: true,
+    viewMode: 'source',
+    selectedModel: modelSel,
+    unreadSessionIds: ['sess-bg-1', 'sess-bg-1'],
+  })
+  const restoredUi = workspaceState.loadWorkspaceUiState('/obs-vault')
+  assert.equal(restoredUi?.activeView, 'note')
+  assert.equal(restoredUi?.activeNoteId, '设计/系统架构.md')
+  assert.equal(restoredUi?.activeSessionId, 'sess-42')
+  assert.equal(restoredUi?.viewMode, 'source')
+  assert.deepEqual(restoredUi?.selectedModel, modelSel)
+  assert.deepEqual(restoredUi?.unreadSessionIds, ['sess-bg-1'])
+
+  const chipList = workspaceState.attachmentsToContextChips([
+    { id: 'att-1', kind: 'note', label: '系统架构', noteId: '设计/系统架构.md', content: '架构正文', meta: '设计' },
+  ])
+  workspaceState.saveSessionMessageAttachments('sess-42', {
+    text: '请总结这篇笔记',
+    attachments: chipList,
+  })
+  const mergedHistory = workspaceState.mergeSessionMessageAttachments('sess-42', [
+    { id: 'u1', role: 'user', text: '请总结这篇笔记' },
+    { id: 'a1', role: 'assistant', text: '总结完成' },
+  ])
+  assert.equal(mergedHistory[0].attachments?.length, 1)
+  assert.equal(mergedHistory[0].attachments?.[0].label, '系统架构')
+  workspaceState.clearSessionMessageAttachments('sess-42')
+  assert.deepEqual(workspaceState.loadSessionMessageAttachments('sess-42'), [])
+
+  // --- 7c. Session Manager: Steer/Queue, Live Running & Unread Badges, Auto-Reattach ---
+  const steerCalls = []
+  const queueCalls = []
+  let subCallback = null
+  globalThis.window.DSHApp.agent.listSessions = async () => ({
+    ok: true,
+    sessions: [
+      { id: 'sess-run', title: '后台任务', running: true, updatedAt: Date.now() },
+      { id: 'sess-done', title: '已完成任务', running: false, updatedAt: Date.now() - 1000 },
+    ],
+  })
+  globalThis.window.DSHApp.agent.getSessionMessages = async (sid) => ({
+    ok: true,
+    sessionId: sid,
+    title: '后台任务',
+    running: sid === 'sess-run',
+    messages: [{ id: 'm1', role: 'user', text: '请总结这篇笔记' }],
+    lastAssistantText: '',
+    cursor: 1,
+    hasMore: false,
+    records: [],
+  })
+  globalThis.window.DSHApp.agent.steer = async (sid, text) => {
+    steerCalls.push({ sid, text })
+    return { ok: true, sessionId: sid }
+  }
+  globalThis.window.DSHApp.agent.queue = async (sid, text) => {
+    queueCalls.push({ sid, text })
+    return { ok: true, sessionId: sid }
+  }
+  globalThis.window.DSHApp.agent.subscribe = (_sid, cb) => {
+    subCallback = cb
+    return () => {
+      subCallback = null
+    }
+  }
+  globalThis.window.DSHApp.agent.wait = async (sid) => {
+    subCallback?.({ type: 'text-delta', delta: '恢复中的流式输出' })
+    return { ok: true, sessionId: sid, reason: 'idle', state: null, replyText: '恢复中的流式输出', messages: [], records: [] }
+  }
+
+  const mgr = new sessionChat.SuijiSessionManager(obsVault)
+  const listed = await mgr.listSessions('vault:global', 'sess-run', new Set(['sess-done']))
+  assert.equal(listed.find((s) => s.id === 'sess-run')?.running, true)
+  assert.equal(listed.find((s) => s.id === 'sess-done')?.unread, true)
+
+  workspaceState.saveSessionMessageAttachments('sess-run', {
+    text: '请总结这篇笔记',
+    attachments: chipList,
+  })
+  const loadedRun = await mgr.loadSessionMessages('sess-run')
+  assert.equal(loadedRun.running, true)
+  assert.equal(loadedRun.messages[0]?.attachments?.[0]?.label, '系统架构')
+
+  await mgr.steerOrQueueInSession({
+    sessionId: 'sess-run',
+    mode: 'steer',
+    userText: '补充关注延迟指标',
+    attachments: [],
+  })
+  await mgr.steerOrQueueInSession({
+    sessionId: 'sess-run',
+    mode: 'queue',
+    userText: '顺便列一个表格',
+    attachments: [],
+  })
+  assert.equal(steerCalls.length, 1)
+  assert.ok(steerCalls[0].text.includes('补充关注延迟指标'))
+  assert.equal(queueCalls.length, 1)
+  assert.ok(queueCalls[0].text.includes('顺便列一个表格'))
+
+  const liveUpdates = []
+  const attachedRes = await mgr.attachRunningSession('sess-run', {
+    streamAssistantId: 'a-live',
+    onStreamUpdate: (u) => liveUpdates.push(u.message.text),
+  })
+  assert.equal(attachedRes.wasRunning, true)
+  assert.ok(liveUpdates.some((t) => t.includes('恢复中的流式输出')))
+
+  // --- 8. V2.2 Upgrade Structural Guards: Unified ChatComposer, ModelSelector, Lucide Icons, BubbleMenu, ContextMenu, Build Isolation ---
   const mainSrc = readFileSync(join(ROOT, 'src', 'main.tsx'), 'utf8')
   assert.equal(mainSrc.includes('maxWidth={400}'), false, 'left ResizablePanel must omit maxWidth')
   assert.equal(mainSrc.includes('maxWidth={680}'), false, 'right ResizablePanel must omit maxWidth')
   assert.ok(mainSrc.includes('registerSuijiAgentCapabilityHandlers'), 'main.tsx must register Wave-2 capability handlers')
+  assert.ok(mainSrc.includes('forceNewSession: true'), 'HomeHub submit must always start a brand-new session')
+  assert.ok(mainSrc.includes('setAttachments([])'), 'main.tsx must clear composer attachments immediately on send')
+  assert.ok(mainSrc.includes('attachRunningSession'), 'main.tsx must auto-reattach running sessions')
+
+  const homeSrc = readFileSync(join(ROOT, 'src', 'components', 'HomeHub.tsx'), 'utf8')
+  assert.ok(homeSrc.includes('<ChatComposer'), 'HomeHub must use global ChatComposer')
+  assert.ok(homeSrc.includes('variant="hero"'), 'HomeHub must use hero variant')
+  assert.ok(homeSrc.includes('showModelSelector'), 'HomeHub must enable ModelSelectorPopover')
+  assert.equal(homeSrc.includes('disabled={chatRunning}'), false, 'HomeHub composer must NEVER disable while chatRunning')
+  assert.equal(homeSrc.includes('sj-hero-card'), false, 'HomeHub must remove old hand-rolled sj-hero-card form')
+
+  const rightSrc = readFileSync(join(ROOT, 'src', 'components', 'RightAgentPane.tsx'), 'utf8')
+  assert.ok(rightSrc.includes('showModelSelector'), 'RightAgentPane must enable ModelSelectorPopover')
+  assert.ok(rightSrc.includes('ContextMenu'), 'RightAgentPane must provide right-click ContextMenu')
+  assert.equal(rightSrc.includes('<svg'), false, 'RightAgentPane must use lucide-react icons instead of hand-drawn SVGs')
+
+  const editorSrc = readFileSync(join(ROOT, 'src', 'components', 'NoteEditorPane.tsx'), 'utf8')
+  assert.ok(editorSrc.includes('ContextMenu'), 'NoteEditorPane must provide right-click ContextMenu')
+  assert.equal(editorSrc.includes('<svg'), false, 'NoteEditorPane must use lucide-react icons instead of hand-drawn SVGs')
+  assert.equal(editorSrc.includes('>Word<'), false, 'NoteEditorPane header must converge Word button into slash/context menu')
+  assert.equal(editorSrc.includes('>PPT<'), false, 'NoteEditorPane header must converge PPT button into slash/context menu')
+
+  const tiptapSrc = readFileSync(join(ROOT, 'src', 'components', 'TipTapMarkdownEditor.tsx'), 'utf8')
+  assert.equal(tiptapSrc.includes('sj-tt-toolbar'), false, 'TipTapMarkdownEditor must remove permanently-pinned toolbar')
+  assert.ok(tiptapSrc.includes('sj-tt-bubble'), 'TipTapMarkdownEditor must render floating BubbleMenu')
+  assert.ok(tiptapSrc.includes('lucide-react'), 'TipTapMarkdownEditor must use lucide-react icons')
+
+  const sidebarSrc = readFileSync(join(ROOT, 'src', 'components', 'VaultSidebar.tsx'), 'utf8')
+  assert.ok(sidebarSrc.includes('ContextMenu'), 'VaultSidebar must provide right-click ContextMenu')
+  assert.ok(sidebarSrc.includes('MoreHorizontal'), 'VaultSidebar must use quiet MoreHorizontal trigger')
+  assert.equal(sidebarSrc.includes('<svg'), false, 'VaultSidebar must use lucide-react icons instead of hand-drawn SVGs')
 
   const floatingSrc = readFileSync(join(ROOT, 'src', 'floating.tsx'), 'utf8')
   assert.ok(floatingSrc.includes('variant="compact-rect"'), 'floating.tsx must use compact-rect variant')
   assert.ok(floatingSrc.includes('triggerPlacement="below"'), 'floating.tsx must set triggerPlacement="below"')
+  assert.ok(floatingSrc.includes('showModelSelector'), 'floating.tsx must enable ModelSelectorPopover')
+  assert.ok(floatingSrc.includes('steerOrQueueInSession'), 'floating.tsx must support Steer & Queue')
   assert.ok(floatingSrc.includes('registerSuijiAgentCapabilityHandlers'), 'floating.tsx must register Wave-2 capability handlers')
   assert.ok(floatingSrc.includes('setTheme'), 'floating.tsx must sync theme via window.dshFloating.setTheme')
+
+  const buildScriptSrc = readFileSync(join(ROOT, 'scripts', 'build.mjs'), 'utf8')
+  assert.ok(buildScriptSrc.includes("resolvePackage('lucide-react')"), 'scripts/build.mjs must check resolvePackage(lucide-react)')
+  assert.ok(buildScriptSrc.includes("join(ENV_PLUGIN_ROOT, 'builtin-apps', 'knowledge-studio', 'node_modules')"), 'scripts/build.mjs must include isolated plugin-root node_modules in nodePaths')
 
   const floatingCss = readFileSync(join(ROOT, 'ui', 'floating.css'), 'utf8')
   assert.equal(/padding:\s*6px/.test(floatingCss), false, 'ui/floating.css must remove outer padding: 6px')
@@ -669,6 +876,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
     /:root\[data-shell="embedded"\]\s*\.sj-topbar\s*\{[^}]*display:\s*none/.test(mainCss),
     'ui/styles.css must hide .sj-topbar in embedded mode',
   )
+  assert.ok(mainCss.includes('.sj-ctx-menu'), 'ui/styles.css must define custom ContextMenu styles')
 
   const sessionChatSrc = readFileSync(join(ROOT, 'src', 'session-chat.ts'), 'utf8')
   assert.ok(sessionChatSrc.includes('suiji_exit_and_ingest'), 'session-chat.ts must instruct suiji_exit_and_ingest')

@@ -1,20 +1,37 @@
 /**
  * Distraction-free Obsidian Markdown Editor (`NoteEditorPane.tsx`):
- *   - WYSIWYG default mode (`wysiwyg`) powered by TipTap v3 + `tiptap-markdown`,
- *     plus 1-click toggle to pure Markdown Source mode (`source`).
- *   - Clean breadcrumb path (`主页 / 目录`) supporting arbitrary nested folders (`A/B/C`).
- *   - Single editable H1 title (renaming updates the actual `.md` file on disk!).
- *   - Interactive `[[wikilink]]` & `![[embed]]` navigation + live `[[` & `#` autocomplete.
- *   - Live ```` ```dsh-ui ```` GenUI visual block rendering inside WYSIWYG mode.
- *   - Text-selection floating `丢给右侧 AI` action in BOTH WYSIWYG & Source modes.
- *   - Live **反向链接 (Backlinks)** section + inline `.docx`/`.pptx` artifact strip.
+ *   - Clean borderless editorial canvas with generous typography (`15px / 1.75`),
+ *     crisp metadata bar, and bottom **反向链接 (Backlinks)** card.
+ *   - Header converged cleanly: `编辑 / 源码` toggle + quiet `⋯` menu + `删除` icon
+ *     (Word & PPT converged into `/` slash commands and right-click Context Menu!).
+ *   - Full custom Right-Click Context Menu on the Note Editor pane:
+ *     丢给右侧 AI (when selection exists) / 复制 / 插入双向链接 [[ / 切换编辑与源码 /
+ *     导出为 Word / 导出为 PPT / 在访达中显示 / 删除笔记.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { SparklesIcon, TrashIcon } from '@deepseek-ai/dsh-app-ui'
+import {
+  Code2,
+  Copy,
+  Eye,
+  FileDown,
+  FolderSearch,
+  Link2,
+  MoreHorizontal,
+  PanelLeftOpen,
+  PanelRightOpen,
+  Presentation,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react'
 import type { BacklinkEntry, ExportRecord, KnowledgeItem, NoteViewMode } from '../types'
 import { detectActiveTagTrigger } from '../markdown-roundtrip'
 import { detectActiveWikilinkTrigger, extractWikilinks, findWikilinkMatches } from '../wikilinks'
-import { TipTapMarkdownEditor } from './TipTapMarkdownEditor'
+import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
+import {
+  TipTapMarkdownEditor,
+  type TipTapMarkdownEditorHandle,
+} from './TipTapMarkdownEditor'
 
 export interface NoteEditorPaneProps {
   item: KnowledgeItem | null
@@ -37,6 +54,8 @@ export interface NoteEditorPaneProps {
   onDeleteNote: (id: string) => void
   onRetryIngest: (item: KnowledgeItem) => void
   onOpenSource: (item: KnowledgeItem) => void
+  onRevealNote: (notePath: string) => void
+  onCopyText: (text: string, label?: string) => void
   onOpenWikilink: (targetName: string) => void
   onOpenExport: (exportId: string) => void
   onExportNoteAs: (item: KnowledgeItem, format: 'docx' | 'pptx') => void
@@ -68,6 +87,8 @@ export function NoteEditorPane({
   onDeleteNote,
   onRetryIngest,
   onOpenSource,
+  onRevealNote,
+  onCopyText,
   onOpenWikilink,
   onOpenExport,
   onExportNoteAs,
@@ -82,8 +103,10 @@ export function NoteEditorPane({
 
   const [sourceAc, setSourceAc] = useState<SourceAcState | null>(null)
   const sourceEditorRef = useRef<HTMLTextAreaElement | null>(null)
+  const tiptapRef = useRef<TipTapMarkdownEditorHandle | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [sourceSelPop, setSourceSelPop] = useState<{ text: string; x: number; y: number } | null>(null)
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; selectedText: string } | null>(null)
 
   const draftMdRef = useRef(draftMd)
   draftMdRef.current = draftMd
@@ -98,6 +121,7 @@ export function NoteEditorPane({
     setDirty(false)
     setSourceAc(null)
     setSourceSelPop(null)
+    setCtxMenu(null)
   }, [item?.id, item?.updatedAt, markdown])
 
   // Source-mode highlight locator
@@ -187,6 +211,42 @@ export function NoteEditorPane({
     [sourceAc, draftMd],
   )
 
+  const handleInsertWikilink = useCallback(() => {
+    if (viewMode === 'wysiwyg') {
+      tiptapRef.current?.insertWikilinkTrigger()
+      return
+    }
+    const ta = sourceEditorRef.current
+    if (!ta) return
+    const start = ta.selectionStart ?? draftMdRef.current.length
+    const end = ta.selectionEnd ?? draftMdRef.current.length
+    const before = draftMdRef.current.slice(0, start)
+    const after = draftMdRef.current.slice(end)
+    const nextMd = `${before}[[${after}`
+    setDraftMd(nextMd)
+    setDirty(true)
+    setSourceAc({ kind: 'wikilink', start, query: '', index: 0 })
+    requestAnimationFrame(() => {
+      ta.focus()
+      ta.setSelectionRange(start + 2, start + 2)
+    })
+  }, [viewMode])
+
+  const readCurrentSelection = useCallback((): string => {
+    if (viewMode === 'source') {
+      const ta = sourceEditorRef.current
+      if (ta) {
+        const s = ta.selectionStart ?? 0
+        const e = ta.selectionEnd ?? 0
+        if (e > s) return ta.value.slice(s, e).trim()
+      }
+      return ''
+    }
+    const fromTipTap = tiptapRef.current?.getSelectedText() || ''
+    if (fromTipTap) return fromTipTap
+    return window.getSelection?.()?.toString().trim() || ''
+  }, [viewMode])
+
   const handleSourceChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value
     const cursor = e.target.selectionStart ?? val.length
@@ -263,9 +323,100 @@ export function NoteEditorPane({
 
   const outgoingCount = useMemo(() => extractWikilinks(draftMd).length, [draftMd])
 
+  const ctxMenuEntries = useMemo<ContextMenuEntry[]>(() => {
+    if (!item || !ctxMenu) return []
+    const entries: ContextMenuEntry[] = []
+
+    if (ctxMenu.selectedText) {
+      entries.push({
+        id: 'ed-send-ai',
+        label: '丢给右侧 AI',
+        icon: <Sparkles size={14} strokeWidth={1.65} />,
+        onSelect: () => onSendSelectionToAi(ctxMenu.selectedText, draftTitle || item.title, item.id),
+      })
+    }
+
+    entries.push(
+      {
+        id: 'ed-copy',
+        label: ctxMenu.selectedText ? '复制选中内容' : '复制全文',
+        icon: <Copy size={14} strokeWidth={1.65} />,
+        onSelect: () =>
+          onCopyText(
+            ctxMenu.selectedText || draftMdRef.current,
+            ctxMenu.selectedText ? '已复制选中内容' : '已复制笔记全文',
+          ),
+      },
+      {
+        id: 'ed-wikilink',
+        label: '插入双向链接 [[',
+        icon: <Link2 size={14} strokeWidth={1.65} />,
+        onSelect: handleInsertWikilink,
+      },
+      {
+        id: 'ed-toggle-mode',
+        label: viewMode === 'wysiwyg' ? '切换为源码模式' : '切换为编辑模式',
+        icon:
+          viewMode === 'wysiwyg' ? (
+            <Code2 size={14} strokeWidth={1.65} />
+          ) : (
+            <Eye size={14} strokeWidth={1.65} />
+          ),
+        onSelect: () => {
+          if (dirtyRef.current) commitSave()
+          onChangeViewMode(viewMode === 'wysiwyg' ? 'source' : 'wysiwyg')
+        },
+      },
+      { type: 'separator', id: 'ed-sep-export' },
+      {
+        id: 'ed-export-word',
+        label: '导出为 Word',
+        icon: <FileDown size={14} strokeWidth={1.65} />,
+        onSelect: () => onExportNoteAs(item, 'docx'),
+      },
+      {
+        id: 'ed-export-ppt',
+        label: '导出为 PPT',
+        icon: <Presentation size={14} strokeWidth={1.65} />,
+        onSelect: () => onExportNoteAs(item, 'pptx'),
+      },
+      {
+        id: 'ed-reveal',
+        label: '在访达中显示',
+        icon: <FolderSearch size={14} strokeWidth={1.65} />,
+        onSelect: () => onRevealNote(item.notePath),
+      },
+      { type: 'separator', id: 'ed-sep-del' },
+      {
+        id: 'ed-delete',
+        label: '删除笔记',
+        icon: <Trash2 size={14} strokeWidth={1.65} />,
+        danger: true,
+        onSelect: () => onDeleteNote(item.id),
+      },
+    )
+
+    return entries
+  }, [
+    commitSave,
+    ctxMenu,
+    draftTitle,
+    handleInsertWikilink,
+    item,
+    onChangeViewMode,
+    onCopyText,
+    onDeleteNote,
+    onExportNoteAs,
+    onRevealNote,
+    onSendSelectionToAi,
+    viewMode,
+  ])
+
   if (!item) return null
 
-  const folderOptions = Array.from(new Set(['', ...folders, draftFolder])).sort((a, b) => a.localeCompare(b, 'zh-CN'))
+  const folderOptions = Array.from(new Set(['', ...folders, draftFolder])).sort((a, b) =>
+    a.localeCompare(b, 'zh-CN'),
+  )
 
   const docHero = (
     <header className="sj-doc-hero">
@@ -298,7 +449,7 @@ export function NoteEditorPane({
                   commitSave({ tags: next })
                 }}
               >
-                ×
+                <X size={11} strokeWidth={1.8} />
               </button>
             </span>
           ))}
@@ -409,8 +560,18 @@ export function NoteEditorPane({
   )
 
   return (
-    <div ref={containerRef} className="sj-center-inner" onMouseUp={handleSourceMouseUp}>
-      <div className="sj-ctx-bar">
+    <div
+      ref={containerRef}
+      className="sj-center-inner sj-note-surface"
+      onMouseUp={handleSourceMouseUp}
+      onContextMenu={(e) => {
+        const target = e.target as HTMLElement | null
+        if (target?.closest('.sj-ctx-bar input, .sj-ctx-bar select')) return
+        e.preventDefault()
+        setCtxMenu({ x: e.clientX, y: e.clientY, selectedText: readCurrentSelection() })
+      }}
+    >
+      <div className="sj-ctx-bar sj-note-ctx-bar">
         <div className="sj-ctx-left">
           {!leftOpen && onToggleLeft && (
             <button
@@ -420,10 +581,7 @@ export function NoteEditorPane({
               title="展开目录栏"
               aria-label="展开目录栏"
             >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                <path d="M6 2.5v11" />
-              </svg>
+              <PanelLeftOpen size={14} strokeWidth={1.7} />
             </button>
           )}
           <button type="button" className="sj-ghost-btn" onClick={onGoHome}>
@@ -475,23 +633,6 @@ export function NoteEditorPane({
               源码
             </button>
           </div>
-          <span className="sj-ctx-divider" aria-hidden="true" />
-          <button
-            type="button"
-            className="sj-ghost-btn"
-            onClick={() => onExportNoteAs(item, 'docx')}
-            title="基于此笔记导出 Word (.docx)"
-          >
-            Word
-          </button>
-          <button
-            type="button"
-            className="sj-ghost-btn"
-            onClick={() => onExportNoteAs(item, 'pptx')}
-            title="基于此笔记生成 PPT (.pptx)"
-          >
-            PPT
-          </button>
           {dirty && (
             <button type="button" className="sj-primary-btn-sm" onClick={() => commitSave()}>
               保存
@@ -499,12 +640,28 @@ export function NoteEditorPane({
           )}
           <button
             type="button"
+            className="sj-icon-btn"
+            title="更多操作（导出 Word / PPT、插入双链等）"
+            aria-label="更多操作"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect()
+              setCtxMenu({
+                x: rect.right - 160,
+                y: rect.bottom + 6,
+                selectedText: readCurrentSelection(),
+              })
+            }}
+          >
+            <MoreHorizontal size={15} strokeWidth={1.7} />
+          </button>
+          <button
+            type="button"
             className="sj-icon-btn sj-icon-btn-danger"
             onClick={() => onDeleteNote(item.id)}
             title="删除笔记"
             aria-label="删除笔记"
           >
-            <TrashIcon size={14} />
+            <Trash2 size={14} strokeWidth={1.7} />
           </button>
           {!rightOpen && onToggleRight && (
             <button
@@ -514,10 +671,7 @@ export function NoteEditorPane({
               title="展开右侧 AI 面板"
               aria-label="展开右侧 AI 面板"
             >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                <path d="M10 2.5v11" />
-              </svg>
+              <PanelRightOpen size={14} strokeWidth={1.7} />
             </button>
           )}
         </div>
@@ -550,12 +704,13 @@ export function NoteEditorPane({
         </div>
       )}
 
-      <div className="sj-ws-scroll">
+      <div className="sj-ws-scroll sj-note-scroll">
         <div className={`sj-editorial-sheet ${viewMode === 'source' ? 'sj-editorial-sheet-edit' : ''}`}>
           {docHero}
 
           {viewMode === 'wysiwyg' ? (
             <TipTapMarkdownEditor
+              ref={tiptapRef}
               noteId={item.id}
               markdown={draftMd}
               allItems={allItems}
@@ -626,10 +781,19 @@ export function NoteEditorPane({
             window.getSelection()?.removeAllRanges()
           }}
         >
-          <SparklesIcon size={12} />
+          <Sparkles size={12} strokeWidth={1.8} />
           <span>丢给右侧 AI</span>
         </button>
       )}
+
+      <ContextMenu
+        open={Boolean(ctxMenu)}
+        x={ctxMenu?.x ?? 0}
+        y={ctxMenu?.y ?? 0}
+        entries={ctxMenuEntries}
+        ariaLabel="笔记编辑器快捷菜单"
+        onClose={() => setCtxMenu(null)}
+      />
     </div>
   )
 }
