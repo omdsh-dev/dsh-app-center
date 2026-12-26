@@ -12,8 +12,8 @@ DSH Desktop (macOS)
 │  └─ dsh-app-ui              独立 UI NPM 包（@deepseek-ai/dsh-app-ui）：AgentOutputView / CompactChatDock / QuickEditOverlay / ResizablePanel / ResizeHandle / VoiceButton / MarkdownRich / TimelineView
 ├─ @changfenhuang/dsh-genui   官方 GenUI 依赖包（cordis.patch.yml 挂载 id: genui；Bridge /sdk/genui-assets/:file 离线代理懒加载资源；应用内走 @changfenhuang/dsh-genui/embed）
 ├─ builtin-apps/ (内置推荐精品应用)
-│  ├─ knowledge-studio        「随记」v2.2.0：100% 原生 Obsidian Markdown Vault + 极简侧栏/主页图谱 + 可拖拽分栏 + Helper 悬浮胶囊 + GenUI + .docx/.pptx + Per-APP 能力暴露参考实现 (searchNotes headless + openNote ui-rpc auto-wake)
-│  └─ paper-reader            「论文阅读」v2.1.0：全屏书架（摘要/标签）+ 100% 纯直连 LLM 翻译 + 双栏语义框选/选择 + 高分原样表格与公式防重叠 + 可拖拽 Q&A + GenUI
+│  ├─ knowledge-studio        「随记」v2.2.0：100% 原生 Obsidian Markdown Vault + 极简侧栏/主页图谱 + 可拖拽分栏 + Helper 悬浮胶囊 + GenUI + .docx/.pptx + Per-APP 能力暴露参考实现 (searchNotes「搜索笔记」headless + openNote「打开笔记」ui-rpc auto-wake)
+│  └─ paper-reader            「论文阅读」v2.1.0：全屏书架（摘要/标签）+ 100% 纯直连 LLM 翻译 + 双栏语义框选/选择 + 高分原样表格与公式防重叠 + 可拖拽 Q&A + GenUI + DSH 深度研究/复现委派（文件夹选择 + delegate_to_dsh + 跳转卡片）
 ├─ native/ (双原生 Swift 二进制 + 双 SHA-256 防漏编门禁)
 │  ├─ AppCenterHelper.swift -> bin/dsh-app-helper (+ .sha256)
 │  │   └─ 安装为唯一常驻 ~/.dsh/app-center/helper/DSH App Center Helper.app (LSUIElement, 仅此声明麦克风 TCC，托管录音/全局快捷键/悬浮胶囊)
@@ -26,25 +26,26 @@ DSH Desktop (macOS)
 │  │  ├─ 确保远程 STT/TTS 单例行（默认 deepseek-asr / deepseek-tts）
 │  │  └─ 插入精简双创建预设: app-center-ordinary / app-center-professional（挂载 skills/uiux-design + skills/dsh-app-builder）
 │  ├─ index.js  (esbuild <- src/host/index.ts) + typert.host.js + typert.remote-client.js
-│  │  ├─ 4 域 TypertRemoteService  src/host/services.ts：appCenterApps / appCenterBuilds / appCenterHelper / appCenterSettings（含 watchEvents 实时流）+ 聚合门面 ctx.appCenter + ctx.typert.register(TYPERT)
-│  │  ├─ AppCapabilitiesManager    src/host/app-capabilities.ts：按 APP 动态注册/回收 app.<appId>/* TypertRemoteService + ctx.typert 贡献（jsonSchemaToZod 校验、headless 隔离 Node 子进程、ui-rpc WS 自动唤醒）
+│  │  ├─ 5 域 TypertRemoteService  src/host/services.ts：appCenterApps / appCenterBuilds / appCenterHelper / appCenterSettings（含 watchEvents 实时流） / appCenterCapabilities（统一插件能力目录、调用与策略治理）+ 聚合门面 ctx.appCenter + ctx.typert.register(TYPERT)
+│  │  ├─ AppCapabilitiesManager    src/host/app-capabilities.ts：统一能力策略引擎（state.json overlay：per-action 三向开关 + per-APP 2 级调用白名单 + allowDshDelegation）、按需动态注册/回收 DSH Agent 工具（ctx.tools.register，allowDsh 默认 false 零 token 开销）、作用域隔离工具 delegate_to_dsh（ctx.tools.include，仅向已启用的 APP 运行时会话可见），以及 headless 隔离 Node 子进程 / ui-rpc WS 自动唤醒执行器
 │  │  ├─ HelperManager             src/host/helper-manager.ts（管理 Helper.app 生命周期、仅二进制哈希变化时更新、本地 Bearer IPC）
-│  │  ├─ AppRegistry               ~/.dsh/app-center/ (apps/, tokens.json, state.json [含 hotkeys/appModels/llmMaxConcurrency/pluginScopes], app-sessions.json [含 hidden/scopeKey], .icon-cache/)
+│  │  ├─ AppRegistry               ~/.dsh/app-center/ (apps/, tokens.json, state.json [含 appCapabilityPolicies/hotkeys/appModels/llmMaxConcurrency/pluginScopes], app-sessions.json [含 hidden/delegated/cwd/scopeKey], .icon-cache/)
 │  │  ├─ AppInstaller              src/host/installer.ts (GitHub / npm / 压缩包 zip-slip 校验 / 本地目录 两步暂存安装与更新)
 │  │  ├─ BuiltinsCatalog           src/host/builtins.ts (扫描 builtin-apps/ 目录、一键安装与保留数据目录无损升级)
 │  │  ├─ PermissionManager         manifest 能力开关 + cua 高风险交互审批 (60s timeout)
-│  │  ├─ CapabilityBridge          127.0.0.1:0 HTTP (/v1/* + /v1/llm/* + /v1/capabilities/* + /v1/stt/record/* + /v1/floating/* + /v1/internal/helper/event + /v1/apps/:id/t/:token/(ui|sdk)/* + /sdk/genui-assets/:file + /v1/system/* + /v1/net/fetch) + WS (/ws 含 capability:invoke/result 帧)
+│  │  ├─ CapabilityBridge          127.0.0.1:0 HTTP (/v1/* + /v1/llm/* + /v1/capabilities/* [强制跨 APP 策略] + /v1/dsh/* [深度研究委派与跳转] + /v1/stt/record/* + /v1/floating/* + /v1/internal/helper/event + /v1/apps/:id/t/:token/(ui|sdk)/* + /sdk/genui-assets/:file + /v1/system/* + /v1/net/fetch) + WS (/ws 含 capability:invoke/result 帧)
 │  │  ├─ Packager                  零 TCC Info.plist + TS 增量编译跳过 + SHA-256 .icns 缓存 + 组装 .app + ad-hoc codesign
 │  │  └─ Scope Coordinator         动态同步 pluginScopes (betterPtc / betterAsk) 至对应子模块服务（热生效免重启）
 │  └─ client.js (esbuild <- src/client/index.ts, window.__ModuleLoader__.load)
-│     ├─ Typert Remote + Live Stream  ctx.remote.$mount(TYPERT_REMOTE) 挂载 4 域远程服务 + appCenterSettings/watchEvents 实时推送（彻底移除旧 /app-center RPC、3 秒轮询与 CustomEvent 总线）
+│     ├─ Typert Remote + Live Stream  ctx.remote.$mount(TYPERT_REMOTE) 挂载 5 域远程服务 + appCenterSettings/watchEvents 实时推送（含 open-session 跳转与 delegated-session-created，彻底移除旧 /app-center RPC、3 秒轮询与 CustomEvent 总线）
+│     ├─ Consumer-First UI + Pro Details  所有主视图默认面向普通用户的简洁界面（零 JSON Schema/PID/Bridge/能力技术芯片噪音），在应用详情提供「互通与权限」（3 开关/能力 + 2 级树状调用白名单 + DSH 深度研究开关）与默认折叠的「专业详情 / 高级与开发者选项」开关
 │     ├─ Reactive Store & Service     src/client/store.ts (dsh-client-store) + ctx.appCenterClient 客户端服务，组件零裸 ctx 透传
 │     ├─ Open Slots & Factories       src/client/contract/slots.ts：8 个 app-center.* 子槽位 + plugins.row.config (SettingsRowEntry) + SlotFactory 'app-center.embedded-app' + 复用 'better-ask-user.embedded-panel'
 │     ├─ 固定与动态主槽位              sidebar.panellist (id: 'app-center') + main (key: 'app-center') + 动态 app-center-app:<id> (通过 renderFactorySlot('app-center.embedded-app', ...) 渲染融合式 34px EmbeddedAppView)
-│     ├─ 隐藏会话过滤                  通过 appCenterBuilds/listHiddenSessionIds 隐藏应用内部 hidden-tag 会话，不污染 DSH 主对话侧栏
+│     ├─ 隐藏会话过滤                  通过 appCenterBuilds/listHiddenSessionIds 隐藏应用内部 hidden-tag 会话（显式排除 delegated 深度研究主会话，使其在 DSH 主侧栏正常可见）
 │     └─ localStorage                 dsh-app-center.mode.v1 + dsh-app-center.onboardingVersion.v1 + dsh-app-center.skipSelfVerify.v1
 ├─ build-panel.js           (esbuild <- src/client/build-panel-entry.tsx，独立 Swift --build-panel 浮窗复用 AgentOutputView)
-└─ sdk/                     dsh-app-sdk.js (含 DSHApp.capabilities / llm / agent / stt / floating / system / net) + dsh-ui.{css,js} + dsh-quick-edit.js + .d.ts + CLI
+└─ sdk/                     dsh-app-sdk.js (含 DSHApp.capabilities / dsh / llm / agent / stt / floating / system / net) + dsh-ui.{css,js} (含 DSHUI.renderDelegationCard) + dsh-quick-edit.js + .d.ts + CLI
 ```
 
 ## 原生 Cordis 4 + Typert 域服务架构（取代旧 `/app-center` RPC）
@@ -55,43 +56,50 @@ v0.8.0 彻底移除了旧的 `connection.rpc.handle('/app-center', ...)` 通道�
    - `./typert` → `./typert.host.js`（导出 `TYPERT: TypertContribution`，包含 `schemas`、`TypertPackageModel` 与 `invocations`，由 Host 启动时通过 `ctx.typert.register(TYPERT)` 注册，支持 `ctx.typert.list()` / `getPackage()` / `toJSONSchema()` 动态反射）。
    - `./remote` → `./typert.remote-client.js`（导出 `TYPERT_REMOTE` via `createTypertRemoteInfo(spec, z)` 与 `@deepseek-ai/dsh-typert-protocol` 模块增量声明，由 Client 通过 `ctx.remote.$mount(TYPERT_REMOTE)` 挂载并进入 `ctx.typert.remotes`）。
    - `./types` → `./types/shared/types.d.ts`；`.` → `./index.js`；`./client` → `./client.js`。
-2. **4 个领域 `TypertRemoteService`（`src/host/services.ts`）**：
+2. **5 个领域 `TypertRemoteService`（`src/host/services.ts`）**：
    所有带参数方法均采用单请求对象 `(request, signal?)` 与 Zod 严格 Schema 校验（`src/shared/schemas.ts`）；**所有写操作远程调用强制校验 owner 主体**（`this.ctx.invocation && this.ctx.invocation.peer.principal.kind !== 'owner'` 时抛出 `RemoteError('app-center/forbidden', ...)`），进程内 Cordis 直调（`invocation === undefined`）放行：
 
    | 命名空间 / 服务键 | 方法清单 | 用途 |
    |---|---|---|
-   | **`appCenterApps`** (`ctx.appCenterApps`) | `listApps`, `getApp`, `launchApp`, `quitApp`, `repackApp`, `deleteApp`, `updateAppMeta`, `updateCapabilities`, `inspectInstallSource`, `confirmInstallApp`, `cancelInstallStaging`, `checkAppUpdate`, `updateInstalledApp`, `listBuiltinApps`, `installBuiltinApp`, `pickLocalInstallPath`, `listExposedCapabilities`, `getCapabilitySchema`, `invokeCapability` | 应用全生命周期管理、外部多源安装、内置推荐目录以及 Per-APP 能力发现、Schema 查询与调用 |
+   | **`appCenterApps`** (`ctx.appCenterApps`) | `listApps`, `getApp`, `launchApp`, `quitApp`, `repackApp`, `deleteApp`, `updateAppMeta`, `updateCapabilities`, `inspectInstallSource`, `confirmInstallApp`, `cancelInstallStaging`, `checkAppUpdate`, `updateInstalledApp`, `listBuiltinApps`, `installBuiltinApp`, `pickLocalInstallPath` | 应用全生命周期管理、外部多源安装与内置推荐目录 |
    | **`appCenterBuilds`** (`ctx.appCenterBuilds`) | `startCreate`, `startIterate`, `getCreationPromptStatus`, `readVisualFile`, `getModelCatalog`, `selectSessionModel`, `listHiddenSessionIds` | 应用创建/迭代会话、视觉 Ask 本地 HTML 原型安全读取、模型目录与隐藏会话过滤表 |
    | **`appCenterHelper`** (`ctx.appCenterHelper`) | `getHelperStatus`, `ensureHelperInstalled`, `listHotkeys`, `setHotkey`, `removeHotkey`, `openAppFloating`, `closeAppFloating` | 单一常驻 Helper 生命周期、集中式全局快捷键录制/冲突检测与非抢焦悬浮胶囊控制 |
    | **`appCenterSettings`** (`ctx.appCenterSettings`) | `getState`, `setMode`, `completeOnboarding`, `setPluginScopes`, `setAppModels`, `setLlmMaxConcurrency`, `setDefaultCuaPolicy`, `resolveApproval`, `syncVoiceRemote`, `openPathInFinder`, `runDiagnostics`, `autoFixDiagnostics`, `consumePendingNav`, **`watchEvents(signal?)`** (`@Remote({ mode: 'stream' })`) | 全局设置、Onboarding v3、子模块作用域热切换、双层模型/并发上限、高风险审批、排障，以及替代轮询的实时推送流 |
+   | **`appCenterCapabilities`** (`ctx.appCenterCapabilities`) | `listCatalog`, `listCapabilities`, `getCapabilitySchema`, `invokeCapability`, `getPolicy`, `updatePolicy` | **统一对外插件能力出口与策略治理**（取代分散的每 APP Cordis Fiber / Typert 命名空间）：返回已装 APP 能力目录、Schema、策略校验后的统一调用，以及 owner-only 的策略更新 |
 
-   - **`appCenterSettings/watchEvents` 实时流事件（`AppCenterStreamEvent`）**：推送 `apps-changed`、`plugin-scopes-changed`、`hidden-sessions-changed`、`pending-nav`、`approvals-changed`、`hotkeys-changed`、`capabilities-changed`、`navigate-app`、`build-activity`、`state-invalidated`，彻底取代 3 秒轮询与 `window.CustomEvent` DOM 事件总线。
+   - **`appCenterSettings/watchEvents` 实时流事件（`AppCenterStreamEvent`）**：推送 `apps-changed`、`plugin-scopes-changed`、`hidden-sessions-changed`、`pending-nav`、`approvals-changed`、`hotkeys-changed`、`capabilities-changed`、`navigate-app`、`open-session`、`delegated-session-created`、`build-activity`、`state-invalidated`，彻底取代 3 秒轮询与 `window.CustomEvent` DOM 事件总线。
 3. **聚合门面服务 `ctx.appCenter` 与 Cordis 事件**：
-   - `AppCenterService`（`ctx.appCenter`）汇聚 `apps` / `builds` / `helper` / `settings` / `capabilities`，并向第三方宿主插件开放 `completeLlm` / `streamLlm`（走全局直连队列）、`registerInstallSourceProvider` 与 `registerLifecycleHook` 扩展点。
-   - 通过 `declare module '@deepseek-ai/cordis'` 声明强类型事件：`app-center/apps-changed`、`app-center/app-launched`、`app-center/hotkey-triggered`、`app-center/approval-requested`、`app-center/plugin-scopes-changed`、`app-center/capabilities-changed`、`app-center/navigate-app`。
+   - `AppCenterService`（`ctx.appCenter`）汇聚 `apps` / `builds` / `helper` / `settings` / `capabilitiesService` / `capabilities`，并向第三方宿主插件开放 `completeLlm` / `streamLlm`（走全局直连队列）、`registerInstallSourceProvider` 与 `registerLifecycleHook` 扩展点。
+   - 通过 `declare module '@deepseek-ai/cordis'` 声明强类型事件：`app-center/apps-changed`、`app-center/app-launched`、`app-center/hotkey-triggered`、`app-center/approval-requested`、`app-center/plugin-scopes-changed`、`app-center/capabilities-changed`、`app-center/navigate-app`、`app-center/open-session`、`app-center/delegated-session-created`。
 4. **配套子模块 Typert 化（`packages/dsh-better-ptc`、`packages/dsh-better-ask-user`）**：
    - `BetterPtc`（`ctx.betterPtc`，`betterPtc/getStatus` + owner 鉴权 `betterPtc/setGlobalEnabled`，事件 `better-ptc/scope-changed`）与 `BetterAskUserService`（`ctx.betterAskUser`，`betterAskUser/getStatus` + owner 鉴权 `betterAskUser/resolveVisual`，事件 `better-ask-user/scope-changed`）均已升级为 `TypertRemoteService` 并导出 `./typert`、`./remote`、`./types`。
 
-## Per-APP 动态能力暴露架构（`src/host/app-capabilities.ts`）
+## 统一能力暴露、权限治理与 DSH 深度研究委派架构（`src/host/app-capabilities.ts`）
 
-任意已安装 APP 可在 `app.json` 中通过 `provides.actions` 声明对外能力，Host 在启动及应用安装/更新/删除时自动同步：
+任意已安装 APP 可在 `app.json` 中通过 `provides.actions` 声明对外能力（含面向普通用户的友好标题 `title?` 与默认开关），由 `AppCapabilitiesManager` 统一治理，**不再为每个 APP 派生零散的 `app.<appId>` Cordis Fiber 或 `dsh-app-center/app/<appId>` Typert 包**：
 
-1. **JSON Schema → Zod 自动转换与动态 Cordis/Typert 注册**：
-   - `src/shared/json-schema-zod.ts`（`jsonSchemaToZod`）将每个 action 的 `inputSchema` / `outputSchema` 转为运行时 Zod 校验器与 JSON Schema 元数据。
-   - `AppCapabilitiesManager` 为每个声明了 `provides.actions` 的应用拉起独立子 Cordis Fiber，动态注册：
-     - 命名空间为 `app.<appId>` 的 `TypertRemoteService`（端点 `app.<appId>/<action>`，非 `readOnly` 或远程调用执行 owner 鉴权）；
-     - 写入 `ctx.typert.register({ package: 'dsh-app-center/app/' + appId, face: 'host', ... })` 的动态 `TypertContribution`。
-   - 应用更新或卸载时，自动 dispose 旧 Fiber 并按新清单重建，零泄漏。
-2. **双执行引擎**：
+1. **Per-Capability 三向暴露开关（持久化于 `state.json` `appCapabilityPolicies` overlay，应用升级/重打包不丢失）**：
+   - `allowOtherApps`（默认 `true`）：是否允许其他 APP 发现并调用该能力。
+   - `allowDsh`（默认 `false`）：是否向 DSH 主对话 Agent 动态注册为独立工具（`ctx.tools.register`）。**默认关闭时零工具注册、零 prompt token 开销**；开启后立即注册确定性名称 `app_<appId>__<action>`（`host: 'independent'`，经 `toDshToolJsonSchema` 裁剪至 DSH 0.3.x 受支持 JSON Schema 子集，`isConcurrencySafe` 映射 `readOnly`，执行时直调能力无二次审批弹窗），关闭或卸载应用时立即调用 disposer 注销。
+   - `allowPlugins`（默认 `true`）：是否经 `appCenterCapabilities/*` 向其他 DSH 插件暴露与放行调用；关闭时默认 `listCatalog`/`listCapabilities` 自动过滤且 `invokeCapability` 抛出 `RemoteError('app-center/forbidden', ...)`（owner UI 可传 `{ includeDisabled: true }` 查看与切换）。
+2. **Per-APP 出站调用 2 级白名单与自调用豁免**：
+   - `allowCallOtherApps`（默认 `true`）、`callOtherAppsScope`（`'all' | 'selected'`，默认 `'all'`）、`allowedTargets: Array<{ appId: string; actions?: string[] }>`（省略/空 `actions` 表示授权整个目标 APP 下全部已开启 `allowOtherApps` 的能力；非空则精确限制到指定动作）。
+   - Bridge `GET /v1/capabilities` 仅返回调用方 APP 有权调用的能力（不泄露未授权动作）；`POST /v1/capabilities/:appId/:action` 强制双向校验（目标 `allowOtherApps` + 调用方出站白名单），拒绝返回 `403 CAPABILITY_FORBIDDEN`。**同应用自调用（`callerAppId === targetAppId`）始终豁免放行**。
+3. **DSH 深度研究 / 复现委派（`allowDshDelegation`，默认 `true`）**：
+   - **Bridge HTTP 路由**：`POST /v1/dsh/delegate-session`（关闭策略时返回 `403 DSH_DELEGATION_DISABLED`；安全解析/按需创建 `cwd` 目录，在 DSH 创建**可见主会话 `hidden: false`**，不进入 `listHiddenSessionIds()`，非阻塞发起研究 prompt，推送 `delegated-session-created` 及可选 `open-session` 事件）、`POST /v1/dsh/open-session`（经 `watchEvents` 推送 `open-session`，客户端立即调用 `sessionBridge.openSession(sessionId)` 跳转）、`GET /v1/dsh/delegated-sessions`（列出委派会话及实时运行态）。
+   - **作用域隔离工具 `delegate_to_dsh`**：通过 `ctx.tools.include(...)` 按查看作用域 `scope` 过滤，**仅对已开启 `allowDshDelegation` 的 APP 非委派运行时会话可见**，对常规 DSH 主对话、构建会话与已委派会话完全不可见（零 prompt token 污染）。调用后创建可见 DSH 主会话并返回 `{ delegated: true, sessionId, title, cwd, appId, appName, openAction: 'open-dsh-session' }`。
+   - **SDK 与参考实现**：SDK 提供 `DSHApp.dsh.{delegateSession,openSession,listDelegatedSessions}` 与通用跳转卡片 `DSHUI.renderDelegationCard(session, { onOpen?, compact? })`；内置「论文阅读」（`builtin-apps/paper-reader`）完整落地交互式「交给 DSH 复现/研究」面板与 Q&A 自动 `delegate_to_dsh` 跳转卡片。
+4. **双执行引擎（`headless` / `ui-rpc`）**：
    - **`headless`（无界面隔离执行）**：校验 `<appDir>/<handler>` 的 `realpath` 严格位于 `appDir` 内后，通过 `child_process.spawn(process.execPath, [handlerPath])` 在独立 Node 子进程运行（**绝不将用户脚本 `import()` 进 Host 进程**），stdin 传入 `{ appId, appDir, action, input, bridgeUrl, appToken }` JSON，stdout 读取 `{ ok, result, error }` JSON，并施加超时（默认 `15000ms`，上限 `60000ms`）与输出字节上限。
    - **`ui-rpc`（界面内执行 + 自动唤醒）**：通过 CapabilityBridge 维护每个 `appId` 的在线 WS 连接表。在线时直接发送 `{ type: 'capability:invoke', requestId, action, input }` 并等待 `capability:result`；若 APP 离线且 `wakeMode !== 'none'`（调用方未传 `autoWake: false`），按 `wakeMode` 自动唤醒（`floating` → `openAppFloating`；`app` 或纯 `.app` 模式 → 启动 `.app`；`auto` / `sidebar` → 广播 `navigate-app` 流事件驱动客户端切换至 `app-center-app:<appId>` 面板），等待 WS 注册就绪（默认 8 秒）后再派发调用。
-3. **跨 APP SDK 与参考实现**：
-   - Bridge 暴露 `GET /v1/capabilities` 与 `POST /v1/capabilities/:appId/:action`，SDK 提供 `DSHApp.capabilities.{registerHandler,unregisterHandler,list,invoke}`。
-   - 内置「随记」（`builtin-apps/knowledge-studio` v2.2.0）提供完整双模式参考实现：`searchNotes`（`headless` + `readOnly: true` + `handlers/search-notes.mjs`）与 `openNote`（`ui-rpc` + `wakeMode: 'auto'` + `src/main.tsx` 注册）。
+   - 内置「随记」（`builtin-apps/knowledge-studio` v2.2.0）提供双模式参考实现：`searchNotes`（「搜索笔记」，`headless` + `readOnly: true`）与 `openNote`（「打开笔记」，`ui-rpc` + `wakeMode: 'auto'`）。
 
-## 前端 UI 组合架构（`dsh-client-ui-slots` + `dsh-client-store`）
+## 前端 UI 组合架构与消费者优先设计（`dsh-client-ui-slots` + `dsh-client-store`）
 
-- **声明式状态存储（`src/client/store.ts`）**：使用 `@deepseek-ai/dsh-client-store` 持有全部同步后端状态与视图状态，由 `appCenterSettings/watchEvents` 实时流增量驱动，所有 React 组件仅接收强类型 `api` / `store` / `renderSlot` / `renderFactorySlot` / `t`，**彻底消除裸 `ctx` 属性透传**。
+- **消费者优先默认视图 + 显式渐进披露（专业详情 / 高级与开发者选项）**：
+  - 无论处于普通还是专业创建模式，**首屏**一律保持清晰友好的消费者体验：首页卡片仅呈现图标、名称、一句话简介、运行态与「打开」按钮（隐藏 `Agent/STT/CUA/MCP` 等技术标签及版本/来源噪音）；应用详情首屏聚焦 **「互通与权限」**（每项对外能力显示友好中文标题与 3 个即时生效开关，下方配置 2 级树状跨应用调用白名单与「交给 DSH 做深度研究」开关），设置中心首屏仅保留「创作方式」「语音与桌面助手」「全局快捷键」。
+  - 所有技术细节（JSON Schema、`action` ID、`dshToolName`、`headless`/`ui-rpc`、底层系统权限、版本与源码路径、构建/运行日志、模型/并发/插件作用域/CUA/Bridge & Helper 诊断）统一收口在默认折叠的 **「专业详情」** 与 **「高级与开发者选项」** 开关后，开发者一键展开。
+- **声明式状态存储（`src/client/store.ts`）**：使用 `@deepseek-ai/dsh-client-store` 持有全部同步后端状态与视图状态，由 `appCenterSettings/watchEvents` 实时流增量驱动（含 `open-session` 自动跳转 DSH 会话、`delegated-session-created` 与 `capabilities-changed`），所有 React 组件仅接收强类型 `api` / `store` / `renderSlot` / `renderFactorySlot` / `t`，**彻底消除裸 `ctx` 属性透传**。
 - **客户端 Cordis 服务（`ctx.appCenterClient`）**：向同级客户端插件暴露 `store`、`api`、`askInterceptor`、`betterAskScope` 及 `selectApp` / `openCreate` / `openSettings` / `openDetail`。
 - **开放标准插槽与组件工厂（`src/client/contract/slots.ts`）**：
   - **8 个开放 `SlotMap` 子槽位**：`app-center.header.actions`、`app-center.home.banner`、`app-center.home.sections`、`app-center.app.card.actions`、`app-center.app.detail.sections`、`app-center.embedded.toolbar`、`app-center.settings.sections`、`app-center.create.composer.extra`。
@@ -137,8 +145,10 @@ v0.8.0 彻底移除了旧的 `connection.rpc.handle('/app-center', ...)` 通道�
 |---|---|---|---|
 | `/v1/health` / `/v1/app/me` | `GET` | 公开 / 鉴权 | 健康探测 / 当前 APP 清单与权限 |
 | `/v1/apps/:appId/t/:token/(ui\|sdk)/*` | `GET` | 路径 token | 托管侧栏 iframe 与 Helper 悬浮窗静态资源及相对子资源（自动注入 `window.__DSH_APP_EMBED__`） |
-| `/v1/capabilities` | `GET` | 鉴权 | 列出所有已安装 APP 暴露的能力元数据与 JSON Schema（可选 `?appId=...`） |
-| `/v1/capabilities/:appId/:action` | `POST` | 鉴权 | 跨 APP 调用目标应用暴露的 `headless` 或 `ui-rpc` 能力（含 Zod 校验与自动唤醒） |
+| `/v1/capabilities` | `GET` | 鉴权 + 策略过滤 | 仅返回调用方 APP 有权调用的暴露能力元数据与 JSON Schema（含自身能力，可选 `?appId=...`） |
+| `/v1/capabilities/:appId/:action` | `POST` | 鉴权 + 策略校验 | 跨 APP 调用目标应用能力（强制校验目标 `allowOtherApps` 与调用方出站 2 级白名单，自调用豁免；拒绝返回 `403 CAPABILITY_FORBIDDEN`） |
+| `/v1/dsh/delegate-session` | `POST` | 鉴权 + 策略校验 | 校验 `allowDshDelegation`（关闭返回 `403 DSH_DELEGATION_DISABLED`），在指定 `cwd` 创建可见 DSH 主会话（`hidden: false`）并异步启动研究任务 |
+| `/v1/dsh/open-session` / `/v1/dsh/delegated-sessions` | `POST` / `GET` | 鉴权 | 推送 `open-session` 事件跳转 DSH 对应会话 / 查询该 APP 委派的 DSH 会话列表及运行态 |
 | `/v1/llm/models` / `/v1/llm/complete` / `/v1/llm/stream` | `GET` / `POST` | `agent` | 查询双层模型与队列状态 / 经全局 FIFO 并发队列直连 `ctx.llm.stream`（零会话 + JSON 自动回退重试） |
 | `/v1/agent/sessions` 及 `:id/*` | `GET`/`POST`/`PATCH`/`DELETE` | `agent` | 隐藏标签会话 CRUD、标准化消息历史、提问、取消与模型目录 |
 | `/ws` | `WS` | 鉴权 + 归属 | RFC 6455 WebSocket 实时订阅会话事件、Helper 广播及 `capability:invoke` / `capability:result` 双向帧 |

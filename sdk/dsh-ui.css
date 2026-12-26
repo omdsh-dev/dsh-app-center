@@ -265,6 +265,108 @@ html.dsh-transparent {
   gap: 8px;
 }
 
+/* DSH Research Delegation Jump Card (`DSHUI.renderDelegationCard`) */
+.dsh-delegation-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
+  color: var(--ui-ink);
+}
+
+.dsh-delegation-card--compact {
+  padding: 10px 12px;
+  gap: 6px;
+}
+
+.dsh-delegation-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dsh-delegation-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dsh-delegation-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dsh-delegation-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ui-ink-2);
+}
+
+.dsh-delegation-status.is-running::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+}
+
+.dsh-delegation-card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ui-ink);
+  word-break: break-word;
+}
+
+.dsh-delegation-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dsh-delegation-path {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--ui-surface-muted);
+  color: var(--ui-ink-2);
+  font-family: var(--ui-font-mono);
+  font-size: 11.5px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-delegation-card-prompt {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ui-ink-2);
+}
+
+.dsh-delegation-open-btn {
+  flex-shrink: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

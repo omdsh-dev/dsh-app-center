@@ -1,5 +1,19 @@
 # 路线图与未决问题
 
+## 已完成（`0.9.0` 能力精细化治理 + DSH 深度研究委派 + 消费者优先 UI/UX 主线）
+
+- **统一插件能力服务 `appCenterCapabilities/*`（取代零散每 APP Cordis Fiber）**：
+  - 新增第 5 领域 `TypertRemoteService`（`appCenterCapabilities/{listCatalog,listCapabilities,getCapabilitySchema,invokeCapability,getPolicy,updatePolicy}`），彻底移除为每个 APP 派生 `app.<appId>` Cordis 子 Fiber 与 `dsh-app-center/app/<appId>` Typert 包的复杂度，由 APP 中心统一提供清晰、可治理的跨插件调用入口。
+- **精细化能力暴露策略 + 动态 `ctx.tools` 工具同步**：
+  - `provides.actions` 新增友好标题 `title?` 与三向开关（`allowOtherApps` 默认 `true`、`allowDsh` 默认 `false`、`allowPlugins` 默认 `true`），用户覆写持久化在 `state.json` `appCapabilityPolicies` overlay（应用升级不丢失）。
+  - `allowDsh` 默认关闭时**零工具注册、零 prompt token 开销**；开启后自动以确定性工具名 `app_<appId>__<action>` 注册进 DSH `ctx.tools`（经 `toDshToolJsonSchema` 适配 DSH 0.3.x JSON Schema 子集，直调执行无二次弹窗），关闭或卸载立即销毁。
+  - Per-APP 出站调用支持 `allowCallOtherApps`（默认 `true`）、`callOtherAppsScope: 'all' | 'selected'` 2 级树状白名单（整应用或精确到单个动作）与同应用自调用豁免，在 Bridge `/v1/capabilities` 严格强制执行。
+- **DSH 深度研究 / 复现委派（`allowDshDelegation`，默认 `true`）与「论文阅读」标杆工作流**：
+  - Bridge 新增 `POST /v1/dsh/delegate-session`、`POST /v1/dsh/open-session`、`GET /v1/dsh/delegated-sessions`（创建**可见主会话 `hidden: false`**，不进入隐藏会话过滤表）；通过 `ctx.tools.include` 注册作用域隔离工具 `delegate_to_dsh`（仅对已开启委派的 APP 运行时会话可见，常规 DSH 主对话不可见）；SDK 新增 `DSHApp.dsh.*` 与 `DSHUI.renderDelegationCard`；`watchEvents` 推送 `open-session` 实时跳转目标 DSH 会话。
+  - 「论文阅读」（`builtin-apps/paper-reader`）完整落地 Q&A 面板「交给 DSH 复现/研究」（文件夹选择 + 上下文预填）与 Agent 调用 `delegate_to_dsh` 后的持久跳转卡片；「随记」（`builtin-apps/knowledge-studio`）同步补充友好中文标题与显式默认开关。
+- **消费者优先默认 UI/UX + 显式「专业详情 / 高级与开发者选项」**：
+  - 首页应用卡片、应用详情页与设置中心默认呈现干净友好的消费者界面（无技术能力芯片、无裸 JSON Schema/PID/Bridge/构建日志噪音）；应用详情新增「互通与权限」（3 开关/能力 + 2 级树状白名单 + DSH 深度研究开关）与默认折叠的「专业详情」，设置中心默认仅保留 3 项核心消费级分组并折叠「高级与开发者选项」。
+
 ## 已完成（`0.8.0` 原生 Cordis + Typert + Per-APP 能力暴露 + Slots/Store 主线）
 
 - **原生 Cordis 4 + Typert 域服务与实时推送流（彻底移除旧 `/app-center` Connection RPC）**：

@@ -330,6 +330,50 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
       return sendJson(200, { ok: true, servers: [{ name: 'filesystem', status: 'connected' }] })
     }
 
+    if (req.method === 'POST' && url.pathname === '/v1/dsh/delegate-session') {
+      if (jsonBody?.prompt === 'BLOCKED') {
+        return sendJson(403, {
+          ok: false,
+          code: 'DSH_DELEGATION_DISABLED',
+          error: 'DSH delegation disabled.',
+        })
+      }
+      return sendJson(200, {
+        ok: true,
+        session: {
+          sessionId: 'dsh-del-42',
+          appId: 'demo-app',
+          appName: 'Demo App',
+          title: jsonBody?.title || '[Demo App] 研究任务',
+          cwd: jsonBody?.cwd || '/Users/demo/Research',
+          preset: jsonBody?.preset || 'ptc',
+          prompt: jsonBody?.prompt,
+          running: true,
+          createdAt: '2026-12-26T00:00:00.000Z',
+        },
+      })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/dsh/open-session') {
+      return sendJson(200, { ok: true, sessionId: jsonBody?.sessionId })
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/dsh/delegated-sessions') {
+      return sendJson(200, {
+        ok: true,
+        sessions: [
+          {
+            sessionId: 'dsh-del-42',
+            appId: 'demo-app',
+            appName: 'Demo App',
+            title: '复现实验',
+            cwd: '/Users/demo/Research',
+            preset: 'ptc',
+            running: true,
+            createdAt: '2026-12-26T00:00:00.000Z',
+          },
+        ],
+      })
+    }
+
     if (req.method === 'POST' && url.pathname === '/v1/system/write-file') {
       return sendJson(200, { ok: true, path: jsonBody?.path, bytes: String(jsonBody?.content || '').length })
     }
@@ -1170,6 +1214,99 @@ describe('DSH App SDK & CLI', () => {
       assert.deepEqual(resultFrame.result, { opened: true, notePath: 'notes/hello.md' })
     } finally {
       unregister()
+    }
+  })
+
+  it('supports DSHApp.dsh delegation endpoints and DSHUI.renderDelegationCard', async () => {
+    const client = createDSHApp({
+      httpUrl: bridge.httpUrl,
+      wsUrl: bridge.wsUrl,
+      appId: 'demo-app',
+      appToken: 'secret-tok-123',
+    })
+
+    const delegated = await client.dsh.delegateSession({
+      title: '复现论文实验',
+      prompt: '搭建训练脚本并跑通验证集',
+      cwd: '/Users/demo/Research/paper-1',
+      createDir: true,
+    })
+    assert.equal(delegated.ok, true)
+    assert.equal(delegated.session.sessionId, 'dsh-del-42')
+    assert.equal(delegated.session.title, '复现论文实验')
+
+    const opened = await client.dsh.openSession('dsh-del-42')
+    assert.equal(opened.ok, true)
+    assert.equal(opened.sessionId, 'dsh-del-42')
+
+    const list = await client.dsh.listDelegatedSessions()
+    assert.equal(list.ok, true)
+    assert.equal(list.sessions.length, 1)
+
+    await assert.rejects(
+      () => client.dsh.delegateSession({ prompt: 'BLOCKED' }),
+      (err) => err instanceof DSHBridgeError && err.status === 403 && err.code === 'DSH_DELEGATION_DISABLED',
+    )
+
+    // Test DSHUI.renderDelegationCard in Node via lightweight DOM stub
+    const prevDocument = globalThis.document
+    const prevDSHUI = globalThis.DSHUI
+    const prevHTMLElement = globalThis.HTMLElement
+    const makeEl = (tag) => {
+      const listeners = new Map()
+      return {
+        tagName: tag.toUpperCase(),
+        className: '',
+        textContent: '',
+        title: '',
+        type: '',
+        dataset: {},
+        children: [],
+        appendChild(child) {
+          this.children.push(child)
+          return child
+        },
+        addEventListener(evt, fn) {
+          listeners.set(evt, fn)
+        },
+        click() {
+          listeners.get('click')?.({ preventDefault() {}, stopPropagation() {} })
+        },
+      }
+    }
+    globalThis.document = { createElement: makeEl }
+    globalThis.HTMLElement = class {}
+    delete globalThis.DSHUI
+    try {
+      const uiSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'dsh-ui.js'), 'utf8')
+      // Execute classic script in current globalThis
+      new Function(uiSrc)()
+      assert.equal(typeof globalThis.DSHUI?.renderDelegationCard, 'function')
+
+      let openedWith = null
+      const card = globalThis.DSHUI.renderDelegationCard(delegated.session, {
+        onOpen: (s) => {
+          openedWith = s
+        },
+      })
+      assert.ok(card.className.includes('dsh-delegation-card'))
+      assert.equal(card.dataset.sessionId, 'dsh-del-42')
+      const header = card.children[0]
+      const openBtn = header.children[1]
+      assert.equal(openBtn.textContent, '前往 DSH 查看 →')
+      openBtn.click()
+      assert.equal(openedWith?.sessionId, 'dsh-del-42')
+
+      const pathPill = card.children[2].children[0]
+      assert.equal(pathPill.textContent, '~/Research/paper-1')
+      assert.equal(pathPill.title, '/Users/demo/Research/paper-1')
+    } finally {
+      if (prevDocument === undefined) delete globalThis.document
+      else globalThis.document = prevDocument
+      if (prevDSHUI === undefined) delete globalThis.DSHUI
+      else globalThis.DSHUI = prevDSHUI
+      if (prevHTMLElement === undefined) delete globalThis.HTMLElement
+      else globalThis.HTMLElement = prevHTMLElement
     }
   })
 })

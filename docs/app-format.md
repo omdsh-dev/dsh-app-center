@@ -9,8 +9,8 @@
   - `helper/DSH App Center Helper.app`：唯一常驻 Helper 应用（`com.deepseek.dsh.app-center.helper`，`LSUIElement = true`，统一持有麦克风 TCC、全局快捷键与悬浮胶囊；仅 Helper 二进制哈希变化时更新重签）。
   - `helper-runtime.json`（`0600`）：Helper 控制服务发现文件（`pid`、`port`、`token`、`binarySha`、`capabilities`）。
   - `tokens.json`（`0600`）：按 `appId` 隔离的随机 Bearer token 表。
-  - `state.json`：全局状态（`mode`、`defaultCuaPolicy`、`onboardingCompletedVersion`、`pluginScopes`、`appModels`、`llmMaxConcurrency` [默认 `20`，范围 `1–100`]、`hotkeys`）。
-  - `app-sessions.json`：每个 APP 的会话归属、角色（`build` / `runtime`）、`scopeKey`、`title`、`hidden`、`preview` 与时间戳。
+  - `state.json`：全局状态（`mode`、`defaultCuaPolicy`、`onboardingCompletedVersion`、`pluginScopes`、`appModels`、`llmMaxConcurrency` [默认 `20`，范围 `1–100`]、`hotkeys`、`appCapabilityPolicies` [按 `appId` 叠加持久化能力三向暴露开关、2 级跨应用调用白名单与 `allowDshDelegation`，升级/重打包不丢失]）。
+  - `app-sessions.json`：每个 APP 的会话归属、角色（`build` / `runtime`）、`scopeKey`、`title`、`hidden`、`delegated`（标记委派至 DSH 主侧栏的可见深度研究会话）、`cwd`、`preview` 与时间戳。
   - `.icon-cache/`：按图标源 SHA-256 缓存的预生成 `.icns` 文件，加速重复打包。
   - `apps/<appId>/`：各 APP 源代码目录。
 - **打包产物目录**：`~/Applications/<Name>.app`（可通过环境变量 `DSH_APP_CENTER_APPLICATIONS_DIR` 覆盖）。
@@ -119,10 +119,14 @@
     "actions": [
       {
         "name": "searchNotes",
+        "title": "搜索笔记",
         "description": "在后台检索本地笔记（无需打开 UI）",
         "mode": "headless",
         "handler": "handlers/search-notes.mjs",
         "readOnly": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
         "timeoutMs": 10000,
         "inputSchema": {
           "type": "object",
@@ -135,10 +139,14 @@
       },
       {
         "name": "openNote",
+        "title": "打开笔记",
         "description": "在应用界面中打开指定笔记（离线自动唤醒）",
         "mode": "ui-rpc",
         "wakeMode": "auto",
         "readOnly": false,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
         "timeoutMs": 15000,
         "inputSchema": {
           "type": "object",
@@ -163,15 +171,17 @@
 - `runtime.hotkeys`：声明默认全局快捷键数组 `{ id, shortcut, action: 'toggle-floating' | 'focus-app' | string, label? }`，应用安装/启动时自动注册至 APP 中心集中快捷键表。
 - `source`（`AppSourceMetadata`）：`kind: 'created' | 'builtin' | 'github' | 'npm' | 'archive' | 'local'` 等溯源信息。
 - `capabilities`：8 项能力开关；`permissions.cuaPolicy`：`"ask"` / `"allow_always"` / `"deny"`。
-- `provides.actions`（`AppProvidedAction[]`）：可选对外暴露的能力列表，供 APP 中心自动动态注册为 Cordis + Typert 端点 `app.<appId>/<action>`（由 `jsonSchemaToZod` 转换为实时 Zod 校验与 JSON Schema 反射元数据）：
+- `provides.actions`（`AppProvidedAction[]`）：可选对外暴露的能力列表，由 APP 中心通过统一插件服务 **`appCenterCapabilities/*`**（`listCatalog` / `listCapabilities` / `getCapabilitySchema` / `invokeCapability` / `getPolicy` / `updatePolicy`）对外暴露，并按策略动态同步 DSH Agent 工具（`ctx.tools`）与跨 APP 桥接鉴权：
   - `name`：动作名（如 `searchNotes`、`openNote`）。
-  - `description`：给其他插件与 Agent 阅读的功能描述。
+  - `title`：可选，面向普通用户的友好标题（如 `"搜索笔记"`、`"打开笔记"`）。
+  - `description`：给普通用户、其他插件与 Agent 阅读的功能描述。
   - `mode`：`"headless"`（隔离 Node 子进程执行 `handler`）或 `"ui-rpc"`（经 Bridge WS 路由到前端 `DSHApp.capabilities.registerHandler`）。
   - `handler`：仅 `headless` 模式必填，相对 `<appDir>` 的脚本路径（经 `realpath` 校验严防目录穿越）。子进程从 stdin 读取 `{ appId, appDir, action, input, bridgeUrl, appToken }` JSON，向 stdout 输出 `{ ok, result, error }` JSON。
   - `wakeMode`：仅 `ui-rpc` 模式有效，`"auto" | "sidebar" | "floating" | "app" | "none"`（默认 `"auto"`），定义 APP 离线时的自动唤醒/跳转策略。
   - `timeoutMs`：单次执行超时（默认 `15000`，最大 `60000`）。
   - `readOnly`：`boolean`，只读动作标记；非只读动作远程调用强制校验 owner 主体。
-  - `inputSchema` / `outputSchema`：标准 JSON Schema 对象（支持 `object`、`string`、`number`、`integer`、`boolean`、`array`、`enum`、`const`、`nullable`、`required`、`additionalProperties`、`minLength`/`maxLength`、`minimum`/`maximum`、`description`、`default`）。
+  - `allowOtherApps`（默认 `true`）/ `allowDsh`（默认 `false`）/ `allowPlugins`（默认 `true`）：声明清单级默认暴露策略，用户可在 APP 详情页「互通与权限」随时覆写（持久化在 `state.json` `appCapabilityPolicies` overlay 中，升级应用不丢失）。
+  - `inputSchema` / `outputSchema`：标准 JSON Schema 对象（支持 `object`、`string`、`number`、`integer`、`boolean`、`array`、`enum`、`const`、`nullable`、`required`、`additionalProperties`、`minLength`/`maxLength`、`minimum`/`maximum`、`description`、`default`；同步注册为 DSH 工具时自动裁剪为 DSH 0.3.x 受支持 JSON Schema 子集）。
 
 ## 三态托管：侧栏融合主视图、Helper 悬浮胶囊与零 TCC 独立 `.app`
 
@@ -205,8 +215,13 @@
 - **`capabilities`（Per-APP 对外能力注册与跨 APP 互调）**：
   - `registerHandler(action, fn)` → 返回注销函数；自动建立/复用 Bridge WS 连接接收 `capability:invoke` 帧并回发 `capability:result`。
   - `unregisterHandler(action)`
-  - `list(appId?)` → 调 `GET /v1/capabilities` 查询已注册的跨 APP 暴露能力与 JSON Schema。
-  - `invoke(appId, action, input?, options?: { autoWake?, timeoutMs? })` → 调 `POST /v1/capabilities/:appId/:action` 执行目标 APP 能力。
+  - `list(appId?)` → 调 `GET /v1/capabilities` 查询当前 APP 有权调用的暴露能力与 JSON Schema（受目标 `allowOtherApps` 与本应用 2 级白名单约束）。
+  - `invoke(appId, action, input?, options?: { autoWake?, timeoutMs? })` → 调 `POST /v1/capabilities/:appId/:action` 执行目标 APP 能力（无权时返回 `403 CAPABILITY_FORBIDDEN`，自调用始终允许）。
+- **`dsh`（DSH 深度研究 / 复现任务委派与跳转）**：
+  - `delegateSession({ title?, prompt, cwd?, createDir?, preset?, contextSummary?, metadata?, autoOpen? })` → 调 `POST /v1/dsh/delegate-session` 在指定文件夹开启**可见的 DSH 主会话**并启动深度研究（若用户关闭 `allowDshDelegation` 则返回 `403 DSH_DELEGATION_DISABLED`）。
+  - `openSession(sessionId)` → 调 `POST /v1/dsh/open-session` 通知 DSH 客户端立即跳转到该主会话。
+  - `listDelegatedSessions()` → 调 `GET /v1/dsh/delegated-sessions` 列出本应用创建过的深度研究会话及实时运行状态。
+  - 配合 `sdk/dsh-ui.js` 提供的 `DSHUI.renderDelegationCard(session, { onOpen?, compact?, ctaLabel? })` 可一键渲染带文件夹路径与「前往 DSH 查看 →」按钮的标准跳转卡片。
 - **`llm`（严格无状态直连模型 — 零 DSH 会话创建 + 全局并发队列 + 结构化 JSON 自动回退重试）**：
   - `getModels()` → `{ ok, configured, effective, catalog, llmQueue: { active, queued, maxConcurrency } }`
   - `complete({ role?, model?, system?, prompt?, messages?, temperature?, maxTokens?, stop?, json?, responseFormat?, jsonSchema?, jsonMaxRetries?, signal? })` → `{ ok, text, parsedJson?, jsonMode?, jsonRetries?, reasoning?, finishReason, usage?, model }`

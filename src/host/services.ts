@@ -50,17 +50,21 @@ import {
   type DefaultCuaPolicy,
   type DeleteAppRequest,
   type DeleteAppResult,
+  type DelegatedSessionInfo,
   type DiagnosticsReport,
   type EnsureHelperInstalledRequest,
   type ExposedCapabilityInfo,
   type ExtractedSessionMessage,
   type GetAppRequest,
+  type GetCapabilityPolicyRequest,
+  type GetCapabilityPolicyResult,
   type GetCapabilitySchemaRequest,
   type GetCapabilitySchemaResult,
   type GetCreationPromptStatusRequest,
   type GlobalHotkeyBinding,
   type HelperStatusInfo,
   type HotkeyConflictInfo,
+  type HotkeyWorkflowStep,
   type InspectInstallSourceRequest,
   type InstallBuiltinAppRequest,
   type InstallPreviewPayload,
@@ -69,8 +73,10 @@ import {
   type LaunchAppResult,
   type ListAppsResult,
   type ListBuiltinAppsResult,
-  type ListExposedCapabilitiesRequest,
-  type ListExposedCapabilitiesResult,
+  type ListCapabilitiesRequest,
+  type ListCapabilitiesResult,
+  type ListCapabilityCatalogRequest,
+  type ListCapabilityCatalogResult,
   type ListHiddenSessionIdsResult,
   type ListHotkeysResult,
   type LiveBuildActivity,
@@ -81,6 +87,8 @@ import {
   type PendingNavIntent,
   type PickLocalInstallPathRequest,
   type PickLocalInstallPathResult,
+  type PlanHotkeyWorkflowRequest,
+  type PlanHotkeyWorkflowResult,
   type PluginScopes,
   type QuitAppRequest,
   type QuitAppResult,
@@ -114,6 +122,8 @@ import {
   type TimelineView,
   type UpdateAppMetaRequest,
   type UpdateCapabilitiesRequest,
+  type UpdateCapabilityPolicyRequest,
+  type UpdateCapabilityPolicyResult,
   type UpdateInstalledAppRequest,
   type UserMode,
 } from '../shared/types.ts'
@@ -166,6 +176,7 @@ declare module '@deepseek-ai/cordis' {
     appCenterBuilds: AppCenterBuildsService
     appCenterHelper: AppCenterHelperService
     appCenterSettings: AppCenterSettingsService
+    appCenterCapabilities: AppCenterCapabilitiesService
   }
 
   interface Events {
@@ -176,6 +187,8 @@ declare module '@deepseek-ai/cordis' {
     'app-center/plugin-scopes-changed'(scopes: PluginScopes): void
     'app-center/capabilities-changed'(payload: { appId?: string; capabilities: ExposedCapabilityInfo[] }): void
     'app-center/navigate-app'(payload: { appId: string; reason?: string }): void
+    'app-center/open-session'(payload: { sessionId: string; appId?: string; title?: string; cwd?: string }): void
+    'app-center/delegated-session-created'(session: DelegatedSessionInfo): void
     'app-center/hidden-sessions-changed'(sessionIds: string[]): void
     'app-center/pending-nav'(nav: PendingNavIntent): void
     'app-center/build-activity'(payload: { sessionId: string; appId?: string }): void
@@ -810,14 +823,44 @@ export class AppCenterAppsService extends TypertRemoteService {
     const picked = await pickFn(kind)
     return { path: picked }
   }
+}
+
+/* ---------------- Domain 5: AppCenterCapabilitiesService (`appCenterCapabilities/*`) ---------------- */
+
+export class AppCenterCapabilitiesService extends TypertRemoteService {
+  private readonly deps: AppCenterRuntimeDeps
+
+  constructor(ctx: Context, deps: AppCenterRuntimeDeps) {
+    super(ctx, 'appCenterCapabilities', { namespace: 'appCenterCapabilities' })
+    this.deps = deps
+  }
 
   @Remote
-  async listExposedCapabilities(
-    request?: ListExposedCapabilitiesRequest,
+  async listCatalog(
+    request?: ListCapabilityCatalogRequest,
     _signal?: AbortSignal,
-  ): Promise<ListExposedCapabilitiesResult> {
-    const appId = typeof request?.appId === 'string' && request.appId.trim() ? request.appId.trim() : undefined
-    return { capabilities: this.deps.capabilities.listExposedCapabilities(appId) }
+  ): Promise<ListCapabilityCatalogResult> {
+    const includeDisabled = request?.includeDisabled === true
+    if (includeDisabled) {
+      assertOwnerRemote(this.ctx, 'appCenterCapabilities/listCatalog(includeDisabled)')
+    }
+    return { apps: this.deps.capabilities.listCatalog({ includeDisabled }) }
+  }
+
+  @Remote
+  async listCapabilities(
+    request?: ListCapabilitiesRequest,
+    _signal?: AbortSignal,
+  ): Promise<ListCapabilitiesResult> {
+    const appId =
+      typeof request?.appId === 'string' && request.appId.trim() ? request.appId.trim() : undefined
+    const includeDisabled = request?.includeDisabled === true
+    if (includeDisabled) {
+      assertOwnerRemote(this.ctx, 'appCenterCapabilities/listCapabilities(includeDisabled)')
+    }
+    return {
+      capabilities: this.deps.capabilities.listCapabilities({ appId, includeDisabled }),
+    }
   }
 
   @Remote
@@ -830,13 +873,18 @@ export class AppCenterAppsService extends TypertRemoteService {
     if (!appId || !action) {
       throw new RemoteError('app-center/bad-request', 'appId and action are required.', {})
     }
-    const capability = this.deps.capabilities.getCapabilitySchema(appId, action)
+    const capability = this.deps.capabilities.getCapabilitySchema(appId, action, {
+      includeDisabled: true,
+    })
     if (!capability) {
       throw new RemoteError(
         'app-center/not-found',
         `Capability "${appId}/${action}" not found.`,
         { appId, action },
       )
+    }
+    if (!capability.exposure.allowPlugins) {
+      assertOwnerRemote(this.ctx, `appCenterCapabilities/getCapabilitySchema(${appId}/${action})`)
     }
     return { capability }
   }
@@ -851,9 +899,25 @@ export class AppCenterAppsService extends TypertRemoteService {
     if (!appId || !action) {
       throw new RemoteError('app-center/bad-request', 'appId and action are required.', {})
     }
-    const cap = this.deps.capabilities.getCapabilitySchema(appId, action)
-    if (!cap || !cap.readOnly) {
-      assertOwnerRemote(this.ctx, `appCenterApps/invokeCapability(${appId}/${action})`)
+    const cap = this.deps.capabilities.getCapabilitySchema(appId, action, {
+      includeDisabled: true,
+    })
+    if (!cap) {
+      throw new RemoteError(
+        'app-center/not-found',
+        `Capability "${appId}/${action}" not found.`,
+        { appId, action },
+      )
+    }
+    if (!cap.exposure.allowPlugins) {
+      throw new RemoteError(
+        'app-center/forbidden',
+        `Capability "${appId}/${action}" is not enabled for DSH plugins.`,
+        { reason: 'plugins-disabled' },
+      )
+    }
+    if (!cap.readOnly) {
+      assertOwnerRemote(this.ctx, `appCenterCapabilities/invokeCapability(${appId}/${action})`)
     }
     return await this.deps.capabilities.invokeCapability(
       appId,
@@ -862,6 +926,46 @@ export class AppCenterAppsService extends TypertRemoteService {
       request.options,
       signal,
     )
+  }
+
+  @Remote
+  async getPolicy(
+    request: GetCapabilityPolicyRequest,
+    _signal?: AbortSignal,
+  ): Promise<GetCapabilityPolicyResult> {
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    const policy = this.deps.capabilities.getPolicy(appId)
+    return { appId, policy }
+  }
+
+  @Remote
+  async updatePolicy(
+    request: UpdateCapabilityPolicyRequest,
+    _signal?: AbortSignal,
+  ): Promise<UpdateCapabilityPolicyResult> {
+    assertOwnerRemote(this.ctx, 'appCenterCapabilities/updatePolicy')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    const policy = await this.deps.capabilities.updatePolicy({
+      appId,
+      ...(request.actions !== undefined ? { actions: request.actions } : {}),
+      ...(request.allowCallOtherApps !== undefined
+        ? { allowCallOtherApps: request.allowCallOtherApps }
+        : {}),
+      ...(request.callOtherAppsScope !== undefined
+        ? { callOtherAppsScope: request.callOtherAppsScope }
+        : {}),
+      ...(request.allowedTargets !== undefined ? { allowedTargets: request.allowedTargets } : {}),
+      ...(request.allowDshDelegation !== undefined
+        ? { allowDshDelegation: request.allowDshDelegation }
+        : {}),
+    })
+    return { appId, policy }
   }
 }
 
@@ -1356,6 +1460,192 @@ export class AppCenterHelperService extends TypertRemoteService {
     }
     return await this.deps.bridge.closeAppFloating(appId)
   }
+
+  @Remote
+  async planHotkeyWorkflow(
+    request: PlanHotkeyWorkflowRequest,
+    signal?: AbortSignal,
+  ): Promise<PlanHotkeyWorkflowResult> {
+    assertOwnerRemote(this.ctx, 'appCenterHelper/planHotkeyWorkflow')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const instruction = typeof request?.instruction === 'string' ? request.instruction.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    if (!instruction) {
+      throw new RemoteError('app-center/bad-request', 'instruction is required.', {
+        field: 'instruction',
+      })
+    }
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+
+    const callableCaps = this.deps.capabilities.listCapabilitiesForApp(appId)
+    if (callableCaps.length === 0) {
+      throw new RemoteError(
+        'app-center/bad-request',
+        'No exposed capabilities available to compose for this app.',
+        { field: 'appId' },
+      )
+    }
+
+    const allowedMap = new Map<string, ExposedCapabilityInfo>()
+    for (const cap of callableCaps) {
+      allowedMap.set(`${cap.appId}::${cap.action}`, cap)
+    }
+
+    const sanitizeSteps = (rawSteps: unknown): HotkeyWorkflowStep[] => {
+      if (!Array.isArray(rawSteps)) return []
+      const steps: HotkeyWorkflowStep[] = []
+      for (const item of rawSteps) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+        const rec = item as Record<string, unknown>
+        const stepAppId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+        const stepAction = typeof rec.action === 'string' ? rec.action.trim() : ''
+        const allowed = allowedMap.get(`${stepAppId}::${stepAction}`)
+        if (!allowed) continue
+        const input =
+          rec.input && typeof rec.input === 'object' && !Array.isArray(rec.input)
+            ? (rec.input as Record<string, unknown>)
+            : {}
+        const label =
+          typeof rec.label === 'string' && rec.label.trim()
+            ? rec.label.trim().slice(0, 60)
+            : allowed.title || `${allowed.appName} · ${allowed.action}`
+        steps.push({
+          appId: allowed.appId,
+          action: allowed.action,
+          input,
+          label,
+        })
+      }
+      return steps.slice(0, 8)
+    }
+
+    // Attempt LLM planning first (auxiliary direct-LLM with strict JSON output)
+    const capCatalogForPrompt = callableCaps.map((c) => ({
+      appId: c.appId,
+      appName: c.appName,
+      action: c.action,
+      ...(c.title ? { title: c.title } : {}),
+      description: c.description,
+      mode: c.mode,
+      inputSchema: c.inputSchema,
+      ...(c.outputSchema ? { outputSchema: c.outputSchema } : {}),
+    }))
+
+    const systemPrompt = [
+      'You compose macOS global shortcut workflows from a fixed list of exposed app capabilities.',
+      'Return ONLY a JSON object with shape:',
+      '{"label": string, "summary": string, "steps": [{"appId": string, "action": string, "label": string, "input": object}]}',
+      'Rules:',
+      '1. Use ONLY exact (appId, action) pairs present in the provided capability list. Never invent actions.',
+      '2. Chain outputs between steps when useful using {{prev.<field>}} / {{prev.result.<field>}} or {{steps[0].result.<field>}}.',
+      '3. Keep label concise (<= 24 chars) and summary clear in the same language as the user instruction.',
+      '4. Every step.input must be a plain JSON object matching the capability inputSchema.',
+    ].join('\n')
+
+    const userPrompt = [
+      `Owning App: ${manifest.name} (${manifest.id})`,
+      `User Shortcut Request: ${instruction}`,
+      '',
+      'Available Capabilities:',
+      JSON.stringify(capCatalogForPrompt, null, 2),
+    ].join('\n')
+
+    try {
+      const llmRes = await this.deps.bridge.completeLlmDirect({
+        role: 'auxiliary',
+        json: true,
+        system: systemPrompt,
+        prompt: userPrompt,
+        signal,
+      })
+      const parsed =
+        llmRes?.parsedJson && typeof llmRes.parsedJson === 'object' && !Array.isArray(llmRes.parsedJson)
+          ? (llmRes.parsedJson as Record<string, unknown>)
+          : null
+      if (parsed) {
+        const steps = sanitizeSteps(parsed.steps)
+        if (steps.length > 0) {
+          const label =
+            typeof parsed.label === 'string' && parsed.label.trim()
+              ? parsed.label.trim().slice(0, 48)
+              : instruction.slice(0, 24)
+          const summary =
+            typeof parsed.summary === 'string' && parsed.summary.trim()
+              ? parsed.summary.trim().slice(0, 240)
+              : steps.map((s) => s.label || `${s.appId}/${s.action}`).join(' → ')
+          return { label, summary, steps, usedAi: true }
+        }
+      }
+    } catch {
+      // Fall through cleanly to deterministic keyword fallback
+    }
+
+    // Deterministic keyword fallback when LLM is unavailable, fails, or returns no valid steps
+    const lowerInstr = instruction.toLowerCase()
+    const rawTokens = lowerInstr
+      .split(/[\s,，。；;、/|+→\-:：()（）]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2)
+
+    const scoreCap = (cap: ExposedCapabilityInfo): number => {
+      const hay = `${cap.appId} ${cap.appName} ${cap.action} ${cap.title ?? ''} ${cap.description}`.toLowerCase()
+      let score = 0
+      for (const tok of rawTokens) {
+        if (hay.includes(tok)) score += 3
+      }
+      if (/搜索|查找|检索|search|find|query/.test(lowerInstr) && /search|find|query|搜索|检索/.test(hay)) {
+        score += 5
+      }
+      if (/打开|跳转|查看|定位|open|show|view/.test(lowerInstr) && /open|show|view|打开|定位/.test(hay)) {
+        score += 5
+      }
+      if (cap.appId === appId) score += 1
+      return score
+    }
+
+    const ranked = [...callableCaps]
+      .map((cap) => ({ cap, score: scoreCap(cap) }))
+      .sort((a, b) => b.score - a.score)
+
+    const matched = ranked.filter((r) => r.score > 1).map((r) => r.cap)
+    const selected = matched.length > 0 ? matched.slice(0, 2) : [callableCaps[0]!]
+    // Put headless/readOnly data-fetching step before ui-rpc opening step when both are selected
+    if (selected.length === 2 && selected[0]!.mode === 'ui-rpc' && selected[1]!.mode === 'headless') {
+      selected.reverse()
+    }
+
+    const fallbackSteps: HotkeyWorkflowStep[] = selected.map((cap, index) => {
+      const input: Record<string, unknown> = {}
+      const props =
+        cap.inputSchema && typeof cap.inputSchema.properties === 'object' && cap.inputSchema.properties
+          ? (cap.inputSchema.properties as Record<string, unknown>)
+          : {}
+      if (index === 0 && 'query' in props) {
+        input.query = instruction
+      }
+      if (index > 0 && 'path' in props) {
+        input.path = '{{prev.notes[0].path}}'
+      }
+      return {
+        appId: cap.appId,
+        action: cap.action,
+        input,
+        label: cap.title || `${cap.appName} · ${cap.action}`,
+      }
+    })
+
+    return {
+      label: instruction.length > 24 ? `${instruction.slice(0, 24)}…` : instruction,
+      summary: fallbackSteps.map((s) => s.label || `${s.appId}/${s.action}`).join(' → '),
+      steps: fallbackSteps,
+      usedAi: false,
+    }
+  }
 }
 
 /* ---------------- Domain 4: AppCenterSettingsService (`appCenterSettings/*`) ---------------- */
@@ -1686,6 +1976,7 @@ export class AppCenterService extends Service {
   readonly builds: AppCenterBuildsService
   readonly helper: AppCenterHelperService
   readonly settings: AppCenterSettingsService
+  readonly capabilitiesService: AppCenterCapabilitiesService
   readonly capabilities: AppCapabilitiesManager
   readonly events: AppCenterEventHub
   private readonly deps: AppCenterRuntimeDeps
@@ -1698,6 +1989,7 @@ export class AppCenterService extends Service {
       builds: AppCenterBuildsService
       helper: AppCenterHelperService
       settings: AppCenterSettingsService
+      capabilitiesService: AppCenterCapabilitiesService
     },
   ) {
     super(ctx, 'appCenter')
@@ -1706,6 +1998,7 @@ export class AppCenterService extends Service {
     this.builds = domains.builds
     this.helper = domains.helper
     this.settings = domains.settings
+    this.capabilitiesService = domains.capabilitiesService
     this.capabilities = deps.capabilities
     this.events = deps.events
   }

@@ -1,10 +1,11 @@
 /**
  * Official DSH Typert Host Contribution (`TYPERT`) & Client Remote Info (`TYPERT_REMOTE`)
- * for `dsh-app-center`'s 4 domain `TypertRemoteService` namespaces:
+ * for `dsh-app-center`'s 5 domain `TypertRemoteService` namespaces:
  *   - `appCenterApps`
  *   - `appCenterBuilds`
  *   - `appCenterHelper`
  *   - `appCenterSettings`
+ *   - `appCenterCapabilities`
  */
 import { z } from 'zod'
 import { createTypertRemoteInfo } from '@deepseek-ai/dsh-typert-protocol/remote-info'
@@ -43,6 +44,8 @@ import type {
   DiagnosticsReport,
   EnsureHelperInstalledRequest,
   GetAppRequest,
+  GetCapabilityPolicyRequest,
+  GetCapabilityPolicyResult,
   GetCapabilitySchemaRequest,
   GetCapabilitySchemaResult,
   GetCreationPromptStatusRequest,
@@ -55,8 +58,10 @@ import type {
   LaunchAppResult,
   ListAppsResult,
   ListBuiltinAppsResult,
-  ListExposedCapabilitiesRequest,
-  ListExposedCapabilitiesResult,
+  ListCapabilitiesRequest,
+  ListCapabilitiesResult,
+  ListCapabilityCatalogRequest,
+  ListCapabilityCatalogResult,
   ListHiddenSessionIdsResult,
   ListHotkeysResult,
   ModelCatalogPayload,
@@ -65,6 +70,8 @@ import type {
   OpenPathInFinderResult,
   PickLocalInstallPathRequest,
   PickLocalInstallPathResult,
+  PlanHotkeyWorkflowRequest,
+  PlanHotkeyWorkflowResult,
   QuitAppRequest,
   QuitAppResult,
   ReadVisualFileRequest,
@@ -96,6 +103,8 @@ import type {
   SyncVoiceRemoteResult,
   UpdateAppMetaRequest,
   UpdateCapabilitiesRequest,
+  UpdateCapabilityPolicyRequest,
+  UpdateCapabilityPolicyResult,
   UpdateInstalledAppRequest,
 } from './types.ts'
 
@@ -131,9 +140,15 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     listBuiltinApps: (signal?: AbortSignal) => Promise<RemoteResult<ListBuiltinAppsResult>>
     installBuiltinApp: (request: InstallBuiltinAppRequest, signal?: AbortSignal) => Promise<RemoteResult<AppResult>>
     pickLocalInstallPath: (request: PickLocalInstallPathRequest, signal?: AbortSignal) => Promise<RemoteResult<PickLocalInstallPathResult>>
-    listExposedCapabilities: (request: ListExposedCapabilitiesRequest, signal?: AbortSignal) => Promise<RemoteResult<ListExposedCapabilitiesResult>>
+  }
+
+  interface TypertRemoteNamespaceAppCenterCapabilities {
+    listCatalog: (request?: ListCapabilityCatalogRequest, signal?: AbortSignal) => Promise<RemoteResult<ListCapabilityCatalogResult>>
+    listCapabilities: (request?: ListCapabilitiesRequest, signal?: AbortSignal) => Promise<RemoteResult<ListCapabilitiesResult>>
     getCapabilitySchema: (request: GetCapabilitySchemaRequest, signal?: AbortSignal) => Promise<RemoteResult<GetCapabilitySchemaResult>>
     invokeCapability: (request: InvokeCapabilityRequest, signal?: AbortSignal) => Promise<RemoteResult<CapabilityInvokeResult>>
+    getPolicy: (request: GetCapabilityPolicyRequest, signal?: AbortSignal) => Promise<RemoteResult<GetCapabilityPolicyResult>>
+    updatePolicy: (request: UpdateCapabilityPolicyRequest, signal?: AbortSignal) => Promise<RemoteResult<UpdateCapabilityPolicyResult>>
   }
 
   interface TypertRemoteNamespaceAppCenterBuilds {
@@ -154,6 +169,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     removeHotkey: (request: RemoveHotkeyRequest, signal?: AbortSignal) => Promise<RemoteResult<RemoveHotkeyResult>>
     openAppFloating: (request: OpenAppFloatingRequest, signal?: AbortSignal) => Promise<RemoteResult<AppFloatingResult>>
     closeAppFloating: (request: CloseAppFloatingRequest, signal?: AbortSignal) => Promise<RemoteResult<AppFloatingResult>>
+    planHotkeyWorkflow: (request: PlanHotkeyWorkflowRequest, signal?: AbortSignal) => Promise<RemoteResult<PlanHotkeyWorkflowResult>>
   }
 
   interface TypertRemoteNamespaceAppCenterSettings {
@@ -190,9 +206,13 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'appCenterApps/listBuiltinApps': TypertRemoteNamespaceAppCenterApps['listBuiltinApps']
     'appCenterApps/installBuiltinApp': TypertRemoteNamespaceAppCenterApps['installBuiltinApp']
     'appCenterApps/pickLocalInstallPath': TypertRemoteNamespaceAppCenterApps['pickLocalInstallPath']
-    'appCenterApps/listExposedCapabilities': TypertRemoteNamespaceAppCenterApps['listExposedCapabilities']
-    'appCenterApps/getCapabilitySchema': TypertRemoteNamespaceAppCenterApps['getCapabilitySchema']
-    'appCenterApps/invokeCapability': TypertRemoteNamespaceAppCenterApps['invokeCapability']
+
+    'appCenterCapabilities/listCatalog': TypertRemoteNamespaceAppCenterCapabilities['listCatalog']
+    'appCenterCapabilities/listCapabilities': TypertRemoteNamespaceAppCenterCapabilities['listCapabilities']
+    'appCenterCapabilities/getCapabilitySchema': TypertRemoteNamespaceAppCenterCapabilities['getCapabilitySchema']
+    'appCenterCapabilities/invokeCapability': TypertRemoteNamespaceAppCenterCapabilities['invokeCapability']
+    'appCenterCapabilities/getPolicy': TypertRemoteNamespaceAppCenterCapabilities['getPolicy']
+    'appCenterCapabilities/updatePolicy': TypertRemoteNamespaceAppCenterCapabilities['updatePolicy']
 
     'appCenterBuilds/startCreate': TypertRemoteNamespaceAppCenterBuilds['startCreate']
     'appCenterBuilds/startIterate': TypertRemoteNamespaceAppCenterBuilds['startIterate']
@@ -209,6 +229,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'appCenterHelper/removeHotkey': TypertRemoteNamespaceAppCenterHelper['removeHotkey']
     'appCenterHelper/openAppFloating': TypertRemoteNamespaceAppCenterHelper['openAppFloating']
     'appCenterHelper/closeAppFloating': TypertRemoteNamespaceAppCenterHelper['closeAppFloating']
+    'appCenterHelper/planHotkeyWorkflow': TypertRemoteNamespaceAppCenterHelper['planHotkeyWorkflow']
 
     'appCenterSettings/getState': TypertRemoteNamespaceAppCenterSettings['getState']
     'appCenterSettings/setMode': TypertRemoteNamespaceAppCenterSettings['setMode']
@@ -231,6 +252,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     appCenterBuilds: TypertRemoteNamespaceAppCenterBuilds
     appCenterHelper: TypertRemoteNamespaceAppCenterHelper
     appCenterSettings: TypertRemoteNamespaceAppCenterSettings
+    appCenterCapabilities: TypertRemoteNamespaceAppCenterCapabilities
   }
 }
 
@@ -429,27 +451,51 @@ export const APP_CENTER_REMOTE_SPEC: TypertRemoteSpec = {
       S.PickLocalInstallPathRequestSchema,
       S.PickLocalInstallPathResultSchema,
     ),
-    'appCenterApps/listExposedCapabilities': unaryWithRequest(
-      'appCenterApps',
-      'listExposedCapabilities',
-      'List all dynamically registered per-APP exposed capability actions.',
-      S.ListExposedCapabilitiesRequestSchema,
-      S.ListExposedCapabilitiesResultSchema,
+
+    // Domain 5: appCenterCapabilities (Unified Plugin & Policy Capability API)
+    'appCenterCapabilities/listCatalog': unaryWithRequest(
+      'appCenterCapabilities',
+      'listCatalog',
+      'List all installed apps and their plugin-exposed capabilities as a structured catalog.',
+      S.ListCapabilityCatalogRequestSchema,
+      S.ListCapabilityCatalogResultSchema,
       { acceptsUndefined: true },
     ),
-    'appCenterApps/getCapabilitySchema': unaryWithRequest(
-      'appCenterApps',
+    'appCenterCapabilities/listCapabilities': unaryWithRequest(
+      'appCenterCapabilities',
+      'listCapabilities',
+      'List exposed capability actions across installed apps (filtered by allowPlugins unless includeDisabled=true as owner).',
+      S.ListCapabilitiesRequestSchema,
+      S.ListCapabilitiesResultSchema,
+      { acceptsUndefined: true },
+    ),
+    'appCenterCapabilities/getCapabilitySchema': unaryWithRequest(
+      'appCenterCapabilities',
       'getCapabilitySchema',
-      'Return the full metadata and JSON Schema for one app’s exposed capability action.',
+      'Return metadata, exposure flags, and JSON Schema for one app capability action.',
       S.GetCapabilitySchemaRequestSchema,
       S.GetCapabilitySchemaResultSchema,
     ),
-    'appCenterApps/invokeCapability': unaryWithRequest(
-      'appCenterApps',
+    'appCenterCapabilities/invokeCapability': unaryWithRequest(
+      'appCenterCapabilities',
       'invokeCapability',
-      'Validate input and invoke an exposed capability action (headless or ui-rpc with auto-wake).',
+      'Enforce allowPlugins policy, validate input, and invoke an exposed app capability action.',
       S.InvokeCapabilityRequestSchema,
       S.CapabilityInvokeResultSchema,
+    ),
+    'appCenterCapabilities/getPolicy': unaryWithRequest(
+      'appCenterCapabilities',
+      'getPolicy',
+      'Get resolved per-action exposure flags, outbound app allowlist, and DSH delegation policy for one app.',
+      S.GetCapabilityPolicyRequestSchema,
+      S.GetCapabilityPolicyResultSchema,
+    ),
+    'appCenterCapabilities/updatePolicy': unaryWithRequest(
+      'appCenterCapabilities',
+      'updatePolicy',
+      'Owner-only: persist partial capability exposure, outbound app allowlist, or DSH delegation policy updates and resync DSH tools.',
+      S.UpdateCapabilityPolicyRequestSchema,
+      S.UpdateCapabilityPolicyResultSchema,
     ),
 
     // Domain 2: appCenterBuilds
@@ -549,6 +595,13 @@ export const APP_CENTER_REMOTE_SPEC: TypertRemoteSpec = {
       'Close an app’s floating panel via Helper.',
       S.CloseAppFloatingRequestSchema,
       S.AppFloatingResultSchema,
+    ),
+    'appCenterHelper/planHotkeyWorkflow': unaryWithRequest(
+      'appCenterHelper',
+      'planHotkeyWorkflow',
+      'Plan a composable capability workflow for a global shortcut from natural language.',
+      S.PlanHotkeyWorkflowRequestSchema,
+      S.PlanHotkeyWorkflowResultSchema,
     ),
 
     // Domain 4: appCenterSettings
@@ -666,9 +719,13 @@ export type AppCenterRemoteMethods = {
   readonly 'appCenterApps/listBuiltinApps': TypertRemoteMethod<Record<string, never>, ListBuiltinAppsResult>
   readonly 'appCenterApps/installBuiltinApp': TypertRemoteMethod<{ readonly request: InstallBuiltinAppRequest }, AppResult>
   readonly 'appCenterApps/pickLocalInstallPath': TypertRemoteMethod<{ readonly request: PickLocalInstallPathRequest }, PickLocalInstallPathResult>
-  readonly 'appCenterApps/listExposedCapabilities': TypertRemoteMethod<{ readonly request?: ListExposedCapabilitiesRequest }, ListExposedCapabilitiesResult>
-  readonly 'appCenterApps/getCapabilitySchema': TypertRemoteMethod<{ readonly request: GetCapabilitySchemaRequest }, GetCapabilitySchemaResult>
-  readonly 'appCenterApps/invokeCapability': TypertRemoteMethod<{ readonly request: InvokeCapabilityRequest }, CapabilityInvokeResult>
+
+  readonly 'appCenterCapabilities/listCatalog': TypertRemoteMethod<{ readonly request?: ListCapabilityCatalogRequest }, ListCapabilityCatalogResult>
+  readonly 'appCenterCapabilities/listCapabilities': TypertRemoteMethod<{ readonly request?: ListCapabilitiesRequest }, ListCapabilitiesResult>
+  readonly 'appCenterCapabilities/getCapabilitySchema': TypertRemoteMethod<{ readonly request: GetCapabilitySchemaRequest }, GetCapabilitySchemaResult>
+  readonly 'appCenterCapabilities/invokeCapability': TypertRemoteMethod<{ readonly request: InvokeCapabilityRequest }, CapabilityInvokeResult>
+  readonly 'appCenterCapabilities/getPolicy': TypertRemoteMethod<{ readonly request: GetCapabilityPolicyRequest }, GetCapabilityPolicyResult>
+  readonly 'appCenterCapabilities/updatePolicy': TypertRemoteMethod<{ readonly request: UpdateCapabilityPolicyRequest }, UpdateCapabilityPolicyResult>
 
   readonly 'appCenterBuilds/startCreate': TypertRemoteMethod<{ readonly request: StartCreateRequest }, StartCreateResult>
   readonly 'appCenterBuilds/startIterate': TypertRemoteMethod<{ readonly request: StartIterateRequest }, StartIterateResult>
@@ -685,6 +742,7 @@ export type AppCenterRemoteMethods = {
   readonly 'appCenterHelper/removeHotkey': TypertRemoteMethod<{ readonly request: RemoveHotkeyRequest }, RemoveHotkeyResult>
   readonly 'appCenterHelper/openAppFloating': TypertRemoteMethod<{ readonly request: OpenAppFloatingRequest }, AppFloatingResult>
   readonly 'appCenterHelper/closeAppFloating': TypertRemoteMethod<{ readonly request: CloseAppFloatingRequest }, AppFloatingResult>
+  readonly 'appCenterHelper/planHotkeyWorkflow': TypertRemoteMethod<{ readonly request: PlanHotkeyWorkflowRequest }, PlanHotkeyWorkflowResult>
 
   readonly 'appCenterSettings/getState': TypertRemoteMethod<Record<string, never>, AppCenterStatePayload>
   readonly 'appCenterSettings/setMode': TypertRemoteMethod<{ readonly request: SetModeRequest }, SetModeResult>
@@ -712,15 +770,16 @@ const APP_CENTER_PACKAGE_MODEL: TypertPackageModel = {
     {
       key: 'appCenter',
       exportName: 'AppCenterService',
-      summary: 'Aggregate App Center Host facade holding the 4 domain services, direct LLM queue execution, and third-party extension hooks.',
+      summary: 'Aggregate App Center Host facade holding the 5 domain services, direct LLM queue execution, and third-party extension hooks.',
       description: 'Aggregate Cordis service facade (`ctx.appCenter`) for App Center Host capabilities and extension hooks.',
       tags: [],
       members: [
-        { kind: 'property', name: 'apps', signature: 'readonly apps: AppCenterAppsService', summary: 'App lifecycle, install, and per-APP capability service.' },
+        { kind: 'property', name: 'apps', signature: 'readonly apps: AppCenterAppsService', summary: 'App lifecycle, external installation, and built-in catalog service.' },
         { kind: 'property', name: 'builds', signature: 'readonly builds: AppCenterBuildsService', summary: 'Creation/iteration session and visual prototype service.' },
         { kind: 'property', name: 'helper', signature: 'readonly helper: AppCenterHelperService', summary: 'Persistent Helper, centralized hotkeys, and floating panels service.' },
         { kind: 'property', name: 'settings', signature: 'readonly settings: AppCenterSettingsService', summary: 'Settings, diagnostics, approvals, and live event stream service.' },
-        { kind: 'property', name: 'capabilities', signature: 'readonly capabilities: AppCapabilitiesManager', summary: 'Per-APP dynamic Cordis + Typert capability registry and dispatcher.' },
+        { kind: 'property', name: 'capabilitiesService', signature: 'readonly capabilitiesService: AppCenterCapabilitiesService', summary: 'Unified plugin-facing capability catalog, invocation, and policy service.' },
+        { kind: 'property', name: 'capabilities', signature: 'readonly capabilities: AppCapabilitiesManager', summary: 'Per-APP capability policy engine, DSH tool registry sync, and execution dispatcher.' },
         { kind: 'method', name: 'completeLlm', signature: 'completeLlm(options: DirectLlmRequestOptions): Promise<DirectLlmCompleteResult>', summary: 'Execute a stateless direct LLM completion via the global concurrency queue.' },
         { kind: 'method', name: 'streamLlm', signature: 'streamLlm(options: DirectLlmRequestOptions, onChunk?: (chunk: Record<string, unknown>) => void): Promise<DirectLlmCompleteResult>', summary: 'Execute a stateless streaming LLM completion via the global concurrency queue.' },
         { kind: 'method', name: 'registerInstallSourceProvider', signature: 'registerInstallSourceProvider(provider: InstallSourceProvider): () => void', summary: 'Register a third-party external app installation source provider.' },
@@ -794,6 +853,22 @@ const APP_CENTER_PACKAGE_MODEL: TypertPackageModel = {
         })),
       types: [],
     },
+    {
+      key: 'appCenterCapabilities',
+      exportName: 'AppCenterCapabilitiesService',
+      summary: 'Unified plugin-facing capability catalog, schema inspection, invocation, and per-APP governance policy management.',
+      description: 'TypertRemoteService (`appCenterCapabilities/*`) exposing installed APP capabilities cleanly to DSH plugins without per-APP service sprawl.',
+      tags: [],
+      members: Object.entries(APP_CENTER_REMOTE_SPEC.methods)
+        .filter(([ep]) => ep.startsWith('appCenterCapabilities/'))
+        .map(([ep, spec]) => ({
+          kind: 'method' as const,
+          name: ep.slice('appCenterCapabilities/'.length),
+          signature: `@Remote ${ep.slice('appCenterCapabilities/'.length)}(${spec.parameters.length > 0 ? 'request, signal?' : 'signal?'})`,
+          summary: spec.description,
+        })),
+      types: [],
+    },
   ],
   events: [
     { name: 'app-center/apps-changed', mode: 'emit', signature: '(payload: { appId?: string; reason?: string }) => void', summary: 'Emitted when an app is created, installed, updated, repacked, or deleted.', tags: [] },
@@ -801,8 +876,10 @@ const APP_CENTER_PACKAGE_MODEL: TypertPackageModel = {
     { name: 'app-center/hotkey-triggered', mode: 'emit', signature: '(payload: { bindingId: string; appId: string; action: string; shortcut?: string }) => void', summary: 'Emitted when a centralized global hotkey fires from Helper.', tags: [] },
     { name: 'app-center/approval-requested', mode: 'emit', signature: '(request: CapabilityApprovalRequest) => void', summary: 'Emitted when a high-risk capability requires user approval.', tags: [] },
     { name: 'app-center/plugin-scopes-changed', mode: 'emit', signature: '(scopes: PluginScopes) => void', summary: 'Emitted when companion plugin scopes (betterPtc/betterAsk) change.', tags: [] },
-    { name: 'app-center/capabilities-changed', mode: 'emit', signature: '(payload: { appId?: string; capabilities: ExposedCapabilityInfo[] }) => void', summary: 'Emitted when exposed per-APP capabilities are registered, updated, or removed.', tags: [] },
+    { name: 'app-center/capabilities-changed', mode: 'emit', signature: '(payload: { appId?: string; capabilities: ExposedCapabilityInfo[] }) => void', summary: 'Emitted when exposed per-APP capabilities or exposure policies change.', tags: [] },
     { name: 'app-center/navigate-app', mode: 'emit', signature: '(payload: { appId: string; reason?: string }) => void', summary: 'Emitted when Host requests Client to focus/open an embedded sidebar app (e.g. ui-rpc auto-wake).', tags: [] },
+    { name: 'app-center/open-session', mode: 'emit', signature: '(payload: { sessionId: string; appId?: string; title?: string; cwd?: string }) => void', summary: 'Emitted when an APP requests DSH Client to jump to a visible main DSH session.', tags: [] },
+    { name: 'app-center/delegated-session-created', mode: 'emit', signature: '(session: DelegatedSessionInfo) => void', summary: 'Emitted when an APP delegates a serious research task into a visible main DSH session.', tags: [] },
     { name: 'app-center/hidden-sessions-changed', mode: 'emit', signature: '(sessionIds: string[]) => void', summary: 'Emitted when hidden app session IDs change.', tags: [] },
     { name: 'app-center/pending-nav', mode: 'emit', signature: '(nav: PendingNavIntent) => void', summary: 'Emitted when a cross-window navigation intent arrives.', tags: [] },
     { name: 'app-center/build-activity', mode: 'emit', signature: '(payload: { sessionId: string; appId?: string }) => void', summary: 'Emitted when build session activity changes.', tags: [] },
@@ -819,12 +896,18 @@ export const TYPERT: TypertContribution = {
     { name: 'AppManifestV2', create: () => S.AppManifestV2Schema },
     { name: 'AppProvidedAction', create: () => S.AppProvidedActionSchema },
     { name: 'ExposedCapabilityInfo', create: () => S.ExposedCapabilityInfoSchema },
+    { name: 'AppCapabilityCatalogEntry', create: () => S.AppCapabilityCatalogEntrySchema },
+    { name: 'ResolvedAppCapabilityPolicy', create: () => S.ResolvedAppCapabilityPolicySchema },
+    { name: 'DelegatedSessionInfo', create: () => S.DelegatedSessionInfoSchema },
     { name: 'CapabilityInvokeRequest', create: () => S.InvokeCapabilityRequestSchema },
     { name: 'CapabilityInvokeResult', create: () => S.CapabilityInvokeResultSchema },
     { name: 'AppCenterStatePayload', create: () => S.AppCenterStatePayloadSchema },
     { name: 'AppCenterStreamEvent', create: () => S.AppCenterStreamEventSchema },
     { name: 'StartCreateRequest', create: () => S.StartCreateRequestSchema },
     { name: 'GlobalHotkeyBinding', create: () => S.GlobalHotkeyBindingSchema },
+    { name: 'HotkeyWorkflowStep', create: () => S.HotkeyWorkflowStepSchema },
+    { name: 'PlanHotkeyWorkflowRequest', create: () => S.PlanHotkeyWorkflowRequestSchema },
+    { name: 'PlanHotkeyWorkflowResult', create: () => S.PlanHotkeyWorkflowResultSchema },
     { name: 'PluginScopes', create: () => S.PluginScopesSchema },
     { name: 'HelperStatusInfo', create: () => S.HelperStatusInfoSchema },
     { name: 'DiagnosticsReport', create: () => S.DiagnosticsReportSchema },

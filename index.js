@@ -52,7 +52,7 @@ var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "acce
 import { spawn as spawn4 } from "node:child_process";
 import { existsSync as existsSync12, realpathSync as realpathSync6 } from "node:fs";
 import { join as join10, resolve as resolve10, sep as sep6 } from "node:path";
-import { Context as Context3 } from "@deepseek-ai/cordis";
+import { Context as Context2 } from "@deepseek-ai/cordis";
 
 // src/shared/types.ts
 var HIGH_RISK_CAPABILITIES = ["cua"];
@@ -105,6 +105,41 @@ function normalizeCapabilities(input) {
   };
 }
 var ACTION_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+var DEFAULT_ACTION_EXPOSURE = {
+  allowOtherApps: true,
+  allowDsh: false,
+  allowPlugins: true
+};
+function resolveActionExposure(action, override) {
+  return {
+    allowOtherApps: typeof override?.allowOtherApps === "boolean" ? override.allowOtherApps : typeof action.allowOtherApps === "boolean" ? action.allowOtherApps : DEFAULT_ACTION_EXPOSURE.allowOtherApps,
+    allowDsh: typeof override?.allowDsh === "boolean" ? override.allowDsh : typeof action.allowDsh === "boolean" ? action.allowDsh : DEFAULT_ACTION_EXPOSURE.allowDsh,
+    allowPlugins: typeof override?.allowPlugins === "boolean" ? override.allowPlugins : typeof action.allowPlugins === "boolean" ? action.allowPlugins : DEFAULT_ACTION_EXPOSURE.allowPlugins
+  };
+}
+function sanitizeToolToken(raw) {
+  const cleaned = String(raw || "").replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+  return cleaned || "x";
+}
+function shortStableHash(input) {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36).padStart(7, "0").slice(0, 7);
+}
+function buildDshToolName(appId, actionName) {
+  const appPart = sanitizeToolToken(appId);
+  const actionPart = sanitizeToolToken(actionName);
+  const raw = `app_${appPart}__${actionPart}`;
+  if (raw.length <= 64) return raw;
+  const suffix = `_${shortStableHash(`${appId}::${actionName}`)}`;
+  const maxBody = 64 - suffix.length;
+  const appBudget = Math.min(appPart.length, Math.max(8, Math.floor((maxBody - 6) / 2)));
+  const actionBudget = Math.max(8, maxBody - 6 - appBudget);
+  return `app_${appPart.slice(0, appBudget)}__${actionPart.slice(0, actionBudget)}${suffix}`;
+}
 function normalizeProvidesConfig(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
   const rec = raw;
@@ -116,6 +151,7 @@ function normalizeProvidesConfig(raw) {
     const a = item;
     const name2 = typeof a.name === "string" ? a.name.trim() : "";
     if (!name2 || !ACTION_NAME_PATTERN.test(name2) || seen.has(name2)) continue;
+    const title = typeof a.title === "string" && a.title.trim() ? a.title.trim() : void 0;
     const mode = a.mode === "ui-rpc" ? "ui-rpc" : "headless";
     const description = typeof a.description === "string" && a.description.trim() ? a.description.trim() : `${name2} action`;
     const handler = typeof a.handler === "string" && a.handler.trim() ? a.handler.trim() : void 0;
@@ -128,6 +164,7 @@ function normalizeProvidesConfig(raw) {
     seen.add(name2);
     actions.push({
       name: name2,
+      ...title ? { title } : {},
       description,
       mode,
       ...handler ? { handler } : {},
@@ -135,7 +172,10 @@ function normalizeProvidesConfig(raw) {
       ...timeoutMs !== void 0 ? { timeoutMs } : {},
       inputSchema,
       ...outputSchema ? { outputSchema } : {},
-      readOnly
+      readOnly,
+      ...typeof a.allowOtherApps === "boolean" ? { allowOtherApps: a.allowOtherApps } : {},
+      ...typeof a.allowDsh === "boolean" ? { allowDsh: a.allowDsh } : {},
+      ...typeof a.allowPlugins === "boolean" ? { allowPlugins: a.allowPlugins } : {}
     });
   }
   return actions.length > 0 ? { actions } : void 0;
@@ -177,14 +217,24 @@ var PluginScopesSchema = z.object({
   betterAsk: PluginScopeModeSchema.describe("Scope for dsh-better-ask-user."),
   visualChat: PluginScopeModeSchema.optional().describe("Legacy visual chat scope.")
 }).describe("Dynamic scope configuration for companion plugins.");
-var GlobalHotkeyActionSchema = z.enum(["toggle-floating", "focus-app", "custom"]).describe("Action triggered by a centralized global shortcut.");
+var GlobalHotkeyActionSchema = z.enum(["toggle-floating", "focus-app", "workflow", "custom"]).describe("Action triggered by a centralized global shortcut.");
+var HotkeyWorkflowStepSchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier providing the capability."),
+  action: z.string().min(1).describe("Target capability action name."),
+  input: z.record(z.string(), z.unknown()).optional().describe("Optional JSON input object; supports {{prev...}} and {{steps[i]...}} templates."),
+  label: z.string().optional().describe("Human-readable label for this workflow step.")
+}).describe("One capability step in a composable hotkey workflow.");
 var GlobalHotkeyBindingSchema = z.object({
   id: z.string().min(1).describe("Stable hotkey binding identifier."),
   appId: z.string().min(1).describe("Owning app identifier."),
   shortcut: z.string().min(1).describe("Accelerator chord, e.g. CommandOrControl+Shift+Space."),
   action: GlobalHotkeyActionSchema,
   label: z.string().describe("Human-readable label for Settings UI."),
-  enabled: z.boolean().describe("Whether this shortcut is actively registered in Helper.")
+  enabled: z.boolean().describe("Whether this shortcut is actively registered in Helper."),
+  builtin: z.boolean().optional().describe("True for app.json default hotkeys (cannot be deleted, only disabled/rebound/reset)."),
+  defaultShortcut: z.string().optional().describe("Original default shortcut declared in app.json for reset."),
+  prompt: z.string().optional().describe("Optional natural-language prompt describing a user-created workflow shortcut."),
+  steps: z.array(HotkeyWorkflowStepSchema).optional().describe("Sequential capability invocation steps when action is workflow.")
 }).describe("One centralized global hotkey binding managed by DSH App Center Helper.");
 var HotkeyConflictInfoSchema = z.object({
   id: z.string().describe("Conflicting binding identifier."),
@@ -217,8 +267,30 @@ var AppSourceMetadataSchema = z.object({
 }).describe("Provenance metadata describing where an app came from.");
 var AppProvidedActionModeSchema = z.enum(["headless", "ui-rpc"]).describe("Execution mode: isolated Node headless script or live UI WebSocket RPC.");
 var AppProvidedActionWakeModeSchema = z.enum(["auto", "sidebar", "floating", "app", "none"]).describe("How App Center wakes an offline ui-rpc app before dispatching.");
+var ActionExposureFlagsSchema = z.object({
+  allowOtherApps: z.boolean().describe("Allow other App Center APPs to discover and invoke this capability."),
+  allowDsh: z.boolean().describe("Register this capability as an independent DSH Agent tool (default false)."),
+  allowPlugins: z.boolean().describe("Expose this capability to other DSH plugins via appCenterCapabilities.")
+}).describe("Per-capability exposure policy flags.");
+var ActionExposurePatchSchema = ActionExposureFlagsSchema.partial().describe(
+  "Partial update to a capability action\u2019s exposure flags."
+);
+var CallOtherAppsScopeSchema = z.enum(["all", "selected"]).describe("Whether an APP may call all enabled target APPs or only selected target APPs/actions.");
+var AppAllowedTargetSchema = z.object({
+  appId: z.string().min(1).describe("Allowed target app identifier."),
+  actions: z.array(z.string().min(1)).optional().describe("Optional specific action allowlist; omit or leave empty to cover the whole target app.")
+}).describe("One target entry in a 2-level caller allowlist.");
+var ResolvedAppCapabilityPolicySchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier."),
+  actions: z.record(z.string(), ActionExposureFlagsSchema).describe("Resolved exposure flags per declared action."),
+  allowCallOtherApps: z.boolean().describe("Whether this app is allowed to invoke capabilities exposed by other apps."),
+  callOtherAppsScope: CallOtherAppsScopeSchema,
+  allowedTargets: z.array(AppAllowedTargetSchema).describe("Target allowlist when callOtherAppsScope is selected."),
+  allowDshDelegation: z.boolean().describe("Whether this app is allowed to delegate heavy research tasks to DSH main sessions.")
+}).describe("Complete resolved capability exposure & outbound delegation policy for one app.");
 var AppProvidedActionSchema = z.object({
-  name: z.string().min(1).describe("Action method name exposed under app.<appId>/<name>."),
+  name: z.string().min(1).describe("Action method name exposed by this app."),
+  title: z.string().optional().describe("Optional human-readable friendly label."),
   description: z.string().describe("Human and agent-readable description of what the action does."),
   mode: AppProvidedActionModeSchema,
   handler: z.string().optional().describe("Relative path inside appDir to the headless Node script (required for headless)."),
@@ -226,7 +298,10 @@ var AppProvidedActionSchema = z.object({
   timeoutMs: z.number().int().positive().max(6e4).optional().describe("Timeout in milliseconds."),
   inputSchema: z.record(z.string(), z.unknown()).describe("JSON Schema for the action input."),
   outputSchema: z.record(z.string(), z.unknown()).optional().describe("Optional JSON Schema for the action output."),
-  readOnly: z.boolean().optional().describe("Whether the action is side-effect free.")
+  readOnly: z.boolean().optional().describe("Whether the action is side-effect free."),
+  allowOtherApps: z.boolean().optional().describe("Default exposure to other App Center apps (default true)."),
+  allowDsh: z.boolean().optional().describe("Default exposure as a DSH Agent tool (default false)."),
+  allowPlugins: z.boolean().optional().describe("Default exposure to other DSH plugins (default true).")
 }).describe("One capability action declared in app.json provides.actions.");
 var AppProvidesConfigSchema = z.object({
   actions: z.array(AppProvidedActionSchema).describe("Exposed capability actions.")
@@ -234,9 +309,8 @@ var AppProvidesConfigSchema = z.object({
 var ExposedCapabilityInfoSchema = z.object({
   appId: z.string().describe("Owning app identifier."),
   appName: z.string().describe("Owning app display name."),
-  namespace: z.string().describe("Dynamic Typert namespace (app.<appId>)."),
-  endpoint: z.string().describe("Canonical Typert endpoint (app.<appId>/<action>)."),
   action: z.string().describe("Action name."),
+  title: z.string().optional().describe("Friendly display title."),
   description: z.string().describe("Action description."),
   mode: AppProvidedActionModeSchema,
   wakeMode: AppProvidedActionWakeModeSchema.optional(),
@@ -244,8 +318,32 @@ var ExposedCapabilityInfoSchema = z.object({
   readOnly: z.boolean(),
   inputSchema: z.record(z.string(), z.unknown()),
   outputSchema: z.record(z.string(), z.unknown()).optional(),
+  exposure: ActionExposureFlagsSchema,
+  dshToolName: z.string().optional().describe("Registered DSH Agent tool name when allowDsh is enabled."),
   online: z.boolean().describe("True when ready to accept calls without waking.")
 }).describe("Runtime descriptor for one capability action exposed by an installed app.");
+var AppCapabilityCatalogEntrySchema = z.object({
+  appId: z.string().describe("Installed app identifier."),
+  appName: z.string().describe("Installed app display name."),
+  description: z.string().describe("Installed app description."),
+  version: z.string().describe("Installed app version."),
+  iconSvg: z.string().optional(),
+  iconDataUrl: z.string().optional(),
+  online: z.boolean().describe("Whether the app UI Bridge WS is currently connected."),
+  capabilities: z.array(ExposedCapabilityInfoSchema).describe("Exposed capabilities for this app.")
+}).describe("One app entry in the unified capability catalog.");
+var DelegatedSessionInfoSchema = z.object({
+  sessionId: z.string().describe("Visible DSH main session identifier."),
+  appId: z.string().describe("Originating App Center app identifier."),
+  appName: z.string().describe("Originating app display name."),
+  title: z.string().describe("Human-readable delegated session title."),
+  cwd: z.string().describe("Workspace directory where DSH executes the delegated task."),
+  preset: z.string().describe("DSH agent preset used for the delegated session."),
+  prompt: z.string().optional().describe("Initial task prompt sent to DSH."),
+  running: z.boolean().optional().describe("Whether the delegated DSH session is currently running."),
+  createdAt: z.string().describe("ISO-8601 creation timestamp."),
+  updatedAt: z.string().optional().describe("ISO-8601 last-update timestamp.")
+}).describe("Metadata for a visible DSH main session delegated by an App Center app.");
 var CapabilityInvokeOptionsSchema = z.object({
   autoWake: z.boolean().optional().describe("Automatically wake/navigate to offline ui-rpc apps (default true)."),
   timeoutMs: z.number().int().positive().max(6e4).optional().describe("Per-invocation timeout override in milliseconds.")
@@ -569,6 +667,19 @@ var AppCenterStreamEventSchema = z.discriminatedUnion("type", [
     timestamp: z.number()
   }),
   z.object({
+    type: z.literal("open-session"),
+    sessionId: z.string(),
+    appId: z.string().optional(),
+    title: z.string().optional(),
+    cwd: z.string().optional(),
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("delegated-session-created"),
+    session: DelegatedSessionInfoSchema,
+    timestamp: z.number()
+  }),
+  z.object({
     type: z.literal("build-activity"),
     sessionId: z.string(),
     appId: z.string().optional(),
@@ -658,10 +769,17 @@ var PickLocalInstallPathRequestSchema = z.object({
   kind: z.enum(["directory", "archive"]).describe("Whether to pick a folder or archive file.")
 });
 var PickLocalInstallPathResultSchema = z.object({ path: z.string().nullable() });
-var ListExposedCapabilitiesRequestSchema = z.object({
-  appId: z.string().optional().describe("Optional appId filter to list capabilities for one app.")
+var ListCapabilityCatalogRequestSchema = z.object({
+  includeDisabled: z.boolean().optional().describe("Owner-only: include capabilities where allowPlugins is false.")
 });
-var ListExposedCapabilitiesResultSchema = z.object({
+var ListCapabilityCatalogResultSchema = z.object({
+  apps: z.array(AppCapabilityCatalogEntrySchema)
+});
+var ListCapabilitiesRequestSchema = z.object({
+  appId: z.string().optional().describe("Optional appId filter to list capabilities for one app."),
+  includeDisabled: z.boolean().optional().describe("Owner-only: include capabilities where allowPlugins is false.")
+});
+var ListCapabilitiesResultSchema = z.object({
   capabilities: z.array(ExposedCapabilityInfoSchema)
 });
 var GetCapabilitySchemaRequestSchema = z.object({
@@ -676,6 +794,25 @@ var InvokeCapabilityRequestSchema = z.object({
   action: z.string().min(1).describe("Target exposed action name."),
   input: z.unknown().optional().describe("JSON input validated against the action inputSchema."),
   options: CapabilityInvokeOptionsSchema.optional()
+});
+var GetCapabilityPolicyRequestSchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier.")
+});
+var GetCapabilityPolicyResultSchema = z.object({
+  appId: z.string(),
+  policy: ResolvedAppCapabilityPolicySchema
+});
+var UpdateCapabilityPolicyRequestSchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier."),
+  actions: z.record(z.string(), ActionExposurePatchSchema).optional(),
+  allowCallOtherApps: z.boolean().optional(),
+  callOtherAppsScope: CallOtherAppsScopeSchema.optional(),
+  allowedTargets: z.array(AppAllowedTargetSchema).optional(),
+  allowDshDelegation: z.boolean().optional()
+});
+var UpdateCapabilityPolicyResultSchema = z.object({
+  appId: z.string(),
+  policy: ResolvedAppCapabilityPolicySchema
 });
 var StartCreateRequestSchema = z.object({
   idea: z.string().min(1).describe("User prompt describing the app to create."),
@@ -758,6 +895,16 @@ var CloseAppFloatingRequestSchema = z.object({ appId: z.string().min(1) });
 var AppFloatingResultSchema = z.object({
   ok: z.boolean(),
   visible: z.boolean()
+});
+var PlanHotkeyWorkflowRequestSchema = z.object({
+  appId: z.string().min(1).describe("Owning app identifier whose callable capabilities will be composed."),
+  instruction: z.string().min(1).describe("Natural-language description of what the shortcut should do.")
+});
+var PlanHotkeyWorkflowResultSchema = z.object({
+  label: z.string().describe("Suggested short display label for the workflow shortcut."),
+  summary: z.string().describe("Human-readable summary explaining what the composed workflow does."),
+  steps: z.array(HotkeyWorkflowStepSchema).describe("Ordered validated capability steps."),
+  usedAi: z.boolean().describe("True when planned via LLM, false when produced by deterministic fallback.")
 });
 var SetModeRequestSchema = z.object({ mode: UserModeSchema });
 var SetModeResultSchema = z.object({ mode: UserModeSchema });
@@ -986,27 +1133,50 @@ var APP_CENTER_REMOTE_SPEC = {
       PickLocalInstallPathRequestSchema,
       PickLocalInstallPathResultSchema
     ),
-    "appCenterApps/listExposedCapabilities": unaryWithRequest(
-      "appCenterApps",
-      "listExposedCapabilities",
-      "List all dynamically registered per-APP exposed capability actions.",
-      ListExposedCapabilitiesRequestSchema,
-      ListExposedCapabilitiesResultSchema,
+    // Domain 5: appCenterCapabilities (Unified Plugin & Policy Capability API)
+    "appCenterCapabilities/listCatalog": unaryWithRequest(
+      "appCenterCapabilities",
+      "listCatalog",
+      "List all installed apps and their plugin-exposed capabilities as a structured catalog.",
+      ListCapabilityCatalogRequestSchema,
+      ListCapabilityCatalogResultSchema,
       { acceptsUndefined: true }
     ),
-    "appCenterApps/getCapabilitySchema": unaryWithRequest(
-      "appCenterApps",
+    "appCenterCapabilities/listCapabilities": unaryWithRequest(
+      "appCenterCapabilities",
+      "listCapabilities",
+      "List exposed capability actions across installed apps (filtered by allowPlugins unless includeDisabled=true as owner).",
+      ListCapabilitiesRequestSchema,
+      ListCapabilitiesResultSchema,
+      { acceptsUndefined: true }
+    ),
+    "appCenterCapabilities/getCapabilitySchema": unaryWithRequest(
+      "appCenterCapabilities",
       "getCapabilitySchema",
-      "Return the full metadata and JSON Schema for one app\u2019s exposed capability action.",
+      "Return metadata, exposure flags, and JSON Schema for one app capability action.",
       GetCapabilitySchemaRequestSchema,
       GetCapabilitySchemaResultSchema
     ),
-    "appCenterApps/invokeCapability": unaryWithRequest(
-      "appCenterApps",
+    "appCenterCapabilities/invokeCapability": unaryWithRequest(
+      "appCenterCapabilities",
       "invokeCapability",
-      "Validate input and invoke an exposed capability action (headless or ui-rpc with auto-wake).",
+      "Enforce allowPlugins policy, validate input, and invoke an exposed app capability action.",
       InvokeCapabilityRequestSchema,
       CapabilityInvokeResultSchema
+    ),
+    "appCenterCapabilities/getPolicy": unaryWithRequest(
+      "appCenterCapabilities",
+      "getPolicy",
+      "Get resolved per-action exposure flags, outbound app allowlist, and DSH delegation policy for one app.",
+      GetCapabilityPolicyRequestSchema,
+      GetCapabilityPolicyResultSchema
+    ),
+    "appCenterCapabilities/updatePolicy": unaryWithRequest(
+      "appCenterCapabilities",
+      "updatePolicy",
+      "Owner-only: persist partial capability exposure, outbound app allowlist, or DSH delegation policy updates and resync DSH tools.",
+      UpdateCapabilityPolicyRequestSchema,
+      UpdateCapabilityPolicyResultSchema
     ),
     // Domain 2: appCenterBuilds
     "appCenterBuilds/startCreate": unaryWithRequest(
@@ -1104,6 +1274,13 @@ var APP_CENTER_REMOTE_SPEC = {
       "Close an app\u2019s floating panel via Helper.",
       CloseAppFloatingRequestSchema,
       AppFloatingResultSchema
+    ),
+    "appCenterHelper/planHotkeyWorkflow": unaryWithRequest(
+      "appCenterHelper",
+      "planHotkeyWorkflow",
+      "Plan a composable capability workflow for a global shortcut from natural language.",
+      PlanHotkeyWorkflowRequestSchema,
+      PlanHotkeyWorkflowResultSchema
     ),
     // Domain 4: appCenterSettings
     "appCenterSettings/getState": unaryNoArgs(
@@ -1211,15 +1388,16 @@ var APP_CENTER_PACKAGE_MODEL = {
     {
       key: "appCenter",
       exportName: "AppCenterService",
-      summary: "Aggregate App Center Host facade holding the 4 domain services, direct LLM queue execution, and third-party extension hooks.",
+      summary: "Aggregate App Center Host facade holding the 5 domain services, direct LLM queue execution, and third-party extension hooks.",
       description: "Aggregate Cordis service facade (`ctx.appCenter`) for App Center Host capabilities and extension hooks.",
       tags: [],
       members: [
-        { kind: "property", name: "apps", signature: "readonly apps: AppCenterAppsService", summary: "App lifecycle, install, and per-APP capability service." },
+        { kind: "property", name: "apps", signature: "readonly apps: AppCenterAppsService", summary: "App lifecycle, external installation, and built-in catalog service." },
         { kind: "property", name: "builds", signature: "readonly builds: AppCenterBuildsService", summary: "Creation/iteration session and visual prototype service." },
         { kind: "property", name: "helper", signature: "readonly helper: AppCenterHelperService", summary: "Persistent Helper, centralized hotkeys, and floating panels service." },
         { kind: "property", name: "settings", signature: "readonly settings: AppCenterSettingsService", summary: "Settings, diagnostics, approvals, and live event stream service." },
-        { kind: "property", name: "capabilities", signature: "readonly capabilities: AppCapabilitiesManager", summary: "Per-APP dynamic Cordis + Typert capability registry and dispatcher." },
+        { kind: "property", name: "capabilitiesService", signature: "readonly capabilitiesService: AppCenterCapabilitiesService", summary: "Unified plugin-facing capability catalog, invocation, and policy service." },
+        { kind: "property", name: "capabilities", signature: "readonly capabilities: AppCapabilitiesManager", summary: "Per-APP capability policy engine, DSH tool registry sync, and execution dispatcher." },
         { kind: "method", name: "completeLlm", signature: "completeLlm(options: DirectLlmRequestOptions): Promise<DirectLlmCompleteResult>", summary: "Execute a stateless direct LLM completion via the global concurrency queue." },
         { kind: "method", name: "streamLlm", signature: "streamLlm(options: DirectLlmRequestOptions, onChunk?: (chunk: Record<string, unknown>) => void): Promise<DirectLlmCompleteResult>", summary: "Execute a stateless streaming LLM completion via the global concurrency queue." },
         { kind: "method", name: "registerInstallSourceProvider", signature: "registerInstallSourceProvider(provider: InstallSourceProvider): () => void", summary: "Register a third-party external app installation source provider." },
@@ -1282,6 +1460,20 @@ var APP_CENTER_PACKAGE_MODEL = {
         summary: spec.description
       })),
       types: []
+    },
+    {
+      key: "appCenterCapabilities",
+      exportName: "AppCenterCapabilitiesService",
+      summary: "Unified plugin-facing capability catalog, schema inspection, invocation, and per-APP governance policy management.",
+      description: "TypertRemoteService (`appCenterCapabilities/*`) exposing installed APP capabilities cleanly to DSH plugins without per-APP service sprawl.",
+      tags: [],
+      members: Object.entries(APP_CENTER_REMOTE_SPEC.methods).filter(([ep]) => ep.startsWith("appCenterCapabilities/")).map(([ep, spec]) => ({
+        kind: "method",
+        name: ep.slice("appCenterCapabilities/".length),
+        signature: `@Remote ${ep.slice("appCenterCapabilities/".length)}(${spec.parameters.length > 0 ? "request, signal?" : "signal?"})`,
+        summary: spec.description
+      })),
+      types: []
     }
   ],
   events: [
@@ -1290,8 +1482,10 @@ var APP_CENTER_PACKAGE_MODEL = {
     { name: "app-center/hotkey-triggered", mode: "emit", signature: "(payload: { bindingId: string; appId: string; action: string; shortcut?: string }) => void", summary: "Emitted when a centralized global hotkey fires from Helper.", tags: [] },
     { name: "app-center/approval-requested", mode: "emit", signature: "(request: CapabilityApprovalRequest) => void", summary: "Emitted when a high-risk capability requires user approval.", tags: [] },
     { name: "app-center/plugin-scopes-changed", mode: "emit", signature: "(scopes: PluginScopes) => void", summary: "Emitted when companion plugin scopes (betterPtc/betterAsk) change.", tags: [] },
-    { name: "app-center/capabilities-changed", mode: "emit", signature: "(payload: { appId?: string; capabilities: ExposedCapabilityInfo[] }) => void", summary: "Emitted when exposed per-APP capabilities are registered, updated, or removed.", tags: [] },
+    { name: "app-center/capabilities-changed", mode: "emit", signature: "(payload: { appId?: string; capabilities: ExposedCapabilityInfo[] }) => void", summary: "Emitted when exposed per-APP capabilities or exposure policies change.", tags: [] },
     { name: "app-center/navigate-app", mode: "emit", signature: "(payload: { appId: string; reason?: string }) => void", summary: "Emitted when Host requests Client to focus/open an embedded sidebar app (e.g. ui-rpc auto-wake).", tags: [] },
+    { name: "app-center/open-session", mode: "emit", signature: "(payload: { sessionId: string; appId?: string; title?: string; cwd?: string }) => void", summary: "Emitted when an APP requests DSH Client to jump to a visible main DSH session.", tags: [] },
+    { name: "app-center/delegated-session-created", mode: "emit", signature: "(session: DelegatedSessionInfo) => void", summary: "Emitted when an APP delegates a serious research task into a visible main DSH session.", tags: [] },
     { name: "app-center/hidden-sessions-changed", mode: "emit", signature: "(sessionIds: string[]) => void", summary: "Emitted when hidden app session IDs change.", tags: [] },
     { name: "app-center/pending-nav", mode: "emit", signature: "(nav: PendingNavIntent) => void", summary: "Emitted when a cross-window navigation intent arrives.", tags: [] },
     { name: "app-center/build-activity", mode: "emit", signature: "(payload: { sessionId: string; appId?: string }) => void", summary: "Emitted when build session activity changes.", tags: [] }
@@ -1307,12 +1501,18 @@ var TYPERT = {
     { name: "AppManifestV2", create: () => AppManifestV2Schema },
     { name: "AppProvidedAction", create: () => AppProvidedActionSchema },
     { name: "ExposedCapabilityInfo", create: () => ExposedCapabilityInfoSchema },
+    { name: "AppCapabilityCatalogEntry", create: () => AppCapabilityCatalogEntrySchema },
+    { name: "ResolvedAppCapabilityPolicy", create: () => ResolvedAppCapabilityPolicySchema },
+    { name: "DelegatedSessionInfo", create: () => DelegatedSessionInfoSchema },
     { name: "CapabilityInvokeRequest", create: () => InvokeCapabilityRequestSchema },
     { name: "CapabilityInvokeResult", create: () => CapabilityInvokeResultSchema },
     { name: "AppCenterStatePayload", create: () => AppCenterStatePayloadSchema },
     { name: "AppCenterStreamEvent", create: () => AppCenterStreamEventSchema },
     { name: "StartCreateRequest", create: () => StartCreateRequestSchema },
     { name: "GlobalHotkeyBinding", create: () => GlobalHotkeyBindingSchema },
+    { name: "HotkeyWorkflowStep", create: () => HotkeyWorkflowStepSchema },
+    { name: "PlanHotkeyWorkflowRequest", create: () => PlanHotkeyWorkflowRequestSchema },
+    { name: "PlanHotkeyWorkflowResult", create: () => PlanHotkeyWorkflowResultSchema },
     { name: "PluginScopes", create: () => PluginScopesSchema },
     { name: "HelperStatusInfo", create: () => HelperStatusInfoSchema },
     { name: "DiagnosticsReport", create: () => DiagnosticsReportSchema }
@@ -1327,13 +1527,7 @@ var TYPERT = {
 import { spawn } from "node:child_process";
 import { existsSync as existsSync2, realpathSync, statSync as statSync2 } from "node:fs";
 import { isAbsolute as isAbsolute2, resolve as resolve2, sep } from "node:path";
-import { Context } from "@deepseek-ai/cordis";
-import {
-  RemoteError,
-  TypertRemoteService,
-  createTypertRemoteInfo as createTypertRemoteInfo2
-} from "@deepseek-ai/dsh-typert-protocol";
-import { z as z4 } from "zod";
+import { RemoteError } from "@deepseek-ai/dsh-typert-protocol";
 
 // src/shared/json-schema-zod.ts
 import { z as z3 } from "zod";
@@ -2098,6 +2292,116 @@ var MAX_CAPABILITY_TIMEOUT_MS = 6e4;
 var DEFAULT_UI_WAKE_TIMEOUT_MS = 8e3;
 var MAX_HEADLESS_STDOUT_BYTES = 2 * 1024 * 1024;
 var MAX_HEADLESS_STDERR_BYTES = 256 * 1024;
+var DELEGATE_TO_DSH_TOOL_NAME = "delegate_to_dsh";
+function toLosslessJson(value) {
+  if (value === void 0) return null;
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return String(value);
+  }
+}
+function isScalarOfType(type, value) {
+  if (type === "string") return typeof value === "string";
+  if (type === "number") return typeof value === "number" && Number.isFinite(value);
+  if (type === "integer") return typeof value === "number" && Number.isInteger(value);
+  if (type === "boolean") return typeof value === "boolean";
+  if (type === "null") return value === null;
+  return false;
+}
+var DSH_SCHEMA_TYPES = /* @__PURE__ */ new Set([
+  "object",
+  "array",
+  "string",
+  "number",
+  "integer",
+  "boolean",
+  "null"
+]);
+function toDshToolJsonSchema(raw, options) {
+  const depth = options?.depth ?? 0;
+  const fallbackObject = {
+    type: "object",
+    properties: {},
+    additionalProperties: true
+  };
+  if (depth > 8 || !raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return options?.requireObjectRoot ? fallbackObject : {};
+  }
+  const rec = raw;
+  const out = {};
+  if (typeof rec.description === "string") out.description = rec.description;
+  if (typeof rec.title === "string") out.title = rec.title;
+  if ("default" in rec && rec.default !== void 0) {
+    out.default = toLosslessJson(rec.default);
+  }
+  if ("examples" in rec && rec.examples !== void 0) {
+    out.examples = toLosslessJson(rec.examples);
+  }
+  if (Array.isArray(rec.oneOf) && rec.oneOf.length >= 2 && !options?.requireObjectRoot) {
+    out.oneOf = rec.oneOf.map((branch) => toDshToolJsonSchema(branch, { depth: depth + 1 }));
+    return out;
+  }
+  let schemaType = typeof rec.type === "string" ? rec.type : void 0;
+  if (Array.isArray(rec.type)) {
+    const firstValid = rec.type.find(
+      (t) => typeof t === "string" && DSH_SCHEMA_TYPES.has(t) && t !== "null"
+    );
+    schemaType = firstValid ?? (rec.type.includes("null") ? "null" : void 0);
+  }
+  if (!schemaType && rec.properties && typeof rec.properties === "object") {
+    schemaType = "object";
+  }
+  if (!schemaType && rec.items && typeof rec.items === "object") {
+    schemaType = "array";
+  }
+  if (options?.requireObjectRoot && schemaType !== "object") {
+    schemaType = "object";
+  }
+  if (!schemaType || !DSH_SCHEMA_TYPES.has(schemaType)) {
+    return options?.requireObjectRoot ? { ...fallbackObject, ...out } : out;
+  }
+  out.type = schemaType;
+  if (schemaType === "object") {
+    const cleanProps = {};
+    if (rec.properties && typeof rec.properties === "object" && !Array.isArray(rec.properties)) {
+      for (const [k, v] of Object.entries(rec.properties)) {
+        cleanProps[k] = toDshToolJsonSchema(v, { depth: depth + 1 });
+      }
+    }
+    out.properties = cleanProps;
+    if (Array.isArray(rec.required)) {
+      const req = [...new Set(
+        rec.required.filter(
+          (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(cleanProps, k)
+        )
+      )];
+      if (req.length > 0) out.required = req;
+    }
+    if (typeof rec.additionalProperties === "boolean") {
+      out.additionalProperties = rec.additionalProperties;
+    }
+    return out;
+  }
+  if (schemaType === "array") {
+    if (rec.items && typeof rec.items === "object" && !Array.isArray(rec.items)) {
+      out.items = toDshToolJsonSchema(rec.items, { depth: depth + 1 });
+    }
+    return out;
+  }
+  if (Array.isArray(rec.enum) && rec.enum.length > 0) {
+    const validEnum = rec.enum.filter((v) => isScalarOfType(schemaType, v));
+    if (validEnum.length > 0) {
+      out.enum = validEnum;
+    }
+  }
+  if ("const" in rec && isScalarOfType(schemaType, rec.const)) {
+    if (!Array.isArray(out.enum) || out.enum.includes(rec.const)) {
+      out.const = rec.const;
+    }
+  }
+  return out;
+}
 function resolveJailedHandlerPath(appDir, relHandler) {
   const trimmed = String(relHandler || "").trim();
   if (!trimmed || trimmed.includes("\0") || isAbsolute2(trimmed)) {
@@ -2193,110 +2497,503 @@ var AppCapabilitiesManager = class {
   registry;
   bridge;
   options;
-  fibers = /* @__PURE__ */ new Map();
+  registeredDshTools = /* @__PURE__ */ new Map();
+  activeToolsService = null;
+  disposeDelegateInclusion = null;
   disposed = false;
   constructor(options) {
     this.ctx = options.ctx;
     this.registry = options.registry;
     this.bridge = options.bridge;
     this.options = options;
+    this.bindToolsService();
   }
-  /**
-   * Scan all installed apps and synchronize their dynamic Cordis + Typert capability registrations.
-   */
-  async syncAll() {
-    if (this.disposed) return;
-    const installedIds = new Set(this.registry.listAppIds());
-    for (const existingId of [...this.fibers.keys()]) {
-      if (!installedIds.has(existingId)) {
-        await this.unregisterApp(existingId, false);
+  /* ---------------- DSH Tools Reactive Binding ---------------- */
+  bindToolsService() {
+    const attach = (tools) => {
+      if (this.disposed) return;
+      if (this.activeToolsService === tools) return;
+      this.detachToolsService();
+      this.activeToolsService = tools;
+      this.registerDelegateToDshInclusion(tools);
+      this.syncAllDshTools();
+    };
+    if (typeof this.ctx.inject === "function") {
+      try {
+        this.ctx.inject(["tools"], (toolsCtx) => {
+          const svc = getHostService(toolsCtx, "tools");
+          if (!svc) return;
+          attach(svc);
+          const effectHost = toolsCtx;
+          if (typeof effectHost.effect === "function") {
+            effectHost.effect(() => () => {
+              if (this.activeToolsService === svc) {
+                this.detachToolsService();
+              }
+            }, "app-center:dsh-tools-sync");
+          }
+        });
+      } catch {
       }
     }
-    for (const appId of installedIds) {
-      await this.syncApp(appId, false);
+    const immediate = getHostService(this.ctx, "tools");
+    if (immediate) {
+      attach(immediate);
     }
-    this.notifyChanged(void 0);
   }
-  /**
-   * Synchronize one app's dynamic Cordis service (`app.<appId>`) and Typert contribution
-   * (`dsh-app-center/app/<appId>`). Disposes any previous registration before re-registering.
-   */
-  async syncApp(appId, emitEvent = true) {
-    if (this.disposed) return;
-    await this.unregisterApp(appId, false);
-    const manifest = this.registry.readManifest(appId);
-    const actions = manifest?.provides?.actions ?? [];
-    if (!manifest || actions.length === 0) {
-      if (emitEvent) this.notifyChanged(appId);
-      return;
-    }
-    const namespace = `app.${appId}`;
-    const packageName = `dsh-app-center/app/${appId}`;
-    const contribution = this.buildContribution(manifest, namespace, packageName, actions);
-    const dispose = await this.mountAppFiber(manifest, namespace, packageName, actions, contribution);
-    this.fibers.set(appId, {
-      appId,
-      namespace,
-      packageName,
-      actions,
-      dispose
-    });
-    if (emitEvent) this.notifyChanged(appId);
-  }
-  async unregisterApp(appId, emitEvent = true) {
-    const existing = this.fibers.get(appId);
-    if (!existing) return;
-    this.fibers.delete(appId);
-    try {
-      await existing.dispose();
-    } catch {
-    }
-    if (emitEvent) this.notifyChanged(appId);
-  }
-  async dispose() {
-    this.disposed = true;
-    const entries = [...this.fibers.values()];
-    this.fibers.clear();
-    for (const entry of entries) {
+  detachToolsService() {
+    for (const entry of this.registeredDshTools.values()) {
       try {
-        await entry.dispose();
+        entry.dispose();
+      } catch {
+      }
+    }
+    this.registeredDshTools.clear();
+    if (this.disposeDelegateInclusion) {
+      try {
+        this.disposeDelegateInclusion();
+      } catch {
+      }
+      this.disposeDelegateInclusion = null;
+    }
+    this.activeToolsService = null;
+  }
+  resolveDelegationAppIdFromScope(scope) {
+    if (!scope || typeof scope !== "object") return null;
+    const rec = scope;
+    const sessionObj = rec.session && typeof rec.session === "object" ? rec.session : void 0;
+    const candidates = [rec.id, rec.sessionId, sessionObj?.id];
+    for (const candidate of candidates) {
+      if (typeof candidate !== "string" || !candidate) continue;
+      const tag = this.registry.getSessionTag(candidate);
+      if (tag && tag.role === "runtime" && tag.delegated !== true) {
+        return this.canAppDelegateToDsh(tag.appId) ? tag.appId : null;
+      }
+    }
+    return null;
+  }
+  buildDelegateToDshTool() {
+    return {
+      name: DELEGATE_TO_DSH_TOOL_NAME,
+      description: "Delegate a heavy, long-horizon, or multi-step engineering/research/reproduction task to a visible main DSH session in a target workspace folder. Returns sessionId, title, cwd, and jump metadata so the user can monitor and collaborate in DSH.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: {
+            type: "string",
+            description: "Short descriptive title for the delegated DSH session."
+          },
+          prompt: {
+            type: "string",
+            description: "Detailed, self-contained instructions for the DSH agent to execute."
+          },
+          cwd: {
+            type: "string",
+            description: "Target workspace folder path (supports ~/). Created automatically when createDir is not false."
+          },
+          createDir: {
+            type: "boolean",
+            description: "Create the target cwd directory if it does not yet exist (default true)."
+          },
+          contextSummary: {
+            type: "string",
+            description: "Optional concise background context from the current APP."
+          },
+          preset: {
+            type: "string",
+            enum: ["ptc", "standard", "minimal"],
+            description: "DSH agent preset to use (default ptc)."
+          }
+        },
+        required: ["title", "prompt", "cwd"],
+        additionalProperties: false
+      },
+      host: "independent",
+      timeoutMs: 3e4,
+      isConcurrencySafe: () => false,
+      output: {
+        schema: {
+          type: "object",
+          properties: {
+            delegated: { type: "boolean" },
+            sessionId: { type: "string" },
+            title: { type: "string" },
+            cwd: { type: "string" },
+            appId: { type: "string" },
+            appName: { type: "string" },
+            openAction: { type: "string" }
+          },
+          required: ["delegated", "sessionId", "title", "cwd", "appId", "appName", "openAction"],
+          additionalProperties: true
+        },
+        render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }]
+      },
+      execute: async (rawArgs, exec) => {
+        const appId = this.resolveDelegationAppIdFromScope(exec?.agent);
+        if (!appId) {
+          throw new Error(
+            "delegate_to_dsh is only available inside APP runtime sessions with DSH delegation enabled."
+          );
+        }
+        if (!this.options.delegateSessionForApp) {
+          throw new Error("DSH session delegation service is not available.");
+        }
+        const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {};
+        const title = typeof args.title === "string" ? args.title.trim() : "";
+        const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
+        const cwd = typeof args.cwd === "string" ? args.cwd.trim() : "";
+        if (!prompt) {
+          throw new Error("delegate_to_dsh requires a non-empty prompt.");
+        }
+        const preset = args.preset === "standard" || args.preset === "minimal" || args.preset === "ptc" ? args.preset : "ptc";
+        const session = await this.options.delegateSessionForApp(appId, {
+          title: title || void 0,
+          prompt,
+          cwd: cwd || void 0,
+          createDir: args.createDir !== false,
+          contextSummary: typeof args.contextSummary === "string" ? args.contextSummary : void 0,
+          preset
+        });
+        return {
+          delegated: true,
+          sessionId: session.sessionId,
+          title: session.title,
+          cwd: session.cwd,
+          appId: session.appId,
+          appName: session.appName,
+          openAction: "open-dsh-session"
+        };
+      }
+    };
+  }
+  registerDelegateToDshInclusion(tools) {
+    if (this.disposeDelegateInclusion) {
+      try {
+        this.disposeDelegateInclusion();
+      } catch {
+      }
+      this.disposeDelegateInclusion = null;
+    }
+    if (typeof tools.include !== "function") return;
+    const toolDef = this.buildDelegateToDshTool();
+    try {
+      this.disposeDelegateInclusion = tools.include({
+        get: (name2, scope) => {
+          if (name2 !== DELEGATE_TO_DSH_TOOL_NAME) return void 0;
+          return this.resolveDelegationAppIdFromScope(scope) ? toolDef : void 0;
+        },
+        getAll: (scope) => {
+          return this.resolveDelegationAppIdFromScope(scope) ? [toolDef] : [];
+        }
+      });
+    } catch (err) {
+      console.warn("[dsh-app-center] failed to include scoped delegate_to_dsh tool:", err);
+    }
+  }
+  buildCapabilityDshTool(manifest, action, toolName) {
+    const label = action.title ? `${action.title} \u2014 ` : "";
+    const parameters = toDshToolJsonSchema(action.inputSchema, { requireObjectRoot: true });
+    const timeoutMs = Math.min(
+      MAX_CAPABILITY_TIMEOUT_MS,
+      Math.max(500, Math.floor(action.timeoutMs ?? DEFAULT_CAPABILITY_TIMEOUT_MS))
+    );
+    return {
+      name: toolName,
+      description: `[${manifest.name}] ${label}${action.description}`,
+      parameters,
+      host: "independent",
+      timeoutMs,
+      isConcurrencySafe: () => action.readOnly === true,
+      output: {
+        schema: {
+          type: "object",
+          properties: {
+            ok: { type: "boolean" },
+            appId: { type: "string" },
+            action: { type: "string" },
+            result: { description: "Structured JSON result returned by the APP capability." },
+            error: { type: "string" }
+          },
+          required: ["ok", "appId", "action"],
+          additionalProperties: true
+        },
+        render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }]
+      },
+      execute: async (args, exec) => {
+        const livePolicy = this.getPolicy(manifest.id);
+        if (!livePolicy.actions[action.name]?.allowDsh) {
+          throw new Error(
+            `Capability "${manifest.id}/${action.name}" is disabled for DSH Agent calls.`
+          );
+        }
+        const outcome = await this.invokeCapability(
+          manifest.id,
+          action.name,
+          args,
+          void 0,
+          exec?.signal
+        );
+        if (!outcome.ok) {
+          throw new Error(outcome.error || `Capability "${manifest.id}/${action.name}" failed.`);
+        }
+        return toLosslessJson({
+          ok: true,
+          appId: outcome.appId,
+          action: outcome.action,
+          ...outcome.result !== void 0 ? { result: outcome.result } : {}
+        });
+      }
+    };
+  }
+  disposeDshToolsForApp(appId) {
+    for (const [key, entry] of [...this.registeredDshTools.entries()]) {
+      if (entry.appId !== appId) continue;
+      this.registeredDshTools.delete(key);
+      try {
+        entry.dispose();
       } catch {
       }
     }
   }
-  listExposedCapabilities(appIdFilter) {
+  syncDshToolsForApp(appId) {
+    this.disposeDshToolsForApp(appId);
+    if (this.disposed) return;
+    const tools = this.activeToolsService ?? getHostService(this.ctx, "tools");
+    if (!tools || typeof tools.register !== "function") return;
+    const manifest = this.registry.readManifest(appId);
+    const actions = manifest?.provides?.actions ?? [];
+    if (!manifest || actions.length === 0) return;
+    const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest);
+    for (const action of actions) {
+      const exposure = policy.actions[action.name];
+      if (!exposure?.allowDsh) continue;
+      const toolName = buildDshToolName(appId, action.name);
+      const toolDef = this.buildCapabilityDshTool(manifest, action, toolName);
+      try {
+        const dispose = tools.register(toolDef);
+        this.registeredDshTools.set(`${appId}:${action.name}`, {
+          appId,
+          action: action.name,
+          toolName,
+          dispose
+        });
+      } catch (err) {
+        console.warn(
+          `[dsh-app-center] failed to register DSH tool "${toolName}" for ${appId}/${action.name}:`,
+          err
+        );
+      }
+    }
+  }
+  syncAllDshTools() {
+    if (this.disposed) return;
+    const installedIds = new Set(this.registry.listAppIds());
+    for (const entry of [...this.registeredDshTools.values()]) {
+      if (!installedIds.has(entry.appId)) {
+        this.disposeDshToolsForApp(entry.appId);
+      }
+    }
+    for (const appId of installedIds) {
+      this.syncDshToolsForApp(appId);
+    }
+  }
+  /** Returns the currently registered DSH tool names (for diagnostics & tests). */
+  listRegisteredDshToolNames() {
+    return [...this.registeredDshTools.values()].map((e) => e.toolName).sort();
+  }
+  /* ---------------- Lifecycle Sync ---------------- */
+  async syncAll() {
+    if (this.disposed) return;
+    this.syncAllDshTools();
+    this.notifyChanged(void 0);
+  }
+  async syncApp(appId, emitEvent = true) {
+    if (this.disposed) return;
+    this.syncDshToolsForApp(appId);
+    if (emitEvent) this.notifyChanged(appId);
+  }
+  async unregisterApp(appId, emitEvent = true) {
+    this.disposeDshToolsForApp(appId);
+    if (emitEvent) this.notifyChanged(appId);
+  }
+  async dispose() {
+    this.disposed = true;
+    this.detachToolsService();
+  }
+  /* ---------------- Policy Management & Authorization ---------------- */
+  getPolicy(appId) {
+    const manifest = this.registry.readManifest(appId);
+    if (!manifest) {
+      throw new RemoteError("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    return this.registry.resolveAppCapabilityPolicy(appId, manifest);
+  }
+  async updatePolicy(request) {
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const manifest = this.registry.readManifest(appId);
+    if (!manifest) {
+      throw new RemoteError("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    this.registry.setAppCapabilityPolicyOverride(appId, {
+      ...request.actions !== void 0 ? { actions: request.actions } : {},
+      ...request.allowCallOtherApps !== void 0 ? { allowCallOtherApps: request.allowCallOtherApps } : {},
+      ...request.callOtherAppsScope !== void 0 ? { callOtherAppsScope: request.callOtherAppsScope } : {},
+      ...request.allowedTargets !== void 0 ? { allowedTargets: request.allowedTargets } : {},
+      ...request.allowDshDelegation !== void 0 ? { allowDshDelegation: request.allowDshDelegation } : {}
+    });
+    this.syncDshToolsForApp(appId);
+    try {
+      this.activeToolsService?.notifyChange?.();
+    } catch {
+    }
+    const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest);
+    this.notifyChanged(appId);
+    return policy;
+  }
+  canPluginInvoke(targetAppId, actionName) {
+    const manifest = this.registry.readManifest(targetAppId);
+    if (!manifest) return false;
+    const action = manifest.provides?.actions?.find((a) => a.name === actionName);
+    if (!action) return false;
+    const policy = this.registry.resolveAppCapabilityPolicy(targetAppId, manifest);
+    return policy.actions[actionName]?.allowPlugins === true;
+  }
+  canAppInvoke(callerAppId, targetAppId, actionName) {
+    const targetManifest = this.registry.readManifest(targetAppId);
+    if (!targetManifest) {
+      return { allowed: false, reason: `Target app "${targetAppId}" not found.` };
+    }
+    const action = targetManifest.provides?.actions?.find((a) => a.name === actionName);
+    if (!action) {
+      return {
+        allowed: false,
+        reason: `Action "${actionName}" is not exposed by app "${targetAppId}".`
+      };
+    }
+    if (callerAppId === targetAppId) {
+      return { allowed: true };
+    }
+    const targetPolicy = this.registry.resolveAppCapabilityPolicy(targetAppId, targetManifest);
+    if (targetPolicy.actions[actionName]?.allowOtherApps !== true) {
+      return {
+        allowed: false,
+        reason: `Capability "${targetAppId}/${actionName}" is not enabled for other apps.`
+      };
+    }
+    const callerPolicy = this.registry.resolveAppCapabilityPolicy(callerAppId);
+    if (!callerPolicy.allowCallOtherApps) {
+      return {
+        allowed: false,
+        reason: `App "${callerAppId}" is not allowed to call other apps' capabilities.`
+      };
+    }
+    if (callerPolicy.callOtherAppsScope === "selected") {
+      const matched = callerPolicy.allowedTargets.some(
+        (target) => target.appId === targetAppId && (!target.actions || target.actions.length === 0 || target.actions.includes(actionName))
+      );
+      if (!matched) {
+        return {
+          allowed: false,
+          reason: `App "${callerAppId}" is not permitted to invoke "${targetAppId}/${actionName}".`
+        };
+      }
+    }
+    return { allowed: true };
+  }
+  canAppDelegateToDsh(appId) {
+    const manifest = this.registry.readManifest(appId);
+    if (!manifest) return false;
+    return this.registry.resolveAppCapabilityPolicy(appId, manifest).allowDshDelegation === true;
+  }
+  /* ---------------- Discovery & Catalog ---------------- */
+  buildExposedCapabilityInfo(manifest, action, policy, wsOnline) {
+    const exposure = policy.actions[action.name] ?? {
+      allowOtherApps: true,
+      allowDsh: false,
+      allowPlugins: true
+    };
+    return {
+      appId: manifest.id,
+      appName: manifest.name,
+      action: action.name,
+      ...action.title ? { title: action.title } : {},
+      description: action.description,
+      mode: action.mode,
+      ...action.wakeMode ? { wakeMode: action.wakeMode } : {},
+      ...action.timeoutMs !== void 0 ? { timeoutMs: action.timeoutMs } : {},
+      readOnly: action.readOnly === true,
+      inputSchema: sanitizeJsonSchema(action.inputSchema),
+      ...action.outputSchema ? { outputSchema: sanitizeJsonSchema(action.outputSchema) } : {},
+      exposure,
+      ...exposure.allowDsh ? { dshToolName: buildDshToolName(manifest.id, action.name) } : {},
+      online: action.mode === "headless" ? true : wsOnline
+    };
+  }
+  listCatalog(options) {
+    const includeDisabled = options?.includeDisabled === true;
+    const entries = [];
+    for (const appId of this.registry.listAppIds()) {
+      const manifest = this.registry.readManifest(appId);
+      if (!manifest) continue;
+      const actions = manifest.provides?.actions ?? [];
+      const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest);
+      const wsOnline = this.bridge.hasAppWsClient(appId);
+      const capabilities = actions.map((a) => this.buildExposedCapabilityInfo(manifest, a, policy, wsOnline)).filter((c) => includeDisabled || c.exposure.allowPlugins);
+      const appDir = this.registry.getAppDir(appId);
+      const { iconSvg, iconDataUrl } = this.registry.readIconPreview(appDir, manifest.icon);
+      entries.push({
+        appId: manifest.id,
+        appName: manifest.name,
+        description: manifest.description,
+        version: manifest.version,
+        ...iconSvg ? { iconSvg } : {},
+        ...iconDataUrl ? { iconDataUrl } : {},
+        online: wsOnline,
+        capabilities
+      });
+    }
+    return entries;
+  }
+  listCapabilities(options) {
+    const includeDisabled = options?.includeDisabled === true;
+    const appIds = options?.appId ? [options.appId] : this.registry.listAppIds();
     const out = [];
-    const appIds = appIdFilter ? [appIdFilter] : this.registry.listAppIds();
     for (const appId of appIds) {
       const manifest = this.registry.readManifest(appId);
       const actions = manifest?.provides?.actions ?? [];
       if (!manifest || actions.length === 0) continue;
-      const namespace = `app.${appId}`;
+      const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest);
       const wsOnline = this.bridge.hasAppWsClient(appId);
       for (const action of actions) {
-        out.push({
-          appId: manifest.id,
-          appName: manifest.name,
-          namespace,
-          endpoint: `${namespace}/${action.name}`,
-          action: action.name,
-          description: action.description,
-          mode: action.mode,
-          ...action.wakeMode ? { wakeMode: action.wakeMode } : {},
-          ...action.timeoutMs !== void 0 ? { timeoutMs: action.timeoutMs } : {},
-          readOnly: action.readOnly === true,
-          inputSchema: sanitizeJsonSchema(action.inputSchema),
-          ...action.outputSchema ? { outputSchema: sanitizeJsonSchema(action.outputSchema) } : {},
-          online: action.mode === "headless" ? true : wsOnline
-        });
+        const info = this.buildExposedCapabilityInfo(manifest, action, policy, wsOnline);
+        if (!includeDisabled && !info.exposure.allowPlugins) continue;
+        out.push(info);
       }
     }
     return out;
   }
-  getCapabilitySchema(appId, actionName) {
-    const caps = this.listExposedCapabilities(appId);
+  /**
+   * Lists all declared capabilities across apps (including plugin-disabled ones),
+   * intended for owner-facing App Center state snapshots & UI management.
+   */
+  listExposedCapabilities(appIdFilter) {
+    return this.listCapabilities({ appId: appIdFilter, includeDisabled: true });
+  }
+  /**
+   * Lists ONLY capabilities that `callerAppId` is allowed to invoke (plus its own).
+   */
+  listCapabilitiesForApp(callerAppId, appIdFilter) {
+    const all = this.listCapabilities({ appId: appIdFilter, includeDisabled: true });
+    return all.filter((cap) => this.canAppInvoke(callerAppId, cap.appId, cap.action).allowed);
+  }
+  getCapabilitySchema(appId, actionName, options) {
+    const caps = this.listCapabilities({
+      appId,
+      includeDisabled: options?.includeDisabled === true
+    });
     return caps.find((c) => c.action === actionName) ?? null;
   }
+  /* ---------------- Execution Engine ---------------- */
   async invokeCapability(appId, actionName, rawInput, options, signal) {
     const startedAt = Date.now();
     const manifest = this.registry.readManifest(appId);
@@ -2616,170 +3313,9 @@ var AppCapabilitiesManager = class {
     }
     return false;
   }
-  buildContribution(manifest, namespace, packageName, actions) {
-    const methods = {};
-    const schemas = [];
-    for (const action of actions) {
-      const cleanInputJsonSchema = sanitizeJsonSchema(action.inputSchema);
-      const cleanOutputJsonSchema = action.outputSchema ? sanitizeJsonSchema(action.outputSchema) : void 0;
-      const inputZod = jsonSchemaToZod(cleanInputJsonSchema);
-      const strictInputZod = jsonSchemaToZod(cleanInputJsonSchema, { strict: true });
-      const outputZod = cleanOutputJsonSchema ? jsonSchemaToZod(cleanOutputJsonSchema) : z4.unknown();
-      const inputCodec = {
-        mode: "strict",
-        typeSymbol: `${packageName}#${action.name}Input`,
-        create: () => inputZod,
-        jsonSchema: cleanInputJsonSchema
-      };
-      const strictInputCodec = {
-        mode: "strict",
-        typeSymbol: `${packageName}#${action.name}Input`,
-        create: () => strictInputZod,
-        jsonSchema: cleanInputJsonSchema
-      };
-      const outputCodec = {
-        mode: "strict",
-        typeSymbol: `${packageName}#${action.name}Output`,
-        create: () => outputZod,
-        ...cleanOutputJsonSchema ? { jsonSchema: cleanOutputJsonSchema } : { jsonSchema: {} }
-      };
-      schemas.push({
-        name: `${action.name}Input`,
-        create: () => inputZod
-      });
-      if (cleanOutputJsonSchema) {
-        schemas.push({
-          name: `${action.name}Output`,
-          create: () => outputZod
-        });
-      }
-      methods[`${namespace}/${action.name}`] = {
-        service: namespace,
-        description: action.description,
-        invocation: { kind: "direct" },
-        parameters: [
-          {
-            name: "input",
-            wire: "input",
-            description: `Validated input payload for ${manifest.name}/${action.name}.`,
-            source: "json",
-            codec: inputCodec,
-            strictCodec: strictInputCodec,
-            acceptsUndefined: true
-          }
-        ],
-        cancellation: { parameter: "signal" },
-        result: outputCodec
-      };
-    }
-    const remoteInfo = createTypertRemoteInfo2({ package: packageName, methods }, z4);
-    const model = {
-      services: [
-        {
-          key: namespace,
-          exportName: `AppCapabilityService_${manifest.id.replace(/[^A-Za-z0-9_]/g, "_")}`,
-          summary: `Dynamic capability service exposed by ${manifest.name} (${manifest.id}).`,
-          description: manifest.description || `Exposed capabilities for ${manifest.name}.`,
-          tags: [],
-          members: actions.map((a) => ({
-            kind: "method",
-            name: a.name,
-            signature: `${a.name}(input?, signal?): Promise<unknown>`,
-            summary: `[${a.mode}] ${a.description}`
-          })),
-          types: []
-        }
-      ],
-      events: [],
-      objects: []
-    };
-    return {
-      package: packageName,
-      face: "host",
-      schemas,
-      model,
-      get invocations() {
-        return remoteInfo.descriptors;
-      }
-    };
-  }
-  async mountAppFiber(manifest, namespace, packageName, actions, contribution) {
-    const manager = this;
-    const disposers = [];
-    const createServiceClass = () => {
-      class DynamicAppCapabilityService extends TypertRemoteService {
-        constructor(serviceCtx) {
-          super(serviceCtx, namespace, { namespace });
-        }
-      }
-      for (const action of actions) {
-        const handlerFn = async function(input, signal) {
-          const invocation = this.ctx.invocation;
-          if (!action.readOnly && invocation && invocation.peer?.principal?.kind !== "owner") {
-            throw new RemoteError(
-              "app-center/forbidden",
-              `Forbidden: owner principal required to invoke mutating action "${namespace}/${action.name}".`,
-              { reason: "owner-required" }
-            );
-          }
-          const outcome = await manager.invokeCapability(
-            manifest.id,
-            action.name,
-            input,
-            void 0,
-            signal
-          );
-          if (!outcome.ok) {
-            throw new RemoteError(
-              "app-center/capability-failed",
-              outcome.error ?? `Action "${namespace}/${action.name}" failed.`,
-              { appId: manifest.id, action: action.name }
-            );
-          }
-          return outcome.result;
-        };
-        Object.defineProperty(DynamicAppCapabilityService.prototype, action.name, {
-          value: handlerFn,
-          writable: true,
-          configurable: true,
-          enumerable: false
-        });
-      }
-      return DynamicAppCapabilityService;
-    };
-    const maybeCordis = this.ctx;
-    if (Context.is(maybeCordis) && typeof maybeCordis.plugin === "function") {
-      const ServiceClass = createServiceClass();
-      const fork = maybeCordis.plugin((appCtx) => {
-        new ServiceClass(appCtx);
-        appCtx.inject(["typert"], (typertCtx) => {
-          const typert = typertCtx.get("typert");
-          if (!typert || typeof typert.register !== "function") return;
-          typert.register(contribution);
-        });
-      });
-      await fork;
-      disposers.push(async () => {
-        await fork.dispose();
-      });
-    } else {
-      const typert = getHostService(this.ctx, "typert");
-      if (typert && typeof typert.register === "function") {
-        const d = typert.register(contribution);
-        if (typeof d === "function") disposers.push(d);
-      }
-    }
-    return async () => {
-      for (const fn of disposers.splice(0).reverse()) {
-        await fn();
-      }
-      void packageName;
-    };
-  }
   notifyChanged(appId) {
-    if (!this.options.onCapabilitiesChanged) return;
     try {
-      this.options.onCapabilitiesChanged(appId, this.listExposedCapabilities());
+      this.options.onCapabilitiesChanged?.(appId, this.listExposedCapabilities());
     } catch {
     }
   }
@@ -2788,8 +3324,9 @@ var AppCapabilitiesManager = class {
 // src/host/bridge.ts
 import { spawn as spawn2 } from "node:child_process";
 import { createHash as createHash2, randomUUID } from "node:crypto";
-import { chmodSync as chmodSync3, existsSync as existsSync6, mkdirSync as mkdirSync4, readFileSync as readFileSync5, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
+import { chmodSync as chmodSync3, existsSync as existsSync6, mkdirSync as mkdirSync4, readFileSync as readFileSync5, statSync as statSync6, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
 import { createServer } from "node:http";
+import { homedir as homedir4 } from "node:os";
 import { dirname as dirname3, join as join5, resolve as resolve6 } from "node:path";
 
 // src/host/live-activity.ts
@@ -3346,6 +3883,7 @@ import {
 import { homedir as homedir2 } from "node:os";
 import { dirname, join as join3, resolve as resolve3, sep as sep2 } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RemoteError as RemoteError2 } from "@deepseek-ai/dsh-typert-protocol";
 var APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 var MAX_INLINE_ICON_BYTES = 64 * 1024;
 var MAX_INLINE_RASTER_ICON_BYTES = 512 * 1024;
@@ -3399,14 +3937,100 @@ function isRunningSubagentOf(entry, parentSessionId) {
   const parentId = entry.parentSessionId ?? entry.header?.parentSession;
   return origin === "subagent" && parentId === parentSessionId && Boolean(entry.running);
 }
+function normalizeAllowedTargets(raw) {
+  if (!Array.isArray(raw)) return [];
+  const byApp = /* @__PURE__ */ new Map();
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item;
+    const appId = typeof rec.appId === "string" ? rec.appId.trim() : "";
+    if (!appId || !APP_ID_PATTERN.test(appId)) continue;
+    if (!Array.isArray(rec.actions) || rec.actions.length === 0) {
+      byApp.set(appId, void 0);
+      continue;
+    }
+    const cleanActions = [...new Set(
+      rec.actions.filter((a) => typeof a === "string").map((a) => a.trim()).filter(Boolean)
+    )];
+    if (cleanActions.length === 0) {
+      byApp.set(appId, void 0);
+      continue;
+    }
+    if (byApp.has(appId) && byApp.get(appId) === void 0) {
+      continue;
+    }
+    const existing = byApp.get(appId) ?? [];
+    byApp.set(appId, [.../* @__PURE__ */ new Set([...existing, ...cleanActions])]);
+  }
+  const out = [];
+  for (const [appId, actions] of byApp.entries()) {
+    out.push(actions && actions.length > 0 ? { appId, actions } : { appId });
+  }
+  return out;
+}
+function normalizePolicyOverride(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const rec = raw;
+  const out = {};
+  if (rec.actions && typeof rec.actions === "object" && !Array.isArray(rec.actions)) {
+    const cleanActions = {};
+    for (const [actionName, val] of Object.entries(rec.actions)) {
+      if (!actionName.trim() || !val || typeof val !== "object" || Array.isArray(val)) continue;
+      const flags = val;
+      const patch = {};
+      if (typeof flags.allowOtherApps === "boolean") patch.allowOtherApps = flags.allowOtherApps;
+      if (typeof flags.allowDsh === "boolean") patch.allowDsh = flags.allowDsh;
+      if (typeof flags.allowPlugins === "boolean") patch.allowPlugins = flags.allowPlugins;
+      if (Object.keys(patch).length > 0) {
+        cleanActions[actionName.trim()] = patch;
+      }
+    }
+    if (Object.keys(cleanActions).length > 0) {
+      out.actions = cleanActions;
+    }
+  }
+  if (typeof rec.allowCallOtherApps === "boolean") {
+    out.allowCallOtherApps = rec.allowCallOtherApps;
+  }
+  if (rec.callOtherAppsScope === "all" || rec.callOtherAppsScope === "selected") {
+    out.callOtherAppsScope = rec.callOtherAppsScope;
+  }
+  if (Array.isArray(rec.allowedTargets)) {
+    out.allowedTargets = normalizeAllowedTargets(rec.allowedTargets);
+  }
+  if (typeof rec.allowDshDelegation === "boolean") {
+    out.allowDshDelegation = rec.allowDshDelegation;
+  }
+  return out;
+}
 function normalizeShortcutKey(shortcut) {
   return String(shortcut || "").trim().toLowerCase().replace(/\s+/g, "");
 }
 function normalizeHotkeyAction(action) {
-  if (action === "toggle-floating" || action === "focus-app" || action === "custom") {
+  if (action === "toggle-floating" || action === "focus-app" || action === "workflow" || action === "custom") {
     return action;
   }
   return "toggle-floating";
+}
+function normalizeHotkeyWorkflowSteps(raw) {
+  if (!Array.isArray(raw)) return void 0;
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item;
+    const appId = typeof rec.appId === "string" ? rec.appId.trim() : "";
+    const action = typeof rec.action === "string" ? rec.action.trim() : "";
+    if (!appId || !action) continue;
+    const input = rec.input && typeof rec.input === "object" && !Array.isArray(rec.input) ? rec.input : void 0;
+    const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : void 0;
+    out.push({
+      appId,
+      action,
+      ...input ? { input } : {},
+      ...label ? { label } : {}
+    });
+  }
+  return out.length > 0 ? out : void 0;
 }
 function normalizeHotkeyBinding(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -3415,13 +4039,21 @@ function normalizeHotkeyBinding(raw) {
   const appId = typeof rec.appId === "string" ? rec.appId.trim() : "";
   const shortcut = typeof rec.shortcut === "string" ? rec.shortcut.trim() : "";
   if (!id || !appId || !shortcut) return null;
+  const builtin = rec.builtin === true ? true : void 0;
+  const defaultShortcut = typeof rec.defaultShortcut === "string" && rec.defaultShortcut.trim() ? rec.defaultShortcut.trim() : void 0;
+  const prompt = typeof rec.prompt === "string" && rec.prompt.trim() ? rec.prompt.trim() : void 0;
+  const steps = normalizeHotkeyWorkflowSteps(rec.steps);
   return {
     id,
     appId,
     shortcut,
     action: normalizeHotkeyAction(rec.action),
     label: typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : id,
-    enabled: rec.enabled !== false
+    enabled: rec.enabled !== false,
+    ...builtin ? { builtin: true } : {},
+    ...defaultShortcut ? { defaultShortcut } : {},
+    ...prompt ? { prompt } : {},
+    ...steps ? { steps } : {}
   };
 }
 function normalizeModelChoice(raw) {
@@ -3632,17 +4264,128 @@ var AppRegistry = class {
     });
     return next;
   }
+  /* ---------------- Per-APP Capability Exposure & Outbound Policies (state.json overlay) ---------------- */
+  getAppCapabilityPolicyOverride(appId) {
+    if (!isValidAppId(appId)) return {};
+    const state = this.readHostState();
+    const map = state.appCapabilityPolicies;
+    if (!map || typeof map !== "object") return {};
+    return normalizePolicyOverride(map[appId]);
+  }
+  setAppCapabilityPolicyOverride(appId, patch) {
+    if (!isValidAppId(appId)) {
+      throw new Error(`Invalid appId: "${appId}"`);
+    }
+    this.ensureDataDirs();
+    const prev = this.readHostState();
+    const map = {
+      ...prev.appCapabilityPolicies && typeof prev.appCapabilityPolicies === "object" ? prev.appCapabilityPolicies : {}
+    };
+    const existing = normalizePolicyOverride(map[appId]);
+    const mergedActions = {
+      ...existing.actions ?? {}
+    };
+    if (patch.actions && typeof patch.actions === "object") {
+      for (const [actionName, actionPatch] of Object.entries(patch.actions)) {
+        const key = actionName.trim();
+        if (!key || !actionPatch || typeof actionPatch !== "object") continue;
+        mergedActions[key] = {
+          ...mergedActions[key] ?? {},
+          ...typeof actionPatch.allowOtherApps === "boolean" ? { allowOtherApps: actionPatch.allowOtherApps } : {},
+          ...typeof actionPatch.allowDsh === "boolean" ? { allowDsh: actionPatch.allowDsh } : {},
+          ...typeof actionPatch.allowPlugins === "boolean" ? { allowPlugins: actionPatch.allowPlugins } : {}
+        };
+      }
+    }
+    const nextOverride = normalizePolicyOverride({
+      ...existing,
+      ...Object.keys(mergedActions).length > 0 ? { actions: mergedActions } : {},
+      ...typeof patch.allowCallOtherApps === "boolean" ? { allowCallOtherApps: patch.allowCallOtherApps } : {},
+      ...patch.callOtherAppsScope === "all" || patch.callOtherAppsScope === "selected" ? { callOtherAppsScope: patch.callOtherAppsScope } : {},
+      ...Array.isArray(patch.allowedTargets) ? { allowedTargets: normalizeAllowedTargets(patch.allowedTargets) } : {},
+      ...typeof patch.allowDshDelegation === "boolean" ? { allowDshDelegation: patch.allowDshDelegation } : {}
+    });
+    map[appId] = nextOverride;
+    writeJsonFile(this.statePath, {
+      ...prev,
+      appCapabilityPolicies: map,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return nextOverride;
+  }
+  deleteAppCapabilityPolicyOverride(appId) {
+    const prev = this.readHostState();
+    const map = prev.appCapabilityPolicies;
+    if (!map || typeof map !== "object" || !Object.hasOwn(map, appId)) return;
+    const nextMap = { ...map };
+    delete nextMap[appId];
+    this.ensureDataDirs();
+    writeJsonFile(this.statePath, {
+      ...prev,
+      appCapabilityPolicies: nextMap,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+  }
+  resolveAppCapabilityPolicy(appId, manifestOverride) {
+    const manifest = manifestOverride === void 0 ? this.readManifest(appId) : manifestOverride;
+    const override = this.getAppCapabilityPolicyOverride(appId);
+    const actions = {};
+    for (const action of manifest?.provides?.actions ?? []) {
+      actions[action.name] = resolveActionExposure(action, override.actions?.[action.name]);
+    }
+    const callOtherAppsScope = override.callOtherAppsScope === "selected" ? "selected" : "all";
+    return {
+      appId,
+      actions,
+      allowCallOtherApps: override.allowCallOtherApps !== false,
+      callOtherAppsScope,
+      allowedTargets: Array.isArray(override.allowedTargets) ? override.allowedTargets : [],
+      allowDshDelegation: override.allowDshDelegation !== false
+    };
+  }
   /* ---------------- Centralized Global Hotkeys ---------------- */
+  collectManifestDeclaredHotkeys() {
+    const declared = /* @__PURE__ */ new Map();
+    for (const appId of this.listAppIds()) {
+      const manifest = this.readManifest(appId);
+      if (!manifest) continue;
+      let hasToggleFloating = false;
+      if (Array.isArray(manifest.runtime?.hotkeys)) {
+        for (const hk of manifest.runtime.hotkeys) {
+          if (!hk || typeof hk.shortcut !== "string" || !hk.shortcut.trim()) continue;
+          const hkId = `${manifest.id}:${(hk.id || "hotkey").trim()}`;
+          const action = normalizeHotkeyAction(hk.action);
+          if (action === "toggle-floating") hasToggleFloating = true;
+          declared.set(hkId, { defaultShortcut: hk.shortcut.trim() });
+        }
+      }
+      const floatingShortcut = manifest.runtime?.floating?.shortcut?.trim();
+      if (floatingShortcut && !hasToggleFloating) {
+        declared.set(`${manifest.id}:toggle-floating`, { defaultShortcut: floatingShortcut });
+      }
+    }
+    return declared;
+  }
   listHotkeys() {
     const state = this.readHostState();
     if (!Array.isArray(state.hotkeys)) return [];
+    const manifestDeclared = this.collectManifestDeclaredHotkeys();
     const out = [];
     const seen = /* @__PURE__ */ new Set();
     for (const item of state.hotkeys) {
       const norm = normalizeHotkeyBinding(item);
       if (!norm || seen.has(norm.id)) continue;
       seen.add(norm.id);
-      out.push(norm);
+      const declared = manifestDeclared.get(norm.id);
+      if (declared) {
+        out.push({
+          ...norm,
+          builtin: true,
+          defaultShortcut: norm.defaultShortcut ?? declared.defaultShortcut
+        });
+      } else {
+        out.push(norm);
+      }
     }
     return out;
   }
@@ -3662,29 +4405,46 @@ var AppRegistry = class {
       throw new Error("Invalid hotkey binding: id, appId, and shortcut are required.");
     }
     const existing = this.listHotkeys();
+    const idx = existing.findIndex((h) => h.id === norm.id);
+    const prevBinding = idx >= 0 ? existing[idx] : void 0;
+    const manifestDeclared = this.collectManifestDeclaredHotkeys().get(norm.id);
+    const isBuiltin = prevBinding?.builtin === true || Boolean(manifestDeclared);
+    const preservedDefault = prevBinding?.defaultShortcut ?? manifestDeclared?.defaultShortcut ?? norm.defaultShortcut;
+    const finalBinding = {
+      ...norm,
+      ...isBuiltin ? { builtin: true } : {},
+      ...preservedDefault ? { defaultShortcut: preservedDefault } : {}
+    };
     const conflicts = [];
-    const normKey = normalizeShortcutKey(norm.shortcut);
-    if (norm.enabled) {
+    const normKey = normalizeShortcutKey(finalBinding.shortcut);
+    if (finalBinding.enabled) {
       for (const other of existing) {
-        if (other.id === norm.id || !other.enabled) continue;
+        if (other.id === finalBinding.id || !other.enabled) continue;
         if (normalizeShortcutKey(other.shortcut) === normKey) {
           conflicts.push({
-            id: norm.id,
-            shortcut: norm.shortcut,
-            error: `Shortcut "${norm.shortcut}" conflicts with "${other.label}" (${other.appId}).`
+            id: finalBinding.id,
+            shortcut: finalBinding.shortcut,
+            error: `Shortcut "${finalBinding.shortcut}" conflicts with "${other.label}" (${other.appId}).`
           });
         }
       }
     }
-    const idx = existing.findIndex((h) => h.id === norm.id);
     const next = [...existing];
-    if (idx >= 0) next[idx] = norm;
-    else next.push(norm);
+    if (idx >= 0) next[idx] = finalBinding;
+    else next.push(finalBinding);
     this.writeHotkeys(next);
-    return { binding: norm, hotkeys: next, conflicts };
+    return { binding: finalBinding, hotkeys: next, conflicts };
   }
   removeHotkey(id) {
     const existing = this.listHotkeys();
+    const target = existing.find((h) => h.id === id);
+    if (target?.builtin === true) {
+      throw new RemoteError2(
+        "app-center/forbidden",
+        "Built-in app shortcuts cannot be deleted; disable them instead.",
+        { reason: "builtin-hotkey" }
+      );
+    }
     const next = existing.filter((h) => h.id !== id);
     if (next.length === existing.length) {
       return { removed: false, hotkeys: existing };
@@ -3703,11 +4463,12 @@ var AppRegistry = class {
   /**
    * Registers default hotkeys declared in an app's `app.json` (`runtime.hotkeys` and
    * `runtime.floating.shortcut`) without overriding existing user-edited bindings.
+   * Marks them `builtin: true` with `defaultShortcut` (also retroactively upgrading legacy entries).
    * Conflicting shortcuts are added disabled and reported cleanly without throwing.
    */
   registerDefaultHotkeysForApp(manifest) {
     const existing = this.listHotkeys();
-    const byId = new Set(existing.map((h) => h.id));
+    const indexById = new Map(existing.map((h, i) => [h.id, i]));
     const usedEnabledShortcuts = new Set(
       existing.filter((h) => h.enabled).map((h) => normalizeShortcutKey(h.shortcut))
     );
@@ -3716,11 +4477,14 @@ var AppRegistry = class {
       for (const hk of manifest.runtime.hotkeys) {
         if (!hk || typeof hk.shortcut !== "string" || !hk.shortcut.trim()) continue;
         const hkId = `${manifest.id}:${(hk.id || "hotkey").trim()}`;
-        const action = hk.action === "focus-app" || hk.action === "custom" || hk.action === "toggle-floating" ? hk.action : "toggle-floating";
+        const action = normalizeHotkeyAction(hk.action);
+        const shortcut = hk.shortcut.trim();
         declared.push({
           id: hkId,
           appId: manifest.id,
-          shortcut: hk.shortcut.trim(),
+          shortcut,
+          defaultShortcut: shortcut,
+          builtin: true,
           action,
           label: hk.label?.trim() || `${manifest.name} \xB7 ${hk.id || "\u5FEB\u6377\u952E"}`,
           enabled: true
@@ -3733,6 +4497,8 @@ var AppRegistry = class {
         id: `${manifest.id}:toggle-floating`,
         appId: manifest.id,
         shortcut: floatingShortcut,
+        defaultShortcut: floatingShortcut,
+        builtin: true,
         action: "toggle-floating",
         label: `${manifest.name} \xB7 \u60AC\u6D6E\u80F6\u56CA`,
         enabled: true
@@ -3741,8 +4507,21 @@ var AppRegistry = class {
     const added = [];
     const conflicts = [];
     const next = [...existing];
+    let mutated = false;
     for (const candidate of declared) {
-      if (byId.has(candidate.id)) continue;
+      const existingIdx = indexById.get(candidate.id);
+      if (existingIdx !== void 0) {
+        const cur = next[existingIdx];
+        if (!cur.builtin || cur.defaultShortcut !== candidate.defaultShortcut) {
+          next[existingIdx] = {
+            ...cur,
+            builtin: true,
+            defaultShortcut: candidate.defaultShortcut
+          };
+          mutated = true;
+        }
+        continue;
+      }
       const key = normalizeShortcutKey(candidate.shortcut);
       if (usedEnabledShortcuts.has(key)) {
         const disabledCandidate = { ...candidate, enabled: false };
@@ -3753,14 +4532,16 @@ var AppRegistry = class {
         });
         next.push(disabledCandidate);
         added.push(disabledCandidate);
+        mutated = true;
       } else {
         usedEnabledShortcuts.add(key);
         next.push(candidate);
         added.push(candidate);
+        mutated = true;
       }
-      byId.add(candidate.id);
+      indexById.set(candidate.id, next.length - 1);
     }
-    if (added.length > 0) {
+    if (mutated) {
       this.writeHotkeys(next);
     }
     return { added, conflicts, hotkeys: next };
@@ -4485,11 +5266,45 @@ prototypes/
     const tags = this.readSessionTags();
     const ids = [];
     for (const [sid, rec] of Object.entries(tags)) {
-      if (rec && (rec.hidden === true || rec.hidden === void 0 && rec.role === "runtime")) {
+      if (!rec) continue;
+      if (rec.delegated === true || rec.hidden === false) continue;
+      if (rec.hidden === true || rec.hidden === void 0 && rec.role === "runtime") {
         ids.push(sid);
       }
     }
     return ids;
+  }
+  tagDelegatedSession(sessionId, appId, info) {
+    if (!sessionId || !isValidAppId(appId)) return null;
+    const tags = this.readSessionTags();
+    const prev = tags[sessionId];
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const record = {
+      appId,
+      role: "runtime",
+      presetId: info.preset || prev?.presetId || "ptc",
+      title: cleanSessionTitle(info.title) || prev?.title || "DSH \u7814\u7A76\u4EFB\u52A1",
+      initialPrompt: info.prompt?.trim() || prev?.initialPrompt,
+      hidden: false,
+      delegated: true,
+      cwd: info.cwd,
+      createdAt: prev?.createdAt ?? now,
+      updatedAt: now
+    };
+    tags[sessionId] = record;
+    this.writeSessionTags(tags);
+    return record;
+  }
+  listDelegatedSessionTags(appId) {
+    const tags = this.readSessionTags();
+    const out = [];
+    for (const [sessionId, record] of Object.entries(tags)) {
+      if (!record || record.delegated !== true) continue;
+      if (appId && record.appId !== appId) continue;
+      out.push({ sessionId, record });
+    }
+    out.sort((a, b) => toEpochMs(b.record.updatedAt ?? b.record.createdAt) - toEpochMs(a.record.updatedAt ?? a.record.createdAt));
+    return out;
   }
   buildFloatingUrl(manifest, bridgeHttpUrl, entryOverride) {
     const rawEntry = entryOverride || manifest.runtime?.floating?.entry || manifest.runtime?.entry || "ui/index.html";
@@ -4784,6 +5599,7 @@ prototypes/
       this.writeSessionTags(tags);
     }
     this.removeHotkeysForApp(appId);
+    this.deleteAppCapabilityPolicyOverride(appId);
     if (options?.removeFiles) {
       const appDir = this.getAppDir(appId);
       if (existsSync3(appDir)) {
@@ -7609,6 +8425,94 @@ async function collectTtsBytes(result) {
   }
   return { pcm: Buffer.alloc(0), sampleRate };
 }
+function parseTemplatePathTokens(expr) {
+  const tokens = [];
+  const re = /([A-Za-z0-9_-]+)|\[(\d+)\]/g;
+  let match;
+  while ((match = re.exec(expr)) !== null) {
+    if (match[1] !== void 0) tokens.push(match[1]);
+    else if (match[2] !== void 0) tokens.push(Number(match[2]));
+  }
+  return tokens;
+}
+function walkPath(rootVal, tokens) {
+  let cur = rootVal;
+  for (const tok of tokens) {
+    if (cur === null || cur === void 0) return void 0;
+    if (typeof tok === "number") {
+      if (!Array.isArray(cur)) return void 0;
+      cur = cur[tok];
+    } else {
+      if (typeof cur !== "object") return void 0;
+      if (!Object.prototype.hasOwnProperty.call(cur, tok)) return void 0;
+      cur = cur[tok];
+    }
+  }
+  return cur;
+}
+function lookupWorkflowExpression(expr, ctx) {
+  const tokens = parseTemplatePathTokens(expr.trim());
+  if (tokens.length === 0) return void 0;
+  const head = tokens[0];
+  if (head === "prev") {
+    if (!ctx.prev) return void 0;
+    const rest = tokens.slice(1);
+    if (rest.length === 0) return ctx.prev.result;
+    if (rest[0] === "result") {
+      return walkPath(ctx.prev.result, rest.slice(1));
+    }
+    const fromResult = walkPath(ctx.prev.result, rest);
+    if (fromResult !== void 0) return fromResult;
+    return walkPath(ctx.prev, rest);
+  }
+  if (head === "steps" && typeof tokens[1] === "number") {
+    const step = ctx.steps[tokens[1]];
+    if (!step) return void 0;
+    const rest = tokens.slice(2);
+    if (rest.length === 0) return step.result;
+    if (rest[0] === "result") {
+      return walkPath(step.result, rest.slice(1));
+    }
+    const fromResult = walkPath(step.result, rest);
+    if (fromResult !== void 0) return fromResult;
+    return walkPath(step, rest);
+  }
+  return void 0;
+}
+function resolveWorkflowTemplate(value, ctx) {
+  if (typeof value === "string") {
+    const single = /^\{\{\s*([^}]+?)\s*\}\}$/.exec(value);
+    if (single) {
+      return lookupWorkflowExpression(single[1], ctx);
+    }
+    if (!value.includes("{{")) return value;
+    return value.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_full, expr) => {
+      const resolved = lookupWorkflowExpression(expr, ctx);
+      if (resolved === void 0 || resolved === null) return "";
+      if (typeof resolved === "string") return resolved;
+      if (typeof resolved === "number" || typeof resolved === "boolean") return String(resolved);
+      try {
+        return JSON.stringify(resolved);
+      } catch {
+        return String(resolved);
+      }
+    });
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => resolveWorkflowTemplate(item, ctx));
+  }
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      const resolved = resolveWorkflowTemplate(v, ctx);
+      if (resolved !== void 0) {
+        out[k] = resolved;
+      }
+    }
+    return out;
+  }
+  return value;
+}
 var CapabilityBridge = class {
   ctx;
   registry;
@@ -7627,6 +8531,8 @@ var CapabilityBridge = class {
   onPendingNav;
   onHotkeyTriggered;
   onHiddenSessionsChanged;
+  onOpenSession;
+  onDelegatedSessionCreated;
   buildPanels = /* @__PURE__ */ new Map();
   pendingBuildPanelSessions = /* @__PURE__ */ new Map();
   // sessionId -> appId (claimed before spawn)
@@ -7650,11 +8556,295 @@ var CapabilityBridge = class {
     this.onPendingNav = options?.onPendingNav;
     this.onHotkeyTriggered = options?.onHotkeyTriggered;
     this.onHiddenSessionsChanged = options?.onHiddenSessionsChanged;
+    this.onOpenSession = options?.onOpenSession;
+    this.onDelegatedSessionCreated = options?.onDelegatedSessionCreated;
     this.runtimeFilePath = join5(registry.dataDir, "runtime.json");
     this.attachBuildPanelQuestionListener();
   }
   setCapabilitiesProvider(provider) {
     this.capabilitiesProvider = provider;
+  }
+  resolveDelegationCwd(rawCwd, fallbackDir, createDir) {
+    const trimmed = typeof rawCwd === "string" ? rawCwd.trim() : "";
+    let target = fallbackDir;
+    if (trimmed) {
+      if (trimmed.includes("\0")) {
+        throw Object.assign(new Error("Invalid cwd path: contains null byte."), {
+          code: "INVALID_CWD",
+          status: 400
+        });
+      }
+      if (trimmed === "~") {
+        target = homedir4();
+      } else if (trimmed.startsWith("~/")) {
+        target = resolve6(homedir4(), trimmed.slice(2));
+      } else {
+        target = resolve6(fallbackDir, trimmed);
+      }
+    }
+    const blockedRoots = /* @__PURE__ */ new Set([
+      "/",
+      "/System",
+      "/usr",
+      "/bin",
+      "/sbin",
+      "/etc",
+      "/private/etc"
+    ]);
+    for (const root of blockedRoots) {
+      if (target === root || root !== "/" && target.startsWith(`${root}/`)) {
+        throw Object.assign(
+          new Error(`Refusing to delegate DSH session into protected system path "${target}".`),
+          { code: "INVALID_CWD", status: 400 }
+        );
+      }
+    }
+    if (!existsSync6(target)) {
+      if (!createDir) {
+        throw Object.assign(new Error(`Target directory does not exist: "${target}".`), {
+          code: "CWD_NOT_FOUND",
+          status: 400
+        });
+      }
+      mkdirSync4(target, { recursive: true });
+    } else {
+      const st = statSync6(target);
+      if (!st.isDirectory()) {
+        throw Object.assign(new Error(`Target cwd is not a directory: "${target}".`), {
+          code: "INVALID_CWD",
+          status: 400
+        });
+      }
+    }
+    return target;
+  }
+  async delegateSessionForApp(appId, opts) {
+    const manifest = this.registry.readManifest(appId);
+    if (!manifest) {
+      throw Object.assign(new Error(`App not found: "${appId}"`), {
+        code: "APP_NOT_FOUND",
+        status: 404
+      });
+    }
+    const allowed = this.capabilitiesProvider ? this.capabilitiesProvider.canAppDelegateToDsh(appId) : this.registry.resolveAppCapabilityPolicy(appId, manifest).allowDshDelegation;
+    if (!allowed) {
+      throw Object.assign(
+        new Error(`DSH delegation is disabled for app "${manifest.name}" (${appId}).`),
+        { code: "DSH_DELEGATION_DISABLED", status: 403 }
+      );
+    }
+    const promptText = typeof opts?.prompt === "string" ? opts.prompt.trim() : "";
+    if (!promptText) {
+      throw Object.assign(new Error("prompt is required to delegate a DSH session."), {
+        code: "INVALID_PROMPT",
+        status: 400
+      });
+    }
+    const controller = getHostService(this.ctx, "sessionController");
+    if (!controller) {
+      throw Object.assign(new Error("DSH sessionController is not available."), {
+        code: "SERVICE_UNAVAILABLE",
+        status: 503
+      });
+    }
+    const appDir = this.registry.getAppDir(appId);
+    const cwd = this.resolveDelegationCwd(opts.cwd, appDir, opts.createDir !== false);
+    const presetRaw = typeof opts.preset === "string" ? opts.preset.trim() : "ptc";
+    const preset = presetRaw === "standard" || presetRaw === "minimal" || presetRaw === "ptc" ? presetRaw : "ptc";
+    const cleanedTitle = typeof opts.title === "string" ? cleanSessionTitle(opts.title) : "";
+    const title = cleanedTitle || `[${manifest.name}] \u7814\u7A76\u4EFB\u52A1`;
+    const extraMeta = opts.metadata && typeof opts.metadata === "object" && !Array.isArray(opts.metadata) ? opts.metadata : {};
+    const created = await controller.create({
+      cwd,
+      agentPreset: preset,
+      metadata: {
+        ...extraMeta,
+        dshAppCenter: true,
+        delegatedFromAppId: appId,
+        delegatedResearch: true,
+        hidden: false
+      }
+    });
+    const sessionId = created.sessionId ?? created.id;
+    if (!sessionId) {
+      throw Object.assign(new Error("Failed to obtain sessionId from DSH."), {
+        code: "DELEGATE_FAILED",
+        status: 500
+      });
+    }
+    if (typeof controller.rename === "function") {
+      try {
+        await controller.rename({ sessionId, title });
+      } catch {
+      }
+    }
+    const tagRecord = this.registry.tagDelegatedSession(sessionId, appId, {
+      title,
+      cwd,
+      preset,
+      prompt: promptText
+    });
+    const contextSummary = typeof opts.contextSummary === "string" ? opts.contextSummary.trim() : "";
+    const combinedPrompt = contextSummary ? `\u3010\u6765\u6E90\u4E0A\u4E0B\u6587\uFF08${manifest.name}\uFF09\u3011
+${contextSummary}
+
+\u3010\u7814\u7A76\u4EFB\u52A1\u3011
+${promptText}` : promptText;
+    const promptSignal = new AbortController().signal;
+    void Promise.resolve(
+      controller.prompt(
+        {
+          sessionId,
+          requestId: randomUUID(),
+          content: [{ type: "text", text: combinedPrompt }],
+          mode: "queue"
+        },
+        promptSignal
+      )
+    ).catch(() => {
+    });
+    const nowIso = tagRecord?.createdAt ?? (/* @__PURE__ */ new Date()).toISOString();
+    const session = {
+      sessionId,
+      appId,
+      appName: manifest.name,
+      title,
+      cwd,
+      preset,
+      prompt: promptText,
+      running: true,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    this.onDelegatedSessionCreated?.(session);
+    if (opts.autoOpen === true) {
+      this.openDshSession(sessionId, appId, { title, cwd });
+    }
+    return session;
+  }
+  openDshSession(sessionId, appId, meta) {
+    this.onOpenSession?.({
+      sessionId,
+      ...appId ? { appId } : {},
+      ...meta?.title ? { title: meta.title } : {},
+      ...meta?.cwd ? { cwd: meta.cwd } : {}
+    });
+    if (process.platform === "darwin" && process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL !== "1") {
+      try {
+        const child = spawn2(
+          "osascript",
+          ["-e", 'tell application "System Events" to set frontmost of (first process whose name contains "DSH" or name contains "DeepSeek") to true'],
+          { stdio: "ignore" }
+        );
+        child.unref();
+      } catch {
+      }
+    }
+  }
+  /**
+   * Executes a centralized global hotkey binding (including multi-step composable capability
+   * workflows with cross-app policy checks and `{{prev...}}` / `{{steps[i]...}}` interpolation).
+   */
+  async executeHotkeyBinding(binding, signal) {
+    if (!binding || binding.enabled === false) {
+      return { ok: true, action: binding?.action ?? "custom", skipped: true };
+    }
+    if (binding.action === "workflow" && Array.isArray(binding.steps) && binding.steps.length > 0) {
+      if (!this.capabilitiesProvider) {
+        return {
+          ok: false,
+          action: "workflow",
+          error: "AppCapabilitiesManager is not available."
+        };
+      }
+      const results = [];
+      const stepRecords = [];
+      for (const step of binding.steps) {
+        const perm = this.capabilitiesProvider.canAppInvoke(
+          binding.appId,
+          step.appId,
+          step.action
+        );
+        if (!perm.allowed) {
+          const reason = perm.reason || `Workflow step "${step.appId}/${step.action}" is not allowed for app "${binding.appId}".`;
+          console.warn(`[dsh-app-center] hotkey workflow "${binding.id}" blocked: ${reason}`);
+          return {
+            ok: false,
+            action: "workflow",
+            results,
+            error: reason
+          };
+        }
+        const resolvedInput = resolveWorkflowTemplate(step.input ?? {}, {
+          prev: stepRecords[stepRecords.length - 1],
+          steps: stepRecords
+        });
+        let outcome;
+        try {
+          outcome = await this.capabilitiesProvider.invokeCapability(
+            step.appId,
+            step.action,
+            resolvedInput,
+            { autoWake: true },
+            signal
+          );
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.warn(
+            `[dsh-app-center] hotkey workflow "${binding.id}" step ${step.appId}/${step.action} threw: ${message}`
+          );
+          return {
+            ok: false,
+            action: "workflow",
+            results,
+            error: message
+          };
+        }
+        results.push(outcome);
+        stepRecords.push({
+          appId: step.appId,
+          action: step.action,
+          ok: outcome.ok,
+          result: outcome.result,
+          error: outcome.error
+        });
+        if (!outcome.ok) {
+          const message = outcome.error || `Workflow step "${step.appId}/${step.action}" failed.`;
+          console.warn(`[dsh-app-center] hotkey workflow "${binding.id}" failed: ${message}`);
+          return {
+            ok: false,
+            action: "workflow",
+            results,
+            error: message
+          };
+        }
+      }
+      return { ok: true, action: "workflow", results };
+    }
+    if (binding.action === "toggle-floating") {
+      try {
+        await this.toggleAppFloating(binding.appId);
+      } catch {
+      }
+      return { ok: true, action: "toggle-floating" };
+    }
+    if (binding.action === "focus-app") {
+      const manifest = this.registry.readManifest(binding.appId);
+      if (manifest) {
+        const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir);
+        if (manifest.displayMode === "app" && existsSync6(bundlePath)) {
+          try {
+            launchBundle(bundlePath);
+          } catch {
+          }
+        } else {
+          const nav = this.registry.writePendingNav({ view: "detail", appId: binding.appId });
+          this.onPendingNav?.(nav);
+        }
+      }
+      return { ok: true, action: "focus-app" };
+    }
+    return { ok: true, action: binding.action };
   }
   hasAppWsClient(appId) {
     for (const client of this.wsClients) {
@@ -8521,41 +9711,37 @@ var CapabilityBridge = class {
         const targetAppId = typeof body.appId === "string" ? body.appId.trim() : "";
         let handledAction;
         if (evType === "hotkey:triggered" && targetAppId) {
-          const action = typeof body.action === "string" ? body.action.trim() : "custom";
-          handledAction = action;
-          if (action === "toggle-floating") {
-            try {
-              await this.toggleAppFloating(targetAppId);
-            } catch {
-            }
-          } else if (action === "focus-app") {
-            const manifest = this.registry.readManifest(targetAppId);
-            if (manifest) {
-              const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir);
-              if (manifest.displayMode === "app" && existsSync6(bundlePath)) {
-                try {
-                  launchBundle(bundlePath);
-                } catch {
-                }
-              } else {
-                const nav = this.registry.writePendingNav({ view: "detail", appId: targetAppId });
-                this.onPendingNav?.(nav);
-              }
-            }
+          const bindingId = typeof body.bindingId === "string" ? body.bindingId.trim() : "";
+          const rawAction = typeof body.action === "string" ? body.action.trim() : "custom";
+          const hotkeys = this.registry.listHotkeys();
+          const matchedBinding = (bindingId ? hotkeys.find((h) => h.id === bindingId) : void 0) ?? hotkeys.find((h) => h.appId === targetAppId && h.action === rawAction);
+          if (matchedBinding && matchedBinding.enabled === false) {
+            this.sendJson(res, 200, { ok: true, type: evType, skipped: true });
+            return;
           }
-          this.onHotkeyTriggered?.({
-            bindingId: typeof body.bindingId === "string" ? body.bindingId : "",
+          const effectiveBinding = matchedBinding ?? {
+            id: bindingId || `${targetAppId}:${rawAction}`,
             appId: targetAppId,
-            action,
-            shortcut: typeof body.shortcut === "string" ? body.shortcut : void 0
+            shortcut: typeof body.shortcut === "string" ? body.shortcut : "",
+            action: rawAction === "toggle-floating" || rawAction === "focus-app" || rawAction === "workflow" || rawAction === "custom" ? rawAction : "custom",
+            label: bindingId || rawAction,
+            enabled: true
+          };
+          handledAction = effectiveBinding.action;
+          await this.executeHotkeyBinding(effectiveBinding, signal);
+          this.onHotkeyTriggered?.({
+            bindingId: effectiveBinding.id,
+            appId: targetAppId,
+            action: effectiveBinding.action,
+            shortcut: typeof body.shortcut === "string" ? body.shortcut : effectiveBinding.shortcut
           });
           this.broadcastToApp(targetAppId, {
             type: "hotkey:triggered",
-            bindingId: body.bindingId,
-            id: body.bindingId,
+            bindingId: effectiveBinding.id,
+            id: effectiveBinding.id,
             appId: targetAppId,
-            action,
-            shortcut: body.shortcut,
+            action: effectiveBinding.action,
+            shortcut: typeof body.shortcut === "string" ? body.shortcut : effectiveBinding.shortcut,
             phase: body.phase ?? "down"
           });
         } else if (evType === "floating:closed" && targetAppId) {
@@ -8617,7 +9803,7 @@ var CapabilityBridge = class {
       }
       if (method === "GET" && pathname === "/v1/capabilities") {
         const filterAppId = (url.searchParams.get("appId") ?? "").trim() || void 0;
-        const capabilities = this.capabilitiesProvider ? this.capabilitiesProvider.listExposedCapabilities(filterAppId) : [];
+        const capabilities = this.capabilitiesProvider ? this.capabilitiesProvider.listCapabilitiesForApp(appId, filterAppId) : [];
         this.sendJson(res, 200, { ok: true, capabilities });
         return;
       }
@@ -8627,6 +9813,15 @@ var CapabilityBridge = class {
         const targetAction = decodeURIComponent(capInvokeMatch[2]);
         if (!this.capabilitiesProvider) {
           this.sendJson(res, 503, { ok: false, error: "AppCapabilitiesManager is not available." });
+          return;
+        }
+        const permCheck = this.capabilitiesProvider.canAppInvoke(appId, targetAppId, targetAction);
+        if (!permCheck.allowed) {
+          this.sendJson(res, 403, {
+            ok: false,
+            code: "CAPABILITY_FORBIDDEN",
+            error: permCheck.reason || `Capability "${targetAppId}/${targetAction}" is not allowed.`
+          });
           return;
         }
         const body = await this.readJsonBody(req);
@@ -8649,6 +9844,75 @@ var CapabilityBridge = class {
             error: err instanceof Error ? err.message : String(err)
           });
         }
+        return;
+      }
+      if (method === "POST" && pathname === "/v1/dsh/delegate-session") {
+        const body = await this.readJsonBody(req);
+        try {
+          const session = await this.delegateSessionForApp(appId, {
+            title: typeof body.title === "string" ? body.title : void 0,
+            prompt: typeof body.prompt === "string" ? body.prompt : "",
+            cwd: typeof body.cwd === "string" ? body.cwd : void 0,
+            createDir: body.createDir !== false,
+            preset: body.preset === "standard" || body.preset === "minimal" || body.preset === "ptc" ? body.preset : "ptc",
+            contextSummary: typeof body.contextSummary === "string" ? body.contextSummary : void 0,
+            metadata: body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata) ? body.metadata : void 0,
+            autoOpen: body.autoOpen === true
+          });
+          this.sendJson(res, 200, { ok: true, session });
+        } catch (err) {
+          const code = err && typeof err === "object" && typeof err.code === "string" ? err.code : "DELEGATE_ERROR";
+          const status = err && typeof err === "object" && typeof err.status === "number" ? err.status : 500;
+          this.sendJson(res, status, {
+            ok: false,
+            code,
+            error: err instanceof Error ? err.message : String(err)
+          });
+        }
+        return;
+      }
+      if (method === "POST" && pathname === "/v1/dsh/open-session") {
+        const body = await this.readJsonBody(req);
+        const targetSessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+        if (!targetSessionId) {
+          this.sendJson(res, 400, {
+            ok: false,
+            code: "INVALID_SESSION_ID",
+            error: "sessionId is required."
+          });
+          return;
+        }
+        const tag = this.registry.getSessionTag(targetSessionId);
+        this.openDshSession(targetSessionId, appId, {
+          title: tag?.title,
+          cwd: tag?.cwd
+        });
+        this.sendJson(res, 200, { ok: true, sessionId: targetSessionId });
+        return;
+      }
+      if (method === "GET" && pathname === "/v1/dsh/delegated-sessions") {
+        const manifest = this.registry.readManifest(appId);
+        const appName = manifest?.name ?? appId;
+        const tagged = this.registry.listDelegatedSessionTags(appId);
+        const hostSessions = await this.registry.discoverAllHostSessions(this.ctx, signal);
+        const runningById = /* @__PURE__ */ new Map();
+        for (const hs of hostSessions) {
+          const sid = hs.id ?? hs.sessionId;
+          if (sid) runningById.set(sid, Boolean(hs.running));
+        }
+        const sessions = tagged.map(({ sessionId: sid, record }) => ({
+          sessionId: sid,
+          appId: record.appId,
+          appName,
+          title: record.title || `[${appName}] \u7814\u7A76\u4EFB\u52A1`,
+          cwd: record.cwd || this.registry.getAppDir(appId),
+          preset: record.presetId || "ptc",
+          ...record.initialPrompt ? { prompt: record.initialPrompt } : {},
+          running: runningById.get(sid) ?? false,
+          createdAt: record.createdAt,
+          ...record.updatedAt ? { updatedAt: record.updatedAt } : {}
+        }));
+        this.sendJson(res, 200, { ok: true, sessions });
         return;
       }
       if (method === "GET" && pathname === "/v1/ui/build-panel") {
@@ -11385,7 +12649,7 @@ import {
   readFileSync as readFileSync8,
   realpathSync as realpathSync5,
   rmSync as rmSync6,
-  statSync as statSync7,
+  statSync as statSync8,
   utimesSync as utimesSync2,
   writeFileSync as writeFileSync6
 } from "node:fs";
@@ -11401,7 +12665,7 @@ import {
   readdirSync as readdirSync4,
   readFileSync as readFileSync7,
   rmSync as rmSync5,
-  statSync as statSync6,
+  statSync as statSync7,
   utimesSync
 } from "node:fs";
 import { join as join7, relative as relative4, resolve as resolve8, sep as sep4 } from "node:path";
@@ -11435,7 +12699,7 @@ function readBuiltinIconPreview(dir, iconFile) {
     if (p !== absDir && !p.startsWith(absDir + sep4)) return void 0;
     if (!existsSync8(p)) return void 0;
     try {
-      const st = statSync6(p);
+      const st = statSync7(p);
       if (!st.isFile() || st.size > MAX_INLINE_ICON_BYTES2) return void 0;
       const content = readFileSync7(p, "utf8");
       if (!content.includes("<svg") || /<script\b/i.test(content)) return void 0;
@@ -11452,7 +12716,7 @@ function readBuiltinIconPreview(dir, iconFile) {
     if (p !== absDir && !p.startsWith(absDir + sep4)) return void 0;
     if (!existsSync8(p)) return void 0;
     try {
-      const st = statSync6(p);
+      const st = statSync7(p);
       if (!st.isFile() || st.size === 0 || st.size > MAX_INLINE_RASTER_BYTES) return void 0;
       return `data:${mime};base64,${readFileSync7(p).toString("base64")}`;
     } catch {
@@ -11876,7 +13140,7 @@ function readCandidateIcon(dir, iconRel) {
     if (p !== absDir && !p.startsWith(absDir + sep5)) return void 0;
     if (!existsSync9(p)) return void 0;
     try {
-      const st = statSync7(p);
+      const st = statSync8(p);
       if (!st.isFile() || st.size > MAX_INLINE_ICON_BYTES3) return void 0;
       const content = readFileSync8(p, "utf8");
       if (!content.includes("<svg") || /<script\b/i.test(content)) return void 0;
@@ -11893,7 +13157,7 @@ function readCandidateIcon(dir, iconRel) {
     if (p !== absDir && !p.startsWith(absDir + sep5)) return void 0;
     if (!existsSync9(p)) return void 0;
     try {
-      const st = statSync7(p);
+      const st = statSync8(p);
       if (!st.isFile() || st.size === 0 || st.size > MAX_INLINE_RASTER_BYTES2) return void 0;
       return `data:${mime};base64,${readFileSync8(p).toString("base64")}`;
     } catch {
@@ -11984,7 +13248,7 @@ function discoverCandidates(rootDir, sourceBase, registry, requestedSubpath) {
     if (candidate !== absRoot && !candidate.startsWith(absRoot + sep5)) {
       throw new Error(`Invalid subpath "${requestedSubpath}"`);
     }
-    if (!existsSync9(candidate) || !statSync7(candidate).isDirectory()) {
+    if (!existsSync9(candidate) || !statSync8(candidate).isDirectory()) {
       throw new Error(`Subpath "${requestedSubpath}" not found inside source.`);
     }
     scanRoot = candidate;
@@ -12060,7 +13324,7 @@ var AppInstaller = class {
     try {
       if (sourceType === "local") {
         const abs = resolve9(location);
-        if (!existsSync9(abs) || !statSync7(abs).isDirectory()) {
+        if (!existsSync9(abs) || !statSync8(abs).isDirectory()) {
           throw new Error(`Local directory not found: ${abs}`);
         }
         tempDir = abs;
@@ -12642,8 +13906,8 @@ import { promisify as promisify3 } from "node:util";
 import { Service } from "@deepseek-ai/cordis";
 import {
   Remote,
-  RemoteError as RemoteError2,
-  TypertRemoteService as TypertRemoteService2
+  RemoteError as RemoteError3,
+  TypertRemoteService
 } from "@deepseek-ai/dsh-typert-protocol";
 
 // src/host/diagnostics.ts
@@ -13048,7 +14312,7 @@ var AppCenterEventHub = class {
 function assertOwnerRemote(ctx, action) {
   const invocation = ctx.invocation;
   if (invocation && invocation.peer?.principal?.kind !== "owner") {
-    throw new RemoteError2(
+    throw new RemoteError3(
       "app-center/forbidden",
       `Forbidden: owner principal required for ${action}.`,
       { reason: "owner-required" }
@@ -13101,8 +14365,8 @@ async function syncHotkeysToHelper(deps, hotkeys, localConflicts = []) {
   const synced = await deps.helperManager.syncHotkeys(hotkeys);
   return [...localConflicts, ...synced.conflicts];
 }
-var _invokeCapability_dec, _getCapabilitySchema_dec, _listExposedCapabilities_dec, _pickLocalInstallPath_dec, _installBuiltinApp_dec, _listBuiltinApps_dec, _updateInstalledApp_dec, _checkAppUpdate_dec, _cancelInstallStaging_dec, _confirmInstallApp_dec, _inspectInstallSource_dec, _updateCapabilities_dec, _updateAppMeta_dec, _deleteApp_dec, _repackApp_dec, _quitApp_dec, _launchApp_dec, _getApp_dec, _listApps_dec, _a, _init;
-var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_dec = [Remote], _getApp_dec = [Remote], _launchApp_dec = [Remote], _quitApp_dec = [Remote], _repackApp_dec = [Remote], _deleteApp_dec = [Remote], _updateAppMeta_dec = [Remote], _updateCapabilities_dec = [Remote], _inspectInstallSource_dec = [Remote], _confirmInstallApp_dec = [Remote], _cancelInstallStaging_dec = [Remote], _checkAppUpdate_dec = [Remote], _updateInstalledApp_dec = [Remote], _listBuiltinApps_dec = [Remote], _installBuiltinApp_dec = [Remote], _pickLocalInstallPath_dec = [Remote], _listExposedCapabilities_dec = [Remote], _getCapabilitySchema_dec = [Remote], _invokeCapability_dec = [Remote], _a) {
+var _pickLocalInstallPath_dec, _installBuiltinApp_dec, _listBuiltinApps_dec, _updateInstalledApp_dec, _checkAppUpdate_dec, _cancelInstallStaging_dec, _confirmInstallApp_dec, _inspectInstallSource_dec, _updateCapabilities_dec, _updateAppMeta_dec, _deleteApp_dec, _repackApp_dec, _quitApp_dec, _launchApp_dec, _getApp_dec, _listApps_dec, _a, _init;
+var AppCenterAppsService = class extends (_a = TypertRemoteService, _listApps_dec = [Remote], _getApp_dec = [Remote], _launchApp_dec = [Remote], _quitApp_dec = [Remote], _repackApp_dec = [Remote], _deleteApp_dec = [Remote], _updateAppMeta_dec = [Remote], _updateCapabilities_dec = [Remote], _inspectInstallSource_dec = [Remote], _confirmInstallApp_dec = [Remote], _cancelInstallStaging_dec = [Remote], _checkAppUpdate_dec = [Remote], _updateInstalledApp_dec = [Remote], _listBuiltinApps_dec = [Remote], _installBuiltinApp_dec = [Remote], _pickLocalInstallPath_dec = [Remote], _a) {
   constructor(ctx, deps) {
     super(ctx, "appCenterApps", { namespace: "appCenterApps" });
     __runInitializers(_init, 5, this);
@@ -13129,7 +14393,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
     const detail = await this.deps.registry.getAppDetail(appId, this.deps.ctx, this.bridgeHttpUrl());
     if (!detail) {
-      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+      throw new RemoteError3("app-center/not-found", `App not found: "${appId}"`, { appId });
     }
     return detail;
   }
@@ -13138,7 +14402,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
     const manifest = this.deps.registry.readManifest(appId);
     if (!manifest) {
-      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+      throw new RemoteError3("app-center/not-found", `App not found: "${appId}"`, { appId });
     }
     let bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir);
     const bundleInstalled = existsSync11(bundlePath);
@@ -13175,7 +14439,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
     const manifest = this.deps.registry.readManifest(appId);
     if (!manifest) {
-      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+      throw new RemoteError3("app-center/not-found", `App not found: "${appId}"`, { appId });
     }
     const bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir);
     const quitFn = this.deps.quitRunningApp ?? quitRunningApp;
@@ -13191,7 +14455,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     const relaunch = request?.relaunch === true;
     const manifest = this.deps.registry.readManifest(appId);
     if (!manifest) {
-      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+      throw new RemoteError3("app-center/not-found", `App not found: "${appId}"`, { appId });
     }
     const appDir = this.deps.registry.getAppDir(appId);
     const token = this.deps.registry.getOrCreateToken(appId);
@@ -13234,7 +14498,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     const removeFiles = request?.removeFiles === true;
     const manifest = this.deps.registry.readManifest(appId);
     if (!manifest) {
-      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+      throw new RemoteError3("app-center/not-found", `App not found: "${appId}"`, { appId });
     }
     const bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir);
     if (existsSync11(bundlePath)) {
@@ -13261,7 +14525,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     assertOwnerRemote(this.ctx, "appCenterApps/updateAppMeta");
     const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
     if (!appId) {
-      throw new RemoteError2("app-center/bad-request", "appId is required.", { field: "appId" });
+      throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
     }
     const displayMode = request.displayMode === "sidebar" || request.displayMode === "app" || request.displayMode === "both" ? request.displayMode : void 0;
     this.deps.registry.updateAppMeta(
@@ -13282,7 +14546,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     await this.deps.capabilities.syncApp(appId);
     const detail = await this.deps.registry.getAppDetail(appId, this.deps.ctx, this.bridgeHttpUrl());
     if (!detail) {
-      throw new RemoteError2("app-center/not-found", `App not found after update: "${appId}"`, { appId });
+      throw new RemoteError3("app-center/not-found", `App not found after update: "${appId}"`, { appId });
     }
     this.emitAppsChanged(appId, "update-meta");
     await runLifecycleHooks(this.deps.lifecycleHooks, (h) => h.afterUpdate?.({ appId }));
@@ -13296,7 +14560,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     this.deps.registry.updateCapabilities(appId, capabilities, cuaPolicy);
     const detail = await this.deps.registry.getAppDetail(appId, this.deps.ctx, this.bridgeHttpUrl());
     if (!detail) {
-      throw new RemoteError2("app-center/not-found", `App not found after update: "${appId}"`, { appId });
+      throw new RemoteError3("app-center/not-found", `App not found after update: "${appId}"`, { appId });
     }
     this.emitAppsChanged(appId, "update-capabilities");
     return { app: detail.app };
@@ -13310,7 +14574,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     }
     const sourceType = request?.sourceType;
     if (sourceType !== "github" && sourceType !== "npm" && sourceType !== "archive" && sourceType !== "local") {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/bad-request",
         'Invalid sourceType: expected "github", "npm", "archive", or "local".',
         { field: "sourceType" }
@@ -13318,7 +14582,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     }
     const location = typeof request?.location === "string" ? request.location.trim() : "";
     if (!location) {
-      throw new RemoteError2("app-center/bad-request", "location is required.", { field: "location" });
+      throw new RemoteError3("app-center/bad-request", "location is required.", { field: "location" });
     }
     return await this.deps.installer.inspectInstallSource({
       sourceType,
@@ -13331,7 +14595,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     assertOwnerRemote(this.ctx, "appCenterApps/confirmInstallApp");
     const stagingId = typeof request?.stagingId === "string" ? request.stagingId.trim() : "";
     if (!stagingId) {
-      throw new RemoteError2("app-center/bad-request", "stagingId is required.", { field: "stagingId" });
+      throw new RemoteError3("app-center/bad-request", "stagingId is required.", { field: "stagingId" });
     }
     const displayMode = request.displayMode === "app" || request.displayMode === "both" ? request.displayMode : "sidebar";
     const installed = this.deps.installer.confirmInstallApp(
@@ -13355,7 +14619,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
       this.bridgeHttpUrl()
     );
     if (!detail) {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/internal",
         `Installed app "${installed.appId}" could not be loaded.`,
         {}
@@ -13380,7 +14644,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
   async checkAppUpdate(request, _signal) {
     const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
     if (!appId) {
-      throw new RemoteError2("app-center/bad-request", "appId is required.", { field: "appId" });
+      throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
     }
     return await this.deps.installer.checkAppUpdate(appId);
   }
@@ -13388,7 +14652,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     assertOwnerRemote(this.ctx, "appCenterApps/updateInstalledApp");
     const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
     if (!appId) {
-      throw new RemoteError2("app-center/bad-request", "appId is required.", { field: "appId" });
+      throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
     }
     const updated = await this.deps.installer.updateInstalledApp(appId, {
       shellBinaryPath: this.deps.shellBinaryPath,
@@ -13401,7 +14665,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
       this.bridgeHttpUrl()
     );
     if (!detail) {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/internal",
         `Updated app "${updated.appId}" could not be loaded.`,
         {}
@@ -13418,7 +14682,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     assertOwnerRemote(this.ctx, "appCenterApps/installBuiltinApp");
     const builtinId = typeof request?.builtinId === "string" ? request.builtinId.trim() : "";
     if (!builtinId) {
-      throw new RemoteError2("app-center/bad-request", "builtinId is required.", { field: "builtinId" });
+      throw new RemoteError3("app-center/bad-request", "builtinId is required.", { field: "builtinId" });
     }
     const displayMode = request.displayMode === "sidebar" || request.displayMode === "app" || request.displayMode === "both" ? request.displayMode : void 0;
     const installed = installBuiltinApp(this.deps.registry, builtinId, {
@@ -13434,7 +14698,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
       this.bridgeHttpUrl()
     );
     if (!detail) {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/internal",
         `Built-in app "${installed.appId}" could not be loaded.`,
         {}
@@ -13457,44 +14721,6 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService2, _listApps_d
     const picked = await pickFn(kind);
     return { path: picked };
   }
-  async listExposedCapabilities(request, _signal) {
-    const appId = typeof request?.appId === "string" && request.appId.trim() ? request.appId.trim() : void 0;
-    return { capabilities: this.deps.capabilities.listExposedCapabilities(appId) };
-  }
-  async getCapabilitySchema(request, _signal) {
-    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
-    const action = typeof request?.action === "string" ? request.action.trim() : "";
-    if (!appId || !action) {
-      throw new RemoteError2("app-center/bad-request", "appId and action are required.", {});
-    }
-    const capability = this.deps.capabilities.getCapabilitySchema(appId, action);
-    if (!capability) {
-      throw new RemoteError2(
-        "app-center/not-found",
-        `Capability "${appId}/${action}" not found.`,
-        { appId, action }
-      );
-    }
-    return { capability };
-  }
-  async invokeCapability(request, signal) {
-    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
-    const action = typeof request?.action === "string" ? request.action.trim() : "";
-    if (!appId || !action) {
-      throw new RemoteError2("app-center/bad-request", "appId and action are required.", {});
-    }
-    const cap = this.deps.capabilities.getCapabilitySchema(appId, action);
-    if (!cap || !cap.readOnly) {
-      assertOwnerRemote(this.ctx, `appCenterApps/invokeCapability(${appId}/${action})`);
-    }
-    return await this.deps.capabilities.invokeCapability(
-      appId,
-      action,
-      request.input,
-      request.options,
-      signal
-    );
-  }
 };
 _init = __decoratorStart(_a);
 __decorateElement(_init, 1, "listApps", _listApps_dec, AppCenterAppsService);
@@ -13513,15 +14739,125 @@ __decorateElement(_init, 1, "updateInstalledApp", _updateInstalledApp_dec, AppCe
 __decorateElement(_init, 1, "listBuiltinApps", _listBuiltinApps_dec, AppCenterAppsService);
 __decorateElement(_init, 1, "installBuiltinApp", _installBuiltinApp_dec, AppCenterAppsService);
 __decorateElement(_init, 1, "pickLocalInstallPath", _pickLocalInstallPath_dec, AppCenterAppsService);
-__decorateElement(_init, 1, "listExposedCapabilities", _listExposedCapabilities_dec, AppCenterAppsService);
-__decorateElement(_init, 1, "getCapabilitySchema", _getCapabilitySchema_dec, AppCenterAppsService);
-__decorateElement(_init, 1, "invokeCapability", _invokeCapability_dec, AppCenterAppsService);
 __decoratorMetadata(_init, AppCenterAppsService);
-var _listHiddenSessionIds_dec, _selectSessionModel_dec, _getModelCatalog_dec, _readVisualFile_dec, _getCreationPromptStatus_dec, _startIterate_dec, _startCreate_dec, _a2, _init2;
-var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCreate_dec = [Remote], _startIterate_dec = [Remote], _getCreationPromptStatus_dec = [Remote], _readVisualFile_dec = [Remote], _getModelCatalog_dec = [Remote], _selectSessionModel_dec = [Remote], _listHiddenSessionIds_dec = [Remote], _a2) {
+var _updatePolicy_dec, _getPolicy_dec, _invokeCapability_dec, _getCapabilitySchema_dec, _listCapabilities_dec, _listCatalog_dec, _a2, _init2;
+var AppCenterCapabilitiesService = class extends (_a2 = TypertRemoteService, _listCatalog_dec = [Remote], _listCapabilities_dec = [Remote], _getCapabilitySchema_dec = [Remote], _invokeCapability_dec = [Remote], _getPolicy_dec = [Remote], _updatePolicy_dec = [Remote], _a2) {
+  constructor(ctx, deps) {
+    super(ctx, "appCenterCapabilities", { namespace: "appCenterCapabilities" });
+    __runInitializers(_init2, 5, this);
+    __publicField(this, "deps");
+    this.deps = deps;
+  }
+  async listCatalog(request, _signal) {
+    const includeDisabled = request?.includeDisabled === true;
+    if (includeDisabled) {
+      assertOwnerRemote(this.ctx, "appCenterCapabilities/listCatalog(includeDisabled)");
+    }
+    return { apps: this.deps.capabilities.listCatalog({ includeDisabled }) };
+  }
+  async listCapabilities(request, _signal) {
+    const appId = typeof request?.appId === "string" && request.appId.trim() ? request.appId.trim() : void 0;
+    const includeDisabled = request?.includeDisabled === true;
+    if (includeDisabled) {
+      assertOwnerRemote(this.ctx, "appCenterCapabilities/listCapabilities(includeDisabled)");
+    }
+    return {
+      capabilities: this.deps.capabilities.listCapabilities({ appId, includeDisabled })
+    };
+  }
+  async getCapabilitySchema(request, _signal) {
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const action = typeof request?.action === "string" ? request.action.trim() : "";
+    if (!appId || !action) {
+      throw new RemoteError3("app-center/bad-request", "appId and action are required.", {});
+    }
+    const capability = this.deps.capabilities.getCapabilitySchema(appId, action, {
+      includeDisabled: true
+    });
+    if (!capability) {
+      throw new RemoteError3(
+        "app-center/not-found",
+        `Capability "${appId}/${action}" not found.`,
+        { appId, action }
+      );
+    }
+    if (!capability.exposure.allowPlugins) {
+      assertOwnerRemote(this.ctx, `appCenterCapabilities/getCapabilitySchema(${appId}/${action})`);
+    }
+    return { capability };
+  }
+  async invokeCapability(request, signal) {
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const action = typeof request?.action === "string" ? request.action.trim() : "";
+    if (!appId || !action) {
+      throw new RemoteError3("app-center/bad-request", "appId and action are required.", {});
+    }
+    const cap = this.deps.capabilities.getCapabilitySchema(appId, action, {
+      includeDisabled: true
+    });
+    if (!cap) {
+      throw new RemoteError3(
+        "app-center/not-found",
+        `Capability "${appId}/${action}" not found.`,
+        { appId, action }
+      );
+    }
+    if (!cap.exposure.allowPlugins) {
+      throw new RemoteError3(
+        "app-center/forbidden",
+        `Capability "${appId}/${action}" is not enabled for DSH plugins.`,
+        { reason: "plugins-disabled" }
+      );
+    }
+    if (!cap.readOnly) {
+      assertOwnerRemote(this.ctx, `appCenterCapabilities/invokeCapability(${appId}/${action})`);
+    }
+    return await this.deps.capabilities.invokeCapability(
+      appId,
+      action,
+      request.input,
+      request.options,
+      signal
+    );
+  }
+  async getPolicy(request, _signal) {
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    if (!appId) {
+      throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
+    }
+    const policy = this.deps.capabilities.getPolicy(appId);
+    return { appId, policy };
+  }
+  async updatePolicy(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterCapabilities/updatePolicy");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    if (!appId) {
+      throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
+    }
+    const policy = await this.deps.capabilities.updatePolicy({
+      appId,
+      ...request.actions !== void 0 ? { actions: request.actions } : {},
+      ...request.allowCallOtherApps !== void 0 ? { allowCallOtherApps: request.allowCallOtherApps } : {},
+      ...request.callOtherAppsScope !== void 0 ? { callOtherAppsScope: request.callOtherAppsScope } : {},
+      ...request.allowedTargets !== void 0 ? { allowedTargets: request.allowedTargets } : {},
+      ...request.allowDshDelegation !== void 0 ? { allowDshDelegation: request.allowDshDelegation } : {}
+    });
+    return { appId, policy };
+  }
+};
+_init2 = __decoratorStart(_a2);
+__decorateElement(_init2, 1, "listCatalog", _listCatalog_dec, AppCenterCapabilitiesService);
+__decorateElement(_init2, 1, "listCapabilities", _listCapabilities_dec, AppCenterCapabilitiesService);
+__decorateElement(_init2, 1, "getCapabilitySchema", _getCapabilitySchema_dec, AppCenterCapabilitiesService);
+__decorateElement(_init2, 1, "invokeCapability", _invokeCapability_dec, AppCenterCapabilitiesService);
+__decorateElement(_init2, 1, "getPolicy", _getPolicy_dec, AppCenterCapabilitiesService);
+__decorateElement(_init2, 1, "updatePolicy", _updatePolicy_dec, AppCenterCapabilitiesService);
+__decoratorMetadata(_init2, AppCenterCapabilitiesService);
+var _listHiddenSessionIds_dec, _selectSessionModel_dec, _getModelCatalog_dec, _readVisualFile_dec, _getCreationPromptStatus_dec, _startIterate_dec, _startCreate_dec, _a3, _init3;
+var AppCenterBuildsService = class extends (_a3 = TypertRemoteService, _startCreate_dec = [Remote], _startIterate_dec = [Remote], _getCreationPromptStatus_dec = [Remote], _readVisualFile_dec = [Remote], _getModelCatalog_dec = [Remote], _selectSessionModel_dec = [Remote], _listHiddenSessionIds_dec = [Remote], _a3) {
   constructor(ctx, deps) {
     super(ctx, "appCenterBuilds", { namespace: "appCenterBuilds" });
-    __runInitializers(_init2, 5, this);
+    __runInitializers(_init3, 5, this);
     __publicField(this, "deps");
     this.deps = deps;
   }
@@ -13529,7 +14865,7 @@ var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCr
     assertOwnerRemote(this.ctx, "appCenterBuilds/startCreate");
     const idea = typeof request?.idea === "string" ? request.idea.trim() : "";
     if (!idea) {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/bad-request",
         "Please provide an idea describing the app you want to create.",
         { field: "idea" }
@@ -13537,7 +14873,7 @@ var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCr
     }
     const controller = getHostService(this.deps.ctx, "sessionController");
     if (!controller) {
-      throw new RemoteError2("app-center/unavailable", "DSH sessionController is unavailable.", {
+      throw new RemoteError3("app-center/unavailable", "DSH sessionController is unavailable.", {
         service: "sessionController"
       });
     }
@@ -13553,7 +14889,7 @@ var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCr
     });
     const sessionId = created.sessionId ?? created.id;
     if (!sessionId) {
-      throw new RemoteError2("app-center/internal", "DSH failed to create a creation session.", {});
+      throw new RemoteError3("app-center/internal", "DSH failed to create a creation session.", {});
     }
     if (selectedModel && typeof controller.selectModel === "function") {
       try {
@@ -13613,11 +14949,11 @@ var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCr
     const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
     const manifest = this.deps.registry.readManifest(appId);
     if (!manifest) {
-      throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+      throw new RemoteError3("app-center/not-found", `App not found: "${appId}"`, { appId });
     }
     const controller = getHostService(this.deps.ctx, "sessionController");
     if (!controller) {
-      throw new RemoteError2("app-center/unavailable", "DSH sessionController is unavailable.", {
+      throw new RemoteError3("app-center/unavailable", "DSH sessionController is unavailable.", {
         service: "sessionController"
       });
     }
@@ -13630,7 +14966,7 @@ var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCr
     });
     const sessionId = created.sessionId ?? created.id;
     if (!sessionId) {
-      throw new RemoteError2("app-center/internal", "DSH failed to create an iteration session.", {});
+      throw new RemoteError3("app-center/internal", "DSH failed to create an iteration session.", {});
     }
     const instruction = typeof request.instruction === "string" ? request.instruction.trim() : void 0;
     const skipSelfVerify = request.skipSelfVerify === true;
@@ -13683,7 +15019,7 @@ var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCr
     const effectiveSignal = signal ?? new AbortController().signal;
     const sessionId = typeof request?.sessionId === "string" ? request.sessionId.trim() : "";
     if (!sessionId) {
-      throw new RemoteError2("app-center/bad-request", "sessionId is required.", { field: "sessionId" });
+      throw new RemoteError3("app-center/bad-request", "sessionId is required.", { field: "sessionId" });
     }
     const controller = getHostService(this.deps.ctx, "sessionController");
     let running = false;
@@ -13790,7 +15126,7 @@ var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCr
     const sessionId = typeof request?.sessionId === "string" ? request.sessionId.trim() : "";
     const selected = parseModelSelection(request);
     if (!sessionId || !selected) {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/bad-request",
         "sessionId, provider, and model are required.",
         {}
@@ -13798,7 +15134,7 @@ var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCr
     }
     const controller = getHostService(this.deps.ctx, "sessionController");
     if (typeof controller?.selectModel !== "function") {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/unavailable",
         "DSH sessionController.selectModel is unavailable.",
         { service: "sessionController" }
@@ -13816,26 +15152,26 @@ var AppCenterBuildsService = class extends (_a2 = TypertRemoteService2, _startCr
     return { sessionIds: this.deps.registry.listHiddenSessionIds() };
   }
 };
-_init2 = __decoratorStart(_a2);
-__decorateElement(_init2, 1, "startCreate", _startCreate_dec, AppCenterBuildsService);
-__decorateElement(_init2, 1, "startIterate", _startIterate_dec, AppCenterBuildsService);
-__decorateElement(_init2, 1, "getCreationPromptStatus", _getCreationPromptStatus_dec, AppCenterBuildsService);
-__decorateElement(_init2, 1, "readVisualFile", _readVisualFile_dec, AppCenterBuildsService);
-__decorateElement(_init2, 1, "getModelCatalog", _getModelCatalog_dec, AppCenterBuildsService);
-__decorateElement(_init2, 1, "selectSessionModel", _selectSessionModel_dec, AppCenterBuildsService);
-__decorateElement(_init2, 1, "listHiddenSessionIds", _listHiddenSessionIds_dec, AppCenterBuildsService);
-__decoratorMetadata(_init2, AppCenterBuildsService);
-var _closeAppFloating_dec, _openAppFloating_dec, _removeHotkey_dec, _setHotkey_dec, _listHotkeys_dec, _ensureHelperInstalled_dec, _getHelperStatus_dec, _a3, _init3;
-var AppCenterHelperService = class extends (_a3 = TypertRemoteService2, _getHelperStatus_dec = [Remote], _ensureHelperInstalled_dec = [Remote], _listHotkeys_dec = [Remote], _setHotkey_dec = [Remote], _removeHotkey_dec = [Remote], _openAppFloating_dec = [Remote], _closeAppFloating_dec = [Remote], _a3) {
+_init3 = __decoratorStart(_a3);
+__decorateElement(_init3, 1, "startCreate", _startCreate_dec, AppCenterBuildsService);
+__decorateElement(_init3, 1, "startIterate", _startIterate_dec, AppCenterBuildsService);
+__decorateElement(_init3, 1, "getCreationPromptStatus", _getCreationPromptStatus_dec, AppCenterBuildsService);
+__decorateElement(_init3, 1, "readVisualFile", _readVisualFile_dec, AppCenterBuildsService);
+__decorateElement(_init3, 1, "getModelCatalog", _getModelCatalog_dec, AppCenterBuildsService);
+__decorateElement(_init3, 1, "selectSessionModel", _selectSessionModel_dec, AppCenterBuildsService);
+__decorateElement(_init3, 1, "listHiddenSessionIds", _listHiddenSessionIds_dec, AppCenterBuildsService);
+__decoratorMetadata(_init3, AppCenterBuildsService);
+var _planHotkeyWorkflow_dec, _closeAppFloating_dec, _openAppFloating_dec, _removeHotkey_dec, _setHotkey_dec, _listHotkeys_dec, _ensureHelperInstalled_dec, _getHelperStatus_dec, _a4, _init4;
+var AppCenterHelperService = class extends (_a4 = TypertRemoteService, _getHelperStatus_dec = [Remote], _ensureHelperInstalled_dec = [Remote], _listHotkeys_dec = [Remote], _setHotkey_dec = [Remote], _removeHotkey_dec = [Remote], _openAppFloating_dec = [Remote], _closeAppFloating_dec = [Remote], _planHotkeyWorkflow_dec = [Remote], _a4) {
   constructor(ctx, deps) {
     super(ctx, "appCenterHelper", { namespace: "appCenterHelper" });
-    __runInitializers(_init3, 5, this);
+    __runInitializers(_init4, 5, this);
     __publicField(this, "deps");
     this.deps = deps;
   }
   async getHelperStatus(_signal) {
     if (!this.deps.helperManager) {
-      throw new RemoteError2("app-center/unavailable", "HelperManager is not available.", {
+      throw new RemoteError3("app-center/unavailable", "HelperManager is not available.", {
         service: "helperManager"
       });
     }
@@ -13844,7 +15180,7 @@ var AppCenterHelperService = class extends (_a3 = TypertRemoteService2, _getHelp
   async ensureHelperInstalled(request, _signal) {
     assertOwnerRemote(this.ctx, "appCenterHelper/ensureHelperInstalled");
     if (!this.deps.helperManager) {
-      throw new RemoteError2("app-center/unavailable", "HelperManager is not available.", {
+      throw new RemoteError3("app-center/unavailable", "HelperManager is not available.", {
         service: "helperManager"
       });
     }
@@ -13867,7 +15203,7 @@ var AppCenterHelperService = class extends (_a3 = TypertRemoteService2, _getHelp
     assertOwnerRemote(this.ctx, "appCenterHelper/setHotkey");
     const rawBinding = request?.binding;
     if (!rawBinding || typeof rawBinding !== "object") {
-      throw new RemoteError2("app-center/bad-request", "binding object is required.", {
+      throw new RemoteError3("app-center/bad-request", "binding object is required.", {
         field: "binding"
       });
     }
@@ -13889,7 +15225,7 @@ var AppCenterHelperService = class extends (_a3 = TypertRemoteService2, _getHelp
     assertOwnerRemote(this.ctx, "appCenterHelper/removeHotkey");
     const id = typeof request?.id === "string" ? request.id.trim() : "";
     if (!id) {
-      throw new RemoteError2("app-center/bad-request", "id is required.", { field: "id" });
+      throw new RemoteError3("app-center/bad-request", "id is required.", { field: "id" });
     }
     const res = this.deps.registry.removeHotkey(id);
     const conflicts = await syncHotkeysToHelper(this.deps, res.hotkeys);
@@ -13909,7 +15245,7 @@ var AppCenterHelperService = class extends (_a3 = TypertRemoteService2, _getHelp
     assertOwnerRemote(this.ctx, "appCenterHelper/openAppFloating");
     const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
     if (!appId) {
-      throw new RemoteError2("app-center/bad-request", "appId is required.", { field: "appId" });
+      throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
     }
     return await this.deps.bridge.openAppFloating(appId, {
       mode: request.mode === "capsule" || request.mode === "panel" ? request.mode : void 0,
@@ -13924,25 +15260,167 @@ var AppCenterHelperService = class extends (_a3 = TypertRemoteService2, _getHelp
     assertOwnerRemote(this.ctx, "appCenterHelper/closeAppFloating");
     const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
     if (!appId) {
-      throw new RemoteError2("app-center/bad-request", "appId is required.", { field: "appId" });
+      throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
     }
     return await this.deps.bridge.closeAppFloating(appId);
   }
+  async planHotkeyWorkflow(request, signal) {
+    assertOwnerRemote(this.ctx, "appCenterHelper/planHotkeyWorkflow");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const instruction = typeof request?.instruction === "string" ? request.instruction.trim() : "";
+    if (!appId) {
+      throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
+    }
+    if (!instruction) {
+      throw new RemoteError3("app-center/bad-request", "instruction is required.", {
+        field: "instruction"
+      });
+    }
+    const manifest = this.deps.registry.readManifest(appId);
+    if (!manifest) {
+      throw new RemoteError3("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    const callableCaps = this.deps.capabilities.listCapabilitiesForApp(appId);
+    if (callableCaps.length === 0) {
+      throw new RemoteError3(
+        "app-center/bad-request",
+        "No exposed capabilities available to compose for this app.",
+        { field: "appId" }
+      );
+    }
+    const allowedMap = /* @__PURE__ */ new Map();
+    for (const cap of callableCaps) {
+      allowedMap.set(`${cap.appId}::${cap.action}`, cap);
+    }
+    const sanitizeSteps = (rawSteps) => {
+      if (!Array.isArray(rawSteps)) return [];
+      const steps = [];
+      for (const item of rawSteps) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const rec = item;
+        const stepAppId = typeof rec.appId === "string" ? rec.appId.trim() : "";
+        const stepAction = typeof rec.action === "string" ? rec.action.trim() : "";
+        const allowed = allowedMap.get(`${stepAppId}::${stepAction}`);
+        if (!allowed) continue;
+        const input = rec.input && typeof rec.input === "object" && !Array.isArray(rec.input) ? rec.input : {};
+        const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim().slice(0, 60) : allowed.title || `${allowed.appName} \xB7 ${allowed.action}`;
+        steps.push({
+          appId: allowed.appId,
+          action: allowed.action,
+          input,
+          label
+        });
+      }
+      return steps.slice(0, 8);
+    };
+    const capCatalogForPrompt = callableCaps.map((c) => ({
+      appId: c.appId,
+      appName: c.appName,
+      action: c.action,
+      ...c.title ? { title: c.title } : {},
+      description: c.description,
+      mode: c.mode,
+      inputSchema: c.inputSchema,
+      ...c.outputSchema ? { outputSchema: c.outputSchema } : {}
+    }));
+    const systemPrompt = [
+      "You compose macOS global shortcut workflows from a fixed list of exposed app capabilities.",
+      "Return ONLY a JSON object with shape:",
+      '{"label": string, "summary": string, "steps": [{"appId": string, "action": string, "label": string, "input": object}]}',
+      "Rules:",
+      "1. Use ONLY exact (appId, action) pairs present in the provided capability list. Never invent actions.",
+      "2. Chain outputs between steps when useful using {{prev.<field>}} / {{prev.result.<field>}} or {{steps[0].result.<field>}}.",
+      "3. Keep label concise (<= 24 chars) and summary clear in the same language as the user instruction.",
+      "4. Every step.input must be a plain JSON object matching the capability inputSchema."
+    ].join("\n");
+    const userPrompt = [
+      `Owning App: ${manifest.name} (${manifest.id})`,
+      `User Shortcut Request: ${instruction}`,
+      "",
+      "Available Capabilities:",
+      JSON.stringify(capCatalogForPrompt, null, 2)
+    ].join("\n");
+    try {
+      const llmRes = await this.deps.bridge.completeLlmDirect({
+        role: "auxiliary",
+        json: true,
+        system: systemPrompt,
+        prompt: userPrompt,
+        signal
+      });
+      const parsed = llmRes?.parsedJson && typeof llmRes.parsedJson === "object" && !Array.isArray(llmRes.parsedJson) ? llmRes.parsedJson : null;
+      if (parsed) {
+        const steps = sanitizeSteps(parsed.steps);
+        if (steps.length > 0) {
+          const label = typeof parsed.label === "string" && parsed.label.trim() ? parsed.label.trim().slice(0, 48) : instruction.slice(0, 24);
+          const summary = typeof parsed.summary === "string" && parsed.summary.trim() ? parsed.summary.trim().slice(0, 240) : steps.map((s) => s.label || `${s.appId}/${s.action}`).join(" \u2192 ");
+          return { label, summary, steps, usedAi: true };
+        }
+      }
+    } catch {
+    }
+    const lowerInstr = instruction.toLowerCase();
+    const rawTokens = lowerInstr.split(/[\s,，。；;、/|+→\-:：()（）]+/).map((t) => t.trim()).filter((t) => t.length >= 2);
+    const scoreCap = (cap) => {
+      const hay = `${cap.appId} ${cap.appName} ${cap.action} ${cap.title ?? ""} ${cap.description}`.toLowerCase();
+      let score = 0;
+      for (const tok of rawTokens) {
+        if (hay.includes(tok)) score += 3;
+      }
+      if (/搜索|查找|检索|search|find|query/.test(lowerInstr) && /search|find|query|搜索|检索/.test(hay)) {
+        score += 5;
+      }
+      if (/打开|跳转|查看|定位|open|show|view/.test(lowerInstr) && /open|show|view|打开|定位/.test(hay)) {
+        score += 5;
+      }
+      if (cap.appId === appId) score += 1;
+      return score;
+    };
+    const ranked = [...callableCaps].map((cap) => ({ cap, score: scoreCap(cap) })).sort((a, b) => b.score - a.score);
+    const matched = ranked.filter((r) => r.score > 1).map((r) => r.cap);
+    const selected = matched.length > 0 ? matched.slice(0, 2) : [callableCaps[0]];
+    if (selected.length === 2 && selected[0].mode === "ui-rpc" && selected[1].mode === "headless") {
+      selected.reverse();
+    }
+    const fallbackSteps = selected.map((cap, index) => {
+      const input = {};
+      const props = cap.inputSchema && typeof cap.inputSchema.properties === "object" && cap.inputSchema.properties ? cap.inputSchema.properties : {};
+      if (index === 0 && "query" in props) {
+        input.query = instruction;
+      }
+      if (index > 0 && "path" in props) {
+        input.path = "{{prev.notes[0].path}}";
+      }
+      return {
+        appId: cap.appId,
+        action: cap.action,
+        input,
+        label: cap.title || `${cap.appName} \xB7 ${cap.action}`
+      };
+    });
+    return {
+      label: instruction.length > 24 ? `${instruction.slice(0, 24)}\u2026` : instruction,
+      summary: fallbackSteps.map((s) => s.label || `${s.appId}/${s.action}`).join(" \u2192 "),
+      steps: fallbackSteps,
+      usedAi: false
+    };
+  }
 };
-_init3 = __decoratorStart(_a3);
-__decorateElement(_init3, 1, "getHelperStatus", _getHelperStatus_dec, AppCenterHelperService);
-__decorateElement(_init3, 1, "ensureHelperInstalled", _ensureHelperInstalled_dec, AppCenterHelperService);
-__decorateElement(_init3, 1, "listHotkeys", _listHotkeys_dec, AppCenterHelperService);
-__decorateElement(_init3, 1, "setHotkey", _setHotkey_dec, AppCenterHelperService);
-__decorateElement(_init3, 1, "removeHotkey", _removeHotkey_dec, AppCenterHelperService);
-__decorateElement(_init3, 1, "openAppFloating", _openAppFloating_dec, AppCenterHelperService);
-__decorateElement(_init3, 1, "closeAppFloating", _closeAppFloating_dec, AppCenterHelperService);
-__decoratorMetadata(_init3, AppCenterHelperService);
-var _watchEvents_dec, _consumePendingNav_dec, _autoFixDiagnostics_dec, _runDiagnostics_dec, _openPathInFinder_dec, _syncVoiceRemote_dec, _resolveApproval_dec, _setDefaultCuaPolicy_dec, _setLlmMaxConcurrency_dec, _setAppModels_dec, _setPluginScopes_dec, _completeOnboarding_dec, _setMode_dec, _getState_dec, _a4, _init4;
-var AppCenterSettingsService = class extends (_a4 = TypertRemoteService2, _getState_dec = [Remote], _setMode_dec = [Remote], _completeOnboarding_dec = [Remote], _setPluginScopes_dec = [Remote], _setAppModels_dec = [Remote], _setLlmMaxConcurrency_dec = [Remote], _setDefaultCuaPolicy_dec = [Remote], _resolveApproval_dec = [Remote], _syncVoiceRemote_dec = [Remote], _openPathInFinder_dec = [Remote], _runDiagnostics_dec = [Remote], _autoFixDiagnostics_dec = [Remote], _consumePendingNav_dec = [Remote], _watchEvents_dec = [Remote({ mode: "stream" })], _a4) {
+_init4 = __decoratorStart(_a4);
+__decorateElement(_init4, 1, "getHelperStatus", _getHelperStatus_dec, AppCenterHelperService);
+__decorateElement(_init4, 1, "ensureHelperInstalled", _ensureHelperInstalled_dec, AppCenterHelperService);
+__decorateElement(_init4, 1, "listHotkeys", _listHotkeys_dec, AppCenterHelperService);
+__decorateElement(_init4, 1, "setHotkey", _setHotkey_dec, AppCenterHelperService);
+__decorateElement(_init4, 1, "removeHotkey", _removeHotkey_dec, AppCenterHelperService);
+__decorateElement(_init4, 1, "openAppFloating", _openAppFloating_dec, AppCenterHelperService);
+__decorateElement(_init4, 1, "closeAppFloating", _closeAppFloating_dec, AppCenterHelperService);
+__decorateElement(_init4, 1, "planHotkeyWorkflow", _planHotkeyWorkflow_dec, AppCenterHelperService);
+__decoratorMetadata(_init4, AppCenterHelperService);
+var _watchEvents_dec, _consumePendingNav_dec, _autoFixDiagnostics_dec, _runDiagnostics_dec, _openPathInFinder_dec, _syncVoiceRemote_dec, _resolveApproval_dec, _setDefaultCuaPolicy_dec, _setLlmMaxConcurrency_dec, _setAppModels_dec, _setPluginScopes_dec, _completeOnboarding_dec, _setMode_dec, _getState_dec, _a5, _init5;
+var AppCenterSettingsService = class extends (_a5 = TypertRemoteService, _getState_dec = [Remote], _setMode_dec = [Remote], _completeOnboarding_dec = [Remote], _setPluginScopes_dec = [Remote], _setAppModels_dec = [Remote], _setLlmMaxConcurrency_dec = [Remote], _setDefaultCuaPolicy_dec = [Remote], _resolveApproval_dec = [Remote], _syncVoiceRemote_dec = [Remote], _openPathInFinder_dec = [Remote], _runDiagnostics_dec = [Remote], _autoFixDiagnostics_dec = [Remote], _consumePendingNav_dec = [Remote], _watchEvents_dec = [Remote({ mode: "stream" })], _a5) {
   constructor(ctx, deps) {
     super(ctx, "appCenterSettings", { namespace: "appCenterSettings" });
-    __runInitializers(_init4, 5, this);
+    __runInitializers(_init5, 5, this);
     __publicField(this, "deps");
     this.deps = deps;
   }
@@ -13990,7 +15468,7 @@ var AppCenterSettingsService = class extends (_a4 = TypertRemoteService2, _getSt
     assertOwnerRemote(this.ctx, "appCenterSettings/setMode");
     const mode = request?.mode;
     if (mode !== "ordinary" && mode !== "professional") {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/bad-request",
         'Invalid mode: expected "ordinary" or "professional".',
         { field: "mode" }
@@ -14004,7 +15482,7 @@ var AppCenterSettingsService = class extends (_a4 = TypertRemoteService2, _getSt
     assertOwnerRemote(this.ctx, "appCenterSettings/completeOnboarding");
     const mode = request?.mode;
     if (mode !== "ordinary" && mode !== "professional") {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/bad-request",
         'Invalid mode: expected "ordinary" or "professional".',
         { field: "mode" }
@@ -14057,7 +15535,7 @@ var AppCenterSettingsService = class extends (_a4 = TypertRemoteService2, _getSt
     assertOwnerRemote(this.ctx, "appCenterSettings/setLlmMaxConcurrency");
     const rawVal = Number(request?.maxConcurrency);
     if (!Number.isFinite(rawVal)) {
-      throw new RemoteError2("app-center/bad-request", "maxConcurrency must be a finite number.", {
+      throw new RemoteError3("app-center/bad-request", "maxConcurrency must be a finite number.", {
         field: "maxConcurrency"
       });
     }
@@ -14074,7 +15552,7 @@ var AppCenterSettingsService = class extends (_a4 = TypertRemoteService2, _getSt
     assertOwnerRemote(this.ctx, "appCenterSettings/setDefaultCuaPolicy");
     const policy = request?.policy;
     if (policy !== "ask" && policy !== "deny") {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/bad-request",
         'Invalid policy: expected "ask" or "deny".',
         { field: "policy" }
@@ -14089,13 +15567,13 @@ var AppCenterSettingsService = class extends (_a4 = TypertRemoteService2, _getSt
     const approvalId = typeof request?.approvalId === "string" ? request.approvalId.trim() : "";
     const decision = request?.decision;
     if (decision !== "allow_once" && decision !== "allow_always" && decision !== "deny") {
-      throw new RemoteError2("app-center/bad-request", "Invalid approval decision.", {
+      throw new RemoteError3("app-center/bad-request", "Invalid approval decision.", {
         field: "decision"
       });
     }
     const resolved = this.deps.permissions.resolveApproval(approvalId, decision);
     if (!resolved) {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/not-found",
         `Approval "${approvalId}" not found or already expired.`,
         { approvalId }
@@ -14124,19 +15602,19 @@ var AppCenterSettingsService = class extends (_a4 = TypertRemoteService2, _getSt
       const appId = typeof request.appId === "string" ? request.appId.trim() : "";
       const manifest = this.deps.registry.readManifest(appId);
       if (!manifest) {
-        throw new RemoteError2("app-center/not-found", `App not found: "${appId}"`, { appId });
+        throw new RemoteError3("app-center/not-found", `App not found: "${appId}"`, { appId });
       }
       if (target === "appDir") {
         resolvedPath = this.deps.registry.getAppDir(appId);
         if (!existsSync11(resolvedPath)) {
-          throw new RemoteError2("app-center/not-found", `App directory not found: "${appId}"`, {
+          throw new RemoteError3("app-center/not-found", `App directory not found: "${appId}"`, {
             appId
           });
         }
       } else {
         resolvedPath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir);
         if (!existsSync11(resolvedPath)) {
-          throw new RemoteError2(
+          throw new RemoteError3(
             "app-center/not-found",
             `App bundle is not installed yet for "${manifest.name}".`,
             { appId }
@@ -14145,7 +15623,7 @@ var AppCenterSettingsService = class extends (_a4 = TypertRemoteService2, _getSt
         reveal = true;
       }
     } else {
-      throw new RemoteError2(
+      throw new RemoteError3(
         "app-center/bad-request",
         'Invalid target: expected "appsDir", "applicationsDir", "appDir", or "bundle".',
         { field: "target" }
@@ -14189,27 +15667,28 @@ var AppCenterSettingsService = class extends (_a4 = TypertRemoteService2, _getSt
     yield* this.deps.events.subscribe(signal);
   }
 };
-_init4 = __decoratorStart(_a4);
-__decorateElement(_init4, 1, "getState", _getState_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "setMode", _setMode_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "completeOnboarding", _completeOnboarding_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "setPluginScopes", _setPluginScopes_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "setAppModels", _setAppModels_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "setLlmMaxConcurrency", _setLlmMaxConcurrency_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "setDefaultCuaPolicy", _setDefaultCuaPolicy_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "resolveApproval", _resolveApproval_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "syncVoiceRemote", _syncVoiceRemote_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "openPathInFinder", _openPathInFinder_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "runDiagnostics", _runDiagnostics_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "autoFixDiagnostics", _autoFixDiagnostics_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "consumePendingNav", _consumePendingNav_dec, AppCenterSettingsService);
-__decorateElement(_init4, 1, "watchEvents", _watchEvents_dec, AppCenterSettingsService);
-__decoratorMetadata(_init4, AppCenterSettingsService);
+_init5 = __decoratorStart(_a5);
+__decorateElement(_init5, 1, "getState", _getState_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "setMode", _setMode_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "completeOnboarding", _completeOnboarding_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "setPluginScopes", _setPluginScopes_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "setAppModels", _setAppModels_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "setLlmMaxConcurrency", _setLlmMaxConcurrency_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "setDefaultCuaPolicy", _setDefaultCuaPolicy_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "resolveApproval", _resolveApproval_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "syncVoiceRemote", _syncVoiceRemote_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "openPathInFinder", _openPathInFinder_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "runDiagnostics", _runDiagnostics_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "autoFixDiagnostics", _autoFixDiagnostics_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "consumePendingNav", _consumePendingNav_dec, AppCenterSettingsService);
+__decorateElement(_init5, 1, "watchEvents", _watchEvents_dec, AppCenterSettingsService);
+__decoratorMetadata(_init5, AppCenterSettingsService);
 var AppCenterService = class extends Service {
   apps;
   builds;
   helper;
   settings;
+  capabilitiesService;
   capabilities;
   events;
   deps;
@@ -14220,6 +15699,7 @@ var AppCenterService = class extends Service {
     this.builds = domains.builds;
     this.helper = domains.helper;
     this.settings = domains.settings;
+    this.capabilitiesService = domains.capabilitiesService;
     this.capabilities = deps.capabilities;
     this.events = deps.events;
   }
@@ -14255,7 +15735,7 @@ function isManagedByTypertLoader(ctx) {
       }
     }
   }
-  const root = ctx[Context3.root];
+  const root = ctx[Context2.root];
   if (root?.registry && typeof root.registry.values === "function") {
     for (const runtime of root.registry.values()) {
       const rec = runtime;
@@ -14298,8 +15778,9 @@ function isAppCenterAgent(registry, agent) {
   }
   const sessionIdCandidates = [rec.id, rec.sessionId, sessionObj?.id];
   for (const sid of sessionIdCandidates) {
-    if (typeof sid === "string" && sid && registry.getSessionTag(sid)) {
-      return true;
+    if (typeof sid === "string" && sid) {
+      const tag = registry.getSessionTag(sid);
+      if (tag) return tag.delegated !== true;
     }
   }
   const appsDirReal = normalizeForPrefixCheck(registry.appsDir);
@@ -14324,8 +15805,9 @@ function isAppCenterPtcContext(registry, ptcCtx) {
     ptcCtx.spec?.stateOwner?.session?.id
   ];
   for (const sid of sids) {
-    if (typeof sid === "string" && sid && registry.getSessionTag(sid)) {
-      return true;
+    if (typeof sid === "string" && sid) {
+      const tag = registry.getSessionTag(sid);
+      if (tag) return tag.delegated !== true;
     }
   }
   const appsDirReal = normalizeForPrefixCheck(registry.appsDir);
@@ -14417,12 +15899,32 @@ function mountAppCenterServices(ctx, options = {}) {
     onHiddenSessionsChanged: (sessionIds) => {
       emitCordisEvent2(hostCtx, "app-center/hidden-sessions-changed", sessionIds);
       events.push({ type: "hidden-sessions-changed", sessionIds, timestamp: Date.now() });
+    },
+    onOpenSession: (payload) => {
+      emitCordisEvent2(hostCtx, "app-center/open-session", payload);
+      events.push({
+        type: "open-session",
+        sessionId: payload.sessionId,
+        ...payload.appId ? { appId: payload.appId } : {},
+        ...payload.title ? { title: payload.title } : {},
+        ...payload.cwd ? { cwd: payload.cwd } : {},
+        timestamp: Date.now()
+      });
+    },
+    onDelegatedSessionCreated: (session) => {
+      emitCordisEvent2(hostCtx, "app-center/delegated-session-created", session);
+      events.push({
+        type: "delegated-session-created",
+        session,
+        timestamp: Date.now()
+      });
     }
   });
   const capabilities = new AppCapabilitiesManager({
     ctx: hostCtx,
     registry,
     bridge,
+    delegateSessionForApp: (appId, opts) => bridge.delegateSessionForApp(appId, opts),
     hasActiveEventSubscribers: () => events.hasSubscribers(),
     emitNavigateApp: (appId, reason) => {
       emitCordisEvent2(hostCtx, "app-center/navigate-app", { appId, reason });
@@ -14473,7 +15975,14 @@ function mountAppCenterServices(ctx, options = {}) {
   const builds = new AppCenterBuildsService(ctx, deps);
   const helper = new AppCenterHelperService(ctx, deps);
   const settings = new AppCenterSettingsService(ctx, deps);
-  const appCenter = new AppCenterService(ctx, deps, { apps, builds, helper, settings });
+  const capabilitiesService = new AppCenterCapabilitiesService(ctx, deps);
+  const appCenter = new AppCenterService(ctx, deps, {
+    apps,
+    builds,
+    helper,
+    settings,
+    capabilitiesService
+  });
   ctx.inject(["typert"], (typertCtx) => {
     const typert = typertCtx.get("typert");
     if (!typert || typeof typert.register !== "function") return;
@@ -14510,6 +16019,7 @@ function mountAppCenterServices(ctx, options = {}) {
     builds,
     helper,
     settings,
+    capabilitiesService,
     appCenter,
     dispose
   };
@@ -14681,6 +16191,7 @@ export {
   AppCapabilitiesManager,
   AppCenterAppsService,
   AppCenterBuildsService,
+  AppCenterCapabilitiesService,
   AppCenterEventHub,
   AppCenterHelperService,
   AppCenterService,
@@ -14689,6 +16200,7 @@ export {
   AppRegistry,
   AsyncConcurrencyQueue,
   CapabilityBridge,
+  DELEGATE_TO_DSH_TOOL_NAME,
   HELPER_BUNDLE_ID,
   HelperManager,
   LiveActivityTracker,
@@ -14740,10 +16252,12 @@ export {
   resolveAppModelsState,
   resolveDefaultAppModels,
   resolveJailedFile,
+  resolveWorkflowTemplate,
   runAppBuildIfPresent,
   runDiagnostics,
   sanitizeJsonSchema,
   syncSdkFiles,
+  toDshToolJsonSchema,
   uninstallBundle,
   validateArchiveEntries
 };

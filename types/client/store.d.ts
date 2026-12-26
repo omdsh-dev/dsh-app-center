@@ -13,7 +13,8 @@
  * - Client-side Cordis service `ctx.appCenterClient`
  */
 import { type BakedActions, type EngineStoreHandle, type EngineStoreInstance } from '@deepseek-ai/dsh-client-store';
-import { type ActiveBuildSummary, type AppCenterStatePayload, type AppModelsState, type AppSummary, type BridgeStatusInfo, type BuiltinAppCatalogItem, type CapabilityApprovalRequest, type DefaultCuaPolicy, type ExposedCapabilityInfo, type GlobalHotkeyBinding, type HelperStatusInfo, type HotkeyConflictInfo, type LlmQueueStats, type PendingNavIntent, type PluginScopes, type UserMode, type VoiceStatusInfo } from './types';
+import { type ToastItem } from './Toast';
+import { type ActiveBuildSummary, type AppCapabilityCatalogEntry, type AppCenterStatePayload, type AppModelsState, type AppSummary, type BridgeStatusInfo, type BuiltinAppCatalogItem, type CapabilityApprovalRequest, type DefaultCuaPolicy, type DelegatedSessionInfo, type ExposedCapabilityInfo, type GlobalHotkeyBinding, type HelperStatusInfo, type HotkeyConflictInfo, type LlmQueueStats, type PendingNavIntent, type PluginScopes, type UserMode, type VoiceStatusInfo } from './types';
 export type AppCenterPageView = {
     kind: 'list';
 } | {
@@ -66,6 +67,8 @@ export interface AppCenterStoreState {
     pendingNav: PendingNavIntent | null;
     hiddenSessionIds: string[];
     exposedCapabilities: ExposedCapabilityInfo[];
+    capabilityCatalog: AppCapabilityCatalogEntry[];
+    delegatedSessions: DelegatedSessionInfo[];
     speechAvailable: boolean;
     loading: boolean;
     hydrated: boolean;
@@ -75,6 +78,7 @@ export interface AppCenterStoreState {
     installModalOpen: boolean;
     editingApp: AppSummary | null;
     notice: AppCenterNotice | null;
+    toasts: ToastItem[];
 }
 export type AppCenterStoreActions = {
     applyFullState: (draft: AppCenterStoreState, payload: AppCenterStatePayload) => void;
@@ -97,11 +101,15 @@ export type AppCenterStoreActions = {
     setPendingNav: (draft: AppCenterStoreState, nav: PendingNavIntent | null) => void;
     setHiddenSessionIds: (draft: AppCenterStoreState, sessionIds: string[]) => void;
     setExposedCapabilities: (draft: AppCenterStoreState, capabilities: ExposedCapabilityInfo[]) => void;
+    setCapabilityCatalog: (draft: AppCenterStoreState, apps: AppCapabilityCatalogEntry[]) => void;
+    upsertDelegatedSession: (draft: AppCenterStoreState, session: DelegatedSessionInfo) => void;
     setLoading: (draft: AppCenterStoreState, loading: boolean) => void;
     setView: (draft: AppCenterStoreState, view: AppCenterPageView) => void;
     setInstallModalOpen: (draft: AppCenterStoreState, open: boolean) => void;
     setEditingApp: (draft: AppCenterStoreState, app: AppSummary | null) => void;
     setNotice: (draft: AppCenterStoreState, notice: AppCenterNotice | null) => void;
+    pushToast: (draft: AppCenterStoreState, kind: 'status' | 'error', text: string) => void;
+    dismissToast: (draft: AppCenterStoreState, id: string) => void;
 };
 export type AppCenterStoreHandle = EngineStoreHandle<AppCenterStoreState, AppCenterStoreActions>;
 export type AppCenterStoreInstance = EngineStoreInstance<AppCenterStoreState, AppCenterStoreActions>;

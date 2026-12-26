@@ -1,7 +1,7 @@
 import { Context } from '@deepseek-ai/cordis';
 import { type PluginScopes } from '../shared/types.js';
 import { TYPERT, TYPERT_REMOTE } from '../shared/typert.js';
-import { AppCapabilitiesManager } from './app-capabilities.js';
+import { AppCapabilitiesManager, DELEGATE_TO_DSH_TOOL_NAME, toDshToolJsonSchema } from './app-capabilities.js';
 import { CapabilityBridge } from './bridge.js';
 import { HelperManager } from './helper-manager.js';
 import { AppInstaller } from './installer.js';
@@ -9,7 +9,7 @@ import { LiveActivityTracker } from './live-activity.js';
 import { packageApp, type PackageAppResult } from './packager.js';
 import { PermissionManager } from './permissions.js';
 import { AppRegistry } from './registry.js';
-import { AppCenterAppsService, AppCenterBuildsService, AppCenterEventHub, AppCenterHelperService, AppCenterService, AppCenterSettingsService, type AppLifecycleHook, type InstallSourceProvider } from './services.js';
+import { AppCenterAppsService, AppCenterBuildsService, AppCenterCapabilitiesService, AppCenterEventHub, AppCenterHelperService, AppCenterService, AppCenterSettingsService, type AppLifecycleHook, type InstallSourceProvider } from './services.js';
 export declare function isAppCenterAgent(registry: AppRegistry, agent: unknown): boolean;
 export declare function isAppCenterPtcContext(registry: AppRegistry, ptcCtx: {
     sessionId?: string;
@@ -66,6 +66,7 @@ export declare function mountAppCenterServices(ctx: Context, options?: CreateApp
     builds: AppCenterBuildsService;
     helper: AppCenterHelperService;
     settings: AppCenterSettingsService;
+    capabilitiesService: AppCenterCapabilitiesService;
     appCenter: AppCenterService;
     dispose: () => Promise<void>;
 };
@@ -97,9 +98,9 @@ export declare function reloadAppUiById(appId: string, options?: {
     pids: number[];
     built?: boolean;
 };
-export { AppCapabilitiesManager, AppCenterAppsService, AppCenterBuildsService, AppCenterEventHub, AppCenterHelperService, AppCenterService, AppCenterSettingsService, AppInstaller, AppRegistry, CapabilityBridge, HelperManager, LiveActivityTracker, PermissionManager, TYPERT, TYPERT_REMOTE, packageApp, type AppLifecycleHook, type InstallSourceProvider, };
+export { AppCapabilitiesManager, AppCenterAppsService, AppCenterBuildsService, AppCenterCapabilitiesService, AppCenterEventHub, AppCenterHelperService, AppCenterService, AppCenterSettingsService, AppInstaller, AppRegistry, CapabilityBridge, DELEGATE_TO_DSH_TOOL_NAME, HelperManager, LiveActivityTracker, PermissionManager, TYPERT, TYPERT_REMOTE, packageApp, toDshToolJsonSchema, type AppLifecycleHook, type InstallSourceProvider, };
 export { buildHelperInfoPlist, HELPER_BUNDLE_ID } from './helper-manager.js';
-export { AsyncConcurrencyQueue, parseStrictJsonOutput, resolveAppModelsState, resolveDefaultAppModels, } from './bridge.js';
+export { AsyncConcurrencyQueue, parseStrictJsonOutput, resolveAppModelsState, resolveDefaultAppModels, resolveWorkflowTemplate, } from './bridge.js';
 export { compareSemver, installBuiltinApp, listBuiltinApps, readBuiltinAppManifest } from './builtins.js';
 export { extractArchiveSafely, parseGitHubLocation, parseNpmSpec, pickLocalInstallPathMacOS, validateArchiveEntries, } from './installer.js';
 export { assertSafePublicUrl, injectEmbedBootstrapScript, isPrivateOrReservedIp, netFetchProxy, resolveJailedFile, } from './bridge-system.js';

@@ -18,6 +18,7 @@ import {
   type EngineStoreHandle,
   type EngineStoreInstance,
 } from '@deepseek-ai/dsh-client-store'
+import { enqueueToastItem, type ToastItem } from './Toast'
 import {
   CURRENT_ONBOARDING_VERSION,
   DEFAULT_LLM_MAX_CONCURRENCY,
@@ -25,6 +26,7 @@ import {
   normalizeLlmMaxConcurrency,
   normalizePluginScopes,
   type ActiveBuildSummary,
+  type AppCapabilityCatalogEntry,
   type AppCenterStatePayload,
   type AppModelsState,
   type AppSummary,
@@ -32,6 +34,7 @@ import {
   type BuiltinAppCatalogItem,
   type CapabilityApprovalRequest,
   type DefaultCuaPolicy,
+  type DelegatedSessionInfo,
   type ExposedCapabilityInfo,
   type GlobalHotkeyBinding,
   type HelperStatusInfo,
@@ -86,6 +89,8 @@ export interface AppCenterStoreState {
   pendingNav: PendingNavIntent | null
   hiddenSessionIds: string[]
   exposedCapabilities: ExposedCapabilityInfo[]
+  capabilityCatalog: AppCapabilityCatalogEntry[]
+  delegatedSessions: DelegatedSessionInfo[]
   speechAvailable: boolean
 
   // UI view & modal state
@@ -97,6 +102,7 @@ export interface AppCenterStoreState {
   installModalOpen: boolean
   editingApp: AppSummary | null
   notice: AppCenterNotice | null
+  toasts: ToastItem[]
 }
 
 export type AppCenterStoreActions = {
@@ -138,11 +144,21 @@ export type AppCenterStoreActions = {
     draft: AppCenterStoreState,
     capabilities: ExposedCapabilityInfo[],
   ) => void
+  setCapabilityCatalog: (
+    draft: AppCenterStoreState,
+    apps: AppCapabilityCatalogEntry[],
+  ) => void
+  upsertDelegatedSession: (
+    draft: AppCenterStoreState,
+    session: DelegatedSessionInfo,
+  ) => void
   setLoading: (draft: AppCenterStoreState, loading: boolean) => void
   setView: (draft: AppCenterStoreState, view: AppCenterPageView) => void
   setInstallModalOpen: (draft: AppCenterStoreState, open: boolean) => void
   setEditingApp: (draft: AppCenterStoreState, app: AppSummary | null) => void
   setNotice: (draft: AppCenterStoreState, notice: AppCenterNotice | null) => void
+  pushToast: (draft: AppCenterStoreState, kind: 'status' | 'error', text: string) => void
+  dismissToast: (draft: AppCenterStoreState, id: string) => void
 }
 
 export type AppCenterStoreHandle = EngineStoreHandle<AppCenterStoreState, AppCenterStoreActions>
@@ -179,6 +195,8 @@ export function createInitialAppCenterState(
     pendingNav: null,
     hiddenSessionIds: [],
     exposedCapabilities: [],
+    capabilityCatalog: [],
+    delegatedSessions: [],
     speechAvailable: false,
 
     loading: true,
@@ -189,6 +207,7 @@ export function createInitialAppCenterState(
     installModalOpen: false,
     editingApp: null,
     notice: null,
+    toasts: [],
   }
 }
 
@@ -340,6 +359,17 @@ export function createAppCenterStore(options?: CreateAppCenterStoreOptions): {
       setExposedCapabilities: (draft, capabilities) => {
         draft.exposedCapabilities = capabilities
       },
+      setCapabilityCatalog: (draft, apps) => {
+        draft.capabilityCatalog = apps
+      },
+      upsertDelegatedSession: (draft, session) => {
+        const idx = draft.delegatedSessions.findIndex((s) => s.sessionId === session.sessionId)
+        if (idx >= 0) {
+          draft.delegatedSessions[idx] = session
+        } else {
+          draft.delegatedSessions.unshift(session)
+        }
+      },
       setLoading: (draft, loading) => {
         draft.loading = loading
       },
@@ -360,6 +390,15 @@ export function createAppCenterStore(options?: CreateAppCenterStoreOptions): {
       },
       setNotice: (draft, notice) => {
         draft.notice = notice
+        if (notice && notice.text.trim()) {
+          draft.toasts = enqueueToastItem(draft.toasts, notice.kind, notice.text)
+        }
+      },
+      pushToast: (draft, kind, text) => {
+        draft.toasts = enqueueToastItem(draft.toasts, kind, text)
+      },
+      dismissToast: (draft, id) => {
+        draft.toasts = draft.toasts.filter((item) => item.id !== id)
       },
     },
   })

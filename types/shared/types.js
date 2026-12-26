@@ -70,6 +70,41 @@ function normalizeCapabilities(input) {
   };
 }
 var ACTION_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+var DEFAULT_ACTION_EXPOSURE = {
+  allowOtherApps: true,
+  allowDsh: false,
+  allowPlugins: true
+};
+function resolveActionExposure(action, override) {
+  return {
+    allowOtherApps: typeof override?.allowOtherApps === "boolean" ? override.allowOtherApps : typeof action.allowOtherApps === "boolean" ? action.allowOtherApps : DEFAULT_ACTION_EXPOSURE.allowOtherApps,
+    allowDsh: typeof override?.allowDsh === "boolean" ? override.allowDsh : typeof action.allowDsh === "boolean" ? action.allowDsh : DEFAULT_ACTION_EXPOSURE.allowDsh,
+    allowPlugins: typeof override?.allowPlugins === "boolean" ? override.allowPlugins : typeof action.allowPlugins === "boolean" ? action.allowPlugins : DEFAULT_ACTION_EXPOSURE.allowPlugins
+  };
+}
+function sanitizeToolToken(raw) {
+  const cleaned = String(raw || "").replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+  return cleaned || "x";
+}
+function shortStableHash(input) {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36).padStart(7, "0").slice(0, 7);
+}
+function buildDshToolName(appId, actionName) {
+  const appPart = sanitizeToolToken(appId);
+  const actionPart = sanitizeToolToken(actionName);
+  const raw = `app_${appPart}__${actionPart}`;
+  if (raw.length <= 64) return raw;
+  const suffix = `_${shortStableHash(`${appId}::${actionName}`)}`;
+  const maxBody = 64 - suffix.length;
+  const appBudget = Math.min(appPart.length, Math.max(8, Math.floor((maxBody - 6) / 2)));
+  const actionBudget = Math.max(8, maxBody - 6 - appBudget);
+  return `app_${appPart.slice(0, appBudget)}__${actionPart.slice(0, actionBudget)}${suffix}`;
+}
 function normalizeProvidesConfig(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
   const rec = raw;
@@ -81,6 +116,7 @@ function normalizeProvidesConfig(raw) {
     const a = item;
     const name = typeof a.name === "string" ? a.name.trim() : "";
     if (!name || !ACTION_NAME_PATTERN.test(name) || seen.has(name)) continue;
+    const title = typeof a.title === "string" && a.title.trim() ? a.title.trim() : void 0;
     const mode = a.mode === "ui-rpc" ? "ui-rpc" : "headless";
     const description = typeof a.description === "string" && a.description.trim() ? a.description.trim() : `${name} action`;
     const handler = typeof a.handler === "string" && a.handler.trim() ? a.handler.trim() : void 0;
@@ -93,6 +129,7 @@ function normalizeProvidesConfig(raw) {
     seen.add(name);
     actions.push({
       name,
+      ...title ? { title } : {},
       description,
       mode,
       ...handler ? { handler } : {},
@@ -100,7 +137,10 @@ function normalizeProvidesConfig(raw) {
       ...timeoutMs !== void 0 ? { timeoutMs } : {},
       inputSchema,
       ...outputSchema ? { outputSchema } : {},
-      readOnly
+      readOnly,
+      ...typeof a.allowOtherApps === "boolean" ? { allowOtherApps: a.allowOtherApps } : {},
+      ...typeof a.allowDsh === "boolean" ? { allowDsh: a.allowDsh } : {},
+      ...typeof a.allowPlugins === "boolean" ? { allowPlugins: a.allowPlugins } : {}
     });
   }
   return actions.length > 0 ? { actions } : void 0;
@@ -112,6 +152,7 @@ export {
   APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY,
   APP_CENTER_SKIP_VERIFY_STORAGE_KEY,
   CURRENT_ONBOARDING_VERSION,
+  DEFAULT_ACTION_EXPOSURE,
   DEFAULT_LLM_MAX_CONCURRENCY,
   DEFAULT_PLUGIN_SCOPES,
   HIGH_RISK_CAPABILITIES,
@@ -119,10 +160,12 @@ export {
   MIN_LLM_MAX_CONCURRENCY,
   PRESET_ORDINARY_ID,
   PRESET_PROFESSIONAL_ID,
+  buildDshToolName,
   deriveHasMainView,
   normalizeCapabilities,
   normalizeLlmMaxConcurrency,
   normalizePluginScopes,
   normalizeProvidesConfig,
+  resolveActionExposure,
   resolveDisplayMode
 };

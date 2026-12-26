@@ -1139,6 +1139,98 @@
     }, Math.max(900, durationMs))
   }
 
+  /* ---------------- DSH Research Delegation Jump Card ---------------- */
+  function shortenHomePath(p) {
+    const raw = String(p || '').trim()
+    if (!raw) return ''
+    return raw.replace(/^\/Users\/[^/]+(?=\/|$)/, '~')
+  }
+
+  function renderDelegationCard(session, opts = {}) {
+    if (typeof document === 'undefined') {
+      throw new Error('DSHUI.renderDelegationCard requires a DOM document.')
+    }
+    const info = session && typeof session === 'object' ? session : {}
+    const sessionId = String(info.sessionId || '').trim()
+    const title = String(info.title || 'DSH 深度研究任务').trim()
+    const cwd = String(info.cwd || '').trim()
+    const shortCwd = shortenHomePath(cwd)
+    const isRunning = info.running !== false
+    const compact = opts && opts.compact === true
+    const ctaLabel =
+      typeof opts?.ctaLabel === 'string' && opts.ctaLabel.trim()
+        ? opts.ctaLabel.trim()
+        : '前往 DSH 查看 →'
+
+    const card = document.createElement('div')
+    card.className = `dsh-delegation-card${compact ? ' dsh-delegation-card--compact' : ''}`
+    if (sessionId) card.dataset.sessionId = sessionId
+
+    const header = document.createElement('div')
+    header.className = 'dsh-delegation-card-head'
+
+    const badgeRow = document.createElement('div')
+    badgeRow.className = 'dsh-delegation-card-badges'
+
+    const badge = document.createElement('span')
+    badge.className = 'dsh-delegation-badge'
+    badge.textContent = 'DSH 深度研究'
+    badgeRow.appendChild(badge)
+
+    const status = document.createElement('span')
+    status.className = `dsh-delegation-status${isRunning ? ' is-running' : ''}`
+    status.textContent = isRunning ? '已启动' : '已委派'
+    badgeRow.appendChild(status)
+
+    header.appendChild(badgeRow)
+
+    const openBtn = document.createElement('button')
+    openBtn.type = 'button'
+    openBtn.className = 'dsh-btn dsh-btn-primary dsh-btn-sm dsh-delegation-open-btn'
+    openBtn.textContent = ctaLabel
+    openBtn.addEventListener('click', (ev) => {
+      ev.preventDefault?.()
+      ev.stopPropagation?.()
+      if (typeof opts?.onOpen === 'function') {
+        opts.onOpen(info)
+        return
+      }
+      if (sessionId && root.DSHApp?.dsh?.openSession) {
+        Promise.resolve(root.DSHApp.dsh.openSession(sessionId)).catch((err) => {
+          toast(`无法跳转到 DSH 会话: ${err?.message || err}`, 'error')
+        })
+      }
+    })
+    header.appendChild(openBtn)
+    card.appendChild(header)
+
+    const titleEl = document.createElement('div')
+    titleEl.className = 'dsh-delegation-card-title'
+    titleEl.textContent = title
+    card.appendChild(titleEl)
+
+    if (shortCwd) {
+      const metaRow = document.createElement('div')
+      metaRow.className = 'dsh-delegation-card-meta'
+      const pathPill = document.createElement('span')
+      pathPill.className = 'dsh-delegation-path'
+      pathPill.title = cwd
+      pathPill.textContent = shortCwd
+      metaRow.appendChild(pathPill)
+      card.appendChild(metaRow)
+    }
+
+    if (!compact && typeof info.prompt === 'string' && info.prompt.trim()) {
+      const promptEl = document.createElement('div')
+      promptEl.className = 'dsh-delegation-card-prompt'
+      const trimmed = info.prompt.trim().replace(/\s+/g, ' ')
+      promptEl.textContent = trimmed.length > 140 ? `${trimmed.slice(0, 139)}…` : trimmed
+      card.appendChild(promptEl)
+    }
+
+    return card
+  }
+
   if (typeof customElements !== 'undefined') {
     if (!customElements.get('dsh-file-picker')) customElements.define('dsh-file-picker', DshFilePicker)
     if (!customElements.get('dsh-voice-input')) customElements.define('dsh-voice-input', DshVoiceInput)
@@ -1150,5 +1242,6 @@
   root.DSHUI = {
     __initialized: true,
     toast,
+    renderDelegationCard,
   }
 })(typeof globalThis !== 'undefined' ? globalThis : window)

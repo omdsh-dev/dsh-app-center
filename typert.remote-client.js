@@ -36,14 +36,24 @@ var PluginScopesSchema = z.object({
   betterAsk: PluginScopeModeSchema.describe("Scope for dsh-better-ask-user."),
   visualChat: PluginScopeModeSchema.optional().describe("Legacy visual chat scope.")
 }).describe("Dynamic scope configuration for companion plugins.");
-var GlobalHotkeyActionSchema = z.enum(["toggle-floating", "focus-app", "custom"]).describe("Action triggered by a centralized global shortcut.");
+var GlobalHotkeyActionSchema = z.enum(["toggle-floating", "focus-app", "workflow", "custom"]).describe("Action triggered by a centralized global shortcut.");
+var HotkeyWorkflowStepSchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier providing the capability."),
+  action: z.string().min(1).describe("Target capability action name."),
+  input: z.record(z.string(), z.unknown()).optional().describe("Optional JSON input object; supports {{prev...}} and {{steps[i]...}} templates."),
+  label: z.string().optional().describe("Human-readable label for this workflow step.")
+}).describe("One capability step in a composable hotkey workflow.");
 var GlobalHotkeyBindingSchema = z.object({
   id: z.string().min(1).describe("Stable hotkey binding identifier."),
   appId: z.string().min(1).describe("Owning app identifier."),
   shortcut: z.string().min(1).describe("Accelerator chord, e.g. CommandOrControl+Shift+Space."),
   action: GlobalHotkeyActionSchema,
   label: z.string().describe("Human-readable label for Settings UI."),
-  enabled: z.boolean().describe("Whether this shortcut is actively registered in Helper.")
+  enabled: z.boolean().describe("Whether this shortcut is actively registered in Helper."),
+  builtin: z.boolean().optional().describe("True for app.json default hotkeys (cannot be deleted, only disabled/rebound/reset)."),
+  defaultShortcut: z.string().optional().describe("Original default shortcut declared in app.json for reset."),
+  prompt: z.string().optional().describe("Optional natural-language prompt describing a user-created workflow shortcut."),
+  steps: z.array(HotkeyWorkflowStepSchema).optional().describe("Sequential capability invocation steps when action is workflow.")
 }).describe("One centralized global hotkey binding managed by DSH App Center Helper.");
 var HotkeyConflictInfoSchema = z.object({
   id: z.string().describe("Conflicting binding identifier."),
@@ -76,8 +86,30 @@ var AppSourceMetadataSchema = z.object({
 }).describe("Provenance metadata describing where an app came from.");
 var AppProvidedActionModeSchema = z.enum(["headless", "ui-rpc"]).describe("Execution mode: isolated Node headless script or live UI WebSocket RPC.");
 var AppProvidedActionWakeModeSchema = z.enum(["auto", "sidebar", "floating", "app", "none"]).describe("How App Center wakes an offline ui-rpc app before dispatching.");
+var ActionExposureFlagsSchema = z.object({
+  allowOtherApps: z.boolean().describe("Allow other App Center APPs to discover and invoke this capability."),
+  allowDsh: z.boolean().describe("Register this capability as an independent DSH Agent tool (default false)."),
+  allowPlugins: z.boolean().describe("Expose this capability to other DSH plugins via appCenterCapabilities.")
+}).describe("Per-capability exposure policy flags.");
+var ActionExposurePatchSchema = ActionExposureFlagsSchema.partial().describe(
+  "Partial update to a capability action\u2019s exposure flags."
+);
+var CallOtherAppsScopeSchema = z.enum(["all", "selected"]).describe("Whether an APP may call all enabled target APPs or only selected target APPs/actions.");
+var AppAllowedTargetSchema = z.object({
+  appId: z.string().min(1).describe("Allowed target app identifier."),
+  actions: z.array(z.string().min(1)).optional().describe("Optional specific action allowlist; omit or leave empty to cover the whole target app.")
+}).describe("One target entry in a 2-level caller allowlist.");
+var ResolvedAppCapabilityPolicySchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier."),
+  actions: z.record(z.string(), ActionExposureFlagsSchema).describe("Resolved exposure flags per declared action."),
+  allowCallOtherApps: z.boolean().describe("Whether this app is allowed to invoke capabilities exposed by other apps."),
+  callOtherAppsScope: CallOtherAppsScopeSchema,
+  allowedTargets: z.array(AppAllowedTargetSchema).describe("Target allowlist when callOtherAppsScope is selected."),
+  allowDshDelegation: z.boolean().describe("Whether this app is allowed to delegate heavy research tasks to DSH main sessions.")
+}).describe("Complete resolved capability exposure & outbound delegation policy for one app.");
 var AppProvidedActionSchema = z.object({
-  name: z.string().min(1).describe("Action method name exposed under app.<appId>/<name>."),
+  name: z.string().min(1).describe("Action method name exposed by this app."),
+  title: z.string().optional().describe("Optional human-readable friendly label."),
   description: z.string().describe("Human and agent-readable description of what the action does."),
   mode: AppProvidedActionModeSchema,
   handler: z.string().optional().describe("Relative path inside appDir to the headless Node script (required for headless)."),
@@ -85,7 +117,10 @@ var AppProvidedActionSchema = z.object({
   timeoutMs: z.number().int().positive().max(6e4).optional().describe("Timeout in milliseconds."),
   inputSchema: z.record(z.string(), z.unknown()).describe("JSON Schema for the action input."),
   outputSchema: z.record(z.string(), z.unknown()).optional().describe("Optional JSON Schema for the action output."),
-  readOnly: z.boolean().optional().describe("Whether the action is side-effect free.")
+  readOnly: z.boolean().optional().describe("Whether the action is side-effect free."),
+  allowOtherApps: z.boolean().optional().describe("Default exposure to other App Center apps (default true)."),
+  allowDsh: z.boolean().optional().describe("Default exposure as a DSH Agent tool (default false)."),
+  allowPlugins: z.boolean().optional().describe("Default exposure to other DSH plugins (default true).")
 }).describe("One capability action declared in app.json provides.actions.");
 var AppProvidesConfigSchema = z.object({
   actions: z.array(AppProvidedActionSchema).describe("Exposed capability actions.")
@@ -93,9 +128,8 @@ var AppProvidesConfigSchema = z.object({
 var ExposedCapabilityInfoSchema = z.object({
   appId: z.string().describe("Owning app identifier."),
   appName: z.string().describe("Owning app display name."),
-  namespace: z.string().describe("Dynamic Typert namespace (app.<appId>)."),
-  endpoint: z.string().describe("Canonical Typert endpoint (app.<appId>/<action>)."),
   action: z.string().describe("Action name."),
+  title: z.string().optional().describe("Friendly display title."),
   description: z.string().describe("Action description."),
   mode: AppProvidedActionModeSchema,
   wakeMode: AppProvidedActionWakeModeSchema.optional(),
@@ -103,8 +137,32 @@ var ExposedCapabilityInfoSchema = z.object({
   readOnly: z.boolean(),
   inputSchema: z.record(z.string(), z.unknown()),
   outputSchema: z.record(z.string(), z.unknown()).optional(),
+  exposure: ActionExposureFlagsSchema,
+  dshToolName: z.string().optional().describe("Registered DSH Agent tool name when allowDsh is enabled."),
   online: z.boolean().describe("True when ready to accept calls without waking.")
 }).describe("Runtime descriptor for one capability action exposed by an installed app.");
+var AppCapabilityCatalogEntrySchema = z.object({
+  appId: z.string().describe("Installed app identifier."),
+  appName: z.string().describe("Installed app display name."),
+  description: z.string().describe("Installed app description."),
+  version: z.string().describe("Installed app version."),
+  iconSvg: z.string().optional(),
+  iconDataUrl: z.string().optional(),
+  online: z.boolean().describe("Whether the app UI Bridge WS is currently connected."),
+  capabilities: z.array(ExposedCapabilityInfoSchema).describe("Exposed capabilities for this app.")
+}).describe("One app entry in the unified capability catalog.");
+var DelegatedSessionInfoSchema = z.object({
+  sessionId: z.string().describe("Visible DSH main session identifier."),
+  appId: z.string().describe("Originating App Center app identifier."),
+  appName: z.string().describe("Originating app display name."),
+  title: z.string().describe("Human-readable delegated session title."),
+  cwd: z.string().describe("Workspace directory where DSH executes the delegated task."),
+  preset: z.string().describe("DSH agent preset used for the delegated session."),
+  prompt: z.string().optional().describe("Initial task prompt sent to DSH."),
+  running: z.boolean().optional().describe("Whether the delegated DSH session is currently running."),
+  createdAt: z.string().describe("ISO-8601 creation timestamp."),
+  updatedAt: z.string().optional().describe("ISO-8601 last-update timestamp.")
+}).describe("Metadata for a visible DSH main session delegated by an App Center app.");
 var CapabilityInvokeOptionsSchema = z.object({
   autoWake: z.boolean().optional().describe("Automatically wake/navigate to offline ui-rpc apps (default true)."),
   timeoutMs: z.number().int().positive().max(6e4).optional().describe("Per-invocation timeout override in milliseconds.")
@@ -428,6 +486,19 @@ var AppCenterStreamEventSchema = z.discriminatedUnion("type", [
     timestamp: z.number()
   }),
   z.object({
+    type: z.literal("open-session"),
+    sessionId: z.string(),
+    appId: z.string().optional(),
+    title: z.string().optional(),
+    cwd: z.string().optional(),
+    timestamp: z.number()
+  }),
+  z.object({
+    type: z.literal("delegated-session-created"),
+    session: DelegatedSessionInfoSchema,
+    timestamp: z.number()
+  }),
+  z.object({
     type: z.literal("build-activity"),
     sessionId: z.string(),
     appId: z.string().optional(),
@@ -517,10 +588,17 @@ var PickLocalInstallPathRequestSchema = z.object({
   kind: z.enum(["directory", "archive"]).describe("Whether to pick a folder or archive file.")
 });
 var PickLocalInstallPathResultSchema = z.object({ path: z.string().nullable() });
-var ListExposedCapabilitiesRequestSchema = z.object({
-  appId: z.string().optional().describe("Optional appId filter to list capabilities for one app.")
+var ListCapabilityCatalogRequestSchema = z.object({
+  includeDisabled: z.boolean().optional().describe("Owner-only: include capabilities where allowPlugins is false.")
 });
-var ListExposedCapabilitiesResultSchema = z.object({
+var ListCapabilityCatalogResultSchema = z.object({
+  apps: z.array(AppCapabilityCatalogEntrySchema)
+});
+var ListCapabilitiesRequestSchema = z.object({
+  appId: z.string().optional().describe("Optional appId filter to list capabilities for one app."),
+  includeDisabled: z.boolean().optional().describe("Owner-only: include capabilities where allowPlugins is false.")
+});
+var ListCapabilitiesResultSchema = z.object({
   capabilities: z.array(ExposedCapabilityInfoSchema)
 });
 var GetCapabilitySchemaRequestSchema = z.object({
@@ -535,6 +613,25 @@ var InvokeCapabilityRequestSchema = z.object({
   action: z.string().min(1).describe("Target exposed action name."),
   input: z.unknown().optional().describe("JSON input validated against the action inputSchema."),
   options: CapabilityInvokeOptionsSchema.optional()
+});
+var GetCapabilityPolicyRequestSchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier.")
+});
+var GetCapabilityPolicyResultSchema = z.object({
+  appId: z.string(),
+  policy: ResolvedAppCapabilityPolicySchema
+});
+var UpdateCapabilityPolicyRequestSchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier."),
+  actions: z.record(z.string(), ActionExposurePatchSchema).optional(),
+  allowCallOtherApps: z.boolean().optional(),
+  callOtherAppsScope: CallOtherAppsScopeSchema.optional(),
+  allowedTargets: z.array(AppAllowedTargetSchema).optional(),
+  allowDshDelegation: z.boolean().optional()
+});
+var UpdateCapabilityPolicyResultSchema = z.object({
+  appId: z.string(),
+  policy: ResolvedAppCapabilityPolicySchema
 });
 var StartCreateRequestSchema = z.object({
   idea: z.string().min(1).describe("User prompt describing the app to create."),
@@ -617,6 +714,16 @@ var CloseAppFloatingRequestSchema = z.object({ appId: z.string().min(1) });
 var AppFloatingResultSchema = z.object({
   ok: z.boolean(),
   visible: z.boolean()
+});
+var PlanHotkeyWorkflowRequestSchema = z.object({
+  appId: z.string().min(1).describe("Owning app identifier whose callable capabilities will be composed."),
+  instruction: z.string().min(1).describe("Natural-language description of what the shortcut should do.")
+});
+var PlanHotkeyWorkflowResultSchema = z.object({
+  label: z.string().describe("Suggested short display label for the workflow shortcut."),
+  summary: z.string().describe("Human-readable summary explaining what the composed workflow does."),
+  steps: z.array(HotkeyWorkflowStepSchema).describe("Ordered validated capability steps."),
+  usedAi: z.boolean().describe("True when planned via LLM, false when produced by deterministic fallback.")
 });
 var SetModeRequestSchema = z.object({ mode: UserModeSchema });
 var SetModeResultSchema = z.object({ mode: UserModeSchema });
@@ -845,27 +952,50 @@ var APP_CENTER_REMOTE_SPEC = {
       PickLocalInstallPathRequestSchema,
       PickLocalInstallPathResultSchema
     ),
-    "appCenterApps/listExposedCapabilities": unaryWithRequest(
-      "appCenterApps",
-      "listExposedCapabilities",
-      "List all dynamically registered per-APP exposed capability actions.",
-      ListExposedCapabilitiesRequestSchema,
-      ListExposedCapabilitiesResultSchema,
+    // Domain 5: appCenterCapabilities (Unified Plugin & Policy Capability API)
+    "appCenterCapabilities/listCatalog": unaryWithRequest(
+      "appCenterCapabilities",
+      "listCatalog",
+      "List all installed apps and their plugin-exposed capabilities as a structured catalog.",
+      ListCapabilityCatalogRequestSchema,
+      ListCapabilityCatalogResultSchema,
       { acceptsUndefined: true }
     ),
-    "appCenterApps/getCapabilitySchema": unaryWithRequest(
-      "appCenterApps",
+    "appCenterCapabilities/listCapabilities": unaryWithRequest(
+      "appCenterCapabilities",
+      "listCapabilities",
+      "List exposed capability actions across installed apps (filtered by allowPlugins unless includeDisabled=true as owner).",
+      ListCapabilitiesRequestSchema,
+      ListCapabilitiesResultSchema,
+      { acceptsUndefined: true }
+    ),
+    "appCenterCapabilities/getCapabilitySchema": unaryWithRequest(
+      "appCenterCapabilities",
       "getCapabilitySchema",
-      "Return the full metadata and JSON Schema for one app\u2019s exposed capability action.",
+      "Return metadata, exposure flags, and JSON Schema for one app capability action.",
       GetCapabilitySchemaRequestSchema,
       GetCapabilitySchemaResultSchema
     ),
-    "appCenterApps/invokeCapability": unaryWithRequest(
-      "appCenterApps",
+    "appCenterCapabilities/invokeCapability": unaryWithRequest(
+      "appCenterCapabilities",
       "invokeCapability",
-      "Validate input and invoke an exposed capability action (headless or ui-rpc with auto-wake).",
+      "Enforce allowPlugins policy, validate input, and invoke an exposed app capability action.",
       InvokeCapabilityRequestSchema,
       CapabilityInvokeResultSchema
+    ),
+    "appCenterCapabilities/getPolicy": unaryWithRequest(
+      "appCenterCapabilities",
+      "getPolicy",
+      "Get resolved per-action exposure flags, outbound app allowlist, and DSH delegation policy for one app.",
+      GetCapabilityPolicyRequestSchema,
+      GetCapabilityPolicyResultSchema
+    ),
+    "appCenterCapabilities/updatePolicy": unaryWithRequest(
+      "appCenterCapabilities",
+      "updatePolicy",
+      "Owner-only: persist partial capability exposure, outbound app allowlist, or DSH delegation policy updates and resync DSH tools.",
+      UpdateCapabilityPolicyRequestSchema,
+      UpdateCapabilityPolicyResultSchema
     ),
     // Domain 2: appCenterBuilds
     "appCenterBuilds/startCreate": unaryWithRequest(
@@ -963,6 +1093,13 @@ var APP_CENTER_REMOTE_SPEC = {
       "Close an app\u2019s floating panel via Helper.",
       CloseAppFloatingRequestSchema,
       AppFloatingResultSchema
+    ),
+    "appCenterHelper/planHotkeyWorkflow": unaryWithRequest(
+      "appCenterHelper",
+      "planHotkeyWorkflow",
+      "Plan a composable capability workflow for a global shortcut from natural language.",
+      PlanHotkeyWorkflowRequestSchema,
+      PlanHotkeyWorkflowResultSchema
     ),
     // Domain 4: appCenterSettings
     "appCenterSettings/getState": unaryNoArgs(
@@ -1070,15 +1207,16 @@ var APP_CENTER_PACKAGE_MODEL = {
     {
       key: "appCenter",
       exportName: "AppCenterService",
-      summary: "Aggregate App Center Host facade holding the 4 domain services, direct LLM queue execution, and third-party extension hooks.",
+      summary: "Aggregate App Center Host facade holding the 5 domain services, direct LLM queue execution, and third-party extension hooks.",
       description: "Aggregate Cordis service facade (`ctx.appCenter`) for App Center Host capabilities and extension hooks.",
       tags: [],
       members: [
-        { kind: "property", name: "apps", signature: "readonly apps: AppCenterAppsService", summary: "App lifecycle, install, and per-APP capability service." },
+        { kind: "property", name: "apps", signature: "readonly apps: AppCenterAppsService", summary: "App lifecycle, external installation, and built-in catalog service." },
         { kind: "property", name: "builds", signature: "readonly builds: AppCenterBuildsService", summary: "Creation/iteration session and visual prototype service." },
         { kind: "property", name: "helper", signature: "readonly helper: AppCenterHelperService", summary: "Persistent Helper, centralized hotkeys, and floating panels service." },
         { kind: "property", name: "settings", signature: "readonly settings: AppCenterSettingsService", summary: "Settings, diagnostics, approvals, and live event stream service." },
-        { kind: "property", name: "capabilities", signature: "readonly capabilities: AppCapabilitiesManager", summary: "Per-APP dynamic Cordis + Typert capability registry and dispatcher." },
+        { kind: "property", name: "capabilitiesService", signature: "readonly capabilitiesService: AppCenterCapabilitiesService", summary: "Unified plugin-facing capability catalog, invocation, and policy service." },
+        { kind: "property", name: "capabilities", signature: "readonly capabilities: AppCapabilitiesManager", summary: "Per-APP capability policy engine, DSH tool registry sync, and execution dispatcher." },
         { kind: "method", name: "completeLlm", signature: "completeLlm(options: DirectLlmRequestOptions): Promise<DirectLlmCompleteResult>", summary: "Execute a stateless direct LLM completion via the global concurrency queue." },
         { kind: "method", name: "streamLlm", signature: "streamLlm(options: DirectLlmRequestOptions, onChunk?: (chunk: Record<string, unknown>) => void): Promise<DirectLlmCompleteResult>", summary: "Execute a stateless streaming LLM completion via the global concurrency queue." },
         { kind: "method", name: "registerInstallSourceProvider", signature: "registerInstallSourceProvider(provider: InstallSourceProvider): () => void", summary: "Register a third-party external app installation source provider." },
@@ -1141,6 +1279,20 @@ var APP_CENTER_PACKAGE_MODEL = {
         summary: spec.description
       })),
       types: []
+    },
+    {
+      key: "appCenterCapabilities",
+      exportName: "AppCenterCapabilitiesService",
+      summary: "Unified plugin-facing capability catalog, schema inspection, invocation, and per-APP governance policy management.",
+      description: "TypertRemoteService (`appCenterCapabilities/*`) exposing installed APP capabilities cleanly to DSH plugins without per-APP service sprawl.",
+      tags: [],
+      members: Object.entries(APP_CENTER_REMOTE_SPEC.methods).filter(([ep]) => ep.startsWith("appCenterCapabilities/")).map(([ep, spec]) => ({
+        kind: "method",
+        name: ep.slice("appCenterCapabilities/".length),
+        signature: `@Remote ${ep.slice("appCenterCapabilities/".length)}(${spec.parameters.length > 0 ? "request, signal?" : "signal?"})`,
+        summary: spec.description
+      })),
+      types: []
     }
   ],
   events: [
@@ -1149,8 +1301,10 @@ var APP_CENTER_PACKAGE_MODEL = {
     { name: "app-center/hotkey-triggered", mode: "emit", signature: "(payload: { bindingId: string; appId: string; action: string; shortcut?: string }) => void", summary: "Emitted when a centralized global hotkey fires from Helper.", tags: [] },
     { name: "app-center/approval-requested", mode: "emit", signature: "(request: CapabilityApprovalRequest) => void", summary: "Emitted when a high-risk capability requires user approval.", tags: [] },
     { name: "app-center/plugin-scopes-changed", mode: "emit", signature: "(scopes: PluginScopes) => void", summary: "Emitted when companion plugin scopes (betterPtc/betterAsk) change.", tags: [] },
-    { name: "app-center/capabilities-changed", mode: "emit", signature: "(payload: { appId?: string; capabilities: ExposedCapabilityInfo[] }) => void", summary: "Emitted when exposed per-APP capabilities are registered, updated, or removed.", tags: [] },
+    { name: "app-center/capabilities-changed", mode: "emit", signature: "(payload: { appId?: string; capabilities: ExposedCapabilityInfo[] }) => void", summary: "Emitted when exposed per-APP capabilities or exposure policies change.", tags: [] },
     { name: "app-center/navigate-app", mode: "emit", signature: "(payload: { appId: string; reason?: string }) => void", summary: "Emitted when Host requests Client to focus/open an embedded sidebar app (e.g. ui-rpc auto-wake).", tags: [] },
+    { name: "app-center/open-session", mode: "emit", signature: "(payload: { sessionId: string; appId?: string; title?: string; cwd?: string }) => void", summary: "Emitted when an APP requests DSH Client to jump to a visible main DSH session.", tags: [] },
+    { name: "app-center/delegated-session-created", mode: "emit", signature: "(session: DelegatedSessionInfo) => void", summary: "Emitted when an APP delegates a serious research task into a visible main DSH session.", tags: [] },
     { name: "app-center/hidden-sessions-changed", mode: "emit", signature: "(sessionIds: string[]) => void", summary: "Emitted when hidden app session IDs change.", tags: [] },
     { name: "app-center/pending-nav", mode: "emit", signature: "(nav: PendingNavIntent) => void", summary: "Emitted when a cross-window navigation intent arrives.", tags: [] },
     { name: "app-center/build-activity", mode: "emit", signature: "(payload: { sessionId: string; appId?: string }) => void", summary: "Emitted when build session activity changes.", tags: [] }

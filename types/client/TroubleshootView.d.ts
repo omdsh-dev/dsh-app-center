@@ -12,7 +12,8 @@ export interface TroubleshootViewProps {
     t: TranslateFn;
     initialError?: string;
     fromAppId?: string;
+    onNotify?: (kind: 'status' | 'error', text: string) => void;
     onBack: () => void;
     onFixed?: () => void;
 }
-export declare function TroubleshootView({ api, t, initialError, fromAppId, onBack, onFixed, }: TroubleshootViewProps): React.JSX.Element;
+export declare function TroubleshootView({ api, t, initialError, fromAppId, onNotify, onBack, onFixed, }: TroubleshootViewProps): React.JSX.Element;

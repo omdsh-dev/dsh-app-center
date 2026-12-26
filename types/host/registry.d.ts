@@ -1,4 +1,4 @@
-import { type ActiveBuildSummary, type AppCapabilities, type AppDetail, type AppDisplayMode, type AppFormFactor, type AppManifestV2, type AppModelsConfig, type AppSessionInfo, type AppSessionRole, type AppSummary, type CuaPolicy, type DefaultCuaPolicy, type GlobalHotkeyBinding, type HotkeyConflictInfo, type ModelSelectionChoice, type PendingNavIntent, type PluginScopes, type UserMode } from '../shared/types.js';
+import { type ActiveBuildSummary, type AppCapabilities, type AppCapabilityPolicyOverride, type AppDetail, type AppDisplayMode, type AppFormFactor, type AppManifestV2, type AppModelsConfig, type AppSessionInfo, type AppSessionRole, type AppSummary, type CuaPolicy, type DefaultCuaPolicy, type GlobalHotkeyBinding, type HotkeyConflictInfo, type ModelSelectionChoice, type PendingNavIntent, type PluginScopes, type ResolvedAppCapabilityPolicy, type UserMode } from '../shared/types.js';
 import type { LiveActivityTracker } from './live-activity.js';
 import { type DshHostContext, type DshSessionListEntry } from './types-dsh.js';
 export interface SessionTagRecord {
@@ -9,6 +9,8 @@ export interface SessionTagRecord {
     title?: string;
     initialPrompt?: string;
     hidden?: boolean;
+    delegated?: boolean;
+    cwd?: string;
     preview?: string;
     pinned?: boolean;
     messageCount?: number;
@@ -25,6 +27,7 @@ export interface HostStateFile {
     appModels?: AppModelsConfig;
     llmMaxConcurrency?: number;
     hotkeys?: GlobalHotkeyBinding[];
+    appCapabilityPolicies?: Record<string, AppCapabilityPolicyOverride>;
     updatedAt?: string;
 }
 export declare function deriveFormFactor(manifest: AppManifestV2): AppFormFactor;
@@ -57,6 +60,11 @@ export declare class AppRegistry {
     getOnboardingCompletedVersion(): number;
     getPluginScopes(): PluginScopes;
     setPluginScopes(patch: Partial<PluginScopes>): Required<PluginScopes>;
+    getAppCapabilityPolicyOverride(appId: string): AppCapabilityPolicyOverride;
+    setAppCapabilityPolicyOverride(appId: string, patch: Partial<AppCapabilityPolicyOverride>): AppCapabilityPolicyOverride;
+    deleteAppCapabilityPolicyOverride(appId: string): void;
+    resolveAppCapabilityPolicy(appId: string, manifestOverride?: AppManifestV2 | null): ResolvedAppCapabilityPolicy;
+    private collectManifestDeclaredHotkeys;
     listHotkeys(): GlobalHotkeyBinding[];
     private writeHotkeys;
     setHotkey(binding: GlobalHotkeyBinding): {
@@ -72,6 +80,7 @@ export declare class AppRegistry {
     /**
      * Registers default hotkeys declared in an app's `app.json` (`runtime.hotkeys` and
      * `runtime.floating.shortcut`) without overriding existing user-edited bindings.
+     * Marks them `builtin: true` with `defaultShortcut` (also retroactively upgrading legacy entries).
      * Conflicting shortcuts are added disabled and reported cleanly without throwing.
      */
     registerDefaultHotkeysForApp(manifest: AppManifestV2): {
@@ -156,6 +165,16 @@ export declare class AppRegistry {
     }): SessionTagRecord | null;
     deleteSessionTag(sessionId: string): boolean;
     listHiddenSessionIds(): string[];
+    tagDelegatedSession(sessionId: string, appId: string, info: {
+        title: string;
+        cwd: string;
+        preset: string;
+        prompt?: string;
+    }): SessionTagRecord | null;
+    listDelegatedSessionTags(appId?: string): Array<{
+        sessionId: string;
+        record: SessionTagRecord;
+    }>;
     buildFloatingUrl(manifest: AppManifestV2, bridgeHttpUrl: string, entryOverride?: string): string;
     private resolveSessionCwd;
     discoverAllHostSessions(ctx?: DshHostContext, signal?: AbortSignal): Promise<DshSessionListEntry[]>;
@@ -163,7 +182,10 @@ export declare class AppRegistry {
         build: AppSessionInfo[];
         runtime: AppSessionInfo[];
     }>;
-    private readIconPreview;
+    readIconPreview(appDir: string, iconFile: string): {
+        iconSvg?: string;
+        iconDataUrl?: string;
+    };
     private buildSummary;
     countActiveSubagents(parentSessionId: string, ctx?: DshHostContext, signal?: AbortSignal): Promise<number>;
     listActiveBuilds(ctx?: DshHostContext, prefetchedSessions?: DshSessionListEntry[], liveActivity?: LiveActivityTracker): Promise<ActiveBuildSummary[]>;

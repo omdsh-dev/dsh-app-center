@@ -8,8 +8,9 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { homedir } from 'node:os'
 import type { Duplex } from 'node:stream'
 import { dirname, join, resolve } from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -24,10 +25,12 @@ import {
   type CapabilityInvokeOptions,
   type CapabilityInvokeResult,
   type ContextInjectionRecord,
+  type DelegatedSessionInfo,
   type ExposedCapabilityInfo,
   type ExtractedPtcSubCall,
   type ExtractedSessionMessage,
   type ExtractedToolTrace,
+  type GlobalHotkeyBinding,
   type LlmQueueStats,
   type ModelCatalogPayload,
   type ModelSelectionChoice,
@@ -35,6 +38,7 @@ import {
   type TimelineView,
   type UserMode,
 } from '../shared/types.ts'
+import type { DelegateSessionInput } from './app-capabilities.ts'
 import { appendLiveStreamDraft, type LiveActivityTracker } from './live-activity.ts'
 import type { HelperManager } from './helper-manager.ts'
 import { getBundlePath, launchBundle, SDK_SYNC_FILES } from './packager.ts'
@@ -3086,8 +3090,136 @@ async function collectTtsBytes(result: unknown): Promise<{ pcm: Buffer; sampleRa
 
 /* ---------------- Bridge Server ---------------- */
 
+export interface WorkflowTemplateStepRecord {
+  appId: string
+  action: string
+  ok: boolean
+  result?: unknown
+  error?: string
+}
+
+export interface WorkflowTemplateContext {
+  prev?: WorkflowTemplateStepRecord
+  steps: WorkflowTemplateStepRecord[]
+}
+
+function parseTemplatePathTokens(expr: string): Array<string | number> {
+  const tokens: Array<string | number> = []
+  const re = /([A-Za-z0-9_-]+)|\[(\d+)\]/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(expr)) !== null) {
+    if (match[1] !== undefined) tokens.push(match[1])
+    else if (match[2] !== undefined) tokens.push(Number(match[2]))
+  }
+  return tokens
+}
+
+function walkPath(rootVal: unknown, tokens: Array<string | number>): unknown {
+  let cur: unknown = rootVal
+  for (const tok of tokens) {
+    if (cur === null || cur === undefined) return undefined
+    if (typeof tok === 'number') {
+      if (!Array.isArray(cur)) return undefined
+      cur = cur[tok]
+    } else {
+      if (typeof cur !== 'object') return undefined
+      if (!Object.prototype.hasOwnProperty.call(cur, tok)) return undefined
+      cur = (cur as Record<string, unknown>)[tok]
+    }
+  }
+  return cur
+}
+
+function lookupWorkflowExpression(expr: string, ctx: WorkflowTemplateContext): unknown {
+  const tokens = parseTemplatePathTokens(expr.trim())
+  if (tokens.length === 0) return undefined
+  const head = tokens[0]
+  if (head === 'prev') {
+    if (!ctx.prev) return undefined
+    const rest = tokens.slice(1)
+    if (rest.length === 0) return ctx.prev.result
+    if (rest[0] === 'result') {
+      return walkPath(ctx.prev.result, rest.slice(1))
+    }
+    const fromResult = walkPath(ctx.prev.result, rest)
+    if (fromResult !== undefined) return fromResult
+    return walkPath(ctx.prev, rest)
+  }
+  if (head === 'steps' && typeof tokens[1] === 'number') {
+    const step = ctx.steps[tokens[1]]
+    if (!step) return undefined
+    const rest = tokens.slice(2)
+    if (rest.length === 0) return step.result
+    if (rest[0] === 'result') {
+      return walkPath(step.result, rest.slice(1))
+    }
+    const fromResult = walkPath(step.result, rest)
+    if (fromResult !== undefined) return fromResult
+    return walkPath(step, rest)
+  }
+  return undefined
+}
+
+/**
+ * Resolves `{{prev...}}` and `{{steps[i]...}}` template expressions recursively across
+ * step input objects/arrays. Standalone `{{...}}` string values preserve resolved types;
+ * embedded expressions inside larger strings stringify cleanly.
+ */
+export function resolveWorkflowTemplate(
+  value: unknown,
+  ctx: WorkflowTemplateContext,
+): unknown {
+  if (typeof value === 'string') {
+    const single = /^\{\{\s*([^}]+?)\s*\}\}$/.exec(value)
+    if (single) {
+      return lookupWorkflowExpression(single[1]!, ctx)
+    }
+    if (!value.includes('{{')) return value
+    return value.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_full, expr: string) => {
+      const resolved = lookupWorkflowExpression(expr, ctx)
+      if (resolved === undefined || resolved === null) return ''
+      if (typeof resolved === 'string') return resolved
+      if (typeof resolved === 'number' || typeof resolved === 'boolean') return String(resolved)
+      try {
+        return JSON.stringify(resolved)
+      } catch {
+        return String(resolved)
+      }
+    })
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => resolveWorkflowTemplate(item, ctx))
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const resolved = resolveWorkflowTemplate(v, ctx)
+      if (resolved !== undefined) {
+        out[k] = resolved
+      }
+    }
+    return out
+  }
+  return value
+}
+
+export interface HotkeyExecutionResult {
+  ok: boolean
+  action: string
+  skipped?: boolean
+  results?: CapabilityInvokeResult[]
+  error?: string
+}
+
 export interface BridgeCapabilitiesProvider {
   listExposedCapabilities(appIdFilter?: string): ExposedCapabilityInfo[]
+  listCapabilitiesForApp(callerAppId: string, appIdFilter?: string): ExposedCapabilityInfo[]
+  canAppInvoke(
+    callerAppId: string,
+    targetAppId: string,
+    actionName: string,
+  ): { allowed: boolean; reason?: string }
+  canAppDelegateToDsh(appId: string): boolean
   invokeCapability(
     appId: string,
     action: string,
@@ -3142,6 +3274,13 @@ export interface CapabilityBridgeOptions {
     shortcut?: string
   }) => void
   onHiddenSessionsChanged?: (sessionIds: string[]) => void
+  onOpenSession?: (payload: {
+    sessionId: string
+    appId?: string
+    title?: string
+    cwd?: string
+  }) => void
+  onDelegatedSessionCreated?: (session: DelegatedSessionInfo) => void
 }
 
 interface PendingPanelQuestionEntry {
@@ -3186,6 +3325,13 @@ export class CapabilityBridge {
     shortcut?: string
   }) => void
   private readonly onHiddenSessionsChanged?: (sessionIds: string[]) => void
+  private readonly onOpenSession?: (payload: {
+    sessionId: string
+    appId?: string
+    title?: string
+    cwd?: string
+  }) => void
+  private readonly onDelegatedSessionCreated?: (session: DelegatedSessionInfo) => void
   private readonly buildPanels = new Map<string, { sessionId: string; proc: ChildProcess }>()
   private readonly pendingBuildPanelSessions = new Map<string, string>() // sessionId -> appId (claimed before spawn)
   private readonly pendingPanelQuestions = new Map<string, PendingPanelQuestionEntry>()
@@ -3215,12 +3361,351 @@ export class CapabilityBridge {
     this.onPendingNav = options?.onPendingNav
     this.onHotkeyTriggered = options?.onHotkeyTriggered
     this.onHiddenSessionsChanged = options?.onHiddenSessionsChanged
+    this.onOpenSession = options?.onOpenSession
+    this.onDelegatedSessionCreated = options?.onDelegatedSessionCreated
     this.runtimeFilePath = join(registry.dataDir, 'runtime.json')
     this.attachBuildPanelQuestionListener()
   }
 
   setCapabilitiesProvider(provider: BridgeCapabilitiesProvider | null): void {
     this.capabilitiesProvider = provider
+  }
+
+  private resolveDelegationCwd(
+    rawCwd: string | undefined,
+    fallbackDir: string,
+    createDir: boolean,
+  ): string {
+    const trimmed = typeof rawCwd === 'string' ? rawCwd.trim() : ''
+    let target = fallbackDir
+    if (trimmed) {
+      if (trimmed.includes('\0')) {
+        throw Object.assign(new Error('Invalid cwd path: contains null byte.'), {
+          code: 'INVALID_CWD',
+          status: 400,
+        })
+      }
+      if (trimmed === '~') {
+        target = homedir()
+      } else if (trimmed.startsWith('~/')) {
+        target = resolve(homedir(), trimmed.slice(2))
+      } else {
+        target = resolve(fallbackDir, trimmed)
+      }
+    }
+    const blockedRoots = new Set([
+      '/',
+      '/System',
+      '/usr',
+      '/bin',
+      '/sbin',
+      '/etc',
+      '/private/etc',
+    ])
+    for (const root of blockedRoots) {
+      if (target === root || (root !== '/' && target.startsWith(`${root}/`))) {
+        throw Object.assign(
+          new Error(`Refusing to delegate DSH session into protected system path "${target}".`),
+          { code: 'INVALID_CWD', status: 400 },
+        )
+      }
+    }
+    if (!existsSync(target)) {
+      if (!createDir) {
+        throw Object.assign(new Error(`Target directory does not exist: "${target}".`), {
+          code: 'CWD_NOT_FOUND',
+          status: 400,
+        })
+      }
+      mkdirSync(target, { recursive: true })
+    } else {
+      const st = statSync(target)
+      if (!st.isDirectory()) {
+        throw Object.assign(new Error(`Target cwd is not a directory: "${target}".`), {
+          code: 'INVALID_CWD',
+          status: 400,
+        })
+      }
+    }
+    return target
+  }
+
+  async delegateSessionForApp(
+    appId: string,
+    opts: DelegateSessionInput,
+  ): Promise<DelegatedSessionInfo> {
+    const manifest = this.registry.readManifest(appId)
+    if (!manifest) {
+      throw Object.assign(new Error(`App not found: "${appId}"`), {
+        code: 'APP_NOT_FOUND',
+        status: 404,
+      })
+    }
+    const allowed = this.capabilitiesProvider
+      ? this.capabilitiesProvider.canAppDelegateToDsh(appId)
+      : this.registry.resolveAppCapabilityPolicy(appId, manifest).allowDshDelegation
+    if (!allowed) {
+      throw Object.assign(
+        new Error(`DSH delegation is disabled for app "${manifest.name}" (${appId}).`),
+        { code: 'DSH_DELEGATION_DISABLED', status: 403 },
+      )
+    }
+
+    const promptText = typeof opts?.prompt === 'string' ? opts.prompt.trim() : ''
+    if (!promptText) {
+      throw Object.assign(new Error('prompt is required to delegate a DSH session.'), {
+        code: 'INVALID_PROMPT',
+        status: 400,
+      })
+    }
+
+    const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+    if (!controller) {
+      throw Object.assign(new Error('DSH sessionController is not available.'), {
+        code: 'SERVICE_UNAVAILABLE',
+        status: 503,
+      })
+    }
+
+    const appDir = this.registry.getAppDir(appId)
+    const cwd = this.resolveDelegationCwd(opts.cwd, appDir, opts.createDir !== false)
+    const presetRaw = typeof opts.preset === 'string' ? opts.preset.trim() : 'ptc'
+    const preset =
+      presetRaw === 'standard' || presetRaw === 'minimal' || presetRaw === 'ptc'
+        ? presetRaw
+        : 'ptc'
+
+    const cleanedTitle =
+      typeof opts.title === 'string' ? cleanSessionTitle(opts.title) : ''
+    const title = cleanedTitle || `[${manifest.name}] 研究任务`
+
+    const extraMeta =
+      opts.metadata && typeof opts.metadata === 'object' && !Array.isArray(opts.metadata)
+        ? opts.metadata
+        : {}
+
+    const created = await controller.create({
+      cwd,
+      agentPreset: preset,
+      metadata: {
+        ...extraMeta,
+        dshAppCenter: true,
+        delegatedFromAppId: appId,
+        delegatedResearch: true,
+        hidden: false,
+      },
+    })
+    const sessionId = created.sessionId ?? created.id
+    if (!sessionId) {
+      throw Object.assign(new Error('Failed to obtain sessionId from DSH.'), {
+        code: 'DELEGATE_FAILED',
+        status: 500,
+      })
+    }
+
+    if (typeof controller.rename === 'function') {
+      try {
+        await controller.rename({ sessionId, title })
+      } catch {
+        // best-effort rename
+      }
+    }
+
+    const tagRecord = this.registry.tagDelegatedSession(sessionId, appId, {
+      title,
+      cwd,
+      preset,
+      prompt: promptText,
+    })
+
+    const contextSummary =
+      typeof opts.contextSummary === 'string' ? opts.contextSummary.trim() : ''
+    const combinedPrompt = contextSummary
+      ? `【来源上下文（${manifest.name}）】\n${contextSummary}\n\n【研究任务】\n${promptText}`
+      : promptText
+
+    const promptSignal = new AbortController().signal
+    void Promise.resolve(
+      controller.prompt(
+        {
+          sessionId,
+          requestId: randomUUID(),
+          content: [{ type: 'text', text: combinedPrompt }],
+          mode: 'queue',
+        },
+        promptSignal,
+      ),
+    ).catch(() => {})
+
+    const nowIso = tagRecord?.createdAt ?? new Date().toISOString()
+    const session: DelegatedSessionInfo = {
+      sessionId,
+      appId,
+      appName: manifest.name,
+      title,
+      cwd,
+      preset,
+      prompt: promptText,
+      running: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }
+
+    this.onDelegatedSessionCreated?.(session)
+    if (opts.autoOpen === true) {
+      this.openDshSession(sessionId, appId, { title, cwd })
+    }
+    return session
+  }
+
+  openDshSession(
+    sessionId: string,
+    appId?: string,
+    meta?: { title?: string; cwd?: string },
+  ): void {
+    this.onOpenSession?.({
+      sessionId,
+      ...(appId ? { appId } : {}),
+      ...(meta?.title ? { title: meta.title } : {}),
+      ...(meta?.cwd ? { cwd: meta.cwd } : {}),
+    })
+    if (
+      process.platform === 'darwin' &&
+      process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL !== '1'
+    ) {
+      try {
+        const child = spawn(
+          'osascript',
+          ['-e', 'tell application "System Events" to set frontmost of (first process whose name contains "DSH" or name contains "DeepSeek") to true'],
+          { stdio: 'ignore' },
+        )
+        child.unref()
+      } catch {
+        // non-fatal best-effort focus
+      }
+    }
+  }
+
+  /**
+   * Executes a centralized global hotkey binding (including multi-step composable capability
+   * workflows with cross-app policy checks and `{{prev...}}` / `{{steps[i]...}}` interpolation).
+   */
+  async executeHotkeyBinding(
+    binding: GlobalHotkeyBinding,
+    signal?: AbortSignal,
+  ): Promise<HotkeyExecutionResult> {
+    if (!binding || binding.enabled === false) {
+      return { ok: true, action: binding?.action ?? 'custom', skipped: true }
+    }
+
+    if (binding.action === 'workflow' && Array.isArray(binding.steps) && binding.steps.length > 0) {
+      if (!this.capabilitiesProvider) {
+        return {
+          ok: false,
+          action: 'workflow',
+          error: 'AppCapabilitiesManager is not available.',
+        }
+      }
+      const results: CapabilityInvokeResult[] = []
+      const stepRecords: WorkflowTemplateStepRecord[] = []
+
+      for (const step of binding.steps) {
+        const perm = this.capabilitiesProvider.canAppInvoke(
+          binding.appId,
+          step.appId,
+          step.action,
+        )
+        if (!perm.allowed) {
+          const reason =
+            perm.reason ||
+            `Workflow step "${step.appId}/${step.action}" is not allowed for app "${binding.appId}".`
+          console.warn(`[dsh-app-center] hotkey workflow "${binding.id}" blocked: ${reason}`)
+          return {
+            ok: false,
+            action: 'workflow',
+            results,
+            error: reason,
+          }
+        }
+
+        const resolvedInput = resolveWorkflowTemplate(step.input ?? {}, {
+          prev: stepRecords[stepRecords.length - 1],
+          steps: stepRecords,
+        })
+
+        let outcome: CapabilityInvokeResult
+        try {
+          outcome = await this.capabilitiesProvider.invokeCapability(
+            step.appId,
+            step.action,
+            resolvedInput,
+            { autoWake: true },
+            signal,
+          )
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err)
+          console.warn(
+            `[dsh-app-center] hotkey workflow "${binding.id}" step ${step.appId}/${step.action} threw: ${message}`,
+          )
+          return {
+            ok: false,
+            action: 'workflow',
+            results,
+            error: message,
+          }
+        }
+
+        results.push(outcome)
+        stepRecords.push({
+          appId: step.appId,
+          action: step.action,
+          ok: outcome.ok,
+          result: outcome.result,
+          error: outcome.error,
+        })
+
+        if (!outcome.ok) {
+          const message = outcome.error || `Workflow step "${step.appId}/${step.action}" failed.`
+          console.warn(`[dsh-app-center] hotkey workflow "${binding.id}" failed: ${message}`)
+          return {
+            ok: false,
+            action: 'workflow',
+            results,
+            error: message,
+          }
+        }
+      }
+      return { ok: true, action: 'workflow', results }
+    }
+
+    if (binding.action === 'toggle-floating') {
+      try {
+        await this.toggleAppFloating(binding.appId)
+      } catch {
+        // non-fatal if app missing or helper busy
+      }
+      return { ok: true, action: 'toggle-floating' }
+    }
+
+    if (binding.action === 'focus-app') {
+      const manifest = this.registry.readManifest(binding.appId)
+      if (manifest) {
+        const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir)
+        if (manifest.displayMode === 'app' && existsSync(bundlePath)) {
+          try {
+            launchBundle(bundlePath)
+          } catch {
+            // ignore
+          }
+        } else {
+          const nav = this.registry.writePendingNav({ view: 'detail', appId: binding.appId })
+          this.onPendingNav?.(nav)
+        }
+      }
+      return { ok: true, action: 'focus-app' }
+    }
+
+    return { ok: true, action: binding.action }
   }
 
   hasAppWsClient(appId: string): boolean {
@@ -4263,43 +4748,49 @@ export class CapabilityBridge {
         let handledAction: string | undefined
 
         if (evType === 'hotkey:triggered' && targetAppId) {
-          const action = typeof body.action === 'string' ? body.action.trim() : 'custom'
-          handledAction = action
-          if (action === 'toggle-floating') {
-            try {
-              await this.toggleAppFloating(targetAppId)
-            } catch {
-              // non-fatal if app missing or helper busy
-            }
-          } else if (action === 'focus-app') {
-            const manifest = this.registry.readManifest(targetAppId)
-            if (manifest) {
-              const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir)
-              if (manifest.displayMode === 'app' && existsSync(bundlePath)) {
-                try {
-                  launchBundle(bundlePath)
-                } catch {
-                  // ignore
-                }
-              } else {
-                const nav = this.registry.writePendingNav({ view: 'detail', appId: targetAppId })
-                this.onPendingNav?.(nav)
-              }
-            }
+          const bindingId = typeof body.bindingId === 'string' ? body.bindingId.trim() : ''
+          const rawAction = typeof body.action === 'string' ? body.action.trim() : 'custom'
+          const hotkeys = this.registry.listHotkeys()
+          const matchedBinding =
+            (bindingId ? hotkeys.find((h) => h.id === bindingId) : undefined) ??
+            hotkeys.find((h) => h.appId === targetAppId && h.action === rawAction)
+
+          if (matchedBinding && matchedBinding.enabled === false) {
+            this.sendJson(res, 200, { ok: true, type: evType, skipped: true })
+            return
           }
-          this.onHotkeyTriggered?.({
-            bindingId: typeof body.bindingId === 'string' ? body.bindingId : '',
+
+          const effectiveBinding: GlobalHotkeyBinding = matchedBinding ?? {
+            id: bindingId || `${targetAppId}:${rawAction}`,
             appId: targetAppId,
-            action,
-            shortcut: typeof body.shortcut === 'string' ? body.shortcut : undefined,
+            shortcut: typeof body.shortcut === 'string' ? body.shortcut : '',
+            action:
+              rawAction === 'toggle-floating' ||
+              rawAction === 'focus-app' ||
+              rawAction === 'workflow' ||
+              rawAction === 'custom'
+                ? rawAction
+                : 'custom',
+            label: bindingId || rawAction,
+            enabled: true,
+          }
+
+          handledAction = effectiveBinding.action
+          await this.executeHotkeyBinding(effectiveBinding, signal)
+
+          this.onHotkeyTriggered?.({
+            bindingId: effectiveBinding.id,
+            appId: targetAppId,
+            action: effectiveBinding.action,
+            shortcut: typeof body.shortcut === 'string' ? body.shortcut : effectiveBinding.shortcut,
           })
           this.broadcastToApp(targetAppId, {
             type: 'hotkey:triggered',
-            bindingId: body.bindingId,
-            id: body.bindingId,
+            bindingId: effectiveBinding.id,
+            id: effectiveBinding.id,
             appId: targetAppId,
-            action,
-            shortcut: body.shortcut,
+            action: effectiveBinding.action,
+            shortcut: typeof body.shortcut === 'string' ? body.shortcut : effectiveBinding.shortcut,
             phase: body.phase ?? 'down',
           })
         } else if (evType === 'floating:closed' && targetAppId) {
@@ -4375,7 +4866,7 @@ export class CapabilityBridge {
       if (method === 'GET' && pathname === '/v1/capabilities') {
         const filterAppId = (url.searchParams.get('appId') ?? '').trim() || undefined
         const capabilities = this.capabilitiesProvider
-          ? this.capabilitiesProvider.listExposedCapabilities(filterAppId)
+          ? this.capabilitiesProvider.listCapabilitiesForApp(appId, filterAppId)
           : []
         this.sendJson(res, 200, { ok: true, capabilities })
         return
@@ -4387,6 +4878,15 @@ export class CapabilityBridge {
         const targetAction = decodeURIComponent(capInvokeMatch[2]!)
         if (!this.capabilitiesProvider) {
           this.sendJson(res, 503, { ok: false, error: 'AppCapabilitiesManager is not available.' })
+          return
+        }
+        const permCheck = this.capabilitiesProvider.canAppInvoke(appId, targetAppId, targetAction)
+        if (!permCheck.allowed) {
+          this.sendJson(res, 403, {
+            ok: false,
+            code: 'CAPABILITY_FORBIDDEN',
+            error: permCheck.reason || `Capability "${targetAppId}/${targetAction}" is not allowed.`,
+          })
           return
         }
         const body = await this.readJsonBody(req)
@@ -4424,6 +4924,93 @@ export class CapabilityBridge {
             error: err instanceof Error ? err.message : String(err),
           })
         }
+        return
+      }
+
+      /* -------- DSH Serious Research Delegation (`/v1/dsh/*`) -------- */
+      if (method === 'POST' && pathname === '/v1/dsh/delegate-session') {
+        const body = await this.readJsonBody(req)
+        try {
+          const session = await this.delegateSessionForApp(appId, {
+            title: typeof body.title === 'string' ? body.title : undefined,
+            prompt: typeof body.prompt === 'string' ? body.prompt : '',
+            cwd: typeof body.cwd === 'string' ? body.cwd : undefined,
+            createDir: body.createDir !== false,
+            preset:
+              body.preset === 'standard' || body.preset === 'minimal' || body.preset === 'ptc'
+                ? body.preset
+                : 'ptc',
+            contextSummary:
+              typeof body.contextSummary === 'string' ? body.contextSummary : undefined,
+            metadata:
+              body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata)
+                ? (body.metadata as Record<string, unknown>)
+                : undefined,
+            autoOpen: body.autoOpen === true,
+          })
+          this.sendJson(res, 200, { ok: true, session })
+        } catch (err) {
+          const code =
+            err && typeof err === 'object' && typeof (err as { code?: unknown }).code === 'string'
+              ? ((err as { code: string }).code)
+              : 'DELEGATE_ERROR'
+          const status =
+            err && typeof err === 'object' && typeof (err as { status?: unknown }).status === 'number'
+              ? ((err as { status: number }).status)
+              : 500
+          this.sendJson(res, status, {
+            ok: false,
+            code,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+        return
+      }
+
+      if (method === 'POST' && pathname === '/v1/dsh/open-session') {
+        const body = await this.readJsonBody(req)
+        const targetSessionId =
+          typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
+        if (!targetSessionId) {
+          this.sendJson(res, 400, {
+            ok: false,
+            code: 'INVALID_SESSION_ID',
+            error: 'sessionId is required.',
+          })
+          return
+        }
+        const tag = this.registry.getSessionTag(targetSessionId)
+        this.openDshSession(targetSessionId, appId, {
+          title: tag?.title,
+          cwd: tag?.cwd,
+        })
+        this.sendJson(res, 200, { ok: true, sessionId: targetSessionId })
+        return
+      }
+
+      if (method === 'GET' && pathname === '/v1/dsh/delegated-sessions') {
+        const manifest = this.registry.readManifest(appId)
+        const appName = manifest?.name ?? appId
+        const tagged = this.registry.listDelegatedSessionTags(appId)
+        const hostSessions = await this.registry.discoverAllHostSessions(this.ctx, signal)
+        const runningById = new Map<string, boolean>()
+        for (const hs of hostSessions) {
+          const sid = hs.id ?? hs.sessionId
+          if (sid) runningById.set(sid, Boolean(hs.running))
+        }
+        const sessions: DelegatedSessionInfo[] = tagged.map(({ sessionId: sid, record }) => ({
+          sessionId: sid,
+          appId: record.appId,
+          appName,
+          title: record.title || `[${appName}] 研究任务`,
+          cwd: record.cwd || this.registry.getAppDir(appId),
+          preset: record.presetId || 'ptc',
+          ...(record.initialPrompt ? { prompt: record.initialPrompt } : {}),
+          running: runningById.get(sid) ?? false,
+          createdAt: record.createdAt,
+          ...(record.updatedAt ? { updatedAt: record.updatedAt } : {}),
+        }))
+        this.sendJson(res, 200, { ok: true, sessions })
         return
       }
 

@@ -1819,6 +1819,7 @@ body.pr-embedded .pr-topbar {
 }
 
 .pr-qa-shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -1826,10 +1827,258 @@ body.pr-embedded .pr-topbar {
   min-height: 0;
 }
 
+.pr-qa-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .pr-qa-output-view {
   flex: 1;
   min-height: 0;
   height: 100%;
+}
+
+/* ==========================================================================
+ * DSH Serious Research / Paper Reproduction Delegation UI & Jump Cards
+ * ========================================================================== */
+.pr-delegate-trigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--ui-line-1);
+  border-radius: 7px;
+  background: var(--ui-bg-subtle);
+  color: var(--ui-ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms var(--ui-ease), color 120ms var(--ui-ease), border-color 120ms var(--ui-ease);
+}
+
+.pr-delegate-trigger:hover,
+.pr-delegate-trigger.is-active {
+  background: var(--ui-accent-soft);
+  border-color: transparent;
+  color: var(--ui-accent);
+}
+
+.pr-delegation-stream-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pr-delegation-card {
+  background: var(--ui-bg-subtle);
+  box-shadow: 0 0 0 1px var(--ui-line-1);
+  border-radius: 12px;
+}
+
+.pr-delegation-open-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.pr-delegation-strip {
+  flex: none;
+  border-top: 1px solid var(--ui-line-1);
+  background: var(--ui-bg-base);
+  padding: 6px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pr-delegation-strip-toggle {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pr-delegation-strip-toggle:hover {
+  color: var(--ui-ink-1);
+}
+
+.pr-delegation-strip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pr-delegation-strip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pr-delegation-strip-chevron {
+  color: var(--ui-ink-3);
+  font-size: 11px;
+}
+
+.pr-delegation-strip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 196px;
+  overflow-y: auto;
+}
+
+.pr-delegate-sheet {
+  flex: none;
+  border-top: 1px solid var(--ui-line-2);
+  background: var(--ui-bg-base);
+  box-shadow: 0 -8px 24px -8px rgba(15, 23, 42, 0.12);
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 68%;
+  overflow-y: auto;
+}
+
+:root[data-theme="dark"] .pr-delegate-sheet {
+  box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.42);
+}
+
+.pr-delegate-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pr-delegate-sheet-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ui-ink-1);
+  line-height: 19px;
+}
+
+.pr-delegate-sheet-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--ui-ink-3);
+}
+
+.pr-delegate-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pr-delegate-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pr-delegate-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ui-ink-2);
+}
+
+.pr-delegate-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pr-delegate-input,
+.pr-delegate-textarea {
+  width: 100%;
+  border: 1px solid var(--ui-line-2);
+  border-radius: 8px;
+  background: var(--ui-bg-subtle);
+  color: var(--ui-ink-1);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 18px;
+  padding: 7px 10px;
+  outline: none;
+  transition: border-color 120ms var(--ui-ease), background 120ms var(--ui-ease), box-shadow 120ms var(--ui-ease);
+}
+
+.pr-delegate-input:focus,
+.pr-delegate-textarea:focus {
+  background: var(--ui-bg-base);
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px var(--ui-accent-soft);
+}
+
+.pr-delegate-input-mono {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--ui-mono);
+  font-size: 12px;
+}
+
+.pr-delegate-textarea {
+  resize: vertical;
+  min-height: 82px;
+}
+
+.pr-delegate-pick-btn {
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-line-2);
+  border-radius: 8px;
+  background: var(--ui-bg-base);
+  font-size: 12px;
+}
+
+.pr-delegate-error {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.pr-delegate-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.pr-delegate-submit-btn {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 8px;
+  font-size: 12.5px;
 }
 
 .pr-genui-wrap {

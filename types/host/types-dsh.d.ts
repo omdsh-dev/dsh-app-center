@@ -292,6 +292,55 @@ export interface DshLlmGenerateOptions {
     signal?: AbortSignal;
     [key: string]: unknown;
 }
+export interface DshToolOutputSpec {
+    readonly schema: Record<string, unknown>;
+    render(args: unknown, value: unknown): Array<{
+        type: 'text';
+        text: string;
+    }>;
+}
+export interface DshToolRunContext {
+    readonly callId: string;
+    readonly name: string;
+    readonly arguments: unknown;
+    readonly agent?: {
+        id?: string;
+        sessionId?: string;
+        session?: {
+            id?: string;
+            [key: string]: unknown;
+        };
+        [key: string]: unknown;
+    };
+    readonly signal: AbortSignal;
+    [key: string]: unknown;
+}
+export interface DshToolDefinition {
+    readonly name: string;
+    readonly description: string;
+    readonly parameters: Record<string, unknown>;
+    readonly output: DshToolOutputSpec;
+    readonly timeoutMs?: number;
+    readonly host?: 'bound' | 'explicit' | 'independent';
+    isConcurrencySafe?(args: unknown): boolean;
+    execute(args: unknown, exec: DshToolRunContext): Promise<unknown>;
+}
+export interface DshToolRegistrySource {
+    get(name: string, scope?: unknown): DshToolDefinition | undefined;
+    getAll(scope?: unknown): DshToolDefinition[];
+}
+export interface DshToolsService {
+    register(tool: DshToolDefinition): () => void;
+    include?(registry: DshToolRegistrySource): () => void;
+    guard?(guard: (execution: Readonly<DshToolRunContext>) => string | {
+        reason: string;
+    } | undefined): () => void;
+    registered?(name: string, scope?: unknown): DshToolDefinition | undefined;
+    get?(name: string, scope?: unknown): DshToolDefinition | undefined;
+    getAll?(scope?: unknown): DshToolDefinition[];
+    notifyChange?(): void;
+    [key: string]: unknown;
+}
 export interface DshHostContext {
     sessionController?: DshSessionController;
     sessionPersistence?: DshSessionPersistence;
@@ -303,6 +352,7 @@ export interface DshHostContext {
     mcpManager?: DshMcpManagerService;
     skill?: DshSkillService;
     skills?: DshSkillService;
+    tools?: DshToolsService;
     agentPresets?: {
         has?(id: string): boolean;
         get?(id: string): unknown;

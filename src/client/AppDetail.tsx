@@ -1,13 +1,12 @@
 /**
- * Frameless App Detail (`AppDetail.tsx`):
- * - Top bar: `‹ APP 中心 / <AppName>` on left;
- *   `编辑` (opens `EditAppModal`), optional `检查更新` (for github/npm/builtin apps),
- *   `重装并重启` (when standalone app mode or installed), and `⋯` overflow menu.
- * - Frameless Hero with smart open CTAs (sidebar / standalone / both), display-mode
- *   pill, source pill, read-only AI capability tags, and optional inline update banner.
- * - Unified Conversations (`构建与迭代` / `运行记录`).
+ * Consumer-First Frameless App Detail (`AppDetail.tsx`):
+ * - Clean first glance: squircle icon, app title, plain description, primary Open CTA,
+ *   "继续对话修改", and consumer-friendly 「互通与权限」 + Global Shortcuts.
+ * - Explicit 「专业详情」 toggle (OFF by default!) reveals technical metadata,
+ *   underlying system capabilities, JSON Schemas, repack/Finder maintenance, and
+ *   Build & Runtime conversation logs.
  */
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { AppCenterApi, AppCenterRenderSlot } from './contract/slots'
 import { EditAppModal } from './EditAppModal'
 import { HotkeyManager } from './HotkeyManager'
@@ -15,30 +14,44 @@ import {
   AppFallbackIcon,
   AppWindowIcon,
   ArrowLeftIcon,
+  ArrowsExchangeIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   CloseIcon,
   DownloadIcon,
   EditIcon,
   ExternalLinkIcon,
   FolderIcon,
+  GridAppsIcon,
+  KeyboardIcon,
   LayoutSidebarIcon,
   MoreHorizontalIcon,
   PlayIcon,
+  PlugIcon,
   QuietSpinner,
   RefreshIcon,
+  SlidersIcon,
+  SparklesIcon,
   TrashIcon,
+  ZapIcon,
 } from './icons'
 import { formatText } from './locale'
 import { resolveAppIconUrl } from './rpc'
 import {
   HIGH_RISK_CAPABILITIES,
+  type ActionExposureFlags,
+  type AppAllowedTarget,
+  type AppCapabilityCatalogEntry,
   type AppCapabilityKey,
   type AppDetail as AppDetailData,
   type AppProvidedAction,
   type AppSessionInfo,
   type AppSummary,
+  type CallOtherAppsScope,
   type ExposedCapabilityInfo,
   type GlobalHotkeyBinding,
   type HotkeyConflictInfo,
+  type ResolvedAppCapabilityPolicy,
   type TranslateFn,
 } from './types'
 
@@ -57,8 +70,10 @@ export interface AppDetailProps {
   openSession: (sessionId: string) => boolean
   renderSlot?: AppCenterRenderSlot
   exposedCapabilities?: readonly ExposedCapabilityInfo[]
+  capabilityCatalog?: readonly AppCapabilityCatalogEntry[]
   t: TranslateFn
   appId: string
+  onNotify?: (kind: 'status' | 'error', text: string) => void
   onBack: () => void
   onDeleted: (appName: string) => void
   onAppUpdated: (updated: AppSummary) => Promise<void> | void
@@ -97,13 +112,59 @@ function formatUpdatedAt(value?: string | number): string {
   }
 }
 
+function defaultPolicyForApp(appId: string): ResolvedAppCapabilityPolicy {
+  return {
+    appId,
+    actions: {},
+    allowCallOtherApps: true,
+    callOtherAppsScope: 'all',
+    allowedTargets: [],
+    allowDshDelegation: true,
+  }
+}
+
+/** Accessible tri-state checkbox supporting real `indeterminate` DOM state. */
+function TargetCheckbox({
+  checked,
+  indeterminate = false,
+  disabled,
+  ariaLabel,
+  onChange,
+}: {
+  checked: boolean
+  indeterminate?: boolean
+  disabled?: boolean
+  ariaLabel: string
+  onChange: () => void
+}) {
+  const ref = useRef<HTMLInputElement | null>(null)
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.indeterminate = indeterminate
+    }
+  }, [indeterminate])
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className="dsh-app-center-target-check"
+      checked={checked}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      onChange={onChange}
+    />
+  )
+}
+
 export function AppDetail({
   api,
   openSession,
   renderSlot,
   exposedCapabilities,
+  capabilityCatalog,
   t,
   appId,
+  onNotify,
   onBack,
   onDeleted,
   onAppUpdated,
@@ -113,8 +174,16 @@ export function AppDetail({
 }: AppDetailProps) {
   const [detail, setDetail] = useState<AppDetailData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [notice, setNotice] = useState<{ kind: 'status' | 'error'; text: string } | null>(null)
   const [busyAction, setBusyAction] = useState<string | null>(null)
+
+  const setNotice = useCallback(
+    (next: { kind: 'status' | 'error'; text: string } | null) => {
+      if (next && next.text.trim()) {
+        onNotify?.(next.kind, next.text)
+      }
+    },
+    [onNotify],
+  )
   const [sessionTab, setSessionTab] = useState<'build' | 'runtime'>('build')
   const [menuOpen, setMenuOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -129,20 +198,32 @@ export function AppDetail({
     latestVersion?: string
   } | null>(null)
 
+  // Consumer-first Pro Details & Interop Policy state
+  const [showProDetails, setShowProDetails] = useState(false)
+  const [showSchemaDetails, setShowSchemaDetails] = useState(false)
+  const [expandedCaps, setExpandedCaps] = useState<Record<string, boolean>>({})
+  const [detailCaps, setDetailCaps] = useState<ExposedCapabilityInfo[]>([])
+  const [policy, setPolicy] = useState<ResolvedAppCapabilityPolicy>(() =>
+    defaultPolicyForApp(appId),
+  )
+  const [policySaving, setPolicySaving] = useState(false)
+  const [localCatalog, setLocalCatalog] = useState<AppCapabilityCatalogEntry[]>([])
+  const [expandedTargets, setExpandedTargets] = useState<Record<string, boolean>>({})
+
   const menuRef = useRef<HTMLDivElement | null>(null)
   const dialogRef = useRef<HTMLDialogElement | null>(null)
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null)
   const confirmTitleId = useId()
 
-  const [detailCaps, setDetailCaps] = useState<ExposedCapabilityInfo[]>([])
-
   const loadDetail = useCallback(async () => {
     setLoading(true)
     try {
-      const [data, hk, caps] = await Promise.all([
+      const [data, hk, caps, pol, cat] = await Promise.all([
         api.getApp(appId),
         api.listHotkeys().catch(() => null),
-        api.listExposedCapabilities(appId).catch(() => null),
+        api.listCapabilities({ appId, includeDisabled: true }).catch(() => null),
+        api.getCapabilityPolicy(appId).catch(() => null),
+        api.listCapabilityCatalog({ includeDisabled: true }).catch(() => null),
       ])
       setDetail(data)
       if (hk) {
@@ -152,6 +233,12 @@ export function AppDetail({
       if (caps && Array.isArray(caps.capabilities)) {
         setDetailCaps(caps.capabilities)
       }
+      if (pol?.policy) {
+        setPolicy(pol.policy)
+      }
+      if (cat && Array.isArray(cat.apps)) {
+        setLocalCatalog(cat.apps)
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setNotice({ kind: 'error', text: msg })
@@ -159,6 +246,175 @@ export function AppDetail({
       setLoading(false)
     }
   }, [api, appId])
+
+  useEffect(() => {
+    setUpdateInfo(null)
+    setShowProDetails(false)
+    setShowSchemaDetails(false)
+    setExpandedCaps({})
+    setPolicy(defaultPolicyForApp(appId))
+    void loadDetail()
+  }, [appId, loadDetail])
+
+  // Close "More" menu on outside click or Escape
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onPointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen])
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (confirmOpen && !dialog.open) {
+      dialog.showModal()
+      cancelBtnRef.current?.focus()
+    }
+    if (!confirmOpen && dialog.open) dialog.close()
+  }, [confirmOpen])
+
+  const commitPolicyUpdate = useCallback(
+    async (
+      patch: Parameters<AppCenterApi['updateCapabilityPolicy']>[0],
+      optimisticNext: ResolvedAppCapabilityPolicy,
+    ) => {
+      if (policySaving) return
+      const previous = policy
+      setPolicy(optimisticNext)
+      setPolicySaving(true)
+      try {
+        const res = await api.updateCapabilityPolicy(patch)
+        if (res?.policy) {
+          setPolicy(res.policy)
+        }
+        const refreshedCaps = await api
+          .listCapabilities({ appId, includeDisabled: true })
+          .catch(() => null)
+        if (refreshedCaps && Array.isArray(refreshedCaps.capabilities)) {
+          setDetailCaps(refreshedCaps.capabilities)
+        }
+        setNotice({ kind: 'status', text: t('detailInteropSaved') })
+      } catch (err) {
+        setPolicy(previous)
+        const msg = err instanceof Error ? err.message : String(err)
+        setNotice({ kind: 'error', text: formatText(t, 'detailInteropSaveError', { error: msg }) })
+      } finally {
+        setPolicySaving(false)
+      }
+    },
+    [api, appId, policy, policySaving, t],
+  )
+
+  const handleToggleActionExposure = (
+    actionName: string,
+    currentFlags: ActionExposureFlags,
+    key: keyof ActionExposureFlags,
+  ) => {
+    const nextFlags: ActionExposureFlags = {
+      ...currentFlags,
+      [key]: !currentFlags[key],
+    }
+    const optimisticNext: ResolvedAppCapabilityPolicy = {
+      ...policy,
+      actions: {
+        ...policy.actions,
+        [actionName]: nextFlags,
+      },
+    }
+    void commitPolicyUpdate(
+      {
+        appId,
+        actions: { [actionName]: { [key]: nextFlags[key] } },
+      },
+      optimisticNext,
+    )
+  }
+
+  const handleToggleCallOtherApps = () => {
+    const nextVal = !policy.allowCallOtherApps
+    void commitPolicyUpdate(
+      { appId, allowCallOtherApps: nextVal },
+      { ...policy, allowCallOtherApps: nextVal },
+    )
+  }
+
+  const handleChangeCallScope = (scope: CallOtherAppsScope) => {
+    if (policy.callOtherAppsScope === scope) return
+    void commitPolicyUpdate(
+      { appId, callOtherAppsScope: scope },
+      { ...policy, callOtherAppsScope: scope },
+    )
+  }
+
+  const handleToggleDshDelegation = () => {
+    const nextVal = !policy.allowDshDelegation
+    void commitPolicyUpdate(
+      { appId, allowDshDelegation: nextVal },
+      { ...policy, allowDshDelegation: nextVal },
+    )
+  }
+
+  const handleToggleTargetApp = (targetAppId: string, currentlyFullyChecked: boolean) => {
+    const remaining = policy.allowedTargets.filter((entry) => entry.appId !== targetAppId)
+    const nextTargets: AppAllowedTarget[] = currentlyFullyChecked
+      ? remaining
+      : [...remaining, { appId: targetAppId }]
+    void commitPolicyUpdate(
+      { appId, allowedTargets: nextTargets },
+      { ...policy, allowedTargets: nextTargets },
+    )
+  }
+
+  const handleToggleTargetAction = (
+    targetEntry: AppCapabilityCatalogEntry,
+    actionName: string,
+  ) => {
+    const allActionNames = targetEntry.capabilities.map((c) => c.action)
+    const existing = policy.allowedTargets.find((entry) => entry.appId === targetEntry.appId)
+    const remaining = policy.allowedTargets.filter((entry) => entry.appId !== targetEntry.appId)
+
+    let nextSelected: string[]
+    if (!existing) {
+      nextSelected = [actionName]
+    } else if (!existing.actions || existing.actions.length === 0) {
+      // Whole-app mode -> unchecking one action expands to all remaining actions
+      nextSelected = allActionNames.filter((name) => name !== actionName)
+    } else if (existing.actions.includes(actionName)) {
+      nextSelected = existing.actions.filter((name) => name !== actionName)
+    } else {
+      nextSelected = [...existing.actions, actionName]
+    }
+
+    let nextTargets: AppAllowedTarget[]
+    if (nextSelected.length === 0) {
+      nextTargets = remaining
+    } else if (
+      allActionNames.length > 0
+      && allActionNames.every((name) => nextSelected.includes(name))
+    ) {
+      // All actions selected -> collapse cleanly back to whole-app entry
+      nextTargets = [...remaining, { appId: targetEntry.appId }]
+    } else {
+      nextTargets = [...remaining, { appId: targetEntry.appId, actions: nextSelected }]
+    }
+
+    void commitPolicyUpdate(
+      { appId, allowedTargets: nextTargets },
+      { ...policy, allowedTargets: nextTargets },
+    )
+  }
 
   const handleSaveHotkey = async (binding: GlobalHotkeyBinding) => {
     if (hotkeyBusy) return
@@ -193,46 +449,6 @@ export function AppDetail({
       setHotkeyBusy(false)
     }
   }
-
-  useEffect(() => {
-    setUpdateInfo(null)
-    void loadDetail()
-  }, [loadDetail])
-
-  // Close "More" menu on outside click or Escape
-  useEffect(() => {
-    if (!menuOpen) return undefined
-    const onPointerDown = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false)
-      }
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [menuOpen])
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (confirmOpen && !dialog.open) {
-      dialog.showModal()
-      cancelBtnRef.current?.focus()
-    }
-    if (!confirmOpen && dialog.open) dialog.close()
-  }, [confirmOpen])
-
-  useEffect(() => {
-    if (!notice || notice.kind !== 'status') return undefined
-    const timer = window.setTimeout(() => setNotice(null), 4000)
-    return () => window.clearTimeout(timer)
-  }, [notice])
 
   const handleLaunch = async () => {
     if (!detail) return
@@ -287,6 +503,7 @@ export function AppDetail({
 
   const handleCheckUpdate = async () => {
     if (!detail) return
+    setMenuOpen(false)
     setBusyAction('checkUpdate')
     setNotice(null)
     try {
@@ -377,35 +594,76 @@ export function AppDetail({
   const formLabel = app ? t(`formFactor_${app.formFactor || 'window'}`) : ''
   const formMeta = app?.primaryShortcut ? `${formLabel} · ${app.primaryShortcut}` : formLabel
   const displayMode = app?.displayMode ?? 'app'
-  const canSidebar = Boolean(app && app.hasMainView !== false && (displayMode === 'sidebar' || displayMode === 'both'))
+  const canSidebar = Boolean(
+    app && app.hasMainView !== false && (displayMode === 'sidebar' || displayMode === 'both'),
+  )
   const canStandalone = Boolean(app && (displayMode === 'app' || displayMode === 'both'))
   const canCheckUpdate = Boolean(
     app?.source?.kind === 'github'
     || app?.source?.kind === 'npm'
     || app?.source?.kind === 'builtin',
   )
+
   const manifestActions: readonly AppProvidedAction[] = detail?.manifest?.provides?.actions ?? []
   const liveCapsForApp = (exposedCapabilities ?? []).filter((item) => item.appId === appId)
-  const resolvedCaps: readonly ExposedCapabilityInfo[] =
-    detailCaps.length > 0
-      ? detailCaps
-      : liveCapsForApp.length > 0
-        ? liveCapsForApp
-        : manifestActions.map((act) => ({
-            appId,
-            appName: app?.name ?? appId,
-            namespace: `app.${appId}`,
-            endpoint: `app.${appId}/${act.name}`,
-            action: act.name,
-            description: act.description,
-            mode: act.mode,
-            wakeMode: act.wakeMode,
-            timeoutMs: act.timeoutMs,
-            readOnly: Boolean(act.readOnly),
-            inputSchema: act.inputSchema,
-            outputSchema: act.outputSchema,
-            online: act.mode === 'headless',
-          }))
+  const resolvedCaps: readonly ExposedCapabilityInfo[] = useMemo(() => {
+    const base =
+      detailCaps.length > 0
+        ? detailCaps
+        : liveCapsForApp.length > 0
+          ? liveCapsForApp
+          : manifestActions.map((act): ExposedCapabilityInfo => ({
+              appId,
+              appName: app?.name ?? appId,
+              action: act.name,
+              title: act.title,
+              description: act.description,
+              mode: act.mode,
+              wakeMode: act.wakeMode,
+              timeoutMs: act.timeoutMs,
+              readOnly: Boolean(act.readOnly),
+              inputSchema: act.inputSchema,
+              outputSchema: act.outputSchema,
+              exposure: {
+                allowOtherApps: act.allowOtherApps !== false,
+                allowDsh: act.allowDsh === true,
+                allowPlugins: act.allowPlugins !== false,
+              },
+              online: act.mode === 'headless',
+            }))
+    return base.map((cap) => {
+      const override = policy.actions[cap.action]
+      return override ? { ...cap, exposure: override } : cap
+    })
+  }, [detailCaps, liveCapsForApp, manifestActions, appId, app?.name, policy.actions])
+
+  // Merged capability catalog (prefers fresh local load, falls back to store)
+  const mergedCatalog = useMemo(() => {
+    return localCatalog.length > 0 ? localCatalog : (capabilityCatalog ?? [])
+  }, [localCatalog, capabilityCatalog])
+
+  // Other installed APPs that expose actions (for the 2-level outbound target checklist)
+  const otherTargetApps = useMemo(() => {
+    return mergedCatalog.filter((entry) => entry.appId !== appId && entry.capabilities.length > 0)
+  }, [mergedCatalog, appId])
+
+  const schemasVisible = showProDetails || showSchemaDetails
+
+  // Auto-expand capability rows when user turns on Schema / Pro Details so schemas are immediately visible
+  useEffect(() => {
+    if (!schemasVisible || resolvedCaps.length === 0) return
+    setExpandedCaps((prev) => {
+      const next = { ...prev }
+      let changed = false
+      for (const cap of resolvedCaps) {
+        if (!next[cap.action]) {
+          next[cap.action] = true
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  }, [schemasVisible, resolvedCaps])
 
   return (
     <div className="dsh-app-center-view">
@@ -436,6 +694,16 @@ export function AppDetail({
           <div className="dsh-app-center-topbar-right">
             <button
               type="button"
+              className="dsh-app-center-pro-toggle"
+              aria-pressed={showProDetails}
+              onClick={() => setShowProDetails((prev) => !prev)}
+            >
+              <SlidersIcon size={12} />
+              <span>{showProDetails ? t('detailProDetailsHide') : t('detailProDetailsShow')}</span>
+            </button>
+
+            <button
+              type="button"
               className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
               disabled={busyAction !== null}
               onClick={() => setEditOpen(true)}
@@ -443,34 +711,6 @@ export function AppDetail({
               <EditIcon size={12} />
               <span>{t('editAppAction')}</span>
             </button>
-
-            {canCheckUpdate && (
-              <button
-                type="button"
-                className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                disabled={busyAction !== null}
-                onClick={() => void handleCheckUpdate()}
-              >
-                {busyAction === 'checkUpdate' ? <QuietSpinner size={12} /> : <DownloadIcon size={12} />}
-                <span>{busyAction === 'checkUpdate' ? t('checkingUpdate') : t('checkUpdateAction')}</span>
-              </button>
-            )}
-
-            {(canStandalone || app.bundleInstalled) && (
-              <button
-                type="button"
-                className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                disabled={busyAction !== null}
-                onClick={() => void handleRepack(true)}
-              >
-                {busyAction === 'relaunch' ? <QuietSpinner size={12} /> : <RefreshIcon size={12} />}
-                <span>
-                  {busyAction === 'relaunch'
-                    ? t('repackingAndRelaunching')
-                    : t('repackAndRelaunch')}
-                </span>
-              </button>
-            )}
 
             <div className="dsh-app-center-menu-wrap" ref={menuRef}>
               <button
@@ -487,16 +727,36 @@ export function AppDetail({
 
               {menuOpen && (
                 <div className="dsh-app-center-popover-menu" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="dsh-app-center-menu-item"
-                    disabled={busyAction !== null}
-                    onClick={() => void handleRepack(false)}
-                  >
-                    <RefreshIcon size={13} />
-                    <span>{busyAction === 'repack' ? t('repackingApp') : t('repackApp')}</span>
-                  </button>
+                  {canCheckUpdate && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="dsh-app-center-menu-item"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleCheckUpdate()}
+                    >
+                      <DownloadIcon size={13} />
+                      <span>
+                        {busyAction === 'checkUpdate' ? t('checkingUpdate') : t('checkUpdateAction')}
+                      </span>
+                    </button>
+                  )}
+                  {(canStandalone || app.bundleInstalled) && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="dsh-app-center-menu-item"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleRepack(true)}
+                    >
+                      <RefreshIcon size={13} />
+                      <span>
+                        {busyAction === 'relaunch'
+                          ? t('repackingAndRelaunching')
+                          : t('repackAndRelaunch')}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -542,16 +802,6 @@ export function AppDetail({
 
       <div className="dsh-app-center-scroll">
         <div className="dsh-app-center-container-detail">
-          {notice && (
-            <p
-              className="dsh-app-center-notice"
-              data-kind={notice.kind}
-              role={notice.kind === 'error' ? 'alert' : 'status'}
-            >
-              {notice.text}
-            </p>
-          )}
-
           {updateInfo?.hasUpdate && app && (
             <div className="dsh-app-center-tray dsh-app-center-update-banner">
               <div className="dsh-app-center-tray-inner dsh-app-center-active-build-inner">
@@ -584,7 +834,7 @@ export function AppDetail({
             </div>
           ) : app ? (
             <>
-              {/* Frameless Editorial Hero */}
+              {/* Clean Consumer Hero */}
               <section className="dsh-app-center-detail-hero">
                 <div className="dsh-app-center-detail-identity">
                   <div className="dsh-app-center-squircle dsh-app-center-squircle-lg" aria-hidden="true">
@@ -593,56 +843,15 @@ export function AppDetail({
                   <div className="dsh-app-center-app-info">
                     <div className="dsh-app-center-title-row">
                       <h1 className="dsh-app-center-detail-title">{app.name}</h1>
-                      <span
-                        className="dsh-app-center-pill"
-                        data-tone={app.running ? 'business' : (app.bundleInstalled || displayMode === 'sidebar' ? 'success' : undefined)}
-                      >
-                        {app.running
-                          ? t('runningBadge')
-                          : displayMode === 'sidebar'
-                            ? t('displayModeShort_sidebar')
-                            : app.bundleInstalled
-                              ? t('packagedBadge')
-                              : t('draftBadge')}
-                      </span>
-                    </div>
-                    <div className="dsh-app-center-detail-meta dsh-app-center-num">
-                      <span>v{app.version}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{t(`displayMode_${displayMode}`)}</span>
-                      {formMeta && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{formMeta}</span>
-                        </>
-                      )}
-                      {app.source?.kind && app.source.kind !== 'created' && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            {t(`installSourceKind_${app.source.kind}`)}
-                            {app.source.location ? ` (${app.source.location})` : ''}
-                          </span>
-                        </>
+                      {app.running && (
+                        <span className="dsh-app-center-pill" data-tone="business">
+                          {t('runningBadge')}
+                        </span>
                       )}
                     </div>
                     <p className="dsh-app-center-detail-desc">
                       {app.description || t('noDescription')}
                     </p>
-
-                    {aiCaps.length > 0 && (
-                      <div className="dsh-app-center-chip-row" style={{ marginTop: '12px' }}>
-                        {aiCaps.map((cap) => (
-                          <span
-                            key={cap}
-                            className="dsh-app-center-chip"
-                            data-risk={HIGH_RISK_CAPABILITIES.includes(cap) ? 'high' : undefined}
-                          >
-                            {t(`cap_${cap}`)}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 </div>
 
@@ -655,7 +864,7 @@ export function AppDetail({
                       onClick={() => onOpenSidebarApp(app)}
                     >
                       <LayoutSidebarIcon size={13} />
-                      <span>{t('openInSidebar')}</span>
+                      <span>{t('openApp')}</span>
                     </button>
                   )}
 
@@ -705,91 +914,596 @@ export function AppDetail({
                 </div>
               </section>
 
-              {/* Exposed Capabilities (Schema) */}
+              {/* Section 1: Shared Features Provided by This App (only when app exposes actions) */}
               {resolvedCaps.length > 0 && (
                 <section
-                  className="dsh-app-center-detail-capabilities"
-                  aria-label={t('detailCapabilitiesSection')}
+                  className="dsh-app-center-detail-section"
+                  aria-label={t('detailInteropProvidedTitle')}
                 >
-                  <h2 className="dsh-app-center-settings-label">
-                    {t('detailCapabilitiesSection')}
-                  </h2>
-                  <p className="dsh-app-center-settings-group-hint">
-                    {t('detailCapabilitiesDesc')}
-                  </p>
+                  <div className="dsh-app-center-section-head">
+                    <h2 className="dsh-app-center-section-title">
+                      <ExternalLinkIcon size={14} className="dsh-app-center-section-icon" />
+                      <span>{t('detailInteropProvidedTitle')}</span>
+                    </h2>
+                    {!showProDetails && (
+                      <button
+                        type="button"
+                        className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+                        onClick={() => setShowSchemaDetails((prev) => !prev)}
+                      >
+                        {showSchemaDetails
+                          ? t('detailInteropHideSchema')
+                          : t('detailInteropShowSchema')}
+                      </button>
+                    )}
+                  </div>
+
                   <div className="dsh-app-center-settings-card">
-                    {resolvedCaps.map((cap) => (
-                      <div key={cap.endpoint} className="dsh-app-center-cap-item">
-                        <div className="dsh-app-center-cap-head">
-                          <div className="dsh-app-center-cap-name-row">
-                            <span className="dsh-app-center-cap-name dsh-app-center-mono">
-                              {cap.endpoint}
-                            </span>
-                            <span
-                              className="dsh-app-center-pill"
-                              data-tone={cap.mode === 'headless' ? 'success' : 'business'}
-                            >
-                              {cap.mode === 'headless'
-                                ? t('detailCapabilityMode_headless')
-                                : t('detailCapabilityMode_uiRpc')}
-                            </span>
-                            <span className="dsh-app-center-pill">
-                              {cap.readOnly
-                                ? t('detailCapabilityReadOnly')
-                                : t('detailCapabilityMutating')}
-                            </span>
-                            {cap.mode === 'ui-rpc' && cap.wakeMode && (
-                              <span className="dsh-app-center-pill">
-                                {formatText(t, 'detailCapabilityWakeMode', { mode: cap.wakeMode })}
+                    {resolvedCaps.map((cap) => {
+                      const flags = cap.exposure
+                      const friendlyTitle = cap.title || cap.action
+                      const isUiRpc = cap.mode === 'ui-rpc'
+                      const isExpanded = Boolean(expandedCaps[cap.action])
+                      const hasAnyAudience =
+                        flags.allowOtherApps || flags.allowDsh || flags.allowPlugins
+
+                      return (
+                        <div key={cap.action} className="dsh-app-center-cap-row-item">
+                          <button
+                            type="button"
+                            className="dsh-app-center-cap-summary-btn"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              setExpandedCaps((prev) => ({
+                                ...prev,
+                                [cap.action]: !prev[cap.action],
+                              }))
+                            }
+                          >
+                            <div className="dsh-app-center-row-lead">
+                              <span
+                                className="dsh-app-center-row-badge"
+                                data-tone={isUiRpc ? 'business' : 'success'}
+                                aria-hidden="true"
+                              >
+                                {isUiRpc ? <AppWindowIcon size={15} /> : <ZapIcon size={15} />}
                               </span>
-                            )}
-                          </div>
-                        </div>
-                        {cap.description && (
-                          <p className="dsh-app-center-cap-desc">{cap.description}</p>
-                        )}
-                        <div className="dsh-app-center-cap-schemas">
-                          <div className="dsh-app-center-cap-schema-box">
-                            <span className="dsh-app-center-cap-schema-label">
-                              {t('detailCapabilitySchemaInput')}
-                            </span>
-                            <pre className="dsh-app-center-cap-schema-code">
-                              {summarizeSchema(cap.inputSchema)}
-                            </pre>
-                          </div>
-                          {cap.outputSchema && (
-                            <div className="dsh-app-center-cap-schema-box">
-                              <span className="dsh-app-center-cap-schema-label">
-                                {t('detailCapabilitySchemaOutput')}
-                              </span>
-                              <pre className="dsh-app-center-cap-schema-code">
-                                {summarizeSchema(cap.outputSchema)}
-                              </pre>
+
+                              <div className="dsh-app-center-cap-summary-text">
+                                <div className="dsh-app-center-cap-summary-title-line">
+                                  <span className="dsh-app-center-interop-action-title">
+                                    {friendlyTitle}
+                                  </span>
+                                  <span
+                                    className="dsh-app-center-mode-badge"
+                                    data-tone={isUiRpc ? 'business' : 'success'}
+                                    title={
+                                      isUiRpc
+                                        ? t('detailCapModeUiRpcTooltip')
+                                        : t('detailCapModeHeadlessTooltip')
+                                    }
+                                  >
+                                    {isUiRpc ? (
+                                      <ExternalLinkIcon size={11} />
+                                    ) : (
+                                      <ZapIcon size={11} />
+                                    )}
+                                    <span>
+                                      {isUiRpc
+                                        ? t('detailCapModeUiRpc')
+                                        : t('detailCapModeHeadless')}
+                                    </span>
+                                  </span>
+                                </div>
+                                {cap.description && (
+                                  <p
+                                    className="dsh-app-center-cap-summary-desc"
+                                    data-expanded={isExpanded ? 'true' : undefined}
+                                  >
+                                    {cap.description}
+                                  </p>
+                                )}
+                              </div>
                             </div>
-                          )}
+
+                            <div className="dsh-app-center-cap-summary-right">
+                              <div className="dsh-app-center-audience-list">
+                                {flags.allowOtherApps && (
+                                  <span className="dsh-app-center-audience-badge">
+                                    <GridAppsIcon size={11} />
+                                    <span>{t('detailCapAudienceApps')}</span>
+                                  </span>
+                                )}
+                                {flags.allowDsh && (
+                                  <span
+                                    className="dsh-app-center-audience-badge"
+                                    data-tone="business"
+                                  >
+                                    <SparklesIcon size={11} />
+                                    <span>{t('detailCapAudienceDsh')}</span>
+                                  </span>
+                                )}
+                                {flags.allowPlugins && (
+                                  <span className="dsh-app-center-audience-badge">
+                                    <PlugIcon size={11} />
+                                    <span>{t('detailCapAudiencePlugins')}</span>
+                                  </span>
+                                )}
+                                {!hasAnyAudience && (
+                                  <span
+                                    className="dsh-app-center-audience-badge"
+                                    data-tone="muted"
+                                  >
+                                    <span>{t('detailCapAudienceNone')}</span>
+                                  </span>
+                                )}
+                              </div>
+
+                              <ChevronRightIcon
+                                size={13}
+                                className={
+                                  isExpanded
+                                    ? 'dsh-app-center-cap-chevron dsh-app-center-cap-chevron-open'
+                                    : 'dsh-app-center-cap-chevron'
+                                }
+                              />
+                            </div>
+                          </button>
+
+                          <div
+                            className="dsh-app-center-cap-expand-wrap"
+                            data-open={isExpanded ? 'true' : undefined}
+                          >
+                            <div className="dsh-app-center-cap-expand-inner">
+                              <div className="dsh-app-center-cap-expand-panel">
+                                <div className="dsh-app-center-cap-perm-list">
+                                  <div className="dsh-app-center-interop-toggle-row">
+                                    <div className="dsh-app-center-interop-toggle-lead">
+                                      <GridAppsIcon
+                                        size={13}
+                                        className="dsh-app-center-interop-toggle-icon"
+                                      />
+                                      <div className="dsh-app-center-interop-toggle-text">
+                                        <span className="dsh-app-center-interop-toggle-label">
+                                          {t('detailInteropAllowOtherApps')}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={flags.allowOtherApps}
+                                      aria-label={`${friendlyTitle} · ${t('detailInteropAllowOtherApps')}`}
+                                      className="dsh-app-center-switch"
+                                      disabled={policySaving}
+                                      onClick={() =>
+                                        handleToggleActionExposure(
+                                          cap.action,
+                                          flags,
+                                          'allowOtherApps',
+                                        )
+                                      }
+                                    >
+                                      <span
+                                        className="dsh-app-center-switch-thumb"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  </div>
+
+                                  <div className="dsh-app-center-interop-toggle-row">
+                                    <div className="dsh-app-center-interop-toggle-lead">
+                                      <SparklesIcon
+                                        size={13}
+                                        className="dsh-app-center-interop-toggle-icon"
+                                      />
+                                      <div className="dsh-app-center-interop-toggle-text">
+                                        <span className="dsh-app-center-interop-toggle-label">
+                                          {t('detailInteropAllowDsh')}
+                                        </span>
+                                        <span className="dsh-app-center-interop-toggle-hint">
+                                          {t('detailInteropAllowDshHint')}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={flags.allowDsh}
+                                      aria-label={`${friendlyTitle} · ${t('detailInteropAllowDsh')}`}
+                                      className="dsh-app-center-switch"
+                                      disabled={policySaving}
+                                      onClick={() =>
+                                        handleToggleActionExposure(cap.action, flags, 'allowDsh')
+                                      }
+                                    >
+                                      <span
+                                        className="dsh-app-center-switch-thumb"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  </div>
+
+                                  <div className="dsh-app-center-interop-toggle-row">
+                                    <div className="dsh-app-center-interop-toggle-lead">
+                                      <PlugIcon
+                                        size={13}
+                                        className="dsh-app-center-interop-toggle-icon"
+                                      />
+                                      <div className="dsh-app-center-interop-toggle-text">
+                                        <span className="dsh-app-center-interop-toggle-label">
+                                          {t('detailInteropAllowPlugins')}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={flags.allowPlugins}
+                                      aria-label={`${friendlyTitle} · ${t('detailInteropAllowPlugins')}`}
+                                      className="dsh-app-center-switch"
+                                      disabled={policySaving}
+                                      onClick={() =>
+                                        handleToggleActionExposure(
+                                          cap.action,
+                                          flags,
+                                          'allowPlugins',
+                                        )
+                                      }
+                                    >
+                                      <span
+                                        className="dsh-app-center-switch-thumb"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {schemasVisible && (
+                                  <div className="dsh-app-center-interop-schema-panel">
+                                    <div className="dsh-app-center-cap-name-row">
+                                      <span className="dsh-app-center-pill dsh-app-center-mono">
+                                        {cap.action}
+                                      </span>
+                                      {flags.allowDsh && cap.dshToolName && (
+                                        <span
+                                          className="dsh-app-center-pill dsh-app-center-mono"
+                                          data-tone="business"
+                                        >
+                                          {formatText(t, 'detailInteropDshToolLabel', {
+                                            name: cap.dshToolName,
+                                          })}
+                                        </span>
+                                      )}
+                                      <span
+                                        className="dsh-app-center-pill"
+                                        data-tone={cap.mode === 'headless' ? 'success' : 'business'}
+                                      >
+                                        {cap.mode === 'headless'
+                                          ? t('detailCapabilityMode_headless')
+                                          : t('detailCapabilityMode_uiRpc')}
+                                      </span>
+                                      <span className="dsh-app-center-pill">
+                                        {cap.readOnly
+                                          ? t('detailCapabilityReadOnly')
+                                          : t('detailCapabilityMutating')}
+                                      </span>
+                                      {cap.mode === 'ui-rpc' && cap.wakeMode && (
+                                        <span className="dsh-app-center-pill">
+                                          {formatText(t, 'detailCapabilityWakeMode', {
+                                            mode: cap.wakeMode,
+                                          })}
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="dsh-app-center-cap-schemas">
+                                      <div className="dsh-app-center-cap-schema-box">
+                                        <span className="dsh-app-center-cap-schema-label">
+                                          {t('detailCapabilitySchemaInput')}
+                                        </span>
+                                        <pre className="dsh-app-center-cap-schema-code">
+                                          {summarizeSchema(cap.inputSchema)}
+                                        </pre>
+                                      </div>
+                                      {cap.outputSchema && (
+                                        <div className="dsh-app-center-cap-schema-box">
+                                          <span className="dsh-app-center-cap-schema-label">
+                                            {t('detailCapabilitySchemaOutput')}
+                                          </span>
+                                          <pre className="dsh-app-center-cap-schema-code">
+                                            {summarizeSchema(cap.outputSchema)}
+                                          </pre>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </section>
               )}
 
-              {detail && (
-                <div className="dsh-app-center-slot-stack">
-                  {renderSlot?.('app-center.app.detail.sections', { app, detail })}
+              {/* Section 2: Cross-App & DSH Permissions (`跨应用与 DSH 权限`) */}
+              <section
+                className="dsh-app-center-detail-section"
+                aria-label={t('detailCrossAppSectionTitle')}
+              >
+                <div className="dsh-app-center-section-head">
+                  <h2 className="dsh-app-center-section-title">
+                    <ArrowsExchangeIcon size={14} className="dsh-app-center-section-icon" />
+                    <span>{t('detailCrossAppSectionTitle')}</span>
+                  </h2>
                 </div>
-              )}
 
-              {/* Per-App Global Shortcuts */}
-              <section className="dsh-app-center-detail-hotkeys" aria-label={t('hotkeysDetailSection')}>
-                <h2 className="dsh-app-center-settings-label">{t('hotkeysDetailSection')}</h2>
+                <div className="dsh-app-center-settings-card">
+                  {/* Row 1: Outbound Call Other Apps */}
+                  <div className="dsh-app-center-settings-row">
+                    <div className="dsh-app-center-row-lead">
+                      <span
+                        className="dsh-app-center-row-badge"
+                        data-tone="neutral"
+                        aria-hidden="true"
+                      >
+                        <GridAppsIcon size={15} />
+                      </span>
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">
+                          {t('detailInteropCallOtherAppsTitle')}
+                        </div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
+                          {t('detailInteropCallOtherAppsDesc')}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={policy.allowCallOtherApps}
+                      aria-label={t('detailInteropCallOtherAppsTitle')}
+                      className="dsh-app-center-switch"
+                      disabled={policySaving}
+                      onClick={handleToggleCallOtherApps}
+                    >
+                      <span className="dsh-app-center-switch-thumb" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  {policy.allowCallOtherApps && (
+                    <div className="dsh-app-center-target-picker dsh-app-center-target-picker-indented">
+                      <div className="dsh-app-center-target-scope-bar">
+                        <div
+                          className="dsh-app-center-mode-switch"
+                          role="group"
+                          aria-label={t('detailInteropCallOtherAppsTitle')}
+                        >
+                          <button
+                            type="button"
+                            className="dsh-app-center-mode-option"
+                            aria-pressed={policy.callOtherAppsScope === 'all'}
+                            disabled={policySaving}
+                            onClick={() => handleChangeCallScope('all')}
+                          >
+                            {t('detailInteropScopeAll')}
+                          </button>
+                          <button
+                            type="button"
+                            className="dsh-app-center-mode-option"
+                            aria-pressed={policy.callOtherAppsScope === 'selected'}
+                            disabled={policySaving}
+                            onClick={() => handleChangeCallScope('selected')}
+                          >
+                            {t('detailInteropScopeSelected')}
+                          </button>
+                        </div>
+                      </div>
+
+                      {policy.callOtherAppsScope === 'selected' && (
+                        <div className="dsh-app-center-target-tree">
+                          {otherTargetApps.length === 0 ? (
+                            <div className="dsh-app-center-target-empty">
+                              {t('detailInteropTargetsEmpty')}
+                            </div>
+                          ) : (
+                            otherTargetApps.map((targetApp) => {
+                              const totalCount = targetApp.capabilities.length
+                              const targetEntry = policy.allowedTargets.find(
+                                (item) => item.appId === targetApp.appId,
+                              )
+                              const isWholeApp = Boolean(
+                                targetEntry
+                                && (!targetEntry.actions || targetEntry.actions.length === 0),
+                              )
+                              const selectedActionSet = new Set<string>(
+                                isWholeApp
+                                  ? targetApp.capabilities.map((c) => c.action)
+                                  : targetEntry?.actions ?? [],
+                              )
+                              const selectedCount = targetApp.capabilities.filter((c) =>
+                                selectedActionSet.has(c.action),
+                              ).length
+                              const isFullyChecked =
+                                isWholeApp || (totalCount > 0 && selectedCount === totalCount)
+                              const isIndeterminate = !isFullyChecked && selectedCount > 0
+                              const isExpanded = Boolean(expandedTargets[targetApp.appId])
+                              const targetIconUrl = resolveAppIconUrl(targetApp)
+
+                              return (
+                                <div key={targetApp.appId} className="dsh-app-center-target-node">
+                                  <div className="dsh-app-center-target-app-row">
+                                    <button
+                                      type="button"
+                                      className="dsh-app-center-target-expand-btn"
+                                      aria-expanded={isExpanded}
+                                      aria-label={targetApp.appName}
+                                      onClick={() =>
+                                        setExpandedTargets((prev) => ({
+                                          ...prev,
+                                          [targetApp.appId]: !prev[targetApp.appId],
+                                        }))
+                                      }
+                                    >
+                                      {isExpanded ? (
+                                        <ChevronDownIcon size={12} />
+                                      ) : (
+                                        <ChevronRightIcon size={12} />
+                                      )}
+                                    </button>
+
+                                    <TargetCheckbox
+                                      checked={isFullyChecked}
+                                      indeterminate={isIndeterminate}
+                                      disabled={policySaving}
+                                      ariaLabel={targetApp.appName}
+                                      onChange={() =>
+                                        handleToggleTargetApp(targetApp.appId, isFullyChecked)
+                                      }
+                                    />
+
+                                    <span className="dsh-app-center-target-icon" aria-hidden="true">
+                                      {targetIconUrl ? (
+                                        <img src={targetIconUrl} alt="" />
+                                      ) : (
+                                        <AppFallbackIcon size={12} />
+                                      )}
+                                    </span>
+
+                                    <span
+                                      className="dsh-app-center-target-app-name"
+                                      onClick={() =>
+                                        setExpandedTargets((prev) => ({
+                                          ...prev,
+                                          [targetApp.appId]: !prev[targetApp.appId],
+                                        }))
+                                      }
+                                    >
+                                      {targetApp.appName}
+                                    </span>
+
+                                    <span className="dsh-app-center-pill dsh-app-center-num">
+                                      {formatText(t, 'detailInteropTargetCount', {
+                                        selected: selectedCount,
+                                        total: totalCount,
+                                      })}
+                                    </span>
+                                  </div>
+
+                                  <div
+                                    className="dsh-app-center-target-children-wrap"
+                                    data-open={isExpanded ? 'true' : undefined}
+                                  >
+                                    <div className="dsh-app-center-target-children">
+                                      {targetApp.capabilities.map((cap) => {
+                                        const checked = selectedActionSet.has(cap.action)
+                                        const disabledByTarget = !cap.exposure.allowOtherApps
+                                        const capLabel = cap.title || cap.action
+                                        return (
+                                          <label
+                                            key={cap.action}
+                                            className="dsh-app-center-target-action-row"
+                                            data-dimmed={disabledByTarget ? 'true' : undefined}
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              className="dsh-app-center-target-check"
+                                              checked={checked}
+                                              disabled={policySaving}
+                                              onChange={() =>
+                                                handleToggleTargetAction(targetApp, cap.action)
+                                              }
+                                            />
+                                            <span className="dsh-app-center-target-action-text">
+                                              <span className="dsh-app-center-target-action-title-line">
+                                                <span className="dsh-app-center-target-action-title">
+                                                  {capLabel}
+                                                </span>
+                                                {disabledByTarget && (
+                                                  <span className="dsh-app-center-pill">
+                                                    {t('detailInteropTargetDisabledNote')}
+                                                  </span>
+                                                )}
+                                              </span>
+                                              {cap.description && (
+                                                <span className="dsh-app-center-target-action-desc">
+                                                  {cap.description}
+                                                </span>
+                                              )}
+                                            </span>
+                                          </label>
+                                        )
+                                      })}
+                                    </div>
+                                  </div>
+                                </div>
+                              )
+                            })
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Row 2: DSH Deep Research Delegation */}
+                  <div className="dsh-app-center-settings-row">
+                    <div className="dsh-app-center-row-lead">
+                      <span
+                        className="dsh-app-center-row-badge"
+                        data-tone="business"
+                        aria-hidden="true"
+                      >
+                        <SparklesIcon size={15} />
+                      </span>
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">
+                          {t('detailInteropDshDelegationTitle')}
+                        </div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
+                          {t('detailInteropDshDelegationDesc')}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={policy.allowDshDelegation}
+                      aria-label={t('detailInteropDshDelegationTitle')}
+                      className="dsh-app-center-switch"
+                      disabled={policySaving}
+                      onClick={handleToggleDshDelegation}
+                    >
+                      <span className="dsh-app-center-switch-thumb" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {/* Section 3: Per-App Global Shortcuts (`全局快捷键`) */}
+              <section
+                className="dsh-app-center-detail-section"
+                aria-label={t('hotkeysDetailSection')}
+              >
+                <div className="dsh-app-center-section-head">
+                  <h2 className="dsh-app-center-section-title">
+                    <KeyboardIcon size={14} className="dsh-app-center-section-icon" />
+                    <span>{t('hotkeysDetailSection')}</span>
+                  </h2>
+                </div>
                 <HotkeyManager
+                  api={api}
                   t={t}
                   hotkeys={hotkeys}
                   conflicts={hotkeyConflicts}
+                  capabilityCatalog={mergedCatalog}
+                  exposedCapabilities={resolvedCaps}
                   filterAppId={app.id}
                   defaultActionForNew={
-                    detail?.manifest?.runtime?.floating?.enabled || detail?.manifest?.runtime?.floating?.entry
+                    detail?.manifest?.runtime?.floating?.enabled
+                    || detail?.manifest?.runtime?.floating?.entry
                       ? 'toggle-floating'
                       : 'focus-app'
                   }
@@ -799,141 +1513,286 @@ export function AppDetail({
                 />
               </section>
 
-              {/* Frameless Unified Conversations Section */}
-              <section className="dsh-app-center-detail-sessions" aria-label={t('sessionsTitle')}>
-                <div className="dsh-app-center-tabstrip" role="tablist">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={sessionTab === 'build'}
-                    className="dsh-app-center-tab"
-                    onClick={() => setSessionTab('build')}
-                  >
-                    <span>{t('sessionsTabBuild')}</span>
-                    <span className="dsh-app-center-tab-count">{buildSessions.length}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={sessionTab === 'runtime'}
-                    className="dsh-app-center-tab"
-                    onClick={() => setSessionTab('runtime')}
-                  >
-                    <span>{t('sessionsTabRuntime')}</span>
-                    <span className="dsh-app-center-tab-count">{runtimeSessions.length}</span>
-                  </button>
+              {detail && (
+                <div className="dsh-app-center-slot-stack" style={{ marginTop: '18px' }}>
+                  {renderSlot?.('app-center.app.detail.sections', { app, detail })}
                 </div>
+              )}
 
-                <div className="dsh-app-center-session-body">
-                  {activeSessions.length === 0 ? (
-                    <div className="dsh-app-center-session-empty">
-                      {sessionTab === 'build' ? t('sessionsEmptyBuild') : t('sessionsEmptyRuntime')}
-                    </div>
-                  ) : (
-                    <div className="dsh-app-center-session-list">
-                      {activeSessions.map((session) => {
-                        const displayTitle =
-                          session.title || session.initialPrompt || t('sessionUntitled')
-                        const isBuildTab = sessionTab === 'build'
+              {/* Developer & Technical Details (Collapsed by default behind Pro Details toggle!) */}
+              {showProDetails && (
+                <section
+                  className="dsh-app-center-pro-panel"
+                  aria-label={t('detailProSectionTitle')}
+                >
+                  <h2 className="dsh-app-center-settings-label">{t('detailProSectionTitle')}</h2>
 
-                        if (isBuildTab) {
-                          return (
-                            <div
-                              key={session.id}
-                              role="button"
-                              tabIndex={0}
-                              className="dsh-app-center-session-row"
-                              onClick={() =>
-                                onOpenBuildSession(
-                                  app.id,
-                                  app.name,
-                                  session.id,
-                                  session.initialPrompt ?? session.title,
-                                )
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault()
-                                  onOpenBuildSession(
-                                    app.id,
-                                    app.name,
-                                    session.id,
-                                    session.initialPrompt ?? session.title,
-                                  )
-                                }
-                              }}
-                            >
-                              <span className="dsh-app-center-session-left">
-                                <span
-                                  className="dsh-app-center-dot"
-                                  data-state={session.running ? 'active' : 'idle'}
-                                  aria-hidden="true"
-                                />
-                                <span className="dsh-app-center-session-title" title={displayTitle}>
-                                  {displayTitle}
-                                </span>
-                                {session.running && (
-                                  <span className="dsh-app-center-pill" data-tone="business">
-                                    {t('sessionRunning')}
-                                  </span>
-                                )}
+                  <div className="dsh-app-center-settings-card">
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">
+                          {t('detailProMetaLabel')}
+                        </div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-num">
+                          <span>v{app.version}</span>
+                          <span> · </span>
+                          <span>{t(`displayMode_${displayMode}`)}</span>
+                          {formMeta && (
+                            <>
+                              <span> · </span>
+                              <span>{formMeta}</span>
+                            </>
+                          )}
+                          {app.source?.kind && app.source.kind !== 'created' && (
+                            <>
+                              <span> · </span>
+                              <span>
+                                {t(`installSourceKind_${app.source.kind}`)}
+                                {app.source.location ? ` (${app.source.location})` : ''}
                               </span>
-
-                              <span className="dsh-app-center-session-right">
-                                <span>{formatUpdatedAt(session.updatedAt ?? session.createdAt)}</span>
-                                <span className="dsh-app-center-session-action-pill">
-                                  {t('returnToBuildView')}
-                                </span>
-                                <button
-                                  type="button"
-                                  className="dsh-app-center-icon-button"
-                                  aria-label={t('openRawSession')}
-                                  title={t('openRawSession')}
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    openSession(session.id)
-                                  }}
-                                >
-                                  <ExternalLinkIcon size={13} />
-                                </button>
-                              </span>
-                            </div>
-                          )
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <span
+                        className="dsh-app-center-pill"
+                        data-tone={
+                          app.running
+                            ? 'business'
+                            : app.bundleInstalled || displayMode === 'sidebar'
+                              ? 'success'
+                              : undefined
                         }
+                      >
+                        {app.running
+                          ? t('runningBadge')
+                          : displayMode === 'sidebar'
+                            ? t('displayModeShort_sidebar')
+                            : app.bundleInstalled
+                              ? t('packagedBadge')
+                              : t('draftBadge')}
+                      </span>
+                    </div>
 
-                        return (
-                          <button
-                            key={session.id}
-                            type="button"
-                            className="dsh-app-center-session-row"
-                            onClick={() => openSession(session.id)}
-                          >
-                            <span className="dsh-app-center-session-left">
+                    {aiCaps.length > 0 && (
+                      <div className="dsh-app-center-settings-row">
+                        <div className="dsh-app-center-settings-row-info">
+                          <div className="dsh-app-center-settings-row-title">
+                            {t('detailProSystemCapsLabel')}
+                          </div>
+                          <div className="dsh-app-center-chip-row" style={{ marginTop: '6px' }}>
+                            {aiCaps.map((cap) => (
                               <span
-                                className="dsh-app-center-dot"
-                                data-state={session.running ? 'active' : 'idle'}
-                                aria-hidden="true"
-                              />
-                              <span className="dsh-app-center-session-title" title={displayTitle}>
-                                {displayTitle}
+                                key={cap}
+                                className="dsh-app-center-chip"
+                                data-risk={HIGH_RISK_CAPABILITIES.includes(cap) ? 'high' : undefined}
+                              >
+                                {t(`cap_${cap}`)}
                               </span>
-                              {session.running && (
-                                <span className="dsh-app-center-pill" data-tone="business">
-                                  {t('sessionRunning')}
-                                </span>
-                              )}
-                            </span>
-                            <span className="dsh-app-center-session-right">
-                              <span>{formatUpdatedAt(session.updatedAt ?? session.createdAt)}</span>
-                              <ExternalLinkIcon size={13} />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">
+                          {t('detailProActionsLabel')}
+                        </div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-mono">
+                          {app.appDir}
+                        </div>
+                      </div>
+                      <div className="dsh-app-center-chip-row">
+                        {(canStandalone || app.bundleInstalled) && (
+                          <button
+                            type="button"
+                            className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                            disabled={busyAction !== null}
+                            onClick={() => void handleRepack(true)}
+                          >
+                            {busyAction === 'relaunch' ? (
+                              <QuietSpinner size={12} />
+                            ) : (
+                              <RefreshIcon size={12} />
+                            )}
+                            <span>
+                              {busyAction === 'relaunch'
+                                ? t('repackingAndRelaunching')
+                                : t('repackAndRelaunch')}
                             </span>
                           </button>
-                        )
-                      })}
+                        )}
+                        <button
+                          type="button"
+                          className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleRepack(false)}
+                        >
+                          <span>{busyAction === 'repack' ? t('repackingApp') : t('repackApp')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                          onClick={() => void handleRevealInFinder('appDir')}
+                        >
+                          <FolderIcon size={12} />
+                          <span>{t('revealSourceInFinder')}</span>
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </div>
-              </section>
+                  </div>
+
+                  {/* Build & Runtime Conversations Section */}
+                  <div className="dsh-app-center-detail-sessions" aria-label={t('sessionsTitle')}>
+                    <div className="dsh-app-center-tabstrip" role="tablist">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={sessionTab === 'build'}
+                        className="dsh-app-center-tab"
+                        onClick={() => setSessionTab('build')}
+                      >
+                        <span>{t('sessionsTabBuild')}</span>
+                        <span className="dsh-app-center-tab-count">{buildSessions.length}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={sessionTab === 'runtime'}
+                        className="dsh-app-center-tab"
+                        onClick={() => setSessionTab('runtime')}
+                      >
+                        <span>{t('sessionsTabRuntime')}</span>
+                        <span className="dsh-app-center-tab-count">{runtimeSessions.length}</span>
+                      </button>
+                    </div>
+
+                    <div className="dsh-app-center-session-body">
+                      {activeSessions.length === 0 ? (
+                        <div className="dsh-app-center-session-empty">
+                          {sessionTab === 'build'
+                            ? t('sessionsEmptyBuild')
+                            : t('sessionsEmptyRuntime')}
+                        </div>
+                      ) : (
+                        <div className="dsh-app-center-session-list">
+                          {activeSessions.map((session) => {
+                            const displayTitle =
+                              session.title || session.initialPrompt || t('sessionUntitled')
+                            const isBuildTab = sessionTab === 'build'
+
+                            if (isBuildTab) {
+                              return (
+                                <div
+                                  key={session.id}
+                                  role="button"
+                                  tabIndex={0}
+                                  className="dsh-app-center-session-row"
+                                  onClick={() =>
+                                    onOpenBuildSession(
+                                      app.id,
+                                      app.name,
+                                      session.id,
+                                      session.initialPrompt ?? session.title,
+                                    )
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault()
+                                      onOpenBuildSession(
+                                        app.id,
+                                        app.name,
+                                        session.id,
+                                        session.initialPrompt ?? session.title,
+                                      )
+                                    }
+                                  }}
+                                >
+                                  <span className="dsh-app-center-session-left">
+                                    <span
+                                      className="dsh-app-center-dot"
+                                      data-state={session.running ? 'active' : 'idle'}
+                                      aria-hidden="true"
+                                    />
+                                    <span
+                                      className="dsh-app-center-session-title"
+                                      title={displayTitle}
+                                    >
+                                      {displayTitle}
+                                    </span>
+                                    {session.running && (
+                                      <span className="dsh-app-center-pill" data-tone="business">
+                                        {t('sessionRunning')}
+                                      </span>
+                                    )}
+                                  </span>
+
+                                  <span className="dsh-app-center-session-right">
+                                    <span>
+                                      {formatUpdatedAt(session.updatedAt ?? session.createdAt)}
+                                    </span>
+                                    <span className="dsh-app-center-session-action-pill">
+                                      {t('returnToBuildView')}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="dsh-app-center-icon-button"
+                                      aria-label={t('openRawSession')}
+                                      title={t('openRawSession')}
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        openSession(session.id)
+                                      }}
+                                    >
+                                      <ExternalLinkIcon size={13} />
+                                    </button>
+                                  </span>
+                                </div>
+                              )
+                            }
+
+                            return (
+                              <button
+                                key={session.id}
+                                type="button"
+                                className="dsh-app-center-session-row"
+                                onClick={() => openSession(session.id)}
+                              >
+                                <span className="dsh-app-center-session-left">
+                                  <span
+                                    className="dsh-app-center-dot"
+                                    data-state={session.running ? 'active' : 'idle'}
+                                    aria-hidden="true"
+                                  />
+                                  <span
+                                    className="dsh-app-center-session-title"
+                                    title={displayTitle}
+                                  >
+                                    {displayTitle}
+                                  </span>
+                                  {session.running && (
+                                    <span className="dsh-app-center-pill" data-tone="business">
+                                      {t('sessionRunning')}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="dsh-app-center-session-right">
+                                  <span>
+                                    {formatUpdatedAt(session.updatedAt ?? session.createdAt)}
+                                  </span>
+                                  <ExternalLinkIcon size={13} />
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              )}
 
               <EditAppModal
                 api={api}

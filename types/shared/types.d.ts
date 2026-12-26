@@ -18,7 +18,13 @@ export interface PluginScopes {
     betterAsk: PluginScopeMode;
     visualChat?: PluginScopeMode;
 }
-export type GlobalHotkeyAction = 'toggle-floating' | 'focus-app' | 'custom';
+export type GlobalHotkeyAction = 'toggle-floating' | 'focus-app' | 'workflow' | 'custom';
+export interface HotkeyWorkflowStep {
+    appId: string;
+    action: string;
+    input?: Record<string, unknown>;
+    label?: string;
+}
 export interface GlobalHotkeyBinding {
     id: string;
     appId: string;
@@ -26,6 +32,14 @@ export interface GlobalHotkeyBinding {
     action: GlobalHotkeyAction;
     label: string;
     enabled: boolean;
+    /** True for default hotkeys declared in app.json (cannot be deleted, only disabled/rebound/reset). */
+    builtin?: boolean;
+    /** Original default shortcut from app.json so users can reset after rebinding. */
+    defaultShortcut?: string;
+    /** Optional natural-language prompt used to generate a workflow hotkey. */
+    prompt?: string;
+    /** Ordered capability invocation steps for action === 'workflow'. */
+    steps?: HotkeyWorkflowStep[];
 }
 export interface HotkeyConflictInfo {
     id: string;
@@ -173,6 +187,8 @@ export type AppProvidedActionMode = 'headless' | 'ui-rpc';
 export type AppProvidedActionWakeMode = 'auto' | 'sidebar' | 'floating' | 'app' | 'none';
 export interface AppProvidedAction {
     name: string;
+    /** Optional friendly human-readable label (e.g. "搜索笔记"). */
+    title?: string;
     description: string;
     mode: AppProvidedActionMode;
     /** Relative path inside appDir for headless Node handler script (e.g. 'handlers/search-notes.mjs'). */
@@ -187,6 +203,39 @@ export interface AppProvidedAction {
     outputSchema?: Record<string, unknown>;
     /** True when the action performs no mutations. */
     readOnly?: boolean;
+    /** Default exposure to other App Center APPs (default true). */
+    allowOtherApps?: boolean;
+    /** Default exposure as a DSH Agent tool (default false). */
+    allowDsh?: boolean;
+    /** Default exposure to other DSH plugins via appCenterCapabilities (default true). */
+    allowPlugins?: boolean;
+}
+export interface ActionExposureFlags {
+    allowOtherApps: boolean;
+    allowDsh: boolean;
+    allowPlugins: boolean;
+}
+export type ActionExposurePatch = Partial<ActionExposureFlags>;
+export type CallOtherAppsScope = 'all' | 'selected';
+export interface AppAllowedTarget {
+    appId: string;
+    /** Empty or omitted covers all actions in `appId` with allowOtherApps=true; non-empty restricts to listed actions. */
+    actions?: string[];
+}
+export interface AppCapabilityPolicyOverride {
+    actions?: Record<string, ActionExposurePatch>;
+    allowCallOtherApps?: boolean;
+    callOtherAppsScope?: CallOtherAppsScope;
+    allowedTargets?: AppAllowedTarget[];
+    allowDshDelegation?: boolean;
+}
+export interface ResolvedAppCapabilityPolicy {
+    appId: string;
+    actions: Record<string, ActionExposureFlags>;
+    allowCallOtherApps: boolean;
+    callOtherAppsScope: CallOtherAppsScope;
+    allowedTargets: AppAllowedTarget[];
+    allowDshDelegation: boolean;
 }
 export interface AppProvidesConfig {
     actions: AppProvidedAction[];
@@ -194,9 +243,8 @@ export interface AppProvidesConfig {
 export interface ExposedCapabilityInfo {
     appId: string;
     appName: string;
-    namespace: string;
-    endpoint: string;
     action: string;
+    title?: string;
     description: string;
     mode: AppProvidedActionMode;
     wakeMode?: AppProvidedActionWakeMode;
@@ -204,7 +252,31 @@ export interface ExposedCapabilityInfo {
     readOnly: boolean;
     inputSchema: Record<string, unknown>;
     outputSchema?: Record<string, unknown>;
+    exposure: ActionExposureFlags;
+    dshToolName?: string;
     online: boolean;
+}
+export interface AppCapabilityCatalogEntry {
+    appId: string;
+    appName: string;
+    description: string;
+    version: string;
+    iconSvg?: string;
+    iconDataUrl?: string;
+    online: boolean;
+    capabilities: ExposedCapabilityInfo[];
+}
+export interface DelegatedSessionInfo {
+    sessionId: string;
+    appId: string;
+    appName: string;
+    title: string;
+    cwd: string;
+    preset: string;
+    prompt?: string;
+    running?: boolean;
+    createdAt: string;
+    updatedAt?: string;
 }
 export interface CapabilityInvokeOptions {
     autoWake?: boolean;
@@ -603,6 +675,17 @@ export type AppCenterStreamEvent = {
     reason?: string;
     timestamp: number;
 } | {
+    type: 'open-session';
+    sessionId: string;
+    appId?: string;
+    title?: string;
+    cwd?: string;
+    timestamp: number;
+} | {
+    type: 'delegated-session-created';
+    session: DelegatedSessionInfo;
+    timestamp: number;
+} | {
     type: 'build-activity';
     sessionId: string;
     appId?: string;
@@ -703,10 +786,17 @@ export interface PickLocalInstallPathRequest {
 export interface PickLocalInstallPathResult {
     path: string | null;
 }
-export interface ListExposedCapabilitiesRequest {
-    appId?: string;
+export interface ListCapabilityCatalogRequest {
+    includeDisabled?: boolean;
 }
-export interface ListExposedCapabilitiesResult {
+export interface ListCapabilityCatalogResult {
+    apps: AppCapabilityCatalogEntry[];
+}
+export interface ListCapabilitiesRequest {
+    appId?: string;
+    includeDisabled?: boolean;
+}
+export interface ListCapabilitiesResult {
     capabilities: ExposedCapabilityInfo[];
 }
 export interface GetCapabilitySchemaRequest {
@@ -721,6 +811,25 @@ export interface InvokeCapabilityRequest {
     action: string;
     input?: unknown;
     options?: CapabilityInvokeOptions;
+}
+export interface GetCapabilityPolicyRequest {
+    appId: string;
+}
+export interface GetCapabilityPolicyResult {
+    appId: string;
+    policy: ResolvedAppCapabilityPolicy;
+}
+export interface UpdateCapabilityPolicyRequest {
+    appId: string;
+    actions?: Record<string, ActionExposurePatch>;
+    allowCallOtherApps?: boolean;
+    callOtherAppsScope?: CallOtherAppsScope;
+    allowedTargets?: AppAllowedTarget[];
+    allowDshDelegation?: boolean;
+}
+export interface UpdateCapabilityPolicyResult {
+    appId: string;
+    policy: ResolvedAppCapabilityPolicy;
 }
 export interface ListAppsResult {
     apps: AppSummary[];
@@ -817,6 +926,16 @@ export interface AppFloatingResult {
     ok: boolean;
     visible: boolean;
 }
+export interface PlanHotkeyWorkflowRequest {
+    appId: string;
+    instruction: string;
+}
+export interface PlanHotkeyWorkflowResult {
+    label: string;
+    summary: string;
+    steps: HotkeyWorkflowStep[];
+    usedAi: boolean;
+}
 export interface SetModeRequest {
     mode: UserMode;
 }
@@ -903,4 +1022,10 @@ export declare function normalizePluginScopes(input?: Partial<PluginScopes> | nu
 export declare function deriveHasMainView(manifest: Pick<AppManifestV2, 'hasMainView' | 'runtime'>): boolean;
 export declare function resolveDisplayMode(manifest: Pick<AppManifestV2, 'displayMode' | 'hasMainView' | 'runtime'>, fallbackForLegacyBundleInstalled?: boolean): AppDisplayMode;
 export declare function normalizeCapabilities(input?: Partial<AppCapabilities> | null): AppCapabilities;
+export declare const DEFAULT_ACTION_EXPOSURE: Readonly<ActionExposureFlags>;
+export declare function resolveActionExposure(action: Pick<AppProvidedAction, 'allowOtherApps' | 'allowDsh' | 'allowPlugins'>, override?: ActionExposurePatch | null): ActionExposureFlags;
+/**
+ * Builds a deterministic DSH Agent tool name matching `[a-zA-Z0-9_-]+` (max 64 chars).
+ */
+export declare function buildDshToolName(appId: string, actionName: string): string;
 export declare function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undefined;

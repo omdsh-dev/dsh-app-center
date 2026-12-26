@@ -1,52 +1,68 @@
 /**
- * Per-APP Capability Exposure Engine (`src/host/app-capabilities.ts`).
+ * Per-APP Capability Governance, DSH Tool Sync & Execution Engine (`src/host/app-capabilities.ts`).
  *
- * Dynamically registers each installed APP's `provides.actions` (from `app.json`) as:
- *   1. A child Cordis fiber hosting a `TypertRemoteService` under key/namespace `app.<appId>`
- *   2. A strict `TypertContribution` in `ctx.typert` under package `dsh-app-center/app/<appId>`
- *      with real Zod v4 validation + JSON Schema projection (`jsonSchemaToZod`)
- *
- * Execution modes:
- *   - `headless`: Isolated Node child process (`spawn(process.execPath, [jailedHandler])`),
- *     stdin JSON -> stdout JSON with strict timeout & output caps. NEVER `import()`s user code!
- *   - `ui-rpc`: Dispatches `capability:invoke` over the app's Bridge WebSocket connection,
- *     automatically waking/navigating to offline apps according to `wakeMode`.
+ * Architecture:
+ *   - Unified plugin-facing catalog & invocation via `appCenterCapabilities` (NO per-APP
+ *     Cordis fibers or `dsh-app-center/app/<appId>` Typert sprawl).
+ *   - Per-action 3-way exposure controls (`allowOtherApps`, `allowDsh`, `allowPlugins`) +
+ *     per-APP outbound controls (`allowCallOtherApps`, `callOtherAppsScope`, `allowedTargets`,
+ *     `allowDshDelegation`), persisted in `state.json` overlay so app updates never lose user settings.
+ *   - Dynamic DSH Agent tool registration (`ctx.tools.register`) ONLY when `allowDsh === true`
+ *     (default `false`, zero prompt token overhead when off).
+ *   - Scoped `delegate_to_dsh` tool (`ctx.tools.include`) visible ONLY to APP runtime sessions
+ *     whose owning APP has `allowDshDelegation === true`.
+ *   - Execution modes:
+ *       - `headless`: Isolated Node child process (`spawn(process.execPath, [jailedHandler])`),
+ *         stdin JSON -> stdout JSON with strict timeout & output caps. NEVER `import()`s user code!
+ *       - `ui-rpc`: Dispatches `capability:invoke` over the app's Bridge WebSocket connection,
+ *         automatically waking/navigating to offline apps according to `wakeMode`.
  */
 import { spawn } from 'node:child_process'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, resolve, sep } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
-import {
-  RemoteError,
-  TypertRemoteService,
-  createTypertRemoteInfo,
-  type TypertRemoteCodecSpec,
-  type TypertRemoteMethodSpec,
-} from '@deepseek-ai/dsh-typert-protocol'
-import type {
-  TypertContribution,
-  TypertPackageModel,
-  TypertSchemaFactory,
-} from '@deepseek-ai/dsh-typert-registry'
-import { z } from 'zod'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { jsonSchemaToZod, sanitizeJsonSchema } from '../shared/json-schema-zod.ts'
 import {
+  buildDshToolName,
   resolveDisplayMode,
+  type AppCapabilityCatalogEntry,
   type AppManifestV2,
   type AppProvidedAction,
   type CapabilityInvokeOptions,
   type CapabilityInvokeResult,
+  type DelegatedSessionInfo,
   type ExposedCapabilityInfo,
+  type ResolvedAppCapabilityPolicy,
+  type UpdateCapabilityPolicyRequest,
 } from '../shared/types.ts'
 import { getBundlePath, launchBundle, packageApp } from './packager.ts'
 import type { AppRegistry } from './registry.ts'
-import { getHostService, type DshHostContext } from './types-dsh.ts'
+import {
+  getHostService,
+  type DshHostContext,
+  type DshToolDefinition,
+  type DshToolRunContext,
+  type DshToolsService,
+} from './types-dsh.ts'
 
 const DEFAULT_CAPABILITY_TIMEOUT_MS = 15_000
 const MAX_CAPABILITY_TIMEOUT_MS = 60_000
 const DEFAULT_UI_WAKE_TIMEOUT_MS = 8_000
 const MAX_HEADLESS_STDOUT_BYTES = 2 * 1024 * 1024
 const MAX_HEADLESS_STDERR_BYTES = 256 * 1024
+
+export const DELEGATE_TO_DSH_TOOL_NAME = 'delegate_to_dsh'
+
+export interface DelegateSessionInput {
+  title?: string
+  prompt: string
+  cwd?: string
+  createDir?: boolean
+  preset?: 'ptc' | 'standard' | 'minimal'
+  contextSummary?: string
+  metadata?: Record<string, unknown>
+  autoOpen?: boolean
+}
 
 export interface CapabilityBridgeAdapter {
   getStatus(): { httpUrl: string; wsUrl: string } | null
@@ -66,6 +82,7 @@ export interface AppCapabilitiesManagerOptions {
   ctx: DshHostContext
   registry: AppRegistry
   bridge: CapabilityBridgeAdapter
+  delegateSessionForApp?: (appId: string, opts: DelegateSessionInput) => Promise<DelegatedSessionInfo>
   hasActiveEventSubscribers?: () => boolean
   emitNavigateApp?: (appId: string, reason: string) => void
   onCapabilitiesChanged?: (appId: string | undefined, capabilities: ExposedCapabilityInfo[]) => void
@@ -75,16 +92,142 @@ export interface AppCapabilitiesManagerOptions {
   wakeTimeoutMs?: number
 }
 
-interface RegisteredAppFiber {
+interface RegisteredDshToolEntry {
   appId: string
-  namespace: string
-  packageName: string
-  actions: AppProvidedAction[]
-  dispose: () => Promise<void>
+  action: string
+  toolName: string
+  dispose: () => void
 }
 
-interface TypertRegistryLike {
-  register(contribution: TypertContribution): () => Promise<void> | void
+function toLosslessJson(value: unknown): unknown {
+  if (value === undefined) return null
+  try {
+    return JSON.parse(JSON.stringify(value))
+  } catch {
+    return String(value)
+  }
+}
+
+function isScalarOfType(type: string, value: unknown): boolean {
+  if (type === 'string') return typeof value === 'string'
+  if (type === 'number') return typeof value === 'number' && Number.isFinite(value)
+  if (type === 'integer') return typeof value === 'number' && Number.isInteger(value)
+  if (type === 'boolean') return typeof value === 'boolean'
+  if (type === 'null') return value === null
+  return false
+}
+
+const DSH_SCHEMA_TYPES = new Set([
+  'object',
+  'array',
+  'string',
+  'number',
+  'integer',
+  'boolean',
+  'null',
+])
+
+/**
+ * Projects an arbitrary JSON Schema into DSH 0.3.x `@deepseek-ai/dsh-tools`'s enforced
+ * JSON Schema subset (`type`/`oneOf`/`properties`/`required`/`additionalProperties`/`items`/
+ * `enum`/`const` + lossless annotations `description`/`title`/`default`/`examples`) so
+ * `ctx.tools.register()` NEVER fails `assertSupportedJsonSchema` on user APP schemas.
+ */
+export function toDshToolJsonSchema(
+  raw: unknown,
+  options?: { requireObjectRoot?: boolean; depth?: number },
+): Record<string, unknown> {
+  const depth = options?.depth ?? 0
+  const fallbackObject: Record<string, unknown> = {
+    type: 'object',
+    properties: {},
+    additionalProperties: true,
+  }
+  if (depth > 8 || !raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return options?.requireObjectRoot ? fallbackObject : {}
+  }
+
+  const rec = raw as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+
+  if (typeof rec.description === 'string') out.description = rec.description
+  if (typeof rec.title === 'string') out.title = rec.title
+  if ('default' in rec && rec.default !== undefined) {
+    out.default = toLosslessJson(rec.default)
+  }
+  if ('examples' in rec && rec.examples !== undefined) {
+    out.examples = toLosslessJson(rec.examples)
+  }
+
+  if (Array.isArray(rec.oneOf) && rec.oneOf.length >= 2 && !options?.requireObjectRoot) {
+    out.oneOf = rec.oneOf.map((branch) => toDshToolJsonSchema(branch, { depth: depth + 1 }))
+    return out
+  }
+
+  let schemaType = typeof rec.type === 'string' ? rec.type : undefined
+  if (Array.isArray(rec.type)) {
+    const firstValid = rec.type.find(
+      (t): t is string => typeof t === 'string' && DSH_SCHEMA_TYPES.has(t) && t !== 'null',
+    )
+    schemaType = firstValid ?? (rec.type.includes('null') ? 'null' : undefined)
+  }
+  if (!schemaType && rec.properties && typeof rec.properties === 'object') {
+    schemaType = 'object'
+  }
+  if (!schemaType && rec.items && typeof rec.items === 'object') {
+    schemaType = 'array'
+  }
+  if (options?.requireObjectRoot && schemaType !== 'object') {
+    schemaType = 'object'
+  }
+  if (!schemaType || !DSH_SCHEMA_TYPES.has(schemaType)) {
+    return options?.requireObjectRoot ? { ...fallbackObject, ...out } : out
+  }
+
+  out.type = schemaType
+
+  if (schemaType === 'object') {
+    const cleanProps: Record<string, Record<string, unknown>> = {}
+    if (rec.properties && typeof rec.properties === 'object' && !Array.isArray(rec.properties)) {
+      for (const [k, v] of Object.entries(rec.properties as Record<string, unknown>)) {
+        cleanProps[k] = toDshToolJsonSchema(v, { depth: depth + 1 })
+      }
+    }
+    out.properties = cleanProps
+    if (Array.isArray(rec.required)) {
+      const req = [...new Set(
+        rec.required.filter(
+          (k): k is string => typeof k === 'string' && Object.prototype.hasOwnProperty.call(cleanProps, k),
+        ),
+      )]
+      if (req.length > 0) out.required = req
+    }
+    if (typeof rec.additionalProperties === 'boolean') {
+      out.additionalProperties = rec.additionalProperties
+    }
+    return out
+  }
+
+  if (schemaType === 'array') {
+    if (rec.items && typeof rec.items === 'object' && !Array.isArray(rec.items)) {
+      out.items = toDshToolJsonSchema(rec.items, { depth: depth + 1 })
+    }
+    return out
+  }
+
+  // Scalar types: string | number | integer | boolean | null
+  if (Array.isArray(rec.enum) && rec.enum.length > 0) {
+    const validEnum = rec.enum.filter((v) => isScalarOfType(schemaType!, v))
+    if (validEnum.length > 0) {
+      out.enum = validEnum
+    }
+  }
+  if ('const' in rec && isScalarOfType(schemaType, rec.const)) {
+    if (!Array.isArray(out.enum) || (out.enum as unknown[]).includes(rec.const)) {
+      out.const = rec.const
+    }
+  }
+  return out
 }
 
 function resolveJailedHandlerPath(appDir: string, relHandler: string): string {
@@ -154,7 +297,6 @@ function parseHeadlessJsonOutput(stdout: string): { ok: boolean; result?: unknow
     }
     return { ok: true, result: parsed }
   } catch {
-    // Fallback: try parsing the last non-empty line in case handler wrote logs before JSON result
     const lines = trimmed
       .split(/\r?\n/)
       .map((l) => l.trim())
@@ -189,7 +331,9 @@ export class AppCapabilitiesManager {
   private readonly registry: AppRegistry
   private readonly bridge: CapabilityBridgeAdapter
   private readonly options: AppCapabilitiesManagerOptions
-  private readonly fibers = new Map<string, RegisteredAppFiber>()
+  private readonly registeredDshTools = new Map<string, RegisteredDshToolEntry>()
+  private activeToolsService: DshToolsService | null = null
+  private disposeDelegateInclusion: (() => void) | null = null
   private disposed = false
 
   constructor(options: AppCapabilitiesManagerOptions) {
@@ -197,115 +341,583 @@ export class AppCapabilitiesManager {
     this.registry = options.registry
     this.bridge = options.bridge
     this.options = options
+
+    this.bindToolsService()
   }
 
-  /**
-   * Scan all installed apps and synchronize their dynamic Cordis + Typert capability registrations.
-   */
-  async syncAll(): Promise<void> {
-    if (this.disposed) return
-    const installedIds = new Set(this.registry.listAppIds())
-    for (const existingId of [...this.fibers.keys()]) {
-      if (!installedIds.has(existingId)) {
-        await this.unregisterApp(existingId, false)
+  /* ---------------- DSH Tools Reactive Binding ---------------- */
+
+  private bindToolsService(): void {
+    const attach = (tools: DshToolsService) => {
+      if (this.disposed) return
+      if (this.activeToolsService === tools) return
+      this.detachToolsService()
+      this.activeToolsService = tools
+      this.registerDelegateToDshInclusion(tools)
+      this.syncAllDshTools()
+    }
+
+    if (typeof this.ctx.inject === 'function') {
+      try {
+        this.ctx.inject(['tools'], (toolsCtx) => {
+          const svc = getHostService<DshToolsService>(toolsCtx, 'tools')
+          if (!svc) return
+          attach(svc)
+          const effectHost = toolsCtx as unknown as {
+            effect?: (fn: () => () => void, label?: string) => void
+          }
+          if (typeof effectHost.effect === 'function') {
+            effectHost.effect(() => () => {
+              if (this.activeToolsService === svc) {
+                this.detachToolsService()
+              }
+            }, 'app-center:dsh-tools-sync')
+          }
+        })
+      } catch {
+        // Fallback below for non-Cordis test contexts
       }
     }
-    for (const appId of installedIds) {
-      await this.syncApp(appId, false)
+
+    const immediate = getHostService<DshToolsService>(this.ctx, 'tools')
+    if (immediate) {
+      attach(immediate)
     }
-    this.notifyChanged(undefined)
   }
 
-  /**
-   * Synchronize one app's dynamic Cordis service (`app.<appId>`) and Typert contribution
-   * (`dsh-app-center/app/<appId>`). Disposes any previous registration before re-registering.
-   */
-  async syncApp(appId: string, emitEvent = true): Promise<void> {
-    if (this.disposed) return
-    await this.unregisterApp(appId, false)
-
-    const manifest = this.registry.readManifest(appId)
-    const actions = manifest?.provides?.actions ?? []
-    if (!manifest || actions.length === 0) {
-      if (emitEvent) this.notifyChanged(appId)
-      return
-    }
-
-    const namespace = `app.${appId}`
-    const packageName = `dsh-app-center/app/${appId}`
-    const contribution = this.buildContribution(manifest, namespace, packageName, actions)
-    const dispose = await this.mountAppFiber(manifest, namespace, packageName, actions, contribution)
-
-    this.fibers.set(appId, {
-      appId,
-      namespace,
-      packageName,
-      actions,
-      dispose,
-    })
-
-    if (emitEvent) this.notifyChanged(appId)
-  }
-
-  async unregisterApp(appId: string, emitEvent = true): Promise<void> {
-    const existing = this.fibers.get(appId)
-    if (!existing) return
-    this.fibers.delete(appId)
-    try {
-      await existing.dispose()
-    } catch {
-      // ignore teardown errors
-    }
-    if (emitEvent) this.notifyChanged(appId)
-  }
-
-  async dispose(): Promise<void> {
-    this.disposed = true
-    const entries = [...this.fibers.values()]
-    this.fibers.clear()
-    for (const entry of entries) {
+  private detachToolsService(): void {
+    for (const entry of this.registeredDshTools.values()) {
       try {
-        await entry.dispose()
+        entry.dispose()
+      } catch {
+        // ignore
+      }
+    }
+    this.registeredDshTools.clear()
+    if (this.disposeDelegateInclusion) {
+      try {
+        this.disposeDelegateInclusion()
+      } catch {
+        // ignore
+      }
+      this.disposeDelegateInclusion = null
+    }
+    this.activeToolsService = null
+  }
+
+  private resolveDelegationAppIdFromScope(scope: unknown): string | null {
+    if (!scope || typeof scope !== 'object') return null
+    const rec = scope as Record<string, unknown>
+    const sessionObj =
+      rec.session && typeof rec.session === 'object'
+        ? (rec.session as Record<string, unknown>)
+        : undefined
+    const candidates = [rec.id, rec.sessionId, sessionObj?.id]
+    for (const candidate of candidates) {
+      if (typeof candidate !== 'string' || !candidate) continue
+      const tag = this.registry.getSessionTag(candidate)
+      // Strictly ONLY APP-owned non-delegated runtime sessions whose app permits DSH delegation
+      if (tag && tag.role === 'runtime' && tag.delegated !== true) {
+        return this.canAppDelegateToDsh(tag.appId) ? tag.appId : null
+      }
+    }
+    return null
+  }
+
+  private buildDelegateToDshTool(): DshToolDefinition {
+    return {
+      name: DELEGATE_TO_DSH_TOOL_NAME,
+      description:
+        'Delegate a heavy, long-horizon, or multi-step engineering/research/reproduction task to a visible main DSH session in a target workspace folder. Returns sessionId, title, cwd, and jump metadata so the user can monitor and collaborate in DSH.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: {
+            type: 'string',
+            description: 'Short descriptive title for the delegated DSH session.',
+          },
+          prompt: {
+            type: 'string',
+            description: 'Detailed, self-contained instructions for the DSH agent to execute.',
+          },
+          cwd: {
+            type: 'string',
+            description:
+              'Target workspace folder path (supports ~/). Created automatically when createDir is not false.',
+          },
+          createDir: {
+            type: 'boolean',
+            description: 'Create the target cwd directory if it does not yet exist (default true).',
+          },
+          contextSummary: {
+            type: 'string',
+            description: 'Optional concise background context from the current APP.',
+          },
+          preset: {
+            type: 'string',
+            enum: ['ptc', 'standard', 'minimal'],
+            description: 'DSH agent preset to use (default ptc).',
+          },
+        },
+        required: ['title', 'prompt', 'cwd'],
+        additionalProperties: false,
+      },
+      host: 'independent',
+      timeoutMs: 30_000,
+      isConcurrencySafe: () => false,
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            delegated: { type: 'boolean' },
+            sessionId: { type: 'string' },
+            title: { type: 'string' },
+            cwd: { type: 'string' },
+            appId: { type: 'string' },
+            appName: { type: 'string' },
+            openAction: { type: 'string' },
+          },
+          required: ['delegated', 'sessionId', 'title', 'cwd', 'appId', 'appName', 'openAction'],
+          additionalProperties: true,
+        },
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      execute: async (rawArgs: unknown, exec: DshToolRunContext) => {
+        const appId = this.resolveDelegationAppIdFromScope(exec?.agent)
+        if (!appId) {
+          throw new Error(
+            'delegate_to_dsh is only available inside APP runtime sessions with DSH delegation enabled.',
+          )
+        }
+        if (!this.options.delegateSessionForApp) {
+          throw new Error('DSH session delegation service is not available.')
+        }
+        const args =
+          rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
+            ? (rawArgs as Record<string, unknown>)
+            : {}
+        const title = typeof args.title === 'string' ? args.title.trim() : ''
+        const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : ''
+        const cwd = typeof args.cwd === 'string' ? args.cwd.trim() : ''
+        if (!prompt) {
+          throw new Error('delegate_to_dsh requires a non-empty prompt.')
+        }
+        const preset =
+          args.preset === 'standard' || args.preset === 'minimal' || args.preset === 'ptc'
+            ? args.preset
+            : 'ptc'
+        const session = await this.options.delegateSessionForApp(appId, {
+          title: title || undefined,
+          prompt,
+          cwd: cwd || undefined,
+          createDir: args.createDir !== false,
+          contextSummary: typeof args.contextSummary === 'string' ? args.contextSummary : undefined,
+          preset,
+        })
+        return {
+          delegated: true,
+          sessionId: session.sessionId,
+          title: session.title,
+          cwd: session.cwd,
+          appId: session.appId,
+          appName: session.appName,
+          openAction: 'open-dsh-session',
+        }
+      },
+    }
+  }
+
+  private registerDelegateToDshInclusion(tools: DshToolsService): void {
+    if (this.disposeDelegateInclusion) {
+      try {
+        this.disposeDelegateInclusion()
+      } catch {
+        // ignore
+      }
+      this.disposeDelegateInclusion = null
+    }
+    if (typeof tools.include !== 'function') return
+    const toolDef = this.buildDelegateToDshTool()
+    try {
+      this.disposeDelegateInclusion = tools.include({
+        get: (name, scope) => {
+          if (name !== DELEGATE_TO_DSH_TOOL_NAME) return undefined
+          return this.resolveDelegationAppIdFromScope(scope) ? toolDef : undefined
+        },
+        getAll: (scope) => {
+          return this.resolveDelegationAppIdFromScope(scope) ? [toolDef] : []
+        },
+      })
+    } catch (err) {
+      console.warn('[dsh-app-center] failed to include scoped delegate_to_dsh tool:', err)
+    }
+  }
+
+  private buildCapabilityDshTool(
+    manifest: AppManifestV2,
+    action: AppProvidedAction,
+    toolName: string,
+  ): DshToolDefinition {
+    const label = action.title ? `${action.title} — ` : ''
+    const parameters = toDshToolJsonSchema(action.inputSchema, { requireObjectRoot: true })
+    const timeoutMs = Math.min(
+      MAX_CAPABILITY_TIMEOUT_MS,
+      Math.max(500, Math.floor(action.timeoutMs ?? DEFAULT_CAPABILITY_TIMEOUT_MS)),
+    )
+    return {
+      name: toolName,
+      description: `[${manifest.name}] ${label}${action.description}`,
+      parameters,
+      host: 'independent',
+      timeoutMs,
+      isConcurrencySafe: () => action.readOnly === true,
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            appId: { type: 'string' },
+            action: { type: 'string' },
+            result: { description: 'Structured JSON result returned by the APP capability.' },
+            error: { type: 'string' },
+          },
+          required: ['ok', 'appId', 'action'],
+          additionalProperties: true,
+        },
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      execute: async (args: unknown, exec: DshToolRunContext) => {
+        const livePolicy = this.getPolicy(manifest.id)
+        if (!livePolicy.actions[action.name]?.allowDsh) {
+          throw new Error(
+            `Capability "${manifest.id}/${action.name}" is disabled for DSH Agent calls.`,
+          )
+        }
+        const outcome = await this.invokeCapability(
+          manifest.id,
+          action.name,
+          args,
+          undefined,
+          exec?.signal,
+        )
+        if (!outcome.ok) {
+          throw new Error(outcome.error || `Capability "${manifest.id}/${action.name}" failed.`)
+        }
+        return toLosslessJson({
+          ok: true,
+          appId: outcome.appId,
+          action: outcome.action,
+          ...(outcome.result !== undefined ? { result: outcome.result } : {}),
+        })
+      },
+    }
+  }
+
+  private disposeDshToolsForApp(appId: string): void {
+    for (const [key, entry] of [...this.registeredDshTools.entries()]) {
+      if (entry.appId !== appId) continue
+      this.registeredDshTools.delete(key)
+      try {
+        entry.dispose()
       } catch {
         // ignore
       }
     }
   }
 
-  listExposedCapabilities(appIdFilter?: string): ExposedCapabilityInfo[] {
+  private syncDshToolsForApp(appId: string): void {
+    this.disposeDshToolsForApp(appId)
+    if (this.disposed) return
+    const tools = this.activeToolsService ?? getHostService<DshToolsService>(this.ctx, 'tools')
+    if (!tools || typeof tools.register !== 'function') return
+
+    const manifest = this.registry.readManifest(appId)
+    const actions = manifest?.provides?.actions ?? []
+    if (!manifest || actions.length === 0) return
+
+    const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest)
+    for (const action of actions) {
+      const exposure = policy.actions[action.name]
+      if (!exposure?.allowDsh) continue
+      const toolName = buildDshToolName(appId, action.name)
+      const toolDef = this.buildCapabilityDshTool(manifest, action, toolName)
+      try {
+        const dispose = tools.register(toolDef)
+        this.registeredDshTools.set(`${appId}:${action.name}`, {
+          appId,
+          action: action.name,
+          toolName,
+          dispose,
+        })
+      } catch (err) {
+        console.warn(
+          `[dsh-app-center] failed to register DSH tool "${toolName}" for ${appId}/${action.name}:`,
+          err,
+        )
+      }
+    }
+  }
+
+  private syncAllDshTools(): void {
+    if (this.disposed) return
+    const installedIds = new Set(this.registry.listAppIds())
+    for (const entry of [...this.registeredDshTools.values()]) {
+      if (!installedIds.has(entry.appId)) {
+        this.disposeDshToolsForApp(entry.appId)
+      }
+    }
+    for (const appId of installedIds) {
+      this.syncDshToolsForApp(appId)
+    }
+  }
+
+  /** Returns the currently registered DSH tool names (for diagnostics & tests). */
+  listRegisteredDshToolNames(): string[] {
+    return [...this.registeredDshTools.values()].map((e) => e.toolName).sort()
+  }
+
+  /* ---------------- Lifecycle Sync ---------------- */
+
+  async syncAll(): Promise<void> {
+    if (this.disposed) return
+    this.syncAllDshTools()
+    this.notifyChanged(undefined)
+  }
+
+  async syncApp(appId: string, emitEvent = true): Promise<void> {
+    if (this.disposed) return
+    this.syncDshToolsForApp(appId)
+    if (emitEvent) this.notifyChanged(appId)
+  }
+
+  async unregisterApp(appId: string, emitEvent = true): Promise<void> {
+    this.disposeDshToolsForApp(appId)
+    if (emitEvent) this.notifyChanged(appId)
+  }
+
+  async dispose(): Promise<void> {
+    this.disposed = true
+    this.detachToolsService()
+  }
+
+  /* ---------------- Policy Management & Authorization ---------------- */
+
+  getPolicy(appId: string): ResolvedAppCapabilityPolicy {
+    const manifest = this.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    return this.registry.resolveAppCapabilityPolicy(appId, manifest)
+  }
+
+  async updatePolicy(request: UpdateCapabilityPolicyRequest): Promise<ResolvedAppCapabilityPolicy> {
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const manifest = this.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    this.registry.setAppCapabilityPolicyOverride(appId, {
+      ...(request.actions !== undefined ? { actions: request.actions } : {}),
+      ...(request.allowCallOtherApps !== undefined
+        ? { allowCallOtherApps: request.allowCallOtherApps }
+        : {}),
+      ...(request.callOtherAppsScope !== undefined
+        ? { callOtherAppsScope: request.callOtherAppsScope }
+        : {}),
+      ...(request.allowedTargets !== undefined ? { allowedTargets: request.allowedTargets } : {}),
+      ...(request.allowDshDelegation !== undefined
+        ? { allowDshDelegation: request.allowDshDelegation }
+        : {}),
+    })
+    this.syncDshToolsForApp(appId)
+    try {
+      this.activeToolsService?.notifyChange?.()
+    } catch {
+      // ignore
+    }
+    const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest)
+    this.notifyChanged(appId)
+    return policy
+  }
+
+  canPluginInvoke(targetAppId: string, actionName: string): boolean {
+    const manifest = this.registry.readManifest(targetAppId)
+    if (!manifest) return false
+    const action = manifest.provides?.actions?.find((a) => a.name === actionName)
+    if (!action) return false
+    const policy = this.registry.resolveAppCapabilityPolicy(targetAppId, manifest)
+    return policy.actions[actionName]?.allowPlugins === true
+  }
+
+  canAppInvoke(
+    callerAppId: string,
+    targetAppId: string,
+    actionName: string,
+  ): { allowed: boolean; reason?: string } {
+    const targetManifest = this.registry.readManifest(targetAppId)
+    if (!targetManifest) {
+      return { allowed: false, reason: `Target app "${targetAppId}" not found.` }
+    }
+    const action = targetManifest.provides?.actions?.find((a) => a.name === actionName)
+    if (!action) {
+      return {
+        allowed: false,
+        reason: `Action "${actionName}" is not exposed by app "${targetAppId}".`,
+      }
+    }
+
+    // Self-calls are ALWAYS allowed regardless of cross-app exposure/outbound switches.
+    if (callerAppId === targetAppId) {
+      return { allowed: true }
+    }
+
+    const targetPolicy = this.registry.resolveAppCapabilityPolicy(targetAppId, targetManifest)
+    if (targetPolicy.actions[actionName]?.allowOtherApps !== true) {
+      return {
+        allowed: false,
+        reason: `Capability "${targetAppId}/${actionName}" is not enabled for other apps.`,
+      }
+    }
+
+    const callerPolicy = this.registry.resolveAppCapabilityPolicy(callerAppId)
+    if (!callerPolicy.allowCallOtherApps) {
+      return {
+        allowed: false,
+        reason: `App "${callerAppId}" is not allowed to call other apps' capabilities.`,
+      }
+    }
+    if (callerPolicy.callOtherAppsScope === 'selected') {
+      const matched = callerPolicy.allowedTargets.some(
+        (target) =>
+          target.appId === targetAppId &&
+          (!target.actions || target.actions.length === 0 || target.actions.includes(actionName)),
+      )
+      if (!matched) {
+        return {
+          allowed: false,
+          reason: `App "${callerAppId}" is not permitted to invoke "${targetAppId}/${actionName}".`,
+        }
+      }
+    }
+    return { allowed: true }
+  }
+
+  canAppDelegateToDsh(appId: string): boolean {
+    const manifest = this.registry.readManifest(appId)
+    if (!manifest) return false
+    return this.registry.resolveAppCapabilityPolicy(appId, manifest).allowDshDelegation === true
+  }
+
+  /* ---------------- Discovery & Catalog ---------------- */
+
+  private buildExposedCapabilityInfo(
+    manifest: AppManifestV2,
+    action: AppProvidedAction,
+    policy: ResolvedAppCapabilityPolicy,
+    wsOnline: boolean,
+  ): ExposedCapabilityInfo {
+    const exposure = policy.actions[action.name] ?? {
+      allowOtherApps: true,
+      allowDsh: false,
+      allowPlugins: true,
+    }
+    return {
+      appId: manifest.id,
+      appName: manifest.name,
+      action: action.name,
+      ...(action.title ? { title: action.title } : {}),
+      description: action.description,
+      mode: action.mode,
+      ...(action.wakeMode ? { wakeMode: action.wakeMode } : {}),
+      ...(action.timeoutMs !== undefined ? { timeoutMs: action.timeoutMs } : {}),
+      readOnly: action.readOnly === true,
+      inputSchema: sanitizeJsonSchema(action.inputSchema),
+      ...(action.outputSchema ? { outputSchema: sanitizeJsonSchema(action.outputSchema) } : {}),
+      exposure,
+      ...(exposure.allowDsh ? { dshToolName: buildDshToolName(manifest.id, action.name) } : {}),
+      online: action.mode === 'headless' ? true : wsOnline,
+    }
+  }
+
+  listCatalog(options?: { includeDisabled?: boolean }): AppCapabilityCatalogEntry[] {
+    const includeDisabled = options?.includeDisabled === true
+    const entries: AppCapabilityCatalogEntry[] = []
+    for (const appId of this.registry.listAppIds()) {
+      const manifest = this.registry.readManifest(appId)
+      if (!manifest) continue
+      const actions = manifest.provides?.actions ?? []
+      const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest)
+      const wsOnline = this.bridge.hasAppWsClient(appId)
+      const capabilities = actions
+        .map((a) => this.buildExposedCapabilityInfo(manifest, a, policy, wsOnline))
+        .filter((c) => includeDisabled || c.exposure.allowPlugins)
+      const appDir = this.registry.getAppDir(appId)
+      const { iconSvg, iconDataUrl } = this.registry.readIconPreview(appDir, manifest.icon)
+      entries.push({
+        appId: manifest.id,
+        appName: manifest.name,
+        description: manifest.description,
+        version: manifest.version,
+        ...(iconSvg ? { iconSvg } : {}),
+        ...(iconDataUrl ? { iconDataUrl } : {}),
+        online: wsOnline,
+        capabilities,
+      })
+    }
+    return entries
+  }
+
+  listCapabilities(options?: {
+    appId?: string
+    includeDisabled?: boolean
+  }): ExposedCapabilityInfo[] {
+    const includeDisabled = options?.includeDisabled === true
+    const appIds = options?.appId ? [options.appId] : this.registry.listAppIds()
     const out: ExposedCapabilityInfo[] = []
-    const appIds = appIdFilter ? [appIdFilter] : this.registry.listAppIds()
     for (const appId of appIds) {
       const manifest = this.registry.readManifest(appId)
       const actions = manifest?.provides?.actions ?? []
       if (!manifest || actions.length === 0) continue
-      const namespace = `app.${appId}`
+      const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest)
       const wsOnline = this.bridge.hasAppWsClient(appId)
       for (const action of actions) {
-        out.push({
-          appId: manifest.id,
-          appName: manifest.name,
-          namespace,
-          endpoint: `${namespace}/${action.name}`,
-          action: action.name,
-          description: action.description,
-          mode: action.mode,
-          ...(action.wakeMode ? { wakeMode: action.wakeMode } : {}),
-          ...(action.timeoutMs !== undefined ? { timeoutMs: action.timeoutMs } : {}),
-          readOnly: action.readOnly === true,
-          inputSchema: sanitizeJsonSchema(action.inputSchema),
-          ...(action.outputSchema ? { outputSchema: sanitizeJsonSchema(action.outputSchema) } : {}),
-          online: action.mode === 'headless' ? true : wsOnline,
-        })
+        const info = this.buildExposedCapabilityInfo(manifest, action, policy, wsOnline)
+        if (!includeDisabled && !info.exposure.allowPlugins) continue
+        out.push(info)
       }
     }
     return out
   }
 
-  getCapabilitySchema(appId: string, actionName: string): ExposedCapabilityInfo | null {
-    const caps = this.listExposedCapabilities(appId)
+  /**
+   * Lists all declared capabilities across apps (including plugin-disabled ones),
+   * intended for owner-facing App Center state snapshots & UI management.
+   */
+  listExposedCapabilities(appIdFilter?: string): ExposedCapabilityInfo[] {
+    return this.listCapabilities({ appId: appIdFilter, includeDisabled: true })
+  }
+
+  /**
+   * Lists ONLY capabilities that `callerAppId` is allowed to invoke (plus its own).
+   */
+  listCapabilitiesForApp(callerAppId: string, appIdFilter?: string): ExposedCapabilityInfo[] {
+    const all = this.listCapabilities({ appId: appIdFilter, includeDisabled: true })
+    return all.filter((cap) => this.canAppInvoke(callerAppId, cap.appId, cap.action).allowed)
+  }
+
+  getCapabilitySchema(
+    appId: string,
+    actionName: string,
+    options?: { includeDisabled?: boolean },
+  ): ExposedCapabilityInfo | null {
+    const caps = this.listCapabilities({
+      appId,
+      includeDisabled: options?.includeDisabled === true,
+    })
     return caps.find((c) => c.action === actionName) ?? null
   }
+
+  /* ---------------- Execution Engine ---------------- */
 
   async invokeCapability(
     appId: string,
@@ -328,7 +940,6 @@ export class AppCapabilitiesManager {
       )
     }
 
-    // Validate input against action.inputSchema via jsonSchemaToZod
     const inputSchema = jsonSchemaToZod(action.inputSchema)
     const candidateInput = rawInput === undefined ? {} : rawInput
     const parsedInput = inputSchema.safeParse(candidateInput)
@@ -664,14 +1275,12 @@ export class AppCapabilitiesManager {
       return tryLaunchBundle()
     }
 
-    // sidebar / both / auto (when sidebar-capable): prefer Client panel navigation via live watchEvents stream
     const hasClientStream = this.options.hasActiveEventSubscribers?.() ?? false
     if (hasClientStream && this.options.emitNavigateApp) {
       this.options.emitNavigateApp(manifest.id, 'capability-wake')
       return true
     }
 
-    // Fallback when no Client stream is attached: try floating panel, then standalone .app bundle
     if (manifest.runtime?.floating?.enabled) {
       try {
         await this.bridge.openAppFloating(manifest.id)
@@ -690,209 +1299,11 @@ export class AppCapabilitiesManager {
     return false
   }
 
-  private buildContribution(
-    manifest: AppManifestV2,
-    namespace: string,
-    packageName: string,
-    actions: AppProvidedAction[],
-  ): TypertContribution {
-    const methods: Record<`${string}/${string}`, TypertRemoteMethodSpec> = {}
-    const schemas: TypertSchemaFactory[] = []
-
-    for (const action of actions) {
-      const cleanInputJsonSchema = sanitizeJsonSchema(action.inputSchema)
-      const cleanOutputJsonSchema = action.outputSchema
-        ? sanitizeJsonSchema(action.outputSchema)
-        : undefined
-      const inputZod = jsonSchemaToZod(cleanInputJsonSchema)
-      const strictInputZod = jsonSchemaToZod(cleanInputJsonSchema, { strict: true })
-      const outputZod = cleanOutputJsonSchema
-        ? jsonSchemaToZod(cleanOutputJsonSchema)
-        : z.unknown()
-
-      const inputCodec: TypertRemoteCodecSpec = {
-        mode: 'strict',
-        typeSymbol: `${packageName}#${action.name}Input`,
-        create: () => inputZod,
-        jsonSchema: cleanInputJsonSchema,
-      }
-      const strictInputCodec: TypertRemoteCodecSpec = {
-        mode: 'strict',
-        typeSymbol: `${packageName}#${action.name}Input`,
-        create: () => strictInputZod,
-        jsonSchema: cleanInputJsonSchema,
-      }
-      const outputCodec: TypertRemoteCodecSpec = {
-        mode: 'strict',
-        typeSymbol: `${packageName}#${action.name}Output`,
-        create: () => outputZod,
-        ...(cleanOutputJsonSchema ? { jsonSchema: cleanOutputJsonSchema } : { jsonSchema: {} }),
-      }
-
-      schemas.push({
-        name: `${action.name}Input`,
-        create: () => inputZod,
-      })
-      if (cleanOutputJsonSchema) {
-        schemas.push({
-          name: `${action.name}Output`,
-          create: () => outputZod,
-        })
-      }
-
-      methods[`${namespace}/${action.name}`] = {
-        service: namespace,
-        description: action.description,
-        invocation: { kind: 'direct' },
-        parameters: [
-          {
-            name: 'input',
-            wire: 'input',
-            description: `Validated input payload for ${manifest.name}/${action.name}.`,
-            source: 'json',
-            codec: inputCodec,
-            strictCodec: strictInputCodec,
-            acceptsUndefined: true,
-          },
-        ],
-        cancellation: { parameter: 'signal' },
-        result: outputCodec,
-      }
-    }
-
-    const remoteInfo = createTypertRemoteInfo({ package: packageName, methods }, z)
-
-    const model: TypertPackageModel = {
-      services: [
-        {
-          key: namespace,
-          exportName: `AppCapabilityService_${manifest.id.replace(/[^A-Za-z0-9_]/g, '_')}`,
-          summary: `Dynamic capability service exposed by ${manifest.name} (${manifest.id}).`,
-          description: manifest.description || `Exposed capabilities for ${manifest.name}.`,
-          tags: [],
-          members: actions.map((a) => ({
-            kind: 'method',
-            name: a.name,
-            signature: `${a.name}(input?, signal?): Promise<unknown>`,
-            summary: `[${a.mode}] ${a.description}`,
-          })),
-          types: [],
-        },
-      ],
-      events: [],
-      objects: [],
-    }
-
-    return {
-      package: packageName,
-      face: 'host',
-      schemas,
-      model,
-      get invocations() {
-        return remoteInfo.descriptors
-      },
-    }
-  }
-
-  private async mountAppFiber(
-    manifest: AppManifestV2,
-    namespace: string,
-    packageName: string,
-    actions: AppProvidedAction[],
-    contribution: TypertContribution,
-  ): Promise<() => Promise<void>> {
-    const manager = this
-    const disposers: Array<() => Promise<void> | void> = []
-
-    const createServiceClass = () => {
-      class DynamicAppCapabilityService extends TypertRemoteService {
-        constructor(serviceCtx: Context) {
-          super(serviceCtx, namespace, { namespace })
-        }
-      }
-
-      for (const action of actions) {
-        const handlerFn = async function (
-          this: DynamicAppCapabilityService,
-          input?: unknown,
-          signal?: AbortSignal,
-        ): Promise<unknown> {
-          const invocation = (this.ctx as unknown as {
-            invocation?: { peer?: { principal?: { kind?: string } } }
-          }).invocation
-          if (!action.readOnly && invocation && invocation.peer?.principal?.kind !== 'owner') {
-            throw new RemoteError(
-              'app-center/forbidden',
-              `Forbidden: owner principal required to invoke mutating action "${namespace}/${action.name}".`,
-              { reason: 'owner-required' },
-            )
-          }
-          const outcome = await manager.invokeCapability(
-            manifest.id,
-            action.name,
-            input,
-            undefined,
-            signal,
-          )
-          if (!outcome.ok) {
-            throw new RemoteError(
-              'app-center/capability-failed',
-              outcome.error ?? `Action "${namespace}/${action.name}" failed.`,
-              { appId: manifest.id, action: action.name },
-            )
-          }
-          return outcome.result
-        }
-        Object.defineProperty(DynamicAppCapabilityService.prototype, action.name, {
-          value: handlerFn,
-          writable: true,
-          configurable: true,
-          enumerable: false,
-        })
-      }
-
-      return DynamicAppCapabilityService
-    }
-
-    // Real Cordis Context path: spawn an isolated child fiber for this app
-    const maybeCordis = this.ctx as unknown as Partial<Context>
-    if (Context.is(maybeCordis) && typeof maybeCordis.plugin === 'function') {
-      const ServiceClass = createServiceClass()
-      const fork = maybeCordis.plugin((appCtx: Context) => {
-        new ServiceClass(appCtx)
-        appCtx.inject(['typert' as never], (typertCtx: Context) => {
-          const typert = typertCtx.get('typert' as never) as TypertRegistryLike | undefined
-          if (!typert || typeof typert.register !== 'function') return
-          typert.register(contribution)
-        })
-      })
-      await fork
-      disposers.push(async () => {
-        await fork.dispose()
-      })
-    } else {
-      // Minimal mock context fallback for lightweight unit tests without Cordis root
-      const typert = getHostService<TypertRegistryLike>(this.ctx, 'typert')
-      if (typert && typeof typert.register === 'function') {
-        const d = typert.register(contribution)
-        if (typeof d === 'function') disposers.push(d)
-      }
-    }
-
-    return async () => {
-      for (const fn of disposers.splice(0).reverse()) {
-        await fn()
-      }
-      void packageName
-    }
-  }
-
   private notifyChanged(appId: string | undefined): void {
-    if (!this.options.onCapabilitiesChanged) return
     try {
-      this.options.onCapabilitiesChanged(appId, this.listExposedCapabilities())
+      this.options.onCapabilitiesChanged?.(appId, this.listExposedCapabilities())
     } catch {
-      // ignore observer error
+      // ignore listener errors
     }
   }
 }

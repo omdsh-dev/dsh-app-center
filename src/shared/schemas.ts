@@ -72,8 +72,20 @@ export const PluginScopesSchema = z
   .describe('Dynamic scope configuration for companion plugins.')
 
 export const GlobalHotkeyActionSchema = z
-  .enum(['toggle-floating', 'focus-app', 'custom'])
+  .enum(['toggle-floating', 'focus-app', 'workflow', 'custom'])
   .describe('Action triggered by a centralized global shortcut.')
+
+export const HotkeyWorkflowStepSchema = z
+  .object({
+    appId: z.string().min(1).describe('Target app identifier providing the capability.'),
+    action: z.string().min(1).describe('Target capability action name.'),
+    input: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe('Optional JSON input object; supports {{prev...}} and {{steps[i]...}} templates.'),
+    label: z.string().optional().describe('Human-readable label for this workflow step.'),
+  })
+  .describe('One capability step in a composable hotkey workflow.')
 
 export const GlobalHotkeyBindingSchema = z
   .object({
@@ -83,6 +95,22 @@ export const GlobalHotkeyBindingSchema = z
     action: GlobalHotkeyActionSchema,
     label: z.string().describe('Human-readable label for Settings UI.'),
     enabled: z.boolean().describe('Whether this shortcut is actively registered in Helper.'),
+    builtin: z
+      .boolean()
+      .optional()
+      .describe('True for app.json default hotkeys (cannot be deleted, only disabled/rebound/reset).'),
+    defaultShortcut: z
+      .string()
+      .optional()
+      .describe('Original default shortcut declared in app.json for reset.'),
+    prompt: z
+      .string()
+      .optional()
+      .describe('Optional natural-language prompt describing a user-created workflow shortcut.'),
+    steps: z
+      .array(HotkeyWorkflowStepSchema)
+      .optional()
+      .describe('Sequential capability invocation steps when action is workflow.'),
   })
   .describe('One centralized global hotkey binding managed by DSH App Center Helper.')
 
@@ -138,9 +166,47 @@ export const AppProvidedActionWakeModeSchema = z
   .enum(['auto', 'sidebar', 'floating', 'app', 'none'])
   .describe('How App Center wakes an offline ui-rpc app before dispatching.')
 
+export const ActionExposureFlagsSchema = z
+  .object({
+    allowOtherApps: z.boolean().describe('Allow other App Center APPs to discover and invoke this capability.'),
+    allowDsh: z.boolean().describe('Register this capability as an independent DSH Agent tool (default false).'),
+    allowPlugins: z.boolean().describe('Expose this capability to other DSH plugins via appCenterCapabilities.'),
+  })
+  .describe('Per-capability exposure policy flags.')
+
+export const ActionExposurePatchSchema = ActionExposureFlagsSchema.partial().describe(
+  'Partial update to a capability action’s exposure flags.',
+)
+
+export const CallOtherAppsScopeSchema = z
+  .enum(['all', 'selected'])
+  .describe('Whether an APP may call all enabled target APPs or only selected target APPs/actions.')
+
+export const AppAllowedTargetSchema = z
+  .object({
+    appId: z.string().min(1).describe('Allowed target app identifier.'),
+    actions: z
+      .array(z.string().min(1))
+      .optional()
+      .describe('Optional specific action allowlist; omit or leave empty to cover the whole target app.'),
+  })
+  .describe('One target entry in a 2-level caller allowlist.')
+
+export const ResolvedAppCapabilityPolicySchema = z
+  .object({
+    appId: z.string().min(1).describe('Target app identifier.'),
+    actions: z.record(z.string(), ActionExposureFlagsSchema).describe('Resolved exposure flags per declared action.'),
+    allowCallOtherApps: z.boolean().describe('Whether this app is allowed to invoke capabilities exposed by other apps.'),
+    callOtherAppsScope: CallOtherAppsScopeSchema,
+    allowedTargets: z.array(AppAllowedTargetSchema).describe('Target allowlist when callOtherAppsScope is selected.'),
+    allowDshDelegation: z.boolean().describe('Whether this app is allowed to delegate heavy research tasks to DSH main sessions.'),
+  })
+  .describe('Complete resolved capability exposure & outbound delegation policy for one app.')
+
 export const AppProvidedActionSchema = z
   .object({
-    name: z.string().min(1).describe('Action method name exposed under app.<appId>/<name>.'),
+    name: z.string().min(1).describe('Action method name exposed by this app.'),
+    title: z.string().optional().describe('Optional human-readable friendly label.'),
     description: z.string().describe('Human and agent-readable description of what the action does.'),
     mode: AppProvidedActionModeSchema,
     handler: z
@@ -155,6 +221,9 @@ export const AppProvidedActionSchema = z
       .optional()
       .describe('Optional JSON Schema for the action output.'),
     readOnly: z.boolean().optional().describe('Whether the action is side-effect free.'),
+    allowOtherApps: z.boolean().optional().describe('Default exposure to other App Center apps (default true).'),
+    allowDsh: z.boolean().optional().describe('Default exposure as a DSH Agent tool (default false).'),
+    allowPlugins: z.boolean().optional().describe('Default exposure to other DSH plugins (default true).'),
   })
   .describe('One capability action declared in app.json provides.actions.')
 
@@ -168,9 +237,8 @@ export const ExposedCapabilityInfoSchema = z
   .object({
     appId: z.string().describe('Owning app identifier.'),
     appName: z.string().describe('Owning app display name.'),
-    namespace: z.string().describe('Dynamic Typert namespace (app.<appId>).'),
-    endpoint: z.string().describe('Canonical Typert endpoint (app.<appId>/<action>).'),
     action: z.string().describe('Action name.'),
+    title: z.string().optional().describe('Friendly display title.'),
     description: z.string().describe('Action description.'),
     mode: AppProvidedActionModeSchema,
     wakeMode: AppProvidedActionWakeModeSchema.optional(),
@@ -178,9 +246,39 @@ export const ExposedCapabilityInfoSchema = z
     readOnly: z.boolean(),
     inputSchema: z.record(z.string(), z.unknown()),
     outputSchema: z.record(z.string(), z.unknown()).optional(),
+    exposure: ActionExposureFlagsSchema,
+    dshToolName: z.string().optional().describe('Registered DSH Agent tool name when allowDsh is enabled.'),
     online: z.boolean().describe('True when ready to accept calls without waking.'),
   })
   .describe('Runtime descriptor for one capability action exposed by an installed app.')
+
+export const AppCapabilityCatalogEntrySchema = z
+  .object({
+    appId: z.string().describe('Installed app identifier.'),
+    appName: z.string().describe('Installed app display name.'),
+    description: z.string().describe('Installed app description.'),
+    version: z.string().describe('Installed app version.'),
+    iconSvg: z.string().optional(),
+    iconDataUrl: z.string().optional(),
+    online: z.boolean().describe('Whether the app UI Bridge WS is currently connected.'),
+    capabilities: z.array(ExposedCapabilityInfoSchema).describe('Exposed capabilities for this app.'),
+  })
+  .describe('One app entry in the unified capability catalog.')
+
+export const DelegatedSessionInfoSchema = z
+  .object({
+    sessionId: z.string().describe('Visible DSH main session identifier.'),
+    appId: z.string().describe('Originating App Center app identifier.'),
+    appName: z.string().describe('Originating app display name.'),
+    title: z.string().describe('Human-readable delegated session title.'),
+    cwd: z.string().describe('Workspace directory where DSH executes the delegated task.'),
+    preset: z.string().describe('DSH agent preset used for the delegated session.'),
+    prompt: z.string().optional().describe('Initial task prompt sent to DSH.'),
+    running: z.boolean().optional().describe('Whether the delegated DSH session is currently running.'),
+    createdAt: z.string().describe('ISO-8601 creation timestamp.'),
+    updatedAt: z.string().optional().describe('ISO-8601 last-update timestamp.'),
+  })
+  .describe('Metadata for a visible DSH main session delegated by an App Center app.')
 
 export const CapabilityInvokeOptionsSchema = z
   .object({
@@ -589,6 +687,19 @@ export const AppCenterStreamEventSchema = z
       timestamp: z.number(),
     }),
     z.object({
+      type: z.literal('open-session'),
+      sessionId: z.string(),
+      appId: z.string().optional(),
+      title: z.string().optional(),
+      cwd: z.string().optional(),
+      timestamp: z.number(),
+    }),
+    z.object({
+      type: z.literal('delegated-session-created'),
+      session: DelegatedSessionInfoSchema,
+      timestamp: z.number(),
+    }),
+    z.object({
       type: z.literal('build-activity'),
       sessionId: z.string(),
       appId: z.string().optional(),
@@ -683,10 +794,25 @@ export const PickLocalInstallPathRequestSchema = z.object({
   kind: z.enum(['directory', 'archive']).describe('Whether to pick a folder or archive file.'),
 })
 export const PickLocalInstallPathResultSchema = z.object({ path: z.string().nullable() })
-export const ListExposedCapabilitiesRequestSchema = z.object({
-  appId: z.string().optional().describe('Optional appId filter to list capabilities for one app.'),
+
+// Domain 5: appCenterCapabilities
+export const ListCapabilityCatalogRequestSchema = z.object({
+  includeDisabled: z
+    .boolean()
+    .optional()
+    .describe('Owner-only: include capabilities where allowPlugins is false.'),
 })
-export const ListExposedCapabilitiesResultSchema = z.object({
+export const ListCapabilityCatalogResultSchema = z.object({
+  apps: z.array(AppCapabilityCatalogEntrySchema),
+})
+export const ListCapabilitiesRequestSchema = z.object({
+  appId: z.string().optional().describe('Optional appId filter to list capabilities for one app.'),
+  includeDisabled: z
+    .boolean()
+    .optional()
+    .describe('Owner-only: include capabilities where allowPlugins is false.'),
+})
+export const ListCapabilitiesResultSchema = z.object({
   capabilities: z.array(ExposedCapabilityInfoSchema),
 })
 export const GetCapabilitySchemaRequestSchema = z.object({
@@ -701,6 +827,25 @@ export const InvokeCapabilityRequestSchema = z.object({
   action: z.string().min(1).describe('Target exposed action name.'),
   input: z.unknown().optional().describe('JSON input validated against the action inputSchema.'),
   options: CapabilityInvokeOptionsSchema.optional(),
+})
+export const GetCapabilityPolicyRequestSchema = z.object({
+  appId: z.string().min(1).describe('Target app identifier.'),
+})
+export const GetCapabilityPolicyResultSchema = z.object({
+  appId: z.string(),
+  policy: ResolvedAppCapabilityPolicySchema,
+})
+export const UpdateCapabilityPolicyRequestSchema = z.object({
+  appId: z.string().min(1).describe('Target app identifier.'),
+  actions: z.record(z.string(), ActionExposurePatchSchema).optional(),
+  allowCallOtherApps: z.boolean().optional(),
+  callOtherAppsScope: CallOtherAppsScopeSchema.optional(),
+  allowedTargets: z.array(AppAllowedTargetSchema).optional(),
+  allowDshDelegation: z.boolean().optional(),
+})
+export const UpdateCapabilityPolicyResultSchema = z.object({
+  appId: z.string(),
+  policy: ResolvedAppCapabilityPolicySchema,
 })
 
 // Domain 2: appCenterBuilds
@@ -787,6 +932,16 @@ export const CloseAppFloatingRequestSchema = z.object({ appId: z.string().min(1)
 export const AppFloatingResultSchema = z.object({
   ok: z.boolean(),
   visible: z.boolean(),
+})
+export const PlanHotkeyWorkflowRequestSchema = z.object({
+  appId: z.string().min(1).describe('Owning app identifier whose callable capabilities will be composed.'),
+  instruction: z.string().min(1).describe('Natural-language description of what the shortcut should do.'),
+})
+export const PlanHotkeyWorkflowResultSchema = z.object({
+  label: z.string().describe('Suggested short display label for the workflow shortcut.'),
+  summary: z.string().describe('Human-readable summary explaining what the composed workflow does.'),
+  steps: z.array(HotkeyWorkflowStepSchema).describe('Ordered validated capability steps.'),
+  usedAi: z.boolean().describe('True when planned via LLM, false when produced by deterministic fallback.'),
 })
 
 // Domain 4: appCenterSettings

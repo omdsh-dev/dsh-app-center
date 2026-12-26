@@ -108,9 +108,9 @@ await DSHApp.tts.speak('今日共有 3 项待办事项。')
 - **严禁在应用页面内手动重复放置「界面速改/圈选修改」按钮**。
 - 主视图与 Helper 悬浮窗互通状态优先使用 Bridge API / 持久化文件或 `BroadcastChannel`。
 
-## 6. Per-APP 对外能力暴露（`provides.actions` + `DSHApp.capabilities`）
+## 6. Per-APP 对外能力暴露（`provides.actions` + `DSHApp.capabilities`）与 DSH 深度研究委派（`DSHApp.dsh`）
 
-APP 可以在 `app.json` 中声明 `provides.actions`，由 APP 中心 Host 自动转换为 Zod 校验并动态注册为 Cordis `TypertRemoteService`（命名空间 `app.<appId>`）与 `ctx.typert` 能力条目，使其他 DSH 插件、Agent 工具或其他 APP 能够基于 JSON Schema 动态发现并调用本应用。
+APP 可以在 `app.json` 中声明 `provides.actions`，由 APP 中心通过统一的 `appCenterCapabilities/*` 服务治理与对外暴露，并支持用户在应用详情页「互通与权限」中按能力独立开关「允许其他应用调用（默认开）」「允许 DSH 对话调用（默认关，开启后动态注册为 DSH `ctx.tools` 工具）」「允许其他插件调用（默认开）」，以及配置 2 级树状跨应用调用白名单。
 
 ### 6.1 在 `app.json` 中声明 `provides.actions`
 
@@ -120,10 +120,14 @@ APP 可以在 `app.json` 中声明 `provides.actions`，由 APP 中心 Host 自�
     "actions": [
       {
         "name": "searchNotes",
+        "title": "搜索笔记",
         "description": "后台检索本地 Markdown 笔记（无需打开 UI）",
         "mode": "headless",
         "handler": "handlers/search-notes.mjs",
         "readOnly": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
         "timeoutMs": 10000,
         "inputSchema": {
           "type": "object",
@@ -144,10 +148,14 @@ APP 可以在 `app.json` 中声明 `provides.actions`，由 APP 中心 Host 自�
       },
       {
         "name": "openNote",
+        "title": "打开笔记",
         "description": "打开并定位到指定笔记（离线时自动唤醒界面）",
         "mode": "ui-rpc",
         "wakeMode": "auto",
         "readOnly": false,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
         "timeoutMs": 15000,
         "inputSchema": {
           "type": "object",
@@ -180,8 +188,40 @@ const dispose = DSHApp.capabilities.registerHandler('openNote', async (input) =>
 })
 
 // 2. 发现与调用其他 APP 暴露的能力（Bridge GET /v1/capabilities & POST /v1/capabilities/:appId/:action）
+// 仅返回本应用有权调用的能力；无权限时 invoke 抛出 403 CAPABILITY_FORBIDDEN（自调用始终放行）
 const { capabilities } = await DSHApp.capabilities.list()
 const res = await DSHApp.capabilities.invoke('knowledge-studio', 'searchNotes', { query: 'Typert', limit: 5 })
 ```
 
-> 完整参考实现见内置应用「随记」：`builtin-apps/knowledge-studio/app.json`、`handlers/search-notes.mjs` 与 `src/main.tsx`。
+### 6.4 交给 DSH 做深度研究 / 复现（`DSHApp.dsh` + `DSHUI.renderDelegationCard`）
+
+当任务涉及长程代码复现、多步实验或需要独立工作目录时，调用 `DSHApp.dsh.delegateSession` 拉起**可见 DSH 主会话**（不隐藏），并用 `DSHUI.renderDelegationCard` 渲染跳转卡片；同时本应用的运行时 Q&A Agent 自动获得作用域隔离的 `delegate_to_dsh` 工具：
+
+```ts
+// 1. 选择工作目录并开启可见 DSH 主会话
+const pick = await DSHApp.system.pickFile({ directories: true, files: false, title: '选择研究目录' })
+if (!pick.canceled && pick.paths[0]) {
+  try {
+    const { session } = await DSHApp.dsh.delegateSession({
+      title: '复现实验：Attention Benchmark',
+      prompt: '请基于上下文在该目录搭建最小可运行复现脚本并输出评测结果。',
+      cwd: pick.paths[0],
+      createDir: true,
+      contextSummary: '来源论文摘要与关键超参数...',
+    })
+    // 2. 渲染标准跳转卡片（点击「前往 DSH 查看 →」自动调 DSHApp.dsh.openSession）
+    const card = window.DSHUI.renderDelegationCard(session)
+    containerEl.appendChild(card)
+  } catch (err) {
+    if (err?.code === 'DSH_DELEGATION_DISABLED') {
+      window.DSHUI?.toast('请在 APP 中心详情页开启「交给 DSH 做深度研究」权限', 'error')
+    }
+  }
+}
+
+// 3. 刷新后恢复历史委派卡片，或直接编程式跳转
+const { sessions } = await DSHApp.dsh.listDelegatedSessions()
+// await DSHApp.dsh.openSession(sessions[0].sessionId)
+```
+
+> 完整参考实现见内置应用「随记」（`builtin-apps/knowledge-studio`：`provides.actions`）与「论文阅读」（`builtin-apps/paper-reader`：DSH 深度研究委派与跳转卡片）。

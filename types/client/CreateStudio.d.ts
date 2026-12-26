@@ -30,8 +30,9 @@ export interface CreateStudioProps {
         appId: string;
         appName: string;
     };
+    onNotify?: (kind: 'status' | 'error', text: string) => void;
     onBack: () => void;
     onOpenAppDetail: (appId: string) => void;
     onAppCreated?: () => void;
 }
-export declare function CreateStudio({ api, sessionBridge, modelBridge, speechBridge, renderSlot, renderFactorySlot, t, mode, speechAvailable, askInterceptor, initialIdea, initialPrompt, initialSessionId, initialAppId, initialAppName, iterateApp, onBack, onOpenAppDetail, onAppCreated, }: CreateStudioProps): React.JSX.Element;
+export declare function CreateStudio({ api, sessionBridge, modelBridge, speechBridge, renderSlot, renderFactorySlot, t, mode, speechAvailable, askInterceptor, initialIdea, initialPrompt, initialSessionId, initialAppId, initialAppName, iterateApp, onNotify, onBack, onOpenAppDetail, onAppCreated, }: CreateStudioProps): React.JSX.Element;

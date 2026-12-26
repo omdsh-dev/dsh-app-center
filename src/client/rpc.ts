@@ -29,13 +29,15 @@ import {
   type DeleteAppResult,
   type DiagnosticsReport,
   type DshClientContext,
+  type GetCapabilityPolicyResult,
   type GetCapabilitySchemaResult,
   type HelperStatusInfo,
   type InstallPreviewPayload,
   type LaunchAppResult,
   type ListAppsResult,
   type ListBuiltinAppsResult,
-  type ListExposedCapabilitiesResult,
+  type ListCapabilitiesResult,
+  type ListCapabilityCatalogResult,
   type ListHiddenSessionIdsResult,
   type ListHotkeysResult,
   type ModelBridge,
@@ -48,6 +50,7 @@ import {
   type PendingNavIntent,
   type PendingVisualAsk,
   type PickLocalInstallPathResult,
+  type PlanHotkeyWorkflowResult,
   type QuitAppResult,
   type ReadVisualFileResult,
   type RemoveHotkeyResult,
@@ -65,6 +68,7 @@ import {
   type StartCreateResult,
   type StartIterateResult,
   type SyncVoiceRemoteResult,
+  type UpdateCapabilityPolicyResult,
   type UserMode,
   type VisualAskQuestion,
 } from './types'
@@ -289,7 +293,12 @@ type RemoteNamespaceRecord = Record<string, (...args: unknown[]) => unknown>
 
 async function invokeRemote<T>(
   ctx: DshClientContext,
-  namespace: 'appCenterApps' | 'appCenterBuilds' | 'appCenterHelper' | 'appCenterSettings',
+  namespace:
+    | 'appCenterApps'
+    | 'appCenterCapabilities'
+    | 'appCenterBuilds'
+    | 'appCenterHelper'
+    | 'appCenterSettings',
   method: string,
   args: unknown[],
 ): Promise<T> {
@@ -407,19 +416,44 @@ export function createAppCenterApi(
       invokeRemote<PickLocalInstallPathResult>(ctx, 'appCenterApps', 'pickLocalInstallPath', [
         { kind },
       ]),
-    listExposedCapabilities: (appId) =>
-      invokeRemote<ListExposedCapabilitiesResult>(
+
+    // ---- appCenterCapabilities ----
+    listCapabilityCatalog: (input) =>
+      invokeRemote<ListCapabilityCatalogResult>(
         ctx,
-        'appCenterApps',
-        'listExposedCapabilities',
-        [appId ? { appId } : {}],
+        'appCenterCapabilities',
+        'listCatalog',
+        [input ?? {}],
+      ),
+    listCapabilities: (input) =>
+      invokeRemote<ListCapabilitiesResult>(
+        ctx,
+        'appCenterCapabilities',
+        'listCapabilities',
+        [input ?? {}],
       ),
     getCapabilitySchema: (appId, action) =>
-      invokeRemote<GetCapabilitySchemaResult>(ctx, 'appCenterApps', 'getCapabilitySchema', [
-        { appId, action },
-      ]),
+      invokeRemote<GetCapabilitySchemaResult>(
+        ctx,
+        'appCenterCapabilities',
+        'getCapabilitySchema',
+        [{ appId, action }],
+      ),
     invokeCapability: (input) =>
-      invokeRemote<CapabilityInvokeResult>(ctx, 'appCenterApps', 'invokeCapability', [input]),
+      invokeRemote<CapabilityInvokeResult>(
+        ctx,
+        'appCenterCapabilities',
+        'invokeCapability',
+        [input],
+      ),
+    getCapabilityPolicy: (appId) =>
+      invokeRemote<GetCapabilityPolicyResult>(ctx, 'appCenterCapabilities', 'getPolicy', [
+        { appId },
+      ]),
+    updateCapabilityPolicy: (input) =>
+      invokeRemote<UpdateCapabilityPolicyResult>(ctx, 'appCenterCapabilities', 'updatePolicy', [
+        input,
+      ]),
 
     // ---- appCenterBuilds ----
     startCreate: (input) =>
@@ -456,6 +490,8 @@ export function createAppCenterApi(
       invokeRemote<AppFloatingResult>(ctx, 'appCenterHelper', 'openAppFloating', [input]),
     closeAppFloating: (appId) =>
       invokeRemote<AppFloatingResult>(ctx, 'appCenterHelper', 'closeAppFloating', [{ appId }]),
+    planHotkeyWorkflow: (input) =>
+      invokeRemote<PlanHotkeyWorkflowResult>(ctx, 'appCenterHelper', 'planHotkeyWorkflow', [input]),
 
     // ---- UI / Shell Navigation Verbs ----
     selectPanel: (panelId) => selectDshPanel(ctx, panelId),
@@ -753,6 +789,11 @@ export function createModelBridge(ctx: DshClientContext, api: AppCenterApi): Mod
         }
       }
       return (key: string) => key
+    },
+
+    resolveLocaleText(value: unknown) {
+      const locale = getClientService<DshClientContext['locale']>(ctx, 'locale')
+      return locale?.resolveText?.(value)
     },
 
     subscribeSessions(listener: () => void) {

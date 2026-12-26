@@ -113,9 +113,14 @@ export interface AppCenterApi {
   pickLocalInstallPath: (
     kind: 'directory' | 'archive',
   ) => Promise<import('../types').PickLocalInstallPathResult>
-  listExposedCapabilities: (
-    appId?: string,
-  ) => Promise<import('../types').ListExposedCapabilitiesResult>
+
+  // ---- appCenterCapabilities ----
+  listCapabilityCatalog: (
+    input?: import('../types').ListCapabilityCatalogRequest,
+  ) => Promise<import('../types').ListCapabilityCatalogResult>
+  listCapabilities: (
+    input?: import('../types').ListCapabilitiesRequest,
+  ) => Promise<import('../types').ListCapabilitiesResult>
   getCapabilitySchema: (
     appId: string,
     action: string,
@@ -123,6 +128,12 @@ export interface AppCenterApi {
   invokeCapability: (
     input: import('../types').InvokeCapabilityRequest,
   ) => Promise<import('../types').CapabilityInvokeResult>
+  getCapabilityPolicy: (
+    appId: string,
+  ) => Promise<import('../types').GetCapabilityPolicyResult>
+  updateCapabilityPolicy: (
+    input: import('../types').UpdateCapabilityPolicyRequest,
+  ) => Promise<import('../types').UpdateCapabilityPolicyResult>
 
   // ---- appCenterBuilds ----
   startCreate: (
@@ -157,6 +168,9 @@ export interface AppCenterApi {
     input: import('../types').OpenAppFloatingRequest,
   ) => Promise<import('../types').AppFloatingResult>
   closeAppFloating: (appId: string) => Promise<import('../types').AppFloatingResult>
+  planHotkeyWorkflow: (
+    input: import('../types').PlanHotkeyWorkflowRequest,
+  ) => Promise<import('../types').PlanHotkeyWorkflowResult>
 
   // ---- UI / Shell Navigation Verbs ----
   selectPanel: (panelId: string) => boolean

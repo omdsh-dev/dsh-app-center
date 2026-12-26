@@ -50,4 +50,11 @@ export declare function WandIcon({ size, className }: IconProps): React.JSX.Elem
 export declare function FloatingPanelIcon({ size, className }: IconProps): React.JSX.Element;
 export declare function KeyboardIcon({ size, className }: IconProps): React.JSX.Element;
 export declare function ShieldCheckIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function ZapIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function GridAppsIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function PlugIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function WorkflowIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function RotateCcwIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function ArrowsExchangeIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function ArrowDownIcon({ size, className }: IconProps): React.JSX.Element;
 export {};

@@ -57,6 +57,14 @@ const {
   loadTranslationStore,
   saveTranslationStore,
 } = await import(join(ROOT, 'src', 'library.ts'))
+const {
+  buildDefaultDelegationPrompt,
+  buildDefaultDelegationTitle,
+  extractDelegatedSessionsFromMessages,
+  formatCompactPath,
+  isDelegationDisabledError,
+  mergeDelegatedSessions,
+} = await import(join(ROOT, 'src', 'delegation.ts'))
 
 test('arXiv identifier parser handles bare IDs, versions, legacy IDs, and URLs', () => {
   const a = parseArxivIdentifier('2312.00752')
@@ -1596,4 +1604,118 @@ test('Issue 1 regression: persisting & replaying vlmRefinement produces 100% ide
     if (prevLocalStorage === undefined) delete globalThis.localStorage
     else globalThis.localStorage = prevLocalStorage
   }
+})
+
+test('DSH research delegation helpers: prompt prefill, tool/PTC extraction, path formatting & 403 detection', () => {
+  assert.equal(formatCompactPath('/Users/alice/Code/repro'), '~/Code/repro')
+  assert.equal(formatCompactPath('/Users/alice'), '~')
+  assert.equal(formatCompactPath('/tmp/work'), '/tmp/work')
+
+  assert.equal(isDelegationDisabledError(new Error('HTTP 403 DSH_DELEGATION_DISABLED')), true)
+  assert.equal(isDelegationDisabledError(new Error('Network timeout')), false)
+
+  const samplePaper = {
+    id: 'arxiv-2312-00752-abc',
+    title: 'Mamba: Linear-Time Sequence Modeling with Selective State Spaces',
+    zhTitle: 'Mamba：基于选择性状态空间的线性时间序列建模',
+    authors: ['Albert Gu', 'Tri Dao'],
+    abstract: 'Foundation models, now powering most of the exciting applications...',
+    summary: '提出基于选择性状态空间的线性复杂度序列模型。',
+    arxivId: '2312.00752',
+    source: 'arxiv',
+    pdfRelPath: 'library/arxiv-2312-00752-abc/paper.pdf',
+    pageCount: 32,
+    addedAt: '2026-12-25T00:00:00Z',
+    lastOpenedAt: '2026-12-25T00:00:00Z',
+    lastPage: 4,
+  }
+
+  const title = buildDefaultDelegationTitle(samplePaper)
+  assert.ok(title.startsWith('复现研究：'))
+
+  const prompt = buildDefaultDelegationPrompt(samplePaper, {
+    pdfPath: '/Users/alice/.dsh/app-center/apps/paper-reader/library/arxiv-2312-00752-abc/paper.pdf',
+    currentPage: 4,
+    attachments: [
+      {
+        id: 'att-1',
+        kind: 'formula',
+        page: 4,
+        label: '公式 (p.4)',
+        text: 'h_t = A h_{t-1} + B x_t',
+      },
+    ],
+  })
+  assert.ok(prompt.includes('2312.00752'))
+  assert.ok(prompt.includes('/paper.pdf'))
+  assert.ok(prompt.includes('公式 (p.4)'))
+
+  // Direct tool result AND nested PTC run_code subCall extraction
+  const extracted = extractDelegatedSessionsFromMessages(
+    [
+      {
+        id: 'm1',
+        role: 'assistant',
+        text: '已为您开启 DSH 复现任务。',
+        tools: [
+          {
+            id: 't1',
+            name: 'delegate_to_dsh',
+            status: 'done',
+            output: JSON.stringify({
+              delegated: true,
+              sessionId: 'sess-direct-1',
+              title: '复现 Mamba 选择性扫描',
+              cwd: '/Users/alice/Code/mamba-repro',
+              openAction: 'open-dsh-session',
+            }),
+          },
+          {
+            id: 't2',
+            name: 'run_code',
+            status: 'done',
+            subCalls: [
+              {
+                id: 'sc1',
+                name: 'delegate_to_dsh',
+                status: 'done',
+                output: JSON.stringify({
+                  delegated: true,
+                  sessionId: 'sess-ptc-2',
+                  title: '对比实验脚本',
+                  cwd: '/Users/alice/Code/mamba-bench',
+                  openAction: 'open-dsh-session',
+                }),
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    samplePaper.id,
+  )
+  assert.equal(extracted.length, 2)
+  assert.equal(extracted[0].sessionId, 'sess-direct-1')
+  assert.equal(extracted[1].sessionId, 'sess-ptc-2')
+
+  const merged = mergeDelegatedSessions(
+    [
+      {
+        sessionId: 'sess-direct-1',
+        appId: 'paper-reader',
+        appName: '论文阅读',
+        title: '复现 Mamba 选择性扫描',
+        cwd: '/Users/alice/Code/mamba-repro',
+        preset: 'ptc',
+        running: false,
+        createdAt: '2026-12-26T10:00:00Z',
+      },
+    ],
+    extracted,
+    [],
+    samplePaper.id,
+  )
+  assert.equal(merged.length, 2)
+  const first = merged.find((x) => x.sessionId === 'sess-direct-1')
+  assert.equal(first?.running, false, 'persisted live running status should be preserved on merge')
 })

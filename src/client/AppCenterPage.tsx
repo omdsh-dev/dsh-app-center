@@ -22,6 +22,7 @@ import { Onboarding } from './Onboarding'
 import { writeStoredMode, writeStoredOnboardingVersion } from './rpc'
 import { SettingsView } from './SettingsView'
 import { CSS } from './styles'
+import { ToastViewport } from './Toast'
 import { TroubleshootView } from './TroubleshootView'
 import {
   normalizePluginScopes,
@@ -78,12 +79,20 @@ export function AppCenterPage({
   const pendingApprovals = useStore((s) => s.pendingApprovals)
   const pendingNav = useStore((s) => s.pendingNav)
   const exposedCapabilities = useStore((s) => s.exposedCapabilities)
+  const capabilityCatalog = useStore((s) => s.capabilityCatalog)
   const speechAvailable = useStore((s) => s.speechAvailable)
   const loading = useStore((s) => s.loading)
   const hydrated = useStore((s) => s.hydrated)
   const installModalOpen = useStore((s) => s.installModalOpen)
   const editingApp = useStore((s) => s.editingApp)
-  const notice = useStore((s) => s.notice)
+  const toasts = useStore((s) => s.toasts)
+
+  const notify = useCallback(
+    (kind: 'status' | 'error', text: string) => {
+      actions.pushToast(kind, text)
+    },
+    [actions],
+  )
 
   const [onboardingSubmitting, setOnboardingSubmitting] = useState(false)
   const [onboardingError, setOnboardingError] = useState<string | null>(null)
@@ -130,12 +139,6 @@ export function AppCenterPage({
     reopenedOnboarding
     || mode === null
     || onboardingCompletedVersion < currentOnboardingVersion
-
-  useEffect(() => {
-    if (!notice || notice.kind !== 'status') return undefined
-    const timer = window.setTimeout(() => actions.setNotice(null), 4000)
-    return () => window.clearTimeout(timer)
-  }, [notice, actions])
 
   useEffect(() => {
     if (!needsOnboarding && focusHeadingRef.current && headingRef.current !== null) {
@@ -189,7 +192,9 @@ export function AppCenterPage({
         focusHeadingRef.current = true
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        setOnboardingError(formatText(t, 'onboardingSaveError', { error: msg }))
+        const formatted = formatText(t, 'onboardingSaveError', { error: msg })
+        setOnboardingError(formatted)
+        notify('error', formatted)
       } finally {
         setOnboardingSubmitting(false)
       }
@@ -393,6 +398,11 @@ export function AppCenterPage({
             onComplete={handleCompleteOnboarding}
           />
         </div>
+        <ToastViewport
+          toasts={toasts}
+          onDismiss={actions.dismissToast}
+          closeLabel={t('dialogClose')}
+        />
       </section>
     )
   }
@@ -420,7 +430,6 @@ export function AppCenterPage({
           loading={loading}
           speechAvailable={speechAvailable}
           pendingApprovals={pendingApprovals}
-          notice={notice}
           onOpenSettings={() => {
             actions.setView({ kind: 'settings' })
             void api.refreshState(true)
@@ -449,6 +458,8 @@ export function AppCenterPage({
           t={t}
           mode={mode ?? 'ordinary'}
           apps={apps}
+          capabilityCatalog={capabilityCatalog}
+          exposedCapabilities={exposedCapabilities}
           appModels={appModels}
           llmMaxConcurrency={llmMaxConcurrency}
           llmQueue={llmQueue}
@@ -459,6 +470,7 @@ export function AppCenterPage({
           bridge={bridge}
           paths={paths}
           defaultCuaPolicy={defaultCuaPolicy}
+          onNotify={notify}
           onBack={() => {
             actions.setView({ kind: 'list' })
             void api.refreshState(true)
@@ -487,6 +499,7 @@ export function AppCenterPage({
           t={t}
           initialError={view.initialError}
           fromAppId={view.fromAppId}
+          onNotify={notify}
           onBack={() => {
             actions.setView({ kind: 'list' })
             void api.refreshState(true)
@@ -503,8 +516,10 @@ export function AppCenterPage({
           openSession={sessionBridge.openSession}
           renderSlot={renderSlot}
           exposedCapabilities={exposedCapabilities}
+          capabilityCatalog={capabilityCatalog}
           t={t}
           appId={view.appId}
+          onNotify={notify}
           onBack={() => {
             actions.setView({ kind: 'list' })
             void api.refreshState(false)
@@ -543,6 +558,7 @@ export function AppCenterPage({
           initialAppId={view.appId}
           initialAppName={view.appName}
           iterateApp={view.iterateApp}
+          onNotify={notify}
           onBack={() => {
             actions.setView({ kind: 'list' })
             void api.refreshState(false)
@@ -584,6 +600,12 @@ export function AppCenterPage({
           actions.upsertApp(updated)
           await api.refreshState(true)
         }}
+      />
+
+      <ToastViewport
+        toasts={toasts}
+        onDismiss={actions.dismissToast}
+        closeLabel={t('dialogClose')}
       />
     </section>
   )

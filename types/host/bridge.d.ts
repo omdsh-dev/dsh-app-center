@@ -1,4 +1,5 @@
-import { type AppModelRole, type AppModelsState, type BridgeStatusInfo, type CapabilityInvokeOptions, type CapabilityInvokeResult, type ContextInjectionRecord, type ExposedCapabilityInfo, type ExtractedPtcSubCall, type ExtractedSessionMessage, type ExtractedToolTrace, type LlmQueueStats, type ModelCatalogPayload, type ModelSelectionChoice, type PendingNavIntent } from '../shared/types.js';
+import { type AppModelRole, type AppModelsState, type BridgeStatusInfo, type CapabilityInvokeOptions, type CapabilityInvokeResult, type ContextInjectionRecord, type DelegatedSessionInfo, type ExposedCapabilityInfo, type ExtractedPtcSubCall, type ExtractedSessionMessage, type ExtractedToolTrace, type GlobalHotkeyBinding, type LlmQueueStats, type ModelCatalogPayload, type ModelSelectionChoice, type PendingNavIntent } from '../shared/types.js';
+import type { DelegateSessionInput } from './app-capabilities.js';
 import { type LiveActivityTracker } from './live-activity.js';
 import type { HelperManager } from './helper-manager.js';
 import { type AppRegistry } from './registry.js';
@@ -52,8 +53,38 @@ export declare function parseStrictJsonOutput(rawText: string): {
     ok: false;
     error: string;
 };
+export interface WorkflowTemplateStepRecord {
+    appId: string;
+    action: string;
+    ok: boolean;
+    result?: unknown;
+    error?: string;
+}
+export interface WorkflowTemplateContext {
+    prev?: WorkflowTemplateStepRecord;
+    steps: WorkflowTemplateStepRecord[];
+}
+/**
+ * Resolves `{{prev...}}` and `{{steps[i]...}}` template expressions recursively across
+ * step input objects/arrays. Standalone `{{...}}` string values preserve resolved types;
+ * embedded expressions inside larger strings stringify cleanly.
+ */
+export declare function resolveWorkflowTemplate(value: unknown, ctx: WorkflowTemplateContext): unknown;
+export interface HotkeyExecutionResult {
+    ok: boolean;
+    action: string;
+    skipped?: boolean;
+    results?: CapabilityInvokeResult[];
+    error?: string;
+}
 export interface BridgeCapabilitiesProvider {
     listExposedCapabilities(appIdFilter?: string): ExposedCapabilityInfo[];
+    listCapabilitiesForApp(callerAppId: string, appIdFilter?: string): ExposedCapabilityInfo[];
+    canAppInvoke(callerAppId: string, targetAppId: string, actionName: string): {
+        allowed: boolean;
+        reason?: string;
+    };
+    canAppDelegateToDsh(appId: string): boolean;
     invokeCapability(appId: string, action: string, input?: unknown, options?: CapabilityInvokeOptions, signal?: AbortSignal): Promise<CapabilityInvokeResult>;
 }
 export interface DirectLlmRequestOptions {
@@ -99,6 +130,13 @@ export interface CapabilityBridgeOptions {
         shortcut?: string;
     }) => void;
     onHiddenSessionsChanged?: (sessionIds: string[]) => void;
+    onOpenSession?: (payload: {
+        sessionId: string;
+        appId?: string;
+        title?: string;
+        cwd?: string;
+    }) => void;
+    onDelegatedSessionCreated?: (session: DelegatedSessionInfo) => void;
 }
 export declare class CapabilityBridge {
     private readonly ctx;
@@ -118,6 +156,8 @@ export declare class CapabilityBridge {
     private readonly onPendingNav?;
     private readonly onHotkeyTriggered?;
     private readonly onHiddenSessionsChanged?;
+    private readonly onOpenSession?;
+    private readonly onDelegatedSessionCreated?;
     private readonly buildPanels;
     private readonly pendingBuildPanelSessions;
     private readonly pendingPanelQuestions;
@@ -129,6 +169,17 @@ export declare class CapabilityBridge {
     private stopped;
     constructor(ctx: DshHostContext, registry: AppRegistry, permissions: PermissionManager, options?: CapabilityBridgeOptions);
     setCapabilitiesProvider(provider: BridgeCapabilitiesProvider | null): void;
+    private resolveDelegationCwd;
+    delegateSessionForApp(appId: string, opts: DelegateSessionInput): Promise<DelegatedSessionInfo>;
+    openDshSession(sessionId: string, appId?: string, meta?: {
+        title?: string;
+        cwd?: string;
+    }): void;
+    /**
+     * Executes a centralized global hotkey binding (including multi-step composable capability
+     * workflows with cross-app policy checks and `{{prev...}}` / `{{steps[i]...}}` interpolation).
+     */
+    executeHotkeyBinding(binding: GlobalHotkeyBinding, signal?: AbortSignal): Promise<HotkeyExecutionResult>;
     hasAppWsClient(appId: string): boolean;
     waitForAppWsClient(appId: string, timeoutMs: number, signal?: AbortSignal): Promise<boolean>;
     private notifyAppWsWaiters;

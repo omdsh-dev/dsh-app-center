@@ -40,6 +40,7 @@ import {
 import { formatText } from './locale'
 import { resolveAppIconUrl } from './rpc'
 import { CSS } from './styles'
+import { ToastViewport, useLocalToasts } from './Toast'
 import type {
   AppSummary,
   LiveBuildActivity,
@@ -110,7 +111,15 @@ export function EmbeddedAppView({
   const [hasFloatingRuntime, setHasFloatingRuntime] = useState(
     app.formFactor === 'floating',
   )
-  const [notice, setNotice] = useState<{ kind: 'status' | 'error'; text: string } | null>(null)
+  const { toasts, pushToast, dismissToast } = useLocalToasts()
+  const setNotice = useCallback(
+    (next: { kind: 'status' | 'error'; text: string } | null) => {
+      if (next && next.text.trim()) {
+        pushToast(next.kind, next.text)
+      }
+    },
+    [pushToast],
+  )
 
   // In-place Quick-Edit overlay & slide-over build drawer state
   const [quickEditOpen, setQuickEditOpen] = useState(false)
@@ -190,12 +199,6 @@ export function EmbeddedAppView({
       mql?.removeEventListener?.('change', onMediaChange)
     }
   }, [postThemeToIframe])
-
-  useEffect(() => {
-    if (!notice || notice.kind !== 'status') return undefined
-    const timer = window.setTimeout(() => setNotice(null), 3500)
-    return () => window.clearTimeout(timer)
-  }, [notice])
 
   // Drawer elapsed timer while Quick-Edit iteration is running
   useEffect(() => {
@@ -457,16 +460,6 @@ export function EmbeddedAppView({
         </div>
 
         <div className="dsh-app-center-embed-header-right">
-          {notice && (
-            <span
-              className="dsh-app-center-embed-toast"
-              data-kind={notice.kind}
-              role={notice.kind === 'error' ? 'alert' : 'status'}
-            >
-              {notice.text}
-            </span>
-          )}
-
           <button
             type="button"
             className="dsh-app-center-embed-icon-btn"
@@ -695,6 +688,12 @@ export function EmbeddedAppView({
           </ResizablePanel>
         )}
       </div>
+
+      <ToastViewport
+        toasts={toasts}
+        onDismiss={dismissToast}
+        closeLabel={t('dialogClose')}
+      />
     </section>
   )
 }

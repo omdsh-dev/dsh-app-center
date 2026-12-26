@@ -1,16 +1,21 @@
 /**
- * Dedicated Settings Center sub-view (`SettingsView.tsx`):
- *   1. Collaboration mode (`ordinary` / `professional`)
- *   2. Global App Models (`primary` / `auxiliary` with DeepSeek Flash High/Low defaults)
- *   3. Plugin Capability Scopes (`betterPtc` / `betterAsk`, live! + bundled GenUI info) + Reopen Setup Guide
- *   4. Permissions & Helper Status (`DSH App Center Helper.app`, mic/accessibility, install/start)
- *   5. Global Shortcuts (`HotkeyManager` wired to `listHotkeys`/`setHotkey`/`removeHotkey`)
- *   6. Voice & Read Aloud (`deepseek-asr` / `deepseek-tts` live status + sync button)
- *   7. Permissions & Local Storage (CUA default policy, local bridge status, Finder paths)
+ * Consumer-First Settings Center (`SettingsView.tsx`):
+ * First glance shows ONLY clean, everyday essentials:
+ *   1. Creation Mode (`ordinary` / `professional`)
+ *   2. Voice & Desktop Helper (human status pills: Ready / Permission needed / Not running)
+ *   3. Global Shortcuts (`HotkeyManager`)
+ *
+ * All power-user / developer controls sit cleanly inside the collapsible
+ * 「高级与开发者选项」 disclosure (collapsed by default!):
+ *   - Global App Models (`primary` / `auxiliary`) & Direct LLM Concurrency
+ *   - Plugin Capability Scopes (`betterPtc` / `betterAsk` + bundled GenUI info)
+ *   - Default CUA Policy
+ *   - Technical Diagnostics (Helper PID/permissions, Voice providers, Bridge status,
+ *     local storage directories in Finder, Auto-Troubleshoot, and Setup Guide)
  */
 import React from 'react';
 import type { AppCenterApi, AppCenterRenderSlot } from './contract/slots';
-import { type AppModelsState, type AppSummary, type BridgeStatusInfo, type DefaultCuaPolicy, type GlobalHotkeyBinding, type HelperStatusInfo, type LlmQueueStats, type ModelBridge, type PluginScopes, type TranslateFn, type UserMode, type VoiceStatusInfo } from './types';
+import { type AppCapabilityCatalogEntry, type AppModelsState, type AppSummary, type BridgeStatusInfo, type DefaultCuaPolicy, type ExposedCapabilityInfo, type GlobalHotkeyBinding, type HelperStatusInfo, type LlmQueueStats, type ModelBridge, type PluginScopes, type TranslateFn, type UserMode, type VoiceStatusInfo } from './types';
 export interface SettingsViewProps {
     api: AppCenterApi;
     modelBridge?: ModelBridge;
@@ -18,6 +23,8 @@ export interface SettingsViewProps {
     t: TranslateFn;
     mode: UserMode;
     apps: readonly AppSummary[];
+    capabilityCatalog?: readonly AppCapabilityCatalogEntry[];
+    exposedCapabilities?: readonly ExposedCapabilityInfo[];
     appModels: AppModelsState | null;
     llmMaxConcurrency: number;
     llmQueue: LlmQueueStats | null;
@@ -31,6 +38,7 @@ export interface SettingsViewProps {
         applicationsDir: string;
     } | null;
     defaultCuaPolicy: DefaultCuaPolicy;
+    onNotify?: (kind: 'status' | 'error', text: string) => void;
     onBack: () => void;
     onOpenTroubleshoot: () => void;
     onReopenOnboarding: () => void;
@@ -46,4 +54,4 @@ export interface SettingsViewProps {
     onVoiceUpdated: (voice: VoiceStatusInfo) => void;
     onDefaultCuaPolicyUpdated: (policy: DefaultCuaPolicy) => void;
 }
-export declare function SettingsView({ api, modelBridge, renderSlot, t, mode, apps, appModels, llmMaxConcurrency, llmQueue, pluginScopes, helper, hotkeys, voice, bridge, paths, defaultCuaPolicy, onBack, onOpenTroubleshoot, onReopenOnboarding, onModeChange, onAppModelsUpdated, onLlmConcurrencyUpdated, onPluginScopesUpdated, onHelperUpdated, onHotkeysUpdated, onVoiceUpdated, onDefaultCuaPolicyUpdated, }: SettingsViewProps): React.JSX.Element;
+export declare function SettingsView({ api, modelBridge, renderSlot, t, mode, apps, capabilityCatalog, exposedCapabilities, appModels, llmMaxConcurrency, llmQueue, pluginScopes, helper, hotkeys, voice, bridge, paths, defaultCuaPolicy, onNotify, onBack, onOpenTroubleshoot, onReopenOnboarding, onModeChange, onAppModelsUpdated, onLlmConcurrencyUpdated, onPluginScopesUpdated, onHelperUpdated, onHotkeysUpdated, onVoiceUpdated, onDefaultCuaPolicyUpdated, }: SettingsViewProps): React.JSX.Element;

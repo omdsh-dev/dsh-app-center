@@ -19,6 +19,7 @@ export interface TroubleshootViewProps {
   t: TranslateFn
   initialError?: string
   fromAppId?: string
+  onNotify?: (kind: 'status' | 'error', text: string) => void
   onBack: () => void
   onFixed?: () => void
 }
@@ -34,6 +35,7 @@ export function TroubleshootView({
   t,
   initialError,
   fromAppId,
+  onNotify,
   onBack,
   onFixed,
 }: TroubleshootViewProps) {
@@ -41,7 +43,15 @@ export function TroubleshootView({
   const [checking, setChecking] = useState(true)
   const [fixing, setFixing] = useState(false)
   const [showTechDetails, setShowTechDetails] = useState(false)
-  const [notice, setNotice] = useState<{ kind: 'status' | 'error'; text: string } | null>(null)
+
+  const setNotice = useCallback(
+    (next: { kind: 'status' | 'error'; text: string } | null) => {
+      if (next && next.text.trim()) {
+        onNotify?.(next.kind, next.text)
+      }
+    },
+    [onNotify],
+  )
 
   const runCheck = useCallback(async () => {
     setChecking(true)
@@ -128,16 +138,6 @@ export function TroubleshootView({
 
       <div className="dsh-app-center-scroll">
         <div className="dsh-app-center-container-settings dsh-app-center-settings">
-          {notice && (
-            <p
-              className="dsh-app-center-notice"
-              data-kind={notice.kind}
-              role={notice.kind === 'error' ? 'alert' : 'status'}
-            >
-              {notice.text}
-            </p>
-          )}
-
           {initialError && (
             <div className="dsh-app-center-tray">
               <div className="dsh-app-center-tray-inner" style={{ padding: '14px 16px' }}>

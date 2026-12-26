@@ -26,10 +26,6 @@ export interface AppListProps {
     loading: boolean;
     speechAvailable: boolean;
     pendingApprovals: readonly CapabilityApprovalRequest[];
-    notice: {
-        kind: 'status' | 'error';
-        text: string;
-    } | null;
     onOpenSettings: () => void;
     onOpenInstallModal: () => void;
     onStartCreate: (initialIdea?: string) => void;
@@ -48,4 +44,4 @@ export interface AppListProps {
     onOpenSmartApp: (app: AppSummary) => void;
     onResolveApproval: (approvalId: string, decision: CapabilityApprovalDecision) => Promise<void>;
 }
-export declare function AppList({ modelBridge, speechBridge, renderSlot, t, headingId, headingRef, apps, builtins, busyBuiltinId, activeBuilds, loading, speechAvailable, pendingApprovals, notice, onOpenSettings, onOpenInstallModal, onStartCreate, onInstantCreate, onResumeBuild, onOpenDetail, onOpenSidebarApp, onLaunchApp, onQuitApp, onEditApp, onIterateApp, onInstallBuiltin, onOpenSmartApp, onResolveApproval, }: AppListProps): React.JSX.Element;
+export declare function AppList({ modelBridge, speechBridge, renderSlot, t, headingId, headingRef, apps, builtins, busyBuiltinId, activeBuilds, loading, speechAvailable, pendingApprovals, onOpenSettings, onOpenInstallModal, onStartCreate, onInstantCreate, onResumeBuild, onOpenDetail, onOpenSidebarApp, onLaunchApp, onQuitApp, onEditApp, onIterateApp, onInstallBuiltin, onOpenSmartApp, onResolveApproval, }: AppListProps): React.JSX.Element;

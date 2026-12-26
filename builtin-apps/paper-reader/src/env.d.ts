@@ -267,6 +267,30 @@ export interface DshAppEmbedConfig {
   [k: string]: unknown
 }
 
+export interface DshDelegatedSession {
+  sessionId: string
+  appId: string
+  appName: string
+  title: string
+  cwd: string
+  preset: string
+  prompt?: string
+  running?: boolean
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface DshDelegateSessionOptions {
+  title?: string
+  prompt: string
+  cwd?: string
+  createDir?: boolean
+  preset?: 'ptc' | 'standard' | 'minimal'
+  contextSummary?: string
+  metadata?: Record<string, unknown>
+  autoOpen?: boolean
+}
+
 export interface DshAppClientLike {
   readonly isNativeShell?: boolean
   readonly isEmbedded?: boolean
@@ -352,11 +376,23 @@ export interface DshAppClientLike {
   net?: {
     fetch(url: string, opts?: DshNetFetchOptions): Promise<DshNetFetchResult>
   }
+  dsh?: {
+    delegateSession(opts: DshDelegateSessionOptions): Promise<{
+      ok: boolean
+      session: DshDelegatedSession
+    }>
+    openSession(sessionId: string): Promise<{ ok: boolean; sessionId: string }>
+    listDelegatedSessions(): Promise<{ ok: boolean; sessions: DshDelegatedSession[] }>
+  }
 }
 
 export interface DshUiApi {
   __initialized?: boolean
   toast(message: string, tone?: 'info' | 'success' | 'error', durationMs?: number): void
+  renderDelegationCard?(
+    session: DshDelegatedSession,
+    opts?: { onOpen?: (sessionId: string) => void; compact?: boolean; ctaLabel?: string },
+  ): HTMLElement
 }
 
 export interface KaTeXGlobal {

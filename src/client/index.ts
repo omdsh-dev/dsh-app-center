@@ -99,6 +99,7 @@ export const inject = ['slots', 'locale']
 
 const APP_CENTER_REMOTE_NAMESPACES = [
   'appCenterApps',
+  'appCenterCapabilities',
   'appCenterBuilds',
   'appCenterHelper',
   'appCenterSettings',
@@ -581,9 +582,15 @@ export function apply(ctx: DshClientContext): void {
         selectDshPanel(ctx, 'app-center')
       }
 
-      const hiddenRes = await api.listHiddenSessionIds().catch(() => null)
+      const [hiddenRes, catalogRes] = await Promise.all([
+        api.listHiddenSessionIds().catch(() => null),
+        api.listCapabilityCatalog({ includeDisabled: true }).catch(() => null),
+      ])
       if (Array.isArray(hiddenRes?.sessionIds)) {
         store.actions.setHiddenSessionIds(hiddenRes.sessionIds)
+      }
+      if (Array.isArray(catalogRes?.apps)) {
+        store.actions.setCapabilityCatalog(catalogRes.apps)
       }
     } catch {
       // Non-fatal while Host connection or remotes are initializing
@@ -597,15 +604,19 @@ export function apply(ctx: DshClientContext): void {
     if (!event || typeof event !== 'object') return
     switch (event.type) {
       case 'apps-changed': {
-        const [appsRes, capsRes] = await Promise.all([
+        const [appsRes, capsRes, catalogRes] = await Promise.all([
           api.listApps().catch(() => null),
-          api.listExposedCapabilities().catch(() => null),
+          api.listCapabilities({ includeDisabled: true }).catch(() => null),
+          api.listCapabilityCatalog({ includeDisabled: true }).catch(() => null),
         ])
         if (appsRes && Array.isArray(appsRes.apps)) {
           store.actions.setApps(appsRes.apps)
         }
         if (capsRes && Array.isArray(capsRes.capabilities)) {
           store.actions.setExposedCapabilities(capsRes.capabilities)
+        }
+        if (catalogRes && Array.isArray(catalogRes.apps)) {
+          store.actions.setCapabilityCatalog(catalogRes.apps)
         }
         break
       }
@@ -639,6 +650,22 @@ export function apply(ctx: DshClientContext): void {
       case 'capabilities-changed': {
         if (Array.isArray(event.capabilities)) {
           store.actions.setExposedCapabilities(event.capabilities)
+        }
+        const catalogRes = await api.listCapabilityCatalog({ includeDisabled: true }).catch(() => null)
+        if (catalogRes && Array.isArray(catalogRes.apps)) {
+          store.actions.setCapabilityCatalog(catalogRes.apps)
+        }
+        break
+      }
+      case 'open-session': {
+        if (typeof event.sessionId === 'string' && event.sessionId.length > 0) {
+          sessionBridge.openSession(event.sessionId)
+        }
+        break
+      }
+      case 'delegated-session-created': {
+        if (event.session && typeof event.session.sessionId === 'string') {
+          store.actions.upsertDelegatedSession(event.session)
         }
         break
       }

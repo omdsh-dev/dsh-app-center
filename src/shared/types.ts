@@ -43,7 +43,14 @@ export interface PluginScopes {
   visualChat?: PluginScopeMode
 }
 
-export type GlobalHotkeyAction = 'toggle-floating' | 'focus-app' | 'custom'
+export type GlobalHotkeyAction = 'toggle-floating' | 'focus-app' | 'workflow' | 'custom'
+
+export interface HotkeyWorkflowStep {
+  appId: string
+  action: string
+  input?: Record<string, unknown>
+  label?: string
+}
 
 export interface GlobalHotkeyBinding {
   id: string
@@ -52,6 +59,14 @@ export interface GlobalHotkeyBinding {
   action: GlobalHotkeyAction
   label: string
   enabled: boolean
+  /** True for default hotkeys declared in app.json (cannot be deleted, only disabled/rebound/reset). */
+  builtin?: boolean
+  /** Original default shortcut from app.json so users can reset after rebinding. */
+  defaultShortcut?: string
+  /** Optional natural-language prompt used to generate a workflow hotkey. */
+  prompt?: string
+  /** Ordered capability invocation steps for action === 'workflow'. */
+  steps?: HotkeyWorkflowStep[]
 }
 
 export interface HotkeyConflictInfo {
@@ -214,6 +229,8 @@ export type AppProvidedActionWakeMode = 'auto' | 'sidebar' | 'floating' | 'app' 
 
 export interface AppProvidedAction {
   name: string
+  /** Optional friendly human-readable label (e.g. "搜索笔记"). */
+  title?: string
   description: string
   mode: AppProvidedActionMode
   /** Relative path inside appDir for headless Node handler script (e.g. 'handlers/search-notes.mjs'). */
@@ -228,6 +245,45 @@ export interface AppProvidedAction {
   outputSchema?: Record<string, unknown>
   /** True when the action performs no mutations. */
   readOnly?: boolean
+  /** Default exposure to other App Center APPs (default true). */
+  allowOtherApps?: boolean
+  /** Default exposure as a DSH Agent tool (default false). */
+  allowDsh?: boolean
+  /** Default exposure to other DSH plugins via appCenterCapabilities (default true). */
+  allowPlugins?: boolean
+}
+
+export interface ActionExposureFlags {
+  allowOtherApps: boolean
+  allowDsh: boolean
+  allowPlugins: boolean
+}
+
+export type ActionExposurePatch = Partial<ActionExposureFlags>
+
+export type CallOtherAppsScope = 'all' | 'selected'
+
+export interface AppAllowedTarget {
+  appId: string
+  /** Empty or omitted covers all actions in `appId` with allowOtherApps=true; non-empty restricts to listed actions. */
+  actions?: string[]
+}
+
+export interface AppCapabilityPolicyOverride {
+  actions?: Record<string, ActionExposurePatch>
+  allowCallOtherApps?: boolean
+  callOtherAppsScope?: CallOtherAppsScope
+  allowedTargets?: AppAllowedTarget[]
+  allowDshDelegation?: boolean
+}
+
+export interface ResolvedAppCapabilityPolicy {
+  appId: string
+  actions: Record<string, ActionExposureFlags>
+  allowCallOtherApps: boolean
+  callOtherAppsScope: CallOtherAppsScope
+  allowedTargets: AppAllowedTarget[]
+  allowDshDelegation: boolean
 }
 
 export interface AppProvidesConfig {
@@ -237,9 +293,8 @@ export interface AppProvidesConfig {
 export interface ExposedCapabilityInfo {
   appId: string
   appName: string
-  namespace: string
-  endpoint: string
   action: string
+  title?: string
   description: string
   mode: AppProvidedActionMode
   wakeMode?: AppProvidedActionWakeMode
@@ -247,7 +302,33 @@ export interface ExposedCapabilityInfo {
   readOnly: boolean
   inputSchema: Record<string, unknown>
   outputSchema?: Record<string, unknown>
+  exposure: ActionExposureFlags
+  dshToolName?: string
   online: boolean
+}
+
+export interface AppCapabilityCatalogEntry {
+  appId: string
+  appName: string
+  description: string
+  version: string
+  iconSvg?: string
+  iconDataUrl?: string
+  online: boolean
+  capabilities: ExposedCapabilityInfo[]
+}
+
+export interface DelegatedSessionInfo {
+  sessionId: string
+  appId: string
+  appName: string
+  title: string
+  cwd: string
+  preset: string
+  prompt?: string
+  running?: boolean
+  createdAt: string
+  updatedAt?: string
 }
 
 export interface CapabilityInvokeOptions {
@@ -674,6 +755,8 @@ export type AppCenterStreamEvent =
   | { type: 'hotkeys-changed'; hotkeys: GlobalHotkeyBinding[]; conflicts: HotkeyConflictInfo[]; timestamp: number }
   | { type: 'capabilities-changed'; appId?: string; capabilities: ExposedCapabilityInfo[]; timestamp: number }
   | { type: 'navigate-app'; appId: string; reason?: string; timestamp: number }
+  | { type: 'open-session'; sessionId: string; appId?: string; title?: string; cwd?: string; timestamp: number }
+  | { type: 'delegated-session-created'; session: DelegatedSessionInfo; timestamp: number }
   | { type: 'build-activity'; sessionId: string; appId?: string; activeBuilds?: ActiveBuildSummary[]; timestamp: number }
   | { type: 'state-invalidated'; reason?: string; timestamp: number }
 
@@ -790,11 +873,22 @@ export interface PickLocalInstallPathResult {
   path: string | null
 }
 
-export interface ListExposedCapabilitiesRequest {
-  appId?: string
+/* ---- Domain 5: appCenterCapabilities ---- */
+
+export interface ListCapabilityCatalogRequest {
+  includeDisabled?: boolean
 }
 
-export interface ListExposedCapabilitiesResult {
+export interface ListCapabilityCatalogResult {
+  apps: AppCapabilityCatalogEntry[]
+}
+
+export interface ListCapabilitiesRequest {
+  appId?: string
+  includeDisabled?: boolean
+}
+
+export interface ListCapabilitiesResult {
   capabilities: ExposedCapabilityInfo[]
 }
 
@@ -812,6 +906,29 @@ export interface InvokeCapabilityRequest {
   action: string
   input?: unknown
   options?: CapabilityInvokeOptions
+}
+
+export interface GetCapabilityPolicyRequest {
+  appId: string
+}
+
+export interface GetCapabilityPolicyResult {
+  appId: string
+  policy: ResolvedAppCapabilityPolicy
+}
+
+export interface UpdateCapabilityPolicyRequest {
+  appId: string
+  actions?: Record<string, ActionExposurePatch>
+  allowCallOtherApps?: boolean
+  callOtherAppsScope?: CallOtherAppsScope
+  allowedTargets?: AppAllowedTarget[]
+  allowDshDelegation?: boolean
+}
+
+export interface UpdateCapabilityPolicyResult {
+  appId: string
+  policy: ResolvedAppCapabilityPolicy
 }
 
 export interface ListAppsResult {
@@ -933,6 +1050,18 @@ export interface CloseAppFloatingRequest {
 export interface AppFloatingResult {
   ok: boolean
   visible: boolean
+}
+
+export interface PlanHotkeyWorkflowRequest {
+  appId: string
+  instruction: string
+}
+
+export interface PlanHotkeyWorkflowResult {
+  label: string
+  summary: string
+  steps: HotkeyWorkflowStep[]
+  usedAi: boolean
 }
 
 /* ---- Domain 4: appCenterSettings ---- */
@@ -1102,6 +1231,69 @@ export function normalizeCapabilities(
 
 const ACTION_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/
 
+export const DEFAULT_ACTION_EXPOSURE: Readonly<ActionExposureFlags> = {
+  allowOtherApps: true,
+  allowDsh: false,
+  allowPlugins: true,
+}
+
+export function resolveActionExposure(
+  action: Pick<AppProvidedAction, 'allowOtherApps' | 'allowDsh' | 'allowPlugins'>,
+  override?: ActionExposurePatch | null,
+): ActionExposureFlags {
+  return {
+    allowOtherApps:
+      typeof override?.allowOtherApps === 'boolean'
+        ? override.allowOtherApps
+        : typeof action.allowOtherApps === 'boolean'
+          ? action.allowOtherApps
+          : DEFAULT_ACTION_EXPOSURE.allowOtherApps,
+    allowDsh:
+      typeof override?.allowDsh === 'boolean'
+        ? override.allowDsh
+        : typeof action.allowDsh === 'boolean'
+          ? action.allowDsh
+          : DEFAULT_ACTION_EXPOSURE.allowDsh,
+    allowPlugins:
+      typeof override?.allowPlugins === 'boolean'
+        ? override.allowPlugins
+        : typeof action.allowPlugins === 'boolean'
+          ? action.allowPlugins
+          : DEFAULT_ACTION_EXPOSURE.allowPlugins,
+  }
+}
+
+function sanitizeToolToken(raw: string): string {
+  const cleaned = String(raw || '')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  return cleaned || 'x'
+}
+
+function shortStableHash(input: string): string {
+  let h = 2166136261
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return (h >>> 0).toString(36).padStart(7, '0').slice(0, 7)
+}
+
+/**
+ * Builds a deterministic DSH Agent tool name matching `[a-zA-Z0-9_-]+` (max 64 chars).
+ */
+export function buildDshToolName(appId: string, actionName: string): string {
+  const appPart = sanitizeToolToken(appId)
+  const actionPart = sanitizeToolToken(actionName)
+  const raw = `app_${appPart}__${actionPart}`
+  if (raw.length <= 64) return raw
+  const suffix = `_${shortStableHash(`${appId}::${actionName}`)}`
+  const maxBody = 64 - suffix.length
+  const appBudget = Math.min(appPart.length, Math.max(8, Math.floor((maxBody - 6) / 2)))
+  const actionBudget = Math.max(8, maxBody - 6 - appBudget)
+  return `app_${appPart.slice(0, appBudget)}__${actionPart.slice(0, actionBudget)}${suffix}`
+}
+
 export function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const rec = raw as Record<string, unknown>
@@ -1113,6 +1305,7 @@ export function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undef
     const a = item as Record<string, unknown>
     const name = typeof a.name === 'string' ? a.name.trim() : ''
     if (!name || !ACTION_NAME_PATTERN.test(name) || seen.has(name)) continue
+    const title = typeof a.title === 'string' && a.title.trim() ? a.title.trim() : undefined
     const mode: AppProvidedActionMode = a.mode === 'ui-rpc' ? 'ui-rpc' : 'headless'
     const description =
       typeof a.description === 'string' && a.description.trim()
@@ -1147,6 +1340,7 @@ export function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undef
     seen.add(name)
     actions.push({
       name,
+      ...(title ? { title } : {}),
       description,
       mode,
       ...(handler ? { handler } : {}),
@@ -1155,6 +1349,9 @@ export function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undef
       inputSchema,
       ...(outputSchema ? { outputSchema } : {}),
       readOnly,
+      ...(typeof a.allowOtherApps === 'boolean' ? { allowOtherApps: a.allowOtherApps } : {}),
+      ...(typeof a.allowDsh === 'boolean' ? { allowDsh: a.allowDsh } : {}),
+      ...(typeof a.allowPlugins === 'boolean' ? { allowPlugins: a.allowPlugins } : {}),
     })
   }
   return actions.length > 0 ? { actions } : undefined

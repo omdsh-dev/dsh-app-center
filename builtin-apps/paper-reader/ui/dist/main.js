@@ -14579,7 +14579,7 @@
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts
   function loadAssetScript(owner, src, file, key) {
     return new Promise((resolve, reject) => {
       const script2 = owner.createElement("script");
@@ -14604,11 +14604,11 @@
     return frame.contentDocument;
   }
   var init_asset_script = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts"() {
+    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts"() {
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts
   function setGenuiAssetBase(baseURL) {
     embeddedAssetBase = new URL(baseURL, document.baseURI).href.replace(/\/?$/, "/");
   }
@@ -14636,7 +14636,7 @@
   }
   var PLUGIN_ID, ASSET_DIR, embeddedAssetBase, pending;
   var init_asset_loader = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts"() {
+    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts"() {
       init_asset_script();
       PLUGIN_ID = "@changfenhuang/dsh-genui";
       ASSET_DIR = `/plugins/${PLUGIN_ID}/assets`;
@@ -14644,7 +14644,7 @@
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts
   var scene3d_lazy_exports = {};
   __export(scene3d_lazy_exports, {
     mountScene: () => mountScene
@@ -14654,7 +14654,7 @@
     return api.mountScene(container, scene);
   }
   var init_scene3d_lazy = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts"() {
+    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts"() {
       init_asset_loader();
     }
   });
@@ -21556,6 +21556,10 @@ ${firstPagesText.slice(0, 4800)}` : ""
     const saved = await fsWriteBase64(relPath, base64);
     return saved ?? void 0;
   }
+  async function getPaperAbsoluteDir(paperId) {
+    const appDir = await resolveAppDir();
+    return appDir ? `${appDir}/library/${paperId}` : void 0;
+  }
 
   // src/layout-engine.ts
   var CONTROL_CHAR_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
@@ -26667,7 +26671,7 @@ ${text2.slice(0, 2600)}`);
   // src/VisualQaSidebar.tsx
   var import_react54 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
   var import_react10 = __toESM(require_react(), 1);
 
   // ../../node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.mjs
@@ -41168,7 +41172,7 @@ ${text2.slice(0, 2600)}`);
     __domTree
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
   var GenuiBlock_default = {
     block: "GenuiBlock_block",
     panel: "GenuiBlock_panel",
@@ -41555,7 +41559,7 @@ ${text2.slice(0, 2600)}`);
     blocksCellPlain: "GenuiBlock_blocksCellPlain"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
   function inEnum(value, values) {
     return typeof value === "string" && values.includes(value);
   }
@@ -41599,7 +41603,7 @@ ${text2.slice(0, 2600)}`);
     return value === void 0 ? {} : { [key]: value };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/file-link.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/file-link.ts
   function parseFileLink(value) {
     if (value.length > 2048) return void 0;
     const hash = value.indexOf("#");
@@ -41628,7 +41632,7 @@ ${text2.slice(0, 2600)}`);
     return file === void 0 ? { type: "invalid" } : { type: "file", file };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
   var import_react9 = __toESM(require_react(), 1);
   var FileLinkOpenContext = (0, import_react9.createContext)(void 0);
   function FileLink({ path: path2, line, label, children }) {
@@ -41646,7 +41650,7 @@ ${text2.slice(0, 2600)}`);
     }, children);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
   function InlineMath({ source, display }) {
     const ref = (0, import_react10.useRef)(null);
     (0, import_react10.useLayoutEffect)(() => {
@@ -41748,10 +41752,10 @@ ${text2.slice(0, 2600)}`);
     return out.length === 0 ? text2 : out;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
   var import_react11 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
   var GENUI_LIMITS = {
     /** Maximum nesting depth of the component tree. */
     maxDepth: 8,
@@ -41837,7 +41841,7 @@ ${text2.slice(0, 2600)}`);
     maxJsonDepth: 32
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/schema.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/schema.ts
   var WHEN_OPS = ["eq", "neq", "in", "not-in", "gt", "gte", "lt", "lte", "empty", "not-empty", "checked"];
   var TEXT_SIZES = ["display", "h1", "h2", "h3", "body", "muted", "caption"];
   var TEXT_ALIGNS = ["left", "center", "right"];
@@ -42345,7 +42349,7 @@ ${text2.slice(0, 2600)}`);
     return Object.hasOwn(COMPONENT_SCHEMAS, type) ? COMPONENT_SCHEMAS[type] : void 0;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/spec.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/spec.ts
   var GENUI_COMPUTED_CELL = Symbol("dsh-genui-computed-cell");
   var GENUI_CHECKBOX_VALUE = Symbol("dsh-genui-checkbox-value");
   function isComponentRoot(value) {
@@ -42371,7 +42375,7 @@ ${text2.slice(0, 2600)}`);
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/table-details.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/table-details.ts
   function prepareTableRows(table, onRowsTruncated) {
     const declaredColumns = table.columns;
     const columnsSpecified = Array.isArray(declaredColumns) && declaredColumns.length > 0;
@@ -42494,7 +42498,7 @@ ${text2.slice(0, 2600)}`);
     return JSON.stringify(value);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/walk-spec.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/walk-spec.ts
   function walkGenuiNodes(spec, visitor) {
     const walk = (nodes, path2, depth, ancestorConditions) => {
       if (depth > GENUI_LIMITS.maxDepth) return;
@@ -42538,7 +42542,7 @@ ${text2.slice(0, 2600)}`);
     walk(spec.items, "items", 0, []);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
   var CopyPreviewContext = (0, import_react11.createContext)(void 0);
   function useCopyPreviewState(spec) {
     const paths = (0, import_react11.useMemo)(() => {
@@ -42566,10 +42570,10 @@ ${text2.slice(0, 2600)}`);
     return (0, import_react11.useMemo)(() => ({ expanded, toggle }), [expanded, toggle]);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
   var import_react52 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
   var import_react12 = __toESM(require_react(), 1);
   var localContext = (0, import_react12.createContext)(void 0);
   var GenuiActionContext = localContext;
@@ -42581,7 +42585,7 @@ ${text2.slice(0, 2600)}`);
     return (0, import_react12.useContext)(GenuiSessionContext);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
   var STORE_KEY = "dsh.genui.interaction";
   var MAX_BLOCKS = 200;
   function emptyStore() {
@@ -42624,7 +42628,7 @@ ${text2.slice(0, 2600)}`);
     writeStore({ order, blocks });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/shared/usage.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/shared/usage.ts
   var CLIENT_METRICS = /* @__PURE__ */ new Set([
     "effect.visible",
     "effect.streamed",
@@ -42693,16 +42697,16 @@ ${text2.slice(0, 2600)}`);
     ...Array.from(GENUI_NATIVE_TYPES, (type) => "control." + type)
   ]);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/usage.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/usage.ts
   var record;
   function track(metric) {
     if (record && CLIENT_METRICS.has(metric)) record(metric);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
   var import_react13 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
   var EN = {
     "map.title": "Locations",
     "map.canvas": "Interactive map",
@@ -43262,7 +43266,7 @@ ${text2.slice(0, 2600)}`);
     "settings.mermaidSizeInvalid": "Height must be {minHeight}\u2013{maxHeight} px and max width {minWidth}\u2013{maxWidth} px."
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/zh.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/zh.ts
   var ZH = {
     "map.title": "\u5730\u70B9",
     "map.canvas": "\u4EA4\u4E92\u5730\u56FE",
@@ -43819,7 +43823,7 @@ ${text2.slice(0, 2600)}`);
     "settings.mermaidSizeInvalid": "\u9AD8\u5EA6\u9700\u5728 {minHeight}\u2013{maxHeight} px\u3001\u6700\u5927\u5BBD\u5EA6\u9700\u5728 {minWidth}\u2013{maxWidth} px \u4E4B\u95F4\u3002"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/runtime.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/runtime.ts
   var FALLBACK_LOCALE = "en";
   var LOCALE_IDS = ["en", "zh"];
   var DICTS = { en: EN, zh: ZH };
@@ -43865,7 +43869,7 @@ ${text2.slice(0, 2600)}`);
     return interpolate(template, params);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
   function useT() {
     (0, import_react13.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
     return t;
@@ -43874,7 +43878,7 @@ ${text2.slice(0, 2600)}`);
     return (0, import_react13.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
   function emptyState() {
     return { fences: 0, panels: 0, interactions: 0, templates: 0, charts: 0, advanced: 0 };
   }
@@ -43937,7 +43941,7 @@ ${text2.slice(0, 2600)}`);
     return ACHIEVEMENTS.filter((a) => unlocked[a.id] === void 0 && a.check(state));
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/achievement-store.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/achievement-store.ts
   var STORE_KEY2 = "dsh.genui.achievements";
   var SEEN_KEY = "dsh.genui.achievements.seen";
   var SEEN_MAX = 200;
@@ -44015,10 +44019,10 @@ ${text2.slice(0, 2600)}`);
     applyDelta({ interactions: store.state.interactions + 1 });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
   var import_react51 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
   function readValue(field, state) {
     if (state.conditionHidden?.has(field)) return void 0;
     const inFields = Object.hasOwn(state.fields, field) ? state.fields[field] : void 0;
@@ -44158,13 +44162,13 @@ ${text2.slice(0, 2600)}`);
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/media-overrides.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/media-overrides.ts
   var overrides;
   function genuiMediaSrc(src) {
     return overrides?.get(src) ?? src;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
   var import_react14 = __toESM(require_react(), 1);
   var import_jsx_runtime9 = __toESM(require_jsx_runtime(), 1);
   var AVATAR_COLORS = [
@@ -44256,16 +44260,16 @@ ${text2.slice(0, 2600)}`);
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
   var import_react15 = __toESM(require_react(), 1);
   var CardResult = (0, import_react15.createContext)(() => {
   });
   var useCardResult = () => (0, import_react15.useContext)(CardResult);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
   var import_react17 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/standalone/primitive-adapter.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/standalone/primitive-adapter.tsx
   var import_react16 = __toESM(require_react());
   var import_jsx_runtime10 = __toESM(require_jsx_runtime());
   var codeStyle = { overflow: "auto", padding: 12, borderRadius: 8, background: "var(--dsw-alias-bg-layer-2)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12, lineHeight: 1.5, whiteSpace: "pre-wrap" };
@@ -44336,7 +44340,7 @@ ${text2.slice(0, 2600)}`);
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
   function tableCellText(value) {
     if (value !== null && typeof value === "object" && Object.hasOwn(value, GENUI_COMPUTED_CELL)) {
       return value.formatted;
@@ -44358,7 +44362,7 @@ ${text2.slice(0, 2600)}`);
     return rows.map((row) => row.map(cell).join(",")).join("\n");
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
   var import_jsx_runtime11 = __toESM(require_jsx_runtime(), 1);
   var CHART_COLORS = [
     "var(--dsw-static-deepseek-400)",
@@ -45107,10 +45111,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
   var import_react18 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
   var SAFE_MATH_LIMITS = {
     maxExpressionLength: 512,
     maxDepth: 32
@@ -45381,7 +45385,7 @@ ${text2.slice(0, 2600)}`);
     return points;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/date-picker.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/date-picker.ts
   function isIsoDate(value) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000-")) return false;
     const parsed = /* @__PURE__ */ new Date(`${value}T00:00:00.000Z`);
@@ -45397,7 +45401,7 @@ ${text2.slice(0, 2600)}`);
     return true;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/submission-registry.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/submission-registry.ts
   function isGroupedMultiChoice(node) {
     return node.group !== void 0 && node.mode === "multi" && node.answer === void 0;
   }
@@ -45535,7 +45539,7 @@ ${text2.slice(0, 2600)}`);
     return { scope, answered, total, localGradeEligible, hasOutOfScopePayload };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
   var import_jsx_runtime12 = __toESM(require_jsx_runtime(), 1);
   function RadioNode({ node, onAction, answers }) {
     const action = node.action;
@@ -45954,7 +45958,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
   var import_react19 = __toESM(require_react(), 1);
   var import_jsx_runtime13 = __toESM(require_jsx_runtime(), 1);
   function CheckboxNode({ node, onAction, answers }) {
@@ -45990,10 +45994,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
   var import_react23 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
   var mermaid_zoom_default = {
     host: "mermaid_zoom_host",
     surface: "mermaid_zoom_surface",
@@ -46014,7 +46018,7 @@ ${text2.slice(0, 2600)}`);
     close: "mermaid_zoom_close"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
   var import_react20 = __toESM(require_react(), 1);
   var import_jsx_runtime14 = __toESM(require_jsx_runtime(), 1);
   var STEP = 1.25;
@@ -46276,7 +46280,7 @@ ${text2.slice(0, 2600)}`);
     );
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-lazy.ts
   init_asset_loader();
   var jobs = [];
   var active2 = false;
@@ -46366,10 +46370,10 @@ ${text2.slice(0, 2600)}`);
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
   var import_react21 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
   var PlotBlock_default = {
     block: "PlotBlock_block",
     title: "PlotBlock_title",
@@ -46402,7 +46406,7 @@ ${text2.slice(0, 2600)}`);
     slidersTitle: "PlotBlock_slidersTitle"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
   var import_jsx_runtime15 = __toESM(require_jsx_runtime(), 1);
   var PLOT_COLORS = [
     "var(--dsw-static-deepseek-400)",
@@ -46752,7 +46756,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/primitive-labels.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/primitive-labels.ts
   function diffBlockLabels() {
     const labels = {
       copy: t("label.copy"),
@@ -46801,10 +46805,10 @@ ${text2.slice(0, 2600)}`);
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
   var import_react22 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
   var DEFAULT_MERMAID_HEIGHT_MODE = "auto";
   var DEFAULT_MERMAID_HEIGHT = 520;
   var DEFAULT_MERMAID_OVERFLOW = "scroll";
@@ -46816,7 +46820,7 @@ ${text2.slice(0, 2600)}`);
     maxWidth: DEFAULT_MERMAID_MAX_WIDTH
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
   var current = DEFAULT_MERMAID_SIZE;
   var listeners3 = /* @__PURE__ */ new Set();
   function useMermaidSizeConfig() {
@@ -46830,7 +46834,7 @@ ${text2.slice(0, 2600)}`);
     );
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
   var import_jsx_runtime16 = __toESM(require_jsx_runtime(), 1);
   var CALLOUT_TONES2 = {
     info: GenuiBlock_default.calloutInfo,
@@ -47406,10 +47410,10 @@ ${text2.slice(0, 2600)}`);
     ] }, i)) });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
   var import_react24 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
   var R = 8;
   var EDGE_LABEL_FONT_SIZE = 8;
   var EDGE_LABEL_LETTER_SPACING = 0.5;
@@ -47617,7 +47621,7 @@ ${text2.slice(0, 2600)}`);
     return { d: roundedPath(points), labelCx: (a.x + b.x) / 2, labelCy: (a.y + b.y) / 2 };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/layout.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/layout.ts
   var COORDINATE_KINDS = [
     "architecture",
     "it-state",
@@ -48025,7 +48029,7 @@ ${text2.slice(0, 2600)}`);
     return { nodes: placed, edges: edgesOut, width, height };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/theme.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/theme.ts
   var LIGHT = {
     paper: "#f5f5f5",
     paper2: "#ececec",
@@ -48125,7 +48129,7 @@ ${text2.slice(0, 2600)}`);
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
   var import_jsx_runtime17 = __toESM(require_jsx_runtime(), 1);
   var FONT_SANS = "'Geist', -apple-system, 'Segoe UI', sans-serif";
   var FONT_MONO = "'Geist Mono', ui-monospace, 'SF Mono', monospace";
@@ -48441,10 +48445,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_react25 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
   var image_default = {
     zoom: "image_zoom",
     expand: "image_expand",
@@ -48457,7 +48461,7 @@ ${text2.slice(0, 2600)}`);
     dialogCaption: "image_dialogCaption"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_jsx_runtime18 = __toESM(require_jsx_runtime(), 1);
   function ImageNode({ node }) {
     const t2 = useT();
@@ -48569,7 +48573,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
   var import_react27 = __toESM(require_react(), 1);
 
   // ../../node_modules/.pnpm/qrcode.react@4.2.0_react@19.3.1/node_modules/qrcode.react/lib/esm/index.js
@@ -49674,7 +49678,7 @@ ${text2.slice(0, 2600)}`);
   );
   QRCodeSVG.displayName = "QRCodeSVG";
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
   var qrcode_default = {
     figure: "qrcode_figure",
     frame: "qrcode_frame",
@@ -49687,7 +49691,7 @@ ${text2.slice(0, 2600)}`);
     approve: "qrcode_approve"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
   var import_jsx_runtime19 = __toESM(require_jsx_runtime(), 1);
   var MINT_ROUTE = "/api/genui/qr/mint";
   var MIN_SIZE = 64;
@@ -49763,10 +49767,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_react28 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
   var gallery_default = {
     gallery: "gallery_gallery",
     header: "gallery_header",
@@ -49796,7 +49800,7 @@ ${text2.slice(0, 2600)}`);
     expandedImage: "gallery_expandedImage"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_jsx_runtime20 = __toESM(require_jsx_runtime(), 1);
   function CarouselNode({ node, children }) {
     const t2 = useT();
@@ -49914,7 +49918,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
   var import_react29 = __toESM(require_react(), 1);
   var import_jsx_runtime21 = __toESM(require_jsx_runtime(), 1);
   function entriesOf(items) {
@@ -50095,10 +50099,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
   var import_react30 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
   var compare_default = {
     compare: "compare_compare",
     title: "compare_title",
@@ -50127,7 +50131,7 @@ ${text2.slice(0, 2600)}`);
     expandedFrame: "compare_expandedFrame"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
   var import_jsx_runtime22 = __toESM(require_jsx_runtime(), 1);
   var MIN_HEIGHT = 120;
   var MAX_HEIGHT = 640;
@@ -50301,10 +50305,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
   var import_react31 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
   var choices_default = {
     choices: "choices_choices",
     title: "choices_title",
@@ -50327,7 +50331,7 @@ ${text2.slice(0, 2600)}`);
     localWarning: "choices_localWarning"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
   var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
   var MAX_OPTIONS = 8;
   function ChoicesNode({ node, onAction, answers }) {
@@ -50426,7 +50430,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
   var import_react32 = __toESM(require_react(), 1);
   var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
   var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -50480,10 +50484,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
   var import_react33 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
   var VISUAL_BRIDGE = "dsh-genui:visual";
   var LOCAL_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   function escapeAttribute(text2) {
@@ -50547,12 +50551,12 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
 <body><iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="${escapeAttribute(label)}" srcdoc="${escapeAttribute(content)}"></iframe><script>${relay}<\/script></body></html>`;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
   var visual_default = {
     frame: "visual_frame"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
   var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
   function VisualFrame({ html, title }) {
     const frameRef = (0, import_react33.useRef)(null);
@@ -50620,13 +50624,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
   var import_react34 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-data.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-data.ts
   var ICONS = {
     "Check": {
       viewBox: "0 0 24 24",
@@ -51107,10 +51111,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-names-full.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-names-full.ts
   var ICON_NAMES_FULL = ["AddMember", "AddSources", "Agent", "AgentMode", "AllGizmos", "AllProductsExplore", "Analytics", "AnalyzeData", "ApiKey", "ApiKeyAdmin", "ApiKeyServiceAccount", "ApiKeys", "Archive", "Array", "ArrowBottomLeftSm", "ArrowBottomRightSm", "ArrowCurved", "ArrowCurvedLeft", "ArrowCurvedRight", "ArrowCurvedRightXs", "ArrowCurvedRightXs24px", "ArrowDown", "ArrowDownLg", "ArrowDownSm", "ArrowLeft", "ArrowLeftLg", "ArrowLeftSm", "ArrowRight", "ArrowRightLg", "ArrowRightSm", "ArrowRotateCcw", "ArrowRotateCw", "ArrowTopLeftSm", "ArrowTopRightSm", "ArrowUp", "ArrowUpLg", "ArrowUpRight", "ArrowUpSm", "AspectRatio11", "AspectRatio169", "AspectRatio34", "AspectRatio43", "AspectRatio916", "Assistant", "Astronout", "AtSign", "Atom", "AutoPairApps", "AutoSuggestedEdits", "Autocomplete", "AvatarFilledProfile", "AvatarProfile", "Back10s", "Back15s", "BackLarge", "BackSmall", "BackToApp", "BackgroundConversation", "BalancingScale", "BarChart", "BarChartFilled", "Batch", "Batches", "Bell", "BellFilled", "Beta", "Bills", "Blend", "BlendingCurveSharp", "BlendingCurveSmooth", "BlendingCurveSubtle", "Bolt", "Book", "BookBookmark", "BookClock", "BookClosed", "BookOpen", "BookWrench", "Boolean", "Brain", "Branch", "BranchAlt", "Bug", "BuilderProfileCard", "BuildingWorkspace", "Business", "BusinessFilled", "Cabinet", "Calendar", "CalendarAlt", "CalendarToday", "Camera", "CameraFilledPhoto", "CameraPhoto", "CaptionCcOff", "CaptionCcOn", "CaptionOff", "CaptionOn", "Card", "CaretDown", "CaretLeft", "CaretRight", "CaretUp", "Category", "Certificate", "Chart", "ChartXAxis", "ChartYAxis", "Chat", "ChatCompose", "ChatDashedCheckedTemp", "ChatDashedTemp", "ChatTemporary", "ChatTripleDots", "Chats", "Check", "CheckCircle", "CheckCircleDashed", "CheckCircleFilled", "CheckLg", "CheckMd", "ChevronDown", "ChevronDownLg", "ChevronDownMd", "ChevronDownUp", "ChevronDownVector", "ChevronLeft", "ChevronLeftLg", "ChevronLeftMd", "ChevronRight", "ChevronRightAlt", "ChevronRightLg", "ChevronRightMd", "ChevronSmallDown", "ChevronSmallLeft", "ChevronSmallRight", "ChevronSmallUp", "ChevronUp", "ChevronUpDown", "ChevronUpLg", "ChevronUpMd", "Circle", "CircleDashed", "CircleQuestion", "ClappingBoardClosed", "ClappingBoardOpen", "Cleanup", "Clear", "Click", "Clip", "Clipboard", "ClipboardCopy", "Clock", "Clock10s", "Clock15s", "Clock20s", "Clock5s", "ClockOff", "CloseBold", "Code", "CodeSquareSlash", "Collapse", "CollapseLarge", "CollapseLeft", "CollapseLg", "CollapseRight", "CollapseSm", "CollapseSmall", "ColorTheme", "Comment", "Commit", "Compare", "CompareArrows", "Compass", "Complete", "ComposeCanvasEditStar", "ComposeDashedTemporary", "ComposeEditSquare", "Confetti", "ConfettiParty", "Connect", "ConnectApps", "ConnectedDynamicGpt", "ConnectorsConnectedApps", "Copy", "CreditCard", "Credits", "Cube", "Cursor", "Customize", "DarkMode", "DataControls", "DeepSearchTelescope", "Delete", "DeleteAccount", "Desktop", "DiningEvents", "DisabledCursor", "Dock", "Documentation", "DollarCircle", "Dot", "DotsHorizontal", "DotsHorizontalCircle", "DotsHorizontalMoreMenu", "DotsVertical", "DotsVerticalCircle", "DotsVerticalMoreMenu", "DoubleChevronLeft", "DoubleChevronRight", "Download", "DownloadCircle", "DownloadSimple", "DownloadVideo", "DownloadVideoWatermark", "Dropdown", "DropdownVector", "Dumbbell", "EarthTravelWorld", "Edit", "EditAlt", "EditDalleImage", "EditPencil", "EditStar", "EditXs", "Education", "Email", "EmojiAdd", "EmojiLists", "EmojiRemove", "EmojiSections", "EmojiWords", "EmptyCircle", "EmptyCircleFilled", "EnterLogin", "Enum", "Equal", "Error", "ExclamationMarkCircle", "ExitLogout", "Expand", "ExpandLarge", "ExpandLg", "ExpandMd", "ExpandSm", "ExpandSmall", "Explore", "ExploreSora", "ExternalLink", "Eye", "EyeClosed", "EyeOff", "FeaturedWreath", "File", "File3d", "FileAudio", "FileBlank", "FileCode", "FileDocument", "FileImage", "FilePresentation", "FileSpreadsheet", "FileSpreedsheet", "FileUpload", "FileVideo", "FileZip", "Filter", "FineTuning", "FistBump", "Flag", "Flash", "Flask", "FlaskFilled", "Folder", "FolderDocumentsFinder", "FolderOpen", "FolderPlus", "FolderPlusAdd", "FolderShared", "FolderSharedOpen", "FolderStuffed", "FolderUnshare", "Folders", "Followup", "Forum", "Forward", "Forward10s", "Forward15s", "Frozen", "Function", "Functions", "GenerateSuggestedEdits", "Glasses", "Globe", "GlobeAltRealTimeSearch", "GlobeFilled", "GlobeOffRealTimeSearch", "GlobeRealTimeSearch", "GlobeSpin", "Go", "GoFilled", "Graduate", "GraduationCap", "Grid", "GridAlt", "Group", "GroupFilled", "Groups", "Hamburger", "HandBack", "HandFront", "HandPeace", "HandRaised", "HandRaisedHey", "HandWavingBye", "HapticFeedback", "Headphones", "Health", "Heart", "HeartFilled", "HeartFilledXs", "HeartXs", "Help", "History", "HistoryOff", "HistoryOn", "Home", "HomeAlt", "Identity", "IdentityMeSecure", "ImageCaption", "ImageSquare", "ImageSquarePictureLibrary", "ImageToText", "ImageWide", "ImageWideFilled", "ImageWidePictureLibrary", "Images", "Info", "InfoCircle", "Inkedin", "Inpaint", "InpaintRespond", "Inspiration", "InspirationFilled", "Instagram", "Interactiv", "InternalKnowledge", "InternalKnowledgeOptimizedForCircle", "Invoice", "Io", "Jira", "JumpToCaption", "Kettlebell", "Key", "Keyboard", "KeyboardShortcut", "Lab", "Language", "Latency", "Lifesaver", "LightMode", "Lightbulb", "Lightbulb20", "Lightbulb22", "Lightbulb22Filled", "LightbulbGlow", "Link", "LinkDisabledBold", "LinkExternalWebsite", "LocalServices", "Lock", "LockKeyHole", "Logout", "Loop", "LoopLong", "LoopNormal", "LoopShort", "LoopXs", "Lotus", "Love", "MagnifyingGlassSearch", "MagnifyingGlassSmSearch", "Mail", "ManageHistory", "MapPin", "Maps", "MapsAddress", "MapsDirections", "MarkerCode", "MarkerData", "MarkerMultiple", "MarkerQuote", "Mcp", "Members", "MembersFilled", "MemoryFilledSm", "MemoryOffRemember", "MemoryOnRemember", "MemoryWriteSm", "Menu", "MenuInverted", "MenuSidebar", "Menubar", "Messaging", "Mic", "MicFilled", "MicFilledOff", "MicLgDictate", "MicOff", "MinimizeDown", "MinimizeLeft", "MinimizeRight", "MinimizeTop", "Minus", "MinusCircle", "MinusCircleFilled", "Mobile", "Moon", "MoonSunSystem", "MoreCircleMenuDots", "Music", "MyGptProfileMe", "Name", "NewsPaper", "NoTraining", "Nodes", "Notebook", "NotebookCheck", "NotebookNarrow", "NotebookPencil", "Notepad", "NotificationBell", "NotificationOffBell", "Number", "ObjectIcon", "On", "OpenLeft", "OpenRight", "OpenaiLogoBoldBoundingBox", "OpenaiLogoRegularBoundingBox", "OpenaiLogoWebappVariable480", "Operator", "Order", "PageBlank", "Paid", "Paperclip", "PaperclipAttach", "ParentControl", "PastedText", "Pause", "PauseCircle", "PauseCircleFilled", "PauseOutline", "PauseSm", "Paw", "Pencil", "PencilSparkle", "PencilSquare", "Pens", "Phone", "PhoneMissed", "PhoneRing", "PhoneWaves", "PictureInPicture", "Pin", "PinFilled", "PinWindow", "Plane", "PlantDesk", "Play", "PlayCircle", "PlayCircleFilled", "PlayOutline", "PlaySm", "PlayTriangle", "Playground", "Plugin", "PluginPuzzle", "Plus", "Plus14px", "PlusCircle", "PlusCircleAdd", "PlusCircleFilled", "PlusComposer", "PlusFilled", "PlusLg", "PlusLg18pxAdd", "PlusSm12px", "PlusSquareAdd", "PopOutWindow", "PresetDefault", "PresetSelected", "PrivacyIntern", "ProDiamond", "ProFilledDiamond", "ProductTag", "PullRequestClosed", "PullRequestDraft", "PullRequestMerged", "PullRequestOpen", "Pulse", "Question", "QuestionMark", "QuestionMarkCircle", "QuickStart", "Quote", "QuoteReplyFilledQuoteXs", "RadioSelected", "ReadingLevel", "Record", "Regenerate", "RegenerateOff", "RegenerateStar", "Reload", "RemixMild", "RemixMildXs", "RemixStrong", "RemixSubtle", "RemoveForeverPermanently", "RemoveRedEye", "Reply", "Report", "Resend", "ResetChat", "Resolution1080p", "Resolution360p", "Resolution480p", "Resolution720p", "RestoreUntrash", "Rewind", "Robot", "RobotHead", "RobotHeadSad", "SavedFilledXs", "SavedXs", "Scales", "Scissor", "ScissorXs", "ScreenPosition", "Search", "SearchConnector", "SearchFeed", "SearchXs", "SelectText", "Settings", "SettingsCircle", "SettingsCog", "SettingsSlider", "SettingsWrench", "Share", "ShareChat", "ShareScreen", "ShareScreenFilled", "ShareScreenOff", "ShareScreenOffFilled", "ShieldCheck", "ShieldKey", "ShieldLock", "ShieldPerson", "ShoppingBag", "Shortcuts", "Shuffle", "Sidebar", "SidebarCollapseLeft", "SidebarCollapseRight", "SidebarFloatingLeft", "SidebarFloatingOpenLeft", "SidebarFloatingOpenRight", "SidebarFloatingRight", "SidebarLeft", "SidebarMenuMobile", "SidebarMenuMobileBadgeCutout", "SidebarOpenLeft", "SidebarOpenLeftAlt", "SidebarOpenRight", "SidebarOpenRightAlt", "SidebarRight", "SimpleRelax", "SimpleSad", "SimpleSmile", "Skip", "Sleep", "Snapchat", "Snorkle", "Snowflake", "SoraBasicPopcorn", "SoraProDirector", "SoundOffSimpleMute", "SoundOffSpeaker", "SoundOnReadOutLoudSpeaker", "Sparkle", "SparkleDouble", "SparkleFilledPlus", "SparklePlus", "Sparkles", "SparklesFilled", "Speak", "SpeechToText", "Speed", "SpeedometerLatencySpeed", "Spelling", "Spin", "SquareCheckCheckboxChecked", "SquareCheckFilledCheckboxCheckedFilled", "SquareCheckboxUnchecked", "SquareCode", "SquareFilledTableLegend", "SquareImage", "SquarePlus", "SquarePlusAlt", "SquareTableLegend", "SquareText", "Stack", "Star", "StarFilled", "StartStrokeMd", "Status", "Stethoscope", "StickyNote", "Stop", "StopCircle", "StopCircleFilled", "StopOutline", "StopSm", "StopStrokeMd", "Stopwatch", "Storage", "Storyboard", "String", "Studio", "Stuff", "StuffTools", "SubscriptionPlan", "SuggestEdit", "Suitcase", "SuitcaseFilledWorkBusiness", "SuitcaseWorkBusiness", "Sun", "SystemMode", "TBoneRaw", "TableCellFilled", "TableCellsFilled", "TableColumnFilled", "TableFilled", "TableRowFilled", "Tag", "Tap", "Tasks", "Telescope", "Terminal", "TerminalLg", "Terms", "Text", "TextLonger", "TextPrompt", "TextShorter", "TextShorterConcise", "TextToSpeech", "ThumbDown", "ThumbDownFilled", "ThumbMixed", "ThumbUp", "ThumbUpFilled", "ThumbnailLarge", "ThumbnailMedium", "ThumbnailSmall", "Thumbs", "Tiktok", "Timer", "Tools", "ToolsSkills", "Translate", "Trash", "TrashRemove", "Trending", "TriangleExclamationErrorWarning", "TriangleExclamationFilledErrorWarning", "TrophyTop", "TuningFork", "Unarchive", "Undo", "Unlink", "Unpin", "Upgrade", "UpgradePlan", "UploadDocuments", "Upscale", "UpscaleXs", "Usage", "User", "UserAdd", "UserGpts", "UserHeart", "UserLock", "UserVoice", "Users", "Variation2v2", "VariationV21", "VariationV31", "VariationV32", "VariationV33", "VariationV41", "VariationV42", "VariationV43", "VariationV44", "VersionsV1", "Video", "VideoCaption", "VideoFilled", "VideoFilledOff", "VideoGrid", "VideoList", "VideoToText", "Videos", "Voice", "Voice4Bars", "Voice5BarsSoundwave", "VoiceBold", "VoiceInputAreaMobileFilledVoiceXs", "VoiceLight", "Warning", "WarningFilledWrapCenteredForCircle", "WarningWrapCenteredForCircle", "Wave", "WebsiteNetwork", "Wechat", "Whatsapp", "Whisk", "WhisperAutoSubmit", "Widget", "WidgetAdd", "WorkWithApps", "Workspace", "Wreath", "WriteAlt", "WriteAlt2", "Writing", "X", "XCircle", "XCircleCrossedClose", "XCircleFilled", "XCircleFilledCrossedClose", "XCrossed", "XSquareCrossed", "XSquareFilledCrossed", "XXs", "XXsCrossed", "Youtube"];
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   var known = new Set(ICON_NAMES_FULL);
   var full;
   var load;
@@ -51145,7 +51149,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return load;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
   var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
   function renderShape(shape, index) {
     return (0, import_react34.createElement)(shape.tag, { ...shape.attrs, key: index });
@@ -51200,10 +51204,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     );
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
   var import_react36 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
   var MAP_MERCATOR_LATITUDE = 85.051129;
   function isMapProjectable(point) {
     return Math.abs(point[1]) <= MAP_MERCATOR_LATITUDE;
@@ -51292,7 +51296,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
   var import_react35 = __toESM(require_react(), 1);
   var GenuiMapContext = (0, import_react35.createContext)(void 0);
   var hostConfig;
@@ -51310,13 +51314,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return context ?? fallback;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/map-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-lazy.ts
   init_asset_loader();
   async function loadMapEngine() {
     return loadGenuiAsset("maplibre");
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
   var map_default = {
     map: "map_map",
     canvas: "map_canvas",
@@ -51328,7 +51332,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     routes: "map_routes"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
   var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
   function MapNode({ node: raw, answers }) {
     const t2 = useT();
@@ -51426,7 +51430,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
   var import_react37 = __toESM(require_react(), 1);
   var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
   function readableOn(color2) {
@@ -51502,10 +51506,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_react38 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
   var editor_default = {
     editor: "editor_editor",
     toolbar: "editor_toolbar",
@@ -51516,7 +51520,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     visuallyHidden: "editor_visuallyHidden"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_jsx_runtime29 = __toESM(require_jsx_runtime(), 1);
   function EditorNode({ node, answers }) {
     const t2 = useT();
@@ -51578,10 +51582,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
   var import_react39 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
   var entity_card_default = {
     card: "entity_card_card",
     image: "entity_card_image",
@@ -51596,7 +51600,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     action: "entity_card_action"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
   var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
   function EntityCardNode({ node, onAction }) {
     const t2 = useT();
@@ -51635,7 +51639,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
   var import_react41 = __toESM(require_react(), 1);
 
   // genui-shim:@floating-ui/react
@@ -51751,7 +51755,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
   var popover_default = {
     root: "popover_root",
     trigger: "popover_trigger",
@@ -51760,7 +51764,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     content: "popover_content"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
   var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
   function PopoverNode({ node }) {
     const t2 = useT();
@@ -51831,7 +51835,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
   var import_react43 = __toESM(require_react(), 1);
 
   // genui-shim:twitter-text/dist/extractUrlsWithIndices.js
@@ -51880,7 +51884,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/social-text.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/social-text.ts
   var X_POST_LIMIT = configs_default.defaults.maxWeightedTweetLength;
   var X_URL_WEIGHT = configs_default.defaults.transformedURLLength;
   var LINKEDIN_POST_LIMIT = 3e3;
@@ -51951,7 +51955,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { visible, truncated: true, visibleChars: countLinkedInChars(visible), totalChars, cutBy };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
   var social_post_default = {
     social: "social_post_social",
     avatar: "social_post_avatar",
@@ -51994,7 +51998,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     foldNote: "social_post_foldNote"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
   var import_jsx_runtime32 = __toESM(require_jsx_runtime(), 1);
   function mediaSrc(value) {
     const safe = safeMediaSrc(value);
@@ -52197,10 +52201,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_react44 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
   var date_picker_default = {
     datePicker: "date_picker_datePicker",
     label: "date_picker_label",
@@ -52209,7 +52213,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     error: "date_picker_error"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_jsx_runtime33 = __toESM(require_jsx_runtime(), 1);
   function DatePickerNode({ node, answers }) {
     const t2 = useT();
@@ -52313,10 +52317,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_react45 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
   var segmented_control_default = {
     control: "segmented_control_control",
     label: "segmented_control_label",
@@ -52325,7 +52329,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     radio: "segmented_control_radio"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_jsx_runtime34 = __toESM(require_jsx_runtime(), 1);
   function SegmentedControlNode({ node, onAction, answers }) {
     const t2 = useT();
@@ -52372,10 +52376,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
   var import_react46 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
   var CLOCK_RE = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
   var DATETIME_RE = /^(\d{4}-\d{2}-\d{2})[ T]((?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
   var MS_PER_DAY = 864e5;
@@ -52866,7 +52870,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
   var schedule_default = {
     schedule: "schedule_schedule",
     title: "schedule_title",
@@ -52892,7 +52896,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     tooltipTime: "schedule_tooltipTime"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
   var import_jsx_runtime35 = __toESM(require_jsx_runtime(), 1);
   function positionEvents(events) {
     const sorted = events.map((event) => ({
@@ -53069,10 +53073,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
   var import_react48 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
   var gantt_default = {
     gantt: "gantt_gantt",
     header: "gantt_header",
@@ -53144,7 +53148,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     tooltipAction: "gantt_tooltipAction"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
   var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
   function resolveAxis(range) {
     const scale = detectTimeScale(range.start) ?? "clock";
@@ -53653,26 +53657,26 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
   var import_react50 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/echarts-engine.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-engine.ts
   var CORE_PRESETS = /* @__PURE__ */ new Set(["bar", "line", "area", "pie", "scatter", "bigline"]);
   function echartEngineFor(node) {
     if (node.option !== void 0) return "echarts-full";
     return CORE_PRESETS.has(node.preset ?? "bar") ? "echarts-core" : "echarts-full";
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   async function createChart(el, option, opts, engine = "core") {
     const api = await loadGenuiAsset(engine === "full" ? "echarts-full" : "echarts-core");
     return api.createChart(el, option, opts);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
   var import_jsx_runtime37 = __toESM(require_jsx_runtime(), 1);
   var SERIES_FALLBACK = [
     "#679efe",
@@ -54141,7 +54145,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
   var import_jsx_runtime38 = __toESM(require_jsx_runtime(), 1);
   function isListItemNode(item) {
     return typeof item === "object" && item !== null && "type" in item;
@@ -54667,7 +54671,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/computed.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/computed.ts
   var COMPUTED_ID = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
   var COMPUTED_REFERENCE_PATTERN = /\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g;
   var COMPUTED_TEMPLATE_FIELDS = {
@@ -54940,7 +54944,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { ...spec, ...title === void 0 ? {} : { title }, items };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
   var import_jsx_runtime39 = __toESM(require_jsx_runtime(), 1);
   var GENUI_ACTION_DEBOUNCE_MS = 300;
   function useDebouncedAction(onAction) {
@@ -55192,7 +55196,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(GenuiBlockInstance, { ...props }, identity.generation);
   }, (prev, next) => prev.stateKey === next.stateKey && prev.sessionId === next.sessionId && prev.animateEntrance === next.animateEntrance && prev.onStateChange === next.onStateChange && prev.onStateSnapshot === next.onStateSnapshot && specEquivalent(prev.spec, next.spec));
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
   var import_react53 = __toESM(require_react(), 1);
   var import_jsx_runtime40 = __toESM(require_jsx_runtime(), 1);
   var fallbackStyle = {
@@ -55228,7 +55232,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/normalize.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/normalize.ts
   function record2(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
   }
@@ -55507,7 +55511,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { value: out, warnings };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/diagnostics.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/diagnostics.ts
   function record3(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
   }
@@ -55626,7 +55630,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return warnings;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/guard.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/guard.ts
   function fieldKindMatches(value, kind) {
     switch (kind) {
       case "string":
@@ -57976,11 +57980,227 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/embed.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/embed.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_a5e676670337e0df625063b65a5a0084/node_modules/@changfenhuang/dsh-genui/src/client/artifact/html.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/artifact/html.ts
   init_asset_loader();
+
+  // src/delegation.ts
+  var LS_LAST_CWD_KEY = "dsh-paper-reader.delegateCwd.v1";
+  var LS_PAPER_SESSIONS_KEY = "dsh-paper-reader.delegatedPaperMap.v1";
+  function loadLastDelegationCwd() {
+    try {
+      return (localStorage.getItem(LS_LAST_CWD_KEY) || "").trim();
+    } catch {
+      return "";
+    }
+  }
+  function saveLastDelegationCwd(cwd) {
+    const clean = cwd.trim();
+    if (!clean) return;
+    try {
+      localStorage.setItem(LS_LAST_CWD_KEY, clean);
+    } catch {
+    }
+  }
+  function loadPaperSessionMap() {
+    try {
+      const raw = localStorage.getItem(LS_PAPER_SESSIONS_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+    }
+    return {};
+  }
+  function rememberDelegatedSessionPaper(sessionId, paperId) {
+    if (!sessionId || !paperId) return;
+    try {
+      const map = loadPaperSessionMap();
+      map[sessionId] = paperId;
+      const entries = Object.entries(map);
+      const trimmed2 = entries.length > 200 ? Object.fromEntries(entries.slice(-200)) : map;
+      localStorage.setItem(LS_PAPER_SESSIONS_KEY, JSON.stringify(trimmed2));
+    } catch {
+    }
+  }
+  function getRememberedPaperId(sessionId) {
+    if (!sessionId) return void 0;
+    return loadPaperSessionMap()[sessionId];
+  }
+  function formatCompactPath(rawPath) {
+    const trimmed2 = String(rawPath || "").trim();
+    if (!trimmed2) return "~";
+    const match = /^\/Users\/[^/]+(\/.*)?$/.exec(trimmed2);
+    if (match) {
+      return `~${match[1] || ""}`;
+    }
+    return trimmed2;
+  }
+  function isDelegationDisabledError(err) {
+    const msg = err instanceof Error ? err.message : String(err || "");
+    return /DSH_DELEGATION_DISABLED|delegation.*disabled|allowDshDelegation|\b403\b/i.test(msg);
+  }
+  function buildDefaultDelegationTitle(paper) {
+    const label = (paper.zhTitle || paper.title || "\u8BBA\u6587").trim();
+    const short = label.length > 28 ? `${label.slice(0, 27).trimEnd()}\u2026` : label;
+    return `\u590D\u73B0\u7814\u7A76\uFF1A${short}`;
+  }
+  function buildDefaultDelegationPrompt(paper, opts) {
+    const lines = [];
+    const draft = (opts.draftQuestion || "").trim();
+    if (draft) {
+      lines.push(draft, "");
+    } else {
+      lines.push(
+        `\u8BF7\u57FA\u4E8E\u4EE5\u4E0B\u8BBA\u6587\u5728\u5F53\u524D\u5DE5\u4F5C\u76EE\u5F55\u4E2D\u5F00\u5C55\u6DF1\u5EA6\u7814\u7A76\u4E0E\u6838\u5FC3\u5B9E\u9A8C\u590D\u73B0\uFF08\u5148\u68B3\u7406\u8BBA\u6587\u6838\u5FC3\u65B9\u6CD5\u4E0E\u5B9E\u9A8C\u8BBE\u7F6E\uFF0C\u8BBE\u8BA1\u6E05\u6670\u7684\u9879\u76EE\u7ED3\u6784\u4E0E\u6700\u5C0F\u53EF\u8FD0\u884C\u590D\u73B0\u65B9\u6848\uFF0C\u518D\u9010\u6B65\u7F16\u5199\u4EE3\u7801\u5E76\u9A8C\u8BC1\u7ED3\u679C\uFF09\uFF1A`,
+        ""
+      );
+    }
+    lines.push(`- \u8BBA\u6587\u6807\u9898\uFF1A${paper.title}${paper.zhTitle ? `\uFF08${paper.zhTitle}\uFF09` : ""}`);
+    if (paper.arxivId) {
+      lines.push(`- arXiv\uFF1A${paper.arxivId}`);
+    }
+    if (opts.pdfPath) {
+      lines.push(`- \u672C\u5730 PDF \u8DEF\u5F84\uFF1A${opts.pdfPath}`);
+    }
+    if (opts.currentPage && opts.currentPage > 0) {
+      lines.push(`- \u5F53\u524D\u5173\u6CE8\u9875\u7801\uFF1A\u7B2C ${opts.currentPage} \u9875`);
+    }
+    if (paper.summary) {
+      lines.push(`- \u6838\u5FC3\u6458\u8981\uFF1A${paper.summary}`);
+    } else if (paper.abstract) {
+      lines.push(`- \u6458\u8981\uFF1A${paper.abstract.slice(0, 500)}`);
+    }
+    const atts = opts.attachments || [];
+    if (atts.length > 0) {
+      lines.push("", "\u91CD\u70B9\u53C2\u8003\u6458\u5F55\uFF1A");
+      for (const att of atts.slice(0, 3)) {
+        const snippet = (att.text || "").replace(/\s+/g, " ").trim().slice(0, 320);
+        lines.push(`- [${att.label}] ${snippet}`);
+      }
+    }
+    return lines.join("\n");
+  }
+  function tryParseDelegationPayload(raw) {
+    if (!raw) return null;
+    let obj2 = null;
+    if (typeof raw === "string") {
+      const trimmed2 = raw.trim();
+      if (!trimmed2) return null;
+      try {
+        const parsed = JSON.parse(trimmed2);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          obj2 = parsed;
+        }
+      } catch {
+        const match = /\{[\s\S]*?"sessionId"\s*:\s*"[^"]+"[\s\S]*?\}/.exec(trimmed2);
+        if (match) {
+          try {
+            const parsed = JSON.parse(match[0]);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              obj2 = parsed;
+            }
+          } catch {
+            return null;
+          }
+        }
+      }
+    } else if (typeof raw === "object" && !Array.isArray(raw)) {
+      obj2 = raw;
+    }
+    if (!obj2) return null;
+    if (obj2.delegated !== true && obj2.openAction !== "open-dsh-session") {
+      if (obj2.result !== void 0) return tryParseDelegationPayload(obj2.result);
+      if (obj2.session !== void 0) return tryParseDelegationPayload(obj2.session);
+      if (Array.isArray(obj2.content)) {
+        for (const block of obj2.content) {
+          if (block && typeof block === "object" && typeof block.text === "string") {
+            const nested = tryParseDelegationPayload(block.text);
+            if (nested) return nested;
+          }
+        }
+      }
+      return null;
+    }
+    const sessionId = typeof obj2.sessionId === "string" ? obj2.sessionId.trim() : "";
+    if (!sessionId) return null;
+    const title = typeof obj2.title === "string" && obj2.title.trim() ? obj2.title.trim() : "DSH \u6DF1\u5EA6\u7814\u7A76\u4EFB\u52A1";
+    const cwd = typeof obj2.cwd === "string" ? obj2.cwd.trim() : "";
+    return {
+      sessionId,
+      title,
+      cwd,
+      running: typeof obj2.running === "boolean" ? obj2.running : true,
+      createdAt: typeof obj2.createdAt === "string" ? obj2.createdAt : void 0,
+      source: "agent-tool"
+    };
+  }
+  function extractDelegatedSessionsFromMessages(messages, paperId) {
+    const byId = /* @__PURE__ */ new Map();
+    for (const msg of messages) {
+      if (!msg.tools || msg.tools.length === 0) continue;
+      for (const tool of msg.tools) {
+        if (tool.name === "delegate_to_dsh" && tool.output) {
+          const parsed = tryParseDelegationPayload(tool.output);
+          if (parsed) {
+            if (paperId) parsed.paperId = paperId;
+            byId.set(parsed.sessionId, parsed);
+          }
+        }
+        if (Array.isArray(tool.subCalls)) {
+          for (const sc of tool.subCalls) {
+            if (sc.name === "delegate_to_dsh" && sc.output) {
+              const parsed = tryParseDelegationPayload(sc.output);
+              if (parsed) {
+                if (paperId) parsed.paperId = paperId;
+                byId.set(parsed.sessionId, parsed);
+              }
+            }
+          }
+        }
+      }
+    }
+    return Array.from(byId.values());
+  }
+  function mergeDelegatedSessions(persisted, inStream, manual, activePaperId) {
+    const byId = /* @__PURE__ */ new Map();
+    for (const s of persisted) {
+      if (!s?.sessionId) continue;
+      const linkedPaperId = getRememberedPaperId(s.sessionId);
+      if (linkedPaperId && linkedPaperId !== activePaperId) continue;
+      byId.set(s.sessionId, {
+        sessionId: s.sessionId,
+        title: s.title || "DSH \u6DF1\u5EA6\u7814\u7A76\u4EFB\u52A1",
+        cwd: s.cwd || "",
+        running: s.running,
+        createdAt: s.createdAt,
+        prompt: s.prompt,
+        paperId: linkedPaperId,
+        source: "persisted"
+      });
+    }
+    for (const item of [...inStream, ...manual]) {
+      if (!item?.sessionId) continue;
+      const prev = byId.get(item.sessionId);
+      byId.set(item.sessionId, {
+        ...prev,
+        ...item,
+        running: prev?.running !== void 0 ? prev.running : item.running,
+        createdAt: item.createdAt || prev?.createdAt,
+        cwd: item.cwd || prev?.cwd || "",
+        title: item.title || prev?.title || "DSH \u6DF1\u5EA6\u7814\u7A76\u4EFB\u52A1"
+      });
+    }
+    return Array.from(byId.values()).sort((a, b) => {
+      const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
+      const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
+      return tb - ta;
+    });
+  }
 
   // src/VisualQaSidebar.tsx
   var import_jsx_runtime41 = __toESM(require_jsx_runtime(), 1);
@@ -58245,6 +58465,41 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       mountKey
     ) }, mountKey) });
   }
+  function DelegationJumpCard({
+    item,
+    opening,
+    compact = false,
+    onOpen
+  }) {
+    const shortCwd = formatCompactPath(item.cwd);
+    return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
+      "div",
+      {
+        className: `dsh-delegation-card pr-delegation-card${compact ? " dsh-delegation-card--compact" : ""}`,
+        "data-session-id": item.sessionId,
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "dsh-delegation-card-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "dsh-delegation-card-badges", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "dsh-delegation-badge", children: "DSH \u6DF1\u5EA6\u7814\u7A76" }),
+              item.running && /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "dsh-delegation-status is-running", children: "\u8FDB\u884C\u4E2D" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dsh-btn dsh-btn-primary dsh-btn-sm dsh-delegation-open-btn pr-delegation-open-btn",
+                disabled: opening,
+                onClick: () => onOpen(item.sessionId),
+                children: opening ? "\u6B63\u5728\u8DF3\u8F6C\u2026" : "\u524D\u5F80 DSH \u67E5\u770B \u2192"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "dsh-delegation-card-title", children: item.title }),
+          item.cwd && /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "dsh-delegation-card-meta", children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "dsh-delegation-path", title: item.cwd, children: shortCwd }) })
+        ]
+      }
+    );
+  }
   function VisualQaSidebar({
     paper,
     currentPage,
@@ -58270,6 +58525,16 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     const [liveActivity, setLiveActivity] = (0, import_react54.useState)(null);
     const [lastError, setLastError] = (0, import_react54.useState)(null);
     const [inputValue, setInputValue] = (0, import_react54.useState)("");
+    const [persistedDelegations, setPersistedDelegations] = (0, import_react54.useState)([]);
+    const [manualDelegations, setManualDelegations] = (0, import_react54.useState)([]);
+    const [delegateOpen, setDelegateOpen] = (0, import_react54.useState)(false);
+    const [delegateTitle, setDelegateTitle] = (0, import_react54.useState)("");
+    const [delegateCwd, setDelegateCwd] = (0, import_react54.useState)(() => loadLastDelegationCwd());
+    const [delegatePrompt, setDelegatePrompt] = (0, import_react54.useState)("");
+    const [delegateSubmitting, setDelegateSubmitting] = (0, import_react54.useState)(false);
+    const [delegateError, setDelegateError] = (0, import_react54.useState)(null);
+    const [openingDelegationId, setOpeningDelegationId] = (0, import_react54.useState)(null);
+    const [delegationStripCollapsed, setDelegationStripCollapsed] = (0, import_react54.useState)(false);
     const unsubRef = (0, import_react54.useRef)(null);
     const activeSessionRef = (0, import_react54.useRef)(null);
     const historyScopeRef = (0, import_react54.useRef)("paper");
@@ -58350,6 +58615,17 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         console.warn("[paper-reader/qa] loadSessionMessages failed:", err);
       }
     }, []);
+    const refreshDelegatedSessions = (0, import_react54.useCallback)(async () => {
+      const dsh = window.DSHApp?.dsh;
+      if (!dsh?.listDelegatedSessions) return;
+      try {
+        const res = await dsh.listDelegatedSessions();
+        if (res && Array.isArray(res.sessions)) {
+          setPersistedDelegations(res.sessions);
+        }
+      } catch {
+      }
+    }, []);
     (0, import_react54.useEffect)(() => {
       let canceled = false;
       setHistoryScope("paper");
@@ -58360,10 +58636,14 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       setLastError(null);
       setIsRunning(false);
       setLiveActivity(null);
+      setDelegateOpen(false);
+      setDelegateError(null);
+      setManualDelegations([]);
       if (unsubRef.current) {
         unsubRef.current();
         unsubRef.current = null;
       }
+      void refreshDelegatedSessions();
       void (async () => {
         const list = await refreshSessions(null, "paper");
         if (canceled) return;
@@ -58381,7 +58661,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           unsubRef.current = null;
         }
       };
-    }, [paper.id, refreshSessions, loadSessionMessages]);
+    }, [paper.id, refreshSessions, loadSessionMessages, refreshDelegatedSessions]);
     (0, import_react54.useEffect)(() => {
       if (!isRunning) {
         setElapsedSec(0);
@@ -58529,15 +58809,19 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
           const pageText = await getPageText(targetPage);
           const outlineText = includeOutline ? await getOutlineContext() : "";
           const p = paperRef.current;
+          const paperAbsDir = await getPaperAbsoluteDir(p.id);
+          const paperPdfAbsPath = paperAbsDir ? `${paperAbsDir}/paper.pdf` : void 0;
           const promptParts = [
             "\u4F60\u662F\u9876\u7EA7\u7684\u79D1\u7814\u8BBA\u6587\u7CBE\u8BFB\u4E0E\u53EF\u89C6\u5316\u8BB2\u89E3\u5BFC\u5E08\u3002\u8BF7\u7528\u6E05\u6670\u3001\u4E25\u8C28\u4E14\u5BCC\u6709\u76F4\u89C9\u7684\u7B80\u4F53\u4E2D\u6587\u56DE\u7B54\u7528\u6237\u95EE\u9898\u3002",
             "\u683C\u5F0F\u89C4\u8303\uFF1A",
             "- \u6570\u5B66\u516C\u5F0F\u4E00\u5F8B\u4F7F\u7528\u4E25\u683C\u5408\u6CD5\u7684 LaTeX\uFF08\u884C\u5185 `$...$`\uFF0C\u72EC\u7ACB\u516C\u5F0F `$$...$$`\uFF09\u3002",
             "- \u5F15\u7528\u5177\u4F53\u9875\u9762\u5185\u5BB9\u65F6\u4F7F\u7528 `[p.N]` \u6807\u6CE8\u9875\u7801\uFF08\u4F8B\u5982 `[p.3]`\uFF09\uFF0C\u524D\u7AEF\u4F1A\u81EA\u52A8\u6E32\u67D3\u4E3A\u53EF\u70B9\u51FB\u8DF3\u8F6C\u6309\u94AE\u3002",
             "- \u5F53\u89E3\u91CA\u6A21\u578B\u67B6\u6784\u3001\u6570\u636E\u6D41\u3001\u5B9E\u9A8C\u5BF9\u6BD4\u6307\u6807\u6216\u4EA4\u4E92\u5F0F\u6982\u5FF5\u65F6\uFF0C\u4F18\u5148\u8F93\u51FA ```dsh-ui \u56F4\u680F\u5185\u7684 GenUI JSON \u89C4\u8303\uFF08\u4F8B\u5982 `diagram`\u3001`chart`\u3001`metric`\u3001`table`\u3001`card`\u3001`callout`\u3001`tabs` \u7B49\u7EC4\u4EF6\uFF09\u4EE5\u5448\u73B0\u6E05\u6670\u76F4\u89C2\u7684\u4EA4\u4E92\u53EF\u89C6\u5316\u5361\u7247\u3002",
+            "- \u5F53\u7528\u6237\u5E0C\u671B\u5728\u672C\u5730\u6307\u5B9A\u6587\u4EF6\u5939\u590D\u73B0\u8BBA\u6587\u5B9E\u9A8C\u3001\u642D\u5EFA\u4EE3\u7801\u9879\u76EE\u6216\u8FDB\u884C\u957F\u671F\u6DF1\u5EA6\u7814\u7A76\u65F6\uFF0C\u76F4\u63A5\u8C03\u7528 `delegate_to_dsh` \u5DE5\u5177\uFF08\u4F20\u5165\u4EFB\u52A1 `title`\u3001\u5305\u542B\u8BBA\u6587\u672C\u5730 PDF \u8DEF\u5F84\u4E0E\u5B9E\u9A8C\u76EE\u6807\u7684 `prompt`\u3001\u4EE5\u53CA\u76EE\u6807\u76EE\u5F55 `cwd`\uFF09\uFF0C\u7531 DSH \u4E3B\u5BF9\u8BDD\u63A5\u7BA1\u6267\u884C\u5E76\u81EA\u52A8\u5728\u754C\u9762\u5448\u73B0\u8DF3\u8F6C\u5361\u7247\u3002",
             "",
             `\u3010\u8BBA\u6587\u4FE1\u606F\u3011\u6807\u9898\uFF1A${p.title}${p.zhTitle ? `\uFF08${p.zhTitle}\uFF09` : ""}`,
             p.arxivId ? `arXiv\uFF1A${p.arxivId}` : "",
+            paperPdfAbsPath ? `\u672C\u5730 PDF \u8DEF\u5F84\uFF1A${paperPdfAbsPath}` : "",
             p.abstract ? `\u6458\u8981\uFF1A${p.abstract.slice(0, 1200)}` : "",
             `\u5F53\u524D\u9605\u8BFB\u9875\uFF1A\u7B2C ${targetPage} \u9875\uFF08\u5171 ${p.pageCount} \u9875\uFF09`
           ].filter(Boolean);
@@ -59046,6 +59330,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
             });
           }
           await loadSessionMessages(sid);
+          void refreshDelegatedSessions();
           if (!finalReply) {
             setMessages((prev) => {
               const last = prev[prev.length - 1];
@@ -59086,8 +59371,175 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
         messages.length,
         onClearAttachments,
         onToast,
+        refreshDelegatedSessions,
         refreshSessions,
         scopeKey
+      ]
+    );
+    const inStreamDelegations = (0, import_react54.useMemo)(
+      () => extractDelegatedSessionsFromMessages(messages, paper.id),
+      [messages, paper.id]
+    );
+    (0, import_react54.useEffect)(() => {
+      for (const item of inStreamDelegations) {
+        rememberDelegatedSessionPaper(item.sessionId, paper.id);
+      }
+    }, [inStreamDelegations, paper.id]);
+    const allDelegatedCards = (0, import_react54.useMemo)(
+      () => mergeDelegatedSessions(persistedDelegations, inStreamDelegations, manualDelegations, paper.id),
+      [persistedDelegations, inStreamDelegations, manualDelegations, paper.id]
+    );
+    const inStreamIds = (0, import_react54.useMemo)(() => new Set(inStreamDelegations.map((d) => d.sessionId)), [inStreamDelegations]);
+    const stripDelegatedCards = (0, import_react54.useMemo)(
+      () => messages.length > 0 ? allDelegatedCards.filter((d) => !inStreamIds.has(d.sessionId)) : allDelegatedCards,
+      [allDelegatedCards, inStreamIds, messages.length]
+    );
+    const handleOpenDelegatedSession = (0, import_react54.useCallback)(
+      async (sessionId) => {
+        const dsh = window.DSHApp?.dsh;
+        if (!dsh?.openSession) {
+          onToast?.("\u5F53\u524D\u73AF\u5883\u6682\u4E0D\u652F\u6301\u8DF3\u8F6C\u5230 DSH \u4F1A\u8BDD", "error");
+          return;
+        }
+        setOpeningDelegationId(sessionId);
+        try {
+          await dsh.openSession(sessionId);
+        } catch (err) {
+          onToast?.(`\u6253\u5F00 DSH \u4F1A\u8BDD\u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}`, "error");
+        } finally {
+          setOpeningDelegationId(null);
+        }
+      },
+      [onToast]
+    );
+    const handleToggleDelegateDrawer = (0, import_react54.useCallback)(async () => {
+      if (delegateOpen) {
+        setDelegateOpen(false);
+        setDelegateError(null);
+        return;
+      }
+      const p = paperRef.current;
+      const paperAbsDir = await getPaperAbsoluteDir(p.id);
+      const pdfPath = paperAbsDir ? `${paperAbsDir}/paper.pdf` : void 0;
+      setDelegateTitle(buildDefaultDelegationTitle(p));
+      setDelegateCwd((prev) => prev || loadLastDelegationCwd());
+      setDelegatePrompt(
+        buildDefaultDelegationPrompt(p, {
+          pdfPath,
+          currentPage,
+          attachments,
+          draftQuestion: inputValue
+        })
+      );
+      setDelegateError(null);
+      setDelegateOpen(true);
+    }, [attachments, currentPage, delegateOpen, inputValue]);
+    const handlePickDelegateFolder = (0, import_react54.useCallback)(async () => {
+      const picker = window.DSHApp?.system?.pickFile;
+      if (!picker) {
+        onToast?.("\u5F53\u524D\u73AF\u5883\u6682\u4E0D\u652F\u6301\u7CFB\u7EDF\u6587\u4EF6\u5939\u9009\u62E9\u5668\uFF0C\u8BF7\u76F4\u63A5\u8F93\u5165\u8DEF\u5F84", "info");
+        return;
+      }
+      try {
+        const res = await picker({
+          title: "\u9009\u62E9 DSH \u7814\u7A76\u5DE5\u4F5C\u6587\u4EF6\u5939",
+          buttonLabel: "\u9009\u62E9\u6587\u4EF6\u5939",
+          directories: true,
+          files: false,
+          multiple: false,
+          ...delegateCwd.trim() ? { defaultDir: delegateCwd.trim() } : {}
+        });
+        if (!res?.canceled && res?.paths?.[0]) {
+          const picked = res.paths[0].trim();
+          setDelegateCwd(picked);
+          saveLastDelegationCwd(picked);
+          setDelegateError(null);
+        }
+      } catch (err) {
+        onToast?.(`\u9009\u62E9\u6587\u4EF6\u5939\u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}`, "error");
+      }
+    }, [delegateCwd, onToast]);
+    const handleSubmitDelegation = (0, import_react54.useCallback)(
+      async (ev) => {
+        ev.preventDefault();
+        if (delegateSubmitting) return;
+        const prompt = delegatePrompt.trim();
+        if (!prompt) {
+          setDelegateError("\u8BF7\u586B\u5199\u5E0C\u671B DSH \u6267\u884C\u7684\u7814\u7A76\u6216\u590D\u73B0\u4EFB\u52A1\u63CF\u8FF0\u3002");
+          return;
+        }
+        const dsh = window.DSHApp?.dsh;
+        if (!dsh?.delegateSession) {
+          setDelegateError("DSH \u7814\u7A76\u59D4\u6D3E\u670D\u52A1\u672A\u5C31\u7EEA\uFF0C\u8BF7\u786E\u8BA4 DSH Desktop \u6B63\u5728\u8FD0\u884C\u3002");
+          return;
+        }
+        const cwd = delegateCwd.trim();
+        if (cwd) saveLastDelegationCwd(cwd);
+        setDelegateSubmitting(true);
+        setDelegateError(null);
+        try {
+          const p = paperRef.current;
+          const title = delegateTitle.trim() || buildDefaultDelegationTitle(p);
+          const contextSummary = [
+            `\u8BBA\u6587\uFF1A${p.title}${p.zhTitle ? `\uFF08${p.zhTitle}\uFF09` : ""}`,
+            p.arxivId ? `arXiv: ${p.arxivId}` : "",
+            `\u5F53\u524D\u9875\uFF1Ap.${currentPage}`
+          ].filter(Boolean).join(" \xB7 ");
+          const res = await dsh.delegateSession({
+            title,
+            prompt,
+            ...cwd ? { cwd } : {},
+            createDir: true,
+            preset: "ptc",
+            contextSummary,
+            metadata: {
+              paperId: p.id,
+              paperTitle: p.title,
+              ...p.arxivId ? { arxivId: p.arxivId } : {}
+            }
+          });
+          const created = res?.session;
+          if (!created?.sessionId) {
+            throw new Error("\u672A\u80FD\u521B\u5EFA DSH \u7814\u7A76\u4F1A\u8BDD\uFF0C\u8BF7\u91CD\u8BD5\u3002");
+          }
+          rememberDelegatedSessionPaper(created.sessionId, p.id);
+          setManualDelegations((prev) => [
+            {
+              sessionId: created.sessionId,
+              title: created.title || title,
+              cwd: created.cwd || cwd,
+              running: created.running ?? true,
+              createdAt: created.createdAt || (/* @__PURE__ */ new Date()).toISOString(),
+              prompt: created.prompt || prompt,
+              paperId: p.id,
+              source: "manual"
+            },
+            ...prev.filter((x) => x.sessionId !== created.sessionId)
+          ]);
+          setDelegationStripCollapsed(false);
+          setDelegateOpen(false);
+          onToast?.("\u5DF2\u5F00\u542F DSH \u6DF1\u5EA6\u7814\u7A76\u4F1A\u8BDD\uFF0C\u70B9\u51FB\u5361\u7247\u524D\u5F80\u67E5\u770B", "success");
+          void refreshDelegatedSessions();
+        } catch (err) {
+          if (isDelegationDisabledError(err)) {
+            setDelegateError(
+              "\u5F53\u524D\u672A\u5F00\u542F\u300C\u4EA4\u7ED9 DSH \u505A\u6DF1\u5EA6\u7814\u7A76\u300D\u6743\u9650\u3002\u8BF7\u524D\u5F80 APP \u4E2D\u5FC3 \u2192 \u8BBA\u6587\u9605\u8BFB \u2192 \u4E92\u901A\u4E0E\u6743\u9650 \u4E2D\u5F00\u542F\u540E\u518D\u8BD5\u3002"
+            );
+          } else {
+            setDelegateError(err instanceof Error ? err.message : String(err));
+          }
+        } finally {
+          setDelegateSubmitting(false);
+        }
+      },
+      [
+        currentPage,
+        delegateCwd,
+        delegatePrompt,
+        delegateSubmitting,
+        delegateTitle,
+        onToast,
+        refreshDelegatedSessions
       ]
     );
     const handleStop = (0, import_react54.useCallback)(() => {
@@ -59199,75 +59651,230 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       [activeSessionId, paper.id]
     );
     const activeSession = sessions.find((s) => s.id === activeSessionId);
-    return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "pr-qa-shell", children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
-      AgentOutputView,
+    const inStreamDelegationNode = inStreamDelegations.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "pr-delegation-stream-list", "aria-label": "DSH \u6DF1\u5EA6\u7814\u7A76\u4F1A\u8BDD", children: inStreamDelegations.map((item) => /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+      DelegationJumpCard,
       {
-        mode: "chat",
-        locale: "zh",
-        compactMode: true,
-        stepDisplayMode: "concise",
-        collapsedReplyMode: "final-only",
-        timelineAutoCollapse: true,
-        timeline: sessionTimeline,
-        className: "pr-qa-output-view",
-        showHeader: true,
-        threadTitle: activeSession?.title || "\u53EF\u89C6\u5316\u95EE\u7B54",
-        scopeLabel: `p.${currentPage}`,
-        sessions,
-        activeSessionId: activeSessionId || void 0,
-        historyScopeFilters: [...HISTORY_SCOPE_FILTERS],
-        activeHistoryScopeFilter: historyScope,
-        onHistoryScopeFilterChange: handleHistoryScopeChange,
-        onSelectSession: (sid) => {
-          void handleSelectSession(sid);
-        },
-        onNewSession: handleNewSession,
-        onDeleteSession: (sid) => {
-          void handleDeleteSession(sid);
-        },
-        onRenameSession: (sid, nextTitle) => {
-          void handleRenameSession(sid, nextTitle);
-        },
-        onTogglePinSession: (sid, pinned) => {
-          void handleTogglePinSession(sid, pinned);
-        },
-        headerActions: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+        item,
+        opening: openingDelegationId === item.sessionId,
+        onOpen: (sid) => void handleOpenDelegatedSession(sid)
+      },
+      item.sessionId
+    )) }) : null;
+    return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "pr-qa-shell", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+        AgentOutputView,
+        {
+          mode: "chat",
+          locale: "zh",
+          compactMode: true,
+          stepDisplayMode: "concise",
+          collapsedReplyMode: "final-only",
+          timelineAutoCollapse: true,
+          timeline: sessionTimeline,
+          className: "pr-qa-output-view",
+          showHeader: true,
+          threadTitle: activeSession?.title || "\u53EF\u89C6\u5316\u95EE\u7B54",
+          scopeLabel: `p.${currentPage}`,
+          sessions,
+          activeSessionId: activeSessionId || void 0,
+          historyScopeFilters: [...HISTORY_SCOPE_FILTERS],
+          activeHistoryScopeFilter: historyScope,
+          onHistoryScopeFilterChange: handleHistoryScopeChange,
+          onSelectSession: (sid) => {
+            void handleSelectSession(sid);
+          },
+          onNewSession: handleNewSession,
+          onDeleteSession: (sid) => {
+            void handleDeleteSession(sid);
+          },
+          onRenameSession: (sid, nextTitle) => {
+            void handleRenameSession(sid, nextTitle);
+          },
+          onTogglePinSession: (sid, pinned) => {
+            void handleTogglePinSession(sid, pinned);
+          },
+          headerActions: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "pr-qa-head-actions", children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "pr-ghost-btn pr-guide-btn",
+              disabled: isRunning,
+              onClick: handleRunGuide,
+              title: "\u4E00\u952E\u751F\u6210\u8BBA\u6587\u7ED3\u6784\u5316\u5BFC\u8BFB",
+              children: "\u5BFC\u8BFB"
+            }
+          ) }),
+          messages,
+          approvalNode: inStreamDelegationNode,
+          emptyTitle: "\u53EF\u89C6\u5316\u8BBA\u6587\u52A9\u624B",
+          emptyDescription: "\u5728\u5DE6\u4FA7\u539F\u6587\u6216\u8BD1\u6587\u9875\u76F4\u63A5\u62D6\u62FD\u300C\u6846\u9009\u300D\u4EFB\u610F\u6BB5\u843D\u3001\u516C\u5F0F\u3001\u8868\u683C\u6216\u56FE\u8868\uFF0C\u5373\u53EF\u9644\u5E26\u7ED3\u6784\u5316\u8BED\u4E49\u4E0A\u4E0B\u6587\u63D0\u95EE\uFF1B\u4E5F\u53EF\u4EE5\u628A\u8BBA\u6587\u590D\u73B0\u6216\u5B9E\u9A8C\u7814\u7A76\u4E00\u952E\u4EA4\u7ED9 DSH\u3002",
+          quickPrompts,
+          renderMath: renderKatexReact,
+          renderVisualBlock,
+          onCitationClick: handleCitationClick,
+          isRunning,
+          elapsedSec,
+          liveActivity,
+          lastError,
+          contextChips,
+          onRemoveContextChip: onRemoveAttachment,
+          showComposer: true,
+          inputValue,
+          onInputChange: setInputValue,
+          onSend: (text2) => {
+            setInputValue("");
+            return sendQuestion(text2, false);
+          },
+          onStop: handleStop,
+          sending: isRunning,
+          placeholder: "\u63D0\u95EE\u516C\u5F0F\u63A8\u5BFC\u3001\u67B6\u6784\u56FE\u89E3\u6216\u5B9E\u9A8C\u7ED3\u8BBA\u2026",
+          showVoice: false,
+          composerLeading: /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: `pr-delegate-trigger${delegateOpen ? " is-active" : ""}`,
+              onClick: () => void handleToggleDelegateDrawer(),
+              title: "\u5728\u6307\u5B9A\u5DE5\u4F5C\u6587\u4EF6\u5939\u5F00\u542F\u65B0\u7684 DSH \u4E3B\u5BF9\u8BDD\uFF0C\u7528\u4E8E\u8BBA\u6587\u590D\u73B0\u6216\u6DF1\u5EA6\u7814\u7A76",
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("svg", { width: "13", height: "13", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("path", { d: "M6.5 3.5H3.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("path", { d: "M9.5 2.5h4v4" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("path", { d: "M13.5 2.5L7.5 8.5" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { children: "\u4EA4\u7ED9 DSH \u590D\u73B0/\u7814\u7A76" })
+              ]
+            }
+          )
+        }
+      ),
+      stripDelegatedCards.length > 0 && !delegateOpen && /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("section", { className: "pr-delegation-strip", "aria-label": "DSH \u6DF1\u5EA6\u7814\u7A76\u4EFB\u52A1", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
           "button",
           {
             type: "button",
-            className: "pr-ghost-btn pr-guide-btn",
-            disabled: isRunning,
-            onClick: handleRunGuide,
-            title: "\u4E00\u952E\u751F\u6210\u8BBA\u6587\u7ED3\u6784\u5316\u5BFC\u8BFB",
-            children: "\u5BFC\u8BFB"
+            className: "pr-delegation-strip-toggle",
+            "aria-expanded": !delegationStripCollapsed,
+            onClick: () => setDelegationStripCollapsed((v) => !v),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("span", { className: "pr-delegation-strip-title", children: [
+                "DSH \u6DF1\u5EA6\u7814\u7A76\u4EFB\u52A1",
+                /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "pr-delegation-strip-count dsh-num", children: stripDelegatedCards.length })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "pr-delegation-strip-chevron", "aria-hidden": "true", children: delegationStripCollapsed ? "\u25B8" : "\u25BE" })
+            ]
           }
         ),
-        messages,
-        emptyTitle: "\u53EF\u89C6\u5316\u8BBA\u6587\u52A9\u624B",
-        emptyDescription: "\u5728\u5DE6\u4FA7\u539F\u6587\u6216\u8BD1\u6587\u9875\u76F4\u63A5\u62D6\u62FD\u300C\u6846\u9009\u300D\u4EFB\u610F\u6BB5\u843D\u3001\u516C\u5F0F\u3001\u8868\u683C\u6216\u56FE\u8868\uFF0C\u5373\u53EF\u9644\u5E26\u7ED3\u6784\u5316\u8BED\u4E49\u4E0A\u4E0B\u6587\u63D0\u95EE\uFF1B\u5386\u53F2\u5BF9\u8BDD\u6309\u8BBA\u6587\u81EA\u52A8\u5F52\u6863\u3002",
-        quickPrompts,
-        renderMath: renderKatexReact,
-        renderVisualBlock,
-        onCitationClick: handleCitationClick,
-        isRunning,
-        elapsedSec,
-        liveActivity,
-        lastError,
-        contextChips,
-        onRemoveContextChip: onRemoveAttachment,
-        showComposer: true,
-        inputValue,
-        onInputChange: setInputValue,
-        onSend: (text2) => {
-          setInputValue("");
-          return sendQuestion(text2, false);
-        },
-        onStop: handleStop,
-        sending: isRunning,
-        placeholder: "\u63D0\u95EE\u516C\u5F0F\u63A8\u5BFC\u3001\u67B6\u6784\u56FE\u89E3\u6216\u5B9E\u9A8C\u7ED3\u8BBA\u2026",
-        showVoice: false
-      }
-    ) });
+        !delegationStripCollapsed && /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "pr-delegation-strip-list", children: stripDelegatedCards.slice(0, 3).map((item) => /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+          DelegationJumpCard,
+          {
+            item,
+            compact: true,
+            opening: openingDelegationId === item.sessionId,
+            onOpen: (sid) => void handleOpenDelegatedSession(sid)
+          },
+          item.sessionId
+        )) })
+      ] }),
+      delegateOpen && /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "pr-delegate-sheet", role: "dialog", "aria-label": "\u4EA4\u7ED9 DSH \u6DF1\u5EA6\u7814\u7A76\u6216\u590D\u73B0", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "pr-delegate-sheet-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "pr-delegate-sheet-title", children: "\u4EA4\u7ED9 DSH \u6DF1\u5EA6\u7814\u7A76 / \u590D\u73B0" }),
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "pr-delegate-sheet-sub", children: "\u5728\u6307\u5B9A\u5DE5\u4F5C\u76EE\u5F55\u5F00\u542F\u65B0\u7684 DSH \u4E3B\u5BF9\u8BDD\uFF0C\u81EA\u52A8\u5E26\u5165\u5F53\u524D\u8BBA\u6587\u8DEF\u5F84\u4E0E\u4E0A\u4E0B\u6587" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "pr-icon-btn pr-icon-sm",
+              "aria-label": "\u5173\u95ED\u7814\u7A76\u59D4\u6D3E\u9762\u677F",
+              onClick: () => {
+                setDelegateOpen(false);
+                setDelegateError(null);
+              },
+              children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("svg", { width: "13", height: "13", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("path", { d: "M4 4l8 8M12 4l-8 8" }) })
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("form", { className: "pr-delegate-form", onSubmit: (ev) => void handleSubmitDelegation(ev), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("label", { className: "pr-delegate-field", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "pr-delegate-label", children: "\u5DE5\u4F5C\u6587\u4EF6\u5939" }),
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "pr-delegate-folder-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+                "input",
+                {
+                  type: "text",
+                  className: "pr-delegate-input pr-delegate-input-mono",
+                  value: delegateCwd,
+                  onChange: (e) => setDelegateCwd(e.target.value),
+                  placeholder: "\u4F8B\u5982 ~/Code/paper-repro\uFF08\u7559\u7A7A\u4F7F\u7528\u5E94\u7528\u76EE\u5F55\uFF09"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+                "button",
+                {
+                  type: "button",
+                  className: "pr-ghost-btn pr-delegate-pick-btn",
+                  onClick: () => void handlePickDelegateFolder(),
+                  children: "\u9009\u62E9\u6587\u4EF6\u5939\u2026"
+                }
+              )
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("label", { className: "pr-delegate-field", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "pr-delegate-label", children: "\u7814\u7A76\u4EFB\u52A1\u6807\u9898" }),
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+              "input",
+              {
+                type: "text",
+                className: "pr-delegate-input",
+                value: delegateTitle,
+                onChange: (e) => setDelegateTitle(e.target.value),
+                placeholder: "\u4F8B\u5982\uFF1A\u590D\u73B0\u8BBA\u6587\u6838\u5FC3\u5B9E\u9A8C"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("label", { className: "pr-delegate-field", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "pr-delegate-label", children: "\u7814\u7A76 / \u590D\u73B0\u4EFB\u52A1\u63CF\u8FF0" }),
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+              "textarea",
+              {
+                className: "pr-delegate-textarea",
+                rows: 4,
+                value: delegatePrompt,
+                onChange: (e) => setDelegatePrompt(e.target.value),
+                placeholder: "\u63CF\u8FF0\u5E0C\u671B DSH \u590D\u73B0\u7684\u7B97\u6CD5\u6A21\u5757\u3001\u5BF9\u6BD4\u5B9E\u9A8C\u6216\u4EE3\u7801\u7814\u7A76\u76EE\u6807\u2026"
+              }
+            )
+          ] }),
+          delegateError && /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "pr-delegate-error", role: "alert", children: delegateError }),
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "pr-delegate-actions", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "pr-ghost-btn",
+                disabled: delegateSubmitting,
+                onClick: () => {
+                  setDelegateOpen(false);
+                  setDelegateError(null);
+                },
+                children: "\u53D6\u6D88"
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+              "button",
+              {
+                type: "submit",
+                className: "pr-primary-btn pr-delegate-submit-btn",
+                disabled: delegateSubmitting || !delegatePrompt.trim(),
+                children: delegateSubmitting ? "\u6B63\u5728\u5F00\u542F\u2026" : "\u5F00\u542F DSH \u7814\u7A76\u4F1A\u8BDD"
+              }
+            )
+          ] })
+        ] })
+      ] })
+    ] });
   }
 
   // src/main.tsx

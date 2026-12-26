@@ -1,6 +1,6 @@
 import type { RemoteResult, RemoteStreamHandle, TypertRemoteInfo, TypertRemoteMethod, TypertRemoteSpec } from '@deepseek-ai/dsh-typert-protocol';
 import type { TypertContribution } from '@deepseek-ai/dsh-typert-registry';
-import type { AppCenterStatePayload, AppCenterStreamEvent, AppDetail, AppFloatingResult, AppResult, AutoFixDiagnosticsRequest, AutoFixDiagnosticsResult, CancelInstallStagingRequest, CancelInstallStagingResult, CapabilityInvokeResult, CheckAppUpdateRequest, CheckAppUpdateResult, CloseAppFloatingRequest, CompleteOnboardingRequest, CompleteOnboardingResult, ConfirmInstallAppRequest, ConsumePendingNavResult, CreationPromptStatus, DeleteAppRequest, DeleteAppResult, DiagnosticsReport, EnsureHelperInstalledRequest, GetAppRequest, GetCapabilitySchemaRequest, GetCapabilitySchemaResult, GetCreationPromptStatusRequest, HelperStatusInfo, InspectInstallSourceRequest, InstallBuiltinAppRequest, InstallPreviewPayload, InvokeCapabilityRequest, LaunchAppRequest, LaunchAppResult, ListAppsResult, ListBuiltinAppsResult, ListExposedCapabilitiesRequest, ListExposedCapabilitiesResult, ListHiddenSessionIdsResult, ListHotkeysResult, ModelCatalogPayload, OpenAppFloatingRequest, OpenPathInFinderRequest, OpenPathInFinderResult, PickLocalInstallPathRequest, PickLocalInstallPathResult, QuitAppRequest, QuitAppResult, ReadVisualFileRequest, ReadVisualFileResult, RemoveHotkeyRequest, RemoveHotkeyResult, RepackAppRequest, RepackAppResult, ResolveApprovalRequest, ResolveApprovalResult, SelectSessionModelRequest, SelectSessionModelResult, SetAppModelsRequest, SetAppModelsResult, SetDefaultCuaPolicyRequest, SetDefaultCuaPolicyResult, SetHotkeyRequest, SetHotkeyResult, SetLlmMaxConcurrencyRequest, SetLlmMaxConcurrencyResult, SetModeRequest, SetModeResult, SetPluginScopesRequest, SetPluginScopesResult, StartCreateRequest, StartCreateResult, StartIterateRequest, StartIterateResult, SyncVoiceRemoteResult, UpdateAppMetaRequest, UpdateCapabilitiesRequest, UpdateInstalledAppRequest } from './types.js';
+import type { AppCenterStatePayload, AppCenterStreamEvent, AppDetail, AppFloatingResult, AppResult, AutoFixDiagnosticsRequest, AutoFixDiagnosticsResult, CancelInstallStagingRequest, CancelInstallStagingResult, CapabilityInvokeResult, CheckAppUpdateRequest, CheckAppUpdateResult, CloseAppFloatingRequest, CompleteOnboardingRequest, CompleteOnboardingResult, ConfirmInstallAppRequest, ConsumePendingNavResult, CreationPromptStatus, DeleteAppRequest, DeleteAppResult, DiagnosticsReport, EnsureHelperInstalledRequest, GetAppRequest, GetCapabilityPolicyRequest, GetCapabilityPolicyResult, GetCapabilitySchemaRequest, GetCapabilitySchemaResult, GetCreationPromptStatusRequest, HelperStatusInfo, InspectInstallSourceRequest, InstallBuiltinAppRequest, InstallPreviewPayload, InvokeCapabilityRequest, LaunchAppRequest, LaunchAppResult, ListAppsResult, ListBuiltinAppsResult, ListCapabilitiesRequest, ListCapabilitiesResult, ListCapabilityCatalogRequest, ListCapabilityCatalogResult, ListHiddenSessionIdsResult, ListHotkeysResult, ModelCatalogPayload, OpenAppFloatingRequest, OpenPathInFinderRequest, OpenPathInFinderResult, PickLocalInstallPathRequest, PickLocalInstallPathResult, PlanHotkeyWorkflowRequest, PlanHotkeyWorkflowResult, QuitAppRequest, QuitAppResult, ReadVisualFileRequest, ReadVisualFileResult, RemoveHotkeyRequest, RemoveHotkeyResult, RepackAppRequest, RepackAppResult, ResolveApprovalRequest, ResolveApprovalResult, SelectSessionModelRequest, SelectSessionModelResult, SetAppModelsRequest, SetAppModelsResult, SetDefaultCuaPolicyRequest, SetDefaultCuaPolicyResult, SetHotkeyRequest, SetHotkeyResult, SetLlmMaxConcurrencyRequest, SetLlmMaxConcurrencyResult, SetModeRequest, SetModeResult, SetPluginScopesRequest, SetPluginScopesResult, StartCreateRequest, StartCreateResult, StartIterateRequest, StartIterateResult, SyncVoiceRemoteResult, UpdateAppMetaRequest, UpdateCapabilitiesRequest, UpdateCapabilityPolicyRequest, UpdateCapabilityPolicyResult, UpdateInstalledAppRequest } from './types.js';
 export declare const APP_CENTER_PACKAGE_NAME = "dsh-app-center";
 declare module '@deepseek-ai/dsh-typert-protocol' {
     interface RemoteErrorDetailsMap {
@@ -48,9 +48,14 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
         listBuiltinApps: (signal?: AbortSignal) => Promise<RemoteResult<ListBuiltinAppsResult>>;
         installBuiltinApp: (request: InstallBuiltinAppRequest, signal?: AbortSignal) => Promise<RemoteResult<AppResult>>;
         pickLocalInstallPath: (request: PickLocalInstallPathRequest, signal?: AbortSignal) => Promise<RemoteResult<PickLocalInstallPathResult>>;
-        listExposedCapabilities: (request: ListExposedCapabilitiesRequest, signal?: AbortSignal) => Promise<RemoteResult<ListExposedCapabilitiesResult>>;
+    }
+    interface TypertRemoteNamespaceAppCenterCapabilities {
+        listCatalog: (request?: ListCapabilityCatalogRequest, signal?: AbortSignal) => Promise<RemoteResult<ListCapabilityCatalogResult>>;
+        listCapabilities: (request?: ListCapabilitiesRequest, signal?: AbortSignal) => Promise<RemoteResult<ListCapabilitiesResult>>;
         getCapabilitySchema: (request: GetCapabilitySchemaRequest, signal?: AbortSignal) => Promise<RemoteResult<GetCapabilitySchemaResult>>;
         invokeCapability: (request: InvokeCapabilityRequest, signal?: AbortSignal) => Promise<RemoteResult<CapabilityInvokeResult>>;
+        getPolicy: (request: GetCapabilityPolicyRequest, signal?: AbortSignal) => Promise<RemoteResult<GetCapabilityPolicyResult>>;
+        updatePolicy: (request: UpdateCapabilityPolicyRequest, signal?: AbortSignal) => Promise<RemoteResult<UpdateCapabilityPolicyResult>>;
     }
     interface TypertRemoteNamespaceAppCenterBuilds {
         startCreate: (request: StartCreateRequest, signal?: AbortSignal) => Promise<RemoteResult<StartCreateResult>>;
@@ -69,6 +74,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
         removeHotkey: (request: RemoveHotkeyRequest, signal?: AbortSignal) => Promise<RemoteResult<RemoveHotkeyResult>>;
         openAppFloating: (request: OpenAppFloatingRequest, signal?: AbortSignal) => Promise<RemoteResult<AppFloatingResult>>;
         closeAppFloating: (request: CloseAppFloatingRequest, signal?: AbortSignal) => Promise<RemoteResult<AppFloatingResult>>;
+        planHotkeyWorkflow: (request: PlanHotkeyWorkflowRequest, signal?: AbortSignal) => Promise<RemoteResult<PlanHotkeyWorkflowResult>>;
     }
     interface TypertRemoteNamespaceAppCenterSettings {
         getState: (signal?: AbortSignal) => Promise<RemoteResult<AppCenterStatePayload>>;
@@ -103,9 +109,12 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
         'appCenterApps/listBuiltinApps': TypertRemoteNamespaceAppCenterApps['listBuiltinApps'];
         'appCenterApps/installBuiltinApp': TypertRemoteNamespaceAppCenterApps['installBuiltinApp'];
         'appCenterApps/pickLocalInstallPath': TypertRemoteNamespaceAppCenterApps['pickLocalInstallPath'];
-        'appCenterApps/listExposedCapabilities': TypertRemoteNamespaceAppCenterApps['listExposedCapabilities'];
-        'appCenterApps/getCapabilitySchema': TypertRemoteNamespaceAppCenterApps['getCapabilitySchema'];
-        'appCenterApps/invokeCapability': TypertRemoteNamespaceAppCenterApps['invokeCapability'];
+        'appCenterCapabilities/listCatalog': TypertRemoteNamespaceAppCenterCapabilities['listCatalog'];
+        'appCenterCapabilities/listCapabilities': TypertRemoteNamespaceAppCenterCapabilities['listCapabilities'];
+        'appCenterCapabilities/getCapabilitySchema': TypertRemoteNamespaceAppCenterCapabilities['getCapabilitySchema'];
+        'appCenterCapabilities/invokeCapability': TypertRemoteNamespaceAppCenterCapabilities['invokeCapability'];
+        'appCenterCapabilities/getPolicy': TypertRemoteNamespaceAppCenterCapabilities['getPolicy'];
+        'appCenterCapabilities/updatePolicy': TypertRemoteNamespaceAppCenterCapabilities['updatePolicy'];
         'appCenterBuilds/startCreate': TypertRemoteNamespaceAppCenterBuilds['startCreate'];
         'appCenterBuilds/startIterate': TypertRemoteNamespaceAppCenterBuilds['startIterate'];
         'appCenterBuilds/getCreationPromptStatus': TypertRemoteNamespaceAppCenterBuilds['getCreationPromptStatus'];
@@ -120,6 +129,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
         'appCenterHelper/removeHotkey': TypertRemoteNamespaceAppCenterHelper['removeHotkey'];
         'appCenterHelper/openAppFloating': TypertRemoteNamespaceAppCenterHelper['openAppFloating'];
         'appCenterHelper/closeAppFloating': TypertRemoteNamespaceAppCenterHelper['closeAppFloating'];
+        'appCenterHelper/planHotkeyWorkflow': TypertRemoteNamespaceAppCenterHelper['planHotkeyWorkflow'];
         'appCenterSettings/getState': TypertRemoteNamespaceAppCenterSettings['getState'];
         'appCenterSettings/setMode': TypertRemoteNamespaceAppCenterSettings['setMode'];
         'appCenterSettings/completeOnboarding': TypertRemoteNamespaceAppCenterSettings['completeOnboarding'];
@@ -140,6 +150,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
         appCenterBuilds: TypertRemoteNamespaceAppCenterBuilds;
         appCenterHelper: TypertRemoteNamespaceAppCenterHelper;
         appCenterSettings: TypertRemoteNamespaceAppCenterSettings;
+        appCenterCapabilities: TypertRemoteNamespaceAppCenterCapabilities;
     }
 }
 export declare const APP_CENTER_REMOTE_SPEC: TypertRemoteSpec;
@@ -188,15 +199,24 @@ export type AppCenterRemoteMethods = {
     readonly 'appCenterApps/pickLocalInstallPath': TypertRemoteMethod<{
         readonly request: PickLocalInstallPathRequest;
     }, PickLocalInstallPathResult>;
-    readonly 'appCenterApps/listExposedCapabilities': TypertRemoteMethod<{
-        readonly request?: ListExposedCapabilitiesRequest;
-    }, ListExposedCapabilitiesResult>;
-    readonly 'appCenterApps/getCapabilitySchema': TypertRemoteMethod<{
+    readonly 'appCenterCapabilities/listCatalog': TypertRemoteMethod<{
+        readonly request?: ListCapabilityCatalogRequest;
+    }, ListCapabilityCatalogResult>;
+    readonly 'appCenterCapabilities/listCapabilities': TypertRemoteMethod<{
+        readonly request?: ListCapabilitiesRequest;
+    }, ListCapabilitiesResult>;
+    readonly 'appCenterCapabilities/getCapabilitySchema': TypertRemoteMethod<{
         readonly request: GetCapabilitySchemaRequest;
     }, GetCapabilitySchemaResult>;
-    readonly 'appCenterApps/invokeCapability': TypertRemoteMethod<{
+    readonly 'appCenterCapabilities/invokeCapability': TypertRemoteMethod<{
         readonly request: InvokeCapabilityRequest;
     }, CapabilityInvokeResult>;
+    readonly 'appCenterCapabilities/getPolicy': TypertRemoteMethod<{
+        readonly request: GetCapabilityPolicyRequest;
+    }, GetCapabilityPolicyResult>;
+    readonly 'appCenterCapabilities/updatePolicy': TypertRemoteMethod<{
+        readonly request: UpdateCapabilityPolicyRequest;
+    }, UpdateCapabilityPolicyResult>;
     readonly 'appCenterBuilds/startCreate': TypertRemoteMethod<{
         readonly request: StartCreateRequest;
     }, StartCreateResult>;
@@ -231,6 +251,9 @@ export type AppCenterRemoteMethods = {
     readonly 'appCenterHelper/closeAppFloating': TypertRemoteMethod<{
         readonly request: CloseAppFloatingRequest;
     }, AppFloatingResult>;
+    readonly 'appCenterHelper/planHotkeyWorkflow': TypertRemoteMethod<{
+        readonly request: PlanHotkeyWorkflowRequest;
+    }, PlanHotkeyWorkflowResult>;
     readonly 'appCenterSettings/getState': TypertRemoteMethod<Record<string, never>, AppCenterStatePayload>;
     readonly 'appCenterSettings/setMode': TypertRemoteMethod<{
         readonly request: SetModeRequest;

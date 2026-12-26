@@ -1,6 +1,6 @@
 import { Context, Service } from '@deepseek-ai/cordis';
 import { TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol';
-import { type AppCenterStatePayload, type AppCenterStreamEvent, type AppDetail, type AppDisplayMode, type AppFloatingResult, type AppResult, type AutoFixDiagnosticsRequest, type AutoFixDiagnosticsResult, type CancelInstallStagingRequest, type CancelInstallStagingResult, type CapabilityApprovalRequest, type CapabilityInvokeResult, type CheckAppUpdateRequest, type CheckAppUpdateResult, type CloseAppFloatingRequest, type CompleteOnboardingRequest, type CompleteOnboardingResult, type ConfirmInstallAppRequest, type ConsumePendingNavResult, type CreationPromptStatus, type DeleteAppRequest, type DeleteAppResult, type DiagnosticsReport, type EnsureHelperInstalledRequest, type ExposedCapabilityInfo, type GetAppRequest, type GetCapabilitySchemaRequest, type GetCapabilitySchemaResult, type GetCreationPromptStatusRequest, type HelperStatusInfo, type InspectInstallSourceRequest, type InstallBuiltinAppRequest, type InstallPreviewPayload, type InvokeCapabilityRequest, type LaunchAppRequest, type LaunchAppResult, type ListAppsResult, type ListBuiltinAppsResult, type ListExposedCapabilitiesRequest, type ListExposedCapabilitiesResult, type ListHiddenSessionIdsResult, type ListHotkeysResult, type ModelCatalogPayload, type OpenAppFloatingRequest, type OpenPathInFinderRequest, type OpenPathInFinderResult, type PendingNavIntent, type PickLocalInstallPathRequest, type PickLocalInstallPathResult, type PluginScopes, type QuitAppRequest, type QuitAppResult, type ReadVisualFileRequest, type ReadVisualFileResult, type RemoveHotkeyRequest, type RemoveHotkeyResult, type RepackAppRequest, type RepackAppResult, type ResolveApprovalRequest, type ResolveApprovalResult, type SelectSessionModelRequest, type SelectSessionModelResult, type SetAppModelsRequest, type SetAppModelsResult, type SetDefaultCuaPolicyRequest, type SetDefaultCuaPolicyResult, type SetHotkeyRequest, type SetHotkeyResult, type SetLlmMaxConcurrencyRequest, type SetLlmMaxConcurrencyResult, type SetModeRequest, type SetModeResult, type SetPluginScopesRequest, type SetPluginScopesResult, type StartCreateRequest, type StartCreateResult, type StartIterateRequest, type StartIterateResult, type SyncVoiceRemoteResult, type UpdateAppMetaRequest, type UpdateCapabilitiesRequest, type UpdateInstalledAppRequest } from '../shared/types.js';
+import { type AppCenterStatePayload, type AppCenterStreamEvent, type AppDetail, type AppDisplayMode, type AppFloatingResult, type AppResult, type AutoFixDiagnosticsRequest, type AutoFixDiagnosticsResult, type CancelInstallStagingRequest, type CancelInstallStagingResult, type CapabilityApprovalRequest, type CapabilityInvokeResult, type CheckAppUpdateRequest, type CheckAppUpdateResult, type CloseAppFloatingRequest, type CompleteOnboardingRequest, type CompleteOnboardingResult, type ConfirmInstallAppRequest, type ConsumePendingNavResult, type CreationPromptStatus, type DeleteAppRequest, type DeleteAppResult, type DelegatedSessionInfo, type DiagnosticsReport, type EnsureHelperInstalledRequest, type ExposedCapabilityInfo, type GetAppRequest, type GetCapabilityPolicyRequest, type GetCapabilityPolicyResult, type GetCapabilitySchemaRequest, type GetCapabilitySchemaResult, type GetCreationPromptStatusRequest, type HelperStatusInfo, type InspectInstallSourceRequest, type InstallBuiltinAppRequest, type InstallPreviewPayload, type InvokeCapabilityRequest, type LaunchAppRequest, type LaunchAppResult, type ListAppsResult, type ListBuiltinAppsResult, type ListCapabilitiesRequest, type ListCapabilitiesResult, type ListCapabilityCatalogRequest, type ListCapabilityCatalogResult, type ListHiddenSessionIdsResult, type ListHotkeysResult, type ModelCatalogPayload, type OpenAppFloatingRequest, type OpenPathInFinderRequest, type OpenPathInFinderResult, type PendingNavIntent, type PickLocalInstallPathRequest, type PickLocalInstallPathResult, type PlanHotkeyWorkflowRequest, type PlanHotkeyWorkflowResult, type PluginScopes, type QuitAppRequest, type QuitAppResult, type ReadVisualFileRequest, type ReadVisualFileResult, type RemoveHotkeyRequest, type RemoveHotkeyResult, type RepackAppRequest, type RepackAppResult, type ResolveApprovalRequest, type ResolveApprovalResult, type SelectSessionModelRequest, type SelectSessionModelResult, type SetAppModelsRequest, type SetAppModelsResult, type SetDefaultCuaPolicyRequest, type SetDefaultCuaPolicyResult, type SetHotkeyRequest, type SetHotkeyResult, type SetLlmMaxConcurrencyRequest, type SetLlmMaxConcurrencyResult, type SetModeRequest, type SetModeResult, type SetPluginScopesRequest, type SetPluginScopesResult, type StartCreateRequest, type StartCreateResult, type StartIterateRequest, type StartIterateResult, type SyncVoiceRemoteResult, type UpdateAppMetaRequest, type UpdateCapabilitiesRequest, type UpdateCapabilityPolicyRequest, type UpdateCapabilityPolicyResult, type UpdateInstalledAppRequest } from '../shared/types.js';
 import type { AppCapabilitiesManager } from './app-capabilities.js';
 import { type CapabilityBridge, type DirectLlmCompleteResult, type DirectLlmRequestOptions } from './bridge.js';
 import type { HelperManager } from './helper-manager.js';
@@ -16,6 +16,7 @@ declare module '@deepseek-ai/cordis' {
         appCenterBuilds: AppCenterBuildsService;
         appCenterHelper: AppCenterHelperService;
         appCenterSettings: AppCenterSettingsService;
+        appCenterCapabilities: AppCenterCapabilitiesService;
     }
     interface Events {
         'app-center/apps-changed'(payload: {
@@ -43,6 +44,13 @@ declare module '@deepseek-ai/cordis' {
             appId: string;
             reason?: string;
         }): void;
+        'app-center/open-session'(payload: {
+            sessionId: string;
+            appId?: string;
+            title?: string;
+            cwd?: string;
+        }): void;
+        'app-center/delegated-session-created'(session: DelegatedSessionInfo): void;
         'app-center/hidden-sessions-changed'(sessionIds: string[]): void;
         'app-center/pending-nav'(nav: PendingNavIntent): void;
         'app-center/build-activity'(payload: {
@@ -126,9 +134,16 @@ export declare class AppCenterAppsService extends TypertRemoteService {
     listBuiltinApps(_signal?: AbortSignal): Promise<ListBuiltinAppsResult>;
     installBuiltinApp(request: InstallBuiltinAppRequest, _signal?: AbortSignal): Promise<AppResult>;
     pickLocalInstallPath(request: PickLocalInstallPathRequest, _signal?: AbortSignal): Promise<PickLocalInstallPathResult>;
-    listExposedCapabilities(request?: ListExposedCapabilitiesRequest, _signal?: AbortSignal): Promise<ListExposedCapabilitiesResult>;
+}
+export declare class AppCenterCapabilitiesService extends TypertRemoteService {
+    private readonly deps;
+    constructor(ctx: Context, deps: AppCenterRuntimeDeps);
+    listCatalog(request?: ListCapabilityCatalogRequest, _signal?: AbortSignal): Promise<ListCapabilityCatalogResult>;
+    listCapabilities(request?: ListCapabilitiesRequest, _signal?: AbortSignal): Promise<ListCapabilitiesResult>;
     getCapabilitySchema(request: GetCapabilitySchemaRequest, _signal?: AbortSignal): Promise<GetCapabilitySchemaResult>;
     invokeCapability(request: InvokeCapabilityRequest, signal?: AbortSignal): Promise<CapabilityInvokeResult>;
+    getPolicy(request: GetCapabilityPolicyRequest, _signal?: AbortSignal): Promise<GetCapabilityPolicyResult>;
+    updatePolicy(request: UpdateCapabilityPolicyRequest, _signal?: AbortSignal): Promise<UpdateCapabilityPolicyResult>;
 }
 export declare class AppCenterBuildsService extends TypertRemoteService {
     private readonly deps;
@@ -151,6 +166,7 @@ export declare class AppCenterHelperService extends TypertRemoteService {
     removeHotkey(request: RemoveHotkeyRequest, _signal?: AbortSignal): Promise<RemoveHotkeyResult>;
     openAppFloating(request: OpenAppFloatingRequest, _signal?: AbortSignal): Promise<AppFloatingResult>;
     closeAppFloating(request: CloseAppFloatingRequest, _signal?: AbortSignal): Promise<AppFloatingResult>;
+    planHotkeyWorkflow(request: PlanHotkeyWorkflowRequest, signal?: AbortSignal): Promise<PlanHotkeyWorkflowResult>;
 }
 export declare class AppCenterSettingsService extends TypertRemoteService {
     private readonly deps;
@@ -175,6 +191,7 @@ export declare class AppCenterService extends Service {
     readonly builds: AppCenterBuildsService;
     readonly helper: AppCenterHelperService;
     readonly settings: AppCenterSettingsService;
+    readonly capabilitiesService: AppCenterCapabilitiesService;
     readonly capabilities: AppCapabilitiesManager;
     readonly events: AppCenterEventHub;
     private readonly deps;
@@ -183,6 +200,7 @@ export declare class AppCenterService extends Service {
         builds: AppCenterBuildsService;
         helper: AppCenterHelperService;
         settings: AppCenterSettingsService;
+        capabilitiesService: AppCenterCapabilitiesService;
     });
     completeLlm(options: DirectLlmRequestOptions): Promise<DirectLlmCompleteResult>;
     streamLlm(options: DirectLlmRequestOptions, onChunk?: (chunk: Record<string, unknown>) => void): Promise<DirectLlmCompleteResult>;

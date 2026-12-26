@@ -68,10 +68,14 @@
     "actions": [
       {
         "name": "searchNotes",
-        "description": "搜索「随记」本地 Obsidian Markdown 知识库中的笔记（支持关键词、标签与数量上限，无需打开界面即可后台执行）。",
+        "title": "搜索笔记",
+        "description": "按关键词或标签快速查找随记知识库中的本地笔记，无需打开应用窗口即可返回匹配标题与摘要。",
         "mode": "headless",
         "handler": "handlers/search-notes.mjs",
         "readOnly": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
         "timeoutMs": 10000,
         "inputSchema": {
           "type": "object",
@@ -126,10 +130,14 @@
       },
       {
         "name": "openNote",
-        "description": "在「随记」界面中直接打开并定位到指定笔记（支持按相对路径或标题/别名查找，并可高亮关键词；若界面未打开将自动唤醒并跳转）。",
+        "title": "打开笔记",
+        "description": "在随记中直接打开并定位到指定笔记，支持按路径或标题查找并高亮关键词。",
         "mode": "ui-rpc",
         "wakeMode": "auto",
         "readOnly": false,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
         "timeoutMs": 15000,
         "inputSchema": {
           "type": "object",

@@ -19,15 +19,21 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import {
   deriveHasMainView,
   normalizeCapabilities,
   normalizeLlmMaxConcurrency,
   normalizePluginScopes,
   normalizeProvidesConfig,
+  resolveActionExposure,
   resolveDisplayMode,
+  type ActionExposureFlags,
+  type ActionExposurePatch,
   type ActiveBuildSummary,
+  type AppAllowedTarget,
   type AppCapabilities,
+  type AppCapabilityPolicyOverride,
   type AppDetail,
   type AppDisplayMode,
   type AppFormFactor,
@@ -36,14 +42,17 @@ import {
   type AppSessionInfo,
   type AppSessionRole,
   type AppSummary,
+  type CallOtherAppsScope,
   type CuaPolicy,
   type DefaultCuaPolicy,
   type GlobalHotkeyAction,
   type GlobalHotkeyBinding,
   type HotkeyConflictInfo,
+  type HotkeyWorkflowStep,
   type ModelSelectionChoice,
   type PendingNavIntent,
   type PluginScopes,
+  type ResolvedAppCapabilityPolicy,
   type UserMode,
 } from '../shared/types.ts'
 import type { LiveActivityTracker } from './live-activity.ts'
@@ -75,6 +84,8 @@ export interface SessionTagRecord {
   title?: string
   initialPrompt?: string
   hidden?: boolean
+  delegated?: boolean
+  cwd?: string
   preview?: string
   pinned?: boolean
   messageCount?: number
@@ -148,7 +159,80 @@ export interface HostStateFile {
   appModels?: AppModelsConfig
   llmMaxConcurrency?: number
   hotkeys?: GlobalHotkeyBinding[]
+  appCapabilityPolicies?: Record<string, AppCapabilityPolicyOverride>
   updatedAt?: string
+}
+
+function normalizeAllowedTargets(raw: unknown): AppAllowedTarget[] {
+  if (!Array.isArray(raw)) return []
+  const byApp = new Map<string, string[] | undefined>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const rec = item as Record<string, unknown>
+    const appId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+    if (!appId || !APP_ID_PATTERN.test(appId)) continue
+    if (!Array.isArray(rec.actions) || rec.actions.length === 0) {
+      // Whole-app grant supersedes any partial action list for the same target appId
+      byApp.set(appId, undefined)
+      continue
+    }
+    const cleanActions = [...new Set(
+      rec.actions
+        .filter((a): a is string => typeof a === 'string')
+        .map((a) => a.trim())
+        .filter(Boolean),
+    )]
+    if (cleanActions.length === 0) {
+      byApp.set(appId, undefined)
+      continue
+    }
+    if (byApp.has(appId) && byApp.get(appId) === undefined) {
+      continue
+    }
+    const existing = byApp.get(appId) ?? []
+    byApp.set(appId, [...new Set([...existing, ...cleanActions])])
+  }
+  const out: AppAllowedTarget[] = []
+  for (const [appId, actions] of byApp.entries()) {
+    out.push(actions && actions.length > 0 ? { appId, actions } : { appId })
+  }
+  return out
+}
+
+function normalizePolicyOverride(raw: unknown): AppCapabilityPolicyOverride {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const rec = raw as Record<string, unknown>
+  const out: AppCapabilityPolicyOverride = {}
+  if (rec.actions && typeof rec.actions === 'object' && !Array.isArray(rec.actions)) {
+    const cleanActions: Record<string, ActionExposurePatch> = {}
+    for (const [actionName, val] of Object.entries(rec.actions as Record<string, unknown>)) {
+      if (!actionName.trim() || !val || typeof val !== 'object' || Array.isArray(val)) continue
+      const flags = val as Record<string, unknown>
+      const patch: ActionExposurePatch = {}
+      if (typeof flags.allowOtherApps === 'boolean') patch.allowOtherApps = flags.allowOtherApps
+      if (typeof flags.allowDsh === 'boolean') patch.allowDsh = flags.allowDsh
+      if (typeof flags.allowPlugins === 'boolean') patch.allowPlugins = flags.allowPlugins
+      if (Object.keys(patch).length > 0) {
+        cleanActions[actionName.trim()] = patch
+      }
+    }
+    if (Object.keys(cleanActions).length > 0) {
+      out.actions = cleanActions
+    }
+  }
+  if (typeof rec.allowCallOtherApps === 'boolean') {
+    out.allowCallOtherApps = rec.allowCallOtherApps
+  }
+  if (rec.callOtherAppsScope === 'all' || rec.callOtherAppsScope === 'selected') {
+    out.callOtherAppsScope = rec.callOtherAppsScope
+  }
+  if (Array.isArray(rec.allowedTargets)) {
+    out.allowedTargets = normalizeAllowedTargets(rec.allowedTargets)
+  }
+  if (typeof rec.allowDshDelegation === 'boolean') {
+    out.allowDshDelegation = rec.allowDshDelegation
+  }
+  return out
 }
 
 function normalizeShortcutKey(shortcut: string): string {
@@ -159,10 +243,40 @@ function normalizeShortcutKey(shortcut: string): string {
 }
 
 function normalizeHotkeyAction(action: unknown): GlobalHotkeyAction {
-  if (action === 'toggle-floating' || action === 'focus-app' || action === 'custom') {
+  if (
+    action === 'toggle-floating' ||
+    action === 'focus-app' ||
+    action === 'workflow' ||
+    action === 'custom'
+  ) {
     return action
   }
   return 'toggle-floating'
+}
+
+function normalizeHotkeyWorkflowSteps(raw: unknown): HotkeyWorkflowStep[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: HotkeyWorkflowStep[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const rec = item as Record<string, unknown>
+    const appId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+    const action = typeof rec.action === 'string' ? rec.action.trim() : ''
+    if (!appId || !action) continue
+    const input =
+      rec.input && typeof rec.input === 'object' && !Array.isArray(rec.input)
+        ? (rec.input as Record<string, unknown>)
+        : undefined
+    const label =
+      typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : undefined
+    out.push({
+      appId,
+      action,
+      ...(input ? { input } : {}),
+      ...(label ? { label } : {}),
+    })
+  }
+  return out.length > 0 ? out : undefined
 }
 
 function normalizeHotkeyBinding(raw: unknown): GlobalHotkeyBinding | null {
@@ -172,6 +286,14 @@ function normalizeHotkeyBinding(raw: unknown): GlobalHotkeyBinding | null {
   const appId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
   const shortcut = typeof rec.shortcut === 'string' ? rec.shortcut.trim() : ''
   if (!id || !appId || !shortcut) return null
+  const builtin = rec.builtin === true ? true : undefined
+  const defaultShortcut =
+    typeof rec.defaultShortcut === 'string' && rec.defaultShortcut.trim()
+      ? rec.defaultShortcut.trim()
+      : undefined
+  const prompt =
+    typeof rec.prompt === 'string' && rec.prompt.trim() ? rec.prompt.trim() : undefined
+  const steps = normalizeHotkeyWorkflowSteps(rec.steps)
   return {
     id,
     appId,
@@ -179,6 +301,10 @@ function normalizeHotkeyBinding(raw: unknown): GlobalHotkeyBinding | null {
     action: normalizeHotkeyAction(rec.action),
     label: typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : id,
     enabled: rec.enabled !== false,
+    ...(builtin ? { builtin: true } : {}),
+    ...(defaultShortcut ? { defaultShortcut } : {}),
+    ...(prompt ? { prompt } : {}),
+    ...(steps ? { steps } : {}),
   }
 }
 
@@ -442,18 +568,160 @@ export class AppRegistry {
     return next
   }
 
+  /* ---------------- Per-APP Capability Exposure & Outbound Policies (state.json overlay) ---------------- */
+
+  getAppCapabilityPolicyOverride(appId: string): AppCapabilityPolicyOverride {
+    if (!isValidAppId(appId)) return {}
+    const state = this.readHostState()
+    const map = state.appCapabilityPolicies
+    if (!map || typeof map !== 'object') return {}
+    return normalizePolicyOverride(map[appId])
+  }
+
+  setAppCapabilityPolicyOverride(
+    appId: string,
+    patch: Partial<AppCapabilityPolicyOverride>,
+  ): AppCapabilityPolicyOverride {
+    if (!isValidAppId(appId)) {
+      throw new Error(`Invalid appId: "${appId}"`)
+    }
+    this.ensureDataDirs()
+    const prev = this.readHostState()
+    const map: Record<string, AppCapabilityPolicyOverride> = {
+      ...(prev.appCapabilityPolicies && typeof prev.appCapabilityPolicies === 'object'
+        ? prev.appCapabilityPolicies
+        : {}),
+    }
+    const existing = normalizePolicyOverride(map[appId])
+    const mergedActions: Record<string, ActionExposurePatch> = {
+      ...(existing.actions ?? {}),
+    }
+    if (patch.actions && typeof patch.actions === 'object') {
+      for (const [actionName, actionPatch] of Object.entries(patch.actions)) {
+        const key = actionName.trim()
+        if (!key || !actionPatch || typeof actionPatch !== 'object') continue
+        mergedActions[key] = {
+          ...(mergedActions[key] ?? {}),
+          ...(typeof actionPatch.allowOtherApps === 'boolean'
+            ? { allowOtherApps: actionPatch.allowOtherApps }
+            : {}),
+          ...(typeof actionPatch.allowDsh === 'boolean'
+            ? { allowDsh: actionPatch.allowDsh }
+            : {}),
+          ...(typeof actionPatch.allowPlugins === 'boolean'
+            ? { allowPlugins: actionPatch.allowPlugins }
+            : {}),
+        }
+      }
+    }
+
+    const nextOverride: AppCapabilityPolicyOverride = normalizePolicyOverride({
+      ...existing,
+      ...(Object.keys(mergedActions).length > 0 ? { actions: mergedActions } : {}),
+      ...(typeof patch.allowCallOtherApps === 'boolean'
+        ? { allowCallOtherApps: patch.allowCallOtherApps }
+        : {}),
+      ...(patch.callOtherAppsScope === 'all' || patch.callOtherAppsScope === 'selected'
+        ? { callOtherAppsScope: patch.callOtherAppsScope }
+        : {}),
+      ...(Array.isArray(patch.allowedTargets)
+        ? { allowedTargets: normalizeAllowedTargets(patch.allowedTargets) }
+        : {}),
+      ...(typeof patch.allowDshDelegation === 'boolean'
+        ? { allowDshDelegation: patch.allowDshDelegation }
+        : {}),
+    })
+
+    map[appId] = nextOverride
+    writeJsonFile(this.statePath, {
+      ...prev,
+      appCapabilityPolicies: map,
+      updatedAt: new Date().toISOString(),
+    })
+    return nextOverride
+  }
+
+  deleteAppCapabilityPolicyOverride(appId: string): void {
+    const prev = this.readHostState()
+    const map = prev.appCapabilityPolicies
+    if (!map || typeof map !== 'object' || !Object.hasOwn(map, appId)) return
+    const nextMap = { ...map }
+    delete nextMap[appId]
+    this.ensureDataDirs()
+    writeJsonFile(this.statePath, {
+      ...prev,
+      appCapabilityPolicies: nextMap,
+      updatedAt: new Date().toISOString(),
+    })
+  }
+
+  resolveAppCapabilityPolicy(
+    appId: string,
+    manifestOverride?: AppManifestV2 | null,
+  ): ResolvedAppCapabilityPolicy {
+    const manifest = manifestOverride === undefined ? this.readManifest(appId) : manifestOverride
+    const override = this.getAppCapabilityPolicyOverride(appId)
+    const actions: Record<string, ActionExposureFlags> = {}
+    for (const action of manifest?.provides?.actions ?? []) {
+      actions[action.name] = resolveActionExposure(action, override.actions?.[action.name])
+    }
+    const callOtherAppsScope: CallOtherAppsScope =
+      override.callOtherAppsScope === 'selected' ? 'selected' : 'all'
+    return {
+      appId,
+      actions,
+      allowCallOtherApps: override.allowCallOtherApps !== false,
+      callOtherAppsScope,
+      allowedTargets: Array.isArray(override.allowedTargets) ? override.allowedTargets : [],
+      allowDshDelegation: override.allowDshDelegation !== false,
+    }
+  }
+
   /* ---------------- Centralized Global Hotkeys ---------------- */
+
+  private collectManifestDeclaredHotkeys(): Map<string, { defaultShortcut: string }> {
+    const declared = new Map<string, { defaultShortcut: string }>()
+    for (const appId of this.listAppIds()) {
+      const manifest = this.readManifest(appId)
+      if (!manifest) continue
+      let hasToggleFloating = false
+      if (Array.isArray(manifest.runtime?.hotkeys)) {
+        for (const hk of manifest.runtime.hotkeys) {
+          if (!hk || typeof hk.shortcut !== 'string' || !hk.shortcut.trim()) continue
+          const hkId = `${manifest.id}:${(hk.id || 'hotkey').trim()}`
+          const action = normalizeHotkeyAction(hk.action)
+          if (action === 'toggle-floating') hasToggleFloating = true
+          declared.set(hkId, { defaultShortcut: hk.shortcut.trim() })
+        }
+      }
+      const floatingShortcut = manifest.runtime?.floating?.shortcut?.trim()
+      if (floatingShortcut && !hasToggleFloating) {
+        declared.set(`${manifest.id}:toggle-floating`, { defaultShortcut: floatingShortcut })
+      }
+    }
+    return declared
+  }
 
   listHotkeys(): GlobalHotkeyBinding[] {
     const state = this.readHostState()
     if (!Array.isArray(state.hotkeys)) return []
+    const manifestDeclared = this.collectManifestDeclaredHotkeys()
     const out: GlobalHotkeyBinding[] = []
     const seen = new Set<string>()
     for (const item of state.hotkeys) {
       const norm = normalizeHotkeyBinding(item)
       if (!norm || seen.has(norm.id)) continue
       seen.add(norm.id)
-      out.push(norm)
+      const declared = manifestDeclared.get(norm.id)
+      if (declared) {
+        out.push({
+          ...norm,
+          builtin: true,
+          defaultShortcut: norm.defaultShortcut ?? declared.defaultShortcut,
+        })
+      } else {
+        out.push(norm)
+      }
     }
     return out
   }
@@ -479,32 +747,51 @@ export class AppRegistry {
       throw new Error('Invalid hotkey binding: id, appId, and shortcut are required.')
     }
     const existing = this.listHotkeys()
-    const conflicts: HotkeyConflictInfo[] = []
-    const normKey = normalizeShortcutKey(norm.shortcut)
+    const idx = existing.findIndex((h) => h.id === norm.id)
+    const prevBinding = idx >= 0 ? existing[idx] : undefined
+    const manifestDeclared = this.collectManifestDeclaredHotkeys().get(norm.id)
+    const isBuiltin = prevBinding?.builtin === true || Boolean(manifestDeclared)
+    const preservedDefault =
+      prevBinding?.defaultShortcut ?? manifestDeclared?.defaultShortcut ?? norm.defaultShortcut
+    const finalBinding: GlobalHotkeyBinding = {
+      ...norm,
+      ...(isBuiltin ? { builtin: true } : {}),
+      ...(preservedDefault ? { defaultShortcut: preservedDefault } : {}),
+    }
 
-    if (norm.enabled) {
+    const conflicts: HotkeyConflictInfo[] = []
+    const normKey = normalizeShortcutKey(finalBinding.shortcut)
+
+    if (finalBinding.enabled) {
       for (const other of existing) {
-        if (other.id === norm.id || !other.enabled) continue
+        if (other.id === finalBinding.id || !other.enabled) continue
         if (normalizeShortcutKey(other.shortcut) === normKey) {
           conflicts.push({
-            id: norm.id,
-            shortcut: norm.shortcut,
-            error: `Shortcut "${norm.shortcut}" conflicts with "${other.label}" (${other.appId}).`,
+            id: finalBinding.id,
+            shortcut: finalBinding.shortcut,
+            error: `Shortcut "${finalBinding.shortcut}" conflicts with "${other.label}" (${other.appId}).`,
           })
         }
       }
     }
 
-    const idx = existing.findIndex((h) => h.id === norm.id)
     const next = [...existing]
-    if (idx >= 0) next[idx] = norm
-    else next.push(norm)
+    if (idx >= 0) next[idx] = finalBinding
+    else next.push(finalBinding)
     this.writeHotkeys(next)
-    return { binding: norm, hotkeys: next, conflicts }
+    return { binding: finalBinding, hotkeys: next, conflicts }
   }
 
   removeHotkey(id: string): { removed: boolean; hotkeys: GlobalHotkeyBinding[] } {
     const existing = this.listHotkeys()
+    const target = existing.find((h) => h.id === id)
+    if (target?.builtin === true) {
+      throw new RemoteError(
+        'app-center/forbidden',
+        'Built-in app shortcuts cannot be deleted; disable them instead.',
+        { reason: 'builtin-hotkey' },
+      )
+    }
     const next = existing.filter((h) => h.id !== id)
     if (next.length === existing.length) {
       return { removed: false, hotkeys: existing }
@@ -525,6 +812,7 @@ export class AppRegistry {
   /**
    * Registers default hotkeys declared in an app's `app.json` (`runtime.hotkeys` and
    * `runtime.floating.shortcut`) without overriding existing user-edited bindings.
+   * Marks them `builtin: true` with `defaultShortcut` (also retroactively upgrading legacy entries).
    * Conflicting shortcuts are added disabled and reported cleanly without throwing.
    */
   registerDefaultHotkeysForApp(manifest: AppManifestV2): {
@@ -533,7 +821,7 @@ export class AppRegistry {
     hotkeys: GlobalHotkeyBinding[]
   } {
     const existing = this.listHotkeys()
-    const byId = new Set(existing.map((h) => h.id))
+    const indexById = new Map(existing.map((h, i) => [h.id, i]))
     const usedEnabledShortcuts = new Set(
       existing.filter((h) => h.enabled).map((h) => normalizeShortcutKey(h.shortcut)),
     )
@@ -543,14 +831,14 @@ export class AppRegistry {
       for (const hk of manifest.runtime.hotkeys) {
         if (!hk || typeof hk.shortcut !== 'string' || !hk.shortcut.trim()) continue
         const hkId = `${manifest.id}:${(hk.id || 'hotkey').trim()}`
-        const action: GlobalHotkeyAction =
-          hk.action === 'focus-app' || hk.action === 'custom' || hk.action === 'toggle-floating'
-            ? hk.action
-            : 'toggle-floating'
+        const action = normalizeHotkeyAction(hk.action)
+        const shortcut = hk.shortcut.trim()
         declared.push({
           id: hkId,
           appId: manifest.id,
-          shortcut: hk.shortcut.trim(),
+          shortcut,
+          defaultShortcut: shortcut,
+          builtin: true,
           action,
           label: hk.label?.trim() || `${manifest.name} · ${hk.id || '快捷键'}`,
           enabled: true,
@@ -563,6 +851,8 @@ export class AppRegistry {
         id: `${manifest.id}:toggle-floating`,
         appId: manifest.id,
         shortcut: floatingShortcut,
+        defaultShortcut: floatingShortcut,
+        builtin: true,
         action: 'toggle-floating',
         label: `${manifest.name} · 悬浮胶囊`,
         enabled: true,
@@ -572,9 +862,22 @@ export class AppRegistry {
     const added: GlobalHotkeyBinding[] = []
     const conflicts: HotkeyConflictInfo[] = []
     const next = [...existing]
+    let mutated = false
 
     for (const candidate of declared) {
-      if (byId.has(candidate.id)) continue
+      const existingIdx = indexById.get(candidate.id)
+      if (existingIdx !== undefined) {
+        const cur = next[existingIdx]!
+        if (!cur.builtin || cur.defaultShortcut !== candidate.defaultShortcut) {
+          next[existingIdx] = {
+            ...cur,
+            builtin: true,
+            defaultShortcut: candidate.defaultShortcut,
+          }
+          mutated = true
+        }
+        continue
+      }
       const key = normalizeShortcutKey(candidate.shortcut)
       if (usedEnabledShortcuts.has(key)) {
         const disabledCandidate: GlobalHotkeyBinding = { ...candidate, enabled: false }
@@ -585,15 +888,17 @@ export class AppRegistry {
         })
         next.push(disabledCandidate)
         added.push(disabledCandidate)
+        mutated = true
       } else {
         usedEnabledShortcuts.add(key)
         next.push(candidate)
         added.push(candidate)
+        mutated = true
       }
-      byId.add(candidate.id)
+      indexById.set(candidate.id, next.length - 1)
     }
 
-    if (added.length > 0) {
+    if (mutated) {
       this.writeHotkeys(next)
     }
     return { added, conflicts, hotkeys: next }
@@ -1422,11 +1727,54 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
     const tags = this.readSessionTags()
     const ids: string[] = []
     for (const [sid, rec] of Object.entries(tags)) {
-      if (rec && (rec.hidden === true || (rec.hidden === undefined && rec.role === 'runtime'))) {
+      if (!rec) continue
+      // Delegated DSH main sessions are ALWAYS visible and never hidden from the DSH sidebar.
+      if (rec.delegated === true || rec.hidden === false) continue
+      if (rec.hidden === true || (rec.hidden === undefined && rec.role === 'runtime')) {
         ids.push(sid)
       }
     }
     return ids
+  }
+
+  tagDelegatedSession(
+    sessionId: string,
+    appId: string,
+    info: { title: string; cwd: string; preset: string; prompt?: string },
+  ): SessionTagRecord | null {
+    if (!sessionId || !isValidAppId(appId)) return null
+    const tags = this.readSessionTags()
+    const prev = tags[sessionId]
+    const now = new Date().toISOString()
+    const record: SessionTagRecord = {
+      appId,
+      role: 'runtime',
+      presetId: info.preset || prev?.presetId || 'ptc',
+      title: cleanSessionTitle(info.title) || prev?.title || 'DSH 研究任务',
+      initialPrompt: info.prompt?.trim() || prev?.initialPrompt,
+      hidden: false,
+      delegated: true,
+      cwd: info.cwd,
+      createdAt: prev?.createdAt ?? now,
+      updatedAt: now,
+    }
+    tags[sessionId] = record
+    this.writeSessionTags(tags)
+    return record
+  }
+
+  listDelegatedSessionTags(
+    appId?: string,
+  ): Array<{ sessionId: string; record: SessionTagRecord }> {
+    const tags = this.readSessionTags()
+    const out: Array<{ sessionId: string; record: SessionTagRecord }> = []
+    for (const [sessionId, record] of Object.entries(tags)) {
+      if (!record || record.delegated !== true) continue
+      if (appId && record.appId !== appId) continue
+      out.push({ sessionId, record })
+    }
+    out.sort((a, b) => toEpochMs(b.record.updatedAt ?? b.record.createdAt) - toEpochMs(a.record.updatedAt ?? a.record.createdAt))
+    return out
   }
 
   buildFloatingUrl(
@@ -1604,7 +1952,7 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
     return { build, runtime }
   }
 
-  private readIconPreview(
+  readIconPreview(
     appDir: string,
     iconFile: string,
   ): { iconSvg?: string; iconDataUrl?: string } {
@@ -1828,8 +2176,9 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       this.writeSessionTags(tags)
     }
 
-    // Remove centralized hotkey bindings for this app
+    // Remove centralized hotkey bindings & capability policy overlay for this app
     this.removeHotkeysForApp(appId)
+    this.deleteAppCapabilityPolicyOverride(appId)
 
     // Optionally remove source directory
     if (options?.removeFiles) {

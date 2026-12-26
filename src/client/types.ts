@@ -123,6 +123,7 @@ export interface ModelBridge {
   getNativeModelSlotEntry(): ModelSlotEntry | null
   getSlotEntries(key: string): readonly ModelSlotEntry[]
   bindLocale(ns: string): TranslateFn
+  resolveLocaleText?(value: unknown): string | undefined
   subscribeSessions(listener: () => void): () => void
   getSessionsSnapshot(): DshSessionListSnapshot | undefined
   subscribeRemote(listener: () => void): () => void

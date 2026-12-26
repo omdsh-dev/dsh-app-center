@@ -31,9 +31,7 @@ import { resolveAppIconUrl } from './rpc'
 import { StarterPreviewGrid } from './StarterPreviewGrid'
 import {
   APP_CENTER_AUTO_VERIFY_STORAGE_KEY,
-  HIGH_RISK_CAPABILITIES,
   type ActiveBuildSummary,
-  type AppCapabilityKey,
   type AppDisplayMode,
   type AppSummary,
   type BuiltinAppCatalogItem,
@@ -44,17 +42,6 @@ import {
   type SpeechBridge,
   type TranslateFn,
 } from './types'
-
-/** Read-only AI capability tags shown quietly on cards (omit `workspace` noise). */
-const DISPLAY_AI_CAPABILITIES: readonly AppCapabilityKey[] = [
-  'agent',
-  'stt',
-  'tts',
-  'cua',
-  'schedule',
-  'mcp',
-  'skills',
-]
 
 export interface AppListProps {
   modelBridge?: ModelBridge
@@ -70,7 +57,6 @@ export interface AppListProps {
   loading: boolean
   speechAvailable: boolean
   pendingApprovals: readonly CapabilityApprovalRequest[]
-  notice: { kind: 'status' | 'error'; text: string } | null
   onOpenSettings: () => void
   onOpenInstallModal: () => void
   onStartCreate: (initialIdea?: string) => void
@@ -108,7 +94,6 @@ export function AppList({
   loading,
   speechAvailable,
   pendingApprovals,
-  notice,
   onOpenSettings,
   onOpenInstallModal,
   onStartCreate,
@@ -290,16 +275,6 @@ export function AppList({
         <div className={hasApps ? 'dsh-app-center-container' : 'dsh-app-center-container-narrow'}>
           {renderSlot?.('app-center.home.banner', {})}
 
-          {notice && (
-            <p
-              className="dsh-app-center-notice"
-              data-kind={notice.kind}
-              role={notice.kind === 'error' ? 'alert' : 'status'}
-            >
-              {notice.text}
-            </p>
-          )}
-
           <PermissionBanner
             t={t}
             approvals={pendingApprovals}
@@ -426,20 +401,10 @@ export function AppList({
                 <div className="dsh-app-center-app-grid">
                   {filteredApps.map((app) => {
                     const iconUrl = resolveAppIconUrl(app)
-                    const aiCaps = DISPLAY_AI_CAPABILITIES.filter((key) => Boolean(app.capabilities?.[key]))
                     const mode = app.displayMode ?? 'app'
                     const canSidebar = app.hasMainView !== false && (mode === 'sidebar' || mode === 'both')
                     const canStandalone = mode === 'app' || mode === 'both'
-                    const modeShort = t(`displayModeShort_${mode}`)
-                    const formLabel = t(`formFactor_${app.formFactor || 'window'}`)
-                    const metaLine = app.primaryShortcut
-                      ? `${modeShort} · ${app.primaryShortcut}`
-                      : mode === 'sidebar'
-                        ? modeShort
-                        : `${modeShort} · ${formLabel}`
                     const isBusy = busyAppId === app.id
-                    const visibleCaps = aiCaps.slice(0, 4)
-                    const extraCapCount = aiCaps.length - visibleCaps.length
 
                     return (
                       <article
@@ -460,10 +425,18 @@ export function AppList({
                               <h2 className="dsh-app-center-app-name" title={app.name}>
                                 {app.name}
                               </h2>
+                              {app.running && (
+                                <span
+                                  className="dsh-app-center-dot"
+                                  data-state="active"
+                                  title={t('runningBadge')}
+                                  aria-label={t('runningBadge')}
+                                />
+                              )}
                             </div>
-                            <div className="dsh-app-center-form-meta dsh-app-center-num">
-                              {metaLine}
-                            </div>
+                            <p className="dsh-app-center-app-desc" title={app.description} style={{ margin: '2px 0 0' }}>
+                              {app.description || t('noDescription')}
+                            </p>
                           </div>
 
                           {canSidebar ? (
@@ -492,49 +465,22 @@ export function AppList({
                           )}
                         </div>
 
-                        <p className="dsh-app-center-app-desc" title={app.description}>
-                          {app.description || t('noDescription')}
-                        </p>
-
-                        {visibleCaps.length > 0 && (
-                          <div className="dsh-app-center-chip-row">
-                            {visibleCaps.map((cap) => (
-                              <span
-                                key={cap}
-                                className="dsh-app-center-chip"
-                                data-risk={HIGH_RISK_CAPABILITIES.includes(cap) ? 'high' : undefined}
-                              >
-                                {t(`cap_${cap}`)}
-                              </span>
-                            ))}
-                            {extraCapCount > 0 && (
-                              <span className="dsh-app-center-chip dsh-app-center-num">
-                                +{extraCapCount}
-                              </span>
-                            )}
-                          </div>
-                        )}
-
                         <div className="dsh-app-center-app-foot">
                           <span className="dsh-app-center-status-inline">
-                            <span
-                              className="dsh-app-center-dot"
-                              data-state={
-                                app.running
-                                  ? 'active'
-                                  : (mode === 'sidebar' || app.bundleInstalled ? 'online' : 'idle')
-                              }
-                              aria-hidden="true"
-                            />
-                            <span>
-                              {app.running
-                                ? t('runningBadge')
-                                : mode === 'sidebar'
-                                  ? t('displayModeShort_sidebar')
-                                  : app.bundleInstalled
-                                    ? t('packagedBadge')
-                                    : t('draftBadge')}
-                            </span>
+                            {app.running ? (
+                              <>
+                                <span
+                                  className="dsh-app-center-dot"
+                                  data-state="active"
+                                  aria-hidden="true"
+                                />
+                                <span>{t('runningBadge')}</span>
+                              </>
+                            ) : app.primaryShortcut ? (
+                              <span className="dsh-app-center-form-meta dsh-app-center-num">
+                                {app.primaryShortcut}
+                              </span>
+                            ) : null}
                           </span>
 
                           <div className="dsh-app-center-app-foot-actions">

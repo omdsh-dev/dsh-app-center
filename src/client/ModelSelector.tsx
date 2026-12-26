@@ -73,6 +73,18 @@ interface NativeModelSelectInjected {
   >
 }
 
+function InlinePortal({ children }: { children?: React.ReactNode }) {
+  return React.createElement(React.Fragment, null, children)
+}
+
+function useDesktopMobile(): boolean {
+  return false
+}
+
+function useInlineDocumentPortal(): React.ComponentType<{ children?: React.ReactNode }> {
+  return InlinePortal
+}
+
 const EMPTY_CATALOG: ModelCatalogPayload = {
   default: null,
   routableProviders: [],
@@ -355,6 +367,19 @@ function NativeDshModelSelect({
     [modelBridge, modelT],
   )
 
+  const resolveNativeText = useCallback(
+    (value: unknown): string => {
+      try {
+        const resolved = modelBridge.resolveLocaleText?.(value)
+        if (typeof resolved === 'string') return resolved
+      } catch {
+        // ignore locale resolver errors
+      }
+      return typeof value === 'string' ? value : ''
+    },
+    [modelBridge],
+  )
+
   const NativeComp = entry.component as React.ComponentType<Record<string, unknown>>
   const activeInjected: NativeModelSelectInjected = sessionInjected ?? {
     available: true,
@@ -369,8 +394,11 @@ function NativeDshModelSelect({
     directory: activeInjected.directory,
     load: activeInjected.load,
     select: activeInjected.select,
+    resolveText: resolveNativeText,
     t: modelT,
     renderSlot: renderLabelSlot,
+    useMobile: useDesktopMobile,
+    useDocumentPortal: useInlineDocumentPortal,
   })
 }
 

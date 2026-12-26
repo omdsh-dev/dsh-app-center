@@ -21,7 +21,11 @@ import {
   type PluginScopes,
 } from '../shared/types.ts'
 import { TYPERT, TYPERT_REMOTE } from '../shared/typert.ts'
-import { AppCapabilitiesManager } from './app-capabilities.ts'
+import {
+  AppCapabilitiesManager,
+  DELEGATE_TO_DSH_TOOL_NAME,
+  toDshToolJsonSchema,
+} from './app-capabilities.ts'
 import { CapabilityBridge } from './bridge.ts'
 import { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
 import { HelperManager } from './helper-manager.ts'
@@ -42,6 +46,7 @@ import { AppRegistry } from './registry.ts'
 import {
   AppCenterAppsService,
   AppCenterBuildsService,
+  AppCenterCapabilitiesService,
   AppCenterEventHub,
   AppCenterHelperService,
   AppCenterService,
@@ -154,8 +159,9 @@ export function isAppCenterAgent(registry: AppRegistry, agent: unknown): boolean
 
   const sessionIdCandidates = [rec.id, rec.sessionId, sessionObj?.id]
   for (const sid of sessionIdCandidates) {
-    if (typeof sid === 'string' && sid && registry.getSessionTag(sid)) {
-      return true
+    if (typeof sid === 'string' && sid) {
+      const tag = registry.getSessionTag(sid)
+      if (tag) return tag.delegated !== true
     }
   }
 
@@ -194,8 +200,9 @@ export function isAppCenterPtcContext(
     ptcCtx.spec?.stateOwner?.session?.id,
   ]
   for (const sid of sids) {
-    if (typeof sid === 'string' && sid && registry.getSessionTag(sid)) {
-      return true
+    if (typeof sid === 'string' && sid) {
+      const tag = registry.getSessionTag(sid)
+      if (tag) return tag.delegated !== true
     }
   }
 
@@ -315,6 +322,7 @@ export function mountAppCenterServices(
   builds: AppCenterBuildsService
   helper: AppCenterHelperService
   settings: AppCenterSettingsService
+  capabilitiesService: AppCenterCapabilitiesService
   appCenter: AppCenterService
   dispose: () => Promise<void>
 } {
@@ -352,12 +360,32 @@ export function mountAppCenterServices(
         emitCordisEvent(hostCtx, 'app-center/hidden-sessions-changed', sessionIds)
         events.push({ type: 'hidden-sessions-changed', sessionIds, timestamp: Date.now() })
       },
+      onOpenSession: (payload) => {
+        emitCordisEvent(hostCtx, 'app-center/open-session', payload)
+        events.push({
+          type: 'open-session',
+          sessionId: payload.sessionId,
+          ...(payload.appId ? { appId: payload.appId } : {}),
+          ...(payload.title ? { title: payload.title } : {}),
+          ...(payload.cwd ? { cwd: payload.cwd } : {}),
+          timestamp: Date.now(),
+        })
+      },
+      onDelegatedSessionCreated: (session) => {
+        emitCordisEvent(hostCtx, 'app-center/delegated-session-created', session)
+        events.push({
+          type: 'delegated-session-created',
+          session,
+          timestamp: Date.now(),
+        })
+      },
     })
 
   const capabilities = new AppCapabilitiesManager({
     ctx: hostCtx,
     registry,
     bridge,
+    delegateSessionForApp: (appId, opts) => bridge.delegateSessionForApp(appId, opts),
     hasActiveEventSubscribers: () => events.hasSubscribers(),
     emitNavigateApp: (appId, reason) => {
       emitCordisEvent(hostCtx, 'app-center/navigate-app', { appId, reason })
@@ -411,7 +439,14 @@ export function mountAppCenterServices(
   const builds = new AppCenterBuildsService(ctx, deps)
   const helper = new AppCenterHelperService(ctx, deps)
   const settings = new AppCenterSettingsService(ctx, deps)
-  const appCenter = new AppCenterService(ctx, deps, { apps, builds, helper, settings })
+  const capabilitiesService = new AppCenterCapabilitiesService(ctx, deps)
+  const appCenter = new AppCenterService(ctx, deps, {
+    apps,
+    builds,
+    helper,
+    settings,
+    capabilitiesService,
+  })
 
   // Register strict Typert metadata & invocation descriptors when `ctx.typert` is available
   // AND `@deepseek-ai/dsh-typert-loader` is NOT managing `./typert` automatic registration
@@ -456,6 +491,7 @@ export function mountAppCenterServices(
     builds,
     helper,
     settings,
+    capabilitiesService,
     appCenter,
     dispose,
   }
@@ -692,6 +728,7 @@ export {
   AppCapabilitiesManager,
   AppCenterAppsService,
   AppCenterBuildsService,
+  AppCenterCapabilitiesService,
   AppCenterEventHub,
   AppCenterHelperService,
   AppCenterService,
@@ -699,12 +736,14 @@ export {
   AppInstaller,
   AppRegistry,
   CapabilityBridge,
+  DELEGATE_TO_DSH_TOOL_NAME,
   HelperManager,
   LiveActivityTracker,
   PermissionManager,
   TYPERT,
   TYPERT_REMOTE,
   packageApp,
+  toDshToolJsonSchema,
   type AppLifecycleHook,
   type InstallSourceProvider,
 }
@@ -714,6 +753,7 @@ export {
   parseStrictJsonOutput,
   resolveAppModelsState,
   resolveDefaultAppModels,
+  resolveWorkflowTemplate,
 } from './bridge.ts'
 export { compareSemver, installBuiltinApp, listBuiltinApps, readBuiltinAppManifest } from './builtins.ts'
 export {

@@ -1802,6 +1802,38 @@
       },
     }
 
+    const dshApi = {
+      async delegateSession(opts = {}) {
+        const prompt = typeof opts?.prompt === 'string' ? opts.prompt.trim() : ''
+        if (!prompt) {
+          throw new DSHBridgeError('INVALID_ARG', 'prompt is required for dsh.delegateSession')
+        }
+        return await request('POST', '/v1/dsh/delegate-session', {
+          body: {
+            ...(typeof opts.title === 'string' ? { title: opts.title } : {}),
+            prompt,
+            ...(typeof opts.cwd === 'string' ? { cwd: opts.cwd } : {}),
+            ...(opts.createDir !== undefined ? { createDir: opts.createDir !== false } : {}),
+            ...(typeof opts.preset === 'string' ? { preset: opts.preset } : {}),
+            ...(typeof opts.contextSummary === 'string' ? { contextSummary: opts.contextSummary } : {}),
+            ...(opts.metadata && typeof opts.metadata === 'object' ? { metadata: opts.metadata } : {}),
+            ...(opts.autoOpen === true ? { autoOpen: true } : {}),
+          },
+        })
+      },
+      async openSession(sessionId) {
+        if (!sessionId || typeof sessionId !== 'string' || !sessionId.trim()) {
+          throw new DSHBridgeError('INVALID_ARG', 'sessionId is required for dsh.openSession')
+        }
+        return await request('POST', '/v1/dsh/open-session', {
+          body: { sessionId: sessionId.trim() },
+        })
+      },
+      async listDelegatedSessions() {
+        return await request('GET', '/v1/dsh/delegated-sessions')
+      },
+    }
+
     const appApi = {
       async reload() {
         const native = getNative()
@@ -1863,6 +1895,7 @@
       llm: llmApi,
       net: netApi,
       capabilities: capabilitiesApi,
+      dsh: dshApi,
       app: appApi,
       quickEdit: quickEditApi,
       window: windowApi,

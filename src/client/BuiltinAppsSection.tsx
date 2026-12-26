@@ -158,9 +158,11 @@ export function BuiltinAppsSection({
                         </span>
                       )}
                     </div>
-                    <div className="dsh-app-center-form-meta dsh-app-center-num">
-                      {item.category ? `${item.category} · v${item.version}` : `v${item.version}`}
-                    </div>
+                    {item.category && (
+                      <div className="dsh-app-center-form-meta">
+                        {item.category}
+                      </div>
+                    )}
                   </div>
                 </div>
 

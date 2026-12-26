@@ -31,8 +31,20 @@ import {
   processGenuiSpec,
   setGenuiAssetBase,
 } from '@changfenhuang/dsh-genui/embed'
-import type { DshAgentSessionSummary } from './env.d.ts'
-import { loadLibraryIndex } from './library.ts'
+import type { DshAgentSessionSummary, DshDelegatedSession } from './env.d.ts'
+import {
+  buildDefaultDelegationPrompt,
+  buildDefaultDelegationTitle,
+  extractDelegatedSessionsFromMessages,
+  formatCompactPath,
+  isDelegationDisabledError,
+  loadLastDelegationCwd,
+  mergeDelegatedSessions,
+  rememberDelegatedSessionPaper,
+  saveLastDelegationCwd,
+  type PaperDelegationCardItem,
+} from './delegation.ts'
+import { getPaperAbsoluteDir, loadLibraryIndex } from './library.ts'
 import type { PaperRecord, QaContextAttachment } from './types.ts'
 
 export interface VisualQaSidebarProps {
@@ -412,6 +424,49 @@ function GenuiFenceView({ payload, stateKey }: { payload: VisualBlockPayload; st
   )
 }
 
+function DelegationJumpCard({
+  item,
+  opening,
+  compact = false,
+  onOpen,
+}: {
+  item: PaperDelegationCardItem
+  opening: boolean
+  compact?: boolean
+  onOpen: (sessionId: string) => void
+}) {
+  const shortCwd = formatCompactPath(item.cwd)
+  return (
+    <div
+      className={`dsh-delegation-card pr-delegation-card${compact ? ' dsh-delegation-card--compact' : ''}`}
+      data-session-id={item.sessionId}
+    >
+      <div className="dsh-delegation-card-head">
+        <div className="dsh-delegation-card-badges">
+          <span className="dsh-delegation-badge">DSH 深度研究</span>
+          {item.running && <span className="dsh-delegation-status is-running">进行中</span>}
+        </div>
+        <button
+          type="button"
+          className="dsh-btn dsh-btn-primary dsh-btn-sm dsh-delegation-open-btn pr-delegation-open-btn"
+          disabled={opening}
+          onClick={() => onOpen(item.sessionId)}
+        >
+          {opening ? '正在跳转…' : '前往 DSH 查看 →'}
+        </button>
+      </div>
+      <div className="dsh-delegation-card-title">{item.title}</div>
+      {item.cwd && (
+        <div className="dsh-delegation-card-meta">
+          <span className="dsh-delegation-path" title={item.cwd}>
+            {shortCwd}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function VisualQaSidebar({
   paper,
   currentPage,
@@ -437,6 +492,18 @@ export function VisualQaSidebar({
   const [liveActivity, setLiveActivity] = useState<LiveActivityState | null>(null)
   const [lastError, setLastError] = useState<string | null>(null)
   const [inputValue, setInputValue] = useState('')
+
+  // DSH Serious Research / Reproduction Delegation state
+  const [persistedDelegations, setPersistedDelegations] = useState<DshDelegatedSession[]>([])
+  const [manualDelegations, setManualDelegations] = useState<PaperDelegationCardItem[]>([])
+  const [delegateOpen, setDelegateOpen] = useState(false)
+  const [delegateTitle, setDelegateTitle] = useState('')
+  const [delegateCwd, setDelegateCwd] = useState(() => loadLastDelegationCwd())
+  const [delegatePrompt, setDelegatePrompt] = useState('')
+  const [delegateSubmitting, setDelegateSubmitting] = useState(false)
+  const [delegateError, setDelegateError] = useState<string | null>(null)
+  const [openingDelegationId, setOpeningDelegationId] = useState<string | null>(null)
+  const [delegationStripCollapsed, setDelegationStripCollapsed] = useState(false)
 
   const unsubRef = useRef<(() => void) | null>(null)
   const activeSessionRef = useRef<string | null>(null)
@@ -529,6 +596,19 @@ export function VisualQaSidebar({
     }
   }, [])
 
+  const refreshDelegatedSessions = useCallback(async () => {
+    const dsh = window.DSHApp?.dsh
+    if (!dsh?.listDelegatedSessions) return
+    try {
+      const res = await dsh.listDelegatedSessions()
+      if (res && Array.isArray(res.sessions)) {
+        setPersistedDelegations(res.sessions)
+      }
+    } catch {
+      // non-fatal when running outside Bridge
+    }
+  }, [])
+
   useEffect(() => {
     let canceled = false
     setHistoryScope('paper')
@@ -539,10 +619,15 @@ export function VisualQaSidebar({
     setLastError(null)
     setIsRunning(false)
     setLiveActivity(null)
+    setDelegateOpen(false)
+    setDelegateError(null)
+    setManualDelegations([])
     if (unsubRef.current) {
       unsubRef.current()
       unsubRef.current = null
     }
+
+    void refreshDelegatedSessions()
 
     void (async () => {
       const list = await refreshSessions(null, 'paper')
@@ -562,7 +647,7 @@ export function VisualQaSidebar({
         unsubRef.current = null
       }
     }
-  }, [paper.id, refreshSessions, loadSessionMessages])
+  }, [paper.id, refreshSessions, loadSessionMessages, refreshDelegatedSessions])
 
   useEffect(() => {
     if (!isRunning) {
@@ -723,6 +808,8 @@ export function VisualQaSidebar({
         const pageText = await getPageText(targetPage)
         const outlineText = includeOutline ? await getOutlineContext() : ''
         const p = paperRef.current
+        const paperAbsDir = await getPaperAbsoluteDir(p.id)
+        const paperPdfAbsPath = paperAbsDir ? `${paperAbsDir}/paper.pdf` : undefined
 
         const promptParts: string[] = [
           '你是顶级的科研论文精读与可视化讲解导师。请用清晰、严谨且富有直觉的简体中文回答用户问题。',
@@ -730,9 +817,11 @@ export function VisualQaSidebar({
           '- 数学公式一律使用严格合法的 LaTeX（行内 `$...$`，独立公式 `$$...$$`）。',
           '- 引用具体页面内容时使用 `[p.N]` 标注页码（例如 `[p.3]`），前端会自动渲染为可点击跳转按钮。',
           '- 当解释模型架构、数据流、实验对比指标或交互式概念时，优先输出 ```dsh-ui 围栏内的 GenUI JSON 规范（例如 `diagram`、`chart`、`metric`、`table`、`card`、`callout`、`tabs` 等组件）以呈现清晰直观的交互可视化卡片。',
+          '- 当用户希望在本地指定文件夹复现论文实验、搭建代码项目或进行长期深度研究时，直接调用 `delegate_to_dsh` 工具（传入任务 `title`、包含论文本地 PDF 路径与实验目标的 `prompt`、以及目标目录 `cwd`），由 DSH 主对话接管执行并自动在界面呈现跳转卡片。',
           '',
           `【论文信息】标题：${p.title}${p.zhTitle ? `（${p.zhTitle}）` : ''}`,
           p.arxivId ? `arXiv：${p.arxivId}` : '',
+          paperPdfAbsPath ? `本地 PDF 路径：${paperPdfAbsPath}` : '',
           p.abstract ? `摘要：${p.abstract.slice(0, 1200)}` : '',
           `当前阅读页：第 ${targetPage} 页（共 ${p.pageCount} 页）`,
         ].filter(Boolean)
@@ -1438,6 +1527,7 @@ export function VisualQaSidebar({
         }
 
         await loadSessionMessages(sid)
+        void refreshDelegatedSessions()
         if (!finalReply) {
           setMessages((prev) => {
             const last = prev[prev.length - 1]
@@ -1480,8 +1570,194 @@ export function VisualQaSidebar({
       messages.length,
       onClearAttachments,
       onToast,
+      refreshDelegatedSessions,
       refreshSessions,
       scopeKey,
+    ],
+  )
+
+  // Extract `delegate_to_dsh` tool results from active Q&A messages & remember paper linkage
+  const inStreamDelegations = useMemo(
+    () => extractDelegatedSessionsFromMessages(messages, paper.id),
+    [messages, paper.id],
+  )
+
+  useEffect(() => {
+    for (const item of inStreamDelegations) {
+      rememberDelegatedSessionPaper(item.sessionId, paper.id)
+    }
+  }, [inStreamDelegations, paper.id])
+
+  const allDelegatedCards = useMemo(
+    () => mergeDelegatedSessions(persistedDelegations, inStreamDelegations, manualDelegations, paper.id),
+    [persistedDelegations, inStreamDelegations, manualDelegations, paper.id],
+  )
+
+  const inStreamIds = useMemo(() => new Set(inStreamDelegations.map((d) => d.sessionId)), [inStreamDelegations])
+  const stripDelegatedCards = useMemo(
+    () =>
+      messages.length > 0
+        ? allDelegatedCards.filter((d) => !inStreamIds.has(d.sessionId))
+        : allDelegatedCards,
+    [allDelegatedCards, inStreamIds, messages.length],
+  )
+
+  const handleOpenDelegatedSession = useCallback(
+    async (sessionId: string) => {
+      const dsh = window.DSHApp?.dsh
+      if (!dsh?.openSession) {
+        onToast?.('当前环境暂不支持跳转到 DSH 会话', 'error')
+        return
+      }
+      setOpeningDelegationId(sessionId)
+      try {
+        await dsh.openSession(sessionId)
+      } catch (err) {
+        onToast?.(`打开 DSH 会话失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+      } finally {
+        setOpeningDelegationId(null)
+      }
+    },
+    [onToast],
+  )
+
+  const handleToggleDelegateDrawer = useCallback(async () => {
+    if (delegateOpen) {
+      setDelegateOpen(false)
+      setDelegateError(null)
+      return
+    }
+    const p = paperRef.current
+    const paperAbsDir = await getPaperAbsoluteDir(p.id)
+    const pdfPath = paperAbsDir ? `${paperAbsDir}/paper.pdf` : undefined
+    setDelegateTitle(buildDefaultDelegationTitle(p))
+    setDelegateCwd((prev) => prev || loadLastDelegationCwd())
+    setDelegatePrompt(
+      buildDefaultDelegationPrompt(p, {
+        pdfPath,
+        currentPage,
+        attachments,
+        draftQuestion: inputValue,
+      }),
+    )
+    setDelegateError(null)
+    setDelegateOpen(true)
+  }, [attachments, currentPage, delegateOpen, inputValue])
+
+  const handlePickDelegateFolder = useCallback(async () => {
+    const picker = window.DSHApp?.system?.pickFile
+    if (!picker) {
+      onToast?.('当前环境暂不支持系统文件夹选择器，请直接输入路径', 'info')
+      return
+    }
+    try {
+      const res = await picker({
+        title: '选择 DSH 研究工作文件夹',
+        buttonLabel: '选择文件夹',
+        directories: true,
+        files: false,
+        multiple: false,
+        ...(delegateCwd.trim() ? { defaultDir: delegateCwd.trim() } : {}),
+      })
+      if (!res?.canceled && res?.paths?.[0]) {
+        const picked = res.paths[0].trim()
+        setDelegateCwd(picked)
+        saveLastDelegationCwd(picked)
+        setDelegateError(null)
+      }
+    } catch (err) {
+      onToast?.(`选择文件夹失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+    }
+  }, [delegateCwd, onToast])
+
+  const handleSubmitDelegation = useCallback(
+    async (ev: React.FormEvent) => {
+      ev.preventDefault()
+      if (delegateSubmitting) return
+      const prompt = delegatePrompt.trim()
+      if (!prompt) {
+        setDelegateError('请填写希望 DSH 执行的研究或复现任务描述。')
+        return
+      }
+      const dsh = window.DSHApp?.dsh
+      if (!dsh?.delegateSession) {
+        setDelegateError('DSH 研究委派服务未就绪，请确认 DSH Desktop 正在运行。')
+        return
+      }
+
+      const cwd = delegateCwd.trim()
+      if (cwd) saveLastDelegationCwd(cwd)
+
+      setDelegateSubmitting(true)
+      setDelegateError(null)
+      try {
+        const p = paperRef.current
+        const title = delegateTitle.trim() || buildDefaultDelegationTitle(p)
+        const contextSummary = [
+          `论文：${p.title}${p.zhTitle ? `（${p.zhTitle}）` : ''}`,
+          p.arxivId ? `arXiv: ${p.arxivId}` : '',
+          `当前页：p.${currentPage}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+
+        const res = await dsh.delegateSession({
+          title,
+          prompt,
+          ...(cwd ? { cwd } : {}),
+          createDir: true,
+          preset: 'ptc',
+          contextSummary,
+          metadata: {
+            paperId: p.id,
+            paperTitle: p.title,
+            ...(p.arxivId ? { arxivId: p.arxivId } : {}),
+          },
+        })
+
+        const created = res?.session
+        if (!created?.sessionId) {
+          throw new Error('未能创建 DSH 研究会话，请重试。')
+        }
+
+        rememberDelegatedSessionPaper(created.sessionId, p.id)
+        setManualDelegations((prev) => [
+          {
+            sessionId: created.sessionId,
+            title: created.title || title,
+            cwd: created.cwd || cwd,
+            running: created.running ?? true,
+            createdAt: created.createdAt || new Date().toISOString(),
+            prompt: created.prompt || prompt,
+            paperId: p.id,
+            source: 'manual',
+          },
+          ...prev.filter((x) => x.sessionId !== created.sessionId),
+        ])
+        setDelegationStripCollapsed(false)
+        setDelegateOpen(false)
+        onToast?.('已开启 DSH 深度研究会话，点击卡片前往查看', 'success')
+        void refreshDelegatedSessions()
+      } catch (err) {
+        if (isDelegationDisabledError(err)) {
+          setDelegateError(
+            '当前未开启「交给 DSH 做深度研究」权限。请前往 APP 中心 → 论文阅读 → 互通与权限 中开启后再试。',
+          )
+        } else {
+          setDelegateError(err instanceof Error ? err.message : String(err))
+        }
+      } finally {
+        setDelegateSubmitting(false)
+      }
+    },
+    [
+      currentPage,
+      delegateCwd,
+      delegatePrompt,
+      delegateSubmitting,
+      delegateTitle,
+      onToast,
+      refreshDelegatedSessions,
     ],
   )
 
@@ -1602,6 +1878,20 @@ export function VisualQaSidebar({
 
   const activeSession = sessions.find((s) => s.id === activeSessionId)
 
+  const inStreamDelegationNode =
+    inStreamDelegations.length > 0 ? (
+      <div className="pr-delegation-stream-list" aria-label="DSH 深度研究会话">
+        {inStreamDelegations.map((item) => (
+          <DelegationJumpCard
+            key={item.sessionId}
+            item={item}
+            opening={openingDelegationId === item.sessionId}
+            onOpen={(sid) => void handleOpenDelegatedSession(sid)}
+          />
+        ))}
+      </div>
+    ) : null
+
   return (
     <div className="pr-qa-shell">
       <AgentOutputView
@@ -1635,19 +1925,22 @@ export function VisualQaSidebar({
           void handleTogglePinSession(sid, pinned)
         }}
         headerActions={
-          <button
-            type="button"
-            className="pr-ghost-btn pr-guide-btn"
-            disabled={isRunning}
-            onClick={handleRunGuide}
-            title="一键生成论文结构化导读"
-          >
-            导读
-          </button>
+          <div className="pr-qa-head-actions">
+            <button
+              type="button"
+              className="pr-ghost-btn pr-guide-btn"
+              disabled={isRunning}
+              onClick={handleRunGuide}
+              title="一键生成论文结构化导读"
+            >
+              导读
+            </button>
+          </div>
         }
         messages={messages}
+        approvalNode={inStreamDelegationNode}
         emptyTitle="可视化论文助手"
-        emptyDescription="在左侧原文或译文页直接拖拽「框选」任意段落、公式、表格或图表，即可附带结构化语义上下文提问；历史对话按论文自动归档。"
+        emptyDescription="在左侧原文或译文页直接拖拽「框选」任意段落、公式、表格或图表，即可附带结构化语义上下文提问；也可以把论文复现或实验研究一键交给 DSH。"
         quickPrompts={quickPrompts}
         renderMath={renderKatexReact}
         renderVisualBlock={renderVisualBlock}
@@ -1669,7 +1962,151 @@ export function VisualQaSidebar({
         sending={isRunning}
         placeholder="提问公式推导、架构图解或实验结论…"
         showVoice={false}
+        composerLeading={
+          <button
+            type="button"
+            className={`pr-delegate-trigger${delegateOpen ? ' is-active' : ''}`}
+            onClick={() => void handleToggleDelegateDrawer()}
+            title="在指定工作文件夹开启新的 DSH 主对话，用于论文复现或深度研究"
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6.5 3.5H3.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3" />
+              <path d="M9.5 2.5h4v4" />
+              <path d="M13.5 2.5L7.5 8.5" />
+            </svg>
+            <span>交给 DSH 复现/研究</span>
+          </button>
+        }
       />
+
+      {stripDelegatedCards.length > 0 && !delegateOpen && (
+        <section className="pr-delegation-strip" aria-label="DSH 深度研究任务">
+          <button
+            type="button"
+            className="pr-delegation-strip-toggle"
+            aria-expanded={!delegationStripCollapsed}
+            onClick={() => setDelegationStripCollapsed((v) => !v)}
+          >
+            <span className="pr-delegation-strip-title">
+              DSH 深度研究任务
+              <span className="pr-delegation-strip-count dsh-num">{stripDelegatedCards.length}</span>
+            </span>
+            <span className="pr-delegation-strip-chevron" aria-hidden="true">
+              {delegationStripCollapsed ? '▸' : '▾'}
+            </span>
+          </button>
+          {!delegationStripCollapsed && (
+            <div className="pr-delegation-strip-list">
+              {stripDelegatedCards.slice(0, 3).map((item) => (
+                <DelegationJumpCard
+                  key={item.sessionId}
+                  item={item}
+                  compact
+                  opening={openingDelegationId === item.sessionId}
+                  onOpen={(sid) => void handleOpenDelegatedSession(sid)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {delegateOpen && (
+        <div className="pr-delegate-sheet" role="dialog" aria-label="交给 DSH 深度研究或复现">
+          <div className="pr-delegate-sheet-head">
+            <div>
+              <div className="pr-delegate-sheet-title">交给 DSH 深度研究 / 复现</div>
+              <div className="pr-delegate-sheet-sub">
+                在指定工作目录开启新的 DSH 主对话，自动带入当前论文路径与上下文
+              </div>
+            </div>
+            <button
+              type="button"
+              className="pr-icon-btn pr-icon-sm"
+              aria-label="关闭研究委派面板"
+              onClick={() => {
+                setDelegateOpen(false)
+                setDelegateError(null)
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+            </button>
+          </div>
+
+          <form className="pr-delegate-form" onSubmit={(ev) => void handleSubmitDelegation(ev)}>
+            <label className="pr-delegate-field">
+              <span className="pr-delegate-label">工作文件夹</span>
+              <div className="pr-delegate-folder-row">
+                <input
+                  type="text"
+                  className="pr-delegate-input pr-delegate-input-mono"
+                  value={delegateCwd}
+                  onChange={(e) => setDelegateCwd(e.target.value)}
+                  placeholder="例如 ~/Code/paper-repro（留空使用应用目录）"
+                />
+                <button
+                  type="button"
+                  className="pr-ghost-btn pr-delegate-pick-btn"
+                  onClick={() => void handlePickDelegateFolder()}
+                >
+                  选择文件夹…
+                </button>
+              </div>
+            </label>
+
+            <label className="pr-delegate-field">
+              <span className="pr-delegate-label">研究任务标题</span>
+              <input
+                type="text"
+                className="pr-delegate-input"
+                value={delegateTitle}
+                onChange={(e) => setDelegateTitle(e.target.value)}
+                placeholder="例如：复现论文核心实验"
+              />
+            </label>
+
+            <label className="pr-delegate-field">
+              <span className="pr-delegate-label">研究 / 复现任务描述</span>
+              <textarea
+                className="pr-delegate-textarea"
+                rows={4}
+                value={delegatePrompt}
+                onChange={(e) => setDelegatePrompt(e.target.value)}
+                placeholder="描述希望 DSH 复现的算法模块、对比实验或代码研究目标…"
+              />
+            </label>
+
+            {delegateError && (
+              <div className="pr-delegate-error" role="alert">
+                {delegateError}
+              </div>
+            )}
+
+            <div className="pr-delegate-actions">
+              <button
+                type="button"
+                className="pr-ghost-btn"
+                disabled={delegateSubmitting}
+                onClick={() => {
+                  setDelegateOpen(false)
+                  setDelegateError(null)
+                }}
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                className="pr-primary-btn pr-delegate-submit-btn"
+                disabled={delegateSubmitting || !delegatePrompt.trim()}
+              >
+                {delegateSubmitting ? '正在开启…' : '开启 DSH 研究会话'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }

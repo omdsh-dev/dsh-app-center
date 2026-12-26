@@ -1,18 +1,25 @@
 /**
- * Dedicated Settings Center sub-view (`SettingsView.tsx`):
- *   1. Collaboration mode (`ordinary` / `professional`)
- *   2. Global App Models (`primary` / `auxiliary` with DeepSeek Flash High/Low defaults)
- *   3. Plugin Capability Scopes (`betterPtc` / `betterAsk`, live! + bundled GenUI info) + Reopen Setup Guide
- *   4. Permissions & Helper Status (`DSH App Center Helper.app`, mic/accessibility, install/start)
- *   5. Global Shortcuts (`HotkeyManager` wired to `listHotkeys`/`setHotkey`/`removeHotkey`)
- *   6. Voice & Read Aloud (`deepseek-asr` / `deepseek-tts` live status + sync button)
- *   7. Permissions & Local Storage (CUA default policy, local bridge status, Finder paths)
+ * Consumer-First Settings Center (`SettingsView.tsx`):
+ * First glance shows ONLY clean, everyday essentials:
+ *   1. Creation Mode (`ordinary` / `professional`)
+ *   2. Voice & Desktop Helper (human status pills: Ready / Permission needed / Not running)
+ *   3. Global Shortcuts (`HotkeyManager`)
+ *
+ * All power-user / developer controls sit cleanly inside the collapsible
+ * 「高级与开发者选项」 disclosure (collapsed by default!):
+ *   - Global App Models (`primary` / `auxiliary`) & Direct LLM Concurrency
+ *   - Plugin Capability Scopes (`betterPtc` / `betterAsk` + bundled GenUI info)
+ *   - Default CUA Policy
+ *   - Technical Diagnostics (Helper PID/permissions, Voice providers, Bridge status,
+ *     local storage directories in Finder, Auto-Troubleshoot, and Setup Guide)
  */
 import React, { useCallback, useEffect, useState } from 'react'
 import type { AppCenterApi, AppCenterRenderSlot } from './contract/slots'
 import { HotkeyManager } from './HotkeyManager'
 import {
   ArrowLeftIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   FolderIcon,
   QuietSpinner,
   RefreshIcon,
@@ -26,11 +33,13 @@ import {
   MAX_LLM_MAX_CONCURRENCY,
   MIN_LLM_MAX_CONCURRENCY,
   normalizeLlmMaxConcurrency,
+  type AppCapabilityCatalogEntry,
   type AppModelRole,
   type AppModelsState,
   type AppSummary,
   type BridgeStatusInfo,
   type DefaultCuaPolicy,
+  type ExposedCapabilityInfo,
   type GlobalHotkeyBinding,
   type HelperStatusInfo,
   type HotkeyConflictInfo,
@@ -51,6 +60,8 @@ export interface SettingsViewProps {
   t: TranslateFn
   mode: UserMode
   apps: readonly AppSummary[]
+  capabilityCatalog?: readonly AppCapabilityCatalogEntry[]
+  exposedCapabilities?: readonly ExposedCapabilityInfo[]
   appModels: AppModelsState | null
   llmMaxConcurrency: number
   llmQueue: LlmQueueStats | null
@@ -61,6 +72,7 @@ export interface SettingsViewProps {
   bridge: BridgeStatusInfo | null
   paths: { appsDir: string; applicationsDir: string } | null
   defaultCuaPolicy: DefaultCuaPolicy
+  onNotify?: (kind: 'status' | 'error', text: string) => void
   onBack: () => void
   onOpenTroubleshoot: () => void
   onReopenOnboarding: () => void
@@ -81,6 +93,8 @@ export function SettingsView({
   t,
   mode,
   apps,
+  capabilityCatalog,
+  exposedCapabilities,
   appModels,
   llmMaxConcurrency,
   llmQueue,
@@ -91,6 +105,7 @@ export function SettingsView({
   bridge,
   paths,
   defaultCuaPolicy,
+  onNotify,
   onBack,
   onOpenTroubleshoot,
   onReopenOnboarding,
@@ -103,6 +118,7 @@ export function SettingsView({
   onVoiceUpdated,
   onDefaultCuaPolicyUpdated,
 }: SettingsViewProps) {
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const [syncingVoice, setSyncingVoice] = useState(false)
   const [savingPolicy, setSavingPolicy] = useState(false)
   const [savingModelRole, setSavingModelRole] = useState<AppModelRole | null>(null)
@@ -114,25 +130,32 @@ export function SettingsView({
   const [hotkeyConflicts, setHotkeyConflicts] = useState<HotkeyConflictInfo[]>(
     helper?.hotkeyConflicts ?? [],
   )
+  const [localCatalog, setLocalCatalog] = useState<AppCapabilityCatalogEntry[]>([])
   const [openingTarget, setOpeningTarget] = useState<'appsDir' | 'applicationsDir' | null>(null)
-  const [notice, setNotice] = useState<{ kind: 'status' | 'error'; text: string } | null>(null)
 
-  useEffect(() => {
-    if (!notice || notice.kind !== 'status') return undefined
-    const timer = window.setTimeout(() => setNotice(null), 3500)
-    return () => window.clearTimeout(timer)
-  }, [notice])
+  const setNotice = useCallback(
+    (next: { kind: 'status' | 'error'; text: string } | null) => {
+      if (next && next.text.trim()) {
+        onNotify?.(next.kind, next.text)
+      }
+    },
+    [onNotify],
+  )
 
   const refreshHelperAndHotkeys = useCallback(async () => {
     try {
-      const [hRes, kRes] = await Promise.all([
+      const [hRes, kRes, catRes] = await Promise.all([
         api.getHelperStatus().catch(() => null),
         api.listHotkeys().catch(() => null),
+        api.listCapabilityCatalog({ includeDisabled: true }).catch(() => null),
       ])
       if (hRes) onHelperUpdated(hRes)
       if (kRes) {
         onHotkeysUpdated(kRes.hotkeys)
         setHotkeyConflicts(kRes.conflicts ?? [])
+      }
+      if (catRes && Array.isArray(catRes.apps)) {
+        setLocalCatalog(catRes.apps)
       }
     } catch {
       // ignore transient errors
@@ -206,7 +229,6 @@ export function SettingsView({
     const prevQueue = llmQueue ?? { active: 0, queued: 0, maxConcurrency: prevValue }
     setSavingConcurrency(true)
     setNotice(null)
-    // Optimistic update
     onLlmConcurrencyUpdated({
       llmMaxConcurrency: normalized,
       llmQueue: { ...prevQueue, maxConcurrency: normalized },
@@ -223,7 +245,6 @@ export function SettingsView({
         text: formatText(t, 'settingsLlmConcurrencySaved', { value: res.llmMaxConcurrency }),
       })
     } catch (err) {
-      // Rollback on failure
       onLlmConcurrencyUpdated({ llmMaxConcurrency: prevValue, llmQueue: prevQueue })
       setConcurrencyInput(String(prevValue))
       const msg = err instanceof Error ? err.message : String(err)
@@ -325,6 +346,17 @@ export function SettingsView({
     }
   }
 
+  const voiceReady = Boolean(voice?.sttAvailable && voice?.ttsAvailable)
+  const helperNeedsAuth = Boolean(
+    helper?.running
+    && (helper.micPermission === 'denied' || helper.micPermission === 'notDetermined'),
+  )
+  const helperConsumerStatus: 'ready' | 'auth' | 'stopped' = !helper?.running
+    ? 'stopped'
+    : helperNeedsAuth
+      ? 'auth'
+      : 'ready'
+
   const sttSub = !voice || !voice.sttAvailable
     ? t('settingsVoiceUnavailable')
     : formatText(t, voice.sttIsRemote ? 'settingsVoiceRemote' : 'settingsVoiceLocal', {
@@ -373,21 +405,16 @@ export function SettingsView({
 
       <div className="dsh-app-center-scroll">
         <div className="dsh-app-center-container-settings dsh-app-center-settings">
-          {notice && (
-            <p
-              className="dsh-app-center-notice"
-              data-kind={notice.kind}
-              role={notice.kind === 'error' ? 'alert' : 'status'}
-            >
-              {notice.text}
-            </p>
-          )}
-
-          {/* Group 1: Collaboration Mode */}
+          {/* Consumer Group 1: Creation Mode */}
           <section className="dsh-app-center-settings-group">
-            <h2 className="dsh-app-center-settings-label">{t('settingsSectionMode')}</h2>
+            <h2 className="dsh-app-center-settings-label">{t('settingsCreationModeTitle')}</h2>
+            <p className="dsh-app-center-settings-group-hint">{t('settingsCreationModeHint')}</p>
             <div className="dsh-app-center-tray">
-              <div className="dsh-app-center-choices" role="radiogroup" aria-label={t('settingsSectionMode')}>
+              <div
+                className="dsh-app-center-choices"
+                role="radiogroup"
+                aria-label={t('settingsCreationModeTitle')}
+              >
                 {(['ordinary', 'professional'] as const).map((option) => {
                   const selected = mode === option
                   return (
@@ -426,331 +453,84 @@ export function SettingsView({
             </div>
           </section>
 
-          {/* Group 2: Global App Models (Primary & Auxiliary) */}
+          {/* Consumer Group 2: Voice & Desktop Helper */}
           <section className="dsh-app-center-settings-group">
-            <div className="dsh-app-center-settings-group-head">
-              <h2 className="dsh-app-center-settings-label">{t('settingsSectionAppModels')}</h2>
-            </div>
-            <p className="dsh-app-center-settings-group-hint">{t('settingsAppModelsHint')}</p>
+            <h2 className="dsh-app-center-settings-label">{t('settingsAssistantSection')}</h2>
 
-            <div className="dsh-app-center-settings-card dsh-app-center-settings-card-overflow">
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title-line">
-                    <span className="dsh-app-center-settings-row-title">
-                      {t('settingsPrimaryModelTitle')}
-                    </span>
-                    {!appModels?.configured.primary && (
-                      <span className="dsh-app-center-settings-subtle-tag">
-                        {t('settingsModelDefaultTag')}
-                      </span>
-                    )}
-                  </div>
-                  <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
-                    {t('settingsPrimaryModelDesc')}
-                  </div>
-                </div>
-                <div className="dsh-app-center-settings-model-controls">
-                  {appModels?.configured.primary && (
-                    <button
-                      type="button"
-                      className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
-                      disabled={savingModelRole !== null}
-                      onClick={() => void handleChangeAppModel('primary', null)}
-                    >
-                      {t('settingsModelReset')}
-                    </button>
-                  )}
-                  <div className="dsh-app-center-settings-model-picker" data-composer-card="">
-                    <ModelSelector
-                      modelBridge={modelBridge}
-                      t={t}
-                      value={appModels?.effective.primary ?? null}
-                      autoSelectDefault={false}
-                      menuPlacement="down"
-                      disabled={savingModelRole !== null}
-                      onChange={(next) => handleChangeAppModel('primary', next)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title-line">
-                    <span className="dsh-app-center-settings-row-title">
-                      {t('settingsAuxiliaryModelTitle')}
-                    </span>
-                    {!appModels?.configured.auxiliary && (
-                      <span className="dsh-app-center-settings-subtle-tag">
-                        {t('settingsModelDefaultTag')}
-                      </span>
-                    )}
-                  </div>
-                  <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
-                    {t('settingsAuxiliaryModelDesc')}
-                  </div>
-                </div>
-                <div className="dsh-app-center-settings-model-controls">
-                  {appModels?.configured.auxiliary && (
-                    <button
-                      type="button"
-                      className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
-                      disabled={savingModelRole !== null}
-                      onClick={() => void handleChangeAppModel('auxiliary', null)}
-                    >
-                      {t('settingsModelReset')}
-                    </button>
-                  )}
-                  <div className="dsh-app-center-settings-model-picker" data-composer-card="">
-                    <ModelSelector
-                      modelBridge={modelBridge}
-                      t={t}
-                      value={appModels?.effective.auxiliary ?? null}
-                      autoSelectDefault={false}
-                      menuPlacement="down"
-                      disabled={savingModelRole !== null}
-                      onChange={(next) => handleChangeAppModel('auxiliary', next)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title-line">
-                    <span className="dsh-app-center-settings-row-title">
-                      {t('settingsLlmConcurrencyTitle')}
-                    </span>
-                    {llmMaxConcurrency === DEFAULT_LLM_MAX_CONCURRENCY && (
-                      <span className="dsh-app-center-settings-subtle-tag">
-                        {t('settingsModelDefaultTag')}
-                      </span>
-                    )}
-                    {llmQueue && (llmQueue.active > 0 || llmQueue.queued > 0) && (
-                      <span className="dsh-app-center-pill dsh-app-center-num" data-tone="business">
-                        {formatText(t, 'settingsLlmConcurrencyQueueStatus', {
-                          active: llmQueue.active,
-                          queued: llmQueue.queued,
-                        })}
-                      </span>
-                    )}
-                  </div>
-                  <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
-                    {t('settingsLlmConcurrencyDesc')}
-                  </div>
-                </div>
-                <div className="dsh-app-center-settings-model-controls">
-                  {llmMaxConcurrency !== DEFAULT_LLM_MAX_CONCURRENCY && (
-                    <button
-                      type="button"
-                      className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
-                      disabled={savingConcurrency}
-                      onClick={() => void commitLlmConcurrency(DEFAULT_LLM_MAX_CONCURRENCY)}
-                    >
-                      {t('settingsLlmConcurrencyReset')}
-                    </button>
-                  )}
-                  <div
-                    className="dsh-app-center-stepper-control"
-                    role="group"
-                    aria-label={t('settingsLlmConcurrencyTitle')}
-                  >
-                    <button
-                      type="button"
-                      className="dsh-app-center-stepper-btn"
-                      aria-label={t('settingsLlmConcurrencyDecrease')}
-                      disabled={savingConcurrency || llmMaxConcurrency <= MIN_LLM_MAX_CONCURRENCY}
-                      onClick={() => void commitLlmConcurrency(llmMaxConcurrency - 1)}
-                    >
-                      −
-                    </button>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      aria-label={t('settingsLlmConcurrencyTitle')}
-                      className="dsh-app-center-stepper-field dsh-app-center-num"
-                      value={concurrencyInput}
-                      disabled={savingConcurrency}
-                      onChange={(e) => {
-                        const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 3)
-                        setConcurrencyInput(digits)
-                      }}
-                      onBlur={() => {
-                        const parsed = Number.parseInt(concurrencyInput, 10)
-                        if (Number.isFinite(parsed)) {
-                          void commitLlmConcurrency(parsed)
-                        } else {
-                          setConcurrencyInput(String(llmMaxConcurrency))
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.currentTarget.blur()
-                        } else if (e.key === 'Escape') {
-                          setConcurrencyInput(String(llmMaxConcurrency))
-                          e.currentTarget.blur()
-                        } else if (e.key === 'ArrowUp') {
-                          e.preventDefault()
-                          void commitLlmConcurrency(llmMaxConcurrency + 1)
-                        } else if (e.key === 'ArrowDown') {
-                          e.preventDefault()
-                          void commitLlmConcurrency(llmMaxConcurrency - 1)
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="dsh-app-center-stepper-btn"
-                      aria-label={t('settingsLlmConcurrencyIncrease')}
-                      disabled={savingConcurrency || llmMaxConcurrency >= MAX_LLM_MAX_CONCURRENCY}
-                      onClick={() => void commitLlmConcurrency(llmMaxConcurrency + 1)}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Group 3: Plugin Capability Scopes (Better PTC, Better Ask + Bundled GenUI Info) */}
-          <section className="dsh-app-center-settings-group">
-            <h2 className="dsh-app-center-settings-label">{t('settingsSectionPlugins')}</h2>
             <div className="dsh-app-center-settings-card">
               <div className="dsh-app-center-settings-row">
                 <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('pluginScopePtcTitle')}</div>
-                  <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
-                    {t('pluginScopePtcDesc')}
+                  <div className="dsh-app-center-settings-row-title-line">
+                    <span className="dsh-app-center-settings-row-title">
+                      {t('settingsAssistantVoiceTitle')}
+                    </span>
+                    <span
+                      className="dsh-app-center-status-inline"
+                      data-tone={voiceReady ? 'success' : 'muted'}
+                    >
+                      <span
+                        className="dsh-app-center-dot"
+                        data-state={voiceReady ? 'online' : 'warn'}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {voiceReady ? t('settingsAssistantReady') : t('settingsVoiceNotReady')}
+                      </span>
+                    </span>
                   </div>
-                </div>
-                <div className="dsh-app-center-mode-switch" role="group" aria-label={t('pluginScopePtcTitle')}>
-                  <button
-                    type="button"
-                    className="dsh-app-center-mode-option"
-                    aria-pressed={pluginScopes.betterPtc === 'app-center-only'}
-                    disabled={savingScopeKey !== null}
-                    onClick={() => void handleChangePluginScope('betterPtc', 'app-center-only')}
-                  >
-                    {t('scopeAppCenterOnly')}
-                  </button>
-                  <button
-                    type="button"
-                    className="dsh-app-center-mode-option"
-                    aria-pressed={pluginScopes.betterPtc === 'all'}
-                    disabled={savingScopeKey !== null}
-                    onClick={() => void handleChangePluginScope('betterPtc', 'all')}
-                  >
-                    {t('scopeAllSessions')}
-                  </button>
-                </div>
-              </div>
-
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('pluginScopeAskTitle')}</div>
-                  <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
-                    {t('pluginScopeAskDesc')}
+                  <div className="dsh-app-center-settings-row-desc">
+                    {voiceReady
+                      ? t('settingsAssistantVoiceReadyDesc')
+                      : t('settingsAssistantVoiceNeedsSyncDesc')}
                   </div>
-                </div>
-                <div className="dsh-app-center-mode-switch" role="group" aria-label={t('pluginScopeAskTitle')}>
-                  <button
-                    type="button"
-                    className="dsh-app-center-mode-option"
-                    aria-pressed={pluginScopes.betterAsk === 'app-center-only'}
-                    disabled={savingScopeKey !== null}
-                    onClick={() => void handleChangePluginScope('betterAsk', 'app-center-only')}
-                  >
-                    {t('scopeAppCenterOnly')}
-                  </button>
-                  <button
-                    type="button"
-                    className="dsh-app-center-mode-option"
-                    aria-pressed={pluginScopes.betterAsk === 'all'}
-                    disabled={savingScopeKey !== null}
-                    onClick={() => void handleChangePluginScope('betterAsk', 'all')}
-                  >
-                    {t('scopeAllSessions')}
-                  </button>
-                </div>
-              </div>
-
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('pluginScopeGenuiTitle')}</div>
-                  <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
-                    {t('pluginScopeGenuiDesc')}
-                  </div>
-                </div>
-                <span className="dsh-app-center-pill" data-tone="success">
-                  {t('pluginScopeGenuiBadge')}
-                </span>
-              </div>
-
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('settingsReopenOnboardingTitle')}</div>
-                  <div className="dsh-app-center-settings-row-desc">{t('settingsReopenOnboardingDesc')}</div>
                 </div>
                 <button
                   type="button"
                   className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                  onClick={onReopenOnboarding}
+                  disabled={syncingVoice}
+                  onClick={() => void handleSyncVoice()}
                 >
-                  <SparklesIcon size={12} />
-                  <span>{t('settingsReopenOnboardingBtn')}</span>
+                  <RefreshIcon size={12} />
+                  <span>{syncingVoice ? t('settingsSyncingVoice') : t('settingsSyncVoice')}</span>
                 </button>
               </div>
-            </div>
-          </section>
 
-          {/* Group 4: Permissions & Helper Status */}
-          <section className="dsh-app-center-settings-group">
-            <div className="dsh-app-center-settings-group-head">
-              <h2 className="dsh-app-center-settings-label">{t('settingsSectionHelper')}</h2>
-              <button
-                type="button"
-                className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
-                disabled={helperBusy}
-                onClick={() => void refreshHelperAndHotkeys()}
-              >
-                <RefreshIcon size={12} />
-                <span>{t('helperRefreshBtn')}</span>
-              </button>
-            </div>
-            <p className="dsh-app-center-settings-group-hint">{t('helperSectionDesc')}</p>
-
-            <div className="dsh-app-center-settings-card">
               <div className="dsh-app-center-settings-row">
                 <div className="dsh-app-center-settings-row-info">
                   <div className="dsh-app-center-settings-row-title-line">
-                    <span className="dsh-app-center-settings-row-title">{t('helperStatusTitle')}</span>
+                    <span className="dsh-app-center-settings-row-title">
+                      {t('settingsAssistantHelperTitle')}
+                    </span>
                     <span
-                      className="dsh-app-center-status-inline dsh-app-center-num"
-                      data-tone={helper?.running ? 'success' : 'muted'}
+                      className="dsh-app-center-status-inline"
+                      data-tone={helperConsumerStatus === 'ready' ? 'success' : 'muted'}
                     >
                       <span
                         className="dsh-app-center-dot"
-                        data-state={helper?.running ? 'online' : helper?.installed ? 'warn' : 'idle'}
+                        data-state={
+                          helperConsumerStatus === 'ready'
+                            ? 'online'
+                            : helperConsumerStatus === 'auth'
+                              ? 'warn'
+                              : 'idle'
+                        }
                         aria-hidden="true"
                       />
                       <span>
-                        {helper?.running && helper.pid
-                          ? formatText(t, 'helperStatusRunning', { pid: helper.pid })
-                          : helper?.installed
-                            ? t('helperStatusInstalledStopped')
-                            : t('helperStatusNotInstalled')}
+                        {helperConsumerStatus === 'ready'
+                          ? t('settingsAssistantReady')
+                          : helperConsumerStatus === 'auth'
+                            ? t('settingsAssistantNeedsAuth')
+                            : t('settingsAssistantNotStarted')}
                       </span>
                     </span>
                   </div>
-                  <div className="dsh-app-center-settings-row-desc dsh-app-center-num">
-                    {helper?.error
-                      ? helper.error
-                      : formatText(t, 'helperStatsSummary', {
-                          hotkeys: helper?.hotkeys?.length ?? hotkeys.filter((b) => b.enabled).length,
-                          panels: helper?.floatingPanels?.length ?? 0,
-                        })}
+                  <div className="dsh-app-center-settings-row-desc">
+                    {helperConsumerStatus === 'ready'
+                      ? t('settingsAssistantHelperReadyDesc')
+                      : helperConsumerStatus === 'auth'
+                        ? t('settingsAssistantHelperAuthDesc')
+                        : t('settingsAssistantHelperStoppedDesc')}
                   </div>
                 </div>
                 <button
@@ -774,220 +554,508 @@ export function SettingsView({
                   </span>
                 </button>
               </div>
-
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('helperMicLabel')}</div>
-                </div>
-                <span
-                  className="dsh-app-center-status-inline"
-                  data-tone={helper?.micPermission === 'authorized' ? 'success' : 'muted'}
-                >
-                  <span
-                    className="dsh-app-center-dot"
-                    data-state={
-                      helper?.micPermission === 'authorized'
-                        ? 'online'
-                        : helper?.micPermission === 'denied'
-                          ? 'error'
-                          : 'idle'
-                    }
-                    aria-hidden="true"
-                  />
-                  <span>{micPermLabel}</span>
-                </span>
-              </div>
-
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('helperAccessibilityLabel')}</div>
-                </div>
-                <span
-                  className="dsh-app-center-status-inline"
-                  data-tone={helper?.accessibilityTrusted ? 'success' : 'muted'}
-                >
-                  <span
-                    className="dsh-app-center-dot"
-                    data-state={helper?.accessibilityTrusted ? 'online' : 'idle'}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    {helper?.accessibilityTrusted ? t('helperPermTrusted') : t('helperPermUntrusted')}
-                  </span>
-                </span>
-              </div>
             </div>
           </section>
 
-          {/* Group 5: Centralized Global Shortcuts */}
+          {/* Consumer Group 3: Global Shortcuts */}
           <section className="dsh-app-center-settings-group">
             <h2 className="dsh-app-center-settings-label">{t('settingsSectionHotkeys')}</h2>
             <p className="dsh-app-center-settings-group-hint">{t('hotkeysSectionDesc')}</p>
             <HotkeyManager
+              api={api}
               t={t}
               hotkeys={hotkeys}
               conflicts={hotkeyConflicts}
               apps={apps}
+              capabilityCatalog={localCatalog.length > 0 ? localCatalog : capabilityCatalog}
+              exposedCapabilities={exposedCapabilities}
               busy={hotkeyBusy}
               onSaveBinding={handleSaveHotkey}
               onRemoveBinding={handleRemoveHotkey}
             />
           </section>
 
-          {/* Group 6: Voice & Read Aloud */}
-          <section className="dsh-app-center-settings-group">
-            <div className="dsh-app-center-settings-group-head">
-              <h2 className="dsh-app-center-settings-label">{t('settingsSectionVoice')}</h2>
-              <button
-                type="button"
-                className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                disabled={syncingVoice}
-                onClick={() => void handleSyncVoice()}
-              >
-                <RefreshIcon size={12} />
-                <span>{syncingVoice ? t('settingsSyncingVoice') : t('settingsSyncVoice')}</span>
-              </button>
-            </div>
-
-            <div className="dsh-app-center-settings-card">
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('settingsSttTitle')}</div>
-                  <div className="dsh-app-center-settings-row-desc">{sttSub}</div>
-                </div>
-                <span
-                  className="dsh-app-center-status-inline"
-                  data-tone={voice?.sttAvailable ? 'success' : 'muted'}
-                >
-                  <span
-                    className="dsh-app-center-dot"
-                    data-state={voice?.sttAvailable ? 'online' : 'idle'}
-                    aria-hidden="true"
-                  />
-                  <span>{voice?.sttAvailable ? t('settingsVoiceReady') : t('settingsVoiceNotReady')}</span>
+          {/* Collapsible Advanced & Developer Options (Collapsed by default!) */}
+          <section className="dsh-app-center-advanced-disclosure">
+            <button
+              type="button"
+              className="dsh-app-center-advanced-trigger"
+              aria-expanded={showAdvanced}
+              onClick={() => setShowAdvanced((prev) => !prev)}
+            >
+              <span className="dsh-app-center-advanced-trigger-left">
+                <span className="dsh-app-center-advanced-trigger-title">
+                  {showAdvanced ? t('settingsAdvancedToggleHide') : t('settingsAdvancedToggleShow')}
                 </span>
-              </div>
-
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('settingsTtsTitle')}</div>
-                  <div className="dsh-app-center-settings-row-desc">{ttsSub}</div>
-                </div>
-                <span
-                  className="dsh-app-center-status-inline"
-                  data-tone={voice?.ttsAvailable ? 'success' : 'muted'}
-                >
-                  <span
-                    className="dsh-app-center-dot"
-                    data-state={voice?.ttsAvailable ? 'online' : 'idle'}
-                    aria-hidden="true"
-                  />
-                  <span>{voice?.ttsAvailable ? t('settingsVoiceReady') : t('settingsVoiceNotReady')}</span>
+                <span className="dsh-app-center-advanced-trigger-desc">
+                  {t('settingsAdvancedHint')}
                 </span>
-              </div>
-            </div>
-          </section>
+              </span>
+              {showAdvanced ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+            </button>
 
-          {/* Group 7: Permissions & Local Storage */}
-          <section className="dsh-app-center-settings-group">
-            <h2 className="dsh-app-center-settings-label">{t('settingsSectionStorage')}</h2>
-
-            <div className="dsh-app-center-settings-card">
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('settingsCuaPolicyTitle')}</div>
-                  <div className="dsh-app-center-settings-row-desc">{t('settingsCuaPolicyDesc')}</div>
-                </div>
-                <div className="dsh-app-center-mode-switch" role="group" aria-label={t('settingsCuaPolicyTitle')}>
-                  <button
-                    type="button"
-                    className="dsh-app-center-mode-option"
-                    aria-pressed={defaultCuaPolicy === 'ask'}
-                    disabled={savingPolicy}
-                    onClick={() => void handleChangeCuaPolicy('ask')}
-                  >
-                    {t('settingsCuaAsk')}
-                  </button>
-                  <button
-                    type="button"
-                    className="dsh-app-center-mode-option"
-                    aria-pressed={defaultCuaPolicy === 'deny'}
-                    disabled={savingPolicy}
-                    onClick={() => void handleChangeCuaPolicy('deny')}
-                  >
-                    {t('settingsCuaDeny')}
-                  </button>
-                </div>
-              </div>
-
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('settingsBridgeTitle')}</div>
-                  <div className="dsh-app-center-settings-row-desc">
-                    {bridgeOnline ? t('settingsBridgeReady') : t('settingsBridgeOffline')}
+            {showAdvanced && (
+              <div className="dsh-app-center-advanced-body">
+                {/* Advanced 1: Global App Models & Concurrency */}
+                <section className="dsh-app-center-settings-group">
+                  <div className="dsh-app-center-settings-group-head">
+                    <h2 className="dsh-app-center-settings-label">{t('settingsSectionAppModels')}</h2>
                   </div>
-                </div>
-                <div className="dsh-app-center-chip-row">
-                  <span
-                    className="dsh-app-center-status-inline"
-                    data-tone={bridgeOnline ? 'success' : 'muted'}
-                  >
-                    <span
-                      className="dsh-app-center-dot"
-                      data-state={bridgeOnline ? 'online' : 'warn'}
-                      aria-hidden="true"
-                    />
-                    <span>{bridgeOnline ? t('settingsBridgeReady') : t('settingsBridgeOffline')}</span>
-                  </span>
-                  <button
-                    type="button"
-                    className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                    onClick={onOpenTroubleshoot}
-                  >
-                    <span>{t('settingsOpenTroubleshoot')}</span>
-                  </button>
-                </div>
-              </div>
+                  <p className="dsh-app-center-settings-group-hint">{t('settingsAppModelsHint')}</p>
 
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('settingsAppsDirTitle')}</div>
-                  <div className="dsh-app-center-settings-row-desc dsh-app-center-mono" title={paths?.appsDir}>
-                    {paths?.appsDir || '~/.dsh/app-center/apps'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                  disabled={openingTarget !== null}
-                  onClick={() => void handleOpenFinder('appsDir')}
-                >
-                  <FolderIcon size={12} />
-                  <span>{t('settingsOpenInFinder')}</span>
-                </button>
-              </div>
+                  <div className="dsh-app-center-settings-card dsh-app-center-settings-card-overflow">
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title-line">
+                          <span className="dsh-app-center-settings-row-title">
+                            {t('settingsPrimaryModelTitle')}
+                          </span>
+                          {!appModels?.configured.primary && (
+                            <span className="dsh-app-center-settings-subtle-tag">
+                              {t('settingsModelDefaultTag')}
+                            </span>
+                          )}
+                        </div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
+                          {t('settingsPrimaryModelDesc')}
+                        </div>
+                      </div>
+                      <div className="dsh-app-center-settings-model-controls">
+                        {appModels?.configured.primary && (
+                          <button
+                            type="button"
+                            className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+                            disabled={savingModelRole !== null}
+                            onClick={() => void handleChangeAppModel('primary', null)}
+                          >
+                            {t('settingsModelReset')}
+                          </button>
+                        )}
+                        <div className="dsh-app-center-settings-model-picker" data-composer-card="">
+                          <ModelSelector
+                            modelBridge={modelBridge}
+                            t={t}
+                            value={appModels?.effective.primary ?? null}
+                            autoSelectDefault={false}
+                            menuPlacement="down"
+                            disabled={savingModelRole !== null}
+                            onChange={(next) => handleChangeAppModel('primary', next)}
+                          />
+                        </div>
+                      </div>
+                    </div>
 
-              <div className="dsh-app-center-settings-row">
-                <div className="dsh-app-center-settings-row-info">
-                  <div className="dsh-app-center-settings-row-title">{t('settingsApplicationsDirTitle')}</div>
-                  <div
-                    className="dsh-app-center-settings-row-desc dsh-app-center-mono"
-                    title={paths?.applicationsDir}
-                  >
-                    {paths?.applicationsDir || '~/Applications'}
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title-line">
+                          <span className="dsh-app-center-settings-row-title">
+                            {t('settingsAuxiliaryModelTitle')}
+                          </span>
+                          {!appModels?.configured.auxiliary && (
+                            <span className="dsh-app-center-settings-subtle-tag">
+                              {t('settingsModelDefaultTag')}
+                            </span>
+                          )}
+                        </div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
+                          {t('settingsAuxiliaryModelDesc')}
+                        </div>
+                      </div>
+                      <div className="dsh-app-center-settings-model-controls">
+                        {appModels?.configured.auxiliary && (
+                          <button
+                            type="button"
+                            className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+                            disabled={savingModelRole !== null}
+                            onClick={() => void handleChangeAppModel('auxiliary', null)}
+                          >
+                            {t('settingsModelReset')}
+                          </button>
+                        )}
+                        <div className="dsh-app-center-settings-model-picker" data-composer-card="">
+                          <ModelSelector
+                            modelBridge={modelBridge}
+                            t={t}
+                            value={appModels?.effective.auxiliary ?? null}
+                            autoSelectDefault={false}
+                            menuPlacement="down"
+                            disabled={savingModelRole !== null}
+                            onChange={(next) => handleChangeAppModel('auxiliary', next)}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title-line">
+                          <span className="dsh-app-center-settings-row-title">
+                            {t('settingsLlmConcurrencyTitle')}
+                          </span>
+                          {llmMaxConcurrency === DEFAULT_LLM_MAX_CONCURRENCY && (
+                            <span className="dsh-app-center-settings-subtle-tag">
+                              {t('settingsModelDefaultTag')}
+                            </span>
+                          )}
+                          {llmQueue && (llmQueue.active > 0 || llmQueue.queued > 0) && (
+                            <span className="dsh-app-center-pill dsh-app-center-num" data-tone="business">
+                              {formatText(t, 'settingsLlmConcurrencyQueueStatus', {
+                                active: llmQueue.active,
+                                queued: llmQueue.queued,
+                              })}
+                            </span>
+                          )}
+                        </div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
+                          {t('settingsLlmConcurrencyDesc')}
+                        </div>
+                      </div>
+                      <div className="dsh-app-center-settings-model-controls">
+                        {llmMaxConcurrency !== DEFAULT_LLM_MAX_CONCURRENCY && (
+                          <button
+                            type="button"
+                            className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+                            disabled={savingConcurrency}
+                            onClick={() => void commitLlmConcurrency(DEFAULT_LLM_MAX_CONCURRENCY)}
+                          >
+                            {t('settingsLlmConcurrencyReset')}
+                          </button>
+                        )}
+                        <div
+                          className="dsh-app-center-stepper-control"
+                          role="group"
+                          aria-label={t('settingsLlmConcurrencyTitle')}
+                        >
+                          <button
+                            type="button"
+                            className="dsh-app-center-stepper-btn"
+                            aria-label={t('settingsLlmConcurrencyDecrease')}
+                            disabled={savingConcurrency || llmMaxConcurrency <= MIN_LLM_MAX_CONCURRENCY}
+                            onClick={() => void commitLlmConcurrency(llmMaxConcurrency - 1)}
+                          >
+                            −
+                          </button>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label={t('settingsLlmConcurrencyTitle')}
+                            className="dsh-app-center-stepper-field dsh-app-center-num"
+                            value={concurrencyInput}
+                            disabled={savingConcurrency}
+                            onChange={(e) => {
+                              const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 3)
+                              setConcurrencyInput(digits)
+                            }}
+                            onBlur={() => {
+                              const parsed = Number.parseInt(concurrencyInput, 10)
+                              if (Number.isFinite(parsed)) {
+                                void commitLlmConcurrency(parsed)
+                              } else {
+                                setConcurrencyInput(String(llmMaxConcurrency))
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.currentTarget.blur()
+                              } else if (e.key === 'Escape') {
+                                setConcurrencyInput(String(llmMaxConcurrency))
+                                e.currentTarget.blur()
+                              } else if (e.key === 'ArrowUp') {
+                                e.preventDefault()
+                                void commitLlmConcurrency(llmMaxConcurrency + 1)
+                              } else if (e.key === 'ArrowDown') {
+                                e.preventDefault()
+                                void commitLlmConcurrency(llmMaxConcurrency - 1)
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="dsh-app-center-stepper-btn"
+                            aria-label={t('settingsLlmConcurrencyIncrease')}
+                            disabled={savingConcurrency || llmMaxConcurrency >= MAX_LLM_MAX_CONCURRENCY}
+                            onClick={() => void commitLlmConcurrency(llmMaxConcurrency + 1)}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                  disabled={openingTarget !== null}
-                  onClick={() => void handleOpenFinder('applicationsDir')}
-                >
-                  <FolderIcon size={12} />
-                  <span>{t('settingsOpenInFinder')}</span>
-                </button>
+                </section>
+
+                {/* Advanced 2: Plugin Capability Scopes */}
+                <section className="dsh-app-center-settings-group">
+                  <h2 className="dsh-app-center-settings-label">{t('settingsSectionPlugins')}</h2>
+                  <div className="dsh-app-center-settings-card">
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">{t('pluginScopePtcTitle')}</div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
+                          {t('pluginScopePtcDesc')}
+                        </div>
+                      </div>
+                      <div className="dsh-app-center-mode-switch" role="group" aria-label={t('pluginScopePtcTitle')}>
+                        <button
+                          type="button"
+                          className="dsh-app-center-mode-option"
+                          aria-pressed={pluginScopes.betterPtc === 'app-center-only'}
+                          disabled={savingScopeKey !== null}
+                          onClick={() => void handleChangePluginScope('betterPtc', 'app-center-only')}
+                        >
+                          {t('scopeAppCenterOnly')}
+                        </button>
+                        <button
+                          type="button"
+                          className="dsh-app-center-mode-option"
+                          aria-pressed={pluginScopes.betterPtc === 'all'}
+                          disabled={savingScopeKey !== null}
+                          onClick={() => void handleChangePluginScope('betterPtc', 'all')}
+                        >
+                          {t('scopeAllSessions')}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">{t('pluginScopeAskTitle')}</div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
+                          {t('pluginScopeAskDesc')}
+                        </div>
+                      </div>
+                      <div className="dsh-app-center-mode-switch" role="group" aria-label={t('pluginScopeAskTitle')}>
+                        <button
+                          type="button"
+                          className="dsh-app-center-mode-option"
+                          aria-pressed={pluginScopes.betterAsk === 'app-center-only'}
+                          disabled={savingScopeKey !== null}
+                          onClick={() => void handleChangePluginScope('betterAsk', 'app-center-only')}
+                        >
+                          {t('scopeAppCenterOnly')}
+                        </button>
+                        <button
+                          type="button"
+                          className="dsh-app-center-mode-option"
+                          aria-pressed={pluginScopes.betterAsk === 'all'}
+                          disabled={savingScopeKey !== null}
+                          onClick={() => void handleChangePluginScope('betterAsk', 'all')}
+                        >
+                          {t('scopeAllSessions')}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">{t('pluginScopeGenuiTitle')}</div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
+                          {t('pluginScopeGenuiDesc')}
+                        </div>
+                      </div>
+                      <span className="dsh-app-center-pill" data-tone="success">
+                        {t('pluginScopeGenuiBadge')}
+                      </span>
+                    </div>
+
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">
+                          {t('settingsReopenOnboardingTitle')}
+                        </div>
+                        <div className="dsh-app-center-settings-row-desc">
+                          {t('settingsReopenOnboardingDesc')}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                        onClick={onReopenOnboarding}
+                      >
+                        <SparklesIcon size={12} />
+                        <span>{t('settingsReopenOnboardingBtn')}</span>
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Advanced 3: Permissions, Technical Diagnostics & Local Storage */}
+                <section className="dsh-app-center-settings-group">
+                  <div className="dsh-app-center-settings-group-head">
+                    <h2 className="dsh-app-center-settings-label">
+                      {t('settingsTechDiagnosticsTitle')}
+                    </h2>
+                    <button
+                      type="button"
+                      className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+                      disabled={helperBusy}
+                      onClick={() => void refreshHelperAndHotkeys()}
+                    >
+                      <RefreshIcon size={12} />
+                      <span>{t('helperRefreshBtn')}</span>
+                    </button>
+                  </div>
+
+                  <div className="dsh-app-center-settings-card">
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">{t('settingsCuaPolicyTitle')}</div>
+                        <div className="dsh-app-center-settings-row-desc">{t('settingsCuaPolicyDesc')}</div>
+                      </div>
+                      <div className="dsh-app-center-mode-switch" role="group" aria-label={t('settingsCuaPolicyTitle')}>
+                        <button
+                          type="button"
+                          className="dsh-app-center-mode-option"
+                          aria-pressed={defaultCuaPolicy === 'ask'}
+                          disabled={savingPolicy}
+                          onClick={() => void handleChangeCuaPolicy('ask')}
+                        >
+                          {t('settingsCuaAsk')}
+                        </button>
+                        <button
+                          type="button"
+                          className="dsh-app-center-mode-option"
+                          aria-pressed={defaultCuaPolicy === 'deny'}
+                          disabled={savingPolicy}
+                          onClick={() => void handleChangeCuaPolicy('deny')}
+                        >
+                          {t('settingsCuaDeny')}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title-line">
+                          <span className="dsh-app-center-settings-row-title">{t('helperStatusTitle')}</span>
+                          <span
+                            className="dsh-app-center-status-inline dsh-app-center-num"
+                            data-tone={helper?.running ? 'success' : 'muted'}
+                          >
+                            <span
+                              className="dsh-app-center-dot"
+                              data-state={helper?.running ? 'online' : helper?.installed ? 'warn' : 'idle'}
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {helper?.running && helper.pid
+                                ? formatText(t, 'helperStatusRunning', { pid: helper.pid })
+                                : helper?.installed
+                                  ? t('helperStatusInstalledStopped')
+                                  : t('helperStatusNotInstalled')}
+                            </span>
+                          </span>
+                        </div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-num">
+                          {helper?.error
+                            ? helper.error
+                            : formatText(t, 'helperStatsSummary', {
+                                hotkeys: helper?.hotkeys?.length ?? hotkeys.filter((b) => b.enabled).length,
+                                panels: helper?.floatingPanels?.length ?? 0,
+                              })}
+                          {helper?.port ? ` · :${helper.port}` : ''}
+                          {helper?.binarySha ? ` · ${helper.binarySha.slice(0, 8)}` : ''}
+                        </div>
+                      </div>
+                      <span className="dsh-app-center-chip-row">
+                        <span className="dsh-app-center-pill">
+                          {t('helperMicLabel')}: {micPermLabel}
+                        </span>
+                        <span className="dsh-app-center-pill">
+                          {t('helperAccessibilityLabel')}:{' '}
+                          {helper?.accessibilityTrusted ? t('helperPermTrusted') : t('helperPermUntrusted')}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">{t('settingsSttTitle')}</div>
+                        <div className="dsh-app-center-settings-row-desc">{sttSub}</div>
+                      </div>
+                      <div className="dsh-app-center-settings-row-info" style={{ textAlign: 'right' }}>
+                        <div className="dsh-app-center-settings-row-title">{t('settingsTtsTitle')}</div>
+                        <div className="dsh-app-center-settings-row-desc">{ttsSub}</div>
+                      </div>
+                    </div>
+
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">{t('settingsBridgeTitle')}</div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-mono">
+                          {bridgeOnline && bridge?.httpUrl
+                            ? bridge.httpUrl
+                            : bridgeOnline
+                              ? t('settingsBridgeReady')
+                              : t('settingsBridgeOffline')}
+                        </div>
+                      </div>
+                      <div className="dsh-app-center-chip-row">
+                        <span
+                          className="dsh-app-center-status-inline"
+                          data-tone={bridgeOnline ? 'success' : 'muted'}
+                        >
+                          <span
+                            className="dsh-app-center-dot"
+                            data-state={bridgeOnline ? 'online' : 'warn'}
+                            aria-hidden="true"
+                          />
+                          <span>{bridgeOnline ? t('settingsBridgeReady') : t('settingsBridgeOffline')}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                          onClick={onOpenTroubleshoot}
+                        >
+                          <span>{t('settingsOpenTroubleshoot')}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">{t('settingsAppsDirTitle')}</div>
+                        <div className="dsh-app-center-settings-row-desc dsh-app-center-mono" title={paths?.appsDir}>
+                          {paths?.appsDir || '~/.dsh/app-center/apps'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                        disabled={openingTarget !== null}
+                        onClick={() => void handleOpenFinder('appsDir')}
+                      >
+                        <FolderIcon size={12} />
+                        <span>{t('settingsOpenInFinder')}</span>
+                      </button>
+                    </div>
+
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-settings-row-info">
+                        <div className="dsh-app-center-settings-row-title">
+                          {t('settingsApplicationsDirTitle')}
+                        </div>
+                        <div
+                          className="dsh-app-center-settings-row-desc dsh-app-center-mono"
+                          title={paths?.applicationsDir}
+                        >
+                          {paths?.applicationsDir || '~/Applications'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                        disabled={openingTarget !== null}
+                        onClick={() => void handleOpenFinder('applicationsDir')}
+                      >
+                        <FolderIcon size={12} />
+                        <span>{t('settingsOpenInFinder')}</span>
+                      </button>
+                    </div>
+                  </div>
+                </section>
               </div>
-            </div>
+            )}
           </section>
 
           {renderSlot?.('app-center.settings.sections', {})}

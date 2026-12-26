@@ -64,6 +64,7 @@ export interface CreateStudioProps {
   initialAppId?: string
   initialAppName?: string
   iterateApp?: { appId: string; appName: string }
+  onNotify?: (kind: 'status' | 'error', text: string) => void
   onBack: () => void
   onOpenAppDetail: (appId: string) => void
   onAppCreated?: () => void
@@ -113,13 +114,31 @@ export function CreateStudio({
   initialAppId,
   initialAppName,
   iterateApp,
+  onNotify,
   onBack,
   onOpenAppDetail,
   onAppCreated,
 }: CreateStudioProps) {
   const [idea, setIdea] = useState(initialIdea ?? '')
   const [starting, setStarting] = useState(false)
-  const [startError, setStartError] = useState<string | null>(null)
+
+  const setStudioNotice = useCallback(
+    (next: { kind: 'status' | 'error'; text: string } | null) => {
+      if (next && next.text.trim()) {
+        onNotify?.(next.kind, next.text)
+      }
+    },
+    [onNotify],
+  )
+
+  const setStartError = useCallback(
+    (msg: string | null) => {
+      if (msg && msg.trim()) {
+        onNotify?.('error', msg)
+      }
+    },
+    [onNotify],
+  )
   const [skipSelfVerify, setSkipSelfVerify] = useState<boolean>(() => {
     try {
       const saved = window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY)
@@ -171,7 +190,6 @@ export function CreateStudio({
   const [sendingSteer, setSendingSteer] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [launching, setLaunching] = useState(false)
-  const [studioNotice, setStudioNotice] = useState<{ kind: 'status' | 'error'; text: string } | null>(null)
 
   const delegatePendingRef = useRef<(() => void) | null>(null)
   const runStartedAtRef = useRef<number | null>(null)
@@ -262,12 +280,6 @@ export function CreateStudio({
     const id = window.setInterval(tick, 1000)
     return () => window.clearInterval(id)
   }, [activeSessionId, isRunning])
-
-  useEffect(() => {
-    if (!studioNotice || studioNotice.kind !== 'status') return undefined
-    const timer = window.setTimeout(() => setStudioNotice(null), 4000)
-    return () => window.clearTimeout(timer)
-  }, [studioNotice])
 
   // Stage 2: Poll active build prompt status while a build session is open
   useEffect(() => {
@@ -604,17 +616,10 @@ export function CreateStudio({
               onModelChange={setSelectedModel}
               onChange={(next) => {
                 setIdea(next)
-                if (startError) setStartError(null)
               }}
               onSubmit={() => void handleStartCreate()}
               extraNode={renderSlot?.('app-center.create.composer.extra', {})}
             />
-
-            {startError && (
-              <p className="dsh-app-center-notice" data-kind="error" role="alert">
-                {startError}
-              </p>
-            )}
 
             {!isIterateMode && (
               <StarterPreviewGrid t={t} onSelectIdea={(sample) => setIdea(sample)} />
@@ -795,7 +800,6 @@ export function CreateStudio({
         isCompleted={isCompleted}
         elapsedSec={elapsedSec}
         lastError={lastError}
-        notice={studioNotice}
         messages={sessionMessages}
         lastAssistantText={lastAssistantText}
         fallbackNarrative={narrativeText}

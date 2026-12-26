@@ -395,3 +395,95 @@ export function ShieldCheckIcon({ size = 14, className }: IconProps) {
     </svg>
   )
 }
+
+export function ZapIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path
+        d="M8.9 1.85L3.35 8.75h4.3L7.1 14.15l5.55-6.9h-4.3l.55-5.4z"
+        stroke="currentColor"
+        strokeWidth={1.35}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function GridAppsIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <rect x={2.25} y={2.25} width={4.5} height={4.5} rx={1.1} stroke="currentColor" strokeWidth={1.35} />
+      <rect x={9.25} y={2.25} width={4.5} height={4.5} rx={1.1} stroke="currentColor" strokeWidth={1.35} />
+      <rect x={2.25} y={9.25} width={4.5} height={4.5} rx={1.1} stroke="currentColor" strokeWidth={1.35} />
+      <rect x={9.25} y={9.25} width={4.5} height={4.5} rx={1.1} stroke="currentColor" strokeWidth={1.35} />
+    </svg>
+  )
+}
+
+export function PlugIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path
+        d="M6 2.5v3M10 2.5v3M4.25 5.5h7.5v2.25a3.75 3.75 0 0 1-7.5 0V5.5zM8 11.5v2.25"
+        stroke="currentColor"
+        strokeWidth={1.35}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function WorkflowIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <rect x={2} y={2.5} width={4.25} height={4} rx={1} stroke="currentColor" strokeWidth={1.3} />
+      <rect x={9.75} y={9.5} width={4.25} height={4} rx={1} stroke="currentColor" strokeWidth={1.3} />
+      <path
+        d="M6.25 4.5h2.25a1.5 1.5 0 0 1 1.5 1.5v1.25M9.75 11.5H7.5A1.5 1.5 0 0 1 6 10V8.75"
+        stroke="currentColor"
+        strokeWidth={1.3}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx={11.85} cy={4.5} r={1.35} stroke="currentColor" strokeWidth={1.3} />
+    </svg>
+  )
+}
+
+export function RotateCcwIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path
+        d="M3.25 6.5A5 5 0 1 1 4.4 11.35M3 3.25v3.25h3.25"
+        stroke="currentColor"
+        strokeWidth={1.35}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function ArrowsExchangeIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path
+        d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13"
+        stroke="currentColor"
+        strokeWidth={1.35}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function ArrowDownIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M8 3.25v9.25M4 8.75L8 12.75l4-4" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}

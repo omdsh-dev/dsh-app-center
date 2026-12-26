@@ -372,12 +372,6 @@ export function Onboarding({
         </p>
       </div>
 
-      {error && (
-        <p className="dsh-app-center-notice" data-kind="error" role="alert">
-          {error}
-        </p>
-      )}
-
       <form onSubmit={handleSubmit} aria-labelledby={headingId}>
         {step === 1 ? (
           <div className="dsh-app-center-tray">

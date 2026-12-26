@@ -191,12 +191,17 @@ export interface NetFetchResult {
   byteLength: number
 }
 
+export interface ActionExposureFlags {
+  allowOtherApps: boolean
+  allowDsh: boolean
+  allowPlugins: boolean
+}
+
 export interface ExposedCapabilityDescriptor {
   appId: string
   appName: string
-  namespace: string
-  endpoint: string
   action: string
+  title?: string
   description: string
   mode: 'headless' | 'ui-rpc'
   wakeMode?: 'auto' | 'sidebar' | 'floating' | 'app' | 'none'
@@ -204,7 +209,44 @@ export interface ExposedCapabilityDescriptor {
   readOnly: boolean
   inputSchema: Record<string, unknown>
   outputSchema?: Record<string, unknown>
+  exposure: ActionExposureFlags
+  dshToolName?: string
   online: boolean
+}
+
+export interface DSHDelegatedSession {
+  sessionId: string
+  appId: string
+  appName: string
+  title: string
+  cwd: string
+  preset: string
+  prompt?: string
+  running?: boolean
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface DSHDelegateSessionOptions {
+  title?: string
+  prompt: string
+  cwd?: string
+  createDir?: boolean
+  preset?: 'ptc' | 'standard' | 'minimal'
+  contextSummary?: string
+  metadata?: Record<string, unknown>
+  autoOpen?: boolean
+}
+
+export interface DSHDelegateSessionResult {
+  ok: boolean
+  session: DSHDelegatedSession
+}
+
+export interface DSHDshAPI {
+  delegateSession(opts: DSHDelegateSessionOptions): Promise<DSHDelegateSessionResult>
+  openSession(sessionId: string): Promise<{ ok: boolean; sessionId: string }>
+  listDelegatedSessions(): Promise<{ ok: boolean; sessions: DSHDelegatedSession[] }>
 }
 
 export interface CapabilityInvokeOptions {
@@ -804,6 +846,7 @@ export interface DSHAppClient {
     fetch(url: string, opts?: NetFetchOptions): Promise<NetFetchResult>
   }
   capabilities: DSHCapabilitiesAPI
+  dsh: DSHDshAPI
   app: DSHNativeAppAPI
   quickEdit: DSHNativeQuickEditAPI
   window: DSHNativeWindowAPI

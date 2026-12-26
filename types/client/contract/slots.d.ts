@@ -53,9 +53,12 @@ export interface AppCenterApi {
     listBuiltinApps: () => Promise<import('../types').ListBuiltinAppsResult>;
     installBuiltinApp: (input: import('../types').InstallBuiltinAppRequest) => Promise<import('../types').AppResult>;
     pickLocalInstallPath: (kind: 'directory' | 'archive') => Promise<import('../types').PickLocalInstallPathResult>;
-    listExposedCapabilities: (appId?: string) => Promise<import('../types').ListExposedCapabilitiesResult>;
+    listCapabilityCatalog: (input?: import('../types').ListCapabilityCatalogRequest) => Promise<import('../types').ListCapabilityCatalogResult>;
+    listCapabilities: (input?: import('../types').ListCapabilitiesRequest) => Promise<import('../types').ListCapabilitiesResult>;
     getCapabilitySchema: (appId: string, action: string) => Promise<import('../types').GetCapabilitySchemaResult>;
     invokeCapability: (input: import('../types').InvokeCapabilityRequest) => Promise<import('../types').CapabilityInvokeResult>;
+    getCapabilityPolicy: (appId: string) => Promise<import('../types').GetCapabilityPolicyResult>;
+    updateCapabilityPolicy: (input: import('../types').UpdateCapabilityPolicyRequest) => Promise<import('../types').UpdateCapabilityPolicyResult>;
     startCreate: (input: import('../types').StartCreateRequest) => Promise<import('../types').StartCreateResult>;
     startIterate: (input: import('../types').StartIterateRequest) => Promise<import('../types').StartIterateResult>;
     getCreationPromptStatus: (sessionId: string) => Promise<import('../types').CreationPromptStatus>;
@@ -70,6 +73,7 @@ export interface AppCenterApi {
     removeHotkey: (id: string) => Promise<import('../types').RemoveHotkeyResult>;
     openAppFloating: (input: import('../types').OpenAppFloatingRequest) => Promise<import('../types').AppFloatingResult>;
     closeAppFloating: (appId: string) => Promise<import('../types').AppFloatingResult>;
+    planHotkeyWorkflow: (input: import('../types').PlanHotkeyWorkflowRequest) => Promise<import('../types').PlanHotkeyWorkflowResult>;
     selectPanel: (panelId: string) => boolean;
     selectSidebarApp: (appId: string) => boolean;
     navigateToView: (nav: PendingNavIntent) => void;

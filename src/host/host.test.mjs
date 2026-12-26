@@ -26,6 +26,7 @@ import {
   AppCapabilitiesManager,
   AppCenterAppsService,
   AppCenterBuildsService,
+  AppCenterCapabilitiesService,
   AppCenterEventHub,
   AppCenterHelperService,
   AppCenterService,
@@ -34,6 +35,7 @@ import {
   AppRegistry,
   AsyncConcurrencyQueue,
   CapabilityBridge,
+  DELEGATE_TO_DSH_TOOL_NAME,
   HELPER_BUNDLE_ID,
   HelperManager,
   LiveActivityTracker,
@@ -58,6 +60,8 @@ import {
   normalizeSvgForIcon,
   packageApp,
   packageAppById,
+  resolveWorkflowTemplate,
+  toDshToolJsonSchema,
   parseGitHubLocation,
   parseNpmSpec,
   parseStrictJsonOutput,
@@ -5367,18 +5371,21 @@ test('v0.7 Cordis + Typert + TypertGateway: 4 domain services, ctx.appCenter fac
   try {
     await runtime.bridge.start()
 
-    // 1. All 4 domain services + aggregate ctx.appCenter facade are registered on Cordis Context
+    // 1. All 5 domain services + aggregate ctx.appCenter facade are registered on Cordis Context
     assert.ok(cordisCtx.get('appCenter') instanceof AppCenterService)
     assert.ok(cordisCtx.get('appCenterApps') instanceof AppCenterAppsService)
     assert.ok(cordisCtx.get('appCenterBuilds') instanceof AppCenterBuildsService)
     assert.ok(cordisCtx.get('appCenterHelper') instanceof AppCenterHelperService)
     assert.ok(cordisCtx.get('appCenterSettings') instanceof AppCenterSettingsService)
+    assert.ok(cordisCtx.get('appCenterCapabilities') instanceof AppCenterCapabilitiesService)
 
     // 2. Dynamic discovery via ctx.typert: package model, Zod schemas, JSON Schema projection, local & remote descriptors
     const pkg = cordisCtx.typert.getPackage('dsh-app-center', 'host')
     assert.ok(pkg, 'dsh-app-center host package must be registered in ctx.typert')
-    assert.ok(pkg.model.services.length >= 5)
+    assert.ok(pkg.model.services.length >= 6)
     assert.ok(pkg.model.events.some((e) => e.name === 'app-center/capabilities-changed'))
+    assert.ok(pkg.model.events.some((e) => e.name === 'app-center/open-session'))
+    assert.ok(pkg.model.events.some((e) => e.name === 'app-center/delegated-session-created'))
 
     const schemas = cordisCtx.typert.list({ package: 'dsh-app-center' })
     assert.ok(schemas.length >= 10, 'expected >= 10 registered Zod schemas')
@@ -5567,7 +5574,7 @@ test('v0.7 Live Typert stream appCenterSettings/watchEvents pushes real-time eve
   }
 })
 
-test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* registration/teardown, headless child process, and ui-rpc auto-wake', async () => {
+test('v0.9 Unified appCenterCapabilities Service: jsonSchemaToZod, zero per-app fiber sprawl, headless child process, and ui-rpc auto-wake', async () => {
   const dirs = makeTempDirs('dsh-app-caps-')
   const { ctx: mockBacking } = makeMockCtx()
   const cordisCtx = new Context()
@@ -5610,37 +5617,46 @@ test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* regi
     assert.equal(zodObj.safeParse({ limit: 5 }).success, false, 'missing required query must fail')
     assert.equal(zodObj.safeParse({ query: 'hi', extra: 1 }).success, false, 'additionalProperties: false must reject extra keys')
 
-    // 1. Install built-in knowledge-studio (which declares headless searchNotes + ui-rpc openNote!)
+    // 1. Install built-in knowledge-studio (declares headless searchNotes + ui-rpc openNote)
     const installed = await runtime.apps.installBuiltinApp({
       builtinId: 'knowledge-studio',
       displayMode: 'sidebar',
     })
     assert.equal(installed.app.id, 'knowledge-studio')
 
-    // Verify dynamic Cordis service `app.knowledge-studio` & Typert package `dsh-app-center/app/knowledge-studio`
-    assert.ok(cordisCtx.get('app.knowledge-studio'), 'dynamic Cordis service app.knowledge-studio must be mounted')
-    const appPkg = cordisCtx.typert.getPackage('dsh-app-center/app/knowledge-studio', 'host')
-    assert.ok(appPkg, 'dynamic Typert package dsh-app-center/app/knowledge-studio must be registered')
-    const searchDesc = cordisCtx.typert.local.get('app.knowledge-studio/searchNotes')
-    const openDesc = cordisCtx.typert.local.get('app.knowledge-studio/openNote')
-    assert.ok(searchDesc && isTypertRemoteMethod(searchDesc))
-    assert.ok(openDesc && isTypertRemoteMethod(openDesc))
-
-    const searchInputJsonSchema = cordisCtx.typert.toJSONSchema(
-      'dsh-app-center/app/knowledge-studio#searchNotesInput',
+    // Verify NO scattered per-APP Cordis fibers or `dsh-app-center/app/<id>` Typert packages are spawned
+    assert.equal(cordisCtx.get('app.knowledge-studio'), undefined, 'must NOT mount scattered app.<id> Cordis service')
+    assert.equal(
+      cordisCtx.typert.getPackage('dsh-app-center/app/knowledge-studio', 'host'),
+      undefined,
+      'must NOT register per-APP Typert package',
     )
-    assert.equal(searchInputJsonSchema.type, 'object')
-    assert.ok(searchInputJsonSchema.properties?.query)
 
-    // Discovery via appCenterApps.listExposedCapabilities & getCapabilitySchema
-    const listedCaps = await runtime.apps.listExposedCapabilities({ appId: 'knowledge-studio' })
+    // Verify unified appCenterCapabilities Typert descriptors
+    const capCatalogDesc = cordisCtx.typert.local.get('appCenterCapabilities/listCatalog')
+    const capInvokeDesc = cordisCtx.typert.local.get('appCenterCapabilities/invokeCapability')
+    assert.ok(capCatalogDesc && isTypertRemoteMethod(capCatalogDesc))
+    assert.ok(capInvokeDesc && isTypertRemoteMethod(capInvokeDesc))
+
+    // Discovery via appCenterCapabilities.{listCatalog, listCapabilities, getCapabilitySchema}
+    const catalog = await runtime.capabilitiesService.listCatalog()
+    assert.equal(catalog.apps.length, 1)
+    assert.equal(catalog.apps[0].appId, 'knowledge-studio')
+    assert.equal(catalog.apps[0].capabilities.length, 2)
+
+    const listedCaps = await runtime.capabilitiesService.listCapabilities({ appId: 'knowledge-studio' })
     assert.equal(listedCaps.capabilities.length, 2)
-    const schemaInfo = await runtime.apps.getCapabilitySchema({
+    const schemaInfo = await runtime.capabilitiesService.getCapabilitySchema({
       appId: 'knowledge-studio',
       action: 'searchNotes',
     })
     assert.equal(schemaInfo.capability.mode, 'headless')
     assert.equal(schemaInfo.capability.readOnly, true)
+    assert.deepEqual(schemaInfo.capability.exposure, {
+      allowOtherApps: true,
+      allowDsh: false,
+      allowPlugins: true,
+    })
 
     // 2. Execute real headless handler `knowledge-studio/handlers/search-notes.mjs` against a real temp vault
     const vaultDir = join(dirs.base, 'test-vault')
@@ -5651,7 +5667,7 @@ test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* regi
       'utf8',
     )
 
-    const searchOutcome = await runtime.apps.invokeCapability({
+    const searchOutcome = await runtime.capabilitiesService.invokeCapability({
       appId: 'knowledge-studio',
       action: 'searchNotes',
       input: { query: 'Dynamic capability', vaultPath: vaultDir, limit: 5 },
@@ -5663,7 +5679,7 @@ test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* regi
     assert.equal(searchOutcome.result.notes[0].path, 'typert-notes.md')
     assert.equal(searchOutcome.result.notes[0].title, 'typert-notes')
 
-    // Also invoke directly through TypertGatewayService (`app.knowledge-studio/searchNotes`)!
+    // Also invoke through TypertGatewayService (`appCenterCapabilities/invokeCapability`)!
     const gateway = cordisCtx.get('typertGateway')
     const ownerPeer = {
       id: 'owner-cap-peer',
@@ -5674,12 +5690,19 @@ test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* regi
       dispose: async () => {},
     }
     const gwResult = await gateway.invoke({
-      namespace: 'app.knowledge-studio',
-      method: 'searchNotes',
-      args: { input: { query: 'Typert', vaultPath: vaultDir } },
+      namespace: 'appCenterCapabilities',
+      method: 'invokeCapability',
+      args: {
+        request: {
+          appId: 'knowledge-studio',
+          action: 'searchNotes',
+          input: { query: 'Typert', vaultPath: vaultDir },
+        },
+      },
       peer: ownerPeer,
     })
-    assert.equal(gwResult.notes.length, 1)
+    assert.equal(gwResult.ok, true)
+    assert.equal(gwResult.result.notes.length, 1)
 
     // 3. Test input validation rejection, path-traversal rejection, and timeout kill on a custom test app
     const capApp = registry.createDraftApp({ idea: 'Cap Tester', name: 'CapTester' })
@@ -5721,18 +5744,18 @@ test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* regi
 
     // Bad input rejected before spawn
     await assert.rejects(
-      () => runtime.apps.invokeCapability({ appId: capApp.appId, action: 'slow', input: { requiredKey: '' } }),
+      () => runtime.capabilitiesService.invokeCapability({ appId: capApp.appId, action: 'slow', input: { requiredKey: '' } }),
       (err) => remoteErrorOf(err)?.code === 'app-center/bad-request',
     )
     // Path traversal rejected before spawn
     await assert.rejects(
-      () => runtime.apps.invokeCapability({ appId: capApp.appId, action: 'escape', input: {} }),
+      () => runtime.capabilitiesService.invokeCapability({ appId: capApp.appId, action: 'escape', input: {} }),
       (err) => remoteErrorOf(err)?.code === 'app-center/forbidden',
     )
     // Timeout kills child process cleanly
     await assert.rejects(
       () =>
-        runtime.apps.invokeCapability({
+        runtime.capabilitiesService.invokeCapability({
           appId: capApp.appId,
           action: 'slow',
           input: { requiredKey: 'ok' },
@@ -5751,7 +5774,6 @@ test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* regi
       for await (const ev of runtime.settings.watchEvents(wakeAc.signal)) {
         wakeEvents.push(ev)
         if (ev.type === 'navigate-app' && ev.appId === 'knowledge-studio') {
-          // Simulate Client opening knowledge-studio UI -> SDK connects WS & registers 'openNote' handler
           const ksSdk = createDSHApp({
             httpUrl: bridgeInfo.httpUrl,
             wsUrl: bridgeInfo.wsUrl,
@@ -5772,7 +5794,7 @@ test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* regi
     await new Promise((r) => setTimeout(r, 20))
 
     // Call openNote while knowledge-studio UI is OFFLINE -> triggers auto-wake via navigate-app!
-    const openRes = await runtime.apps.invokeCapability({
+    const openRes = await runtime.capabilitiesService.invokeCapability({
       appId: 'knowledge-studio',
       action: 'openNote',
       input: { path: 'typert-notes.md', highlight: 'Dynamic' },
@@ -5817,7 +5839,9 @@ test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* regi
       false,
       'clean WS close must remove WsClient from wsClients without leaking zombie socket',
     )
-    const afterCloseCaps = await runtime.apps.listExposedCapabilities({ appId: 'knowledge-studio' })
+    const afterCloseCaps = await runtime.capabilitiesService.listCapabilities({
+      appId: 'knowledge-studio',
+    })
     assert.equal(
       afterCloseCaps.capabilities.find((c) => c.action === 'openNote')?.online,
       false,
@@ -5847,7 +5871,7 @@ test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* regi
       }
     })()
     await new Promise((r) => setTimeout(r, 20))
-    const openRes2 = await runtime.apps.invokeCapability({
+    const openRes2 = await runtime.capabilitiesService.invokeCapability({
       appId: 'knowledge-studio',
       action: 'openNote',
       input: { path: 'reawakened-note.md' },
@@ -5862,11 +5886,405 @@ test('v0.7 Per-APP Capability Exposure: jsonSchemaToZod, dynamic app.<id>/* regi
     })
     unregisterSdkHandler2?.()
 
-    // 6. Teardown on app deletion removes dynamic Cordis service & Typert package completely
+    // 6. Teardown on app deletion removes capabilities cleanly
     await runtime.apps.deleteApp({ appId: 'knowledge-studio', removeFiles: true })
-    assert.equal(cordisCtx.typert.getPackage('dsh-app-center/app/knowledge-studio', 'host'), undefined)
-    assert.equal(cordisCtx.typert.local.get('app.knowledge-studio/searchNotes'), undefined)
-    assert.equal(cordisCtx.get('app.knowledge-studio'), undefined)
+    const afterDel = await runtime.capabilitiesService.listCapabilities({ appId: 'knowledge-studio' })
+    assert.equal(afterDel.capabilities.length, 0)
+  } finally {
+    await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('v0.9 Capability Governance: allowPlugins, dynamic DSH tools (allowDsh), 2-level APP allowlist, and DSH research delegation', async () => {
+  const dirs = makeTempDirs('dsh-cap-gov-')
+  const { ctx: mockBacking, sessions: mockSessions } = makeMockCtx()
+  const cordisCtx = new Context()
+  cordisCtx.plugin(TypertRegistry)
+  cordisCtx.provide('remoteAccess', { decide: () => ({ kind: 'allow' }) })
+  cordisCtx.plugin(TypertGatewayService, {})
+  cordisCtx.provide('sessionController', mockBacking.sessionController)
+
+  // Real-faithful mock `ctx.tools` implementing `register()` + scoped `include()`
+  const registeredTools = new Map()
+  const includedSources = new Set()
+  let notifyChangeCount = 0
+  const mockTools = {
+    register(toolDef) {
+      assert.ok(/^[a-zA-Z0-9_-]{1,64}$/.test(toolDef.name), `invalid tool name: ${toolDef.name}`)
+      assert.equal(typeof toolDef.output?.render, 'function')
+      assert.equal(typeof toolDef.execute, 'function')
+      assert.ok(!registeredTools.has(toolDef.name), `duplicate tool registration: ${toolDef.name}`)
+      registeredTools.set(toolDef.name, toolDef)
+      return () => {
+        if (registeredTools.get(toolDef.name) === toolDef) {
+          registeredTools.delete(toolDef.name)
+        }
+      }
+    },
+    include(source) {
+      includedSources.add(source)
+      return () => {
+        includedSources.delete(source)
+      }
+    },
+    getAll(scope) {
+      const out = [...registeredTools.values()]
+      for (const src of includedSources) {
+        out.push(...src.getAll(scope))
+      }
+      return out
+    },
+    get(name, scope) {
+      if (registeredTools.has(name)) return registeredTools.get(name)
+      for (const src of includedSources) {
+        const found = src.get(name, scope)
+        if (found) return found
+      }
+      return undefined
+    },
+    notifyChange() {
+      notifyChangeCount += 1
+    },
+  }
+  cordisCtx.provide('tools', mockTools)
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const runtime = mountAppCenterServices(cordisCtx, {
+    registry,
+    skipCodesign: true,
+    wakeTimeoutMs: 3000,
+  })
+
+  try {
+    const bridgeInfo = await runtime.bridge.start()
+
+    // 0. Check toDshToolJsonSchema strips unsupported JSON Schema keywords (minimum/maximum/minLength)
+    const projected = toDshToolJsonSchema(
+      {
+        type: 'object',
+        properties: {
+          query: { type: 'string', minLength: 1, maxLength: 200, description: 'Search query' },
+          limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
+        },
+        required: ['query', 'nonexistentField'],
+        additionalProperties: false,
+      },
+      { requireObjectRoot: true },
+    )
+    assert.equal(projected.type, 'object')
+    assert.deepEqual(projected.required, ['query'])
+    assert.equal(projected.properties.query.minLength, undefined)
+    assert.equal(projected.properties.limit.minimum, undefined)
+    assert.equal(projected.properties.limit.default, 10)
+
+    // 1. Install knowledge-studio + create a second caller app (`paper-helper`)
+    await runtime.apps.installBuiltinApp({
+      builtinId: 'knowledge-studio',
+      displayMode: 'sidebar',
+    })
+    const callerApp = registry.createDraftApp({ idea: 'Paper Helper', name: 'Paper Helper' })
+
+    // Default policy check: allowOtherApps=true, allowDsh=false, allowPlugins=true, allowDshDelegation=true
+    const ksPolicy0 = await runtime.capabilitiesService.getPolicy({ appId: 'knowledge-studio' })
+    assert.deepEqual(ksPolicy0.policy.actions.searchNotes, {
+      allowOtherApps: true,
+      allowDsh: false,
+      allowPlugins: true,
+    })
+    assert.equal(ksPolicy0.policy.allowCallOtherApps, true)
+    assert.equal(ksPolicy0.policy.callOtherAppsScope, 'all')
+    assert.equal(ksPolicy0.policy.allowDshDelegation, true)
+
+    // ZERO DSH capability tools registered when allowDsh is false (zero prompt token cost!)
+    assert.equal(registeredTools.size, 0, 'zero DSH tools should be registered when allowDsh is false')
+
+    // 2. Toggle allowDsh=true on searchNotes -> immediately registers independent DSH tool
+    const updatedDsh = await runtime.capabilitiesService.updatePolicy({
+      appId: 'knowledge-studio',
+      actions: { searchNotes: { allowDsh: true } },
+    })
+    assert.equal(updatedDsh.policy.actions.searchNotes.allowDsh, true)
+    assert.equal(registeredTools.size, 1)
+    const dshToolName = 'app_knowledge-studio__searchNotes'
+    const dshTool = registeredTools.get(dshToolName)
+    assert.ok(dshTool, `expected DSH tool "${dshToolName}" to be registered`)
+    assert.equal(dshTool.host, 'independent')
+    assert.equal(dshTool.isConcurrencySafe({}), true)
+
+    // Direct execution of registered DSH tool (no secondary approval popup!)
+    const vaultDir = join(dirs.base, 'gov-vault')
+    mkdirSync(vaultDir, { recursive: true })
+    writeFileSync(join(vaultDir, 'alpha.md'), '# Alpha Note\nGovernance policy test.\n', 'utf8')
+    const dshToolOut = await dshTool.execute(
+      { query: 'Governance', vaultPath: vaultDir },
+      { callId: 'c1', name: dshToolName, arguments: {}, signal: new AbortController().signal },
+    )
+    assert.equal(dshToolOut.ok, true)
+    assert.equal(dshToolOut.result.notes.length, 1)
+    const renderedBlocks = dshTool.output.render({}, dshToolOut)
+    assert.equal(renderedBlocks[0].type, 'text')
+    assert.ok(renderedBlocks[0].text.includes('alpha.md'))
+
+    // Toggle allowDsh=false -> immediately disposes from ctx.tools!
+    await runtime.capabilitiesService.updatePolicy({
+      appId: 'knowledge-studio',
+      actions: { searchNotes: { allowDsh: false } },
+    })
+    assert.equal(registeredTools.size, 0, 'toggling allowDsh OFF must immediately unregister tool')
+
+    // 3. allowPlugins=false blocks appCenterCapabilities/invokeCapability & hides from plugin catalog
+    await runtime.capabilitiesService.updatePolicy({
+      appId: 'knowledge-studio',
+      actions: { searchNotes: { allowPlugins: false } },
+    })
+    const pluginCatalog = await runtime.capabilitiesService.listCatalog()
+    assert.equal(
+      pluginCatalog.apps[0].capabilities.some((c) => c.action === 'searchNotes'),
+      false,
+      'allowPlugins=false action must be hidden from default plugin catalog',
+    )
+    const ownerFullCatalog = await runtime.capabilitiesService.listCatalog({ includeDisabled: true })
+    assert.equal(
+      ownerFullCatalog.apps[0].capabilities.some((c) => c.action === 'searchNotes'),
+      true,
+      'includeDisabled=true must still return disabled actions for owner UI',
+    )
+    await assert.rejects(
+      () =>
+        runtime.capabilitiesService.invokeCapability({
+          appId: 'knowledge-studio',
+          action: 'searchNotes',
+          input: { query: 'Governance', vaultPath: vaultDir },
+        }),
+      (err) => remoteErrorOf(err)?.code === 'app-center/forbidden',
+    )
+    // Non-owner gateway call to getCapabilitySchema when allowPlugins=false -> forbidden
+    const gateway = cordisCtx.get('typertGateway')
+    const viewerPeer = {
+      id: 'viewer-peer',
+      ctx: cordisCtx,
+      principal: { kind: 'share-viewer' },
+      signal: new AbortController().signal,
+      interactions: 'none',
+      dispose: async () => {},
+    }
+    await assert.rejects(
+      () =>
+        gateway.invoke({
+          namespace: 'appCenterCapabilities',
+          method: 'getCapabilitySchema',
+          args: { request: { appId: 'knowledge-studio', action: 'searchNotes' } },
+          peer: viewerPeer,
+        }),
+      (err) => remoteErrorOf(err)?.code === 'app-center/forbidden',
+    )
+
+    // 4. APP-to-APP governance on Bridge: allowOtherApps + 2-level caller allowlist + self-call exemption
+    const callerSdk = createDSHApp({
+      httpUrl: bridgeInfo.httpUrl,
+      wsUrl: bridgeInfo.wsUrl,
+      appId: callerApp.appId,
+      appToken: callerApp.appToken,
+    })
+    const ksSdk = createDSHApp({
+      httpUrl: bridgeInfo.httpUrl,
+      wsUrl: bridgeInfo.wsUrl,
+      appId: 'knowledge-studio',
+      appToken: registry.getOrCreateToken('knowledge-studio'),
+    })
+
+    // 4a. Disable allowOtherApps on searchNotes -> caller cannot see or invoke, but SELF can!
+    await runtime.capabilitiesService.updatePolicy({
+      appId: 'knowledge-studio',
+      actions: { searchNotes: { allowOtherApps: false } },
+    })
+    const listAfterDisableOther = await callerSdk.capabilities.list('knowledge-studio')
+    assert.equal(
+      listAfterDisableOther.capabilities.some((c) => c.action === 'searchNotes'),
+      false,
+      'disabled allowOtherApps action must not leak to other apps',
+    )
+    await assert.rejects(
+      () => callerSdk.capabilities.invoke('knowledge-studio', 'searchNotes', { query: 'Governance', vaultPath: vaultDir }),
+      (err) => err.status === 403 && err.code === 'CAPABILITY_FORBIDDEN',
+    )
+    // Self-call STILL works even when allowOtherApps=false and caller allowCallOtherApps=false!
+    await runtime.capabilitiesService.updatePolicy({
+      appId: 'knowledge-studio',
+      allowCallOtherApps: false,
+    })
+    const selfRes = await ksSdk.capabilities.invoke('knowledge-studio', 'searchNotes', {
+      query: 'Governance',
+      vaultPath: vaultDir,
+    })
+    assert.equal(selfRes.ok, true)
+    assert.equal(selfRes.result.notes.length, 1)
+
+    // 4b. Re-enable allowOtherApps on searchNotes & test caller 2-level allowlist (`selected`)
+    await runtime.capabilitiesService.updatePolicy({
+      appId: 'knowledge-studio',
+      actions: { searchNotes: { allowOtherApps: true } },
+    })
+    // Caller disabled globally -> sees 0 other-app capabilities
+    await runtime.capabilitiesService.updatePolicy({
+      appId: callerApp.appId,
+      allowCallOtherApps: false,
+    })
+    assert.equal((await callerSdk.capabilities.list('knowledge-studio')).capabilities.length, 0)
+
+    // Caller scoped to selected -> whole target APP (`actions` omitted) covers both searchNotes & openNote
+    await runtime.capabilitiesService.updatePolicy({
+      appId: callerApp.appId,
+      allowCallOtherApps: true,
+      callOtherAppsScope: 'selected',
+      allowedTargets: [{ appId: 'knowledge-studio' }],
+    })
+    assert.equal((await callerSdk.capabilities.list('knowledge-studio')).capabilities.length, 2)
+
+    // Restrict caller to ONLY searchNotes in knowledge-studio
+    await runtime.capabilitiesService.updatePolicy({
+      appId: callerApp.appId,
+      allowedTargets: [{ appId: 'knowledge-studio', actions: ['searchNotes'] }],
+    })
+    const restrictedList = await callerSdk.capabilities.list('knowledge-studio')
+    assert.deepEqual(
+      restrictedList.capabilities.map((c) => c.action),
+      ['searchNotes'],
+    )
+    const allowedCross = await callerSdk.capabilities.invoke('knowledge-studio', 'searchNotes', {
+      query: 'Governance',
+      vaultPath: vaultDir,
+    })
+    assert.equal(allowedCross.ok, true)
+    await assert.rejects(
+      () => callerSdk.capabilities.invoke('knowledge-studio', 'openNote', { path: 'alpha.md' }),
+      (err) => err.status === 403 && err.code === 'CAPABILITY_FORBIDDEN',
+    )
+
+    // Policy overlay survives app manifest rewrite/repack!
+    const existingManifest = registry.readManifest('knowledge-studio')
+    registry.writeManifest('knowledge-studio', { ...existingManifest, version: '2.2.1' })
+    const afterUpgradePolicy = await runtime.capabilitiesService.getPolicy({
+      appId: 'knowledge-studio',
+    })
+    assert.equal(afterUpgradePolicy.policy.actions.searchNotes.allowPlugins, false)
+
+    // 5. DSH Serious Research Delegation (HTTP Bridge + watchEvents + hidden=false + scoped `delegate_to_dsh` tool)
+    const streamEvents = []
+    const streamAc = new AbortController()
+    const streamJob = (async () => {
+      for await (const ev of runtime.settings.watchEvents(streamAc.signal)) {
+        streamEvents.push(ev)
+      }
+    })()
+    await new Promise((r) => setTimeout(r, 20))
+
+    const researchDir = join(dirs.base, 'research-project-1')
+    const delegated = await callerSdk.dsh.delegateSession({
+      title: '复现 Attention 论文实验',
+      prompt: '请在该目录下搭建最小 PyTorch 复现脚本并运行基准测试',
+      cwd: researchDir,
+      createDir: true,
+      contextSummary: '来自论文阅读 APP：已提取公式 (3) 与超参数表',
+      autoOpen: true,
+    })
+    assert.equal(delegated.ok, true)
+    assert.ok(delegated.session.sessionId)
+    assert.equal(delegated.session.cwd, researchDir)
+    assert.equal(existsSync(researchDir), true, 'delegateSession must auto-create cwd when createDir !== false')
+
+    // Delegated session MUST NOT be in listHiddenSessionIds() (visible in DSH main sidebar!)
+    const hiddenIds = (await runtime.builds.listHiddenSessionIds()).sessionIds
+    assert.equal(
+      hiddenIds.includes(delegated.session.sessionId),
+      false,
+      'delegated DSH session must be visible (hidden: false) and excluded from listHiddenSessionIds()',
+    )
+
+    // GET /v1/dsh/delegated-sessions lists it
+    const listedDelegated = await callerSdk.dsh.listDelegatedSessions()
+    assert.equal(listedDelegated.ok, true)
+    assert.ok(listedDelegated.sessions.some((s) => s.sessionId === delegated.session.sessionId))
+
+    // POST /v1/dsh/open-session pushes open-session event on watchEvents
+    const openResp = await callerSdk.dsh.openSession(delegated.session.sessionId)
+    assert.equal(openResp.ok, true)
+    await new Promise((r) => setTimeout(r, 25))
+    assert.ok(
+      streamEvents.some(
+        (e) => e.type === 'delegated-session-created' && e.session.sessionId === delegated.session.sessionId,
+      ),
+    )
+    assert.ok(
+      streamEvents.filter((e) => e.type === 'open-session' && e.sessionId === delegated.session.sessionId).length >= 2,
+    )
+
+    // 6. Scoped `delegate_to_dsh` tool visibility & execution
+    // Create a hidden APP runtime session for callerApp
+    const appRuntimeSession = await callerSdk.agent.createSession({
+      title: 'App Sidebar Chat',
+      hidden: true,
+    })
+    const appRuntimeAgent = { id: appRuntimeSession.sessionId, session: { id: appRuntimeSession.sessionId } }
+    const regularDshAgent = { id: 'regular-dsh-chat-999', session: { id: 'regular-dsh-chat-999' } }
+    const delegatedDshAgent = { id: delegated.session.sessionId, session: { id: delegated.session.sessionId } }
+
+    assert.equal(mockTools.get(DELEGATE_TO_DSH_TOOL_NAME, undefined), undefined, 'unscoped must NOT see delegate_to_dsh')
+    assert.equal(mockTools.get(DELEGATE_TO_DSH_TOOL_NAME, regularDshAgent), undefined, 'regular DSH chat must NOT see delegate_to_dsh')
+    assert.equal(mockTools.get(DELEGATE_TO_DSH_TOOL_NAME, delegatedDshAgent), undefined, 'delegated DSH session must NOT see delegate_to_dsh')
+
+    const scopedDelegateTool = mockTools.get(DELEGATE_TO_DSH_TOOL_NAME, appRuntimeAgent)
+    assert.ok(scopedDelegateTool, 'APP runtime session with allowDshDelegation=true MUST see delegate_to_dsh')
+
+    const toolResearchDir = join(dirs.base, 'research-from-tool')
+    const toolDelegated = await scopedDelegateTool.execute(
+      {
+        title: 'Tool 触发的深度调研',
+        prompt: '对比三种量化方案',
+        cwd: toolResearchDir,
+      },
+      {
+        callId: 'call-del-1',
+        name: DELEGATE_TO_DSH_TOOL_NAME,
+        arguments: {},
+        agent: appRuntimeAgent,
+        signal: new AbortController().signal,
+      },
+    )
+    assert.equal(toolDelegated.delegated, true)
+    assert.equal(toolDelegated.openAction, 'open-dsh-session')
+    assert.equal(toolDelegated.cwd, toolResearchDir)
+    assert.equal(existsSync(toolResearchDir), true)
+    assert.equal(
+      (await runtime.builds.listHiddenSessionIds()).sessionIds.includes(toolDelegated.sessionId),
+      false,
+    )
+
+    // Disabling allowDshDelegation hides delegate_to_dsh AND returns 403 DSH_DELEGATION_DISABLED on Bridge HTTP!
+    await runtime.capabilitiesService.updatePolicy({
+      appId: callerApp.appId,
+      allowDshDelegation: false,
+    })
+    assert.equal(
+      mockTools.get(DELEGATE_TO_DSH_TOOL_NAME, appRuntimeAgent),
+      undefined,
+      'toggling allowDshDelegation OFF must immediately hide delegate_to_dsh',
+    )
+    await assert.rejects(
+      () => callerSdk.dsh.delegateSession({ prompt: 'should be blocked', cwd: dirs.base }),
+      (err) => err.status === 403 && err.code === 'DSH_DELEGATION_DISABLED',
+    )
+    assert.ok(notifyChangeCount >= 1)
+    assert.ok(mockSessions.size >= 3)
+
+    streamAc.abort()
+    await streamJob.catch(() => {})
   } finally {
     await runtime.dispose()
     await cordisCtx.fiber.dispose()
@@ -5950,6 +6368,294 @@ test('v0.7 E2E regressions: typert-loader coexistence (no duplicate registration
       'nested node_modules inside builtin app subdirectory must still be excluded',
     )
   } finally {
+    dirs.cleanup()
+  }
+})
+
+test('v0.9 Hotkey Enhancements: builtin hotkey protection, composable workflow execution, and AI/fallback workflow planner', async () => {
+  const dirs = makeTempDirs('dsh-hotkey-wf-')
+  const { ctx: mockBacking } = makeMockCtx()
+  const cordisCtx = new Context()
+  cordisCtx.plugin(TypertRegistry)
+  cordisCtx.provide('remoteAccess', { decide: () => ({ kind: 'allow' }) })
+  cordisCtx.plugin(TypertGatewayService, {})
+  cordisCtx.provide('sessionController', mockBacking.sessionController)
+
+  // Mock LLM service that returns a workflow JSON including 1 hallucinated step to verify strict filtering
+  let llmShouldFail = false
+  cordisCtx.provide('llm', {
+    listProviders: () => [{ id: 'deepseek', name: 'DeepSeek' }],
+    listModels: () => [{ id: 'deepseek-v4-flash', name: 'DeepSeek Flash' }],
+    async *stream() {
+      if (llmShouldFail) {
+        throw new Error('simulated LLM unavailable')
+      }
+      const planJson = JSON.stringify({
+        label: '搜索并打开笔记',
+        summary: '先后台检索笔记，再自动打开第一条匹配笔记',
+        steps: [
+          {
+            appId: 'knowledge-studio',
+            action: 'searchNotes',
+            label: '检索匹配笔记',
+            input: { query: 'roadmap', limit: 3 },
+          },
+          {
+            appId: 'fake-hallucinated-app',
+            action: 'deleteEverything',
+            label: 'Hallucinated Step',
+            input: {},
+          },
+          {
+            appId: 'knowledge-studio',
+            action: 'openNote',
+            label: '打开首条结果',
+            input: { path: '{{prev.notes[0].path}}' },
+          },
+        ],
+      })
+      yield { type: 'text-delta', text: planJson }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  })
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const runtime = mountAppCenterServices(cordisCtx, {
+    registry,
+    skipCodesign: true,
+    wakeTimeoutMs: 3000,
+  })
+
+  try {
+    const bridgeInfo = await runtime.bridge.start()
+
+    // 0. Unit check resolveWorkflowTemplate (type preservation + embedded interpolation)
+    const tplCtx = {
+      prev: {
+        appId: 'knowledge-studio',
+        action: 'searchNotes',
+        ok: true,
+        result: { notes: [{ path: 'notes/plan.md', score: 98 }], total: 1 },
+      },
+      steps: [
+        {
+          appId: 'knowledge-studio',
+          action: 'searchNotes',
+          ok: true,
+          result: { notes: [{ path: 'notes/plan.md', score: 98 }], total: 1 },
+        },
+      ],
+    }
+    const resolvedTpl = resolveWorkflowTemplate(
+      {
+        path: '{{prev.notes[0].path}}',
+        score: '{{prev.result.notes[0].score}}',
+        summary: 'Found {{steps[0].total}} note at {{steps[0].result.notes[0].path}}',
+        nested: ['{{prev.total}}'],
+      },
+      tplCtx,
+    )
+    assert.deepEqual(resolvedTpl, {
+      path: 'notes/plan.md',
+      score: 98,
+      summary: 'Found 1 note at notes/plan.md',
+      nested: [1],
+    })
+
+    // 1. Install knowledge-studio (has manifest runtime.hotkeys) & check builtin protection
+    await runtime.apps.installBuiltinApp({
+      builtinId: 'knowledge-studio',
+      displayMode: 'sidebar',
+    })
+    const hotkeys0 = (await runtime.helper.listHotkeys()).hotkeys
+    const builtinHk = hotkeys0.find((h) => h.appId === 'knowledge-studio')
+    assert.ok(builtinHk, 'knowledge-studio default hotkey must be registered')
+    assert.equal(builtinHk.builtin, true)
+    assert.equal(builtinHk.defaultShortcut, builtinHk.shortcut)
+
+    // 1a. Retroactive protection: strip `builtin` & `defaultShortcut` from state.json on disk -> listHotkeys still marks it builtin!
+    const statePath = join(dirs.dataDir, 'state.json')
+    const rawState = JSON.parse(readFileSync(statePath, 'utf8'))
+    rawState.hotkeys = rawState.hotkeys.map((h) => ({
+      id: h.id,
+      appId: h.appId,
+      shortcut: h.shortcut,
+      action: h.action,
+      label: h.label,
+      enabled: h.enabled,
+    }))
+    writeFileSync(statePath, JSON.stringify(rawState, null, 2), 'utf8')
+    const retroHotkeys = (await runtime.helper.listHotkeys()).hotkeys
+    const retroBuiltin = retroHotkeys.find((h) => h.id === builtinHk.id)
+    assert.equal(retroBuiltin?.builtin, true, 'retroactive detection must restore builtin: true')
+    assert.equal(retroBuiltin?.defaultShortcut, builtinHk.defaultShortcut)
+
+    // 1b. Deleting built-in hotkey is FORBIDDEN with app-center/forbidden
+    await assert.rejects(
+      () => runtime.helper.removeHotkey({ id: builtinHk.id }),
+      (err) => remoteErrorOf(err)?.code === 'app-center/forbidden',
+    )
+
+    // 1c. Rebinding & disabling built-in hotkey succeeds AND preserves builtin: true & defaultShortcut!
+    const rebound = await runtime.helper.setHotkey({
+      binding: {
+        id: builtinHk.id,
+        appId: builtinHk.appId,
+        shortcut: 'CommandOrControl+Shift+K',
+        action: builtinHk.action,
+        label: builtinHk.label,
+        enabled: false,
+      },
+    })
+    assert.equal(rebound.binding.shortcut, 'CommandOrControl+Shift+K')
+    assert.equal(rebound.binding.enabled, false)
+    assert.equal(rebound.binding.builtin, true, 'editing built-in hotkey must preserve builtin: true')
+    assert.equal(rebound.binding.defaultShortcut, builtinHk.defaultShortcut)
+
+    // 1d. User-created custom hotkey CAN be created & deleted cleanly
+    const customHk = await runtime.helper.setHotkey({
+      binding: {
+        id: 'knowledge-studio:user-custom-1',
+        appId: 'knowledge-studio',
+        shortcut: 'Alt+Shift+9',
+        action: 'custom',
+        label: 'My Custom Shortcut',
+        enabled: true,
+      },
+    })
+    assert.equal(customHk.binding.builtin, undefined)
+    const removedCustom = await runtime.helper.removeHotkey({ id: 'knowledge-studio:user-custom-1' })
+    assert.equal(removedCustom.removed, true)
+
+    // 2. Multi-step composable workflow hotkey execution (`headless` -> {{prev...}} -> `headless` step 2) + cross-app policy guard
+    const vaultDir = join(dirs.base, 'wf-vault')
+    mkdirSync(vaultDir, { recursive: true })
+    writeFileSync(join(vaultDir, 'roadmap.md'), '# Roadmap\nShip workflow hotkeys!\n', 'utf8')
+
+    const callerApp = registry.createDraftApp({ idea: 'Workflow Caller', name: 'Workflow Caller' })
+    mkdirSync(join(callerApp.appDir, 'handlers'), { recursive: true })
+    writeFileSync(
+      join(callerApp.appDir, 'handlers', 'echo.mjs'),
+      `let buf = ''
+process.stdin.on('data', (c) => (buf += c))
+process.stdin.on('end', () => {
+  const req = JSON.parse(buf)
+  process.stdout.write(JSON.stringify({ ok: true, result: { echoedPath: req.input.path, count: req.input.count } }))
+})
+`,
+      'utf8',
+    )
+    registry.writeManifest(callerApp.appId, {
+      ...callerApp.manifest,
+      provides: {
+        actions: [
+          {
+            name: 'echoNote',
+            title: '回显笔记路径',
+            description: '接收上一步找到的笔记路径并返回',
+            mode: 'headless',
+            handler: 'handlers/echo.mjs',
+            readOnly: true,
+            inputSchema: {
+              type: 'object',
+              properties: {
+                path: { type: 'string' },
+                count: { type: 'integer' },
+              },
+              required: ['path'],
+            },
+          },
+        ],
+      },
+    })
+    await runtime.capabilities.syncApp(callerApp.appId)
+
+    const wfBinding = (
+      await runtime.helper.setHotkey({
+        binding: {
+          id: `${callerApp.appId}:wf-search-echo`,
+          appId: callerApp.appId,
+          shortcut: 'Alt+Shift+W',
+          action: 'workflow',
+          label: '检索并回显',
+          enabled: true,
+          prompt: '先在随记里搜索 roadmap，然后传给 echoNote',
+          steps: [
+            {
+              appId: 'knowledge-studio',
+              action: 'searchNotes',
+              label: '搜索随记',
+              input: { query: 'workflow hotkeys', vaultPath: vaultDir, limit: 5 },
+            },
+            {
+              appId: callerApp.appId,
+              action: 'echoNote',
+              label: '回显结果',
+              input: { path: '{{prev.notes[0].path}}', count: '{{prev.total}}' },
+            },
+          ],
+        },
+      })
+    ).binding
+    assert.equal(wfBinding.steps?.length, 2)
+
+    const execOk = await runtime.bridge.executeHotkeyBinding(wfBinding)
+    assert.equal(execOk.ok, true)
+    assert.equal(execOk.results?.length, 2)
+    assert.equal(execOk.results?.[0]?.result?.notes?.[0]?.path, 'roadmap.md')
+    assert.deepEqual(execOk.results?.[1]?.result, { echoedPath: 'roadmap.md', count: 1 })
+
+    // Block unauthorized cross-app step when caller disables allowCallOtherApps
+    await runtime.capabilitiesService.updatePolicy({
+      appId: callerApp.appId,
+      allowCallOtherApps: false,
+    })
+    const execBlocked = await runtime.bridge.executeHotkeyBinding(wfBinding)
+    assert.equal(execBlocked.ok, false)
+    assert.ok(execBlocked.error?.includes('not allowed'))
+    assert.equal(execBlocked.results?.length, 0)
+
+    // Re-enable caller cross-app calls for planner tests
+    await runtime.capabilitiesService.updatePolicy({
+      appId: callerApp.appId,
+      allowCallOtherApps: true,
+    })
+
+    // 3. AI natural-language planner (`appCenterHelper/planHotkeyWorkflow`)
+    // 3a. With mocked LLM -> uses AI AND strips hallucinated `fake-hallucinated-app/deleteEverything`
+    const aiPlan = await runtime.helper.planHotkeyWorkflow({
+      appId: callerApp.appId,
+      instruction: '在随记搜索 roadmap 笔记并打开第一篇',
+    })
+    assert.equal(aiPlan.usedAi, true)
+    assert.equal(aiPlan.label, '搜索并打开笔记')
+    assert.equal(aiPlan.steps.length, 2, 'hallucinated step must be filtered out')
+    assert.equal(aiPlan.steps[0].appId, 'knowledge-studio')
+    assert.equal(aiPlan.steps[0].action, 'searchNotes')
+    assert.equal(aiPlan.steps[1].appId, 'knowledge-studio')
+    assert.equal(aiPlan.steps[1].action, 'openNote')
+    assert.equal(aiPlan.steps[1].input?.path, '{{prev.notes[0].path}}')
+
+    // 3b. When LLM fails -> deterministic keyword fallback succeeds with usedAi: false
+    llmShouldFail = true
+    const fallbackPlan = await runtime.helper.planHotkeyWorkflow({
+      appId: callerApp.appId,
+      instruction: '搜索并打开笔记',
+    })
+    assert.equal(fallbackPlan.usedAi, false)
+    assert.ok(fallbackPlan.steps.length >= 1)
+    assert.equal(fallbackPlan.steps[0].action, 'searchNotes')
+    if (fallbackPlan.steps.length >= 2) {
+      assert.equal(fallbackPlan.steps[1].action, 'openNote')
+    }
+    assert.ok(bridgeInfo.running)
+  } finally {
+    await runtime.dispose()
+    await cordisCtx.fiber.dispose()
     dirs.cleanup()
   }
 })
