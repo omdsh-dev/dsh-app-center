@@ -170,6 +170,34 @@ export function attachmentsToContextChips(attachments: readonly ContextAttachmen
   }))
 }
 
+/**
+ * Append a generic/quoted `ContextChipItem` (e.g. `quote-*` from `AgentOutputView`)
+ * into composer `ContextAttachment[]`, preserving full `preview` text and deduping
+ * by `id` or identical `content`.
+ */
+export function appendContextChipAttachment(
+  prev: readonly ContextAttachment[],
+  chip: ContextChipItem,
+  fallbackId: string,
+): ContextAttachment[] {
+  const content = (chip.preview || chip.label || '').trim()
+  if (!content) return prev as ContextAttachment[]
+  const nextId = chip.id?.trim() || fallbackId
+  if (prev.some((a) => a.id === nextId || a.content === content)) {
+    return prev as ContextAttachment[]
+  }
+  return [
+    ...prev,
+    {
+      id: nextId,
+      kind: 'text',
+      label: chip.label || content.slice(0, 24),
+      content,
+      ...(chip.meta ? { meta: chip.meta } : {}),
+    },
+  ]
+}
+
 function normalizeTextKey(text: string): string {
   return String(text || '')
     .replace(/\s+/g, ' ')

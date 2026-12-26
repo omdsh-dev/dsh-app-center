@@ -33,9 +33,9 @@
     mod
   ));
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js
+  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js
   var require_react_production = __commonJS({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js"(exports) {
+    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_PORTAL_TYPE = Symbol.for("react.portal");
@@ -485,9 +485,9 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/index.js
+  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/index.js
   var require_react = __commonJS({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/index.js"(exports, module) {
+    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_production();
@@ -497,9 +497,9 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js
+  // ../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js
   var require_scheduler_production = __commonJS({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
+    "../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
       "use strict";
       function push(heap, node) {
         var index = heap.length;
@@ -770,9 +770,9 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js
+  // ../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js
   var require_scheduler = __commonJS({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js"(exports, module) {
+    "../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_scheduler_production();
@@ -782,9 +782,9 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js
+  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js
   var require_react_dom_production = __commonJS({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
+    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
       var React17 = require_react();
       function formatProdErrorMessage(code) {
@@ -939,9 +939,9 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js
+  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js
   var require_react_dom = __commonJS({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js"(exports, module) {
+    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -965,9 +965,9 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js
+  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js
   var require_react_dom_client_production = __commonJS({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
+    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
       var React17 = require_react();
@@ -14511,9 +14511,9 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js
+  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js
   var require_client = __commonJS({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js"(exports, module) {
+    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -14537,9 +14537,9 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js
+  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js
   var require_react_jsx_runtime_production = __commonJS({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
+    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
@@ -14567,9 +14567,9 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js
+  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js
   var require_jsx_runtime = __commonJS({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js"(exports, module) {
+    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_jsx_runtime_production();
@@ -14579,7 +14579,7 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts
   function loadAssetScript(owner, src, file, key) {
     return new Promise((resolve, reject) => {
       const script2 = owner.createElement("script");
@@ -14604,11 +14604,11 @@
     return frame.contentDocument;
   }
   var init_asset_script = __esm({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts"() {
+    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts"() {
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts
   function setGenuiAssetBase(baseURL) {
     embeddedAssetBase = new URL(baseURL, document.baseURI).href.replace(/\/?$/, "/");
   }
@@ -14636,7 +14636,7 @@
   }
   var PLUGIN_ID, ASSET_DIR, embeddedAssetBase, pending;
   var init_asset_loader = __esm({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts"() {
+    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts"() {
       init_asset_script();
       PLUGIN_ID = "@changfenhuang/dsh-genui";
       ASSET_DIR = `/plugins/${PLUGIN_ID}/assets`;
@@ -14644,7 +14644,7 @@
     }
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts
   var scene3d_lazy_exports = {};
   __export(scene3d_lazy_exports, {
     mountScene: () => mountScene
@@ -14654,7 +14654,7 @@
     return api.mountScene(container, scene);
   }
   var init_scene3d_lazy = __esm({
-    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts"() {
+    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts"() {
       init_asset_loader();
     }
   });
@@ -16545,12 +16545,25 @@
     error = null,
     locale = "zh",
     className,
-    formClassName
+    formClassName,
+    inputRef
   }) {
     const [internalValue, setInternalValue] = (0, import_react4.useState)(defaultValue);
     const isControlled = value !== void 0;
     const text2 = isControlled ? value : internalValue;
     const textareaRef = (0, import_react4.useRef)(null);
+    const setTextareaEl = (0, import_react4.useCallback)(
+      (el) => {
+        textareaRef.current = el;
+        if (typeof inputRef === "function") {
+          inputRef(el);
+        } else if (inputRef && "current" in inputRef) {
+          ;
+          inputRef.current = el;
+        }
+      },
+      [inputRef]
+    );
     const isCompactRect = variant === "compact-rect";
     const isHero = variant === "hero";
     const minTextareaH = resolveMinTextareaHeight(variant, minRows);
@@ -16726,7 +16739,7 @@
     const renderTextarea = () => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "textarea",
       {
-        ref: textareaRef,
+        ref: setTextareaEl,
         rows: resolvedRows,
         className: isCompactRect ? "dui-composer-textarea dui-dock-textarea" : "dui-composer-textarea",
         value: text2,
@@ -19189,6 +19202,178 @@
 
   // ../../packages/dsh-app-ui/src/AgentOutputView.tsx
   var import_jsx_runtime9 = __toESM(require_jsx_runtime(), 1);
+  var DEFAULT_MAX_QUOTE_PREVIEW_CHARS = 2400;
+  var MIN_SELECTION_QUOTE_CHARS = 2;
+  var SELECTION_SCROLL_DISMISS_PX = 8;
+  var ASSISTANT_SELECTABLE_SELECTOR = ".dui-turn-final, .dui-latest-text, .dui-step-thought-inline, .dui-l4-well";
+  var USER_SELECTABLE_SELECTOR = ".dui-user-bubble-text";
+  var ALL_SELECTABLE_SELECTOR = `${ASSISTANT_SELECTABLE_SELECTOR}, ${USER_SELECTABLE_SELECTOR}`;
+  var IGNORED_SELECTION_SELECTOR = 'input, textarea, select, button, [contenteditable="true"], .dui-selection-popover, .dui-user-attachments';
+  function buildSelectionQuoteChip(rawText, options) {
+    const normalized = String(rawText ?? "").replace(/\r\n/g, "\n").trim();
+    if (normalized.length < MIN_SELECTION_QUOTE_CHARS) return null;
+    const locale = options?.locale === "en" ? "en" : "zh";
+    const source = options?.source === "user" ? "user" : "assistant";
+    const maxPreviewChars = typeof options?.maxPreviewChars === "number" && Number.isFinite(options.maxPreviewChars) && options.maxPreviewChars >= MIN_SELECTION_QUOTE_CHARS ? Math.floor(options.maxPreviewChars) : DEFAULT_MAX_QUOTE_PREVIEW_CHARS;
+    const preview = normalized.length > maxPreviewChars ? `${normalized.slice(0, maxPreviewChars - 1).trimEnd()}\u2026` : normalized;
+    const singleLine = normalized.replace(/\s+/g, " ").trim();
+    const maxSnippetLen = locale === "en" ? 22 : 18;
+    const snippet = singleLine.length > maxSnippetLen ? `${singleLine.slice(0, maxSnippetLen).trimEnd()}\u2026` : singleLine;
+    const label = locale === "en" ? `Quote: "${snippet}"` : `\u5F15\u7528\uFF1A\u300C${snippet}\u300D`;
+    const meta = source === "user" ? locale === "en" ? "Snippet" : "\u5BF9\u8BDD\u7247\u6BB5" : locale === "en" ? "AI reply" : "AI \u56DE\u590D";
+    const timestamp = typeof options?.now === "number" && Number.isFinite(options.now) ? Math.floor(options.now) : Date.now();
+    const id = options?.id && options.id.trim().length > 0 ? options.id.trim() : `quote-${timestamp}`;
+    return {
+      id,
+      kind: "text",
+      label,
+      preview,
+      meta
+    };
+  }
+  function prependQuotedChipsToMessage(message, chips, locale = "zh") {
+    if (!chips || chips.length === 0) return message;
+    const blocks = [];
+    for (const chip of chips) {
+      if (!chip) continue;
+      const raw = String(chip.preview ?? chip.label ?? "").replace(/\r\n/g, "\n").trim();
+      if (!raw) continue;
+      const quoted = raw.split("\n").map((line) => line.length > 0 ? `> ${line}` : ">").join("\n");
+      blocks.push(quoted);
+    }
+    if (blocks.length === 0) return message;
+    const header = locale === "en" ? "[Quoted excerpt]" : "\u3010\u5F15\u7528\u5BF9\u8BDD\u7247\u6BB5\u3011";
+    const quoteBlock = `${header}
+${blocks.join("\n\n")}`;
+    const trimmedMsg = message.trim();
+    if (!trimmedMsg) return quoteBlock;
+    return `${quoteBlock}
+
+${message}`;
+  }
+  function computeSelectionPopoverPosition(opts) {
+    const {
+      selectionRect,
+      containerRect,
+      viewportWidth,
+      viewportHeight,
+      popoverWidth = 176,
+      popoverHeight = 34,
+      gap = 8,
+      margin = 8
+    } = opts;
+    const minX = Math.max(containerRect.left + margin, margin);
+    const maxX = Math.min(containerRect.right - margin, viewportWidth - margin);
+    const minY = Math.max(containerRect.top + margin, margin);
+    const maxY = Math.min(containerRect.bottom - margin, viewportHeight - margin);
+    const anchorCenterX = selectionRect.left + selectionRect.width / 2;
+    const desiredLeft = anchorCenterX - popoverWidth / 2;
+    const clampedViewportLeft = Math.min(
+      Math.max(desiredLeft, minX),
+      Math.max(minX, maxX - popoverWidth)
+    );
+    const aboveTop = selectionRect.top - popoverHeight - gap;
+    const belowTop = selectionRect.bottom + gap;
+    let placement = "above";
+    let desiredTop = aboveTop;
+    if (aboveTop < minY && belowTop + popoverHeight <= maxY) {
+      placement = "below";
+      desiredTop = belowTop;
+    } else if (aboveTop < minY && belowTop + popoverHeight > maxY) {
+      placement = "below";
+      desiredTop = minY;
+    }
+    const clampedViewportTop = Math.min(
+      Math.max(desiredTop, minY),
+      Math.max(minY, maxY - popoverHeight)
+    );
+    return {
+      left: Math.round(clampedViewportLeft - containerRect.left),
+      top: Math.round(clampedViewportTop - containerRect.top),
+      placement
+    };
+  }
+  function nodeToElement(node) {
+    if (!node) return null;
+    return node.nodeType === 1 ? node : node.parentElement;
+  }
+  function readValidStreamSelection(streamEl) {
+    if (!streamEl || typeof window === "undefined" || typeof window.getSelection !== "function") {
+      return null;
+    }
+    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+    if (activeEl && streamEl.contains(activeEl) && activeEl.matches('input, textarea, select, [contenteditable="true"]')) {
+      return null;
+    }
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+    const cleanText = sel.toString().replace(/\r\n/g, "\n").trim();
+    if (cleanText.length < MIN_SELECTION_QUOTE_CHARS) return null;
+    const range = sel.getRangeAt(0);
+    if (!streamEl.contains(range.startContainer) || !streamEl.contains(range.endContainer)) {
+      return null;
+    }
+    const startEl = nodeToElement(range.startContainer);
+    const endEl = nodeToElement(range.endContainer);
+    if (!startEl || !endEl) return null;
+    if (startEl.closest(IGNORED_SELECTION_SELECTOR)) return null;
+    if (endEl.closest(IGNORED_SELECTION_SELECTOR) && (range.endOffset > 0 || startEl === endEl)) {
+      return null;
+    }
+    const startRegion = startEl.closest(ALL_SELECTABLE_SELECTOR);
+    const endRegion = endEl.closest(ALL_SELECTABLE_SELECTOR);
+    if (!startRegion && !endRegion) return null;
+    const startInUser = Boolean(startEl.closest(USER_SELECTABLE_SELECTOR));
+    const endInUser = Boolean(endEl.closest(USER_SELECTABLE_SELECTOR));
+    const startInAssistant = Boolean(startEl.closest(ASSISTANT_SELECTABLE_SELECTOR));
+    const endInAssistant = Boolean(endEl.closest(ASSISTANT_SELECTABLE_SELECTOR));
+    const source = startInUser && !endInAssistant || endInUser && !startInAssistant ? "user" : "assistant";
+    let rawRect = range.getBoundingClientRect();
+    if (rawRect.width === 0 && rawRect.height === 0) {
+      const rects = range.getClientRects();
+      if (rects.length > 0) {
+        rawRect = rects[0];
+      }
+    }
+    if (rawRect.width === 0 && rawRect.height === 0) return null;
+    return {
+      text: cleanText,
+      source,
+      rect: {
+        left: rawRect.left,
+        top: rawRect.top,
+        right: rawRect.right,
+        bottom: rawRect.bottom,
+        width: rawRect.width,
+        height: rawRect.height
+      }
+    };
+  }
+  async function copyTextToClipboard(text2) {
+    let copied = false;
+    const dshCopy = globalThis.DSHApp?.system?.copyText;
+    if (typeof dshCopy === "function") {
+      try {
+        await dshCopy(text2);
+        copied = true;
+      } catch {
+      }
+    }
+    const clip = typeof navigator !== "undefined" ? navigator.clipboard : void 0;
+    if (clip && typeof clip.writeText === "function") {
+      try {
+        await clip.writeText(text2);
+        copied = true;
+      } catch {
+      }
+    }
+    if (!copied && typeof document !== "undefined" && typeof document.execCommand === "function") {
+      try {
+        document.execCommand("copy");
+      } catch {
+      }
+    }
+  }
   function stripSystemReminders(text2, options) {
     let out = String(text2 ?? "");
     if (!out) return "";
@@ -20477,6 +20662,7 @@ ${vis.content}
     contextChips,
     onRemoveContextChip,
     onAddContextChip,
+    enableSelectionQuote,
     showComposer = true,
     inputValue,
     defaultInputValue = "",
@@ -20505,11 +20691,21 @@ ${vis.content}
   }) {
     const effectiveMode = mode ?? (Array.isArray(messages) ? "chat" : "build");
     const effectiveFoldCompleted = foldCompletedTurns !== void 0 ? foldCompletedTurns : stepDisplayMode !== "detailed";
+    const selectionQuoteEnabled = enableSelectionQuote !== void 0 ? enableSelectionQuote : Boolean(showComposer || onAddContextChip);
     const [historyOpen, setHistoryOpen] = (0, import_react9.useState)(false);
     const [userScrolledUp, setUserScrolledUp] = (0, import_react9.useState)(false);
+    const [internalQuoteChips, setInternalQuoteChips] = (0, import_react9.useState)([]);
+    const [selectionPopover, setSelectionPopover] = (0, import_react9.useState)(null);
+    const stageRef = (0, import_react9.useRef)(null);
     const scrollerRef = (0, import_react9.useRef)(null);
+    const streamRef = (0, import_react9.useRef)(null);
+    const popoverRef = (0, import_react9.useRef)(null);
+    const composerTextareaRef = (0, import_react9.useRef)(null);
     const historyMenuRef = (0, import_react9.useRef)(null);
     const hadAskRef = (0, import_react9.useRef)(false);
+    const pointerDownInStreamRef = (0, import_react9.useRef)(false);
+    const quoteSeqRef = (0, import_react9.useRef)(0);
+    const scrollOriginRef = (0, import_react9.useRef)({ scrollTop: 0, scrollLeft: 0, winY: 0, winX: 0 });
     const scrollToBottom = (0, import_react9.useCallback)((smooth = false) => {
       const el = scrollerRef.current;
       if (!el) return;
@@ -20564,7 +20760,217 @@ ${vis.content}
       if (!el) return;
       const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
       setUserScrolledUp(distanceFromBottom > 72);
+      if (selectionPopover) {
+        const origin = scrollOriginRef.current;
+        if (Math.abs(el.scrollTop - origin.scrollTop) >= SELECTION_SCROLL_DISMISS_PX || Math.abs(el.scrollLeft - origin.scrollLeft) >= SELECTION_SCROLL_DISMISS_PX) {
+          setSelectionPopover(null);
+        }
+      }
     };
+    const evaluateSelectionPopover = (0, import_react9.useCallback)(() => {
+      if (!selectionQuoteEnabled) return;
+      const found = readValidStreamSelection(streamRef.current);
+      const stageEl = stageRef.current;
+      if (!found || !stageEl) {
+        setSelectionPopover(null);
+        return;
+      }
+      const stageRect = stageEl.getBoundingClientRect();
+      const popWidth = popoverRef.current?.offsetWidth || (locale === "en" ? 190 : 176);
+      const popHeight = popoverRef.current?.offsetHeight || 34;
+      const pos = computeSelectionPopoverPosition({
+        selectionRect: found.rect,
+        containerRect: {
+          left: stageRect.left,
+          top: stageRect.top,
+          right: stageRect.right,
+          bottom: stageRect.bottom,
+          width: stageRect.width,
+          height: stageRect.height
+        },
+        viewportWidth: typeof window !== "undefined" ? window.innerWidth : stageRect.width,
+        viewportHeight: typeof window !== "undefined" ? window.innerHeight : stageRect.height,
+        popoverWidth: popWidth,
+        popoverHeight: popHeight
+      });
+      scrollOriginRef.current = {
+        scrollTop: scrollerRef.current?.scrollTop ?? 0,
+        scrollLeft: scrollerRef.current?.scrollLeft ?? 0,
+        winY: typeof window !== "undefined" ? window.scrollY : 0,
+        winX: typeof window !== "undefined" ? window.scrollX : 0
+      };
+      setSelectionPopover({
+        text: found.text,
+        source: found.source,
+        selectionRect: found.rect,
+        left: pos.left,
+        top: pos.top,
+        placement: pos.placement
+      });
+    }, [locale, selectionQuoteEnabled]);
+    (0, import_react9.useEffect)(() => {
+      if (!selectionQuoteEnabled) {
+        setSelectionPopover(null);
+      }
+    }, [selectionQuoteEnabled]);
+    (0, import_react9.useEffect)(() => {
+      if (!selectionQuoteEnabled) return void 0;
+      const onDocMouseUp = () => {
+        if (!pointerDownInStreamRef.current) return;
+        pointerDownInStreamRef.current = false;
+        window.requestAnimationFrame(() => {
+          evaluateSelectionPopover();
+        });
+      };
+      document.addEventListener("mouseup", onDocMouseUp);
+      return () => {
+        document.removeEventListener("mouseup", onDocMouseUp);
+      };
+    }, [evaluateSelectionPopover, selectionQuoteEnabled]);
+    (0, import_react9.useEffect)(() => {
+      if (!selectionPopover || !popoverRef.current || !stageRef.current) return;
+      const popW = popoverRef.current.offsetWidth;
+      const popH = popoverRef.current.offsetHeight;
+      if (popW <= 0 || popH <= 0) return;
+      const stageRect = stageRef.current.getBoundingClientRect();
+      const next = computeSelectionPopoverPosition({
+        selectionRect: selectionPopover.selectionRect,
+        containerRect: {
+          left: stageRect.left,
+          top: stageRect.top,
+          right: stageRect.right,
+          bottom: stageRect.bottom,
+          width: stageRect.width,
+          height: stageRect.height
+        },
+        viewportWidth: typeof window !== "undefined" ? window.innerWidth : stageRect.width,
+        viewportHeight: typeof window !== "undefined" ? window.innerHeight : stageRect.height,
+        popoverWidth: popW,
+        popoverHeight: popH
+      });
+      if (Math.abs(next.left - selectionPopover.left) > 1 || Math.abs(next.top - selectionPopover.top) > 1 || next.placement !== selectionPopover.placement) {
+        setSelectionPopover(
+          (prev) => prev ? {
+            ...prev,
+            left: next.left,
+            top: next.top,
+            placement: next.placement
+          } : null
+        );
+      }
+    }, [selectionPopover]);
+    (0, import_react9.useEffect)(() => {
+      if (!selectionPopover) return void 0;
+      const onMouseDown = (ev) => {
+        if (popoverRef.current && popoverRef.current.contains(ev.target)) {
+          return;
+        }
+        setSelectionPopover(null);
+      };
+      const onKeyDown = (ev) => {
+        if (ev.key === "Escape") {
+          setSelectionPopover(null);
+        }
+      };
+      const onSelectionChange = () => {
+        const sel = typeof window !== "undefined" ? window.getSelection?.() : null;
+        if (!sel || sel.isCollapsed || sel.toString().trim().length < MIN_SELECTION_QUOTE_CHARS) {
+          setSelectionPopover(null);
+        }
+      };
+      const onWindowScroll = () => {
+        const origin = scrollOriginRef.current;
+        if (Math.abs(window.scrollY - origin.winY) >= SELECTION_SCROLL_DISMISS_PX || Math.abs(window.scrollX - origin.winX) >= SELECTION_SCROLL_DISMISS_PX) {
+          setSelectionPopover(null);
+        }
+      };
+      const onResize = () => {
+        setSelectionPopover(null);
+      };
+      document.addEventListener("mousedown", onMouseDown);
+      document.addEventListener("keydown", onKeyDown);
+      document.addEventListener("selectionchange", onSelectionChange);
+      window.addEventListener("scroll", onWindowScroll, { passive: true });
+      window.addEventListener("resize", onResize);
+      return () => {
+        document.removeEventListener("mousedown", onMouseDown);
+        document.removeEventListener("keydown", onKeyDown);
+        document.removeEventListener("selectionchange", onSelectionChange);
+        window.removeEventListener("scroll", onWindowScroll);
+        window.removeEventListener("resize", onResize);
+      };
+    }, [selectionPopover]);
+    const focusComposerInput = (0, import_react9.useCallback)(() => {
+      const focusNow = () => {
+        const el = composerTextareaRef.current;
+        if (!el || el.disabled) return;
+        el.focus();
+        const end = el.value.length;
+        try {
+          el.setSelectionRange(end, end);
+        } catch {
+        }
+      };
+      focusNow();
+      if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(() => {
+          if (composerTextareaRef.current && typeof document !== "undefined" && document.activeElement !== composerTextareaRef.current) {
+            focusNow();
+          }
+        });
+      }
+    }, []);
+    const handleCopySelection = (0, import_react9.useCallback)(() => {
+      if (!selectionPopover) return;
+      const textToCopy = selectionPopover.text;
+      setSelectionPopover(null);
+      void copyTextToClipboard(textToCopy);
+    }, [selectionPopover]);
+    const handleQuoteSelectionToChat = (0, import_react9.useCallback)(() => {
+      if (!selectionPopover) return;
+      const now = Date.now();
+      quoteSeqRef.current += 1;
+      const baseChip = buildSelectionQuoteChip(selectionPopover.text, {
+        source: selectionPopover.source,
+        locale,
+        now
+      });
+      setSelectionPopover(null);
+      if (typeof window !== "undefined") {
+        try {
+          window.getSelection?.()?.removeAllRanges();
+        } catch {
+        }
+      }
+      if (!baseChip) return;
+      if (onAddContextChip) {
+        onAddContextChip(baseChip);
+      } else {
+        setInternalQuoteChips((prev) => {
+          if (prev.some((item) => item.preview === baseChip.preview)) {
+            return prev;
+          }
+          const uniqueId = prev.some((item) => item.id === baseChip.id) ? `${baseChip.id}-${quoteSeqRef.current}` : baseChip.id;
+          return [...prev, uniqueId === baseChip.id ? baseChip : { ...baseChip, id: uniqueId }];
+        });
+      }
+      focusComposerInput();
+    }, [focusComposerInput, locale, onAddContextChip, selectionPopover]);
+    const mergedContextChips = (0, import_react9.useMemo)(() => {
+      if (internalQuoteChips.length === 0) return contextChips;
+      if (!contextChips || contextChips.length === 0) return internalQuoteChips;
+      return [...contextChips, ...internalQuoteChips];
+    }, [contextChips, internalQuoteChips]);
+    const handleRemoveMergedContextChip = (0, import_react9.useCallback)(
+      (id) => {
+        if (internalQuoteChips.some((c) => c.id === id)) {
+          setInternalQuoteChips((prev) => prev.filter((c) => c.id !== id));
+          return;
+        }
+        onRemoveContextChip?.(id);
+      },
+      [internalQuoteChips, onRemoveContextChip]
+    );
     const shouldShowHeader = showHeader !== void 0 ? showHeader : Boolean(
       threadTitle || scopeLabel || sessions && sessions.length > 0 || onNewSession || onSelectSession || headerActions
     );
@@ -20594,9 +21000,14 @@ ${vis.content}
       (text2, sendMode) => {
         if (!onSend) return;
         setUserScrolledUp(false);
+        if (!onAddContextChip && internalQuoteChips.length > 0) {
+          const composed = prependQuotedChipsToMessage(text2, internalQuoteChips, locale);
+          setInternalQuoteChips([]);
+          return onSend(composed, sendMode);
+        }
         return onSend(text2, sendMode);
       },
-      [onSend]
+      [internalQuoteChips, locale, onAddContextChip, onSend]
     );
     const lastEntry = groupedEntries.length > 0 ? groupedEntries[groupedEntries.length - 1] : null;
     const lastEntryIsStreamingTurn = lastEntry !== null && lastEntry.kind === "assistant-turn" && lastEntry.streaming;
@@ -20737,99 +21148,147 @@ ${vis.content}
               )
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-stream-stage", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { ref: scrollerRef, className: "dui-stream-scroll", onScroll: handleScroll, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-stream", children: [
-              lastError && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-notice", "data-kind": "error", role: "alert", children: lastError }),
-              notice && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                "p",
-                {
-                  className: "dui-notice",
-                  "data-kind": notice.kind,
-                  role: notice.kind === "error" ? "alert" : "status",
-                  children: notice.text
-                }
-              ),
-              hasUnifiedMessages ? (
-                /* Unified 4-Layer Multi-Turn Stream (shared by BOTH chat & build / quick-edit!) */
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-messages", children: [
-                  groupedEntries.map((entry, idx) => {
-                    if (entry.kind === "user") {
-                      const attachments = entry.message.attachments;
-                      const hasAttachments = Boolean(attachments && attachments.length > 0);
-                      return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-user-bubble", children: [
-                        hasAttachments && attachments && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                          "div",
-                          {
-                            className: "dui-user-attachments",
-                            role: "list",
-                            "aria-label": locale === "en" ? "Message attachments" : "\u6D88\u606F\u9644\u4EF6",
-                            children: attachments.map((chip) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
-                              "span",
-                              {
-                                className: "dui-user-attachment-chip",
-                                "data-kind": chip.kind || "text",
-                                role: "listitem",
-                                title: chip.preview || chip.label,
-                                children: [
-                                  chip.imageUrl ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                                    "img",
-                                    {
-                                      className: "dui-context-chip-thumb",
-                                      src: chip.imageUrl,
-                                      alt: ""
-                                    }
-                                  ) : chip.kind === "image" || chip.kind === "region" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ImageIcon, { size: 11, className: "dui-context-chip-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(FileTextIcon, { size: 11, className: "dui-context-chip-icon" }),
-                                  /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-context-chip-label", children: chip.label }),
-                                  chip.meta && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-context-chip-meta dui-num", children: chip.meta })
-                                ]
-                              },
-                              chip.id
-                            ))
-                          }
-                        ),
-                        entry.text && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-bubble-text", children: entry.text })
-                      ] }) }, entry.id);
-                    }
-                    if (entry.kind === "system") {
-                      return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-system-note", role: "note", children: entry.text }, entry.id);
-                    }
-                    const isTailTurn = idx === groupedEntries.length - 1;
-                    return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                      AssistantTurnView,
-                      {
-                        turn: entry,
-                        locale,
-                        foldCompletedTurns: effectiveFoldCompleted,
-                        collapsedReplyMode,
-                        timelineAutoCollapse,
-                        liveActivity: isTailTurn ? liveActivity : void 0,
-                        elapsedSec: isTailTurn ? elapsedSec : void 0,
-                        renderMath,
-                        renderVisualBlock,
-                        onCitationClick
-                      },
-                      entry.id
-                    );
-                  }),
-                  showLiveActivityBar && !lastEntryIsStreamingTurn && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                    LiveProcessPlaceholder,
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { ref: stageRef, className: "dui-stream-stage", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { ref: scrollerRef, className: "dui-stream-scroll", onScroll: handleScroll, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+              "div",
+              {
+                ref: streamRef,
+                className: "dui-stream",
+                onMouseDown: selectionQuoteEnabled ? () => {
+                  pointerDownInStreamRef.current = true;
+                } : void 0,
+                onKeyUp: selectionQuoteEnabled ? (ev) => {
+                  if (ev.shiftKey || ev.key === "a" || ev.key === "A") {
+                    window.requestAnimationFrame(() => evaluateSelectionPopover());
+                  }
+                } : void 0,
+                children: [
+                  lastError && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-notice", "data-kind": "error", role: "alert", children: lastError }),
+                  notice && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                    "p",
                     {
-                      liveActivity,
-                      elapsedSec,
-                      locale
+                      className: "dui-notice",
+                      "data-kind": notice.kind,
+                      role: notice.kind === "error" ? "alert" : "status",
+                      children: notice.text
                     }
                   ),
-                  approvalNode,
-                  askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
-                    renderTopLevelTimeline(),
-                    renderCompletionCard()
-                  ] })
-                ] })
-              ) : effectiveMode === "build" ? (
-                /* Initial Build Stream before first polled messages arrive (uses exact same 4-layer DSH primitives) */
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
-                  cleanInitialPrompt && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-bubble", children: cleanInitialPrompt }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-ai-block", children: [
+                  hasUnifiedMessages ? (
+                    /* Unified 4-Layer Multi-Turn Stream (shared by BOTH chat & build / quick-edit!) */
+                    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-messages", children: [
+                      groupedEntries.map((entry, idx) => {
+                        if (entry.kind === "user") {
+                          const attachments = entry.message.attachments;
+                          const hasAttachments = Boolean(attachments && attachments.length > 0);
+                          return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-user-bubble", children: [
+                            hasAttachments && attachments && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                              "div",
+                              {
+                                className: "dui-user-attachments",
+                                role: "list",
+                                "aria-label": locale === "en" ? "Message attachments" : "\u6D88\u606F\u9644\u4EF6",
+                                children: attachments.map((chip) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+                                  "span",
+                                  {
+                                    className: "dui-user-attachment-chip",
+                                    "data-kind": chip.kind || "text",
+                                    role: "listitem",
+                                    title: chip.preview || chip.label,
+                                    children: [
+                                      chip.imageUrl ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                                        "img",
+                                        {
+                                          className: "dui-context-chip-thumb",
+                                          src: chip.imageUrl,
+                                          alt: ""
+                                        }
+                                      ) : chip.kind === "image" || chip.kind === "region" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ImageIcon, { size: 11, className: "dui-context-chip-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(FileTextIcon, { size: 11, className: "dui-context-chip-icon" }),
+                                      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-context-chip-label", children: chip.label }),
+                                      chip.meta && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-context-chip-meta dui-num", children: chip.meta })
+                                    ]
+                                  },
+                                  chip.id
+                                ))
+                              }
+                            ),
+                            entry.text && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-bubble-text", children: entry.text })
+                          ] }) }, entry.id);
+                        }
+                        if (entry.kind === "system") {
+                          return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-system-note", role: "note", children: entry.text }, entry.id);
+                        }
+                        const isTailTurn = idx === groupedEntries.length - 1;
+                        return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                          AssistantTurnView,
+                          {
+                            turn: entry,
+                            locale,
+                            foldCompletedTurns: effectiveFoldCompleted,
+                            collapsedReplyMode,
+                            timelineAutoCollapse,
+                            liveActivity: isTailTurn ? liveActivity : void 0,
+                            elapsedSec: isTailTurn ? elapsedSec : void 0,
+                            renderMath,
+                            renderVisualBlock,
+                            onCitationClick
+                          },
+                          entry.id
+                        );
+                      }),
+                      showLiveActivityBar && !lastEntryIsStreamingTurn && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                        LiveProcessPlaceholder,
+                        {
+                          liveActivity,
+                          elapsedSec,
+                          locale
+                        }
+                      ),
+                      approvalNode,
+                      askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
+                        renderTopLevelTimeline(),
+                        renderCompletionCard()
+                      ] })
+                    ] })
+                  ) : effectiveMode === "build" ? (
+                    /* Initial Build Stream before first polled messages arrive (uses exact same 4-layer DSH primitives) */
+                    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
+                      cleanInitialPrompt && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-bubble", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-bubble-text", children: cleanInitialPrompt }) }) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-ai-block", children: [
+                        showLiveActivityBar && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                          LiveProcessPlaceholder,
+                          {
+                            liveActivity,
+                            elapsedSec,
+                            locale
+                          }
+                        ),
+                        approvalNode,
+                        askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
+                          renderTopLevelTimeline(),
+                          trimmedAssistant ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                            "div",
+                            {
+                              className: "dui-latest-text",
+                              role: "region",
+                              "aria-label": locale === "en" ? "Latest reply" : "\u6700\u65B0\u56DE\u590D",
+                              children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                                MarkdownRich,
+                                {
+                                  text: trimmedAssistant,
+                                  locale,
+                                  streaming: isRunning,
+                                  renderMath,
+                                  renderVisualBlock,
+                                  onCitationClick
+                                }
+                              )
+                            }
+                          ) : fallbackNarrative ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-ai-prose", children: fallbackNarrative }) : null,
+                          renderCompletionCard()
+                        ] })
+                      ] })
+                    ] })
+                  ) : isRunning ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-messages", children: [
                     showLiveActivityBar && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
                       LiveProcessPlaceholder,
                       {
@@ -20838,60 +21297,73 @@ ${vis.content}
                         locale
                       }
                     ),
+                    renderTopLevelTimeline(),
                     approvalNode,
-                    askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
-                      renderTopLevelTimeline(),
-                      trimmedAssistant ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                        "div",
-                        {
-                          className: "dui-latest-text",
-                          role: "region",
-                          "aria-label": locale === "en" ? "Latest reply" : "\u6700\u65B0\u56DE\u590D",
-                          children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                            MarkdownRich,
-                            {
-                              text: trimmedAssistant,
-                              locale,
-                              streaming: isRunning,
-                              renderMath,
-                              renderVisualBlock,
-                              onCitationClick
-                            }
-                          )
-                        }
-                      ) : fallbackNarrative ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-ai-prose", children: fallbackNarrative }) : null,
-                      renderCompletionCard()
-                    ] })
+                    askNode
+                  ] }) : emptyState2 ? emptyState2 : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-empty", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-chat-empty-badge", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(SparklesIcon, { size: 16 }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-chat-empty-title", children: emptyTitle || (locale === "en" ? "Ask anything" : "\u5F00\u59CB\u5BF9\u8BDD") }),
+                    emptyDescription && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-chat-empty-desc", children: emptyDescription }),
+                    quickPrompts && quickPrompts.length > 0 && onSend && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-quick-prompts", children: quickPrompts.map((qp) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                      "button",
+                      {
+                        type: "button",
+                        className: "dui-quick-prompt-btn",
+                        onClick: () => void onSend(qp.prompt),
+                        children: qp.label
+                      },
+                      qp.id
+                    )) })
                   ] })
-                ] })
-              ) : isRunning ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-messages", children: [
-                showLiveActivityBar && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                  LiveProcessPlaceholder,
-                  {
-                    liveActivity,
-                    elapsedSec,
-                    locale
-                  }
-                ),
-                renderTopLevelTimeline(),
-                approvalNode,
-                askNode
-              ] }) : emptyState2 ? emptyState2 : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-empty", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-chat-empty-badge", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(SparklesIcon, { size: 16 }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-chat-empty-title", children: emptyTitle || (locale === "en" ? "Ask anything" : "\u5F00\u59CB\u5BF9\u8BDD") }),
-                emptyDescription && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-chat-empty-desc", children: emptyDescription }),
-                quickPrompts && quickPrompts.length > 0 && onSend && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-quick-prompts", children: quickPrompts.map((qp) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                  "button",
-                  {
-                    type: "button",
-                    className: "dui-quick-prompt-btn",
-                    onClick: () => void onSend(qp.prompt),
-                    children: qp.label
-                  },
-                  qp.id
-                )) })
-              ] })
-            ] }) }),
+                ]
+              }
+            ) }),
+            selectionQuoteEnabled && selectionPopover && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+              "div",
+              {
+                ref: popoverRef,
+                className: "dui-selection-popover",
+                role: "toolbar",
+                "aria-label": locale === "en" ? "Selection actions" : "\u5212\u8BCD\u64CD\u4F5C",
+                "data-placement": selectionPopover.placement,
+                style: {
+                  left: `${selectionPopover.left}px`,
+                  top: `${selectionPopover.top}px`
+                },
+                onMouseDown: (ev) => ev.preventDefault(),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      className: "dui-selection-popover-btn dui-selection-popover-btn-primary",
+                      "data-action": "quote",
+                      "aria-label": locale === "en" ? "Add to chat" : "\u6DFB\u52A0\u5230\u5BF9\u8BDD",
+                      onClick: handleQuoteSelectionToChat,
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(PlusIcon, { size: 12 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: locale === "en" ? "Add to chat" : "\u6DFB\u52A0\u5230\u5BF9\u8BDD" })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-selection-popover-sep", "aria-hidden": "true" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      className: "dui-selection-popover-btn",
+                      "data-action": "copy",
+                      "aria-label": locale === "en" ? "Copy" : "\u590D\u5236",
+                      onClick: handleCopySelection,
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(CopyIcon, { size: 12 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: locale === "en" ? "Copy" : "\u590D\u5236" })
+                      ]
+                    }
+                  )
+                ]
+              }
+            ),
             userScrolledUp && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
               "button",
               {
@@ -20909,6 +21381,7 @@ ${vis.content}
           showComposer && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-composer-dock", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-composer-anchor", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
             ChatComposer,
             {
+              inputRef: composerTextareaRef,
               value: inputValue,
               defaultValue: defaultInputValue,
               onChange: onInputChange,
@@ -20920,8 +21393,8 @@ ${vis.content}
               stopping,
               onSend: handleComposerSend,
               onStop,
-              contextChips,
-              onRemoveContextChip,
+              contextChips: mergedContextChips,
+              onRemoveContextChip: onRemoveContextChip || internalQuoteChips.length > 0 ? handleRemoveMergedContextChip : void 0,
               onAddContextChip,
               triggers,
               triggerPlacement,
@@ -28969,10 +29442,10 @@ ${text2.slice(0, 2600)}`);
   // src/VisualQaSidebar.tsx
   var import_react58 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
   var import_react14 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.mjs
+  // ../../node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.mjs
   var ParseError = class _ParseError extends Error {
     // The underlying error message without any context added.
     constructor(message, token) {
@@ -43470,7 +43943,7 @@ ${text2.slice(0, 2600)}`);
     __domTree
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
   var GenuiBlock_default = {
     block: "GenuiBlock_block",
     panel: "GenuiBlock_panel",
@@ -43857,7 +44330,7 @@ ${text2.slice(0, 2600)}`);
     blocksCellPlain: "GenuiBlock_blocksCellPlain"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
   function inEnum(value, values) {
     return typeof value === "string" && values.includes(value);
   }
@@ -43901,7 +44374,7 @@ ${text2.slice(0, 2600)}`);
     return value === void 0 ? {} : { [key]: value };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/file-link.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/file-link.ts
   function parseFileLink(value) {
     if (value.length > 2048) return void 0;
     const hash = value.indexOf("#");
@@ -43930,7 +44403,7 @@ ${text2.slice(0, 2600)}`);
     return file === void 0 ? { type: "invalid" } : { type: "file", file };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
   var import_react13 = __toESM(require_react(), 1);
   var FileLinkOpenContext = (0, import_react13.createContext)(void 0);
   function FileLink({ path: path2, line, label, children }) {
@@ -43948,7 +44421,7 @@ ${text2.slice(0, 2600)}`);
     }, children);
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
   function InlineMath({ source, display }) {
     const ref = (0, import_react14.useRef)(null);
     (0, import_react14.useLayoutEffect)(() => {
@@ -44050,10 +44523,10 @@ ${text2.slice(0, 2600)}`);
     return out.length === 0 ? text2 : out;
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
   var import_react15 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
   var GENUI_LIMITS = {
     /** Maximum nesting depth of the component tree. */
     maxDepth: 8,
@@ -44139,7 +44612,7 @@ ${text2.slice(0, 2600)}`);
     maxJsonDepth: 32
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/schema.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/schema.ts
   var WHEN_OPS = ["eq", "neq", "in", "not-in", "gt", "gte", "lt", "lte", "empty", "not-empty", "checked"];
   var TEXT_SIZES = ["display", "h1", "h2", "h3", "body", "muted", "caption"];
   var TEXT_ALIGNS = ["left", "center", "right"];
@@ -44647,7 +45120,7 @@ ${text2.slice(0, 2600)}`);
     return Object.hasOwn(COMPONENT_SCHEMAS, type) ? COMPONENT_SCHEMAS[type] : void 0;
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/spec.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/spec.ts
   var GENUI_COMPUTED_CELL = Symbol("dsh-genui-computed-cell");
   var GENUI_CHECKBOX_VALUE = Symbol("dsh-genui-checkbox-value");
   function isComponentRoot(value) {
@@ -44673,7 +45146,7 @@ ${text2.slice(0, 2600)}`);
     };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/table-details.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/table-details.ts
   function prepareTableRows(table, onRowsTruncated) {
     const declaredColumns = table.columns;
     const columnsSpecified = Array.isArray(declaredColumns) && declaredColumns.length > 0;
@@ -44796,7 +45269,7 @@ ${text2.slice(0, 2600)}`);
     return JSON.stringify(value);
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/walk-spec.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/walk-spec.ts
   function walkGenuiNodes(spec, visitor) {
     const walk = (nodes, path2, depth, ancestorConditions) => {
       if (depth > GENUI_LIMITS.maxDepth) return;
@@ -44840,7 +45313,7 @@ ${text2.slice(0, 2600)}`);
     walk(spec.items, "items", 0, []);
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
   var CopyPreviewContext = (0, import_react15.createContext)(void 0);
   function useCopyPreviewState(spec) {
     const paths = (0, import_react15.useMemo)(() => {
@@ -44868,10 +45341,10 @@ ${text2.slice(0, 2600)}`);
     return (0, import_react15.useMemo)(() => ({ expanded, toggle }), [expanded, toggle]);
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
   var import_react56 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
   var import_react16 = __toESM(require_react(), 1);
   var localContext = (0, import_react16.createContext)(void 0);
   var GenuiActionContext = localContext;
@@ -44883,7 +45356,7 @@ ${text2.slice(0, 2600)}`);
     return (0, import_react16.useContext)(GenuiSessionContext);
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
   var STORE_KEY = "dsh.genui.interaction";
   var MAX_BLOCKS = 200;
   function emptyStore() {
@@ -44926,7 +45399,7 @@ ${text2.slice(0, 2600)}`);
     writeStore({ order, blocks });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/shared/usage.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/shared/usage.ts
   var CLIENT_METRICS = /* @__PURE__ */ new Set([
     "effect.visible",
     "effect.streamed",
@@ -44995,16 +45468,16 @@ ${text2.slice(0, 2600)}`);
     ...Array.from(GENUI_NATIVE_TYPES, (type) => "control." + type)
   ]);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/usage.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/usage.ts
   var record;
   function track(metric) {
     if (record && CLIENT_METRICS.has(metric)) record(metric);
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
   var import_react17 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
   var EN = {
     "map.title": "Locations",
     "map.canvas": "Interactive map",
@@ -45564,7 +46037,7 @@ ${text2.slice(0, 2600)}`);
     "settings.mermaidSizeInvalid": "Height must be {minHeight}\u2013{maxHeight} px and max width {minWidth}\u2013{maxWidth} px."
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/zh.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/zh.ts
   var ZH = {
     "map.title": "\u5730\u70B9",
     "map.canvas": "\u4EA4\u4E92\u5730\u56FE",
@@ -46121,7 +46594,7 @@ ${text2.slice(0, 2600)}`);
     "settings.mermaidSizeInvalid": "\u9AD8\u5EA6\u9700\u5728 {minHeight}\u2013{maxHeight} px\u3001\u6700\u5927\u5BBD\u5EA6\u9700\u5728 {minWidth}\u2013{maxWidth} px \u4E4B\u95F4\u3002"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/runtime.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/runtime.ts
   var FALLBACK_LOCALE = "en";
   var LOCALE_IDS = ["en", "zh"];
   var DICTS = { en: EN, zh: ZH };
@@ -46167,7 +46640,7 @@ ${text2.slice(0, 2600)}`);
     return interpolate(template, params);
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
   function useT() {
     (0, import_react17.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
     return t;
@@ -46176,7 +46649,7 @@ ${text2.slice(0, 2600)}`);
     return (0, import_react17.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
   function emptyState() {
     return { fences: 0, panels: 0, interactions: 0, templates: 0, charts: 0, advanced: 0 };
   }
@@ -46239,7 +46712,7 @@ ${text2.slice(0, 2600)}`);
     return ACHIEVEMENTS.filter((a) => unlocked[a.id] === void 0 && a.check(state));
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/achievement-store.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/achievement-store.ts
   var STORE_KEY2 = "dsh.genui.achievements";
   var SEEN_KEY = "dsh.genui.achievements.seen";
   var SEEN_MAX = 200;
@@ -46317,10 +46790,10 @@ ${text2.slice(0, 2600)}`);
     applyDelta({ interactions: store.state.interactions + 1 });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
   var import_react55 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
   function readValue(field, state) {
     if (state.conditionHidden?.has(field)) return void 0;
     const inFields = Object.hasOwn(state.fields, field) ? state.fields[field] : void 0;
@@ -46460,13 +46933,13 @@ ${text2.slice(0, 2600)}`);
     });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/media-overrides.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/media-overrides.ts
   var overrides;
   function genuiMediaSrc(src) {
     return overrides?.get(src) ?? src;
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
   var import_react18 = __toESM(require_react(), 1);
   var import_jsx_runtime12 = __toESM(require_jsx_runtime(), 1);
   var AVATAR_COLORS = [
@@ -46558,16 +47031,16 @@ ${text2.slice(0, 2600)}`);
     ] });
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
   var import_react19 = __toESM(require_react(), 1);
   var CardResult = (0, import_react19.createContext)(() => {
   });
   var useCardResult = () => (0, import_react19.useContext)(CardResult);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
   var import_react21 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/standalone/primitive-adapter.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/standalone/primitive-adapter.tsx
   var import_react20 = __toESM(require_react());
   var import_jsx_runtime13 = __toESM(require_jsx_runtime());
   var codeStyle = { overflow: "auto", padding: 12, borderRadius: 8, background: "var(--dsw-alias-bg-layer-2)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12, lineHeight: 1.5, whiteSpace: "pre-wrap" };
@@ -46638,7 +47111,7 @@ ${text2.slice(0, 2600)}`);
     }
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
   function tableCellText(value) {
     if (value !== null && typeof value === "object" && Object.hasOwn(value, GENUI_COMPUTED_CELL)) {
       return value.formatted;
@@ -46660,7 +47133,7 @@ ${text2.slice(0, 2600)}`);
     return rows.map((row) => row.map(cell).join(",")).join("\n");
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
   var import_jsx_runtime14 = __toESM(require_jsx_runtime(), 1);
   var CHART_COLORS = [
     "var(--dsw-static-deepseek-400)",
@@ -47409,10 +47882,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
   var import_react22 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
   var SAFE_MATH_LIMITS = {
     maxExpressionLength: 512,
     maxDepth: 32
@@ -47683,7 +48156,7 @@ ${text2.slice(0, 2600)}`);
     return points;
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/date-picker.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/date-picker.ts
   function isIsoDate(value) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000-")) return false;
     const parsed = /* @__PURE__ */ new Date(`${value}T00:00:00.000Z`);
@@ -47699,7 +48172,7 @@ ${text2.slice(0, 2600)}`);
     return true;
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/submission-registry.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/submission-registry.ts
   function isGroupedMultiChoice(node) {
     return node.group !== void 0 && node.mode === "multi" && node.answer === void 0;
   }
@@ -47837,7 +48310,7 @@ ${text2.slice(0, 2600)}`);
     return { scope, answered, total, localGradeEligible, hasOutOfScopePayload };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
   var import_jsx_runtime15 = __toESM(require_jsx_runtime(), 1);
   function RadioNode({ node, onAction, answers }) {
     const action = node.action;
@@ -48256,7 +48729,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
   var import_react23 = __toESM(require_react(), 1);
   var import_jsx_runtime16 = __toESM(require_jsx_runtime(), 1);
   function CheckboxNode({ node, onAction, answers }) {
@@ -48292,10 +48765,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
   var import_react27 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
   var mermaid_zoom_default = {
     host: "mermaid_zoom_host",
     surface: "mermaid_zoom_surface",
@@ -48316,7 +48789,7 @@ ${text2.slice(0, 2600)}`);
     close: "mermaid_zoom_close"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
   var import_react24 = __toESM(require_react(), 1);
   var import_jsx_runtime17 = __toESM(require_jsx_runtime(), 1);
   var STEP = 1.25;
@@ -48578,7 +49051,7 @@ ${text2.slice(0, 2600)}`);
     );
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-lazy.ts
   init_asset_loader();
   var jobs = [];
   var active2 = false;
@@ -48668,10 +49141,10 @@ ${text2.slice(0, 2600)}`);
     });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
   var import_react25 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
   var PlotBlock_default = {
     block: "PlotBlock_block",
     title: "PlotBlock_title",
@@ -48704,7 +49177,7 @@ ${text2.slice(0, 2600)}`);
     slidersTitle: "PlotBlock_slidersTitle"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
   var import_jsx_runtime18 = __toESM(require_jsx_runtime(), 1);
   var PLOT_COLORS = [
     "var(--dsw-static-deepseek-400)",
@@ -49054,7 +49527,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/primitive-labels.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/primitive-labels.ts
   function diffBlockLabels() {
     const labels = {
       copy: t("label.copy"),
@@ -49103,10 +49576,10 @@ ${text2.slice(0, 2600)}`);
     };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
   var import_react26 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
   var DEFAULT_MERMAID_HEIGHT_MODE = "auto";
   var DEFAULT_MERMAID_HEIGHT = 520;
   var DEFAULT_MERMAID_OVERFLOW = "scroll";
@@ -49118,7 +49591,7 @@ ${text2.slice(0, 2600)}`);
     maxWidth: DEFAULT_MERMAID_MAX_WIDTH
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
   var current = DEFAULT_MERMAID_SIZE;
   var listeners3 = /* @__PURE__ */ new Set();
   function useMermaidSizeConfig() {
@@ -49132,7 +49605,7 @@ ${text2.slice(0, 2600)}`);
     );
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
   var import_jsx_runtime19 = __toESM(require_jsx_runtime(), 1);
   var CALLOUT_TONES2 = {
     info: GenuiBlock_default.calloutInfo,
@@ -49708,10 +50181,10 @@ ${text2.slice(0, 2600)}`);
     ] }, i)) });
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
   var import_react28 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
   var R = 8;
   var EDGE_LABEL_FONT_SIZE = 8;
   var EDGE_LABEL_LETTER_SPACING = 0.5;
@@ -49919,7 +50392,7 @@ ${text2.slice(0, 2600)}`);
     return { d: roundedPath(points), labelCx: (a.x + b.x) / 2, labelCy: (a.y + b.y) / 2 };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/layout.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/layout.ts
   var COORDINATE_KINDS = [
     "architecture",
     "it-state",
@@ -50327,7 +50800,7 @@ ${text2.slice(0, 2600)}`);
     return { nodes: placed, edges: edgesOut, width, height };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/theme.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/theme.ts
   var LIGHT = {
     paper: "#f5f5f5",
     paper2: "#ececec",
@@ -50427,7 +50900,7 @@ ${text2.slice(0, 2600)}`);
     });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
   var import_jsx_runtime20 = __toESM(require_jsx_runtime(), 1);
   var FONT_SANS = "'Geist', -apple-system, 'Segoe UI', sans-serif";
   var FONT_MONO = "'Geist Mono', ui-monospace, 'SF Mono', monospace";
@@ -50743,10 +51216,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_react29 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
   var image_default = {
     zoom: "image_zoom",
     expand: "image_expand",
@@ -50759,7 +51232,7 @@ ${text2.slice(0, 2600)}`);
     dialogCaption: "image_dialogCaption"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_jsx_runtime21 = __toESM(require_jsx_runtime(), 1);
   function ImageNode({ node }) {
     const t2 = useT();
@@ -50871,10 +51344,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
   var import_react31 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/qrcode.react@4.2.0_react@19.3.1/node_modules/qrcode.react/lib/esm/index.js
+  // ../../node_modules/.pnpm/qrcode.react@4.2.0_react@19.3.1/node_modules/qrcode.react/lib/esm/index.js
   var import_react30 = __toESM(require_react(), 1);
   var __defProp2 = Object.defineProperty;
   var __getOwnPropSymbols = Object.getOwnPropertySymbols;
@@ -51976,7 +52449,7 @@ ${text2.slice(0, 2600)}`);
   );
   QRCodeSVG.displayName = "QRCodeSVG";
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
   var qrcode_default = {
     figure: "qrcode_figure",
     frame: "qrcode_frame",
@@ -51989,7 +52462,7 @@ ${text2.slice(0, 2600)}`);
     approve: "qrcode_approve"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
   var import_jsx_runtime22 = __toESM(require_jsx_runtime(), 1);
   var MINT_ROUTE = "/api/genui/qr/mint";
   var MIN_SIZE = 64;
@@ -52065,10 +52538,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_react32 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
   var gallery_default = {
     gallery: "gallery_gallery",
     header: "gallery_header",
@@ -52098,7 +52571,7 @@ ${text2.slice(0, 2600)}`);
     expandedImage: "gallery_expandedImage"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
   function CarouselNode({ node, children }) {
     const t2 = useT();
@@ -52216,7 +52689,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
   var import_react33 = __toESM(require_react(), 1);
   var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
   function entriesOf(items) {
@@ -52397,10 +52870,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
   var import_react34 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
   var compare_default = {
     compare: "compare_compare",
     title: "compare_title",
@@ -52429,7 +52902,7 @@ ${text2.slice(0, 2600)}`);
     expandedFrame: "compare_expandedFrame"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
   var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
   var MIN_HEIGHT = 120;
   var MAX_HEIGHT = 640;
@@ -52603,10 +53076,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
   var import_react35 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
   var choices_default = {
     choices: "choices_choices",
     title: "choices_title",
@@ -52629,7 +53102,7 @@ ${text2.slice(0, 2600)}`);
     localWarning: "choices_localWarning"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
   var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
   var MAX_OPTIONS = 8;
   function ChoicesNode({ node, onAction, answers }) {
@@ -52728,7 +53201,7 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
   var import_react36 = __toESM(require_react(), 1);
   var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
   var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -52782,10 +53255,10 @@ ${text2.slice(0, 2600)}`);
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
   var import_react37 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
   var VISUAL_BRIDGE = "dsh-genui:visual";
   var LOCAL_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   function escapeAttribute(text2) {
@@ -52849,12 +53322,12 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
 <body><iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="${escapeAttribute(label)}" srcdoc="${escapeAttribute(content)}"></iframe><script>${relay}<\/script></body></html>`;
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
   var visual_default = {
     frame: "visual_frame"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
   var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
   function VisualFrame({ html, title }) {
     const frameRef = (0, import_react37.useRef)(null);
@@ -52922,13 +53395,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
   var import_react38 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   init_asset_loader();
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-data.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-data.ts
   var ICONS = {
     "Check": {
       viewBox: "0 0 24 24",
@@ -53409,10 +53882,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-names-full.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-names-full.ts
   var ICON_NAMES_FULL = ["AddMember", "AddSources", "Agent", "AgentMode", "AllGizmos", "AllProductsExplore", "Analytics", "AnalyzeData", "ApiKey", "ApiKeyAdmin", "ApiKeyServiceAccount", "ApiKeys", "Archive", "Array", "ArrowBottomLeftSm", "ArrowBottomRightSm", "ArrowCurved", "ArrowCurvedLeft", "ArrowCurvedRight", "ArrowCurvedRightXs", "ArrowCurvedRightXs24px", "ArrowDown", "ArrowDownLg", "ArrowDownSm", "ArrowLeft", "ArrowLeftLg", "ArrowLeftSm", "ArrowRight", "ArrowRightLg", "ArrowRightSm", "ArrowRotateCcw", "ArrowRotateCw", "ArrowTopLeftSm", "ArrowTopRightSm", "ArrowUp", "ArrowUpLg", "ArrowUpRight", "ArrowUpSm", "AspectRatio11", "AspectRatio169", "AspectRatio34", "AspectRatio43", "AspectRatio916", "Assistant", "Astronout", "AtSign", "Atom", "AutoPairApps", "AutoSuggestedEdits", "Autocomplete", "AvatarFilledProfile", "AvatarProfile", "Back10s", "Back15s", "BackLarge", "BackSmall", "BackToApp", "BackgroundConversation", "BalancingScale", "BarChart", "BarChartFilled", "Batch", "Batches", "Bell", "BellFilled", "Beta", "Bills", "Blend", "BlendingCurveSharp", "BlendingCurveSmooth", "BlendingCurveSubtle", "Bolt", "Book", "BookBookmark", "BookClock", "BookClosed", "BookOpen", "BookWrench", "Boolean", "Brain", "Branch", "BranchAlt", "Bug", "BuilderProfileCard", "BuildingWorkspace", "Business", "BusinessFilled", "Cabinet", "Calendar", "CalendarAlt", "CalendarToday", "Camera", "CameraFilledPhoto", "CameraPhoto", "CaptionCcOff", "CaptionCcOn", "CaptionOff", "CaptionOn", "Card", "CaretDown", "CaretLeft", "CaretRight", "CaretUp", "Category", "Certificate", "Chart", "ChartXAxis", "ChartYAxis", "Chat", "ChatCompose", "ChatDashedCheckedTemp", "ChatDashedTemp", "ChatTemporary", "ChatTripleDots", "Chats", "Check", "CheckCircle", "CheckCircleDashed", "CheckCircleFilled", "CheckLg", "CheckMd", "ChevronDown", "ChevronDownLg", "ChevronDownMd", "ChevronDownUp", "ChevronDownVector", "ChevronLeft", "ChevronLeftLg", "ChevronLeftMd", "ChevronRight", "ChevronRightAlt", "ChevronRightLg", "ChevronRightMd", "ChevronSmallDown", "ChevronSmallLeft", "ChevronSmallRight", "ChevronSmallUp", "ChevronUp", "ChevronUpDown", "ChevronUpLg", "ChevronUpMd", "Circle", "CircleDashed", "CircleQuestion", "ClappingBoardClosed", "ClappingBoardOpen", "Cleanup", "Clear", "Click", "Clip", "Clipboard", "ClipboardCopy", "Clock", "Clock10s", "Clock15s", "Clock20s", "Clock5s", "ClockOff", "CloseBold", "Code", "CodeSquareSlash", "Collapse", "CollapseLarge", "CollapseLeft", "CollapseLg", "CollapseRight", "CollapseSm", "CollapseSmall", "ColorTheme", "Comment", "Commit", "Compare", "CompareArrows", "Compass", "Complete", "ComposeCanvasEditStar", "ComposeDashedTemporary", "ComposeEditSquare", "Confetti", "ConfettiParty", "Connect", "ConnectApps", "ConnectedDynamicGpt", "ConnectorsConnectedApps", "Copy", "CreditCard", "Credits", "Cube", "Cursor", "Customize", "DarkMode", "DataControls", "DeepSearchTelescope", "Delete", "DeleteAccount", "Desktop", "DiningEvents", "DisabledCursor", "Dock", "Documentation", "DollarCircle", "Dot", "DotsHorizontal", "DotsHorizontalCircle", "DotsHorizontalMoreMenu", "DotsVertical", "DotsVerticalCircle", "DotsVerticalMoreMenu", "DoubleChevronLeft", "DoubleChevronRight", "Download", "DownloadCircle", "DownloadSimple", "DownloadVideo", "DownloadVideoWatermark", "Dropdown", "DropdownVector", "Dumbbell", "EarthTravelWorld", "Edit", "EditAlt", "EditDalleImage", "EditPencil", "EditStar", "EditXs", "Education", "Email", "EmojiAdd", "EmojiLists", "EmojiRemove", "EmojiSections", "EmojiWords", "EmptyCircle", "EmptyCircleFilled", "EnterLogin", "Enum", "Equal", "Error", "ExclamationMarkCircle", "ExitLogout", "Expand", "ExpandLarge", "ExpandLg", "ExpandMd", "ExpandSm", "ExpandSmall", "Explore", "ExploreSora", "ExternalLink", "Eye", "EyeClosed", "EyeOff", "FeaturedWreath", "File", "File3d", "FileAudio", "FileBlank", "FileCode", "FileDocument", "FileImage", "FilePresentation", "FileSpreadsheet", "FileSpreedsheet", "FileUpload", "FileVideo", "FileZip", "Filter", "FineTuning", "FistBump", "Flag", "Flash", "Flask", "FlaskFilled", "Folder", "FolderDocumentsFinder", "FolderOpen", "FolderPlus", "FolderPlusAdd", "FolderShared", "FolderSharedOpen", "FolderStuffed", "FolderUnshare", "Folders", "Followup", "Forum", "Forward", "Forward10s", "Forward15s", "Frozen", "Function", "Functions", "GenerateSuggestedEdits", "Glasses", "Globe", "GlobeAltRealTimeSearch", "GlobeFilled", "GlobeOffRealTimeSearch", "GlobeRealTimeSearch", "GlobeSpin", "Go", "GoFilled", "Graduate", "GraduationCap", "Grid", "GridAlt", "Group", "GroupFilled", "Groups", "Hamburger", "HandBack", "HandFront", "HandPeace", "HandRaised", "HandRaisedHey", "HandWavingBye", "HapticFeedback", "Headphones", "Health", "Heart", "HeartFilled", "HeartFilledXs", "HeartXs", "Help", "History", "HistoryOff", "HistoryOn", "Home", "HomeAlt", "Identity", "IdentityMeSecure", "ImageCaption", "ImageSquare", "ImageSquarePictureLibrary", "ImageToText", "ImageWide", "ImageWideFilled", "ImageWidePictureLibrary", "Images", "Info", "InfoCircle", "Inkedin", "Inpaint", "InpaintRespond", "Inspiration", "InspirationFilled", "Instagram", "Interactiv", "InternalKnowledge", "InternalKnowledgeOptimizedForCircle", "Invoice", "Io", "Jira", "JumpToCaption", "Kettlebell", "Key", "Keyboard", "KeyboardShortcut", "Lab", "Language", "Latency", "Lifesaver", "LightMode", "Lightbulb", "Lightbulb20", "Lightbulb22", "Lightbulb22Filled", "LightbulbGlow", "Link", "LinkDisabledBold", "LinkExternalWebsite", "LocalServices", "Lock", "LockKeyHole", "Logout", "Loop", "LoopLong", "LoopNormal", "LoopShort", "LoopXs", "Lotus", "Love", "MagnifyingGlassSearch", "MagnifyingGlassSmSearch", "Mail", "ManageHistory", "MapPin", "Maps", "MapsAddress", "MapsDirections", "MarkerCode", "MarkerData", "MarkerMultiple", "MarkerQuote", "Mcp", "Members", "MembersFilled", "MemoryFilledSm", "MemoryOffRemember", "MemoryOnRemember", "MemoryWriteSm", "Menu", "MenuInverted", "MenuSidebar", "Menubar", "Messaging", "Mic", "MicFilled", "MicFilledOff", "MicLgDictate", "MicOff", "MinimizeDown", "MinimizeLeft", "MinimizeRight", "MinimizeTop", "Minus", "MinusCircle", "MinusCircleFilled", "Mobile", "Moon", "MoonSunSystem", "MoreCircleMenuDots", "Music", "MyGptProfileMe", "Name", "NewsPaper", "NoTraining", "Nodes", "Notebook", "NotebookCheck", "NotebookNarrow", "NotebookPencil", "Notepad", "NotificationBell", "NotificationOffBell", "Number", "ObjectIcon", "On", "OpenLeft", "OpenRight", "OpenaiLogoBoldBoundingBox", "OpenaiLogoRegularBoundingBox", "OpenaiLogoWebappVariable480", "Operator", "Order", "PageBlank", "Paid", "Paperclip", "PaperclipAttach", "ParentControl", "PastedText", "Pause", "PauseCircle", "PauseCircleFilled", "PauseOutline", "PauseSm", "Paw", "Pencil", "PencilSparkle", "PencilSquare", "Pens", "Phone", "PhoneMissed", "PhoneRing", "PhoneWaves", "PictureInPicture", "Pin", "PinFilled", "PinWindow", "Plane", "PlantDesk", "Play", "PlayCircle", "PlayCircleFilled", "PlayOutline", "PlaySm", "PlayTriangle", "Playground", "Plugin", "PluginPuzzle", "Plus", "Plus14px", "PlusCircle", "PlusCircleAdd", "PlusCircleFilled", "PlusComposer", "PlusFilled", "PlusLg", "PlusLg18pxAdd", "PlusSm12px", "PlusSquareAdd", "PopOutWindow", "PresetDefault", "PresetSelected", "PrivacyIntern", "ProDiamond", "ProFilledDiamond", "ProductTag", "PullRequestClosed", "PullRequestDraft", "PullRequestMerged", "PullRequestOpen", "Pulse", "Question", "QuestionMark", "QuestionMarkCircle", "QuickStart", "Quote", "QuoteReplyFilledQuoteXs", "RadioSelected", "ReadingLevel", "Record", "Regenerate", "RegenerateOff", "RegenerateStar", "Reload", "RemixMild", "RemixMildXs", "RemixStrong", "RemixSubtle", "RemoveForeverPermanently", "RemoveRedEye", "Reply", "Report", "Resend", "ResetChat", "Resolution1080p", "Resolution360p", "Resolution480p", "Resolution720p", "RestoreUntrash", "Rewind", "Robot", "RobotHead", "RobotHeadSad", "SavedFilledXs", "SavedXs", "Scales", "Scissor", "ScissorXs", "ScreenPosition", "Search", "SearchConnector", "SearchFeed", "SearchXs", "SelectText", "Settings", "SettingsCircle", "SettingsCog", "SettingsSlider", "SettingsWrench", "Share", "ShareChat", "ShareScreen", "ShareScreenFilled", "ShareScreenOff", "ShareScreenOffFilled", "ShieldCheck", "ShieldKey", "ShieldLock", "ShieldPerson", "ShoppingBag", "Shortcuts", "Shuffle", "Sidebar", "SidebarCollapseLeft", "SidebarCollapseRight", "SidebarFloatingLeft", "SidebarFloatingOpenLeft", "SidebarFloatingOpenRight", "SidebarFloatingRight", "SidebarLeft", "SidebarMenuMobile", "SidebarMenuMobileBadgeCutout", "SidebarOpenLeft", "SidebarOpenLeftAlt", "SidebarOpenRight", "SidebarOpenRightAlt", "SidebarRight", "SimpleRelax", "SimpleSad", "SimpleSmile", "Skip", "Sleep", "Snapchat", "Snorkle", "Snowflake", "SoraBasicPopcorn", "SoraProDirector", "SoundOffSimpleMute", "SoundOffSpeaker", "SoundOnReadOutLoudSpeaker", "Sparkle", "SparkleDouble", "SparkleFilledPlus", "SparklePlus", "Sparkles", "SparklesFilled", "Speak", "SpeechToText", "Speed", "SpeedometerLatencySpeed", "Spelling", "Spin", "SquareCheckCheckboxChecked", "SquareCheckFilledCheckboxCheckedFilled", "SquareCheckboxUnchecked", "SquareCode", "SquareFilledTableLegend", "SquareImage", "SquarePlus", "SquarePlusAlt", "SquareTableLegend", "SquareText", "Stack", "Star", "StarFilled", "StartStrokeMd", "Status", "Stethoscope", "StickyNote", "Stop", "StopCircle", "StopCircleFilled", "StopOutline", "StopSm", "StopStrokeMd", "Stopwatch", "Storage", "Storyboard", "String", "Studio", "Stuff", "StuffTools", "SubscriptionPlan", "SuggestEdit", "Suitcase", "SuitcaseFilledWorkBusiness", "SuitcaseWorkBusiness", "Sun", "SystemMode", "TBoneRaw", "TableCellFilled", "TableCellsFilled", "TableColumnFilled", "TableFilled", "TableRowFilled", "Tag", "Tap", "Tasks", "Telescope", "Terminal", "TerminalLg", "Terms", "Text", "TextLonger", "TextPrompt", "TextShorter", "TextShorterConcise", "TextToSpeech", "ThumbDown", "ThumbDownFilled", "ThumbMixed", "ThumbUp", "ThumbUpFilled", "ThumbnailLarge", "ThumbnailMedium", "ThumbnailSmall", "Thumbs", "Tiktok", "Timer", "Tools", "ToolsSkills", "Translate", "Trash", "TrashRemove", "Trending", "TriangleExclamationErrorWarning", "TriangleExclamationFilledErrorWarning", "TrophyTop", "TuningFork", "Unarchive", "Undo", "Unlink", "Unpin", "Upgrade", "UpgradePlan", "UploadDocuments", "Upscale", "UpscaleXs", "Usage", "User", "UserAdd", "UserGpts", "UserHeart", "UserLock", "UserVoice", "Users", "Variation2v2", "VariationV21", "VariationV31", "VariationV32", "VariationV33", "VariationV41", "VariationV42", "VariationV43", "VariationV44", "VersionsV1", "Video", "VideoCaption", "VideoFilled", "VideoFilledOff", "VideoGrid", "VideoList", "VideoToText", "Videos", "Voice", "Voice4Bars", "Voice5BarsSoundwave", "VoiceBold", "VoiceInputAreaMobileFilledVoiceXs", "VoiceLight", "Warning", "WarningFilledWrapCenteredForCircle", "WarningWrapCenteredForCircle", "Wave", "WebsiteNetwork", "Wechat", "Whatsapp", "Whisk", "WhisperAutoSubmit", "Widget", "WidgetAdd", "WorkWithApps", "Workspace", "Wreath", "WriteAlt", "WriteAlt2", "Writing", "X", "XCircle", "XCircleCrossedClose", "XCircleFilled", "XCircleFilledCrossedClose", "XCrossed", "XSquareCrossed", "XSquareFilledCrossed", "XXs", "XXsCrossed", "Youtube"];
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   var known = new Set(ICON_NAMES_FULL);
   var full;
   var load;
@@ -53447,7 +53920,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return load;
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
   var import_jsx_runtime29 = __toESM(require_jsx_runtime(), 1);
   function renderShape(shape, index) {
     return (0, import_react38.createElement)(shape.tag, { ...shape.attrs, key: index });
@@ -53502,10 +53975,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     );
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
   var import_react40 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
   var MAP_MERCATOR_LATITUDE = 85.051129;
   function isMapProjectable(point) {
     return Math.abs(point[1]) <= MAP_MERCATOR_LATITUDE;
@@ -53594,7 +54067,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
   var import_react39 = __toESM(require_react(), 1);
   var GenuiMapContext = (0, import_react39.createContext)(void 0);
   var hostConfig;
@@ -53612,13 +54085,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return context ?? fallback;
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-lazy.ts
   init_asset_loader();
   async function loadMapEngine() {
     return loadGenuiAsset("maplibre");
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
   var map_default = {
     map: "map_map",
     canvas: "map_canvas",
@@ -53630,7 +54103,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     routes: "map_routes"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
   var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
   function MapNode({ node: raw, answers }) {
     const t2 = useT();
@@ -53728,7 +54201,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
   var import_react41 = __toESM(require_react(), 1);
   var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
   function readableOn(color2) {
@@ -53804,10 +54277,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   });
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_react42 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
   var editor_default = {
     editor: "editor_editor",
     toolbar: "editor_toolbar",
@@ -53818,7 +54291,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     visuallyHidden: "editor_visuallyHidden"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_jsx_runtime32 = __toESM(require_jsx_runtime(), 1);
   function EditorNode({ node, answers }) {
     const t2 = useT();
@@ -53880,10 +54353,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
   var import_react43 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
   var entity_card_default = {
     card: "entity_card_card",
     image: "entity_card_image",
@@ -53898,7 +54371,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     action: "entity_card_action"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
   var import_jsx_runtime33 = __toESM(require_jsx_runtime(), 1);
   function EntityCardNode({ node, onAction }) {
     const t2 = useT();
@@ -53937,7 +54410,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
   var import_react45 = __toESM(require_react(), 1);
 
   // genui-shim:@floating-ui/react
@@ -54053,7 +54526,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
   var popover_default = {
     root: "popover_root",
     trigger: "popover_trigger",
@@ -54062,7 +54535,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     content: "popover_content"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
   var import_jsx_runtime34 = __toESM(require_jsx_runtime(), 1);
   function PopoverNode({ node }) {
     const t2 = useT();
@@ -54133,7 +54606,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
   var import_react47 = __toESM(require_react(), 1);
 
   // genui-shim:twitter-text/dist/extractUrlsWithIndices.js
@@ -54182,7 +54655,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/social-text.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/social-text.ts
   var X_POST_LIMIT = configs_default.defaults.maxWeightedTweetLength;
   var X_URL_WEIGHT = configs_default.defaults.transformedURLLength;
   var LINKEDIN_POST_LIMIT = 3e3;
@@ -54253,7 +54726,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { visible, truncated: true, visibleChars: countLinkedInChars(visible), totalChars, cutBy };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
   var social_post_default = {
     social: "social_post_social",
     avatar: "social_post_avatar",
@@ -54296,7 +54769,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     foldNote: "social_post_foldNote"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
   var import_jsx_runtime35 = __toESM(require_jsx_runtime(), 1);
   function mediaSrc(value) {
     const safe = safeMediaSrc(value);
@@ -54499,10 +54972,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_react48 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
   var date_picker_default = {
     datePicker: "date_picker_datePicker",
     label: "date_picker_label",
@@ -54511,7 +54984,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     error: "date_picker_error"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
   function DatePickerNode({ node, answers }) {
     const t2 = useT();
@@ -54615,10 +55088,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_react49 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
   var segmented_control_default = {
     control: "segmented_control_control",
     label: "segmented_control_label",
@@ -54627,7 +55100,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     radio: "segmented_control_radio"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_jsx_runtime37 = __toESM(require_jsx_runtime(), 1);
   function SegmentedControlNode({ node, onAction, answers }) {
     const t2 = useT();
@@ -54674,10 +55147,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
   var import_react50 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
   var CLOCK_RE = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
   var DATETIME_RE = /^(\d{4}-\d{2}-\d{2})[ T]((?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
   var MS_PER_DAY = 864e5;
@@ -55168,7 +55641,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
   var schedule_default = {
     schedule: "schedule_schedule",
     title: "schedule_title",
@@ -55194,7 +55667,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     tooltipTime: "schedule_tooltipTime"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
   var import_jsx_runtime38 = __toESM(require_jsx_runtime(), 1);
   function positionEvents(events) {
     const sorted = events.map((event) => ({
@@ -55371,10 +55844,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
   var import_react52 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
   var gantt_default = {
     gantt: "gantt_gantt",
     header: "gantt_header",
@@ -55446,7 +55919,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     tooltipAction: "gantt_tooltipAction"
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
   var import_jsx_runtime39 = __toESM(require_jsx_runtime(), 1);
   function resolveAxis(range) {
     const scale = detectTimeScale(range.start) ?? "clock";
@@ -55955,26 +56428,26 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
   var import_react54 = __toESM(require_react(), 1);
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   init_asset_loader();
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-engine.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-engine.ts
   var CORE_PRESETS = /* @__PURE__ */ new Set(["bar", "line", "area", "pie", "scatter", "bigline"]);
   function echartEngineFor(node) {
     if (node.option !== void 0) return "echarts-full";
     return CORE_PRESETS.has(node.preset ?? "bar") ? "echarts-core" : "echarts-full";
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   async function createChart(el, option, opts, engine = "core") {
     const api = await loadGenuiAsset(engine === "full" ? "echarts-full" : "echarts-core");
     return api.createChart(el, option, opts);
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
   var import_jsx_runtime40 = __toESM(require_jsx_runtime(), 1);
   var SERIES_FALLBACK = [
     "#679efe",
@@ -56443,7 +56916,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
   var import_jsx_runtime41 = __toESM(require_jsx_runtime(), 1);
   function isListItemNode(item) {
     return typeof item === "object" && item !== null && "type" in item;
@@ -56969,7 +57442,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/computed.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/computed.ts
   var COMPUTED_ID = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
   var COMPUTED_REFERENCE_PATTERN = /\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g;
   var COMPUTED_TEMPLATE_FIELDS = {
@@ -57242,7 +57715,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { ...spec, ...title === void 0 ? {} : { title }, items };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
   var import_jsx_runtime42 = __toESM(require_jsx_runtime(), 1);
   var GENUI_ACTION_DEBOUNCE_MS = 300;
   function useDebouncedAction(onAction) {
@@ -57494,7 +57967,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(GenuiBlockInstance, { ...props }, identity.generation);
   }, (prev, next) => prev.stateKey === next.stateKey && prev.sessionId === next.sessionId && prev.animateEntrance === next.animateEntrance && prev.onStateChange === next.onStateChange && prev.onStateSnapshot === next.onStateSnapshot && specEquivalent(prev.spec, next.spec));
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
   var import_react57 = __toESM(require_react(), 1);
   var import_jsx_runtime43 = __toESM(require_jsx_runtime(), 1);
   var fallbackStyle = {
@@ -57530,7 +58003,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   };
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/normalize.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/normalize.ts
   function record2(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
   }
@@ -57809,7 +58282,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { value: out, warnings };
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/diagnostics.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/diagnostics.ts
   function record3(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
   }
@@ -57928,7 +58401,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return warnings;
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/guard.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/guard.ts
   function fieldKindMatches(value, kind) {
     switch (kind) {
       case "string":
@@ -60278,10 +60751,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/embed.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/embed.ts
   init_asset_loader();
 
-  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/artifact/html.ts
+  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/artifact/html.ts
   init_asset_loader();
 
   // src/delegation.ts

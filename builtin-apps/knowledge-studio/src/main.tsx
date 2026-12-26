@@ -54,6 +54,7 @@ import type {
 import { KnowledgeVault, createId, slugifyFilename } from './vault'
 import {
   LS_SELECTED_MODEL_KEY,
+  appendContextChipAttachment,
   attachmentsToContextChips,
   loadSelectedModel,
   loadWorkspaceUiState,
@@ -1414,7 +1415,9 @@ function SuijiApp() {
           },
         ]
       })
+      return
     }
+    setAttachments((prev) => appendContextChipAttachment(prev, chip, createId('quote')))
   }, [])
 
   const handleSendSelectionToAi = useCallback((selectedText: string, sourceTitle: string, sourceNoteId: string) => {

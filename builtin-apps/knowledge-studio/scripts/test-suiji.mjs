@@ -735,6 +735,44 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const chipList = workspaceState.attachmentsToContextChips([
     { id: 'att-1', kind: 'note', label: '系统架构', noteId: '设计/系统架构.md', content: '架构正文', meta: '设计' },
   ])
+  // Quote chips from AgentOutputView selection-to-chat must append cleanly & dedupe by id or content
+  const longQuote = '引用段落：'.repeat(30) + '完整保留末尾内容'
+  const withQuote = workspaceState.appendContextChipAttachment(
+    [],
+    { id: 'quote-100', kind: 'text', label: '引用：「引用段落…」', preview: longQuote, meta: 'AI 回复' },
+    'quote-fallback',
+  )
+  assert.equal(withQuote.length, 1)
+  assert.equal(withQuote[0].id, 'quote-100')
+  assert.equal(withQuote[0].kind, 'text')
+  assert.equal(withQuote[0].content, longQuote, 'quote chip must preserve full preview text')
+  assert.equal(withQuote[0].meta, 'AI 回复')
+  assert.equal(
+    workspaceState.appendContextChipAttachment(
+      withQuote,
+      { id: 'quote-100', kind: 'text', label: '不同文本', preview: '不同内容' },
+      'quote-fallback-2',
+    ).length,
+    1,
+    'quote chip must dedupe by id',
+  )
+  assert.equal(
+    workspaceState.appendContextChipAttachment(
+      withQuote,
+      { id: 'quote-101', kind: 'text', label: '引用：「引用段落…」', preview: longQuote },
+      'quote-fallback-3',
+    ).length,
+    1,
+    'quote chip must dedupe by identical content',
+  )
+  const withLabelFallback = workspaceState.appendContextChipAttachment(
+    withQuote,
+    { id: '', kind: 'text', label: '纯标签片段' },
+    'quote-fallback-4',
+  )
+  assert.equal(withLabelFallback.length, 2)
+  assert.equal(withLabelFallback[1].id, 'quote-fallback-4')
+  assert.equal(withLabelFallback[1].content, '纯标签片段')
   workspaceState.saveSessionMessageAttachments('sess-42', {
     text: '请总结这篇笔记',
     attachments: chipList,
@@ -835,6 +873,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.ok(mainSrc.includes('forceNewSession: true'), 'HomeHub submit must always start a brand-new session')
   assert.ok(mainSrc.includes('setAttachments([])'), 'main.tsx must clear composer attachments immediately on send')
   assert.ok(mainSrc.includes('attachRunningSession'), 'main.tsx must auto-reattach running sessions')
+  assert.ok(mainSrc.includes('appendContextChipAttachment'), 'main.tsx handleAddContextChip must accept generic/quote chips')
 
   const homeSrc = readFileSync(join(ROOT, 'src', 'components', 'HomeHub.tsx'), 'utf8')
   assert.ok(homeSrc.includes('<ChatComposer'), 'HomeHub must use global ChatComposer')

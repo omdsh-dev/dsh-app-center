@@ -17777,12 +17777,25 @@
     error: error2 = null,
     locale = "zh",
     className,
-    formClassName
+    formClassName,
+    inputRef
   }) {
     const [internalValue, setInternalValue] = (0, import_react7.useState)(defaultValue);
     const isControlled = value !== void 0;
     const text3 = isControlled ? value : internalValue;
     const textareaRef = (0, import_react7.useRef)(null);
+    const setTextareaEl = (0, import_react7.useCallback)(
+      (el) => {
+        textareaRef.current = el;
+        if (typeof inputRef === "function") {
+          inputRef(el);
+        } else if (inputRef && "current" in inputRef) {
+          ;
+          inputRef.current = el;
+        }
+      },
+      [inputRef]
+    );
     const isCompactRect = variant === "compact-rect";
     const isHero = variant === "hero";
     const minTextareaH = resolveMinTextareaHeight(variant, minRows);
@@ -17958,7 +17971,7 @@
     const renderTextarea = () => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "textarea",
       {
-        ref: textareaRef,
+        ref: setTextareaEl,
         rows: resolvedRows,
         className: isCompactRect ? "dui-composer-textarea dui-dock-textarea" : "dui-composer-textarea",
         value: text3,
@@ -20421,6 +20434,178 @@
 
   // ../../packages/dsh-app-ui/src/AgentOutputView.tsx
   var import_jsx_runtime9 = __toESM(require_jsx_runtime(), 1);
+  var DEFAULT_MAX_QUOTE_PREVIEW_CHARS = 2400;
+  var MIN_SELECTION_QUOTE_CHARS = 2;
+  var SELECTION_SCROLL_DISMISS_PX = 8;
+  var ASSISTANT_SELECTABLE_SELECTOR = ".dui-turn-final, .dui-latest-text, .dui-step-thought-inline, .dui-l4-well";
+  var USER_SELECTABLE_SELECTOR = ".dui-user-bubble-text";
+  var ALL_SELECTABLE_SELECTOR = `${ASSISTANT_SELECTABLE_SELECTOR}, ${USER_SELECTABLE_SELECTOR}`;
+  var IGNORED_SELECTION_SELECTOR = 'input, textarea, select, button, [contenteditable="true"], .dui-selection-popover, .dui-user-attachments';
+  function buildSelectionQuoteChip(rawText, options) {
+    const normalized = String(rawText ?? "").replace(/\r\n/g, "\n").trim();
+    if (normalized.length < MIN_SELECTION_QUOTE_CHARS) return null;
+    const locale = options?.locale === "en" ? "en" : "zh";
+    const source = options?.source === "user" ? "user" : "assistant";
+    const maxPreviewChars = typeof options?.maxPreviewChars === "number" && Number.isFinite(options.maxPreviewChars) && options.maxPreviewChars >= MIN_SELECTION_QUOTE_CHARS ? Math.floor(options.maxPreviewChars) : DEFAULT_MAX_QUOTE_PREVIEW_CHARS;
+    const preview = normalized.length > maxPreviewChars ? `${normalized.slice(0, maxPreviewChars - 1).trimEnd()}\u2026` : normalized;
+    const singleLine = normalized.replace(/\s+/g, " ").trim();
+    const maxSnippetLen = locale === "en" ? 22 : 18;
+    const snippet = singleLine.length > maxSnippetLen ? `${singleLine.slice(0, maxSnippetLen).trimEnd()}\u2026` : singleLine;
+    const label = locale === "en" ? `Quote: "${snippet}"` : `\u5F15\u7528\uFF1A\u300C${snippet}\u300D`;
+    const meta = source === "user" ? locale === "en" ? "Snippet" : "\u5BF9\u8BDD\u7247\u6BB5" : locale === "en" ? "AI reply" : "AI \u56DE\u590D";
+    const timestamp = typeof options?.now === "number" && Number.isFinite(options.now) ? Math.floor(options.now) : Date.now();
+    const id = options?.id && options.id.trim().length > 0 ? options.id.trim() : `quote-${timestamp}`;
+    return {
+      id,
+      kind: "text",
+      label,
+      preview,
+      meta
+    };
+  }
+  function prependQuotedChipsToMessage(message, chips, locale = "zh") {
+    if (!chips || chips.length === 0) return message;
+    const blocks = [];
+    for (const chip of chips) {
+      if (!chip) continue;
+      const raw = String(chip.preview ?? chip.label ?? "").replace(/\r\n/g, "\n").trim();
+      if (!raw) continue;
+      const quoted = raw.split("\n").map((line) => line.length > 0 ? `> ${line}` : ">").join("\n");
+      blocks.push(quoted);
+    }
+    if (blocks.length === 0) return message;
+    const header = locale === "en" ? "[Quoted excerpt]" : "\u3010\u5F15\u7528\u5BF9\u8BDD\u7247\u6BB5\u3011";
+    const quoteBlock = `${header}
+${blocks.join("\n\n")}`;
+    const trimmedMsg = message.trim();
+    if (!trimmedMsg) return quoteBlock;
+    return `${quoteBlock}
+
+${message}`;
+  }
+  function computeSelectionPopoverPosition(opts) {
+    const {
+      selectionRect,
+      containerRect,
+      viewportWidth,
+      viewportHeight,
+      popoverWidth = 176,
+      popoverHeight = 34,
+      gap = 8,
+      margin = 8
+    } = opts;
+    const minX = Math.max(containerRect.left + margin, margin);
+    const maxX = Math.min(containerRect.right - margin, viewportWidth - margin);
+    const minY = Math.max(containerRect.top + margin, margin);
+    const maxY = Math.min(containerRect.bottom - margin, viewportHeight - margin);
+    const anchorCenterX = selectionRect.left + selectionRect.width / 2;
+    const desiredLeft = anchorCenterX - popoverWidth / 2;
+    const clampedViewportLeft = Math.min(
+      Math.max(desiredLeft, minX),
+      Math.max(minX, maxX - popoverWidth)
+    );
+    const aboveTop = selectionRect.top - popoverHeight - gap;
+    const belowTop = selectionRect.bottom + gap;
+    let placement = "above";
+    let desiredTop = aboveTop;
+    if (aboveTop < minY && belowTop + popoverHeight <= maxY) {
+      placement = "below";
+      desiredTop = belowTop;
+    } else if (aboveTop < minY && belowTop + popoverHeight > maxY) {
+      placement = "below";
+      desiredTop = minY;
+    }
+    const clampedViewportTop = Math.min(
+      Math.max(desiredTop, minY),
+      Math.max(minY, maxY - popoverHeight)
+    );
+    return {
+      left: Math.round(clampedViewportLeft - containerRect.left),
+      top: Math.round(clampedViewportTop - containerRect.top),
+      placement
+    };
+  }
+  function nodeToElement(node) {
+    if (!node) return null;
+    return node.nodeType === 1 ? node : node.parentElement;
+  }
+  function readValidStreamSelection(streamEl) {
+    if (!streamEl || typeof window === "undefined" || typeof window.getSelection !== "function") {
+      return null;
+    }
+    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+    if (activeEl && streamEl.contains(activeEl) && activeEl.matches('input, textarea, select, [contenteditable="true"]')) {
+      return null;
+    }
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+    const cleanText = sel.toString().replace(/\r\n/g, "\n").trim();
+    if (cleanText.length < MIN_SELECTION_QUOTE_CHARS) return null;
+    const range = sel.getRangeAt(0);
+    if (!streamEl.contains(range.startContainer) || !streamEl.contains(range.endContainer)) {
+      return null;
+    }
+    const startEl = nodeToElement(range.startContainer);
+    const endEl = nodeToElement(range.endContainer);
+    if (!startEl || !endEl) return null;
+    if (startEl.closest(IGNORED_SELECTION_SELECTOR)) return null;
+    if (endEl.closest(IGNORED_SELECTION_SELECTOR) && (range.endOffset > 0 || startEl === endEl)) {
+      return null;
+    }
+    const startRegion = startEl.closest(ALL_SELECTABLE_SELECTOR);
+    const endRegion = endEl.closest(ALL_SELECTABLE_SELECTOR);
+    if (!startRegion && !endRegion) return null;
+    const startInUser = Boolean(startEl.closest(USER_SELECTABLE_SELECTOR));
+    const endInUser = Boolean(endEl.closest(USER_SELECTABLE_SELECTOR));
+    const startInAssistant = Boolean(startEl.closest(ASSISTANT_SELECTABLE_SELECTOR));
+    const endInAssistant = Boolean(endEl.closest(ASSISTANT_SELECTABLE_SELECTOR));
+    const source = startInUser && !endInAssistant || endInUser && !startInAssistant ? "user" : "assistant";
+    let rawRect = range.getBoundingClientRect();
+    if (rawRect.width === 0 && rawRect.height === 0) {
+      const rects = range.getClientRects();
+      if (rects.length > 0) {
+        rawRect = rects[0];
+      }
+    }
+    if (rawRect.width === 0 && rawRect.height === 0) return null;
+    return {
+      text: cleanText,
+      source,
+      rect: {
+        left: rawRect.left,
+        top: rawRect.top,
+        right: rawRect.right,
+        bottom: rawRect.bottom,
+        width: rawRect.width,
+        height: rawRect.height
+      }
+    };
+  }
+  async function copyTextToClipboard(text3) {
+    let copied = false;
+    const dshCopy = globalThis.DSHApp?.system?.copyText;
+    if (typeof dshCopy === "function") {
+      try {
+        await dshCopy(text3);
+        copied = true;
+      } catch {
+      }
+    }
+    const clip = typeof navigator !== "undefined" ? navigator.clipboard : void 0;
+    if (clip && typeof clip.writeText === "function") {
+      try {
+        await clip.writeText(text3);
+        copied = true;
+      } catch {
+      }
+    }
+    if (!copied && typeof document !== "undefined" && typeof document.execCommand === "function") {
+      try {
+        document.execCommand("copy");
+      } catch {
+      }
+    }
+  }
   function stripSystemReminders(text3, options) {
     let out = String(text3 ?? "");
     if (!out) return "";
@@ -21709,6 +21894,7 @@ ${vis.content}
     contextChips,
     onRemoveContextChip,
     onAddContextChip,
+    enableSelectionQuote,
     showComposer = true,
     inputValue,
     defaultInputValue = "",
@@ -21737,11 +21923,21 @@ ${vis.content}
   }) {
     const effectiveMode = mode ?? (Array.isArray(messages) ? "chat" : "build");
     const effectiveFoldCompleted = foldCompletedTurns !== void 0 ? foldCompletedTurns : stepDisplayMode !== "detailed";
+    const selectionQuoteEnabled = enableSelectionQuote !== void 0 ? enableSelectionQuote : Boolean(showComposer || onAddContextChip);
     const [historyOpen, setHistoryOpen] = (0, import_react12.useState)(false);
     const [userScrolledUp, setUserScrolledUp] = (0, import_react12.useState)(false);
+    const [internalQuoteChips, setInternalQuoteChips] = (0, import_react12.useState)([]);
+    const [selectionPopover, setSelectionPopover] = (0, import_react12.useState)(null);
+    const stageRef = (0, import_react12.useRef)(null);
     const scrollerRef = (0, import_react12.useRef)(null);
+    const streamRef = (0, import_react12.useRef)(null);
+    const popoverRef = (0, import_react12.useRef)(null);
+    const composerTextareaRef = (0, import_react12.useRef)(null);
     const historyMenuRef = (0, import_react12.useRef)(null);
     const hadAskRef = (0, import_react12.useRef)(false);
+    const pointerDownInStreamRef = (0, import_react12.useRef)(false);
+    const quoteSeqRef = (0, import_react12.useRef)(0);
+    const scrollOriginRef = (0, import_react12.useRef)({ scrollTop: 0, scrollLeft: 0, winY: 0, winX: 0 });
     const scrollToBottom = (0, import_react12.useCallback)((smooth = false) => {
       const el = scrollerRef.current;
       if (!el) return;
@@ -21796,7 +21992,217 @@ ${vis.content}
       if (!el) return;
       const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
       setUserScrolledUp(distanceFromBottom > 72);
+      if (selectionPopover) {
+        const origin = scrollOriginRef.current;
+        if (Math.abs(el.scrollTop - origin.scrollTop) >= SELECTION_SCROLL_DISMISS_PX || Math.abs(el.scrollLeft - origin.scrollLeft) >= SELECTION_SCROLL_DISMISS_PX) {
+          setSelectionPopover(null);
+        }
+      }
     };
+    const evaluateSelectionPopover = (0, import_react12.useCallback)(() => {
+      if (!selectionQuoteEnabled) return;
+      const found2 = readValidStreamSelection(streamRef.current);
+      const stageEl = stageRef.current;
+      if (!found2 || !stageEl) {
+        setSelectionPopover(null);
+        return;
+      }
+      const stageRect = stageEl.getBoundingClientRect();
+      const popWidth = popoverRef.current?.offsetWidth || (locale === "en" ? 190 : 176);
+      const popHeight = popoverRef.current?.offsetHeight || 34;
+      const pos = computeSelectionPopoverPosition({
+        selectionRect: found2.rect,
+        containerRect: {
+          left: stageRect.left,
+          top: stageRect.top,
+          right: stageRect.right,
+          bottom: stageRect.bottom,
+          width: stageRect.width,
+          height: stageRect.height
+        },
+        viewportWidth: typeof window !== "undefined" ? window.innerWidth : stageRect.width,
+        viewportHeight: typeof window !== "undefined" ? window.innerHeight : stageRect.height,
+        popoverWidth: popWidth,
+        popoverHeight: popHeight
+      });
+      scrollOriginRef.current = {
+        scrollTop: scrollerRef.current?.scrollTop ?? 0,
+        scrollLeft: scrollerRef.current?.scrollLeft ?? 0,
+        winY: typeof window !== "undefined" ? window.scrollY : 0,
+        winX: typeof window !== "undefined" ? window.scrollX : 0
+      };
+      setSelectionPopover({
+        text: found2.text,
+        source: found2.source,
+        selectionRect: found2.rect,
+        left: pos.left,
+        top: pos.top,
+        placement: pos.placement
+      });
+    }, [locale, selectionQuoteEnabled]);
+    (0, import_react12.useEffect)(() => {
+      if (!selectionQuoteEnabled) {
+        setSelectionPopover(null);
+      }
+    }, [selectionQuoteEnabled]);
+    (0, import_react12.useEffect)(() => {
+      if (!selectionQuoteEnabled) return void 0;
+      const onDocMouseUp = () => {
+        if (!pointerDownInStreamRef.current) return;
+        pointerDownInStreamRef.current = false;
+        window.requestAnimationFrame(() => {
+          evaluateSelectionPopover();
+        });
+      };
+      document.addEventListener("mouseup", onDocMouseUp);
+      return () => {
+        document.removeEventListener("mouseup", onDocMouseUp);
+      };
+    }, [evaluateSelectionPopover, selectionQuoteEnabled]);
+    (0, import_react12.useEffect)(() => {
+      if (!selectionPopover || !popoverRef.current || !stageRef.current) return;
+      const popW = popoverRef.current.offsetWidth;
+      const popH = popoverRef.current.offsetHeight;
+      if (popW <= 0 || popH <= 0) return;
+      const stageRect = stageRef.current.getBoundingClientRect();
+      const next = computeSelectionPopoverPosition({
+        selectionRect: selectionPopover.selectionRect,
+        containerRect: {
+          left: stageRect.left,
+          top: stageRect.top,
+          right: stageRect.right,
+          bottom: stageRect.bottom,
+          width: stageRect.width,
+          height: stageRect.height
+        },
+        viewportWidth: typeof window !== "undefined" ? window.innerWidth : stageRect.width,
+        viewportHeight: typeof window !== "undefined" ? window.innerHeight : stageRect.height,
+        popoverWidth: popW,
+        popoverHeight: popH
+      });
+      if (Math.abs(next.left - selectionPopover.left) > 1 || Math.abs(next.top - selectionPopover.top) > 1 || next.placement !== selectionPopover.placement) {
+        setSelectionPopover(
+          (prev) => prev ? {
+            ...prev,
+            left: next.left,
+            top: next.top,
+            placement: next.placement
+          } : null
+        );
+      }
+    }, [selectionPopover]);
+    (0, import_react12.useEffect)(() => {
+      if (!selectionPopover) return void 0;
+      const onMouseDown = (ev) => {
+        if (popoverRef.current && popoverRef.current.contains(ev.target)) {
+          return;
+        }
+        setSelectionPopover(null);
+      };
+      const onKeyDown = (ev) => {
+        if (ev.key === "Escape") {
+          setSelectionPopover(null);
+        }
+      };
+      const onSelectionChange = () => {
+        const sel = typeof window !== "undefined" ? window.getSelection?.() : null;
+        if (!sel || sel.isCollapsed || sel.toString().trim().length < MIN_SELECTION_QUOTE_CHARS) {
+          setSelectionPopover(null);
+        }
+      };
+      const onWindowScroll = () => {
+        const origin = scrollOriginRef.current;
+        if (Math.abs(window.scrollY - origin.winY) >= SELECTION_SCROLL_DISMISS_PX || Math.abs(window.scrollX - origin.winX) >= SELECTION_SCROLL_DISMISS_PX) {
+          setSelectionPopover(null);
+        }
+      };
+      const onResize = () => {
+        setSelectionPopover(null);
+      };
+      document.addEventListener("mousedown", onMouseDown);
+      document.addEventListener("keydown", onKeyDown);
+      document.addEventListener("selectionchange", onSelectionChange);
+      window.addEventListener("scroll", onWindowScroll, { passive: true });
+      window.addEventListener("resize", onResize);
+      return () => {
+        document.removeEventListener("mousedown", onMouseDown);
+        document.removeEventListener("keydown", onKeyDown);
+        document.removeEventListener("selectionchange", onSelectionChange);
+        window.removeEventListener("scroll", onWindowScroll);
+        window.removeEventListener("resize", onResize);
+      };
+    }, [selectionPopover]);
+    const focusComposerInput = (0, import_react12.useCallback)(() => {
+      const focusNow = () => {
+        const el = composerTextareaRef.current;
+        if (!el || el.disabled) return;
+        el.focus();
+        const end = el.value.length;
+        try {
+          el.setSelectionRange(end, end);
+        } catch {
+        }
+      };
+      focusNow();
+      if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(() => {
+          if (composerTextareaRef.current && typeof document !== "undefined" && document.activeElement !== composerTextareaRef.current) {
+            focusNow();
+          }
+        });
+      }
+    }, []);
+    const handleCopySelection = (0, import_react12.useCallback)(() => {
+      if (!selectionPopover) return;
+      const textToCopy = selectionPopover.text;
+      setSelectionPopover(null);
+      void copyTextToClipboard(textToCopy);
+    }, [selectionPopover]);
+    const handleQuoteSelectionToChat = (0, import_react12.useCallback)(() => {
+      if (!selectionPopover) return;
+      const now = Date.now();
+      quoteSeqRef.current += 1;
+      const baseChip = buildSelectionQuoteChip(selectionPopover.text, {
+        source: selectionPopover.source,
+        locale,
+        now
+      });
+      setSelectionPopover(null);
+      if (typeof window !== "undefined") {
+        try {
+          window.getSelection?.()?.removeAllRanges();
+        } catch {
+        }
+      }
+      if (!baseChip) return;
+      if (onAddContextChip) {
+        onAddContextChip(baseChip);
+      } else {
+        setInternalQuoteChips((prev) => {
+          if (prev.some((item) => item.preview === baseChip.preview)) {
+            return prev;
+          }
+          const uniqueId = prev.some((item) => item.id === baseChip.id) ? `${baseChip.id}-${quoteSeqRef.current}` : baseChip.id;
+          return [...prev, uniqueId === baseChip.id ? baseChip : { ...baseChip, id: uniqueId }];
+        });
+      }
+      focusComposerInput();
+    }, [focusComposerInput, locale, onAddContextChip, selectionPopover]);
+    const mergedContextChips = (0, import_react12.useMemo)(() => {
+      if (internalQuoteChips.length === 0) return contextChips;
+      if (!contextChips || contextChips.length === 0) return internalQuoteChips;
+      return [...contextChips, ...internalQuoteChips];
+    }, [contextChips, internalQuoteChips]);
+    const handleRemoveMergedContextChip = (0, import_react12.useCallback)(
+      (id) => {
+        if (internalQuoteChips.some((c) => c.id === id)) {
+          setInternalQuoteChips((prev) => prev.filter((c) => c.id !== id));
+          return;
+        }
+        onRemoveContextChip?.(id);
+      },
+      [internalQuoteChips, onRemoveContextChip]
+    );
     const shouldShowHeader = showHeader !== void 0 ? showHeader : Boolean(
       threadTitle || scopeLabel || sessions && sessions.length > 0 || onNewSession || onSelectSession || headerActions
     );
@@ -21826,9 +22232,14 @@ ${vis.content}
       (text3, sendMode) => {
         if (!onSend) return;
         setUserScrolledUp(false);
+        if (!onAddContextChip && internalQuoteChips.length > 0) {
+          const composed = prependQuotedChipsToMessage(text3, internalQuoteChips, locale);
+          setInternalQuoteChips([]);
+          return onSend(composed, sendMode);
+        }
         return onSend(text3, sendMode);
       },
-      [onSend]
+      [internalQuoteChips, locale, onAddContextChip, onSend]
     );
     const lastEntry = groupedEntries.length > 0 ? groupedEntries[groupedEntries.length - 1] : null;
     const lastEntryIsStreamingTurn = lastEntry !== null && lastEntry.kind === "assistant-turn" && lastEntry.streaming;
@@ -21969,99 +22380,147 @@ ${vis.content}
               )
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-stream-stage", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { ref: scrollerRef, className: "dui-stream-scroll", onScroll: handleScroll, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-stream", children: [
-              lastError && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-notice", "data-kind": "error", role: "alert", children: lastError }),
-              notice && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                "p",
-                {
-                  className: "dui-notice",
-                  "data-kind": notice.kind,
-                  role: notice.kind === "error" ? "alert" : "status",
-                  children: notice.text
-                }
-              ),
-              hasUnifiedMessages ? (
-                /* Unified 4-Layer Multi-Turn Stream (shared by BOTH chat & build / quick-edit!) */
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-messages", children: [
-                  groupedEntries.map((entry, idx) => {
-                    if (entry.kind === "user") {
-                      const attachments = entry.message.attachments;
-                      const hasAttachments = Boolean(attachments && attachments.length > 0);
-                      return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-user-bubble", children: [
-                        hasAttachments && attachments && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                          "div",
-                          {
-                            className: "dui-user-attachments",
-                            role: "list",
-                            "aria-label": locale === "en" ? "Message attachments" : "\u6D88\u606F\u9644\u4EF6",
-                            children: attachments.map((chip) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
-                              "span",
-                              {
-                                className: "dui-user-attachment-chip",
-                                "data-kind": chip.kind || "text",
-                                role: "listitem",
-                                title: chip.preview || chip.label,
-                                children: [
-                                  chip.imageUrl ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                                    "img",
-                                    {
-                                      className: "dui-context-chip-thumb",
-                                      src: chip.imageUrl,
-                                      alt: ""
-                                    }
-                                  ) : chip.kind === "image" || chip.kind === "region" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ImageIcon, { size: 11, className: "dui-context-chip-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(FileTextIcon, { size: 11, className: "dui-context-chip-icon" }),
-                                  /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-context-chip-label", children: chip.label }),
-                                  chip.meta && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-context-chip-meta dui-num", children: chip.meta })
-                                ]
-                              },
-                              chip.id
-                            ))
-                          }
-                        ),
-                        entry.text && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-bubble-text", children: entry.text })
-                      ] }) }, entry.id);
-                    }
-                    if (entry.kind === "system") {
-                      return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-system-note", role: "note", children: entry.text }, entry.id);
-                    }
-                    const isTailTurn = idx === groupedEntries.length - 1;
-                    return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                      AssistantTurnView,
-                      {
-                        turn: entry,
-                        locale,
-                        foldCompletedTurns: effectiveFoldCompleted,
-                        collapsedReplyMode,
-                        timelineAutoCollapse,
-                        liveActivity: isTailTurn ? liveActivity : void 0,
-                        elapsedSec: isTailTurn ? elapsedSec : void 0,
-                        renderMath,
-                        renderVisualBlock,
-                        onCitationClick
-                      },
-                      entry.id
-                    );
-                  }),
-                  showLiveActivityBar && !lastEntryIsStreamingTurn && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                    LiveProcessPlaceholder,
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { ref: stageRef, className: "dui-stream-stage", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { ref: scrollerRef, className: "dui-stream-scroll", onScroll: handleScroll, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+              "div",
+              {
+                ref: streamRef,
+                className: "dui-stream",
+                onMouseDown: selectionQuoteEnabled ? () => {
+                  pointerDownInStreamRef.current = true;
+                } : void 0,
+                onKeyUp: selectionQuoteEnabled ? (ev) => {
+                  if (ev.shiftKey || ev.key === "a" || ev.key === "A") {
+                    window.requestAnimationFrame(() => evaluateSelectionPopover());
+                  }
+                } : void 0,
+                children: [
+                  lastError && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-notice", "data-kind": "error", role: "alert", children: lastError }),
+                  notice && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                    "p",
                     {
-                      liveActivity,
-                      elapsedSec,
-                      locale
+                      className: "dui-notice",
+                      "data-kind": notice.kind,
+                      role: notice.kind === "error" ? "alert" : "status",
+                      children: notice.text
                     }
                   ),
-                  approvalNode,
-                  askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
-                    renderTopLevelTimeline(),
-                    renderCompletionCard()
-                  ] })
-                ] })
-              ) : effectiveMode === "build" ? (
-                /* Initial Build Stream before first polled messages arrive (uses exact same 4-layer DSH primitives) */
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
-                  cleanInitialPrompt && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-bubble", children: cleanInitialPrompt }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-ai-block", children: [
+                  hasUnifiedMessages ? (
+                    /* Unified 4-Layer Multi-Turn Stream (shared by BOTH chat & build / quick-edit!) */
+                    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-messages", children: [
+                      groupedEntries.map((entry, idx) => {
+                        if (entry.kind === "user") {
+                          const attachments = entry.message.attachments;
+                          const hasAttachments = Boolean(attachments && attachments.length > 0);
+                          return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-user-bubble", children: [
+                            hasAttachments && attachments && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                              "div",
+                              {
+                                className: "dui-user-attachments",
+                                role: "list",
+                                "aria-label": locale === "en" ? "Message attachments" : "\u6D88\u606F\u9644\u4EF6",
+                                children: attachments.map((chip) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+                                  "span",
+                                  {
+                                    className: "dui-user-attachment-chip",
+                                    "data-kind": chip.kind || "text",
+                                    role: "listitem",
+                                    title: chip.preview || chip.label,
+                                    children: [
+                                      chip.imageUrl ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                                        "img",
+                                        {
+                                          className: "dui-context-chip-thumb",
+                                          src: chip.imageUrl,
+                                          alt: ""
+                                        }
+                                      ) : chip.kind === "image" || chip.kind === "region" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ImageIcon, { size: 11, className: "dui-context-chip-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(FileTextIcon, { size: 11, className: "dui-context-chip-icon" }),
+                                      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-context-chip-label", children: chip.label }),
+                                      chip.meta && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-context-chip-meta dui-num", children: chip.meta })
+                                    ]
+                                  },
+                                  chip.id
+                                ))
+                              }
+                            ),
+                            entry.text && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-bubble-text", children: entry.text })
+                          ] }) }, entry.id);
+                        }
+                        if (entry.kind === "system") {
+                          return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-system-note", role: "note", children: entry.text }, entry.id);
+                        }
+                        const isTailTurn = idx === groupedEntries.length - 1;
+                        return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                          AssistantTurnView,
+                          {
+                            turn: entry,
+                            locale,
+                            foldCompletedTurns: effectiveFoldCompleted,
+                            collapsedReplyMode,
+                            timelineAutoCollapse,
+                            liveActivity: isTailTurn ? liveActivity : void 0,
+                            elapsedSec: isTailTurn ? elapsedSec : void 0,
+                            renderMath,
+                            renderVisualBlock,
+                            onCitationClick
+                          },
+                          entry.id
+                        );
+                      }),
+                      showLiveActivityBar && !lastEntryIsStreamingTurn && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                        LiveProcessPlaceholder,
+                        {
+                          liveActivity,
+                          elapsedSec,
+                          locale
+                        }
+                      ),
+                      approvalNode,
+                      askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
+                        renderTopLevelTimeline(),
+                        renderCompletionCard()
+                      ] })
+                    ] })
+                  ) : effectiveMode === "build" ? (
+                    /* Initial Build Stream before first polled messages arrive (uses exact same 4-layer DSH primitives) */
+                    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
+                      cleanInitialPrompt && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-bubble", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-user-bubble-text", children: cleanInitialPrompt }) }) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-ai-block", children: [
+                        showLiveActivityBar && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                          LiveProcessPlaceholder,
+                          {
+                            liveActivity,
+                            elapsedSec,
+                            locale
+                          }
+                        ),
+                        approvalNode,
+                        askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
+                          renderTopLevelTimeline(),
+                          trimmedAssistant ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                            "div",
+                            {
+                              className: "dui-latest-text",
+                              role: "region",
+                              "aria-label": locale === "en" ? "Latest reply" : "\u6700\u65B0\u56DE\u590D",
+                              children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                                MarkdownRich,
+                                {
+                                  text: trimmedAssistant,
+                                  locale,
+                                  streaming: isRunning,
+                                  renderMath,
+                                  renderVisualBlock,
+                                  onCitationClick
+                                }
+                              )
+                            }
+                          ) : fallbackNarrative ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-ai-prose", children: fallbackNarrative }) : null,
+                          renderCompletionCard()
+                        ] })
+                      ] })
+                    ] })
+                  ) : isRunning ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-messages", children: [
                     showLiveActivityBar && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
                       LiveProcessPlaceholder,
                       {
@@ -22070,60 +22529,73 @@ ${vis.content}
                         locale
                       }
                     ),
+                    renderTopLevelTimeline(),
                     approvalNode,
-                    askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
-                      renderTopLevelTimeline(),
-                      trimmedAssistant ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                        "div",
-                        {
-                          className: "dui-latest-text",
-                          role: "region",
-                          "aria-label": locale === "en" ? "Latest reply" : "\u6700\u65B0\u56DE\u590D",
-                          children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                            MarkdownRich,
-                            {
-                              text: trimmedAssistant,
-                              locale,
-                              streaming: isRunning,
-                              renderMath,
-                              renderVisualBlock,
-                              onCitationClick
-                            }
-                          )
-                        }
-                      ) : fallbackNarrative ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-ai-prose", children: fallbackNarrative }) : null,
-                      renderCompletionCard()
-                    ] })
+                    askNode
+                  ] }) : emptyState2 ? emptyState2 : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-empty", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-chat-empty-badge", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(SparklesIcon, { size: 16 }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-chat-empty-title", children: emptyTitle || (locale === "en" ? "Ask anything" : "\u5F00\u59CB\u5BF9\u8BDD") }),
+                    emptyDescription && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-chat-empty-desc", children: emptyDescription }),
+                    quickPrompts && quickPrompts.length > 0 && onSend && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-quick-prompts", children: quickPrompts.map((qp) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+                      "button",
+                      {
+                        type: "button",
+                        className: "dui-quick-prompt-btn",
+                        onClick: () => void onSend(qp.prompt),
+                        children: qp.label
+                      },
+                      qp.id
+                    )) })
                   ] })
-                ] })
-              ) : isRunning ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-messages", children: [
-                showLiveActivityBar && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                  LiveProcessPlaceholder,
-                  {
-                    liveActivity,
-                    elapsedSec,
-                    locale
-                  }
-                ),
-                renderTopLevelTimeline(),
-                approvalNode,
-                askNode
-              ] }) : emptyState2 ? emptyState2 : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dui-chat-empty", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-chat-empty-badge", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(SparklesIcon, { size: 16 }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-chat-empty-title", children: emptyTitle || (locale === "en" ? "Ask anything" : "\u5F00\u59CB\u5BF9\u8BDD") }),
-                emptyDescription && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { className: "dui-chat-empty-desc", children: emptyDescription }),
-                quickPrompts && quickPrompts.length > 0 && onSend && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-quick-prompts", children: quickPrompts.map((qp) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                  "button",
-                  {
-                    type: "button",
-                    className: "dui-quick-prompt-btn",
-                    onClick: () => void onSend(qp.prompt),
-                    children: qp.label
-                  },
-                  qp.id
-                )) })
-              ] })
-            ] }) }),
+                ]
+              }
+            ) }),
+            selectionQuoteEnabled && selectionPopover && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+              "div",
+              {
+                ref: popoverRef,
+                className: "dui-selection-popover",
+                role: "toolbar",
+                "aria-label": locale === "en" ? "Selection actions" : "\u5212\u8BCD\u64CD\u4F5C",
+                "data-placement": selectionPopover.placement,
+                style: {
+                  left: `${selectionPopover.left}px`,
+                  top: `${selectionPopover.top}px`
+                },
+                onMouseDown: (ev) => ev.preventDefault(),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      className: "dui-selection-popover-btn dui-selection-popover-btn-primary",
+                      "data-action": "quote",
+                      "aria-label": locale === "en" ? "Add to chat" : "\u6DFB\u52A0\u5230\u5BF9\u8BDD",
+                      onClick: handleQuoteSelectionToChat,
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(PlusIcon, { size: 12 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: locale === "en" ? "Add to chat" : "\u6DFB\u52A0\u5230\u5BF9\u8BDD" })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dui-selection-popover-sep", "aria-hidden": "true" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      className: "dui-selection-popover-btn",
+                      "data-action": "copy",
+                      "aria-label": locale === "en" ? "Copy" : "\u590D\u5236",
+                      onClick: handleCopySelection,
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(CopyIcon, { size: 12 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: locale === "en" ? "Copy" : "\u590D\u5236" })
+                      ]
+                    }
+                  )
+                ]
+              }
+            ),
             userScrolledUp && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
               "button",
               {
@@ -22141,6 +22613,7 @@ ${vis.content}
           showComposer && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-composer-dock", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dui-composer-anchor", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
             ChatComposer,
             {
+              inputRef: composerTextareaRef,
               value: inputValue,
               defaultValue: defaultInputValue,
               onChange: onInputChange,
@@ -22152,8 +22625,8 @@ ${vis.content}
               stopping,
               onSend: handleComposerSend,
               onStop,
-              contextChips,
-              onRemoveContextChip,
+              contextChips: mergedContextChips,
+              onRemoveContextChip: onRemoveContextChip || internalQuoteChips.length > 0 ? handleRemoveMergedContextChip : void 0,
               onAddContextChip,
               triggers,
               triggerPlacement,
@@ -39640,7 +40113,7 @@ ${item.summary}
     __domTree
   };
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
   var GenuiBlock_default = { "block": "g_a5a567_block", "panel": "g_a5a567_panel", "banner": "g_a5a567_banner", "nodeGate": "g_a5a567_nodeGate", "nodeGateReason": "g_a5a567_nodeGateReason", "col": "g_a5a567_col", "row": "g_a5a567_row", "wrap": "g_a5a567_wrap", "card": "g_a5a567_card", "stat": "g_a5a567_stat", "echartWrap": "g_a5a567_echartWrap", "grid": "g_a5a567_grid", "gridSpan": "g_a5a567_gridSpan", "spacer": "g_a5a567_spacer", "divider": "g_a5a567_divider", "label": "g_a5a567_label", "dividerLabeled": "g_a5a567_dividerLabeled", "dividerLabelText": "g_a5a567_dividerLabelText", "chart": "g_a5a567_chart", "lineChart": "g_a5a567_lineChart", "donut": "g_a5a567_donut", "hbars": "g_a5a567_hbars", "cardTitle": "g_a5a567_cardTitle", "eyebrow": "g_a5a567_eyebrow", "cardEyebrow": "g_a5a567_cardEyebrow", "text": "g_a5a567_text", "h1": "g_a5a567_h1", "h2": "g_a5a567_h2", "h3": "g_a5a567_h3", "body": "g_a5a567_body", "muted": "g_a5a567_muted", "caption": "g_a5a567_caption", "display": "g_a5a567_display", "center": "g_a5a567_center", "left": "g_a5a567_left", "right": "g_a5a567_right", "button": "g_a5a567_button", "primary": "g_a5a567_primary", "danger": "g_a5a567_danger", "success": "g_a5a567_success", "ghost": "g_a5a567_ghost", "full": "g_a5a567_full", "small": "g_a5a567_small", "field": "g_a5a567_field", "input": "g_a5a567_input", "select": "g_a5a567_select", "radio": "g_a5a567_radio", "checkbox": "g_a5a567_checkbox", "link": "g_a5a567_link", "linkText": "g_a5a567_linkText", "media": "g_a5a567_media", "mediaLabel": "g_a5a567_mediaLabel", "mediaCaption": "g_a5a567_mediaCaption", "mediaPlayer": "g_a5a567_mediaPlayer", "videoPlayer": "g_a5a567_videoPlayer", "mediaError": "g_a5a567_mediaError", "hero": "g_a5a567_hero", "heroSuccess": "g_a5a567_heroSuccess", "heroWarning": "g_a5a567_heroWarning", "heroDanger": "g_a5a567_heroDanger", "heroLabel": "g_a5a567_heroLabel", "heroTop": "g_a5a567_heroTop", "heroValue": "g_a5a567_heroValue", "heroUnit": "g_a5a567_heroUnit", "heroSpark": "g_a5a567_heroSpark", "heroTitle": "g_a5a567_heroTitle", "heroSubtitle": "g_a5a567_heroSubtitle", "ts": "g_a5a567_ts", "inlineCode": "g_a5a567_inlineCode", "inlineStrong": "g_a5a567_inlineStrong", "inlineMark": "g_a5a567_inlineMark", "inlineLink": "g_a5a567_inlineLink", "inlineFileLink": "g_a5a567_inlineFileLink", "badge": "g_a5a567_badge", "warn": "g_a5a567_warn", "accent": "g_a5a567_accent", "statSpark": "g_a5a567_statSpark", "statHero": "g_a5a567_statHero", "statValue": "g_a5a567_statValue", "statLabel": "g_a5a567_statLabel", "statUnit": "g_a5a567_statUnit", "statDelta": "g_a5a567_statDelta", "up": "g_a5a567_up", "down": "g_a5a567_down", "progress": "g_a5a567_progress", "progressRow": "g_a5a567_progressRow", "track": "g_a5a567_track", "fill": "g_a5a567_fill", "list": "g_a5a567_list", "li": "g_a5a567_li", "liTitle": "g_a5a567_liTitle", "liDesc": "g_a5a567_liDesc", "tableWrap": "g_a5a567_tableWrap", "table": "g_a5a567_table", "tableWrapProse": "g_a5a567_tableWrapProse", "tdNum": "g_a5a567_tdNum", "tdNumNowrap": "g_a5a567_tdNumNowrap", "thNum": "g_a5a567_thNum", "tdDelta": "g_a5a567_tdDelta", "tdDeltaUp": "g_a5a567_tdDeltaUp", "tdDeltaDown": "g_a5a567_tdDeltaDown", "tdMultiline": "g_a5a567_tdMultiline", "tdCode": "g_a5a567_tdCode", "markdown": "g_a5a567_markdown", "detailRow": "g_a5a567_detailRow", "calloutBody": "g_a5a567_calloutBody", "kvValue": "g_a5a567_kvValue", "tlDesc": "g_a5a567_tlDesc", "detailBody": "g_a5a567_detailBody", "accBody": "g_a5a567_accBody", "ringLabel": "g_a5a567_ringLabel", "ringSub": "g_a5a567_ringSub", "calloutTitle": "g_a5a567_calloutTitle", "stepTitle": "g_a5a567_stepTitle", "stepDesc": "g_a5a567_stepDesc", "kvKey": "g_a5a567_kvKey", "tlTitle": "g_a5a567_tlTitle", "tlTime": "g_a5a567_tlTime", "accTitle": "g_a5a567_accTitle", "fieldLabel": "g_a5a567_fieldLabel", "switchLabel": "g_a5a567_switchLabel", "tab": "g_a5a567_tab", "badgeLabel": "g_a5a567_badgeLabel", "gradeQ": "g_a5a567_gradeQ", "gradeAns": "g_a5a567_gradeAns", "gradeRight": "g_a5a567_gradeRight", "gradeExp": "g_a5a567_gradeExp", "quizQuestion": "g_a5a567_quizQuestion", "quizFeedback": "g_a5a567_quizFeedback", "quizExplanation": "g_a5a567_quizExplanation", "thSort": "g_a5a567_thSort", "thSortMark": "g_a5a567_thSortMark", "chartBody": "g_a5a567_chartBody", "chartYAxis": "g_a5a567_chartYAxis", "chartYTick": "g_a5a567_chartYTick", "chartPlot": "g_a5a567_chartPlot", "baseline": "g_a5a567_baseline", "gridline": "g_a5a567_gridline", "chartLabels": "g_a5a567_chartLabels", "chartLegend": "g_a5a567_chartLegend", "legendItem": "g_a5a567_legendItem", "legendSwatch": "g_a5a567_legendSwatch", "lineArea": "g_a5a567_lineArea", "chartTip": "g_a5a567_chartTip", "chartTipRow": "g_a5a567_chartTipRow", "chartTipValue": "g_a5a567_chartTipValue", "stackValue": "g_a5a567_stackValue", "barCol": "g_a5a567_barCol", "barValue": "g_a5a567_barValue", "stack": "g_a5a567_stack", "stackSeg": "g_a5a567_stackSeg", "barFill": "g_a5a567_barFill", "barLabel": "g_a5a567_barLabel", "tabs": "g_a5a567_tabs", "tabBar": "g_a5a567_tabBar", "tabActive": "g_a5a567_tabActive", "avatar": "g_a5a567_avatar", "callout": "g_a5a567_callout", "calloutInfo": "g_a5a567_calloutInfo", "calloutSuccess": "g_a5a567_calloutSuccess", "calloutWarning": "g_a5a567_calloutWarning", "calloutError": "g_a5a567_calloutError", "steps": "g_a5a567_steps", "step": "g_a5a567_step", "stepDone": "g_a5a567_stepDone", "stepActive": "g_a5a567_stepActive", "stepMarker": "g_a5a567_stepMarker", "stepContent": "g_a5a567_stepContent", "keyvalue": "g_a5a567_keyvalue", "kvRow": "g_a5a567_kvRow", "jsonScalar": "g_a5a567_jsonScalar", "linePath": "g_a5a567_linePath", "lineDot": "g_a5a567_lineDot", "lineGrid": "g_a5a567_lineGrid", "lineGridAxis": "g_a5a567_lineGridAxis", "lineTick": "g_a5a567_lineTick", "lineLabel": "g_a5a567_lineLabel", "lineLabels": "g_a5a567_lineLabels", "groupedBars": "g_a5a567_groupedBars", "groupedBar": "g_a5a567_groupedBar", "groupValue": "g_a5a567_groupValue", "groupedFill": "g_a5a567_groupedFill", "donutTrack": "g_a5a567_donutTrack", "donutSeg": "g_a5a567_donutSeg", "donutTotal": "g_a5a567_donutTotal", "donutTotalLabel": "g_a5a567_donutTotalLabel", "donutLegend": "g_a5a567_donutLegend", "donutPct": "g_a5a567_donutPct", "ring": "g_a5a567_ring", "ringTrack": "g_a5a567_ringTrack", "ringFill": "g_a5a567_ringFill", "ringValue": "g_a5a567_ringValue", "ringMeta": "g_a5a567_ringMeta", "targetMark": "g_a5a567_targetMark", "filterRow": "g_a5a567_filterRow", "filterHint": "g_a5a567_filterHint", "export": "g_a5a567_export", "tableTools": "g_a5a567_tableTools", "tableTool": "g_a5a567_tableTool", "details": "g_a5a567_details", "detailCell": "g_a5a567_detailCell", "detailToggle": "g_a5a567_detailToggle", "detailContent": "g_a5a567_detailContent", "detailChevron": "g_a5a567_detailChevron", "groupRow": "g_a5a567_groupRow", "groupToggle": "g_a5a567_groupToggle", "groupLabel": "g_a5a567_groupLabel", "groupChevron": "g_a5a567_groupChevron", "groupCount": "g_a5a567_groupCount", "groupChild": "g_a5a567_groupChild", "cardInfo": "g_a5a567_cardInfo", "cardSuccess": "g_a5a567_cardSuccess", "cardWarning": "g_a5a567_cardWarning", "cardDanger": "g_a5a567_cardDanger", "horizontal": "g_a5a567_horizontal", "hbarRow": "g_a5a567_hbarRow", "hbarLabel": "g_a5a567_hbarLabel", "hbarTracks": "g_a5a567_hbarTracks", "hbarSeg": "g_a5a567_hbarSeg", "hbarTrack": "g_a5a567_hbarTrack", "hbarFill": "g_a5a567_hbarFill", "hbarValue": "g_a5a567_hbarValue", "tsx": "g_a5a567_tsx", "cellBadge": "g_a5a567_cellBadge", "cellSpark": "g_a5a567_cellSpark", "cellRing": "g_a5a567_cellRing", "cellRingText": "g_a5a567_cellRingText", "cellIndex": "g_a5a567_cellIndex", "cellBar": "g_a5a567_cellBar", "cellBarFill": "g_a5a567_cellBarFill", "cellBarText": "g_a5a567_cellBarText", "fieldGroup": "g_a5a567_fieldGroup", "submitRow": "g_a5a567_submitRow", "submit": "g_a5a567_submit", "submitHint": "g_a5a567_submitHint", "btnSent": "g_a5a567_btnSent", "gradeWrap": "g_a5a567_gradeWrap", "gradeScore": "g_a5a567_gradeScore", "gradeScoreValue": "g_a5a567_gradeScoreValue", "gradeScoreLabel": "g_a5a567_gradeScoreLabel", "gradeList": "g_a5a567_gradeList", "gradeItem": "g_a5a567_gradeItem", "gradeItemOk": "g_a5a567_gradeItemOk", "gradeItemNo": "g_a5a567_gradeItemNo", "gradeTag": "g_a5a567_gradeTag", "switchRow": "g_a5a567_switchRow", "switch": "g_a5a567_switch", "switchOn": "g_a5a567_switchOn", "switchKnob": "g_a5a567_switchKnob", "sliderRow": "g_a5a567_sliderRow", "sliderInput": "g_a5a567_sliderInput", "sliderValue": "g_a5a567_sliderValue", "textarea": "g_a5a567_textarea", "accordion": "g_a5a567_accordion", "accItem": "g_a5a567_accItem", "accHead": "g_a5a567_accHead", "accChevron": "g_a5a567_accChevron", "copyChip": "g_a5a567_copyChip", "copyChipDone": "g_a5a567_copyChipDone", "copyExpandable": "g_a5a567_copyExpandable", "copyControls": "g_a5a567_copyControls", "copyPreview": "g_a5a567_copyPreview", "copyPreviewHint": "g_a5a567_copyPreviewHint", "mermaid": "g_a5a567_mermaid", "mermaidFallback": "g_a5a567_mermaidFallback", "mermaidErr": "g_a5a567_mermaidErr", "mermaidHint": "g_a5a567_mermaidHint", "diagramNode": "g_a5a567_diagramNode", "diagramDetails": "g_a5a567_diagramDetails", "diagramDetailsHeading": "g_a5a567_diagramDetailsHeading", "scene3dWrap": "g_a5a567_scene3dWrap", "echartTitle": "g_a5a567_echartTitle", "echartCanvas": "g_a5a567_echartCanvas", "echartHint": "g_a5a567_echartHint", "echartFallback": "g_a5a567_echartFallback", "echartErr": "g_a5a567_echartErr", "scene3dTitle": "g_a5a567_scene3dTitle", "scene3dCanvas": "g_a5a567_scene3dCanvas", "scene3dHint": "g_a5a567_scene3dHint", "timeline": "g_a5a567_timeline", "tlItem": "g_a5a567_tlItem", "tlRail": "g_a5a567_tlRail", "tlDot": "g_a5a567_tlDot", "tlLine": "g_a5a567_tlLine", "tlBody": "g_a5a567_tlBody", "tlHead": "g_a5a567_tlHead", "fileTree": "g_a5a567_fileTree", "ftChildren": "g_a5a567_ftChildren", "ftRow": "g_a5a567_ftRow", "ftGuide": "g_a5a567_ftGuide", "ftChevron": "g_a5a567_ftChevron", "ftGlyph": "g_a5a567_ftGlyph", "ftGlyphDir": "g_a5a567_ftGlyphDir", "ftName": "g_a5a567_ftName", "ftDir": "g_a5a567_ftDir", "ftNameBtn": "g_a5a567_ftNameBtn", "breadcrumb": "g_a5a567_breadcrumb", "bcItem": "g_a5a567_bcItem", "bcText": "g_a5a567_bcText", "bcCurrent": "g_a5a567_bcCurrent", "bcSep": "g_a5a567_bcSep", "skeleton": "g_a5a567_skeleton", "skeletonTitle": "g_a5a567_skeletonTitle", "skeletonBars": "g_a5a567_skeletonBars", "skeletonBlock": "g_a5a567_skeletonBlock", "skeletonHeading": "g_a5a567_skeletonHeading", "skeletonRows": "g_a5a567_skeletonRows", "skeletonTable": "g_a5a567_skeletonTable", "skeletonRowHead": "g_a5a567_skeletonRowHead", "skeletonRow": "g_a5a567_skeletonRow", "skeletonChart": "g_a5a567_skeletonChart", "skeletonAxis": "g_a5a567_skeletonAxis", "skeletonStat": "g_a5a567_skeletonStat", "skeletonDiagram": "g_a5a567_skeletonDiagram", "skeletonLink": "g_a5a567_skeletonLink", "skeletonMedia": "g_a5a567_skeletonMedia", "skeletonInline": "g_a5a567_skeletonInline", "skeletonDonut": "g_a5a567_skeletonDonut", "skeletonRing": "g_a5a567_skeletonRing", "skeletonLegend": "g_a5a567_skeletonLegend", "skeletonControl": "g_a5a567_skeletonControl", "skeletonRule": "g_a5a567_skeletonRule", "reveal": "g_a5a567_reveal", "panelBody": "g_a5a567_panelBody", "visuallyHidden": "g_a5a567_visuallyHidden", "quiz": "g_a5a567_quiz", "quizOptions": "g_a5a567_quizOptions", "quizOpt": "g_a5a567_quizOpt", "quizRetry": "g_a5a567_quizRetry", "resetBtn": "g_a5a567_resetBtn", "playBtn": "g_a5a567_playBtn", "panelToggle": "g_a5a567_panelToggle", "panelTpl": "g_a5a567_panelTpl", "panelClose": "g_a5a567_panelClose", "quizOptCorrect": "g_a5a567_quizOptCorrect", "quizOptWrong": "g_a5a567_quizOptWrong", "quizOptReveal": "g_a5a567_quizOptReveal", "quizMarker": "g_a5a567_quizMarker", "quizResult": "g_a5a567_quizResult", "quizCorrectMsg": "g_a5a567_quizCorrectMsg", "quizWrongMsg": "g_a5a567_quizWrongMsg", "tool": "g_a5a567_tool", "toolFallback": "g_a5a567_toolFallback", "toolFallbackTitle": "g_a5a567_toolFallbackTitle", "toolFallbackMeta": "g_a5a567_toolFallbackMeta", "panelHeader": "g_a5a567_panelHeader", "panelTplActive": "g_a5a567_panelTplActive", "panelOnboard": "g_a5a567_panelOnboard", "panelOnboardText": "g_a5a567_panelOnboardText", "panelFlash": "g_a5a567_panelFlash", "panelHint": "g_a5a567_panelHint", "achToasts": "g_a5a567_achToasts", "achToast": "g_a5a567_achToast", "achToastBadge": "g_a5a567_achToastBadge", "achToastBody": "g_a5a567_achToastBody", "achToastName": "g_a5a567_achToastName", "achToastDesc": "g_a5a567_achToastDesc", "panelBadge": "g_a5a567_panelBadge", "panelTitle": "g_a5a567_panelTitle", "panelChevron": "g_a5a567_panelChevron", "panelResizeHandle": "g_a5a567_panelResizeHandle", "panelResizeHandleActive": "g_a5a567_panelResizeHandleActive", "inlineMath": "g_a5a567_inlineMath", "iconNode": "g_a5a567_iconNode", "iconDot": "g_a5a567_iconDot", "blocksFigure": "g_a5a567_blocksFigure", "blocksTitle": "g_a5a567_blocksTitle", "blocksRows": "g_a5a567_blocksRows", "blocksRowLabel": "g_a5a567_blocksRowLabel", "blocksRow": "g_a5a567_blocksRow", "blocksCells": "g_a5a567_blocksCells", "blocksCell": "g_a5a567_blocksCell", "blocksGap": "g_a5a567_blocksGap", "blocksGapPad": "g_a5a567_blocksGapPad", "blocksCaption": "g_a5a567_blocksCaption", "blocksCellWrap": "g_a5a567_blocksCellWrap", "blocksSub": "g_a5a567_blocksSub", "blocksCellOutline": "g_a5a567_blocksCellOutline", "justify": "g_a5a567_justify", "justifyCenter": "g_a5a567_justifyCenter", "justifyEnd": "g_a5a567_justifyEnd", "justifyBetween": "g_a5a567_justifyBetween", "flat": "g_a5a567_flat", "cardFlat": "g_a5a567_cardFlat", "cardFlatText": "g_a5a567_cardFlatText", "mono": "g_a5a567_mono", "textMono": "g_a5a567_textMono", "tone": "g_a5a567_tone", "arrow": "g_a5a567_arrow", "arrowLabel": "g_a5a567_arrowLabel", "blocksCellPlain": "g_a5a567_blocksCellPlain" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
@@ -44010,7 +44483,7 @@ ${item.summary}
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
   var import_react29 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
   var mermaid_zoom_default = { "host": "g_bda4da_host", "markdown": "g_bda4da_markdown", "surface": "g_bda4da_surface", "frame": "g_bda4da_frame", "diagram": "g_bda4da_diagram", "module": "g_bda4da_module", "css": "g_bda4da_css", "mermaid": "g_bda4da_mermaid", "opener": "g_bda4da_opener", "expand": "g_bda4da_expand", "dialog": "g_bda4da_dialog", "fullscreenHost": "g_bda4da_fullscreenHost", "shell": "g_bda4da_shell", "fullscreen": "g_bda4da_fullscreen", "head": "g_bda4da_head", "stage": "g_bda4da_stage", "hint": "g_bda4da_hint", "title": "g_bda4da_title", "tools": "g_bda4da_tools", "tool": "g_bda4da_tool", "close": "g_bda4da_close" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
@@ -44368,7 +44841,7 @@ ${item.summary}
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
   var import_react27 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
   var PlotBlock_default = { "module": "g_a03e72_module", "css": "g_a03e72_css", "block": "g_a03e72_block", "title": "g_a03e72_title", "gridLine": "g_a03e72_gridLine", "axis": "g_a03e72_axis", "tick": "g_a03e72_tick", "line": "g_a03e72_line", "area": "g_a03e72_area", "scatterDot": "g_a03e72_scatterDot", "legend": "g_a03e72_legend", "legendItem": "g_a03e72_legendItem", "legendSwatch": "g_a03e72_legendSwatch", "empty": "g_a03e72_empty", "emptyRow": "g_a03e72_emptyRow", "surface": "g_a03e72_surface", "plotTools": "g_a03e72_plotTools", "plotHint": "g_a03e72_plotHint", "plotReset": "g_a03e72_plotReset", "sliders": "g_a03e72_sliders", "sliderRow": "g_a03e72_sliderRow", "sliderName": "g_a03e72_sliderName", "slider": "g_a03e72_slider", "sliderValue": "g_a03e72_sliderValue", "animBar": "g_a03e72_animBar", "playBtn": "g_a03e72_playBtn", "animTrack": "g_a03e72_animTrack", "animFill": "g_a03e72_animFill", "resetBtn": "g_a03e72_resetBtn", "slidersHead": "g_a03e72_slidersHead", "slidersTitle": "g_a03e72_slidersTitle" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
@@ -46413,7 +46886,7 @@ ${item.summary}
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_react31 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
   var image_default = { "module": "g_5eb441_module", "css": "g_5eb441_css", "zoom": "g_5eb441_zoom", "expand": "g_5eb441_expand", "dialog": "g_5eb441_dialog", "dialogHead": "g_5eb441_dialogHead", "dialogTitle": "g_5eb441_dialogTitle", "dialogClose": "g_5eb441_dialogClose", "frame": "g_5eb441_frame", "image": "g_5eb441_image", "dialogCaption": "g_5eb441_dialogCaption" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
@@ -47633,7 +48106,7 @@ ${item.summary}
   );
   QRCodeSVG.displayName = "QRCodeSVG";
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
   var qrcode_default = { "figure": "g_796dcb_figure", "frame": "g_796dcb_frame", "svg": "g_796dcb_svg", "loading": "g_796dcb_loading", "locked": "g_796dcb_locked", "note": "g_796dcb_note", "error": "g_796dcb_error", "message": "g_796dcb_message", "approve": "g_796dcb_approve" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
@@ -47715,7 +48188,7 @@ ${item.summary}
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_react34 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
   var gallery_default = { "gallery": "g_477e83_gallery", "header": "g_477e83_header", "lightboxFooter": "g_477e83_lightboxFooter", "title": "g_477e83_title", "controls": "g_477e83_controls", "carouselControls": "g_477e83_carouselControls", "trackWrap": "g_477e83_trackWrap", "control": "g_477e83_control", "carouselControl": "g_477e83_carouselControl", "previous": "g_477e83_previous", "next": "g_477e83_next", "thumbnail": "g_477e83_thumbnail", "track": "g_477e83_track", "slide": "g_477e83_slide", "empty": "g_477e83_empty", "position": "g_477e83_position", "imageGrid": "g_477e83_imageGrid", "imageTile": "g_477e83_imageTile", "thumbnailImage": "g_477e83_thumbnailImage", "expandHint": "g_477e83_expandHint", "caption": "g_477e83_caption", "imageError": "g_477e83_imageError", "dialog": "g_477e83_dialog", "expandedFigure": "g_477e83_expandedFigure", "expandedFrame": "g_477e83_expandedFrame", "expandedImage": "g_477e83_expandedImage" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
@@ -48020,7 +48493,7 @@ ${item.summary}
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
   var import_react36 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
   var compare_default = { "compare": "g_bff19b_compare", "title": "g_bff19b_title", "grid": "g_bff19b_grid", "stack": "g_bff19b_stack", "panel": "g_bff19b_panel", "frame": "g_bff19b_frame", "slider": "g_bff19b_slider", "hit": "g_bff19b_hit", "image": "g_bff19b_image", "broken": "g_bff19b_broken", "chip": "g_bff19b_chip", "chipLeft": "g_bff19b_chipLeft", "chipRight": "g_bff19b_chipRight", "expand": "g_bff19b_expand", "caption": "g_bff19b_caption", "srOnly": "g_bff19b_srOnly", "captions": "g_bff19b_captions", "sliderImage": "g_bff19b_sliderImage", "divider": "g_bff19b_divider", "knob": "g_bff19b_knob", "range": "g_bff19b_range", "dialog": "g_bff19b_dialog", "dialogHead": "g_bff19b_dialogHead", "close": "g_bff19b_close", "expandedFrame": "g_bff19b_expandedFrame" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
@@ -48200,7 +48673,7 @@ ${item.summary}
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
   var import_react37 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
   var choices_default = { "choices": "g_5c0a8e_choices", "title": "g_5c0a8e_title", "prompt": "g_5c0a8e_prompt", "list": "g_5c0a8e_list", "row": "g_5c0a8e_row", "rowActive": "g_5c0a8e_rowActive", "rowDisabled": "g_5c0a8e_rowDisabled", "control": "g_5c0a8e_control", "body": "g_5c0a8e_body", "labelLine": "g_5c0a8e_labelLine", "label": "g_5c0a8e_label", "hint": "g_5c0a8e_hint", "meta": "g_5c0a8e_meta", "recommended": "g_5c0a8e_recommended", "unavailable": "g_5c0a8e_unavailable", "footer": "g_5c0a8e_footer", "submit": "g_5c0a8e_submit", "status": "g_5c0a8e_status", "localWarning": "g_5c0a8e_localWarning" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
@@ -48423,7 +48896,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
 <body><iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="${escapeAttribute(label)}" srcdoc="${escapeAttribute(content)}"></iframe><script>${relay}<\/script></body></html>`;
   }
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
   var visual_default = { "frame": "g_3a856e_frame" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
@@ -49190,7 +49663,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return loadGenuiAsset("maplibre");
   }
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
   var map_default = { "map": "g_28a0d7_map", "canvas": "g_28a0d7_canvas", "controls": "g_28a0d7_controls", "location": "g_28a0d7_location", "locations": "g_28a0d7_locations", "description": "g_28a0d7_description", "status": "g_28a0d7_status", "routes": "g_28a0d7_routes" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
@@ -49370,7 +49843,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_react44 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
   var editor_default = { "editor": "g_6961bb_editor", "toolbar": "g_6961bb_toolbar", "label": "g_6961bb_label", "status": "g_6961bb_status", "copy": "g_6961bb_copy", "textarea": "g_6961bb_textarea", "visuallyHidden": "g_6961bb_visuallyHidden" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
@@ -49438,7 +49911,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
   var import_react45 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
   var entity_card_default = { "card": "g_731de8_card", "image": "g_731de8_image", "avatar": "g_731de8_avatar", "body": "g_731de8_body", "name": "g_731de8_name", "description": "g_731de8_description", "metadata": "g_731de8_metadata", "metaRow": "g_731de8_metaRow", "footer": "g_731de8_footer", "source": "g_731de8_source", "action": "g_731de8_action" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
@@ -49628,7 +50101,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return import_react46.default.createElement(import_react46.default.Fragment, null, children);
   }
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
   var popover_default = { "root": "g_870302_root", "trigger": "g_870302_trigger", "close": "g_870302_close", "panel": "g_870302_panel", "content": "g_870302_content" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
@@ -49805,7 +50278,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { visible, truncated: true, visibleChars: countLinkedInChars(visible), totalChars, cutBy };
   }
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
   var social_post_default = { "social": "g_8061ea_social", "avatar": "g_8061ea_avatar", "entity": "g_8061ea_entity", "media": "g_8061ea_media", "x": "g_8061ea_x", "xPost": "g_8061ea_xPost", "xGutter": "g_8061ea_xGutter", "threadLine": "g_8061ea_threadLine", "xBody": "g_8061ea_xBody", "xHeader": "g_8061ea_xHeader", "xName": "g_8061ea_xName", "xMeta": "g_8061ea_xMeta", "verified": "g_8061ea_verified", "xText": "g_8061ea_xText", "xMedia": "g_8061ea_xMedia", "xQuote": "g_8061ea_xQuote", "xQuoteText": "g_8061ea_xQuoteText", "xFooter": "g_8061ea_xFooter", "counter": "g_8061ea_counter", "counterTrack": "g_8061ea_counterTrack", "counterFill": "g_8061ea_counterFill", "counterText": "g_8061ea_counterText", "summary": "g_8061ea_summary", "linkedinWrap": "g_8061ea_linkedinWrap", "linkedin": "g_8061ea_linkedin", "liHeader": "g_8061ea_liHeader", "liAuthor": "g_8061ea_liAuthor", "liName": "g_8061ea_liName", "liHeadline": "g_8061ea_liHeadline", "liMeta": "g_8061ea_liMeta", "globe": "g_8061ea_globe", "liText": "g_8061ea_liText", "liInline": "g_8061ea_liInline", "seeMore": "g_8061ea_seeMore", "deviceSwitch": "g_8061ea_deviceSwitch", "liMedia": "g_8061ea_liMedia", "liActions": "g_8061ea_liActions", "foldBar": "g_8061ea_foldBar", "foldNote": "g_8061ea_foldNote" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
@@ -50014,7 +50487,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_react50 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
   var date_picker_default = { "datePicker": "g_3d6e9b_datePicker", "label": "g_3d6e9b_label", "dateField": "g_3d6e9b_dateField", "range": "g_3d6e9b_range", "error": "g_3d6e9b_error" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
@@ -50124,7 +50597,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_react51 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
   var segmented_control_default = { "control": "g_7caae7_control", "label": "g_7caae7_label", "options": "g_7caae7_options", "option": "g_7caae7_option", "radio": "g_7caae7_radio" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
@@ -50668,7 +51141,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     });
   }
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
   var schedule_default = { "schedule": "g_566857_schedule", "title": "g_566857_title", "empty": "g_566857_empty", "shell": "g_566857_shell", "viewport": "g_566857_viewport", "board": "g_566857_board", "row": "g_566857_row", "axis": "g_566857_axis", "heading": "g_566857_heading", "ruler": "g_566857_ruler", "track": "g_566857_track", "tick": "g_566857_tick", "guide": "g_566857_guide", "event": "g_566857_event", "eventContent": "g_566857_eventContent", "eventLabel": "g_566857_eventLabel", "eventTime": "g_566857_eventTime", "eventTimeOnly": "g_566857_eventTimeOnly", "eventHint": "g_566857_eventHint", "tooltip": "g_566857_tooltip", "tooltipTime": "g_566857_tooltipTime" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
@@ -50851,7 +51324,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
   var import_react54 = __toESM(require_react(), 1);
 
-  // genui-css-module:/Users/menghuan/.gemini/antigravity/worktrees/dsh-app-center/optimize_suiji_app_ui/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
+  // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
   var gantt_default = { "gantt": "g_5b2e04_gantt", "header": "g_5b2e04_header", "title": "g_5b2e04_title", "summary": "g_5b2e04_summary", "summaryNow": "g_5b2e04_summaryNow", "summaryNowDot": "g_5b2e04_summaryNowDot", "empty": "g_5b2e04_empty", "shell": "g_5b2e04_shell", "viewport": "g_5b2e04_viewport", "board": "g_5b2e04_board", "axisRow": "g_5b2e04_axisRow", "groupRow": "g_5b2e04_groupRow", "groupAxisRow": "g_5b2e04_groupAxisRow", "taskRow": "g_5b2e04_taskRow", "axisHeading": "g_5b2e04_axisHeading", "groupHeading": "g_5b2e04_groupHeading", "taskCell": "g_5b2e04_taskCell", "ruler": "g_5b2e04_ruler", "rulerInner": "g_5b2e04_rulerInner", "trackInner": "g_5b2e04_trackInner", "tick": "g_5b2e04_tick", "dayLabel": "g_5b2e04_dayLabel", "dayLabelWeekend": "g_5b2e04_dayLabelWeekend", "dayLabelToday": "g_5b2e04_dayLabelToday", "nowDot": "g_5b2e04_nowDot", "group": "g_5b2e04_group", "groupToggle": "g_5b2e04_groupToggle", "chevron": "g_5b2e04_chevron", "groupName": "g_5b2e04_groupName", "groupCount": "g_5b2e04_groupCount", "groupTrack": "g_5b2e04_groupTrack", "summaryBracket": "g_5b2e04_summaryBracket", "taskRowChild": "g_5b2e04_taskRowChild", "swatch": "g_5b2e04_swatch", "swatchDiamond": "g_5b2e04_swatchDiamond", "tooltipSwatch": "g_5b2e04_tooltipSwatch", "tooltipDiamond": "g_5b2e04_tooltipDiamond", "bar": "g_5b2e04_bar", "milestone": "g_5b2e04_milestone", "jumpChip": "g_5b2e04_jumpChip", "tooltipProgressFill": "g_5b2e04_tooltipProgressFill", "taskMeta": "g_5b2e04_taskMeta", "taskHead": "g_5b2e04_taskHead", "taskLabel": "g_5b2e04_taskLabel", "taskTime": "g_5b2e04_taskTime", "taskHint": "g_5b2e04_taskHint", "track": "g_5b2e04_track", "weekendBand": "g_5b2e04_weekendBand", "guide": "g_5b2e04_guide", "guideEdge": "g_5b2e04_guideEdge", "nowLine": "g_5b2e04_nowLine", "barBody": "g_5b2e04_barBody", "barProgress": "g_5b2e04_barProgress", "barInsideLabel": "g_5b2e04_barInsideLabel", "barOutsideLabel": "g_5b2e04_barOutsideLabel", "diamond": "g_5b2e04_diamond", "milestoneLabel": "g_5b2e04_milestoneLabel", "tooltip": "g_5b2e04_tooltip", "tooltipHead": "g_5b2e04_tooltipHead", "tooltipTitle": "g_5b2e04_tooltipTitle", "tooltipGroup": "g_5b2e04_tooltipGroup", "tooltipTime": "g_5b2e04_tooltipTime", "tooltipProgress": "g_5b2e04_tooltipProgress", "tooltipProgressTrack": "g_5b2e04_tooltipProgressTrack", "tooltipHint": "g_5b2e04_tooltipHint", "tooltipAction": "g_5b2e04_tooltipAction" };
 
   // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
@@ -96098,6 +96571,24 @@ ${hashes} ${sec.heading}
       meta: a.meta
     }));
   }
+  function appendContextChipAttachment(prev, chip, fallbackId) {
+    const content = (chip.preview || chip.label || "").trim();
+    if (!content) return prev;
+    const nextId = chip.id?.trim() || fallbackId;
+    if (prev.some((a) => a.id === nextId || a.content === content)) {
+      return prev;
+    }
+    return [
+      ...prev,
+      {
+        id: nextId,
+        kind: "text",
+        label: chip.label || content.slice(0, 24),
+        content,
+        ...chip.meta ? { meta: chip.meta } : {}
+      }
+    ];
+  }
   function normalizeTextKey(text3) {
     return String(text3 || "").replace(/\s+/g, " ").trim();
   }
@@ -98428,7 +98919,9 @@ ${md2.slice(0, 2400)}`;
             }
           ];
         });
+        return;
       }
+      setAttachments((prev) => appendContextChipAttachment(prev, chip, createId("quote")));
     }, []);
     const handleSendSelectionToAi = (0, import_react70.useCallback)((selectedText, sourceTitle, sourceNoteId) => {
       setRightOpen(true);

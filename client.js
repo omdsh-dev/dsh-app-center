@@ -32028,12 +32028,25 @@ function ChatComposer({
   error: error62 = null,
   locale = "zh",
   className,
-  formClassName
+  formClassName,
+  inputRef
 }) {
   const [internalValue, setInternalValue] = (0, import_react12.useState)(defaultValue);
   const isControlled = value !== void 0;
   const text = isControlled ? value : internalValue;
   const textareaRef = (0, import_react12.useRef)(null);
+  const setTextareaEl = (0, import_react12.useCallback)(
+    (el) => {
+      textareaRef.current = el;
+      if (typeof inputRef === "function") {
+        inputRef(el);
+      } else if (inputRef && "current" in inputRef) {
+        ;
+        inputRef.current = el;
+      }
+    },
+    [inputRef]
+  );
   const isCompactRect = variant === "compact-rect";
   const isHero = variant === "hero";
   const minTextareaH = resolveMinTextareaHeight(variant, minRows);
@@ -32209,7 +32222,7 @@ function ChatComposer({
   const renderTextarea = () => /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
     "textarea",
     {
-      ref: textareaRef,
+      ref: setTextareaEl,
       rows: resolvedRows,
       className: isCompactRect ? "dui-composer-textarea dui-dock-textarea" : "dui-composer-textarea",
       value: text,
@@ -34654,6 +34667,178 @@ function TimelineView({
     }
   );
 }
+var DEFAULT_MAX_QUOTE_PREVIEW_CHARS = 2400;
+var MIN_SELECTION_QUOTE_CHARS = 2;
+var SELECTION_SCROLL_DISMISS_PX = 8;
+var ASSISTANT_SELECTABLE_SELECTOR = ".dui-turn-final, .dui-latest-text, .dui-step-thought-inline, .dui-l4-well";
+var USER_SELECTABLE_SELECTOR = ".dui-user-bubble-text";
+var ALL_SELECTABLE_SELECTOR = `${ASSISTANT_SELECTABLE_SELECTOR}, ${USER_SELECTABLE_SELECTOR}`;
+var IGNORED_SELECTION_SELECTOR = 'input, textarea, select, button, [contenteditable="true"], .dui-selection-popover, .dui-user-attachments';
+function buildSelectionQuoteChip(rawText, options) {
+  const normalized = String(rawText ?? "").replace(/\r\n/g, "\n").trim();
+  if (normalized.length < MIN_SELECTION_QUOTE_CHARS) return null;
+  const locale = options?.locale === "en" ? "en" : "zh";
+  const source = options?.source === "user" ? "user" : "assistant";
+  const maxPreviewChars = typeof options?.maxPreviewChars === "number" && Number.isFinite(options.maxPreviewChars) && options.maxPreviewChars >= MIN_SELECTION_QUOTE_CHARS ? Math.floor(options.maxPreviewChars) : DEFAULT_MAX_QUOTE_PREVIEW_CHARS;
+  const preview = normalized.length > maxPreviewChars ? `${normalized.slice(0, maxPreviewChars - 1).trimEnd()}\u2026` : normalized;
+  const singleLine = normalized.replace(/\s+/g, " ").trim();
+  const maxSnippetLen = locale === "en" ? 22 : 18;
+  const snippet = singleLine.length > maxSnippetLen ? `${singleLine.slice(0, maxSnippetLen).trimEnd()}\u2026` : singleLine;
+  const label = locale === "en" ? `Quote: "${snippet}"` : `\u5F15\u7528\uFF1A\u300C${snippet}\u300D`;
+  const meta3 = source === "user" ? locale === "en" ? "Snippet" : "\u5BF9\u8BDD\u7247\u6BB5" : locale === "en" ? "AI reply" : "AI \u56DE\u590D";
+  const timestamp = typeof options?.now === "number" && Number.isFinite(options.now) ? Math.floor(options.now) : Date.now();
+  const id = options?.id && options.id.trim().length > 0 ? options.id.trim() : `quote-${timestamp}`;
+  return {
+    id,
+    kind: "text",
+    label,
+    preview,
+    meta: meta3
+  };
+}
+function prependQuotedChipsToMessage(message, chips, locale = "zh") {
+  if (!chips || chips.length === 0) return message;
+  const blocks = [];
+  for (const chip of chips) {
+    if (!chip) continue;
+    const raw = String(chip.preview ?? chip.label ?? "").replace(/\r\n/g, "\n").trim();
+    if (!raw) continue;
+    const quoted = raw.split("\n").map((line) => line.length > 0 ? `> ${line}` : ">").join("\n");
+    blocks.push(quoted);
+  }
+  if (blocks.length === 0) return message;
+  const header = locale === "en" ? "[Quoted excerpt]" : "\u3010\u5F15\u7528\u5BF9\u8BDD\u7247\u6BB5\u3011";
+  const quoteBlock = `${header}
+${blocks.join("\n\n")}`;
+  const trimmedMsg = message.trim();
+  if (!trimmedMsg) return quoteBlock;
+  return `${quoteBlock}
+
+${message}`;
+}
+function computeSelectionPopoverPosition(opts) {
+  const {
+    selectionRect,
+    containerRect,
+    viewportWidth,
+    viewportHeight,
+    popoverWidth = 176,
+    popoverHeight = 34,
+    gap = 8,
+    margin = 8
+  } = opts;
+  const minX = Math.max(containerRect.left + margin, margin);
+  const maxX = Math.min(containerRect.right - margin, viewportWidth - margin);
+  const minY = Math.max(containerRect.top + margin, margin);
+  const maxY = Math.min(containerRect.bottom - margin, viewportHeight - margin);
+  const anchorCenterX = selectionRect.left + selectionRect.width / 2;
+  const desiredLeft = anchorCenterX - popoverWidth / 2;
+  const clampedViewportLeft = Math.min(
+    Math.max(desiredLeft, minX),
+    Math.max(minX, maxX - popoverWidth)
+  );
+  const aboveTop = selectionRect.top - popoverHeight - gap;
+  const belowTop = selectionRect.bottom + gap;
+  let placement = "above";
+  let desiredTop = aboveTop;
+  if (aboveTop < minY && belowTop + popoverHeight <= maxY) {
+    placement = "below";
+    desiredTop = belowTop;
+  } else if (aboveTop < minY && belowTop + popoverHeight > maxY) {
+    placement = "below";
+    desiredTop = minY;
+  }
+  const clampedViewportTop = Math.min(
+    Math.max(desiredTop, minY),
+    Math.max(minY, maxY - popoverHeight)
+  );
+  return {
+    left: Math.round(clampedViewportLeft - containerRect.left),
+    top: Math.round(clampedViewportTop - containerRect.top),
+    placement
+  };
+}
+function nodeToElement(node2) {
+  if (!node2) return null;
+  return node2.nodeType === 1 ? node2 : node2.parentElement;
+}
+function readValidStreamSelection(streamEl) {
+  if (!streamEl || typeof window === "undefined" || typeof window.getSelection !== "function") {
+    return null;
+  }
+  const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+  if (activeEl && streamEl.contains(activeEl) && activeEl.matches('input, textarea, select, [contenteditable="true"]')) {
+    return null;
+  }
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+  const cleanText = sel.toString().replace(/\r\n/g, "\n").trim();
+  if (cleanText.length < MIN_SELECTION_QUOTE_CHARS) return null;
+  const range = sel.getRangeAt(0);
+  if (!streamEl.contains(range.startContainer) || !streamEl.contains(range.endContainer)) {
+    return null;
+  }
+  const startEl = nodeToElement(range.startContainer);
+  const endEl = nodeToElement(range.endContainer);
+  if (!startEl || !endEl) return null;
+  if (startEl.closest(IGNORED_SELECTION_SELECTOR)) return null;
+  if (endEl.closest(IGNORED_SELECTION_SELECTOR) && (range.endOffset > 0 || startEl === endEl)) {
+    return null;
+  }
+  const startRegion = startEl.closest(ALL_SELECTABLE_SELECTOR);
+  const endRegion = endEl.closest(ALL_SELECTABLE_SELECTOR);
+  if (!startRegion && !endRegion) return null;
+  const startInUser = Boolean(startEl.closest(USER_SELECTABLE_SELECTOR));
+  const endInUser = Boolean(endEl.closest(USER_SELECTABLE_SELECTOR));
+  const startInAssistant = Boolean(startEl.closest(ASSISTANT_SELECTABLE_SELECTOR));
+  const endInAssistant = Boolean(endEl.closest(ASSISTANT_SELECTABLE_SELECTOR));
+  const source = startInUser && !endInAssistant || endInUser && !startInAssistant ? "user" : "assistant";
+  let rawRect = range.getBoundingClientRect();
+  if (rawRect.width === 0 && rawRect.height === 0) {
+    const rects = range.getClientRects();
+    if (rects.length > 0) {
+      rawRect = rects[0];
+    }
+  }
+  if (rawRect.width === 0 && rawRect.height === 0) return null;
+  return {
+    text: cleanText,
+    source,
+    rect: {
+      left: rawRect.left,
+      top: rawRect.top,
+      right: rawRect.right,
+      bottom: rawRect.bottom,
+      width: rawRect.width,
+      height: rawRect.height
+    }
+  };
+}
+async function copyTextToClipboard(text) {
+  let copied = false;
+  const dshCopy = globalThis.DSHApp?.system?.copyText;
+  if (typeof dshCopy === "function") {
+    try {
+      await dshCopy(text);
+      copied = true;
+    } catch {
+    }
+  }
+  const clip = typeof navigator !== "undefined" ? navigator.clipboard : void 0;
+  if (clip && typeof clip.writeText === "function") {
+    try {
+      await clip.writeText(text);
+      copied = true;
+    } catch {
+    }
+  }
+  if (!copied && typeof document !== "undefined" && typeof document.execCommand === "function") {
+    try {
+      document.execCommand("copy");
+    } catch {
+    }
+  }
+}
 function stripSystemReminders(text, options) {
   let out = String(text ?? "");
   if (!out) return "";
@@ -35942,6 +36127,7 @@ function AgentOutputView({
   contextChips,
   onRemoveContextChip,
   onAddContextChip,
+  enableSelectionQuote,
   showComposer = true,
   inputValue,
   defaultInputValue = "",
@@ -35970,11 +36156,21 @@ function AgentOutputView({
 }) {
   const effectiveMode = mode ?? (Array.isArray(messages) ? "chat" : "build");
   const effectiveFoldCompleted = foldCompletedTurns !== void 0 ? foldCompletedTurns : stepDisplayMode !== "detailed";
+  const selectionQuoteEnabled = enableSelectionQuote !== void 0 ? enableSelectionQuote : Boolean(showComposer || onAddContextChip);
   const [historyOpen, setHistoryOpen] = (0, import_react11.useState)(false);
   const [userScrolledUp, setUserScrolledUp] = (0, import_react11.useState)(false);
+  const [internalQuoteChips, setInternalQuoteChips] = (0, import_react11.useState)([]);
+  const [selectionPopover, setSelectionPopover] = (0, import_react11.useState)(null);
+  const stageRef = (0, import_react11.useRef)(null);
   const scrollerRef = (0, import_react11.useRef)(null);
+  const streamRef = (0, import_react11.useRef)(null);
+  const popoverRef = (0, import_react11.useRef)(null);
+  const composerTextareaRef = (0, import_react11.useRef)(null);
   const historyMenuRef = (0, import_react11.useRef)(null);
   const hadAskRef = (0, import_react11.useRef)(false);
+  const pointerDownInStreamRef = (0, import_react11.useRef)(false);
+  const quoteSeqRef = (0, import_react11.useRef)(0);
+  const scrollOriginRef = (0, import_react11.useRef)({ scrollTop: 0, scrollLeft: 0, winY: 0, winX: 0 });
   const scrollToBottom = (0, import_react11.useCallback)((smooth = false) => {
     const el = scrollerRef.current;
     if (!el) return;
@@ -36029,7 +36225,217 @@ function AgentOutputView({
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     setUserScrolledUp(distanceFromBottom > 72);
+    if (selectionPopover) {
+      const origin = scrollOriginRef.current;
+      if (Math.abs(el.scrollTop - origin.scrollTop) >= SELECTION_SCROLL_DISMISS_PX || Math.abs(el.scrollLeft - origin.scrollLeft) >= SELECTION_SCROLL_DISMISS_PX) {
+        setSelectionPopover(null);
+      }
+    }
   };
+  const evaluateSelectionPopover = (0, import_react11.useCallback)(() => {
+    if (!selectionQuoteEnabled) return;
+    const found = readValidStreamSelection(streamRef.current);
+    const stageEl = stageRef.current;
+    if (!found || !stageEl) {
+      setSelectionPopover(null);
+      return;
+    }
+    const stageRect = stageEl.getBoundingClientRect();
+    const popWidth = popoverRef.current?.offsetWidth || (locale === "en" ? 190 : 176);
+    const popHeight = popoverRef.current?.offsetHeight || 34;
+    const pos = computeSelectionPopoverPosition({
+      selectionRect: found.rect,
+      containerRect: {
+        left: stageRect.left,
+        top: stageRect.top,
+        right: stageRect.right,
+        bottom: stageRect.bottom,
+        width: stageRect.width,
+        height: stageRect.height
+      },
+      viewportWidth: typeof window !== "undefined" ? window.innerWidth : stageRect.width,
+      viewportHeight: typeof window !== "undefined" ? window.innerHeight : stageRect.height,
+      popoverWidth: popWidth,
+      popoverHeight: popHeight
+    });
+    scrollOriginRef.current = {
+      scrollTop: scrollerRef.current?.scrollTop ?? 0,
+      scrollLeft: scrollerRef.current?.scrollLeft ?? 0,
+      winY: typeof window !== "undefined" ? window.scrollY : 0,
+      winX: typeof window !== "undefined" ? window.scrollX : 0
+    };
+    setSelectionPopover({
+      text: found.text,
+      source: found.source,
+      selectionRect: found.rect,
+      left: pos.left,
+      top: pos.top,
+      placement: pos.placement
+    });
+  }, [locale, selectionQuoteEnabled]);
+  (0, import_react11.useEffect)(() => {
+    if (!selectionQuoteEnabled) {
+      setSelectionPopover(null);
+    }
+  }, [selectionQuoteEnabled]);
+  (0, import_react11.useEffect)(() => {
+    if (!selectionQuoteEnabled) return void 0;
+    const onDocMouseUp = () => {
+      if (!pointerDownInStreamRef.current) return;
+      pointerDownInStreamRef.current = false;
+      window.requestAnimationFrame(() => {
+        evaluateSelectionPopover();
+      });
+    };
+    document.addEventListener("mouseup", onDocMouseUp);
+    return () => {
+      document.removeEventListener("mouseup", onDocMouseUp);
+    };
+  }, [evaluateSelectionPopover, selectionQuoteEnabled]);
+  (0, import_react11.useEffect)(() => {
+    if (!selectionPopover || !popoverRef.current || !stageRef.current) return;
+    const popW = popoverRef.current.offsetWidth;
+    const popH = popoverRef.current.offsetHeight;
+    if (popW <= 0 || popH <= 0) return;
+    const stageRect = stageRef.current.getBoundingClientRect();
+    const next = computeSelectionPopoverPosition({
+      selectionRect: selectionPopover.selectionRect,
+      containerRect: {
+        left: stageRect.left,
+        top: stageRect.top,
+        right: stageRect.right,
+        bottom: stageRect.bottom,
+        width: stageRect.width,
+        height: stageRect.height
+      },
+      viewportWidth: typeof window !== "undefined" ? window.innerWidth : stageRect.width,
+      viewportHeight: typeof window !== "undefined" ? window.innerHeight : stageRect.height,
+      popoverWidth: popW,
+      popoverHeight: popH
+    });
+    if (Math.abs(next.left - selectionPopover.left) > 1 || Math.abs(next.top - selectionPopover.top) > 1 || next.placement !== selectionPopover.placement) {
+      setSelectionPopover(
+        (prev) => prev ? {
+          ...prev,
+          left: next.left,
+          top: next.top,
+          placement: next.placement
+        } : null
+      );
+    }
+  }, [selectionPopover]);
+  (0, import_react11.useEffect)(() => {
+    if (!selectionPopover) return void 0;
+    const onMouseDown = (ev) => {
+      if (popoverRef.current && popoverRef.current.contains(ev.target)) {
+        return;
+      }
+      setSelectionPopover(null);
+    };
+    const onKeyDown = (ev) => {
+      if (ev.key === "Escape") {
+        setSelectionPopover(null);
+      }
+    };
+    const onSelectionChange = () => {
+      const sel = typeof window !== "undefined" ? window.getSelection?.() : null;
+      if (!sel || sel.isCollapsed || sel.toString().trim().length < MIN_SELECTION_QUOTE_CHARS) {
+        setSelectionPopover(null);
+      }
+    };
+    const onWindowScroll = () => {
+      const origin = scrollOriginRef.current;
+      if (Math.abs(window.scrollY - origin.winY) >= SELECTION_SCROLL_DISMISS_PX || Math.abs(window.scrollX - origin.winX) >= SELECTION_SCROLL_DISMISS_PX) {
+        setSelectionPopover(null);
+      }
+    };
+    const onResize = () => {
+      setSelectionPopover(null);
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("selectionchange", onSelectionChange);
+    window.addEventListener("scroll", onWindowScroll, { passive: true });
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("selectionchange", onSelectionChange);
+      window.removeEventListener("scroll", onWindowScroll);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [selectionPopover]);
+  const focusComposerInput = (0, import_react11.useCallback)(() => {
+    const focusNow = () => {
+      const el = composerTextareaRef.current;
+      if (!el || el.disabled) return;
+      el.focus();
+      const end = el.value.length;
+      try {
+        el.setSelectionRange(end, end);
+      } catch {
+      }
+    };
+    focusNow();
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(() => {
+        if (composerTextareaRef.current && typeof document !== "undefined" && document.activeElement !== composerTextareaRef.current) {
+          focusNow();
+        }
+      });
+    }
+  }, []);
+  const handleCopySelection = (0, import_react11.useCallback)(() => {
+    if (!selectionPopover) return;
+    const textToCopy = selectionPopover.text;
+    setSelectionPopover(null);
+    void copyTextToClipboard(textToCopy);
+  }, [selectionPopover]);
+  const handleQuoteSelectionToChat = (0, import_react11.useCallback)(() => {
+    if (!selectionPopover) return;
+    const now = Date.now();
+    quoteSeqRef.current += 1;
+    const baseChip = buildSelectionQuoteChip(selectionPopover.text, {
+      source: selectionPopover.source,
+      locale,
+      now
+    });
+    setSelectionPopover(null);
+    if (typeof window !== "undefined") {
+      try {
+        window.getSelection?.()?.removeAllRanges();
+      } catch {
+      }
+    }
+    if (!baseChip) return;
+    if (onAddContextChip) {
+      onAddContextChip(baseChip);
+    } else {
+      setInternalQuoteChips((prev) => {
+        if (prev.some((item) => item.preview === baseChip.preview)) {
+          return prev;
+        }
+        const uniqueId = prev.some((item) => item.id === baseChip.id) ? `${baseChip.id}-${quoteSeqRef.current}` : baseChip.id;
+        return [...prev, uniqueId === baseChip.id ? baseChip : { ...baseChip, id: uniqueId }];
+      });
+    }
+    focusComposerInput();
+  }, [focusComposerInput, locale, onAddContextChip, selectionPopover]);
+  const mergedContextChips = (0, import_react11.useMemo)(() => {
+    if (internalQuoteChips.length === 0) return contextChips;
+    if (!contextChips || contextChips.length === 0) return internalQuoteChips;
+    return [...contextChips, ...internalQuoteChips];
+  }, [contextChips, internalQuoteChips]);
+  const handleRemoveMergedContextChip = (0, import_react11.useCallback)(
+    (id) => {
+      if (internalQuoteChips.some((c) => c.id === id)) {
+        setInternalQuoteChips((prev) => prev.filter((c) => c.id !== id));
+        return;
+      }
+      onRemoveContextChip?.(id);
+    },
+    [internalQuoteChips, onRemoveContextChip]
+  );
   const shouldShowHeader = showHeader !== void 0 ? showHeader : Boolean(
     threadTitle || scopeLabel || sessions && sessions.length > 0 || onNewSession || onSelectSession || headerActions
   );
@@ -36059,9 +36465,14 @@ function AgentOutputView({
     (text, sendMode) => {
       if (!onSend) return;
       setUserScrolledUp(false);
+      if (!onAddContextChip && internalQuoteChips.length > 0) {
+        const composed = prependQuotedChipsToMessage(text, internalQuoteChips, locale);
+        setInternalQuoteChips([]);
+        return onSend(composed, sendMode);
+      }
       return onSend(text, sendMode);
     },
-    [onSend]
+    [internalQuoteChips, locale, onAddContextChip, onSend]
   );
   const lastEntry = groupedEntries.length > 0 ? groupedEntries[groupedEntries.length - 1] : null;
   const lastEntryIsStreamingTurn = lastEntry !== null && lastEntry.kind === "assistant-turn" && lastEntry.streaming;
@@ -36202,99 +36613,147 @@ function AgentOutputView({
             )
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-stream-stage", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { ref: scrollerRef, className: "dui-stream-scroll", onScroll: handleScroll, children: /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-stream", children: [
-            lastError && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "dui-notice", "data-kind": "error", role: "alert", children: lastError }),
-            notice && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-              "p",
-              {
-                className: "dui-notice",
-                "data-kind": notice.kind,
-                role: notice.kind === "error" ? "alert" : "status",
-                children: notice.text
-              }
-            ),
-            hasUnifiedMessages ? (
-              /* Unified 4-Layer Multi-Turn Stream (shared by BOTH chat & build / quick-edit!) */
-              /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-chat-messages", children: [
-                groupedEntries.map((entry, idx) => {
-                  if (entry.kind === "user") {
-                    const attachments = entry.message.attachments;
-                    const hasAttachments = Boolean(attachments && attachments.length > 0);
-                    return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-user-bubble", children: [
-                      hasAttachments && attachments && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-                        "div",
-                        {
-                          className: "dui-user-attachments",
-                          role: "list",
-                          "aria-label": locale === "en" ? "Message attachments" : "\u6D88\u606F\u9644\u4EF6",
-                          children: attachments.map((chip) => /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
-                            "span",
-                            {
-                              className: "dui-user-attachment-chip",
-                              "data-kind": chip.kind || "text",
-                              role: "listitem",
-                              title: chip.preview || chip.label,
-                              children: [
-                                chip.imageUrl ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-                                  "img",
-                                  {
-                                    className: "dui-context-chip-thumb",
-                                    src: chip.imageUrl,
-                                    alt: ""
-                                  }
-                                ) : chip.kind === "image" || chip.kind === "region" ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ImageIcon, { size: 11, className: "dui-context-chip-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(FileTextIcon, { size: 11, className: "dui-context-chip-icon" }),
-                                /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dui-context-chip-label", children: chip.label }),
-                                chip.meta && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dui-context-chip-meta dui-num", children: chip.meta })
-                              ]
-                            },
-                            chip.id
-                          ))
-                        }
-                      ),
-                      entry.text && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-user-bubble-text", children: entry.text })
-                    ] }) }, entry.id);
-                  }
-                  if (entry.kind === "system") {
-                    return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-system-note", role: "note", children: entry.text }, entry.id);
-                  }
-                  const isTailTurn = idx === groupedEntries.length - 1;
-                  return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-                    AssistantTurnView,
-                    {
-                      turn: entry,
-                      locale,
-                      foldCompletedTurns: effectiveFoldCompleted,
-                      collapsedReplyMode,
-                      timelineAutoCollapse,
-                      liveActivity: isTailTurn ? liveActivity : void 0,
-                      elapsedSec: isTailTurn ? elapsedSec : void 0,
-                      renderMath,
-                      renderVisualBlock,
-                      onCitationClick
-                    },
-                    entry.id
-                  );
-                }),
-                showLiveActivityBar && !lastEntryIsStreamingTurn && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-                  LiveProcessPlaceholder,
+        /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { ref: stageRef, className: "dui-stream-stage", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { ref: scrollerRef, className: "dui-stream-scroll", onScroll: handleScroll, children: /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
+            "div",
+            {
+              ref: streamRef,
+              className: "dui-stream",
+              onMouseDown: selectionQuoteEnabled ? () => {
+                pointerDownInStreamRef.current = true;
+              } : void 0,
+              onKeyUp: selectionQuoteEnabled ? (ev) => {
+                if (ev.shiftKey || ev.key === "a" || ev.key === "A") {
+                  window.requestAnimationFrame(() => evaluateSelectionPopover());
+                }
+              } : void 0,
+              children: [
+                lastError && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "dui-notice", "data-kind": "error", role: "alert", children: lastError }),
+                notice && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+                  "p",
                   {
-                    liveActivity,
-                    elapsedSec,
-                    locale
+                    className: "dui-notice",
+                    "data-kind": notice.kind,
+                    role: notice.kind === "error" ? "alert" : "status",
+                    children: notice.text
                   }
                 ),
-                approvalNode,
-                askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
-                  renderTopLevelTimeline(),
-                  renderCompletionCard()
-                ] })
-              ] })
-            ) : effectiveMode === "build" ? (
-              /* Initial Build Stream before first polled messages arrive (uses exact same 4-layer DSH primitives) */
-              /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
-                cleanInitialPrompt && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-user-bubble", children: cleanInitialPrompt }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-ai-block", children: [
+                hasUnifiedMessages ? (
+                  /* Unified 4-Layer Multi-Turn Stream (shared by BOTH chat & build / quick-edit!) */
+                  /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-chat-messages", children: [
+                    groupedEntries.map((entry, idx) => {
+                      if (entry.kind === "user") {
+                        const attachments = entry.message.attachments;
+                        const hasAttachments = Boolean(attachments && attachments.length > 0);
+                        return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-user-bubble", children: [
+                          hasAttachments && attachments && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+                            "div",
+                            {
+                              className: "dui-user-attachments",
+                              role: "list",
+                              "aria-label": locale === "en" ? "Message attachments" : "\u6D88\u606F\u9644\u4EF6",
+                              children: attachments.map((chip) => /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
+                                "span",
+                                {
+                                  className: "dui-user-attachment-chip",
+                                  "data-kind": chip.kind || "text",
+                                  role: "listitem",
+                                  title: chip.preview || chip.label,
+                                  children: [
+                                    chip.imageUrl ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+                                      "img",
+                                      {
+                                        className: "dui-context-chip-thumb",
+                                        src: chip.imageUrl,
+                                        alt: ""
+                                      }
+                                    ) : chip.kind === "image" || chip.kind === "region" ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ImageIcon, { size: 11, className: "dui-context-chip-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(FileTextIcon, { size: 11, className: "dui-context-chip-icon" }),
+                                    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dui-context-chip-label", children: chip.label }),
+                                    chip.meta && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dui-context-chip-meta dui-num", children: chip.meta })
+                                  ]
+                                },
+                                chip.id
+                              ))
+                            }
+                          ),
+                          entry.text && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-user-bubble-text", children: entry.text })
+                        ] }) }, entry.id);
+                      }
+                      if (entry.kind === "system") {
+                        return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-system-note", role: "note", children: entry.text }, entry.id);
+                      }
+                      const isTailTurn = idx === groupedEntries.length - 1;
+                      return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+                        AssistantTurnView,
+                        {
+                          turn: entry,
+                          locale,
+                          foldCompletedTurns: effectiveFoldCompleted,
+                          collapsedReplyMode,
+                          timelineAutoCollapse,
+                          liveActivity: isTailTurn ? liveActivity : void 0,
+                          elapsedSec: isTailTurn ? elapsedSec : void 0,
+                          renderMath,
+                          renderVisualBlock,
+                          onCitationClick
+                        },
+                        entry.id
+                      );
+                    }),
+                    showLiveActivityBar && !lastEntryIsStreamingTurn && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+                      LiveProcessPlaceholder,
+                      {
+                        liveActivity,
+                        elapsedSec,
+                        locale
+                      }
+                    ),
+                    approvalNode,
+                    askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
+                      renderTopLevelTimeline(),
+                      renderCompletionCard()
+                    ] })
+                  ] })
+                ) : effectiveMode === "build" ? (
+                  /* Initial Build Stream before first polled messages arrive (uses exact same 4-layer DSH primitives) */
+                  /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
+                    cleanInitialPrompt && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-user-row", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-user-bubble", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-user-bubble-text", children: cleanInitialPrompt }) }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-ai-block", children: [
+                      showLiveActivityBar && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+                        LiveProcessPlaceholder,
+                        {
+                          liveActivity,
+                          elapsedSec,
+                          locale
+                        }
+                      ),
+                      approvalNode,
+                      askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
+                        renderTopLevelTimeline(),
+                        trimmedAssistant ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+                          "div",
+                          {
+                            className: "dui-latest-text",
+                            role: "region",
+                            "aria-label": locale === "en" ? "Latest reply" : "\u6700\u65B0\u56DE\u590D",
+                            children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+                              MarkdownRich,
+                              {
+                                text: trimmedAssistant,
+                                locale,
+                                streaming: isRunning,
+                                renderMath,
+                                renderVisualBlock,
+                                onCitationClick
+                              }
+                            )
+                          }
+                        ) : fallbackNarrative ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "dui-ai-prose", children: fallbackNarrative }) : null,
+                        renderCompletionCard()
+                      ] })
+                    ] })
+                  ] })
+                ) : isRunning ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-chat-messages", children: [
                   showLiveActivityBar && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
                     LiveProcessPlaceholder,
                     {
@@ -36303,60 +36762,73 @@ function AgentOutputView({
                       locale
                     }
                   ),
+                  renderTopLevelTimeline(),
                   approvalNode,
-                  askNode ? askNode : /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
-                    renderTopLevelTimeline(),
-                    trimmedAssistant ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-                      "div",
-                      {
-                        className: "dui-latest-text",
-                        role: "region",
-                        "aria-label": locale === "en" ? "Latest reply" : "\u6700\u65B0\u56DE\u590D",
-                        children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-                          MarkdownRich,
-                          {
-                            text: trimmedAssistant,
-                            locale,
-                            streaming: isRunning,
-                            renderMath,
-                            renderVisualBlock,
-                            onCitationClick
-                          }
-                        )
-                      }
-                    ) : fallbackNarrative ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "dui-ai-prose", children: fallbackNarrative }) : null,
-                    renderCompletionCard()
-                  ] })
+                  askNode
+                ] }) : emptyState ? emptyState : /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-chat-empty", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dui-chat-empty-badge", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(SparklesIcon2, { size: 16 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "dui-chat-empty-title", children: emptyTitle || (locale === "en" ? "Ask anything" : "\u5F00\u59CB\u5BF9\u8BDD") }),
+                  emptyDescription && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "dui-chat-empty-desc", children: emptyDescription }),
+                  quickPrompts && quickPrompts.length > 0 && onSend && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-quick-prompts", children: quickPrompts.map((qp) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+                    "button",
+                    {
+                      type: "button",
+                      className: "dui-quick-prompt-btn",
+                      onClick: () => void onSend(qp.prompt),
+                      children: qp.label
+                    },
+                    qp.id
+                  )) })
                 ] })
-              ] })
-            ) : isRunning ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-chat-messages", children: [
-              showLiveActivityBar && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-                LiveProcessPlaceholder,
-                {
-                  liveActivity,
-                  elapsedSec,
-                  locale
-                }
-              ),
-              renderTopLevelTimeline(),
-              approvalNode,
-              askNode
-            ] }) : emptyState ? emptyState : /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dui-chat-empty", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dui-chat-empty-badge", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(SparklesIcon2, { size: 16 }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "dui-chat-empty-title", children: emptyTitle || (locale === "en" ? "Ask anything" : "\u5F00\u59CB\u5BF9\u8BDD") }),
-              emptyDescription && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "dui-chat-empty-desc", children: emptyDescription }),
-              quickPrompts && quickPrompts.length > 0 && onSend && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-quick-prompts", children: quickPrompts.map((qp) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-                "button",
-                {
-                  type: "button",
-                  className: "dui-quick-prompt-btn",
-                  onClick: () => void onSend(qp.prompt),
-                  children: qp.label
-                },
-                qp.id
-              )) })
-            ] })
-          ] }) }),
+              ]
+            }
+          ) }),
+          selectionQuoteEnabled && selectionPopover && /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
+            "div",
+            {
+              ref: popoverRef,
+              className: "dui-selection-popover",
+              role: "toolbar",
+              "aria-label": locale === "en" ? "Selection actions" : "\u5212\u8BCD\u64CD\u4F5C",
+              "data-placement": selectionPopover.placement,
+              style: {
+                left: `${selectionPopover.left}px`,
+                top: `${selectionPopover.top}px`
+              },
+              onMouseDown: (ev) => ev.preventDefault(),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
+                  "button",
+                  {
+                    type: "button",
+                    className: "dui-selection-popover-btn dui-selection-popover-btn-primary",
+                    "data-action": "quote",
+                    "aria-label": locale === "en" ? "Add to chat" : "\u6DFB\u52A0\u5230\u5BF9\u8BDD",
+                    onClick: handleQuoteSelectionToChat,
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(PlusIcon2, { size: 12 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { children: locale === "en" ? "Add to chat" : "\u6DFB\u52A0\u5230\u5BF9\u8BDD" })
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dui-selection-popover-sep", "aria-hidden": "true" }),
+                /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
+                  "button",
+                  {
+                    type: "button",
+                    className: "dui-selection-popover-btn",
+                    "data-action": "copy",
+                    "aria-label": locale === "en" ? "Copy" : "\u590D\u5236",
+                    onClick: handleCopySelection,
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(CopyIcon, { size: 12 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { children: locale === "en" ? "Copy" : "\u590D\u5236" })
+                    ]
+                  }
+                )
+              ]
+            }
+          ),
           userScrolledUp && /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
             "button",
             {
@@ -36374,6 +36846,7 @@ function AgentOutputView({
         showComposer && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-composer-dock", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dui-composer-anchor", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
           ChatComposer,
           {
+            inputRef: composerTextareaRef,
             value: inputValue,
             defaultValue: defaultInputValue,
             onChange: onInputChange,
@@ -36385,8 +36858,8 @@ function AgentOutputView({
             stopping,
             onSend: handleComposerSend,
             onStop,
-            contextChips,
-            onRemoveContextChip,
+            contextChips: mergedContextChips,
+            onRemoveContextChip: onRemoveContextChip || internalQuoteChips.length > 0 ? handleRemoveMergedContextChip : void 0,
             onAddContextChip,
             triggers,
             triggerPlacement,

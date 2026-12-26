@@ -1,6 +1,6 @@
 {
   "name": "paper-reader",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "description": "arXiv / PDF 论文全屏书架、保留排版双语翻译与 GenUI 可视化问答工作台",
@@ -8,6 +8,6 @@
     "build": "node scripts/build.mjs",
     "typecheck": "node scripts/build.mjs --typecheck-only",
     "check": "node scripts/build.mjs --check",
-    "test": "node --test scripts/test-layout.mjs"
+    "test": "node --test scripts/test-layout.mjs scripts/test-capabilities.mjs"
   }
 }
