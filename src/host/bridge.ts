@@ -5709,11 +5709,37 @@ export class CapabilityBridge {
             : offset > 0
               ? filteredRuntime.slice(offset)
               : filteredRuntime
+        const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+        const liveRunningById = new Map<string, boolean>()
+        const enrichedSessions = await Promise.all(
+          pagedSessions.map(async (session) => {
+            if (typeof controller?.state !== 'function') {
+              const running = Boolean(session.running)
+              liveRunningById.set(session.id, running)
+              return { ...session, running }
+            }
+            try {
+              const st = await controller.state({ sessionId: session.id }, signal)
+              const running = Boolean(st?.running ?? st?.busy ?? st?.active)
+              liveRunningById.set(session.id, running)
+              return { ...session, running }
+            } catch {
+              liveRunningById.set(session.id, false)
+              return { ...session, running: false }
+            }
+          }),
+        )
+        const allSessions = {
+          build: sessions.build,
+          runtime: sessions.runtime.map((s) =>
+            liveRunningById.has(s.id) ? { ...s, running: liveRunningById.get(s.id)! } : s,
+          ),
+        }
         this.sendJson(res, 200, {
           ok: true,
-          sessions: pagedSessions,
+          sessions: enrichedSessions,
           total,
-          all: sessions,
+          all: allSessions,
         })
         return
       }

@@ -151,6 +151,7 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
           title: 'Pinned Transformer Chat',
           preview: 'Multi-head attention summary',
           pinned: true,
+          running: true,
           messageCount: 4,
           ...(scopeKey ? { scopeKey } : {}),
         },
@@ -159,6 +160,7 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
           title: 'Demo Follow-up',
           preview: 'Second session preview',
           pinned: false,
+          running: false,
           messageCount: 2,
           ...(scopeKey ? { scopeKey } : {}),
         },
@@ -838,6 +840,8 @@ describe('DSH App SDK & CLI', () => {
     assert.equal(listed.sessions.length, 2)
     assert.equal(listed.total, 2)
     assert.equal(listed.sessions[0].pinned, true)
+    assert.equal(listed.sessions[0].running, true)
+    assert.equal(listed.sessions[1].running, false)
 
     const queried = await client.agent.listSessions({ q: 'transformer', limit: 1, offset: 0 })
     assert.equal(queried.sessions.length, 1)

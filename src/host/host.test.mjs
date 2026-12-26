@@ -7235,6 +7235,28 @@ test('CapabilityBridge + SDK: model-catalog, select-model, steer/queue prompt mo
     assert.equal(msgFallback.ok, true)
     assert.equal(msgFallback.running, false)
     assert.equal(msgFallback.state, null)
+
+    // 5. GET /v1/agent/sessions enriches each returned session with live `running: boolean` (default false on error)
+    const created2 = await sdk.agent.createSession({ preset: 'ptc', title: 'Background Busy Chat' })
+    const created3 = await sdk.agent.createSession({ preset: 'ptc', title: 'Errored State Chat' })
+    assert.equal(created2.ok, true)
+    assert.equal(created3.ok, true)
+    const sessionId2 = created2.sessionId
+    const sessionId3 = created3.sessionId
+
+    ctx.sessionController.state = async ({ sessionId: sid }) => {
+      if (sid === sessionId) return { running: true }
+      if (sid === sessionId2) return { busy: true }
+      if (sid === sessionId3) throw new Error('state unavailable')
+      return { running: false }
+    }
+
+    const listedSessions = await sdk.agent.listSessions()
+    assert.equal(listedSessions.ok, true)
+    const byId = new Map(listedSessions.sessions.map((s) => [s.id, s]))
+    assert.equal(byId.get(sessionId)?.running, true)
+    assert.equal(byId.get(sessionId2)?.running, true)
+    assert.equal(byId.get(sessionId3)?.running, false)
   } finally {
     await bridge.stop()
     dirs.cleanup()
