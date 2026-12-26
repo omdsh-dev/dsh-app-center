@@ -351,18 +351,44 @@ export interface DshAppClientLike {
       },
     ): Promise<Record<string, unknown>>
     deleteSession?(sessionId: string): Promise<Record<string, unknown>>
-    prompt(sessionId: string, opts: { text: string; attachments?: unknown[]; mode?: string }): Promise<Record<string, unknown>>
+    prompt(sessionId: string, opts: { text: string; attachments?: unknown[]; mode?: 'queue' | 'steer' | string }): Promise<Record<string, unknown>>
+    steer?(sessionId: string, text: string, opts?: { attachments?: unknown[] }): Promise<Record<string, unknown>>
+    queue?(sessionId: string, text: string, opts?: { attachments?: unknown[] }): Promise<Record<string, unknown>>
     cancel(sessionId: string): Promise<Record<string, unknown>>
+    getState?(sessionId: string): Promise<{ ok?: boolean; running?: boolean; state?: Record<string, unknown> | null }>
+    wait?(
+      sessionId: string,
+      opts?: { timeoutMs?: number; afterSeq?: number; maxMessages?: number },
+    ): Promise<DshAgentAskAndWaitResult>
     askAndWait(
       sessionId: string,
       text: string,
       opts?: { timeoutMs?: number; afterSeq?: number; maxMessages?: number; attachments?: unknown[] },
     ): Promise<DshAgentAskAndWaitResult>
+    getModelCatalog?(): Promise<Record<string, unknown>>
+    selectModel?(sessionId: string, selection: ModelSelectionChoice): Promise<Record<string, unknown>>
     subscribe?(
       sessionId: string,
       onEvent: (event: Record<string, unknown>) => void,
       opts?: { autoReconnect?: boolean },
     ): (() => void) & { close?: () => void }
+  }
+  capabilities?: {
+    registerHandler<Input = unknown, Output = unknown>(
+      action: string,
+      fn: (input: Input) => Output | Promise<Output>,
+    ): () => void
+    unregisterHandler?(action: string): void
+    list?(appId?: string): Promise<Record<string, unknown>>
+    invoke?(
+      appId: string,
+      action: string,
+      input?: unknown,
+      options?: { autoWake?: boolean; timeoutMs?: number },
+    ): Promise<Record<string, unknown>>
+  }
+  window?: {
+    focus?(): Promise<{ ok: boolean }>
   }
   system: {
     openExternal(url: string): Promise<{ ok: boolean }>

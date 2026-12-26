@@ -17,6 +17,7 @@ import { saveSnipPng } from './library.ts'
 import type {
   InteractionMode,
   PageLayout,
+  SelectionPopoverAction,
   SemanticBoxSelection,
 } from './types.ts'
 
@@ -24,7 +25,7 @@ export interface RegionCaptureCallbacks {
   getPaperId: () => string | null
   getPageLayout: (page: number) => PageLayout | undefined
   getPageTranslations: (page: number) => Record<string, string>
-  onSelectionAction: (action: 'ask' | 'translate', selection: SemanticBoxSelection) => void
+  onSelectionAction: (action: SelectionPopoverAction, selection: SemanticBoxSelection) => void
   onToast?: (msg: string, tone?: 'info' | 'success' | 'error') => void
 }
 
@@ -395,14 +396,14 @@ export class RegionCaptureController {
         if (!btn || !this.currentSelection) return
         const act = btn.dataset.boxAct
         const sel = this.currentSelection
-        if (act === 'ask' || act === 'translate') {
+        if (act === 'add' || act === 'explain') {
           this.callbacks.onSelectionAction(act, sel)
           this.clearSelectionHighlight()
         } else if (act === 'copy') {
           const textToCopy = sel.structuredText || sel.summaryLabel
           void navigator.clipboard?.writeText?.(textToCopy)
           void window.DSHApp?.system?.copyText?.(textToCopy)
-          this.callbacks.onToast?.('已复制框选语义文本', 'success')
+          this.callbacks.onToast?.('已复制框选内容', 'success')
           this.clearSelectionHighlight()
         } else if (act === 'close') {
           this.clearSelectionHighlight()
@@ -415,9 +416,9 @@ export class RegionCaptureController {
     const pop = this.popoverEl
     pop.innerHTML = `
       <span class="pr-box-pop-label dsh-num">${selection.summaryLabel}</span>
-      <button type="button" class="is-primary" data-box-act="ask">AI 追问</button>
-      <button type="button" data-box-act="translate">精译区域</button>
-      ${selection.structuredText ? '<button type="button" data-box-act="copy">复制</button>' : ''}
+      <button type="button" class="is-primary" data-box-act="add">添加到对话</button>
+      <button type="button" data-box-act="explain">解析</button>
+      <button type="button" data-box-act="copy">复制</button>
       <button type="button" data-box-act="close" aria-label="取消">×</button>
     `
     pop.style.display = 'inline-flex'

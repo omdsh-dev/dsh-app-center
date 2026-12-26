@@ -48,6 +48,7 @@ import type {
   PaperRecord,
   PaperTranslationStore,
   ReadingMode,
+  SelectionPopoverAction,
   TextSelectionContext,
   VlmLayoutRefinement,
   ZoomMode,
@@ -181,7 +182,7 @@ export interface PdfViewerCallbacks {
   onTranslateStatusChange?: (page: number, status: PageTranslateStatus) => void
   onTranslatedPagesChange?: (translatedPages: number[]) => void
   onTranslatingCountChange?: (activeCount: number, queuedCount: number) => void
-  onSelectionAction?: (action: 'ask' | 'translate', ctx: TextSelectionContext) => void
+  onSelectionAction?: (action: SelectionPopoverAction, ctx: TextSelectionContext) => void
   onBlockAsk?: (block: LayoutBlock, translatedText?: string) => void
   onToast?: (msg: string, tone?: 'info' | 'success' | 'error') => void
 }
@@ -1840,8 +1841,8 @@ export class PdfPaperViewer {
       const pop = document.createElement('div')
       pop.className = 'pr-selection-popover'
       pop.innerHTML = `
-        <button type="button" data-sel-act="translate">精译选区</button>
-        <button type="button" data-sel-act="ask">AI 追问</button>
+        <button type="button" class="is-primary" data-sel-act="add">添加到对话</button>
+        <button type="button" data-sel-act="explain">解析</button>
         <button type="button" data-sel-act="copy">复制</button>
       `
       pop.addEventListener('mousedown', (ev) => ev.preventDefault())
@@ -1854,7 +1855,7 @@ export class PdfPaperViewer {
           void navigator.clipboard?.writeText?.(ctx.text)
           void window.DSHApp?.system?.copyText?.(ctx.text)
           this.callbacks.onToast?.('已复制选中文字', 'success')
-        } else if (act === 'ask' || act === 'translate') {
+        } else if (act === 'add' || act === 'explain') {
           this.callbacks.onSelectionAction?.(act, ctx)
         }
         window.getSelection()?.removeAllRanges()
@@ -1866,8 +1867,8 @@ export class PdfPaperViewer {
 
     const pop = this.selectionPopoverEl
     pop.style.display = 'inline-flex'
-    const top = Math.max(52, rect.top - 40)
-    const left = Math.max(16, Math.min(window.innerWidth - 220, rect.left + rect.width / 2 - 96))
+    const top = Math.max(52, rect.top - 42)
+    const left = Math.max(16, Math.min(window.innerWidth - 236, rect.left + rect.width / 2 - 104))
     pop.style.top = `${top}px`
     pop.style.left = `${left}px`
   }

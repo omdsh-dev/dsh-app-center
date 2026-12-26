@@ -255,6 +255,15 @@ export interface SemanticBoxSelection {
   figureSavedPath?: string
 }
 
+export type SelectionPopoverAction = 'add' | 'explain'
+
+export interface PaperDragPayload {
+  id: string
+  title: string
+  zhTitle?: string
+  arxivId?: string
+}
+
 export interface TextSelectionContext {
   page: number
   text: string
@@ -264,13 +273,15 @@ export interface TextSelectionContext {
 
 export interface QaContextAttachment {
   id: string
-  kind: 'region' | 'selection' | 'formula' | 'paragraph' | 'semantic-box'
+  kind: 'region' | 'selection' | 'formula' | 'paragraph' | 'semantic-box' | 'quote' | 'paper'
   page: number
   label: string
   text: string
   translatedText?: string
   imageUrl?: string
   savedPath?: string
+  paperId?: string
+  meta?: string
 }
 
 export interface QaMessage {

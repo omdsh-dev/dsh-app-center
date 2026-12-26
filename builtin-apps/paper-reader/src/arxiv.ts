@@ -40,14 +40,18 @@ const NEW_ID_RE = /^(\d{4}\.\d{4,5})(v\d+)?$/i
 const OLD_ID_RE = /^([a-z-]+(?:\.[a-z-]+)?\/\d{7})(v\d+)?$/i
 
 /**
- * Parses an arXiv ID, `arXiv:` prefixed string, or arXiv/ar5iv URL into canonical form.
+ * Parses an arXiv ID, `arXiv:` prefixed string, arXiv/ar5iv URL, or Hugging Face Papers URL
+ * (`https://huggingface.co/papers/<arxivId>`) into canonical form.
  */
 export function parseArxivIdentifier(rawInput: string): ParsedArxivId | null {
   const input = String(rawInput ?? '').trim()
   if (!input) return null
 
   let candidate = input
-    .replace(/^https?:\/\/(?:export\.)?(?:arxiv\.org|ar5iv\.labs\.arxiv\.org|ar5iv\.org)\//i, '')
+    .replace(
+      /^https?:\/\/(?:(?:export\.)?arxiv\.org|ar5iv\.labs\.arxiv\.org|ar5iv\.org|(?:www\.)?huggingface\.co\/papers)\//i,
+      '',
+    )
     .replace(/^(?:abs|pdf|html|e-print|src)\//i, '')
     .replace(/^arxiv:\s*/i, '')
     .split(/[?#]/)[0]
@@ -87,6 +91,23 @@ export function parseArxivIdentifier(rawInput: string): ParsedArxivId | null {
     pdfUrl: `https://arxiv.org/pdf/${fullId}.pdf`,
     apiUrl: `https://export.arxiv.org/api/query?id_list=${encodeURIComponent(fullId)}`,
   }
+}
+
+/**
+ * Strict omnibox check: returns a ParsedArxivId ONLY when the entire input is a pure
+ * arXiv ID, arXiv/ar5iv URL, `huggingface.co/papers/<id>` URL, or `arXiv:<id> [cat]`.
+ * Natural-language questions that merely mention an arXiv ID return `null`.
+ */
+export function isPureArxivImportInput(rawInput: string): ParsedArxivId | null {
+  const trimmed = String(rawInput ?? '').trim()
+  if (!trimmed) return null
+  if (/\s/.test(trimmed)) {
+    // Only allow `arXiv:<id> [cs.LG]` style single-line citation paste
+    const citationOnly = /^(?:arxiv:\s*)?(\S+)\s+\[[a-z0-9.-]+\]$/i.exec(trimmed)
+    if (!citationOnly) return null
+    return parseArxivIdentifier(citationOnly[1])
+  }
+  return parseArxivIdentifier(trimmed)
 }
 
 function decodeXmlEntities(text: string): string {

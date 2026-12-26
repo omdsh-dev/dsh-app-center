@@ -1,19 +1,39 @@
 /**
- * Paper Reader v2.0.0 (论文阅读) — React + TypeScript Main Entrypoint.
+ * Paper Reader v2.4.0 (论文阅读) — React + TypeScript Main Entrypoint.
  *
  * Views:
- *   1. Full-Page Bookshelf Home (`BookshelfView`): auto-tag filter bar, auto-generated
- *      Chinese title/summary/highlights cards, arXiv quick fetch, local PDF picker & drop.
- *   2. Full-Page Reader Workspace: `← 书架` back button, global uniform Fit-Width zoom
- *      (no 860px cap!), 3 reading modes (`原文` / `双栏对照` / `原位译文`), KaTeX formula
- *      & condition-word pure-API translation, HiDPI region snip, and unified `AgentOutputView`
- *      Visual Q&A panel with hidden-tag DSH session history!
+ *   1. Full-Page Bookshelf Home (`BookshelfView`) + Collapsible Right Global AI Panel:
+ *      - Super All-in-One Hero Omnibox (`#` tags, `@` papers, `/` discovery & import commands)
+ *      - Smart routing: pure arXiv ID/URL or `huggingface.co/papers/<id>` -> fast import;
+ *        natural language / `/hf` / `/找论文` / `/对比` -> opens Global AI Panel (`preset: 'ptc'`)
+ *      - Draggable paper cards -> drop onto Hero Omnibox or Right Global AI Panel
+ *      - Live library sync when `paper_reader_add_paper` adds papers in the background
+ *   2. Full-Page Reader Workspace:
+ *      - `← 书架` back button, global uniform Fit-Width zoom, 3 reading modes, KaTeX pure-API translation
+ *      - Unified Selection Floating Popover (`添加到对话 | 解析 | 复制`) across both `框选` & `选择`
+ *      - Fast on-demand `VisualQaSidebar` (`preset: 'standard'`, delta turn-1 context, Model Selector,
+ *        Steer/Queue, Selection Quote-to-Chat, and DSH Deep Research delegation)
+ *   3. `openPaper` `ui-rpc` capability handler registered for external & self-runtime invocation.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ResizablePanel } from '@deepseek-ai/dsh-app-ui'
-import { base64ToUint8Array, fetchArxivPaper, parseArxivIdentifier } from './arxiv.ts'
+import {
+  ResizablePanel,
+  type ContextChipItem,
+  type DuiModelSelection,
+} from '@deepseek-ai/dsh-app-ui'
+import {
+  base64ToUint8Array,
+  fetchArxivPaper,
+  isPureArxivImportInput,
+  parseArxivIdentifier,
+} from './arxiv.ts'
 import { BookshelfView } from './BookshelfView.tsx'
+import {
+  PAPER_DRAG_MIME,
+  buildPaperComposerTriggers,
+  type PaperSlashActionId,
+} from './composer-triggers.ts'
 import {
   deletePaperAssets,
   loadLibraryIndex,
@@ -24,17 +44,25 @@ import {
 } from './library.ts'
 import { extractFirstPagesText, PdfPaperViewer } from './pdf-layout.ts'
 import { generatePaperMetadataPureLlm } from './pure-llm.ts'
+import {
+  buildPaperChipAttachment,
+  findMatchingPaper,
+  loadSavedPaperModel,
+  savePaperModel,
+} from './qa-prompt.ts'
 import { RegionCaptureController } from './region-capture.ts'
 import type {
   InteractionMode,
   LayoutBlock,
+  PaperDragPayload,
   PaperRecord,
   QaContextAttachment,
   ReadingMode,
+  SelectionPopoverAction,
   SemanticBoxSelection,
   ZoomMode,
 } from './types.ts'
-import { VisualQaSidebar } from './VisualQaSidebar.tsx'
+import { VisualQaSidebar, type PendingQaAction } from './VisualQaSidebar.tsx'
 
 const MODE_STORAGE_KEY = 'dsh-paper-reader.mode.v1'
 
@@ -83,6 +111,15 @@ function loadSavedMode(): ReadingMode {
   return 'side-by-side'
 }
 
+function appendAttachmentList(
+  prev: QaContextAttachment[],
+  next: QaContextAttachment,
+  maxItems = 6,
+): QaContextAttachment[] {
+  const filtered = prev.filter((item) => item.id !== next.id)
+  return [...filtered.slice(-(maxItems - 1)), next]
+}
+
 interface ToastState {
   id: number
   message: string
@@ -100,11 +137,19 @@ function PaperReaderApp() {
   const [numPages, setNumPages] = useState<number>(0)
   const [pageInput, setPageInput] = useState<string>('1')
   const [qaOpen, setQaOpen] = useState<boolean>(true)
+  const [globalQaOpen, setGlobalQaOpen] = useState<boolean>(false)
   const [interactionMode, setInteractionMode] = useState<InteractionMode>('box')
   const [importing, setImporting] = useState<boolean>(false)
   const [importStatus, setImportStatus] = useState<string | null>(null)
   const [dropActive, setDropActive] = useState<boolean>(false)
+  const [selectedModel, setSelectedModel] = useState<DuiModelSelection | null>(() =>
+    loadSavedPaperModel(),
+  )
   const [attachments, setAttachments] = useState<QaContextAttachment[]>([])
+  const [globalAttachments, setGlobalAttachments] = useState<QaContextAttachment[]>([])
+  const [readerFocusTrigger, setReaderFocusTrigger] = useState<number>(0)
+  const [pendingReaderAction, setPendingReaderAction] = useState<PendingQaAction | null>(null)
+  const [pendingGlobalAction, setPendingGlobalAction] = useState<PendingQaAction | null>(null)
   const [translatingStats, setTranslatingStats] = useState<{ active: number; queued: number }>({
     active: 0,
     queued: 0,
@@ -116,6 +161,8 @@ function PaperReaderApp() {
   const activePaper = papers.find((p) => p.id === activePaperId) ?? null
   const activePaperRef = useRef<PaperRecord | null>(activePaper)
   activePaperRef.current = activePaper
+  const globalAttachmentsRef = useRef<QaContextAttachment[]>(globalAttachments)
+  globalAttachmentsRef.current = globalAttachments
 
   const pdfContainerRef = useRef<HTMLDivElement | null>(null)
   const stageScrollRef = useRef<HTMLDivElement | null>(null)
@@ -125,6 +172,9 @@ function PaperReaderApp() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dragDepthRef = useRef<number>(0)
   const preloadedBytesRef = useRef<Map<string, Uint8Array>>(new Map())
+  const pendingJumpPageRef = useRef<{ paperId: string; page: number } | null>(null)
+  const metadataRunningIdsRef = useRef<Set<string>>(new Set())
+  const actionNonceRef = useRef<number>(1)
 
   const showToast = useCallback((message: string, tone: 'info' | 'success' | 'error' = 'info') => {
     const clean = String(message || '').trim()
@@ -145,14 +195,10 @@ function PaperReaderApp() {
     })
   }, [])
 
-  // Bootstrap saved library on mount (defaults to Full-Page Bookshelf view!)
-  useEffect(() => {
-    document.body.classList.toggle('pr-embedded', embedded)
-    void (async () => {
-      const loaded = await loadLibraryIndex()
-      setPapers(loaded)
-    })()
-  }, [embedded])
+  const handleModelChange = useCallback((next: DuiModelSelection) => {
+    setSelectedModel(next)
+    savePaperModel(next)
+  }, [])
 
   /**
    * Pure Direct LLM API (`role: 'auxiliary'`) background metadata enrichment:
@@ -161,6 +207,9 @@ function PaperReaderApp() {
    */
   const runAutoMetadata = useCallback(
     async (paper: PaperRecord, pdfBytes?: Uint8Array) => {
+      if (metadataRunningIdsRef.current.has(paper.id)) return
+      metadataRunningIdsRef.current.add(paper.id)
+
       mutatePapers((prev) =>
         prev.map((p) =>
           p.id === paper.id ? { ...p, metaStatus: 'generating', metaError: undefined } : p,
@@ -205,26 +254,173 @@ function PaperReaderApp() {
             p.id === paper.id ? { ...p, metaStatus: 'error', metaError: msg } : p,
           ),
         )
+      } finally {
+        metadataRunningIdsRef.current.delete(paper.id)
       }
     },
     [mutatePapers],
   )
 
+  /**
+   * Live library reload from disk: merges papers added by headless `paper_reader_add_paper`
+   * (or external DSH / 随记 calls) and auto-runs metadata enrichment for idle/unsummarized papers!
+   */
+  const syncLibraryFromDisk = useCallback(async () => {
+    const loaded = await loadLibraryIndex()
+    if (!Array.isArray(loaded)) return loaded
+
+    const prevMap = new Map(papersRef.current.map((p) => [p.id, p]))
+    const toEnrich: PaperRecord[] = []
+
+    const merged = loaded.map((diskPaper) => {
+      const existing = prevMap.get(diskPaper.id)
+      if (metadataRunningIdsRef.current.has(diskPaper.id)) {
+        return existing ? { ...diskPaper, ...existing, metaStatus: 'generating' as const } : diskPaper
+      }
+      const needsMeta =
+        diskPaper.metaStatus === 'idle' ||
+        (!diskPaper.summary && diskPaper.metaStatus !== 'done' && diskPaper.metaStatus !== 'error')
+      if (needsMeta) {
+        toEnrich.push(diskPaper)
+      }
+      return diskPaper
+    })
+
+    papersRef.current = merged
+    setPapers(merged)
+
+    for (const candidate of toEnrich) {
+      void runAutoMetadata(candidate)
+    }
+    return merged
+  }, [runAutoMetadata])
+
+  // Bootstrap saved library on mount + refresh on window focus
+  useEffect(() => {
+    document.body.classList.toggle('pr-embedded', embedded)
+    void syncLibraryFromDisk()
+
+    const onFocus = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return
+      void syncLibraryFromDisk()
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
+  }, [embedded, syncLibraryFromDisk])
+
   const openPaper = useCallback(
-    async (paper: PaperRecord, preloadedBytes?: Uint8Array) => {
+    async (paper: PaperRecord, preloadedBytes?: Uint8Array, targetPage?: number) => {
       if (preloadedBytes) {
         preloadedBytesRef.current.set(paper.id, preloadedBytes)
       }
+      const resolvedPage =
+        typeof targetPage === 'number' && Number.isFinite(targetPage) && targetPage >= 1
+          ? Math.floor(targetPage)
+          : undefined
+
+      if (activePaperRef.current?.id === paper.id) {
+        if (resolvedPage && viewerRef.current) {
+          snipRef.current?.clearSelection()
+          viewerRef.current.scrollToPage(resolvedPage, true)
+        }
+        return
+      }
+
+      if (resolvedPage) {
+        pendingJumpPageRef.current = { paperId: paper.id, page: resolvedPage }
+      } else {
+        pendingJumpPageRef.current = null
+      }
+
       setAttachments([])
+      setPendingReaderAction(null)
       setInteractionMode('box')
       setActivePaperId(paper.id)
       const now = new Date().toISOString()
       mutatePapers((prev) =>
-        prev.map((p) => (p.id === paper.id ? { ...p, lastOpenedAt: now } : p)),
+        prev.map((p) =>
+          p.id === paper.id
+            ? { ...p, lastOpenedAt: now, ...(resolvedPage ? { lastPage: resolvedPage } : {}) }
+            : p,
+        ),
       )
     },
     [mutatePapers],
   )
+
+  const handleOpenPaperByRef = useCallback(
+    async (ref: { paperId?: string; arxivId?: string; title?: string; page?: number }) => {
+      let found = findMatchingPaper(papersRef.current, ref)
+      if (!found) {
+        const reloaded = await syncLibraryFromDisk()
+        found = findMatchingPaper(reloaded || [], ref)
+      }
+      if (!found) {
+        showToast(`未在书架中找到论文：${ref.title || ref.arxivId || ref.paperId || ''}`, 'info')
+        return
+      }
+      await openPaper(found, undefined, ref.page)
+    },
+    [openPaper, showToast, syncLibraryFromDisk],
+  )
+
+  // Register `openPaper` `ui-rpc` capability handler so DSH / 随记 / self-runtime Agent can open papers & jump to page!
+  useEffect(() => {
+    const caps = window.DSHApp?.capabilities
+    if (!caps?.registerHandler) return
+
+    const dispose = caps.registerHandler<
+      { paperId?: string; arxivId?: string; title?: string; page?: number },
+      { opened: boolean; paperId: string; title: string; page: number }
+    >('openPaper', async (rawInput) => {
+      const input = rawInput && typeof rawInput === 'object' ? rawInput : {}
+      const reqPaperId = typeof input.paperId === 'string' ? input.paperId.trim() : ''
+      const reqArxivId = typeof input.arxivId === 'string' ? input.arxivId.trim() : ''
+      const reqTitle = typeof input.title === 'string' ? input.title.trim() : ''
+      const reqPage =
+        typeof input.page === 'number' && Number.isFinite(input.page) && input.page >= 1
+          ? Math.floor(input.page)
+          : undefined
+
+      if (!reqPaperId && !reqArxivId && !reqTitle) {
+        throw new Error('openPaper requires at least `paperId`, `arxivId`, or `title`.')
+      }
+
+      let found = findMatchingPaper(papersRef.current, {
+        paperId: reqPaperId,
+        arxivId: reqArxivId,
+        title: reqTitle,
+      })
+      if (!found) {
+        const reloaded = await syncLibraryFromDisk()
+        found = findMatchingPaper(reloaded || [], {
+          paperId: reqPaperId,
+          arxivId: reqArxivId,
+          title: reqTitle,
+        })
+      }
+      if (!found) {
+        throw new Error(`未找到论文：${reqPaperId || reqArxivId || reqTitle}`)
+      }
+
+      await openPaper(found, undefined, reqPage)
+      window.DSHApp?.window?.focus?.().catch(() => {})
+      return {
+        opened: true,
+        paperId: found.id,
+        title: found.zhTitle || found.title,
+        page: reqPage || found.lastPage || 1,
+      }
+    })
+
+    return () => {
+      dispose()
+    }
+  }, [openPaper, syncLibraryFromDisk])
 
   const handleImportArxiv = useCallback(
     async (rawInput: string): Promise<boolean> => {
@@ -234,7 +430,7 @@ function PaperReaderApp() {
       }
       const parsed = parseArxivIdentifier(rawInput)
       if (!parsed) {
-        showToast('请输入有效的 arXiv 编号或链接（如 2312.00752）', 'error')
+        showToast('请输入有效的 arXiv / Hugging Face 论文编号或链接（如 2501.12948）', 'error')
         return false
       }
 
@@ -275,7 +471,6 @@ function PaperReaderApp() {
 
         mutatePapers((prev) => [record, ...prev])
         showToast(`已导入：${record.title}`, 'success')
-        // Fire pure-LLM auto-summary & auto-tagging immediately in background (zero sessions!)
         void runAutoMetadata(record, fetched.pdfBytes)
         return true
       } catch (err) {
@@ -316,6 +511,35 @@ function PaperReaderApp() {
     [mutatePapers, runAutoMetadata, showToast],
   )
 
+  const ingestDroppedPdfFiles = useCallback(
+    (files: File[]) => {
+      const pdfs = files.filter(
+        (f) => f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf',
+      )
+      if (pdfs.length === 0) {
+        showToast('请拖入 PDF 格式的论文文件', 'error')
+        return
+      }
+      setImporting(true)
+      void (async () => {
+        try {
+          for (const file of pdfs) {
+            setImportStatus(`正在导入 ${file.name}…`)
+            const buf = new Uint8Array(await file.arrayBuffer())
+            const title = file.name.replace(/\.pdf$/i, '') || '本地论文'
+            await ingestLocalPdfBytes(title, buf)
+          }
+        } catch (err) {
+          showToast(`导入失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+        } finally {
+          setImporting(false)
+          setImportStatus(null)
+        }
+      })()
+    },
+    [ingestLocalPdfBytes, showToast],
+  )
+
   const handlePickLocalPdf = useCallback(async () => {
     if (window.DSHApp?.system?.pickFile && window.DSHApp?.system?.readFile) {
       try {
@@ -341,7 +565,10 @@ function PaperReaderApp() {
             throw new Error('读取 PDF 文件失败')
           }
           const bytes = base64ToUint8Array(readRes.content)
-          const fileName = (readRes.name || absPath.split('/').pop() || '未命名论文.pdf').replace(/\.pdf$/i, '')
+          const fileName = (readRes.name || absPath.split('/').pop() || '未命名论文.pdf').replace(
+            /\.pdf$/i,
+            '',
+          )
           await ingestLocalPdfBytes(fileName, bytes, readRes.content)
         } finally {
           setImporting(false)
@@ -360,22 +587,9 @@ function PaperReaderApp() {
       const file = ev.target.files?.[0]
       ev.target.value = ''
       if (!file) return
-      setImporting(true)
-      setImportStatus(`正在导入 ${file.name}…`)
-      void (async () => {
-        try {
-          const buf = new Uint8Array(await file.arrayBuffer())
-          const title = file.name.replace(/\.pdf$/i, '') || '本地论文'
-          await ingestLocalPdfBytes(title, buf)
-        } catch (err) {
-          showToast(`导入失败：${err instanceof Error ? err.message : String(err)}`, 'error')
-        } finally {
-          setImporting(false)
-          setImportStatus(null)
-        }
-      })()
+      ingestDroppedPdfFiles([file])
     },
-    [ingestLocalPdfBytes, showToast],
+    [ingestDroppedPdfFiles],
   )
 
   const handleDeletePaper = useCallback(
@@ -385,9 +599,108 @@ function PaperReaderApp() {
       if (activePaperId === paperId) {
         setActivePaperId(null)
       }
+      setGlobalAttachments((prev) => prev.filter((a) => a.paperId !== paperId))
       showToast('已从书架移除', 'info')
     },
     [activePaperId, mutatePapers, showToast],
+  )
+
+  // Bookshelf Hero Omnibox smart routing
+  const handleSubmitOmnibox = useCallback(
+    async (rawText: string) => {
+      const trimmed = rawText.trim()
+      if (!trimmed) return
+
+      // 1. Pure arXiv ID, arXiv URL, or `huggingface.co/papers/<id>` -> fast direct import!
+      if (isPureArxivImportInput(trimmed)) {
+        await handleImportArxiv(trimmed)
+        return
+      }
+
+      // 2. `/导入` -> local PDF picker
+      if (/^\/(?:导入|import)(?:\s|$)/i.test(trimmed)) {
+        await handlePickLocalPdf()
+        return
+      }
+
+      // 3. Natural language / `/hf` / `/找论文` / `/对比` -> open Right Global AI Panel & run!
+      const attached = [...globalAttachmentsRef.current]
+      setGlobalAttachments([])
+      setGlobalQaOpen(true)
+      const nextId = ++actionNonceRef.current
+      setPendingGlobalAction({
+        id: nextId,
+        kind: 'prompt',
+        prompt: trimmed,
+        attachments: attached,
+      })
+    },
+    [handleImportArxiv, handlePickLocalPdf],
+  )
+
+  const handleAddGlobalContextChip = useCallback((chip: ContextChipItem) => {
+    if (chip.id.startsWith('paper:')) {
+      const pid = chip.id.slice('paper:'.length)
+      const found = papersRef.current.find((p) => p.id === pid)
+      if (found) {
+        setGlobalAttachments((prev) => appendAttachmentList(prev, buildPaperChipAttachment(found)))
+        return
+      }
+    }
+    setGlobalAttachments((prev) =>
+      appendAttachmentList(prev, {
+        id: chip.id || `chip-${Date.now().toString(36)}`,
+        kind: chip.id.startsWith('paper:') ? 'paper' : 'quote',
+        page: 0,
+        label: chip.label,
+        text: chip.preview || chip.label,
+        meta: chip.meta,
+      }),
+    )
+  }, [])
+
+  const handleDropPaperToHero = useCallback(
+    (payload: PaperDragPayload) => {
+      const found = papersRef.current.find((p) => p.id === payload.id)
+      if (!found) return
+      setGlobalAttachments((prev) => appendAttachmentList(prev, buildPaperChipAttachment(found)))
+      showToast(`已将「${found.zhTitle || found.title}」添加到提问上下文`, 'info')
+    },
+    [showToast],
+  )
+
+  const handleBookshelfSlashAction = useCallback(
+    (actionId: PaperSlashActionId): boolean => {
+      if (actionId === 'import-pdf') {
+        void handlePickLocalPdf()
+        return true
+      }
+      return false
+    },
+    [handlePickLocalPdf],
+  )
+
+  const bookshelfTriggers = useMemo(
+    () =>
+      buildPaperComposerTriggers({
+        papers,
+        context: 'bookshelf',
+        attachContextChips: true,
+        onSlashAction: handleBookshelfSlashAction,
+      }),
+    [handleBookshelfSlashAction, papers],
+  )
+
+  const globalContextChips: ContextChipItem[] = useMemo(
+    () =>
+      globalAttachments.map((att) => ({
+        id: att.id,
+        kind: att.kind === 'paper' ? 'note' : 'text',
+        label: att.label,
+        preview: att.text ? att.text.slice(0, 120) : undefined,
+        meta: att.meta,
+      })),
+    [globalAttachments],
   )
 
   // Mount & drive PdfPaperViewer + RegionCaptureController whenever entering Reader Workspace
@@ -399,12 +712,33 @@ function PaperReaderApp() {
     let canceled = false
     const container = pdfContainerRef.current
 
+    const handleUnifiedSelection = (
+      action: SelectionPopoverAction,
+      att: QaContextAttachment,
+    ) => {
+      setQaOpen(true)
+      if (action === 'add') {
+        setAttachments((prev) => appendAttachmentList(prev, att))
+        setReaderFocusTrigger((n) => n + 1)
+        showToast(`已添加「${att.label}」到对话`, 'info')
+      } else {
+        const nextId = ++actionNonceRef.current
+        setPendingReaderAction({
+          id: nextId,
+          kind: 'explain',
+          attachment: att,
+        })
+      }
+    }
+
     const viewer = new PdfPaperViewer(container, {
       onPageCountChange: (count) => {
         if (canceled) return
         setNumPages(count)
         mutatePapers((prev) =>
-          prev.map((p) => (p.id === paper.id && p.pageCount !== count ? { ...p, pageCount: count } : p)),
+          prev.map((p) =>
+            p.id === paper.id && p.pageCount !== count ? { ...p, pageCount: count } : p,
+          ),
         )
       },
       onCurrentPageChange: (page) => {
@@ -412,7 +746,9 @@ function PaperReaderApp() {
         setCurrentPage(page)
         setPageInput(String(page))
         mutatePapers((prev) =>
-          prev.map((p) => (p.id === paper.id && p.lastPage !== page ? { ...p, lastPage: page } : p)),
+          prev.map((p) =>
+            p.id === paper.id && p.lastPage !== page ? { ...p, lastPage: page } : p,
+          ),
         )
       },
       onScaleChange: (nextScale, nextZoomMode) => {
@@ -436,40 +772,33 @@ function PaperReaderApp() {
       },
       onSelectionAction: (action, ctx) => {
         if (canceled) return
-        setQaOpen(true)
-        const id = `sel-${Date.now().toString(36)}`
-        setAttachments((prev) => [
-          ...prev.filter((a) => a.kind !== 'selection'),
-          {
-            id,
-            kind: 'selection',
-            page: ctx.page,
-            label: action === 'translate' ? `精译第 ${ctx.page} 页选区` : `第 ${ctx.page} 页选区`,
-            text: ctx.text,
-          },
-        ])
-        if (action === 'translate') {
-          showToast('已将选中原文添加到右侧问答，可直接发送精译', 'info')
+        const att: QaContextAttachment = {
+          id: `sel-${Date.now().toString(36)}`,
+          kind: 'selection',
+          page: ctx.page,
+          label: `第 ${ctx.page} 页选区`,
+          text: ctx.text,
         }
+        handleUnifiedSelection(action, att)
       },
       onBlockAsk: (block: LayoutBlock, translatedText?: string) => {
         if (canceled) return
         setQaOpen(true)
         const isFormula = block.kind === 'formula'
-        const id = `blk-${block.id}-${Date.now().toString(36)}`
-        setAttachments((prev) => [
-          ...prev.slice(-2),
-          {
-            id,
-            kind: isFormula ? 'formula' : 'paragraph',
-            page: block.page,
-            label: isFormula ? `公式 (p.${block.page})` : `段落 (p.${block.page})`,
-            text: block.text,
-            translatedText,
-          },
-        ])
+        const att: QaContextAttachment = {
+          id: `blk-${block.id}-${Date.now().toString(36)}`,
+          kind: isFormula ? 'formula' : 'paragraph',
+          page: block.page,
+          label: isFormula ? `公式 (p.${block.page})` : `段落 (p.${block.page})`,
+          text: block.text,
+          translatedText,
+        }
+        setAttachments((prev) => appendAttachmentList(prev, att))
+        setReaderFocusTrigger((n) => n + 1)
         showToast(
-          isFormula ? `已附加第 ${block.page} 页公式到右侧问答` : `已附加第 ${block.page} 页段落到右侧问答`,
+          isFormula
+            ? `已附加第 ${block.page} 页公式到对话`
+            : `已附加第 ${block.page} 页段落到对话`,
           'info',
         )
       },
@@ -484,20 +813,16 @@ function PaperReaderApp() {
         getPageTranslations: (page) => viewer.getPageTranslations(page),
         onSelectionAction: (action, sel: SemanticBoxSelection) => {
           if (canceled) return
-          setQaOpen(true)
-          setAttachments((prev) => [
-            ...prev.slice(-2),
-            {
-              id: sel.id,
-              kind: 'semantic-box',
-              page: sel.page,
-              label: action === 'translate' ? `精译 · ${sel.summaryLabel}` : sel.summaryLabel,
-              text: sel.structuredText,
-              imageUrl: sel.figureImageUrl,
-              savedPath: sel.figureSavedPath,
-            },
-          ])
-          showToast(`已添加「${sel.summaryLabel}」到右侧问答`, 'success')
+          const att: QaContextAttachment = {
+            id: sel.id,
+            kind: 'semantic-box',
+            page: sel.page,
+            label: sel.summaryLabel,
+            text: sel.structuredText,
+            imageUrl: sel.figureImageUrl,
+            savedPath: sel.figureSavedPath,
+          }
+          handleUnifiedSelection(action, att)
         },
         onToast: showToast,
       },
@@ -508,7 +833,6 @@ function PaperReaderApp() {
     viewerRef.current = viewer
     snipRef.current = snipCtrl
 
-    // Observe stage viewport width so Fit-Width zoom smoothly rescales ALL pages uniformly
     let resizeObserver: ResizeObserver | null = null
     if (stageScrollRef.current && typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => {
@@ -528,7 +852,12 @@ function PaperReaderApp() {
         return
       }
       try {
-        const count = await viewer.loadPaper(paper, bytes, mode)
+        const jumpReq = pendingJumpPageRef.current
+        const paperForLoad =
+          jumpReq && jumpReq.paperId === paper.id ? { ...paper, lastPage: jumpReq.page } : paper
+        pendingJumpPageRef.current = null
+
+        const count = await viewer.loadPaper(paperForLoad, bytes, mode)
         if (canceled) return
         setNumPages(count)
         setCurrentPage(viewer.getCurrentPage())
@@ -559,7 +888,8 @@ function PaperReaderApp() {
     if (!activePaperId) return
     const onKeyDown = (ev: KeyboardEvent) => {
       const tag = (ev.target as HTMLElement | null)?.tagName
-      const editable = tag === 'INPUT' || tag === 'TEXTAREA' || (ev.target as HTMLElement | null)?.isContentEditable
+      const editable =
+        tag === 'INPUT' || tag === 'TEXTAREA' || (ev.target as HTMLElement | null)?.isContentEditable
       if ((ev.metaKey || ev.ctrlKey) && (ev.key === '=' || ev.key === '+')) {
         ev.preventDefault()
         snipRef.current?.clearSelection()
@@ -613,43 +943,33 @@ function PaperReaderApp() {
     }, 200)
   }
 
-  // Global drag-and-drop PDF anywhere in the window
+  // Global drag-and-drop PDF anywhere in the window (ignore internal paper card drags!)
+  const isFileDrag = (ev: React.DragEvent): boolean =>
+    ev.dataTransfer.types.includes('Files') && !ev.dataTransfer.types.includes(PAPER_DRAG_MIME)
+
   const handleDragEnter = (ev: React.DragEvent) => {
+    if (!isFileDrag(ev)) return
     ev.preventDefault()
     dragDepthRef.current += 1
     setDropActive(true)
   }
   const handleDragOver = (ev: React.DragEvent) => {
+    if (!isFileDrag(ev)) return
     ev.preventDefault()
   }
-  const handleDragLeave = () => {
+  const handleDragLeave = (ev: React.DragEvent) => {
+    if (!isFileDrag(ev)) return
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
     if (dragDepthRef.current === 0) setDropActive(false)
   }
   const handleDrop = (ev: React.DragEvent) => {
+    if (!isFileDrag(ev)) return
     ev.preventDefault()
     dragDepthRef.current = 0
     setDropActive(false)
-    const file = ev.dataTransfer?.files?.[0]
-    if (!file) return
-    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-      showToast('请拖入 PDF 格式的论文文件', 'error')
-      return
-    }
-    setImporting(true)
-    setImportStatus(`正在导入 ${file.name}…`)
-    void (async () => {
-      try {
-        const buf = new Uint8Array(await file.arrayBuffer())
-        const title = file.name.replace(/\.pdf$/i, '') || '本地论文'
-        await ingestLocalPdfBytes(title, buf)
-      } catch (err) {
-        showToast(`导入失败：${err instanceof Error ? err.message : String(err)}`, 'error')
-      } finally {
-        setImporting(false)
-        setImportStatus(null)
-      }
-    })()
+    const files = Array.from(ev.dataTransfer?.files || [])
+    if (files.length === 0) return
+    ingestDroppedPdfFiles(files)
   }
 
   return (
@@ -667,25 +987,82 @@ function PaperReaderApp() {
       )}
 
       {!activePaper ? (
-        <BookshelfView
-          papers={papers}
-          importing={importing}
-          importStatus={importStatus}
-          embedded={embedded}
-          onOpenPaper={(p) => {
-            void openPaper(p)
-          }}
-          onImportArxiv={handleImportArxiv}
-          onPickLocalPdf={() => {
-            void handlePickLocalPdf()
-          }}
-          onDeletePaper={(id) => {
-            void handleDeletePaper(id)
-          }}
-          onRetryMetadata={(p) => {
-            void runAutoMetadata(p)
-          }}
-        />
+        <div className="pr-bookshelf-workspace">
+          <div className="pr-bookshelf-main">
+            <BookshelfView
+              papers={papers}
+              importing={importing}
+              importStatus={importStatus}
+              embedded={embedded}
+              globalQaOpen={globalQaOpen}
+              triggers={bookshelfTriggers}
+              selectedModel={selectedModel}
+              onModelChange={handleModelChange}
+              contextChips={globalContextChips}
+              onRemoveContextChip={(id) =>
+                setGlobalAttachments((prev) => prev.filter((a) => a.id !== id))
+              }
+              onAddContextChip={handleAddGlobalContextChip}
+              onToggleGlobalQa={() => setGlobalQaOpen((v) => !v)}
+              onSubmitOmnibox={handleSubmitOmnibox}
+              onOpenPaper={(p) => {
+                void openPaper(p)
+              }}
+              onImportArxiv={handleImportArxiv}
+              onPickLocalPdf={() => {
+                void handlePickLocalPdf()
+              }}
+              onDropPdfFiles={ingestDroppedPdfFiles}
+              onDropPaperCard={handleDropPaperToHero}
+              onDeletePaper={(id) => {
+                void handleDeletePaper(id)
+              }}
+              onRetryMetadata={(p) => {
+                void runAutoMetadata(p)
+              }}
+            />
+          </div>
+
+          <ResizablePanel
+            side="right"
+            defaultWidth={420}
+            minWidth={300}
+            storageKey="pr-global-qa-width-v1"
+            collapsed={!globalQaOpen}
+            handleLabel="拖拽调整书架 AI 助手宽度（双击重置）"
+            className="pr-qa-aside"
+          >
+            <VisualQaSidebar
+              mode="global"
+              papers={papers}
+              attachments={globalAttachments}
+              selectedModel={selectedModel}
+              onModelChange={handleModelChange}
+              onAddAttachment={(att) =>
+                setGlobalAttachments((prev) => appendAttachmentList(prev, att))
+              }
+              onRemoveAttachment={(id) =>
+                setGlobalAttachments((prev) => prev.filter((a) => a.id !== id))
+              }
+              onClearAttachments={() => setGlobalAttachments([])}
+              onOpenPaperByRef={(ref) => {
+                void handleOpenPaperByRef(ref)
+              }}
+              onImportLocalPdf={() => {
+                void handlePickLocalPdf()
+              }}
+              onLibraryMayHaveChanged={() => {
+                void syncLibraryFromDisk()
+              }}
+              onCollapsePanel={() => setGlobalQaOpen(false)}
+              pendingAction={pendingGlobalAction}
+              onActionConsumed={(id) =>
+                setPendingGlobalAction((cur) => (cur?.id === id ? null : cur))
+              }
+              onToast={showToast}
+            />
+          </ResizablePanel>
+        </div>
       ) : (
         <>
           <header className="pr-topbar" {...(embedded ? {} : { 'data-dsh-drag': '' })}>
@@ -890,7 +1267,7 @@ function PaperReaderApp() {
                   role="tab"
                   aria-selected={interactionMode === 'select'}
                   className={`pr-seg-btn${interactionMode === 'select' ? ' is-active' : ''}`}
-                  title="文本选择模式：自由划词复制或精译选区 (快捷键 S 切换)"
+                  title="文本选择模式：自由划词添加到对话、解析或复制 (快捷键 S 切换)"
                   onClick={() => setInteractionMode('select')}
                 >
                   选择
@@ -949,9 +1326,16 @@ function PaperReaderApp() {
               className="pr-qa-aside"
             >
               <VisualQaSidebar
+                mode="paper"
                 paper={activePaper}
+                papers={papers}
                 currentPage={currentPage}
                 attachments={attachments}
+                selectedModel={selectedModel}
+                onModelChange={handleModelChange}
+                onAddAttachment={(att) =>
+                  setAttachments((prev) => appendAttachmentList(prev, att))
+                }
                 onRemoveAttachment={(id) =>
                   setAttachments((prev) => prev.filter((a) => a.id !== id))
                 }
@@ -964,6 +1348,20 @@ function PaperReaderApp() {
                   snipRef.current?.clearSelection()
                   viewerRef.current?.scrollToPage(p, true)
                 }}
+                onOpenPaperByRef={(ref) => {
+                  void handleOpenPaperByRef(ref)
+                }}
+                onImportLocalPdf={() => {
+                  void handlePickLocalPdf()
+                }}
+                onLibraryMayHaveChanged={() => {
+                  void syncLibraryFromDisk()
+                }}
+                focusTrigger={readerFocusTrigger}
+                pendingAction={pendingReaderAction}
+                onActionConsumed={(id) =>
+                  setPendingReaderAction((cur) => (cur?.id === id ? null : cur))
+                }
                 onToast={showToast}
               />
             </ResizablePanel>
@@ -986,6 +1384,7 @@ function PaperReaderApp() {
         ref={hiddenFileInputRef}
         type="file"
         accept=".pdf,application/pdf"
+        multiple
         hidden
         onChange={handleFileInputChange}
       />

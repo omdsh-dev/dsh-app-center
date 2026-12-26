@@ -1,24 +1,47 @@
 /**
  * Full-Page Editorial Bookshelf Home View (`BookshelfView.tsx`).
  *
- * Entering Paper Reader opens this full-page library (no permanent left sidebar shrinking the reader):
- * - Top bar: Search, arXiv ID/URL quick import, local PDF picker (plus global drag-drop PDF)
- * - Auto-Tag Filter Bar: `全部` + auto-generated domain/topic tags with counts
- * - Editorial Paper Cards: EN + ZH title, authors/year/arXiv ID, auto-generated concise Chinese
- *   1-line summary + 2-3 bullet highlights, clickable tag pills, translation progress, delete
+ * Modeled after 随记's `HomeHub.tsx` calm editorial aesthetics:
+ *   - Compact Bookshelf Header: title, paper count, subtle local search, PDF import,
+ *     and collapsible Right Global AI Panel toggle.
+ *   - Super All-in-One Hero Omnibox (`ChatComposer variant="hero"`):
+ *     * `#` tags / `@` paper citations / `/` discovery & comparison commands
+ *     * Smart routing: pure arXiv ID, arXiv URL, or `huggingface.co/papers/<id>` -> fast import;
+ *       natural language / `/hf` / `/找论文` / `/对比` -> opens Right Global AI Panel!
+ *     * Drag-drop local PDF files OR drag any Bookshelf paper card directly onto the Hero card
+ *       or Right Global AI Panel to attach as context chips.
+ *   - Auto-Tag Filter Bar + Editorial Draggable Paper Cards Grid (zero nested buttons!).
  */
 import React, { useMemo, useState } from 'react'
+import {
+  ChatComposer,
+  type ComposerTriggerConfig,
+  type ContextChipItem,
+  type DuiModelSelection,
+} from '@deepseek-ai/dsh-app-ui'
+import { PAPER_DRAG_MIME } from './composer-triggers.ts'
 import { collectBookshelfTags, filterBookshelfPapers } from './pure-llm.ts'
-import type { PaperRecord } from './types.ts'
+import type { PaperDragPayload, PaperRecord } from './types.ts'
 
 export interface BookshelfViewProps {
   papers: PaperRecord[]
   importing: boolean
   importStatus: string | null
   embedded: boolean
+  globalQaOpen: boolean
+  triggers: ComposerTriggerConfig[]
+  selectedModel: DuiModelSelection | null
+  onModelChange: (next: DuiModelSelection) => void | Promise<void>
+  contextChips: ContextChipItem[]
+  onRemoveContextChip: (id: string) => void
+  onAddContextChip: (chip: ContextChipItem) => void
+  onToggleGlobalQa: () => void
+  onSubmitOmnibox: (rawText: string) => void | Promise<void>
   onOpenPaper: (paper: PaperRecord) => void
   onImportArxiv: (rawInput: string) => Promise<boolean>
   onPickLocalPdf: () => void
+  onDropPdfFiles: (files: File[]) => void
+  onDropPaperCard: (payload: PaperDragPayload) => void
   onDeletePaper: (paperId: string) => void
   onRetryMetadata: (paper: PaperRecord) => void
 }
@@ -46,13 +69,25 @@ export function BookshelfView({
   importing,
   importStatus,
   embedded,
+  globalQaOpen,
+  triggers,
+  selectedModel,
+  onModelChange,
+  contextChips,
+  onRemoveContextChip,
+  onAddContextChip,
+  onToggleGlobalQa,
+  onSubmitOmnibox,
   onOpenPaper,
   onImportArxiv,
   onPickLocalPdf,
+  onDropPdfFiles,
+  onDropPaperCard,
   onDeletePaper,
   onRetryMetadata,
 }: BookshelfViewProps) {
-  const [arxivInput, setArxivInput] = useState('')
+  const [heroInput, setHeroInput] = useState('')
+  const [heroDragKind, setHeroDragKind] = useState<'none' | 'file' | 'paper'>('none')
   const [searchQuery, setSearchQuery] = useState('')
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -63,12 +98,18 @@ export function BookshelfView({
     [papers, activeTag, searchQuery],
   )
 
-  const handleArxivSubmit = async (ev: React.FormEvent) => {
-    ev.preventDefault()
-    const val = arxivInput.trim()
-    if (!val || importing) return
-    const ok = await onImportArxiv(val)
-    if (ok) setArxivInput('')
+  const handleSendFromHero = (rawText: string) => {
+    const trimmed = rawText.trim()
+    if (!trimmed) return
+    setHeroInput('')
+    void onSubmitOmnibox(trimmed)
+  }
+
+  const appendTriggerChar = (ch: '#' | '@' | '/') => {
+    setHeroInput((prev) => {
+      const needsSpace = prev.length > 0 && !/\s$/.test(prev)
+      return `${prev}${needsSpace ? ' ' : ''}${ch}`
+    })
   }
 
   return (
@@ -77,26 +118,6 @@ export function BookshelfView({
         <div className="pr-shelf-topbar-left" data-dsh-no-drag>
           <span className="pr-brand-title">论文阅读</span>
           <span className="pr-brand-count dsh-num">{papers.length} 篇</span>
-        </div>
-
-        <div className="pr-shelf-topbar-center" data-dsh-no-drag>
-          <form className="pr-home-arxiv-bar" onSubmit={handleArxivSubmit}>
-            <input
-              type="text"
-              className="pr-home-arxiv-input"
-              placeholder="粘贴 arXiv ID 或链接（如 2312.00752），回车拉取…"
-              value={arxivInput}
-              disabled={importing}
-              onChange={(e) => setArxivInput(e.target.value)}
-            />
-            <button
-              type="submit"
-              className="pr-home-arxiv-btn"
-              disabled={importing || !arxivInput.trim()}
-            >
-              {importing ? '拉取中…' : '获取论文'}
-            </button>
-          </form>
         </div>
 
         <div className="pr-shelf-topbar-right" data-dsh-no-drag>
@@ -108,10 +129,10 @@ export function BookshelfView({
             <input
               type="search"
               className="pr-home-search-input"
-              placeholder="搜索标题、摘要、标签…"
+              placeholder="筛选书架论文…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="搜索书架论文"
+              aria-label="筛选书架论文"
             />
           </div>
           <button
@@ -125,6 +146,19 @@ export function BookshelfView({
             </svg>
             <span>导入 PDF</span>
           </button>
+          <button
+            type="button"
+            className={`pr-ghost-btn pr-ai-toggle-btn${globalQaOpen ? ' is-active' : ''}`}
+            onClick={onToggleGlobalQa}
+            title={globalQaOpen ? '收起右侧全局 AI 助手' : '展开右侧全局 AI 助手'}
+            aria-label={globalQaOpen ? '收起右侧全局 AI 助手' : '展开右侧全局 AI 助手'}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="2" y="2.5" width="12" height="11" rx="2" />
+              <path d="M10.25 2.5v11" />
+            </svg>
+            <span>AI 助手</span>
+          </button>
         </div>
       </header>
 
@@ -137,6 +171,113 @@ export function BookshelfView({
 
       <div className="pr-bookshelf-scroll">
         <div className="pr-bookshelf-inner">
+          {/* Super All-in-One Hero Omnibox (modeled after 随记 HomeHub) */}
+          <section
+            className={`pr-hero-tray${heroDragKind !== 'none' ? ' is-drag-over' : ''}`}
+            aria-label="论文发现、导入与智能问答入口"
+            onDragOver={(e) => {
+              const types = e.dataTransfer.types
+              if (types.includes(PAPER_DRAG_MIME)) {
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'copy'
+                if (heroDragKind !== 'paper') setHeroDragKind('paper')
+              } else if (types.includes('Files')) {
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'copy'
+                if (heroDragKind !== 'file') setHeroDragKind('file')
+              }
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setHeroDragKind('none')
+              }
+            }}
+            onDrop={(e) => {
+              const paperRaw = e.dataTransfer.getData(PAPER_DRAG_MIME)
+              if (paperRaw) {
+                e.preventDefault()
+                e.stopPropagation()
+                setHeroDragKind('none')
+                try {
+                  const parsed = JSON.parse(paperRaw) as PaperDragPayload
+                  if (parsed?.id) onDropPaperCard(parsed)
+                } catch {
+                  // ignore malformed drag payload
+                }
+                return
+              }
+              const files = Array.from(e.dataTransfer.files || [])
+              if (files.length > 0) {
+                e.preventDefault()
+                e.stopPropagation()
+                setHeroDragKind('none')
+                onDropPdfFiles(files)
+              }
+            }}
+          >
+            <ChatComposer
+              variant="hero"
+              locale="zh"
+              value={heroInput}
+              onChange={setHeroInput}
+              onSend={handleSendFromHero}
+              triggers={triggers}
+              triggerPlacement="below"
+              showAddButton
+              addButtonLabel="导入本地 PDF"
+              onAddClick={onPickLocalPdf}
+              showVoice={false}
+              showModelSelector
+              model={selectedModel}
+              onModelChange={onModelChange}
+              contextChips={contextChips}
+              onRemoveContextChip={onRemoveContextChip}
+              onAddContextChip={onAddContextChip}
+              minRows={2}
+              placeholder={
+                heroDragKind === 'paper'
+                  ? '松开论文卡片，附加到本次提问或对比上下文…'
+                  : heroDragKind === 'file'
+                    ? '松开 PDF 文件，立即导入到书架…'
+                    : '粘贴 arXiv / HF 论文链接直接导入，或输入 /hf、/找论文 发现新论文、@ 引用对比…'
+              }
+              leftSlot={
+                <div className="pr-hero-trigger-hints" aria-label="快捷触发符">
+                  <button
+                    type="button"
+                    className="pr-trigger-chip-btn"
+                    onClick={() => appendTriggerChar('#')}
+                    title="按 # 插入论文领域标签"
+                  >
+                    # 标签
+                  </button>
+                  <button
+                    type="button"
+                    className="pr-trigger-chip-btn"
+                    onClick={() => appendTriggerChar('@')}
+                    title="按 @ 引用书架论文作为上下文"
+                  >
+                    @ 引用论文
+                  </button>
+                  <button
+                    type="button"
+                    className="pr-trigger-chip-btn"
+                    onClick={() => appendTriggerChar('/')}
+                    title="按 / 调用发现、导入与对比命令"
+                  >
+                    / 发现与命令
+                  </button>
+                  {importing && (
+                    <span className="pr-hero-ingesting">
+                      <span className="pr-dot-pulse" />
+                      导入中…
+                    </span>
+                  )}
+                </div>
+              }
+            />
+          </section>
+
           {/* Auto-Tag Filter Bar */}
           {papers.length > 0 && (
             <div className="pr-tag-bar" role="tablist" aria-label="论文标签筛选">
@@ -171,10 +312,10 @@ export function BookshelfView({
             <div className="pr-home-empty-wrap">
               <div className="pr-welcome-tray">
                 <div className="pr-welcome-card">
-                  <div className="pr-welcome-kicker">全屏书架 · 保留排版 KaTeX 翻译 · 可视化问答</div>
+                  <div className="pr-welcome-kicker">全屏书架 · 保留排版 KaTeX 翻译 · AI 论文发现</div>
                   <h1 className="pr-welcome-title">开始精读你的下一篇论文</h1>
                   <p className="pr-welcome-desc">
-                    粘贴任意 arXiv 编号或拖入本地 PDF，自动提炼中文标题、核心摘要与领域标签，纯 API 零会话污染生成保留排版译文与 KaTeX 公式。
+                    在上方粘贴任意 arXiv / Hugging Face 论文链接、拖入本地 PDF，或输入 <code>/hf</code> 让 AI 发现并自动导入最新热门论文。
                   </p>
                   <div className="pr-welcome-or">
                     <button type="button" className="dsh-btn dsh-btn-primary" onClick={onPickLocalPdf} disabled={importing}>
@@ -241,6 +382,18 @@ export function BookshelfView({
                   <article
                     key={paper.id}
                     className="pr-paper-card"
+                    draggable
+                    onDragStart={(e) => {
+                      const payload: PaperDragPayload = {
+                        id: paper.id,
+                        title: paper.title,
+                        zhTitle: paper.zhTitle,
+                        arxivId: paper.arxivId,
+                      }
+                      e.dataTransfer.setData(PAPER_DRAG_MIME, JSON.stringify(payload))
+                      e.dataTransfer.setData('text/plain', paper.zhTitle || paper.title)
+                      e.dataTransfer.effectAllowed = 'copy'
+                    }}
                     onMouseLeave={() => {
                       if (isConfirmingDelete) setConfirmDeleteId(null)
                     }}
@@ -365,7 +518,7 @@ export function BookshelfView({
                           {translatedCount > 0 && totalPages > 0
                             ? `已译 ${translatedCount}/${totalPages}`
                             : totalPages > 0
-                              ? `未译`
+                              ? '未译'
                               : '打开阅读'}
                         </span>
                         {totalPages > 0 && translatedCount > 0 && (

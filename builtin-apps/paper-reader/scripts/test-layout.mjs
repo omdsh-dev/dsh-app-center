@@ -20,7 +20,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-const { parseArxivIdentifier, parseArxivAtomXml } = await import(join(ROOT, 'src', 'arxiv.ts'))
+const { isPureArxivImportInput, parseArxivIdentifier, parseArxivAtomXml } = await import(join(ROOT, 'src', 'arxiv.ts'))
+const {
+  buildPaperComposerTriggers,
+  PAPER_DRAG_MIME,
+  PAPER_SLASH_COMMANDS,
+} = await import(join(ROOT, 'src', 'composer-triggers.ts'))
+const {
+  buildGlobalBookshelfPrompt,
+  buildPaperQaPrompt,
+  expandPaperSlashCommand,
+  findMatchingPaper,
+  selectSessionPreset,
+} = await import(join(ROOT, 'src', 'qa-prompt.ts'))
 const {
   CURRENT_LAYOUT_VERSION,
   analyzePageLayout,
@@ -389,7 +401,7 @@ test('offline vendor assets, app.json v2 (2.3.0), GenUI embed, ResizablePanel, a
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.schemaVersion, 2)
   assert.equal(manifest.id, 'paper-reader')
-  assert.equal(manifest.version, '2.3.0')
+  assert.match(manifest.version, /^2\.[34]\.\d+$/)
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
 
@@ -1718,4 +1730,220 @@ test('DSH research delegation helpers: prompt prefill, tool/PTC extraction, path
   assert.equal(merged.length, 2)
   const first = merged.find((x) => x.sessionId === 'sess-direct-1')
   assert.equal(first?.running, false, 'persisted live running status should be preserved on merge')
+})
+
+test('Hugging Face Papers URLs & strict omnibox import detection (parseArxivIdentifier + isPureArxivImportInput)', () => {
+  const hf1 = parseArxivIdentifier('https://huggingface.co/papers/2501.12948')
+  assert.ok(hf1)
+  assert.equal(hf1.id, '2501.12948')
+  assert.equal(hf1.fullId, '2501.12948')
+  assert.equal(hf1.pdfUrl, 'https://arxiv.org/pdf/2501.12948.pdf')
+
+  const hf2 = parseArxivIdentifier('https://www.huggingface.co/papers/2312.00752v2?tab=comments')
+  assert.ok(hf2)
+  assert.equal(hf2.id, '2312.00752')
+  assert.equal(hf2.version, 'v2')
+  assert.equal(hf2.fullId, '2312.00752v2')
+
+  assert.equal(parseArxivIdentifier('https://huggingface.co/papers'), null)
+  assert.equal(parseArxivIdentifier('https://huggingface.co/papers/date/2025-01-20'), null)
+
+  // Strict omnibox routing: pure ID/URL imports vs natural language queries
+  assert.ok(isPureArxivImportInput('2501.12948'))
+  assert.ok(isPureArxivImportInput('https://huggingface.co/papers/2501.12948'))
+  assert.ok(isPureArxivImportInput('https://arxiv.org/abs/1706.03762v7'))
+  assert.ok(isPureArxivImportInput('arXiv:2312.00752v2 [cs.LG]'))
+
+  assert.equal(isPureArxivImportInput('2501.12948 总结一下核心公式'), null)
+  assert.equal(isPureArxivImportInput('帮我从 huggingface.co/papers 找几篇最新的 Agent 论文加进来'), null)
+  assert.equal(isPureArxivImportInput('/hf Agent'), null)
+})
+
+test('Composer triggers (# / @ / /) build grouped tags, paper refs, reader quick refs, and slash commands', () => {
+  const samplePapers = [
+    {
+      id: 'p-r1',
+      title: 'DeepSeek-R1',
+      zhTitle: 'DeepSeek-R1 强化学习推理',
+      authors: ['DeepSeek-AI'],
+      abstract: 'Pure RL reasoning.',
+      summary: '纯 RL 激发推理能力',
+      tags: ['Reasoning', 'RL'],
+      arxivId: '2501.12948',
+      source: 'arxiv',
+      pdfRelPath: 'library/p-r1/paper.pdf',
+      pageCount: 22,
+      addedAt: '',
+      lastOpenedAt: '',
+      lastPage: 1,
+      published: '2025-01-20',
+    },
+    {
+      id: 'p-mamba',
+      title: 'Mamba',
+      authors: ['Albert Gu'],
+      abstract: 'Selective state spaces.',
+      tags: ['SSM', 'RL'],
+      arxivId: '2312.00752',
+      source: 'arxiv',
+      pdfRelPath: 'library/p-mamba/paper.pdf',
+      pageCount: 32,
+      addedAt: '',
+      lastOpenedAt: '',
+      lastPage: 1,
+      published: '2023-12-01',
+    },
+  ]
+
+  assert.equal(PAPER_DRAG_MIME, 'application/x-dsh-paper-reader-paper')
+  assert.ok(PAPER_SLASH_COMMANDS.length >= 8)
+
+  const shelfTriggers = buildPaperComposerTriggers({
+    papers: samplePapers,
+    context: 'bookshelf',
+    attachContextChips: true,
+  })
+  assert.deepEqual(shelfTriggers.map((t) => t.char), ['#', '@', '/'])
+  assert.equal(shelfTriggers[0].items?.[0]?.label, '#RL')
+  assert.equal(shelfTriggers[0].items?.[0]?.group, '标签')
+  assert.equal(shelfTriggers[1].items?.length, 2)
+  assert.equal(shelfTriggers[1].items?.[0]?.chip?.id, 'paper:p-r1')
+  assert.ok(shelfTriggers[2].items?.some((it) => it.id === 'cmd-hf' && it.group === '发现与导入'))
+  assert.ok(shelfTriggers[2].items?.some((it) => it.id === 'cmd-find-papers'))
+  assert.ok(shelfTriggers[2].items?.some((it) => it.id === 'cmd-import-pdf'))
+  assert.ok(shelfTriggers[2].items?.some((it) => it.id === 'cmd-compare'))
+
+  let invokedAction = null
+  const readerTriggers = buildPaperComposerTriggers({
+    papers: samplePapers,
+    context: 'reader',
+    activePaper: samplePapers[0],
+    currentPage: 5,
+    attachContextChips: true,
+    onSlashAction: (act) => {
+      invokedAction = act
+      return true
+    },
+  })
+  const atItems = readerTriggers[1].items || []
+  assert.ok(atItems.some((it) => it.id === 'ref:current-page:5' && it.group === '当前阅读'))
+  assert.ok(atItems.some((it) => it.id === 'ref:outline' && it.group === '当前阅读'))
+  const slashItems = readerTriggers[2].items || []
+  assert.ok(slashItems.some((it) => it.id === 'cmd-guide' && it.group === '精读与可视化'))
+  assert.ok(slashItems.some((it) => it.id === 'cmd-arch'))
+  assert.ok(slashItems.some((it) => it.id === 'cmd-formula'))
+  assert.ok(slashItems.some((it) => it.id === 'cmd-delegate-dsh'))
+
+  const delegateItem = slashItems.find((it) => it.id === 'cmd-delegate-dsh')
+  assert.equal(readerTriggers[2].onSelect?.(delegateItem), 'consume')
+  assert.equal(invokedAction, 'open-delegate')
+})
+
+test('Fast on-demand Q&A preset routing, delta turn-1-only prompt builder, slash expansion, and paper matcher', () => {
+  // Preset selection: single-paper Q&A -> 'standard'; global or /hf or /找论文 -> 'ptc'
+  assert.equal(selectSessionPreset('paper', '解释这个公式'), 'standard')
+  assert.equal(selectSessionPreset('paper', '/公式'), 'standard')
+  assert.equal(selectSessionPreset('paper', '/hf Agent'), 'ptc')
+  assert.equal(selectSessionPreset('paper', '/找论文 diffusion'), 'ptc')
+  assert.equal(selectSessionPreset('global', '对比这两篇论文'), 'ptc')
+
+  const paper = {
+    id: 'p-test',
+    title: 'Attention Is All You Need',
+    zhTitle: '注意力就是你所需要的一切',
+    authors: ['Ashish Vaswani'],
+    abstract: 'A'.repeat(900),
+    summary: 'Transformer 架构奠基论文',
+    arxivId: '1706.03762',
+    source: 'arxiv',
+    pdfRelPath: 'library/p-test/paper.pdf',
+    pageCount: 15,
+    addedAt: '',
+    lastOpenedAt: '',
+    lastPage: 3,
+  }
+
+  // Turn 1: injects concise anti-bloat rules + short abstract (<=600 chars) + page text (<=3200), ZERO 本地 PDF 路径
+  const t1 = buildPaperQaPrompt({
+    paper,
+    currentPage: 3,
+    isFirstTurn: true,
+    lastInjectedPage: null,
+    question: '多头注意力为什么除以 sqrt(d_k)？',
+    pageText: 'B'.repeat(5000),
+  })
+  assert.equal(t1.injectedPage, 3)
+  assert.ok(t1.prompt.includes('不要**调用 Python/Shell 工具'))
+  assert.ok(t1.prompt.includes('仅当**用户明确要求画图/导读/可视化'))
+  assert.ok(!t1.prompt.includes('本地 PDF 路径'), 'normal Q&A must NOT inject local PDF path')
+  assert.ok(!t1.prompt.includes('A'.repeat(650)), 'abstract must be capped at <= 600 chars')
+  assert.ok(!t1.prompt.includes('B'.repeat(3300)), 'page text must be capped at <= 3200 chars')
+
+  // Turn 2 on SAME page without attachments: zero repeated rules/abstract/page text!
+  const t2Same = buildPaperQaPrompt({
+    paper,
+    currentPage: 3,
+    isFirstTurn: false,
+    lastInjectedPage: 3,
+    question: '能举个具体数值例子吗？',
+    pageText: 'B'.repeat(5000),
+  })
+  assert.equal(t2Same.prompt, '能举个具体数值例子吗？')
+  assert.equal(t2Same.injectedPage, 3)
+
+  // Turn 3 on DIFFERENT page: injects ONLY the new page text + question
+  const t3NewPage = buildPaperQaPrompt({
+    paper,
+    currentPage: 5,
+    isFirstTurn: false,
+    lastInjectedPage: 3,
+    question: '第 5 页的残差连接怎么做的？',
+    pageText: 'Page 5 content here',
+  })
+  assert.equal(t3NewPage.injectedPage, 5)
+  assert.ok(t3NewPage.prompt.includes('【第 5 页文本】'))
+  assert.ok(!t3NewPage.prompt.includes('【论文信息】'))
+
+  // Quick explain from floating popover: tight targeted prompt with zero tool calls
+  const explainRes = buildPaperQaPrompt({
+    paper,
+    currentPage: 3,
+    isFirstTurn: false,
+    lastInjectedPage: 3,
+    question: '请解析我选中的内容',
+    attachments: [{ id: 'sel-1', kind: 'selection', page: 3, label: '第 3 页选区', text: 'Scaled Dot-Product Attention' }],
+    isQuickExplain: true,
+  })
+  assert.ok(explainRes.prompt.includes('Scaled Dot-Product Attention'))
+  assert.ok(explainRes.prompt.includes('不要调用外部工具'))
+
+  // Global bookshelf prompt teaches paper_reader_* tools
+  const globalP = buildGlobalBookshelfPrompt({
+    papers: [paper],
+    isFirstTurn: true,
+    question: '找几篇最新的 Agent 论文加进来',
+  })
+  assert.ok(globalP.includes('paper_reader_discover_papers'))
+  assert.ok(globalP.includes('paper_reader_add_paper'))
+  assert.ok(globalP.includes('1706.03762'))
+
+  // Slash command expansion & paper lookup
+  assert.equal(expandPaperSlashCommand('/导入', { mode: 'bookshelf' }).importPdf, true)
+  assert.equal(expandPaperSlashCommand('/交给DSH 复现实验', { mode: 'reader' }).openDelegate, true)
+  assert.equal(expandPaperSlashCommand('/导读', { mode: 'reader' }).includeOutline, true)
+  assert.ok(expandPaperSlashCommand('/hf Agent', { mode: 'global' }).text.includes('paper_reader_discover_papers'))
+
+  assert.equal(findMatchingPaper([paper], { arxivId: 'https://huggingface.co/papers/1706.03762' })?.id, 'p-test')
+  assert.equal(findMatchingPaper([paper], { title: '注意力就是你所需要的一切' })?.id, 'p-test')
+
+  // Static UI invariants: unified selection popover buttons & openPaper capability handler
+  const pdfLayoutSrc = readFileSync(join(ROOT, 'src/pdf-layout.ts'), 'utf8')
+  const regionCaptureSrc = readFileSync(join(ROOT, 'src/region-capture.ts'), 'utf8')
+  const mainSrc = readFileSync(join(ROOT, 'src/main.tsx'), 'utf8')
+  for (const [label, src] of [['pdf-layout.ts', pdfLayoutSrc], ['region-capture.ts', regionCaptureSrc]]) {
+    assert.ok(src.includes('添加到对话'), `${label} must have 添加到对话 popover button`)
+    assert.ok(src.includes('>解析<'), `${label} must have 解析 popover button`)
+    assert.ok(src.includes('>复制<'), `${label} must have 复制 popover button`)
+  }
+  assert.ok(mainSrc.includes("registerHandler") && mainSrc.includes("'openPaper'"), 'main.tsx must register openPaper ui-rpc handler')
 })
