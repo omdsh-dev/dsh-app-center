@@ -1,6 +1,6 @@
 {
   "name": "dsh-app-center",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "description": "APP 中心：用于发现、创建和管理 DSH 原生桌面 APP 的 DSH Desktop 插件。",
   "license": "MIT",
