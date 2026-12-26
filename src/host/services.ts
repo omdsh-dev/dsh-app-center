@@ -22,9 +22,12 @@ import {
   type RemoteStream,
 } from '@deepseek-ai/dsh-typert-protocol'
 import {
+  ALL_HOTKEY_INPUT_SOURCES,
   CURRENT_ONBOARDING_VERSION,
+  SYSTEM_HOTKEY_APP_ID,
   normalizePluginScopes,
   resolveDisplayMode,
+  resolveHotkeyScope,
   type AppCapabilities,
   type AppCenterStatePayload,
   type AppCenterStreamEvent,
@@ -62,10 +65,15 @@ import {
   type GetCapabilitySchemaRequest,
   type GetCapabilitySchemaResult,
   type GetCreationPromptStatusRequest,
+  type GlobalHotkeyAction,
   type GlobalHotkeyBinding,
+  type HelperPermissionKind,
   type HelperStatusInfo,
   type HotkeyConflictInfo,
+  type HotkeyInputSource,
+  type HotkeyScope,
   type HotkeyWorkflowStep,
+  type HotkeyWorkflowStepKind,
   type InspectInstallSourceRequest,
   type InstallBuiltinAppRequest,
   type InstallPreviewPayload,
@@ -85,6 +93,8 @@ import {
   type OpenAppFloatingRequest,
   type OpenBuildPanelRequest,
   type OpenBuildPanelResult,
+  type OpenHelperPermissionRequest,
+  type OpenHelperPermissionResult,
   type OpenPathInFinderRequest,
   type OpenPathInFinderResult,
   type PendingNavIntent,
@@ -122,6 +132,8 @@ import {
   type StartIterateRequest,
   type StartIterateResult,
   type SyncVoiceRemoteResult,
+  type TestHotkeyRequest,
+  type TestHotkeyResult,
   type TimelineView,
   type UpdateAppMetaRequest,
   type UpdateCapabilitiesRequest,
@@ -1643,7 +1655,10 @@ export class AppCenterHelperService extends TypertRemoteService {
       throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
     }
     return await this.deps.bridge.openAppFloating(appId, {
-      mode: request.mode === 'capsule' || request.mode === 'panel' ? request.mode : undefined,
+      mode:
+        request.mode === 'capsule' || request.mode === 'panel' || request.mode === 'spotlight'
+          ? request.mode
+          : undefined,
       width: typeof request.width === 'number' ? request.width : undefined,
       height: typeof request.height === 'number' ? request.height : undefined,
       x: typeof request.x === 'number' ? request.x : undefined,
@@ -1666,38 +1681,145 @@ export class AppCenterHelperService extends TypertRemoteService {
   }
 
   @Remote
+  async testHotkey(
+    request: TestHotkeyRequest,
+    signal?: AbortSignal,
+  ): Promise<TestHotkeyResult> {
+    assertOwnerRemote(this.ctx, 'appCenterHelper/testHotkey')
+    const id = typeof request?.id === 'string' ? request.id.trim() : ''
+    if (!id) {
+      throw new RemoteError('app-center/bad-request', 'id is required.', { field: 'id' })
+    }
+    const hotkeys = this.deps.registry.listHotkeys()
+    const binding = hotkeys.find((h) => h.id === id)
+    if (!binding) {
+      throw new RemoteError('app-center/not-found', `Hotkey binding not found: "${id}"`, {})
+    }
+    const res = await this.deps.bridge.executeHotkeyBinding({ ...binding, enabled: true }, signal)
+    return {
+      ok: res.ok,
+      action: res.action,
+      ...(res.runId ? { runId: res.runId } : {}),
+      ...(res.skipped ? { skipped: true } : {}),
+      ...(res.error ? { error: res.error } : {}),
+    }
+  }
+
+  @Remote
+  async openHelperPermission(
+    request: OpenHelperPermissionRequest,
+    _signal?: AbortSignal,
+  ): Promise<OpenHelperPermissionResult> {
+    assertOwnerRemote(this.ctx, 'appCenterHelper/openHelperPermission')
+    const permission = request?.permission
+    if (
+      permission !== 'microphone' &&
+      permission !== 'screen-recording' &&
+      permission !== 'accessibility'
+    ) {
+      throw new RemoteError(
+        'app-center/bad-request',
+        'Invalid permission: expected "microphone", "screen-recording", or "accessibility".',
+        { field: 'permission' },
+      )
+    }
+    if (this.deps.helperManager) {
+      try {
+        return await this.deps.helperManager.openPermissionSettings(permission)
+      } catch {
+        // Fallback to direct macOS open when Helper is not running yet
+      }
+    }
+    const paneUrl =
+      permission === 'microphone'
+        ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
+        : permission === 'screen-recording'
+          ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
+          : 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'
+    if (process.platform === 'darwin' && process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL !== '1') {
+      await execFileAsync('/usr/bin/open', [paneUrl]).catch(() => {})
+    }
+    return { ok: true, permission }
+  }
+
+  @Remote
   async planHotkeyWorkflow(
     request: PlanHotkeyWorkflowRequest,
     signal?: AbortSignal,
   ): Promise<PlanHotkeyWorkflowResult> {
     assertOwnerRemote(this.ctx, 'appCenterHelper/planHotkeyWorkflow')
-    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
     const instruction = typeof request?.instruction === 'string' ? request.instruction.trim() : ''
-    if (!appId) {
-      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
-    }
     if (!instruction) {
       throw new RemoteError('app-center/bad-request', 'instruction is required.', {
         field: 'instruction',
       })
     }
-    const manifest = this.deps.registry.readManifest(appId)
-    if (!manifest) {
-      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+
+    const rawAppId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    const scope: HotkeyScope =
+      request?.scope === 'system' || rawAppId === SYSTEM_HOTKEY_APP_ID || !rawAppId
+        ? 'system'
+        : 'app'
+    const ownerAppId = scope === 'system' ? SYSTEM_HOTKEY_APP_ID : rawAppId
+
+    const ownerManifest = scope === 'app' ? this.deps.registry.readManifest(ownerAppId) : null
+    if (scope === 'app' && !ownerManifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${ownerAppId}"`, {
+        appId: ownerAppId,
+      })
     }
 
-    const callableCaps = this.deps.capabilities.listCapabilitiesForApp(appId)
-    if (callableCaps.length === 0) {
-      throw new RemoteError(
-        'app-center/bad-request',
-        'No exposed capabilities available to compose for this app.',
-        { field: 'appId' },
-      )
-    }
+    const validInputSet = new Set<string>(ALL_HOTKEY_INPUT_SOURCES)
+    const inputsHint: HotkeyInputSource[] = Array.isArray(request?.inputsHint)
+      ? [...new Set(request.inputsHint.filter((x): x is HotkeyInputSource => validInputSet.has(x)))]
+      : []
 
-    const allowedMap = new Map<string, ExposedCapabilityInfo>()
+    // Gather installed apps catalog & allowed capabilities
+    const installedApps = this.deps.registry
+      .listAppIds()
+      .map((id) => this.deps.registry.readManifest(id))
+      .filter((m): m is NonNullable<typeof m> => Boolean(m))
+      .map((m) => ({
+        appId: m.id,
+        name: m.name,
+        description: m.description,
+        hasFloating: Boolean(m.runtime?.floating?.enabled),
+      }))
+    const installedAppMap = new Map(installedApps.map((a) => [a.appId, a]))
+
+    const callableCaps: ExposedCapabilityInfo[] =
+      scope === 'system'
+        ? this.deps.capabilities
+            .listExposedCapabilities()
+            .filter((c) => c.exposure.allowOtherApps !== false)
+        : this.deps.capabilities.listCapabilitiesForApp(ownerAppId)
+
+    const allowedCapMap = new Map<string, ExposedCapabilityInfo>()
     for (const cap of callableCaps) {
-      allowedMap.set(`${cap.appId}::${cap.action}`, cap)
+      allowedCapMap.set(`${cap.appId}::${cap.action}`, cap)
+    }
+
+    const sanitizeInputs = (raw: unknown): HotkeyInputSource[] => {
+      if (!Array.isArray(raw)) return [...inputsHint]
+      const out: HotkeyInputSource[] = []
+      const seen = new Set<string>()
+      for (const item of raw) {
+        if (typeof item !== 'string') continue
+        const trimmed = item.trim()
+        if (!validInputSet.has(trimmed) || seen.has(trimmed)) continue
+        seen.add(trimmed)
+        out.push(trimmed as HotkeyInputSource)
+      }
+      // Preserve explicit user inputsHint unless editing an existing binding with an override instruction
+      if (!request?.existingBinding) {
+        for (const hint of inputsHint) {
+          if (!seen.has(hint)) {
+            seen.add(hint)
+            out.push(hint)
+          }
+        }
+      }
+      return out
     }
 
     const sanitizeSteps = (rawSteps: unknown): HotkeyWorkflowStep[] => {
@@ -1706,29 +1828,119 @@ export class AppCenterHelperService extends TypertRemoteService {
       for (const item of rawSteps) {
         if (!item || typeof item !== 'object' || Array.isArray(item)) continue
         const rec = item as Record<string, unknown>
-        const stepAppId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
-        const stepAction = typeof rec.action === 'string' ? rec.action.trim() : ''
-        const allowed = allowedMap.get(`${stepAppId}::${stepAction}`)
-        if (!allowed) continue
-        const input =
-          rec.input && typeof rec.input === 'object' && !Array.isArray(rec.input)
-            ? (rec.input as Record<string, unknown>)
-            : {}
-        const label =
-          typeof rec.label === 'string' && rec.label.trim()
-            ? rec.label.trim().slice(0, 60)
-            : allowed.title || `${allowed.appName} · ${allowed.action}`
-        steps.push({
-          appId: allowed.appId,
-          action: allowed.action,
-          input,
-          label,
-        })
+        const rawKind = typeof rec.kind === 'string' ? rec.kind.trim() : ''
+        const kind: HotkeyWorkflowStepKind =
+          rawKind === 'ai-prompt' ||
+          rawKind === 'delegate-dsh' ||
+          rawKind === 'clipboard-write' ||
+          rawKind === 'open-app' ||
+          rawKind === 'toggle-floating' ||
+          rawKind === 'app-capability'
+            ? rawKind
+            : 'app-capability'
+
+        if (kind === 'app-capability') {
+          const stepAppId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+          const stepAction = typeof rec.action === 'string' ? rec.action.trim() : ''
+          const allowed = allowedCapMap.get(`${stepAppId}::${stepAction}`)
+          if (!allowed) continue
+          const input =
+            rec.input && typeof rec.input === 'object' && !Array.isArray(rec.input)
+              ? (rec.input as Record<string, unknown>)
+              : {}
+          const label =
+            typeof rec.label === 'string' && rec.label.trim()
+              ? rec.label.trim().slice(0, 60)
+              : allowed.title || `${allowed.appName} · ${allowed.action}`
+          steps.push({
+            kind: 'app-capability',
+            appId: allowed.appId,
+            action: allowed.action,
+            input,
+            label,
+          })
+          continue
+        }
+
+        if (kind === 'ai-prompt') {
+          const prompt = typeof rec.prompt === 'string' ? rec.prompt.trim() : ''
+          if (!prompt) continue
+          const systemPrompt =
+            typeof rec.systemPrompt === 'string' && rec.systemPrompt.trim()
+              ? rec.systemPrompt.trim()
+              : undefined
+          const role = rec.role === 'auxiliary' ? 'auxiliary' : 'primary'
+          const label =
+            typeof rec.label === 'string' && rec.label.trim()
+              ? rec.label.trim().slice(0, 60)
+              : 'AI 处理'
+          steps.push({
+            kind: 'ai-prompt',
+            prompt,
+            ...(systemPrompt ? { systemPrompt } : {}),
+            ...(typeof rec.includeImages === 'boolean' ? { includeImages: rec.includeImages } : { includeImages: true }),
+            ...(typeof rec.showResult === 'boolean' ? { showResult: rec.showResult } : { showResult: true }),
+            role,
+            label,
+          })
+          continue
+        }
+
+        if (kind === 'delegate-dsh') {
+          const prompt = typeof rec.prompt === 'string' ? rec.prompt.trim() : ''
+          if (!prompt) continue
+          const title =
+            typeof rec.title === 'string' && rec.title.trim()
+              ? rec.title.trim().slice(0, 60)
+              : undefined
+          const label =
+            typeof rec.label === 'string' && rec.label.trim()
+              ? rec.label.trim().slice(0, 60)
+              : '交给 DSH 处理'
+          steps.push({
+            kind: 'delegate-dsh',
+            prompt,
+            ...(title ? { title } : {}),
+            ...(typeof rec.includeImages === 'boolean' ? { includeImages: rec.includeImages } : { includeImages: true }),
+            label,
+          })
+          continue
+        }
+
+        if (kind === 'clipboard-write') {
+          const text = typeof rec.text === 'string' && rec.text.trim() ? rec.text : '{{prev.text}}'
+          const label =
+            typeof rec.label === 'string' && rec.label.trim()
+              ? rec.label.trim().slice(0, 60)
+              : '复制到剪贴板'
+          steps.push({
+            kind: 'clipboard-write',
+            text,
+            label,
+          })
+          continue
+        }
+
+        if (kind === 'open-app' || kind === 'toggle-floating') {
+          const targetId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+          const appInfo = installedAppMap.get(targetId)
+          if (!appInfo) continue
+          const label =
+            typeof rec.label === 'string' && rec.label.trim()
+              ? rec.label.trim().slice(0, 60)
+              : kind === 'open-app'
+                ? `打开 ${appInfo.name}`
+                : `切换 ${appInfo.name} 悬浮窗`
+          steps.push({
+            kind,
+            appId: appInfo.appId,
+            label,
+          })
+        }
       }
       return steps.slice(0, 8)
     }
 
-    // Attempt LLM planning first (auxiliary direct-LLM with strict JSON output)
     const capCatalogForPrompt = callableCaps.map((c) => ({
       appId: c.appId,
       appName: c.appName,
@@ -1741,30 +1953,68 @@ export class AppCenterHelperService extends TypertRemoteService {
     }))
 
     const systemPrompt = [
-      'You compose macOS global shortcut workflows from a fixed list of exposed app capabilities.',
-      'Return ONLY a JSON object with shape:',
-      '{"label": string, "summary": string, "steps": [{"appId": string, "action": string, "label": string, "input": object}]}',
+      'You design macOS global hotkey workflows for DeepSeek Harness (DSH) App Center.',
+      'Return ONLY a valid JSON object with exact shape:',
+      '{',
+      '  "label": string,            // concise natural title <= 20 chars in the user language',
+      '  "summary": string,          // clear 1-sentence summary in the user language',
+      '  "action": "workflow" | "toggle-floating" | "focus-app",',
+      '  "inputs": Array<"prompt" | "screenshot-screen" | "screenshot-region" | "clipboard" | "selection" | "voice">,',
+      '  "steps": Array<Step>',
+      '}',
+      '',
+      'Available Pre-Input Collectors (`inputs`, composable array):',
+      '- "prompt": Open Spotlight floating input box (supports typing & voice)',
+      '- "screenshot-screen": Capture full display containing mouse cursor',
+      '- "screenshot-region": Interactive user region screenshot selection',
+      '- "clipboard": Read current system clipboard (text / image / files)',
+      '- "selection": Capture currently selected text across macOS',
+      '- "voice": Open Spotlight floating input and start voice recording immediately',
+      '',
+      'Available Step Kinds (`steps`):',
+      '1. {"kind":"ai-prompt","label":string,"prompt":string,"systemPrompt"?:string,"includeImages"?:boolean,"showResult"?:boolean,"role"?:"primary"|"auxiliary"}',
+      '   Direct multimodal LLM call (fast, streams to floating Spotlight result card). Supports templates: {{input.text}}, {{input.selection}}, {{input.clipboard}}, {{input.files}}, {{prev.text}}, {{prev.<field>}}, {{steps[i].<field>}}.',
+      '2. {"kind":"app-capability","label":string,"appId":string,"action":string,"input":object}',
+      '   Use ONLY exact (appId, action) pairs from Available Capabilities below. Never invent app capabilities.',
+      '3. {"kind":"delegate-dsh","label":string,"prompt":string,"title"?:string,"includeImages"?:boolean}',
+      '   Creates a visible DSH main agent session (for deep research, coding, debugging, multi-step computer/repo tasks) and focuses DSH.',
+      '4. {"kind":"clipboard-write","label":string,"text":string}',
+      '   Writes text (e.g. "{{prev.text}}") to the macOS clipboard.',
+      '5. {"kind":"open-app","label":string,"appId":string}',
+      '   Opens/focuses an installed app from Installed Apps.',
+      '6. {"kind":"toggle-floating","label":string,"appId":string}',
+      '   Toggles an installed app’s floating capsule/panel.',
+      '',
       'Rules:',
-      '1. Use ONLY exact (appId, action) pairs present in the provided capability list. Never invent actions.',
-      '2. Chain outputs between steps when useful using {{prev.<field>}} / {{prev.result.<field>}} or {{steps[0].result.<field>}}.',
-      '3. Keep label concise (<= 24 chars) and summary clear in the same language as the user instruction.',
-      '4. Every step.input must be a plain JSON object matching the capability inputSchema.',
+      '- Always honor inputsHint if provided, and automatically add any missing collectors needed by the request.',
+      '- Prefer action="workflow" whenever inputs or steps are used.',
+      '- Keep label <= 20 characters, crisp and natural (e.g. "划词翻译", "截屏问 AI", "交给 DSH 排查").',
+      '- If existingBinding is provided, apply the user modification instruction cleanly on top of it.',
     ].join('\n')
 
-    const userPrompt = [
-      `Owning App: ${manifest.name} (${manifest.id})`,
-      `User Shortcut Request: ${instruction}`,
+    const userPromptParts = [
+      scope === 'system'
+        ? 'Scope: System Universal Hotkey (can orchestrate ALL installed apps, direct AI, clipboard, and DSH delegation)'
+        : `Scope: App Hotkey for ${ownerManifest!.name} (${ownerManifest!.id})`,
+      `User Request: ${instruction}`,
+      ...(inputsHint.length > 0 ? [`User Pre-selected Input Sources (inputsHint): ${JSON.stringify(inputsHint)}`] : []),
+      ...(request?.existingBinding
+        ? ['', 'Existing Binding to Modify:', JSON.stringify(request.existingBinding, null, 2)]
+        : []),
+      '',
+      'Installed Apps:',
+      JSON.stringify(installedApps, null, 2),
       '',
       'Available Capabilities:',
       JSON.stringify(capCatalogForPrompt, null, 2),
-    ].join('\n')
+    ]
 
     try {
       const llmRes = await this.deps.bridge.completeLlmDirect({
         role: 'auxiliary',
         json: true,
         system: systemPrompt,
-        prompt: userPrompt,
+        prompt: userPromptParts.join('\n'),
         signal,
       })
       const parsed =
@@ -1773,24 +2023,66 @@ export class AppCenterHelperService extends TypertRemoteService {
           : null
       if (parsed) {
         const steps = sanitizeSteps(parsed.steps)
-        if (steps.length > 0) {
+        const inputs = sanitizeInputs(parsed.inputs)
+        const rawAction = parsed.action
+        const action: GlobalHotkeyAction =
+          steps.length > 0 || inputs.length > 0
+            ? 'workflow'
+            : rawAction === 'toggle-floating' || rawAction === 'focus-app' || rawAction === 'workflow'
+              ? rawAction
+              : 'workflow'
+        if (steps.length > 0 || action === 'toggle-floating' || action === 'focus-app') {
           const label =
             typeof parsed.label === 'string' && parsed.label.trim()
-              ? parsed.label.trim().slice(0, 48)
-              : instruction.slice(0, 24)
+              ? parsed.label.trim().slice(0, 20)
+              : instruction.slice(0, 20)
           const summary =
             typeof parsed.summary === 'string' && parsed.summary.trim()
               ? parsed.summary.trim().slice(0, 240)
-              : steps.map((s) => s.label || `${s.appId}/${s.action}`).join(' → ')
-          return { label, summary, steps, usedAi: true }
+              : steps.map((s) => s.label || s.kind || `${s.appId}/${s.action}`).join(' → ') || label
+          return { label, summary, action, inputs, steps, usedAi: true }
         }
       }
     } catch {
-      // Fall through cleanly to deterministic keyword fallback
+      // Fall through cleanly to smart deterministic fallback
     }
 
-    // Deterministic keyword fallback when LLM is unavailable, fails, or returns no valid steps
+    // Smart deterministic fallback when LLM is unavailable or returns invalid output
     const lowerInstr = instruction.toLowerCase()
+    const inferredInputs: HotkeyInputSource[] = [...inputsHint]
+    const addInput = (src: HotkeyInputSource) => {
+      if (!inferredInputs.includes(src)) inferredInputs.push(src)
+    }
+
+    if (/框选|选区|区域截屏|区域截图|region|area\s*shot/.test(lowerInstr)) {
+      addInput('screenshot-region')
+    } else if (/截屏|截图|当前屏幕|屏幕|screenshot|screen\s*capture/.test(lowerInstr)) {
+      addInput('screenshot-screen')
+    }
+    if (/剪贴板|粘贴板|剪切板|clipboard/.test(lowerInstr)) {
+      addInput('clipboard')
+    }
+    if (/划词|选中|选定|高亮文本|selection|selected/.test(lowerInstr)) {
+      addInput('selection')
+    }
+    if (/语音|口述|说话|录音|voice|speak|dictat/.test(lowerInstr)) {
+      addInput('voice')
+    }
+    if (/浮窗|输入|问\s*ai|提问|询问|对话|prompt|ask/.test(lowerInstr) && !inferredInputs.includes('voice')) {
+      addInput('prompt')
+    }
+
+    const wantsDelegate = /交给\s*dsh|转入\s*dsh|深度研究|复现|排查|delegate|deep\s*research|debug\s*in\s*dsh/.test(
+      lowerInstr,
+    )
+    const wantsCopyResult = /复制到剪贴板|写入剪贴板|自动复制|拷贝结果|copy\s*(to\s*)?clipboard/.test(
+      lowerInstr,
+    )
+    const wantsAi =
+      /翻译|总结|解释|润色|改写|提炼|分析|问答|问\s*ai|回答|translate|summarize|explain|polish|analy[sz]e|ask/.test(
+        lowerInstr,
+      )
+
     const rawTokens = lowerInstr
       .split(/[\s,，。；;、/|+→\-:：()（）]+/)
       .map((t) => t.trim())
@@ -1808,44 +2100,116 @@ export class AppCenterHelperService extends TypertRemoteService {
       if (/打开|跳转|查看|定位|open|show|view/.test(lowerInstr) && /open|show|view|打开|定位/.test(hay)) {
         score += 5
       }
-      if (cap.appId === appId) score += 1
+      if (scope === 'app' && cap.appId === ownerAppId) score += 1
       return score
     }
 
-    const ranked = [...callableCaps]
+    const rankedCaps = [...callableCaps]
       .map((cap) => ({ cap, score: scoreCap(cap) }))
       .sort((a, b) => b.score - a.score)
+    const strongCapMatches = rankedCaps.filter((r) => r.score >= 5).map((r) => r.cap)
 
-    const matched = ranked.filter((r) => r.score > 1).map((r) => r.cap)
-    const selected = matched.length > 0 ? matched.slice(0, 2) : [callableCaps[0]!]
-    // Put headless/readOnly data-fetching step before ui-rpc opening step when both are selected
-    if (selected.length === 2 && selected[0]!.mode === 'ui-rpc' && selected[1]!.mode === 'headless') {
-      selected.reverse()
+    const buildContextTemplate = (): string => {
+      const chunks: string[] = []
+      if (inferredInputs.includes('prompt') || inferredInputs.includes('voice')) {
+        chunks.push('{{input.text}}')
+      }
+      if (inferredInputs.includes('selection')) {
+        chunks.push('【选中文本】\n{{input.selection}}')
+      }
+      if (inferredInputs.includes('clipboard')) {
+        chunks.push('【剪贴板】\n{{input.clipboard}}')
+      }
+      return chunks.join('\n\n')
     }
 
-    const fallbackSteps: HotkeyWorkflowStep[] = selected.map((cap, index) => {
+    const fallbackSteps: HotkeyWorkflowStep[] = []
+    if (wantsDelegate) {
+      const ctxPart = buildContextTemplate()
+      fallbackSteps.push({
+        kind: 'delegate-dsh',
+        label: '交给 DSH 处理',
+        title: instruction.slice(0, 20),
+        prompt: ctxPart ? `${instruction}\n\n${ctxPart}` : instruction,
+        includeImages: true,
+      })
+    } else if (strongCapMatches.length > 0 && !wantsAi) {
+      const selected = strongCapMatches.slice(0, 2)
+      if (selected.length === 2 && selected[0]!.mode === 'ui-rpc' && selected[1]!.mode === 'headless') {
+        selected.reverse()
+      }
+      for (let index = 0; index < selected.length; index += 1) {
+        const cap = selected[index]!
+        const input: Record<string, unknown> = {}
+        const props =
+          cap.inputSchema && typeof cap.inputSchema.properties === 'object' && cap.inputSchema.properties
+            ? (cap.inputSchema.properties as Record<string, unknown>)
+            : {}
+        if (index === 0 && 'query' in props) {
+          input.query =
+            inferredInputs.includes('prompt') || inferredInputs.includes('voice')
+              ? '{{input.text}}'
+              : inferredInputs.includes('selection')
+                ? '{{input.selection}}'
+                : inferredInputs.includes('clipboard')
+                  ? '{{input.clipboard}}'
+                  : instruction
+        }
+        if (index > 0 && 'path' in props) {
+          input.path = '{{prev.notes[0].path}}'
+        }
+        fallbackSteps.push({
+          kind: 'app-capability',
+          appId: cap.appId,
+          action: cap.action,
+          input,
+          label: cap.title || `${cap.appName} · ${cap.action}`,
+        })
+      }
+    } else if (wantsAi || inferredInputs.length > 0 || callableCaps.length === 0) {
+      const ctxPart = buildContextTemplate()
+      fallbackSteps.push({
+        kind: 'ai-prompt',
+        label: 'AI 处理',
+        prompt: ctxPart ? `${instruction}\n\n${ctxPart}` : instruction,
+        includeImages: true,
+        showResult: !wantsCopyResult || inferredInputs.includes('prompt') || inferredInputs.includes('voice'),
+        role: 'primary',
+      })
+    } else {
+      const firstCap = callableCaps[0]!
       const input: Record<string, unknown> = {}
       const props =
-        cap.inputSchema && typeof cap.inputSchema.properties === 'object' && cap.inputSchema.properties
-          ? (cap.inputSchema.properties as Record<string, unknown>)
+        firstCap.inputSchema &&
+        typeof firstCap.inputSchema.properties === 'object' &&
+        firstCap.inputSchema.properties
+          ? (firstCap.inputSchema.properties as Record<string, unknown>)
           : {}
-      if (index === 0 && 'query' in props) {
-        input.query = instruction
-      }
-      if (index > 0 && 'path' in props) {
-        input.path = '{{prev.notes[0].path}}'
-      }
-      return {
-        appId: cap.appId,
-        action: cap.action,
+      if ('query' in props) input.query = instruction
+      fallbackSteps.push({
+        kind: 'app-capability',
+        appId: firstCap.appId,
+        action: firstCap.action,
         input,
-        label: cap.title || `${cap.appName} · ${cap.action}`,
-      }
-    })
+        label: firstCap.title || `${firstCap.appName} · ${firstCap.action}`,
+      })
+    }
 
+    if (wantsCopyResult && !fallbackSteps.some((s) => s.kind === 'clipboard-write')) {
+      fallbackSteps.push({
+        kind: 'clipboard-write',
+        label: '复制到剪贴板',
+        text: '{{prev.text}}',
+      })
+    }
+
+    const conciseLabel =
+      instruction.length > 20 ? `${instruction.slice(0, 19).trimEnd()}…` : instruction
     return {
-      label: instruction.length > 24 ? `${instruction.slice(0, 24)}…` : instruction,
-      summary: fallbackSteps.map((s) => s.label || `${s.appId}/${s.action}`).join(' → '),
+      label: conciseLabel,
+      summary: fallbackSteps.map((s) => s.label || s.kind || `${s.appId}/${s.action}`).join(' → '),
+      action: 'workflow',
+      inputs: inferredInputs,
       steps: fallbackSteps,
       usedAi: false,
     }

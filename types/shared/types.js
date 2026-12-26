@@ -12,6 +12,22 @@ var ALL_APP_CAPABILITIES = [
   "workspace"
 ];
 var HIGH_RISK_CAPABILITIES = ["cua"];
+var SYSTEM_HOTKEY_APP_ID = "__system__";
+var HOTKEY_RUNNER_APP_ID = "__hotkey_runner__";
+var ALL_HOTKEY_INPUT_SOURCES = [
+  "prompt",
+  "screenshot-screen",
+  "screenshot-region",
+  "clipboard",
+  "selection",
+  "voice"
+];
+function resolveHotkeyScope(binding) {
+  if (binding.scope === "system" || binding.appId === SYSTEM_HOTKEY_APP_ID) {
+    return "system";
+  }
+  return "app";
+}
 var APP_CENTER_MODE_STORAGE_KEY = "dsh-app-center.mode.v1";
 var APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY = "dsh-app-center.onboardingVersion.v1";
 var APP_CENTER_SKIP_VERIFY_STORAGE_KEY = "dsh-app-center.skipSelfVerify.v1";
@@ -160,6 +176,7 @@ function normalizeProvidesConfig(raw) {
 }
 export {
   ALL_APP_CAPABILITIES,
+  ALL_HOTKEY_INPUT_SOURCES,
   APP_CENTER_AUTO_VERIFY_STORAGE_KEY,
   APP_CENTER_MODE_STORAGE_KEY,
   APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY,
@@ -169,10 +186,12 @@ export {
   DEFAULT_LLM_MAX_CONCURRENCY,
   DEFAULT_PLUGIN_SCOPES,
   HIGH_RISK_CAPABILITIES,
+  HOTKEY_RUNNER_APP_ID,
   MAX_LLM_MAX_CONCURRENCY,
   MIN_LLM_MAX_CONCURRENCY,
   PRESET_ORDINARY_ID,
   PRESET_PROFESSIONAL_ID,
+  SYSTEM_HOTKEY_APP_ID,
   buildDshToolName,
   buildSelfRuntimeToolName,
   deriveHasMainView,
@@ -181,5 +200,6 @@ export {
   normalizePluginScopes,
   normalizeProvidesConfig,
   resolveActionExposure,
-  resolveDisplayMode
+  resolveDisplayMode,
+  resolveHotkeyScope
 };

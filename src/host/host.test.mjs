@@ -124,6 +124,9 @@ const DOMAIN_METHOD_MAP = {
   removeHotkey: ['appCenterHelper', 'removeHotkey', true],
   openAppFloating: ['appCenterHelper', 'openAppFloating', true],
   closeAppFloating: ['appCenterHelper', 'closeAppFloating', true],
+  planHotkeyWorkflow: ['appCenterHelper', 'planHotkeyWorkflow', true],
+  testHotkey: ['appCenterHelper', 'testHotkey', true],
+  openHelperPermission: ['appCenterHelper', 'openHelperPermission', true],
 
   getState: ['appCenterSettings', 'getState', false],
   setMode: ['appCenterSettings', 'setMode', true],
@@ -7259,6 +7262,470 @@ test('CapabilityBridge + SDK: model-catalog, select-model, steer/queue prompt mo
     assert.equal(byId.get(sessionId3)?.running, false)
   } finally {
     await bridge.stop()
+    dirs.cleanup()
+  }
+})
+
+test('Universal Two-Tier Global Hotkeys, 6 Input Collectors, Spotlight Runner Runtime, AI Planner & Permissions', async () => {
+  const dirs = makeTempDirs()
+  const { ctx, prompts } = makeMockCtx()
+  const createdSessions = []
+  const openedSessions = []
+  const llmRequests = []
+  let mockLlmMode = 'stream-answer'
+  let mockHelperScreenPerm = false
+  let mockHelperScreenCancelled = false
+  let mockHelperSelectionPerm = true
+  let mockClipboardText = 'Initial clipboard text'
+  const helperCalls = []
+
+  // Override sessionController.create to capture visible delegated sessions
+  ctx.sessionController.create = async (req) => {
+    const id = `delegated-sess-${createdSessions.length + 1}`
+    createdSessions.push({ id, req })
+    return { sessionId: id, id }
+  }
+  ctx.speechController = {
+    transcribe: async (req) => ({
+      text: `transcribed(${req.audioBase64?.slice(0, 8) || ''})`,
+    }),
+  }
+  ctx.llm = {
+    stream: async function* (opts) {
+      llmRequests.push(opts)
+      if (mockLlmMode === 'plan-json') {
+        const planPayload = JSON.stringify({
+          label: '框选截屏问 AI',
+          summary: '框选截屏并在浮窗中提问 AI，然后自动复制答案',
+          action: 'workflow',
+          inputs: ['screenshot-region', 'prompt'],
+          steps: [
+            {
+              kind: 'ai-prompt',
+              label: 'AI 解答',
+              prompt: '{{input.text}}',
+              includeImages: true,
+              showResult: true,
+              role: 'primary',
+            },
+            {
+              kind: 'app-capability',
+              appId: 'hallucinated-app',
+              action: 'nope',
+              input: {},
+            },
+            {
+              kind: 'clipboard-write',
+              label: '复制回答',
+              text: '{{prev.text}}',
+            },
+          ],
+        })
+        yield { type: 'text-delta', text: planPayload }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+        return
+      }
+      if (mockLlmMode === 'plan-error') {
+        throw new Error('simulated planner LLM unavailable')
+      }
+      const isFollowup = Array.isArray(opts.messages) && opts.messages.length >= 3
+      const chunks = isFollowup
+        ? ['追问回答：', '继续深入解释。']
+        : ['AI 结果：', '已分析截图与输入。']
+      for (const chunk of chunks) {
+        yield { type: 'text-delta', text: chunk }
+      }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  }
+  ctx.sessionController.modelCatalog = async () => ({
+    default: { provider: 'deepseek', model: 'deepseek-chat' },
+    routableProviders: ['deepseek'],
+    groups: [
+      {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }],
+      },
+    ],
+    failures: [],
+  })
+
+  // Spin up mock Helper HTTP server implementing all new endpoints
+  const tinyPngDataUrl =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  const mockHelperToken = 'mock-helper-tok-1234567890123456'
+  let lastOpenedFloatingUrl = ''
+  const mockHelperServer = createServer(async (req, res) => {
+    const u = new URL(req.url ?? '/', 'http://127.0.0.1')
+    const chunks = []
+    for await (const ch of req) chunks.push(ch)
+    const rawBody = Buffer.concat(chunks).toString('utf8')
+    const body = rawBody ? JSON.parse(rawBody) : {}
+    helperCalls.push({ method: req.method, path: u.pathname, body })
+
+    const send = (status, data) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(data))
+    }
+
+    if (u.pathname === '/helper/health') {
+      return send(200, {
+        ok: true,
+        pid: process.pid,
+        micPermission: 'authorized',
+        screenRecordingGranted: mockHelperScreenPerm,
+        accessibilityTrusted: mockHelperSelectionPerm,
+        hotkeys: [],
+        floatingPanels: [],
+      })
+    }
+    if (u.pathname === '/helper/permissions/open') {
+      return send(200, { ok: true, permission: body.permission })
+    }
+    if (u.pathname === '/helper/capture/screen') {
+      if (!mockHelperScreenPerm) {
+        return send(403, {
+          ok: false,
+          code: 'PERMISSION_DENIED',
+          permission: 'screen-recording',
+          error: 'Screen Recording permission is required.',
+        })
+      }
+      if (mockHelperScreenCancelled) {
+        return send(200, { ok: true, cancelled: true })
+      }
+      return send(200, {
+        ok: true,
+        dataUrl: tinyPngDataUrl,
+        mimeType: 'image/png',
+        width: 100,
+        height: 80,
+      })
+    }
+    if (u.pathname === '/helper/clipboard/read') {
+      return send(200, {
+        ok: true,
+        kind: 'text',
+        text: mockClipboardText,
+      })
+    }
+    if (u.pathname === '/helper/clipboard/write') {
+      mockClipboardText = String(body.text ?? '')
+      return send(200, { ok: true })
+    }
+    if (u.pathname === '/helper/capture/selection') {
+      if (!mockHelperSelectionPerm) {
+        return send(403, {
+          ok: false,
+          code: 'PERMISSION_DENIED',
+          permission: 'accessibility',
+          error: 'Accessibility permission is required.',
+        })
+      }
+      return send(200, { ok: true, text: 'Selected snippet text', method: 'ax' })
+    }
+    if (u.pathname === '/helper/hotkeys/sync') {
+      return send(200, { ok: true, registered: (body.bindings || []).map((b) => b.id), conflicts: [] })
+    }
+    if (u.pathname === '/helper/floating/open') {
+      lastOpenedFloatingUrl = String(body.url || '')
+      return send(200, { ok: true, visible: true })
+    }
+    if (u.pathname === '/helper/floating/resize') {
+      return send(200, { ok: true })
+    }
+    if (u.pathname === '/helper/floating/close') {
+      return send(200, { ok: true, visible: false })
+    }
+    if (u.pathname === '/helper/mic/start') return send(200, { ok: true, recordingId: 'rec-1' })
+    if (u.pathname === '/helper/mic/level') return send(200, { ok: true, recording: true, level: 0.42, durationMs: 600 })
+    if (u.pathname === '/helper/mic/stop') {
+      return send(200, { ok: true, wavBase64: Buffer.from('RIFFWAVEdata').toString('base64'), durationMs: 1200 })
+    }
+    if (u.pathname === '/helper/mic/cancel') return send(200, { ok: true })
+    return send(404, { ok: false, error: 'not found' })
+  })
+
+  await new Promise((r) => mockHelperServer.listen(0, '127.0.0.1', r))
+  const helperPort = mockHelperServer.address().port
+
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const helperManager = new HelperManager({
+    dataDir: dirs.dataDir,
+    pluginRoot: PLUGIN_ROOT,
+    mockControlBaseUrl: `http://127.0.0.1:${helperPort}`,
+    mockToken: mockHelperToken,
+  })
+  const permissions = new PermissionManager(registry, { approvalTimeoutMs: 5_000 })
+  const bridge = new CapabilityBridge(ctx, registry, permissions, {
+    helperManager,
+    wsPollIntervalMs: 50,
+    onOpenSession: (payload) => openedSessions.push(payload),
+  })
+  const rpc = createTypertTestCaller({
+    ctx,
+    registry,
+    permissions,
+    bridge,
+    helperManager,
+  })
+  const owner = { principal: { kind: 'owner' } }
+  const sig = new AbortController().signal
+
+  try {
+    const status = await bridge.start()
+    helperManager.setBridgeUrl(status.httpUrl)
+
+    // 1. resolveWorkflowTemplate supports {{input.*}}, {{prev.*}}, and {{steps[i].*}}
+    const templated = resolveWorkflowTemplate(
+      {
+        q: 'Ask: {{input.text}} | Sel: {{input.selection}} | CB: {{input.clipboard}} | Files: {{input.files}}',
+        prevText: '{{prev.text}}',
+        rawFiles: '{{input.files}}',
+      },
+      {
+        input: {
+          text: 'Explain this',
+          selection: 'foo()',
+          clipboard: 'bar',
+          files: ['/tmp/a.txt', '/tmp/b.txt'],
+          imageCount: 1,
+          images: [],
+        },
+        prev: { appId: '__system__', action: 'ai-prompt', ok: true, result: { text: 'Answer 42' } },
+        steps: [],
+      },
+    )
+    assert.equal(
+      templated.q,
+      'Ask: Explain this | Sel: foo() | CB: bar | Files: /tmp/a.txt\n/tmp/b.txt',
+    )
+    assert.equal(templated.prevText, 'Answer 42')
+    assert.deepEqual(templated.rawFiles, ['/tmp/a.txt', '/tmp/b.txt'])
+
+    // 2. HelperManager status parses screenRecordingGranted + openHelperPermission Typert RPC
+    const hStatus = await rpc('getHelperStatus', undefined, sig, owner)
+    assert.equal(hStatus.ok, true)
+    assert.equal(hStatus.value.screenRecordingGranted, false)
+    assert.equal(hStatus.value.accessibilityTrusted, true)
+
+    const openPermRes = await rpc('openHelperPermission', { permission: 'screen-recording' }, sig, owner)
+    assert.equal(openPermRes.ok, true)
+    assert.equal(openPermRes.value.permission, 'screen-recording')
+    assert.ok(
+      helperCalls.some(
+        (c) => c.path === '/helper/permissions/open' && c.body.permission === 'screen-recording',
+      ),
+    )
+
+    // 3. Upgraded AI Planner: system scope LLM planning (filters hallucinated app capability, preserves valid mixed steps)
+    mockLlmMode = 'plan-json'
+    const plannedAi = await rpc(
+      'planHotkeyWorkflow',
+      {
+        scope: 'system',
+        instruction: '框选截屏问 AI 并自动复制回答',
+        inputsHint: ['screenshot-region'],
+      },
+      sig,
+      owner,
+    )
+    assert.equal(plannedAi.ok, true)
+    assert.equal(plannedAi.value.usedAi, true)
+    assert.equal(plannedAi.value.label, '框选截屏问 AI')
+    assert.equal(plannedAi.value.action, 'workflow')
+    assert.deepEqual(plannedAi.value.inputs, ['screenshot-region', 'prompt'])
+    assert.equal(plannedAi.value.steps.length, 2)
+    assert.equal(plannedAi.value.steps[0].kind, 'ai-prompt')
+    assert.equal(plannedAi.value.steps[1].kind, 'clipboard-write')
+
+    // 4. Upgraded AI Planner: smart deterministic fallback (delegate-dsh + screenshot-screen + selection)
+    mockLlmMode = 'plan-error'
+    const plannedFallback = await rpc(
+      'planHotkeyWorkflow',
+      {
+        scope: 'system',
+        instruction: '截当前屏幕并交给 DSH 排查报错',
+      },
+      sig,
+      owner,
+    )
+    assert.equal(plannedFallback.ok, true)
+    assert.equal(plannedFallback.value.usedAi, false)
+    assert.ok(plannedFallback.value.inputs.includes('screenshot-screen'))
+    assert.equal(plannedFallback.value.steps[0].kind, 'delegate-dsh')
+
+    // 5. Save system universal hotkey binding & verify normalization
+    const savedSys = await rpc(
+      'setHotkey',
+      {
+        binding: {
+          id: 'sys:screen-ask',
+          scope: 'system',
+          appId: '__system__',
+          shortcut: 'Alt+Shift+K',
+          action: 'workflow',
+          label: '框选截屏问 AI',
+          enabled: true,
+          inputs: ['screenshot-region', 'clipboard', 'prompt'],
+          steps: plannedAi.value.steps,
+        },
+      },
+      sig,
+      owner,
+    )
+    assert.equal(savedSys.ok, true)
+    assert.equal(savedSys.value.binding.scope, 'system')
+    assert.equal(savedSys.value.binding.appId, '__system__')
+    assert.deepEqual(savedSys.value.binding.inputs, ['screenshot-region', 'clipboard', 'prompt'])
+
+    // 6. Test Run with missing Screen Recording permission -> opens Spotlight runner in permission_required state!
+    mockLlmMode = 'stream-answer'
+    mockHelperScreenPerm = false
+    const testPermDenied = await rpc('testHotkey', { id: 'sys:screen-ask' }, sig, owner)
+    assert.equal(testPermDenied.ok, true)
+    assert.equal(testPermDenied.value.ok, false)
+    assert.ok(testPermDenied.value.runId)
+    const deniedRunId = testPermDenied.value.runId
+    const runnerUrlObj = new URL(lastOpenedFloatingUrl)
+    const runnerToken = runnerUrlObj.searchParams.get('token')
+    assert.ok(runnerToken)
+
+    // Invalid token rejected with 401
+    const unauthRunner = await fetch(`${status.httpUrl}/v1/hotkey-runner/${deniedRunId}?token=bad`)
+    assert.equal(unauthRunner.status, 401)
+
+    // HTML shell served with valid token
+    const htmlRes = await fetch(
+      `${status.httpUrl}/v1/ui/hotkey-runner?runId=${encodeURIComponent(deniedRunId)}&token=${encodeURIComponent(runnerToken)}&theme=dark&lang=zh`,
+    )
+    assert.equal(htmlRes.status, 200)
+    const htmlText = await htmlRes.text()
+    assert.ok(htmlText.includes('__DSH_HOTKEY_RUNNER_CONFIG__'))
+    assert.ok(htmlText.includes('--dsw-alias-bg-page'))
+
+    // Runner state reports permission_required for screen-recording
+    const stateRes1 = await fetch(`${status.httpUrl}/v1/hotkey-runner/${deniedRunId}`, {
+      headers: { 'X-DSH-Runner-Token': runnerToken },
+    })
+    assert.equal(stateRes1.status, 200)
+    const stateBody1 = await stateRes1.json()
+    assert.equal(stateBody1.state.status, 'permission_required')
+    assert.equal(stateBody1.state.missingPermission, 'screen-recording')
+
+    // Grant permission & POST /retry -> collects screenshot + clipboard and enters awaiting_input!
+    mockHelperScreenPerm = true
+    const retryRes = await fetch(`${status.httpUrl}/v1/hotkey-runner/${deniedRunId}/retry`, {
+      method: 'POST',
+      headers: { 'X-DSH-Runner-Token': runnerToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    assert.equal(retryRes.status, 200)
+    const retryBody = await retryRes.json()
+    assert.equal(retryBody.state.status, 'awaiting_input')
+    assert.equal(retryBody.state.collected.images.length, 1)
+    assert.equal(retryBody.state.collected.clipboard.text, 'Initial clipboard text')
+
+    // 7. Voice proxy endpoints inside Spotlight runner
+    const vStart = await fetch(`${status.httpUrl}/v1/hotkey-runner/${deniedRunId}/voice/start`, {
+      method: 'POST',
+      headers: { 'X-DSH-Runner-Token': runnerToken },
+    })
+    assert.equal(vStart.status, 200)
+    const vStop = await fetch(`${status.httpUrl}/v1/hotkey-runner/${deniedRunId}/voice/stop`, {
+      method: 'POST',
+      headers: { 'X-DSH-Runner-Token': runnerToken },
+    })
+    assert.equal(vStop.status, 200)
+    const vStopBody = await vStop.json()
+    assert.equal(vStopBody.ok, true)
+    assert.ok(vStopBody.text.startsWith('transcribed('))
+
+    // 8. Submit input -> streams direct LLM (zero hidden session!) + writes clipboard!
+    const createdBeforeSubmit = createdSessions.length
+    const submitRes = await fetch(`${status.httpUrl}/v1/hotkey-runner/${deniedRunId}/submit`, {
+      method: 'POST',
+      headers: { 'X-DSH-Runner-Token': runnerToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: '这张图里有什么？' }),
+    })
+    assert.equal(submitRes.status, 200)
+
+    // Poll briefly until completed
+    let completedState = null
+    for (let i = 0; i < 40; i += 1) {
+      const r = await fetch(`${status.httpUrl}/v1/hotkey-runner/${deniedRunId}`, {
+        headers: { 'X-DSH-Runner-Token': runnerToken },
+      })
+      const b = await r.json()
+      if (b.state.status === 'completed') {
+        completedState = b.state
+        break
+      }
+      await new Promise((res) => setTimeout(res, 25))
+    }
+    assert.ok(completedState, 'runner should reach completed status')
+    assert.equal(completedState.outputText, 'AI 结果：已分析截图与输入。')
+    assert.equal(mockClipboardText, 'AI 结果：已分析截图与输入。')
+    assert.equal(createdSessions.length, createdBeforeSubmit, 'ai-prompt must NOT create any DSH session')
+
+    // 9. Multi-turn follow-up inside Spotlight runner (still zero hidden session!)
+    const followRes = await fetch(`${status.httpUrl}/v1/hotkey-runner/${deniedRunId}/followup`, {
+      method: 'POST',
+      headers: { 'X-DSH-Runner-Token': runnerToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: '能再详细说一下吗？' }),
+    })
+    assert.equal(followRes.status, 200)
+    let followDone = null
+    for (let i = 0; i < 40; i += 1) {
+      const r = await fetch(`${status.httpUrl}/v1/hotkey-runner/${deniedRunId}`, {
+        headers: { 'X-DSH-Runner-Token': runnerToken },
+      })
+      const b = await r.json()
+      if (b.state.status === 'completed' && b.state.messages.length >= 4) {
+        followDone = b.state
+        break
+      }
+      await new Promise((res) => setTimeout(res, 25))
+    }
+    assert.ok(followDone, 'follow-up should complete cleanly')
+    assert.equal(followDone.outputText, '追问回答：继续深入解释。')
+    assert.equal(createdSessions.length, createdBeforeSubmit, 'follow-up must NOT create any DSH session')
+
+    // 10. Escalate to visible DSH main session (POST /delegate) -> hidden: false, NOT in listHiddenSessionIds!
+    const delRes = await fetch(`${status.httpUrl}/v1/hotkey-runner/${deniedRunId}/delegate`, {
+      method: 'POST',
+      headers: { 'X-DSH-Runner-Token': runnerToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    assert.equal(delRes.status, 200)
+    const delBody = await delRes.json()
+    assert.equal(delBody.ok, true)
+    assert.ok(delBody.sessionId)
+    assert.equal(createdSessions.length, createdBeforeSubmit + 1)
+    assert.equal(createdSessions.at(-1).req.metadata.hidden, false)
+    assert.equal(openedSessions.at(-1)?.sessionId, delBody.sessionId)
+    assert.ok(!registry.listHiddenSessionIds().includes(delBody.sessionId))
+    assert.ok(prompts.length >= 1)
+
+    // 11. Cancelled screenshot-region exits cleanly without opening floating runner
+    const openCountBeforeCancel = helperCalls.filter((c) => c.path === '/helper/floating/open').length
+    mockHelperScreenCancelled = true
+    const cancelRes = await rpc('testHotkey', { id: 'sys:screen-ask' }, sig, owner)
+    assert.equal(cancelRes.ok, true)
+    assert.equal(cancelRes.value.skipped, true)
+    assert.equal(
+      helperCalls.filter((c) => c.path === '/helper/floating/open').length,
+      openCountBeforeCancel,
+    )
+  } finally {
+    await bridge.stop()
+    mockHelperServer.closeAllConnections?.()
+    await new Promise((r) => mockHelperServer.close(r))
     dirs.cleanup()
   }
 })

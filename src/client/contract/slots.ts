@@ -174,6 +174,12 @@ export interface AppCenterApi {
   planHotkeyWorkflow: (
     input: import('../types').PlanHotkeyWorkflowRequest,
   ) => Promise<import('../types').PlanHotkeyWorkflowResult>
+  testHotkey: (
+    input: import('../types').TestHotkeyRequest,
+  ) => Promise<import('../types').TestHotkeyResult>
+  openHelperPermission: (
+    input: import('../types').OpenHelperPermissionRequest,
+  ) => Promise<import('../types').OpenHelperPermissionResult>
 
   // ---- UI / Shell Navigation Verbs ----
   selectPanel: (panelId: string) => boolean

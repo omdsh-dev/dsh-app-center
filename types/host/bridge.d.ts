@@ -1,4 +1,4 @@
-import { type AppModelRole, type AppModelsState, type BridgeStatusInfo, type CapabilityInvokeOptions, type CapabilityInvokeResult, type ContextInjectionRecord, type DelegatedSessionInfo, type ExposedCapabilityInfo, type ExtractedPtcSubCall, type ExtractedSessionMessage, type ExtractedToolTrace, type GlobalHotkeyBinding, type LlmQueueStats, type ModelCatalogPayload, type ModelSelectionChoice, type PendingNavIntent } from '../shared/types.js';
+import { type AppModelRole, type AppModelsState, type BridgeStatusInfo, type CapabilityInvokeOptions, type CapabilityInvokeResult, type ContextInjectionRecord, type DelegatedSessionInfo, type ExposedCapabilityInfo, type ExtractedPtcSubCall, type ExtractedSessionMessage, type ExtractedToolTrace, type GlobalHotkeyBinding, type HotkeyCollectedImage, type HotkeyRunState, type HotkeyWorkflowStepKind, type LlmQueueStats, type ModelCatalogPayload, type ModelSelectionChoice, type PendingNavIntent } from '../shared/types.js';
 import type { DelegateSessionInput } from './app-capabilities.js';
 import { type LiveActivityTracker } from './live-activity.js';
 import type { HelperManager } from './helper-manager.js';
@@ -54,25 +54,37 @@ export declare function parseStrictJsonOutput(rawText: string): {
     error: string;
 };
 export interface WorkflowTemplateStepRecord {
+    kind?: HotkeyWorkflowStepKind;
     appId: string;
     action: string;
     ok: boolean;
     result?: unknown;
     error?: string;
 }
+export interface WorkflowTemplateInputContext {
+    text: string;
+    clipboard: string;
+    clipboardKind?: string;
+    selection: string;
+    files: string[];
+    imageCount: number;
+    images: HotkeyCollectedImage[];
+}
 export interface WorkflowTemplateContext {
+    input?: WorkflowTemplateInputContext;
     prev?: WorkflowTemplateStepRecord;
     steps: WorkflowTemplateStepRecord[];
 }
 /**
- * Resolves `{{prev...}}` and `{{steps[i]...}}` template expressions recursively across
- * step input objects/arrays. Standalone `{{...}}` string values preserve resolved types;
+ * Resolves `{{input.*}}`, `{{prev.*}}`, and `{{steps[i].*}}` template expressions recursively across
+ * step input objects/arrays/strings. Standalone `{{...}}` string values preserve resolved types;
  * embedded expressions inside larger strings stringify cleanly.
  */
 export declare function resolveWorkflowTemplate(value: unknown, ctx: WorkflowTemplateContext): unknown;
 export interface HotkeyExecutionResult {
     ok: boolean;
     action: string;
+    runId?: string;
     skipped?: boolean;
     results?: CapabilityInvokeResult[];
     error?: string;
@@ -162,6 +174,7 @@ export declare class CapabilityBridge {
     private readonly pendingBuildPanelSessions;
     private readonly pendingPanelQuestions;
     private readonly rememberedPanelQuestions;
+    private readonly hotkeyRuns;
     private disposeQuestionListener;
     private server;
     private boundPort;
@@ -176,10 +189,30 @@ export declare class CapabilityBridge {
         cwd?: string;
     }): void;
     /**
-     * Executes a centralized global hotkey binding (including multi-step composable capability
-     * workflows with cross-app policy checks and `{{prev...}}` / `{{steps[i]...}}` interpolation).
+     * Delegates a heavy/multi-step task from either a system universal hotkey or an app-scoped
+     * hotkey into a VISIBLE DSH main session (`hidden: false`, `delegated: true`), supporting
+     * optional collected screenshot images with graceful text-only fallback.
+     */
+    private delegateSessionFromHotkey;
+    getHotkeyRunState(runId: string): HotkeyRunState | null;
+    private pruneOldHotkeyRuns;
+    private disposeHotkeyRunSession;
+    private verifyRunnerToken;
+    private extractRunnerToken;
+    private emitHotkeyRunState;
+    private createHotkeyRunSession;
+    private openHotkeyRunnerPanel;
+    private collectHotkeyInputs;
+    private buildTemplateInputContext;
+    private runHotkeySessionSteps;
+    /**
+     * Executes a centralized global hotkey binding (supporting 2-tier system/app scopes,
+     * 6 composable pre-input collectors, Spotlight interactive floating runner, and
+     * 6 mixed workflow step kinds).
      */
     executeHotkeyBinding(binding: GlobalHotkeyBinding, signal?: AbortSignal): Promise<HotkeyExecutionResult>;
+    private renderHotkeyRunnerHtml;
+    private handleHotkeyRunnerHttp;
     hasAppWsClient(appId: string): boolean;
     waitForAppWsClient(appId: string, timeoutMs: number, signal?: AbortSignal): Promise<boolean>;
     private notifyAppWsWaiters;

@@ -56,6 +56,22 @@ import { Context as Context2 } from "@deepseek-ai/cordis";
 
 // src/shared/types.ts
 var HIGH_RISK_CAPABILITIES = ["cua"];
+var SYSTEM_HOTKEY_APP_ID = "__system__";
+var HOTKEY_RUNNER_APP_ID = "__hotkey_runner__";
+var ALL_HOTKEY_INPUT_SOURCES = [
+  "prompt",
+  "screenshot-screen",
+  "screenshot-region",
+  "clipboard",
+  "selection",
+  "voice"
+];
+function resolveHotkeyScope(binding) {
+  if (binding.scope === "system" || binding.appId === SYSTEM_HOTKEY_APP_ID) {
+    return "system";
+  }
+  return "app";
+}
 var CURRENT_ONBOARDING_VERSION = 3;
 var DEFAULT_LLM_MAX_CONCURRENCY = 20;
 var MIN_LLM_MAX_CONCURRENCY = 1;
@@ -230,16 +246,47 @@ var PluginScopesSchema = z.object({
   betterAsk: PluginScopeModeSchema.describe("Scope for dsh-better-ask-user."),
   visualChat: PluginScopeModeSchema.optional().describe("Legacy visual chat scope.")
 }).describe("Dynamic scope configuration for companion plugins.");
+var HotkeyScopeSchema = z.enum(["system", "app"]).describe("Hotkey tier: system-wide universal shortcut or app-scoped shortcut.");
+var HotkeyInputSourceSchema = z.enum([
+  "prompt",
+  "screenshot-screen",
+  "screenshot-region",
+  "clipboard",
+  "selection",
+  "voice"
+]).describe("Pre-input collector executed before a global hotkey workflow.");
+var HotkeyWorkflowStepKindSchema = z.enum([
+  "app-capability",
+  "ai-prompt",
+  "delegate-dsh",
+  "clipboard-write",
+  "open-app",
+  "toggle-floating"
+]).describe("Execution kind of one composable hotkey workflow step.");
+var HelperPermissionKindSchema = z.enum(["microphone", "screen-recording", "accessibility"]).describe("Unified macOS TCC permission hosted by DSH App Center Helper.app.");
 var GlobalHotkeyActionSchema = z.enum(["toggle-floating", "focus-app", "workflow", "custom"]).describe("Action triggered by a centralized global shortcut.");
 var HotkeyWorkflowStepSchema = z.object({
-  appId: z.string().min(1).describe("Target app identifier providing the capability."),
-  action: z.string().min(1).describe("Target capability action name."),
-  input: z.record(z.string(), z.unknown()).optional().describe("Optional JSON input object; supports {{prev...}} and {{steps[i]...}} templates."),
+  kind: HotkeyWorkflowStepKindSchema.optional().describe(
+    "Step execution kind (defaults to app-capability when omitted)."
+  ),
+  appId: z.string().min(1).optional().describe("Target app identifier."),
+  action: z.string().min(1).optional().describe("Target capability action name."),
+  input: z.record(z.string(), z.unknown()).optional().describe("Optional JSON input object; supports {{input.*}}, {{prev.*}}, and {{steps[i].*}} templates."),
+  prompt: z.string().optional().describe("Prompt template for ai-prompt or delegate-dsh steps."),
+  systemPrompt: z.string().optional().describe("Optional system prompt for ai-prompt steps."),
+  includeImages: z.boolean().optional().describe("Include collected images in ai-prompt or delegate-dsh (default true)."),
+  showResult: z.boolean().optional().describe("Stream ai-prompt result to the floating runner UI (default true)."),
+  role: z.enum(["primary", "auxiliary"]).optional().describe("Model role for ai-prompt steps (default primary)."),
+  title: z.string().optional().describe("Optional visible DSH session title for delegate-dsh steps."),
+  text: z.string().optional().describe("Text template to write for clipboard-write steps."),
   label: z.string().optional().describe("Human-readable label for this workflow step.")
-}).describe("One capability step in a composable hotkey workflow.");
+}).describe("One composable step in a global hotkey workflow.");
 var GlobalHotkeyBindingSchema = z.object({
   id: z.string().min(1).describe("Stable hotkey binding identifier."),
-  appId: z.string().min(1).describe("Owning app identifier."),
+  scope: HotkeyScopeSchema.optional().describe(
+    "Hotkey scope tier (defaults to system when appId is __system__, else app)."
+  ),
+  appId: z.string().min(1).describe("Owning app identifier, or __system__ for universal hotkeys."),
   shortcut: z.string().min(1).describe("Accelerator chord, e.g. CommandOrControl+Shift+Space."),
   action: GlobalHotkeyActionSchema,
   label: z.string().describe("Human-readable label for Settings UI."),
@@ -247,7 +294,8 @@ var GlobalHotkeyBindingSchema = z.object({
   builtin: z.boolean().optional().describe("True for app.json default hotkeys (cannot be deleted, only disabled/rebound/reset)."),
   defaultShortcut: z.string().optional().describe("Original default shortcut declared in app.json for reset."),
   prompt: z.string().optional().describe("Optional natural-language prompt describing a user-created workflow shortcut."),
-  steps: z.array(HotkeyWorkflowStepSchema).optional().describe("Sequential capability invocation steps when action is workflow.")
+  inputs: z.array(HotkeyInputSourceSchema).optional().describe("Composable pre-input collectors executed before workflow steps."),
+  steps: z.array(HotkeyWorkflowStepSchema).optional().describe("Sequential mixed workflow steps when action is workflow.")
 }).describe("One centralized global hotkey binding managed by DSH App Center Helper.");
 var HotkeyConflictInfoSchema = z.object({
   id: z.string().describe("Conflicting binding identifier."),
@@ -262,6 +310,7 @@ var HelperStatusInfoSchema = z.object({
   bundlePath: z.string().describe("Filesystem path of DSH App Center Helper.app."),
   binarySha: z.string().optional().describe("SHA-256 of the installed Helper binary."),
   micPermission: z.enum(["authorized", "denied", "notDetermined", "unknown"]).optional().describe("macOS microphone TCC permission state of Helper."),
+  screenRecordingGranted: z.boolean().optional().describe("Whether Helper has macOS Screen Recording permission."),
   accessibilityTrusted: z.boolean().optional().describe("Whether Helper is trusted for macOS Accessibility."),
   hotkeys: z.array(z.string()).optional().describe("Currently registered shortcut IDs."),
   floatingPanels: z.array(z.string()).optional().describe("App IDs with open floating panels."),
@@ -923,7 +972,7 @@ var RemoveHotkeyResultSchema = z.object({
 });
 var OpenAppFloatingRequestSchema = z.object({
   appId: z.string().min(1),
-  mode: z.enum(["capsule", "panel"]).optional(),
+  mode: z.enum(["capsule", "panel", "spotlight"]).optional(),
   width: z.number().optional(),
   height: z.number().optional(),
   x: z.number().optional(),
@@ -936,14 +985,38 @@ var AppFloatingResultSchema = z.object({
   visible: z.boolean()
 });
 var PlanHotkeyWorkflowRequestSchema = z.object({
-  appId: z.string().min(1).describe("Owning app identifier whose callable capabilities will be composed."),
-  instruction: z.string().min(1).describe("Natural-language description of what the shortcut should do.")
+  scope: HotkeyScopeSchema.optional().describe("Hotkey tier: system or app."),
+  appId: z.string().min(1).optional().describe("Owning app identifier (omit or __system__ for system scope)."),
+  instruction: z.string().min(1).describe("Natural-language description of what the shortcut should do."),
+  inputsHint: z.array(HotkeyInputSourceSchema).optional().describe("Optional user-selected pre-input collectors to prioritize."),
+  existingBinding: GlobalHotkeyBindingSchema.optional().describe(
+    "Optional existing binding when updating an existing hotkey with natural language."
+  )
 });
 var PlanHotkeyWorkflowResultSchema = z.object({
-  label: z.string().describe("Suggested short display label for the workflow shortcut."),
+  label: z.string().describe("Suggested short display label for the hotkey."),
   summary: z.string().describe("Human-readable summary explaining what the composed workflow does."),
-  steps: z.array(HotkeyWorkflowStepSchema).describe("Ordered validated capability steps."),
+  action: GlobalHotkeyActionSchema.describe("Planned hotkey action type."),
+  inputs: z.array(HotkeyInputSourceSchema).describe("Planned composable pre-input collectors."),
+  steps: z.array(HotkeyWorkflowStepSchema).describe("Ordered validated mixed workflow steps."),
   usedAi: z.boolean().describe("True when planned via LLM, false when produced by deterministic fallback.")
+});
+var TestHotkeyRequestSchema = z.object({
+  id: z.string().min(1).describe("Saved hotkey binding identifier to trigger for a live test run.")
+});
+var TestHotkeyResultSchema = z.object({
+  ok: z.boolean(),
+  action: z.string(),
+  runId: z.string().optional(),
+  skipped: z.boolean().optional(),
+  error: z.string().optional()
+});
+var OpenHelperPermissionRequestSchema = z.object({
+  permission: HelperPermissionKindSchema
+});
+var OpenHelperPermissionResultSchema = z.object({
+  ok: z.boolean(),
+  permission: HelperPermissionKindSchema
 });
 var SetModeRequestSchema = z.object({ mode: UserModeSchema });
 var SetModeResultSchema = z.object({ mode: UserModeSchema });
@@ -1324,9 +1397,23 @@ var APP_CENTER_REMOTE_SPEC = {
     "appCenterHelper/planHotkeyWorkflow": unaryWithRequest(
       "appCenterHelper",
       "planHotkeyWorkflow",
-      "Plan a composable capability workflow for a global shortcut from natural language.",
+      "Plan a composable universal or app-scoped hotkey workflow from natural language.",
       PlanHotkeyWorkflowRequestSchema,
       PlanHotkeyWorkflowResultSchema
+    ),
+    "appCenterHelper/testHotkey": unaryWithRequest(
+      "appCenterHelper",
+      "testHotkey",
+      "Trigger a saved global hotkey binding immediately to test its collectors, runner, and workflow.",
+      TestHotkeyRequestSchema,
+      TestHotkeyResultSchema
+    ),
+    "appCenterHelper/openHelperPermission": unaryWithRequest(
+      "appCenterHelper",
+      "openHelperPermission",
+      "Open macOS System Settings privacy pane for a Helper permission (microphone, screen-recording, accessibility).",
+      OpenHelperPermissionRequestSchema,
+      OpenHelperPermissionResultSchema
     ),
     // Domain 4: appCenterSettings
     "appCenterSettings/getState": unaryNoArgs(
@@ -3499,7 +3586,7 @@ var AppCapabilitiesManager = class {
 
 // src/host/bridge.ts
 import { spawn as spawn2 } from "node:child_process";
-import { createHash as createHash2, randomUUID } from "node:crypto";
+import { createHash as createHash2, randomBytes as randomBytes2, randomUUID, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 import { chmodSync as chmodSync3, existsSync as existsSync6, mkdirSync as mkdirSync4, readFileSync as readFileSync5, statSync as statSync6, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
 import { createServer } from "node:http";
 import { homedir as homedir4 } from "node:os";
@@ -4188,23 +4275,97 @@ function normalizeHotkeyAction(action) {
   }
   return "toggle-floating";
 }
+var VALID_HOTKEY_INPUT_SOURCES = new Set(ALL_HOTKEY_INPUT_SOURCES);
+function normalizeHotkeyInputs(raw) {
+  if (!Array.isArray(raw)) return void 0;
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (!VALID_HOTKEY_INPUT_SOURCES.has(trimmed) || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out.length > 0 ? out : void 0;
+}
+function normalizeHotkeyStepKind(raw) {
+  if (raw === "app-capability" || raw === "ai-prompt" || raw === "delegate-dsh" || raw === "clipboard-write" || raw === "open-app" || raw === "toggle-floating") {
+    return raw;
+  }
+  return "app-capability";
+}
 function normalizeHotkeyWorkflowSteps(raw) {
   if (!Array.isArray(raw)) return void 0;
   const out = [];
   for (const item of raw) {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const rec = item;
-    const appId = typeof rec.appId === "string" ? rec.appId.trim() : "";
-    const action = typeof rec.action === "string" ? rec.action.trim() : "";
-    if (!appId || !action) continue;
-    const input = rec.input && typeof rec.input === "object" && !Array.isArray(rec.input) ? rec.input : void 0;
+    const explicitKind = typeof rec.kind === "string" ? rec.kind.trim() : "";
+    const kind = normalizeHotkeyStepKind(explicitKind || void 0);
     const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : void 0;
-    out.push({
-      appId,
-      action,
-      ...input ? { input } : {},
-      ...label ? { label } : {}
-    });
+    if (kind === "app-capability") {
+      const appId = typeof rec.appId === "string" ? rec.appId.trim() : "";
+      const action = typeof rec.action === "string" ? rec.action.trim() : "";
+      if (!appId || !action) continue;
+      const input = rec.input && typeof rec.input === "object" && !Array.isArray(rec.input) ? rec.input : void 0;
+      out.push({
+        ...explicitKind ? { kind: "app-capability" } : {},
+        appId,
+        action,
+        ...input ? { input } : {},
+        ...label ? { label } : {}
+      });
+      continue;
+    }
+    if (kind === "ai-prompt") {
+      const prompt = typeof rec.prompt === "string" ? rec.prompt.trim() : "";
+      if (!prompt) continue;
+      const systemPrompt = typeof rec.systemPrompt === "string" && rec.systemPrompt.trim() ? rec.systemPrompt.trim() : void 0;
+      const role = rec.role === "auxiliary" || rec.role === "primary" ? rec.role : void 0;
+      out.push({
+        kind: "ai-prompt",
+        prompt,
+        ...systemPrompt ? { systemPrompt } : {},
+        ...typeof rec.includeImages === "boolean" ? { includeImages: rec.includeImages } : {},
+        ...typeof rec.showResult === "boolean" ? { showResult: rec.showResult } : {},
+        ...role ? { role } : {},
+        ...label ? { label } : {}
+      });
+      continue;
+    }
+    if (kind === "delegate-dsh") {
+      const prompt = typeof rec.prompt === "string" ? rec.prompt.trim() : "";
+      if (!prompt) continue;
+      const title = typeof rec.title === "string" && rec.title.trim() ? rec.title.trim() : void 0;
+      out.push({
+        kind: "delegate-dsh",
+        prompt,
+        ...title ? { title } : {},
+        ...typeof rec.includeImages === "boolean" ? { includeImages: rec.includeImages } : {},
+        ...label ? { label } : {}
+      });
+      continue;
+    }
+    if (kind === "clipboard-write") {
+      const text = typeof rec.text === "string" ? rec.text : "";
+      if (!text.trim()) continue;
+      out.push({
+        kind: "clipboard-write",
+        text,
+        ...label ? { label } : {}
+      });
+      continue;
+    }
+    if (kind === "open-app" || kind === "toggle-floating") {
+      const appId = typeof rec.appId === "string" ? rec.appId.trim() : "";
+      if (!appId) continue;
+      out.push({
+        kind,
+        appId,
+        ...label ? { label } : {}
+      });
+    }
   }
   return out.length > 0 ? out : void 0;
 }
@@ -4212,15 +4373,20 @@ function normalizeHotkeyBinding(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const rec = raw;
   const id = typeof rec.id === "string" ? rec.id.trim() : "";
-  const appId = typeof rec.appId === "string" ? rec.appId.trim() : "";
+  const rawAppId = typeof rec.appId === "string" ? rec.appId.trim() : "";
+  const rawScope = rec.scope === "system" || rec.scope === "app" ? rec.scope : void 0;
+  const scope = rawScope === "system" || rawAppId === SYSTEM_HOTKEY_APP_ID ? "system" : "app";
+  const appId = scope === "system" ? SYSTEM_HOTKEY_APP_ID : rawAppId;
   const shortcut = typeof rec.shortcut === "string" ? rec.shortcut.trim() : "";
   if (!id || !appId || !shortcut) return null;
   const builtin = rec.builtin === true ? true : void 0;
   const defaultShortcut = typeof rec.defaultShortcut === "string" && rec.defaultShortcut.trim() ? rec.defaultShortcut.trim() : void 0;
   const prompt = typeof rec.prompt === "string" && rec.prompt.trim() ? rec.prompt.trim() : void 0;
+  const inputs = normalizeHotkeyInputs(rec.inputs);
   const steps = normalizeHotkeyWorkflowSteps(rec.steps);
   return {
     id,
+    scope: resolveHotkeyScope({ scope, appId }),
     appId,
     shortcut,
     action: normalizeHotkeyAction(rec.action),
@@ -4229,6 +4395,7 @@ function normalizeHotkeyBinding(raw) {
     ...builtin ? { builtin: true } : {},
     ...defaultShortcut ? { defaultShortcut } : {},
     ...prompt ? { prompt } : {},
+    ...inputs ? { inputs } : {},
     ...steps ? { steps } : {}
   };
 }
@@ -4657,6 +4824,7 @@ var AppRegistry = class {
         const shortcut = hk.shortcut.trim();
         declared.push({
           id: hkId,
+          scope: "app",
           appId: manifest.id,
           shortcut,
           defaultShortcut: shortcut,
@@ -4671,6 +4839,7 @@ var AppRegistry = class {
     if (floatingShortcut && !declared.some((d) => d.action === "toggle-floating")) {
       declared.push({
         id: `${manifest.id}:toggle-floating`,
+        scope: "app",
         appId: manifest.id,
         shortcut: floatingShortcut,
         defaultShortcut: floatingShortcut,
@@ -5451,7 +5620,7 @@ prototypes/
     return ids;
   }
   tagDelegatedSession(sessionId, appId, info) {
-    if (!sessionId || !isValidAppId(appId)) return null;
+    if (!sessionId || !isValidAppId(appId) && appId !== SYSTEM_HOTKEY_APP_ID) return null;
     const tags = this.readSessionTags();
     const prev = tags[sessionId];
     const now = (/* @__PURE__ */ new Date()).toISOString();
@@ -8630,6 +8799,12 @@ function lookupWorkflowExpression(expr, ctx) {
   const tokens = parseTemplatePathTokens(expr.trim());
   if (tokens.length === 0) return void 0;
   const head = tokens[0];
+  if (head === "input") {
+    if (!ctx.input) return void 0;
+    const rest = tokens.slice(1);
+    if (rest.length === 0) return ctx.input;
+    return walkPath(ctx.input, rest);
+  }
   if (head === "prev") {
     if (!ctx.prev) return void 0;
     const rest = tokens.slice(1);
@@ -8667,6 +8842,9 @@ function resolveWorkflowTemplate(value, ctx) {
       if (resolved === void 0 || resolved === null) return "";
       if (typeof resolved === "string") return resolved;
       if (typeof resolved === "number" || typeof resolved === "boolean") return String(resolved);
+      if (Array.isArray(resolved) && resolved.every((item) => typeof item === "string")) {
+        return resolved.join("\n");
+      }
       try {
         return JSON.stringify(resolved);
       } catch {
@@ -8714,6 +8892,7 @@ var CapabilityBridge = class {
   // sessionId -> appId (claimed before spawn)
   pendingPanelQuestions = /* @__PURE__ */ new Map();
   rememberedPanelQuestions = /* @__PURE__ */ new Map();
+  hotkeyRuns = /* @__PURE__ */ new Map();
   disposeQuestionListener = null;
   server = null;
   boundPort = 0;
@@ -8918,109 +9097,1308 @@ ${promptText}` : promptText;
     }
   }
   /**
-   * Executes a centralized global hotkey binding (including multi-step composable capability
-   * workflows with cross-app policy checks and `{{prev...}}` / `{{steps[i]...}}` interpolation).
+   * Delegates a heavy/multi-step task from either a system universal hotkey or an app-scoped
+   * hotkey into a VISIBLE DSH main session (`hidden: false`, `delegated: true`), supporting
+   * optional collected screenshot images with graceful text-only fallback.
+   */
+  async delegateSessionFromHotkey(originAppId, opts) {
+    const isSystem = originAppId === SYSTEM_HOTKEY_APP_ID || !this.registry.readManifest(originAppId);
+    const manifest = isSystem ? null : this.registry.readManifest(originAppId);
+    const effectiveAppId = manifest ? manifest.id : SYSTEM_HOTKEY_APP_ID;
+    const effectiveAppName = manifest ? manifest.name : "\u7CFB\u7EDF\u5FEB\u6377\u952E";
+    if (manifest) {
+      const allowed = this.capabilitiesProvider ? this.capabilitiesProvider.canAppDelegateToDsh(manifest.id) : this.registry.resolveAppCapabilityPolicy(manifest.id, manifest).allowDshDelegation;
+      if (!allowed) {
+        throw Object.assign(
+          new Error(`DSH delegation is disabled for app "${manifest.name}" (${manifest.id}).`),
+          { code: "DSH_DELEGATION_DISABLED", status: 403 }
+        );
+      }
+    }
+    const promptText = opts.prompt.trim();
+    if (!promptText) {
+      throw Object.assign(new Error("prompt is required to delegate a DSH session."), {
+        code: "INVALID_PROMPT",
+        status: 400
+      });
+    }
+    const controller = getHostService(this.ctx, "sessionController");
+    if (!controller) {
+      throw Object.assign(new Error("DSH sessionController is not available."), {
+        code: "SERVICE_UNAVAILABLE",
+        status: 503
+      });
+    }
+    const cwd = manifest ? this.registry.getAppDir(manifest.id) : homedir4();
+    const preset = "ptc";
+    const cleanedTitle = typeof opts.title === "string" ? cleanSessionTitle(opts.title) : "";
+    const title = cleanedTitle || `[${effectiveAppName}] ${promptText.slice(0, 28)}`;
+    const created = await controller.create({
+      cwd,
+      agentPreset: preset,
+      metadata: {
+        dshAppCenter: true,
+        delegatedFromAppId: effectiveAppId,
+        delegatedResearch: true,
+        delegatedFromHotkey: true,
+        hidden: false
+      }
+    });
+    const sessionId = created.sessionId ?? created.id;
+    if (!sessionId) {
+      throw Object.assign(new Error("Failed to obtain sessionId from DSH."), {
+        code: "DELEGATE_FAILED",
+        status: 500
+      });
+    }
+    if (typeof controller.rename === "function") {
+      try {
+        await controller.rename({ sessionId, title });
+      } catch {
+      }
+    }
+    const tagRecord = this.registry.tagDelegatedSession(sessionId, effectiveAppId, {
+      title,
+      cwd,
+      preset,
+      prompt: promptText
+    });
+    const contextSummary = typeof opts.contextSummary === "string" ? opts.contextSummary.trim() : "";
+    const combinedPrompt = contextSummary ? `\u3010\u6765\u6E90\u4E0A\u4E0B\u6587\uFF08${effectiveAppName}\uFF09\u3011
+${contextSummary}
+
+\u3010\u4EFB\u52A1\u3011
+${promptText}` : promptText;
+    const textOnlyContent = [
+      { type: "text", text: combinedPrompt }
+    ];
+    const content = [
+      ...textOnlyContent
+    ];
+    if (Array.isArray(opts.images) && opts.images.length > 0) {
+      for (const img of opts.images.slice(0, MAX_DIRECT_LLM_IMAGES)) {
+        const parsed = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i.exec(
+          img.dataUrl.trim()
+        );
+        if (!parsed) continue;
+        const rawMime = parsed[1].toLowerCase();
+        const mediaType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+        content.push({
+          type: "image",
+          mediaType,
+          data: parsed[2].replace(/\s+/g, ""),
+          name: `hotkey-capture-${img.index + 1}.${mediaType === "image/jpeg" ? "jpg" : "png"}`
+        });
+      }
+    }
+    const promptSignal = new AbortController().signal;
+    void (async () => {
+      try {
+        await controller.prompt(
+          {
+            sessionId,
+            requestId: randomUUID(),
+            content,
+            mode: "queue"
+          },
+          promptSignal
+        );
+      } catch {
+        if (content.length > 1) {
+          try {
+            await controller.prompt(
+              {
+                sessionId,
+                requestId: randomUUID(),
+                content: textOnlyContent,
+                mode: "queue"
+              },
+              promptSignal
+            );
+          } catch {
+          }
+        }
+      }
+    })();
+    const nowIso = tagRecord?.createdAt ?? (/* @__PURE__ */ new Date()).toISOString();
+    const session = {
+      sessionId,
+      appId: effectiveAppId,
+      appName: effectiveAppName,
+      title,
+      cwd,
+      preset,
+      prompt: promptText,
+      running: true,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    this.onDelegatedSessionCreated?.(session);
+    if (opts.autoOpen !== false) {
+      this.openDshSession(sessionId, effectiveAppId, { title, cwd });
+    }
+    return session;
+  }
+  /* ---------------- Universal Floating Hotkey Runner Runtime ---------------- */
+  getHotkeyRunState(runId) {
+    return this.hotkeyRuns.get(runId)?.state ?? null;
+  }
+  pruneOldHotkeyRuns() {
+    const now = Date.now();
+    for (const [id, sess] of this.hotkeyRuns.entries()) {
+      if (sess.closed && now - sess.createdAt > 5 * 6e4) {
+        this.hotkeyRuns.delete(id);
+      } else if (now - sess.createdAt > 30 * 6e4 && sess.sseClients.size === 0) {
+        this.hotkeyRuns.delete(id);
+      }
+    }
+    while (this.hotkeyRuns.size > 24) {
+      const oldestKey = this.hotkeyRuns.keys().next().value;
+      if (!oldestKey) break;
+      const oldest = this.hotkeyRuns.get(oldestKey);
+      if (oldest) this.disposeHotkeyRunSession(oldest);
+      this.hotkeyRuns.delete(oldestKey);
+    }
+  }
+  disposeHotkeyRunSession(session) {
+    session.closed = true;
+    if (session.emitTimer) {
+      clearTimeout(session.emitTimer);
+      session.emitTimer = void 0;
+    }
+    try {
+      session.abortController?.abort();
+    } catch {
+    }
+    for (const client of [...session.sseClients]) {
+      try {
+        if (!client.writableEnded) {
+          client.write(`event: closed
+data: ${JSON.stringify({ runId: session.runId })}
+
+`);
+          client.end();
+        }
+      } catch {
+      }
+    }
+    session.sseClients.clear();
+  }
+  verifyRunnerToken(runId, candidate) {
+    const session = this.hotkeyRuns.get(runId);
+    if (!session || !candidate) return null;
+    const a = Buffer.from(session.token, "utf8");
+    const b = Buffer.from(candidate, "utf8");
+    if (a.length !== b.length) return null;
+    if (!timingSafeEqual2(a, b)) return null;
+    return session;
+  }
+  extractRunnerToken(req, url) {
+    const header = req.headers["x-dsh-runner-token"];
+    if (typeof header === "string" && header.trim()) return header.trim();
+    const query = url.searchParams.get("token");
+    if (query && query.trim()) return query.trim();
+    return "";
+  }
+  emitHotkeyRunState(session, options) {
+    session.state.updatedAt = Date.now();
+    if (session.sseClients.size === 0) return;
+    const flush = () => {
+      session.emitTimer = void 0;
+      session.lastEmitAt = Date.now();
+      const ev = options?.eventName ?? "state";
+      const payload = ev === "closed" ? JSON.stringify({ runId: session.runId }) : JSON.stringify(session.state);
+      const frame = `event: ${ev}
+data: ${payload}
+
+`;
+      for (const client of [...session.sseClients]) {
+        if (client.writableEnded || client.destroyed) {
+          session.sseClients.delete(client);
+          continue;
+        }
+        try {
+          client.write(frame);
+        } catch {
+          session.sseClients.delete(client);
+        }
+      }
+    };
+    if (options?.throttle) {
+      const elapsed = Date.now() - session.lastEmitAt;
+      if (elapsed < 32) {
+        if (!session.emitTimer) {
+          session.emitTimer = setTimeout(flush, 32 - elapsed);
+          if (typeof session.emitTimer.unref === "function") session.emitTimer.unref();
+        }
+        return;
+      }
+    }
+    if (session.emitTimer) {
+      clearTimeout(session.emitTimer);
+      session.emitTimer = void 0;
+    }
+    flush();
+  }
+  createHotkeyRunSession(binding) {
+    this.pruneOldHotkeyRuns();
+    const runId = randomUUID();
+    const token = randomBytes2(24).toString("base64url");
+    const scope = resolveHotkeyScope(binding);
+    const inputs = Array.isArray(binding.inputs) ? [...binding.inputs] : [];
+    const steps = (binding.steps ?? []).map((step, index) => {
+      const kind = step.kind ?? "app-capability";
+      return {
+        index,
+        kind,
+        label: step.label?.trim() || (kind === "ai-prompt" ? "AI \u5904\u7406" : kind === "delegate-dsh" ? "\u4EA4\u7ED9 DSH" : kind === "clipboard-write" ? "\u5199\u5165\u526A\u8D34\u677F" : kind === "open-app" ? `\u6253\u5F00 ${step.appId ?? ""}` : kind === "toggle-floating" ? `\u5207\u6362\u60AC\u6D6E\u7A97 ${step.appId ?? ""}` : `${step.appId ?? ""}/${step.action ?? ""}`),
+        ...step.appId ? { appId: step.appId } : {},
+        ...step.action ? { action: step.action } : {},
+        status: "pending"
+      };
+    });
+    const needsInteractiveInput = inputs.includes("prompt") || inputs.includes("voice");
+    const hasVisibleAiStep = (binding.steps ?? []).some(
+      (s) => (s.kind ?? "app-capability") === "ai-prompt" && s.showResult !== false
+    );
+    const hudMode = !needsInteractiveInput && !hasVisibleAiStep;
+    const now = Date.now();
+    const state = {
+      runId,
+      bindingId: binding.id,
+      bindingLabel: binding.label || binding.id,
+      shortcut: binding.shortcut || "",
+      scope,
+      appId: binding.appId,
+      status: "collecting",
+      hudMode,
+      autoRecordVoice: inputs.includes("voice"),
+      inputs,
+      collected: { text: "", images: [] },
+      steps,
+      outputText: "",
+      messages: [],
+      speechAvailable: Boolean(getHostService(this.ctx, "speechController")),
+      updatedAt: now
+    };
+    const session = {
+      runId,
+      token,
+      binding,
+      state,
+      sseClients: /* @__PURE__ */ new Set(),
+      closed: false,
+      panelOpened: false,
+      createdAt: now,
+      lastEmitAt: 0
+    };
+    this.hotkeyRuns.set(runId, session);
+    return session;
+  }
+  async openHotkeyRunnerPanel(session, initialHeight) {
+    if (!this.helperManager || this.boundPort === 0) return false;
+    for (const other of [...this.hotkeyRuns.values()]) {
+      if (other !== session && other.panelOpened && !other.closed) {
+        this.disposeHotkeyRunSession(other);
+      }
+    }
+    const runnerUrl = `http://${this.host}:${this.boundPort}/v1/ui/hotkey-runner?runId=${encodeURIComponent(session.runId)}&token=${encodeURIComponent(session.token)}`;
+    const height = initialHeight ?? (session.state.status === "permission_required" ? 220 : session.state.hudMode ? 76 : session.state.status === "streaming" ? 360 : 196);
+    try {
+      await this.helperManager.floatingOpen({
+        appId: HOTKEY_RUNNER_APP_ID,
+        url: runnerUrl,
+        title: session.state.bindingLabel || "DSH \u5FEB\u6377\u8FD0\u884C",
+        width: 580,
+        height,
+        mode: "spotlight",
+        focus: !session.state.hudMode,
+        hideOnBlur: false,
+        centerOnMouseScreen: true,
+        alwaysOnTop: true,
+        resizable: false,
+        movable: true
+      });
+      session.panelOpened = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  async collectHotkeyInputs(session) {
+    const inputs = session.state.inputs;
+    const collected = { text: "", images: [] };
+    session.state.collected = collected;
+    session.state.missingPermission = void 0;
+    session.state.error = void 0;
+    session.state.status = "collecting";
+    if (inputs.length === 0 || !this.helperManager) {
+      return { outcome: "ready" };
+    }
+    for (const source of inputs) {
+      if (source === "screenshot-screen" || source === "screenshot-region") {
+        const mode = source === "screenshot-region" ? "region" : "screen";
+        try {
+          const cap = await this.helperManager.captureScreen(mode, 1920);
+          if (cap.cancelled) {
+            return { outcome: "cancelled" };
+          }
+          if (!cap.ok) {
+            if (cap.code === "PERMISSION_DENIED" || cap.permission === "screen-recording") {
+              session.state.status = "permission_required";
+              session.state.hudMode = false;
+              session.state.missingPermission = "screen-recording";
+              session.state.error = cap.error || "\u9700\u8981\u300C\u5C4F\u5E55\u5F55\u5236\u300D\u6743\u9650\u624D\u80FD\u622A\u53D6\u5C4F\u5E55\u3002";
+              this.emitHotkeyRunState(session);
+              return { outcome: "permission_required" };
+            }
+            session.state.error = cap.error || "\u622A\u5C4F\u5931\u8D25";
+          } else if (cap.dataUrl) {
+            collected.images.push({
+              index: collected.images.length,
+              source,
+              dataUrl: cap.dataUrl,
+              mimeType: cap.mimeType || "image/png",
+              ...typeof cap.width === "number" ? { width: cap.width } : {},
+              ...typeof cap.height === "number" ? { height: cap.height } : {}
+            });
+          }
+        } catch (err) {
+          session.state.error = err instanceof Error ? err.message : String(err);
+        }
+      } else if (source === "clipboard") {
+        try {
+          const cb = await this.helperManager.readClipboard();
+          collected.clipboard = {
+            kind: cb.kind,
+            ...typeof cb.text === "string" ? { text: cb.text } : {},
+            ...Array.isArray(cb.files) && cb.files.length > 0 ? { files: cb.files } : {},
+            ...cb.imageDataUrl ? { hasImage: true } : {}
+          };
+          if (Array.isArray(cb.files) && cb.files.length > 0) {
+            collected.files = [...collected.files ?? [], ...cb.files];
+          }
+          if (cb.imageDataUrl) {
+            collected.images.push({
+              index: collected.images.length,
+              source: "clipboard",
+              dataUrl: cb.imageDataUrl,
+              mimeType: cb.imageMimeType || "image/png"
+            });
+          }
+        } catch {
+        }
+      } else if (source === "selection") {
+        try {
+          const sel = await this.helperManager.captureSelection();
+          if (!sel.ok) {
+            if (sel.code === "PERMISSION_DENIED" || sel.permission === "accessibility") {
+              session.state.status = "permission_required";
+              session.state.hudMode = false;
+              session.state.missingPermission = "accessibility";
+              session.state.error = sel.error || "\u9700\u8981\u300C\u8F85\u52A9\u529F\u80FD\u300D\u6743\u9650\u624D\u80FD\u8BFB\u53D6\u5F53\u524D\u9009\u4E2D\u6587\u672C\u3002";
+              this.emitHotkeyRunState(session);
+              return { outcome: "permission_required" };
+            }
+          } else if (typeof sel.text === "string" && sel.text.length > 0) {
+            collected.selection = sel.text;
+          }
+        } catch {
+        }
+      }
+    }
+    return { outcome: "ready" };
+  }
+  buildTemplateInputContext(collected) {
+    return {
+      text: collected.text || "",
+      clipboard: collected.clipboard?.text || "",
+      clipboardKind: collected.clipboard?.kind || "empty",
+      selection: collected.selection || "",
+      files: collected.files ?? collected.clipboard?.files ?? [],
+      imageCount: collected.images.length,
+      images: collected.images
+    };
+  }
+  async runHotkeySessionSteps(session, signal) {
+    const binding = session.binding;
+    const bindingScope = resolveHotkeyScope(binding);
+    const steps = Array.isArray(binding.steps) ? binding.steps : [];
+    const ac = new AbortController();
+    session.abortController = ac;
+    const onExternalAbort = () => ac.abort();
+    signal?.addEventListener("abort", onExternalAbort, { once: true });
+    const results = [];
+    const stepRecords = [];
+    const inputCtx = this.buildTemplateInputContext(session.state.collected);
+    session.state.error = void 0;
+    session.state.missingPermission = void 0;
+    session.state.status = "running";
+    session.state.steps.forEach((s) => {
+      s.status = "pending";
+      s.error = void 0;
+      s.summary = void 0;
+    });
+    this.emitHotkeyRunState(session);
+    try {
+      for (let i = 0; i < steps.length; i += 1) {
+        if (ac.signal.aborted) {
+          throw new Error("Workflow execution was cancelled.");
+        }
+        const step = steps[i];
+        const kind = step.kind ?? "app-capability";
+        const uiStep = session.state.steps[i];
+        if (uiStep) {
+          uiStep.status = "running";
+          this.emitHotkeyRunState(session);
+        }
+        const tmplCtx = {
+          input: inputCtx,
+          prev: stepRecords[stepRecords.length - 1],
+          steps: stepRecords
+        };
+        if (kind === "app-capability") {
+          if (!this.capabilitiesProvider) {
+            throw new Error("AppCapabilitiesManager is not available.");
+          }
+          const targetAppId = (step.appId ?? "").trim();
+          const targetAction = (step.action ?? "").trim();
+          if (!targetAppId || !targetAction) {
+            throw new Error(`Workflow step #${i + 1} is missing appId or action.`);
+          }
+          if (bindingScope === "system") {
+            const caps = this.capabilitiesProvider.listExposedCapabilities(targetAppId);
+            const matched = caps.find((c) => c.appId === targetAppId && c.action === targetAction);
+            if (!matched) {
+              throw new Error(`Capability "${targetAppId}/${targetAction}" is not exposed.`);
+            }
+            if (matched.exposure.allowOtherApps === false) {
+              throw new Error(
+                `Capability "${targetAppId}/${targetAction}" does not allow cross-app/system hotkey invocation.`
+              );
+            }
+          } else {
+            const perm = this.capabilitiesProvider.canAppInvoke(
+              binding.appId,
+              targetAppId,
+              targetAction
+            );
+            if (!perm.allowed) {
+              throw new Error(
+                perm.reason || `Workflow step "${targetAppId}/${targetAction}" is not allowed for app "${binding.appId}".`
+              );
+            }
+          }
+          const resolvedInput = resolveWorkflowTemplate(step.input ?? {}, tmplCtx);
+          const outcome = await this.capabilitiesProvider.invokeCapability(
+            targetAppId,
+            targetAction,
+            resolvedInput,
+            { autoWake: true },
+            ac.signal
+          );
+          results.push(outcome);
+          stepRecords.push({
+            kind,
+            appId: targetAppId,
+            action: targetAction,
+            ok: outcome.ok,
+            result: outcome.result,
+            error: outcome.error
+          });
+          if (!outcome.ok) {
+            throw new Error(
+              outcome.error || `Workflow step "${targetAppId}/${targetAction}" failed.`
+            );
+          }
+          if (uiStep) {
+            uiStep.status = "done";
+            uiStep.summary = uiStep.label;
+          }
+          session.state.summaryText = `\u5DF2\u5B8C\u6210\uFF1A${uiStep?.label ?? `${targetAppId}/${targetAction}`}`;
+          this.emitHotkeyRunState(session);
+          continue;
+        }
+        if (kind === "ai-prompt") {
+          const rawPrompt = typeof step.prompt === "string" ? step.prompt : "";
+          const resolvedPromptRaw = resolveWorkflowTemplate(rawPrompt, tmplCtx);
+          let resolvedPrompt = typeof resolvedPromptRaw === "string" ? resolvedPromptRaw.trim() : resolvedPromptRaw != null ? JSON.stringify(resolvedPromptRaw) : "";
+          if (!resolvedPrompt) {
+            const fallbackParts = [
+              inputCtx.text,
+              inputCtx.selection ? `\u3010\u9009\u4E2D\u6587\u672C\u3011
+${inputCtx.selection}` : "",
+              inputCtx.clipboard ? `\u3010\u526A\u8D34\u677F\u3011
+${inputCtx.clipboard}` : "",
+              inputCtx.files.length > 0 ? `\u3010\u6587\u4EF6\u3011
+${inputCtx.files.join("\n")}` : ""
+            ].filter(Boolean);
+            resolvedPrompt = fallbackParts.join("\n\n") || "\u8BF7\u6839\u636E\u5F53\u524D\u4E0A\u4E0B\u6587\u7ED9\u51FA\u7B80\u6D01\u3001\u6E05\u6670\u7684\u56DE\u7B54\u3002";
+          }
+          let resolvedSystem;
+          if (typeof step.systemPrompt === "string" && step.systemPrompt.trim()) {
+            const sysRes = resolveWorkflowTemplate(step.systemPrompt, tmplCtx);
+            if (typeof sysRes === "string" && sysRes.trim()) resolvedSystem = sysRes.trim();
+          }
+          const attachImages = step.includeImages !== false && session.state.collected.images.length > 0 ? session.state.collected.images.slice(0, MAX_DIRECT_LLM_IMAGES).map((img) => img.dataUrl) : void 0;
+          const showResult = step.showResult !== false;
+          let assistantMsg;
+          if (showResult) {
+            session.state.hudMode = false;
+            session.state.status = "streaming";
+            session.state.outputText = "";
+            if (session.state.messages.length === 0) {
+              session.state.messages.push({
+                id: randomUUID(),
+                role: "user",
+                text: inputCtx.text || resolvedPrompt,
+                createdAt: Date.now()
+              });
+            }
+            assistantMsg = {
+              id: randomUUID(),
+              role: "assistant",
+              text: "",
+              streaming: true,
+              createdAt: Date.now()
+            };
+            session.state.messages.push(assistantMsg);
+            if (!session.panelOpened) {
+              void this.openHotkeyRunnerPanel(session, 360);
+            }
+            this.emitHotkeyRunState(session);
+          }
+          const llmRes = await this.streamLlmDirect(
+            {
+              role: step.role === "auxiliary" ? "auxiliary" : "primary",
+              ...resolvedSystem ? { system: resolvedSystem } : {},
+              prompt: resolvedPrompt,
+              ...attachImages ? { images: attachImages } : {},
+              allowImageFallback: true,
+              signal: ac.signal
+            },
+            (chunk) => {
+              if (!showResult) return;
+              if (chunk.type === "text-delta" && typeof chunk.text === "string") {
+                session.state.outputText += chunk.text;
+                if (assistantMsg) assistantMsg.text += chunk.text;
+                this.emitHotkeyRunState(session, { throttle: true });
+              }
+            }
+          );
+          if (showResult) {
+            if (!session.state.outputText && llmRes.text) {
+              session.state.outputText = llmRes.text;
+            }
+            if (assistantMsg) {
+              if (!assistantMsg.text && llmRes.text) assistantMsg.text = llmRes.text;
+              assistantMsg.streaming = false;
+            }
+          }
+          const aiResult = {
+            text: llmRes.text,
+            ...llmRes.reasoning ? { reasoning: llmRes.reasoning } : {}
+          };
+          stepRecords.push({
+            kind,
+            appId: SYSTEM_HOTKEY_APP_ID,
+            action: "ai-prompt",
+            ok: true,
+            result: aiResult
+          });
+          if (uiStep) {
+            uiStep.status = "done";
+            uiStep.summary = `${llmRes.text.length} \u5B57`;
+          }
+          session.state.summaryText = "AI \u5904\u7406\u5B8C\u6210";
+          this.emitHotkeyRunState(session);
+          continue;
+        }
+        if (kind === "delegate-dsh") {
+          const resolvedPromptRaw = resolveWorkflowTemplate(step.prompt ?? "", tmplCtx);
+          let resolvedPrompt = typeof resolvedPromptRaw === "string" ? resolvedPromptRaw.trim() : resolvedPromptRaw != null ? JSON.stringify(resolvedPromptRaw) : "";
+          if (!resolvedPrompt) {
+            resolvedPrompt = inputCtx.text || inputCtx.selection || inputCtx.clipboard || binding.label || "\u8BF7\u534F\u52A9\u5904\u7406\u6B64\u4EFB\u52A1";
+          }
+          const resolvedTitleRaw = step.title ? resolveWorkflowTemplate(step.title, tmplCtx) : void 0;
+          const resolvedTitle = typeof resolvedTitleRaw === "string" && resolvedTitleRaw.trim() ? resolvedTitleRaw.trim() : void 0;
+          const delegated = await this.delegateSessionFromHotkey(binding.appId, {
+            title: resolvedTitle,
+            prompt: resolvedPrompt,
+            images: step.includeImages !== false ? session.state.collected.images : void 0,
+            autoOpen: true
+          });
+          session.state.delegatedSessionId = delegated.sessionId;
+          session.state.summaryText = "\u5DF2\u8F6C\u5165 DSH \u4E3B\u4F1A\u8BDD";
+          stepRecords.push({
+            kind,
+            appId: delegated.appId,
+            action: "delegate-dsh",
+            ok: true,
+            result: {
+              sessionId: delegated.sessionId,
+              title: delegated.title,
+              cwd: delegated.cwd
+            }
+          });
+          if (uiStep) {
+            uiStep.status = "done";
+            uiStep.summary = delegated.title;
+          }
+          this.emitHotkeyRunState(session);
+          continue;
+        }
+        if (kind === "clipboard-write") {
+          const resolvedTextRaw = resolveWorkflowTemplate(step.text ?? "{{prev.text}}", tmplCtx);
+          const textToWrite = typeof resolvedTextRaw === "string" ? resolvedTextRaw : resolvedTextRaw != null ? JSON.stringify(resolvedTextRaw) : "";
+          if (this.helperManager) {
+            await this.helperManager.writeClipboard(textToWrite);
+          }
+          stepRecords.push({
+            kind,
+            appId: SYSTEM_HOTKEY_APP_ID,
+            action: "clipboard-write",
+            ok: true,
+            result: { written: true, text: textToWrite, length: textToWrite.length }
+          });
+          if (uiStep) {
+            uiStep.status = "done";
+            uiStep.summary = "\u5DF2\u590D\u5236";
+          }
+          session.state.summaryText = "\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F";
+          this.emitHotkeyRunState(session);
+          continue;
+        }
+        if (kind === "open-app") {
+          const targetAppId = (step.appId ?? binding.appId ?? "").trim();
+          const manifest = targetAppId ? this.registry.readManifest(targetAppId) : null;
+          if (!manifest) {
+            throw new Error(`App not found: "${targetAppId}"`);
+          }
+          const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir);
+          if (manifest.displayMode === "app" && existsSync6(bundlePath)) {
+            launchBundle(bundlePath);
+          } else {
+            const nav = this.registry.writePendingNav({ view: "detail", appId: targetAppId });
+            this.onPendingNav?.(nav);
+          }
+          stepRecords.push({
+            kind,
+            appId: targetAppId,
+            action: "open-app",
+            ok: true,
+            result: { appId: targetAppId, opened: true }
+          });
+          if (uiStep) {
+            uiStep.status = "done";
+            uiStep.summary = manifest.name;
+          }
+          session.state.summaryText = `\u5DF2\u6253\u5F00 ${manifest.name}`;
+          this.emitHotkeyRunState(session);
+          continue;
+        }
+        if (kind === "toggle-floating") {
+          const targetAppId = (step.appId ?? binding.appId ?? "").trim();
+          const toggled = await this.toggleAppFloating(targetAppId);
+          stepRecords.push({
+            kind,
+            appId: targetAppId,
+            action: "toggle-floating",
+            ok: toggled.ok,
+            result: toggled
+          });
+          if (uiStep) {
+            uiStep.status = "done";
+          }
+          session.state.summaryText = toggled.visible ? "\u5DF2\u6253\u5F00\u60AC\u6D6E\u7A97" : "\u5DF2\u9690\u85CF\u60AC\u6D6E\u7A97";
+          this.emitHotkeyRunState(session);
+          continue;
+        }
+      }
+      session.state.status = "completed";
+      if (!session.state.summaryText) {
+        session.state.summaryText = `\u5DF2\u5B8C\u6210\uFF1A${binding.label || binding.id}`;
+      }
+      this.emitHotkeyRunState(session);
+      return { ok: true, action: binding.action, runId: session.runId, results };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const runningStep = session.state.steps.find((s) => s.status === "running");
+      if (runningStep) {
+        runningStep.status = "error";
+        runningStep.error = message;
+      }
+      session.state.status = "error";
+      session.state.hudMode = false;
+      session.state.error = message;
+      this.emitHotkeyRunState(session);
+      console.warn(`[dsh-app-center] hotkey workflow "${binding.id}" failed: ${message}`);
+      return { ok: false, action: binding.action, runId: session.runId, results, error: message };
+    } finally {
+      signal?.removeEventListener("abort", onExternalAbort);
+    }
+  }
+  /**
+   * Executes a centralized global hotkey binding (supporting 2-tier system/app scopes,
+   * 6 composable pre-input collectors, Spotlight interactive floating runner, and
+   * 6 mixed workflow step kinds).
    */
   async executeHotkeyBinding(binding, signal) {
     if (!binding || binding.enabled === false) {
       return { ok: true, action: binding?.action ?? "custom", skipped: true };
     }
-    if (binding.action === "workflow" && Array.isArray(binding.steps) && binding.steps.length > 0) {
-      if (!this.capabilitiesProvider) {
-        return {
-          ok: false,
-          action: "workflow",
-          error: "AppCapabilitiesManager is not available."
-        };
-      }
-      const results = [];
-      const stepRecords = [];
-      for (const step of binding.steps) {
-        const perm = this.capabilitiesProvider.canAppInvoke(
-          binding.appId,
-          step.appId,
-          step.action
-        );
-        if (!perm.allowed) {
-          const reason = perm.reason || `Workflow step "${step.appId}/${step.action}" is not allowed for app "${binding.appId}".`;
-          console.warn(`[dsh-app-center] hotkey workflow "${binding.id}" blocked: ${reason}`);
-          return {
-            ok: false,
-            action: "workflow",
-            results,
-            error: reason
-          };
-        }
-        const resolvedInput = resolveWorkflowTemplate(step.input ?? {}, {
-          prev: stepRecords[stepRecords.length - 1],
-          steps: stepRecords
-        });
-        let outcome;
+    const hasInputs = Array.isArray(binding.inputs) && binding.inputs.length > 0;
+    const hasSteps = Array.isArray(binding.steps) && binding.steps.length > 0;
+    if (!hasInputs && !hasSteps) {
+      if (binding.action === "toggle-floating") {
         try {
-          outcome = await this.capabilitiesProvider.invokeCapability(
-            step.appId,
-            step.action,
-            resolvedInput,
-            { autoWake: true },
-            signal
-          );
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          console.warn(
-            `[dsh-app-center] hotkey workflow "${binding.id}" step ${step.appId}/${step.action} threw: ${message}`
-          );
-          return {
-            ok: false,
-            action: "workflow",
-            results,
-            error: message
-          };
+          await this.toggleAppFloating(binding.appId);
+        } catch {
         }
-        results.push(outcome);
-        stepRecords.push({
-          appId: step.appId,
-          action: step.action,
-          ok: outcome.ok,
-          result: outcome.result,
-          error: outcome.error
-        });
-        if (!outcome.ok) {
-          const message = outcome.error || `Workflow step "${step.appId}/${step.action}" failed.`;
-          console.warn(`[dsh-app-center] hotkey workflow "${binding.id}" failed: ${message}`);
-          return {
-            ok: false,
-            action: "workflow",
-            results,
-            error: message
-          };
-        }
+        return { ok: true, action: "toggle-floating" };
       }
-      return { ok: true, action: "workflow", results };
-    }
-    if (binding.action === "toggle-floating") {
-      try {
-        await this.toggleAppFloating(binding.appId);
-      } catch {
-      }
-      return { ok: true, action: "toggle-floating" };
-    }
-    if (binding.action === "focus-app") {
-      const manifest = this.registry.readManifest(binding.appId);
-      if (manifest) {
-        const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir);
-        if (manifest.displayMode === "app" && existsSync6(bundlePath)) {
-          try {
-            launchBundle(bundlePath);
-          } catch {
+      if (binding.action === "focus-app") {
+        const manifest = this.registry.readManifest(binding.appId);
+        if (manifest) {
+          const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir);
+          if (manifest.displayMode === "app" && existsSync6(bundlePath)) {
+            try {
+              launchBundle(bundlePath);
+            } catch {
+            }
+          } else {
+            const nav = this.registry.writePendingNav({ view: "detail", appId: binding.appId });
+            this.onPendingNav?.(nav);
           }
-        } else {
-          const nav = this.registry.writePendingNav({ view: "detail", appId: binding.appId });
-          this.onPendingNav?.(nav);
+        }
+        return { ok: true, action: "focus-app" };
+      }
+      return { ok: true, action: binding.action };
+    }
+    const session = this.createHotkeyRunSession(binding);
+    const collected = await this.collectHotkeyInputs(session);
+    if (collected.outcome === "cancelled") {
+      this.disposeHotkeyRunSession(session);
+      this.hotkeyRuns.delete(session.runId);
+      return { ok: true, action: binding.action, skipped: true };
+    }
+    if (collected.outcome === "permission_required") {
+      await this.openHotkeyRunnerPanel(session, 220);
+      return {
+        ok: false,
+        action: binding.action,
+        runId: session.runId,
+        error: session.state.error
+      };
+    }
+    const needsInteractiveInput = session.state.inputs.includes("prompt") || session.state.inputs.includes("voice");
+    if (needsInteractiveInput) {
+      session.state.status = "awaiting_input";
+      session.state.hudMode = false;
+      this.emitHotkeyRunState(session);
+      await this.openHotkeyRunnerPanel(session, 204);
+      return {
+        ok: true,
+        action: binding.action,
+        runId: session.runId
+      };
+    }
+    if (this.helperManager) {
+      await this.openHotkeyRunnerPanel(session, session.state.hudMode ? 76 : 360);
+    }
+    return await this.runHotkeySessionSteps(session, signal);
+  }
+  renderHotkeyRunnerHtml(runId, token, themeParam, langParam) {
+    const theme = themeParam === "dark" ? "dark" : themeParam === "light" ? "light" : "auto";
+    const lang = langParam === "en" ? "en" : "zh";
+    const configJson = JSON.stringify({
+      runId,
+      token,
+      httpUrl: `http://${this.host}:${this.boundPort}`,
+      theme,
+      lang
+    }).replace(/</g, "\\u003c");
+    const scriptSrc = `/v1/ui/hotkey-runner.js?runId=${encodeURIComponent(runId)}&token=${encodeURIComponent(token)}`;
+    return [
+      "<!doctype html>",
+      `<html lang="${lang === "en" ? "en" : "zh-CN"}"${theme !== "auto" ? ` data-theme="${theme}"` : ""}>`,
+      "<head>",
+      '  <meta charset="utf-8" />',
+      '  <meta name="viewport" content="width=device-width, initial-scale=1" />',
+      "  <title>DSH Hotkey Runner</title>",
+      "  <style>",
+      "    :root {",
+      "      color-scheme: light dark;",
+      "      --dsw-alias-bg-page: #ffffff;",
+      "      --dsw-alias-bg-layer: #f7f8fa;",
+      "      --dsw-alias-bg-elevated: #ffffff;",
+      "      --dsw-alias-bg-subtle: #f1f3f6;",
+      "      --dsw-alias-bg-hover: rgba(15, 23, 42, 0.05);",
+      "      --dsw-alias-text-primary: #111827;",
+      "      --dsw-alias-text-secondary: #4b5563;",
+      "      --dsw-alias-text-tertiary: #6b7280;",
+      "      --dsw-alias-border-primary: rgba(15, 23, 42, 0.12);",
+      "      --dsw-alias-border-subtle: rgba(15, 23, 42, 0.07);",
+      "      --dsw-alias-brand-primary: #4176e6;",
+      "      --dsw-alias-brand-primary-hover: #3567d4;",
+      "      --dsw-alias-brand-bg-subtle: rgba(65, 118, 230, 0.1);",
+      "      --dsw-alias-success-primary: #16a34a;",
+      "      --dsw-alias-success-bg: rgba(22, 163, 74, 0.1);",
+      "      --dsw-alias-warning-primary: #d97706;",
+      "      --dsw-alias-warning-bg: rgba(217, 119, 6, 0.1);",
+      "      --dsw-alias-danger-primary: #dc2626;",
+      "      --dsw-alias-danger-bg: rgba(220, 38, 38, 0.1);",
+      "      --dsw-radius-sm: 6px;",
+      "      --dsw-radius-md: 10px;",
+      "      --dsw-radius-lg: 14px;",
+      "      --dsw-elevation-md: 0 10px 32px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);",
+      "    }",
+      "    @media (prefers-color-scheme: dark) {",
+      '      :root:not([data-theme="light"]) {',
+      "        --dsw-alias-bg-page: #181a1f;",
+      "        --dsw-alias-bg-layer: #1f2229;",
+      "        --dsw-alias-bg-elevated: #232730;",
+      "        --dsw-alias-bg-subtle: #282c36;",
+      "        --dsw-alias-bg-hover: rgba(255, 255, 255, 0.06);",
+      "        --dsw-alias-text-primary: #f3f4f6;",
+      "        --dsw-alias-text-secondary: #b4bcc8;",
+      "        --dsw-alias-text-tertiary: #8b95a5;",
+      "        --dsw-alias-border-primary: rgba(255, 255, 255, 0.12);",
+      "        --dsw-alias-border-subtle: rgba(255, 255, 255, 0.07);",
+      "        --dsw-alias-brand-primary: #7aaaff;",
+      "        --dsw-alias-brand-primary-hover: #90b9ff;",
+      "        --dsw-alias-brand-bg-subtle: rgba(122, 170, 255, 0.14);",
+      "        --dsw-alias-success-primary: #4ade80;",
+      "        --dsw-alias-success-bg: rgba(74, 222, 128, 0.14);",
+      "        --dsw-alias-warning-primary: #fbbf24;",
+      "        --dsw-alias-warning-bg: rgba(251, 191, 36, 0.14);",
+      "        --dsw-alias-danger-primary: #f87171;",
+      "        --dsw-alias-danger-bg: rgba(248, 113, 113, 0.14);",
+      "        --dsw-elevation-md: 0 14px 36px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(0, 0, 0, 0.25);",
+      "      }",
+      "    }",
+      '    :root[data-theme="dark"] {',
+      "      --dsw-alias-bg-page: #181a1f;",
+      "      --dsw-alias-bg-layer: #1f2229;",
+      "      --dsw-alias-bg-elevated: #232730;",
+      "      --dsw-alias-bg-subtle: #282c36;",
+      "      --dsw-alias-bg-hover: rgba(255, 255, 255, 0.06);",
+      "      --dsw-alias-text-primary: #f3f4f6;",
+      "      --dsw-alias-text-secondary: #b4bcc8;",
+      "      --dsw-alias-text-tertiary: #8b95a5;",
+      "      --dsw-alias-border-primary: rgba(255, 255, 255, 0.12);",
+      "      --dsw-alias-border-subtle: rgba(255, 255, 255, 0.07);",
+      "      --dsw-alias-brand-primary: #7aaaff;",
+      "      --dsw-alias-brand-primary-hover: #90b9ff;",
+      "      --dsw-alias-brand-bg-subtle: rgba(122, 170, 255, 0.14);",
+      "      --dsw-alias-success-primary: #4ade80;",
+      "      --dsw-alias-success-bg: rgba(74, 222, 128, 0.14);",
+      "      --dsw-alias-warning-primary: #fbbf24;",
+      "      --dsw-alias-warning-bg: rgba(251, 191, 36, 0.14);",
+      "      --dsw-alias-danger-primary: #f87171;",
+      "      --dsw-alias-danger-bg: rgba(248, 113, 113, 0.14);",
+      "      --dsw-elevation-md: 0 14px 36px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(0, 0, 0, 0.25);",
+      "    }",
+      '    html, body, #root { margin: 0; padding: 0; width: 100%; background: transparent; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif; }',
+      "  </style>",
+      "</head>",
+      "<body>",
+      '  <div id="root"></div>',
+      `  <script>window.__DSH_HOTKEY_RUNNER_CONFIG__ = ${configJson};</script>`,
+      `  <script src="${scriptSrc}"></script>`,
+      "</body>",
+      "</html>"
+    ].join("\n");
+  }
+  async handleHotkeyRunnerHttp(req, res, method, pathname, url, signal) {
+    if (method === "GET" && pathname === "/v1/ui/hotkey-runner") {
+      const runId2 = (url.searchParams.get("runId") ?? "").trim();
+      const token2 = this.extractRunnerToken(req, url);
+      const session2 = this.verifyRunnerToken(runId2, token2);
+      if (!session2) {
+        this.sendJson(res, 401, { ok: false, error: "Unauthorized runner session." });
+        return true;
+      }
+      const theme = (url.searchParams.get("theme") ?? "auto").trim();
+      const lang = (url.searchParams.get("lang") ?? "zh").trim();
+      const html = this.renderHotkeyRunnerHtml(runId2, token2, theme, lang);
+      this.setCorsHeaders(res);
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Length": Buffer.byteLength(html),
+        "Cache-Control": "no-store"
+      });
+      res.end(html);
+      return true;
+    }
+    if (method === "GET" && pathname === "/v1/ui/hotkey-runner.js") {
+      const runId2 = (url.searchParams.get("runId") ?? "").trim();
+      const token2 = this.extractRunnerToken(req, url);
+      if (!this.verifyRunnerToken(runId2, token2)) {
+        this.sendJson(res, 401, { ok: false, error: "Unauthorized runner bundle request." });
+        return true;
+      }
+      const bundlePath = join5(this.registry.pluginRoot, "hotkey-runner.js");
+      if (!existsSync6(bundlePath)) {
+        this.sendJson(res, 404, {
+          ok: false,
+          error: "hotkey-runner.js bundle not found. Run npm run build."
+        });
+        return true;
+      }
+      const js = readFileSync5(bundlePath, "utf8");
+      this.setCorsHeaders(res);
+      res.writeHead(200, {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Content-Length": Buffer.byteLength(js),
+        "Cache-Control": "no-store"
+      });
+      res.end(js);
+      return true;
+    }
+    const match = /^\/v1\/hotkey-runner\/([^/]+)(?:\/(.*))?$/.exec(pathname);
+    if (!match) return false;
+    const runId = decodeURIComponent(match[1]);
+    const sub = (match[2] ?? "").replace(/\/+$/, "");
+    const token = this.extractRunnerToken(req, url);
+    const session = this.verifyRunnerToken(runId, token);
+    if (!session) {
+      this.sendJson(res, 401, { ok: false, error: "Unauthorized or expired hotkey runner session." });
+      return true;
+    }
+    if (method === "GET" && sub === "") {
+      this.sendJson(res, 200, { ok: true, state: session.state });
+      return true;
+    }
+    if (method === "GET" && sub === "events") {
+      this.setCorsHeaders(res);
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive"
+      });
+      session.sseClients.add(res);
+      res.write(`event: state
+data: ${JSON.stringify(session.state)}
+
+`);
+      const ping = setInterval(() => {
+        if (res.writableEnded || res.destroyed) return;
+        try {
+          res.write(": ping\n\n");
+        } catch {
+        }
+      }, 15e3);
+      if (typeof ping.unref === "function") ping.unref();
+      const cleanup = () => {
+        clearInterval(ping);
+        session.sseClients.delete(res);
+      };
+      req.once("close", cleanup);
+      res.once("close", cleanup);
+      return true;
+    }
+    if (method === "POST" && sub === "submit") {
+      const body = await this.readJsonBody(req);
+      if (typeof body.text === "string") {
+        session.state.collected.text = body.text.trim();
+      }
+      if (Array.isArray(body.removeImageIndexes) && body.removeImageIndexes.length > 0) {
+        const removeSet = new Set(
+          body.removeImageIndexes.filter((n) => typeof n === "number")
+        );
+        session.state.collected.images = session.state.collected.images.filter((img) => !removeSet.has(img.index)).map((img, idx) => ({ ...img, index: idx }));
+      }
+      if (body.clearClipboard === true) {
+        session.state.collected.clipboard = void 0;
+        session.state.collected.files = void 0;
+      }
+      if (body.clearSelection === true) {
+        session.state.collected.selection = void 0;
+      }
+      session.state.status = "running";
+      this.emitHotkeyRunState(session);
+      void this.runHotkeySessionSteps(session).catch(() => {
+      });
+      this.sendJson(res, 200, { ok: true, state: session.state });
+      return true;
+    }
+    if (method === "POST" && sub === "followup") {
+      const body = await this.readJsonBody(req);
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text) {
+        this.sendJson(res, 400, { ok: false, error: "text is required for follow-up." });
+        return true;
+      }
+      const userMsg = {
+        id: randomUUID(),
+        role: "user",
+        text,
+        createdAt: Date.now()
+      };
+      const assistantMsg = {
+        id: randomUUID(),
+        role: "assistant",
+        text: "",
+        streaming: true,
+        createdAt: Date.now()
+      };
+      session.state.messages.push(userMsg, assistantMsg);
+      session.state.status = "streaming";
+      session.state.hudMode = false;
+      session.state.error = void 0;
+      this.emitHotkeyRunState(session);
+      const llmMessages = session.state.messages.slice(0, -1).map((m) => ({
+        role: m.role,
+        content: m.text
+      }));
+      const images = session.state.collected.images.length > 0 ? session.state.collected.images.slice(0, MAX_DIRECT_LLM_IMAGES).map((img) => img.dataUrl) : void 0;
+      const ac = new AbortController();
+      session.abortController = ac;
+      void (async () => {
+        try {
+          const llmRes = await this.streamLlmDirect(
+            {
+              role: "primary",
+              messages: llmMessages,
+              ...images ? { images } : {},
+              allowImageFallback: true,
+              signal: ac.signal
+            },
+            (chunk) => {
+              if (chunk.type === "text-delta" && typeof chunk.text === "string") {
+                assistantMsg.text += chunk.text;
+                session.state.outputText = assistantMsg.text;
+                this.emitHotkeyRunState(session, { throttle: true });
+              }
+            }
+          );
+          if (!assistantMsg.text && llmRes.text) {
+            assistantMsg.text = llmRes.text;
+            session.state.outputText = llmRes.text;
+          }
+          assistantMsg.streaming = false;
+          session.state.status = "completed";
+          this.emitHotkeyRunState(session);
+        } catch (err) {
+          assistantMsg.streaming = false;
+          session.state.status = "error";
+          session.state.error = err instanceof Error ? err.message : String(err);
+          this.emitHotkeyRunState(session);
+        }
+      })();
+      this.sendJson(res, 200, { ok: true, state: session.state });
+      return true;
+    }
+    if (method === "POST" && sub === "delegate") {
+      const body = await this.readJsonBody(req);
+      const customPrompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+      const customTitle = typeof body.title === "string" ? body.title.trim() : void 0;
+      const contextLines = [];
+      if (session.state.collected.selection) {
+        contextLines.push(`\u3010\u9009\u4E2D\u6587\u672C\u3011
+${session.state.collected.selection}`);
+      }
+      if (session.state.collected.clipboard?.text) {
+        contextLines.push(`\u3010\u526A\u8D34\u677F\u6587\u672C\u3011
+${session.state.collected.clipboard.text}`);
+      }
+      if (session.state.collected.files?.length) {
+        contextLines.push(`\u3010\u6587\u4EF6\u3011
+${session.state.collected.files.join("\n")}`);
+      }
+      if (session.state.messages.length > 0) {
+        const transcript = session.state.messages.filter((m) => m.text.trim()).map((m) => `${m.role === "user" ? "\u7528\u6237" : "\u52A9\u624B"}\uFF1A${m.text}`).join("\n\n");
+        if (transcript) {
+          contextLines.push(`\u3010\u6D6E\u7A97\u5BF9\u8BDD\u8BB0\u5F55\u3011
+${transcript}`);
         }
       }
-      return { ok: true, action: "focus-app" };
+      const finalPrompt = customPrompt || session.state.collected.text || session.state.messages[0]?.text || session.binding.prompt || session.state.bindingLabel || "\u8BF7\u7EE7\u7EED\u6DF1\u5165\u5904\u7406\u4E0A\u8FF0\u5185\u5BB9";
+      try {
+        const delegated = await this.delegateSessionFromHotkey(session.binding.appId, {
+          title: customTitle || session.state.bindingLabel,
+          prompt: finalPrompt,
+          contextSummary: contextLines.join("\n\n") || void 0,
+          images: session.state.collected.images,
+          autoOpen: true
+        });
+        session.state.delegatedSessionId = delegated.sessionId;
+        session.state.summaryText = "\u5DF2\u8F6C\u5165 DSH \u4E3B\u4F1A\u8BDD";
+        this.emitHotkeyRunState(session);
+        if (this.helperManager) {
+          await this.helperManager.floatingClose(HOTKEY_RUNNER_APP_ID).catch(() => {
+          });
+        }
+        this.disposeHotkeyRunSession(session);
+        this.sendJson(res, 200, {
+          ok: true,
+          sessionId: delegated.sessionId,
+          state: session.state
+        });
+      } catch (err) {
+        this.sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err)
+        });
+      }
+      return true;
     }
-    return { ok: true, action: binding.action };
+    if (method === "POST" && sub === "retry") {
+      if (session.state.status === "permission_required") {
+        const collected = await this.collectHotkeyInputs(session);
+        if (collected.outcome === "cancelled") {
+          if (this.helperManager) {
+            await this.helperManager.floatingClose(HOTKEY_RUNNER_APP_ID).catch(() => {
+            });
+          }
+          this.disposeHotkeyRunSession(session);
+          this.sendJson(res, 200, { ok: true, state: session.state });
+          return true;
+        }
+        if (collected.outcome === "permission_required") {
+          this.sendJson(res, 200, { ok: true, state: session.state });
+          return true;
+        }
+        const needsInteractiveInput = session.state.inputs.includes("prompt") || session.state.inputs.includes("voice");
+        if (needsInteractiveInput) {
+          session.state.status = "awaiting_input";
+          this.emitHotkeyRunState(session);
+          this.sendJson(res, 200, { ok: true, state: session.state });
+          return true;
+        }
+      }
+      session.state.status = "running";
+      this.emitHotkeyRunState(session);
+      void this.runHotkeySessionSteps(session).catch(() => {
+      });
+      this.sendJson(res, 200, { ok: true, state: session.state });
+      return true;
+    }
+    if (method === "POST" && sub === "copy") {
+      const body = await this.readJsonBody(req);
+      const text = typeof body.text === "string" ? body.text : session.state.outputText;
+      if (this.helperManager) {
+        await this.helperManager.writeClipboard(text);
+      }
+      this.sendJson(res, 200, { ok: true });
+      return true;
+    }
+    if (method === "POST" && sub === "permission/open") {
+      const body = await this.readJsonBody(req);
+      const perm = body.permission === "microphone" || body.permission === "screen-recording" || body.permission === "accessibility" ? body.permission : session.state.missingPermission ?? "screen-recording";
+      if (this.helperManager) {
+        await this.helperManager.openPermissionSettings(perm);
+      }
+      this.sendJson(res, 200, { ok: true, permission: perm });
+      return true;
+    }
+    if (method === "POST" && sub === "voice/start") {
+      if (!this.helperManager) {
+        this.sendJson(res, 503, { ok: false, error: "HelperManager is unavailable." });
+        return true;
+      }
+      try {
+        const started = await this.helperManager.micStart();
+        this.sendJson(res, 200, { ok: true, ...started.recordingId ? { recordingId: started.recordingId } : {} });
+      } catch (err) {
+        this.sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err)
+        });
+      }
+      return true;
+    }
+    if ((method === "GET" || method === "POST") && sub === "voice/level") {
+      if (!this.helperManager) {
+        this.sendJson(res, 503, { ok: false, error: "HelperManager is unavailable." });
+        return true;
+      }
+      try {
+        const lv = await this.helperManager.micLevel();
+        this.sendJson(res, 200, lv);
+      } catch (err) {
+        this.sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err)
+        });
+      }
+      return true;
+    }
+    if (method === "POST" && sub === "voice/stop") {
+      if (!this.helperManager) {
+        this.sendJson(res, 503, { ok: false, error: "HelperManager is unavailable." });
+        return true;
+      }
+      try {
+        const stopped = await this.helperManager.micStop();
+        const speech = getHostService(this.ctx, "speechController");
+        if (!speech) {
+          this.sendJson(res, 503, {
+            ok: false,
+            error: "DSH speechController (STT) is not available."
+          });
+          return true;
+        }
+        const tr = await speech.transcribe(
+          {
+            audioBase64: stopped.wavBase64
+          },
+          signal
+        );
+        const text = typeof tr?.text === "string" ? tr.text.trim() : typeof tr?.transcript === "string" ? String(tr.transcript).trim() : "";
+        this.sendJson(res, 200, {
+          ok: true,
+          text,
+          durationMs: stopped.durationMs ?? 0
+        });
+      } catch (err) {
+        this.sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err)
+        });
+      }
+      return true;
+    }
+    if (method === "POST" && sub === "voice/cancel") {
+      if (this.helperManager) {
+        await this.helperManager.micCancel().catch(() => {
+        });
+      }
+      this.sendJson(res, 200, { ok: true });
+      return true;
+    }
+    if (method === "POST" && sub === "resize") {
+      if (session.closed) {
+        this.sendJson(res, 200, { ok: false });
+        return true;
+      }
+      const body = await this.readJsonBody(req);
+      const height = Math.max(56, Math.min(720, Number(body.height) || 180));
+      const width = Math.max(360, Math.min(820, Number(body.width) || 580));
+      if (this.helperManager) {
+        await this.helperManager.floatingResize({
+          appId: HOTKEY_RUNNER_APP_ID,
+          width,
+          height,
+          animate: body.animate !== false
+        }).catch(() => {
+        });
+      }
+      this.sendJson(res, 200, { ok: true });
+      return true;
+    }
+    if (method === "POST" && sub === "close") {
+      if (!session.closed && this.helperManager) {
+        await this.helperManager.floatingClose(HOTKEY_RUNNER_APP_ID).catch(() => {
+        });
+      }
+      this.disposeHotkeyRunSession(session);
+      this.sendJson(res, 200, { ok: true });
+      return true;
+    }
+    this.sendJson(res, 404, { ok: false, error: `Unknown hotkey runner route: ${method} ${pathname}` });
+    return true;
   }
   hasAppWsClient(appId) {
     for (const client of this.wsClients) {
@@ -9479,6 +10857,10 @@ ${promptText}` : promptText;
       }
     }
     this.buildPanels.clear();
+    for (const session of [...this.hotkeyRuns.values()]) {
+      this.disposeHotkeyRunSession(session);
+    }
+    this.hotkeyRuns.clear();
     if (this.server) {
       const srv = this.server;
       this.server = null;
@@ -9917,30 +11299,52 @@ ${promptText}` : promptText;
             enabled: true
           };
           handledAction = effectiveBinding.action;
-          await this.executeHotkeyBinding(effectiveBinding, signal);
+          const execRes = await this.executeHotkeyBinding(effectiveBinding);
           this.onHotkeyTriggered?.({
             bindingId: effectiveBinding.id,
             appId: targetAppId,
             action: effectiveBinding.action,
             shortcut: typeof body.shortcut === "string" ? body.shortcut : effectiveBinding.shortcut
           });
-          this.broadcastToApp(targetAppId, {
-            type: "hotkey:triggered",
-            bindingId: effectiveBinding.id,
-            id: effectiveBinding.id,
-            appId: targetAppId,
-            action: effectiveBinding.action,
-            shortcut: typeof body.shortcut === "string" ? body.shortcut : effectiveBinding.shortcut,
-            phase: body.phase ?? "down"
+          if (targetAppId !== SYSTEM_HOTKEY_APP_ID) {
+            this.broadcastToApp(targetAppId, {
+              type: "hotkey:triggered",
+              bindingId: effectiveBinding.id,
+              id: effectiveBinding.id,
+              appId: targetAppId,
+              action: effectiveBinding.action,
+              shortcut: typeof body.shortcut === "string" ? body.shortcut : effectiveBinding.shortcut,
+              phase: body.phase ?? "down"
+            });
+          }
+          this.sendJson(res, 200, {
+            ok: true,
+            type: evType,
+            handledAction,
+            ...execRes.runId ? { runId: execRes.runId } : {},
+            ...execRes.skipped ? { skipped: true } : {}
           });
+          return;
         } else if (evType === "floating:closed" && targetAppId) {
-          this.broadcastToApp(targetAppId, {
-            type: "floating:closed",
-            appId: targetAppId
-          });
+          if (targetAppId === HOTKEY_RUNNER_APP_ID) {
+            for (const sess of [...this.hotkeyRuns.values()]) {
+              if (sess.panelOpened && !sess.closed) {
+                this.disposeHotkeyRunSession(sess);
+              }
+            }
+          } else {
+            this.broadcastToApp(targetAppId, {
+              type: "floating:closed",
+              appId: targetAppId
+            });
+          }
         }
         this.sendJson(res, 200, { ok: true, type: evType, handledAction });
         return;
+      }
+      if (pathname === "/v1/ui/hotkey-runner" || pathname === "/v1/ui/hotkey-runner.js" || pathname.startsWith("/v1/hotkey-runner/")) {
+        const handled = await this.handleHotkeyRunnerHttp(req, res, method, pathname, url, signal);
+        if (handled) return;
       }
       const auth = this.authenticateRequest(req, url);
       if (!auth) {
@@ -12324,7 +13728,7 @@ ${promptText}` : promptText;
 
 // src/host/helper-manager.ts
 import { spawn as spawn3, spawnSync as spawnSync3 } from "node:child_process";
-import { createHash as createHash3, randomBytes as randomBytes2, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+import { createHash as createHash3, randomBytes as randomBytes3, timingSafeEqual as timingSafeEqual3 } from "node:crypto";
 import {
   chmodSync as chmodSync4,
   copyFileSync as copyFileSync2,
@@ -12429,7 +13833,7 @@ var HelperManager = class {
       } catch {
       }
     }
-    const token = randomBytes2(32).toString("base64url");
+    const token = randomBytes3(32).toString("base64url");
     mkdirSync5(dirname4(this.tokenFilePath), { recursive: true });
     writeFileSync5(this.tokenFilePath, token + "\n", { encoding: "utf8", mode: 384 });
     try {
@@ -12444,7 +13848,7 @@ var HelperManager = class {
     const a = Buffer.from(expected, "utf8");
     const b = Buffer.from(candidate, "utf8");
     if (a.length !== b.length) return false;
-    return timingSafeEqual2(a, b);
+    return timingSafeEqual3(a, b);
   }
   getLastHotkeyConflicts() {
     return [...this.lastConflicts];
@@ -12683,7 +14087,7 @@ var HelperManager = class {
     });
     return this.ensureInFlight;
   }
-  async requestHelper(method, path, body) {
+  async requestHelperRaw(method, path, body) {
     let baseUrl = this.mockControlBaseUrl;
     let token = this.getHelperToken();
     if (!baseUrl) {
@@ -12719,11 +14123,19 @@ var HelperManager = class {
         parsed = { raw: text };
       }
     }
-    if (!res.ok) {
-      const errMsg = typeof parsed.error === "string" ? parsed.error : `Helper HTTP ${res.status} on ${method} ${path}`;
+    return { status: res.status, ok: res.ok, data: parsed };
+  }
+  async requestHelper(method, path, body) {
+    const { status, ok, data } = await this.requestHelperRaw(
+      method,
+      path,
+      body
+    );
+    if (!ok) {
+      const errMsg = typeof data.error === "string" ? data.error : `Helper HTTP ${status} on ${method} ${path}`;
       throw new Error(errMsg);
     }
-    return parsed;
+    return data;
   }
   async getStatus(options) {
     if (this.mockControlBaseUrl) {
@@ -12737,6 +14149,7 @@ var HelperManager = class {
           bundlePath: this.bundlePath,
           binarySha: "mock-sha",
           micPermission: h.micPermission ?? "unknown",
+          ...typeof h.screenRecordingGranted === "boolean" ? { screenRecordingGranted: h.screenRecordingGranted } : {},
           accessibilityTrusted: Boolean(h.accessibilityTrusted),
           hotkeys: Array.isArray(h.hotkeys) ? h.hotkeys.map(
             (item) => item && typeof item === "object" && "id" in item ? String(item.id ?? "") : String(item)
@@ -12801,6 +14214,7 @@ var HelperManager = class {
       bundlePath: this.bundlePath,
       binarySha: installedSha ?? rt.binarySha,
       micPermission: health.micPermission === "authorized" || health.micPermission === "denied" || health.micPermission === "notDetermined" ? health.micPermission : "unknown",
+      ...typeof health.screenRecordingGranted === "boolean" ? { screenRecordingGranted: health.screenRecordingGranted } : {},
       accessibilityTrusted: Boolean(health.accessibilityTrusted),
       hotkeys: Array.isArray(health.hotkeys) ? health.hotkeys.map(
         (item) => item && typeof item === "object" && "id" in item ? String(item.id ?? "") : String(item)
@@ -12852,6 +14266,76 @@ var HelperManager = class {
   }
   async floatingClose(appId) {
     return await this.requestHelper("POST", "/helper/floating/close", { appId });
+  }
+  async openPermissionSettings(permission) {
+    const res = await this.requestHelper(
+      "POST",
+      "/helper/permissions/open",
+      { permission }
+    );
+    return {
+      ok: Boolean(res.ok ?? true),
+      permission: res.permission ?? permission
+    };
+  }
+  async captureScreen(mode, maxDimension = 1920) {
+    const { status, ok, data } = await this.requestHelperRaw(
+      "POST",
+      "/helper/capture/screen",
+      { mode, maxDimension }
+    );
+    if (!ok) {
+      return {
+        ok: false,
+        code: typeof data.code === "string" ? data.code : status === 403 ? "PERMISSION_DENIED" : "CAPTURE_FAILED",
+        permission: data.permission === "screen-recording" || data.permission === "accessibility" || data.permission === "microphone" ? data.permission : status === 403 ? "screen-recording" : void 0,
+        error: typeof data.error === "string" ? data.error : `Screen capture failed (HTTP ${status}).`
+      };
+    }
+    return {
+      ...data,
+      ok: Boolean(data.ok ?? true)
+    };
+  }
+  async readClipboard() {
+    const data = await this.requestHelper(
+      "GET",
+      "/helper/clipboard/read"
+    );
+    const kind = data.kind === "image" || data.kind === "files" || data.kind === "text" || data.kind === "empty" ? data.kind : "empty";
+    return {
+      ok: Boolean(data.ok ?? true),
+      kind,
+      ...typeof data.text === "string" ? { text: data.text } : {},
+      ...typeof data.imageDataUrl === "string" ? { imageDataUrl: data.imageDataUrl } : {},
+      ...typeof data.imageMimeType === "string" ? { imageMimeType: data.imageMimeType } : {},
+      ...Array.isArray(data.files) ? { files: data.files.filter((f) => typeof f === "string") } : {}
+    };
+  }
+  async writeClipboard(text) {
+    const res = await this.requestHelper("POST", "/helper/clipboard/write", {
+      text: String(text ?? "")
+    });
+    return { ok: Boolean(res.ok ?? true) };
+  }
+  async captureSelection() {
+    const { status, ok, data } = await this.requestHelperRaw(
+      "POST",
+      "/helper/capture/selection",
+      {}
+    );
+    if (!ok) {
+      return {
+        ok: false,
+        code: typeof data.code === "string" ? data.code : status === 403 ? "PERMISSION_DENIED" : "SELECTION_FAILED",
+        permission: data.permission === "accessibility" || data.permission === "screen-recording" || data.permission === "microphone" ? data.permission : status === 403 ? "accessibility" : void 0,
+        error: typeof data.error === "string" ? data.error : `Selection capture failed (HTTP ${status}).`
+      };
+    }
+    return {
+      ...data,
+      ok: Boolean(data.ok ?? true)
+    };
   }
   dispose() {
     if (this.child && !this.child.killed && this.child.exitCode === null) {
@@ -15542,8 +17026,8 @@ __decorateElement(_init3, 1, "getModelCatalog", _getModelCatalog_dec, AppCenterB
 __decorateElement(_init3, 1, "selectSessionModel", _selectSessionModel_dec, AppCenterBuildsService);
 __decorateElement(_init3, 1, "listHiddenSessionIds", _listHiddenSessionIds_dec, AppCenterBuildsService);
 __decoratorMetadata(_init3, AppCenterBuildsService);
-var _planHotkeyWorkflow_dec, _closeAppFloating_dec, _openAppFloating_dec, _removeHotkey_dec, _setHotkey_dec, _listHotkeys_dec, _ensureHelperInstalled_dec, _getHelperStatus_dec, _a4, _init4;
-var AppCenterHelperService = class extends (_a4 = TypertRemoteService, _getHelperStatus_dec = [Remote], _ensureHelperInstalled_dec = [Remote], _listHotkeys_dec = [Remote], _setHotkey_dec = [Remote], _removeHotkey_dec = [Remote], _openAppFloating_dec = [Remote], _closeAppFloating_dec = [Remote], _planHotkeyWorkflow_dec = [Remote], _a4) {
+var _planHotkeyWorkflow_dec, _openHelperPermission_dec, _testHotkey_dec, _closeAppFloating_dec, _openAppFloating_dec, _removeHotkey_dec, _setHotkey_dec, _listHotkeys_dec, _ensureHelperInstalled_dec, _getHelperStatus_dec, _a4, _init4;
+var AppCenterHelperService = class extends (_a4 = TypertRemoteService, _getHelperStatus_dec = [Remote], _ensureHelperInstalled_dec = [Remote], _listHotkeys_dec = [Remote], _setHotkey_dec = [Remote], _removeHotkey_dec = [Remote], _openAppFloating_dec = [Remote], _closeAppFloating_dec = [Remote], _testHotkey_dec = [Remote], _openHelperPermission_dec = [Remote], _planHotkeyWorkflow_dec = [Remote], _a4) {
   constructor(ctx, deps) {
     super(ctx, "appCenterHelper", { namespace: "appCenterHelper" });
     __runInitializers(_init4, 5, this);
@@ -15629,7 +17113,7 @@ var AppCenterHelperService = class extends (_a4 = TypertRemoteService, _getHelpe
       throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
     }
     return await this.deps.bridge.openAppFloating(appId, {
-      mode: request.mode === "capsule" || request.mode === "panel" ? request.mode : void 0,
+      mode: request.mode === "capsule" || request.mode === "panel" || request.mode === "spotlight" ? request.mode : void 0,
       width: typeof request.width === "number" ? request.width : void 0,
       height: typeof request.height === "number" ? request.height : void 0,
       x: typeof request.x === "number" ? request.x : void 0,
@@ -15645,52 +17129,177 @@ var AppCenterHelperService = class extends (_a4 = TypertRemoteService, _getHelpe
     }
     return await this.deps.bridge.closeAppFloating(appId);
   }
+  async testHotkey(request, signal) {
+    assertOwnerRemote(this.ctx, "appCenterHelper/testHotkey");
+    const id = typeof request?.id === "string" ? request.id.trim() : "";
+    if (!id) {
+      throw new RemoteError3("app-center/bad-request", "id is required.", { field: "id" });
+    }
+    const hotkeys = this.deps.registry.listHotkeys();
+    const binding = hotkeys.find((h) => h.id === id);
+    if (!binding) {
+      throw new RemoteError3("app-center/not-found", `Hotkey binding not found: "${id}"`, {});
+    }
+    const res = await this.deps.bridge.executeHotkeyBinding({ ...binding, enabled: true }, signal);
+    return {
+      ok: res.ok,
+      action: res.action,
+      ...res.runId ? { runId: res.runId } : {},
+      ...res.skipped ? { skipped: true } : {},
+      ...res.error ? { error: res.error } : {}
+    };
+  }
+  async openHelperPermission(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterHelper/openHelperPermission");
+    const permission = request?.permission;
+    if (permission !== "microphone" && permission !== "screen-recording" && permission !== "accessibility") {
+      throw new RemoteError3(
+        "app-center/bad-request",
+        'Invalid permission: expected "microphone", "screen-recording", or "accessibility".',
+        { field: "permission" }
+      );
+    }
+    if (this.deps.helperManager) {
+      try {
+        return await this.deps.helperManager.openPermissionSettings(permission);
+      } catch {
+      }
+    }
+    const paneUrl = permission === "microphone" ? "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone" : permission === "screen-recording" ? "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" : "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+    if (process.platform === "darwin" && process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL !== "1") {
+      await execFileAsync3("/usr/bin/open", [paneUrl]).catch(() => {
+      });
+    }
+    return { ok: true, permission };
+  }
   async planHotkeyWorkflow(request, signal) {
     assertOwnerRemote(this.ctx, "appCenterHelper/planHotkeyWorkflow");
-    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
     const instruction = typeof request?.instruction === "string" ? request.instruction.trim() : "";
-    if (!appId) {
-      throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
-    }
     if (!instruction) {
       throw new RemoteError3("app-center/bad-request", "instruction is required.", {
         field: "instruction"
       });
     }
-    const manifest = this.deps.registry.readManifest(appId);
-    if (!manifest) {
-      throw new RemoteError3("app-center/not-found", `App not found: "${appId}"`, { appId });
+    const rawAppId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const scope = request?.scope === "system" || rawAppId === SYSTEM_HOTKEY_APP_ID || !rawAppId ? "system" : "app";
+    const ownerAppId = scope === "system" ? SYSTEM_HOTKEY_APP_ID : rawAppId;
+    const ownerManifest = scope === "app" ? this.deps.registry.readManifest(ownerAppId) : null;
+    if (scope === "app" && !ownerManifest) {
+      throw new RemoteError3("app-center/not-found", `App not found: "${ownerAppId}"`, {
+        appId: ownerAppId
+      });
     }
-    const callableCaps = this.deps.capabilities.listCapabilitiesForApp(appId);
-    if (callableCaps.length === 0) {
-      throw new RemoteError3(
-        "app-center/bad-request",
-        "No exposed capabilities available to compose for this app.",
-        { field: "appId" }
-      );
-    }
-    const allowedMap = /* @__PURE__ */ new Map();
+    const validInputSet = new Set(ALL_HOTKEY_INPUT_SOURCES);
+    const inputsHint = Array.isArray(request?.inputsHint) ? [...new Set(request.inputsHint.filter((x) => validInputSet.has(x)))] : [];
+    const installedApps = this.deps.registry.listAppIds().map((id) => this.deps.registry.readManifest(id)).filter((m) => Boolean(m)).map((m) => ({
+      appId: m.id,
+      name: m.name,
+      description: m.description,
+      hasFloating: Boolean(m.runtime?.floating?.enabled)
+    }));
+    const installedAppMap = new Map(installedApps.map((a) => [a.appId, a]));
+    const callableCaps = scope === "system" ? this.deps.capabilities.listExposedCapabilities().filter((c) => c.exposure.allowOtherApps !== false) : this.deps.capabilities.listCapabilitiesForApp(ownerAppId);
+    const allowedCapMap = /* @__PURE__ */ new Map();
     for (const cap of callableCaps) {
-      allowedMap.set(`${cap.appId}::${cap.action}`, cap);
+      allowedCapMap.set(`${cap.appId}::${cap.action}`, cap);
     }
+    const sanitizeInputs = (raw) => {
+      if (!Array.isArray(raw)) return [...inputsHint];
+      const out = [];
+      const seen = /* @__PURE__ */ new Set();
+      for (const item of raw) {
+        if (typeof item !== "string") continue;
+        const trimmed = item.trim();
+        if (!validInputSet.has(trimmed) || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+      if (!request?.existingBinding) {
+        for (const hint of inputsHint) {
+          if (!seen.has(hint)) {
+            seen.add(hint);
+            out.push(hint);
+          }
+        }
+      }
+      return out;
+    };
     const sanitizeSteps = (rawSteps) => {
       if (!Array.isArray(rawSteps)) return [];
       const steps = [];
       for (const item of rawSteps) {
         if (!item || typeof item !== "object" || Array.isArray(item)) continue;
         const rec = item;
-        const stepAppId = typeof rec.appId === "string" ? rec.appId.trim() : "";
-        const stepAction = typeof rec.action === "string" ? rec.action.trim() : "";
-        const allowed = allowedMap.get(`${stepAppId}::${stepAction}`);
-        if (!allowed) continue;
-        const input = rec.input && typeof rec.input === "object" && !Array.isArray(rec.input) ? rec.input : {};
-        const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim().slice(0, 60) : allowed.title || `${allowed.appName} \xB7 ${allowed.action}`;
-        steps.push({
-          appId: allowed.appId,
-          action: allowed.action,
-          input,
-          label
-        });
+        const rawKind = typeof rec.kind === "string" ? rec.kind.trim() : "";
+        const kind = rawKind === "ai-prompt" || rawKind === "delegate-dsh" || rawKind === "clipboard-write" || rawKind === "open-app" || rawKind === "toggle-floating" || rawKind === "app-capability" ? rawKind : "app-capability";
+        if (kind === "app-capability") {
+          const stepAppId = typeof rec.appId === "string" ? rec.appId.trim() : "";
+          const stepAction = typeof rec.action === "string" ? rec.action.trim() : "";
+          const allowed = allowedCapMap.get(`${stepAppId}::${stepAction}`);
+          if (!allowed) continue;
+          const input = rec.input && typeof rec.input === "object" && !Array.isArray(rec.input) ? rec.input : {};
+          const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim().slice(0, 60) : allowed.title || `${allowed.appName} \xB7 ${allowed.action}`;
+          steps.push({
+            kind: "app-capability",
+            appId: allowed.appId,
+            action: allowed.action,
+            input,
+            label
+          });
+          continue;
+        }
+        if (kind === "ai-prompt") {
+          const prompt = typeof rec.prompt === "string" ? rec.prompt.trim() : "";
+          if (!prompt) continue;
+          const systemPrompt2 = typeof rec.systemPrompt === "string" && rec.systemPrompt.trim() ? rec.systemPrompt.trim() : void 0;
+          const role = rec.role === "auxiliary" ? "auxiliary" : "primary";
+          const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim().slice(0, 60) : "AI \u5904\u7406";
+          steps.push({
+            kind: "ai-prompt",
+            prompt,
+            ...systemPrompt2 ? { systemPrompt: systemPrompt2 } : {},
+            ...typeof rec.includeImages === "boolean" ? { includeImages: rec.includeImages } : { includeImages: true },
+            ...typeof rec.showResult === "boolean" ? { showResult: rec.showResult } : { showResult: true },
+            role,
+            label
+          });
+          continue;
+        }
+        if (kind === "delegate-dsh") {
+          const prompt = typeof rec.prompt === "string" ? rec.prompt.trim() : "";
+          if (!prompt) continue;
+          const title = typeof rec.title === "string" && rec.title.trim() ? rec.title.trim().slice(0, 60) : void 0;
+          const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim().slice(0, 60) : "\u4EA4\u7ED9 DSH \u5904\u7406";
+          steps.push({
+            kind: "delegate-dsh",
+            prompt,
+            ...title ? { title } : {},
+            ...typeof rec.includeImages === "boolean" ? { includeImages: rec.includeImages } : { includeImages: true },
+            label
+          });
+          continue;
+        }
+        if (kind === "clipboard-write") {
+          const text = typeof rec.text === "string" && rec.text.trim() ? rec.text : "{{prev.text}}";
+          const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim().slice(0, 60) : "\u590D\u5236\u5230\u526A\u8D34\u677F";
+          steps.push({
+            kind: "clipboard-write",
+            text,
+            label
+          });
+          continue;
+        }
+        if (kind === "open-app" || kind === "toggle-floating") {
+          const targetId = typeof rec.appId === "string" ? rec.appId.trim() : "";
+          const appInfo = installedAppMap.get(targetId);
+          if (!appInfo) continue;
+          const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim().slice(0, 60) : kind === "open-app" ? `\u6253\u5F00 ${appInfo.name}` : `\u5207\u6362 ${appInfo.name} \u60AC\u6D6E\u7A97`;
+          steps.push({
+            kind,
+            appId: appInfo.appId,
+            label
+          });
+        }
       }
       return steps.slice(0, 8);
     };
@@ -15705,42 +17314,109 @@ var AppCenterHelperService = class extends (_a4 = TypertRemoteService, _getHelpe
       ...c.outputSchema ? { outputSchema: c.outputSchema } : {}
     }));
     const systemPrompt = [
-      "You compose macOS global shortcut workflows from a fixed list of exposed app capabilities.",
-      "Return ONLY a JSON object with shape:",
-      '{"label": string, "summary": string, "steps": [{"appId": string, "action": string, "label": string, "input": object}]}',
+      "You design macOS global hotkey workflows for DeepSeek Harness (DSH) App Center.",
+      "Return ONLY a valid JSON object with exact shape:",
+      "{",
+      '  "label": string,            // concise natural title <= 20 chars in the user language',
+      '  "summary": string,          // clear 1-sentence summary in the user language',
+      '  "action": "workflow" | "toggle-floating" | "focus-app",',
+      '  "inputs": Array<"prompt" | "screenshot-screen" | "screenshot-region" | "clipboard" | "selection" | "voice">,',
+      '  "steps": Array<Step>',
+      "}",
+      "",
+      "Available Pre-Input Collectors (`inputs`, composable array):",
+      '- "prompt": Open Spotlight floating input box (supports typing & voice)',
+      '- "screenshot-screen": Capture full display containing mouse cursor',
+      '- "screenshot-region": Interactive user region screenshot selection',
+      '- "clipboard": Read current system clipboard (text / image / files)',
+      '- "selection": Capture currently selected text across macOS',
+      '- "voice": Open Spotlight floating input and start voice recording immediately',
+      "",
+      "Available Step Kinds (`steps`):",
+      '1. {"kind":"ai-prompt","label":string,"prompt":string,"systemPrompt"?:string,"includeImages"?:boolean,"showResult"?:boolean,"role"?:"primary"|"auxiliary"}',
+      "   Direct multimodal LLM call (fast, streams to floating Spotlight result card). Supports templates: {{input.text}}, {{input.selection}}, {{input.clipboard}}, {{input.files}}, {{prev.text}}, {{prev.<field>}}, {{steps[i].<field>}}.",
+      '2. {"kind":"app-capability","label":string,"appId":string,"action":string,"input":object}',
+      "   Use ONLY exact (appId, action) pairs from Available Capabilities below. Never invent app capabilities.",
+      '3. {"kind":"delegate-dsh","label":string,"prompt":string,"title"?:string,"includeImages"?:boolean}',
+      "   Creates a visible DSH main agent session (for deep research, coding, debugging, multi-step computer/repo tasks) and focuses DSH.",
+      '4. {"kind":"clipboard-write","label":string,"text":string}',
+      '   Writes text (e.g. "{{prev.text}}") to the macOS clipboard.',
+      '5. {"kind":"open-app","label":string,"appId":string}',
+      "   Opens/focuses an installed app from Installed Apps.",
+      '6. {"kind":"toggle-floating","label":string,"appId":string}',
+      "   Toggles an installed app\u2019s floating capsule/panel.",
+      "",
       "Rules:",
-      "1. Use ONLY exact (appId, action) pairs present in the provided capability list. Never invent actions.",
-      "2. Chain outputs between steps when useful using {{prev.<field>}} / {{prev.result.<field>}} or {{steps[0].result.<field>}}.",
-      "3. Keep label concise (<= 24 chars) and summary clear in the same language as the user instruction.",
-      "4. Every step.input must be a plain JSON object matching the capability inputSchema."
+      "- Always honor inputsHint if provided, and automatically add any missing collectors needed by the request.",
+      '- Prefer action="workflow" whenever inputs or steps are used.',
+      '- Keep label <= 20 characters, crisp and natural (e.g. "\u5212\u8BCD\u7FFB\u8BD1", "\u622A\u5C4F\u95EE AI", "\u4EA4\u7ED9 DSH \u6392\u67E5").',
+      "- If existingBinding is provided, apply the user modification instruction cleanly on top of it."
     ].join("\n");
-    const userPrompt = [
-      `Owning App: ${manifest.name} (${manifest.id})`,
-      `User Shortcut Request: ${instruction}`,
+    const userPromptParts = [
+      scope === "system" ? "Scope: System Universal Hotkey (can orchestrate ALL installed apps, direct AI, clipboard, and DSH delegation)" : `Scope: App Hotkey for ${ownerManifest.name} (${ownerManifest.id})`,
+      `User Request: ${instruction}`,
+      ...inputsHint.length > 0 ? [`User Pre-selected Input Sources (inputsHint): ${JSON.stringify(inputsHint)}`] : [],
+      ...request?.existingBinding ? ["", "Existing Binding to Modify:", JSON.stringify(request.existingBinding, null, 2)] : [],
+      "",
+      "Installed Apps:",
+      JSON.stringify(installedApps, null, 2),
       "",
       "Available Capabilities:",
       JSON.stringify(capCatalogForPrompt, null, 2)
-    ].join("\n");
+    ];
     try {
       const llmRes = await this.deps.bridge.completeLlmDirect({
         role: "auxiliary",
         json: true,
         system: systemPrompt,
-        prompt: userPrompt,
+        prompt: userPromptParts.join("\n"),
         signal
       });
       const parsed = llmRes?.parsedJson && typeof llmRes.parsedJson === "object" && !Array.isArray(llmRes.parsedJson) ? llmRes.parsedJson : null;
       if (parsed) {
         const steps = sanitizeSteps(parsed.steps);
-        if (steps.length > 0) {
-          const label = typeof parsed.label === "string" && parsed.label.trim() ? parsed.label.trim().slice(0, 48) : instruction.slice(0, 24);
-          const summary = typeof parsed.summary === "string" && parsed.summary.trim() ? parsed.summary.trim().slice(0, 240) : steps.map((s) => s.label || `${s.appId}/${s.action}`).join(" \u2192 ");
-          return { label, summary, steps, usedAi: true };
+        const inputs = sanitizeInputs(parsed.inputs);
+        const rawAction = parsed.action;
+        const action = steps.length > 0 || inputs.length > 0 ? "workflow" : rawAction === "toggle-floating" || rawAction === "focus-app" || rawAction === "workflow" ? rawAction : "workflow";
+        if (steps.length > 0 || action === "toggle-floating" || action === "focus-app") {
+          const label = typeof parsed.label === "string" && parsed.label.trim() ? parsed.label.trim().slice(0, 20) : instruction.slice(0, 20);
+          const summary = typeof parsed.summary === "string" && parsed.summary.trim() ? parsed.summary.trim().slice(0, 240) : steps.map((s) => s.label || s.kind || `${s.appId}/${s.action}`).join(" \u2192 ") || label;
+          return { label, summary, action, inputs, steps, usedAi: true };
         }
       }
     } catch {
     }
     const lowerInstr = instruction.toLowerCase();
+    const inferredInputs = [...inputsHint];
+    const addInput = (src) => {
+      if (!inferredInputs.includes(src)) inferredInputs.push(src);
+    };
+    if (/框选|选区|区域截屏|区域截图|region|area\s*shot/.test(lowerInstr)) {
+      addInput("screenshot-region");
+    } else if (/截屏|截图|当前屏幕|屏幕|screenshot|screen\s*capture/.test(lowerInstr)) {
+      addInput("screenshot-screen");
+    }
+    if (/剪贴板|粘贴板|剪切板|clipboard/.test(lowerInstr)) {
+      addInput("clipboard");
+    }
+    if (/划词|选中|选定|高亮文本|selection|selected/.test(lowerInstr)) {
+      addInput("selection");
+    }
+    if (/语音|口述|说话|录音|voice|speak|dictat/.test(lowerInstr)) {
+      addInput("voice");
+    }
+    if (/浮窗|输入|问\s*ai|提问|询问|对话|prompt|ask/.test(lowerInstr) && !inferredInputs.includes("voice")) {
+      addInput("prompt");
+    }
+    const wantsDelegate = /交给\s*dsh|转入\s*dsh|深度研究|复现|排查|delegate|deep\s*research|debug\s*in\s*dsh/.test(
+      lowerInstr
+    );
+    const wantsCopyResult = /复制到剪贴板|写入剪贴板|自动复制|拷贝结果|copy\s*(to\s*)?clipboard/.test(
+      lowerInstr
+    );
+    const wantsAi = /翻译|总结|解释|润色|改写|提炼|分析|问答|问\s*ai|回答|translate|summarize|explain|polish|analy[sz]e|ask/.test(
+      lowerInstr
+    );
     const rawTokens = lowerInstr.split(/[\s,，。；;、/|+→\-:：()（）]+/).map((t) => t.trim()).filter((t) => t.length >= 2);
     const scoreCap = (cap) => {
       const hay = `${cap.appId} ${cap.appName} ${cap.action} ${cap.title ?? ""} ${cap.description}`.toLowerCase();
@@ -15754,34 +17430,97 @@ var AppCenterHelperService = class extends (_a4 = TypertRemoteService, _getHelpe
       if (/打开|跳转|查看|定位|open|show|view/.test(lowerInstr) && /open|show|view|打开|定位/.test(hay)) {
         score += 5;
       }
-      if (cap.appId === appId) score += 1;
+      if (scope === "app" && cap.appId === ownerAppId) score += 1;
       return score;
     };
-    const ranked = [...callableCaps].map((cap) => ({ cap, score: scoreCap(cap) })).sort((a, b) => b.score - a.score);
-    const matched = ranked.filter((r) => r.score > 1).map((r) => r.cap);
-    const selected = matched.length > 0 ? matched.slice(0, 2) : [callableCaps[0]];
-    if (selected.length === 2 && selected[0].mode === "ui-rpc" && selected[1].mode === "headless") {
-      selected.reverse();
-    }
-    const fallbackSteps = selected.map((cap, index) => {
+    const rankedCaps = [...callableCaps].map((cap) => ({ cap, score: scoreCap(cap) })).sort((a, b) => b.score - a.score);
+    const strongCapMatches = rankedCaps.filter((r) => r.score >= 5).map((r) => r.cap);
+    const buildContextTemplate = () => {
+      const chunks = [];
+      if (inferredInputs.includes("prompt") || inferredInputs.includes("voice")) {
+        chunks.push("{{input.text}}");
+      }
+      if (inferredInputs.includes("selection")) {
+        chunks.push("\u3010\u9009\u4E2D\u6587\u672C\u3011\n{{input.selection}}");
+      }
+      if (inferredInputs.includes("clipboard")) {
+        chunks.push("\u3010\u526A\u8D34\u677F\u3011\n{{input.clipboard}}");
+      }
+      return chunks.join("\n\n");
+    };
+    const fallbackSteps = [];
+    if (wantsDelegate) {
+      const ctxPart = buildContextTemplate();
+      fallbackSteps.push({
+        kind: "delegate-dsh",
+        label: "\u4EA4\u7ED9 DSH \u5904\u7406",
+        title: instruction.slice(0, 20),
+        prompt: ctxPart ? `${instruction}
+
+${ctxPart}` : instruction,
+        includeImages: true
+      });
+    } else if (strongCapMatches.length > 0 && !wantsAi) {
+      const selected = strongCapMatches.slice(0, 2);
+      if (selected.length === 2 && selected[0].mode === "ui-rpc" && selected[1].mode === "headless") {
+        selected.reverse();
+      }
+      for (let index = 0; index < selected.length; index += 1) {
+        const cap = selected[index];
+        const input = {};
+        const props = cap.inputSchema && typeof cap.inputSchema.properties === "object" && cap.inputSchema.properties ? cap.inputSchema.properties : {};
+        if (index === 0 && "query" in props) {
+          input.query = inferredInputs.includes("prompt") || inferredInputs.includes("voice") ? "{{input.text}}" : inferredInputs.includes("selection") ? "{{input.selection}}" : inferredInputs.includes("clipboard") ? "{{input.clipboard}}" : instruction;
+        }
+        if (index > 0 && "path" in props) {
+          input.path = "{{prev.notes[0].path}}";
+        }
+        fallbackSteps.push({
+          kind: "app-capability",
+          appId: cap.appId,
+          action: cap.action,
+          input,
+          label: cap.title || `${cap.appName} \xB7 ${cap.action}`
+        });
+      }
+    } else if (wantsAi || inferredInputs.length > 0 || callableCaps.length === 0) {
+      const ctxPart = buildContextTemplate();
+      fallbackSteps.push({
+        kind: "ai-prompt",
+        label: "AI \u5904\u7406",
+        prompt: ctxPart ? `${instruction}
+
+${ctxPart}` : instruction,
+        includeImages: true,
+        showResult: !wantsCopyResult || inferredInputs.includes("prompt") || inferredInputs.includes("voice"),
+        role: "primary"
+      });
+    } else {
+      const firstCap = callableCaps[0];
       const input = {};
-      const props = cap.inputSchema && typeof cap.inputSchema.properties === "object" && cap.inputSchema.properties ? cap.inputSchema.properties : {};
-      if (index === 0 && "query" in props) {
-        input.query = instruction;
-      }
-      if (index > 0 && "path" in props) {
-        input.path = "{{prev.notes[0].path}}";
-      }
-      return {
-        appId: cap.appId,
-        action: cap.action,
+      const props = firstCap.inputSchema && typeof firstCap.inputSchema.properties === "object" && firstCap.inputSchema.properties ? firstCap.inputSchema.properties : {};
+      if ("query" in props) input.query = instruction;
+      fallbackSteps.push({
+        kind: "app-capability",
+        appId: firstCap.appId,
+        action: firstCap.action,
         input,
-        label: cap.title || `${cap.appName} \xB7 ${cap.action}`
-      };
-    });
+        label: firstCap.title || `${firstCap.appName} \xB7 ${firstCap.action}`
+      });
+    }
+    if (wantsCopyResult && !fallbackSteps.some((s) => s.kind === "clipboard-write")) {
+      fallbackSteps.push({
+        kind: "clipboard-write",
+        label: "\u590D\u5236\u5230\u526A\u8D34\u677F",
+        text: "{{prev.text}}"
+      });
+    }
+    const conciseLabel = instruction.length > 20 ? `${instruction.slice(0, 19).trimEnd()}\u2026` : instruction;
     return {
-      label: instruction.length > 24 ? `${instruction.slice(0, 24)}\u2026` : instruction,
-      summary: fallbackSteps.map((s) => s.label || `${s.appId}/${s.action}`).join(" \u2192 "),
+      label: conciseLabel,
+      summary: fallbackSteps.map((s) => s.label || s.kind || `${s.appId}/${s.action}`).join(" \u2192 "),
+      action: "workflow",
+      inputs: inferredInputs,
       steps: fallbackSteps,
       usedAi: false
     };
@@ -15795,6 +17534,8 @@ __decorateElement(_init4, 1, "setHotkey", _setHotkey_dec, AppCenterHelperService
 __decorateElement(_init4, 1, "removeHotkey", _removeHotkey_dec, AppCenterHelperService);
 __decorateElement(_init4, 1, "openAppFloating", _openAppFloating_dec, AppCenterHelperService);
 __decorateElement(_init4, 1, "closeAppFloating", _closeAppFloating_dec, AppCenterHelperService);
+__decorateElement(_init4, 1, "testHotkey", _testHotkey_dec, AppCenterHelperService);
+__decorateElement(_init4, 1, "openHelperPermission", _openHelperPermission_dec, AppCenterHelperService);
 __decorateElement(_init4, 1, "planHotkeyWorkflow", _planHotkeyWorkflow_dec, AppCenterHelperService);
 __decoratorMetadata(_init4, AppCenterHelperService);
 var _watchEvents_dec, _consumePendingNav_dec, _autoFixDiagnostics_dec, _runDiagnostics_dec, _openPathInFinder_dec, _syncVoiceRemote_dec, _resolveApproval_dec, _setDefaultCuaPolicy_dec, _setLlmMaxConcurrency_dec, _setAppModels_dec, _setPluginScopes_dec, _completeOnboarding_dec, _setMode_dec, _getState_dec, _a5, _init5;

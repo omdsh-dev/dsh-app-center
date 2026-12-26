@@ -22,6 +22,7 @@ import {
 import { dirname, join, resolve } from 'node:path'
 import type {
   GlobalHotkeyBinding,
+  HelperPermissionKind,
   HelperStatusInfo,
   HotkeyConflictInfo,
 } from '../shared/types.ts'
@@ -39,7 +40,42 @@ export interface HelperRuntimeRecord {
     mic?: boolean
     hotkey?: boolean
     floating?: boolean
+    capture?: boolean
+    clipboard?: boolean
+    selection?: boolean
   }
+}
+
+export interface HelperCaptureScreenResult {
+  ok: boolean
+  cancelled?: boolean
+  code?: string
+  permission?: HelperPermissionKind
+  dataUrl?: string
+  mimeType?: string
+  width?: number
+  height?: number
+  byteLength?: number
+  error?: string
+}
+
+export interface HelperClipboardReadResult {
+  ok: boolean
+  kind: 'image' | 'files' | 'text' | 'empty'
+  text?: string
+  imageDataUrl?: string
+  imageMimeType?: string
+  files?: string[]
+  error?: string
+}
+
+export interface HelperCaptureSelectionResult {
+  ok: boolean
+  code?: string
+  permission?: HelperPermissionKind
+  text?: string
+  method?: string
+  error?: string
 }
 
 export interface FloatingOpenRequest {
@@ -50,7 +86,10 @@ export interface FloatingOpenRequest {
   height?: number
   x?: number
   y?: number
-  mode?: 'capsule' | 'panel'
+  mode?: 'capsule' | 'panel' | 'spotlight'
+  focus?: boolean
+  hideOnBlur?: boolean
+  centerOnMouseScreen?: boolean
   alwaysOnTop?: boolean
   resizable?: boolean
   movable?: boolean
@@ -488,11 +527,11 @@ export class HelperManager {
     return this.ensureInFlight
   }
 
-  private async requestHelper<T = Record<string, unknown>>(
+  private async requestHelperRaw<T = Record<string, unknown>>(
     method: 'GET' | 'POST',
     path: string,
     body?: Record<string, unknown>,
-  ): Promise<T> {
+  ): Promise<{ status: number; ok: boolean; data: T }> {
     let baseUrl = this.mockControlBaseUrl
     let token = this.getHelperToken()
 
@@ -533,14 +572,27 @@ export class HelperManager {
         parsed = { raw: text }
       }
     }
-    if (!res.ok) {
+    return { status: res.status, ok: res.ok, data: parsed as T }
+  }
+
+  private async requestHelper<T = Record<string, unknown>>(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: Record<string, unknown>,
+  ): Promise<T> {
+    const { status, ok, data } = await this.requestHelperRaw<Record<string, unknown>>(
+      method,
+      path,
+      body,
+    )
+    if (!ok) {
       const errMsg =
-        typeof parsed.error === 'string'
-          ? parsed.error
-          : `Helper HTTP ${res.status} on ${method} ${path}`
+        typeof data.error === 'string'
+          ? data.error
+          : `Helper HTTP ${status} on ${method} ${path}`
       throw new Error(errMsg)
     }
-    return parsed as T
+    return data as T
   }
 
   async getStatus(options?: { ensure?: boolean; relaunch?: boolean }): Promise<HelperStatusInfo> {
@@ -555,6 +607,9 @@ export class HelperManager {
           bundlePath: this.bundlePath,
           binarySha: 'mock-sha',
           micPermission: (h.micPermission as HelperStatusInfo['micPermission']) ?? 'unknown',
+          ...(typeof h.screenRecordingGranted === 'boolean'
+            ? { screenRecordingGranted: h.screenRecordingGranted }
+            : {}),
           accessibilityTrusted: Boolean(h.accessibilityTrusted),
           hotkeys: Array.isArray(h.hotkeys)
             ? h.hotkeys.map((item) =>
@@ -636,6 +691,9 @@ export class HelperManager {
         health.micPermission === 'notDetermined'
           ? health.micPermission
           : 'unknown',
+      ...(typeof health.screenRecordingGranted === 'boolean'
+        ? { screenRecordingGranted: health.screenRecordingGranted }
+        : {}),
       accessibilityTrusted: Boolean(health.accessibilityTrusted),
       hotkeys: Array.isArray(health.hotkeys)
         ? health.hotkeys.map((item) =>
@@ -713,6 +771,114 @@ export class HelperManager {
 
   async floatingClose(appId: string): Promise<{ ok: boolean; visible?: boolean }> {
     return await this.requestHelper('POST', '/helper/floating/close', { appId })
+  }
+
+  async openPermissionSettings(
+    permission: HelperPermissionKind,
+  ): Promise<{ ok: boolean; permission: HelperPermissionKind }> {
+    const res = await this.requestHelper<{ ok?: boolean; permission?: HelperPermissionKind }>(
+      'POST',
+      '/helper/permissions/open',
+      { permission },
+    )
+    return {
+      ok: Boolean(res.ok ?? true),
+      permission: res.permission ?? permission,
+    }
+  }
+
+  async captureScreen(
+    mode: 'screen' | 'region',
+    maxDimension = 1920,
+  ): Promise<HelperCaptureScreenResult> {
+    const { status, ok, data } = await this.requestHelperRaw<HelperCaptureScreenResult>(
+      'POST',
+      '/helper/capture/screen',
+      { mode, maxDimension },
+    )
+    if (!ok) {
+      return {
+        ok: false,
+        code: typeof data.code === 'string' ? data.code : status === 403 ? 'PERMISSION_DENIED' : 'CAPTURE_FAILED',
+        permission:
+          data.permission === 'screen-recording' ||
+          data.permission === 'accessibility' ||
+          data.permission === 'microphone'
+            ? data.permission
+            : status === 403
+              ? 'screen-recording'
+              : undefined,
+        error:
+          typeof data.error === 'string'
+            ? data.error
+            : `Screen capture failed (HTTP ${status}).`,
+      }
+    }
+    return {
+      ...data,
+      ok: Boolean(data.ok ?? true),
+    }
+  }
+
+  async readClipboard(): Promise<HelperClipboardReadResult> {
+    const data = await this.requestHelper<Partial<HelperClipboardReadResult>>(
+      'GET',
+      '/helper/clipboard/read',
+    )
+    const kind =
+      data.kind === 'image' ||
+      data.kind === 'files' ||
+      data.kind === 'text' ||
+      data.kind === 'empty'
+        ? data.kind
+        : 'empty'
+    return {
+      ok: Boolean(data.ok ?? true),
+      kind,
+      ...(typeof data.text === 'string' ? { text: data.text } : {}),
+      ...(typeof data.imageDataUrl === 'string' ? { imageDataUrl: data.imageDataUrl } : {}),
+      ...(typeof data.imageMimeType === 'string' ? { imageMimeType: data.imageMimeType } : {}),
+      ...(Array.isArray(data.files)
+        ? { files: data.files.filter((f): f is string => typeof f === 'string') }
+        : {}),
+    }
+  }
+
+  async writeClipboard(text: string): Promise<{ ok: boolean }> {
+    const res = await this.requestHelper<{ ok?: boolean }>('POST', '/helper/clipboard/write', {
+      text: String(text ?? ''),
+    })
+    return { ok: Boolean(res.ok ?? true) }
+  }
+
+  async captureSelection(): Promise<HelperCaptureSelectionResult> {
+    const { status, ok, data } = await this.requestHelperRaw<HelperCaptureSelectionResult>(
+      'POST',
+      '/helper/capture/selection',
+      {},
+    )
+    if (!ok) {
+      return {
+        ok: false,
+        code: typeof data.code === 'string' ? data.code : status === 403 ? 'PERMISSION_DENIED' : 'SELECTION_FAILED',
+        permission:
+          data.permission === 'accessibility' ||
+          data.permission === 'screen-recording' ||
+          data.permission === 'microphone'
+            ? data.permission
+            : status === 403
+              ? 'accessibility'
+              : undefined,
+        error:
+          typeof data.error === 'string'
+            ? data.error
+            : `Selection capture failed (HTTP ${status}).`,
+      }
+    }
+    return {
+      ...data,
+      ok: Boolean(data.ok ?? true),
+    }
   }
 
   dispose(): void {

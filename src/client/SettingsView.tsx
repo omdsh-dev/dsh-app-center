@@ -17,10 +17,16 @@ import React, { useCallback, useEffect, useState } from 'react'
 import type { AppCenterApi, AppCenterRenderSlot } from './contract/slots'
 import { HotkeyManager } from './HotkeyManager'
 import {
+  AccessibilityIcon,
   ArrowLeftIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  ExternalLinkIcon,
   FolderIcon,
+  GlobeIcon,
+  KeyboardIcon,
+  MicIcon,
+  MonitorIcon,
   QuietSpinner,
   RefreshIcon,
   ShieldCheckIcon,
@@ -41,6 +47,7 @@ import {
   type DefaultCuaPolicy,
   type ExposedCapabilityInfo,
   type GlobalHotkeyBinding,
+  type HelperPermissionKind,
   type HelperStatusInfo,
   type HotkeyConflictInfo,
   type LlmQueueStats,
@@ -48,6 +55,7 @@ import {
   type ModelSelectionChoice,
   type PluginScopeMode,
   type PluginScopes,
+  type SpeechBridge,
   type TranslateFn,
   type UserMode,
   type VoiceStatusInfo,
@@ -56,6 +64,8 @@ import {
 export interface SettingsViewProps {
   api: AppCenterApi
   modelBridge?: ModelBridge
+  speechBridge?: SpeechBridge
+  speechAvailable?: boolean
   renderSlot?: AppCenterRenderSlot
   t: TranslateFn
   mode: UserMode
@@ -89,6 +99,8 @@ export interface SettingsViewProps {
 export function SettingsView({
   api,
   modelBridge,
+  speechBridge,
+  speechAvailable = false,
   renderSlot,
   t,
   mode,
@@ -126,6 +138,7 @@ export function SettingsView({
   const [concurrencyInput, setConcurrencyInput] = useState<string>(() => String(llmMaxConcurrency))
   const [savingScopeKey, setSavingScopeKey] = useState<keyof Required<PluginScopes> | null>(null)
   const [helperBusy, setHelperBusy] = useState(false)
+  const [openingPermission, setOpeningPermission] = useState<HelperPermissionKind | null>(null)
   const [hotkeyBusy, setHotkeyBusy] = useState(false)
   const [hotkeyConflicts, setHotkeyConflicts] = useState<HotkeyConflictInfo[]>(
     helper?.hotkeyConflicts ?? [],
@@ -183,15 +196,36 @@ export function SettingsView({
     }
   }
 
+  const handleOpenPermission = async (permission: HelperPermissionKind) => {
+    if (openingPermission !== null) return
+    setOpeningPermission(permission)
+    setNotice(null)
+    try {
+      await api.openHelperPermission({ permission })
+      setNotice({ kind: 'status', text: t('helperPermOpening') })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setNotice({ kind: 'error', text: formatText(t, 'helperPermOpenError', { error: msg }) })
+    } finally {
+      setOpeningPermission(null)
+    }
+  }
+
   const handleSaveHotkey = async (binding: GlobalHotkeyBinding) => {
     if (hotkeyBusy) return
+    const isNew = !hotkeys.some((item) => item.id === binding.id)
     setHotkeyBusy(true)
     setNotice(null)
     try {
       const res = await api.setHotkey(binding)
       onHotkeysUpdated(res.hotkeys)
       setHotkeyConflicts(res.conflicts ?? [])
-      setNotice({ kind: 'status', text: t('hotkeysSaved') })
+      setNotice({
+        kind: 'status',
+        text: isNew
+          ? formatText(t, 'hotkeysCreated', { name: binding.label || binding.shortcut })
+          : t('hotkeysSaved'),
+      })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setNotice({ kind: 'error', text: formatText(t, 'hotkeysError', { error: msg }) })
@@ -347,15 +381,57 @@ export function SettingsView({
   }
 
   const voiceReady = Boolean(voice?.sttAvailable && voice?.ttsAvailable)
-  const helperNeedsAuth = Boolean(
-    helper?.running
-    && (helper.micPermission === 'denied' || helper.micPermission === 'notDetermined'),
-  )
+  const micGranted = helper?.micPermission === 'authorized'
+  const screenGranted = helper?.screenRecordingGranted === true
+  const accessibilityGranted = helper?.accessibilityTrusted === true
+  const allPermsGranted = micGranted && screenGranted && accessibilityGranted
+  const helperNeedsAuth = Boolean(helper?.running && !allPermsGranted)
   const helperConsumerStatus: 'ready' | 'auth' | 'stopped' = !helper?.running
     ? 'stopped'
     : helperNeedsAuth
       ? 'auth'
       : 'ready'
+
+  const helperPermissionRows: ReadonlyArray<{
+    kind: HelperPermissionKind
+    icon: React.ReactNode
+    label: string
+    hint: string
+    granted: boolean
+    statusText: string
+  }> = [
+    {
+      kind: 'microphone',
+      icon: <MicIcon size={13} />,
+      label: t('helperMicLabel'),
+      hint: t('helperPermMicHint'),
+      granted: micGranted,
+      statusText:
+        helper?.micPermission === 'authorized'
+          ? t('helperPermAuthorized')
+          : helper?.micPermission === 'denied'
+            ? t('helperPermDenied')
+            : helper?.micPermission === 'notDetermined'
+              ? t('helperPermNotDetermined')
+              : t('helperPermUnknown'),
+    },
+    {
+      kind: 'screen-recording',
+      icon: <MonitorIcon size={13} />,
+      label: t('helperScreenRecordingLabel'),
+      hint: t('helperPermScreenHint'),
+      granted: screenGranted,
+      statusText: screenGranted ? t('helperPermAuthorized') : t('helperPermUntrusted'),
+    },
+    {
+      kind: 'accessibility',
+      icon: <AccessibilityIcon size={13} />,
+      label: t('helperAccessibilityLabel'),
+      hint: t('helperPermAccessibilityHint'),
+      granted: accessibilityGranted,
+      statusText: accessibilityGranted ? t('helperPermTrusted') : t('helperPermUntrusted'),
+    },
+  ]
 
   const sttSub = !voice || !voice.sttAvailable
     ? t('settingsVoiceUnavailable')
@@ -527,49 +603,145 @@ export function SettingsView({
                   </div>
                   <div className="dsh-app-center-settings-row-desc">
                     {helperConsumerStatus === 'ready'
-                      ? t('settingsAssistantHelperReadyDesc')
+                      ? t('helperPermAllReadyDesc')
                       : helperConsumerStatus === 'auth'
-                        ? t('settingsAssistantHelperAuthDesc')
+                        ? t('helperPermMissingDesc')
                         : t('settingsAssistantHelperStoppedDesc')}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className={
-                    helper?.running
-                      ? 'dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm'
-                      : 'dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm'
-                  }
-                  disabled={helperBusy}
-                  aria-busy={helperBusy || undefined}
-                  onClick={() => void handleEnsureHelper()}
-                >
-                  {helperBusy ? <QuietSpinner size={12} /> : <ShieldCheckIcon size={12} />}
-                  <span>
-                    {helperBusy
-                      ? t('helperInstalling')
-                      : helper?.running
-                        ? t('helperRestartBtn')
-                        : t('helperInstallStartBtn')}
-                  </span>
-                </button>
+                <div className="dsh-app-center-chip-row">
+                  <button
+                    type="button"
+                    className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm"
+                    disabled={helperBusy}
+                    title={t('helperRefreshBtn')}
+                    onClick={() => void refreshHelperAndHotkeys()}
+                  >
+                    <RefreshIcon size={12} />
+                    <span>{t('helperRefreshBtn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      helper?.running
+                        ? 'dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm'
+                        : 'dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm'
+                    }
+                    disabled={helperBusy}
+                    aria-busy={helperBusy || undefined}
+                    onClick={() => void handleEnsureHelper()}
+                  >
+                    {helperBusy ? <QuietSpinner size={12} /> : <ShieldCheckIcon size={12} />}
+                    <span>
+                      {helperBusy
+                        ? t('helperInstalling')
+                        : helper?.running
+                          ? t('helperRestartBtn')
+                          : t('helperInstallStartBtn')}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Three Unified Helper macOS Permissions */}
+              <div className="dsh-app-center-helper-perms" role="list">
+                {helperPermissionRows.map((perm) => (
+                  <div
+                    key={perm.kind}
+                    role="listitem"
+                    className="dsh-app-center-helper-perm-row"
+                  >
+                    <div className="dsh-app-center-helper-perm-left">
+                      <span
+                        className="dsh-app-center-helper-perm-icon"
+                        data-granted={perm.granted ? 'true' : undefined}
+                        aria-hidden="true"
+                      >
+                        {perm.icon}
+                      </span>
+                      <div className="dsh-app-center-helper-perm-info">
+                        <span className="dsh-app-center-helper-perm-label">{perm.label}</span>
+                        <span className="dsh-app-center-helper-perm-hint">{perm.hint}</span>
+                      </div>
+                    </div>
+                    <div className="dsh-app-center-helper-perm-right">
+                      <span
+                        className="dsh-app-center-pill"
+                        data-tone={perm.granted ? 'success' : 'warn'}
+                      >
+                        {perm.statusText}
+                      </span>
+                      {!perm.granted && (
+                        <button
+                          type="button"
+                          className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                          disabled={openingPermission !== null}
+                          onClick={() => void handleOpenPermission(perm.kind)}
+                        >
+                          {openingPermission === perm.kind ? (
+                            <QuietSpinner size={11} />
+                          ) : (
+                            <ExternalLinkIcon size={11} />
+                          )}
+                          <span>{t('helperPermGrantBtn')}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </section>
 
-          {/* Consumer Group 3: Global Shortcuts */}
+          {/* Consumer Group 3: System Universal Hotkeys (Independent Tier 1) */}
           <section className="dsh-app-center-settings-group">
-            <h2 className="dsh-app-center-settings-label">{t('settingsSectionHotkeys')}</h2>
-            <p className="dsh-app-center-settings-group-hint">{t('hotkeysSectionDesc')}</p>
+            <div className="dsh-app-center-settings-group-head">
+              <h2 className="dsh-app-center-settings-label dsh-app-center-settings-label-icon">
+                <GlobeIcon size={13} />
+                <span>{t('settingsSectionSystemHotkeys')}</span>
+              </h2>
+            </div>
+            <p className="dsh-app-center-settings-group-hint">{t('hotkeysSystemSectionDesc')}</p>
             <HotkeyManager
               api={api}
               t={t}
+              scope="system"
               hotkeys={hotkeys}
               conflicts={hotkeyConflicts}
               apps={apps}
               capabilityCatalog={localCatalog.length > 0 ? localCatalog : capabilityCatalog}
               exposedCapabilities={exposedCapabilities}
+              speechBridge={speechBridge}
+              speechAvailable={speechAvailable}
               busy={hotkeyBusy}
+              onNotify={onNotify}
+              onSaveBinding={handleSaveHotkey}
+              onRemoveBinding={handleRemoveHotkey}
+            />
+          </section>
+
+          {/* Consumer Group 4: App Hotkeys (Independent Tier 2) */}
+          <section className="dsh-app-center-settings-group">
+            <div className="dsh-app-center-settings-group-head">
+              <h2 className="dsh-app-center-settings-label dsh-app-center-settings-label-icon">
+                <KeyboardIcon size={13} />
+                <span>{t('settingsSectionAppHotkeys')}</span>
+              </h2>
+            </div>
+            <p className="dsh-app-center-settings-group-hint">{t('hotkeysAppSectionDesc')}</p>
+            <HotkeyManager
+              api={api}
+              t={t}
+              scope="app"
+              hotkeys={hotkeys}
+              conflicts={hotkeyConflicts}
+              apps={apps}
+              capabilityCatalog={localCatalog.length > 0 ? localCatalog : capabilityCatalog}
+              exposedCapabilities={exposedCapabilities}
+              speechBridge={speechBridge}
+              speechAvailable={speechAvailable}
+              busy={hotkeyBusy}
+              onNotify={onNotify}
               onSaveBinding={handleSaveHotkey}
               onRemoveBinding={handleRemoveHotkey}
             />
@@ -962,8 +1134,12 @@ export function SettingsView({
                           {t('helperMicLabel')}: {micPermLabel}
                         </span>
                         <span className="dsh-app-center-pill">
+                          {t('helperScreenRecordingLabel')}:{' '}
+                          {screenGranted ? t('helperPermAuthorized') : t('helperPermUntrusted')}
+                        </span>
+                        <span className="dsh-app-center-pill">
                           {t('helperAccessibilityLabel')}:{' '}
-                          {helper?.accessibilityTrusted ? t('helperPermTrusted') : t('helperPermUntrusted')}
+                          {accessibilityGranted ? t('helperPermTrusted') : t('helperPermUntrusted')}
                         </span>
                       </span>
                     </div>

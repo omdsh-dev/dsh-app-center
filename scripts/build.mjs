@@ -236,6 +236,29 @@ async function buildBuildPanel() {
   console.log('[build] built build-panel.js')
 }
 
+async function buildHotkeyRunner() {
+  const entry = join(root, 'src/client/hotkey-runner-entry.tsx')
+  if (!existsSync(entry)) {
+    console.log('[build] skipping hotkey-runner: src/client/hotkey-runner-entry.tsx not found')
+    return
+  }
+  await esbuildBuild({
+    entryPoints: [entry],
+    outfile: join(root, 'hotkey-runner.js'),
+    bundle: true,
+    minify: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2022',
+    jsx: 'automatic',
+    define: {
+      'process.env.NODE_ENV': '"production"',
+    },
+    logLevel: 'info',
+  })
+  console.log('[build] built hotkey-runner.js')
+}
+
 /**
  * Links local workspace subpackage (`packages/dsh-app-ui`) into `node_modules/`
  * during local dev when not already installed from npm, keeping `package.json`
@@ -300,4 +323,5 @@ if (!buildClientOnly) {
 if (!buildHostOnly) {
   await buildClient()
   await buildBuildPanel()
+  await buildHotkeyRunner()
 }

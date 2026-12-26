@@ -75,6 +75,8 @@ export interface AppCenterApi {
     openAppFloating: (input: import('../types').OpenAppFloatingRequest) => Promise<import('../types').AppFloatingResult>;
     closeAppFloating: (appId: string) => Promise<import('../types').AppFloatingResult>;
     planHotkeyWorkflow: (input: import('../types').PlanHotkeyWorkflowRequest) => Promise<import('../types').PlanHotkeyWorkflowResult>;
+    testHotkey: (input: import('../types').TestHotkeyRequest) => Promise<import('../types').TestHotkeyResult>;
+    openHelperPermission: (input: import('../types').OpenHelperPermissionRequest) => Promise<import('../types').OpenHelperPermissionResult>;
     selectPanel: (panelId: string) => boolean;
     selectSidebarApp: (appId: string) => boolean;
     navigateToView: (nav: PendingNavIntent) => void;

@@ -89,6 +89,31 @@ export declare const PluginScopesSchema: z.ZodObject<{
         "app-center-only": "app-center-only";
     }>>;
 }, z.core.$strip>;
+export declare const HotkeyScopeSchema: z.ZodEnum<{
+    app: "app";
+    system: "system";
+}>;
+export declare const HotkeyInputSourceSchema: z.ZodEnum<{
+    prompt: "prompt";
+    "screenshot-screen": "screenshot-screen";
+    "screenshot-region": "screenshot-region";
+    clipboard: "clipboard";
+    selection: "selection";
+    voice: "voice";
+}>;
+export declare const HotkeyWorkflowStepKindSchema: z.ZodEnum<{
+    "app-capability": "app-capability";
+    "ai-prompt": "ai-prompt";
+    "delegate-dsh": "delegate-dsh";
+    "clipboard-write": "clipboard-write";
+    "open-app": "open-app";
+    "toggle-floating": "toggle-floating";
+}>;
+export declare const HelperPermissionKindSchema: z.ZodEnum<{
+    microphone: "microphone";
+    "screen-recording": "screen-recording";
+    accessibility: "accessibility";
+}>;
 export declare const GlobalHotkeyActionSchema: z.ZodEnum<{
     custom: "custom";
     "toggle-floating": "toggle-floating";
@@ -96,13 +121,35 @@ export declare const GlobalHotkeyActionSchema: z.ZodEnum<{
     workflow: "workflow";
 }>;
 export declare const HotkeyWorkflowStepSchema: z.ZodObject<{
-    appId: z.ZodString;
-    action: z.ZodString;
+    kind: z.ZodOptional<z.ZodEnum<{
+        "app-capability": "app-capability";
+        "ai-prompt": "ai-prompt";
+        "delegate-dsh": "delegate-dsh";
+        "clipboard-write": "clipboard-write";
+        "open-app": "open-app";
+        "toggle-floating": "toggle-floating";
+    }>>;
+    appId: z.ZodOptional<z.ZodString>;
+    action: z.ZodOptional<z.ZodString>;
     input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+    prompt: z.ZodOptional<z.ZodString>;
+    systemPrompt: z.ZodOptional<z.ZodString>;
+    includeImages: z.ZodOptional<z.ZodBoolean>;
+    showResult: z.ZodOptional<z.ZodBoolean>;
+    role: z.ZodOptional<z.ZodEnum<{
+        primary: "primary";
+        auxiliary: "auxiliary";
+    }>>;
+    title: z.ZodOptional<z.ZodString>;
+    text: z.ZodOptional<z.ZodString>;
     label: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export declare const GlobalHotkeyBindingSchema: z.ZodObject<{
     id: z.ZodString;
+    scope: z.ZodOptional<z.ZodEnum<{
+        app: "app";
+        system: "system";
+    }>>;
     appId: z.ZodString;
     shortcut: z.ZodString;
     action: z.ZodEnum<{
@@ -116,10 +163,36 @@ export declare const GlobalHotkeyBindingSchema: z.ZodObject<{
     builtin: z.ZodOptional<z.ZodBoolean>;
     defaultShortcut: z.ZodOptional<z.ZodString>;
     prompt: z.ZodOptional<z.ZodString>;
+    inputs: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+        prompt: "prompt";
+        "screenshot-screen": "screenshot-screen";
+        "screenshot-region": "screenshot-region";
+        clipboard: "clipboard";
+        selection: "selection";
+        voice: "voice";
+    }>>>;
     steps: z.ZodOptional<z.ZodArray<z.ZodObject<{
-        appId: z.ZodString;
-        action: z.ZodString;
+        kind: z.ZodOptional<z.ZodEnum<{
+            "app-capability": "app-capability";
+            "ai-prompt": "ai-prompt";
+            "delegate-dsh": "delegate-dsh";
+            "clipboard-write": "clipboard-write";
+            "open-app": "open-app";
+            "toggle-floating": "toggle-floating";
+        }>>;
+        appId: z.ZodOptional<z.ZodString>;
+        action: z.ZodOptional<z.ZodString>;
         input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        prompt: z.ZodOptional<z.ZodString>;
+        systemPrompt: z.ZodOptional<z.ZodString>;
+        includeImages: z.ZodOptional<z.ZodBoolean>;
+        showResult: z.ZodOptional<z.ZodBoolean>;
+        role: z.ZodOptional<z.ZodEnum<{
+            primary: "primary";
+            auxiliary: "auxiliary";
+        }>>;
+        title: z.ZodOptional<z.ZodString>;
+        text: z.ZodOptional<z.ZodString>;
         label: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>>>;
 }, z.core.$strip>;
@@ -141,6 +214,7 @@ export declare const HelperStatusInfoSchema: z.ZodObject<{
         denied: "denied";
         notDetermined: "notDetermined";
     }>>;
+    screenRecordingGranted: z.ZodOptional<z.ZodBoolean>;
     accessibilityTrusted: z.ZodOptional<z.ZodBoolean>;
     hotkeys: z.ZodOptional<z.ZodArray<z.ZodString>>;
     floatingPanels: z.ZodOptional<z.ZodArray<z.ZodString>>;
@@ -1205,6 +1279,10 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
     }, z.core.$strip>>;
     hotkeys: z.ZodOptional<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
+        scope: z.ZodOptional<z.ZodEnum<{
+            app: "app";
+            system: "system";
+        }>>;
         appId: z.ZodString;
         shortcut: z.ZodString;
         action: z.ZodEnum<{
@@ -1218,10 +1296,36 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
+        inputs: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            prompt: "prompt";
+            "screenshot-screen": "screenshot-screen";
+            "screenshot-region": "screenshot-region";
+            clipboard: "clipboard";
+            selection: "selection";
+            voice: "voice";
+        }>>>;
         steps: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            appId: z.ZodString;
-            action: z.ZodString;
+            kind: z.ZodOptional<z.ZodEnum<{
+                "app-capability": "app-capability";
+                "ai-prompt": "ai-prompt";
+                "delegate-dsh": "delegate-dsh";
+                "clipboard-write": "clipboard-write";
+                "open-app": "open-app";
+                "toggle-floating": "toggle-floating";
+            }>>;
+            appId: z.ZodOptional<z.ZodString>;
+            action: z.ZodOptional<z.ZodString>;
             input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            prompt: z.ZodOptional<z.ZodString>;
+            systemPrompt: z.ZodOptional<z.ZodString>;
+            includeImages: z.ZodOptional<z.ZodBoolean>;
+            showResult: z.ZodOptional<z.ZodBoolean>;
+            role: z.ZodOptional<z.ZodEnum<{
+                primary: "primary";
+                auxiliary: "auxiliary";
+            }>>;
+            title: z.ZodOptional<z.ZodString>;
+            text: z.ZodOptional<z.ZodString>;
             label: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>>;
@@ -1238,6 +1342,7 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
             denied: "denied";
             notDetermined: "notDetermined";
         }>>;
+        screenRecordingGranted: z.ZodOptional<z.ZodBoolean>;
         accessibilityTrusted: z.ZodOptional<z.ZodBoolean>;
         hotkeys: z.ZodOptional<z.ZodArray<z.ZodString>>;
         floatingPanels: z.ZodOptional<z.ZodArray<z.ZodString>>;
@@ -1521,6 +1626,10 @@ export declare const AppCenterStreamEventSchema: z.ZodDiscriminatedUnion<[z.ZodO
     type: z.ZodLiteral<"hotkeys-changed">;
     hotkeys: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
+        scope: z.ZodOptional<z.ZodEnum<{
+            app: "app";
+            system: "system";
+        }>>;
         appId: z.ZodString;
         shortcut: z.ZodString;
         action: z.ZodEnum<{
@@ -1534,10 +1643,36 @@ export declare const AppCenterStreamEventSchema: z.ZodDiscriminatedUnion<[z.ZodO
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
+        inputs: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            prompt: "prompt";
+            "screenshot-screen": "screenshot-screen";
+            "screenshot-region": "screenshot-region";
+            clipboard: "clipboard";
+            selection: "selection";
+            voice: "voice";
+        }>>>;
         steps: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            appId: z.ZodString;
-            action: z.ZodString;
+            kind: z.ZodOptional<z.ZodEnum<{
+                "app-capability": "app-capability";
+                "ai-prompt": "ai-prompt";
+                "delegate-dsh": "delegate-dsh";
+                "clipboard-write": "clipboard-write";
+                "open-app": "open-app";
+                "toggle-floating": "toggle-floating";
+            }>>;
+            appId: z.ZodOptional<z.ZodString>;
+            action: z.ZodOptional<z.ZodString>;
             input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            prompt: z.ZodOptional<z.ZodString>;
+            systemPrompt: z.ZodOptional<z.ZodString>;
+            includeImages: z.ZodOptional<z.ZodBoolean>;
+            showResult: z.ZodOptional<z.ZodBoolean>;
+            role: z.ZodOptional<z.ZodEnum<{
+                primary: "primary";
+                auxiliary: "auxiliary";
+            }>>;
+            title: z.ZodOptional<z.ZodString>;
+            text: z.ZodOptional<z.ZodString>;
             label: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>;
@@ -2279,6 +2414,10 @@ export declare const EnsureHelperInstalledRequestSchema: z.ZodObject<{
 export declare const ListHotkeysResultSchema: z.ZodObject<{
     hotkeys: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
+        scope: z.ZodOptional<z.ZodEnum<{
+            app: "app";
+            system: "system";
+        }>>;
         appId: z.ZodString;
         shortcut: z.ZodString;
         action: z.ZodEnum<{
@@ -2292,10 +2431,36 @@ export declare const ListHotkeysResultSchema: z.ZodObject<{
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
+        inputs: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            prompt: "prompt";
+            "screenshot-screen": "screenshot-screen";
+            "screenshot-region": "screenshot-region";
+            clipboard: "clipboard";
+            selection: "selection";
+            voice: "voice";
+        }>>>;
         steps: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            appId: z.ZodString;
-            action: z.ZodString;
+            kind: z.ZodOptional<z.ZodEnum<{
+                "app-capability": "app-capability";
+                "ai-prompt": "ai-prompt";
+                "delegate-dsh": "delegate-dsh";
+                "clipboard-write": "clipboard-write";
+                "open-app": "open-app";
+                "toggle-floating": "toggle-floating";
+            }>>;
+            appId: z.ZodOptional<z.ZodString>;
+            action: z.ZodOptional<z.ZodString>;
             input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            prompt: z.ZodOptional<z.ZodString>;
+            systemPrompt: z.ZodOptional<z.ZodString>;
+            includeImages: z.ZodOptional<z.ZodBoolean>;
+            showResult: z.ZodOptional<z.ZodBoolean>;
+            role: z.ZodOptional<z.ZodEnum<{
+                primary: "primary";
+                auxiliary: "auxiliary";
+            }>>;
+            title: z.ZodOptional<z.ZodString>;
+            text: z.ZodOptional<z.ZodString>;
             label: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>;
@@ -2308,6 +2473,10 @@ export declare const ListHotkeysResultSchema: z.ZodObject<{
 export declare const SetHotkeyRequestSchema: z.ZodObject<{
     binding: z.ZodObject<{
         id: z.ZodString;
+        scope: z.ZodOptional<z.ZodEnum<{
+            app: "app";
+            system: "system";
+        }>>;
         appId: z.ZodString;
         shortcut: z.ZodString;
         action: z.ZodEnum<{
@@ -2321,10 +2490,36 @@ export declare const SetHotkeyRequestSchema: z.ZodObject<{
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
+        inputs: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            prompt: "prompt";
+            "screenshot-screen": "screenshot-screen";
+            "screenshot-region": "screenshot-region";
+            clipboard: "clipboard";
+            selection: "selection";
+            voice: "voice";
+        }>>>;
         steps: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            appId: z.ZodString;
-            action: z.ZodString;
+            kind: z.ZodOptional<z.ZodEnum<{
+                "app-capability": "app-capability";
+                "ai-prompt": "ai-prompt";
+                "delegate-dsh": "delegate-dsh";
+                "clipboard-write": "clipboard-write";
+                "open-app": "open-app";
+                "toggle-floating": "toggle-floating";
+            }>>;
+            appId: z.ZodOptional<z.ZodString>;
+            action: z.ZodOptional<z.ZodString>;
             input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            prompt: z.ZodOptional<z.ZodString>;
+            systemPrompt: z.ZodOptional<z.ZodString>;
+            includeImages: z.ZodOptional<z.ZodBoolean>;
+            showResult: z.ZodOptional<z.ZodBoolean>;
+            role: z.ZodOptional<z.ZodEnum<{
+                primary: "primary";
+                auxiliary: "auxiliary";
+            }>>;
+            title: z.ZodOptional<z.ZodString>;
+            text: z.ZodOptional<z.ZodString>;
             label: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>;
@@ -2332,6 +2527,10 @@ export declare const SetHotkeyRequestSchema: z.ZodObject<{
 export declare const SetHotkeyResultSchema: z.ZodObject<{
     binding: z.ZodObject<{
         id: z.ZodString;
+        scope: z.ZodOptional<z.ZodEnum<{
+            app: "app";
+            system: "system";
+        }>>;
         appId: z.ZodString;
         shortcut: z.ZodString;
         action: z.ZodEnum<{
@@ -2345,15 +2544,45 @@ export declare const SetHotkeyResultSchema: z.ZodObject<{
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
+        inputs: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            prompt: "prompt";
+            "screenshot-screen": "screenshot-screen";
+            "screenshot-region": "screenshot-region";
+            clipboard: "clipboard";
+            selection: "selection";
+            voice: "voice";
+        }>>>;
         steps: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            appId: z.ZodString;
-            action: z.ZodString;
+            kind: z.ZodOptional<z.ZodEnum<{
+                "app-capability": "app-capability";
+                "ai-prompt": "ai-prompt";
+                "delegate-dsh": "delegate-dsh";
+                "clipboard-write": "clipboard-write";
+                "open-app": "open-app";
+                "toggle-floating": "toggle-floating";
+            }>>;
+            appId: z.ZodOptional<z.ZodString>;
+            action: z.ZodOptional<z.ZodString>;
             input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            prompt: z.ZodOptional<z.ZodString>;
+            systemPrompt: z.ZodOptional<z.ZodString>;
+            includeImages: z.ZodOptional<z.ZodBoolean>;
+            showResult: z.ZodOptional<z.ZodBoolean>;
+            role: z.ZodOptional<z.ZodEnum<{
+                primary: "primary";
+                auxiliary: "auxiliary";
+            }>>;
+            title: z.ZodOptional<z.ZodString>;
+            text: z.ZodOptional<z.ZodString>;
             label: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>;
     hotkeys: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
+        scope: z.ZodOptional<z.ZodEnum<{
+            app: "app";
+            system: "system";
+        }>>;
         appId: z.ZodString;
         shortcut: z.ZodString;
         action: z.ZodEnum<{
@@ -2367,10 +2596,36 @@ export declare const SetHotkeyResultSchema: z.ZodObject<{
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
+        inputs: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            prompt: "prompt";
+            "screenshot-screen": "screenshot-screen";
+            "screenshot-region": "screenshot-region";
+            clipboard: "clipboard";
+            selection: "selection";
+            voice: "voice";
+        }>>>;
         steps: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            appId: z.ZodString;
-            action: z.ZodString;
+            kind: z.ZodOptional<z.ZodEnum<{
+                "app-capability": "app-capability";
+                "ai-prompt": "ai-prompt";
+                "delegate-dsh": "delegate-dsh";
+                "clipboard-write": "clipboard-write";
+                "open-app": "open-app";
+                "toggle-floating": "toggle-floating";
+            }>>;
+            appId: z.ZodOptional<z.ZodString>;
+            action: z.ZodOptional<z.ZodString>;
             input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            prompt: z.ZodOptional<z.ZodString>;
+            systemPrompt: z.ZodOptional<z.ZodString>;
+            includeImages: z.ZodOptional<z.ZodBoolean>;
+            showResult: z.ZodOptional<z.ZodBoolean>;
+            role: z.ZodOptional<z.ZodEnum<{
+                primary: "primary";
+                auxiliary: "auxiliary";
+            }>>;
+            title: z.ZodOptional<z.ZodString>;
+            text: z.ZodOptional<z.ZodString>;
             label: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>;
@@ -2387,6 +2642,10 @@ export declare const RemoveHotkeyResultSchema: z.ZodObject<{
     removed: z.ZodBoolean;
     hotkeys: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
+        scope: z.ZodOptional<z.ZodEnum<{
+            app: "app";
+            system: "system";
+        }>>;
         appId: z.ZodString;
         shortcut: z.ZodString;
         action: z.ZodEnum<{
@@ -2400,10 +2659,36 @@ export declare const RemoveHotkeyResultSchema: z.ZodObject<{
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
+        inputs: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            prompt: "prompt";
+            "screenshot-screen": "screenshot-screen";
+            "screenshot-region": "screenshot-region";
+            clipboard: "clipboard";
+            selection: "selection";
+            voice: "voice";
+        }>>>;
         steps: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            appId: z.ZodString;
-            action: z.ZodString;
+            kind: z.ZodOptional<z.ZodEnum<{
+                "app-capability": "app-capability";
+                "ai-prompt": "ai-prompt";
+                "delegate-dsh": "delegate-dsh";
+                "clipboard-write": "clipboard-write";
+                "open-app": "open-app";
+                "toggle-floating": "toggle-floating";
+            }>>;
+            appId: z.ZodOptional<z.ZodString>;
+            action: z.ZodOptional<z.ZodString>;
             input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            prompt: z.ZodOptional<z.ZodString>;
+            systemPrompt: z.ZodOptional<z.ZodString>;
+            includeImages: z.ZodOptional<z.ZodBoolean>;
+            showResult: z.ZodOptional<z.ZodBoolean>;
+            role: z.ZodOptional<z.ZodEnum<{
+                primary: "primary";
+                auxiliary: "auxiliary";
+            }>>;
+            title: z.ZodOptional<z.ZodString>;
+            text: z.ZodOptional<z.ZodString>;
             label: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>;
@@ -2418,6 +2703,7 @@ export declare const OpenAppFloatingRequestSchema: z.ZodObject<{
     mode: z.ZodOptional<z.ZodEnum<{
         capsule: "capsule";
         panel: "panel";
+        spotlight: "spotlight";
     }>>;
     width: z.ZodOptional<z.ZodNumber>;
     height: z.ZodOptional<z.ZodNumber>;
@@ -2433,19 +2719,140 @@ export declare const AppFloatingResultSchema: z.ZodObject<{
     visible: z.ZodBoolean;
 }, z.core.$strip>;
 export declare const PlanHotkeyWorkflowRequestSchema: z.ZodObject<{
-    appId: z.ZodString;
+    scope: z.ZodOptional<z.ZodEnum<{
+        app: "app";
+        system: "system";
+    }>>;
+    appId: z.ZodOptional<z.ZodString>;
     instruction: z.ZodString;
+    inputsHint: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+        prompt: "prompt";
+        "screenshot-screen": "screenshot-screen";
+        "screenshot-region": "screenshot-region";
+        clipboard: "clipboard";
+        selection: "selection";
+        voice: "voice";
+    }>>>;
+    existingBinding: z.ZodOptional<z.ZodObject<{
+        id: z.ZodString;
+        scope: z.ZodOptional<z.ZodEnum<{
+            app: "app";
+            system: "system";
+        }>>;
+        appId: z.ZodString;
+        shortcut: z.ZodString;
+        action: z.ZodEnum<{
+            custom: "custom";
+            "toggle-floating": "toggle-floating";
+            "focus-app": "focus-app";
+            workflow: "workflow";
+        }>;
+        label: z.ZodString;
+        enabled: z.ZodBoolean;
+        builtin: z.ZodOptional<z.ZodBoolean>;
+        defaultShortcut: z.ZodOptional<z.ZodString>;
+        prompt: z.ZodOptional<z.ZodString>;
+        inputs: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            prompt: "prompt";
+            "screenshot-screen": "screenshot-screen";
+            "screenshot-region": "screenshot-region";
+            clipboard: "clipboard";
+            selection: "selection";
+            voice: "voice";
+        }>>>;
+        steps: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            kind: z.ZodOptional<z.ZodEnum<{
+                "app-capability": "app-capability";
+                "ai-prompt": "ai-prompt";
+                "delegate-dsh": "delegate-dsh";
+                "clipboard-write": "clipboard-write";
+                "open-app": "open-app";
+                "toggle-floating": "toggle-floating";
+            }>>;
+            appId: z.ZodOptional<z.ZodString>;
+            action: z.ZodOptional<z.ZodString>;
+            input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            prompt: z.ZodOptional<z.ZodString>;
+            systemPrompt: z.ZodOptional<z.ZodString>;
+            includeImages: z.ZodOptional<z.ZodBoolean>;
+            showResult: z.ZodOptional<z.ZodBoolean>;
+            role: z.ZodOptional<z.ZodEnum<{
+                primary: "primary";
+                auxiliary: "auxiliary";
+            }>>;
+            title: z.ZodOptional<z.ZodString>;
+            text: z.ZodOptional<z.ZodString>;
+            label: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>>;
+    }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const PlanHotkeyWorkflowResultSchema: z.ZodObject<{
     label: z.ZodString;
     summary: z.ZodString;
+    action: z.ZodEnum<{
+        custom: "custom";
+        "toggle-floating": "toggle-floating";
+        "focus-app": "focus-app";
+        workflow: "workflow";
+    }>;
+    inputs: z.ZodArray<z.ZodEnum<{
+        prompt: "prompt";
+        "screenshot-screen": "screenshot-screen";
+        "screenshot-region": "screenshot-region";
+        clipboard: "clipboard";
+        selection: "selection";
+        voice: "voice";
+    }>>;
     steps: z.ZodArray<z.ZodObject<{
-        appId: z.ZodString;
-        action: z.ZodString;
+        kind: z.ZodOptional<z.ZodEnum<{
+            "app-capability": "app-capability";
+            "ai-prompt": "ai-prompt";
+            "delegate-dsh": "delegate-dsh";
+            "clipboard-write": "clipboard-write";
+            "open-app": "open-app";
+            "toggle-floating": "toggle-floating";
+        }>>;
+        appId: z.ZodOptional<z.ZodString>;
+        action: z.ZodOptional<z.ZodString>;
         input: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        prompt: z.ZodOptional<z.ZodString>;
+        systemPrompt: z.ZodOptional<z.ZodString>;
+        includeImages: z.ZodOptional<z.ZodBoolean>;
+        showResult: z.ZodOptional<z.ZodBoolean>;
+        role: z.ZodOptional<z.ZodEnum<{
+            primary: "primary";
+            auxiliary: "auxiliary";
+        }>>;
+        title: z.ZodOptional<z.ZodString>;
+        text: z.ZodOptional<z.ZodString>;
         label: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>>;
     usedAi: z.ZodBoolean;
+}, z.core.$strip>;
+export declare const TestHotkeyRequestSchema: z.ZodObject<{
+    id: z.ZodString;
+}, z.core.$strip>;
+export declare const TestHotkeyResultSchema: z.ZodObject<{
+    ok: z.ZodBoolean;
+    action: z.ZodString;
+    runId: z.ZodOptional<z.ZodString>;
+    skipped: z.ZodOptional<z.ZodBoolean>;
+    error: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const OpenHelperPermissionRequestSchema: z.ZodObject<{
+    permission: z.ZodEnum<{
+        microphone: "microphone";
+        "screen-recording": "screen-recording";
+        accessibility: "accessibility";
+    }>;
+}, z.core.$strip>;
+export declare const OpenHelperPermissionResultSchema: z.ZodObject<{
+    ok: z.ZodBoolean;
+    permission: z.ZodEnum<{
+        microphone: "microphone";
+        "screen-recording": "screen-recording";
+        accessibility: "accessibility";
+    }>;
 }, z.core.$strip>;
 export declare const SetModeRequestSchema: z.ZodObject<{
     mode: z.ZodEnum<{

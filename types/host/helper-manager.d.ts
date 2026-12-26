@@ -1,4 +1,4 @@
-import type { GlobalHotkeyBinding, HelperStatusInfo, HotkeyConflictInfo } from '../shared/types.js';
+import type { GlobalHotkeyBinding, HelperPermissionKind, HelperStatusInfo, HotkeyConflictInfo } from '../shared/types.js';
 export declare const HELPER_BUNDLE_ID = "com.deepseek.dsh.app-center.helper";
 export declare const HELPER_APP_NAME = "DSH App Center Helper.app";
 export declare const HELPER_EXECUTABLE_NAME = "dsh-app-helper";
@@ -11,7 +11,39 @@ export interface HelperRuntimeRecord {
         mic?: boolean;
         hotkey?: boolean;
         floating?: boolean;
+        capture?: boolean;
+        clipboard?: boolean;
+        selection?: boolean;
     };
+}
+export interface HelperCaptureScreenResult {
+    ok: boolean;
+    cancelled?: boolean;
+    code?: string;
+    permission?: HelperPermissionKind;
+    dataUrl?: string;
+    mimeType?: string;
+    width?: number;
+    height?: number;
+    byteLength?: number;
+    error?: string;
+}
+export interface HelperClipboardReadResult {
+    ok: boolean;
+    kind: 'image' | 'files' | 'text' | 'empty';
+    text?: string;
+    imageDataUrl?: string;
+    imageMimeType?: string;
+    files?: string[];
+    error?: string;
+}
+export interface HelperCaptureSelectionResult {
+    ok: boolean;
+    code?: string;
+    permission?: HelperPermissionKind;
+    text?: string;
+    method?: string;
+    error?: string;
 }
 export interface FloatingOpenRequest {
     appId: string;
@@ -21,7 +53,10 @@ export interface FloatingOpenRequest {
     height?: number;
     x?: number;
     y?: number;
-    mode?: 'capsule' | 'panel';
+    mode?: 'capsule' | 'panel' | 'spotlight';
+    focus?: boolean;
+    hideOnBlur?: boolean;
+    centerOnMouseScreen?: boolean;
     alwaysOnTop?: boolean;
     resizable?: boolean;
     movable?: boolean;
@@ -89,6 +124,7 @@ export declare class HelperManager {
     ensureRunning(options?: {
         relaunch?: boolean;
     }): Promise<HelperRuntimeRecord | null>;
+    private requestHelperRaw;
     private requestHelper;
     getStatus(options?: {
         ensure?: boolean;
@@ -132,5 +168,15 @@ export declare class HelperManager {
         ok: boolean;
         visible?: boolean;
     }>;
+    openPermissionSettings(permission: HelperPermissionKind): Promise<{
+        ok: boolean;
+        permission: HelperPermissionKind;
+    }>;
+    captureScreen(mode: 'screen' | 'region', maxDimension?: number): Promise<HelperCaptureScreenResult>;
+    readClipboard(): Promise<HelperClipboardReadResult>;
+    writeClipboard(text: string): Promise<{
+        ok: boolean;
+    }>;
+    captureSelection(): Promise<HelperCaptureSelectionResult>;
     dispose(): void;
 }

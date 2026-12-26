@@ -487,3 +487,74 @@ export function ArrowDownIcon({ size = 14, className }: IconProps) {
     </svg>
   )
 }
+
+export function MonitorIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <rect x={2} y={2.5} width={12} height={8.5} rx={1.6} stroke="currentColor" strokeWidth={1.35} />
+      <path d="M5.75 13.5h4.5M8 11v2.5" stroke="currentColor" strokeWidth={1.35} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function CropIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M4.5 2v9.5H14M2 4.5h9.5V14" stroke="currentColor" strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function ClipboardIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <rect x={5.25} y={2} width={5.5} height={2.5} rx={0.9} stroke="currentColor" strokeWidth={1.3} />
+      <path d="M5.25 3.25H4a1.25 1.25 0 0 0-1.25 1.25v8.25A1.25 1.25 0 0 0 4 14h8a1.25 1.25 0 0 0 1.25-1.25V4.5A1.25 1.25 0 0 0 12 3.25h-1.25" stroke="currentColor" strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function TextSelectIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M3 3.75h10M3 7.25h6.5M3 10.75h4.5" stroke="currentColor" strokeWidth={1.35} strokeLinecap="round" />
+      <path d="M11.75 7.5v5.5M10.25 7.5h3M10.25 13h3" stroke="currentColor" strokeWidth={1.35} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function MessageSquareIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M3.5 2.75h9A1.5 1.5 0 0 1 14 4.25v6a1.5 1.5 0 0 1-1.5 1.5H6.5l-3.25 2v-2H3.5A1.5 1.5 0 0 1 2 10.25v-6a1.5 1.5 0 0 1 1.5-1.5z" stroke="currentColor" strokeWidth={1.35} strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function GlobeIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <circle cx={8} cy={8} r={5.75} stroke="currentColor" strokeWidth={1.35} />
+      <ellipse cx={8} cy={8} rx={2.5} ry={5.75} stroke="currentColor" strokeWidth={1.25} />
+      <path d="M2.5 8h11" stroke="currentColor" strokeWidth={1.25} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function AlertTriangleIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M7.14 2.72a1 1 0 0 1 1.72 0l5.2 8.84A1 1 0 0 1 13.2 13H2.8a1 1 0 0 1-.86-1.44l5.2-8.84z" stroke="currentColor" strokeWidth={1.35} strokeLinejoin="round" />
+      <path d="M8 6.25v2.75M8 11h.01" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function AccessibilityIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true" focusable="false">
+      <circle cx={8} cy={3.25} r={1.35} stroke="currentColor" strokeWidth={1.3} />
+      <path d="M3.25 6.25h9.5M8 6.25v3.5M6 13.5l2-3.75 2 3.75" stroke="currentColor" strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}

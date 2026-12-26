@@ -47,6 +47,7 @@ import {
   type ModelSelectionChoice,
   type ModelSlotEntry,
   type OpenBuildPanelResult,
+  type OpenHelperPermissionResult,
   type OpenPathInFinderResult,
   type PendingNavIntent,
   type PendingVisualAsk,
@@ -69,6 +70,7 @@ import {
   type StartCreateResult,
   type StartIterateResult,
   type SyncVoiceRemoteResult,
+  type TestHotkeyResult,
   type UpdateCapabilityPolicyResult,
   type UserMode,
   type VisualAskQuestion,
@@ -495,6 +497,10 @@ export function createAppCenterApi(
       invokeRemote<AppFloatingResult>(ctx, 'appCenterHelper', 'closeAppFloating', [{ appId }]),
     planHotkeyWorkflow: (input) =>
       invokeRemote<PlanHotkeyWorkflowResult>(ctx, 'appCenterHelper', 'planHotkeyWorkflow', [input]),
+    testHotkey: (input) =>
+      invokeRemote<TestHotkeyResult>(ctx, 'appCenterHelper', 'testHotkey', [input]),
+    openHelperPermission: (input) =>
+      invokeRemote<OpenHelperPermissionResult>(ctx, 'appCenterHelper', 'openHelperPermission', [input]),
 
     // ---- UI / Shell Navigation Verbs ----
     selectPanel: (panelId) => selectDshPanel(ctx, panelId),

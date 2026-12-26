@@ -57,4 +57,12 @@ export declare function WorkflowIcon({ size, className }: IconProps): React.JSX.
 export declare function RotateCcwIcon({ size, className }: IconProps): React.JSX.Element;
 export declare function ArrowsExchangeIcon({ size, className }: IconProps): React.JSX.Element;
 export declare function ArrowDownIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function MonitorIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function CropIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function ClipboardIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function TextSelectIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function MessageSquareIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function GlobeIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function AlertTriangleIcon({ size, className }: IconProps): React.JSX.Element;
+export declare function AccessibilityIcon({ size, className }: IconProps): React.JSX.Element;
 export {};

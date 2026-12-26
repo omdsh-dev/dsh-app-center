@@ -43,17 +43,72 @@ export interface PluginScopes {
   visualChat?: PluginScopeMode
 }
 
+export const SYSTEM_HOTKEY_APP_ID = '__system__'
+export const HOTKEY_RUNNER_APP_ID = '__hotkey_runner__'
+
+export type HotkeyScope = 'system' | 'app'
+
+export type HotkeyInputSource =
+  | 'prompt'
+  | 'screenshot-screen'
+  | 'screenshot-region'
+  | 'clipboard'
+  | 'selection'
+  | 'voice'
+
+export const ALL_HOTKEY_INPUT_SOURCES: readonly HotkeyInputSource[] = [
+  'prompt',
+  'screenshot-screen',
+  'screenshot-region',
+  'clipboard',
+  'selection',
+  'voice',
+] as const
+
+export type HotkeyWorkflowStepKind =
+  | 'app-capability'
+  | 'ai-prompt'
+  | 'delegate-dsh'
+  | 'clipboard-write'
+  | 'open-app'
+  | 'toggle-floating'
+
+export type HelperPermissionKind = 'microphone' | 'screen-recording' | 'accessibility'
+
 export type GlobalHotkeyAction = 'toggle-floating' | 'focus-app' | 'workflow' | 'custom'
 
 export interface HotkeyWorkflowStep {
-  appId: string
-  action: string
+  /** Step kind; defaults to 'app-capability' when omitted for backward compatibility. */
+  kind?: HotkeyWorkflowStepKind
+  /** Target app identifier (for 'app-capability', 'open-app', 'toggle-floating'). */
+  appId?: string
+  /** Target capability action name (for 'app-capability'). */
+  action?: string
+  /** Input payload for 'app-capability'; supports {{input.*}}, {{prev.*}}, {{steps[i].*}}. */
   input?: Record<string, unknown>
+  /** Prompt template for 'ai-prompt' or 'delegate-dsh'. */
+  prompt?: string
+  /** Optional system prompt for 'ai-prompt'. */
+  systemPrompt?: string
+  /** Include collected images in 'ai-prompt' or 'delegate-dsh' (default true when images exist). */
+  includeImages?: boolean
+  /** Stream/show result in floating runner UI for 'ai-prompt' (default true). */
+  showResult?: boolean
+  /** Direct LLM model role for 'ai-prompt' (default 'primary'). */
+  role?: AppModelRole
+  /** Optional title template for 'delegate-dsh'. */
+  title?: string
+  /** Text template for 'clipboard-write' (e.g. '{{prev.text}}'). */
+  text?: string
+  /** Human-readable label for this workflow step. */
   label?: string
 }
 
 export interface GlobalHotkeyBinding {
   id: string
+  /** Hotkey tier: 'system' (universal cross-app) or 'app' (app-scoped). */
+  scope?: HotkeyScope
+  /** Owning app identifier, or '__system__' for system universal hotkeys. */
   appId: string
   shortcut: string
   action: GlobalHotkeyAction
@@ -65,8 +120,92 @@ export interface GlobalHotkeyBinding {
   defaultShortcut?: string
   /** Optional natural-language prompt used to generate a workflow hotkey. */
   prompt?: string
-  /** Ordered capability invocation steps for action === 'workflow'. */
+  /** Composable pre-input collectors executed before workflow steps. */
+  inputs?: HotkeyInputSource[]
+  /** Ordered mixed workflow steps for action === 'workflow'. */
   steps?: HotkeyWorkflowStep[]
+}
+
+export type HotkeyRunnerStatus =
+  | 'collecting'
+  | 'permission_required'
+  | 'awaiting_input'
+  | 'running'
+  | 'streaming'
+  | 'completed'
+  | 'error'
+
+export interface HotkeyCollectedImage {
+  index: number
+  source: 'screenshot-screen' | 'screenshot-region' | 'clipboard'
+  dataUrl: string
+  mimeType: string
+  width?: number
+  height?: number
+}
+
+export interface HotkeyCollectedInputs {
+  text: string
+  clipboard?: {
+    kind: 'image' | 'files' | 'text' | 'empty'
+    text?: string
+    files?: string[]
+    hasImage?: boolean
+  }
+  selection?: string
+  files?: string[]
+  images: HotkeyCollectedImage[]
+}
+
+export interface HotkeyRunnerStepState {
+  index: number
+  kind: HotkeyWorkflowStepKind
+  label: string
+  appId?: string
+  action?: string
+  status: 'pending' | 'running' | 'done' | 'error'
+  summary?: string
+  error?: string
+}
+
+export interface HotkeyRunnerMessage {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  streaming?: boolean
+  createdAt: number
+}
+
+export interface HotkeyRunState {
+  runId: string
+  bindingId: string
+  bindingLabel: string
+  shortcut: string
+  scope: HotkeyScope
+  appId: string
+  status: HotkeyRunnerStatus
+  hudMode: boolean
+  autoRecordVoice: boolean
+  inputs: HotkeyInputSource[]
+  collected: HotkeyCollectedInputs
+  steps: HotkeyRunnerStepState[]
+  outputText: string
+  summaryText?: string
+  messages: HotkeyRunnerMessage[]
+  missingPermission?: HelperPermissionKind
+  error?: string
+  delegatedSessionId?: string
+  speechAvailable: boolean
+  updatedAt: number
+}
+
+export function resolveHotkeyScope(
+  binding: Pick<GlobalHotkeyBinding, 'scope' | 'appId'>,
+): HotkeyScope {
+  if (binding.scope === 'system' || binding.appId === SYSTEM_HOTKEY_APP_ID) {
+    return 'system'
+  }
+  return 'app'
 }
 
 export interface HotkeyConflictInfo {
@@ -83,6 +222,7 @@ export interface HelperStatusInfo {
   bundlePath: string
   binarySha?: string
   micPermission?: 'authorized' | 'denied' | 'notDetermined' | 'unknown'
+  screenRecordingGranted?: boolean
   accessibilityTrusted?: boolean
   hotkeys?: string[]
   floatingPanels?: string[]
@@ -1066,7 +1206,7 @@ export interface RemoveHotkeyResult {
 
 export interface OpenAppFloatingRequest {
   appId: string
-  mode?: 'capsule' | 'panel'
+  mode?: 'capsule' | 'panel' | 'spotlight'
   width?: number
   height?: number
   x?: number
@@ -1084,15 +1224,41 @@ export interface AppFloatingResult {
 }
 
 export interface PlanHotkeyWorkflowRequest {
-  appId: string
+  scope?: HotkeyScope
+  appId?: string
   instruction: string
+  inputsHint?: HotkeyInputSource[]
+  existingBinding?: GlobalHotkeyBinding
 }
 
 export interface PlanHotkeyWorkflowResult {
   label: string
   summary: string
+  action: GlobalHotkeyAction
+  inputs: HotkeyInputSource[]
   steps: HotkeyWorkflowStep[]
   usedAi: boolean
+}
+
+export interface TestHotkeyRequest {
+  id: string
+}
+
+export interface TestHotkeyResult {
+  ok: boolean
+  action: string
+  runId?: string
+  skipped?: boolean
+  error?: string
+}
+
+export interface OpenHelperPermissionRequest {
+  permission: HelperPermissionKind
+}
+
+export interface OpenHelperPermissionResult {
+  ok: boolean
+  permission: HelperPermissionKind
 }
 
 /* ---- Domain 4: appCenterSettings ---- */

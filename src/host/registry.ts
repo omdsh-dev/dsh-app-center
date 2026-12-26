@@ -21,6 +21,8 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import {
+  ALL_HOTKEY_INPUT_SOURCES,
+  SYSTEM_HOTKEY_APP_ID,
   deriveHasMainView,
   normalizeCapabilities,
   normalizeLlmMaxConcurrency,
@@ -28,6 +30,7 @@ import {
   normalizeProvidesConfig,
   resolveActionExposure,
   resolveDisplayMode,
+  resolveHotkeyScope,
   type ActionExposureFlags,
   type ActionExposurePatch,
   type ActiveBuildSummary,
@@ -48,7 +51,10 @@ import {
   type GlobalHotkeyAction,
   type GlobalHotkeyBinding,
   type HotkeyConflictInfo,
+  type HotkeyInputSource,
+  type HotkeyScope,
   type HotkeyWorkflowStep,
+  type HotkeyWorkflowStepKind,
   type ModelSelectionChoice,
   type PendingNavIntent,
   type PluginScopes,
@@ -254,27 +260,120 @@ function normalizeHotkeyAction(action: unknown): GlobalHotkeyAction {
   return 'toggle-floating'
 }
 
+const VALID_HOTKEY_INPUT_SOURCES = new Set<string>(ALL_HOTKEY_INPUT_SOURCES)
+
+function normalizeHotkeyInputs(raw: unknown): HotkeyInputSource[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: HotkeyInputSource[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (typeof item !== 'string') continue
+    const trimmed = item.trim()
+    if (!VALID_HOTKEY_INPUT_SOURCES.has(trimmed) || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    out.push(trimmed as HotkeyInputSource)
+  }
+  return out.length > 0 ? out : undefined
+}
+
+function normalizeHotkeyStepKind(raw: unknown): HotkeyWorkflowStepKind {
+  if (
+    raw === 'app-capability' ||
+    raw === 'ai-prompt' ||
+    raw === 'delegate-dsh' ||
+    raw === 'clipboard-write' ||
+    raw === 'open-app' ||
+    raw === 'toggle-floating'
+  ) {
+    return raw
+  }
+  return 'app-capability'
+}
+
 function normalizeHotkeyWorkflowSteps(raw: unknown): HotkeyWorkflowStep[] | undefined {
   if (!Array.isArray(raw)) return undefined
   const out: HotkeyWorkflowStep[] = []
   for (const item of raw) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue
     const rec = item as Record<string, unknown>
-    const appId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
-    const action = typeof rec.action === 'string' ? rec.action.trim() : ''
-    if (!appId || !action) continue
-    const input =
-      rec.input && typeof rec.input === 'object' && !Array.isArray(rec.input)
-        ? (rec.input as Record<string, unknown>)
-        : undefined
+    const explicitKind = typeof rec.kind === 'string' ? rec.kind.trim() : ''
+    const kind = normalizeHotkeyStepKind(explicitKind || undefined)
     const label =
       typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : undefined
-    out.push({
-      appId,
-      action,
-      ...(input ? { input } : {}),
-      ...(label ? { label } : {}),
-    })
+
+    if (kind === 'app-capability') {
+      const appId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+      const action = typeof rec.action === 'string' ? rec.action.trim() : ''
+      if (!appId || !action) continue
+      const input =
+        rec.input && typeof rec.input === 'object' && !Array.isArray(rec.input)
+          ? (rec.input as Record<string, unknown>)
+          : undefined
+      out.push({
+        ...(explicitKind ? { kind: 'app-capability' as const } : {}),
+        appId,
+        action,
+        ...(input ? { input } : {}),
+        ...(label ? { label } : {}),
+      })
+      continue
+    }
+
+    if (kind === 'ai-prompt') {
+      const prompt = typeof rec.prompt === 'string' ? rec.prompt.trim() : ''
+      if (!prompt) continue
+      const systemPrompt =
+        typeof rec.systemPrompt === 'string' && rec.systemPrompt.trim()
+          ? rec.systemPrompt.trim()
+          : undefined
+      const role = rec.role === 'auxiliary' || rec.role === 'primary' ? rec.role : undefined
+      out.push({
+        kind: 'ai-prompt',
+        prompt,
+        ...(systemPrompt ? { systemPrompt } : {}),
+        ...(typeof rec.includeImages === 'boolean' ? { includeImages: rec.includeImages } : {}),
+        ...(typeof rec.showResult === 'boolean' ? { showResult: rec.showResult } : {}),
+        ...(role ? { role } : {}),
+        ...(label ? { label } : {}),
+      })
+      continue
+    }
+
+    if (kind === 'delegate-dsh') {
+      const prompt = typeof rec.prompt === 'string' ? rec.prompt.trim() : ''
+      if (!prompt) continue
+      const title =
+        typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : undefined
+      out.push({
+        kind: 'delegate-dsh',
+        prompt,
+        ...(title ? { title } : {}),
+        ...(typeof rec.includeImages === 'boolean' ? { includeImages: rec.includeImages } : {}),
+        ...(label ? { label } : {}),
+      })
+      continue
+    }
+
+    if (kind === 'clipboard-write') {
+      const text = typeof rec.text === 'string' ? rec.text : ''
+      if (!text.trim()) continue
+      out.push({
+        kind: 'clipboard-write',
+        text,
+        ...(label ? { label } : {}),
+      })
+      continue
+    }
+
+    if (kind === 'open-app' || kind === 'toggle-floating') {
+      const appId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+      if (!appId) continue
+      out.push({
+        kind,
+        appId,
+        ...(label ? { label } : {}),
+      })
+    }
   }
   return out.length > 0 ? out : undefined
 }
@@ -283,7 +382,11 @@ function normalizeHotkeyBinding(raw: unknown): GlobalHotkeyBinding | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const rec = raw as Record<string, unknown>
   const id = typeof rec.id === 'string' ? rec.id.trim() : ''
-  const appId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+  const rawAppId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+  const rawScope = rec.scope === 'system' || rec.scope === 'app' ? rec.scope : undefined
+  const scope: HotkeyScope =
+    rawScope === 'system' || rawAppId === SYSTEM_HOTKEY_APP_ID ? 'system' : 'app'
+  const appId = scope === 'system' ? SYSTEM_HOTKEY_APP_ID : rawAppId
   const shortcut = typeof rec.shortcut === 'string' ? rec.shortcut.trim() : ''
   if (!id || !appId || !shortcut) return null
   const builtin = rec.builtin === true ? true : undefined
@@ -293,9 +396,11 @@ function normalizeHotkeyBinding(raw: unknown): GlobalHotkeyBinding | null {
       : undefined
   const prompt =
     typeof rec.prompt === 'string' && rec.prompt.trim() ? rec.prompt.trim() : undefined
+  const inputs = normalizeHotkeyInputs(rec.inputs)
   const steps = normalizeHotkeyWorkflowSteps(rec.steps)
   return {
     id,
+    scope: resolveHotkeyScope({ scope, appId }),
     appId,
     shortcut,
     action: normalizeHotkeyAction(rec.action),
@@ -304,6 +409,7 @@ function normalizeHotkeyBinding(raw: unknown): GlobalHotkeyBinding | null {
     ...(builtin ? { builtin: true } : {}),
     ...(defaultShortcut ? { defaultShortcut } : {}),
     ...(prompt ? { prompt } : {}),
+    ...(inputs ? { inputs } : {}),
     ...(steps ? { steps } : {}),
   }
 }
@@ -835,6 +941,7 @@ export class AppRegistry {
         const shortcut = hk.shortcut.trim()
         declared.push({
           id: hkId,
+          scope: 'app',
           appId: manifest.id,
           shortcut,
           defaultShortcut: shortcut,
@@ -849,6 +956,7 @@ export class AppRegistry {
     if (floatingShortcut && !declared.some((d) => d.action === 'toggle-floating')) {
       declared.push({
         id: `${manifest.id}:toggle-floating`,
+        scope: 'app',
         appId: manifest.id,
         shortcut: floatingShortcut,
         defaultShortcut: floatingShortcut,
@@ -1742,7 +1850,7 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
     appId: string,
     info: { title: string; cwd: string; preset: string; prompt?: string },
   ): SessionTagRecord | null {
-    if (!sessionId || !isValidAppId(appId)) return null
+    if (!sessionId || (!isValidAppId(appId) && appId !== SYSTEM_HOTKEY_APP_ID)) return null
     const tags = this.readSessionTags()
     const prev = tags[sessionId]
     const now = new Date().toISOString()

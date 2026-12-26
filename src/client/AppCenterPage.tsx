@@ -454,6 +454,8 @@ export function AppCenterPage({
         <SettingsView
           api={api}
           modelBridge={modelBridge}
+          speechBridge={speechBridge}
+          speechAvailable={speechAvailable}
           renderSlot={renderSlot}
           t={t}
           mode={mode ?? 'ordinary'}
@@ -514,7 +516,10 @@ export function AppCenterPage({
         <AppDetail
           api={api}
           openSession={sessionBridge.openSession}
+          speechBridge={speechBridge}
+          speechAvailable={speechAvailable}
           renderSlot={renderSlot}
+          apps={apps}
           exposedCapabilities={exposedCapabilities}
           capabilityCatalog={capabilityCatalog}
           t={t}

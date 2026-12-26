@@ -15,10 +15,12 @@
  */
 import React from 'react';
 import type { AppCenterApi, AppCenterRenderSlot } from './contract/slots';
-import { type AppCapabilityCatalogEntry, type AppModelsState, type AppSummary, type BridgeStatusInfo, type DefaultCuaPolicy, type ExposedCapabilityInfo, type GlobalHotkeyBinding, type HelperStatusInfo, type LlmQueueStats, type ModelBridge, type PluginScopes, type TranslateFn, type UserMode, type VoiceStatusInfo } from './types';
+import { type AppCapabilityCatalogEntry, type AppModelsState, type AppSummary, type BridgeStatusInfo, type DefaultCuaPolicy, type ExposedCapabilityInfo, type GlobalHotkeyBinding, type HelperStatusInfo, type LlmQueueStats, type ModelBridge, type PluginScopes, type SpeechBridge, type TranslateFn, type UserMode, type VoiceStatusInfo } from './types';
 export interface SettingsViewProps {
     api: AppCenterApi;
     modelBridge?: ModelBridge;
+    speechBridge?: SpeechBridge;
+    speechAvailable?: boolean;
     renderSlot?: AppCenterRenderSlot;
     t: TranslateFn;
     mode: UserMode;
@@ -54,4 +56,4 @@ export interface SettingsViewProps {
     onVoiceUpdated: (voice: VoiceStatusInfo) => void;
     onDefaultCuaPolicyUpdated: (policy: DefaultCuaPolicy) => void;
 }
-export declare function SettingsView({ api, modelBridge, renderSlot, t, mode, apps, capabilityCatalog, exposedCapabilities, appModels, llmMaxConcurrency, llmQueue, pluginScopes, helper, hotkeys, voice, bridge, paths, defaultCuaPolicy, onNotify, onBack, onOpenTroubleshoot, onReopenOnboarding, onModeChange, onAppModelsUpdated, onLlmConcurrencyUpdated, onPluginScopesUpdated, onHelperUpdated, onHotkeysUpdated, onVoiceUpdated, onDefaultCuaPolicyUpdated, }: SettingsViewProps): React.JSX.Element;
+export declare function SettingsView({ api, modelBridge, speechBridge, speechAvailable, renderSlot, t, mode, apps, capabilityCatalog, exposedCapabilities, appModels, llmMaxConcurrency, llmQueue, pluginScopes, helper, hotkeys, voice, bridge, paths, defaultCuaPolicy, onNotify, onBack, onOpenTroubleshoot, onReopenOnboarding, onModeChange, onAppModelsUpdated, onLlmConcurrencyUpdated, onPluginScopesUpdated, onHelperUpdated, onHotkeysUpdated, onVoiceUpdated, onDefaultCuaPolicyUpdated, }: SettingsViewProps): React.JSX.Element;

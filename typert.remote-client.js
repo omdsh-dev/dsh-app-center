@@ -36,16 +36,47 @@ var PluginScopesSchema = z.object({
   betterAsk: PluginScopeModeSchema.describe("Scope for dsh-better-ask-user."),
   visualChat: PluginScopeModeSchema.optional().describe("Legacy visual chat scope.")
 }).describe("Dynamic scope configuration for companion plugins.");
+var HotkeyScopeSchema = z.enum(["system", "app"]).describe("Hotkey tier: system-wide universal shortcut or app-scoped shortcut.");
+var HotkeyInputSourceSchema = z.enum([
+  "prompt",
+  "screenshot-screen",
+  "screenshot-region",
+  "clipboard",
+  "selection",
+  "voice"
+]).describe("Pre-input collector executed before a global hotkey workflow.");
+var HotkeyWorkflowStepKindSchema = z.enum([
+  "app-capability",
+  "ai-prompt",
+  "delegate-dsh",
+  "clipboard-write",
+  "open-app",
+  "toggle-floating"
+]).describe("Execution kind of one composable hotkey workflow step.");
+var HelperPermissionKindSchema = z.enum(["microphone", "screen-recording", "accessibility"]).describe("Unified macOS TCC permission hosted by DSH App Center Helper.app.");
 var GlobalHotkeyActionSchema = z.enum(["toggle-floating", "focus-app", "workflow", "custom"]).describe("Action triggered by a centralized global shortcut.");
 var HotkeyWorkflowStepSchema = z.object({
-  appId: z.string().min(1).describe("Target app identifier providing the capability."),
-  action: z.string().min(1).describe("Target capability action name."),
-  input: z.record(z.string(), z.unknown()).optional().describe("Optional JSON input object; supports {{prev...}} and {{steps[i]...}} templates."),
+  kind: HotkeyWorkflowStepKindSchema.optional().describe(
+    "Step execution kind (defaults to app-capability when omitted)."
+  ),
+  appId: z.string().min(1).optional().describe("Target app identifier."),
+  action: z.string().min(1).optional().describe("Target capability action name."),
+  input: z.record(z.string(), z.unknown()).optional().describe("Optional JSON input object; supports {{input.*}}, {{prev.*}}, and {{steps[i].*}} templates."),
+  prompt: z.string().optional().describe("Prompt template for ai-prompt or delegate-dsh steps."),
+  systemPrompt: z.string().optional().describe("Optional system prompt for ai-prompt steps."),
+  includeImages: z.boolean().optional().describe("Include collected images in ai-prompt or delegate-dsh (default true)."),
+  showResult: z.boolean().optional().describe("Stream ai-prompt result to the floating runner UI (default true)."),
+  role: z.enum(["primary", "auxiliary"]).optional().describe("Model role for ai-prompt steps (default primary)."),
+  title: z.string().optional().describe("Optional visible DSH session title for delegate-dsh steps."),
+  text: z.string().optional().describe("Text template to write for clipboard-write steps."),
   label: z.string().optional().describe("Human-readable label for this workflow step.")
-}).describe("One capability step in a composable hotkey workflow.");
+}).describe("One composable step in a global hotkey workflow.");
 var GlobalHotkeyBindingSchema = z.object({
   id: z.string().min(1).describe("Stable hotkey binding identifier."),
-  appId: z.string().min(1).describe("Owning app identifier."),
+  scope: HotkeyScopeSchema.optional().describe(
+    "Hotkey scope tier (defaults to system when appId is __system__, else app)."
+  ),
+  appId: z.string().min(1).describe("Owning app identifier, or __system__ for universal hotkeys."),
   shortcut: z.string().min(1).describe("Accelerator chord, e.g. CommandOrControl+Shift+Space."),
   action: GlobalHotkeyActionSchema,
   label: z.string().describe("Human-readable label for Settings UI."),
@@ -53,7 +84,8 @@ var GlobalHotkeyBindingSchema = z.object({
   builtin: z.boolean().optional().describe("True for app.json default hotkeys (cannot be deleted, only disabled/rebound/reset)."),
   defaultShortcut: z.string().optional().describe("Original default shortcut declared in app.json for reset."),
   prompt: z.string().optional().describe("Optional natural-language prompt describing a user-created workflow shortcut."),
-  steps: z.array(HotkeyWorkflowStepSchema).optional().describe("Sequential capability invocation steps when action is workflow.")
+  inputs: z.array(HotkeyInputSourceSchema).optional().describe("Composable pre-input collectors executed before workflow steps."),
+  steps: z.array(HotkeyWorkflowStepSchema).optional().describe("Sequential mixed workflow steps when action is workflow.")
 }).describe("One centralized global hotkey binding managed by DSH App Center Helper.");
 var HotkeyConflictInfoSchema = z.object({
   id: z.string().describe("Conflicting binding identifier."),
@@ -68,6 +100,7 @@ var HelperStatusInfoSchema = z.object({
   bundlePath: z.string().describe("Filesystem path of DSH App Center Helper.app."),
   binarySha: z.string().optional().describe("SHA-256 of the installed Helper binary."),
   micPermission: z.enum(["authorized", "denied", "notDetermined", "unknown"]).optional().describe("macOS microphone TCC permission state of Helper."),
+  screenRecordingGranted: z.boolean().optional().describe("Whether Helper has macOS Screen Recording permission."),
   accessibilityTrusted: z.boolean().optional().describe("Whether Helper is trusted for macOS Accessibility."),
   hotkeys: z.array(z.string()).optional().describe("Currently registered shortcut IDs."),
   floatingPanels: z.array(z.string()).optional().describe("App IDs with open floating panels."),
@@ -729,7 +762,7 @@ var RemoveHotkeyResultSchema = z.object({
 });
 var OpenAppFloatingRequestSchema = z.object({
   appId: z.string().min(1),
-  mode: z.enum(["capsule", "panel"]).optional(),
+  mode: z.enum(["capsule", "panel", "spotlight"]).optional(),
   width: z.number().optional(),
   height: z.number().optional(),
   x: z.number().optional(),
@@ -742,14 +775,38 @@ var AppFloatingResultSchema = z.object({
   visible: z.boolean()
 });
 var PlanHotkeyWorkflowRequestSchema = z.object({
-  appId: z.string().min(1).describe("Owning app identifier whose callable capabilities will be composed."),
-  instruction: z.string().min(1).describe("Natural-language description of what the shortcut should do.")
+  scope: HotkeyScopeSchema.optional().describe("Hotkey tier: system or app."),
+  appId: z.string().min(1).optional().describe("Owning app identifier (omit or __system__ for system scope)."),
+  instruction: z.string().min(1).describe("Natural-language description of what the shortcut should do."),
+  inputsHint: z.array(HotkeyInputSourceSchema).optional().describe("Optional user-selected pre-input collectors to prioritize."),
+  existingBinding: GlobalHotkeyBindingSchema.optional().describe(
+    "Optional existing binding when updating an existing hotkey with natural language."
+  )
 });
 var PlanHotkeyWorkflowResultSchema = z.object({
-  label: z.string().describe("Suggested short display label for the workflow shortcut."),
+  label: z.string().describe("Suggested short display label for the hotkey."),
   summary: z.string().describe("Human-readable summary explaining what the composed workflow does."),
-  steps: z.array(HotkeyWorkflowStepSchema).describe("Ordered validated capability steps."),
+  action: GlobalHotkeyActionSchema.describe("Planned hotkey action type."),
+  inputs: z.array(HotkeyInputSourceSchema).describe("Planned composable pre-input collectors."),
+  steps: z.array(HotkeyWorkflowStepSchema).describe("Ordered validated mixed workflow steps."),
   usedAi: z.boolean().describe("True when planned via LLM, false when produced by deterministic fallback.")
+});
+var TestHotkeyRequestSchema = z.object({
+  id: z.string().min(1).describe("Saved hotkey binding identifier to trigger for a live test run.")
+});
+var TestHotkeyResultSchema = z.object({
+  ok: z.boolean(),
+  action: z.string(),
+  runId: z.string().optional(),
+  skipped: z.boolean().optional(),
+  error: z.string().optional()
+});
+var OpenHelperPermissionRequestSchema = z.object({
+  permission: HelperPermissionKindSchema
+});
+var OpenHelperPermissionResultSchema = z.object({
+  ok: z.boolean(),
+  permission: HelperPermissionKindSchema
 });
 var SetModeRequestSchema = z.object({ mode: UserModeSchema });
 var SetModeResultSchema = z.object({ mode: UserModeSchema });
@@ -1130,9 +1187,23 @@ var APP_CENTER_REMOTE_SPEC = {
     "appCenterHelper/planHotkeyWorkflow": unaryWithRequest(
       "appCenterHelper",
       "planHotkeyWorkflow",
-      "Plan a composable capability workflow for a global shortcut from natural language.",
+      "Plan a composable universal or app-scoped hotkey workflow from natural language.",
       PlanHotkeyWorkflowRequestSchema,
       PlanHotkeyWorkflowResultSchema
+    ),
+    "appCenterHelper/testHotkey": unaryWithRequest(
+      "appCenterHelper",
+      "testHotkey",
+      "Trigger a saved global hotkey binding immediately to test its collectors, runner, and workflow.",
+      TestHotkeyRequestSchema,
+      TestHotkeyResultSchema
+    ),
+    "appCenterHelper/openHelperPermission": unaryWithRequest(
+      "appCenterHelper",
+      "openHelperPermission",
+      "Open macOS System Settings privacy pane for a Helper permission (microphone, screen-recording, accessibility).",
+      OpenHelperPermissionRequestSchema,
+      OpenHelperPermissionResultSchema
     ),
     // Domain 4: appCenterSettings
     "appCenterSettings/getState": unaryNoArgs(

@@ -68,6 +68,8 @@ import type {
   OpenAppFloatingRequest,
   OpenBuildPanelRequest,
   OpenBuildPanelResult,
+  OpenHelperPermissionRequest,
+  OpenHelperPermissionResult,
   OpenPathInFinderRequest,
   OpenPathInFinderResult,
   PickLocalInstallPathRequest,
@@ -103,6 +105,8 @@ import type {
   StartIterateRequest,
   StartIterateResult,
   SyncVoiceRemoteResult,
+  TestHotkeyRequest,
+  TestHotkeyResult,
   UpdateAppMetaRequest,
   UpdateCapabilitiesRequest,
   UpdateCapabilityPolicyRequest,
@@ -173,6 +177,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     openAppFloating: (request: OpenAppFloatingRequest, signal?: AbortSignal) => Promise<RemoteResult<AppFloatingResult>>
     closeAppFloating: (request: CloseAppFloatingRequest, signal?: AbortSignal) => Promise<RemoteResult<AppFloatingResult>>
     planHotkeyWorkflow: (request: PlanHotkeyWorkflowRequest, signal?: AbortSignal) => Promise<RemoteResult<PlanHotkeyWorkflowResult>>
+    testHotkey: (request: TestHotkeyRequest, signal?: AbortSignal) => Promise<RemoteResult<TestHotkeyResult>>
+    openHelperPermission: (request: OpenHelperPermissionRequest, signal?: AbortSignal) => Promise<RemoteResult<OpenHelperPermissionResult>>
   }
 
   interface TypertRemoteNamespaceAppCenterSettings {
@@ -234,6 +240,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'appCenterHelper/openAppFloating': TypertRemoteNamespaceAppCenterHelper['openAppFloating']
     'appCenterHelper/closeAppFloating': TypertRemoteNamespaceAppCenterHelper['closeAppFloating']
     'appCenterHelper/planHotkeyWorkflow': TypertRemoteNamespaceAppCenterHelper['planHotkeyWorkflow']
+    'appCenterHelper/testHotkey': TypertRemoteNamespaceAppCenterHelper['testHotkey']
+    'appCenterHelper/openHelperPermission': TypertRemoteNamespaceAppCenterHelper['openHelperPermission']
 
     'appCenterSettings/getState': TypertRemoteNamespaceAppCenterSettings['getState']
     'appCenterSettings/setMode': TypertRemoteNamespaceAppCenterSettings['setMode']
@@ -610,9 +618,23 @@ export const APP_CENTER_REMOTE_SPEC: TypertRemoteSpec = {
     'appCenterHelper/planHotkeyWorkflow': unaryWithRequest(
       'appCenterHelper',
       'planHotkeyWorkflow',
-      'Plan a composable capability workflow for a global shortcut from natural language.',
+      'Plan a composable universal or app-scoped hotkey workflow from natural language.',
       S.PlanHotkeyWorkflowRequestSchema,
       S.PlanHotkeyWorkflowResultSchema,
+    ),
+    'appCenterHelper/testHotkey': unaryWithRequest(
+      'appCenterHelper',
+      'testHotkey',
+      'Trigger a saved global hotkey binding immediately to test its collectors, runner, and workflow.',
+      S.TestHotkeyRequestSchema,
+      S.TestHotkeyResultSchema,
+    ),
+    'appCenterHelper/openHelperPermission': unaryWithRequest(
+      'appCenterHelper',
+      'openHelperPermission',
+      'Open macOS System Settings privacy pane for a Helper permission (microphone, screen-recording, accessibility).',
+      S.OpenHelperPermissionRequestSchema,
+      S.OpenHelperPermissionResultSchema,
     ),
 
     // Domain 4: appCenterSettings
@@ -755,6 +777,8 @@ export type AppCenterRemoteMethods = {
   readonly 'appCenterHelper/openAppFloating': TypertRemoteMethod<{ readonly request: OpenAppFloatingRequest }, AppFloatingResult>
   readonly 'appCenterHelper/closeAppFloating': TypertRemoteMethod<{ readonly request: CloseAppFloatingRequest }, AppFloatingResult>
   readonly 'appCenterHelper/planHotkeyWorkflow': TypertRemoteMethod<{ readonly request: PlanHotkeyWorkflowRequest }, PlanHotkeyWorkflowResult>
+  readonly 'appCenterHelper/testHotkey': TypertRemoteMethod<{ readonly request: TestHotkeyRequest }, TestHotkeyResult>
+  readonly 'appCenterHelper/openHelperPermission': TypertRemoteMethod<{ readonly request: OpenHelperPermissionRequest }, OpenHelperPermissionResult>
 
   readonly 'appCenterSettings/getState': TypertRemoteMethod<Record<string, never>, AppCenterStatePayload>
   readonly 'appCenterSettings/setMode': TypertRemoteMethod<{ readonly request: SetModeRequest }, SetModeResult>

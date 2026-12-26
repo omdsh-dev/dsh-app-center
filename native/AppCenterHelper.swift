@@ -5,10 +5,66 @@ import Carbon
 import ApplicationServices
 import CryptoKit
 import UniformTypeIdentifiers
+import ImageIO
 import Foundation
 import Darwin
 
-let HELPER_VERSION = "1.0.0"
+let HELPER_VERSION = "1.1.0"
+
+let HELPER_CAPABILITIES: [String: Bool] = [
+    "mic": true,
+    "hotkey": true,
+    "floating": true,
+    "capture": true,
+    "clipboard": true,
+    "selection": true
+]
+
+func runOnMainSync<T>(_ block: () -> T) -> T {
+    if Thread.isMainThread {
+        return block()
+    }
+    return DispatchQueue.main.sync(execute: block)
+}
+
+func screenContainingMouse() -> NSScreen? {
+    let mouseLoc = NSEvent.mouseLocation
+    if let match = NSScreen.screens.first(where: { NSMouseInRect(mouseLoc, $0.frame, false) }) {
+        return match
+    }
+    if let edgeMatch = NSScreen.screens.first(where: {
+        mouseLoc.x >= $0.frame.minX && mouseLoc.x <= $0.frame.maxX &&
+        mouseLoc.y >= $0.frame.minY && mouseLoc.y <= $0.frame.maxY
+    }) {
+        return edgeMatch
+    }
+    return NSScreen.main ?? NSScreen.screens.first
+}
+
+func activeDisplayIndex(for screen: NSScreen?) -> Int {
+    guard let screen = screen,
+          let num = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
+        return 1
+    }
+    let displayID = CGDirectDisplayID(num.uint32Value)
+    var displayCount: UInt32 = 0
+    if CGGetActiveDisplayList(0, nil, &displayCount) == .success, displayCount > 0 {
+        var displays = [CGDirectDisplayID](repeating: 0, count: Int(displayCount))
+        if CGGetActiveDisplayList(displayCount, &displays, &displayCount) == .success {
+            for i in 0..<Int(displayCount) {
+                if displays[i] == displayID {
+                    return i + 1
+                }
+            }
+        }
+    }
+    if let idx = NSScreen.screens.firstIndex(where: {
+        ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == num.uint32Value
+    }) {
+        return idx + 1
+    }
+    return 1
+}
 
 // MARK: - CLI Options & Utilities
 
@@ -737,6 +793,501 @@ final class HelperHotkeyManager {
     }
 }
 
+// MARK: - Permissions, Screen Capture, Clipboard & Selection Collectors
+
+struct EncodedImageResult {
+    let dataUrl: String
+    let mimeType: String
+    let width: Int
+    let height: Int
+    let byteLength: Int
+}
+
+enum ImageCaptureHelper {
+    static func encodeCGImageToPNG(_ cgImage: CGImage, maxDimension: Int = 1920) -> EncodedImageResult? {
+        let clampedMax = max(64, min(8192, maxDimension))
+        let srcW = cgImage.width
+        let srcH = cgImage.height
+        guard srcW > 0, srcH > 0 else { return nil }
+
+        let finalImage: CGImage
+        let finalW: Int
+        let finalH: Int
+
+        if max(srcW, srcH) > clampedMax {
+            let scale = Double(clampedMax) / Double(max(srcW, srcH))
+            finalW = max(1, Int(round(Double(srcW) * scale)))
+            finalH = max(1, Int(round(Double(srcH) * scale)))
+            let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+            guard let ctx = CGContext(
+                data: nil,
+                width: finalW,
+                height: finalH,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                return nil
+            }
+            ctx.interpolationQuality = .high
+            ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: finalW, height: finalH))
+            guard let resized = ctx.makeImage() else { return nil }
+            finalImage = resized
+        } else {
+            finalImage = cgImage
+            finalW = srcW
+            finalH = srcH
+        }
+
+        let mutableData = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(
+            mutableData as CFMutableData,
+            UTType.png.identifier as CFString,
+            1,
+            nil
+        ) else {
+            return nil
+        }
+        CGImageDestinationAddImage(dest, finalImage, nil)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+
+        let pngData = mutableData as Data
+        return EncodedImageResult(
+            dataUrl: "data:image/png;base64,\(pngData.base64EncodedString())",
+            mimeType: "image/png",
+            width: finalW,
+            height: finalH,
+            byteLength: pngData.count
+        )
+    }
+
+    static func encodeImageDataToPNG(
+        _ data: Data,
+        maxDimension: Int = 1920,
+        preserveIfAlreadyPNG: Bool = false
+    ) -> EncodedImageResult? {
+        guard !data.isEmpty,
+              let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+            return nil
+        }
+        let clampedMax = max(64, min(8192, maxDimension))
+        if preserveIfAlreadyPNG && max(cgImage.width, cgImage.height) <= clampedMax {
+            return EncodedImageResult(
+                dataUrl: "data:image/png;base64,\(data.base64EncodedString())",
+                mimeType: "image/png",
+                width: cgImage.width,
+                height: cgImage.height,
+                byteLength: data.count
+            )
+        }
+        return encodeCGImageToPNG(cgImage, maxDimension: clampedMax)
+    }
+}
+
+enum PermissionSettingsHelper {
+    static func url(for permission: String) -> URL? {
+        let normalized = permission.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let urlString: String
+        switch normalized {
+        case "microphone":
+            urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+        case "screen-recording":
+            urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        case "accessibility":
+            urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        default:
+            return nil
+        }
+        return URL(string: urlString)
+    }
+
+    static func openPane(permission: String) -> (status: Int, body: [String: Any]) {
+        let normalized = permission.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let targetUrl = url(for: normalized) else {
+            return (400, [
+                "ok": false,
+                "error": "Invalid permission '\(permission)'. Expected microphone, screen-recording, or accessibility."
+            ])
+        }
+        let opened = runOnMainSync {
+            NSWorkspace.shared.open(targetUrl)
+        }
+        if !opened {
+            return (500, [
+                "ok": false,
+                "permission": normalized,
+                "error": "Failed to open System Settings privacy pane."
+            ])
+        }
+        return (200, [
+            "ok": true,
+            "permission": normalized
+        ])
+    }
+}
+
+enum ScreenCaptureCollector {
+    private static func runScreencapture(arguments: [String], timeoutSeconds: TimeInterval) -> (terminated: Bool, exitCode: Int32, errorMessage: String?) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        proc.arguments = arguments
+
+        let stderrPipe = Pipe()
+        proc.standardError = stderrPipe
+        proc.standardOutput = FileHandle.nullDevice
+
+        let sem = DispatchSemaphore(value: 0)
+        proc.terminationHandler = { _ in
+            sem.signal()
+        }
+
+        do {
+            try proc.run()
+        } catch {
+            return (false, -1, "Failed to launch screencapture: \(error.localizedDescription)")
+        }
+
+        let waitResult = sem.wait(timeout: .now() + timeoutSeconds)
+        if waitResult == .timedOut {
+            proc.terminate()
+            _ = sem.wait(timeout: .now() + 2.0)
+            return (false, -1, "Screen capture timed out.")
+        }
+
+        let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+        let errStr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (true, proc.terminationStatus, (errStr?.isEmpty == false) ? errStr : nil)
+    }
+
+    static func capture(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        let mode = (params["mode"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "screen"
+        guard mode == "screen" || mode == "region" else {
+            return (400, [
+                "ok": false,
+                "error": "Invalid mode '\(mode)'. Expected 'screen' or 'region'."
+            ])
+        }
+
+        guard CGPreflightScreenCaptureAccess() else {
+            return (403, [
+                "ok": false,
+                "code": "PERMISSION_DENIED",
+                "permission": "screen-recording",
+                "error": "Screen Recording permission is required."
+            ])
+        }
+
+        let maxDim = Int(numberValue(params["maxDimension"]) ?? 1920)
+        let tmpUrl = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dsh-helper-capture-\(UUID().uuidString).png")
+        defer {
+            try? FileManager.default.removeItem(at: tmpUrl)
+        }
+
+        if mode == "screen" {
+            let displayIndex = runOnMainSync {
+                activeDisplayIndex(for: screenContainingMouse())
+            }
+            let result = runScreencapture(
+                arguments: ["-x", "-t", "png", "-D", "\(displayIndex)", tmpUrl.path],
+                timeoutSeconds: 15.0
+            )
+            guard result.terminated else {
+                return (408, ["ok": false, "error": result.errorMessage ?? "Screen capture timed out."])
+            }
+            guard result.exitCode == 0 else {
+                return (500, [
+                    "ok": false,
+                    "error": result.errorMessage ?? "Screen capture failed with exit code \(result.exitCode)."
+                ])
+            }
+        } else {
+            let result = runScreencapture(
+                arguments: ["-i", "-x", "-t", "png", tmpUrl.path],
+                timeoutSeconds: 60.0
+            )
+            guard result.terminated else {
+                return (408, ["ok": false, "error": result.errorMessage ?? "Region capture timed out."])
+            }
+            if result.exitCode == 0 {
+                if !FileManager.default.fileExists(atPath: tmpUrl.path) {
+                    return (200, ["ok": true, "cancelled": true])
+                }
+                if let attrs = try? FileManager.default.attributesOfItem(atPath: tmpUrl.path),
+                   let size = attrs[.size] as? NSNumber,
+                   size.intValue == 0 {
+                    return (200, ["ok": true, "cancelled": true])
+                }
+            } else {
+                return (500, [
+                    "ok": false,
+                    "error": result.errorMessage ?? "Region capture failed with exit code \(result.exitCode)."
+                ])
+            }
+        }
+
+        guard let rawData = try? Data(contentsOf: tmpUrl), !rawData.isEmpty else {
+            if mode == "region" {
+                return (200, ["ok": true, "cancelled": true])
+            }
+            return (500, ["ok": false, "error": "Captured screenshot file is empty or missing."])
+        }
+
+        guard let encoded = ImageCaptureHelper.encodeImageDataToPNG(
+            rawData,
+            maxDimension: maxDim,
+            preserveIfAlreadyPNG: true
+        ) else {
+            return (500, ["ok": false, "error": "Failed to decode or encode captured screenshot."])
+        }
+
+        return (200, [
+            "ok": true,
+            "dataUrl": encoded.dataUrl,
+            "mimeType": encoded.mimeType,
+            "width": encoded.width,
+            "height": encoded.height,
+            "byteLength": encoded.byteLength
+        ])
+    }
+}
+
+struct PasteboardSnapshot {
+    let changeCount: Int
+    let items: [[NSPasteboard.PasteboardType: Data]]
+}
+
+enum ClipboardManager {
+    static func snapshotOnMain() -> PasteboardSnapshot {
+        return runOnMainSync {
+            let pb = NSPasteboard.general
+            var savedItems: [[NSPasteboard.PasteboardType: Data]] = []
+            if let pbItems = pb.pasteboardItems {
+                for item in pbItems {
+                    var typeData: [NSPasteboard.PasteboardType: Data] = [:]
+                    for type in item.types {
+                        if let data = item.data(forType: type) {
+                            typeData[type] = data
+                        }
+                    }
+                    if !typeData.isEmpty {
+                        savedItems.append(typeData)
+                    }
+                }
+            }
+            return PasteboardSnapshot(changeCount: pb.changeCount, items: savedItems)
+        }
+    }
+
+    static func restoreOnMain(_ snapshot: PasteboardSnapshot) {
+        runOnMainSync {
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            guard !snapshot.items.isEmpty else { return }
+            var newItems: [NSPasteboardItem] = []
+            for typeMap in snapshot.items {
+                let item = NSPasteboardItem()
+                for (type, data) in typeMap {
+                    item.setData(data, forType: type)
+                }
+                newItems.append(item)
+            }
+            pb.writeObjects(newItems)
+        }
+    }
+
+    static func read() -> [String: Any] {
+        struct RawPasteboardPayload {
+            let files: [String]
+            let text: String?
+            let imageData: Data?
+            let imageIsPNG: Bool
+        }
+
+        let raw: RawPasteboardPayload = runOnMainSync {
+            let pb = NSPasteboard.general
+
+            var files: [String] = []
+            if let urls = pb.readObjects(
+                forClasses: [NSURL.self],
+                options: [.urlReadingFileURLsOnly: true]
+            ) as? [URL], !urls.isEmpty {
+                files = urls.map { $0.path }
+            }
+
+            let text = pb.string(forType: .string)
+
+            var imgData: Data? = nil
+            var isPng = false
+            if let png = pb.data(forType: .png), !png.isEmpty {
+                imgData = png
+                isPng = true
+            } else if files.isEmpty {
+                // Skip Finder's generic file-icon TIFF when file URLs are present
+                if let tiff = pb.data(forType: .tiff), !tiff.isEmpty {
+                    imgData = tiff
+                } else if let nsImg = NSImage(pasteboard: pb),
+                          let tiff = nsImg.tiffRepresentation, !tiff.isEmpty {
+                    imgData = tiff
+                }
+            }
+
+            return RawPasteboardPayload(files: files, text: text, imageData: imgData, imageIsPNG: isPng)
+        }
+
+        let encodedImage: EncodedImageResult?
+        if let imgData = raw.imageData {
+            encodedImage = ImageCaptureHelper.encodeImageDataToPNG(
+                imgData,
+                maxDimension: 1920,
+                preserveIfAlreadyPNG: raw.imageIsPNG
+            )
+        } else {
+            encodedImage = nil
+        }
+
+        let hasFiles = !raw.files.isEmpty
+        let hasText = (raw.text?.isEmpty == false)
+        let hasImage = (encodedImage != nil)
+
+        let kind: String
+        if hasFiles {
+            kind = "files"
+        } else if hasText {
+            kind = "text"
+        } else if hasImage {
+            kind = "image"
+        } else {
+            kind = "empty"
+        }
+
+        var response: [String: Any] = [
+            "ok": true,
+            "kind": kind
+        ]
+        if let text = raw.text, !text.isEmpty {
+            response["text"] = text
+        }
+        if hasFiles {
+            response["files"] = raw.files
+        }
+        if let img = encodedImage {
+            response["imageDataUrl"] = img.dataUrl
+            response["imageMimeType"] = img.mimeType
+        }
+        return response
+    }
+
+    static func write(text: String) -> (status: Int, body: [String: Any]) {
+        let ok = runOnMainSync { () -> Bool in
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            return pb.setString(text, forType: .string)
+        }
+        if !ok {
+            return (500, ["ok": false, "error": "Failed to write text to clipboard."])
+        }
+        return (200, ["ok": true])
+    }
+}
+
+enum SelectionCaptureCollector {
+    private static func readSelectedTextViaAX() -> String? {
+        let frontPid = runOnMainSync {
+            NSWorkspace.shared.frontmostApplication?.processIdentifier
+        }
+        guard let pid = frontPid, pid > 0 else { return nil }
+
+        let appElem = AXUIElementCreateApplication(pid)
+        var focusedValue: CFTypeRef?
+        let focusErr = AXUIElementCopyAttributeValue(
+            appElem,
+            kAXFocusedUIElementAttribute as CFString,
+            &focusedValue
+        )
+        guard focusErr == .success, let focusedObj = focusedValue,
+              CFGetTypeID(focusedObj) == AXUIElementGetTypeID() else {
+            return nil
+        }
+        let focusedElem = focusedObj as! AXUIElement
+
+        var selectedValue: CFTypeRef?
+        let selErr = AXUIElementCopyAttributeValue(
+            focusedElem,
+            kAXSelectedTextAttribute as CFString,
+            &selectedValue
+        )
+        if selErr == .success, let selected = selectedValue as? String, !selected.isEmpty {
+            return selected
+        }
+        return nil
+    }
+
+    private static func postCmdC() {
+        let source = CGEventSource(stateID: .privateState) ?? CGEventSource(stateID: .hidSystemState)
+        guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: true),
+              let keyUp = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: false) else {
+            return
+        }
+        keyDown.flags = .maskCommand
+        keyUp.flags = .maskCommand
+        keyDown.post(tap: .cghidEventTap)
+        keyUp.post(tap: .cghidEventTap)
+    }
+
+    static func capture() -> (status: Int, body: [String: Any]) {
+        guard AXIsProcessTrusted() else {
+            return (403, [
+                "ok": false,
+                "code": "PERMISSION_DENIED",
+                "permission": "accessibility",
+                "error": "Accessibility permission is required."
+            ])
+        }
+
+        // 1. Direct Accessibility API read (zero clipboard touch)
+        if let axText = readSelectedTextViaAX(), !axText.isEmpty {
+            return (200, [
+                "ok": true,
+                "text": axText,
+                "method": "ax"
+            ])
+        }
+
+        // 2. Fallback: snapshot pasteboard -> synthesize Cmd+C -> poll up to 200ms -> restore pasteboard
+        let snapshot = ClipboardManager.snapshotOnMain()
+        postCmdC()
+
+        var copied = ""
+        var changed = false
+        let deadline = Date(timeIntervalSinceNow: 0.20)
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.015)
+            let (currCount, currString) = runOnMainSync { () -> (Int, String?) in
+                let pb = NSPasteboard.general
+                return (pb.changeCount, pb.string(forType: .string))
+            }
+            if currCount != snapshot.changeCount {
+                changed = true
+                copied = currString ?? ""
+                break
+            }
+        }
+
+        if changed {
+            ClipboardManager.restoreOnMain(snapshot)
+        }
+
+        return (200, [
+            "ok": true,
+            "text": copied,
+            "method": copied.isEmpty ? "empty" : "copy"
+        ])
+    }
+}
+
 // MARK: - Floating Panels Manager (NSPanel + WKWebView + Drag-and-Drop + window.dshFloating)
 
 final class FloatingNSPanel: NSPanel {
@@ -792,8 +1343,10 @@ final class FloatingContainerView: NSView {
             wantsLayer = true
         }
         guard let layer = self.layer else { return }
-        if mode == "capsule" {
-            layer.cornerRadius = FloatingPanelManager.capsuleCornerRadius
+        if mode == "capsule" || mode == "spotlight" {
+            layer.cornerRadius = mode == "spotlight"
+                ? FloatingPanelManager.spotlightCornerRadius
+                : FloatingPanelManager.capsuleCornerRadius
             layer.cornerCurve = .circular
             layer.masksToBounds = true
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -865,11 +1418,39 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
     static let panelMinWidth: CGFloat = 120
     static let panelMinHeight: CGFloat = 40
 
+    static let spotlightDefaultWidth: CGFloat = 640
+    static let spotlightDefaultHeight: CGFloat = 420
+    static let spotlightMinWidth: CGFloat = 320
+    static let spotlightMinHeight: CGFloat = 56
+    static let spotlightCornerRadius: CGFloat = 14
+
     static func minSize(for mode: String) -> NSSize {
         if mode == "capsule" {
             return NSSize(width: capsuleMinWidth, height: capsuleMinHeight)
         }
+        if mode == "spotlight" {
+            return NSSize(width: spotlightMinWidth, height: spotlightMinHeight)
+        }
         return NSSize(width: panelMinWidth, height: panelMinHeight)
+    }
+
+    static func computeSpotlightFrame(width: CGFloat, height: CGFloat, visibleFrame visible: NSRect) -> NSRect {
+        let minSz = minSize(for: "spotlight")
+        let maxW = max(minSz.width, visible.width - 16)
+        let maxH = max(minSz.height, visible.height - 16)
+        let targetW = min(maxW, max(minSz.width, width))
+        let targetH = min(maxH, max(minSz.height, height))
+        let x = visible.midX - targetW / 2.0
+        // Position upper-third vertically (top edge ~20% down from top of visible screen),
+        // falling back to vertical centering if the panel is tall.
+        let desiredTop = visible.maxY - visible.height * 0.20
+        let rawY = desiredTop - targetH
+        let y = rawY < visible.minY + 16 ? (visible.midY - targetH / 2.0) : rawY
+        return computeClampedFrame(
+            NSRect(x: x, y: y, width: targetW, height: targetH),
+            visibleFrame: visible,
+            mode: "spotlight"
+        )
     }
 
     static func computeClampedFrame(_ frame: NSRect, visibleFrame visible: NSRect, mode: String) -> NSRect {
@@ -926,10 +1507,13 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         let webView: DragAwareWKWebView
         var url: String
         var title: String
-        var mode: String // "capsule" | "panel"
+        var mode: String // "capsule" | "panel" | "spotlight"
         var movable: Bool
         var alwaysOnTop: Bool
         var resizable: Bool
+        var focus: Bool
+        var hideOnBlur: Bool
+        var lastFocusedAt: Date?
 
         init(
             appId: String,
@@ -941,7 +1525,9 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             mode: String,
             movable: Bool,
             alwaysOnTop: Bool,
-            resizable: Bool
+            resizable: Bool,
+            focus: Bool,
+            hideOnBlur: Bool
         ) {
             self.appId = appId
             self.panel = panel
@@ -953,6 +1539,9 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             self.movable = movable
             self.alwaysOnTop = alwaysOnTop
             self.resizable = resizable
+            self.focus = focus
+            self.hideOnBlur = hideOnBlur
+            self.lastFocusedAt = nil
         }
     }
 
@@ -1191,6 +1780,12 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             startDrag: function() {
               return invoke('startDrag', {});
             },
+            focus: function() {
+              return invoke('focus', {});
+            },
+            setHideOnBlur: function(enabled) {
+              return invoke('setHideOnBlur', { hideOnBlur: Boolean(enabled) });
+            },
             onFilesDropped: function(cb) {
               if (typeof cb !== 'function') return function() {};
               fileListeners.add(cb);
@@ -1199,6 +1794,23 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
           };
         })();
         """
+    }
+
+    private func activateAndFocus(panel: FloatingNSPanel, webView: DragAwareWKWebView) {
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(webView)
+    }
+
+    private func normalizeMode(_ raw: Any?) -> String {
+        switch (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "capsule":
+            return "capsule"
+        case "spotlight":
+            return "spotlight"
+        default:
+            return "panel"
+        }
     }
 
     /// Must be called on the main thread.
@@ -1210,24 +1822,36 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             return (400, ["ok": false, "error": "valid url is required"])
         }
 
-        let modeRaw = (params["mode"] as? String)?.lowercased() ?? "panel"
-        let mode = (modeRaw == "capsule") ? "capsule" : "panel"
+        let mode = normalizeMode(params["mode"])
         let title = (params["title"] as? String) ?? appId
         let alwaysOnTop = (params["alwaysOnTop"] as? Bool) ?? true
         let resizable = (params["resizable"] as? Bool) ?? (mode == "panel")
         let movable = (params["movable"] as? Bool) ?? true
+        let focus = (params["focus"] as? Bool) ?? (mode == "spotlight")
+        let centerOnMouseScreen = (params["centerOnMouseScreen"] as? Bool) ?? (mode == "spotlight")
+        let hideOnBlur = (params["hideOnBlur"] as? Bool) ?? false
 
         let minSz = FloatingPanelManager.minSize(for: mode)
-        let defaultW: Double = (mode == "capsule")
-            ? Double(FloatingPanelManager.capsuleDefaultWidth)
-            : Double(FloatingPanelManager.panelDefaultWidth)
-        let defaultH: Double = (mode == "capsule")
-            ? Double(FloatingPanelManager.capsuleDefaultHeight)
-            : Double(FloatingPanelManager.panelDefaultHeight)
+        let defaultW: Double
+        let defaultH: Double
+        switch mode {
+        case "capsule":
+            defaultW = Double(FloatingPanelManager.capsuleDefaultWidth)
+            defaultH = Double(FloatingPanelManager.capsuleDefaultHeight)
+        case "spotlight":
+            defaultW = Double(FloatingPanelManager.spotlightDefaultWidth)
+            defaultH = Double(FloatingPanelManager.spotlightDefaultHeight)
+        default:
+            defaultW = Double(FloatingPanelManager.panelDefaultWidth)
+            defaultH = Double(FloatingPanelManager.panelDefaultHeight)
+        }
         let width = CGFloat(max(Double(minSz.width), numberValue(params["width"]) ?? defaultW))
         let height = CGFloat(max(Double(minSz.height), numberValue(params["height"]) ?? defaultH))
 
-        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let targetScreen = centerOnMouseScreen
+            ? (screenContainingMouse() ?? NSScreen.main)
+            : NSScreen.main
+        let screenFrame = targetScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
 
         if let existing = panels[appId] {
             let modeChanged = existing.mode != mode
@@ -1236,6 +1860,8 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             existing.alwaysOnTop = alwaysOnTop
             existing.movable = movable
             existing.resizable = resizable
+            existing.focus = focus
+            existing.hideOnBlur = hideOnBlur
             existing.panel.title = title
             existing.panel.level = alwaysOnTop ? .floating : .normal
             existing.panel.isMovable = movable
@@ -1249,19 +1875,35 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                 let js = "if (window.dshFloating) { window.dshFloating.mode = \(jsonStringify(mode)); }"
                 existing.webView.evaluateJavaScript(js, completionHandler: nil)
             }
+            if focus {
+                existing.panel.styleMask.remove(.nonactivatingPanel)
+            } else {
+                existing.panel.styleMask.insert(.nonactivatingPanel)
+            }
             if resizable {
                 existing.panel.styleMask.insert(.resizable)
             } else {
                 existing.panel.styleMask.remove(.resizable)
             }
 
-            if params["width"] != nil || params["height"] != nil || params["x"] != nil || params["y"] != nil {
+            if centerOnMouseScreen && params["x"] == nil && params["y"] == nil {
+                let targetW = numberValue(params["width"]).map { CGFloat(max(Double(minSz.width), $0)) }
+                    ?? (modeChanged ? width : existing.panel.frame.size.width)
+                let targetH = numberValue(params["height"]).map { CGFloat(max(Double(minSz.height), $0)) }
+                    ?? (modeChanged ? height : existing.panel.frame.size.height)
+                let nextRect = FloatingPanelManager.computeSpotlightFrame(
+                    width: targetW,
+                    height: targetH,
+                    visibleFrame: screenFrame
+                )
+                existing.panel.setFrame(nextRect, display: true)
+            } else if params["width"] != nil || params["height"] != nil || params["x"] != nil || params["y"] != nil {
                 var frame = existing.panel.frame
                 let targetW = numberValue(params["width"]).map { CGFloat(max(Double(minSz.width), $0)) } ?? frame.size.width
                 let targetH = numberValue(params["height"]).map { CGFloat(max(Double(minSz.height), $0)) } ?? frame.size.height
                 if let x = numberValue(params["x"]) {
                     frame.origin.x = CGFloat(x)
-                } else if mode == "capsule" {
+                } else if mode == "capsule" || mode == "spotlight" {
                     frame.origin.x = frame.midX - targetW / 2.0
                 }
                 if let y = numberValue(params["y"]) {
@@ -1281,28 +1923,45 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                 existing.webView.load(URLRequest(url: targetURL))
             }
 
-            existing.panel.orderFrontRegardless()
+            if focus {
+                existing.lastFocusedAt = Date()
+                activateAndFocus(panel: existing.panel, webView: existing.webView)
+            } else {
+                existing.panel.orderFrontRegardless()
+            }
             existing.panel.invalidateShadow()
             return (200, ["ok": true, "visible": true, "appId": appId])
         }
 
-        // Compute initial origin
-        let defaultX: CGFloat = (mode == "capsule")
-            ? (screenFrame.midX - width / 2.0)
-            : (screenFrame.maxX - width - 24.0)
-        let defaultY: CGFloat = (mode == "capsule")
-            ? (screenFrame.maxY - height - 20.0)
-            : (screenFrame.maxY - height - 48.0)
+        // Compute initial rect
+        let initialRect: NSRect
+        if (mode == "spotlight" || centerOnMouseScreen) && params["x"] == nil && params["y"] == nil {
+            initialRect = FloatingPanelManager.computeSpotlightFrame(
+                width: width,
+                height: height,
+                visibleFrame: screenFrame
+            )
+        } else {
+            let defaultX: CGFloat = (mode == "capsule")
+                ? (screenFrame.midX - width / 2.0)
+                : (screenFrame.maxX - width - 24.0)
+            let defaultY: CGFloat = (mode == "capsule")
+                ? (screenFrame.maxY - height - 20.0)
+                : (screenFrame.maxY - height - 48.0)
 
-        let originX = CGFloat(numberValue(params["x"]) ?? Double(defaultX))
-        let originY = CGFloat(numberValue(params["y"]) ?? Double(defaultY))
-        let initialRect = clampFrame(
-            NSRect(x: originX, y: originY, width: width, height: height),
-            to: NSScreen.main,
-            mode: mode
-        )
+            let originX = CGFloat(numberValue(params["x"]) ?? Double(defaultX))
+            let originY = CGFloat(numberValue(params["y"]) ?? Double(defaultY))
+            initialRect = clampFrame(
+                NSRect(x: originX, y: originY, width: width, height: height),
+                to: targetScreen,
+                mode: mode
+            )
+        }
 
-        var styleMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
+        var styleMask: NSWindow.StyleMask = [.borderless]
+        if !focus {
+            styleMask.insert(.nonactivatingPanel)
+        }
         if resizable {
             styleMask.insert(.resizable)
         }
@@ -1382,12 +2041,19 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             mode: mode,
             movable: movable,
             alwaysOnTop: alwaysOnTop,
-            resizable: resizable
+            resizable: resizable,
+            focus: focus,
+            hideOnBlur: hideOnBlur
         )
         panels[appId] = entry
         appIdByWebView[ObjectIdentifier(webView)] = appId
 
-        panel.orderFrontRegardless()
+        if focus {
+            entry.lastFocusedAt = Date()
+            activateAndFocus(panel: panel, webView: webView)
+        } else {
+            panel.orderFrontRegardless()
+        }
         panel.invalidateShadow()
         return (200, ["ok": true, "visible": true, "appId": appId])
     }
@@ -1404,6 +2070,17 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                 onPanelClosed?(appId)
                 return (200, ["ok": true, "visible": false, "appId": appId])
             } else {
+                if params["mode"] != nil {
+                    let nextMode = normalizeMode(params["mode"])
+                    if existing.mode != nextMode {
+                        existing.mode = nextMode
+                        existing.panel.minSize = FloatingPanelManager.minSize(for: nextMode)
+                        existing.containerView.mode = nextMode
+                        existing.containerView.applyChrome()
+                        let js = "if (window.dshFloating) { window.dshFloating.mode = \(jsonStringify(nextMode)); }"
+                        existing.webView.evaluateJavaScript(js, completionHandler: nil)
+                    }
+                }
                 if let urlStr = params["url"] as? String, !urlStr.isEmpty,
                    urlStr != existing.url, let targetURL = URL(string: urlStr) {
                     existing.url = urlStr
@@ -1417,7 +2094,61 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                     existing.alwaysOnTop = onTop
                     existing.panel.level = onTop ? .floating : .normal
                 }
-                existing.panel.orderFrontRegardless()
+                if let hob = params["hideOnBlur"] as? Bool {
+                    existing.hideOnBlur = hob
+                }
+
+                let shouldFocus = (params["focus"] as? Bool) ?? (existing.mode == "spotlight" ? true : existing.focus)
+                existing.focus = shouldFocus
+                if shouldFocus {
+                    existing.panel.styleMask.remove(.nonactivatingPanel)
+                } else {
+                    existing.panel.styleMask.insert(.nonactivatingPanel)
+                }
+
+                let shouldCenterOnMouse = (params["centerOnMouseScreen"] as? Bool) ?? (existing.mode == "spotlight")
+                if shouldCenterOnMouse && params["x"] == nil && params["y"] == nil {
+                    let screenFrame = (screenContainingMouse() ?? existing.panel.screen ?? NSScreen.main)?.visibleFrame
+                        ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+                    let minSz = FloatingPanelManager.minSize(for: existing.mode)
+                    let targetW = numberValue(params["width"]).map { CGFloat(max(Double(minSz.width), $0)) }
+                        ?? existing.panel.frame.size.width
+                    let targetH = numberValue(params["height"]).map { CGFloat(max(Double(minSz.height), $0)) }
+                        ?? existing.panel.frame.size.height
+                    let nextRect = FloatingPanelManager.computeSpotlightFrame(
+                        width: targetW,
+                        height: targetH,
+                        visibleFrame: screenFrame
+                    )
+                    existing.panel.setFrame(nextRect, display: true)
+                } else if params["x"] != nil || params["y"] != nil || params["width"] != nil || params["height"] != nil {
+                    let minSz = FloatingPanelManager.minSize(for: existing.mode)
+                    var frame = existing.panel.frame
+                    let targetW = numberValue(params["width"]).map { CGFloat(max(Double(minSz.width), $0)) } ?? frame.size.width
+                    let targetH = numberValue(params["height"]).map { CGFloat(max(Double(minSz.height), $0)) } ?? frame.size.height
+                    if let x = numberValue(params["x"]) {
+                        frame.origin.x = CGFloat(x)
+                    } else if existing.mode == "capsule" || existing.mode == "spotlight" {
+                        frame.origin.x = frame.midX - targetW / 2.0
+                    }
+                    if let y = numberValue(params["y"]) {
+                        frame.origin.y = CGFloat(y)
+                    } else {
+                        frame.origin.y = frame.maxY - targetH
+                    }
+                    frame.size = NSSize(width: targetW, height: targetH)
+                    existing.panel.setFrame(
+                        clampFrame(frame, to: existing.panel.screen ?? NSScreen.main, mode: existing.mode),
+                        display: true
+                    )
+                }
+
+                if shouldFocus {
+                    existing.lastFocusedAt = Date()
+                    activateAndFocus(panel: existing.panel, webView: existing.webView)
+                } else {
+                    existing.panel.orderFrontRegardless()
+                }
                 existing.panel.invalidateShadow()
                 return (200, ["ok": true, "visible": true, "appId": appId])
             }
@@ -1444,7 +2175,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
 
         let animate = (params["animate"] as? Bool) ?? true
         let anchor = (params["anchor"] as? String)?.lowercased()
-            ?? (entry.mode == "capsule" ? "top-center" : "top-left")
+            ?? ((entry.mode == "capsule" || entry.mode == "spotlight") ? "top-center" : "top-left")
 
         let nextFrame = applyResize(
             panel: entry.panel,
@@ -1561,6 +2292,19 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         return false
     }
 
+    func windowDidResignKey(_ notification: Notification) {
+        guard let win = notification.object as? NSWindow,
+              let entry = panels.values.first(where: { $0.panel === win }) else {
+            return
+        }
+        guard entry.hideOnBlur, entry.panel.isVisible else { return }
+        if let focusedAt = entry.lastFocusedAt, Date().timeIntervalSince(focusedAt) < 0.15 {
+            return
+        }
+        entry.panel.orderOut(nil)
+        onPanelClosed?(entry.appId)
+    }
+
     // MARK: WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -1600,7 +2344,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             }
             let animate = (params["animate"] as? Bool) ?? true
             let anchor = (params["anchor"] as? String)?.lowercased()
-                ?? (entry.mode == "capsule" ? "top-center" : "top-left")
+                ?? ((entry.mode == "capsule" || entry.mode == "spotlight") ? "top-center" : "top-left")
             let next = applyResize(
                 panel: entry.panel,
                 width: CGFloat(w),
@@ -1668,6 +2412,19 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             }
             resolve(true, ["ok": true])
 
+        case "focus":
+            entry.focus = true
+            entry.panel.styleMask.remove(.nonactivatingPanel)
+            entry.lastFocusedAt = Date()
+            activateAndFocus(panel: entry.panel, webView: entry.webView)
+            resolve(true, ["ok": true])
+
+        case "setHideOnBlur":
+            if let hob = params["hideOnBlur"] as? Bool {
+                entry.hideOnBlur = hob
+            }
+            resolve(true, ["ok": true, "hideOnBlur": entry.hideOnBlur])
+
         default:
             resolve(false, ["message": "Unknown dshFloating method: \(method)"])
         }
@@ -1728,6 +2485,7 @@ struct HTTPControlResponse {
         case 403: text = "Forbidden"
         case 404: text = "Not Found"
         case 405: text = "Method Not Allowed"
+        case 408: text = "Request Timeout"
         default: text = "Internal Server Error"
         }
         return HTTPControlResponse(statusCode: statusCode, statusText: text, body: body)
@@ -2011,11 +2769,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
                 "port": Int(boundPort),
                 "token": token,
                 "binarySha": binarySha,
-                "capabilities": [
-                    "mic": true,
-                    "hotkey": true,
-                    "floating": true
-                ]
+                "capabilities": HELPER_CAPABILITIES
             ]
             try writeRuntimeFile(path: runtimeFilePath, payload: runtimePayload)
 
@@ -2095,7 +2849,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
     private func handleRequest(_ req: HTTPControlRequest) -> HTTPControlResponse {
         switch (req.method, req.path) {
         case ("GET", "/helper/health"):
-            let (hotkeys, panels) = DispatchQueue.main.sync {
+            let (hotkeys, panels) = runOnMainSync {
                 (self.hotkeyManager.listDescriptors(), self.floatingManager.listDescriptors())
             }
             return .json(200, [
@@ -2103,9 +2857,45 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
                 "pid": Int(getpid()),
                 "micPermission": micManager.permissionStatusString(),
                 "accessibilityTrusted": AXIsProcessTrusted(),
+                "screenRecordingGranted": CGPreflightScreenCaptureAccess(),
+                "capabilities": HELPER_CAPABILITIES,
                 "hotkeys": hotkeys,
                 "floatingPanels": panels
             ])
+
+        case ("POST", "/helper/permissions/open"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            guard let permission = body["permission"] as? String, !permission.isEmpty else {
+                return .json(400, ["ok": false, "error": "permission is required"])
+            }
+            let res = PermissionSettingsHelper.openPane(permission: permission)
+            return .json(res.status, res.body)
+
+        case ("POST", "/helper/capture/screen"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = ScreenCaptureCollector.capture(params: body)
+            return .json(res.status, res.body)
+
+        case ("GET", "/helper/clipboard/read"):
+            return .json(200, ClipboardManager.read())
+
+        case ("POST", "/helper/clipboard/write"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            guard let text = body["text"] as? String else {
+                return .json(400, ["ok": false, "error": "text is required"])
+            }
+            let res = ClipboardManager.write(text: text)
+            return .json(res.status, res.body)
+
+        case ("POST", "/helper/capture/selection"):
+            let res = SelectionCaptureCollector.capture()
+            return .json(res.status, res.body)
 
         case ("POST", "/helper/mic/start"):
             let result = micManager.start()
@@ -2283,10 +3073,13 @@ func runHelperSelfTests() -> Int32 {
         assertCheck("runtime_file.chmod_0600", false, error.localizedDescription)
     }
 
-    // 6. Loopback Control HTTP Server + Auth + Mic Level + Hotkey conflict detection
+    // 6. Loopback Control HTTP Server + Auth + Health + Clipboard + Permissions + Capture validation
     let testToken = "test_helper_token_\(UUID().uuidString)"
     let micMgr = MicCaptureManager()
     let server = HelperHTTPServer(port: 0, token: testToken) { req in
+        let parsedBody: [String: Any]? = req.body.isEmpty
+            ? [:]
+            : ((try? JSONSerialization.jsonObject(with: req.body, options: [])) as? [String: Any])
         switch (req.method, req.path) {
         case ("GET", "/helper/health"):
             return .json(200, [
@@ -2294,6 +3087,8 @@ func runHelperSelfTests() -> Int32 {
                 "pid": Int(getpid()),
                 "micPermission": micMgr.permissionStatusString(),
                 "accessibilityTrusted": AXIsProcessTrusted(),
+                "screenRecordingGranted": CGPreflightScreenCaptureAccess(),
+                "capabilities": HELPER_CAPABILITIES,
                 "hotkeys": [],
                 "floatingPanels": []
             ])
@@ -2301,8 +3096,34 @@ func runHelperSelfTests() -> Int32 {
             return .json(200, micMgr.level())
         case ("POST", "/helper/mic/cancel"):
             return .json(200, micMgr.cancel())
+        case ("POST", "/helper/permissions/open"):
+            guard let body = parsedBody, let permission = body["permission"] as? String, !permission.isEmpty else {
+                return .json(400, ["ok": false, "error": "permission is required"])
+            }
+            guard PermissionSettingsHelper.url(for: permission) != nil else {
+                return .json(400, ["ok": false, "error": "Invalid permission"])
+            }
+            // Do not pop open System Settings GUI during headless self-test
+            return .json(200, ["ok": true, "permission": permission.lowercased()])
+        case ("GET", "/helper/clipboard/read"):
+            return .json(200, ClipboardManager.read())
+        case ("POST", "/helper/clipboard/write"):
+            guard let body = parsedBody, let text = body["text"] as? String else {
+                return .json(400, ["ok": false, "error": "text is required"])
+            }
+            let res = ClipboardManager.write(text: text)
+            return .json(res.status, res.body)
+        case ("POST", "/helper/capture/screen"):
+            guard let body = parsedBody else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = ScreenCaptureCollector.capture(params: body)
+            return .json(res.status, res.body)
+        case ("POST", "/helper/capture/selection"):
+            let res = SelectionCaptureCollector.capture()
+            return .json(res.status, res.body)
         case ("POST", "/helper/echo"):
-            let obj = (try? JSONSerialization.jsonObject(with: req.body) as? [String: Any]) ?? [:]
+            let obj = parsedBody ?? [:]
             return .json(200, ["ok": true, "echo": obj["msg"] ?? ""])
         default:
             return .json(404, ["ok": false, "error": "Not found"])
@@ -2325,20 +3146,34 @@ func runHelperSelfTests() -> Int32 {
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 req.httpBody = try? JSONSerialization.data(withJSONObject: b)
             }
-            let sem = DispatchSemaphore(value: 0)
+            let lock = NSLock()
+            var done = false
             var status = 0
             var parsed: [String: Any]? = nil
             let session = URLSession(configuration: .ephemeral)
             session.dataTask(with: req) { data, resp, _ in
-                status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                if let d = data {
-                    parsed = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
-                }
-                sem.signal()
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                let jsonObj = data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+                lock.lock()
+                status = code
+                parsed = jsonObj
+                done = true
+                lock.unlock()
             }.resume()
-            _ = sem.wait(timeout: .now() + 4.0)
+            let deadline = Date(timeIntervalSinceNow: 4.0)
+            while Date() < deadline {
+                lock.lock()
+                let finished = done
+                lock.unlock()
+                if finished { break }
+                // Pump main RunLoop so DispatchQueue.main.sync in HTTP worker threads never deadlocks
+                RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+            }
             session.invalidateAndCancel()
-            return (status, parsed)
+            lock.lock()
+            let result = (status, parsed)
+            lock.unlock()
+            return result
         }
 
         let (sUnauth, _) = httpCall(method: "GET", path: "/helper/health", token: nil)
@@ -2349,13 +3184,21 @@ func runHelperSelfTests() -> Int32 {
 
         let (sHealth, jHealth) = httpCall(method: "GET", path: "/helper/health", token: testToken)
         let micPerm = jHealth?["micPermission"] as? String ?? ""
+        let caps = jHealth?["capabilities"] as? [String: Any] ?? [:]
         assertCheck(
             "http.health.ok",
             sHealth == 200 &&
             (jHealth?["ok"] as? Bool) == true &&
             ["authorized", "denied", "notDetermined"].contains(micPerm) &&
-            jHealth?["accessibilityTrusted"] is Bool,
-            "status=\(sHealth), mic=\(micPerm)"
+            jHealth?["accessibilityTrusted"] is Bool &&
+            jHealth?["screenRecordingGranted"] is Bool &&
+            (caps["mic"] as? Bool) == true &&
+            (caps["hotkey"] as? Bool) == true &&
+            (caps["floating"] as? Bool) == true &&
+            (caps["capture"] as? Bool) == true &&
+            (caps["clipboard"] as? Bool) == true &&
+            (caps["selection"] as? Bool) == true,
+            "status=\(sHealth), mic=\(micPerm), caps=\(caps.keys.sorted())"
         )
 
         let (sLevel, jLevel) = httpCall(method: "GET", path: "/helper/mic/level", token: testToken)
@@ -2363,6 +3206,58 @@ func runHelperSelfTests() -> Int32 {
             "http.mic.level_idle",
             sLevel == 200 && (jLevel?["ok"] as? Bool) == true && (jLevel?["recording"] as? Bool) == false
         )
+
+        // Permissions pane URL mapping + validation
+        assertCheck(
+            "permissions.urls",
+            PermissionSettingsHelper.url(for: "microphone")?.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone" &&
+            PermissionSettingsHelper.url(for: "screen-recording")?.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" &&
+            PermissionSettingsHelper.url(for: "accessibility")?.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" &&
+            PermissionSettingsHelper.url(for: "invalid") == nil
+        )
+        let (sPermBad, _) = httpCall(method: "POST", path: "/helper/permissions/open", token: testToken, body: ["permission": "unknown"])
+        assertCheck("http.permissions.reject_invalid", sPermBad == 400, "status=\(sPermBad)")
+
+        // Clipboard write + read roundtrip (preserving user's existing pasteboard)
+        let savedClipboard = ClipboardManager.snapshotOnMain()
+        defer { ClipboardManager.restoreOnMain(savedClipboard) }
+        let testClipText = "dsh-helper-selftest-\(UUID().uuidString)"
+        let (sClipW, jClipW) = httpCall(method: "POST", path: "/helper/clipboard/write", token: testToken, body: ["text": testClipText])
+        let (sClipR, jClipR) = httpCall(method: "GET", path: "/helper/clipboard/read", token: testToken)
+        assertCheck(
+            "http.clipboard.write_read_roundtrip",
+            sClipW == 200 && (jClipW?["ok"] as? Bool) == true &&
+            sClipR == 200 && (jClipR?["ok"] as? Bool) == true &&
+            (jClipR?["kind"] as? String) == "text" &&
+            (jClipR?["text"] as? String) == testClipText,
+            "writeStatus=\(sClipW), readStatus=\(sClipR), kind=\(jClipR?["kind"] ?? "nil")"
+        )
+        let (sClipBad, _) = httpCall(method: "POST", path: "/helper/clipboard/write", token: testToken, body: [:])
+        assertCheck("http.clipboard.write_missing_text", sClipBad == 400, "status=\(sClipBad)")
+
+        // Screen capture validation
+        let (sCapBadMode, _) = httpCall(method: "POST", path: "/helper/capture/screen", token: testToken, body: ["mode": "invalid"])
+        assertCheck("http.capture.screen_reject_invalid_mode", sCapBadMode == 400, "status=\(sCapBadMode)")
+        if !CGPreflightScreenCaptureAccess() {
+            let (sCapPerm, jCapPerm) = httpCall(method: "POST", path: "/helper/capture/screen", token: testToken, body: ["mode": "screen"])
+            assertCheck(
+                "http.capture.screen_permission_denied",
+                sCapPerm == 403 &&
+                (jCapPerm?["code"] as? String) == "PERMISSION_DENIED" &&
+                (jCapPerm?["permission"] as? String) == "screen-recording",
+                "status=\(sCapPerm)"
+            )
+        }
+        if !AXIsProcessTrusted() {
+            let (sSelPerm, jSelPerm) = httpCall(method: "POST", path: "/helper/capture/selection", token: testToken, body: [:])
+            assertCheck(
+                "http.capture.selection_permission_denied",
+                sSelPerm == 403 &&
+                (jSelPerm?["code"] as? String) == "PERMISSION_DENIED" &&
+                (jSelPerm?["permission"] as? String) == "accessibility",
+                "status=\(sSelPerm)"
+            )
+        }
 
         let (sEcho, jEcho) = httpCall(method: "POST", path: "/helper/echo", token: testToken, body: ["msg": "hello-helper"])
         assertCheck(
@@ -2374,6 +3269,40 @@ func runHelperSelfTests() -> Int32 {
         assertCheck("http.404_unknown", s404 == 404)
     } catch {
         assertCheck("http.server.lifecycle", false, error.localizedDescription)
+    }
+
+    // 6b. ImageCaptureHelper PNG encoding & resizing
+    let cs = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    if let imgCtx = CGContext(
+        data: nil,
+        width: 200,
+        height: 100,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: cs,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) {
+        imgCtx.setFillColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1.0)
+        imgCtx.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+        if let cgImg = imgCtx.makeImage() {
+            let fullEnc = ImageCaptureHelper.encodeCGImageToPNG(cgImg, maxDimension: 1920)
+            let resizedEnc = ImageCaptureHelper.encodeCGImageToPNG(cgImg, maxDimension: 100)
+            assertCheck(
+                "image.encode_and_resize",
+                fullEnc != nil &&
+                fullEnc!.width == 200 && fullEnc!.height == 100 &&
+                fullEnc!.mimeType == "image/png" &&
+                fullEnc!.dataUrl.hasPrefix("data:image/png;base64,") &&
+                fullEnc!.byteLength > 0 &&
+                resizedEnc != nil &&
+                resizedEnc!.width == 100 && resizedEnc!.height == 50,
+                "full=\(fullEnc?.width ?? 0)x\(fullEnc?.height ?? 0), resized=\(resizedEnc?.width ?? 0)x\(resizedEnc?.height ?? 0)"
+            )
+        } else {
+            assertCheck("image.encode_and_resize", false, "makeImage failed")
+        }
+    } else {
+        assertCheck("image.encode_and_resize", false, "CGContext init failed")
     }
 
     // 7. Floating capsule default geometry, top-edge resize anchoring, clamping & injected script
@@ -2445,7 +3374,24 @@ func runHelperSelfTests() -> Int32 {
         injected.contains(".dui-dock-response-body") &&
         injected.contains("data-dsh-no-drag") &&
         injected.contains("triggerNativeDrag") &&
-        injected.contains("setTheme")
+        injected.contains("setTheme") &&
+        injected.contains("setHideOnBlur")
+    )
+
+    let spotlightFrame = FloatingPanelManager.computeSpotlightFrame(
+        width: 640,
+        height: 420,
+        visibleFrame: visibleScreen
+    )
+    assertCheck(
+        "floating.spotlight.geometry",
+        spotlightFrame.size.width == 640 &&
+        spotlightFrame.size.height == 420 &&
+        abs(spotlightFrame.midX - visibleScreen.midX) < 1.0 &&
+        spotlightFrame.maxY <= visibleScreen.maxY - 8 &&
+        spotlightFrame.minY >= visibleScreen.minY + 8 &&
+        spotlightFrame.maxY > visibleScreen.midY,
+        "frame=\(spotlightFrame)"
     )
 
     let failed = checks.filter { !$0.1 }

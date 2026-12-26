@@ -52,6 +52,7 @@ import {
   type GlobalHotkeyBinding,
   type HotkeyConflictInfo,
   type ResolvedAppCapabilityPolicy,
+  type SpeechBridge,
   type TranslateFn,
 } from './types'
 
@@ -68,7 +69,10 @@ const DISPLAY_AI_CAPABILITIES: readonly AppCapabilityKey[] = [
 export interface AppDetailProps {
   api: AppCenterApi
   openSession: (sessionId: string) => boolean
+  speechBridge?: SpeechBridge
+  speechAvailable?: boolean
   renderSlot?: AppCenterRenderSlot
+  apps?: readonly AppSummary[]
   exposedCapabilities?: readonly ExposedCapabilityInfo[]
   capabilityCatalog?: readonly AppCapabilityCatalogEntry[]
   t: TranslateFn
@@ -159,7 +163,10 @@ function TargetCheckbox({
 export function AppDetail({
   api,
   openSession,
+  speechBridge,
+  speechAvailable = false,
   renderSlot,
+  apps,
   exposedCapabilities,
   capabilityCatalog,
   t,
@@ -418,13 +425,19 @@ export function AppDetail({
 
   const handleSaveHotkey = async (binding: GlobalHotkeyBinding) => {
     if (hotkeyBusy) return
+    const isNew = !hotkeys.some((item) => item.id === binding.id)
     setHotkeyBusy(true)
     setNotice(null)
     try {
       const res = await api.setHotkey(binding)
       setHotkeys(res.hotkeys)
       setHotkeyConflicts(res.conflicts ?? [])
-      setNotice({ kind: 'status', text: t('hotkeysSaved') })
+      setNotice({
+        kind: 'status',
+        text: isNew
+          ? formatText(t, 'hotkeysCreated', { name: binding.label || binding.shortcut })
+          : t('hotkeysSaved'),
+      })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setNotice({ kind: 'error', text: formatText(t, 'hotkeysError', { error: msg }) })
@@ -1496,8 +1509,10 @@ export function AppDetail({
                 <HotkeyManager
                   api={api}
                   t={t}
+                  scope="app"
                   hotkeys={hotkeys}
                   conflicts={hotkeyConflicts}
+                  apps={apps && apps.length > 0 ? apps : [app]}
                   capabilityCatalog={mergedCatalog}
                   exposedCapabilities={resolvedCaps}
                   filterAppId={app.id}
@@ -1507,7 +1522,10 @@ export function AppDetail({
                       ? 'toggle-floating'
                       : 'focus-app'
                   }
+                  speechBridge={speechBridge}
+                  speechAvailable={speechAvailable}
                   busy={hotkeyBusy}
+                  onNotify={onNotify}
                   onSaveBinding={handleSaveHotkey}
                   onRemoveBinding={handleRemoveHotkey}
                 />
