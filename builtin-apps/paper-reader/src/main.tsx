@@ -939,7 +939,6 @@ function PaperReaderApp() {
               side="right"
               defaultWidth={400}
               minWidth={300}
-              maxWidth={700}
               storageKey="pr-qa-width"
               collapsed={!qaOpen}
               handleLabel="拖拽调整可视化问答面板宽度（双击重置）"

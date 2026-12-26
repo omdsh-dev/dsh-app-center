@@ -17,12 +17,19 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const CANDIDATE_ROOTS = [
-  ROOT,
-  ...(process.env.DSH_APP_CENTER_PLUGIN_ROOT ? [resolve(process.env.DSH_APP_CENTER_PLUGIN_ROOT)] : []),
-  resolve(ROOT, '..', '..'),
-  resolve(ROOT, '..', '..', '..'),
-]
+const ENV_PLUGIN_ROOT = process.env.DSH_APP_CENTER_PLUGIN_ROOT
+  ? resolve(process.env.DSH_APP_CENTER_PLUGIN_ROOT)
+  : null
+const CANDIDATE_ROOTS = Array.from(
+  new Set([
+    ROOT,
+    ...(ENV_PLUGIN_ROOT
+      ? [ENV_PLUGIN_ROOT, join(ENV_PLUGIN_ROOT, 'builtin-apps', 'knowledge-studio')]
+      : []),
+    resolve(ROOT, '..', '..'),
+    resolve(ROOT, '..', '..', '..'),
+  ]),
+)
 
 const args = new Set(process.argv.slice(2))
 const runCheck = args.has('--check') || args.has('--typecheck-only')
@@ -64,13 +71,20 @@ const mainOutFile = join(outDir, 'main.js')
 const floatingOutFile = join(outDir, 'floating.js')
 
 const pluginRoot = findPluginRoot()
+if (pluginRoot) {
+  const builtinAppDir = join(pluginRoot, 'builtin-apps', 'knowledge-studio')
+  if (!CANDIDATE_ROOTS.includes(builtinAppDir)) {
+    CANDIDATE_ROOTS.push(builtinAppDir)
+  }
+}
 const esbuildPath = resolvePackage('esbuild')
 const genuiPkgPath = resolvePackage('@changfenhuang/dsh-genui/package.json')
 const genuiRoot = genuiPkgPath ? dirname(genuiPkgPath) : null
+const hasTiptap = Boolean(resolvePackage('@tiptap/react'))
 
 if (runCheck) {
-  if ((!pluginRoot || !genuiRoot) && !args.has('--force-rebuild') && existsSync(mainOutFile) && existsSync(floatingOutFile)) {
-    console.log('[knowledge-studio] Workspace packages unavailable in isolated copy; skipping tsc check.')
+  if ((!pluginRoot || !genuiRoot || !hasTiptap) && !args.has('--force-rebuild') && existsSync(mainOutFile) && existsSync(floatingOutFile)) {
+    console.log('[knowledge-studio] Workspace/TipTap packages unavailable in isolated copy; skipping tsc check.')
   } else {
     const tscBin = resolveTscBin()
     const tc = spawnSync(tscBin, ['-p', join(ROOT, 'tsconfig.json'), '--noEmit'], {
@@ -85,12 +99,12 @@ if (runCheck) {
   if (typecheckOnly) process.exit(0)
 }
 
-if (!esbuildPath || !pluginRoot || !genuiRoot) {
+if (!esbuildPath || !pluginRoot || !genuiRoot || !hasTiptap) {
   if (!args.has('--force-rebuild') && existsSync(mainOutFile) && existsSync(floatingOutFile)) {
-    console.log('[knowledge-studio] esbuild/workspace packages not found; reusing prebuilt ui/dist/{main,floating}.js')
+    console.log('[knowledge-studio] esbuild/workspace/tiptap packages not found; reusing prebuilt ui/dist/{main,floating}.js')
     process.exit(0)
   }
-  console.error('[knowledge-studio] Could not resolve esbuild, packages/dsh-app-ui, or @changfenhuang/dsh-genui.')
+  console.error('[knowledge-studio] Could not resolve esbuild, packages/dsh-app-ui, @changfenhuang/dsh-genui, or @tiptap/react.')
   process.exit(1)
 }
 
@@ -449,6 +463,7 @@ const nodePaths = Array.from(
   new Set(
     [
       join(ROOT, 'node_modules'),
+      join(pluginRoot, 'builtin-apps', 'knowledge-studio', 'node_modules'),
       join(pluginRoot, 'node_modules'),
       join(pluginRoot, 'packages', 'dsh-app-ui', 'node_modules'),
       join(genuiRoot, 'node_modules'),

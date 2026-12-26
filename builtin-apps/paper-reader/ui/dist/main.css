@@ -2573,10 +2573,15 @@
   background: var(--dui-bg-base);
 }
 
-.dui-composer-card {
+.dui-composer-anchor {
+  position: relative;
   width: 100%;
   max-width: var(--dsh-chat-content-width, 760px);
   margin: 0 auto;
+}
+
+.dui-composer-card {
+  width: 100%;
   border-radius: 16px;
   background: var(--dui-bg-composer);
   box-shadow: var(--dui-shadow-composer);
@@ -2818,6 +2823,11 @@
   gap: 8px;
 }
 
+.dui-dock-anchor {
+  position: relative;
+  width: 100%;
+}
+
 .dui-dock-shell {
   display: flex;
   flex-direction: column;
@@ -2835,6 +2845,269 @@
 
 .dui-dock-shell:focus-within {
   box-shadow: var(--dui-shadow-composer-focus);
+}
+
+/* Compact Rectangular Dock Variant (Native macOS Floating Capsule: ~44px, 10px radius, zero outer shadow halo) */
+.dui-compact-dock-rect {
+  gap: 6px;
+}
+
+.dui-compact-dock-rect .dui-dock-shell,
+.dui-compact-dock-rect.dui-compact-dock-elevated .dui-dock-shell {
+  min-height: 44px;
+  padding: 6px 8px 6px 10px;
+  gap: 4px;
+  border-radius: var(--dui-radius-md);
+  border: 1px solid var(--dui-line-1);
+  background: var(--dui-bg-base);
+  box-shadow: none;
+  transition: border-color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-compact-dock-rect .dui-dock-shell:focus-within {
+  border-color: color-mix(in srgb, var(--dui-accent) 52%, var(--dui-line-1));
+  box-shadow: none;
+}
+
+.dui-compact-dock-rect .dui-dock-input-row {
+  min-height: 30px;
+  gap: 6px;
+}
+
+.dui-compact-dock-rect .dui-dock-textarea {
+  min-height: 26px;
+  padding: 3px 2px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.dui-compact-dock-rect .dui-composer-send {
+  width: 28px;
+  height: 28px;
+}
+
+.dui-compact-dock-rect .dui-dock-response {
+  border-radius: var(--dui-radius-md);
+  border: 1px solid var(--dui-line-1);
+  box-shadow: none;
+}
+
+.dui-compact-dock-rect .dui-trigger-popover[data-placement="below"] {
+  position: relative;
+  top: auto;
+  bottom: auto;
+  margin-top: 4px;
+  border-radius: var(--dui-radius-md);
+  border: 1px solid var(--dui-line-1);
+  box-shadow: none;
+}
+
+/* ---------- Unified Composer Trigger Autocomplete Popover (# / @ / /) ---------- */
+
+@keyframes dui-trigger-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dui-trigger-popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--dui-radius-lg);
+  background: var(--dui-bg-base);
+  box-shadow: var(--dui-shadow-popover);
+  overflow: hidden;
+  animation: dui-trigger-enter var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-trigger-popover[data-placement="above"] {
+  bottom: calc(100% + 6px);
+}
+
+.dui-trigger-popover[data-placement="below"] {
+  top: calc(100% + 6px);
+}
+
+.dui-trigger-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--dui-line-hairline);
+  background: var(--dui-bg-subtle);
+}
+
+.dui-trigger-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dui-trigger-char-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--dui-radius-xs);
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  color: var(--dui-ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  flex: none;
+}
+
+.dui-trigger-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dui-ink-2);
+  white-space: nowrap;
+}
+
+.dui-trigger-query {
+  font-size: 11.5px;
+  color: var(--dui-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-trigger-hint {
+  flex: none;
+  font-size: 11px;
+  color: var(--dui-ink-4);
+  white-space: nowrap;
+}
+
+.dui-trigger-list {
+  max-height: 224px;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dui-trigger-item {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--dui-radius-sm);
+  background: transparent;
+  color: var(--dui-ink-1);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-trigger-item:hover {
+  background: var(--dui-bg-hover);
+}
+
+.dui-trigger-item[data-active="true"] {
+  background: var(--dui-bg-selected);
+}
+
+.dui-trigger-item-lead {
+  flex: none;
+  width: 18px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dui-ink-3);
+}
+
+.dui-trigger-item[data-active="true"] .dui-trigger-item-lead {
+  color: var(--dui-accent);
+}
+
+.dui-trigger-item-icon {
+  flex: none;
+}
+
+.dui-trigger-item-glyph {
+  font-family: var(--dui-font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.dui-trigger-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dui-trigger-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dui-trigger-item-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dui-ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-trigger-item-meta {
+  flex: none;
+  font-size: 11px;
+  color: var(--dui-ink-3);
+  background: var(--dui-bg-subtle);
+  padding: 1px 6px;
+  border-radius: var(--dui-radius-xs);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-trigger-item-desc {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--dui-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-trigger-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 10px;
+  font-size: 12px;
+  color: var(--dui-ink-3);
 }
 
 .dui-dock-input-row {
@@ -3263,7 +3536,7 @@
 
 
 /* @changfenhuang/dsh-genui bundled CSS */
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css */
 body[data-ds-dark-theme] .GenuiBlock_block,
 body[data-ds-dark-theme] .GenuiBlock_panel {
   --dsl-g-surface: var(--dsh-genui-surface, color-mix(in srgb, var(--dsw-alias-label-primary) 4%, var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1, var(--dsw-alias-markdown-code-block, transparent)))));
@@ -6824,7 +7097,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   border-radius: 10px;
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css */
 .mermaid_zoom_host:focus {
   outline: none;
 }
@@ -7051,7 +7324,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   text-align: center;
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css */
 .PlotBlock_block {
   --dsl-g-radius-surface: 12px;
   --dsl-g-radius-control: 8px;
@@ -7259,7 +7532,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css */
 .image_zoom {
   position: relative;
   display: block;
@@ -7377,7 +7650,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   white-space: pre-line;
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css */
 .qrcode_figure {
   align-items: center;
 }
@@ -7439,7 +7712,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   cursor: pointer;
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css */
 .gallery_gallery {
   display: flex;
   flex-direction: column;
@@ -7669,7 +7942,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   }
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css */
 .compare_compare {
   display: flex;
   flex-direction: column;
@@ -7902,7 +8175,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   max-height: 76vh;
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css */
 .choices_choices {
   display: flex;
   flex-direction: column;
@@ -8087,7 +8360,7 @@ button.GenuiBlock_ftNameBtn[aria-expanded] {
   }
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css */
 .visual_frame {
   display: block;
   width: 100%;
@@ -8100,7 +8373,7 @@ body[data-ds-dark-theme] .visual_frame {
   color-scheme: dark;
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css */
 .map_map {
   display: grid;
   gap: 10px;
@@ -8185,7 +8458,7 @@ body[data-ds-dark-theme] .visual_frame {
   outline-offset: 2px;
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css */
 .editor_editor {
   display: grid;
   gap: 8px;
@@ -8246,7 +8519,7 @@ body[data-ds-dark-theme] .visual_frame {
   border: 0;
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css */
 .entity_card_card {
   display: flex;
   align-items: flex-start;
@@ -8376,7 +8649,7 @@ body[data-ds-dark-theme] .visual_frame {
   }
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css */
 .popover_root {
   display: inline-flex;
 }
@@ -8434,7 +8707,7 @@ body[data-ds-dark-theme] .visual_frame {
   background: var(--dsl-g-hover, rgb(0 0 0 / 6%));
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css */
 .social_post_social {
   --social-text: var(--dsw-alias-label-primary, #0f1419);
   --social-muted: var(--dsw-alias-label-secondary, #536471);
@@ -8779,7 +9052,7 @@ body[data-ds-dark-theme] .visual_frame {
   font-weight: 600;
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css */
 .date_picker_datePicker {
   display: flex;
   flex-direction: column;
@@ -8827,7 +9100,7 @@ body[data-ds-dark-theme] .date_picker_dateField input {
   font-size: var(--dsl-g-font-meta);
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css */
 .segmented_control_control {
   display: flex;
   flex-direction: column;
@@ -8891,7 +9164,7 @@ body[data-ds-dark-theme] .date_picker_dateField input {
   }
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css */
 .schedule_schedule {
   --schedule-head-size: 2.75rem;
   --schedule-axis-size: 3.4rem;
@@ -9169,7 +9442,7 @@ body[data-ds-dark-theme] .date_picker_dateField input {
   font-variant-numeric: tabular-nums;
 }
 
-/* ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css */
+/* ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css */
 .gantt_gantt {
   --gantt-left-col: clamp(max(9.5rem, calc(10 * var(--dsl-g-font-data))), 30.5%, 16.5rem);
   --gantt-track-pad: 1.5rem;
