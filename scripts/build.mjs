@@ -265,7 +265,34 @@ function ensureLocalSubpackageLinks() {
   }
 }
 
+/**
+ * Ensures local subpackage `packages/dsh-app-ui` has its `dist/` artifacts built
+ * before client/typecheck steps run (since `packages/dsh-app-ui/dist/` is gitignored
+ * and absent on fresh CI checkouts).
+ */
+function ensureLocalSubpackageDist() {
+  const pkgDir = join(root, 'packages', 'dsh-app-ui')
+  const buildScript = join(pkgDir, 'scripts', 'build.mjs')
+  if (!existsSync(buildScript)) return
+  const requiredOutputs = [
+    join(pkgDir, 'dist', 'index.js'),
+    join(pkgDir, 'dist', 'index.d.ts'),
+    join(pkgDir, 'dist', 'browser.js'),
+    join(pkgDir, 'dist', 'styles.css'),
+  ]
+  if (requiredOutputs.every((file) => existsSync(file))) return
+  console.log('[build] building local subpackage packages/dsh-app-ui...')
+  const res = spawnSync(process.execPath, [buildScript], {
+    cwd: pkgDir,
+    stdio: 'inherit',
+  })
+  if (res.status !== 0) {
+    throw new Error(`[build] Failed to build packages/dsh-app-ui (exit ${res.status})`)
+  }
+}
+
 ensureLocalSubpackageLinks()
+ensureLocalSubpackageDist()
 
 if (!buildClientOnly) {
   await buildHost()
