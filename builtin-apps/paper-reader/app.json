@@ -2,16 +2,17 @@
   "schemaVersion": 2,
   "id": "paper-reader",
   "name": "论文阅读",
-  "description": "arXiv 与本地 PDF 论文的全屏书架、自动中文摘要标签、保留排版与防重叠双语翻译、双侧框选语义问答工作台。",
-  "version": "2.3.0",
+  "description": "arXiv、Hugging Face 与本地 PDF 论文的全屏书架、统一万能输入框与新论文发现、自动中文摘要标签、保留排版与防重叠双语翻译、双侧框选语义问答工作台，并对外暴露论文检索、详情读取、静默入库、打开定位与新论文发现能力。",
+  "version": "2.4.0",
   "icon": "icon.svg",
   "displayMode": "sidebar",
   "hasMainView": true,
   "category": "research",
   "highlights": [
+    "统一万能输入框 + Hugging Face / arXiv 新论文发现：一键检索、预览并静默导入书架",
     "全屏论文书架：自动生成中文标题、摘要要点与领域标签筛选",
     "零会话纯 API 保留排版翻译：表格/复杂公式高清保真、防重叠纵排与 KaTeX 渲染",
-    "双侧「框选 / 选择」语义联动 + 可拖拽缩放 GenUI 可视化问答与隐藏会话历史"
+    "双侧「框选 / 选择」语义联动、可拖拽 GenUI 问答、深度研究委派与跨应用能力互通"
   ],
   "runtime": {
     "type": "native-shell",
@@ -44,5 +45,445 @@
   },
   "permissions": {
     "cuaPolicy": "ask"
+  },
+  "provides": {
+    "actions": [
+      {
+        "name": "searchPapers",
+        "title": "搜索论文",
+        "runtimeToolName": "paper_reader_search_papers",
+        "description": "按关键词、标签、作者或 arXiv 编号快速检索本地论文书架，无需打开应用窗口即可返回匹配论文的摘要、亮点、标签与本地 PDF 路径。",
+        "mode": "headless",
+        "handler": "handlers/search-papers.mjs",
+        "readOnly": true,
+        "exposeToSelfRuntime": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 10000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "搜索关键词（匹配中英文标题、作者、摘要、中文总结、亮点、标签或 arXiv 编号；留空返回最近阅读/导入的论文）"
+            },
+            "tag": {
+              "type": "string",
+              "description": "按领域标签过滤（可选，不带 # 前缀）"
+            },
+            "author": {
+              "type": "string",
+              "description": "按作者姓名过滤（可选，支持部分匹配）"
+            },
+            "arxivId": {
+              "type": "string",
+              "description": "按 arXiv 编号过滤（可选，如 2501.12948）"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "description": "最多返回条数（默认 10，范围 1-50）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "papers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "title": { "type": "string" },
+                  "zhTitle": { "type": "string" },
+                  "arxivId": { "type": "string" },
+                  "authors": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  },
+                  "summary": { "type": "string" },
+                  "highlights": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  },
+                  "published": { "type": "string" },
+                  "pageCount": { "type": "integer" },
+                  "translatedPageCount": { "type": "integer" },
+                  "source": { "type": "string" },
+                  "addedAt": { "type": "string" },
+                  "pdfPath": { "type": "string" }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "zhTitle",
+                  "arxivId",
+                  "authors",
+                  "summary",
+                  "highlights",
+                  "tags",
+                  "published",
+                  "pageCount",
+                  "translatedPageCount",
+                  "source",
+                  "addedAt",
+                  "pdfPath"
+                ]
+              }
+            },
+            "total": { "type": "integer" },
+            "libraryPath": { "type": "string" }
+          },
+          "required": ["papers", "total", "libraryPath"]
+        }
+      },
+      {
+        "name": "getPaperDetails",
+        "title": "读取论文详情",
+        "runtimeToolName": "paper_reader_get_paper",
+        "description": "按论文 ID、arXiv 编号或标题读取书架中论文的完整元数据、本地 PDF 路径与已缓存的中文译文页内容。",
+        "mode": "headless",
+        "handler": "handlers/get-paper-details.mjs",
+        "readOnly": true,
+        "exposeToSelfRuntime": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 10000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "paperId": {
+              "type": "string",
+              "description": "书架内论文唯一 ID"
+            },
+            "arxivId": {
+              "type": "string",
+              "description": "arXiv 编号（如 2501.12948 或 2501.12948v1）"
+            },
+            "title": {
+              "type": "string",
+              "description": "论文英文或中文标题（支持模糊匹配）"
+            },
+            "includeTranslations": {
+              "type": "boolean",
+              "default": false,
+              "description": "是否同时读取已缓存的中文译文内容（默认 false）"
+            },
+            "pages": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "description": "当 includeTranslations 为 true 时指定读取的页码列表（留空默认返回前 3 个已翻译页）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "paper": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string" },
+                "zhTitle": { "type": "string" },
+                "arxivId": { "type": "string" },
+                "authors": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "abstract": { "type": "string" },
+                "summary": { "type": "string" },
+                "highlights": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "tags": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "categories": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "published": { "type": "string" },
+                "source": { "type": "string" },
+                "pageCount": { "type": "integer" },
+                "lastPage": { "type": "integer" },
+                "metaStatus": { "type": "string" },
+                "addedAt": { "type": "string" },
+                "lastOpenedAt": { "type": "string" },
+                "pdfPath": { "type": "string" },
+                "pdfExists": { "type": "boolean" },
+                "translatedPages": {
+                  "type": "array",
+                  "items": { "type": "integer" }
+                },
+                "translatedPageCount": { "type": "integer" }
+              },
+              "required": [
+                "id",
+                "title",
+                "authors",
+                "abstract",
+                "source",
+                "pageCount",
+                "addedAt",
+                "pdfPath",
+                "pdfExists",
+                "translatedPages",
+                "translatedPageCount"
+              ]
+            },
+            "translations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "page": { "type": "integer" },
+                  "translatedAt": { "type": "string" },
+                  "blocks": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                },
+                "required": ["page", "blocks"]
+              }
+            },
+            "translationsTruncated": { "type": "boolean" }
+          },
+          "required": ["paper"]
+        }
+      },
+      {
+        "name": "addPaper",
+        "title": "添加论文到书架",
+        "runtimeToolName": "paper_reader_add_paper",
+        "description": "无需打开窗口，在后台将 arXiv 编号/链接、Hugging Face Papers 链接或本地 PDF 文件静默下载并导入论文阅读书架，自动去重并等待界面补全中文摘要标签。",
+        "mode": "headless",
+        "handler": "handlers/add-paper.mjs",
+        "readOnly": false,
+        "exposeToSelfRuntime": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 60000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "description": "论文来源：arXiv 编号（如 2501.12948）、arXiv 链接、Hugging Face Papers 链接（https://huggingface.co/papers/2501.12948）或本地 PDF 绝对路径"
+            },
+            "title": {
+              "type": "string",
+              "description": "可选：自定义论文标题（留空则自动从 arXiv 元数据或 PDF 文件名获取）"
+            },
+            "tags": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "可选：初始领域标签列表（不带 # 前缀）"
+            }
+          },
+          "required": ["source"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "added": { "type": "boolean" },
+            "alreadyExists": { "type": "boolean" },
+            "paper": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string" },
+                "arxivId": { "type": "string" },
+                "authors": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "abstract": { "type": "string" },
+                "published": { "type": "string" },
+                "categories": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "tags": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "source": { "type": "string" },
+                "pdfPath": { "type": "string" },
+                "addedAt": { "type": "string" }
+              },
+              "required": [
+                "id",
+                "title",
+                "arxivId",
+                "authors",
+                "abstract",
+                "published",
+                "categories",
+                "tags",
+                "source",
+                "pdfPath",
+                "addedAt"
+              ]
+            }
+          },
+          "required": ["added", "alreadyExists", "paper"]
+        }
+      },
+      {
+        "name": "openPaper",
+        "title": "打开论文",
+        "runtimeToolName": "paper_reader_open_paper",
+        "description": "在论文阅读界面中直接打开指定论文并跳转到目标页码（支持按论文 ID、arXiv 编号或标题匹配）。",
+        "mode": "ui-rpc",
+        "wakeMode": "auto",
+        "readOnly": false,
+        "exposeToSelfRuntime": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 15000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "paperId": {
+              "type": "string",
+              "description": "书架内论文 ID"
+            },
+            "arxivId": {
+              "type": "string",
+              "description": "arXiv 编号（如 2501.12948）"
+            },
+            "title": {
+              "type": "string",
+              "description": "论文英文或中文标题（未提供 paperId/arxivId 时按标题匹配）"
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "可选：打开后跳转到的页码（从 1 开始）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "opened": { "type": "boolean" },
+            "paperId": { "type": "string" },
+            "title": { "type": "string" },
+            "page": { "type": "integer" }
+          },
+          "required": ["opened", "paperId", "title", "page"]
+        }
+      },
+      {
+        "name": "discoverPapers",
+        "title": "发现新论文",
+        "runtimeToolName": "paper_reader_discover_papers",
+        "description": "从 Hugging Face Daily Papers 与 arXiv 实时发现热门或最新论文，自动按 arXiv 编号去重并标注是否已在本地书架中。",
+        "mode": "headless",
+        "handler": "handlers/discover-papers.mjs",
+        "readOnly": true,
+        "exposeToSelfRuntime": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 25000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "enum": ["huggingface", "arxiv", "all"],
+              "default": "all",
+              "description": "发现来源：huggingface（HF 每日热门论文）、arxiv（arXiv 检索）或 all（两者合并，默认 all）"
+            },
+            "query": {
+              "type": "string",
+              "description": "可选：研究主题或关键词（用于筛选 HF 论文并检索 arXiv）"
+            },
+            "date": {
+              "type": "string",
+              "description": "可选：Hugging Face Daily Papers 日期（格式 YYYY-MM-DD）"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 10,
+              "description": "最多返回论文数量（默认 10，范围 1-30）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "papers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "arxivId": { "type": "string" },
+                  "title": { "type": "string" },
+                  "authors": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  },
+                  "summary": { "type": "string" },
+                  "published": { "type": "string" },
+                  "upvotes": { "type": "integer" },
+                  "source": { "type": "string" },
+                  "url": { "type": "string" },
+                  "hfUrl": { "type": "string" },
+                  "inLibrary": { "type": "boolean" }
+                },
+                "required": [
+                  "arxivId",
+                  "title",
+                  "authors",
+                  "summary",
+                  "published",
+                  "upvotes",
+                  "source",
+                  "url",
+                  "hfUrl",
+                  "inLibrary"
+                ]
+              }
+            },
+            "total": { "type": "integer" },
+            "sourcesQueried": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "warnings": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "required": ["papers", "total", "sourcesQueried"]
+        }
+      }
+    ]
   }
 }

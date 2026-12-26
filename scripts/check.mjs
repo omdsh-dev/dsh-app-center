@@ -288,6 +288,86 @@ if (existsSync(builtinAppsRoot)) {
   }
 }
 
+/* ---------------- Reference Per-APP Capabilities (paper-reader) ---------------- */
+{
+  const prManifest = readJson('builtin-apps/paper-reader/app.json')
+  const actions = Array.isArray(prManifest?.provides?.actions) ? prManifest.provides.actions : []
+  check(
+    actions.length >= 5,
+    'builtin-apps/paper-reader/app.json must declare provides.actions (searchPapers, getPaperDetails, addPaper, openPaper, discoverPapers)',
+  )
+
+  const expectedPaperActions = [
+    {
+      name: 'searchPapers',
+      mode: 'headless',
+      readOnly: true,
+      handler: 'handlers/search-papers.mjs',
+      runtimeToolName: 'paper_reader_search_papers',
+    },
+    {
+      name: 'getPaperDetails',
+      mode: 'headless',
+      readOnly: true,
+      handler: 'handlers/get-paper-details.mjs',
+      runtimeToolName: 'paper_reader_get_paper',
+    },
+    {
+      name: 'addPaper',
+      mode: 'headless',
+      readOnly: false,
+      handler: 'handlers/add-paper.mjs',
+      runtimeToolName: 'paper_reader_add_paper',
+    },
+    {
+      name: 'openPaper',
+      mode: 'ui-rpc',
+      readOnly: false,
+      wakeMode: 'auto',
+      runtimeToolName: 'paper_reader_open_paper',
+    },
+    {
+      name: 'discoverPapers',
+      mode: 'headless',
+      readOnly: true,
+      handler: 'handlers/discover-papers.mjs',
+      runtimeToolName: 'paper_reader_discover_papers',
+    },
+  ]
+
+  for (const spec of expectedPaperActions) {
+    const found = actions.find((a) => a?.name === spec.name)
+    check(
+      Boolean(found) &&
+        found.mode === spec.mode &&
+        found.readOnly === spec.readOnly &&
+        found.exposeToSelfRuntime === true &&
+        found.runtimeToolName === spec.runtimeToolName &&
+        found.allowOtherApps === true &&
+        found.allowDsh === false &&
+        found.allowPlugins === true &&
+        typeof found.inputSchema === 'object' &&
+        (spec.handler ? found.handler === spec.handler : true) &&
+        (spec.wakeMode ? found.wakeMode === spec.wakeMode : true),
+      `paper-reader ${spec.name} capability declaration must match expected mode/flags/handler/schema`,
+    )
+    if (spec.handler) {
+      const handlerRel = `builtin-apps/paper-reader/${spec.handler}`
+      check(existsSync(join(root, handlerRel)), 'missing headless handler: ' + handlerRel)
+      if (existsSync(join(root, handlerRel))) {
+        const res = spawnSync(process.execPath, ['--check', join(root, handlerRel)], { encoding: 'utf8' })
+        check(res.status === 0, 'node --check failed for ' + handlerRel + ': ' + (res.stderr || res.stdout || 'unknown error'))
+      }
+    }
+  }
+
+  const sharedHelperRel = 'builtin-apps/paper-reader/handlers/_shared.mjs'
+  if (existsSync(join(root, sharedHelperRel))) {
+    const res = spawnSync(process.execPath, ['--check', join(root, sharedHelperRel)], { encoding: 'utf8' })
+    check(res.status === 0, 'node --check failed for ' + sharedHelperRel + ': ' + (res.stderr || res.stdout || 'unknown error'))
+  }
+}
+
 /* ---------------- Client Slot & Factory Contracts ---------------- */
 if (existsSync(join(root, 'src/client/contract/slots.ts'))) {
   const slotsContract = read('src/client/contract/slots.ts')
