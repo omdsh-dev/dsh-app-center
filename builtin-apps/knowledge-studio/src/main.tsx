@@ -1952,9 +1952,9 @@ function SuijiApp() {
       <div className="sj-workbench">
         <ResizablePanel
           side="left"
-          defaultWidth={244}
+          defaultWidth={280}
           minWidth={160}
-          storageKey="suiji-left-width"
+          storageKey="suiji-left-width-v2"
           collapsed={!leftOpen}
           handleLabel="调整左侧目录栏宽度"
           className="sj-left-panel"
@@ -2095,9 +2095,9 @@ function SuijiApp() {
 
         <ResizablePanel
           side="right"
-          defaultWidth={380}
+          defaultWidth={440}
           minWidth={240}
-          storageKey="suiji-right-width"
+          storageKey="suiji-right-width-v2"
           collapsed={!rightOpen}
           handleLabel="调整右侧 AI 对话栏宽度"
           className="sj-right-panel"
