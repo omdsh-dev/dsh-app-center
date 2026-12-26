@@ -202,6 +202,27 @@ export interface QuickPromptItem {
   prompt: string
 }
 
+export interface ComposerTriggerItem {
+  id: string
+  label: string
+  value?: string
+  description?: string
+  meta?: string
+  kind?: string
+  insertText?: string
+  chip?: ContextChipItem
+}
+
+export interface ComposerTriggerConfig {
+  char: '#' | '@' | '/' | (string & {})
+  title?: string
+  emptyText?: string
+  items?: ComposerTriggerItem[]
+  getItems?: (query: string) => ComposerTriggerItem[] | Promise<ComposerTriggerItem[]>
+  onSelect?: (item: ComposerTriggerItem) => void | 'insert' | 'consume'
+  keepTriggerOnInsert?: boolean
+}
+
 export type QuickEditTool = 'box' | 'arrow' | 'pen'
 
 export type QuickEditAnnotation =

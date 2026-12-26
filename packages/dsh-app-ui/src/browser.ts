@@ -7,6 +7,14 @@ import { createRoot, type Root } from 'react-dom/client'
 import { AgentOutputView, type AgentOutputViewProps } from './AgentOutputView'
 import { CompactChatDock, type CompactChatDockProps } from './CompactChatDock'
 import {
+  ComposerTriggerPopover,
+  applyComposerTriggerSelection,
+  detectComposerTrigger,
+  filterComposerTriggerItems,
+  fuzzyMatchComposerItem,
+  useComposerTriggers,
+} from './ComposerTriggers'
+import {
   MarkdownRich,
   extractCitations,
   extractVisualFences,
@@ -19,6 +27,7 @@ import {
   ResizablePanel,
   ResizeHandle,
   clampWidth,
+  resolveMaxResizableWidth,
   useResizableWidth,
   type ResizablePanelProps,
 } from './ResizableLayout'
@@ -127,10 +136,17 @@ export const DSHAppUI = {
   parseTimelineData,
   computeAnnotationRegion,
   clampWidth,
+  resolveMaxResizableWidth,
   useResizableWidth,
+  detectComposerTrigger,
+  fuzzyMatchComposerItem,
+  filterComposerTriggerItems,
+  applyComposerTriggerSelection,
+  useComposerTriggers,
   Components: {
     AgentOutputView,
     CompactChatDock,
+    ComposerTriggerPopover,
     QuickEditOverlay,
     MarkdownRich,
     TimelineView,

@@ -20,6 +20,10 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ComposerTriggerPopover,
+  useComposerTriggers,
+} from './ComposerTriggers'
+import {
   activityOf,
   doneActivityTitle,
   extractContextInjectionsFromText,
@@ -68,6 +72,7 @@ import type {
   ChatMessage,
   ChatToolTrace,
   CitationTarget,
+  ComposerTriggerConfig,
   ContextChipItem,
   ContextInjectionItem,
   DuiLocale,
@@ -2037,6 +2042,7 @@ export interface AgentOutputViewProps {
   /* ---- Context Chips Bar (above composer) ---- */
   contextChips?: ContextChipItem[]
   onRemoveContextChip?: (id: string) => void
+  onAddContextChip?: (chip: ContextChipItem) => void
 
   /* ---- Docked Composer ---- */
   showComposer?: boolean
@@ -2052,6 +2058,7 @@ export interface AgentOutputViewProps {
   voiceProps?: Partial<Omit<VoiceButtonProps, 'onTranscript'>>
   composerLeading?: React.ReactNode
   composerTrailing?: React.ReactNode
+  triggers?: ComposerTriggerConfig[]
 }
 
 const DOCKED_MIN_HEIGHT = 36
@@ -2115,6 +2122,7 @@ export function AgentOutputView({
 
   contextChips,
   onRemoveContextChip,
+  onAddContextChip,
 
   showComposer = true,
   inputValue,
@@ -2129,6 +2137,7 @@ export function AgentOutputView({
   voiceProps,
   composerLeading,
   composerTrailing,
+  triggers,
 }: AgentOutputViewProps) {
   const effectiveMode: 'build' | 'chat' =
     mode ?? (Array.isArray(messages) ? 'chat' : 'build')
@@ -2154,6 +2163,17 @@ export function AgentOutputView({
     },
     [isControlledInput, onInputChange],
   )
+
+  const triggerCtrl = useComposerTriggers({
+    value: draft,
+    onChange: setDraft,
+    textareaRef,
+    triggers,
+    disabled: sending,
+    placement: 'above',
+    locale,
+    onAddChip: onAddContextChip,
+  })
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = scrollerRef.current
@@ -2626,7 +2646,10 @@ export function AgentOutputView({
       {/* Docked Composer + Context Chips Bar */}
       {showComposer && (
         <div className="dui-composer-dock">
-          <form className="dui-composer-card" data-composer-card="" onSubmit={submitDraft}>
+          <div className="dui-composer-anchor">
+            <ComposerTriggerPopover {...triggerCtrl.popoverProps} />
+
+            <form className="dui-composer-card" data-composer-card="" onSubmit={submitDraft}>
             {contextChips && contextChips.length > 0 && (
               <div
                 className="dui-context-bar"
@@ -2682,8 +2705,34 @@ export function AgentOutputView({
                       ? 'Ask a question… (Enter to send)'
                       : '输入问题…（Enter 发送，Shift+Enter 换行）')
                 }
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {
+                  const nextVal = e.target.value
+                  setDraft(nextVal)
+                  triggerCtrl.syncCursor(nextVal, e.target.selectionStart ?? nextVal.length)
+                }}
+                onClick={(e) => {
+                  triggerCtrl.syncCursor(
+                    e.currentTarget.value,
+                    e.currentTarget.selectionStart ?? e.currentTarget.value.length,
+                  )
+                }}
+                onKeyUp={(e) => {
+                  if (
+                    e.key === 'ArrowLeft' ||
+                    e.key === 'ArrowRight' ||
+                    e.key === 'Home' ||
+                    e.key === 'End'
+                  ) {
+                    triggerCtrl.syncCursor(
+                      e.currentTarget.value,
+                      e.currentTarget.selectionStart ?? e.currentTarget.value.length,
+                    )
+                  }
+                }}
+                onCompositionStart={triggerCtrl.handleCompositionStart}
+                onCompositionEnd={triggerCtrl.handleCompositionEnd}
                 onKeyDown={(e) => {
+                  if (triggerCtrl.handleKeyDown(e)) return
                   if (e.nativeEvent.isComposing) return
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault()
@@ -2748,6 +2797,7 @@ export function AgentOutputView({
               </div>
             </div>
           </form>
+          </div>
         </div>
       )}
     </div>

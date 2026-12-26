@@ -43,6 +43,19 @@ export {
 } from './SessionHistoryPanel'
 
 export {
+  ComposerTriggerPopover,
+  applyComposerTriggerSelection,
+  detectComposerTrigger,
+  filterComposerTriggerItems,
+  fuzzyMatchComposerItem,
+  useComposerTriggers,
+  type ActiveComposerTrigger,
+  type ComposerTriggerPopoverProps,
+  type UseComposerTriggersOptions,
+  type UseComposerTriggersResult,
+} from './ComposerTriggers'
+
+export {
   CompactChatDock,
   type CompactChatDockProps,
   type CompactDockAction,
@@ -78,9 +91,12 @@ export {
 export { VoiceButton, type VoiceButtonProps } from './VoiceButton'
 
 export {
+  DEFAULT_MIN_RESIZABLE_WIDTH,
+  DEFAULT_MIN_SIBLING_WIDTH,
   ResizablePanel,
   ResizeHandle,
   clampWidth,
+  resolveMaxResizableWidth,
   useResizableWidth,
   type ResizablePanelProps,
   type ResizableSide,

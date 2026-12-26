@@ -6,6 +6,10 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import {
+  ComposerTriggerPopover,
+  useComposerTriggers,
+} from './ComposerTriggers'
+import {
   AlertCircleIcon,
   ArrowUpIcon,
   CheckIcon,
@@ -18,6 +22,7 @@ import {
 import { MarkdownRich } from './MarkdownRich'
 import type {
   CitationTarget,
+  ComposerTriggerConfig,
   ContextChipItem,
   DuiLocale,
   VisualBlockPayload,
@@ -63,6 +68,10 @@ export interface CompactChatDockProps {
   footerRight?: React.ReactNode
   contextChips?: ContextChipItem[]
   onRemoveContextChip?: (id: string) => void
+  onAddContextChip?: (chip: ContextChipItem) => void
+  triggers?: ComposerTriggerConfig[]
+  triggerPlacement?: 'above' | 'below'
+  variant?: 'default' | 'compact-rect'
   error?: string | null
   response?: CompactDockResponse | null
   responsePlacement?: 'above' | 'below'
@@ -75,6 +84,7 @@ export interface CompactChatDockProps {
 }
 
 const MIN_TEXTAREA_H = 34
+const COMPACT_RECT_MIN_TEXTAREA_H = 26
 const DEFAULT_MAX_TEXTAREA_H = 128
 
 export function CompactChatDock({
@@ -98,6 +108,10 @@ export function CompactChatDock({
   footerRight,
   contextChips,
   onRemoveContextChip,
+  onAddContextChip,
+  triggers,
+  triggerPlacement,
+  variant = 'default',
   error,
   response,
   responsePlacement = 'below',
@@ -112,11 +126,26 @@ export function CompactChatDock({
   const isControlled = value !== undefined
   const text = isControlled ? value : internalValue
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const isCompactRect = variant === 'compact-rect'
+  const minTextareaH = isCompactRect ? COMPACT_RECT_MIN_TEXTAREA_H : MIN_TEXTAREA_H
+  const resolvedTriggerPlacement =
+    triggerPlacement ?? (responsePlacement === 'above' ? 'above' : 'below')
 
   const setText = (next: string) => {
     if (!isControlled) setInternalValue(next)
     onChange?.(next)
   }
+
+  const triggerCtrl = useComposerTriggers({
+    value: text,
+    onChange: setText,
+    textareaRef,
+    triggers,
+    disabled: disabled || submitting,
+    placement: resolvedTriggerPlacement,
+    locale,
+    onAddChip: onAddContextChip,
+  })
 
   useEffect(() => {
     if (autoFocus) {
@@ -128,9 +157,9 @@ export function CompactChatDock({
     const el = textareaRef.current
     if (!el) return
     el.style.height = 'auto'
-    const nextH = Math.min(maxInputHeight, Math.max(MIN_TEXTAREA_H, el.scrollHeight))
+    const nextH = Math.min(maxInputHeight, Math.max(minTextareaH, el.scrollHeight))
     el.style.height = `${nextH}px`
-  }, [text, maxInputHeight])
+  }, [text, maxInputHeight, minTextareaH])
 
   const trimmed = text.trim()
   const canSubmit = !disabled && !submitting && trimmed.length > 0
@@ -252,15 +281,22 @@ export function CompactChatDock({
       className={[
         'dui-root',
         'dui-compact-dock',
-        elevated ? 'dui-compact-dock-elevated' : '',
+        elevated && !isCompactRect ? 'dui-compact-dock-elevated' : '',
+        isCompactRect ? 'dui-compact-dock-rect' : '',
         className || '',
       ]
         .filter(Boolean)
         .join(' ')}
+      data-variant={variant}
     >
       {responsePlacement === 'above' && responseCard}
 
-      <form className="dui-dock-shell" onSubmit={handleSubmit}>
+      <div className="dui-dock-anchor">
+        {resolvedTriggerPlacement === 'above' && (
+          <ComposerTriggerPopover {...triggerCtrl.popoverProps} />
+        )}
+
+        <form className="dui-dock-shell" onSubmit={handleSubmit}>
         {contextChips && contextChips.length > 0 && (
           <div className="dui-context-bar dui-context-bar-compact" role="list" aria-label={locale === 'en' ? 'Attached context' : '已附加内容'}>
             {contextChips.map((chip) => (
@@ -303,8 +339,34 @@ export function CompactChatDock({
                 ? 'Type a message or tap voice…'
                 : '输入想法，或点按/按住麦克风说话…')
             }
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              const nextVal = e.target.value
+              setText(nextVal)
+              triggerCtrl.syncCursor(nextVal, e.target.selectionStart ?? nextVal.length)
+            }}
+            onClick={(e) => {
+              triggerCtrl.syncCursor(
+                e.currentTarget.value,
+                e.currentTarget.selectionStart ?? e.currentTarget.value.length,
+              )
+            }}
+            onKeyUp={(e) => {
+              if (
+                e.key === 'ArrowLeft' ||
+                e.key === 'ArrowRight' ||
+                e.key === 'Home' ||
+                e.key === 'End'
+              ) {
+                triggerCtrl.syncCursor(
+                  e.currentTarget.value,
+                  e.currentTarget.selectionStart ?? e.currentTarget.value.length,
+                )
+              }
+            }}
+            onCompositionStart={triggerCtrl.handleCompositionStart}
+            onCompositionEnd={triggerCtrl.handleCompositionEnd}
             onKeyDown={(e) => {
+              if (triggerCtrl.handleKeyDown(e)) return
               if (e.nativeEvent.isComposing) return
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
@@ -377,7 +439,12 @@ export function CompactChatDock({
             {error}
           </p>
         )}
-      </form>
+        </form>
+
+        {resolvedTriggerPlacement === 'below' && (
+          <ComposerTriggerPopover {...triggerCtrl.popoverProps} />
+        )}
+      </div>
 
       {responsePlacement === 'below' && responseCard}
     </div>

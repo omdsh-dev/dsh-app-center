@@ -5,35 +5,89 @@
  *   quiet `--dui-accent` hover/drag highlight, double-click reset, keyboard accessible
  *   (`role="separator"`, `ArrowLeft`/`ArrowRight`), and full-viewport transparent drag shield
  *   while dragging so `<iframe>`, `<canvas>`, and PDF layers never swallow mouse events.
- * - `ResizablePanel`: ready-to-drop left/right panel wrapper combining width state + handle.
+ * - `ResizablePanel`: ready-to-drop left/right panel wrapper combining width state, dynamic
+ *   `ResizeObserver` container clamping (unlimited dragging when `maxWidth` is omitted or
+ *   `Infinity`, clamped only by parent container minus `minSiblingWidth`), and handle.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 export type ResizableSide = 'left' | 'right'
+
+export const DEFAULT_MIN_RESIZABLE_WIDTH = 140
+export const DEFAULT_MIN_SIBLING_WIDTH = 160
 
 export interface UseResizableWidthOptions {
   storageKey?: string
   defaultWidth: number
-  minWidth: number
-  maxWidth: number
+  minWidth?: number
+  maxWidth?: number
+  /** Minimum width reserved for sibling content when clamping against `containerWidth`. Defaults to 160. */
+  minSiblingWidth?: number
+  /** Optional measured container width (px) used for dynamic upper-bound clamping. */
+  containerWidth?: number | null
   side: ResizableSide
   step?: number
   onResize?: (width: number) => void
   onResizeEnd?: (width: number) => void
 }
 
-export function clampWidth(value: number, minWidth: number, maxWidth: number): number {
-  const safeMin = Math.max(0, Math.min(minWidth, maxWidth))
+/**
+ * Clamp `value` against `minWidth` and optional `maxWidth` (omitting `maxWidth` or passing
+ * `Infinity` leaves the upper bound unlimited).
+ */
+export function clampWidth(value: number, minWidth: number, maxWidth?: number): number {
+  const finiteMin = Math.max(0, Number.isFinite(minWidth) ? minWidth : 0)
+  const hasFiniteMax = maxWidth !== undefined && Number.isFinite(maxWidth)
+  if (!hasFiniteMax) {
+    if (!Number.isFinite(value)) return Math.round(finiteMin)
+    return Math.round(Math.max(finiteMin, value))
+  }
+  const safeMin = Math.max(0, Math.min(finiteMin, maxWidth))
   const safeMax = Math.max(safeMin, maxWidth)
-  if (!Number.isFinite(value)) return safeMin
+  if (!Number.isFinite(value)) return Math.round(safeMin)
   return Math.round(Math.min(safeMax, Math.max(safeMin, value)))
+}
+
+/**
+ * Resolve the effective upper width bound from an optional explicit `maxWidth` and
+ * optional live `containerWidth` minus `minSiblingWidth`.
+ * Returns `undefined` when neither bound is finite (no artificial cap).
+ */
+export function resolveMaxResizableWidth(options: {
+  maxWidth?: number
+  minWidth?: number
+  containerWidth?: number | null
+  minSiblingWidth?: number
+}): number | undefined {
+  const minW = Math.max(0, options.minWidth ?? DEFAULT_MIN_RESIZABLE_WIDTH)
+  const minSibling = Math.max(0, options.minSiblingWidth ?? DEFAULT_MIN_SIBLING_WIDTH)
+
+  const explicitMax =
+    options.maxWidth !== undefined && Number.isFinite(options.maxWidth)
+      ? Math.max(minW, options.maxWidth)
+      : undefined
+
+  const containerMax =
+    options.containerWidth !== undefined &&
+    options.containerWidth !== null &&
+    Number.isFinite(options.containerWidth) &&
+    options.containerWidth > 0
+      ? Math.max(minW, Math.floor(options.containerWidth - minSibling))
+      : undefined
+
+  if (explicitMax !== undefined && containerMax !== undefined) {
+    return Math.max(minW, Math.min(explicitMax, containerMax))
+  }
+  if (explicitMax !== undefined) return explicitMax
+  if (containerMax !== undefined) return containerMax
+  return undefined
 }
 
 function readStoredWidth(
   storageKey: string | undefined,
   defaultWidth: number,
   minWidth: number,
-  maxWidth: number,
+  maxWidth?: number,
 ): number {
   if (!storageKey || typeof window === 'undefined') {
     return clampWidth(defaultWidth, minWidth, maxWidth)
@@ -65,8 +119,10 @@ export interface ResizeHandleProps {
   side: ResizableSide
   currentWidth: number
   defaultWidth: number
-  minWidth: number
-  maxWidth: number
+  minWidth?: number
+  maxWidth?: number
+  /** Optional live max-width resolver invoked during drag / keyboard resize. */
+  getMaxWidth?: () => number | undefined
   step?: number
   label?: string
   className?: string
@@ -80,15 +136,28 @@ export interface ResizeHandleProps {
 export function useResizableWidth({
   storageKey,
   defaultWidth,
-  minWidth,
+  minWidth = DEFAULT_MIN_RESIZABLE_WIDTH,
   maxWidth,
+  minSiblingWidth = DEFAULT_MIN_SIBLING_WIDTH,
+  containerWidth,
   side,
   step = 16,
   onResize,
   onResizeEnd,
 }: UseResizableWidthOptions) {
+  const effectiveMaxWidth = useMemo(
+    () =>
+      resolveMaxResizableWidth({
+        maxWidth,
+        minWidth,
+        containerWidth,
+        minSiblingWidth,
+      }),
+    [maxWidth, minWidth, containerWidth, minSiblingWidth],
+  )
+
   const [width, setWidthState] = useState<number>(() =>
-    readStoredWidth(storageKey, defaultWidth, minWidth, maxWidth),
+    readStoredWidth(storageKey, defaultWidth, minWidth, effectiveMaxWidth),
   )
   const [isDragging, setIsDragging] = useState(false)
 
@@ -97,43 +166,43 @@ export function useResizableWidth({
   const latestOnResizeEnd = useRef(onResizeEnd)
   latestOnResizeEnd.current = onResizeEnd
 
-  // Keep width clamped if min/max constraints change dynamically (e.g. window resize)
+  // Keep width clamped if min/max or container constraints change dynamically (e.g. window resize)
   useEffect(() => {
-    setWidthState((prev) => clampWidth(prev, minWidth, maxWidth))
-  }, [minWidth, maxWidth])
+    setWidthState((prev) => clampWidth(prev, minWidth, effectiveMaxWidth))
+  }, [minWidth, effectiveMaxWidth])
 
   const setWidth = useCallback(
     (next: number) => {
-      const clamped = clampWidth(next, minWidth, maxWidth)
+      const clamped = clampWidth(next, minWidth, effectiveMaxWidth)
       setWidthState(clamped)
       latestOnResize.current?.(clamped)
     },
-    [minWidth, maxWidth],
+    [minWidth, effectiveMaxWidth],
   )
 
   const commitWidth = useCallback(
     (finalWidth: number) => {
-      const clamped = clampWidth(finalWidth, minWidth, maxWidth)
+      const clamped = clampWidth(finalWidth, minWidth, effectiveMaxWidth)
       writeStoredWidth(storageKey, clamped)
       latestOnResizeEnd.current?.(clamped)
     },
-    [storageKey, minWidth, maxWidth],
+    [storageKey, minWidth, effectiveMaxWidth],
   )
 
   const resetWidth = useCallback(() => {
-    const clamped = clampWidth(defaultWidth, minWidth, maxWidth)
+    const clamped = clampWidth(defaultWidth, minWidth, effectiveMaxWidth)
     setWidthState(clamped)
     writeStoredWidth(storageKey, clamped)
     latestOnResize.current?.(clamped)
     latestOnResizeEnd.current?.(clamped)
-  }, [defaultWidth, minWidth, maxWidth, storageKey])
+  }, [defaultWidth, minWidth, effectiveMaxWidth, storageKey])
 
   const handleProps: ResizeHandleProps = {
     side,
     currentWidth: width,
     defaultWidth,
     minWidth,
-    maxWidth,
+    maxWidth: effectiveMaxWidth,
     step,
     isDragging,
     onWidthChange: setWidth,
@@ -147,6 +216,7 @@ export function useResizableWidth({
     setWidth,
     resetWidth,
     isDragging,
+    effectiveMaxWidth,
     handleProps,
   }
 }
@@ -155,8 +225,9 @@ export function ResizeHandle({
   side,
   currentWidth,
   defaultWidth,
-  minWidth,
+  minWidth = DEFAULT_MIN_RESIZABLE_WIDTH,
   maxWidth,
+  getMaxWidth,
   step = 16,
   label,
   className,
@@ -170,6 +241,21 @@ export function ResizeHandle({
   const dragging = controlledDragging ?? internalDragging
   const widthRef = useRef(currentWidth)
   widthRef.current = currentWidth
+
+  const getMaxWidthRef = useRef(getMaxWidth)
+  getMaxWidthRef.current = getMaxWidth
+  const maxWidthRef = useRef(maxWidth)
+  maxWidthRef.current = maxWidth
+  const minWidthRef = useRef(minWidth)
+  minWidthRef.current = minWidth
+
+  const resolveCurrentMax = useCallback((): number | undefined => {
+    const dynamicMax = getMaxWidthRef.current?.()
+    if (dynamicMax !== undefined && Number.isFinite(dynamicMax)) return dynamicMax
+    const propMax = maxWidthRef.current
+    if (propMax !== undefined && Number.isFinite(propMax)) return propMax
+    return undefined
+  }, [])
 
   const setDragging = useCallback(
     (next: boolean) => {
@@ -194,7 +280,7 @@ export function ResizeHandle({
         moveEv.preventDefault()
         const delta = moveEv.clientX - startX
         const rawNext = side === 'left' ? startWidth + delta : startWidth - delta
-        const clamped = clampWidth(rawNext, minWidth, maxWidth)
+        const clamped = clampWidth(rawNext, minWidthRef.current, resolveCurrentMax())
         if (clamped !== latestWidth) {
           latestWidth = clamped
           onWidthChange(clamped)
@@ -213,7 +299,7 @@ export function ResizeHandle({
       window.addEventListener('pointerup', finishDrag)
       window.addEventListener('pointercancel', finishDrag)
     },
-    [side, minWidth, maxWidth, onWidthChange, onWidthCommit, setDragging],
+    [side, resolveCurrentMax, onWidthChange, onWidthCommit, setDragging],
   )
 
   const handleDoubleClick = useCallback(
@@ -223,17 +309,19 @@ export function ResizeHandle({
       if (onReset) {
         onReset()
       } else {
-        const clamped = clampWidth(defaultWidth, minWidth, maxWidth)
+        const clamped = clampWidth(defaultWidth, minWidthRef.current, resolveCurrentMax())
         onWidthChange(clamped)
         onWidthCommit?.(clamped)
       }
     },
-    [defaultWidth, minWidth, maxWidth, onReset, onWidthChange, onWidthCommit],
+    [defaultWidth, resolveCurrentMax, onReset, onWidthChange, onWidthCommit],
   )
 
   const handleKeyDown = useCallback(
     (ev: React.KeyboardEvent<HTMLDivElement>) => {
       const deltaStep = ev.shiftKey ? step * 3 : step
+      const curMin = minWidthRef.current
+      const curMax = resolveCurrentMax()
       let next: number | null = null
 
       if (ev.key === 'ArrowLeft') {
@@ -241,25 +329,29 @@ export function ResizeHandle({
       } else if (ev.key === 'ArrowRight') {
         next = side === 'left' ? widthRef.current + deltaStep : widthRef.current - deltaStep
       } else if (ev.key === 'Home') {
-        next = minWidth
+        next = curMin
       } else if (ev.key === 'End') {
-        next = maxWidth
+        if (curMax !== undefined && Number.isFinite(curMax)) {
+          next = curMax
+        }
       } else if (ev.key === 'Enter' || ev.key === '0') {
         next = defaultWidth
       }
 
       if (next !== null) {
         ev.preventDefault()
-        const clamped = clampWidth(next, minWidth, maxWidth)
+        const clamped = clampWidth(next, curMin, curMax)
         onWidthChange(clamped)
         onWidthCommit?.(clamped)
       }
     },
-    [side, step, minWidth, maxWidth, defaultWidth, onWidthChange, onWidthCommit],
+    [side, step, defaultWidth, resolveCurrentMax, onWidthChange, onWidthCommit],
   )
 
   const ariaLabel =
     label || (side === 'left' ? '调整左侧栏宽度（双击重置）' : '调整右侧栏宽度（双击重置）')
+  const finiteMaxAria =
+    maxWidth !== undefined && Number.isFinite(maxWidth) ? Math.round(maxWidth) : undefined
 
   return (
     <>
@@ -267,8 +359,8 @@ export function ResizeHandle({
         role="separator"
         aria-orientation="vertical"
         aria-label={ariaLabel}
-        aria-valuemin={minWidth}
-        aria-valuemax={maxWidth}
+        aria-valuemin={Math.round(minWidth)}
+        aria-valuemax={finiteMaxAria}
         aria-valuenow={Math.round(currentWidth)}
         tabIndex={0}
         title={ariaLabel}
@@ -290,7 +382,10 @@ export interface ResizablePanelProps {
   width?: number
   defaultWidth?: number
   minWidth?: number
+  /** Optional hard upper bound (px). Omit or pass `Infinity` for unlimited container-clamped dragging. */
   maxWidth?: number
+  /** Minimum width (px) preserved for sibling content when clamping against the parent container. Defaults to 160. */
+  minSiblingWidth?: number
   storageKey?: string
   collapsed?: boolean
   step?: number
@@ -302,12 +397,36 @@ export interface ResizablePanelProps {
   children?: React.ReactNode
 }
 
+function measureAvailableContainerWidth(panelEl: HTMLElement | null): number | null {
+  if (!panelEl) return null
+  const parent = panelEl.parentElement
+  if (!parent) return null
+  const parentWidth = parent.getBoundingClientRect().width || parent.clientWidth
+  if (!Number.isFinite(parentWidth) || parentWidth <= 0) return null
+
+  let otherResizableWidth = 0
+  for (let i = 0; i < parent.children.length; i += 1) {
+    const child = parent.children[i] as HTMLElement
+    if (child === panelEl) continue
+    if (
+      child.classList.contains('dui-resizable-panel') &&
+      child.getAttribute('data-collapsed') !== 'true'
+    ) {
+      const w = child.getBoundingClientRect().width || child.clientWidth
+      if (Number.isFinite(w) && w > 0) otherResizableWidth += w
+    }
+  }
+
+  return Math.max(0, Math.round(parentWidth - otherResizableWidth))
+}
+
 export function ResizablePanel({
   side,
   width: controlledWidth,
   defaultWidth = 320,
-  minWidth = 220,
-  maxWidth = 640,
+  minWidth = DEFAULT_MIN_RESIZABLE_WIDTH,
+  maxWidth,
+  minSiblingWidth = DEFAULT_MIN_SIBLING_WIDTH,
   storageKey,
   collapsed = false,
   step = 16,
@@ -318,45 +437,102 @@ export function ResizablePanel({
   style,
   children,
 }: ResizablePanelProps) {
-  const { width: internalWidth, setWidth, resetWidth, isDragging, handleProps } = useResizableWidth({
+  const panelRef = useRef<HTMLElement | null>(null)
+  const [containerWidth, setContainerWidth] = useState<number | null>(null)
+
+  useEffect(() => {
+    const panelEl = panelRef.current
+    const parent = panelEl?.parentElement
+    if (!panelEl || !parent) return undefined
+
+    const update = () => {
+      const next = measureAvailableContainerWidth(panelEl)
+      if (next !== null && next > 0) {
+        setContainerWidth((prev) => (prev === next ? prev : next))
+      }
+    }
+
+    update()
+
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(update)
+      ro.observe(parent)
+      for (let i = 0; i < parent.children.length; i += 1) {
+        const child = parent.children[i]
+        if (child !== panelEl && child.classList.contains('dui-resizable-panel')) {
+          ro.observe(child)
+        }
+      }
+    }
+    window.addEventListener('resize', update)
+
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [collapsed])
+
+  const {
+    width: internalWidth,
+    setWidth,
+    resetWidth,
+    isDragging,
+    effectiveMaxWidth,
+    handleProps,
+  } = useResizableWidth({
     storageKey,
     defaultWidth,
     minWidth,
     maxWidth,
+    minSiblingWidth,
+    containerWidth,
     side,
     step,
     onResize: onWidthChange,
     onResizeEnd,
   })
 
+  const getLiveMaxWidth = useCallback(() => {
+    const liveContainer = measureAvailableContainerWidth(panelRef.current)
+    return resolveMaxResizableWidth({
+      maxWidth,
+      minWidth,
+      containerWidth: liveContainer ?? containerWidth,
+      minSiblingWidth,
+    })
+  }, [maxWidth, minWidth, containerWidth, minSiblingWidth])
+
   const activeWidth =
     controlledWidth !== undefined
-      ? clampWidth(controlledWidth, minWidth, maxWidth)
+      ? clampWidth(controlledWidth, minWidth, effectiveMaxWidth)
       : internalWidth
 
   const handleWidthChange = useCallback(
     (next: number) => {
+      const boundMax = getLiveMaxWidth()
       if (controlledWidth !== undefined) {
-        onWidthChange?.(clampWidth(next, minWidth, maxWidth))
+        onWidthChange?.(clampWidth(next, minWidth, boundMax))
       } else {
-        setWidth(next)
+        setWidth(clampWidth(next, minWidth, boundMax))
       }
     },
-    [controlledWidth, minWidth, maxWidth, onWidthChange, setWidth],
+    [controlledWidth, minWidth, getLiveMaxWidth, onWidthChange, setWidth],
   )
 
   const handleReset = useCallback(() => {
     if (controlledWidth !== undefined) {
-      const clamped = clampWidth(defaultWidth, minWidth, maxWidth)
+      const clamped = clampWidth(defaultWidth, minWidth, getLiveMaxWidth())
       onWidthChange?.(clamped)
       onResizeEnd?.(clamped)
     } else {
       resetWidth()
     }
-  }, [controlledWidth, defaultWidth, minWidth, maxWidth, onWidthChange, onResizeEnd, resetWidth])
+  }, [controlledWidth, defaultWidth, minWidth, getLiveMaxWidth, onWidthChange, onResizeEnd, resetWidth])
 
   return (
     <aside
+      ref={panelRef}
       className={['dui-root', 'dui-resizable-panel', className || ''].filter(Boolean).join(' ')}
       data-side={side}
       data-collapsed={collapsed ? 'true' : undefined}
@@ -370,6 +546,8 @@ export function ResizablePanel({
         <ResizeHandle
           {...handleProps}
           currentWidth={activeWidth}
+          maxWidth={effectiveMaxWidth}
+          getMaxWidth={getLiveMaxWidth}
           label={handleLabel}
           onWidthChange={handleWidthChange}
           onReset={handleReset}
@@ -382,6 +560,8 @@ export function ResizablePanel({
         <ResizeHandle
           {...handleProps}
           currentWidth={activeWidth}
+          maxWidth={effectiveMaxWidth}
+          getMaxWidth={getLiveMaxWidth}
           label={handleLabel}
           onWidthChange={handleWidthChange}
           onReset={handleReset}

@@ -35,6 +35,12 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
       'AgentOutputView',
       'SessionHistoryPanel',
       'CompactChatDock',
+      'ComposerTriggerPopover',
+      'useComposerTriggers',
+      'detectComposerTrigger',
+      'fuzzyMatchComposerItem',
+      'filterComposerTriggerItems',
+      'applyComposerTriggerSelection',
       'QuickEditOverlay',
       'MarkdownRich',
       'TimelineView',
@@ -43,6 +49,7 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
       'ResizeHandle',
       'useResizableWidth',
       'clampWidth',
+      'resolveMaxResizableWidth',
       'parseRichMarkdown',
       'parseInlineTokens',
       'extractVisualFences',
@@ -100,8 +107,14 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
     assert.equal(typeof api.mountQuickEditOverlay, 'function')
     assert.equal(typeof api.mountResizablePanel, 'function')
     assert.equal(typeof api.useResizableWidth, 'function')
+    assert.equal(typeof api.resolveMaxResizableWidth, 'function')
+    assert.equal(typeof api.detectComposerTrigger, 'function')
+    assert.equal(typeof api.filterComposerTriggerItems, 'function')
+    assert.equal(typeof api.applyComposerTriggerSelection, 'function')
+    assert.equal(typeof api.useComposerTriggers, 'function')
     assert.equal(typeof api.Components.ResizablePanel, 'function')
     assert.equal(typeof api.Components.ResizeHandle, 'function')
+    assert.equal(typeof api.Components.ComposerTriggerPopover, 'function')
     assert.equal(typeof api.extractVisualFences, 'function')
     assert.equal(typeof api.extractCitations, 'function')
   })
@@ -1286,6 +1299,210 @@ describe('React component SSR rendering', () => {
     assert.doesNotMatch(collapsedHtml, /role="separator"/)
   })
 
+  it('supports unlimited ResizablePanel widths and dynamic container minus minSiblingWidth clamping', () => {
+    assert.equal(ui.DEFAULT_MIN_RESIZABLE_WIDTH, 140)
+    assert.equal(ui.DEFAULT_MIN_SIBLING_WIDTH, 160)
+
+    // Omitted or Infinity maxWidth removes artificial upper cap
+    assert.equal(ui.clampWidth(920, 140), 920)
+    assert.equal(ui.clampWidth(1280, 140, Infinity), 1280)
+    assert.equal(ui.clampWidth(95, 140), 140)
+
+    // Container-driven dynamic max clamping
+    assert.equal(ui.resolveMaxResizableWidth({ containerWidth: 1200 }), 1040)
+    assert.equal(ui.resolveMaxResizableWidth({ containerWidth: 1200, minSiblingWidth: 200 }), 1000)
+    assert.equal(
+      ui.resolveMaxResizableWidth({ maxWidth: Infinity, containerWidth: 1000, minSiblingWidth: 160 }),
+      840,
+    )
+    // Explicit maxWidth still respected when smaller than container allowance
+    assert.equal(ui.resolveMaxResizableWidth({ maxWidth: 640, containerWidth: 1200 }), 640)
+    // Narrow container clamps safely below explicit maxWidth without violating minWidth
+    assert.equal(
+      ui.resolveMaxResizableWidth({ maxWidth: 640, containerWidth: 700, minSiblingWidth: 160 }),
+      540,
+    )
+    assert.equal(
+      ui.resolveMaxResizableWidth({ containerWidth: 220, minWidth: 140, minSiblingWidth: 160 }),
+      140,
+    )
+    assert.equal(ui.resolveMaxResizableWidth({}), undefined)
+
+    // SSR without maxWidth preserves wide defaultWidth (>680px), uses 140px default minWidth, omits aria-valuemax
+    const unlimitedHtml = renderToStaticMarkup(
+      React.createElement(
+        ui.ResizablePanel,
+        {
+          side: 'right',
+          defaultWidth: 880,
+        },
+        React.createElement('div', null, 'Wide AI Panel'),
+      ),
+    )
+    assert.match(unlimitedHtml, /width:880px/)
+    assert.match(unlimitedHtml, /aria-valuemin="140"/)
+    assert.doesNotMatch(unlimitedHtml, /aria-valuemax=/)
+  })
+
+  it('detects, fuzzy-filters, and replaces #, @, and / ComposerTriggers cleanly', () => {
+    const triggers = [
+      {
+        char: '#',
+        title: 'Tags',
+        items: [
+          { id: 't1', label: 'project', description: 'Active projects', kind: 'tag' },
+          { id: 't2', label: 'product-roadmap', description: 'Quarterly plan', kind: 'tag' },
+          { id: 't3', label: 'reading', kind: 'tag' },
+        ],
+      },
+      {
+        char: '@',
+        title: 'Notes',
+        keepTriggerOnInsert: false,
+        items: [
+          { id: 'n1', label: 'Architecture Spec', value: '[[Architecture Spec]]', kind: 'note', meta: 'docs/' },
+          { id: 'n2', label: 'Meeting Notes', value: '[[Meeting Notes]]', kind: 'note' },
+        ],
+      },
+      {
+        char: '/',
+        title: 'Commands',
+        items: [
+          { id: 'c1', label: 'summarize', description: 'Summarize current note', kind: 'command' },
+          { id: 'c2', label: 'clear', description: 'Clear thread', kind: 'command' },
+        ],
+      },
+    ]
+
+    // Start of input, after whitespace, and after newline
+    const hashAtStart = ui.detectComposerTrigger('#pro', 4, triggers)
+    assert.ok(hashAtStart)
+    assert.equal(hashAtStart.char, '#')
+    assert.equal(hashAtStart.startIndex, 0)
+    assert.equal(hashAtStart.endIndex, 4)
+    assert.equal(hashAtStart.query, 'pro')
+
+    const atAfterSpace = ui.detectComposerTrigger('Review @arc please', 11, triggers)
+    assert.ok(atAfterSpace)
+    assert.equal(atAfterSpace.char, '@')
+    assert.equal(atAfterSpace.startIndex, 7)
+    assert.equal(atAfterSpace.endIndex, 11)
+    assert.equal(atAfterSpace.query, 'arc')
+
+    const slashAfterNewline = ui.detectComposerTrigger('Line 1\n/sum', 11, triggers)
+    assert.ok(slashAfterNewline)
+    assert.equal(slashAfterNewline.char, '/')
+    assert.equal(slashAfterNewline.startIndex, 7)
+    assert.equal(slashAfterNewline.query, 'sum')
+
+    // Avoid false positives inside emails, URLs, or after trailing whitespace
+    assert.equal(ui.detectComposerTrigger('contact alice@example.com', 25, triggers), null)
+    assert.equal(ui.detectComposerTrigger('visit https://deepseek.com/docs', 31, triggers), null)
+    assert.equal(ui.detectComposerTrigger('#project ', 9, triggers), null)
+
+    // Fuzzy ranking: exact/prefix beats subsequence and drops non-matches
+    const filtered = ui.filterComposerTriggerItems(triggers[0].items, 'pr')
+    assert.deepEqual(
+      filtered.map((item) => item.id),
+      ['t1', 't2'],
+    )
+    const fuzzySubseq = ui.filterComposerTriggerItems(triggers[0].items, 'prrm')
+    assert.deepEqual(
+      fuzzySubseq.map((item) => item.id),
+      ['t2'],
+    )
+
+    // Insert replacement keeping trigger char (#) + trailing space
+    const insertedHash = ui.applyComposerTriggerSelection(
+      'Check #pro',
+      { trigger: triggers[0], char: '#', startIndex: 6, endIndex: 10, query: 'pro' },
+      triggers[0].items[0],
+      'insert',
+    )
+    assert.deepEqual(insertedHash, { text: 'Check #project ', cursor: 15 })
+
+    // Insert replacement with keepTriggerOnInsert: false and existing trailing space
+    const insertedAt = ui.applyComposerTriggerSelection(
+      'Review @arc please',
+      atAfterSpace,
+      triggers[1].items[0],
+      'insert',
+    )
+    assert.deepEqual(insertedAt, { text: 'Review [[Architecture Spec]] please', cursor: 28 })
+
+    // Explicit insertText overrides label/value
+    const insertedCustom = ui.applyComposerTriggerSelection(
+      '/s',
+      { trigger: triggers[2], char: '/', startIndex: 0, endIndex: 2, query: 's' },
+      { id: 'c1', label: 'summarize', insertText: '/summarize --brief ' },
+      'insert',
+    )
+    assert.deepEqual(insertedCustom, { text: '/summarize --brief ', cursor: 19 })
+
+    // Consume mode removes trigger token and collapses redundant spaces cleanly
+    const consumed = ui.applyComposerTriggerSelection(
+      'Hello /clr world',
+      { trigger: triggers[2], char: '/', startIndex: 6, endIndex: 10, query: 'clr' },
+      triggers[2].items[1],
+      'consume',
+    )
+    assert.deepEqual(consumed, { text: 'Hello world', cursor: 6 })
+
+    // Popover SSR + AgentOutputView & CompactChatDock integration
+    const popoverHtml = renderToStaticMarkup(
+      React.createElement(ui.ComposerTriggerPopover, {
+        open: true,
+        char: '@',
+        title: 'Notes',
+        query: 'arc',
+        items: triggers[1].items,
+        activeIndex: 0,
+        onSelectItem: () => {},
+      }),
+    )
+    assert.match(popoverHtml, /dui-trigger-popover/)
+    assert.match(popoverHtml, /role="listbox"/)
+    assert.match(popoverHtml, /Architecture Spec/)
+    assert.match(popoverHtml, /aria-selected="true"/)
+    assert.match(popoverHtml, /docs\//)
+
+    const closedPopoverHtml = renderToStaticMarkup(
+      React.createElement(ui.ComposerTriggerPopover, {
+        open: false,
+        items: triggers[1].items,
+        activeIndex: 0,
+        onSelectItem: () => {},
+      }),
+    )
+    assert.equal(closedPopoverHtml, '')
+
+    const agentWithTriggersHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        messages: [],
+        triggers,
+        onSend: () => {},
+      }),
+    )
+    assert.match(agentWithTriggersHtml, /dui-composer-anchor/)
+  })
+
+  it('renders CompactChatDock variant="compact-rect" without elevated shadow halo class', () => {
+    const rectHtml = renderToStaticMarkup(
+      React.createElement(ui.CompactChatDock, {
+        variant: 'compact-rect',
+        elevated: true,
+        placeholder: '快速记录…',
+        triggers: [{ char: '#', items: [{ id: '1', label: 'inbox' }] }],
+        onSubmit: () => {},
+      }),
+    )
+    assert.match(rectHtml, /dui-compact-dock-rect/)
+    assert.match(rectHtml, /data-variant="compact-rect"/)
+    assert.match(rectHtml, /dui-dock-anchor/)
+    assert.doesNotMatch(rectHtml, /dui-compact-dock-elevated/)
+  })
+
   it('routes dsh-ui fenced blocks inside AgentOutputView through renderVisualBlock with kind="dsh-ui"', () => {
     const seen = []
     const html = renderToStaticMarkup(
@@ -1347,6 +1564,8 @@ describe('/uiux-design CSS static guardrails', () => {
     assert.match(css, /prefers-reduced-motion:\s*reduce/)
     assert.match(css, /\.dui-tray\s*\{/)
     assert.match(css, /\.dui-tray-inner\s*\{/)
+    assert.match(css, /\.dui-compact-dock-rect\s+\.dui-dock-shell[\s\S]*?box-shadow:\s*none/)
+    assert.match(css, /\.dui-trigger-popover\s*\{/)
   })
 
   it('contains zero hardcoded #hex or rgb()/rgba() color literals in dist/index.js', async () => {
