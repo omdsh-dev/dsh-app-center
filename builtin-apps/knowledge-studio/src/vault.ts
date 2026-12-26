@@ -11,7 +11,7 @@
  * - Persists `activeVaultPath` + `recentVaults[]` in `localStorage` (plus graceful
  *   browser-only fallback when `DSHApp.system.listDir` is unavailable).
  */
-import type { BacklinkIndex, ExportRecord, KnowledgeItem, VaultDescriptor, VaultIndex } from './types'
+import type { BacklinkIndex, ExportRecord, FolderTreeNode, KnowledgeItem, VaultDescriptor, VaultIndex } from './types'
 import {
   buildBacklinkIndex,
   extractInlineTags,
@@ -85,6 +85,126 @@ export function isVisibleObsidianRelPath(relPath: string): boolean {
     if (seg === '_inbox' || seg === 'node_modules') return false
   }
   return true
+}
+
+/**
+ * Normalize a relative folder path (`A\\B//C/` -> `A/B/C`). Empty string means vault root.
+ */
+export function normalizeFolderPath(folderPath: string): string {
+  return String(folderPath || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/[:*?"<>|]/g, '')
+    .split('/')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join('/')
+}
+
+/**
+ * Expand a nested folder path into itself and all ancestor prefixes:
+ * `"A/B/C"` -> `["A", "A/B", "A/B/C"]`.
+ */
+export function expandFolderAncestors(folderPath: string): string[] {
+  const clean = normalizeFolderPath(folderPath)
+  if (!clean) return []
+  const parts = clean.split('/')
+  const out: string[] = []
+  for (let i = 0; i < parts.length; i += 1) {
+    out.push(parts.slice(0, i + 1).join('/'))
+  }
+  return out
+}
+
+/**
+ * Build a true recursive multi-level folder tree (`FolderTreeNode[]`) from flat
+ * folder paths and notes. Supports arbitrary nesting depth (`A/B/C/...`).
+ * When `searchQuery` is non-empty, prunes empty branches cleanly.
+ */
+export function buildFolderTree(
+  folders: string[],
+  items: KnowledgeItem[],
+  searchQuery = '',
+): { rootItems: KnowledgeItem[]; tree: FolderTreeNode[] } {
+  const rootItems: KnowledgeItem[] = []
+  const nodeMap = new Map<string, FolderTreeNode>()
+
+  const ensureNode = (folderPath: string): FolderTreeNode | null => {
+    const clean = normalizeFolderPath(folderPath)
+    if (!clean) return null
+    const existing = nodeMap.get(clean)
+    if (existing) return existing
+    const parts = clean.split('/')
+    let parent: FolderTreeNode | null = null
+    for (let i = 0; i < parts.length; i += 1) {
+      const segPath = parts.slice(0, i + 1).join('/')
+      let cur = nodeMap.get(segPath)
+      if (!cur) {
+        cur = {
+          path: segPath,
+          name: parts[i],
+          depth: i,
+          children: [],
+          items: [],
+          totalCount: 0,
+        }
+        nodeMap.set(segPath, cur)
+        if (parent) {
+          parent.children.push(cur)
+        }
+      }
+      parent = cur
+    }
+    return parent
+  }
+
+  for (const f of folders) {
+    if (f && isVisibleObsidianRelPath(f)) {
+      ensureNode(f)
+    }
+  }
+
+  for (const item of items) {
+    const folder = normalizeFolderPath(item.topic || '')
+    if (!folder) {
+      rootItems.push(item)
+    } else {
+      const node = ensureNode(folder)
+      if (node) node.items.push(item)
+      else rootItems.push(item)
+    }
+  }
+
+  const pruneEmpty = Boolean(searchQuery.trim())
+  const finalize = (node: FolderTreeNode): number => {
+    node.children.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+    let count = node.items.length
+    const keptChildren: FolderTreeNode[] = []
+    for (const child of node.children) {
+      const childCount = finalize(child)
+      count += childCount
+      if (!pruneEmpty || childCount > 0) {
+        keptChildren.push(child)
+      }
+    }
+    node.children = keptChildren
+    node.totalCount = count
+    return count
+  }
+
+  const topLevel = Array.from(nodeMap.values())
+    .filter((n) => n.depth === 0)
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+
+  const keptTop: FolderTreeNode[] = []
+  for (const n of topLevel) {
+    const total = finalize(n)
+    if (!pruneEmpty || total > 0) {
+      keptTop.push(n)
+    }
+  }
+
+  return { rootItems, tree: keptTop }
 }
 
 function getParentFolder(relPath: string): string {
@@ -394,13 +514,17 @@ export class KnowledgeVault {
           if (!isVisibleObsidianRelPath(rel)) continue
 
           if (entry.isDirectory) {
-            if (rel !== 'Exports') folderSet.add(rel)
+            if (rel !== 'Exports' && !rel.startsWith('Exports/')) {
+              for (const anc of expandFolderAncestors(rel)) folderSet.add(anc)
+            }
             continue
           }
           if (/\.md$/i.test(entry.name)) {
             mdEntries.push({ relPath: rel, absPath: entry.path || this.resolvePath(rel), mtimeMs: entry.mtimeMs || 0 })
             const parent = getParentFolder(rel)
-            if (parent) folderSet.add(parent)
+            if (parent) {
+              for (const anc of expandFolderAncestors(parent)) folderSet.add(anc)
+            }
           }
         }
 
@@ -413,7 +537,9 @@ export class KnowledgeVault {
             this.bodyCache.set(starter.relPath, parsed.body)
             items.push(this.buildItemFromRawMarkdown(starter.relPath, starter.content))
             const parent = getParentFolder(starter.relPath)
-            if (parent) folderSet.add(parent)
+            if (parent) {
+              for (const anc of expandFolderAncestors(parent)) folderSet.add(anc)
+            }
           }
         } else {
           await Promise.all(
@@ -448,7 +574,9 @@ export class KnowledgeVault {
         this.bodyCache.set(relPath, parsed.body)
         items.push(this.buildItemFromRawMarkdown(relPath, raw))
         const parent = getParentFolder(relPath)
-        if (parent) folderSet.add(parent)
+        if (parent) {
+          for (const anc of expandFolderAncestors(parent)) folderSet.add(anc)
+        }
       }
     }
 
@@ -637,23 +765,180 @@ export class KnowledgeVault {
     return candidate
   }
 
+  private registerFolderWithAncestors(folderPath: string): void {
+    const ancestors = expandFolderAncestors(folderPath)
+    if (ancestors.length === 0) return
+    let changed = false
+    const set = new Set(this.index.folders)
+    for (const anc of ancestors) {
+      if (!set.has(anc)) {
+        set.add(anc)
+        changed = true
+      }
+    }
+    if (changed) {
+      this.index.folders = Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'))
+      this.index.topics = this.index.folders
+    }
+  }
+
   async createFolder(folderName: string): Promise<string> {
-    const clean = folderName
-      .trim()
-      .replace(/[\\:*?"<>|]/g, '')
-      .replace(/^\/+|\/+$/g, '')
+    const clean = normalizeFolderPath(folderName)
     if (!clean || !isVisibleObsidianRelPath(clean)) {
       throw new Error('请输入有效的文件夹名称（不能以点号开头）。')
     }
     if (window.DSHApp?.system?.mkdir) {
       await window.DSHApp.system.mkdir({ path: this.resolvePath(clean) })
     }
-    this.extraFolders.add(clean)
-    if (!this.index.folders.includes(clean)) {
-      this.index.folders = [...this.index.folders, clean].sort((a, b) => a.localeCompare(b, 'zh-CN'))
-      this.index.topics = this.index.folders
+    for (const anc of expandFolderAncestors(clean)) {
+      this.extraFolders.add(anc)
     }
+    this.registerFolderWithAncestors(clean)
     return clean
+  }
+
+  /**
+   * Move a note into any target folder (`""` for vault root, or nested `"A/B/C"`).
+   */
+  async moveNoteToFolder(id: string, targetFolder: string): Promise<KnowledgeItem | null> {
+    const item = this.getItemById(id)
+    if (!item) return null
+    const cleanTarget = normalizeFolderPath(targetFolder)
+    if (cleanTarget && !isVisibleObsidianRelPath(cleanTarget)) {
+      throw new Error('目标文件夹路径无效。')
+    }
+    const currentFolder = getParentFolder(item.notePath)
+    if (cleanTarget === currentFolder) {
+      return item
+    }
+    if (cleanTarget && window.DSHApp?.system?.mkdir) {
+      await window.DSHApp.system.mkdir({ path: this.resolvePath(cleanTarget) }).catch(() => {})
+    }
+    return await this.updateNote(id, { topic: cleanTarget })
+  }
+
+  /**
+   * Rename a folder at any nesting depth (e.g. `A/B` with new name `B2` -> `A/B2`,
+   * or full relative path). Updates disk directory, caches, and all descendant notes/folders.
+   */
+  async renameFolder(oldFolderPath: string, nextNameOrPath: string): Promise<string> {
+    const oldClean = normalizeFolderPath(oldFolderPath)
+    if (!oldClean) throw new Error('不能重命名根目录。')
+
+    const rawNext = normalizeFolderPath(nextNameOrPath)
+    if (!rawNext || !isVisibleObsidianRelPath(rawNext)) {
+      throw new Error('请输入有效的文件夹名称。')
+    }
+
+    const parent = getParentFolder(oldClean)
+    const nextClean = rawNext.includes('/') ? rawNext : parent ? `${parent}/${rawNext}` : rawNext
+    if (!isVisibleObsidianRelPath(nextClean)) {
+      throw new Error('目标文件夹名称无效。')
+    }
+    if (nextClean === oldClean) return oldClean
+    if (nextClean.startsWith(`${oldClean}/`)) {
+      throw new Error('不能将文件夹移动到自身子目录中。')
+    }
+
+    const prefix = `${oldClean}/`
+    if (window.DSHApp?.system?.renameFile) {
+      const nextParent = getParentFolder(nextClean)
+      if (nextParent && window.DSHApp?.system?.mkdir) {
+        await window.DSHApp.system.mkdir({ path: this.resolvePath(nextParent) }).catch(() => {})
+      }
+      await window.DSHApp.system.renameFile({
+        from: this.resolvePath(oldClean),
+        to: this.resolvePath(nextClean),
+      })
+    } else if (!this.fsAvailable) {
+      const map = this.loadFallbackNotes()
+      const nextMap: Record<string, string> = {}
+      for (const [k, v] of Object.entries(map)) {
+        if (k.startsWith(prefix)) {
+          nextMap[`${nextClean}/${k.slice(prefix.length)}`] = v
+        } else {
+          nextMap[k] = v
+        }
+      }
+      this.saveFallbackNotes(nextMap)
+    }
+
+    const remapPath = (p: string): string => {
+      if (p === oldClean) return nextClean
+      if (p.startsWith(prefix)) return `${nextClean}/${p.slice(prefix.length)}`
+      return p
+    }
+
+    const nextExtra = new Set<string>()
+    for (const f of this.extraFolders) nextExtra.add(remapPath(f))
+    for (const anc of expandFolderAncestors(nextClean)) nextExtra.add(anc)
+    this.extraFolders = nextExtra
+
+    const nextFolderSet = new Set<string>()
+    for (const f of this.index.folders) {
+      for (const anc of expandFolderAncestors(remapPath(f))) nextFolderSet.add(anc)
+    }
+    for (const anc of expandFolderAncestors(nextClean)) nextFolderSet.add(anc)
+    this.index.folders = Array.from(nextFolderSet).sort((a, b) => a.localeCompare(b, 'zh-CN'))
+    this.index.topics = this.index.folders
+
+    const nextRaw = new Map<string, string>()
+    const nextBody = new Map<string, string>()
+    for (const [k, v] of this.rawContentCache.entries()) nextRaw.set(remapPath(k), v)
+    for (const [k, v] of this.bodyCache.entries()) nextBody.set(remapPath(k), v)
+    this.rawContentCache = nextRaw
+    this.bodyCache = nextBody
+
+    this.index.items = this.index.items.map((it) => {
+      if (!it.notePath.startsWith(prefix)) return it
+      const nextRel = `${nextClean}/${it.notePath.slice(prefix.length)}`
+      return {
+        ...it,
+        id: nextRel,
+        notePath: nextRel,
+        topic: getParentFolder(nextRel),
+        sourceRef: it.sourceRef === it.notePath ? nextRel : it.sourceRef,
+      }
+    })
+
+    this.notifyStorageSync()
+    return nextClean
+  }
+
+  /**
+   * Delete a folder and all notes/subfolders inside it.
+   */
+  async deleteFolder(folderPath: string): Promise<void> {
+    const clean = normalizeFolderPath(folderPath)
+    if (!clean) return
+    const prefix = `${clean}/`
+
+    if (window.DSHApp?.system?.deleteFile) {
+      await window.DSHApp.system
+        .deleteFile({ path: this.resolvePath(clean), recursive: true })
+        .catch(() => {})
+    } else if (!this.fsAvailable) {
+      const map = this.loadFallbackNotes()
+      for (const k of Object.keys(map)) {
+        if (k.startsWith(prefix)) delete map[k]
+      }
+      this.saveFallbackNotes(map)
+    }
+
+    for (const f of Array.from(this.extraFolders)) {
+      if (f === clean || f.startsWith(prefix)) this.extraFolders.delete(f)
+    }
+    this.index.folders = this.index.folders.filter((f) => f !== clean && !f.startsWith(prefix))
+    this.index.topics = this.index.folders
+
+    for (const it of this.index.items) {
+      if (it.notePath.startsWith(prefix)) {
+        this.rawContentCache.delete(it.id)
+        this.bodyCache.delete(it.id)
+      }
+    }
+    this.index.items = this.index.items.filter((it) => !it.notePath.startsWith(prefix))
+    this.notifyStorageSync()
   }
 
   async createNote(opts: {
@@ -666,8 +951,11 @@ export class KnowledgeVault {
     sourceRef?: string
     summary?: string
   }): Promise<{ item: KnowledgeItem; markdown: string }> {
-    const folder = (opts.topic || '').trim()
+    const folder = normalizeFolderPath(opts.topic || '')
     const cleanFolder = folder === '全部' || folder === '未分类' ? '' : folder
+    if (cleanFolder && window.DSHApp?.system?.mkdir) {
+      await window.DSHApp.system.mkdir({ path: this.resolvePath(cleanFolder) }).catch(() => {})
+    }
     const relPath = this.allocateUniqueRelPath(cleanFolder, opts.title)
     const today = new Date().toISOString().slice(0, 10)
     const body = opts.markdown ?? ''
@@ -692,9 +980,8 @@ export class KnowledgeVault {
     this.rawContentCache.set(item.id, fullMd)
     this.bodyCache.set(item.id, body)
     this.index.items = [item, ...this.index.items.filter((x) => x.id !== item.id)]
-    if (cleanFolder && !this.index.folders.includes(cleanFolder)) {
-      this.index.folders = [...this.index.folders, cleanFolder].sort((a, b) => a.localeCompare(b, 'zh-CN'))
-      this.index.topics = this.index.folders
+    if (cleanFolder) {
+      this.registerFolderWithAncestors(cleanFolder)
     }
     this.notifyStorageSync()
     return { item, markdown: body }
@@ -760,9 +1047,8 @@ export class KnowledgeVault {
       updatedItem,
       ...this.index.items.filter((x) => x.id !== item.id && x.id !== updatedItem.id && x.notePath !== oldPath),
     ]
-    if (updatedItem.topic && !this.index.folders.includes(updatedItem.topic)) {
-      this.index.folders = [...this.index.folders, updatedItem.topic].sort((a, b) => a.localeCompare(b, 'zh-CN'))
-      this.index.topics = this.index.folders
+    if (updatedItem.topic) {
+      this.registerFolderWithAncestors(updatedItem.topic)
     }
     this.notifyStorageSync()
     return updatedItem
@@ -776,7 +1062,7 @@ export class KnowledgeVault {
     if (!item) return null
 
     const nextTitle = patch.title !== undefined ? patch.title.trim() || item.title : item.title
-    const nextFolder = patch.topic !== undefined ? patch.topic.trim() : item.topic
+    const nextFolder = patch.topic !== undefined ? normalizeFolderPath(patch.topic) : item.topic
     const nextTags = patch.tags !== undefined ? patch.tags : item.tags
     const nextAliases = patch.aliases !== undefined ? patch.aliases : item.aliases
     const nextBody = patch.markdown !== undefined ? patch.markdown : await this.getNoteContent(item)
@@ -803,6 +1089,9 @@ export class KnowledgeVault {
     )
 
     if (needsRename && targetRelPath !== item.notePath) {
+      if (nextFolder && window.DSHApp?.system?.mkdir) {
+        await window.DSHApp.system.mkdir({ path: this.resolvePath(nextFolder) }).catch(() => {})
+      }
       if (window.DSHApp?.system?.renameFile) {
         await window.DSHApp.system
           .renameFile({ from: this.resolvePath(item.notePath), to: this.resolvePath(targetRelPath) })
@@ -830,9 +1119,8 @@ export class KnowledgeVault {
       .concat(updated)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 
-    if (updated.topic && !this.index.folders.includes(updated.topic)) {
-      this.index.folders = [...this.index.folders, updated.topic].sort((a, b) => a.localeCompare(b, 'zh-CN'))
-      this.index.topics = this.index.folders
+    if (updated.topic) {
+      this.registerFolderWithAncestors(updated.topic)
     }
     this.notifyStorageSync()
     return updated

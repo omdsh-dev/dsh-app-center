@@ -1,16 +1,29 @@
 /**
- * Ultra-clean, serene Obsidian-style Left Sidebar (`VaultSidebar.tsx`):
- *   1. Compact Vault Switcher (active vault name + popover to open existing Obsidian folder / switch recent vaults / toggle Floating Capsule)
+ * Native Obsidian-style Left Sidebar (`VaultSidebar.tsx`):
+ *   1. Prominent Obsidian Workspace Card: shows active vault name + concise path/status,
+ *      dropdown to switch recent Obsidian vaults, plus an unmistakable 1-click
+ *      「打开 Obsidian 仓库」 CTA when using the built-in default workspace.
  *   2. Top primary `主页` nav item (Home Hub: unified input + full knowledge graph)
  *   3. Quiet search input
- *   4. Clean collapsible Folder / Note tree (`draggable="true"` onto Right Agent pane + clean hover rename/delete)
- *   5. Minimal footer (`+ 新建笔记`, `+ 文件夹`)
- *
- * ZERO crammed URL/topic input box, ZERO tiny mini-graph widget, ZERO cluttered tag cloud!
+ *   4. True Recursive Multi-Level Obsidian Folder Tree (`FolderTreeNode`, arbitrary depth `A/B/C/...`):
+ *      per-folder expand/collapse chevron, recursive item counts, hover actions
+ *      (`+ 新建笔记`, `+ 新建子文件夹`, inline rename, delete), AND drag-and-drop notes onto
+ *      any folder (or root) to move them while keeping drag-to-right-AI working!
+ *   5. Collapsible Bottom-Left Link Map (`MiniLinkGraph`: Local Graph on note / Global on home)
+ *   6. Minimal footer (`+ 新建笔记`, `+ 文件夹`)
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon, TrashIcon } from '@deepseek-ai/dsh-app-ui'
-import type { ActiveCenterView, ExportRecord, KnowledgeItem, VaultDescriptor } from '../types'
+import type {
+  ActiveCenterView,
+  BacklinkIndex,
+  ExportRecord,
+  FolderTreeNode,
+  KnowledgeItem,
+  VaultDescriptor,
+} from '../types'
+import { buildFolderTree } from '../vault'
+import { MiniLinkGraph } from './MiniLinkGraph'
 
 export const SUIJI_DRAG_MIME = 'application/x-suiji-item'
 
@@ -25,24 +38,41 @@ export interface VaultSidebarProps {
   recentVaults: VaultDescriptor[]
   activeView: ActiveCenterView
   items: KnowledgeItem[]
+  allItems: KnowledgeItem[]
   folders: string[]
+  backlinks: BacklinkIndex
   exportsList: ExportRecord[]
   activeNoteId: string | null
   activeExportId: string | null
   searchQuery: string
   onSearchChange: (q: string) => void
   onSelectHome: () => void
+  onOpenFullGraph: () => void
   onSelectNote: (id: string) => void
   onSelectExport: (id: string) => void
   onDeleteNote: (id: string) => void
   onRenameNote: (id: string, newTitle: string) => void
+  onMoveNote: (id: string, targetFolder: string) => void
   onDeleteExport: (id: string) => void
   onCreateNote: (folder?: string) => void
-  onCreateFolder: (folderName: string) => void
+  onCreateFolder: (folderPath: string) => void
+  onRenameFolder: (oldFolderPath: string, nextName: string) => void
+  onDeleteFolder: (folderPath: string) => void
   onOpenObsidianFolder: () => void
   onSwitchVault: (path: string) => void
   onSwitchDefaultVault: () => void
   onToggleCapsule: () => void
+}
+
+function formatCompactVaultPath(path: string, isDefault?: boolean): string {
+  if (isDefault) return '本地 Obsidian Markdown 兼容'
+  const clean = String(path || '').replace(/^\/Users\/[^/]+/, '~')
+  if (clean.length <= 28) return clean
+  const parts = clean.split('/').filter(Boolean)
+  if (parts.length >= 2) {
+    return `…/${parts[parts.length - 2]}/${parts[parts.length - 1]}`
+  }
+  return '…' + clean.slice(-26)
 }
 
 export function VaultSidebar({
@@ -50,20 +80,26 @@ export function VaultSidebar({
   recentVaults,
   activeView,
   items,
+  allItems,
   folders,
+  backlinks,
   exportsList,
   activeNoteId,
   activeExportId,
   searchQuery,
   onSearchChange,
   onSelectHome,
+  onOpenFullGraph,
   onSelectNote,
   onSelectExport,
   onDeleteNote,
   onRenameNote,
+  onMoveNote,
   onDeleteExport,
   onCreateNote,
   onCreateFolder,
+  onRenameFolder,
+  onDeleteFolder,
   onOpenObsidianFolder,
   onSwitchVault,
   onSwitchDefaultVault,
@@ -71,10 +107,16 @@ export function VaultSidebar({
 }: VaultSidebarProps) {
   const [vaultMenuOpen, setVaultMenuOpen] = useState(false)
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({})
-  const [creatingFolder, setCreatingFolder] = useState(false)
+  // `creatingFolderParent`: null = not creating, '' = root folder, 'A/B' = child under 'A/B'
+  const [creatingFolderParent, setCreatingFolderParent] = useState<string | null>(null)
   const [newFolderName, setNewFolderName] = useState('')
-  const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [renameDraft, setRenameDraft] = useState('')
+  const [renamingNoteId, setRenamingNoteId] = useState<string | null>(null)
+  const [renameNoteDraft, setRenameNoteDraft] = useState('')
+  const [renamingFolderPath, setRenamingFolderPath] = useState<string | null>(null)
+  const [renameFolderDraft, setRenameFolderDraft] = useState('')
+  // Drag-and-drop move target (`null` = none, `''` = root, `'A/B'` = folder path)
+  const [dropTargetFolder, setDropTargetFolder] = useState<string | null>(null)
+  const draggingNoteIdRef = useRef<string | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -99,66 +141,137 @@ export function VaultSidebar({
     setCollapsedFolders((prev) => ({ ...prev, [key]: !prev[key] }))
   }
 
-  const { rootItems, folderGroups } = useMemo(() => {
-    const roots: KnowledgeItem[] = []
-    const byFolder = new Map<string, KnowledgeItem[]>()
-    for (const f of folders) {
-      byFolder.set(f, [])
-    }
-    for (const it of items) {
-      const f = (it.topic || '').trim()
-      if (!f) {
-        roots.push(it)
-      } else {
-        const list = byFolder.get(f) || []
-        list.push(it)
-        byFolder.set(f, list)
-      }
-    }
-    const groups = Array.from(byFolder.entries())
-      .filter(([, list]) => (searchQuery.trim() ? list.length > 0 : true))
-      .sort(([a], [b]) => a.localeCompare(b, 'zh-CN'))
-      .map(([folder, list]) => ({ folder, items: list }))
-    return { rootItems: roots, folderGroups: groups }
-  }, [items, folders, searchQuery])
+  const { rootItems, tree } = useMemo(
+    () => buildFolderTree(folders, items, searchQuery),
+    [folders, items, searchQuery],
+  )
 
   const handleDragStart = (e: React.DragEvent, payload: SuijiDragPayload) => {
     e.dataTransfer.setData(SUIJI_DRAG_MIME, JSON.stringify(payload))
     e.dataTransfer.setData('text/plain', `[[${payload.title}]]`)
-    e.dataTransfer.effectAllowed = 'copy'
+    e.dataTransfer.effectAllowed = 'copyMove'
+    draggingNoteIdRef.current = payload.kind === 'note' ? payload.id : null
   }
 
-  const commitRename = (id: string) => {
-    const val = renameDraft.trim()
-    setRenamingId(null)
+  const handleDragEnd = () => {
+    draggingNoteIdRef.current = null
+    setDropTargetFolder(null)
+  }
+
+  const isInternalNoteDrag = (e: React.DragEvent): boolean => {
+    const types = Array.from(e.dataTransfer?.types || [])
+    return types.includes(SUIJI_DRAG_MIME) && draggingNoteIdRef.current !== null
+  }
+
+  const readDroppedNoteId = (e: React.DragEvent): string | null => {
+    const raw = e.dataTransfer.getData(SUIJI_DRAG_MIME)
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as SuijiDragPayload
+        if (parsed.kind === 'note' && parsed.id) return parsed.id
+      } catch {
+        // ignore
+      }
+    }
+    return draggingNoteIdRef.current
+  }
+
+  const handleFolderDragOver = (e: React.DragEvent, targetFolder: string) => {
+    if (!isInternalNoteDrag(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.dataTransfer.dropEffect = 'move'
+    if (dropTargetFolder !== targetFolder) {
+      setDropTargetFolder(targetFolder)
+    }
+  }
+
+  const handleFolderDrop = (e: React.DragEvent, targetFolder: string) => {
+    if (!isInternalNoteDrag(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    const noteId = readDroppedNoteId(e)
+    setDropTargetFolder(null)
+    draggingNoteIdRef.current = null
+    if (!noteId) return
+    onMoveNote(noteId, targetFolder)
+    if (targetFolder) {
+      setCollapsedFolders((prev) => ({ ...prev, [targetFolder]: false }))
+    }
+  }
+
+  const commitRenameNote = (id: string) => {
+    const val = renameNoteDraft.trim()
+    setRenamingNoteId(null)
     if (val) onRenameNote(id, val)
+  }
+
+  const commitRenameFolder = (oldPath: string) => {
+    const val = renameFolderDraft.trim()
+    setRenamingFolderPath(null)
+    if (val) onRenameFolder(oldPath, val)
+  }
+
+  const startCreateSubfolder = (parentPath: string) => {
+    if (parentPath) {
+      setCollapsedFolders((prev) => ({ ...prev, [parentPath]: false }))
+    }
+    setCreatingFolderParent(parentPath)
+    setNewFolderName('')
   }
 
   const commitNewFolder = () => {
     const val = newFolderName.trim()
-    setCreatingFolder(false)
+    const parent = creatingFolderParent
+    setCreatingFolderParent(null)
     setNewFolderName('')
-    if (val) onCreateFolder(val)
+    if (!val || parent === null) return
+    const fullPath = parent ? `${parent}/${val}` : val
+    onCreateFolder(fullPath)
   }
 
-  const renderNoteRow = (it: KnowledgeItem) => {
+  const renderNewFolderInput = (depth: number, placeholder: string) => (
+    <div className="sj-new-folder-box" style={{ paddingLeft: `${Math.min(depth * 12 + 6, 56)}px` }}>
+      <input
+        type="text"
+        className="sj-tree-rename-input"
+        value={newFolderName}
+        autoFocus
+        placeholder={placeholder}
+        onChange={(e) => setNewFolderName(e.target.value)}
+        onBlur={commitNewFolder}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            commitNewFolder()
+          } else if (e.key === 'Escape') {
+            setCreatingFolderParent(null)
+            setNewFolderName('')
+          }
+        }}
+      />
+    </div>
+  )
+
+  const renderNoteRow = (it: KnowledgeItem, depth: number) => {
     const selected = activeView === 'note' && activeNoteId === it.id
-    if (renamingId === it.id) {
+    const padLeft = Math.min(depth * 12 + 8, 60)
+    if (renamingNoteId === it.id) {
       return (
-        <div key={it.id} className="sj-tree-rename-row">
+        <div key={it.id} className="sj-tree-rename-row" style={{ paddingLeft: `${padLeft}px` }}>
           <input
             type="text"
             className="sj-tree-rename-input"
-            value={renameDraft}
+            value={renameNoteDraft}
             autoFocus
-            onChange={(e) => setRenameDraft(e.target.value)}
-            onBlur={() => commitRename(it.id)}
+            onChange={(e) => setRenameNoteDraft(e.target.value)}
+            onBlur={() => commitRenameNote(it.id)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                commitRename(it.id)
+                commitRenameNote(it.id)
               } else if (e.key === 'Escape') {
-                setRenamingId(null)
+                setRenamingNoteId(null)
               }
             }}
           />
@@ -171,13 +284,15 @@ export function VaultSidebar({
         key={it.id}
         draggable
         onDragStart={(e) => handleDragStart(e, { kind: 'note', id: it.id, title: it.title })}
+        onDragEnd={handleDragEnd}
         className={`sj-tree-row ${selected ? 'is-selected' : ''}`}
       >
         <button
           type="button"
           className="sj-tree-row-main"
+          style={{ paddingLeft: `${padLeft}px` }}
           onClick={() => onSelectNote(it.id)}
-          title={`${it.notePath}（可拖拽至右侧 AI 作为上下文）`}
+          title={`${it.notePath}（拖入文件夹移动，或拖至右侧 AI 作为上下文）`}
         >
           <span className="sj-tree-title">{it.title}</span>
           {it.status === 'processing' && <span className="sj-dot is-processing" title="转写中" />}
@@ -191,8 +306,8 @@ export function VaultSidebar({
             aria-label="重命名笔记"
             onClick={(e) => {
               e.stopPropagation()
-              setRenamingId(it.id)
-              setRenameDraft(it.title)
+              setRenamingNoteId(it.id)
+              setRenameNoteDraft(it.title)
             }}
           >
             <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -216,25 +331,184 @@ export function VaultSidebar({
     )
   }
 
+  const renderFolderNode = (node: FolderTreeNode): React.ReactNode => {
+    const isSearching = Boolean(searchQuery.trim())
+    const isCollapsed = !isSearching && Boolean(collapsedFolders[node.path])
+    const isDropTarget = dropTargetFolder === node.path
+    const padLeft = Math.min(node.depth * 12 + 6, 54)
+
+    return (
+      <div
+        key={node.path}
+        className={`sj-folder-group ${isDropTarget ? 'is-drop-target' : ''}`}
+        onDragOver={(e) => handleFolderDragOver(e, node.path)}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dropTargetFolder === node.path) {
+            setDropTargetFolder(null)
+          }
+        }}
+        onDrop={(e) => handleFolderDrop(e, node.path)}
+      >
+        {renamingFolderPath === node.path ? (
+          <div className="sj-tree-rename-row" style={{ paddingLeft: `${padLeft}px` }}>
+            <input
+              type="text"
+              className="sj-tree-rename-input"
+              value={renameFolderDraft}
+              autoFocus
+              onChange={(e) => setRenameFolderDraft(e.target.value)}
+              onBlur={() => commitRenameFolder(node.path)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  commitRenameFolder(node.path)
+                } else if (e.key === 'Escape') {
+                  setRenamingFolderPath(null)
+                }
+              }}
+            />
+          </div>
+        ) : (
+          <div className={`sj-folder-head-wrap ${isDropTarget ? 'is-drop-target' : ''}`}>
+            <button
+              type="button"
+              className="sj-folder-head"
+              style={{ paddingLeft: `${padLeft}px` }}
+              aria-expanded={!isCollapsed}
+              onClick={() => toggleFolder(node.path)}
+              title={`${node.path}（可拖入笔记移动至此目录）`}
+            >
+              <span className={`sj-folder-caret ${!isCollapsed ? 'is-open' : ''}`} aria-hidden="true">
+                <ChevronRightIcon size={11} />
+              </span>
+              <span className="sj-folder-icon" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2.2 4.3a1.1 1.1 0 0 1 1.1-1.1h3l1.3 1.5h5.1a1.1 1.1 0 0 1 1.1 1.1v6a1.1 1.1 0 0 1-1.1 1.1H3.3a1.1 1.1 0 0 1-1.1-1.1V4.3z" />
+                </svg>
+              </span>
+              <span className="sj-folder-name">{node.name}</span>
+              <span className="sj-folder-count dui-num">{node.totalCount}</span>
+            </button>
+            <div className="sj-folder-hover-actions">
+              <button
+                type="button"
+                className="sj-folder-act-btn"
+                title={`在「${node.name}」中新建笔记`}
+                aria-label={`在 ${node.name} 中新建笔记`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setCollapsedFolders((prev) => ({ ...prev, [node.path]: false }))
+                  onCreateNote(node.path)
+                }}
+              >
+                <PlusIcon size={11} />
+              </button>
+              <button
+                type="button"
+                className="sj-folder-act-btn"
+                title={`在「${node.name}」中新建子文件夹`}
+                aria-label={`在 ${node.name} 中新建子文件夹`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  startCreateSubfolder(node.path)
+                }}
+              >
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2.2 4.3a1.1 1.1 0 0 1 1.1-1.1h3l1.3 1.5h5.1a1.1 1.1 0 0 1 1.1 1.1v6a1.1 1.1 0 0 1-1.1 1.1H3.3a1.1 1.1 0 0 1-1.1-1.1V4.3z" />
+                  <path d="M8 7v3.4M6.3 8.7h3.4" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="sj-folder-act-btn"
+                title="重命名文件夹"
+                aria-label={`重命名文件夹 ${node.name}`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setRenamingFolderPath(node.path)
+                  setRenameFolderDraft(node.name)
+                }}
+              >
+                <svg width="10.5" height="10.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M11.5 2.5l2 2L5.2 12.8l-2.7.7.7-2.7L11.5 2.5z" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="sj-folder-act-btn is-danger"
+                title="删除文件夹"
+                aria-label={`删除文件夹 ${node.name}`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDeleteFolder(node.path)
+                }}
+              >
+                <TrashIcon size={10.5} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!isCollapsed && (
+          <div className="sj-folder-children">
+            {creatingFolderParent === node.path &&
+              renderNewFolderInput(node.depth + 1, `在 ${node.name} 下新建子文件夹…`)}
+
+            {node.children.map((child) => renderFolderNode(child))}
+            {node.items.map((it) => renderNoteRow(it, node.depth + 1))}
+
+            {node.children.length === 0 && node.items.length === 0 && creatingFolderParent !== node.path && (
+              <div className="sj-folder-empty" style={{ paddingLeft: `${Math.min((node.depth + 1) * 12 + 8, 60)}px` }}>
+                空文件夹
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="sj-left-rail-inner">
-      {/* 1. Compact Vault Switcher */}
+      {/* 1. Prominent Obsidian Workspace Card & Guidance */}
       <div className="sj-vault-head" ref={menuRef}>
-        <button
-          type="button"
-          className="sj-vault-switcher"
-          aria-expanded={vaultMenuOpen}
-          onClick={() => setVaultMenuOpen((v) => !v)}
-          title={activeVault.path}
-        >
-          <span className="sj-vault-glyph" aria-hidden="true">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M2.2 4.2a1.2 1.2 0 0 1 1.2-1.2h3.1l1.4 1.6h4.7a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H3.4a1.2 1.2 0 0 1-1.2-1.2V4.2z" />
-            </svg>
-          </span>
-          <span className="sj-vault-name">{activeVault.name}</span>
-          <ChevronDownIcon size={12} className="sj-vault-caret" />
-        </button>
+        <div className="sj-vault-card">
+          <button
+            type="button"
+            className="sj-vault-switcher"
+            aria-expanded={vaultMenuOpen}
+            onClick={() => setVaultMenuOpen((v) => !v)}
+            title={activeVault.path}
+          >
+            <span className="sj-vault-glyph" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2.2 4.2a1.2 1.2 0 0 1 1.2-1.2h3.1l1.4 1.6h4.7a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H3.4a1.2 1.2 0 0 1-1.2-1.2V4.2z" />
+              </svg>
+            </span>
+            <span className="sj-vault-meta">
+              <span className="sj-vault-name">{activeVault.name}</span>
+              <span className="sj-vault-path" title={activeVault.path}>
+                {formatCompactVaultPath(activeVault.path, activeVault.isDefault)}
+              </span>
+            </span>
+            <ChevronDownIcon size={12} className="sj-vault-caret" />
+          </button>
+
+          {activeVault.isDefault && (
+            <button
+              type="button"
+              className="sj-obsidian-cta"
+              onClick={onOpenObsidianFolder}
+              title="直接打开你已有的本地 Obsidian 仓库，零迁移、自动保护 .obsidian/"
+            >
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2.2 4.2a1.2 1.2 0 0 1 1.2-1.2h3.1l1.4 1.6h4.7a1.2 1.2 0 0 1 1.2 1.2v1.2" />
+                <path d="M2.2 6.8h11.6l-1.2 5.4a1 1 0 0 1-1 .8H4.4a1 1 0 0 1-1-.8L2.2 6.8z" />
+              </svg>
+              <span>打开 Obsidian 仓库</span>
+            </button>
+          )}
+        </div>
 
         {vaultMenuOpen && (
           <div className="sj-vault-popover" role="menu">
@@ -246,7 +520,7 @@ export function VaultSidebar({
                 onOpenObsidianFolder()
               }}
             >
-              <span>打开 Obsidian 文件夹…</span>
+              <span>打开 Obsidian 仓库…</span>
             </button>
 
             <button
@@ -264,7 +538,7 @@ export function VaultSidebar({
             {recentVaults.length > 0 && (
               <>
                 <div className="sj-vault-menu-sep" />
-                <div className="sj-vault-menu-label">最近打开的 Obsidian Vault</div>
+                <div className="sj-vault-menu-label">最近打开的 Obsidian 仓库</div>
                 {recentVaults.map((rv) => {
                   const isCur = !activeVault.isDefault && rv.path === activeVault.path
                   return (
@@ -355,77 +629,28 @@ export function VaultSidebar({
         </div>
       </div>
 
-      {/* 4. Clean Collapsible Folder / Note Tree */}
-      <div className="sj-tree-scroll">
-        {creatingFolder && (
-          <div className="sj-new-folder-box">
-            <input
-              type="text"
-              className="sj-tree-rename-input"
-              value={newFolderName}
-              autoFocus
-              placeholder="输入文件夹名，回车创建…"
-              onChange={(e) => setNewFolderName(e.target.value)}
-              onBlur={commitNewFolder}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  commitNewFolder()
-                } else if (e.key === 'Escape') {
-                  setCreatingFolder(false)
-                  setNewFolderName('')
-                }
-              }}
-            />
-          </div>
-        )}
+      {/* 4. True Recursive Multi-Level Folder / Note Tree (Drop on root space -> move to root) */}
+      <div
+        className={`sj-tree-scroll ${dropTargetFolder === '' ? 'is-root-drop-target' : ''}`}
+        onDragOver={(e) => handleFolderDragOver(e, '')}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dropTargetFolder === '') {
+            setDropTargetFolder(null)
+          }
+        }}
+        onDrop={(e) => handleFolderDrop(e, '')}
+      >
+        {creatingFolderParent === '' && renderNewFolderInput(0, '输入文件夹名（支持 A/B/C）…')}
 
-        {rootItems.length === 0 && folderGroups.length === 0 ? (
+        {rootItems.length === 0 && tree.length === 0 ? (
           <div className="sj-tree-empty">{searchQuery ? '没有匹配的笔记' : '暂无笔记，在主页输入或新建开始'}</div>
         ) : (
           <>
-            {rootItems.length > 0 && <div className="sj-root-items">{rootItems.map(renderNoteRow)}</div>}
+            {rootItems.length > 0 && (
+              <div className="sj-root-items">{rootItems.map((it) => renderNoteRow(it, 0))}</div>
+            )}
 
-            {folderGroups.map(({ folder, items: folderItems }) => {
-              const isCollapsed = Boolean(collapsedFolders[folder])
-              return (
-                <div key={folder} className="sj-folder-group">
-                  <div className="sj-folder-head-wrap">
-                    <button
-                      type="button"
-                      className="sj-folder-head"
-                      aria-expanded={!isCollapsed}
-                      onClick={() => toggleFolder(folder)}
-                    >
-                      <span className={`sj-folder-caret ${!isCollapsed ? 'is-open' : ''}`} aria-hidden="true">
-                        <ChevronRightIcon size={11} />
-                      </span>
-                      <span className="sj-folder-name">{folder}</span>
-                      <span className="sj-folder-count dui-num">{folderItems.length}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="sj-folder-add-btn"
-                      title={`在「${folder}」中新建笔记`}
-                      aria-label={`在 ${folder} 中新建笔记`}
-                      onClick={() => onCreateNote(folder)}
-                    >
-                      <PlusIcon size={11} />
-                    </button>
-                  </div>
-
-                  {!isCollapsed && (
-                    <div className="sj-folder-items">
-                      {folderItems.length === 0 ? (
-                        <div className="sj-folder-empty">空文件夹</div>
-                      ) : (
-                        folderItems.map(renderNoteRow)
-                      )}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
+            {tree.map((node) => renderFolderNode(node))}
           </>
         )}
 
@@ -458,6 +683,7 @@ export function VaultSidebar({
                       key={ex.id}
                       draggable
                       onDragStart={(e) => handleDragStart(e, { kind: 'export', id: ex.id, title: ex.title })}
+                      onDragEnd={handleDragEnd}
                       className={`sj-export-row ${selected ? 'is-selected' : ''}`}
                     >
                       <button
@@ -487,13 +713,23 @@ export function VaultSidebar({
         )}
       </div>
 
-      {/* 5. Minimal Footer */}
+      {/* 5. Collapsible Bottom-Left Link Map */}
+      <MiniLinkGraph
+        activeView={activeView}
+        activeNoteId={activeNoteId}
+        items={allItems}
+        backlinks={backlinks}
+        onSelectNote={onSelectNote}
+        onOpenFullGraph={onOpenFullGraph}
+      />
+
+      {/* 6. Minimal Footer */}
       <div className="sj-rail-footer">
         <button type="button" className="sj-footer-btn" onClick={() => onCreateNote()}>
           <PlusIcon size={12} />
           <span>新建笔记</span>
         </button>
-        <button type="button" className="sj-footer-btn" onClick={() => setCreatingFolder(true)}>
+        <button type="button" className="sj-footer-btn" onClick={() => startCreateSubfolder('')}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M2.2 4.2a1.2 1.2 0 0 1 1.2-1.2h3.1l1.4 1.6h4.7a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H3.4a1.2 1.2 0 0 1-1.2-1.2V4.2z" />
             <path d="M8 7.2v3.6M6.2 9h3.6" />

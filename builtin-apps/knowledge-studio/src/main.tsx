@@ -59,7 +59,7 @@ function triggerBrowserDownload(bytes: Uint8Array | string, filename: string, mi
   const blobPart: BlobPart =
     typeof bytes === 'string'
       ? bytes
-      : new Uint8Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+      : new Uint8Array(bytes)
   const blob = new Blob([blobPart], { type: mime })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -103,7 +103,7 @@ function SuijiApp() {
   const [activeNoteMd, setActiveNoteMd] = useState('')
   const [highlightQuery, setHighlightQuery] = useState<string | null>(null)
   const [activeExportId, setActiveExportId] = useState<string | null>(null)
-  const [viewMode, setViewMode] = useState<NoteViewMode>('read')
+  const [viewMode, setViewMode] = useState<NoteViewMode>('wysiwyg')
   const [searchQuery, setSearchQuery] = useState('')
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(() => window.innerWidth >= 900)
@@ -401,7 +401,7 @@ function SuijiApp() {
       setActiveNoteId(item.id)
       setActiveNoteMd(markdown)
       setActiveView('note')
-      setViewMode('split')
+      setViewMode('wysiwyg')
       toast(`已新建双向链接笔记：《${item.title}》`, 'success')
     },
     [activeNote, activeView, bumpVault, handleSelectNote],
@@ -421,7 +421,7 @@ function SuijiApp() {
       setActiveNoteId(item.id)
       setActiveNoteMd(markdown)
       setActiveView('note')
-      setViewMode('split')
+      setViewMode('wysiwyg')
     },
     [activeNote?.topic, activeView, bumpVault],
   )
@@ -438,6 +438,72 @@ function SuijiApp() {
     },
     [bumpVault],
   )
+
+  const handleMoveNote = useCallback(
+    async (id: string, targetFolder: string) => {
+      try {
+        const moved = await vault.moveNoteToFolder(id, targetFolder)
+        if (!moved) return
+        if (moved.id !== id) {
+          if (activeNoteIdRef.current === id) {
+            setActiveNoteId(moved.id)
+          }
+          bumpVault()
+          toast(`已移动《${moved.title}》至「${targetFolder || '根目录'}」`, 'success')
+        }
+      } catch (err) {
+        toast(`移动失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+      }
+    },
+    [bumpVault],
+  )
+
+  const handleRenameFolder = useCallback(
+    async (oldFolderPath: string, nextName: string) => {
+      try {
+        const prevActive = activeNoteIdRef.current
+        const nextPath = await vault.renameFolder(oldFolderPath, nextName)
+        if (nextPath !== oldFolderPath) {
+          if (prevActive && prevActive.startsWith(`${oldFolderPath}/`)) {
+            setActiveNoteId(`${nextPath}/${prevActive.slice(oldFolderPath.length + 1)}`)
+          }
+          bumpVault()
+          toast(`已重命名文件夹为「${nextPath}」`, 'success')
+        }
+      } catch (err) {
+        toast(`重命名文件夹失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+      }
+    },
+    [bumpVault],
+  )
+
+  const handleDeleteFolder = useCallback(
+    async (folderPath: string) => {
+      try {
+        const prevActive = activeNoteIdRef.current
+        await vault.deleteFolder(folderPath)
+        if (prevActive && prevActive.startsWith(`${folderPath}/`)) {
+          setActiveNoteId(null)
+          setActiveNoteMd('')
+          setActiveView('home')
+        }
+        bumpVault()
+        toast(`已删除文件夹「${folderPath}」`, 'info')
+      } catch (err) {
+        toast(`删除文件夹失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+      }
+    },
+    [bumpVault],
+  )
+
+  const handleOpenFullGraph = useCallback(() => {
+    setActiveExportId(null)
+    setHighlightQuery(null)
+    setActiveView('home')
+    window.setTimeout(() => {
+      document.querySelector('.sj-home-graph-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 60)
+  }, [])
 
   const handleSaveNote = useCallback(
     async (patch: { title: string; topic: string; tags: string[]; markdown: string }) => {
@@ -1162,17 +1228,21 @@ function SuijiApp() {
             recentVaults={recentVaults}
             activeView={activeView}
             items={filteredItems}
+            allItems={allItems}
             folders={folders}
+            backlinks={backlinkIndex}
             exportsList={exportsList}
             activeNoteId={activeNoteId}
             activeExportId={activeExportId}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             onSelectHome={handleSelectHome}
+            onOpenFullGraph={handleOpenFullGraph}
             onSelectNote={(id) => void handleSelectNote(id)}
             onSelectExport={handleSelectExport}
             onDeleteNote={(id) => void handleDeleteNote(id)}
             onRenameNote={(id, newTitle) => void handleRenameNote(id, newTitle)}
+            onMoveNote={(id, targetFolder) => void handleMoveNote(id, targetFolder)}
             onDeleteExport={(id) => {
               void vault.deleteExport(id).then(() => {
                 if (activeExportId === id) {
@@ -1184,6 +1254,8 @@ function SuijiApp() {
             }}
             onCreateNote={(folder) => void handleCreateNote(folder)}
             onCreateFolder={(name) => void handleCreateFolder(name)}
+            onRenameFolder={(oldPath, nextName) => void handleRenameFolder(oldPath, nextName)}
+            onDeleteFolder={(folderPath) => void handleDeleteFolder(folderPath)}
             onOpenObsidianFolder={() => void handleOpenObsidianFolder()}
             onSwitchVault={(p) => void handleSwitchVault(p)}
             onSwitchDefaultVault={() => void handleSwitchDefaultVault()}
@@ -1219,6 +1291,7 @@ function SuijiApp() {
               item={activeNote}
               markdown={activeNoteMd}
               allItems={allItems}
+              allTags={allTags}
               folders={folders}
               viewMode={viewMode}
               backlinks={activeBacklinks}

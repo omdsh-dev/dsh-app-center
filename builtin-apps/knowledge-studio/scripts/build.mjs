@@ -11,7 +11,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -375,9 +375,22 @@ const cssModuleCache = new Map()
 const hasFloatingUi = Boolean(resolvePackage('@floating-ui/react'))
 const hasTwitterText = Boolean(resolvePackage('twitter-text/dist/configs.js'))
 
+// Deduplicate React across ROOT (`@tiptap/react`), `packages/dsh-app-ui`, and `@changfenhuang/dsh-genui`
+const resolvedReact = resolvePackage('react')
+const resolvedReactJsx = resolvePackage('react/jsx-runtime')
+const resolvedReactJsxDev = resolvePackage('react/jsx-dev-runtime')
+const resolvedReactDom = resolvePackage('react-dom')
+const resolvedReactDomClient = resolvePackage('react-dom/client')
+
 const workspaceAndGenuiPlugin = {
   name: 'suiji-workspace-genui',
   setup(build) {
+    if (resolvedReact) build.onResolve({ filter: /^react$/ }, () => ({ path: resolvedReact }))
+    if (resolvedReactJsx) build.onResolve({ filter: /^react\/jsx-runtime$/ }, () => ({ path: resolvedReactJsx }))
+    if (resolvedReactJsxDev) build.onResolve({ filter: /^react\/jsx-dev-runtime$/ }, () => ({ path: resolvedReactJsxDev }))
+    if (resolvedReactDom) build.onResolve({ filter: /^react-dom$/ }, () => ({ path: resolvedReactDom }))
+    if (resolvedReactDomClient) build.onResolve({ filter: /^react-dom\/client$/ }, () => ({ path: resolvedReactDomClient }))
+
     build.onResolve({ filter: /^@deepseek-ai\/dsh-app-ui$/ }, () => ({ path: appUiEntry }))
     build.onResolve({ filter: /^@deepseek-ai\/dsh-app-ui\/styles\.css$/ }, () => ({ path: appUiCss }))
     build.onResolve({ filter: /^@changfenhuang\/dsh-genui\/embed$/ }, () => ({ path: genuiEmbedEntry }))
@@ -463,11 +476,13 @@ await esbuild.build({
   entryPoints: [join(ROOT, 'src', 'main.tsx')],
   outfile: mainOutFile,
 })
-console.log('[knowledge-studio] Built ui/dist/main.js (+ main.css) <- src/main.tsx')
+const mainKb = (statSync(mainOutFile).size / 1024).toFixed(1)
+console.log(`[knowledge-studio] Built ui/dist/main.js (${mainKb} KiB) + main.css <- src/main.tsx`)
 
 await esbuild.build({
   ...sharedOpts,
   entryPoints: [join(ROOT, 'src', 'floating.tsx')],
   outfile: floatingOutFile,
 })
-console.log('[knowledge-studio] Built ui/dist/floating.js (+ floating.css) <- src/floating.tsx')
+const floatKb = (statSync(floatingOutFile).size / 1024).toFixed(1)
+console.log(`[knowledge-studio] Built ui/dist/floating.js (${floatKb} KiB) + floating.css <- src/floating.tsx`)
