@@ -19,10 +19,7 @@
  * build completion card, and docked composer with Context Chips & Voice input.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ComposerTriggerPopover,
-  useComposerTriggers,
-} from './ComposerTriggers'
+import { ChatComposer } from './ChatComposer'
 import {
   activityOf,
   doneActivityTitle,
@@ -39,11 +36,9 @@ import {
 import {
   AgentsIcon,
   ArrowDownIcon,
-  ArrowUpIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  CloseIcon,
   CodeIcon,
   ContextInjectIcon,
   CopyIcon,
@@ -59,7 +54,6 @@ import {
   QuietSpinner,
   SearchIcon,
   SparklesIcon,
-  StopIcon,
   TerminalIcon,
   ThinkingIcon,
 } from './icons'
@@ -69,6 +63,7 @@ import { TimelineView } from './TimelineView'
 import type {
   AgentCollapsedReplyMode,
   AgentStepDisplayMode,
+  ChatComposerSendMode,
   ChatMessage,
   ChatToolTrace,
   CitationTarget,
@@ -76,6 +71,8 @@ import type {
   ContextChipItem,
   ContextInjectionItem,
   DuiLocale,
+  DuiModelCatalogPayload,
+  DuiModelSelection,
   GroupedChatEntry,
   HistoryScopeFilterOption,
   HistorySessionItem,
@@ -85,7 +82,7 @@ import type {
   TurnWorkStep,
   VisualBlockPayload,
 } from './types'
-import { VoiceButton, type VoiceButtonProps } from './VoiceButton'
+import type { VoiceButtonProps } from './VoiceButton'
 
 export { formatSessionTitle }
 
@@ -603,7 +600,30 @@ export function normalizeAgentSessionMessages(
       if (combinedInjections.length > 0) {
         pendingContextInjections = mergeContextInjections(pendingContextInjections, combinedInjections)
       }
-      if (isMeta || !cleanText) return
+      const rawAttachments = Array.isArray(rec.attachments)
+        ? (rec.attachments.filter(
+            (a): a is ContextChipItem =>
+              Boolean(a && typeof a === 'object' && typeof (a as ContextChipItem).label === 'string'),
+          ) as ContextChipItem[])
+        : undefined
+      if (isMeta || (!cleanText && (!rawAttachments || rawAttachments.length === 0))) return
+      const createdRaw = rec.createdAt ?? rec.created_at ?? rec.timestamp
+      const createdAt =
+        typeof createdRaw === 'string' || typeof createdRaw === 'number' ? createdRaw : undefined
+      const id =
+        (typeof rec.id === 'string' && rec.id) ||
+        (typeof rec.messageId === 'string' && rec.messageId) ||
+        `msg-${idx}`
+
+      result.push({
+        id,
+        role: rawRole,
+        text: cleanText,
+        ...(rawAttachments && rawAttachments.length > 0 ? { attachments: rawAttachments } : {}),
+        ...(createdAt !== undefined ? { createdAt } : {}),
+        ...(isMeta ? { isMeta: true } : {}),
+      })
+      return
     } else {
       const turnInjections = mergeContextInjections(pendingContextInjections, combinedInjections)
       pendingContextInjections = []
@@ -649,22 +669,6 @@ export function normalizeAgentSessionMessages(
       })
       return
     }
-
-    const createdRaw = rec.createdAt ?? rec.created_at ?? rec.timestamp
-    const createdAt =
-      typeof createdRaw === 'string' || typeof createdRaw === 'number' ? createdRaw : undefined
-    const id =
-      (typeof rec.id === 'string' && rec.id) ||
-      (typeof rec.messageId === 'string' && rec.messageId) ||
-      `msg-${idx}`
-
-    result.push({
-      id,
-      role: rawRole,
-      text: cleanText,
-      ...(createdAt !== undefined ? { createdAt } : {}),
-      ...(isMeta ? { isMeta: true } : {}),
-    })
   })
 
   return result
@@ -900,8 +904,9 @@ export function groupChatTurns(messages: readonly ChatMessage[]): GroupedChatEnt
         pendingContextInjections = mergeContextInjections(pendingContextInjections, extracted)
       }
       const clean = stripSystemReminders(msg.text, { unwrapUserWrapper: true })
+      const hasAttachments = Boolean(msg.attachments && msg.attachments.length > 0)
       // Defensively skip empty/meta reminder-only user messages without breaking turn grouping
-      if (msg.isMeta || !clean) continue
+      if (msg.isMeta || (!clean && !hasAttachments)) continue
       flushAssistant()
       entries.push({ kind: 'user', id: msg.id, message: msg, text: clean })
     } else if (msg.role === 'system') {
@@ -2035,6 +2040,7 @@ export interface AgentOutputViewProps {
 
   /* ---- Shared Stream State ---- */
   isRunning?: boolean
+  queuedCount?: number
   elapsedSec?: number
   lastError?: string | null
   notice?: { kind: 'status' | 'error'; text: string } | null
@@ -2044,25 +2050,33 @@ export interface AgentOutputViewProps {
   onRemoveContextChip?: (id: string) => void
   onAddContextChip?: (chip: ContextChipItem) => void
 
-  /* ---- Docked Composer ---- */
+  /* ---- Docked Composer (powered by unified ChatComposer) ---- */
   showComposer?: boolean
   inputValue?: string
   defaultInputValue?: string
   onInputChange?: (value: string) => void
-  onSend?: (text: string) => void | Promise<void>
+  onSend?: (text: string, mode?: ChatComposerSendMode) => void | Promise<void>
   onStop?: () => void
+  supportSteerQueue?: boolean
   sending?: boolean
   stopping?: boolean
   placeholder?: string
   showVoice?: boolean
   voiceProps?: Partial<Omit<VoiceButtonProps, 'onTranscript'>>
+  showModelSelector?: boolean
+  model?: DuiModelSelection | null
+  modelCatalog?: DuiModelCatalogPayload | null
+  loadModelCatalog?: () => Promise<DuiModelCatalogPayload | null>
+  onModelChange?: (next: DuiModelSelection) => void | Promise<void>
+  modelDisabled?: boolean
+  showAddButton?: boolean
+  addButtonLabel?: string
+  onAddClick?: () => void
   composerLeading?: React.ReactNode
   composerTrailing?: React.ReactNode
   triggers?: ComposerTriggerConfig[]
+  triggerPlacement?: 'above' | 'below'
 }
-
-const DOCKED_MIN_HEIGHT = 36
-const DOCKED_MAX_HEIGHT = 148
 
 export function AgentOutputView({
   mode,
@@ -2116,6 +2130,7 @@ export function AgentOutputView({
   completionDescription,
 
   isRunning = false,
+  queuedCount = 0,
   elapsedSec = 0,
   lastError = null,
   notice = null,
@@ -2130,50 +2145,37 @@ export function AgentOutputView({
   onInputChange,
   onSend,
   onStop,
+  supportSteerQueue = true,
   sending = false,
   stopping = false,
   placeholder,
   showVoice = true,
   voiceProps,
+  showModelSelector = false,
+  model,
+  modelCatalog,
+  loadModelCatalog,
+  onModelChange,
+  modelDisabled = false,
+  showAddButton,
+  addButtonLabel,
+  onAddClick,
   composerLeading,
   composerTrailing,
   triggers,
+  triggerPlacement = 'above',
 }: AgentOutputViewProps) {
   const effectiveMode: 'build' | 'chat' =
     mode ?? (Array.isArray(messages) ? 'chat' : 'build')
   const effectiveFoldCompleted =
     foldCompletedTurns !== undefined ? foldCompletedTurns : stepDisplayMode !== 'detailed'
 
-  const [internalInput, setInternalInput] = useState(defaultInputValue)
-  const isControlledInput = inputValue !== undefined
-  const draft = isControlledInput ? inputValue : internalInput
-
   const [historyOpen, setHistoryOpen] = useState(false)
   const [userScrolledUp, setUserScrolledUp] = useState(false)
 
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const historyMenuRef = useRef<HTMLDivElement | null>(null)
   const hadAskRef = useRef(false)
-
-  const setDraft = useCallback(
-    (next: string) => {
-      if (!isControlledInput) setInternalInput(next)
-      onInputChange?.(next)
-    },
-    [isControlledInput, onInputChange],
-  )
-
-  const triggerCtrl = useComposerTriggers({
-    value: draft,
-    onChange: setDraft,
-    textareaRef,
-    triggers,
-    disabled: sending,
-    placement: 'above',
-    locale,
-    onAddChip: onAddContextChip,
-  })
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = scrollerRef.current
@@ -2185,15 +2187,6 @@ export function AgentOutputView({
     }
     setUserScrolledUp(false)
   }, [])
-
-  // Auto-grow composer textarea
-  useEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    const nextH = Math.min(DOCKED_MAX_HEIGHT, Math.max(DOCKED_MIN_HEIGHT, el.scrollHeight))
-    el.style.height = `${nextH}px`
-  }, [draft])
 
   // Auto-scroll smoothly when inline Ask arrives
   useEffect(() => {
@@ -2265,6 +2258,14 @@ export function AgentOutputView({
     () => sessions?.find((s) => s.id === activeSessionId || s.active),
     [sessions, activeSessionId],
   )
+  const runningSessionsCount = useMemo(
+    () => (sessions ? sessions.filter((s) => Boolean(s.running)).length : 0),
+    [sessions],
+  )
+  const unreadSessionsCount = useMemo(
+    () => (sessions ? sessions.filter((s) => Boolean(s.unread)).length : 0),
+    [sessions],
+  )
   const fallbackTitle =
     effectiveMode === 'build'
       ? appName || (locale === 'en' ? 'Build session' : '构建会话')
@@ -2283,24 +2284,15 @@ export function AgentOutputView({
   const cleanInitialPrompt = initialPrompt
     ? stripSystemReminders(initialPrompt, { unwrapUserWrapper: true })
     : ''
-  const canSend = !sending && draft.trim().length > 0 && Boolean(onSend)
 
-  const submitDraft = (e?: React.FormEvent) => {
-    e?.preventDefault()
-    if (!canSend || !onSend) return
-    const text = draft.trim()
-    if (!isControlledInput) setInternalInput('')
-    setUserScrolledUp(false)
-    void onSend(text)
-  }
-
-  const appendVoice = (text: string) => {
-    const clean = text.trim()
-    if (!clean) return
-    const cur = draft.trim()
-    setDraft(cur ? `${cur} ${clean}` : clean)
-    textareaRef.current?.focus()
-  }
+  const handleComposerSend = useCallback(
+    (text: string, sendMode?: ChatComposerSendMode) => {
+      if (!onSend) return
+      setUserScrolledUp(false)
+      return onSend(text, sendMode)
+    },
+    [onSend],
+  )
 
   const lastEntry = groupedEntries.length > 0 ? groupedEntries[groupedEntries.length - 1] : null
   const lastEntryIsStreamingTurn =
@@ -2412,15 +2404,43 @@ export function AgentOutputView({
                 <button
                   type="button"
                   className="dui-btn dui-btn-sm dui-btn-ghost dui-history-trigger"
+                  data-has-running={runningSessionsCount > 0 ? 'true' : undefined}
+                  data-has-unread={unreadSessionsCount > 0 ? 'true' : undefined}
                   aria-haspopup="dialog"
                   aria-expanded={historyOpen}
                   onClick={() => setHistoryOpen((v) => !v)}
                 >
                   <HistoryIcon size={13} />
                   <span>{locale === 'en' ? 'History' : '历史对话'}</span>
-                  {sessions && sessions.length > 0 && (
-                    <span className="dui-history-count dui-num">{sessions.length}</span>
+                  {runningSessionsCount > 0 && (
+                    <span className="dui-history-live-badge dui-num">
+                      <QuietSpinner size={10} />
+                      <span>
+                        {locale === 'en'
+                          ? `${runningSessionsCount} running`
+                          : `${runningSessionsCount} 运行中`}
+                      </span>
+                    </span>
                   )}
+                  {unreadSessionsCount > 0 && (
+                    <span
+                      className="dui-history-unread-badge dui-num"
+                      aria-label={
+                        locale === 'en'
+                          ? `${unreadSessionsCount} unread`
+                          : `${unreadSessionsCount} 条未读`
+                      }
+                    >
+                      <span className="dui-history-unread-dot" aria-hidden="true" />
+                      <span>{unreadSessionsCount}</span>
+                    </span>
+                  )}
+                  {runningSessionsCount === 0 &&
+                    unreadSessionsCount === 0 &&
+                    sessions &&
+                    sessions.length > 0 && (
+                      <span className="dui-history-count dui-num">{sessions.length}</span>
+                    )}
                   <ChevronDownIcon size={11} />
                 </button>
 
@@ -2485,9 +2505,50 @@ export function AgentOutputView({
               <div className="dui-chat-messages">
                 {groupedEntries.map((entry, idx) => {
                   if (entry.kind === 'user') {
+                    const attachments = entry.message.attachments
+                    const hasAttachments = Boolean(attachments && attachments.length > 0)
                     return (
                       <div key={entry.id} className="dui-user-row">
-                        <div className="dui-user-bubble">{entry.text}</div>
+                        <div className="dui-user-bubble">
+                          {hasAttachments && attachments && (
+                            <div
+                              className="dui-user-attachments"
+                              role="list"
+                              aria-label={locale === 'en' ? 'Message attachments' : '消息附件'}
+                            >
+                              {attachments.map((chip) => (
+                                <span
+                                  key={chip.id}
+                                  className="dui-user-attachment-chip"
+                                  data-kind={chip.kind || 'text'}
+                                  role="listitem"
+                                  title={chip.preview || chip.label}
+                                >
+                                  {chip.imageUrl ? (
+                                    <img
+                                      className="dui-context-chip-thumb"
+                                      src={chip.imageUrl}
+                                      alt=""
+                                    />
+                                  ) : chip.kind === 'image' || chip.kind === 'region' ? (
+                                    <ImageIcon size={11} className="dui-context-chip-icon" />
+                                  ) : (
+                                    <FileTextIcon size={11} className="dui-context-chip-icon" />
+                                  )}
+                                  <span className="dui-context-chip-label">{chip.label}</span>
+                                  {chip.meta && (
+                                    <span className="dui-context-chip-meta dui-num">
+                                      {chip.meta}
+                                    </span>
+                                  )}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {entry.text && (
+                            <div className="dui-user-bubble-text">{entry.text}</div>
+                          )}
+                        </div>
                       </div>
                     )
                   }
@@ -2643,160 +2704,51 @@ export function AgentOutputView({
         )}
       </div>
 
-      {/* Docked Composer + Context Chips Bar */}
+      {/* Docked Unified ChatComposer */}
       {showComposer && (
         <div className="dui-composer-dock">
           <div className="dui-composer-anchor">
-            <ComposerTriggerPopover {...triggerCtrl.popoverProps} />
-
-            <form className="dui-composer-card" data-composer-card="" onSubmit={submitDraft}>
-            {contextChips && contextChips.length > 0 && (
-              <div
-                className="dui-context-bar"
-                role="list"
-                aria-label={locale === 'en' ? 'Attached context' : '上下文引用'}
-              >
-                {contextChips.map((chip) => (
-                  <span
-                    key={chip.id}
-                    className="dui-context-chip"
-                    data-kind={chip.kind || 'text'}
-                    role="listitem"
-                    title={chip.preview || chip.label}
-                  >
-                    {chip.imageUrl ? (
-                      <img className="dui-context-chip-thumb" src={chip.imageUrl} alt="" />
-                    ) : chip.kind === 'image' || chip.kind === 'region' ? (
-                      <ImageIcon size={12} className="dui-context-chip-icon" />
-                    ) : (
-                      <FileTextIcon size={12} className="dui-context-chip-icon" />
-                    )}
-                    <span className="dui-context-chip-label">{chip.label}</span>
-                    {chip.meta && <span className="dui-context-chip-meta dui-num">{chip.meta}</span>}
-                    {onRemoveContextChip && (
-                      <button
-                        type="button"
-                        className="dui-context-chip-remove"
-                        aria-label={`${locale === 'en' ? 'Remove' : '移除'} ${chip.label}`}
-                        onClick={() => onRemoveContextChip(chip.id)}
-                      >
-                        <CloseIcon size={10} />
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="dui-composer-scroll">
-              <textarea
-                ref={textareaRef}
-                rows={1}
-                className="dui-composer-textarea"
-                value={draft}
-                disabled={sending}
-                placeholder={
-                  placeholder ||
-                  (effectiveMode === 'build'
-                    ? locale === 'en'
-                      ? 'Add follow-up instructions…'
-                      : '补充要求或调整方向…'
-                    : locale === 'en'
-                      ? 'Ask a question… (Enter to send)'
-                      : '输入问题…（Enter 发送，Shift+Enter 换行）')
-                }
-                onChange={(e) => {
-                  const nextVal = e.target.value
-                  setDraft(nextVal)
-                  triggerCtrl.syncCursor(nextVal, e.target.selectionStart ?? nextVal.length)
-                }}
-                onClick={(e) => {
-                  triggerCtrl.syncCursor(
-                    e.currentTarget.value,
-                    e.currentTarget.selectionStart ?? e.currentTarget.value.length,
-                  )
-                }}
-                onKeyUp={(e) => {
-                  if (
-                    e.key === 'ArrowLeft' ||
-                    e.key === 'ArrowRight' ||
-                    e.key === 'Home' ||
-                    e.key === 'End'
-                  ) {
-                    triggerCtrl.syncCursor(
-                      e.currentTarget.value,
-                      e.currentTarget.selectionStart ?? e.currentTarget.value.length,
-                    )
-                  }
-                }}
-                onCompositionStart={triggerCtrl.handleCompositionStart}
-                onCompositionEnd={triggerCtrl.handleCompositionEnd}
-                onKeyDown={(e) => {
-                  if (triggerCtrl.handleKeyDown(e)) return
-                  if (e.nativeEvent.isComposing) return
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    if (canSend) submitDraft()
-                  }
-                }}
-              />
-            </div>
-
-            <div className="dui-composer-row">
-              <div className="dui-composer-tools">{composerLeading}</div>
-
-              <div className="dui-composer-trailing">
-                {composerTrailing}
-
-                {showVoice && (
-                  <VoiceButton
-                    compact
-                    locale={locale}
-                    disabled={sending}
-                    {...voiceProps}
-                    onTranscript={appendVoice}
-                  />
-                )}
-
-                {isRunning && canSend && onStop && (
-                  <button
-                    type="button"
-                    className="dui-composer-stop-secondary"
-                    disabled={stopping}
-                    aria-label={locale === 'en' ? 'Stop' : '停止生成'}
-                    title={locale === 'en' ? 'Stop' : '停止生成'}
-                    onClick={onStop}
-                  >
-                    {stopping ? <QuietSpinner size={12} /> : <StopIcon size={11} />}
-                  </button>
-                )}
-
-                {isRunning && !canSend && onStop ? (
-                  <button
-                    type="button"
-                    className="dui-composer-send dui-composer-send-stop"
-                    disabled={stopping}
-                    aria-label={locale === 'en' ? 'Stop' : '停止生成'}
-                    title={locale === 'en' ? 'Stop' : '停止生成'}
-                    onClick={onStop}
-                  >
-                    {stopping ? <QuietSpinner size={14} /> : <StopIcon size={12} />}
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    className="dui-composer-send"
-                    disabled={!canSend}
-                    aria-busy={sending || undefined}
-                    aria-label={locale === 'en' ? 'Send' : '发送'}
-                    title={locale === 'en' ? 'Send (Enter)' : '发送 (Enter)'}
-                  >
-                    {sending ? <QuietSpinner size={14} /> : <ArrowUpIcon size={16} />}
-                  </button>
-                )}
-              </div>
-            </div>
-          </form>
+            <ChatComposer
+              value={inputValue}
+              defaultValue={defaultInputValue}
+              onChange={onInputChange}
+              placeholder={
+                placeholder ||
+                (effectiveMode === 'build'
+                  ? locale === 'en'
+                    ? 'Add follow-up instructions…'
+                    : '补充要求或调整方向…'
+                  : locale === 'en'
+                    ? 'Ask a question… (Enter to send)'
+                    : '输入问题…（Enter 发送，Shift+Enter 换行）')
+              }
+              isRunning={isRunning}
+              queuedCount={queuedCount}
+              supportSteerQueue={supportSteerQueue}
+              submitting={sending}
+              stopping={stopping}
+              onSend={handleComposerSend}
+              onStop={onStop}
+              contextChips={contextChips}
+              onRemoveContextChip={onRemoveContextChip}
+              onAddContextChip={onAddContextChip}
+              triggers={triggers}
+              triggerPlacement={triggerPlacement}
+              showAddButton={showAddButton}
+              addButtonLabel={addButtonLabel}
+              onAddClick={onAddClick}
+              leftSlot={composerLeading}
+              trailingExtra={composerTrailing}
+              showVoice={showVoice}
+              voiceProps={voiceProps}
+              showModelSelector={showModelSelector}
+              model={model}
+              modelCatalog={modelCatalog}
+              loadModelCatalog={loadModelCatalog}
+              onModelChange={onModelChange}
+              modelDisabled={modelDisabled}
+              locale={locale}
+            />
           </div>
         </div>
       )}

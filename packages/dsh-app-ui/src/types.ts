@@ -2,8 +2,46 @@
  * Shared TypeScript contracts for `@deepseek-ai/dsh-app-ui`.
  * Zero coupling to Cordis or DSH internal client primitives.
  */
+import type { ReactNode } from 'react'
 
 export type DuiLocale = 'zh' | 'en'
+
+export type ChatComposerSendMode = 'send' | 'steer' | 'queue'
+
+export interface DuiModelReasoningEffort {
+  id: string
+  name: string
+  description?: string
+}
+
+export interface DuiModelInfo {
+  id: string
+  name: string
+  description?: string
+  reasoning?: {
+    efforts: DuiModelReasoningEffort[]
+    defaultEffort?: string
+  }
+}
+
+export interface DuiModelProviderGroup {
+  id: string
+  name: string
+  models: DuiModelInfo[]
+}
+
+export interface DuiModelSelection {
+  provider: string
+  model: string
+  reasoningEffort?: string
+}
+
+export interface DuiModelCatalogPayload {
+  default?: DuiModelSelection | null
+  routableProviders?: string[]
+  groups: DuiModelProviderGroup[]
+  failures?: Array<{ id: string; name: string; message: string }>
+}
 
 export type TimelineTaskStatus = 'pending' | 'active' | 'paused' | 'blocked' | 'done' | 'retired'
 
@@ -111,6 +149,7 @@ export interface ChatMessage {
   turnDurationMs?: number
   isMeta?: boolean
   contextInjections?: ContextInjectionItem[]
+  attachments?: ContextChipItem[]
   durationMs?: number
 }
 
@@ -180,6 +219,8 @@ export interface HistorySessionItem {
   messageCount?: number
   active?: boolean
   pinned?: boolean
+  running?: boolean
+  unread?: boolean
 }
 
 export interface HistoryScopeFilterOption {
@@ -205,6 +246,9 @@ export interface QuickPromptItem {
 export interface ComposerTriggerItem {
   id: string
   label: string
+  secondaryLabel?: string
+  group?: string
+  icon?: ReactNode
   value?: string
   description?: string
   meta?: string
@@ -271,6 +315,14 @@ export interface DshSttHelperLike {
 
 export interface DshAppGlobalLike {
   stt?: DshSttHelperLike
+  agent?: {
+    getModelCatalog?: () => Promise<unknown>
+    listModels?: () => Promise<unknown>
+  }
+  llm?: {
+    models?: () => Promise<unknown>
+    getModels?: () => Promise<unknown>
+  }
   window?: {
     setMovable?: (movable: boolean) => Promise<unknown>
   }

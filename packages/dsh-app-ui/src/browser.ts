@@ -5,6 +5,11 @@
 import React from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { AgentOutputView, type AgentOutputViewProps } from './AgentOutputView'
+import {
+  ChatComposer,
+  resolveChatComposerActionState,
+  type ChatComposerProps,
+} from './ChatComposer'
 import { CompactChatDock, type CompactChatDockProps } from './CompactChatDock'
 import {
   ComposerTriggerPopover,
@@ -12,8 +17,20 @@ import {
   detectComposerTrigger,
   filterComposerTriggerItems,
   fuzzyMatchComposerItem,
+  groupComposerTriggerItems,
   useComposerTriggers,
 } from './ComposerTriggers'
+import {
+  ModelSelectorPopover,
+  buildNextModelSelection,
+  countCatalogModels,
+  fetchGlobalModelCatalog,
+  filterModelProviderGroups,
+  formatReasoningEffortLabel,
+  normalizeModelCatalogPayload,
+  resolveActiveModelDisplay,
+  type ModelSelectorPopoverProps,
+} from './ModelSelectorPopover'
 import {
   MarkdownRich,
   extractCitations,
@@ -70,6 +87,20 @@ export function mountCompactChatDock(
   return mountComponent(container, CompactChatDock, props)
 }
 
+export function mountChatComposer(
+  container: HTMLElement,
+  props: ChatComposerProps,
+): MountedWidgetHandle<ChatComposerProps> {
+  return mountComponent(container, ChatComposer, props)
+}
+
+export function mountModelSelectorPopover(
+  container: HTMLElement,
+  props: ModelSelectorPopoverProps,
+): MountedWidgetHandle<ModelSelectorPopoverProps> {
+  return mountComponent(container, ModelSelectorPopover, props)
+}
+
 export function mountQuickEditOverlay(
   container: HTMLElement,
   props: QuickEditOverlayProps,
@@ -121,7 +152,11 @@ export function injectStyles(cssText: string, id = 'dsh-app-ui-styles'): HTMLSty
 
 export const DSHAppUI = {
   version: '0.1.0',
+  ChatComposer,
+  ModelSelectorPopover,
   mountAgentOutputView,
+  mountChatComposer,
+  mountModelSelectorPopover,
   mountCompactChatDock,
   mountQuickEditOverlay,
   mountTimelineView,
@@ -141,10 +176,21 @@ export const DSHAppUI = {
   detectComposerTrigger,
   fuzzyMatchComposerItem,
   filterComposerTriggerItems,
+  groupComposerTriggerItems,
   applyComposerTriggerSelection,
   useComposerTriggers,
+  resolveChatComposerActionState,
+  normalizeModelCatalogPayload,
+  fetchGlobalModelCatalog,
+  countCatalogModels,
+  filterModelProviderGroups,
+  formatReasoningEffortLabel,
+  resolveActiveModelDisplay,
+  buildNextModelSelection,
   Components: {
     AgentOutputView,
+    ChatComposer,
+    ModelSelectorPopover,
     CompactChatDock,
     ComposerTriggerPopover,
     QuickEditOverlay,
