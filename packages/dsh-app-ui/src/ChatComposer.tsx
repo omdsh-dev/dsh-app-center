@@ -145,7 +145,7 @@ function resolveMinTextareaHeight(
     const pad = variant === 'compact-rect' ? 6 : 16
     return Math.max(26, Math.round(minRows * LINE_HEIGHT_PX + pad))
   }
-  if (variant === 'compact-rect') return 26
+  if (variant === 'compact-rect') return 22
   if (variant === 'hero') return 54
   return 36
 }
@@ -233,9 +233,16 @@ export function ChatComposer({
   useEffect(() => {
     const el = textareaRef.current
     if (!el) return
+    if (text.length === 0) {
+      el.style.height = `${minTextareaH}px`
+      el.style.overflowY = 'hidden'
+      return
+    }
     el.style.height = 'auto'
-    const nextH = Math.min(resolvedMaxH, Math.max(minTextareaH, el.scrollHeight))
+    const rawScrollH = el.scrollHeight
+    const nextH = Math.min(resolvedMaxH, Math.max(minTextareaH, rawScrollH))
     el.style.height = `${nextH}px`
+    el.style.overflowY = rawScrollH > resolvedMaxH ? 'auto' : 'hidden'
   }, [text, resolvedMaxH, minTextareaH])
 
   const trimmed = text.trim()
@@ -495,7 +502,7 @@ export function ChatComposer({
   }
 
   const hasSeparateFooter = isCompactRect
-    ? Boolean(leftSlot || footerLeft || footerRight)
+    ? Boolean(showModelSelector || leftSlot || footerLeft || footerRight)
     : Boolean(footerRight)
 
   return (
@@ -522,19 +529,6 @@ export function ChatComposer({
             {renderTextarea()}
             <div className="dui-dock-trailing">
               {renderQueuedPill()}
-              {showModelSelector && (
-                <ModelSelectorPopover
-                  compact
-                  placement={modelPlacement}
-                  value={model}
-                  catalog={modelCatalog}
-                  loadCatalog={loadModelCatalog}
-                  onChange={onModelChange}
-                  disabled={disabled || modelDisabled}
-                  locale={locale}
-                />
-              )}
-              {trailingExtra}
               {showVoice && (
                 <VoiceButton
                   compact
@@ -546,6 +540,7 @@ export function ChatComposer({
                 />
               )}
               {renderActionButtons()}
+              {trailingExtra}
             </div>
           </div>
         ) : (
@@ -599,7 +594,21 @@ export function ChatComposer({
               {isCompactRect && leftSlot}
               {footerLeft}
             </div>
-            <div className="dui-dock-footer-right">{footerRight}</div>
+            <div className="dui-dock-footer-right">
+              {isCompactRect && showModelSelector && (
+                <ModelSelectorPopover
+                  compact
+                  placement={modelPlacement}
+                  value={model}
+                  catalog={modelCatalog}
+                  loadCatalog={loadModelCatalog}
+                  onChange={onModelChange}
+                  disabled={disabled || modelDisabled}
+                  locale={locale}
+                />
+              )}
+              {footerRight}
+            </div>
           </div>
         )}
 

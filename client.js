@@ -31983,7 +31983,7 @@ function resolveMinTextareaHeight(variant, minRows) {
     const pad = variant === "compact-rect" ? 6 : 16;
     return Math.max(26, Math.round(minRows * LINE_HEIGHT_PX + pad));
   }
-  if (variant === "compact-rect") return 26;
+  if (variant === "compact-rect") return 22;
   if (variant === "hero") return 54;
   return 36;
 }
@@ -32064,9 +32064,16 @@ function ChatComposer({
   (0, import_react12.useEffect)(() => {
     const el = textareaRef.current;
     if (!el) return;
+    if (text.length === 0) {
+      el.style.height = `${minTextareaH}px`;
+      el.style.overflowY = "hidden";
+      return;
+    }
     el.style.height = "auto";
-    const nextH = Math.min(resolvedMaxH, Math.max(minTextareaH, el.scrollHeight));
+    const rawScrollH = el.scrollHeight;
+    const nextH = Math.min(resolvedMaxH, Math.max(minTextareaH, rawScrollH));
     el.style.height = `${nextH}px`;
+    el.style.overflowY = rawScrollH > resolvedMaxH ? "auto" : "hidden";
   }, [text, resolvedMaxH, minTextareaH]);
   const trimmed = text.trim();
   const hasText = trimmed.length > 0;
@@ -32280,7 +32287,7 @@ function ChatComposer({
       }
     );
   };
-  const hasSeparateFooter = isCompactRect ? Boolean(leftSlot || footerLeft || footerRight) : Boolean(footerRight);
+  const hasSeparateFooter = isCompactRect ? Boolean(showModelSelector || leftSlot || footerLeft || footerRight) : Boolean(footerRight);
   return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(
     "div",
     {
@@ -32303,20 +32310,6 @@ function ChatComposer({
                 renderTextarea(),
                 /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "dui-dock-trailing", children: [
                   renderQueuedPill(),
-                  showModelSelector && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
-                    ModelSelectorPopover,
-                    {
-                      compact: true,
-                      placement: modelPlacement,
-                      value: model,
-                      catalog: modelCatalog,
-                      loadCatalog: loadModelCatalog,
-                      onChange: onModelChange,
-                      disabled: disabled || modelDisabled,
-                      locale
-                    }
-                  ),
-                  trailingExtra,
                   showVoice && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
                     VoiceButton,
                     {
@@ -32328,7 +32321,8 @@ function ChatComposer({
                       onTranscript: handleVoiceTranscript
                     }
                   ),
-                  renderActionButtons()
+                  renderActionButtons(),
+                  trailingExtra
                 ] })
               ] }) : /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(import_jsx_runtime17.Fragment, { children: [
                 /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "dui-composer-scroll", children: [
@@ -32377,7 +32371,22 @@ function ChatComposer({
                   isCompactRect && leftSlot,
                   footerLeft
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { className: "dui-dock-footer-right", children: footerRight })
+                /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "dui-dock-footer-right", children: [
+                  isCompactRect && showModelSelector && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+                    ModelSelectorPopover,
+                    {
+                      compact: true,
+                      placement: modelPlacement,
+                      value: model,
+                      catalog: modelCatalog,
+                      loadCatalog: loadModelCatalog,
+                      onChange: onModelChange,
+                      disabled: disabled || modelDisabled,
+                      locale
+                    }
+                  ),
+                  footerRight
+                ] })
               ] }),
               error62 && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("p", { className: "dui-dock-error dui-composer-error", role: "alert", children: error62 })
             ]
@@ -48687,9 +48696,10 @@ var CSS = `
 .dsh-app-center-page .dui-composer[data-variant='compact-rect'] .dui-composer-card {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
   min-height: 44px;
-  padding: 6px 8px 6px 10px;
+  padding: 6px 8px 6px 12px;
   border-radius: var(--dui-radius-md);
   border: 1px solid var(--dui-line-1);
   background: var(--dui-bg-base);
@@ -49118,8 +49128,8 @@ var CSS = `
   border-color: color-mix(in srgb, var(--dui-accent) 52%, var(--dui-line-1));
   box-shadow: none;
 }
-.dsh-app-center-page .dui-compact-dock-rect .dui-dock-input-row { min-height: 30px; gap: 6px; }
-.dsh-app-center-page .dui-compact-dock-rect .dui-dock-textarea { min-height: 26px; padding: 3px 2px; font-size: 13px; line-height: 20px; }
+.dsh-app-center-page .dui-compact-dock-rect .dui-dock-input-row { align-items: center; min-height: 30px; gap: 6px; }
+.dsh-app-center-page .dui-compact-dock-rect .dui-dock-textarea { min-width: 120px; min-height: 22px; padding: 1px 0; font-size: 13px; line-height: 20px; overflow-y: hidden; }
 .dsh-app-center-page .dui-compact-dock-rect .dui-composer-send { width: 28px; height: 28px; }
 .dsh-app-center-page .dui-compact-dock-rect .dui-dock-response {
   border-radius: var(--dui-radius-md);

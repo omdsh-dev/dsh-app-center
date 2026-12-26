@@ -3,7 +3,7 @@
  *
  * Upgraded Architecture:
  *   - Compact rectangular native capsule (`360 × 44` collapsed, max `460px` expanded).
- *   - Global unified `ChatComposer` via `CompactChatDock` with `showModelSelector`,
+ *   - Global unified `ChatComposer` via `CompactChatDock` (inherits active model via storage sync),
  *     Steer (插话) & Queue (排队) support (`queuedCount`), and grouped `#`/`@`/`/` triggers.
  *   - Live cross-window Obsidian vault sync (`suiji.vault.syncTick.v2`) & model sync (`suiji.selectedModel.v1`).
  */
@@ -28,7 +28,6 @@ import { KnowledgeVault, createId } from './vault'
 import {
   LS_SELECTED_MODEL_KEY,
   loadSelectedModel,
-  saveSelectedModel,
 } from './workspace-state'
 
 const CAPSULE_W = 360
@@ -203,14 +202,6 @@ function FloatingCapsuleApp() {
   const resetPanel = useCallback(() => {
     setResponse(null)
     requestResize(COLLAPSED_H)
-  }, [])
-
-  const handleModelChange = useCallback(async (next: DuiModelSelection) => {
-    setSelectedModel(next)
-    saveSelectedModel(next)
-    if (sessionIdRef.current) {
-      await sessionMgr.selectSessionModel(sessionIdRef.current, next)
-    }
   }, [])
 
   const handleIngestPaths = useCallback(
@@ -518,15 +509,12 @@ function FloatingCapsuleApp() {
           setBusy(false)
           setQueuedCount(0)
         }}
-        placeholder={dragActive ? '松开文件立即转写入库…' : '问知识库、记想法，或输入 # @ /…'}
+        placeholder={dragActive ? '松开文件立即转写入库…' : '问知识库、记想法，或拖入文件…'}
         isRunning={busy}
         queuedCount={queuedCount}
         supportSteerQueue={true}
         autoFocus
         showVoice
-        showModelSelector
-        model={selectedModel}
-        onModelChange={handleModelChange}
         elevated={false}
         locale="zh"
         response={response}

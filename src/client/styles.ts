@@ -7755,9 +7755,10 @@ export const CSS = `
 .dsh-app-center-page .dui-composer[data-variant='compact-rect'] .dui-composer-card {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
   min-height: 44px;
-  padding: 6px 8px 6px 10px;
+  padding: 6px 8px 6px 12px;
   border-radius: var(--dui-radius-md);
   border: 1px solid var(--dui-line-1);
   background: var(--dui-bg-base);
@@ -8186,8 +8187,8 @@ export const CSS = `
   border-color: color-mix(in srgb, var(--dui-accent) 52%, var(--dui-line-1));
   box-shadow: none;
 }
-.dsh-app-center-page .dui-compact-dock-rect .dui-dock-input-row { min-height: 30px; gap: 6px; }
-.dsh-app-center-page .dui-compact-dock-rect .dui-dock-textarea { min-height: 26px; padding: 3px 2px; font-size: 13px; line-height: 20px; }
+.dsh-app-center-page .dui-compact-dock-rect .dui-dock-input-row { align-items: center; min-height: 30px; gap: 6px; }
+.dsh-app-center-page .dui-compact-dock-rect .dui-dock-textarea { min-width: 120px; min-height: 22px; padding: 1px 0; font-size: 13px; line-height: 20px; overflow-y: hidden; }
 .dsh-app-center-page .dui-compact-dock-rect .dui-composer-send { width: 28px; height: 28px; }
 .dsh-app-center-page .dui-compact-dock-rect .dui-dock-response {
   border-radius: var(--dui-radius-md);

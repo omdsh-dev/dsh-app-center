@@ -2721,9 +2721,10 @@
 .dui-composer[data-variant="compact-rect"] .dui-composer-card {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
   min-height: 44px;
-  padding: 6px 8px 6px 10px;
+  padding: 6px 8px 6px 12px;
   border-radius: var(--dui-radius-md);
   border: 1px solid var(--dui-line-1);
   background: var(--dui-bg-base);
@@ -3409,15 +3410,18 @@
 }
 
 .dui-compact-dock-rect .dui-dock-input-row {
+  align-items: center;
   min-height: 30px;
   gap: 6px;
 }
 
 .dui-compact-dock-rect .dui-dock-textarea {
-  min-height: 26px;
-  padding: 3px 2px;
+  min-width: 120px;
+  min-height: 22px;
+  padding: 1px 0;
   font-size: 13px;
   line-height: 20px;
+  overflow-y: hidden;
 }
 
 .dui-compact-dock-rect .dui-composer-send {
@@ -3696,6 +3700,7 @@
   border: 0;
   outline: none;
   resize: none;
+  overflow-y: hidden;
   background: transparent;
   color: var(--dui-ink-1);
   font: inherit;

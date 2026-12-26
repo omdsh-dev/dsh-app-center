@@ -5645,10 +5645,11 @@ test('v0.9 Unified appCenterCapabilities Service: jsonSchemaToZod, zero per-app 
     const catalog = await runtime.capabilitiesService.listCatalog()
     assert.equal(catalog.apps.length, 1)
     assert.equal(catalog.apps[0].appId, 'knowledge-studio')
-    assert.equal(catalog.apps[0].capabilities.length, 2)
+    assert.equal(catalog.apps[0].capabilities.length, 3)
 
     const listedCaps = await runtime.capabilitiesService.listCapabilities({ appId: 'knowledge-studio' })
-    assert.equal(listedCaps.capabilities.length, 2)
+    assert.equal(listedCaps.capabilities.length, 3)
+    assert.ok(listedCaps.capabilities.some((c) => c.action === 'saveNote' && c.mode === 'headless'))
     const schemaInfo = await runtime.capabilitiesService.getCapabilitySchema({
       appId: 'knowledge-studio',
       action: 'searchNotes',
@@ -5822,8 +5823,9 @@ test('v0.9 Unified appCenterCapabilities Service: jsonSchemaToZod, zero per-app 
     })
     const httpList = await callerSdk.capabilities.list('knowledge-studio')
     assert.equal(httpList.ok, true)
-    assert.equal(httpList.capabilities.length, 2)
+    assert.equal(httpList.capabilities.length, 3)
     assert.equal(httpList.capabilities.find((c) => c.action === 'openNote')?.online, true)
+    assert.equal(httpList.capabilities.find((c) => c.action === 'saveNote')?.mode, 'headless')
 
     const httpInvoke = await callerSdk.capabilities.invoke('knowledge-studio', 'openNote', {
       path: 'second-note.md',
@@ -6141,14 +6143,14 @@ test('v0.9 Capability Governance: allowPlugins, dynamic DSH tools (allowDsh), 2-
     })
     assert.equal((await callerSdk.capabilities.list('knowledge-studio')).capabilities.length, 0)
 
-    // Caller scoped to selected -> whole target APP (`actions` omitted) covers both searchNotes & openNote
+    // Caller scoped to selected -> whole target APP (`actions` omitted) covers searchNotes, openNote & saveNote
     await runtime.capabilitiesService.updatePolicy({
       appId: callerApp.appId,
       allowCallOtherApps: true,
       callOtherAppsScope: 'selected',
       allowedTargets: [{ appId: 'knowledge-studio' }],
     })
-    assert.equal((await callerSdk.capabilities.list('knowledge-studio')).capabilities.length, 2)
+    assert.equal((await callerSdk.capabilities.list('knowledge-studio')).capabilities.length, 3)
 
     // Restrict caller to ONLY searchNotes in knowledge-studio
     await runtime.capabilitiesService.updatePolicy({

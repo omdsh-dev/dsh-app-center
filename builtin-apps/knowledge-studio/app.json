@@ -169,6 +169,82 @@
         }
       },
       {
+        "name": "saveNote",
+        "title": "静默入库",
+        "description": "无需打开随记界面，在后台直接将文本、Markdown 笔记、网页链接或本地文件内容以标准 Obsidian .md 双链格式写入随记知识库。",
+        "mode": "headless",
+        "handler": "handlers/save-note.mjs",
+        "readOnly": false,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 30000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "content": {
+              "type": "string",
+              "description": "要静默入库的文本或 Markdown 正文（与 source 至少提供一个）"
+            },
+            "title": {
+              "type": "string",
+              "description": "可选：笔记标题（留空则自动从正文首行、网页标题或文件名提取）"
+            },
+            "folder": {
+              "type": "string",
+              "description": "可选：目标目录相对路径（支持多层嵌套如 产品方案/2026，留空写入根目录）"
+            },
+            "tags": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "可选：标签列表（不带 # 前缀）"
+            },
+            "aliases": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "可选：Obsidian 笔记别名列表"
+            },
+            "links": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "可选：自动追加的 [[双向链接]] 笔记标题列表"
+            },
+            "source": {
+              "type": "string",
+              "description": "可选：来源网页 URL（http(s)://...）或本地文本文件路径；当未提供 content 时会在后台静默抓取/读取并入库"
+            },
+            "append": {
+              "type": "boolean",
+              "default": false,
+              "description": "可选：若同名笔记已存在，是否追加写入而非新建编号文件（默认 false）"
+            },
+            "vaultPath": {
+              "type": "string",
+              "description": "可选：指定外部 Obsidian 工作区目录绝对路径（默认写入随记默认 vault）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "saved": { "type": "boolean" },
+            "path": { "type": "string" },
+            "absPath": { "type": "string" },
+            "title": { "type": "string" },
+            "folder": { "type": "string" },
+            "tags": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "wordCount": { "type": "integer" },
+            "appended": { "type": "boolean" },
+            "vaultPath": { "type": "string" }
+          },
+          "required": ["saved", "path", "title", "folder", "tags", "vaultPath"]
+        }
+      },
+      {
         "name": "exitAndIngestNote",
         "title": "退出并入库",
         "runtimeToolName": "suiji_exit_and_ingest",

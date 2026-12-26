@@ -16820,7 +16820,7 @@
       const pad2 = variant === "compact-rect" ? 6 : 16;
       return Math.max(26, Math.round(minRows * LINE_HEIGHT_PX + pad2));
     }
-    if (variant === "compact-rect") return 26;
+    if (variant === "compact-rect") return 22;
     if (variant === "hero") return 54;
     return 36;
   }
@@ -16901,9 +16901,16 @@
     (0, import_react7.useEffect)(() => {
       const el = textareaRef.current;
       if (!el) return;
+      if (text2.length === 0) {
+        el.style.height = `${minTextareaH}px`;
+        el.style.overflowY = "hidden";
+        return;
+      }
       el.style.height = "auto";
-      const nextH = Math.min(resolvedMaxH, Math.max(minTextareaH, el.scrollHeight));
+      const rawScrollH = el.scrollHeight;
+      const nextH = Math.min(resolvedMaxH, Math.max(minTextareaH, rawScrollH));
       el.style.height = `${nextH}px`;
+      el.style.overflowY = rawScrollH > resolvedMaxH ? "auto" : "hidden";
     }, [text2, resolvedMaxH, minTextareaH]);
     const trimmed2 = text2.trim();
     const hasText = trimmed2.length > 0;
@@ -17117,7 +17124,7 @@
         }
       );
     };
-    const hasSeparateFooter = isCompactRect ? Boolean(leftSlot || footerLeft || footerRight) : Boolean(footerRight);
+    const hasSeparateFooter = isCompactRect ? Boolean(showModelSelector || leftSlot || footerLeft || footerRight) : Boolean(footerRight);
     return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
       "div",
       {
@@ -17140,20 +17147,6 @@
                   renderTextarea(),
                   /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dui-dock-trailing", children: [
                     renderQueuedPill(),
-                    showModelSelector && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-                      ModelSelectorPopover,
-                      {
-                        compact: true,
-                        placement: modelPlacement,
-                        value: model,
-                        catalog: modelCatalog,
-                        loadCatalog: loadModelCatalog,
-                        onChange: onModelChange,
-                        disabled: disabled || modelDisabled,
-                        locale
-                      }
-                    ),
-                    trailingExtra,
                     showVoice && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                       VoiceButton,
                       {
@@ -17165,7 +17158,8 @@
                         onTranscript: handleVoiceTranscript
                       }
                     ),
-                    renderActionButtons()
+                    renderActionButtons(),
+                    trailingExtra
                   ] })
                 ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
                   /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dui-composer-scroll", children: [
@@ -17214,7 +17208,22 @@
                     isCompactRect && leftSlot,
                     footerLeft
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dui-dock-footer-right", children: footerRight })
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dui-dock-footer-right", children: [
+                    isCompactRect && showModelSelector && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                      ModelSelectorPopover,
+                      {
+                        compact: true,
+                        placement: modelPlacement,
+                        value: model,
+                        catalog: modelCatalog,
+                        loadCatalog: loadModelCatalog,
+                        onChange: onModelChange,
+                        disabled: disabled || modelDisabled,
+                        locale
+                      }
+                    ),
+                    footerRight
+                  ] })
                 ] }),
                 error && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "dui-dock-error dui-composer-error", role: "alert", children: error })
               ]
@@ -51775,17 +51784,6 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
       return null;
     }
   }
-  function saveSelectedModel(model) {
-    try {
-      const clean = normalizeModelSelection(model);
-      if (clean) {
-        localStorage.setItem(LS_SELECTED_MODEL_KEY, JSON.stringify(clean));
-      } else {
-        localStorage.removeItem(LS_SELECTED_MODEL_KEY);
-      }
-    } catch {
-    }
-  }
   function normalizeTextKey(text2) {
     return String(text2 || "").replace(/\s+/g, " ").trim();
   }
@@ -53055,13 +53053,6 @@ ${r.content.slice(0, 5e3)}`)
       setResponse(null);
       requestResize(COLLAPSED_H);
     }, []);
-    const handleModelChange = (0, import_react58.useCallback)(async (next) => {
-      setSelectedModel(next);
-      saveSelectedModel(next);
-      if (sessionIdRef.current) {
-        await sessionMgr.selectSessionModel(sessionIdRef.current, next);
-      }
-    }, []);
     const handleIngestPaths = (0, import_react58.useCallback)(
       async (paths) => {
         if (paths.length === 0) return;
@@ -53346,15 +53337,12 @@ ${r.content.slice(0, 5e3)}`)
               setBusy(false);
               setQueuedCount(0);
             },
-            placeholder: dragActive ? "\u677E\u5F00\u6587\u4EF6\u7ACB\u5373\u8F6C\u5199\u5165\u5E93\u2026" : "\u95EE\u77E5\u8BC6\u5E93\u3001\u8BB0\u60F3\u6CD5\uFF0C\u6216\u8F93\u5165 # @ /\u2026",
+            placeholder: dragActive ? "\u677E\u5F00\u6587\u4EF6\u7ACB\u5373\u8F6C\u5199\u5165\u5E93\u2026" : "\u95EE\u77E5\u8BC6\u5E93\u3001\u8BB0\u60F3\u6CD5\uFF0C\u6216\u62D6\u5165\u6587\u4EF6\u2026",
             isRunning: busy,
             queuedCount,
             supportSteerQueue: true,
             autoFocus: true,
             showVoice: true,
-            showModelSelector: true,
-            model: selectedModel,
-            onModelChange: handleModelChange,
             elevated: false,
             locale: "zh",
             response,

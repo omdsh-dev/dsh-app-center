@@ -535,6 +535,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.ok(Array.isArray(manifest.provides?.actions), 'app.json must declare provides.actions')
   const searchAction = manifest.provides.actions.find((a) => a.name === 'searchNotes')
   const openAction = manifest.provides.actions.find((a) => a.name === 'openNote')
+  const saveAction = manifest.provides.actions.find((a) => a.name === 'saveNote')
   const exitIngestAction = manifest.provides.actions.find((a) => a.name === 'exitAndIngestNote')
   const ingestSourceAction = manifest.provides.actions.find((a) => a.name === 'ingestSource')
   assert.equal(searchAction?.title, '搜索笔记')
@@ -551,6 +552,13 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(openAction?.allowOtherApps, true)
   assert.equal(openAction?.allowDsh, false)
   assert.equal(openAction?.allowPlugins, true)
+  assert.equal(saveAction?.title, '静默入库')
+  assert.equal(saveAction?.mode, 'headless')
+  assert.equal(saveAction?.handler, 'handlers/save-note.mjs')
+  assert.equal(saveAction?.readOnly, false)
+  assert.equal(saveAction?.allowOtherApps, true)
+  assert.equal(saveAction?.allowDsh, false)
+  assert.equal(saveAction?.allowPlugins, true)
 
   // --- 6. Wave-2 Self-Runtime Dedicated Tools (`suiji_exit_and_ingest` & `suiji_ingest_source`) ---
   assert.equal(exitIngestAction?.title, '退出并入库')
@@ -859,7 +867,12 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const floatingSrc = readFileSync(join(ROOT, 'src', 'floating.tsx'), 'utf8')
   assert.ok(floatingSrc.includes('variant="compact-rect"'), 'floating.tsx must use compact-rect variant')
   assert.ok(floatingSrc.includes('triggerPlacement="below"'), 'floating.tsx must set triggerPlacement="below"')
-  assert.ok(floatingSrc.includes('showModelSelector'), 'floating.tsx must enable ModelSelectorPopover')
+  assert.equal(
+    floatingSrc.includes('showModelSelector'),
+    false,
+    'floating.tsx single-line 360x44 bar must not squeeze textarea with inline ModelSelectorPopover (inherits selectedModel via storage sync)',
+  )
+  assert.ok(floatingSrc.includes('LS_SELECTED_MODEL_KEY'), 'floating.tsx must sync selectedModel from main window')
   assert.ok(floatingSrc.includes('steerOrQueueInSession'), 'floating.tsx must support Steer & Queue')
   assert.ok(floatingSrc.includes('registerSuijiAgentCapabilityHandlers'), 'floating.tsx must register Wave-2 capability handlers')
   assert.ok(floatingSrc.includes('setTheme'), 'floating.tsx must sync theme via window.dshFloating.setTheme')
@@ -932,6 +945,78 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(rEmpty.ok, true)
   assert.deepEqual(rEmpty.result.notes, [])
   assert.equal(rEmpty.result.total, 0)
+
+  // Test headless silent ingest handler `handlers/save-note.mjs` via child process stdin/stdout
+  const saveHandlerPath = join(ROOT, saveAction.handler)
+  assert.ok(existsSync(saveHandlerPath), 'handlers/save-note.mjs must exist')
+
+  const runSave = (appDir, input) => {
+    const res = spawnSync(process.execPath, [saveHandlerPath], {
+      input: JSON.stringify({ appId: 'knowledge-studio', appDir, action: 'saveNote', input }),
+      encoding: 'utf8',
+    })
+    return { status: res.status, body: JSON.parse(res.stdout), stderr: res.stderr }
+  }
+
+  const s1 = runSave(tempAppDir, {
+    title: '后台静默笔记',
+    folder: '研究/2026',
+    tags: ['#后台', '静默'],
+    aliases: ['SilentNote'],
+    links: ['欢迎使用随记'],
+    content: '无需唤起随记界面即可写入标准 Obsidian Markdown 笔记。',
+  })
+  assert.equal(s1.status, 0, s1.stderr)
+  assert.equal(s1.body.ok, true)
+  assert.equal(s1.body.result.saved, true)
+  assert.equal(s1.body.result.path, '研究/2026/后台静默笔记.md')
+  assert.equal(s1.body.result.appended, false)
+  const s1Disk = readFileSync(join(tempAppDir, 'vault', '研究', '2026', '后台静默笔记.md'), 'utf8')
+  assert.ok(s1Disk.includes('tags: [后台, 静默]'))
+  assert.ok(s1Disk.includes('aliases: [SilentNote]'))
+  assert.ok(s1Disk.includes('- [[欢迎使用随记]]'))
+
+  // Duplicate title allocates unique file by default
+  const sDup = runSave(tempAppDir, {
+    title: '后台静默笔记',
+    folder: '研究/2026',
+    content: '第二份同名笔记内容。',
+  })
+  assert.equal(sDup.status, 0)
+  assert.equal(sDup.body.result.path, '研究/2026/后台静默笔记 2.md')
+
+  // Append mode appends into existing note without creating a duplicate
+  const sAppend = runSave(tempAppDir, {
+    title: '后台静默笔记',
+    folder: '研究/2026',
+    append: true,
+    content: '追加的新段落内容。',
+  })
+  assert.equal(sAppend.status, 0)
+  assert.equal(sAppend.body.result.appended, true)
+  assert.equal(sAppend.body.result.path, '研究/2026/后台静默笔记.md')
+  assert.ok(
+    readFileSync(join(tempAppDir, 'vault', '研究', '2026', '后台静默笔记.md'), 'utf8').includes('追加的新段落内容。'),
+  )
+
+  // Silent local file ingest via `source`
+  const sampleSrcPath = join(workDir, 'clipboard-snippet.txt')
+  writeFileSync(sampleSrcPath, '来自其他应用或全局快捷键的静默文件内容。', 'utf8')
+  const sFile = runSave(tempAppDir, { source: sampleSrcPath, folder: '导入' })
+  assert.equal(sFile.status, 0)
+  assert.equal(sFile.body.result.saved, true)
+  assert.equal(sFile.body.result.path, '导入/clipboard-snippet.md')
+
+  // Path traversal & dot-dir protection
+  const sBad = runSave(tempAppDir, { folder: '../escape', content: 'nope' })
+  assert.equal(sBad.body.ok, false)
+  const sDot = runSave(tempAppDir, { folder: '.obsidian/hack', content: 'nope' })
+  assert.equal(sDot.body.ok, false)
+
+  // Saved note is immediately discoverable by headless searchNotes
+  const rAfterSave = runSearch(tempAppDir, { query: '后台静默笔记' })
+  assert.equal(rAfterSave.ok, true)
+  assert.ok(rAfterSave.result.notes.some((n) => n.path === '研究/2026/后台静默笔记.md'))
 
   const srcFiles = [...collectSourceFiles(join(ROOT, 'src')), join(ROOT, 'scripts', 'build.mjs')]
   for (const fp of srcFiles) {

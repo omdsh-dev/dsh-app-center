@@ -17732,7 +17732,7 @@
       const pad2 = variant === "compact-rect" ? 6 : 16;
       return Math.max(26, Math.round(minRows * LINE_HEIGHT_PX + pad2));
     }
-    if (variant === "compact-rect") return 26;
+    if (variant === "compact-rect") return 22;
     if (variant === "hero") return 54;
     return 36;
   }
@@ -17813,9 +17813,16 @@
     (0, import_react7.useEffect)(() => {
       const el = textareaRef.current;
       if (!el) return;
+      if (text3.length === 0) {
+        el.style.height = `${minTextareaH}px`;
+        el.style.overflowY = "hidden";
+        return;
+      }
       el.style.height = "auto";
-      const nextH = Math.min(resolvedMaxH, Math.max(minTextareaH, el.scrollHeight));
+      const rawScrollH = el.scrollHeight;
+      const nextH = Math.min(resolvedMaxH, Math.max(minTextareaH, rawScrollH));
       el.style.height = `${nextH}px`;
+      el.style.overflowY = rawScrollH > resolvedMaxH ? "auto" : "hidden";
     }, [text3, resolvedMaxH, minTextareaH]);
     const trimmed2 = text3.trim();
     const hasText = trimmed2.length > 0;
@@ -18029,7 +18036,7 @@
         }
       );
     };
-    const hasSeparateFooter = isCompactRect ? Boolean(leftSlot || footerLeft || footerRight) : Boolean(footerRight);
+    const hasSeparateFooter = isCompactRect ? Boolean(showModelSelector || leftSlot || footerLeft || footerRight) : Boolean(footerRight);
     return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
       "div",
       {
@@ -18052,20 +18059,6 @@
                   renderTextarea(),
                   /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dui-dock-trailing", children: [
                     renderQueuedPill(),
-                    showModelSelector && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-                      ModelSelectorPopover,
-                      {
-                        compact: true,
-                        placement: modelPlacement,
-                        value: model,
-                        catalog: modelCatalog,
-                        loadCatalog: loadModelCatalog,
-                        onChange: onModelChange,
-                        disabled: disabled || modelDisabled,
-                        locale
-                      }
-                    ),
-                    trailingExtra,
                     showVoice && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                       VoiceButton,
                       {
@@ -18077,7 +18070,8 @@
                         onTranscript: handleVoiceTranscript
                       }
                     ),
-                    renderActionButtons()
+                    renderActionButtons(),
+                    trailingExtra
                   ] })
                 ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
                   /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dui-composer-scroll", children: [
@@ -18126,7 +18120,22 @@
                     isCompactRect && leftSlot,
                     footerLeft
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dui-dock-footer-right", children: footerRight })
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dui-dock-footer-right", children: [
+                    isCompactRect && showModelSelector && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                      ModelSelectorPopover,
+                      {
+                        compact: true,
+                        placement: modelPlacement,
+                        value: model,
+                        catalog: modelCatalog,
+                        loadCatalog: loadModelCatalog,
+                        onChange: onModelChange,
+                        disabled: disabled || modelDisabled,
+                        locale
+                      }
+                    ),
+                    footerRight
+                  ] })
                 ] }),
                 error2 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "dui-dock-error dui-composer-error", role: "alert", children: error2 })
               ]
