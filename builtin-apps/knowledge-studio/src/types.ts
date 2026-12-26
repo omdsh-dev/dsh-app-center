@@ -1,6 +1,6 @@
 export type SourceType = 'file' | 'url' | 'topic' | 'note' | 'audio'
 export type IngestStatus = 'processing' | 'ready' | 'error'
-export type NoteViewMode = 'read' | 'edit' | 'split'
+export type NoteViewMode = 'wysiwyg' | 'source'
 export type ActiveCenterView = 'home' | 'note' | 'artifact'
 export type PptThemeId = 'porcelain' | 'slate' | 'cobalt'
 
@@ -119,6 +119,21 @@ export interface VaultIndex {
   folders: string[]
   items: KnowledgeItem[]
   exports: ExportRecord[]
+}
+
+export interface FolderTreeNode {
+  /** Full relative path from vault root, e.g. "A/B/C" */
+  path: string
+  /** Leaf folder display name, e.g. "C" */
+  name: string
+  /** Zero-based nesting depth (0 = top-level folder) */
+  depth: number
+  /** Nested subfolders sorted alphabetically */
+  children: FolderTreeNode[]
+  /** Notes residing directly in this folder */
+  items: KnowledgeItem[]
+  /** Recursive count of notes in this folder and all descendant folders */
+  totalCount: number
 }
 
 export interface WikilinkRef {

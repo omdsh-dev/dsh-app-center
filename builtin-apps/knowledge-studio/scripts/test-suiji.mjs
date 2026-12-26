@@ -66,6 +66,7 @@ try {
   const capsuleIntent = await loadTsModule('src/capsule-intent.ts', 'capsule-intent.mjs')
   const ingestMod = await loadTsModule('src/ingest.ts', 'ingest.mjs')
   const vaultMod = await loadTsModule('src/vault.ts', 'vault.mjs')
+  const mdRoundtrip = await loadTsModule('src/markdown-roundtrip.ts', 'markdown-roundtrip.mjs')
 
   // --- 1. Native Obsidian Frontmatter, Aliases, Wikilinks & ![[embed]] ---
   const sampleMd = `---
@@ -255,12 +256,36 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
           if (diskFiles.has(from)) {
             diskFiles.set(to, diskFiles.get(from))
             diskFiles.delete(from)
+          } else {
+            const prefix = from.replace(/\/+$/, '') + '/'
+            const toPrefix = to.replace(/\/+$/, '') + '/'
+            for (const [fp, content] of Array.from(diskFiles.entries())) {
+              if (fp.startsWith(prefix)) {
+                diskFiles.set(toPrefix + fp.slice(prefix.length), content)
+                diskFiles.delete(fp)
+              }
+            }
+            for (const d of Array.from(diskDirs)) {
+              if (d === from || d.startsWith(prefix)) {
+                diskDirs.delete(d)
+                diskDirs.add(d === from ? to : toPrefix + d.slice(prefix.length))
+              }
+            }
           }
           return { ok: true, from, to }
         },
-        deleteFile: async ({ path }) => {
+        deleteFile: async ({ path, recursive }) => {
           fsOps.deletes.push(path)
           diskFiles.delete(path)
+          if (recursive) {
+            const prefix = path.replace(/\/+$/, '') + '/'
+            for (const fp of Array.from(diskFiles.keys())) {
+              if (fp.startsWith(prefix)) diskFiles.delete(fp)
+            }
+            for (const d of Array.from(diskDirs)) {
+              if (d === path || d.startsWith(prefix)) diskDirs.delete(d)
+            }
+          }
           return { ok: true, path }
         },
       },
@@ -315,6 +340,115 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(created.item.notePath, '研究笔记/临时草稿.md')
   await obsVault.deleteItem(created.item.id)
   assert.ok(fsOps.deletes.includes('/obs-vault/研究笔记/临时草稿.md'))
+
+  // --- 2b. Nested Multi-Level Folders (A/B/C), buildFolderTree, moveNoteToFolder, renameFolder, deleteFolder ---
+  const nestedPath = await obsVault.createFolder('产品/2026/Q4规划')
+  assert.equal(nestedPath, '产品/2026/Q4规划')
+  assert.ok(obsVault.getFolders().includes('产品'))
+  assert.ok(obsVault.getFolders().includes('产品/2026'))
+  assert.ok(obsVault.getFolders().includes('产品/2026/Q4规划'))
+  assert.deepEqual(vaultMod.expandFolderAncestors('A/B/C'), ['A', 'A/B', 'A/B/C'])
+
+  const deepNote = await obsVault.createNote({
+    title: '版本路线图',
+    topic: '产品/2026/Q4规划',
+    markdown: '规划详情 [[年度项目总览]]',
+  })
+  assert.equal(deepNote.item.notePath, '产品/2026/Q4规划/版本路线图.md')
+
+  // Verify recursive FolderTreeNode structure & counts
+  const builtTree = vaultMod.buildFolderTree(obsVault.getFolders(), obsVault.getIndex().items)
+  const prodNode = builtTree.tree.find((n) => n.path === '产品')
+  assert.ok(prodNode, 'top-level 产品 node must exist')
+  assert.equal(prodNode.depth, 0)
+  assert.equal(prodNode.totalCount, 1)
+  assert.equal(prodNode.children[0]?.path, '产品/2026')
+  assert.equal(prodNode.children[0]?.depth, 1)
+  assert.equal(prodNode.children[0]?.children[0]?.path, '产品/2026/Q4规划')
+  assert.equal(prodNode.children[0]?.children[0]?.depth, 2)
+  assert.equal(prodNode.children[0]?.children[0]?.items[0]?.title, '版本路线图')
+
+  // Search pruning: empty folders must be omitted when query is active
+  const prunedTree = vaultMod.buildFolderTree(
+    obsVault.getFolders(),
+    obsVault.searchItems('路线图'),
+    '路线图',
+  )
+  assert.equal(prunedTree.tree.some((n) => n.path === '研究笔记'), false, 'empty folders must prune during search')
+  assert.equal(prunedTree.tree.some((n) => n.path === '产品'), true)
+
+  // Move note across nested folders & back to root
+  const movedToDesign = await obsVault.moveNoteToFolder(deepNote.item.id, '设计/架构子集')
+  assert.equal(movedToDesign?.notePath, '设计/架构子集/版本路线图.md')
+  assert.equal(movedToDesign?.topic, '设计/架构子集')
+  assert.equal(await obsVault.getNoteContent(movedToDesign), '规划详情 [[年度项目总览]]')
+
+  const movedToRoot = await obsVault.moveNoteToFolder(movedToDesign.id, '')
+  assert.equal(movedToRoot?.notePath, '版本路线图.md')
+  assert.equal(movedToRoot?.topic, '')
+  await obsVault.deleteItem(movedToRoot.id)
+
+  // Rename & delete nested folder
+  const renamedFolder = await obsVault.renameFolder('产品/2026', '2027')
+  assert.equal(renamedFolder, '产品/2027')
+  assert.ok(obsVault.getFolders().includes('产品/2027/Q4规划'))
+  await obsVault.deleteFolder('产品')
+  assert.equal(obsVault.getFolders().some((f) => f === '产品' || f.startsWith('产品/')), false)
+
+  // --- 2c. TipTap Obsidian Markdown Round-Trip Helpers ---
+  const rawObsMd = [
+    '# 标题',
+    '',
+    '这是 **加粗**、*斜体*、~~删除线~~，引用 [[系统架构]]、[[年度项目总览|总览]] 和 ![[基准图]]，带 #端侧推理 与 #AI/LLM 标签。',
+    '',
+    '- [x] 完成任务',
+    '- [ ] 待办事项',
+    '',
+    '| 指标 | 数值 |',
+    '| --- | --- |',
+    '| 延迟 | 12ms |',
+    '',
+    '行内代码 `[[NotALink]] #NotATag` 不应被改写。',
+    '',
+    '```ts',
+    'const s = "[[FenceLink]] #FenceTag"',
+    '```',
+    '',
+    '```dsh-ui',
+    '{"type":"card","title":"Demo"}',
+    '```',
+  ].join('\n')
+
+  const pre = mdRoundtrip.preprocessObsidianMarkdown(rawObsMd)
+  assert.ok(pre.includes('<span data-wikilink="系统架构" data-alias="" data-embed="false">系统架构</span>'))
+  assert.ok(pre.includes('<span data-wikilink="年度项目总览" data-alias="总览" data-embed="false">总览</span>'))
+  assert.ok(pre.includes('<span data-wikilink="基准图" data-alias="" data-embed="true">基准图</span>'))
+  assert.ok(pre.includes('`[[NotALink]] #NotATag`'), 'inline code must remain untouched')
+  assert.ok(pre.includes('const s = "[[FenceLink]] #FenceTag"'), 'fenced code must remain untouched')
+
+  const escapedFromSerializer = [
+    '回到 \\[\\[系统架构\\]\\] 与 !\\[\\[基准图\\]\\] 以及 \\#端侧推理。',
+    '',
+    '```md',
+    '\\[\\[KeepInsideFence\\]\\] \\#KeepHash',
+    '```',
+  ].join('\n')
+  const post = mdRoundtrip.postprocessObsidianMarkdown(escapedFromSerializer)
+  assert.ok(post.includes('回到 [[系统架构]] 与 ![[基准图]] 以及 #端侧推理。'))
+  assert.ok(post.includes('\\[\\[KeepInsideFence\\]\\] \\#KeepHash'), 'fenced code escapes must not be altered')
+
+  const tagRanges = mdRoundtrip.extractInlineTagRanges('查看 #端侧推理 和 #AI/架构，跳过 https://a.com#frag 与 #123')
+  assert.deepEqual(
+    tagRanges.map((r) => r.tag),
+    ['端侧推理', 'AI/架构'],
+  )
+
+  assert.deepEqual(mdRoundtrip.detectActiveTagTrigger('记录 #端侧', 6), { start: 3, query: '端侧' })
+  assert.equal(mdRoundtrip.detectActiveTagTrigger('## 标题', 2), null)
+  assert.equal(mdRoundtrip.detectActiveTagTrigger('[[笔记#小节', 7), null)
+
+  const genuiBlocks = mdRoundtrip.extractDshUiBlocks(rawObsMd)
+  assert.deepEqual(genuiBlocks, ['{"type":"card","title":"Demo"}'])
 
   // --- 3. File Classification & Unknown-File Agent Fallback ---
   assert.equal(ingestMod.classifyFileIngestStrategy('notes.md'), 'preset-text')

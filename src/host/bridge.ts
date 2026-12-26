@@ -4427,6 +4427,22 @@ export class CapabilityBridge {
     return true
   }
 
+  openBuildPanel(appId: string, sessionId: string, appName?: string): boolean {
+    return this.openOrFocusBuildPanel(appId, sessionId, appName)
+  }
+
+  claimPendingBuildPanelSession(sessionId: string, appId: string): void {
+    if (sessionId && appId) {
+      this.pendingBuildPanelSessions.set(sessionId, appId)
+    }
+  }
+
+  releasePendingBuildPanelSession(sessionId: string): void {
+    if (sessionId) {
+      this.pendingBuildPanelSessions.delete(sessionId)
+    }
+  }
+
   private openOrFocusBuildPanel(appId: string, sessionId: string, appName?: string): boolean {
     if (
       process.platform !== 'darwin' ||

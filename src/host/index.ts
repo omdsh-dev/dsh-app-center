@@ -299,6 +299,7 @@ export interface CreateAppCenterServicesOptions {
   pickLocalInstallPath?: (kind: 'directory' | 'archive') => Promise<string | null>
   quitRunningApp?: (appId: string, bundlePath: string) => unknown
   launchBundle?: (bundlePath: string) => { bundlePath: string; launched: boolean }
+  openBuildPanel?: (appId: string, sessionId: string, appName?: string) => boolean
 }
 
 /**
@@ -431,6 +432,7 @@ export function mountAppCenterServices(
     pickLocalInstallPath: options.pickLocalInstallPath,
     quitRunningApp: options.quitRunningApp,
     launchBundle: options.launchBundle,
+    openBuildPanel: options.openBuildPanel,
     installSourceProviders: [],
     lifecycleHooks: [],
   }

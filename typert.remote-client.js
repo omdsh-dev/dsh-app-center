@@ -120,7 +120,9 @@ var AppProvidedActionSchema = z.object({
   readOnly: z.boolean().optional().describe("Whether the action is side-effect free."),
   allowOtherApps: z.boolean().optional().describe("Default exposure to other App Center apps (default true)."),
   allowDsh: z.boolean().optional().describe("Default exposure as a DSH Agent tool (default false)."),
-  allowPlugins: z.boolean().optional().describe("Default exposure to other DSH plugins (default true).")
+  allowPlugins: z.boolean().optional().describe("Default exposure to other DSH plugins (default true)."),
+  exposeToSelfRuntime: z.boolean().optional().describe("Expose this capability as a scoped tool ONLY inside this app\u2019s own runtime sessions (default false)."),
+  runtimeToolName: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/).optional().describe("Optional clean tool name when exposed to this app\u2019s own runtime sessions.")
 }).describe("One capability action declared in app.json provides.actions.");
 var AppProvidesConfigSchema = z.object({
   actions: z.array(AppProvidedActionSchema).describe("Exposed capability actions.")
@@ -139,6 +141,8 @@ var ExposedCapabilityInfoSchema = z.object({
   outputSchema: z.record(z.string(), z.unknown()).optional(),
   exposure: ActionExposureFlagsSchema,
   dshToolName: z.string().optional().describe("Registered DSH Agent tool name when allowDsh is enabled."),
+  exposeToSelfRuntime: z.boolean().optional().describe("True when exposed as a scoped tool to the owning app\u2019s own runtime sessions."),
+  runtimeToolName: z.string().optional().describe("Scoped self-runtime tool name when exposeToSelfRuntime is enabled."),
   online: z.boolean().describe("True when ready to accept calls without waking.")
 }).describe("Runtime descriptor for one capability action exposed by an installed app.");
 var AppCapabilityCatalogEntrySchema = z.object({
@@ -646,15 +650,37 @@ var StartCreateResultSchema = z.object({
   sessionId: z.string(),
   presetId: z.string()
 });
+var StartIterateRegionSchema = z.object({
+  x: z.number().optional(),
+  y: z.number().optional(),
+  w: z.number().optional(),
+  h: z.number().optional(),
+  viewportWidth: z.number().optional(),
+  viewportHeight: z.number().optional()
+}).describe("Normalized or viewport region selected in the quick-edit annotation overlay.");
 var StartIterateRequestSchema = z.object({
   appId: z.string().min(1).describe("Existing app identifier to iterate on."),
   instruction: z.string().optional(),
   skipSelfVerify: z.boolean().optional(),
-  model: ModelSelectionChoiceSchema.optional()
+  model: ModelSelectionChoiceSchema.optional(),
+  screenshotDataUrl: z.string().optional().describe("Optional PNG/JPEG data URL of annotated quick-edit screenshot (<= 6MB)."),
+  region: StartIterateRegionSchema.optional(),
+  domHint: z.string().optional().describe("Optional DOM element hint near the annotated region."),
+  hasAnnotations: z.boolean().optional().describe("Whether visual annotations were drawn."),
+  openBuildPanel: z.boolean().optional().describe("Open the standalone Swift Build Panel popup for this iteration session.")
 });
 var StartIterateResultSchema = z.object({
   sessionId: z.string(),
-  presetId: z.string()
+  presetId: z.string(),
+  buildPanelOpened: z.boolean().optional(),
+  imageFallbackUsed: z.boolean().optional()
+});
+var OpenBuildPanelRequestSchema = z.object({
+  appId: z.string().min(1).describe("Owning app identifier."),
+  sessionId: z.string().min(1).describe("Active build or iteration session identifier.")
+});
+var OpenBuildPanelResultSchema = z.object({
+  opened: z.boolean().describe("Whether the standalone Swift Build Panel popup was opened or focused.")
 });
 var GetCreationPromptStatusRequestSchema = z.object({
   sessionId: z.string().min(1).describe("Creation or iteration session identifier.")
@@ -1011,6 +1037,13 @@ var APP_CENTER_REMOTE_SPEC = {
       "Start an iteration agent session for an existing app.",
       StartIterateRequestSchema,
       StartIterateResultSchema
+    ),
+    "appCenterBuilds/openBuildPanel": unaryWithRequest(
+      "appCenterBuilds",
+      "openBuildPanel",
+      "Open or focus the standalone Swift Build Panel popup for an app iteration session.",
+      OpenBuildPanelRequestSchema,
+      OpenBuildPanelResultSchema
     ),
     "appCenterBuilds/getCreationPromptStatus": unaryWithRequest(
       "appCenterBuilds",

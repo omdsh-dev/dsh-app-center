@@ -219,6 +219,9 @@ export declare class CapabilityBridge {
     private authenticateAppAssetRequest;
     private readJsonBody;
     private checkCapability;
+    openBuildPanel(appId: string, sessionId: string, appName?: string): boolean;
+    claimPendingBuildPanelSession(sessionId: string, appId: string): void;
+    releasePendingBuildPanelSession(sessionId: string): void;
     private openOrFocusBuildPanel;
     private renderBuildPanelHtml;
     private verifySessionBelongsToApp;

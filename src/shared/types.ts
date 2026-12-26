@@ -251,6 +251,10 @@ export interface AppProvidedAction {
   allowDsh?: boolean
   /** Default exposure to other DSH plugins via appCenterCapabilities (default true). */
   allowPlugins?: boolean
+  /** Expose this action as a scoped agent tool ONLY inside this app's own runtime sessions (default false). */
+  exposeToSelfRuntime?: boolean
+  /** Optional clean tool name (matching /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/) when exposed to self-runtime sessions. */
+  runtimeToolName?: string
 }
 
 export interface ActionExposureFlags {
@@ -304,6 +308,8 @@ export interface ExposedCapabilityInfo {
   outputSchema?: Record<string, unknown>
   exposure: ActionExposureFlags
   dshToolName?: string
+  exposeToSelfRuntime?: boolean
+  runtimeToolName?: string
   online: boolean
 }
 
@@ -960,16 +966,41 @@ export interface StartCreateResult {
   presetId: string
 }
 
+export interface StartIterateRegion {
+  x?: number
+  y?: number
+  w?: number
+  h?: number
+  viewportWidth?: number
+  viewportHeight?: number
+}
+
 export interface StartIterateRequest {
   appId: string
   instruction?: string
   skipSelfVerify?: boolean
   model?: ModelSelectionChoice
+  screenshotDataUrl?: string
+  region?: StartIterateRegion
+  domHint?: string
+  hasAnnotations?: boolean
+  openBuildPanel?: boolean
 }
 
 export interface StartIterateResult {
   sessionId: string
   presetId: string
+  buildPanelOpened?: boolean
+  imageFallbackUsed?: boolean
+}
+
+export interface OpenBuildPanelRequest {
+  appId: string
+  sessionId: string
+}
+
+export interface OpenBuildPanelResult {
+  opened: boolean
 }
 
 export interface GetCreationPromptStatusRequest {
@@ -1230,6 +1261,8 @@ export function normalizeCapabilities(
 }
 
 const ACTION_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/
+const RUNTIME_TOOL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
+const RESERVED_RUNTIME_TOOL_NAMES = new Set(['delegate_to_dsh'])
 
 export const DEFAULT_ACTION_EXPOSURE: Readonly<ActionExposureFlags> = {
   allowOtherApps: true,
@@ -1294,6 +1327,21 @@ export function buildDshToolName(appId: string, actionName: string): string {
   return `app_${appPart.slice(0, appBudget)}__${actionPart.slice(0, actionBudget)}${suffix}`
 }
 
+/**
+ * Builds the scoped tool name exposed to an app's own runtime sessions.
+ * Uses `action.runtimeToolName` when declared and safe, otherwise `buildDshToolName`.
+ */
+export function buildSelfRuntimeToolName(
+  appId: string,
+  action: Pick<AppProvidedAction, 'name' | 'runtimeToolName'>,
+): string {
+  const custom = typeof action.runtimeToolName === 'string' ? action.runtimeToolName.trim() : ''
+  if (custom && RUNTIME_TOOL_NAME_PATTERN.test(custom) && !RESERVED_RUNTIME_TOOL_NAMES.has(custom)) {
+    return custom
+  }
+  return buildDshToolName(appId, action.name)
+}
+
 export function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const rec = raw as Record<string, unknown>
@@ -1337,6 +1385,14 @@ export function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undef
         ? (a.outputSchema as Record<string, unknown>)
         : undefined
     const readOnly = a.readOnly === true
+    const rawRuntimeToolName =
+      typeof a.runtimeToolName === 'string' ? a.runtimeToolName.trim() : ''
+    const runtimeToolName =
+      rawRuntimeToolName &&
+      RUNTIME_TOOL_NAME_PATTERN.test(rawRuntimeToolName) &&
+      !RESERVED_RUNTIME_TOOL_NAMES.has(rawRuntimeToolName)
+        ? rawRuntimeToolName
+        : undefined
     seen.add(name)
     actions.push({
       name,
@@ -1352,6 +1408,10 @@ export function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undef
       ...(typeof a.allowOtherApps === 'boolean' ? { allowOtherApps: a.allowOtherApps } : {}),
       ...(typeof a.allowDsh === 'boolean' ? { allowDsh: a.allowDsh } : {}),
       ...(typeof a.allowPlugins === 'boolean' ? { allowPlugins: a.allowPlugins } : {}),
+      ...(typeof a.exposeToSelfRuntime === 'boolean'
+        ? { exposeToSelfRuntime: a.exposeToSelfRuntime }
+        : {}),
+      ...(runtimeToolName ? { runtimeToolName } : {}),
     })
   }
   return actions.length > 0 ? { actions } : undefined

@@ -142,6 +142,9 @@ export interface AppCenterApi {
   startIterate: (
     input: import('../types').StartIterateRequest,
   ) => Promise<import('../types').StartIterateResult>
+  openBuildPanel: (
+    input: import('../types').OpenBuildPanelRequest,
+  ) => Promise<import('../types').OpenBuildPanelResult>
   getCreationPromptStatus: (
     sessionId: string,
   ) => Promise<import('../types').CreationPromptStatus>

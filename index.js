@@ -50,8 +50,8 @@ var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "acce
 
 // src/host/index.ts
 import { spawn as spawn4 } from "node:child_process";
-import { existsSync as existsSync12, realpathSync as realpathSync6 } from "node:fs";
-import { join as join10, resolve as resolve10, sep as sep6 } from "node:path";
+import { existsSync as existsSync12, realpathSync as realpathSync7 } from "node:fs";
+import { join as join10, resolve as resolve11, sep as sep7 } from "node:path";
 import { Context as Context2 } from "@deepseek-ai/cordis";
 
 // src/shared/types.ts
@@ -105,6 +105,8 @@ function normalizeCapabilities(input) {
   };
 }
 var ACTION_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+var RUNTIME_TOOL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+var RESERVED_RUNTIME_TOOL_NAMES = /* @__PURE__ */ new Set(["delegate_to_dsh"]);
 var DEFAULT_ACTION_EXPOSURE = {
   allowOtherApps: true,
   allowDsh: false,
@@ -140,6 +142,13 @@ function buildDshToolName(appId, actionName) {
   const actionBudget = Math.max(8, maxBody - 6 - appBudget);
   return `app_${appPart.slice(0, appBudget)}__${actionPart.slice(0, actionBudget)}${suffix}`;
 }
+function buildSelfRuntimeToolName(appId, action) {
+  const custom = typeof action.runtimeToolName === "string" ? action.runtimeToolName.trim() : "";
+  if (custom && RUNTIME_TOOL_NAME_PATTERN.test(custom) && !RESERVED_RUNTIME_TOOL_NAMES.has(custom)) {
+    return custom;
+  }
+  return buildDshToolName(appId, action.name);
+}
 function normalizeProvidesConfig(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
   const rec = raw;
@@ -161,6 +170,8 @@ function normalizeProvidesConfig(raw) {
     const inputSchema = a.inputSchema && typeof a.inputSchema === "object" && !Array.isArray(a.inputSchema) ? a.inputSchema : { type: "object", properties: {}, additionalProperties: true };
     const outputSchema = a.outputSchema && typeof a.outputSchema === "object" && !Array.isArray(a.outputSchema) ? a.outputSchema : void 0;
     const readOnly = a.readOnly === true;
+    const rawRuntimeToolName = typeof a.runtimeToolName === "string" ? a.runtimeToolName.trim() : "";
+    const runtimeToolName = rawRuntimeToolName && RUNTIME_TOOL_NAME_PATTERN.test(rawRuntimeToolName) && !RESERVED_RUNTIME_TOOL_NAMES.has(rawRuntimeToolName) ? rawRuntimeToolName : void 0;
     seen.add(name2);
     actions.push({
       name: name2,
@@ -175,7 +186,9 @@ function normalizeProvidesConfig(raw) {
       readOnly,
       ...typeof a.allowOtherApps === "boolean" ? { allowOtherApps: a.allowOtherApps } : {},
       ...typeof a.allowDsh === "boolean" ? { allowDsh: a.allowDsh } : {},
-      ...typeof a.allowPlugins === "boolean" ? { allowPlugins: a.allowPlugins } : {}
+      ...typeof a.allowPlugins === "boolean" ? { allowPlugins: a.allowPlugins } : {},
+      ...typeof a.exposeToSelfRuntime === "boolean" ? { exposeToSelfRuntime: a.exposeToSelfRuntime } : {},
+      ...runtimeToolName ? { runtimeToolName } : {}
     });
   }
   return actions.length > 0 ? { actions } : void 0;
@@ -301,7 +314,9 @@ var AppProvidedActionSchema = z.object({
   readOnly: z.boolean().optional().describe("Whether the action is side-effect free."),
   allowOtherApps: z.boolean().optional().describe("Default exposure to other App Center apps (default true)."),
   allowDsh: z.boolean().optional().describe("Default exposure as a DSH Agent tool (default false)."),
-  allowPlugins: z.boolean().optional().describe("Default exposure to other DSH plugins (default true).")
+  allowPlugins: z.boolean().optional().describe("Default exposure to other DSH plugins (default true)."),
+  exposeToSelfRuntime: z.boolean().optional().describe("Expose this capability as a scoped tool ONLY inside this app\u2019s own runtime sessions (default false)."),
+  runtimeToolName: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/).optional().describe("Optional clean tool name when exposed to this app\u2019s own runtime sessions.")
 }).describe("One capability action declared in app.json provides.actions.");
 var AppProvidesConfigSchema = z.object({
   actions: z.array(AppProvidedActionSchema).describe("Exposed capability actions.")
@@ -320,6 +335,8 @@ var ExposedCapabilityInfoSchema = z.object({
   outputSchema: z.record(z.string(), z.unknown()).optional(),
   exposure: ActionExposureFlagsSchema,
   dshToolName: z.string().optional().describe("Registered DSH Agent tool name when allowDsh is enabled."),
+  exposeToSelfRuntime: z.boolean().optional().describe("True when exposed as a scoped tool to the owning app\u2019s own runtime sessions."),
+  runtimeToolName: z.string().optional().describe("Scoped self-runtime tool name when exposeToSelfRuntime is enabled."),
   online: z.boolean().describe("True when ready to accept calls without waking.")
 }).describe("Runtime descriptor for one capability action exposed by an installed app.");
 var AppCapabilityCatalogEntrySchema = z.object({
@@ -827,15 +844,37 @@ var StartCreateResultSchema = z.object({
   sessionId: z.string(),
   presetId: z.string()
 });
+var StartIterateRegionSchema = z.object({
+  x: z.number().optional(),
+  y: z.number().optional(),
+  w: z.number().optional(),
+  h: z.number().optional(),
+  viewportWidth: z.number().optional(),
+  viewportHeight: z.number().optional()
+}).describe("Normalized or viewport region selected in the quick-edit annotation overlay.");
 var StartIterateRequestSchema = z.object({
   appId: z.string().min(1).describe("Existing app identifier to iterate on."),
   instruction: z.string().optional(),
   skipSelfVerify: z.boolean().optional(),
-  model: ModelSelectionChoiceSchema.optional()
+  model: ModelSelectionChoiceSchema.optional(),
+  screenshotDataUrl: z.string().optional().describe("Optional PNG/JPEG data URL of annotated quick-edit screenshot (<= 6MB)."),
+  region: StartIterateRegionSchema.optional(),
+  domHint: z.string().optional().describe("Optional DOM element hint near the annotated region."),
+  hasAnnotations: z.boolean().optional().describe("Whether visual annotations were drawn."),
+  openBuildPanel: z.boolean().optional().describe("Open the standalone Swift Build Panel popup for this iteration session.")
 });
 var StartIterateResultSchema = z.object({
   sessionId: z.string(),
-  presetId: z.string()
+  presetId: z.string(),
+  buildPanelOpened: z.boolean().optional(),
+  imageFallbackUsed: z.boolean().optional()
+});
+var OpenBuildPanelRequestSchema = z.object({
+  appId: z.string().min(1).describe("Owning app identifier."),
+  sessionId: z.string().min(1).describe("Active build or iteration session identifier.")
+});
+var OpenBuildPanelResultSchema = z.object({
+  opened: z.boolean().describe("Whether the standalone Swift Build Panel popup was opened or focused.")
 });
 var GetCreationPromptStatusRequestSchema = z.object({
   sessionId: z.string().min(1).describe("Creation or iteration session identifier.")
@@ -1192,6 +1231,13 @@ var APP_CENTER_REMOTE_SPEC = {
       "Start an iteration agent session for an existing app.",
       StartIterateRequestSchema,
       StartIterateResultSchema
+    ),
+    "appCenterBuilds/openBuildPanel": unaryWithRequest(
+      "appCenterBuilds",
+      "openBuildPanel",
+      "Open or focus the standalone Swift Build Panel popup for an app iteration session.",
+      OpenBuildPanelRequestSchema,
+      OpenBuildPanelResultSchema
     ),
     "appCenterBuilds/getCreationPromptStatus": unaryWithRequest(
       "appCenterBuilds",
@@ -2500,6 +2546,7 @@ var AppCapabilitiesManager = class {
   registeredDshTools = /* @__PURE__ */ new Map();
   activeToolsService = null;
   disposeDelegateInclusion = null;
+  disposeSelfRuntimeInclusion = null;
   disposed = false;
   constructor(options) {
     this.ctx = options.ctx;
@@ -2516,6 +2563,7 @@ var AppCapabilitiesManager = class {
       this.detachToolsService();
       this.activeToolsService = tools;
       this.registerDelegateToDshInclusion(tools);
+      this.registerSelfRuntimeToolsInclusion(tools);
       this.syncAllDshTools();
     };
     if (typeof this.ctx.inject === "function") {
@@ -2556,9 +2604,16 @@ var AppCapabilitiesManager = class {
       }
       this.disposeDelegateInclusion = null;
     }
+    if (this.disposeSelfRuntimeInclusion) {
+      try {
+        this.disposeSelfRuntimeInclusion();
+      } catch {
+      }
+      this.disposeSelfRuntimeInclusion = null;
+    }
     this.activeToolsService = null;
   }
-  resolveDelegationAppIdFromScope(scope) {
+  resolveRuntimeAppIdFromScope(scope) {
     if (!scope || typeof scope !== "object") return null;
     const rec = scope;
     const sessionObj = rec.session && typeof rec.session === "object" ? rec.session : void 0;
@@ -2567,10 +2622,14 @@ var AppCapabilitiesManager = class {
       if (typeof candidate !== "string" || !candidate) continue;
       const tag = this.registry.getSessionTag(candidate);
       if (tag && tag.role === "runtime" && tag.delegated !== true) {
-        return this.canAppDelegateToDsh(tag.appId) ? tag.appId : null;
+        return tag.appId;
       }
     }
     return null;
+  }
+  resolveDelegationAppIdFromScope(scope) {
+    const appId = this.resolveRuntimeAppIdFromScope(scope);
+    return appId && this.canAppDelegateToDsh(appId) ? appId : null;
   }
   buildDelegateToDshTool() {
     return {
@@ -2688,6 +2747,115 @@ var AppCapabilitiesManager = class {
       });
     } catch (err) {
       console.warn("[dsh-app-center] failed to include scoped delegate_to_dsh tool:", err);
+    }
+  }
+  buildSelfRuntimeCapabilityTool(manifest, action, toolName) {
+    const label = action.title ? `${action.title} \u2014 ` : "";
+    const parameters = toDshToolJsonSchema(action.inputSchema, { requireObjectRoot: true });
+    const timeoutMs = Math.min(
+      MAX_CAPABILITY_TIMEOUT_MS,
+      Math.max(500, Math.floor(action.timeoutMs ?? DEFAULT_CAPABILITY_TIMEOUT_MS))
+    );
+    return {
+      name: toolName,
+      description: `[${manifest.name}] ${label}${action.description}`,
+      parameters,
+      host: "independent",
+      timeoutMs,
+      isConcurrencySafe: () => action.readOnly === true,
+      output: {
+        schema: {
+          type: "object",
+          properties: {
+            ok: { type: "boolean" },
+            appId: { type: "string" },
+            action: { type: "string" },
+            result: { description: "Structured JSON result returned by the APP capability." },
+            error: { type: "string" }
+          },
+          required: ["ok", "appId", "action"],
+          additionalProperties: true
+        },
+        render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }]
+      },
+      execute: async (args, exec) => {
+        const runtimeAppId = this.resolveRuntimeAppIdFromScope(exec?.agent);
+        if (runtimeAppId !== manifest.id) {
+          throw new Error(
+            `Self-runtime tool "${toolName}" is only available inside "${manifest.id}" runtime sessions.`
+          );
+        }
+        const liveManifest = this.registry.readManifest(manifest.id);
+        const liveAction = liveManifest?.provides?.actions?.find((a) => a.name === action.name);
+        if (!liveAction || liveAction.exposeToSelfRuntime !== true) {
+          throw new Error(
+            `Capability "${manifest.id}/${action.name}" is not exposed to self-runtime sessions.`
+          );
+        }
+        const outcome = await this.invokeCapability(
+          manifest.id,
+          action.name,
+          args,
+          void 0,
+          exec?.signal
+        );
+        if (!outcome.ok) {
+          throw new Error(outcome.error || `Capability "${manifest.id}/${action.name}" failed.`);
+        }
+        return toLosslessJson({
+          ok: true,
+          appId: outcome.appId,
+          action: outcome.action,
+          ...outcome.result !== void 0 ? { result: outcome.result } : {}
+        });
+      }
+    };
+  }
+  buildSelfRuntimeToolsForApp(appId) {
+    if (this.disposed) return [];
+    const manifest = this.registry.readManifest(appId);
+    const actions = manifest?.provides?.actions ?? [];
+    if (!manifest || actions.length === 0) return [];
+    const out = [];
+    const usedNames = /* @__PURE__ */ new Set();
+    for (const action of actions) {
+      if (action.exposeToSelfRuntime !== true) continue;
+      let toolName = buildSelfRuntimeToolName(appId, action);
+      if (usedNames.has(toolName)) {
+        toolName = buildDshToolName(appId, action.name);
+      }
+      if (usedNames.has(toolName)) continue;
+      const globalEntry = this.registeredDshTools.get(`${appId}:${action.name}`);
+      if (globalEntry && globalEntry.toolName === toolName) continue;
+      usedNames.add(toolName);
+      out.push(this.buildSelfRuntimeCapabilityTool(manifest, action, toolName));
+    }
+    return out;
+  }
+  registerSelfRuntimeToolsInclusion(tools) {
+    if (this.disposeSelfRuntimeInclusion) {
+      try {
+        this.disposeSelfRuntimeInclusion();
+      } catch {
+      }
+      this.disposeSelfRuntimeInclusion = null;
+    }
+    if (typeof tools.include !== "function") return;
+    try {
+      this.disposeSelfRuntimeInclusion = tools.include({
+        get: (name2, scope) => {
+          const appId = this.resolveRuntimeAppIdFromScope(scope);
+          if (!appId) return void 0;
+          return this.buildSelfRuntimeToolsForApp(appId).find((t) => t.name === name2);
+        },
+        getAll: (scope) => {
+          const appId = this.resolveRuntimeAppIdFromScope(scope);
+          if (!appId) return [];
+          return this.buildSelfRuntimeToolsForApp(appId);
+        }
+      });
+    } catch (err) {
+      console.warn("[dsh-app-center] failed to include scoped self-runtime tools:", err);
     }
   }
   buildCapabilityDshTool(manifest, action, toolName) {
@@ -2810,6 +2978,10 @@ var AppCapabilitiesManager = class {
   async syncApp(appId, emitEvent = true) {
     if (this.disposed) return;
     this.syncDshToolsForApp(appId);
+    try {
+      this.activeToolsService?.notifyChange?.();
+    } catch {
+    }
     if (emitEvent) this.notifyChanged(appId);
   }
   async unregisterApp(appId, emitEvent = true) {
@@ -2926,6 +3098,10 @@ var AppCapabilitiesManager = class {
       ...action.outputSchema ? { outputSchema: sanitizeJsonSchema(action.outputSchema) } : {},
       exposure,
       ...exposure.allowDsh ? { dshToolName: buildDshToolName(manifest.id, action.name) } : {},
+      ...action.exposeToSelfRuntime === true ? {
+        exposeToSelfRuntime: true,
+        runtimeToolName: buildSelfRuntimeToolName(manifest.id, action)
+      } : {},
       online: action.mode === "headless" ? true : wsOnline
     };
   }
@@ -7595,9 +7771,9 @@ var AsyncConcurrencyQueue = class {
       this.active += 1;
       return Promise.resolve(this.createRelease());
     }
-    return new Promise((resolve11, reject) => {
+    return new Promise((resolve12, reject) => {
       const waiter = {
-        resolve: resolve11,
+        resolve: resolve12,
         reject,
         signal,
         settled: false
@@ -9067,19 +9243,19 @@ ${promptText}` : promptText;
       this.handleUpgrade(req, socket);
     });
     this.server = server;
-    await new Promise((resolve11, reject) => {
+    await new Promise((resolve12, reject) => {
       server.once("error", reject);
       server.listen(this.requestedPort, this.host, () => {
         server.removeListener("error", reject);
-        resolve11();
+        resolve12();
       });
     });
     if (this.stopped) {
       this.server = null;
       this.boundPort = 0;
       server.closeAllConnections?.();
-      await new Promise((resolve11) => {
-        server.close(() => resolve11());
+      await new Promise((resolve12) => {
+        server.close(() => resolve12());
       });
       return {
         running: false,
@@ -9308,8 +9484,8 @@ ${promptText}` : promptText;
       this.server = null;
       this.boundPort = 0;
       srv.closeAllConnections?.();
-      await new Promise((resolve11) => {
-        srv.close(() => resolve11());
+      await new Promise((resolve12) => {
+        srv.close(() => resolve12());
       });
     }
     if (existsSync6(this.runtimeFilePath)) {
@@ -9430,6 +9606,19 @@ ${promptText}` : promptText;
       return false;
     }
     return true;
+  }
+  openBuildPanel(appId, sessionId, appName) {
+    return this.openOrFocusBuildPanel(appId, sessionId, appName);
+  }
+  claimPendingBuildPanelSession(sessionId, appId) {
+    if (sessionId && appId) {
+      this.pendingBuildPanelSessions.set(sessionId, appId);
+    }
+  }
+  releasePendingBuildPanelSession(sessionId) {
+    if (sessionId) {
+      this.pendingBuildPanelSessions.delete(sessionId);
+    }
   }
   openOrFocusBuildPanel(appId, sessionId, appName) {
     if (process.platform !== "darwin" || process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1" || !this.boundPort) {
@@ -13818,7 +14007,7 @@ var PermissionManager = class {
       createdAt: now,
       expiresAt: now + this.approvalTimeoutMs
     };
-    const decision = await new Promise((resolve11) => {
+    const decision = await new Promise((resolve12) => {
       const entry = {
         request,
         timer: setTimeout(() => {
@@ -13829,9 +14018,9 @@ var PermissionManager = class {
           } catch {
           }
           this.emitChanged();
-          resolve11("timeout");
+          resolve12("timeout");
         }, this.approvalTimeoutMs),
-        resolve: resolve11
+        resolve: resolve12
       };
       if (typeof entry.timer.unref === "function") entry.timer.unref();
       this.pending.set(approvalId, entry);
@@ -13901,7 +14090,8 @@ var PermissionManager = class {
 // src/host/services.ts
 import { execFile as execFile3 } from "node:child_process";
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { existsSync as existsSync11, mkdirSync as mkdirSync8 } from "node:fs";
+import { existsSync as existsSync11, mkdirSync as mkdirSync8, realpathSync as realpathSync6, writeFileSync as writeFileSync7 } from "node:fs";
+import { resolve as resolve10, sep as sep6 } from "node:path";
 import { promisify as promisify3 } from "node:util";
 import { Service } from "@deepseek-ai/cordis";
 import {
@@ -14287,8 +14477,8 @@ var AppCenterEventHub = class {
           yield item;
           continue;
         }
-        await new Promise((resolve11) => {
-          sub.notify = resolve11;
+        await new Promise((resolve12) => {
+          sub.notify = resolve12;
         });
       }
     } finally {
@@ -14339,6 +14529,49 @@ function extractTimelineProjection(raw) {
     return obj;
   }
   return null;
+}
+var MAX_QUICK_EDIT_SCREENSHOT_BYTES = 6 * 1024 * 1024;
+function saveFeedbackScreenshotDataUrl(appDir, dataUrl) {
+  const trimmed = dataUrl.trim();
+  const match = /^data:(image\/(?:png|jpeg|jpg));base64,([A-Za-z0-9+/=\s]+)$/i.exec(trimmed);
+  if (!match) return null;
+  const rawMime = match[1].toLowerCase();
+  const mediaType = rawMime === "image/png" ? "image/png" : "image/jpeg";
+  const cleanB64 = match[2].replace(/\s+/g, "");
+  if (!cleanB64) return null;
+  const buffer = Buffer.from(cleanB64, "base64");
+  if (buffer.length === 0 || buffer.length > MAX_QUICK_EDIT_SCREENSHOT_BYTES) {
+    return null;
+  }
+  const realAppDir = existsSync11(appDir) ? realpathSync6(appDir) : resolve10(appDir);
+  const feedbackDir = resolve10(realAppDir, ".dsh-feedback");
+  if (feedbackDir !== realAppDir && !feedbackDir.startsWith(realAppDir + sep6)) {
+    return null;
+  }
+  mkdirSync8(feedbackDir, { recursive: true });
+  const ext = mediaType === "image/jpeg" ? "jpg" : "png";
+  const filename = `quick-edit-${Date.now()}.${ext}`;
+  const targetPath = resolve10(feedbackDir, filename);
+  if (!targetPath.startsWith(feedbackDir + sep6)) {
+    return null;
+  }
+  writeFileSync7(targetPath, buffer);
+  return { path: targetPath, mediaType, buffer };
+}
+function sanitizeIterateRegion(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
+  const out = {};
+  if (typeof raw.x === "number" && Number.isFinite(raw.x)) out.x = raw.x;
+  if (typeof raw.y === "number" && Number.isFinite(raw.y)) out.y = raw.y;
+  if (typeof raw.w === "number" && Number.isFinite(raw.w)) out.w = raw.w;
+  if (typeof raw.h === "number" && Number.isFinite(raw.h)) out.h = raw.h;
+  if (typeof raw.viewportWidth === "number" && Number.isFinite(raw.viewportWidth)) {
+    out.viewportWidth = raw.viewportWidth;
+  }
+  if (typeof raw.viewportHeight === "number" && Number.isFinite(raw.viewportHeight)) {
+    out.viewportHeight = raw.viewportHeight;
+  }
+  return Object.keys(out).length > 0 ? out : void 0;
 }
 function resolveCreationPresetId(ctx, mode) {
   const desired = presetIdForMode(mode);
@@ -14853,8 +15086,8 @@ __decorateElement(_init2, 1, "invokeCapability", _invokeCapability_dec, AppCente
 __decorateElement(_init2, 1, "getPolicy", _getPolicy_dec, AppCenterCapabilitiesService);
 __decorateElement(_init2, 1, "updatePolicy", _updatePolicy_dec, AppCenterCapabilitiesService);
 __decoratorMetadata(_init2, AppCenterCapabilitiesService);
-var _listHiddenSessionIds_dec, _selectSessionModel_dec, _getModelCatalog_dec, _readVisualFile_dec, _getCreationPromptStatus_dec, _startIterate_dec, _startCreate_dec, _a3, _init3;
-var AppCenterBuildsService = class extends (_a3 = TypertRemoteService, _startCreate_dec = [Remote], _startIterate_dec = [Remote], _getCreationPromptStatus_dec = [Remote], _readVisualFile_dec = [Remote], _getModelCatalog_dec = [Remote], _selectSessionModel_dec = [Remote], _listHiddenSessionIds_dec = [Remote], _a3) {
+var _listHiddenSessionIds_dec, _selectSessionModel_dec, _getModelCatalog_dec, _readVisualFile_dec, _getCreationPromptStatus_dec, _openBuildPanel_dec, _startIterate_dec, _startCreate_dec, _a3, _init3;
+var AppCenterBuildsService = class extends (_a3 = TypertRemoteService, _startCreate_dec = [Remote], _startIterate_dec = [Remote], _openBuildPanel_dec = [Remote], _getCreationPromptStatus_dec = [Remote], _readVisualFile_dec = [Remote], _getModelCatalog_dec = [Remote], _selectSessionModel_dec = [Remote], _listHiddenSessionIds_dec = [Remote], _a3) {
   constructor(ctx, deps) {
     super(ctx, "appCenterBuilds", { namespace: "appCenterBuilds" });
     __runInitializers(_init3, 5, this);
@@ -14991,29 +15224,137 @@ var AppCenterBuildsService = class extends (_a3 = TypertRemoteService, _startCre
       void Promise.resolve(controller.rename({ sessionId, title: iterTitle })).catch(() => {
       });
     }
+    const savedScreenshot = typeof request.screenshotDataUrl === "string" && request.screenshotDataUrl.trim() ? saveFeedbackScreenshotDataUrl(appDir, request.screenshotDataUrl) : null;
+    const sanitizedRegion = sanitizeIterateRegion(request.region);
+    const sanitizedDomHint = typeof request.domHint === "string" && request.domHint.trim() ? request.domHint.trim().slice(0, 180) : void 0;
+    const hasVisualFeedback = Boolean(
+      savedScreenshot || sanitizedRegion || sanitizedDomHint || request.hasAnnotations === true
+    );
     const promptText = buildIterateInitialPrompt({
       manifest,
       appDir,
       pluginRoot: this.deps.registry.pluginRoot,
       instruction,
-      skipSelfVerify
+      skipSelfVerify,
+      ...hasVisualFeedback ? {
+        feedback: {
+          ...savedScreenshot ? { annotationImagePath: savedScreenshot.path } : {},
+          ...sanitizedRegion ? { region: sanitizedRegion } : {},
+          ...sanitizedDomHint ? { domHint: sanitizedDomHint } : {},
+          hasAnnotations: request.hasAnnotations === true || Boolean(savedScreenshot)
+        }
+      } : {}
     });
+    const textOnlyContent = [
+      { type: "text", text: promptText }
+    ];
+    const content = [
+      ...textOnlyContent
+    ];
+    if (savedScreenshot) {
+      content.push({
+        type: "image",
+        mediaType: savedScreenshot.mediaType,
+        data: savedScreenshot.buffer.toString("base64"),
+        name: savedScreenshot.mediaType === "image/jpeg" ? "quick-edit-annotation.jpg" : "quick-edit-annotation.png"
+      });
+    }
+    const wantsBuildPanel = request.openBuildPanel === true;
+    if (wantsBuildPanel) {
+      this.deps.bridge.claimPendingBuildPanelSession(sessionId, appId);
+    }
     const promptSignal = new AbortController().signal;
-    void Promise.resolve(
-      controller.prompt(
-        {
-          sessionId,
-          requestId: randomUUID4(),
-          content: [{ type: "text", text: promptText }],
-          mode: "queue"
-        },
-        promptSignal
-      )
-    ).catch(() => {
-    });
+    let imageFallbackUsed = false;
+    if (content.length > 1 || wantsBuildPanel) {
+      try {
+        await controller.prompt(
+          {
+            sessionId,
+            requestId: randomUUID4(),
+            content,
+            mode: "queue"
+          },
+          promptSignal
+        );
+      } catch (primaryErr) {
+        if (content.length > 1) {
+          imageFallbackUsed = true;
+          try {
+            await controller.prompt(
+              {
+                sessionId,
+                requestId: randomUUID4(),
+                content: textOnlyContent,
+                mode: "queue"
+              },
+              promptSignal
+            );
+          } catch (fallbackErr) {
+            if (wantsBuildPanel) {
+              this.deps.bridge.releasePendingBuildPanelSession(sessionId);
+            }
+            throw new RemoteError3(
+              "app-center/internal",
+              fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
+              {}
+            );
+          }
+        } else {
+          if (wantsBuildPanel) {
+            this.deps.bridge.releasePendingBuildPanelSession(sessionId);
+          }
+          throw new RemoteError3(
+            "app-center/internal",
+            primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
+            {}
+          );
+        }
+      }
+    } else {
+      void Promise.resolve(
+        controller.prompt(
+          {
+            sessionId,
+            requestId: randomUUID4(),
+            content: textOnlyContent,
+            mode: "queue"
+          },
+          promptSignal
+        )
+      ).catch(() => {
+      });
+    }
+    let buildPanelOpened;
+    if (wantsBuildPanel) {
+      const openFn = this.deps.openBuildPanel ?? ((id, sid, name2) => this.deps.bridge.openBuildPanel(id, sid, name2));
+      buildPanelOpened = Boolean(openFn(appId, sessionId, manifest.name));
+      if (!buildPanelOpened) {
+        this.deps.bridge.releasePendingBuildPanelSession(sessionId);
+      }
+    }
     emitCordisEvent(this.deps.ctx, "app-center/build-activity", { sessionId, appId });
     this.deps.events.push({ type: "build-activity", sessionId, appId, timestamp: Date.now() });
-    return { sessionId, presetId };
+    return {
+      sessionId,
+      presetId,
+      ...buildPanelOpened !== void 0 ? { buildPanelOpened } : {},
+      ...imageFallbackUsed ? { imageFallbackUsed } : {}
+    };
+  }
+  async openBuildPanel(request, _signal) {
+    assertOwnerRemote(this.ctx, "appCenterBuilds/openBuildPanel");
+    const appId = typeof request?.appId === "string" ? request.appId.trim() : "";
+    const sessionId = typeof request?.sessionId === "string" ? request.sessionId.trim() : "";
+    if (!appId || !sessionId) {
+      throw new RemoteError3("app-center/bad-request", "appId and sessionId are required.", {});
+    }
+    const manifest = this.deps.registry.readManifest(appId);
+    if (!manifest) {
+      throw new RemoteError3("app-center/not-found", `App not found: "${appId}"`, { appId });
+    }
+    const openFn = this.deps.openBuildPanel ?? ((id, sid, name2) => this.deps.bridge.openBuildPanel(id, sid, name2));
+    const opened = Boolean(openFn(appId, sessionId, manifest.name));
+    return { opened };
   }
   async getCreationPromptStatus(request, signal) {
     const effectiveSignal = signal ?? new AbortController().signal;
@@ -15155,6 +15496,7 @@ var AppCenterBuildsService = class extends (_a3 = TypertRemoteService, _startCre
 _init3 = __decoratorStart(_a3);
 __decorateElement(_init3, 1, "startCreate", _startCreate_dec, AppCenterBuildsService);
 __decorateElement(_init3, 1, "startIterate", _startIterate_dec, AppCenterBuildsService);
+__decorateElement(_init3, 1, "openBuildPanel", _openBuildPanel_dec, AppCenterBuildsService);
 __decorateElement(_init3, 1, "getCreationPromptStatus", _getCreationPromptStatus_dec, AppCenterBuildsService);
 __decorateElement(_init3, 1, "readVisualFile", _readVisualFile_dec, AppCenterBuildsService);
 __decorateElement(_init3, 1, "getModelCatalog", _getModelCatalog_dec, AppCenterBuildsService);
@@ -15748,9 +16090,9 @@ function isManagedByTypertLoader(ctx) {
   return false;
 }
 function normalizeForPrefixCheck(p) {
-  const abs = resolve10(p);
+  const abs = resolve11(p);
   try {
-    return existsSync12(abs) ? realpathSync6(abs) : abs;
+    return existsSync12(abs) ? realpathSync7(abs) : abs;
   } catch {
     return abs;
   }
@@ -15788,7 +16130,7 @@ function isAppCenterAgent(registry, agent) {
   for (const cwd of cwdCandidates) {
     if (typeof cwd === "string" && cwd.trim()) {
       const realCwd = normalizeForPrefixCheck(cwd);
-      if (realCwd === appsDirReal || realCwd.startsWith(appsDirReal + sep6)) {
+      if (realCwd === appsDirReal || realCwd.startsWith(appsDirReal + sep7)) {
         return true;
       }
     }
@@ -15815,7 +16157,7 @@ function isAppCenterPtcContext(registry, ptcCtx) {
   for (const p of paths) {
     if (typeof p === "string" && p.trim()) {
       const realP = normalizeForPrefixCheck(p);
-      if (realP === appsDirReal || realP.startsWith(appsDirReal + sep6)) {
+      if (realP === appsDirReal || realP.startsWith(appsDirReal + sep7)) {
         return true;
       }
     }
@@ -15968,6 +16310,7 @@ function mountAppCenterServices(ctx, options = {}) {
     pickLocalInstallPath: options.pickLocalInstallPath,
     quitRunningApp: options.quitRunningApp,
     launchBundle: options.launchBundle,
+    openBuildPanel: options.openBuildPanel,
     installSourceProviders: [],
     lifecycleHooks: []
   };

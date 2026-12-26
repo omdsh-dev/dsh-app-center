@@ -6659,3 +6659,410 @@ process.stdin.on('end', () => {
     dirs.cleanup()
   }
 })
+
+test('startIterate saves screenshotDataUrl, attaches image with text-only fallback, and opens Swift Build Panel + openBuildPanel RPC', async () => {
+  const dirs = makeTempDirs()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const draft = registry.createDraftApp({ idea: 'Quick Edit Screenshot Test App', mode: 'ordinary' })
+
+  const promptCalls = []
+  let rejectImagePrompts = false
+  let sessionCounter = 0
+  const openedPanels = []
+
+  const mockController = {
+    async create() {
+      sessionCounter += 1
+      return { sessionId: `qe-sess-${sessionCounter}` }
+    },
+    async list() {
+      return []
+    },
+    async prompt(req) {
+      promptCalls.push(req)
+      const hasImage = Array.isArray(req.content) && req.content.some((p) => p?.type === 'image')
+      if (rejectImagePrompts && hasImage) {
+        throw new Error('Model does not support image inputs')
+      }
+      return { ok: true }
+    },
+    async cancel() {
+      return { ok: true }
+    },
+    async state() {
+      return { running: true }
+    },
+    async rename() {
+      return { ok: true }
+    },
+  }
+
+  const cordisCtx = createCordisCtxWithMocks({ sessionController: mockController })
+  cordisCtx.plugin(TypertRegistry)
+  cordisCtx.provide('remoteAccess', { decide: () => ({ kind: 'allow' }) })
+  cordisCtx.plugin(TypertGatewayService, {})
+  const runtime = mountAppCenterServices(cordisCtx, {
+    registry,
+    skipCodesign: true,
+    openBuildPanel: (appId, sessionId, appName) => {
+      openedPanels.push({ appId, sessionId, appName })
+      return true
+    },
+  })
+
+  const tinyPngBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+  const validPngDataUrl = `data:image/png;base64,${tinyPngBase64}`
+
+  try {
+    // 1. Valid screenshotDataUrl + region + domHint + openBuildPanel: true
+    const res1 = await runtime.builds.startIterate({
+      appId: draft.appId,
+      instruction: '把顶部栏按钮间距调紧凑一点',
+      screenshotDataUrl: validPngDataUrl,
+      region: { x: 0.1, y: 0.05, w: 0.4, h: 0.12, viewportWidth: 1200, viewportHeight: 800 },
+      domHint: 'header.toolbar',
+      hasAnnotations: true,
+      skipSelfVerify: true,
+      openBuildPanel: true,
+    })
+    assert.equal(res1.sessionId, 'qe-sess-1')
+    assert.equal(res1.buildPanelOpened, true)
+    assert.equal(res1.imageFallbackUsed, undefined)
+
+    // Verify PNG was decoded and saved strictly inside <appDir>/.dsh-feedback/quick-edit-*.png
+    assert.equal(promptCalls.length, 1)
+    const call1 = promptCalls[0]
+    assert.equal(call1.content.length, 2)
+    const textPart1 = call1.content[0].text
+    assert.ok(textPart1.includes('圈选速改需求：把顶部栏按钮间距调紧凑一点'))
+    assert.ok(textPart1.includes('x=0.1, y=0.05, w=0.4, h=0.12'))
+    assert.ok(textPart1.includes('header.toolbar'))
+    const pathMatch = /批注截图:\s*(\S+\.png)/.exec(textPart1)
+    assert.ok(pathMatch, 'prompt should include saved annotationImagePath')
+    const savedPath = pathMatch[1]
+    assert.ok(savedPath.includes('/.dsh-feedback/quick-edit-'))
+    assert.ok(existsSync(savedPath), 'saved screenshot PNG must exist on disk')
+    assert.deepEqual(readFileSync(savedPath), Buffer.from(tinyPngBase64, 'base64'))
+
+    // Verify image part attached to controller.prompt
+    assert.equal(call1.content[1].type, 'image')
+    assert.equal(call1.content[1].mediaType, 'image/png')
+    assert.equal(call1.content[1].data, tinyPngBase64)
+
+    // Verify Swift build panel opened with appId, sessionId, and manifest name
+    assert.equal(openedPanels.length, 1)
+    assert.deepEqual(openedPanels[0], {
+      appId: draft.appId,
+      sessionId: 'qe-sess-1',
+      appName: draft.manifest.name,
+    })
+
+    // 2. Graceful text-only retry fallback when model rejects image modality
+    rejectImagePrompts = true
+    const res2 = await runtime.builds.startIterate({
+      appId: draft.appId,
+      instruction: '优化右侧面板阴影',
+      screenshotDataUrl: validPngDataUrl,
+      hasAnnotations: true,
+      openBuildPanel: true,
+    })
+    assert.equal(res2.sessionId, 'qe-sess-2')
+    assert.equal(res2.buildPanelOpened, true)
+    assert.equal(res2.imageFallbackUsed, true)
+    // Two prompt attempts for session 2: first with image (rejected), second text-only (succeeded)
+    assert.equal(promptCalls.length, 3)
+    assert.equal(promptCalls[1].content.length, 2)
+    assert.equal(promptCalls[2].content.length, 1)
+    assert.equal(promptCalls[2].content[0].type, 'text')
+    assert.ok(promptCalls[2].content[0].text.includes('批注截图:'))
+    assert.equal(openedPanels.length, 2)
+    assert.equal(openedPanels[1].sessionId, 'qe-sess-2')
+
+    // 3. Invalid or oversized (>6MB) screenshotDataUrl is safely ignored
+    rejectImagePrompts = false
+    const oversizedDataUrl = `data:image/png;base64,${Buffer.alloc(6 * 1024 * 1024 + 128, 1).toString('base64')}`
+    const res3 = await runtime.builds.startIterate({
+      appId: draft.appId,
+      instruction: '调整字体大小',
+      screenshotDataUrl: oversizedDataUrl,
+      openBuildPanel: false,
+    })
+    assert.equal(res3.sessionId, 'qe-sess-3')
+    assert.equal(res3.buildPanelOpened, undefined)
+    assert.equal(promptCalls.length, 4)
+    assert.equal(promptCalls[3].content.length, 1, 'oversized screenshot must not attach image part')
+    assert.equal(openedPanels.length, 2, 'openBuildPanel: false must not open panel')
+
+    // 4. Dedicated owner RPC appCenterBuilds/openBuildPanel focuses existing build panel & enforces owner check
+    const openRes = await runtime.builds.openBuildPanel({
+      appId: draft.appId,
+      sessionId: 'qe-sess-1',
+    })
+    assert.equal(openRes.opened, true)
+    assert.equal(openedPanels.length, 3)
+    assert.equal(openedPanels[2].sessionId, 'qe-sess-1')
+
+    // Verify Typert gateway enforces owner principal on openBuildPanel
+    const gateway = cordisCtx.get('typertGateway')
+    const makePeer = (kind) => ({
+      id: `peer-${kind}`,
+      ctx: cordisCtx,
+      principal: { kind },
+      signal: new AbortController().signal,
+      interactions: kind === 'owner' ? 'answer' : 'none',
+      dispose: async () => {},
+    })
+    await assert.rejects(
+      () =>
+        gateway.invoke({
+          namespace: 'appCenterBuilds',
+          method: 'openBuildPanel',
+          args: { request: { appId: draft.appId, sessionId: 'qe-sess-1' } },
+          peer: makePeer('share-viewer'),
+        }),
+      (err) => remoteErrorOf(err)?.code === 'app-center/forbidden',
+    )
+    const ownerGatewayRes = await gateway.invoke({
+      namespace: 'appCenterBuilds',
+      method: 'openBuildPanel',
+      args: { request: { appId: draft.appId, sessionId: 'qe-sess-1' } },
+      peer: makePeer('owner'),
+    })
+    assert.equal(ownerGatewayRes.opened, true)
+  } finally {
+    await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('exposeToSelfRuntime exposes scoped tools ONLY to the owning app runtime sessions (headless & ui-rpc)', async () => {
+  const dirs = makeTempDirs()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+
+  const appA = registry.createDraftApp({ name: '随记测试', idea: 'Self runtime tools app A', mode: 'ordinary' })
+  const appB = registry.createDraftApp({ name: '其他应用', idea: 'Other app B', mode: 'ordinary' })
+
+  // Headless handler inside appA
+  mkdirSync(join(appA.appDir, 'handlers'), { recursive: true })
+  writeFileSync(
+    join(appA.appDir, 'handlers', 'ingest.mjs'),
+    `let raw = ''
+process.stdin.on('data', (c) => (raw += c))
+process.stdin.on('end', () => {
+  const req = JSON.parse(raw)
+  process.stdout.write(JSON.stringify({ ok: true, result: { ingested: req.input.source, appId: req.appId } }))
+})
+`,
+    'utf8',
+  )
+
+  registry.writeManifest(appA.appId, {
+    ...appA.manifest,
+    provides: {
+      actions: [
+        {
+          name: 'ingestSource',
+          title: '导入来源',
+          description: '导入外部来源到随记库',
+          mode: 'headless',
+          handler: 'handlers/ingest.mjs',
+          readOnly: false,
+          allowDsh: false,
+          exposeToSelfRuntime: true,
+          runtimeToolName: 'suiji_ingest_source',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              source: { type: 'string' },
+            },
+            required: ['source'],
+          },
+        },
+        {
+          name: 'exitAndIngest',
+          title: '退出并导入',
+          description: '在界面中触发退出并导入流程',
+          mode: 'ui-rpc',
+          wakeMode: 'none',
+          readOnly: false,
+          allowDsh: false,
+          exposeToSelfRuntime: true,
+          inputSchema: {
+            type: 'object',
+            properties: {
+              noteId: { type: 'string' },
+            },
+            required: ['noteId'],
+          },
+        },
+        {
+          name: 'internalOnly',
+          title: '不暴露给运行时',
+          description: '仅手动调用',
+          mode: 'headless',
+          handler: 'handlers/ingest.mjs',
+          readOnly: true,
+          allowDsh: false,
+          exposeToSelfRuntime: false,
+          inputSchema: {
+            type: 'object',
+            properties: {},
+          },
+        },
+      ],
+    },
+  })
+
+  // Tag sessions: appA runtime, appA build, appA delegated, appB runtime
+  registry.tagSession('sess-a-runtime', appA.appId, 'runtime', 'ptc', { hidden: true })
+  registry.tagSession('sess-a-build', appA.appId, 'build', 'app-center-ordinary')
+  registry.tagDelegatedSession('sess-a-delegated', appA.appId, {
+    title: 'Delegated Research',
+    cwd: dirs.dataDir,
+    preset: 'ptc',
+  })
+  registry.tagSession('sess-b-runtime', appB.appId, 'runtime', 'ptc', { hidden: true })
+
+  // Mock DSH tools service supporting both global register() and scoped include()
+  const registeredGlobal = new Map()
+  const includedSources = new Set()
+  let notifyChangeCount = 0
+  const mockTools = {
+    register(tool) {
+      registeredGlobal.set(tool.name, tool)
+      return () => registeredGlobal.delete(tool.name)
+    },
+    include(source) {
+      includedSources.add(source)
+      return () => includedSources.delete(source)
+    },
+    get(name, scope) {
+      if (registeredGlobal.has(name)) return registeredGlobal.get(name)
+      for (const src of includedSources) {
+        const hit = src.get(name, scope)
+        if (hit) return hit
+      }
+      return undefined
+    },
+    getAll(scope) {
+      const out = [...registeredGlobal.values()]
+      for (const src of includedSources) {
+        out.push(...src.getAll(scope))
+      }
+      return out
+    },
+    notifyChange() {
+      notifyChangeCount += 1
+    },
+  }
+
+  const uiRpcCalls = []
+  const mockBridge = {
+    getStatus: () => ({ httpUrl: 'http://127.0.0.1:41999', wsUrl: 'ws://127.0.0.1:41999/ws' }),
+    hasAppWsClient: (id) => id === appA.appId,
+    waitForAppWsClient: async (id) => id === appA.appId,
+    invokeAppUiCapability: async (id, action, input) => {
+      uiRpcCalls.push({ id, action, input })
+      return { ok: true, result: { uiHandled: true, noteId: input?.noteId } }
+    },
+    openAppFloating: async () => ({ ok: true, visible: true }),
+  }
+
+  const manager = new AppCapabilitiesManager({
+    ctx: { tools: mockTools },
+    registry,
+    bridge: mockBridge,
+  })
+
+  try {
+    // 1. Global DSH registry has ZERO tools (allowDsh is false on all actions)
+    assert.deepEqual([...registeredGlobal.keys()], [])
+
+    // 2. Regular DSH chat session sees ZERO self-runtime tools
+    const regularNames = mockTools.getAll({ id: 'regular-dsh-chat-1' }).map((t) => t.name)
+    assert.deepEqual(regularNames, [])
+
+    // 3. App A's build session sees ZERO self-runtime tools
+    const buildNames = mockTools.getAll({ id: 'sess-a-build' }).map((t) => t.name)
+    assert.deepEqual(buildNames, [])
+
+    // 4. App A's delegated DSH main session sees ZERO self-runtime tools
+    const delegatedNames = mockTools.getAll({ id: 'sess-a-delegated' }).map((t) => t.name)
+    assert.deepEqual(delegatedNames, [])
+
+    // 5. App B's runtime session sees delegate_to_dsh ONLY (ZERO tools from App A!)
+    const appBNames = mockTools.getAll({ id: 'sess-b-runtime' }).map((t) => t.name)
+    assert.deepEqual(appBNames, [DELEGATE_TO_DSH_TOOL_NAME])
+    assert.equal(mockTools.get('suiji_ingest_source', { id: 'sess-b-runtime' }), undefined)
+
+    // 6. App A's own runtime session sees delegate_to_dsh + suiji_ingest_source + default-named ui-rpc tool (NOT internalOnly)
+    const defaultUiToolName = `app_${appA.appId}__exitAndIngest`
+    const appANames = mockTools.getAll({ id: 'sess-a-runtime' }).map((t) => t.name).sort()
+    assert.deepEqual(appANames, [DELEGATE_TO_DSH_TOOL_NAME, defaultUiToolName, 'suiji_ingest_source'].sort())
+
+    // 7. Execute headless self-runtime tool -> routes through invokeCapability
+    const ingestTool = mockTools.get('suiji_ingest_source', { id: 'sess-a-runtime' })
+    assert.ok(ingestTool)
+    const headlessRes = await ingestTool.execute(
+      { source: 'https://example.com/paper' },
+      { callId: 'c1', name: 'suiji_ingest_source', arguments: { source: 'https://example.com/paper' }, agent: { id: 'sess-a-runtime' }, signal: new AbortController().signal },
+    )
+    assert.deepEqual(headlessRes, {
+      ok: true,
+      appId: appA.appId,
+      action: 'ingestSource',
+      result: { ingested: 'https://example.com/paper', appId: appA.appId },
+    })
+
+    // 8. Execute ui-rpc self-runtime tool -> routes through invokeCapability -> bridge.invokeAppUiCapability
+    const uiTool = mockTools.get(defaultUiToolName, { id: 'sess-a-runtime' })
+    assert.ok(uiTool)
+    const uiRes = await uiTool.execute(
+      { noteId: 'note-42' },
+      { callId: 'c2', name: defaultUiToolName, arguments: { noteId: 'note-42' }, agent: { session: { id: 'sess-a-runtime' } }, signal: new AbortController().signal },
+    )
+    assert.deepEqual(uiRes, {
+      ok: true,
+      appId: appA.appId,
+      action: 'exitAndIngest',
+      result: { uiHandled: true, noteId: 'note-42' },
+    })
+    assert.equal(uiRpcCalls.length, 1)
+    assert.deepEqual(uiRpcCalls[0], { id: appA.appId, action: 'exitAndIngest', input: { noteId: 'note-42' } })
+
+    // 9. Defense-in-depth: executing App A's tool object from App B or regular DSH chat throws!
+    await assert.rejects(
+      () =>
+        ingestTool.execute(
+          { source: 'hijack' },
+          { callId: 'c3', name: 'suiji_ingest_source', arguments: {}, agent: { id: 'sess-b-runtime' }, signal: new AbortController().signal },
+        ),
+      /only available inside/,
+    )
+    await assert.rejects(
+      () =>
+        ingestTool.execute(
+          { source: 'hijack' },
+          { callId: 'c4', name: 'suiji_ingest_source', arguments: {}, agent: { id: 'regular-dsh-chat-1' }, signal: new AbortController().signal },
+        ),
+      /only available inside/,
+    )
+
+    // 10. syncApp notifies tool registry changes cleanly
+    await manager.syncApp(appA.appId, false)
+    assert.ok(notifyChangeCount >= 1)
+  } finally {
+    await manager.dispose()
+    dirs.cleanup()
+  }
+})

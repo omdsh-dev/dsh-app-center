@@ -33,9 +33,9 @@
     mod
   ));
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js
+  // node_modules/react/cjs/react.production.js
   var require_react_production = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js"(exports) {
+    "node_modules/react/cjs/react.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_PORTAL_TYPE = Symbol.for("react.portal");
@@ -485,9 +485,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/index.js
+  // node_modules/react/index.js
   var require_react = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/index.js"(exports, module) {
+    "node_modules/react/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_production();
@@ -497,9 +497,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js
+  // node_modules/scheduler/cjs/scheduler.production.js
   var require_scheduler_production = __commonJS({
-    "../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
+    "node_modules/scheduler/cjs/scheduler.production.js"(exports) {
       "use strict";
       function push(heap, node) {
         var index = heap.length;
@@ -770,9 +770,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js
+  // node_modules/scheduler/index.js
   var require_scheduler = __commonJS({
-    "../../node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js"(exports, module) {
+    "node_modules/scheduler/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_scheduler_production();
@@ -782,9 +782,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js
+  // node_modules/react-dom/cjs/react-dom.production.js
   var require_react_dom_production = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
+    "node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
       var React11 = require_react();
       function formatProdErrorMessage(code) {
@@ -939,9 +939,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js
+  // node_modules/react-dom/index.js
   var require_react_dom = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js"(exports, module) {
+    "node_modules/react-dom/index.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -965,9 +965,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js
+  // node_modules/react-dom/cjs/react-dom-client.production.js
   var require_react_dom_client_production = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
+    "node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
       var React11 = require_react();
@@ -14511,9 +14511,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js
+  // node_modules/react-dom/client.js
   var require_client = __commonJS({
-    "../../node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js"(exports, module) {
+    "node_modules/react-dom/client.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -14537,9 +14537,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js
+  // node_modules/react/cjs/react-jsx-runtime.production.js
   var require_react_jsx_runtime_production = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
+    "node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
@@ -14567,9 +14567,9 @@
     }
   });
 
-  // ../../node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js
+  // node_modules/react/jsx-runtime.js
   var require_jsx_runtime = __commonJS({
-    "../../node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js"(exports, module) {
+    "node_modules/react/jsx-runtime.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_jsx_runtime_production();
@@ -14579,7 +14579,7 @@
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts
   function loadAssetScript(owner, src, file, key) {
     return new Promise((resolve, reject) => {
       const script2 = owner.createElement("script");
@@ -14604,11 +14604,11 @@
     return frame.contentDocument;
   }
   var init_asset_script = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts"() {
+    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-script.ts"() {
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts
   function setGenuiAssetBase(baseURL) {
     embeddedAssetBase = new URL(baseURL, document.baseURI).href.replace(/\/?$/, "/");
   }
@@ -14636,7 +14636,7 @@
   }
   var PLUGIN_ID, ASSET_DIR, embeddedAssetBase, pending;
   var init_asset_loader = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts"() {
+    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/asset-loader.ts"() {
       init_asset_script();
       PLUGIN_ID = "@changfenhuang/dsh-genui";
       ASSET_DIR = `/plugins/${PLUGIN_ID}/assets`;
@@ -14644,7 +14644,7 @@
     }
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts
   var scene3d_lazy_exports = {};
   __export(scene3d_lazy_exports, {
     mountScene: () => mountScene
@@ -14654,7 +14654,7 @@
     return api.mountScene(container, scene);
   }
   var init_scene3d_lazy = __esm({
-    "../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts"() {
+    "../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/scene3d-lazy.ts"() {
       init_asset_loader();
     }
   });
@@ -14663,10 +14663,10 @@
   var import_react52 = __toESM(require_react(), 1);
   var import_client = __toESM(require_client(), 1);
 
-  // ../../packages/dsh-app-ui/src/AgentOutputView.tsx
+  // ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/AgentOutputView.tsx
   var import_react5 = __toESM(require_react(), 1);
 
-  // ../../packages/dsh-app-ui/src/dsh-process.ts
+  // ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/dsh-process.ts
   var import_react = __toESM(require_react(), 1);
   function activityOf(toolName) {
     const name = String(toolName ?? "").trim().toLowerCase();
@@ -15018,7 +15018,7 @@
     return items;
   }
 
-  // ../../packages/dsh-app-ui/src/icons.tsx
+  // ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/icons.tsx
   var import_jsx_runtime = __toESM(require_jsx_runtime(), 1);
   function QuietSpinner({ size: size2 = 14, className }) {
     const rays = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
@@ -15104,7 +15104,7 @@
     ] });
   }
 
-  // ../../packages/dsh-app-ui/src/MarkdownRich.tsx
+  // ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/MarkdownRich.tsx
   var import_react2 = __toESM(require_react(), 1);
   var import_jsx_runtime2 = __toESM(require_jsx_runtime(), 1);
   var VISUAL_FENCE_RE = /^(?:(dsh-ui)|visual(?:-(svg|html|diagram|chart|dsh-ui))?)(?:\s+(.*))?$/i;
@@ -15707,7 +15707,7 @@
     }) });
   }
 
-  // ../../packages/dsh-app-ui/src/SessionHistoryPanel.tsx
+  // ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/SessionHistoryPanel.tsx
   var import_react3 = __toESM(require_react(), 1);
   var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
   function formatSessionTitle(raw, fallback = "\u65B0\u5BF9\u8BDD") {
@@ -15725,10 +15725,10 @@
     return `${text2.slice(0, 47).trimEnd()}\u2026`;
   }
 
-  // ../../packages/dsh-app-ui/src/VoiceButton.tsx
+  // ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/VoiceButton.tsx
   var import_react4 = __toESM(require_react(), 1);
 
-  // ../../packages/dsh-app-ui/src/wav.ts
+  // ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/wav.ts
   var TARGET_SAMPLE_RATE = 16e3;
   var MIN_DURATION_SECONDS = 0.25;
   function downsampleFloat32(input, inputRate, targetRate = TARGET_SAMPLE_RATE) {
@@ -15900,7 +15900,7 @@
     };
   }
 
-  // ../../packages/dsh-app-ui/src/VoiceButton.tsx
+  // ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/VoiceButton.tsx
   var import_jsx_runtime4 = __toESM(require_jsx_runtime(), 1);
   var HOLD_THRESHOLD_MS = 320;
   var ERROR_AUTO_CLEAR_MS = 2800;
@@ -16323,7 +16323,7 @@
     ] });
   }
 
-  // ../../packages/dsh-app-ui/src/AgentOutputView.tsx
+  // ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/AgentOutputView.tsx
   var import_jsx_runtime5 = __toESM(require_jsx_runtime(), 1);
   function stripSystemReminders(text2, options) {
     let out = String(text2 ?? "");
@@ -16730,7 +16730,7 @@
     return result;
   }
 
-  // ../../packages/dsh-app-ui/src/CompactChatDock.tsx
+  // ../../../../../../../Code/dsh-app-center/packages/dsh-app-ui/src/CompactChatDock.tsx
   var import_react6 = __toESM(require_react(), 1);
   var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
   var MIN_TEXTAREA_H = 34;
@@ -17094,10 +17094,10 @@ ${trimmed2}`;
   // src/components/GenuiVisualBlock.tsx
   var import_react51 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
   var import_react8 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.mjs
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.mjs
   var ParseError = class _ParseError extends Error {
     // The underlying error message without any context added.
     constructor(message, token) {
@@ -31598,7 +31598,7 @@ ${trimmed2}`;
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.module.css
   var GenuiBlock_default = { "block": "g_a5a567_block", "panel": "g_a5a567_panel", "banner": "g_a5a567_banner", "nodeGate": "g_a5a567_nodeGate", "nodeGateReason": "g_a5a567_nodeGateReason", "col": "g_a5a567_col", "row": "g_a5a567_row", "wrap": "g_a5a567_wrap", "card": "g_a5a567_card", "stat": "g_a5a567_stat", "echartWrap": "g_a5a567_echartWrap", "grid": "g_a5a567_grid", "gridSpan": "g_a5a567_gridSpan", "spacer": "g_a5a567_spacer", "divider": "g_a5a567_divider", "label": "g_a5a567_label", "dividerLabeled": "g_a5a567_dividerLabeled", "dividerLabelText": "g_a5a567_dividerLabelText", "chart": "g_a5a567_chart", "lineChart": "g_a5a567_lineChart", "donut": "g_a5a567_donut", "hbars": "g_a5a567_hbars", "cardTitle": "g_a5a567_cardTitle", "eyebrow": "g_a5a567_eyebrow", "cardEyebrow": "g_a5a567_cardEyebrow", "text": "g_a5a567_text", "h1": "g_a5a567_h1", "h2": "g_a5a567_h2", "h3": "g_a5a567_h3", "body": "g_a5a567_body", "muted": "g_a5a567_muted", "caption": "g_a5a567_caption", "display": "g_a5a567_display", "center": "g_a5a567_center", "left": "g_a5a567_left", "right": "g_a5a567_right", "button": "g_a5a567_button", "primary": "g_a5a567_primary", "danger": "g_a5a567_danger", "success": "g_a5a567_success", "ghost": "g_a5a567_ghost", "full": "g_a5a567_full", "small": "g_a5a567_small", "field": "g_a5a567_field", "input": "g_a5a567_input", "select": "g_a5a567_select", "radio": "g_a5a567_radio", "checkbox": "g_a5a567_checkbox", "link": "g_a5a567_link", "linkText": "g_a5a567_linkText", "media": "g_a5a567_media", "mediaLabel": "g_a5a567_mediaLabel", "mediaCaption": "g_a5a567_mediaCaption", "mediaPlayer": "g_a5a567_mediaPlayer", "videoPlayer": "g_a5a567_videoPlayer", "mediaError": "g_a5a567_mediaError", "hero": "g_a5a567_hero", "heroSuccess": "g_a5a567_heroSuccess", "heroWarning": "g_a5a567_heroWarning", "heroDanger": "g_a5a567_heroDanger", "heroLabel": "g_a5a567_heroLabel", "heroTop": "g_a5a567_heroTop", "heroValue": "g_a5a567_heroValue", "heroUnit": "g_a5a567_heroUnit", "heroSpark": "g_a5a567_heroSpark", "heroTitle": "g_a5a567_heroTitle", "heroSubtitle": "g_a5a567_heroSubtitle", "ts": "g_a5a567_ts", "inlineCode": "g_a5a567_inlineCode", "inlineStrong": "g_a5a567_inlineStrong", "inlineMark": "g_a5a567_inlineMark", "inlineLink": "g_a5a567_inlineLink", "inlineFileLink": "g_a5a567_inlineFileLink", "badge": "g_a5a567_badge", "warn": "g_a5a567_warn", "accent": "g_a5a567_accent", "statSpark": "g_a5a567_statSpark", "statHero": "g_a5a567_statHero", "statValue": "g_a5a567_statValue", "statLabel": "g_a5a567_statLabel", "statUnit": "g_a5a567_statUnit", "statDelta": "g_a5a567_statDelta", "up": "g_a5a567_up", "down": "g_a5a567_down", "progress": "g_a5a567_progress", "progressRow": "g_a5a567_progressRow", "track": "g_a5a567_track", "fill": "g_a5a567_fill", "list": "g_a5a567_list", "li": "g_a5a567_li", "liTitle": "g_a5a567_liTitle", "liDesc": "g_a5a567_liDesc", "tableWrap": "g_a5a567_tableWrap", "table": "g_a5a567_table", "tableWrapProse": "g_a5a567_tableWrapProse", "tdNum": "g_a5a567_tdNum", "tdNumNowrap": "g_a5a567_tdNumNowrap", "thNum": "g_a5a567_thNum", "tdDelta": "g_a5a567_tdDelta", "tdDeltaUp": "g_a5a567_tdDeltaUp", "tdDeltaDown": "g_a5a567_tdDeltaDown", "tdMultiline": "g_a5a567_tdMultiline", "tdCode": "g_a5a567_tdCode", "markdown": "g_a5a567_markdown", "detailRow": "g_a5a567_detailRow", "calloutBody": "g_a5a567_calloutBody", "kvValue": "g_a5a567_kvValue", "tlDesc": "g_a5a567_tlDesc", "detailBody": "g_a5a567_detailBody", "accBody": "g_a5a567_accBody", "ringLabel": "g_a5a567_ringLabel", "ringSub": "g_a5a567_ringSub", "calloutTitle": "g_a5a567_calloutTitle", "stepTitle": "g_a5a567_stepTitle", "stepDesc": "g_a5a567_stepDesc", "kvKey": "g_a5a567_kvKey", "tlTitle": "g_a5a567_tlTitle", "tlTime": "g_a5a567_tlTime", "accTitle": "g_a5a567_accTitle", "fieldLabel": "g_a5a567_fieldLabel", "switchLabel": "g_a5a567_switchLabel", "tab": "g_a5a567_tab", "badgeLabel": "g_a5a567_badgeLabel", "gradeQ": "g_a5a567_gradeQ", "gradeAns": "g_a5a567_gradeAns", "gradeRight": "g_a5a567_gradeRight", "gradeExp": "g_a5a567_gradeExp", "quizQuestion": "g_a5a567_quizQuestion", "quizFeedback": "g_a5a567_quizFeedback", "quizExplanation": "g_a5a567_quizExplanation", "thSort": "g_a5a567_thSort", "thSortMark": "g_a5a567_thSortMark", "chartBody": "g_a5a567_chartBody", "chartYAxis": "g_a5a567_chartYAxis", "chartYTick": "g_a5a567_chartYTick", "chartPlot": "g_a5a567_chartPlot", "baseline": "g_a5a567_baseline", "gridline": "g_a5a567_gridline", "chartLabels": "g_a5a567_chartLabels", "chartLegend": "g_a5a567_chartLegend", "legendItem": "g_a5a567_legendItem", "legendSwatch": "g_a5a567_legendSwatch", "lineArea": "g_a5a567_lineArea", "chartTip": "g_a5a567_chartTip", "chartTipRow": "g_a5a567_chartTipRow", "chartTipValue": "g_a5a567_chartTipValue", "stackValue": "g_a5a567_stackValue", "barCol": "g_a5a567_barCol", "barValue": "g_a5a567_barValue", "stack": "g_a5a567_stack", "stackSeg": "g_a5a567_stackSeg", "barFill": "g_a5a567_barFill", "barLabel": "g_a5a567_barLabel", "tabs": "g_a5a567_tabs", "tabBar": "g_a5a567_tabBar", "tabActive": "g_a5a567_tabActive", "avatar": "g_a5a567_avatar", "callout": "g_a5a567_callout", "calloutInfo": "g_a5a567_calloutInfo", "calloutSuccess": "g_a5a567_calloutSuccess", "calloutWarning": "g_a5a567_calloutWarning", "calloutError": "g_a5a567_calloutError", "steps": "g_a5a567_steps", "step": "g_a5a567_step", "stepDone": "g_a5a567_stepDone", "stepActive": "g_a5a567_stepActive", "stepMarker": "g_a5a567_stepMarker", "stepContent": "g_a5a567_stepContent", "keyvalue": "g_a5a567_keyvalue", "kvRow": "g_a5a567_kvRow", "jsonScalar": "g_a5a567_jsonScalar", "linePath": "g_a5a567_linePath", "lineDot": "g_a5a567_lineDot", "lineGrid": "g_a5a567_lineGrid", "lineGridAxis": "g_a5a567_lineGridAxis", "lineTick": "g_a5a567_lineTick", "lineLabel": "g_a5a567_lineLabel", "lineLabels": "g_a5a567_lineLabels", "groupedBars": "g_a5a567_groupedBars", "groupedBar": "g_a5a567_groupedBar", "groupValue": "g_a5a567_groupValue", "groupedFill": "g_a5a567_groupedFill", "donutTrack": "g_a5a567_donutTrack", "donutSeg": "g_a5a567_donutSeg", "donutTotal": "g_a5a567_donutTotal", "donutTotalLabel": "g_a5a567_donutTotalLabel", "donutLegend": "g_a5a567_donutLegend", "donutPct": "g_a5a567_donutPct", "ring": "g_a5a567_ring", "ringTrack": "g_a5a567_ringTrack", "ringFill": "g_a5a567_ringFill", "ringValue": "g_a5a567_ringValue", "ringMeta": "g_a5a567_ringMeta", "targetMark": "g_a5a567_targetMark", "filterRow": "g_a5a567_filterRow", "filterHint": "g_a5a567_filterHint", "export": "g_a5a567_export", "tableTools": "g_a5a567_tableTools", "tableTool": "g_a5a567_tableTool", "details": "g_a5a567_details", "detailCell": "g_a5a567_detailCell", "detailToggle": "g_a5a567_detailToggle", "detailContent": "g_a5a567_detailContent", "detailChevron": "g_a5a567_detailChevron", "groupRow": "g_a5a567_groupRow", "groupToggle": "g_a5a567_groupToggle", "groupLabel": "g_a5a567_groupLabel", "groupChevron": "g_a5a567_groupChevron", "groupCount": "g_a5a567_groupCount", "groupChild": "g_a5a567_groupChild", "cardInfo": "g_a5a567_cardInfo", "cardSuccess": "g_a5a567_cardSuccess", "cardWarning": "g_a5a567_cardWarning", "cardDanger": "g_a5a567_cardDanger", "horizontal": "g_a5a567_horizontal", "hbarRow": "g_a5a567_hbarRow", "hbarLabel": "g_a5a567_hbarLabel", "hbarTracks": "g_a5a567_hbarTracks", "hbarSeg": "g_a5a567_hbarSeg", "hbarTrack": "g_a5a567_hbarTrack", "hbarFill": "g_a5a567_hbarFill", "hbarValue": "g_a5a567_hbarValue", "tsx": "g_a5a567_tsx", "cellBadge": "g_a5a567_cellBadge", "cellSpark": "g_a5a567_cellSpark", "cellRing": "g_a5a567_cellRing", "cellRingText": "g_a5a567_cellRingText", "cellIndex": "g_a5a567_cellIndex", "cellBar": "g_a5a567_cellBar", "cellBarFill": "g_a5a567_cellBarFill", "cellBarText": "g_a5a567_cellBarText", "fieldGroup": "g_a5a567_fieldGroup", "submitRow": "g_a5a567_submitRow", "submit": "g_a5a567_submit", "submitHint": "g_a5a567_submitHint", "btnSent": "g_a5a567_btnSent", "gradeWrap": "g_a5a567_gradeWrap", "gradeScore": "g_a5a567_gradeScore", "gradeScoreValue": "g_a5a567_gradeScoreValue", "gradeScoreLabel": "g_a5a567_gradeScoreLabel", "gradeList": "g_a5a567_gradeList", "gradeItem": "g_a5a567_gradeItem", "gradeItemOk": "g_a5a567_gradeItemOk", "gradeItemNo": "g_a5a567_gradeItemNo", "gradeTag": "g_a5a567_gradeTag", "switchRow": "g_a5a567_switchRow", "switch": "g_a5a567_switch", "switchOn": "g_a5a567_switchOn", "switchKnob": "g_a5a567_switchKnob", "sliderRow": "g_a5a567_sliderRow", "sliderInput": "g_a5a567_sliderInput", "sliderValue": "g_a5a567_sliderValue", "textarea": "g_a5a567_textarea", "accordion": "g_a5a567_accordion", "accItem": "g_a5a567_accItem", "accHead": "g_a5a567_accHead", "accChevron": "g_a5a567_accChevron", "copyChip": "g_a5a567_copyChip", "copyChipDone": "g_a5a567_copyChipDone", "copyExpandable": "g_a5a567_copyExpandable", "copyControls": "g_a5a567_copyControls", "copyPreview": "g_a5a567_copyPreview", "copyPreviewHint": "g_a5a567_copyPreviewHint", "mermaid": "g_a5a567_mermaid", "mermaidFallback": "g_a5a567_mermaidFallback", "mermaidErr": "g_a5a567_mermaidErr", "mermaidHint": "g_a5a567_mermaidHint", "diagramNode": "g_a5a567_diagramNode", "diagramDetails": "g_a5a567_diagramDetails", "diagramDetailsHeading": "g_a5a567_diagramDetailsHeading", "scene3dWrap": "g_a5a567_scene3dWrap", "echartTitle": "g_a5a567_echartTitle", "echartCanvas": "g_a5a567_echartCanvas", "echartHint": "g_a5a567_echartHint", "echartFallback": "g_a5a567_echartFallback", "echartErr": "g_a5a567_echartErr", "scene3dTitle": "g_a5a567_scene3dTitle", "scene3dCanvas": "g_a5a567_scene3dCanvas", "scene3dHint": "g_a5a567_scene3dHint", "timeline": "g_a5a567_timeline", "tlItem": "g_a5a567_tlItem", "tlRail": "g_a5a567_tlRail", "tlDot": "g_a5a567_tlDot", "tlLine": "g_a5a567_tlLine", "tlBody": "g_a5a567_tlBody", "tlHead": "g_a5a567_tlHead", "fileTree": "g_a5a567_fileTree", "ftChildren": "g_a5a567_ftChildren", "ftRow": "g_a5a567_ftRow", "ftGuide": "g_a5a567_ftGuide", "ftChevron": "g_a5a567_ftChevron", "ftGlyph": "g_a5a567_ftGlyph", "ftGlyphDir": "g_a5a567_ftGlyphDir", "ftName": "g_a5a567_ftName", "ftDir": "g_a5a567_ftDir", "ftNameBtn": "g_a5a567_ftNameBtn", "breadcrumb": "g_a5a567_breadcrumb", "bcItem": "g_a5a567_bcItem", "bcText": "g_a5a567_bcText", "bcCurrent": "g_a5a567_bcCurrent", "bcSep": "g_a5a567_bcSep", "skeleton": "g_a5a567_skeleton", "skeletonTitle": "g_a5a567_skeletonTitle", "skeletonBars": "g_a5a567_skeletonBars", "skeletonBlock": "g_a5a567_skeletonBlock", "skeletonHeading": "g_a5a567_skeletonHeading", "skeletonRows": "g_a5a567_skeletonRows", "skeletonTable": "g_a5a567_skeletonTable", "skeletonRowHead": "g_a5a567_skeletonRowHead", "skeletonRow": "g_a5a567_skeletonRow", "skeletonChart": "g_a5a567_skeletonChart", "skeletonAxis": "g_a5a567_skeletonAxis", "skeletonStat": "g_a5a567_skeletonStat", "skeletonDiagram": "g_a5a567_skeletonDiagram", "skeletonLink": "g_a5a567_skeletonLink", "skeletonMedia": "g_a5a567_skeletonMedia", "skeletonInline": "g_a5a567_skeletonInline", "skeletonDonut": "g_a5a567_skeletonDonut", "skeletonRing": "g_a5a567_skeletonRing", "skeletonLegend": "g_a5a567_skeletonLegend", "skeletonControl": "g_a5a567_skeletonControl", "skeletonRule": "g_a5a567_skeletonRule", "reveal": "g_a5a567_reveal", "panelBody": "g_a5a567_panelBody", "visuallyHidden": "g_a5a567_visuallyHidden", "quiz": "g_a5a567_quiz", "quizOptions": "g_a5a567_quizOptions", "quizOpt": "g_a5a567_quizOpt", "quizRetry": "g_a5a567_quizRetry", "resetBtn": "g_a5a567_resetBtn", "playBtn": "g_a5a567_playBtn", "panelToggle": "g_a5a567_panelToggle", "panelTpl": "g_a5a567_panelTpl", "panelClose": "g_a5a567_panelClose", "quizOptCorrect": "g_a5a567_quizOptCorrect", "quizOptWrong": "g_a5a567_quizOptWrong", "quizOptReveal": "g_a5a567_quizOptReveal", "quizMarker": "g_a5a567_quizMarker", "quizResult": "g_a5a567_quizResult", "quizCorrectMsg": "g_a5a567_quizCorrectMsg", "quizWrongMsg": "g_a5a567_quizWrongMsg", "tool": "g_a5a567_tool", "toolFallback": "g_a5a567_toolFallback", "toolFallbackTitle": "g_a5a567_toolFallbackTitle", "toolFallbackMeta": "g_a5a567_toolFallbackMeta", "panelHeader": "g_a5a567_panelHeader", "panelTplActive": "g_a5a567_panelTplActive", "panelOnboard": "g_a5a567_panelOnboard", "panelOnboardText": "g_a5a567_panelOnboardText", "panelFlash": "g_a5a567_panelFlash", "panelHint": "g_a5a567_panelHint", "achToasts": "g_a5a567_achToasts", "achToast": "g_a5a567_achToast", "achToastBadge": "g_a5a567_achToastBadge", "achToastBody": "g_a5a567_achToastBody", "achToastName": "g_a5a567_achToastName", "achToastDesc": "g_a5a567_achToastDesc", "panelBadge": "g_a5a567_panelBadge", "panelTitle": "g_a5a567_panelTitle", "panelChevron": "g_a5a567_panelChevron", "panelResizeHandle": "g_a5a567_panelResizeHandle", "panelResizeHandleActive": "g_a5a567_panelResizeHandleActive", "inlineMath": "g_a5a567_inlineMath", "iconNode": "g_a5a567_iconNode", "iconDot": "g_a5a567_iconDot", "blocksFigure": "g_a5a567_blocksFigure", "blocksTitle": "g_a5a567_blocksTitle", "blocksRows": "g_a5a567_blocksRows", "blocksRowLabel": "g_a5a567_blocksRowLabel", "blocksRow": "g_a5a567_blocksRow", "blocksCells": "g_a5a567_blocksCells", "blocksCell": "g_a5a567_blocksCell", "blocksGap": "g_a5a567_blocksGap", "blocksGapPad": "g_a5a567_blocksGapPad", "blocksCaption": "g_a5a567_blocksCaption", "blocksCellWrap": "g_a5a567_blocksCellWrap", "blocksSub": "g_a5a567_blocksSub", "blocksCellOutline": "g_a5a567_blocksCellOutline", "justify": "g_a5a567_justify", "justifyCenter": "g_a5a567_justifyCenter", "justifyEnd": "g_a5a567_justifyEnd", "justifyBetween": "g_a5a567_justifyBetween", "flat": "g_a5a567_flat", "cardFlat": "g_a5a567_cardFlat", "cardFlatText": "g_a5a567_cardFlatText", "mono": "g_a5a567_mono", "textMono": "g_a5a567_textMono", "tone": "g_a5a567_tone", "arrow": "g_a5a567_arrow", "arrowLabel": "g_a5a567_arrowLabel", "blocksCellPlain": "g_a5a567_blocksCellPlain" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/value-utils.ts
   function inEnum(value, values) {
     return typeof value === "string" && values.includes(value);
   }
@@ -31642,7 +31642,7 @@ ${trimmed2}`;
     return value === void 0 ? {} : { [key]: value };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/file-link.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/file-link.ts
   function parseFileLink(value) {
     if (value.length > 2048) return void 0;
     const hash = value.indexOf("#");
@@ -31671,7 +31671,7 @@ ${trimmed2}`;
     return file === void 0 ? { type: "invalid" } : { type: "file", file };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/file-link-context.tsx
   var import_react7 = __toESM(require_react(), 1);
   var FileLinkOpenContext = (0, import_react7.createContext)(void 0);
   function FileLink({ path: path2, line, label, children }) {
@@ -31689,7 +31689,7 @@ ${trimmed2}`;
     }, children);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/inline.ts
   function InlineMath({ source, display }) {
     const ref = (0, import_react8.useRef)(null);
     (0, import_react8.useLayoutEffect)(() => {
@@ -31791,10 +31791,10 @@ ${trimmed2}`;
     return out.length === 0 ? text2 : out;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
   var import_react9 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/limits.ts
   var GENUI_LIMITS = {
     /** Maximum nesting depth of the component tree. */
     maxDepth: 8,
@@ -31880,7 +31880,7 @@ ${trimmed2}`;
     maxJsonDepth: 32
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/schema.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/schema.ts
   var WHEN_OPS = ["eq", "neq", "in", "not-in", "gt", "gte", "lt", "lte", "empty", "not-empty", "checked"];
   var TEXT_SIZES = ["display", "h1", "h2", "h3", "body", "muted", "caption"];
   var TEXT_ALIGNS = ["left", "center", "right"];
@@ -32388,7 +32388,7 @@ ${trimmed2}`;
     return Object.hasOwn(COMPONENT_SCHEMAS, type) ? COMPONENT_SCHEMAS[type] : void 0;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/spec.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/spec.ts
   var GENUI_COMPUTED_CELL = Symbol("dsh-genui-computed-cell");
   var GENUI_CHECKBOX_VALUE = Symbol("dsh-genui-checkbox-value");
   function isComponentRoot(value) {
@@ -32414,7 +32414,7 @@ ${trimmed2}`;
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/table-details.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/table-details.ts
   function prepareTableRows(table, onRowsTruncated) {
     const declaredColumns = table.columns;
     const columnsSpecified = Array.isArray(declaredColumns) && declaredColumns.length > 0;
@@ -32537,7 +32537,7 @@ ${trimmed2}`;
     return JSON.stringify(value);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/walk-spec.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/walk-spec.ts
   function walkGenuiNodes(spec, visitor) {
     const walk = (nodes, path2, depth, ancestorConditions) => {
       if (depth > GENUI_LIMITS.maxDepth) return;
@@ -32581,7 +32581,7 @@ ${trimmed2}`;
     walk(spec.items, "items", 0, []);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/copy-preview-state.ts
   var CopyPreviewContext = (0, import_react9.createContext)(void 0);
   function useCopyPreviewState(spec) {
     const paths = (0, import_react9.useMemo)(() => {
@@ -32609,10 +32609,10 @@ ${trimmed2}`;
     return (0, import_react9.useMemo)(() => ({ expanded, toggle }), [expanded, toggle]);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
   var import_react49 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/action-context.ts
   var import_react10 = __toESM(require_react(), 1);
   var localContext = (0, import_react10.createContext)(void 0);
   var GenuiActionContext = localContext;
@@ -32624,7 +32624,7 @@ ${trimmed2}`;
     return (0, import_react10.useContext)(GenuiSessionContext);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/interaction-store.ts
   var STORE_KEY = "dsh.genui.interaction";
   var MAX_BLOCKS = 200;
   function emptyStore() {
@@ -32667,7 +32667,7 @@ ${trimmed2}`;
     writeStore({ order, blocks });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/shared/usage.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/shared/usage.ts
   var CLIENT_METRICS = /* @__PURE__ */ new Set([
     "effect.visible",
     "effect.streamed",
@@ -32736,16 +32736,16 @@ ${trimmed2}`;
     ...Array.from(GENUI_NATIVE_TYPES, (type) => "control." + type)
   ]);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/usage.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/usage.ts
   var record;
   function track(metric) {
     if (record && CLIENT_METRICS.has(metric)) record(metric);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
   var import_react11 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/en.ts
   var EN = {
     "map.title": "Locations",
     "map.canvas": "Interactive map",
@@ -33305,7 +33305,7 @@ ${trimmed2}`;
     "settings.mermaidSizeInvalid": "Height must be {minHeight}\u2013{maxHeight} px and max width {minWidth}\u2013{maxWidth} px."
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/zh.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/zh.ts
   var ZH = {
     "map.title": "\u5730\u70B9",
     "map.canvas": "\u4EA4\u4E92\u5730\u56FE",
@@ -33862,7 +33862,7 @@ ${trimmed2}`;
     "settings.mermaidSizeInvalid": "\u9AD8\u5EA6\u9700\u5728 {minHeight}\u2013{maxHeight} px\u3001\u6700\u5927\u5BBD\u5EA6\u9700\u5728 {minWidth}\u2013{maxWidth} px \u4E4B\u95F4\u3002"
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/runtime.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/runtime.ts
   var FALLBACK_LOCALE = "en";
   var LOCALE_IDS = ["en", "zh"];
   var DICTS = { en: EN, zh: ZH };
@@ -33908,7 +33908,7 @@ ${trimmed2}`;
     return interpolate(template, params);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/i18n/index.ts
   function useT() {
     (0, import_react11.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
     return t;
@@ -33917,7 +33917,7 @@ ${trimmed2}`;
     return (0, import_react11.useSyncExternalStore)(subscribeLocale, getLocaleRevision, getLocaleRevision);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/achievements.ts
   function emptyState() {
     return { fences: 0, panels: 0, interactions: 0, templates: 0, charts: 0, advanced: 0 };
   }
@@ -33980,7 +33980,7 @@ ${trimmed2}`;
     return ACHIEVEMENTS.filter((a) => unlocked[a.id] === void 0 && a.check(state));
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/achievement-store.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/achievement-store.ts
   var STORE_KEY2 = "dsh.genui.achievements";
   var SEEN_KEY = "dsh.genui.achievements.seen";
   var SEEN_MAX = 200;
@@ -34058,10 +34058,10 @@ ${trimmed2}`;
     applyDelta({ interactions: store.state.interactions + 1 });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
   var import_react48 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/conditions.ts
   function readValue(field, state) {
     if (state.conditionHidden?.has(field)) return void 0;
     const inFields = Object.hasOwn(state.fields, field) ? state.fields[field] : void 0;
@@ -34201,13 +34201,13 @@ ${trimmed2}`;
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/media-overrides.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/media-overrides.ts
   var overrides;
   function genuiMediaSrc(src) {
     return overrides?.get(src) ?? src;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/basic.tsx
   var import_react12 = __toESM(require_react(), 1);
   var import_jsx_runtime7 = __toESM(require_jsx_runtime(), 1);
   var AVATAR_COLORS = [
@@ -34299,16 +34299,16 @@ ${trimmed2}`;
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/card-result.ts
   var import_react13 = __toESM(require_react(), 1);
   var CardResult = (0, import_react13.createContext)(() => {
   });
   var useCardResult = () => (0, import_react13.useContext)(CardResult);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
   var import_react14 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/table-export.ts
   function tableCellText(value) {
     if (value !== null && typeof value === "object" && Object.hasOwn(value, GENUI_COMPUTED_CELL)) {
       return value.formatted;
@@ -34330,7 +34330,7 @@ ${trimmed2}`;
     return rows.map((row) => row.map(cell).join(",")).join("\n");
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/charts.tsx
   var import_jsx_runtime8 = __toESM(require_jsx_runtime(), 1);
   var CHART_COLORS = [
     "var(--dsw-static-deepseek-400)",
@@ -35079,10 +35079,10 @@ ${trimmed2}`;
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
   var import_react15 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/safe-math.ts
   var SAFE_MATH_LIMITS = {
     maxExpressionLength: 512,
     maxDepth: 32
@@ -35353,7 +35353,7 @@ ${trimmed2}`;
     return points;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/date-picker.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/date-picker.ts
   function isIsoDate(value) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000-")) return false;
     const parsed = /* @__PURE__ */ new Date(`${value}T00:00:00.000Z`);
@@ -35369,7 +35369,7 @@ ${trimmed2}`;
     return true;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/submission-registry.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/submission-registry.ts
   function isGroupedMultiChoice(node) {
     return node.group !== void 0 && node.mode === "multi" && node.answer === void 0;
   }
@@ -35507,7 +35507,7 @@ ${trimmed2}`;
     return { scope, answered, total, localGradeEligible, hasOutOfScopePayload };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/forms.tsx
   var import_jsx_runtime9 = __toESM(require_jsx_runtime(), 1);
   function RadioNode({ node, onAction, answers }) {
     const action = node.action;
@@ -35926,7 +35926,7 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/checkbox.tsx
   var import_react16 = __toESM(require_react(), 1);
   var import_jsx_runtime10 = __toESM(require_jsx_runtime(), 1);
   function CheckboxNode({ node, onAction, answers }) {
@@ -35962,13 +35962,13 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
   var import_react20 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.module.css
   var mermaid_zoom_default = { "host": "g_bda4da_host", "markdown": "g_bda4da_markdown", "surface": "g_bda4da_surface", "frame": "g_bda4da_frame", "diagram": "g_bda4da_diagram", "module": "g_bda4da_module", "css": "g_bda4da_css", "mermaid": "g_bda4da_mermaid", "opener": "g_bda4da_opener", "expand": "g_bda4da_expand", "dialog": "g_bda4da_dialog", "fullscreenHost": "g_bda4da_fullscreenHost", "shell": "g_bda4da_shell", "fullscreen": "g_bda4da_fullscreen", "head": "g_bda4da_head", "stage": "g_bda4da_stage", "hint": "g_bda4da_hint", "title": "g_bda4da_title", "tools": "g_bda4da_tools", "tool": "g_bda4da_tool", "close": "g_bda4da_close" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/mermaid-zoom.tsx
   var import_react17 = __toESM(require_react(), 1);
   var import_jsx_runtime11 = __toESM(require_jsx_runtime(), 1);
   var STEP = 1.25;
@@ -36230,7 +36230,7 @@ ${trimmed2}`;
     );
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-lazy.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-lazy.ts
   init_asset_loader();
   var jobs = [];
   var active2 = false;
@@ -36320,13 +36320,13 @@ ${trimmed2}`;
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
   var import_react18 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.module.css
   var PlotBlock_default = { "module": "g_a03e72_module", "css": "g_a03e72_css", "block": "g_a03e72_block", "title": "g_a03e72_title", "gridLine": "g_a03e72_gridLine", "axis": "g_a03e72_axis", "tick": "g_a03e72_tick", "line": "g_a03e72_line", "area": "g_a03e72_area", "scatterDot": "g_a03e72_scatterDot", "legend": "g_a03e72_legend", "legendItem": "g_a03e72_legendItem", "legendSwatch": "g_a03e72_legendSwatch", "empty": "g_a03e72_empty", "emptyRow": "g_a03e72_emptyRow", "surface": "g_a03e72_surface", "plotTools": "g_a03e72_plotTools", "plotHint": "g_a03e72_plotHint", "plotReset": "g_a03e72_plotReset", "sliders": "g_a03e72_sliders", "sliderRow": "g_a03e72_sliderRow", "sliderName": "g_a03e72_sliderName", "slider": "g_a03e72_slider", "sliderValue": "g_a03e72_sliderValue", "animBar": "g_a03e72_animBar", "playBtn": "g_a03e72_playBtn", "animTrack": "g_a03e72_animTrack", "animFill": "g_a03e72_animFill", "resetBtn": "g_a03e72_resetBtn", "slidersHead": "g_a03e72_slidersHead", "slidersTitle": "g_a03e72_slidersTitle" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/PlotBlock.tsx
   var import_jsx_runtime12 = __toESM(require_jsx_runtime(), 1);
   var PLOT_COLORS = [
     "var(--dsw-static-deepseek-400)",
@@ -36676,7 +36676,7 @@ ${trimmed2}`;
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/primitive-labels.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/primitive-labels.ts
   function diffBlockLabels() {
     const labels = {
       copy: t("label.copy"),
@@ -36725,10 +36725,10 @@ ${trimmed2}`;
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
   var import_react19 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/shared/mermaid-size.ts
   var DEFAULT_MERMAID_HEIGHT_MODE = "auto";
   var DEFAULT_MERMAID_HEIGHT = 520;
   var DEFAULT_MERMAID_OVERFLOW = "scroll";
@@ -36740,7 +36740,7 @@ ${trimmed2}`;
     maxWidth: DEFAULT_MERMAID_MAX_WIDTH
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/mermaid-config.ts
   var current = DEFAULT_MERMAID_SIZE;
   var listeners3 = /* @__PURE__ */ new Set();
   function useMermaidSizeConfig() {
@@ -36754,7 +36754,7 @@ ${trimmed2}`;
     );
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/advanced.tsx
   var import_jsx_runtime13 = __toESM(require_jsx_runtime(), 1);
   var CALLOUT_TONES2 = {
     info: GenuiBlock_default.calloutInfo,
@@ -37330,10 +37330,10 @@ ${trimmed2}`;
     ] }, i)) });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
   var import_react21 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/geometry.ts
   var R = 8;
   var EDGE_LABEL_FONT_SIZE = 8;
   var EDGE_LABEL_LETTER_SPACING = 0.5;
@@ -37541,7 +37541,7 @@ ${trimmed2}`;
     return { d: roundedPath(points), labelCx: (a.x + b.x) / 2, labelCy: (a.y + b.y) / 2 };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/layout.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/layout.ts
   var COORDINATE_KINDS = [
     "architecture",
     "it-state",
@@ -37949,7 +37949,7 @@ ${trimmed2}`;
     return { nodes: placed, edges: edgesOut, width, height };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/theme.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/theme.ts
   var LIGHT = {
     paper: "#f5f5f5",
     paper2: "#ececec",
@@ -38049,7 +38049,7 @@ ${trimmed2}`;
     });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/diagram/index.tsx
   var import_jsx_runtime14 = __toESM(require_jsx_runtime(), 1);
   var FONT_SANS = "'Geist', -apple-system, 'Segoe UI', sans-serif";
   var FONT_MONO = "'Geist Mono', ui-monospace, 'SF Mono', monospace";
@@ -38365,13 +38365,13 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_react22 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.module.css
   var image_default = { "module": "g_5eb441_module", "css": "g_5eb441_css", "zoom": "g_5eb441_zoom", "expand": "g_5eb441_expand", "dialog": "g_5eb441_dialog", "dialogHead": "g_5eb441_dialogHead", "dialogTitle": "g_5eb441_dialogTitle", "dialogClose": "g_5eb441_dialogClose", "frame": "g_5eb441_frame", "image": "g_5eb441_image", "dialogCaption": "g_5eb441_dialogCaption" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image.tsx
   var import_jsx_runtime15 = __toESM(require_jsx_runtime(), 1);
   function ImageNode({ node }) {
     const t2 = useT();
@@ -38483,10 +38483,10 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
   var import_react24 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/qrcode.react@4.2.0_react@19.3.1/node_modules/qrcode.react/lib/esm/index.js
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/qrcode.react@4.2.0_react@19.3.1/node_modules/qrcode.react/lib/esm/index.js
   var import_react23 = __toESM(require_react(), 1);
   var __defProp2 = Object.defineProperty;
   var __getOwnPropSymbols = Object.getOwnPropertySymbols;
@@ -39360,14 +39360,14 @@ ${trimmed2}`;
       calculatedImageSettings
     };
   }
-  var SUPPORTS_PATH2D = function() {
+  var SUPPORTS_PATH2D = (function() {
     try {
       new Path2D().addPath(new Path2D());
     } catch (e) {
       return false;
     }
     return true;
-  }();
+  })();
   var QRCodeCanvas = import_react23.default.forwardRef(
     function QRCodeCanvas2(props, forwardedRef) {
       const _a = props, {
@@ -39591,7 +39591,7 @@ ${trimmed2}`;
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.module.css
   var qrcode_default = { "figure": "g_796dcb_figure", "frame": "g_796dcb_frame", "svg": "g_796dcb_svg", "loading": "g_796dcb_loading", "locked": "g_796dcb_locked", "note": "g_796dcb_note", "error": "g_796dcb_error", "message": "g_796dcb_message", "approve": "g_796dcb_approve" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/qrcode.tsx
   var import_jsx_runtime16 = __toESM(require_jsx_runtime(), 1);
   var MINT_ROUTE = "/api/genui/qr/mint";
   var MIN_SIZE = 64;
@@ -39667,13 +39667,13 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_react25 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gallery.module.css
   var gallery_default = { "gallery": "g_477e83_gallery", "header": "g_477e83_header", "lightboxFooter": "g_477e83_lightboxFooter", "title": "g_477e83_title", "controls": "g_477e83_controls", "carouselControls": "g_477e83_carouselControls", "trackWrap": "g_477e83_trackWrap", "control": "g_477e83_control", "carouselControl": "g_477e83_carouselControl", "previous": "g_477e83_previous", "next": "g_477e83_next", "thumbnail": "g_477e83_thumbnail", "track": "g_477e83_track", "slide": "g_477e83_slide", "empty": "g_477e83_empty", "position": "g_477e83_position", "imageGrid": "g_477e83_imageGrid", "imageTile": "g_477e83_imageTile", "thumbnailImage": "g_477e83_thumbnailImage", "expandHint": "g_477e83_expandHint", "caption": "g_477e83_caption", "imageError": "g_477e83_imageError", "dialog": "g_477e83_dialog", "expandedFigure": "g_477e83_expandedFigure", "expandedFrame": "g_477e83_expandedFrame", "expandedImage": "g_477e83_expandedImage" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/carousel.tsx
   var import_jsx_runtime17 = __toESM(require_jsx_runtime(), 1);
   function CarouselNode({ node, children }) {
     const t2 = useT();
@@ -39791,7 +39791,7 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/image-group.tsx
   var import_react26 = __toESM(require_react(), 1);
   var import_jsx_runtime18 = __toESM(require_jsx_runtime(), 1);
   function entriesOf(items) {
@@ -39972,13 +39972,13 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
   var import_react27 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.module.css
   var compare_default = { "compare": "g_bff19b_compare", "title": "g_bff19b_title", "grid": "g_bff19b_grid", "stack": "g_bff19b_stack", "panel": "g_bff19b_panel", "frame": "g_bff19b_frame", "slider": "g_bff19b_slider", "hit": "g_bff19b_hit", "image": "g_bff19b_image", "broken": "g_bff19b_broken", "chip": "g_bff19b_chip", "chipLeft": "g_bff19b_chipLeft", "chipRight": "g_bff19b_chipRight", "expand": "g_bff19b_expand", "caption": "g_bff19b_caption", "srOnly": "g_bff19b_srOnly", "captions": "g_bff19b_captions", "sliderImage": "g_bff19b_sliderImage", "divider": "g_bff19b_divider", "knob": "g_bff19b_knob", "range": "g_bff19b_range", "dialog": "g_bff19b_dialog", "dialogHead": "g_bff19b_dialogHead", "close": "g_bff19b_close", "expandedFrame": "g_bff19b_expandedFrame" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/compare.tsx
   var import_jsx_runtime19 = __toESM(require_jsx_runtime(), 1);
   var MIN_HEIGHT = 120;
   var MAX_HEIGHT = 640;
@@ -40152,13 +40152,13 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
   var import_react28 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.module.css
   var choices_default = { "choices": "g_5c0a8e_choices", "title": "g_5c0a8e_title", "prompt": "g_5c0a8e_prompt", "list": "g_5c0a8e_list", "row": "g_5c0a8e_row", "rowActive": "g_5c0a8e_rowActive", "rowDisabled": "g_5c0a8e_rowDisabled", "control": "g_5c0a8e_control", "body": "g_5c0a8e_body", "labelLine": "g_5c0a8e_labelLine", "label": "g_5c0a8e_label", "hint": "g_5c0a8e_hint", "meta": "g_5c0a8e_meta", "recommended": "g_5c0a8e_recommended", "unavailable": "g_5c0a8e_unavailable", "footer": "g_5c0a8e_footer", "submit": "g_5c0a8e_submit", "status": "g_5c0a8e_status", "localWarning": "g_5c0a8e_localWarning" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/choices.tsx
   var import_jsx_runtime20 = __toESM(require_jsx_runtime(), 1);
   var MAX_OPTIONS = 8;
   function ChoicesNode({ node, onAction, answers }) {
@@ -40257,7 +40257,7 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/svg.tsx
   var import_react29 = __toESM(require_react(), 1);
   var import_jsx_runtime21 = __toESM(require_jsx_runtime(), 1);
   var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -40311,10 +40311,10 @@ ${trimmed2}`;
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
   var import_react30 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual-document.ts
   var VISUAL_BRIDGE = "dsh-genui:visual";
   var LOCAL_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   function escapeAttribute(text2) {
@@ -40381,7 +40381,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.module.css
   var visual_default = { "frame": "g_3a856e_frame" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/visual.tsx
   var import_jsx_runtime22 = __toESM(require_jsx_runtime(), 1);
   function VisualFrame({ html, title }) {
     const frameRef = (0, import_react30.useRef)(null);
@@ -40449,13 +40449,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
   var import_react31 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-data.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-data.ts
   var ICONS = {
     "Check": {
       viewBox: "0 0 24 24",
@@ -40936,10 +40936,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-names-full.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-names-full.ts
   var ICON_NAMES_FULL = ["AddMember", "AddSources", "Agent", "AgentMode", "AllGizmos", "AllProductsExplore", "Analytics", "AnalyzeData", "ApiKey", "ApiKeyAdmin", "ApiKeyServiceAccount", "ApiKeys", "Archive", "Array", "ArrowBottomLeftSm", "ArrowBottomRightSm", "ArrowCurved", "ArrowCurvedLeft", "ArrowCurvedRight", "ArrowCurvedRightXs", "ArrowCurvedRightXs24px", "ArrowDown", "ArrowDownLg", "ArrowDownSm", "ArrowLeft", "ArrowLeftLg", "ArrowLeftSm", "ArrowRight", "ArrowRightLg", "ArrowRightSm", "ArrowRotateCcw", "ArrowRotateCw", "ArrowTopLeftSm", "ArrowTopRightSm", "ArrowUp", "ArrowUpLg", "ArrowUpRight", "ArrowUpSm", "AspectRatio11", "AspectRatio169", "AspectRatio34", "AspectRatio43", "AspectRatio916", "Assistant", "Astronout", "AtSign", "Atom", "AutoPairApps", "AutoSuggestedEdits", "Autocomplete", "AvatarFilledProfile", "AvatarProfile", "Back10s", "Back15s", "BackLarge", "BackSmall", "BackToApp", "BackgroundConversation", "BalancingScale", "BarChart", "BarChartFilled", "Batch", "Batches", "Bell", "BellFilled", "Beta", "Bills", "Blend", "BlendingCurveSharp", "BlendingCurveSmooth", "BlendingCurveSubtle", "Bolt", "Book", "BookBookmark", "BookClock", "BookClosed", "BookOpen", "BookWrench", "Boolean", "Brain", "Branch", "BranchAlt", "Bug", "BuilderProfileCard", "BuildingWorkspace", "Business", "BusinessFilled", "Cabinet", "Calendar", "CalendarAlt", "CalendarToday", "Camera", "CameraFilledPhoto", "CameraPhoto", "CaptionCcOff", "CaptionCcOn", "CaptionOff", "CaptionOn", "Card", "CaretDown", "CaretLeft", "CaretRight", "CaretUp", "Category", "Certificate", "Chart", "ChartXAxis", "ChartYAxis", "Chat", "ChatCompose", "ChatDashedCheckedTemp", "ChatDashedTemp", "ChatTemporary", "ChatTripleDots", "Chats", "Check", "CheckCircle", "CheckCircleDashed", "CheckCircleFilled", "CheckLg", "CheckMd", "ChevronDown", "ChevronDownLg", "ChevronDownMd", "ChevronDownUp", "ChevronDownVector", "ChevronLeft", "ChevronLeftLg", "ChevronLeftMd", "ChevronRight", "ChevronRightAlt", "ChevronRightLg", "ChevronRightMd", "ChevronSmallDown", "ChevronSmallLeft", "ChevronSmallRight", "ChevronSmallUp", "ChevronUp", "ChevronUpDown", "ChevronUpLg", "ChevronUpMd", "Circle", "CircleDashed", "CircleQuestion", "ClappingBoardClosed", "ClappingBoardOpen", "Cleanup", "Clear", "Click", "Clip", "Clipboard", "ClipboardCopy", "Clock", "Clock10s", "Clock15s", "Clock20s", "Clock5s", "ClockOff", "CloseBold", "Code", "CodeSquareSlash", "Collapse", "CollapseLarge", "CollapseLeft", "CollapseLg", "CollapseRight", "CollapseSm", "CollapseSmall", "ColorTheme", "Comment", "Commit", "Compare", "CompareArrows", "Compass", "Complete", "ComposeCanvasEditStar", "ComposeDashedTemporary", "ComposeEditSquare", "Confetti", "ConfettiParty", "Connect", "ConnectApps", "ConnectedDynamicGpt", "ConnectorsConnectedApps", "Copy", "CreditCard", "Credits", "Cube", "Cursor", "Customize", "DarkMode", "DataControls", "DeepSearchTelescope", "Delete", "DeleteAccount", "Desktop", "DiningEvents", "DisabledCursor", "Dock", "Documentation", "DollarCircle", "Dot", "DotsHorizontal", "DotsHorizontalCircle", "DotsHorizontalMoreMenu", "DotsVertical", "DotsVerticalCircle", "DotsVerticalMoreMenu", "DoubleChevronLeft", "DoubleChevronRight", "Download", "DownloadCircle", "DownloadSimple", "DownloadVideo", "DownloadVideoWatermark", "Dropdown", "DropdownVector", "Dumbbell", "EarthTravelWorld", "Edit", "EditAlt", "EditDalleImage", "EditPencil", "EditStar", "EditXs", "Education", "Email", "EmojiAdd", "EmojiLists", "EmojiRemove", "EmojiSections", "EmojiWords", "EmptyCircle", "EmptyCircleFilled", "EnterLogin", "Enum", "Equal", "Error", "ExclamationMarkCircle", "ExitLogout", "Expand", "ExpandLarge", "ExpandLg", "ExpandMd", "ExpandSm", "ExpandSmall", "Explore", "ExploreSora", "ExternalLink", "Eye", "EyeClosed", "EyeOff", "FeaturedWreath", "File", "File3d", "FileAudio", "FileBlank", "FileCode", "FileDocument", "FileImage", "FilePresentation", "FileSpreadsheet", "FileSpreedsheet", "FileUpload", "FileVideo", "FileZip", "Filter", "FineTuning", "FistBump", "Flag", "Flash", "Flask", "FlaskFilled", "Folder", "FolderDocumentsFinder", "FolderOpen", "FolderPlus", "FolderPlusAdd", "FolderShared", "FolderSharedOpen", "FolderStuffed", "FolderUnshare", "Folders", "Followup", "Forum", "Forward", "Forward10s", "Forward15s", "Frozen", "Function", "Functions", "GenerateSuggestedEdits", "Glasses", "Globe", "GlobeAltRealTimeSearch", "GlobeFilled", "GlobeOffRealTimeSearch", "GlobeRealTimeSearch", "GlobeSpin", "Go", "GoFilled", "Graduate", "GraduationCap", "Grid", "GridAlt", "Group", "GroupFilled", "Groups", "Hamburger", "HandBack", "HandFront", "HandPeace", "HandRaised", "HandRaisedHey", "HandWavingBye", "HapticFeedback", "Headphones", "Health", "Heart", "HeartFilled", "HeartFilledXs", "HeartXs", "Help", "History", "HistoryOff", "HistoryOn", "Home", "HomeAlt", "Identity", "IdentityMeSecure", "ImageCaption", "ImageSquare", "ImageSquarePictureLibrary", "ImageToText", "ImageWide", "ImageWideFilled", "ImageWidePictureLibrary", "Images", "Info", "InfoCircle", "Inkedin", "Inpaint", "InpaintRespond", "Inspiration", "InspirationFilled", "Instagram", "Interactiv", "InternalKnowledge", "InternalKnowledgeOptimizedForCircle", "Invoice", "Io", "Jira", "JumpToCaption", "Kettlebell", "Key", "Keyboard", "KeyboardShortcut", "Lab", "Language", "Latency", "Lifesaver", "LightMode", "Lightbulb", "Lightbulb20", "Lightbulb22", "Lightbulb22Filled", "LightbulbGlow", "Link", "LinkDisabledBold", "LinkExternalWebsite", "LocalServices", "Lock", "LockKeyHole", "Logout", "Loop", "LoopLong", "LoopNormal", "LoopShort", "LoopXs", "Lotus", "Love", "MagnifyingGlassSearch", "MagnifyingGlassSmSearch", "Mail", "ManageHistory", "MapPin", "Maps", "MapsAddress", "MapsDirections", "MarkerCode", "MarkerData", "MarkerMultiple", "MarkerQuote", "Mcp", "Members", "MembersFilled", "MemoryFilledSm", "MemoryOffRemember", "MemoryOnRemember", "MemoryWriteSm", "Menu", "MenuInverted", "MenuSidebar", "Menubar", "Messaging", "Mic", "MicFilled", "MicFilledOff", "MicLgDictate", "MicOff", "MinimizeDown", "MinimizeLeft", "MinimizeRight", "MinimizeTop", "Minus", "MinusCircle", "MinusCircleFilled", "Mobile", "Moon", "MoonSunSystem", "MoreCircleMenuDots", "Music", "MyGptProfileMe", "Name", "NewsPaper", "NoTraining", "Nodes", "Notebook", "NotebookCheck", "NotebookNarrow", "NotebookPencil", "Notepad", "NotificationBell", "NotificationOffBell", "Number", "ObjectIcon", "On", "OpenLeft", "OpenRight", "OpenaiLogoBoldBoundingBox", "OpenaiLogoRegularBoundingBox", "OpenaiLogoWebappVariable480", "Operator", "Order", "PageBlank", "Paid", "Paperclip", "PaperclipAttach", "ParentControl", "PastedText", "Pause", "PauseCircle", "PauseCircleFilled", "PauseOutline", "PauseSm", "Paw", "Pencil", "PencilSparkle", "PencilSquare", "Pens", "Phone", "PhoneMissed", "PhoneRing", "PhoneWaves", "PictureInPicture", "Pin", "PinFilled", "PinWindow", "Plane", "PlantDesk", "Play", "PlayCircle", "PlayCircleFilled", "PlayOutline", "PlaySm", "PlayTriangle", "Playground", "Plugin", "PluginPuzzle", "Plus", "Plus14px", "PlusCircle", "PlusCircleAdd", "PlusCircleFilled", "PlusComposer", "PlusFilled", "PlusLg", "PlusLg18pxAdd", "PlusSm12px", "PlusSquareAdd", "PopOutWindow", "PresetDefault", "PresetSelected", "PrivacyIntern", "ProDiamond", "ProFilledDiamond", "ProductTag", "PullRequestClosed", "PullRequestDraft", "PullRequestMerged", "PullRequestOpen", "Pulse", "Question", "QuestionMark", "QuestionMarkCircle", "QuickStart", "Quote", "QuoteReplyFilledQuoteXs", "RadioSelected", "ReadingLevel", "Record", "Regenerate", "RegenerateOff", "RegenerateStar", "Reload", "RemixMild", "RemixMildXs", "RemixStrong", "RemixSubtle", "RemoveForeverPermanently", "RemoveRedEye", "Reply", "Report", "Resend", "ResetChat", "Resolution1080p", "Resolution360p", "Resolution480p", "Resolution720p", "RestoreUntrash", "Rewind", "Robot", "RobotHead", "RobotHeadSad", "SavedFilledXs", "SavedXs", "Scales", "Scissor", "ScissorXs", "ScreenPosition", "Search", "SearchConnector", "SearchFeed", "SearchXs", "SelectText", "Settings", "SettingsCircle", "SettingsCog", "SettingsSlider", "SettingsWrench", "Share", "ShareChat", "ShareScreen", "ShareScreenFilled", "ShareScreenOff", "ShareScreenOffFilled", "ShieldCheck", "ShieldKey", "ShieldLock", "ShieldPerson", "ShoppingBag", "Shortcuts", "Shuffle", "Sidebar", "SidebarCollapseLeft", "SidebarCollapseRight", "SidebarFloatingLeft", "SidebarFloatingOpenLeft", "SidebarFloatingOpenRight", "SidebarFloatingRight", "SidebarLeft", "SidebarMenuMobile", "SidebarMenuMobileBadgeCutout", "SidebarOpenLeft", "SidebarOpenLeftAlt", "SidebarOpenRight", "SidebarOpenRightAlt", "SidebarRight", "SimpleRelax", "SimpleSad", "SimpleSmile", "Skip", "Sleep", "Snapchat", "Snorkle", "Snowflake", "SoraBasicPopcorn", "SoraProDirector", "SoundOffSimpleMute", "SoundOffSpeaker", "SoundOnReadOutLoudSpeaker", "Sparkle", "SparkleDouble", "SparkleFilledPlus", "SparklePlus", "Sparkles", "SparklesFilled", "Speak", "SpeechToText", "Speed", "SpeedometerLatencySpeed", "Spelling", "Spin", "SquareCheckCheckboxChecked", "SquareCheckFilledCheckboxCheckedFilled", "SquareCheckboxUnchecked", "SquareCode", "SquareFilledTableLegend", "SquareImage", "SquarePlus", "SquarePlusAlt", "SquareTableLegend", "SquareText", "Stack", "Star", "StarFilled", "StartStrokeMd", "Status", "Stethoscope", "StickyNote", "Stop", "StopCircle", "StopCircleFilled", "StopOutline", "StopSm", "StopStrokeMd", "Stopwatch", "Storage", "Storyboard", "String", "Studio", "Stuff", "StuffTools", "SubscriptionPlan", "SuggestEdit", "Suitcase", "SuitcaseFilledWorkBusiness", "SuitcaseWorkBusiness", "Sun", "SystemMode", "TBoneRaw", "TableCellFilled", "TableCellsFilled", "TableColumnFilled", "TableFilled", "TableRowFilled", "Tag", "Tap", "Tasks", "Telescope", "Terminal", "TerminalLg", "Terms", "Text", "TextLonger", "TextPrompt", "TextShorter", "TextShorterConcise", "TextToSpeech", "ThumbDown", "ThumbDownFilled", "ThumbMixed", "ThumbUp", "ThumbUpFilled", "ThumbnailLarge", "ThumbnailMedium", "ThumbnailSmall", "Thumbs", "Tiktok", "Timer", "Tools", "ToolsSkills", "Translate", "Trash", "TrashRemove", "Trending", "TriangleExclamationErrorWarning", "TriangleExclamationFilledErrorWarning", "TrophyTop", "TuningFork", "Unarchive", "Undo", "Unlink", "Unpin", "Upgrade", "UpgradePlan", "UploadDocuments", "Upscale", "UpscaleXs", "Usage", "User", "UserAdd", "UserGpts", "UserHeart", "UserLock", "UserVoice", "Users", "Variation2v2", "VariationV21", "VariationV31", "VariationV32", "VariationV33", "VariationV41", "VariationV42", "VariationV43", "VariationV44", "VersionsV1", "Video", "VideoCaption", "VideoFilled", "VideoFilledOff", "VideoGrid", "VideoList", "VideoToText", "Videos", "Voice", "Voice4Bars", "Voice5BarsSoundwave", "VoiceBold", "VoiceInputAreaMobileFilledVoiceXs", "VoiceLight", "Warning", "WarningFilledWrapCenteredForCircle", "WarningWrapCenteredForCircle", "Wave", "WebsiteNetwork", "Wechat", "Whatsapp", "Whisk", "WhisperAutoSubmit", "Widget", "WidgetAdd", "WorkWithApps", "Workspace", "Wreath", "WriteAlt", "WriteAlt2", "Writing", "X", "XCircle", "XCircleCrossedClose", "XCircleFilled", "XCircleFilledCrossedClose", "XCrossed", "XSquareCrossed", "XSquareFilledCrossed", "XXs", "XXsCrossed", "Youtube"];
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/icons/icon-lazy.ts
   var known = new Set(ICON_NAMES_FULL);
   var full;
   var load;
@@ -40974,7 +40974,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return load;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/icon.tsx
   var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
   function renderShape(shape, index) {
     return (0, import_react31.createElement)(shape.tag, { ...shape.attrs, key: index });
@@ -41029,10 +41029,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     );
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
   var import_react33 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-data.ts
   var MAP_MERCATOR_LATITUDE = 85.051129;
   function isMapProjectable(point) {
     return Math.abs(point[1]) <= MAP_MERCATOR_LATITUDE;
@@ -41121,7 +41121,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-config.ts
   var import_react32 = __toESM(require_react(), 1);
   var GenuiMapContext = (0, import_react32.createContext)(void 0);
   var hostConfig;
@@ -41139,7 +41139,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return context ?? fallback;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-lazy.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/map-lazy.ts
   init_asset_loader();
   async function loadMapEngine() {
     return loadGenuiAsset("maplibre");
@@ -41148,7 +41148,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.module.css
   var map_default = { "map": "g_28a0d7_map", "canvas": "g_28a0d7_canvas", "controls": "g_28a0d7_controls", "location": "g_28a0d7_location", "locations": "g_28a0d7_locations", "description": "g_28a0d7_description", "status": "g_28a0d7_status", "routes": "g_28a0d7_routes" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/map.tsx
   var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
   function MapNode({ node: raw, answers }) {
     const t2 = useT();
@@ -41246,7 +41246,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/blocks.tsx
   var import_react34 = __toESM(require_react(), 1);
   var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
   function readableOn(color2) {
@@ -41322,13 +41322,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   });
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_react35 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.module.css
   var editor_default = { "editor": "g_6961bb_editor", "toolbar": "g_6961bb_toolbar", "label": "g_6961bb_label", "status": "g_6961bb_status", "copy": "g_6961bb_copy", "textarea": "g_6961bb_textarea", "visuallyHidden": "g_6961bb_visuallyHidden" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/editor.tsx
   var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
   function EditorNode({ node, answers }) {
     const t2 = useT();
@@ -41390,13 +41390,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
   var import_react36 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.module.css
   var entity_card_default = { "card": "g_731de8_card", "image": "g_731de8_image", "avatar": "g_731de8_avatar", "body": "g_731de8_body", "name": "g_731de8_name", "description": "g_731de8_description", "metadata": "g_731de8_metadata", "metaRow": "g_731de8_metaRow", "footer": "g_731de8_footer", "source": "g_731de8_source", "action": "g_731de8_action" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/entity-card.tsx
   var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
   function EntityCardNode({ node, onAction }) {
     const t2 = useT();
@@ -41435,7 +41435,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
   var import_react38 = __toESM(require_react(), 1);
 
   // genui-shim:@floating-ui/react
@@ -41586,7 +41586,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.module.css
   var popover_default = { "root": "g_870302_root", "trigger": "g_870302_trigger", "close": "g_870302_close", "panel": "g_870302_panel", "content": "g_870302_content" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/popover.tsx
   var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
   function PopoverNode({ node }) {
     const t2 = useT();
@@ -41657,7 +41657,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
   var import_react40 = __toESM(require_react(), 1);
 
   // genui-shim:twitter-text/dist/extractUrlsWithIndices.js
@@ -41689,7 +41689,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/social-text.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/social-text.ts
   var X_POST_LIMIT = configs_default.defaults.maxWeightedTweetLength;
   var X_URL_WEIGHT = configs_default.defaults.transformedURLLength;
   var LINKEDIN_POST_LIMIT = 3e3;
@@ -41763,7 +41763,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.module.css
   var social_post_default = { "social": "g_8061ea_social", "avatar": "g_8061ea_avatar", "entity": "g_8061ea_entity", "media": "g_8061ea_media", "x": "g_8061ea_x", "xPost": "g_8061ea_xPost", "xGutter": "g_8061ea_xGutter", "threadLine": "g_8061ea_threadLine", "xBody": "g_8061ea_xBody", "xHeader": "g_8061ea_xHeader", "xName": "g_8061ea_xName", "xMeta": "g_8061ea_xMeta", "verified": "g_8061ea_verified", "xText": "g_8061ea_xText", "xMedia": "g_8061ea_xMedia", "xQuote": "g_8061ea_xQuote", "xQuoteText": "g_8061ea_xQuoteText", "xFooter": "g_8061ea_xFooter", "counter": "g_8061ea_counter", "counterTrack": "g_8061ea_counterTrack", "counterFill": "g_8061ea_counterFill", "counterText": "g_8061ea_counterText", "summary": "g_8061ea_summary", "linkedinWrap": "g_8061ea_linkedinWrap", "linkedin": "g_8061ea_linkedin", "liHeader": "g_8061ea_liHeader", "liAuthor": "g_8061ea_liAuthor", "liName": "g_8061ea_liName", "liHeadline": "g_8061ea_liHeadline", "liMeta": "g_8061ea_liMeta", "globe": "g_8061ea_globe", "liText": "g_8061ea_liText", "liInline": "g_8061ea_liInline", "seeMore": "g_8061ea_seeMore", "deviceSwitch": "g_8061ea_deviceSwitch", "liMedia": "g_8061ea_liMedia", "liActions": "g_8061ea_liActions", "foldBar": "g_8061ea_foldBar", "foldNote": "g_8061ea_foldNote" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/social-post.tsx
   var import_jsx_runtime29 = __toESM(require_jsx_runtime(), 1);
   function mediaSrc(value) {
     const safe = safeMediaSrc(value);
@@ -41966,13 +41966,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_react41 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.module.css
   var date_picker_default = { "datePicker": "g_3d6e9b_datePicker", "label": "g_3d6e9b_label", "dateField": "g_3d6e9b_dateField", "range": "g_3d6e9b_range", "error": "g_3d6e9b_error" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/date-picker.tsx
   var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
   function DatePickerNode({ node, answers }) {
     const t2 = useT();
@@ -42076,13 +42076,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_react42 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.module.css
   var segmented_control_default = { "control": "g_7caae7_control", "label": "g_7caae7_label", "options": "g_7caae7_options", "option": "g_7caae7_option", "radio": "g_7caae7_radio" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/segmented-control.tsx
   var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
   function SegmentedControlNode({ node, onAction, answers }) {
     const t2 = useT();
@@ -42129,10 +42129,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
   var import_react43 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/schedule-data.ts
   var CLOCK_RE = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
   var DATETIME_RE = /^(\d{4}-\d{2}-\d{2})[ T]((?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u;
   var MS_PER_DAY = 864e5;
@@ -42626,7 +42626,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.module.css
   var schedule_default = { "schedule": "g_566857_schedule", "title": "g_566857_title", "empty": "g_566857_empty", "shell": "g_566857_shell", "viewport": "g_566857_viewport", "board": "g_566857_board", "row": "g_566857_row", "axis": "g_566857_axis", "heading": "g_566857_heading", "ruler": "g_566857_ruler", "track": "g_566857_track", "tick": "g_566857_tick", "guide": "g_566857_guide", "event": "g_566857_event", "eventContent": "g_566857_eventContent", "eventLabel": "g_566857_eventLabel", "eventTime": "g_566857_eventTime", "eventTimeOnly": "g_566857_eventTimeOnly", "eventHint": "g_566857_eventHint", "tooltip": "g_566857_tooltip", "tooltipTime": "g_566857_tooltipTime" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/schedule.tsx
   var import_jsx_runtime32 = __toESM(require_jsx_runtime(), 1);
   function positionEvents(events) {
     const sorted = events.map((event) => ({
@@ -42803,13 +42803,13 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
   var import_react45 = __toESM(require_react(), 1);
 
   // genui-css-module:/Users/menghuan/Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.module.css
   var gantt_default = { "gantt": "g_5b2e04_gantt", "header": "g_5b2e04_header", "title": "g_5b2e04_title", "summary": "g_5b2e04_summary", "summaryNow": "g_5b2e04_summaryNow", "summaryNowDot": "g_5b2e04_summaryNowDot", "empty": "g_5b2e04_empty", "shell": "g_5b2e04_shell", "viewport": "g_5b2e04_viewport", "board": "g_5b2e04_board", "axisRow": "g_5b2e04_axisRow", "groupRow": "g_5b2e04_groupRow", "groupAxisRow": "g_5b2e04_groupAxisRow", "taskRow": "g_5b2e04_taskRow", "axisHeading": "g_5b2e04_axisHeading", "groupHeading": "g_5b2e04_groupHeading", "taskCell": "g_5b2e04_taskCell", "ruler": "g_5b2e04_ruler", "rulerInner": "g_5b2e04_rulerInner", "trackInner": "g_5b2e04_trackInner", "tick": "g_5b2e04_tick", "dayLabel": "g_5b2e04_dayLabel", "dayLabelWeekend": "g_5b2e04_dayLabelWeekend", "dayLabelToday": "g_5b2e04_dayLabelToday", "nowDot": "g_5b2e04_nowDot", "group": "g_5b2e04_group", "groupToggle": "g_5b2e04_groupToggle", "chevron": "g_5b2e04_chevron", "groupName": "g_5b2e04_groupName", "groupCount": "g_5b2e04_groupCount", "groupTrack": "g_5b2e04_groupTrack", "summaryBracket": "g_5b2e04_summaryBracket", "taskRowChild": "g_5b2e04_taskRowChild", "swatch": "g_5b2e04_swatch", "swatchDiamond": "g_5b2e04_swatchDiamond", "tooltipSwatch": "g_5b2e04_tooltipSwatch", "tooltipDiamond": "g_5b2e04_tooltipDiamond", "bar": "g_5b2e04_bar", "milestone": "g_5b2e04_milestone", "jumpChip": "g_5b2e04_jumpChip", "tooltipProgressFill": "g_5b2e04_tooltipProgressFill", "taskMeta": "g_5b2e04_taskMeta", "taskHead": "g_5b2e04_taskHead", "taskLabel": "g_5b2e04_taskLabel", "taskTime": "g_5b2e04_taskTime", "taskHint": "g_5b2e04_taskHint", "track": "g_5b2e04_track", "weekendBand": "g_5b2e04_weekendBand", "guide": "g_5b2e04_guide", "guideEdge": "g_5b2e04_guideEdge", "nowLine": "g_5b2e04_nowLine", "barBody": "g_5b2e04_barBody", "barProgress": "g_5b2e04_barProgress", "barInsideLabel": "g_5b2e04_barInsideLabel", "barOutsideLabel": "g_5b2e04_barOutsideLabel", "diamond": "g_5b2e04_diamond", "milestoneLabel": "g_5b2e04_milestoneLabel", "tooltip": "g_5b2e04_tooltip", "tooltipHead": "g_5b2e04_tooltipHead", "tooltipTitle": "g_5b2e04_tooltipTitle", "tooltipGroup": "g_5b2e04_tooltipGroup", "tooltipTime": "g_5b2e04_tooltipTime", "tooltipProgress": "g_5b2e04_tooltipProgress", "tooltipProgressTrack": "g_5b2e04_tooltipProgressTrack", "tooltipHint": "g_5b2e04_tooltipHint", "tooltipAction": "g_5b2e04_tooltipAction" };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/gantt.tsx
   var import_jsx_runtime33 = __toESM(require_jsx_runtime(), 1);
   function resolveAxis(range) {
     const scale = detectTimeScale(range.start) ?? "clock";
@@ -43318,26 +43318,26 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
   var import_react47 = __toESM(require_react(), 1);
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-engine.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-engine.ts
   var CORE_PRESETS = /* @__PURE__ */ new Set(["bar", "line", "area", "pie", "scatter", "bigline"]);
   function echartEngineFor(node) {
     if (node.option !== void 0) return "echarts-full";
     return CORE_PRESETS.has(node.preset ?? "bar") ? "echarts-core" : "echarts-full";
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/echarts-lazy.ts
   async function createChart(el, option, opts, engine = "core") {
     const api = await loadGenuiAsset(engine === "full" ? "echarts-full" : "echarts-core");
     return api.createChart(el, option, opts);
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/EChartNode.tsx
   var import_jsx_runtime34 = __toESM(require_jsx_runtime(), 1);
   var SERIES_FALLBACK = [
     "#679efe",
@@ -43806,7 +43806,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     ] });
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/blocks/render-node.tsx
   var import_jsx_runtime35 = __toESM(require_jsx_runtime(), 1);
   function isListItemNode(item) {
     return typeof item === "object" && item !== null && "type" in item;
@@ -44332,7 +44332,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/computed.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/computed.ts
   var COMPUTED_ID = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
   var COMPUTED_REFERENCE_PATTERN = /\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g;
   var COMPUTED_TEMPLATE_FIELDS = {
@@ -44605,7 +44605,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { ...spec, ...title === void 0 ? {} : { title }, items };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/GenuiBlock.tsx
   var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
   var GENUI_ACTION_DEBOUNCE_MS = 300;
   function useDebouncedAction(onAction) {
@@ -44857,7 +44857,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(GenuiBlockInstance, { ...props }, identity.generation);
   }, (prev, next) => prev.stateKey === next.stateKey && prev.sessionId === next.sessionId && prev.animateEntrance === next.animateEntrance && prev.onStateChange === next.onStateChange && prev.onStateSnapshot === next.onStateSnapshot && specEquivalent(prev.spec, next.spec));
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/ErrorBoundary.tsx
   var import_react50 = __toESM(require_react(), 1);
   var import_jsx_runtime37 = __toESM(require_jsx_runtime(), 1);
   var fallbackStyle = {
@@ -44893,7 +44893,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   };
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/normalize.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/normalize.ts
   function record2(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
   }
@@ -45172,7 +45172,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return { value: out, warnings };
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/diagnostics.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/genui-runtime/diagnostics.ts
   function record3(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
   }
@@ -45291,7 +45291,7 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     return warnings;
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/guard.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/guard.ts
   function fieldKindMatches(value, kind) {
     switch (kind) {
       case "string":
@@ -47641,10 +47641,10 @@ button, input, select, textarea { font: inherit; accent-color: var(--primary); }
     }
   }
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/embed.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/embed.ts
   init_asset_loader();
 
-  // ../../node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/artifact/html.ts
+  // ../../../../../../../Code/dsh-app-center/node_modules/.pnpm/@changfenhuang+dsh-genui@0.21.0_e37a7690053739b82591c2d623803db4/node_modules/@changfenhuang/dsh-genui/src/client/artifact/html.ts
   init_asset_loader();
 
   // src/components/GenuiVisualBlock.tsx
@@ -48030,6 +48030,19 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
     }
     return true;
   }
+  function normalizeFolderPath(folderPath) {
+    return String(folderPath || "").trim().replace(/\\/g, "/").replace(/[:*?"<>|]/g, "").split("/").map((s) => s.trim()).filter(Boolean).join("/");
+  }
+  function expandFolderAncestors(folderPath) {
+    const clean = normalizeFolderPath(folderPath);
+    if (!clean) return [];
+    const parts = clean.split("/");
+    const out = [];
+    for (let i = 0; i < parts.length; i += 1) {
+      out.push(parts.slice(0, i + 1).join("/"));
+    }
+    return out;
+  }
   function getParentFolder(relPath) {
     const norm = relPath.replace(/\\/g, "/").replace(/^\/+/, "");
     const idx = norm.lastIndexOf("/");
@@ -48299,13 +48312,17 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
             const rel2 = (entry.relativePath || (entry.path.startsWith(vaultRoot) ? entry.path.slice(vaultRoot.length).replace(/^\/+/, "") : entry.name)).replace(/\\/g, "/");
             if (!isVisibleObsidianRelPath(rel2)) continue;
             if (entry.isDirectory) {
-              if (rel2 !== "Exports") folderSet.add(rel2);
+              if (rel2 !== "Exports" && !rel2.startsWith("Exports/")) {
+                for (const anc of expandFolderAncestors(rel2)) folderSet.add(anc);
+              }
               continue;
             }
             if (/\.md$/i.test(entry.name)) {
               mdEntries.push({ relPath: rel2, absPath: entry.path || this.resolvePath(rel2), mtimeMs: entry.mtimeMs || 0 });
               const parent = getParentFolder(rel2);
-              if (parent) folderSet.add(parent);
+              if (parent) {
+                for (const anc of expandFolderAncestors(parent)) folderSet.add(anc);
+              }
             }
           }
           if (mdEntries.length === 0 && this.isDefaultVault()) {
@@ -48316,7 +48333,9 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
               this.bodyCache.set(starter.relPath, parsed.body);
               items.push(this.buildItemFromRawMarkdown(starter.relPath, starter.content));
               const parent = getParentFolder(starter.relPath);
-              if (parent) folderSet.add(parent);
+              if (parent) {
+                for (const anc of expandFolderAncestors(parent)) folderSet.add(anc);
+              }
             }
           } else {
             await Promise.all(
@@ -48348,7 +48367,9 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
           this.bodyCache.set(relPath, parsed.body);
           items.push(this.buildItemFromRawMarkdown(relPath, raw));
           const parent = getParentFolder(relPath);
-          if (parent) folderSet.add(parent);
+          if (parent) {
+            for (const anc of expandFolderAncestors(parent)) folderSet.add(anc);
+          }
         }
       }
       items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title, "zh-CN"));
@@ -48509,24 +48530,173 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
       }
       return candidate;
     }
+    registerFolderWithAncestors(folderPath) {
+      const ancestors = expandFolderAncestors(folderPath);
+      if (ancestors.length === 0) return;
+      let changed = false;
+      const set = new Set(this.index.folders);
+      for (const anc of ancestors) {
+        if (!set.has(anc)) {
+          set.add(anc);
+          changed = true;
+        }
+      }
+      if (changed) {
+        this.index.folders = Array.from(set).sort((a, b) => a.localeCompare(b, "zh-CN"));
+        this.index.topics = this.index.folders;
+      }
+    }
     async createFolder(folderName) {
-      const clean = folderName.trim().replace(/[\\:*?"<>|]/g, "").replace(/^\/+|\/+$/g, "");
+      const clean = normalizeFolderPath(folderName);
       if (!clean || !isVisibleObsidianRelPath(clean)) {
         throw new Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u6587\u4EF6\u5939\u540D\u79F0\uFF08\u4E0D\u80FD\u4EE5\u70B9\u53F7\u5F00\u5934\uFF09\u3002");
       }
       if (window.DSHApp?.system?.mkdir) {
         await window.DSHApp.system.mkdir({ path: this.resolvePath(clean) });
       }
-      this.extraFolders.add(clean);
-      if (!this.index.folders.includes(clean)) {
-        this.index.folders = [...this.index.folders, clean].sort((a, b) => a.localeCompare(b, "zh-CN"));
-        this.index.topics = this.index.folders;
+      for (const anc of expandFolderAncestors(clean)) {
+        this.extraFolders.add(anc);
       }
+      this.registerFolderWithAncestors(clean);
       return clean;
     }
+    /**
+     * Move a note into any target folder (`""` for vault root, or nested `"A/B/C"`).
+     */
+    async moveNoteToFolder(id, targetFolder) {
+      const item = this.getItemById(id);
+      if (!item) return null;
+      const cleanTarget = normalizeFolderPath(targetFolder);
+      if (cleanTarget && !isVisibleObsidianRelPath(cleanTarget)) {
+        throw new Error("\u76EE\u6807\u6587\u4EF6\u5939\u8DEF\u5F84\u65E0\u6548\u3002");
+      }
+      const currentFolder = getParentFolder(item.notePath);
+      if (cleanTarget === currentFolder) {
+        return item;
+      }
+      if (cleanTarget && window.DSHApp?.system?.mkdir) {
+        await window.DSHApp.system.mkdir({ path: this.resolvePath(cleanTarget) }).catch(() => {
+        });
+      }
+      return await this.updateNote(id, { topic: cleanTarget });
+    }
+    /**
+     * Rename a folder at any nesting depth (e.g. `A/B` with new name `B2` -> `A/B2`,
+     * or full relative path). Updates disk directory, caches, and all descendant notes/folders.
+     */
+    async renameFolder(oldFolderPath, nextNameOrPath) {
+      const oldClean = normalizeFolderPath(oldFolderPath);
+      if (!oldClean) throw new Error("\u4E0D\u80FD\u91CD\u547D\u540D\u6839\u76EE\u5F55\u3002");
+      const rawNext = normalizeFolderPath(nextNameOrPath);
+      if (!rawNext || !isVisibleObsidianRelPath(rawNext)) {
+        throw new Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u6587\u4EF6\u5939\u540D\u79F0\u3002");
+      }
+      const parent = getParentFolder(oldClean);
+      const nextClean = rawNext.includes("/") ? rawNext : parent ? `${parent}/${rawNext}` : rawNext;
+      if (!isVisibleObsidianRelPath(nextClean)) {
+        throw new Error("\u76EE\u6807\u6587\u4EF6\u5939\u540D\u79F0\u65E0\u6548\u3002");
+      }
+      if (nextClean === oldClean) return oldClean;
+      if (nextClean.startsWith(`${oldClean}/`)) {
+        throw new Error("\u4E0D\u80FD\u5C06\u6587\u4EF6\u5939\u79FB\u52A8\u5230\u81EA\u8EAB\u5B50\u76EE\u5F55\u4E2D\u3002");
+      }
+      const prefix = `${oldClean}/`;
+      if (window.DSHApp?.system?.renameFile) {
+        const nextParent = getParentFolder(nextClean);
+        if (nextParent && window.DSHApp?.system?.mkdir) {
+          await window.DSHApp.system.mkdir({ path: this.resolvePath(nextParent) }).catch(() => {
+          });
+        }
+        await window.DSHApp.system.renameFile({
+          from: this.resolvePath(oldClean),
+          to: this.resolvePath(nextClean)
+        });
+      } else if (!this.fsAvailable) {
+        const map = this.loadFallbackNotes();
+        const nextMap = {};
+        for (const [k, v] of Object.entries(map)) {
+          if (k.startsWith(prefix)) {
+            nextMap[`${nextClean}/${k.slice(prefix.length)}`] = v;
+          } else {
+            nextMap[k] = v;
+          }
+        }
+        this.saveFallbackNotes(nextMap);
+      }
+      const remapPath = (p) => {
+        if (p === oldClean) return nextClean;
+        if (p.startsWith(prefix)) return `${nextClean}/${p.slice(prefix.length)}`;
+        return p;
+      };
+      const nextExtra = /* @__PURE__ */ new Set();
+      for (const f of this.extraFolders) nextExtra.add(remapPath(f));
+      for (const anc of expandFolderAncestors(nextClean)) nextExtra.add(anc);
+      this.extraFolders = nextExtra;
+      const nextFolderSet = /* @__PURE__ */ new Set();
+      for (const f of this.index.folders) {
+        for (const anc of expandFolderAncestors(remapPath(f))) nextFolderSet.add(anc);
+      }
+      for (const anc of expandFolderAncestors(nextClean)) nextFolderSet.add(anc);
+      this.index.folders = Array.from(nextFolderSet).sort((a, b) => a.localeCompare(b, "zh-CN"));
+      this.index.topics = this.index.folders;
+      const nextRaw = /* @__PURE__ */ new Map();
+      const nextBody = /* @__PURE__ */ new Map();
+      for (const [k, v] of this.rawContentCache.entries()) nextRaw.set(remapPath(k), v);
+      for (const [k, v] of this.bodyCache.entries()) nextBody.set(remapPath(k), v);
+      this.rawContentCache = nextRaw;
+      this.bodyCache = nextBody;
+      this.index.items = this.index.items.map((it) => {
+        if (!it.notePath.startsWith(prefix)) return it;
+        const nextRel = `${nextClean}/${it.notePath.slice(prefix.length)}`;
+        return {
+          ...it,
+          id: nextRel,
+          notePath: nextRel,
+          topic: getParentFolder(nextRel),
+          sourceRef: it.sourceRef === it.notePath ? nextRel : it.sourceRef
+        };
+      });
+      this.notifyStorageSync();
+      return nextClean;
+    }
+    /**
+     * Delete a folder and all notes/subfolders inside it.
+     */
+    async deleteFolder(folderPath) {
+      const clean = normalizeFolderPath(folderPath);
+      if (!clean) return;
+      const prefix = `${clean}/`;
+      if (window.DSHApp?.system?.deleteFile) {
+        await window.DSHApp.system.deleteFile({ path: this.resolvePath(clean), recursive: true }).catch(() => {
+        });
+      } else if (!this.fsAvailable) {
+        const map = this.loadFallbackNotes();
+        for (const k of Object.keys(map)) {
+          if (k.startsWith(prefix)) delete map[k];
+        }
+        this.saveFallbackNotes(map);
+      }
+      for (const f of Array.from(this.extraFolders)) {
+        if (f === clean || f.startsWith(prefix)) this.extraFolders.delete(f);
+      }
+      this.index.folders = this.index.folders.filter((f) => f !== clean && !f.startsWith(prefix));
+      this.index.topics = this.index.folders;
+      for (const it of this.index.items) {
+        if (it.notePath.startsWith(prefix)) {
+          this.rawContentCache.delete(it.id);
+          this.bodyCache.delete(it.id);
+        }
+      }
+      this.index.items = this.index.items.filter((it) => !it.notePath.startsWith(prefix));
+      this.notifyStorageSync();
+    }
     async createNote(opts) {
-      const folder = (opts.topic || "").trim();
+      const folder = normalizeFolderPath(opts.topic || "");
       const cleanFolder = folder === "\u5168\u90E8" || folder === "\u672A\u5206\u7C7B" ? "" : folder;
+      if (cleanFolder && window.DSHApp?.system?.mkdir) {
+        await window.DSHApp.system.mkdir({ path: this.resolvePath(cleanFolder) }).catch(() => {
+        });
+      }
       const relPath = this.allocateUniqueRelPath(cleanFolder, opts.title);
       const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
       const body = opts.markdown ?? "";
@@ -48548,9 +48718,8 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
       this.rawContentCache.set(item.id, fullMd);
       this.bodyCache.set(item.id, body);
       this.index.items = [item, ...this.index.items.filter((x) => x.id !== item.id)];
-      if (cleanFolder && !this.index.folders.includes(cleanFolder)) {
-        this.index.folders = [...this.index.folders, cleanFolder].sort((a, b) => a.localeCompare(b, "zh-CN"));
-        this.index.topics = this.index.folders;
+      if (cleanFolder) {
+        this.registerFolderWithAncestors(cleanFolder);
       }
       this.notifyStorageSync();
       return { item, markdown: body };
@@ -48608,9 +48777,8 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
         updatedItem,
         ...this.index.items.filter((x) => x.id !== item.id && x.id !== updatedItem.id && x.notePath !== oldPath)
       ];
-      if (updatedItem.topic && !this.index.folders.includes(updatedItem.topic)) {
-        this.index.folders = [...this.index.folders, updatedItem.topic].sort((a, b) => a.localeCompare(b, "zh-CN"));
-        this.index.topics = this.index.folders;
+      if (updatedItem.topic) {
+        this.registerFolderWithAncestors(updatedItem.topic);
       }
       this.notifyStorageSync();
       return updatedItem;
@@ -48619,7 +48787,7 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
       const item = this.getItemById(id);
       if (!item) return null;
       const nextTitle = patch.title !== void 0 ? patch.title.trim() || item.title : item.title;
-      const nextFolder = patch.topic !== void 0 ? patch.topic.trim() : item.topic;
+      const nextFolder = patch.topic !== void 0 ? normalizeFolderPath(patch.topic) : item.topic;
       const nextTags = patch.tags !== void 0 ? patch.tags : item.tags;
       const nextAliases = patch.aliases !== void 0 ? patch.aliases : item.aliases;
       const nextBody = patch.markdown !== void 0 ? patch.markdown : await this.getNoteContent(item);
@@ -48638,6 +48806,10 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
         nextBody
       );
       if (needsRename && targetRelPath !== item.notePath) {
+        if (nextFolder && window.DSHApp?.system?.mkdir) {
+          await window.DSHApp.system.mkdir({ path: this.resolvePath(nextFolder) }).catch(() => {
+          });
+        }
         if (window.DSHApp?.system?.renameFile) {
           await window.DSHApp.system.renameFile({ from: this.resolvePath(item.notePath), to: this.resolvePath(targetRelPath) }).catch(() => {
           });
@@ -48657,9 +48829,8 @@ ${missing.map((l) => `- [[${l}]]`).join("\n")}
       this.rawContentCache.set(updated.id, fullMd);
       this.bodyCache.set(updated.id, nextBody);
       this.index.items = this.index.items.filter((x) => x.id !== id && x.id !== updated.id).concat(updated).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      if (updated.topic && !this.index.folders.includes(updated.topic)) {
-        this.index.folders = [...this.index.folders, updated.topic].sort((a, b) => a.localeCompare(b, "zh-CN"));
-        this.index.topics = this.index.folders;
+      if (updated.topic) {
+        this.registerFolderWithAncestors(updated.topic);
       }
       this.notifyStorageSync();
       return updated;

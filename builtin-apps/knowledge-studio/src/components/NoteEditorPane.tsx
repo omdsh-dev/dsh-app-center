@@ -1,22 +1,26 @@
 /**
- * Distraction-free Obsidian Markdown Editor / Split / Live Preview (`NoteEditorPane.tsx`):
- *   - Clean breadcrumb path (`主页 / 目录 / 文件名.md`)
- *   - Single editable H1 title (renaming updates the actual `.md` file on disk!)
- *   - Clickable `[[wikilink]]` & `![[embed]]` navigation + live `[[` autocomplete popover
- *   - Text-selection floating button `丢给右侧 AI` (works in BOTH preview & editor!)
- *   - Live **反向链接 (Backlinks)** section + inline `.docx`/`.pptx` artifact strip
- *   - Official `@changfenhuang/dsh-genui/embed` renderer for `dsh-ui` blocks
+ * Distraction-free Obsidian Markdown Editor (`NoteEditorPane.tsx`):
+ *   - WYSIWYG default mode (`wysiwyg`) powered by TipTap v3 + `tiptap-markdown`,
+ *     plus 1-click toggle to pure Markdown Source mode (`source`).
+ *   - Clean breadcrumb path (`主页 / 目录`) supporting arbitrary nested folders (`A/B/C`).
+ *   - Single editable H1 title (renaming updates the actual `.md` file on disk!).
+ *   - Interactive `[[wikilink]]` & `![[embed]]` navigation + live `[[` & `#` autocomplete.
+ *   - Live ```` ```dsh-ui ```` GenUI visual block rendering inside WYSIWYG mode.
+ *   - Text-selection floating `丢给右侧 AI` action in BOTH WYSIWYG & Source modes.
+ *   - Live **反向链接 (Backlinks)** section + inline `.docx`/`.pptx` artifact strip.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MarkdownRich, SparklesIcon, TrashIcon, type CitationTarget, type VisualBlockPayload } from '@deepseek-ai/dsh-app-ui'
+import { SparklesIcon, TrashIcon } from '@deepseek-ai/dsh-app-ui'
 import type { BacklinkEntry, ExportRecord, KnowledgeItem, NoteViewMode } from '../types'
+import { detectActiveTagTrigger } from '../markdown-roundtrip'
 import { detectActiveWikilinkTrigger, extractWikilinks, findWikilinkMatches } from '../wikilinks'
-import { renderGenuiVisualBlock } from './GenuiVisualBlock'
+import { TipTapMarkdownEditor } from './TipTapMarkdownEditor'
 
 export interface NoteEditorPaneProps {
   item: KnowledgeItem | null
   markdown: string
   allItems: KnowledgeItem[]
+  allTags: Array<{ tag: string; count: number }>
   folders: string[]
   viewMode: NoteViewMode
   backlinks: BacklinkEntry[]
@@ -35,21 +39,15 @@ export interface NoteEditorPaneProps {
   onSendSelectionToAi: (selectedText: string, sourceTitle: string, sourceNoteId: string) => void
 }
 
-function stripDuplicateLeadingH1(md: string, docTitle: string): string {
-  const src = String(md || '').replace(/\r\n/g, '\n')
-  const match = /^\s*#\s+([^\n]+)\n*/.exec(src)
-  if (!match) return src
-  const norm = (s: string) => s.replace(/\s+/g, '').toLowerCase()
-  if (norm(match[1].trim()) === norm(docTitle)) {
-    return src.slice(match[0].length)
-  }
-  return src
-}
+type SourceAcState =
+  | { kind: 'wikilink'; start: number; query: string; index: number }
+  | { kind: 'tag'; start: number; query: string; index: number }
 
 export function NoteEditorPane({
   item,
   markdown,
   allItems,
+  allTags,
   folders,
   viewMode,
   backlinks,
@@ -74,10 +72,15 @@ export function NoteEditorPane({
   const [tagInput, setTagInput] = useState('')
   const [dirty, setDirty] = useState(false)
 
-  const [acState, setAcState] = useState<{ start: number; query: string; index: number } | null>(null)
-  const editorRef = useRef<HTMLTextAreaElement | null>(null)
+  const [sourceAc, setSourceAc] = useState<SourceAcState | null>(null)
+  const sourceEditorRef = useRef<HTMLTextAreaElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const [selPop, setSelPop] = useState<{ text: string; x: number; y: number } | null>(null)
+  const [sourceSelPop, setSourceSelPop] = useState<{ text: string; x: number; y: number } | null>(null)
+
+  const draftMdRef = useRef(draftMd)
+  draftMdRef.current = draftMd
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
 
   useEffect(() => {
     setDraftTitle(item?.title || '')
@@ -85,48 +88,22 @@ export function NoteEditorPane({
     setDraftTags(item?.tags || [])
     setDraftMd(markdown)
     setDirty(false)
-    setAcState(null)
-    setSelPop(null)
+    setSourceAc(null)
+    setSourceSelPop(null)
   }, [item?.id, item?.updatedAt, markdown])
 
+  // Source-mode highlight locator
   useEffect(() => {
     const q = (highlightQuery || '').trim()
-    if (!q || !item) return
+    if (!q || !item || viewMode !== 'source') return
     const qLower = q.toLowerCase()
     const timer = window.setTimeout(() => {
-      if (viewMode === 'edit' && editorRef.current) {
-        const ta = editorRef.current
-        const idx = ta.value.toLowerCase().indexOf(qLower)
-        if (idx >= 0) {
-          ta.focus()
-          ta.setSelectionRange(idx, idx + q.length)
-        }
-        return
-      }
-      const rootEl = containerRef.current
-      if (!rootEl) return
-      const proseHost = rootEl.querySelector('.sj-prose-host')
-      if (!proseHost) return
-      const walker = document.createTreeWalker(proseHost, NodeFilter.SHOW_TEXT)
-      let node = walker.nextNode()
-      while (node) {
-        const txt = node.textContent || ''
-        const idx = txt.toLowerCase().indexOf(qLower)
-        if (idx >= 0 && node.parentElement) {
-          node.parentElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
-          try {
-            const range = document.createRange()
-            range.setStart(node, idx)
-            range.setEnd(node, Math.min(txt.length, idx + q.length))
-            const sel = window.getSelection()
-            sel?.removeAllRanges()
-            sel?.addRange(range)
-          } catch {
-            // ignore selection edge cases
-          }
-          break
-        }
-        node = walker.nextNode()
+      const ta = sourceEditorRef.current
+      if (!ta) return
+      const idx = ta.value.toLowerCase().indexOf(qLower)
+      if (idx >= 0) {
+        ta.focus()
+        ta.setSelectionRange(idx, idx + q.length)
       }
     }, 80)
     return () => window.clearTimeout(timer)
@@ -139,144 +116,147 @@ export function NoteEditorPane({
         title: (overrides?.title ?? draftTitle).trim() || item.title,
         topic: overrides?.topic !== undefined ? overrides.topic : draftFolder,
         tags: overrides?.tags ?? draftTags,
-        markdown: overrides?.markdown ?? draftMd,
+        markdown: overrides?.markdown !== undefined ? overrides.markdown : draftMdRef.current,
       }
       setDirty(false)
       onSaveNote(next)
     },
-    [item, draftTitle, draftFolder, draftTags, draftMd, onSaveNote],
+    [item, draftTitle, draftFolder, draftTags, onSaveNote],
   )
 
-  const acMatches = useMemo(() => {
-    if (!acState) return []
-    return findWikilinkMatches(allItems, acState.query, item?.id, 7)
-  }, [acState, allItems, item?.id])
+  const handleTipTapChange = useCallback((nextMd: string) => {
+    setDraftMd(nextMd)
+    setDirty(true)
+  }, [])
 
-  const insertWikilink = useCallback(
-    (targetTitle: string) => {
-      const el = editorRef.current
-      if (!acState || !el) return
+  const handleTipTapSaveRequest = useCallback(
+    (currentMd: string) => {
+      if (!dirtyRef.current && currentMd === markdown) return
+      commitSave({ markdown: currentMd })
+    },
+    [commitSave, markdown],
+  )
+
+  const sourceAcMatches = useMemo(() => {
+    if (!sourceAc) return []
+    if (sourceAc.kind === 'wikilink') {
+      return findWikilinkMatches(allItems, sourceAc.query, item?.id, 7).map((m) => ({
+        key: m.id,
+        label: m.title,
+        meta: m.topic || '根目录',
+        insertValue: `[[${m.title}]]`,
+      }))
+    }
+    const q = sourceAc.query.trim().toLowerCase()
+    return allTags
+      .filter((t) => (!q ? true : t.tag.toLowerCase().includes(q)))
+      .slice(0, 7)
+      .map((t) => ({
+        key: t.tag,
+        label: `#${t.tag}`,
+        meta: `${t.count} 篇`,
+        insertValue: `#${t.tag} `,
+      }))
+  }, [sourceAc, allItems, allTags, item?.id])
+
+  const insertSourceAcChoice = useCallback(
+    (inserted: string) => {
+      const el = sourceEditorRef.current
+      if (!sourceAc || !el) return
       const cursor = el.selectionStart ?? draftMd.length
-      const before = draftMd.slice(0, acState.start)
+      const before = draftMd.slice(0, sourceAc.start)
       const after = draftMd.slice(cursor)
-      const inserted = `[[${targetTitle}]]`
       const nextMd = before + inserted + after
       setDraftMd(nextMd)
       setDirty(true)
-      setAcState(null)
+      setSourceAc(null)
       requestAnimationFrame(() => {
         const nextPos = before.length + inserted.length
         el.focus()
         el.setSelectionRange(nextPos, nextPos)
       })
     },
-    [acState, draftMd],
+    [sourceAc, draftMd],
   )
 
-  const handleEditorChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+  const handleSourceChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value
+    const cursor = e.target.selectionStart ?? val.length
     setDraftMd(val)
     setDirty(true)
-    const trigger = detectActiveWikilinkTrigger(val, e.target.selectionStart ?? val.length)
-    setAcState(trigger ? { ...trigger, index: 0 } : null)
+    const wikiTrig = detectActiveWikilinkTrigger(val, cursor)
+    if (wikiTrig) {
+      setSourceAc({ kind: 'wikilink', start: wikiTrig.start, query: wikiTrig.query, index: 0 })
+      return
+    }
+    const tagTrig = detectActiveTagTrigger(val, cursor)
+    if (tagTrig) {
+      setSourceAc({ kind: 'tag', start: tagTrig.start, query: tagTrig.query, index: 0 })
+      return
+    }
+    setSourceAc(null)
   }
 
-  const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const handleSourceKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
       commitSave()
       return
     }
-    if (acState && acMatches.length > 0) {
+    if (sourceAc && sourceAcMatches.length > 0) {
       if (e.key === 'ArrowDown') {
         e.preventDefault()
-        setAcState((s) => (s ? { ...s, index: (s.index + 1) % acMatches.length } : null))
+        setSourceAc((s) => (s ? { ...s, index: (s.index + 1) % sourceAcMatches.length } : null))
         return
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault()
-        setAcState((s) => (s ? { ...s, index: (s.index - 1 + acMatches.length) % acMatches.length } : null))
+        setSourceAc((s) =>
+          s ? { ...s, index: (s.index - 1 + sourceAcMatches.length) % sourceAcMatches.length } : null,
+        )
         return
       }
       if (e.key === 'Enter' || e.key === 'Tab') {
         e.preventDefault()
-        const picked = acMatches[acState.index] || acMatches[0]
-        if (picked) insertWikilink(picked.title)
+        const picked = sourceAcMatches[sourceAc.index] || sourceAcMatches[0]
+        if (picked) insertSourceAcChoice(picked.insertValue)
         return
       }
       if (e.key === 'Escape') {
         e.preventDefault()
-        setAcState(null)
+        setSourceAc(null)
       }
     }
   }
 
-  const handleMouseUpSelection = useCallback(() => {
+  const handleSourceMouseUp = useCallback(() => {
+    if (viewMode !== 'source') {
+      setSourceSelPop(null)
+      return
+    }
     const rootEl = containerRef.current
-    if (!rootEl || !item) return
-    const rectRoot = rootEl.getBoundingClientRect()
-
-    const ta = editorRef.current
-    if (ta && document.activeElement === ta) {
-      const start = ta.selectionStart ?? 0
-      const end = ta.selectionEnd ?? 0
-      const selected = ta.value.slice(start, end).trim()
-      if (selected.length >= 4) {
-        const taRect = ta.getBoundingClientRect()
-        setSelPop({
-          text: selected,
-          x: Math.max(16, Math.min(rectRoot.width - 140, taRect.left - rectRoot.left + 24)),
-          y: Math.max(48, taRect.top - rectRoot.top + 8),
-        })
-        return
-      }
+    const ta = sourceEditorRef.current
+    if (!rootEl || !ta || !item) return
+    const start = ta.selectionStart ?? 0
+    const end = ta.selectionEnd ?? 0
+    const selected = ta.value.slice(start, end).trim()
+    if (selected.length >= 3) {
+      const rectRoot = rootEl.getBoundingClientRect()
+      const taRect = ta.getBoundingClientRect()
+      setSourceSelPop({
+        text: selected,
+        x: Math.max(16, Math.min(rectRoot.width - 148, taRect.left - rectRoot.left + 24)),
+        y: Math.max(48, taRect.top - rectRoot.top + 8),
+      })
+    } else {
+      setSourceSelPop(null)
     }
-
-    const sel = window.getSelection()
-    if (!sel || sel.isCollapsed) {
-      setSelPop(null)
-      return
-    }
-    const text = sel.toString().trim()
-    if (text.length < 3 || sel.rangeCount === 0) {
-      setSelPop(null)
-      return
-    }
-    const range = sel.getRangeAt(0)
-    if (!rootEl.contains(range.commonAncestorContainer)) {
-      setSelPop(null)
-      return
-    }
-    const r = range.getBoundingClientRect()
-    setSelPop({
-      text,
-      x: Math.max(16, Math.min(rectRoot.width - 148, r.left - rectRoot.left + r.width / 2 - 58)),
-      y: Math.max(48, r.top - rectRoot.top - 38),
-    })
-  }, [item])
-
-  const handleCitationClick = useCallback(
-    (citation: CitationTarget) => {
-      if (citation.kind === 'note' && citation.noteRef) {
-        onOpenWikilink(citation.noteRef)
-      }
-    },
-    [onOpenWikilink],
-  )
-
-  const renderVisualBlock = useCallback((payload: VisualBlockPayload, idx: number) => {
-    return renderGenuiVisualBlock(payload, idx)
-  }, [])
+  }, [item, viewMode])
 
   const outgoingCount = useMemo(() => extractWikilinks(draftMd).length, [draftMd])
 
   if (!item) return null
 
-  // Normalize Obsidian `![[Embed]]` into clickable `[[Embed]]` for MarkdownRich inline navigation
-  const cleanProseMd = stripDuplicateLeadingH1(draftMd, draftTitle || item.title).replace(
-    /!\[\[([^\]\n]+)\]\]/g,
-    '[[$1]]',
-  )
   const folderOptions = Array.from(new Set(['', ...folders, draftFolder])).sort((a, b) => a.localeCompare(b, 'zh-CN'))
 
   const docHero = (
@@ -420,44 +400,8 @@ export function NoteEditorPane({
     </section>
   )
 
-  const editorWithAutocomplete = (
-    <div className="sj-editor-box">
-      <textarea
-        ref={editorRef}
-        className={`sj-md-editor ${viewMode === 'split' ? 'is-split' : ''}`}
-        value={draftMd}
-        onChange={handleEditorChange}
-        onKeyDown={handleEditorKeyDown}
-        onBlur={() => {
-          if (dirty) commitSave()
-        }}
-        spellCheck={false}
-        placeholder="使用 Obsidian Markdown 编写笔记，输入 [[ 插入双向链接…"
-      />
-      {acState && acMatches.length > 0 && (
-        <div className="sj-ac-popover" role="listbox" aria-label="双向链接补全">
-          <div className="sj-ac-head">插入 [[双向链接]]</div>
-          {acMatches.map((m, idx) => (
-            <button
-              key={m.id}
-              type="button"
-              className={`sj-ac-row ${idx === acState.index ? 'is-active' : ''}`}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                insertWikilink(m.title)
-              }}
-            >
-              <span className="sj-ac-title">{m.title}</span>
-              <span className="sj-ac-topic">{m.topic || '根目录'}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-
   return (
-    <div ref={containerRef} className="sj-center-inner" onMouseUp={handleMouseUpSelection}>
+    <div ref={containerRef} className="sj-center-inner" onMouseUp={handleSourceMouseUp}>
       <div className="sj-ctx-bar">
         <div className="sj-ctx-left">
           <button type="button" className="sj-ghost-btn" onClick={onGoHome}>
@@ -482,36 +426,31 @@ export function NoteEditorPane({
         </div>
 
         <div className="sj-ctx-right">
-          <div className="sj-seg sj-seg-quiet" role="tablist" aria-label="视图模式">
+          {/* Clean 2-way toggle: WYSIWYG (default) <-> Pure Markdown Source */}
+          <div className="sj-seg sj-seg-quiet" role="tablist" aria-label="编辑模式">
             <button
               type="button"
-              className={`sj-seg-btn ${viewMode === 'read' ? 'is-active' : ''}`}
+              role="tab"
+              aria-selected={viewMode === 'wysiwyg'}
+              className={`sj-seg-btn ${viewMode === 'wysiwyg' ? 'is-active' : ''}`}
               onClick={() => {
                 if (dirty) commitSave()
-                onChangeViewMode('read')
-              }}
-            >
-              阅读
-            </button>
-            <button
-              type="button"
-              className={`sj-seg-btn ${viewMode === 'split' ? 'is-active' : ''}`}
-              onClick={() => {
-                if (dirty) commitSave()
-                onChangeViewMode('split')
-              }}
-            >
-              双栏
-            </button>
-            <button
-              type="button"
-              className={`sj-seg-btn ${viewMode === 'edit' ? 'is-active' : ''}`}
-              onClick={() => {
-                if (dirty) commitSave()
-                onChangeViewMode('edit')
+                onChangeViewMode('wysiwyg')
               }}
             >
               编辑
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'source'}
+              className={`sj-seg-btn ${viewMode === 'source' ? 'is-active' : ''}`}
+              onClick={() => {
+                if (dirty) commitSave()
+                onChangeViewMode('source')
+              }}
+            >
+              源码
             </button>
           </div>
           <span className="sj-ctx-divider" aria-hidden="true" />
@@ -575,59 +514,79 @@ export function NoteEditorPane({
         </div>
       )}
 
-      {viewMode === 'read' ? (
-        <div className="sj-ws-scroll">
-          <div className="sj-editorial-sheet">
-            {docHero}
-            <div className="sj-prose-host">
-              <MarkdownRich
-                text={cleanProseMd}
-                onCitationClick={handleCitationClick}
-                renderVisualBlock={renderVisualBlock}
-              />
-            </div>
-            {backlinksFooter}
-          </div>
-        </div>
-      ) : viewMode === 'edit' ? (
-        <div className="sj-ws-scroll">
-          <div className="sj-editorial-sheet sj-editorial-sheet-edit">
-            {docHero}
-            {editorWithAutocomplete}
-            {backlinksFooter}
-          </div>
-        </div>
-      ) : (
-        <div className="sj-split-container">
-          <div className="sj-split-left">
-            {docHero}
-            {editorWithAutocomplete}
-          </div>
-          <div className="sj-split-right">
-            <div className="sj-split-preview-inner">
-              <h1 className="sj-split-preview-h1">{draftTitle || item.title}</h1>
-              <div className="sj-prose-host">
-                <MarkdownRich
-                  text={cleanProseMd}
-                  onCitationClick={handleCitationClick}
-                  renderVisualBlock={renderVisualBlock}
-                />
-              </div>
-              {backlinksFooter}
-            </div>
-          </div>
-        </div>
-      )}
+      <div className="sj-ws-scroll">
+        <div className={`sj-editorial-sheet ${viewMode === 'source' ? 'sj-editorial-sheet-edit' : ''}`}>
+          {docHero}
 
-      {selPop && (
+          {viewMode === 'wysiwyg' ? (
+            <TipTapMarkdownEditor
+              noteId={item.id}
+              markdown={draftMd}
+              allItems={allItems}
+              allTags={allTags}
+              highlightQuery={highlightQuery}
+              onChangeMarkdown={handleTipTapChange}
+              onSaveRequest={handleTipTapSaveRequest}
+              onOpenWikilink={onOpenWikilink}
+              onSendSelectionToAi={(selectedText) =>
+                onSendSelectionToAi(selectedText, draftTitle || item.title, item.id)
+              }
+            />
+          ) : (
+            <div className="sj-editor-box">
+              <textarea
+                ref={sourceEditorRef}
+                className="sj-md-editor"
+                value={draftMd}
+                onChange={handleSourceChange}
+                onKeyDown={handleSourceKeyDown}
+                onBlur={() => {
+                  if (dirty) commitSave()
+                }}
+                spellCheck={false}
+                placeholder="使用标准 Obsidian Markdown 编写笔记，输入 [[ 插入双向链接，输入 # 添加标签…"
+              />
+              {sourceAc && sourceAcMatches.length > 0 && (
+                <div
+                  className="sj-ac-popover"
+                  role="listbox"
+                  aria-label={sourceAc.kind === 'wikilink' ? '双向链接补全' : '标签补全'}
+                >
+                  <div className="sj-ac-head">
+                    {sourceAc.kind === 'wikilink' ? '插入 [[双向链接]]' : '插入 #标签'}
+                  </div>
+                  {sourceAcMatches.map((m, idx) => (
+                    <button
+                      key={m.key}
+                      type="button"
+                      className={`sj-ac-row ${idx === sourceAc.index ? 'is-active' : ''}`}
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        insertSourceAcChoice(m.insertValue)
+                      }}
+                    >
+                      <span className="sj-ac-title">{m.label}</span>
+                      <span className="sj-ac-topic">{m.meta}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {backlinksFooter}
+        </div>
+      </div>
+
+      {viewMode === 'source' && sourceSelPop && (
         <button
           type="button"
           className="sj-sel-float-btn"
-          style={{ left: `${selPop.x}px`, top: `${selPop.y}px` }}
+          style={{ left: `${sourceSelPop.x}px`, top: `${sourceSelPop.y}px` }}
           onMouseDown={(e) => {
             e.preventDefault()
-            onSendSelectionToAi(selPop.text, draftTitle || item.title, item.id)
-            setSelPop(null)
+            onSendSelectionToAi(sourceSelPop.text, draftTitle || item.title, item.id)
+            setSourceSelPop(null)
             window.getSelection()?.removeAllRanges()
           }}
         >

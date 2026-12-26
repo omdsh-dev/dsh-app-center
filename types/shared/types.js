@@ -70,6 +70,8 @@ function normalizeCapabilities(input) {
   };
 }
 var ACTION_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+var RUNTIME_TOOL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+var RESERVED_RUNTIME_TOOL_NAMES = /* @__PURE__ */ new Set(["delegate_to_dsh"]);
 var DEFAULT_ACTION_EXPOSURE = {
   allowOtherApps: true,
   allowDsh: false,
@@ -105,6 +107,13 @@ function buildDshToolName(appId, actionName) {
   const actionBudget = Math.max(8, maxBody - 6 - appBudget);
   return `app_${appPart.slice(0, appBudget)}__${actionPart.slice(0, actionBudget)}${suffix}`;
 }
+function buildSelfRuntimeToolName(appId, action) {
+  const custom = typeof action.runtimeToolName === "string" ? action.runtimeToolName.trim() : "";
+  if (custom && RUNTIME_TOOL_NAME_PATTERN.test(custom) && !RESERVED_RUNTIME_TOOL_NAMES.has(custom)) {
+    return custom;
+  }
+  return buildDshToolName(appId, action.name);
+}
 function normalizeProvidesConfig(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
   const rec = raw;
@@ -126,6 +135,8 @@ function normalizeProvidesConfig(raw) {
     const inputSchema = a.inputSchema && typeof a.inputSchema === "object" && !Array.isArray(a.inputSchema) ? a.inputSchema : { type: "object", properties: {}, additionalProperties: true };
     const outputSchema = a.outputSchema && typeof a.outputSchema === "object" && !Array.isArray(a.outputSchema) ? a.outputSchema : void 0;
     const readOnly = a.readOnly === true;
+    const rawRuntimeToolName = typeof a.runtimeToolName === "string" ? a.runtimeToolName.trim() : "";
+    const runtimeToolName = rawRuntimeToolName && RUNTIME_TOOL_NAME_PATTERN.test(rawRuntimeToolName) && !RESERVED_RUNTIME_TOOL_NAMES.has(rawRuntimeToolName) ? rawRuntimeToolName : void 0;
     seen.add(name);
     actions.push({
       name,
@@ -140,7 +151,9 @@ function normalizeProvidesConfig(raw) {
       readOnly,
       ...typeof a.allowOtherApps === "boolean" ? { allowOtherApps: a.allowOtherApps } : {},
       ...typeof a.allowDsh === "boolean" ? { allowDsh: a.allowDsh } : {},
-      ...typeof a.allowPlugins === "boolean" ? { allowPlugins: a.allowPlugins } : {}
+      ...typeof a.allowPlugins === "boolean" ? { allowPlugins: a.allowPlugins } : {},
+      ...typeof a.exposeToSelfRuntime === "boolean" ? { exposeToSelfRuntime: a.exposeToSelfRuntime } : {},
+      ...runtimeToolName ? { runtimeToolName } : {}
     });
   }
   return actions.length > 0 ? { actions } : void 0;
@@ -161,6 +174,7 @@ export {
   PRESET_ORDINARY_ID,
   PRESET_PROFESSIONAL_ID,
   buildDshToolName,
+  buildSelfRuntimeToolName,
   deriveHasMainView,
   normalizeCapabilities,
   normalizeLlmMaxConcurrency,

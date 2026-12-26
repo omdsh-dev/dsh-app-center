@@ -1309,4 +1309,199 @@ describe('DSH App SDK & CLI', () => {
       else globalThis.HTMLElement = prevHTMLElement
     }
   })
+
+  it('handles zero-TCC dsh-capture-screenshot postMessage with canvas/svg inlining and graceful fallback', async () => {
+    const sdkSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'dsh-app-sdk.js'), 'utf8')
+    const makeDomNode = (tag, extra = {}) => {
+      const attrs = new Map()
+      const node = {
+        nodeType: 1,
+        tagName: tag.toUpperCase(),
+        children: [],
+        parentNode: null,
+        textContent: '',
+        ...extra,
+        setAttribute(k, v) {
+          attrs.set(k, String(v))
+        },
+        getAttribute(k) {
+          return attrs.has(k) ? attrs.get(k) : null
+        },
+        removeAttribute(k) {
+          attrs.delete(k)
+        },
+        appendChild(child) {
+          child.parentNode = this
+          this.children.push(child)
+          return child
+        },
+        removeChild(child) {
+          const idx = this.children.indexOf(child)
+          if (idx >= 0) this.children.splice(idx, 1)
+          child.parentNode = null
+        },
+        replaceChild(next, old) {
+          const idx = this.children.indexOf(old)
+          if (idx >= 0) {
+            next.parentNode = this
+            this.children[idx] = next
+            old.parentNode = null
+          }
+        },
+        cloneNode() {
+          const cloned = makeDomNode(tag)
+          for (const [k, v] of attrs.entries()) cloned.setAttribute(k, v)
+          cloned.textContent = this.textContent
+          for (const ch of this.children) {
+            cloned.appendChild(ch.cloneNode(true))
+          }
+          return cloned
+        },
+        getBoundingClientRect() {
+          return { width: 24, height: 24 }
+        },
+      }
+      return node
+    }
+
+    let failCanvasExport = false
+    let capturedSvgUrl = ''
+    const messageHandlers = []
+    const postedReplies = []
+
+    const origCanvas = makeDomNode('canvas', {
+      toDataURL: () => 'data:image/png;base64,Q0FOVkFT',
+    })
+    const origSvg = makeDomNode('svg')
+    const origScript = makeDomNode('script')
+    const body = makeDomNode('body')
+    body.appendChild(origCanvas)
+    body.appendChild(origSvg)
+    body.appendChild(origScript)
+
+    const fakeDoc = {
+      documentElement: {
+        clientWidth: 640,
+        clientHeight: 400,
+        dataset: { theme: 'light' },
+        style: {},
+      },
+      body,
+      createElement(tag) {
+        if (tag.toLowerCase() === 'canvas') {
+          return {
+            tagName: 'CANVAS',
+            width: 0,
+            height: 0,
+            getContext() {
+              return {
+                scale() {},
+                fillStyle: '',
+                fillRect() {},
+                drawImage() {},
+              }
+            },
+            toDataURL() {
+              if (failCanvasExport) throw new Error('SecurityError: tainted canvas')
+              return 'data:image/png;base64,U0NSRUVOU0hPVA=='
+            },
+          }
+        }
+        return makeDomNode(tag)
+      },
+    }
+
+    const fakeWin = {
+      innerWidth: 640,
+      innerHeight: 400,
+      devicePixelRatio: 2,
+      scrollX: 0,
+      scrollY: 0,
+      document: fakeDoc,
+      getComputedStyle(el) {
+        const bg = el === body ? 'rgb(255, 255, 255)' : 'transparent'
+        return {
+          display: 'block',
+          visibility: 'visible',
+          backgroundColor: bg,
+          getPropertyValue(prop) {
+            if (prop === 'display') return 'block'
+            if (prop === 'background-color') return bg
+            return ''
+          },
+        }
+      },
+      XMLSerializer: class {
+        serializeToString(el) {
+          const walk = (n) => {
+            const tag = n.tagName.toLowerCase()
+            const src = n.getAttribute('src')
+            const xmlns = n.getAttribute('xmlns')
+            const attrStr = [
+              xmlns ? ` xmlns="${xmlns}"` : '',
+              src ? ` src="${src}"` : '',
+            ].join('')
+            return `<${tag}${attrStr}>${n.children.map(walk).join('')}</${tag}>`
+          }
+          return walk(el)
+        }
+      },
+      Image: class {
+        set src(val) {
+          capturedSvgUrl = val
+          queueMicrotask(() => this.onload?.())
+        }
+      },
+      addEventListener(type, fn) {
+        if (type === 'message') messageHandlers.push(fn)
+      },
+      parent: {
+        postMessage(msg) {
+          postedReplies.push(msg)
+        },
+      },
+    }
+
+    // Evaluate SDK IIFE against our isolated fakeWin root
+    const runner = new Function(
+      'window',
+      'globalThis',
+      'module',
+      sdkSrc.replace(
+        /\(typeof globalThis !== 'undefined' \? globalThis : typeof window !== 'undefined' \? window : this\)\s*$/,
+        '(window)',
+      ),
+    )
+    runner(fakeWin, fakeWin, undefined)
+    assert.equal(messageHandlers.length, 1, 'SDK must attach message listener')
+
+    // 1. Successful capture
+    messageHandlers[0]({
+      data: { type: 'dsh-capture-screenshot', requestId: 'req-shot-1' },
+      source: fakeWin.parent,
+    })
+    await new Promise((r) => setTimeout(r, 40))
+    assert.equal(postedReplies.length, 1)
+    assert.equal(postedReplies[0].type, 'dsh-capture-screenshot-result')
+    assert.equal(postedReplies[0].requestId, 'req-shot-1')
+    assert.equal(postedReplies[0].ok, true)
+    assert.equal(postedReplies[0].dataUrl, 'data:image/png;base64,U0NSRUVOU0hPVA==')
+    const decodedSvg = decodeURIComponent(capturedSvgUrl)
+    assert.ok(decodedSvg.includes('foreignObject'), 'must serialize inside SVG foreignObject')
+    assert.ok(decodedSvg.includes('data:image/png;base64,Q0FOVkFT'), 'canvas must be rasterized to img')
+    assert.ok(decodedSvg.includes('xmlns="http://www.w3.org/2000/svg"'), 'inline svg must keep xmlns')
+    assert.ok(!decodedSvg.includes('<script'), 'script tags must be stripped')
+
+    // 2. Graceful fallback when canvas export is blocked/tainted
+    failCanvasExport = true
+    messageHandlers[0]({
+      data: { type: 'dsh-capture-screenshot', requestId: 'req-shot-2' },
+      source: fakeWin.parent,
+    })
+    await new Promise((r) => setTimeout(r, 40))
+    assert.equal(postedReplies.length, 2)
+    assert.equal(postedReplies[1].requestId, 'req-shot-2')
+    assert.equal(postedReplies[1].ok, false)
+    assert.ok(postedReplies[1].error?.includes('tainted'))
+  })
 })
