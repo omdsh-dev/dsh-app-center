@@ -301,10 +301,10 @@ function makeMockCtx() {
           sessionId,
         }
       },
-      async page(req, signal) {
-        assertSignal(signal, 'sessionController.page')
-        assert.equal(req.address?.kind, 'session', 'page requires address.kind === "session"')
-        assert.ok(req.address?.sessionId, 'page requires address.sessionId')
+      async events(req, signal) {
+        assertSignal(signal, 'sessionController.events')
+        assert.equal(req.address?.kind, 'session', 'events requires address.kind === "session"')
+        assert.ok(req.address?.sessionId, 'events requires address.sessionId')
         return {
           cursor: 2,
           hasMore: false,
@@ -548,7 +548,7 @@ test('AppRegistry: mode state, draft creation, 0600 tokens, capability toggles, 
   }
 })
 
-test('CapabilityBridge: HTTP auth, 0.3.0-rc.4 signals & schedule edit, attachments, WS streaming, tiered CUA approval', async () => {
+test('CapabilityBridge: HTTP auth, 0.4.0-rc.1 signals & schedule edit, attachments, WS streaming, tiered CUA approval', async () => {
   const dirs = makeTempDirs()
   const { ctx, prompts, cuaRuns } = makeMockCtx()
   const registry = new AppRegistry({
@@ -936,7 +936,7 @@ test('Packager: normalizes 36x36 SVG to 1024px full-bleed, assembles signed .app
   }
 })
 
-test('RPC dispatcher & Cordis apply: strict 0.3.0-rc.4 Connection RPC envelope, owner guard, 13 methods, and betterAskUser hook', async () => {
+test('RPC dispatcher & Cordis apply: strict 0.4.0-rc.1 Typert Remote envelope, owner guard, domain services, and betterAskUser hook', async () => {
   const dirs = makeTempDirs()
   const { ctx, visualPresetRegistrations } = makeMockCtx()
   const registry = new AppRegistry({
@@ -1570,7 +1570,7 @@ test('Live-test Host fixes: subagent exclusion + activeSubagents count, LiveActi
     assert.equal(state.value.activeBuilds?.length, 1)
     assert.equal(state.value.activeBuilds?.[0].sessionId, parentSid)
 
-    // 3. LiveActivityTracker processes 0.3.0-rc.4 global events & sanitizes details
+    // 3. LiveActivityTracker processes 0.4.0-rc.1 global events & sanitizes details
     assert.equal(
       extractSanitizedToolDetail('bash', { command: 'SECRET_KEY=xyz node scripts/package-app.mjs my-app' }),
       'node scripts/package-app.mjs',
@@ -1888,7 +1888,7 @@ test('v0.4 features: skipSelfVerify toggle, native modelCatalog/selectModel, las
     modelSwitches.push(req)
     return { ok: true }
   }
-  ctx.sessionController.page = async () => ({
+  ctx.sessionController.events = async () => ({
     records: [
       {
         type: 'event',
@@ -4166,8 +4166,8 @@ test('Wave 1 Session Enrichment: strip <system-reminder>/<skill_content>, correl
   const longToolInputCode = 'x = 1\n' + 'a'.repeat(3500)
   const longToolOutput = 'RESULT_PREFIX:' + 'b'.repeat(4500)
 
-  ctx.sessionController.page = async (_req, signal) => {
-    assertSignal(signal, 'sessionController.page')
+  ctx.sessionController.events = async (_req, signal) => {
+    assertSignal(signal, 'sessionController.events')
     return {
       cursor: 12,
       hasMore: false,
@@ -4698,8 +4698,8 @@ test('4-layer backend: structured contextInjections, per-turn durationMs, and me
   ]
 
   let capturedMaxMessages = 0
-  ctx.sessionController.page = async (req, signal) => {
-    assertSignal(signal, 'sessionController.page')
+  ctx.sessionController.events = async (req, signal) => {
+    assertSignal(signal, 'sessionController.events')
     capturedMaxMessages = req.maxMessages ?? 0
     return {
       cursor: syntheticRecords.length,
@@ -5112,8 +5112,8 @@ test('Real DSH PTC + DeepSeek-R1 session replay: ev.time, turn/start..turn/end, 
     },
   ]
 
-  ctx.sessionController.page = async (_req, signal) => {
-    assertSignal(signal, 'sessionController.page')
+  ctx.sessionController.events = async (_req, signal) => {
+    assertSignal(signal, 'sessionController.events')
     return {
       cursor: 259,
       hasMore: false,
@@ -7728,6 +7728,89 @@ test('Universal Two-Tier Global Hotkeys, 6 Input Collectors, Spotlight Runner Ru
     await bridge.stop()
     mockHelperServer.closeAllConnections?.()
     await new Promise((r) => mockHelperServer.close(r))
+    dirs.cleanup()
+  }
+})
+
+test('Cordis 4.3.0 & DSH 0.4.0-rc.1: fiber.signal terminates watchEvents stream on unload and events() reads history without page()', async () => {
+  const dirs = makeTempDirs()
+  const rootCtx = new Context()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+
+  try {
+    let mountedRuntime
+    const pluginFiber = rootCtx.plugin({
+      name: 'test-cordis-43-app-center',
+      apply(ctx) {
+        mountedRuntime = mountAppCenterServices(ctx, { registry })
+        ctx.effect(() => () => mountedRuntime.dispose(), 'test:dispose')
+      },
+    })
+    await pluginFiber
+    assert.ok(mountedRuntime)
+    assert.equal(pluginFiber.signal.aborted, false)
+
+    // 1. Open watchEvents stream WITHOUT passing a caller AbortSignal:
+    // Cordis 4.3.0 fiber.signal MUST terminate the stream automatically when the fiber unloads!
+    const received = []
+    const stream = mountedRuntime.settings.watchEvents()
+    const drainPromise = (async () => {
+      for await (const ev of stream) {
+        received.push(ev)
+      }
+    })()
+
+    // Yield one tick so subscribe() attaches, then push an event
+    await new Promise((r) => setTimeout(r, 10))
+    mountedRuntime.events.push({ type: 'apps-changed', appId: 'demo', reason: 'test', timestamp: Date.now() })
+    await new Promise((r) => setTimeout(r, 15))
+    assert.equal(received.length, 1)
+    assert.equal(received[0].type, 'apps-changed')
+
+    // Disposing the fiber aborts fiber.signal and closes the watchEvents generator cleanly
+    await pluginFiber.dispose()
+    assert.equal(pluginFiber.signal.aborted, true)
+    await Promise.race([
+      drainPromise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('watchEvents did not terminate on fiber.signal abort')), 1000)),
+    ])
+
+    // 2. DSH 0.4.0-rc.1 session/events contract: works with ONLY events() (page() removed)
+    const { readSessionMessages } = await import('./bridge.ts')
+    const controllerWithoutPage = {
+      async events(req, signal) {
+        assert.equal(req.address?.kind, 'session')
+        assert.equal(req.address?.sessionId, 'sess-040')
+        assert.ok(signal instanceof AbortSignal)
+        return {
+          cursor: 1,
+          hasMore: false,
+          records: [
+            {
+              type: 'event',
+              event: {
+                type: 'assistant/message',
+                seq: 1,
+                data: { message: { content: [{ type: 'text', text: 'DSH 0.4.0 events() ok' }] } },
+              },
+            },
+          ],
+        }
+      },
+    }
+    const { messages, lastAssistantText } = await readSessionMessages(
+      controllerWithoutPage,
+      'sess-040',
+      new AbortController().signal,
+    )
+    assert.equal(messages.length, 1)
+    assert.equal(lastAssistantText, 'DSH 0.4.0 events() ok')
+  } finally {
+    await rootCtx.fiber.dispose()
     dirs.cleanup()
   }
 })

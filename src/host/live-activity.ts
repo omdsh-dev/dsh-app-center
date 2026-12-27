@@ -2,7 +2,7 @@
  * Real-Time Live Activity Tracker for App Center Build / Iterate Sessions.
  *
  * Subscribes strictly via Cordis global events (`ctx.on(..., { global: true })`)
- * verified against DSH 0.3.0-rc.4 — zero undeclared `ctx.<prop>` reads.
+ * verified against DSH 0.4.0-rc.1 — zero undeclared `ctx.<prop>` reads.
  */
 import { basename } from 'node:path'
 import type { ExtractedSessionMessage, LiveBuildActivity } from '../shared/types.ts'

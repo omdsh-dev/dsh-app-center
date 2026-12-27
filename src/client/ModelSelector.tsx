@@ -275,7 +275,7 @@ function NativeDshModelSelect({
       })
   }, [modelBridge, localStore, autoSelectDefault])
 
-  // Trigger initial load on mount & automatically reload if `remote.session` becomes ready late
+  // Trigger initial load on mount & automatically reload if `remote:session` becomes ready late
   useEffect(() => {
     if (sessionInjected) {
       sessionInjected.load()

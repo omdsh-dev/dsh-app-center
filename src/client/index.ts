@@ -3,8 +3,8 @@
  *
  * Full official DSH Cordis + `dsh-client-ui-slots` + `dsh-client-store` + Typert Remote architecture:
  * - Strictly gates on `document.documentElement.dataset.platform === 'darwin'`.
- * - Mounts `TYPERT_REMOTE` via `ctx.remote.$mount(TYPERT_REMOTE)` so `remote.appCenterApps`,
- *   `remote.appCenterBuilds`, `remote.appCenterHelper`, and `remote.appCenterSettings` are live
+ * - Mounts `TYPERT_REMOTE` via `ctx.remote.$mount(TYPERT_REMOTE)` so `remote:appCenterApps`,
+ *   `remote:appCenterBuilds`, `remote:appCenterHelper`, and `remote:appCenterSettings` are live
  *   Cordis services and dynamically discoverable via `ctx.typert.remotes`.
  * - Owns a reactive `@deepseek-ai/dsh-client-store` (`defineStore`) updated live via the Host
  *   Typert push stream `appCenterSettings/watchEvents(signal)` (ZERO 3s polling & ZERO
@@ -700,12 +700,13 @@ export function apply(ctx: DshClientContext): void {
     }
   }
 
-  // Live watchEvents stream loop with reconnect on `connection/reset` and capped exponential backoff
+  // Live watchEvents stream loop with reconnect on `connection/reset` and Cordis 4.3 `fiber.signal`
   let startWatchStream: () => void = () => {}
   let restartWatchStream: () => void = () => {}
 
   ctx.effect(() => {
-    let disposed = false
+    const fiberSignal = ctx.fiber?.signal
+    let disposed = Boolean(fiberSignal?.aborted)
     let activeAbort: AbortController | null = null
     let reconnectTimer: number | undefined
     let running = false
@@ -718,20 +719,30 @@ export function apply(ctx: DshClientContext): void {
       }
     }
 
+    const onFiberAbort = () => {
+      disposed = true
+      clearReconnectTimer()
+      activeAbort?.abort()
+    }
+    fiberSignal?.addEventListener('abort', onFiberAbort, { once: true })
+
     const scheduleReconnect = () => {
-      if (disposed || reconnectTimer !== undefined) return
+      if (disposed || fiberSignal?.aborted || reconnectTimer !== undefined) return
       const delay = backoffMs
       backoffMs = Math.min(5000, backoffMs * 2)
       reconnectTimer = window.setTimeout(() => {
         reconnectTimer = undefined
-        if (!disposed) void pump()
+        if (!disposed && !fiberSignal?.aborted) void pump()
       }, delay)
     }
 
     const pump = async () => {
-      if (disposed || running) return
+      if (disposed || fiberSignal?.aborted || running) return
       const controller = new AbortController()
-      const handle = openWatchEventsStream(ctx, controller.signal)
+      const streamSignal = fiberSignal
+        ? AbortSignal.any([controller.signal, fiberSignal])
+        : controller.signal
+      const handle = openWatchEventsStream(ctx, streamSignal)
       if (!handle) {
         scheduleReconnect()
         return
@@ -741,7 +752,7 @@ export function apply(ctx: DshClientContext): void {
       try {
         await refreshStateImpl(true)
         for await (const event of handle) {
-          if (disposed || controller.signal.aborted) break
+          if (disposed || streamSignal.aborted) break
           backoffMs = 500
           await handleStreamEvent(event)
         }
@@ -757,21 +768,21 @@ export function apply(ctx: DshClientContext): void {
         if (activeAbort === controller) {
           activeAbort = null
         }
-        if (!disposed) {
+        if (!disposed && !fiberSignal?.aborted) {
           scheduleReconnect()
         }
       }
     }
 
     startWatchStream = () => {
-      if (disposed || running) return
+      if (disposed || fiberSignal?.aborted || running) return
       clearReconnectTimer()
       backoffMs = 500
       void pump()
     }
 
     restartWatchStream = () => {
-      if (disposed) return
+      if (disposed || fiberSignal?.aborted) return
       clearReconnectTimer()
       backoffMs = 500
       activeAbort?.abort()
@@ -789,6 +800,7 @@ export function apply(ctx: DshClientContext): void {
 
     return () => {
       disposed = true
+      fiberSignal?.removeEventListener('abort', onFiberAbort)
       clearReconnectTimer()
       activeAbort?.abort()
       if (typeof disposeResetListener === 'function') disposeResetListener()
@@ -810,21 +822,22 @@ export function apply(ctx: DshClientContext): void {
 
   const mountTypertRemotes = (targetCtx: DshClientContext): (() => Promise<void> | void) => {
     const remote = getClientService<DshClientContext['remote']>(targetCtx, 'remote')
-    let disposed = false
+    const fiberSignal = targetCtx.fiber?.signal ?? ctx.fiber?.signal
+    let disposed = Boolean(fiberSignal?.aborted)
     let unmount: (() => Promise<void> | void) | undefined
 
     if (typeof remote?.$mount === 'function') {
       void remote
         .$mount(TYPERT_REMOTE)
         .then((dispose) => {
-          if (disposed) {
+          if (disposed || fiberSignal?.aborted) {
             void dispose?.()
             return
           }
           unmount = dispose
           // Capture mounted namespaces immediately if already present on context
           for (const ns of APP_CENTER_REMOTE_NAMESPACES) {
-            const svc = getClientService(targetCtx, `remote.${ns}`)
+            const svc = getClientService(targetCtx, `remote:${ns}`)
             if (svc !== undefined) {
               registerInjectedRemoteNamespace(ctx, ns, svc)
             }
@@ -833,11 +846,12 @@ export function apply(ctx: DshClientContext): void {
           startWatchStream()
         })
         .catch(() => {
+          if (disposed || fiberSignal?.aborted) return
           // Graceful fallback when remote.$mount fails or namespaces were pre-mounted
           void refreshStateImpl(false)
           startWatchStream()
         })
-    } else {
+    } else if (!disposed) {
       // Minimal test mock without remote.$mount
       void refreshStateImpl(false)
       startWatchStream()
@@ -856,8 +870,8 @@ export function apply(ctx: DshClientContext): void {
     })
 
     for (const ns of APP_CENTER_REMOTE_NAMESPACES) {
-      ctx.inject([`remote.${ns}`], (nsCtx) => {
-        const svc = getClientService(nsCtx, `remote.${ns}`)
+      ctx.inject([`remote:${ns}`], (nsCtx) => {
+        const svc = getClientService(nsCtx, `remote:${ns}`)
         if (svc !== undefined) {
           nsCtx.effect(() => {
             const dispose = registerInjectedRemoteNamespace(ctx, ns, svc)
@@ -871,8 +885,8 @@ export function apply(ctx: DshClientContext): void {
       })
     }
 
-    ctx.inject(['remote.session'], (sessionRemoteCtx) => {
-      const sessionRemote = getClientService(sessionRemoteCtx, 'remote.session')
+    ctx.inject(['remote:session'], (sessionRemoteCtx) => {
+      const sessionRemote = getClientService(sessionRemoteCtx, 'remote:session')
       if (sessionRemote !== undefined) {
         sessionRemoteCtx.effect(
           () => registerInjectedRemoteNamespace(ctx, 'session', sessionRemote),
@@ -881,8 +895,8 @@ export function apply(ctx: DshClientContext): void {
       }
     })
 
-    ctx.inject(['remote.speech'], (speechRemoteCtx) => {
-      const speechRemote = getClientService(speechRemoteCtx, 'remote.speech')
+    ctx.inject(['remote:speech'], (speechRemoteCtx) => {
+      const speechRemote = getClientService(speechRemoteCtx, 'remote:speech')
       if (speechRemote !== undefined) {
         speechRemoteCtx.effect(
           () => registerInjectedRemoteNamespace(ctx, 'speech', speechRemote),
@@ -891,8 +905,8 @@ export function apply(ctx: DshClientContext): void {
       }
     })
 
-    ctx.inject(['remote.userQuestions'], (uqRemoteCtx) => {
-      const uqRemote = getClientService(uqRemoteCtx, 'remote.userQuestions')
+    ctx.inject(['remote:userQuestions'], (uqRemoteCtx) => {
+      const uqRemote = getClientService(uqRemoteCtx, 'remote:userQuestions')
       if (uqRemote !== undefined) {
         uqRemoteCtx.effect(
           () => registerInjectedRemoteNamespace(ctx, 'userQuestions', uqRemote),

@@ -1400,35 +1400,15 @@ export async function readSessionMessages(
   maxMessages = 60,
 ): Promise<{ messages: ExtractedSessionMessage[]; lastAssistantText: string }> {
   const address = { kind: 'session' as const, sessionId }
-  let best: { messages: ExtractedSessionMessage[]; lastAssistantText: string } = {
-    messages: [],
-    lastAssistantText: '',
-  }
-  try {
-    if (typeof controller.page === 'function') {
-      const page = await controller.page({ address, maxMessages }, signal)
-      const extracted = extractMessagesFromRecords(page?.records)
-      if (extracted.messages.length > 0 || extracted.lastAssistantText) {
-        return extracted
-      }
-      best = extracted
-    }
-  } catch {
-    // fallback to events
-  }
   try {
     if (typeof controller.events === 'function') {
       const page = await controller.events({ address, maxMessages }, signal)
-      const extracted = extractMessagesFromRecords(page?.records)
-      if (extracted.messages.length > 0 || extracted.lastAssistantText) {
-        return extracted
-      }
-      best = extracted
+      return extractMessagesFromRecords(page?.records)
     }
   } catch {
-    // ignore
+    // ignore transient read failures
   }
-  return best
+  return { messages: [], lastAssistantText: '' }
 }
 
 export async function readLastAssistantText(
@@ -9019,7 +8999,7 @@ export class CapabilityBridge {
 
       await pushState()
 
-      // Primary path (DSH 0.3.0-rc.4): controller.follow with address + assistantStream
+      // Primary path (DSH 0.4.0-rc.1): controller.follow with address + assistantStream
       if (typeof controller.follow === 'function') {
         void (async () => {
           try {

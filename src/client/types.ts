@@ -157,8 +157,12 @@ export interface SessionBridge {
   ): { dispose: () => void; delegate: () => void }
 }
 
-/** Minimal DSH 0.3.0-rc.4 Client Context surface consumed by App Center's entry layer (`src/client/index.ts`). */
+/** Minimal DSH 0.4.0-rc.1 Client Context surface consumed by App Center's entry layer (`src/client/index.ts`). */
 export interface DshClientContext {
+  fiber?: {
+    readonly signal?: AbortSignal
+    task?<T>(callback: () => Promise<T> | T): Promise<T>
+  }
   get?<T = unknown>(key: string): T | undefined
   inject?(deps: readonly string[], callback: (ctx: DshClientContext) => void): (() => void) | void
   on?(event: string, listener: (...args: unknown[]) => void): () => void

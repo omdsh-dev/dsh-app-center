@@ -1,7 +1,7 @@
 /**
  * Scoped production stylesheet for App Center (`.dsh-app-center-*`) —
  * Version B · Editorial Stream (Claude / Linear borderless desktop aesthetic),
- * built strictly on real DSH `0.3.0-rc.4` `--dsw-*` tokens mapped to `--ui-*`.
+ * built strictly on real DSH `0.4.0-rc.1` `--dsw-*` tokens mapped to `--ui-*`.
  *
  * Strict guarantees:
  * - ZERO hardcoded `#hex` or `rgb(`/`rgba(` colors
@@ -14,7 +14,7 @@
 export const CSS = `
 .dsh-app-center-page,
 .dsh-app-center-dialog {
-  /* ---- Exact Real DSH 0.3.0-rc.4 Host Token Mapping ---- */
+  /* ---- Exact Real DSH 0.4.0-rc.1 Host Token Mapping ---- */
   --ui-bg-canvas: var(--dsw-alias-bg-base);
   --ui-bg-base: var(--dsw-alias-bg-layer-1);
   --ui-bg-subtle: var(--dsw-alias-bg-module-platform);

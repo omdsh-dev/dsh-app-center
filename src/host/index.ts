@@ -273,6 +273,22 @@ function createNativeApprovalPrompter(pluginRoot: string): ExternalApprovalPromp
   }
 }
 
+function runFiberTask(ctx: Context, fn: (signal?: AbortSignal) => Promise<void>): Promise<void> {
+  const fiber = (ctx as unknown as {
+    fiber?: { signal?: AbortSignal; task?: <T>(cb: () => Promise<T> | T) => Promise<T> }
+  }).fiber
+  const signal = fiber?.signal
+  if (signal?.aborted) return Promise.resolve()
+  if (typeof fiber?.task === 'function') {
+    try {
+      return fiber.task(() => fn(signal))
+    } catch {
+      return Promise.resolve()
+    }
+  }
+  return fn(signal)
+}
+
 function emitCordisEvent(ctx: DshHostContext, event: string, ...args: unknown[]): void {
   const emitter = (ctx as unknown as { emit?: (name: string, ...a: unknown[]) => void }).emit
   if (typeof emitter === 'function') {
@@ -453,8 +469,8 @@ export function mountAppCenterServices(
   // Register strict Typert metadata & invocation descriptors when `ctx.typert` is available
   // AND `@deepseek-ai/dsh-typert-loader` is NOT managing `./typert` automatic registration
   // (avoids duplicate `dsh-app-center#host` registration crash during real DSH Desktop boot).
-  ctx.inject(['typert' as never], (typertCtx: Context) => {
-    const typert = typertCtx.get('typert' as never) as TypertRegistryLike | undefined
+  ctx.inject(['typert'], (typertCtx: Context) => {
+    const typert = typertCtx.get('typert') as TypertRegistryLike | undefined
     if (!typert || typeof typert.register !== 'function') return
     if (isManagedByTypertLoader(typertCtx)) return
     if (typeof typert.getPackage === 'function' && typert.getPackage(TYPERT.package, 'host')) {
@@ -463,8 +479,11 @@ export function mountAppCenterServices(
     typert.register(TYPERT)
   })
 
-  // Synchronize all installed apps' exposed capabilities (`app.<appId>/*`)
-  void capabilities.syncAll().catch((err) => {
+  // Synchronize all installed apps' exposed capabilities (`app.<appId>/*`) within the Cordis 4.3 fiber task
+  void runFiberTask(ctx, async (signal) => {
+    if (signal?.aborted) return
+    await capabilities.syncAll()
+  }).catch((err) => {
     console.error('[dsh-app-center] failed to sync per-app capabilities:', err)
   })
 
@@ -611,22 +630,22 @@ export function apply(ctx: Context): void {
   // Auto-configure Voice Input (STT -> deepseek-asr) and Read Aloud (TTS -> deepseek-tts)
   bindRemoteVoiceSetup(hostCtx)
 
-  // Start the local Capability Bridge asynchronously so plugin mount never blocks,
-  // then lazily bootstrap the persistent Helper App and sync centralized hotkeys.
-  void runtime.bridge
-    .start()
-    .then(async (status) => {
-      if (!status?.running) return
-      const { hotkeys } = runtime.registry.syncAllAppDefaultHotkeys()
-      if (process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === '1') return
-      const rt = await runtime.helperManager.ensureRunning().catch(() => null)
-      if (rt && hotkeys.length > 0) {
-        await runtime.helperManager.syncHotkeys(hotkeys).catch(() => {})
-      }
-    })
-    .catch((err) => {
-      console.error('[dsh-app-center] failed to start capability bridge:', err)
-    })
+  // Start the local Capability Bridge asynchronously inside a Cordis 4.3 fiber task
+  // so plugin mount never blocks while unload awaits clean settlement, then lazily
+  // bootstrap the persistent Helper App and sync centralized hotkeys.
+  void runFiberTask(ctx, async (signal) => {
+    if (signal?.aborted) return
+    const status = await runtime.bridge.start()
+    if (!status?.running || signal?.aborted) return
+    const { hotkeys } = runtime.registry.syncAllAppDefaultHotkeys()
+    if (process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === '1' || signal?.aborted) return
+    const rt = await runtime.helperManager.ensureRunning().catch(() => null)
+    if (rt && hotkeys.length > 0 && !signal?.aborted) {
+      await runtime.helperManager.syncHotkeys(hotkeys).catch(() => {})
+    }
+  }).catch((err) => {
+    console.error('[dsh-app-center] failed to start capability bridge:', err)
+  })
 
   ctx.effect(() => async () => {
     try {

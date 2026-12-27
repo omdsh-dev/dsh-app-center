@@ -129,7 +129,7 @@ const DSH_SCHEMA_TYPES = new Set([
 ])
 
 /**
- * Projects an arbitrary JSON Schema into DSH 0.3.x `@deepseek-ai/dsh-tools`'s enforced
+ * Projects an arbitrary JSON Schema into DSH 0.4.x `@deepseek-ai/dsh-tools`'s enforced
  * JSON Schema subset (`type`/`oneOf`/`properties`/`required`/`additionalProperties`/`items`/
  * `enum`/`const` + lossless annotations `description`/`title`/`default`/`examples`) so
  * `ctx.tools.register()` NEVER fails `assertSupportedJsonSchema` on user APP schemas.

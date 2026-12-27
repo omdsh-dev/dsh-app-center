@@ -2,7 +2,7 @@
 
 ## 整体分层（已实现 · v0.8.0）
 
-环境：macOS（`darwin`），DSH Desktop `^0.3.0-rc.4`，Node.js `>=22`，Cordis 4 + 原生 DSH Typert (`@deepseek-ai/dsh-typert-protocol` / `@deepseek-ai/dsh-typert-registry`) + `dsh-client-ui-slots` + `dsh-client-store`。
+环境：macOS（`darwin`），DSH Desktop `^0.4.0-rc.1`，Node.js `>=22`，Cordis `4.3.0`（冒号关联服务键 `remote:<ns>`、`fiber.signal` / `fiber.task()`、`EventOptions`）+ 原生 DSH Typert (`@deepseek-ai/dsh-typert-protocol` / `@deepseek-ai/dsh-typert-registry`) + `dsh-client-ui-slots` + `dsh-client-store`。
 
 ```text
 DSH Desktop (macOS)
@@ -21,7 +21,7 @@ DSH Desktop (macOS)
 │      └─ 零 TCC 通用 APP 外壳（移除单应用麦克风权限与本地 Carbon 热键）+ --approval-dialog + --build-panel
 ├─ dsh-app-center (bundle, exports: . / ./client / ./types / ./typert / ./remote)
 │  ├─ cordis.patch.yml
-│  │  ├─ 禁用原生 ui-user-questions（避免 DSH 0.3.0-rc.4 槽位重复注册与 FIFO 饥饿，由 dsh-better-ask-user 兜底官方卡片）
+│  │  ├─ 禁用原生 ui-user-questions（避免 DSH 0.4.0-rc.1 槽位重复注册与 FIFO 饥饿，由 dsh-better-ask-user 兜底官方卡片与阻塞超时 watchTimeout）
 │  │  ├─ 插入单例 dsh-better-ptc / dsh-better-ask-user / genui (@changfenhuang/dsh-genui) / timeline-experimental / app-center
 │  │  ├─ 确保远程 STT/TTS 单例行（默认 deepseek-asr / deepseek-tts）
 │  │  └─ 插入精简双创建预设: app-center-ordinary / app-center-professional（挂载 skills/uiux-design + skills/dsh-app-builder）

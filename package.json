@@ -27,7 +27,7 @@
   },
   "engines": {
     "node": ">=22",
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.4.0-rc.1"
   },
   "packageManager": "pnpm@11.15.1",
   "scripts": {
@@ -116,19 +116,19 @@
     }
   },
   "dependencies": {
-    "@changfenhuang/dsh-genui": "^0.21.0",
-    "dsh-better-ask-user": "^0.4.0",
-    "dsh-better-ptc": "^0.3.0",
+    "@changfenhuang/dsh-genui": "^0.22.0",
+    "dsh-better-ask-user": "^0.5.0",
+    "dsh-better-ptc": "^0.4.0",
     "zod": "4.6.6"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.0",
-    "@deepseek-ai/dsh-api-gateway": ">=0.3.0-rc.1 <0.4.0",
-    "@deepseek-ai/dsh-client-connection": ">=0.3.0-rc.1 <0.4.0",
-    "@deepseek-ai/dsh-client-store": ">=0.3.0-rc.1 <0.4.0",
-    "@deepseek-ai/dsh-client-ui-slots": ">=0.3.0-rc.1 <0.4.0",
-    "@deepseek-ai/dsh-typert-protocol": ">=0.3.0-rc.1 <0.4.0",
-    "@deepseek-ai/dsh-typert-registry": ">=0.3.0-rc.1 <0.4.0",
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-api-gateway": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-connection": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-store": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-typert-protocol": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-typert-registry": "^0.4.0-rc.1",
     "react": "^19.0.0"
   },
   "peerDependenciesMeta": {
@@ -158,17 +158,17 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.1",
-    "@deepseek-ai/dsh-api-gateway": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-api-remotes": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-api-session-controller": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-client-store": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-error": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-typert-registry": "0.3.0-rc.2",
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-api-gateway": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-api-remotes": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-api-session-controller": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-connection": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-locale": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-store": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-error": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-typert-registry": "0.4.0-rc.1",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.3.0",

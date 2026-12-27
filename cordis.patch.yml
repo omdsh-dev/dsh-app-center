@@ -1,4 +1,4 @@
-# dsh-app-center bundle patch (macOS DSH Desktop 0.3.0-rc.4).
+# dsh-app-center bundle patch (macOS DSH Desktop 0.4.0-rc.1).
 #
 # - Disables the base `ui-user-questions` row to avoid duplicate slot registration and FIFO
 #   waterfall starvation; `dsh-better-ask-user` dynamically scopes its enhanced behavior
@@ -6,7 +6,7 @@
 # - Inserts singleton dsh-better-ptc, dsh-better-ask-user, @deepseek-ai/dsh-timeline,
 #   remote-API Voice Input (STT -> deepseek-asr) & Read Aloud (TTS -> deepseek-tts), and dsh-app-center.
 # - Inserts two PTC-based App Center creation presets (ordinary & professional) based on
-#   0.3.0-rc.4 presets/ptc.patch.yml with ONLY `planning` and `tool-schedule` removed, plus
+#   0.4.0-rc.1 presets/ptc.patch.yml with ONLY `planning` and `tool-schedule` removed, plus
 #   `dsh-better-ask-user/visual-mode` and plugin-local `skills/` scoped strictly to creation mode.
 
 - id: ui-user-questions
@@ -26,7 +26,7 @@
     - id: timeline-experimental
       name: '@deepseek-ai/dsh-timeline'
 
-    # Remote-API Voice Input (STT) rows (bundled in DSH Desktop 0.3.0-rc.4; deduplicated by row id)
+    # Remote-API Voice Input (STT) rows (bundled in DSH Desktop 0.4.0-rc.1; deduplicated by row id)
     - id: speech-to-text
       name: '@deepseek-ai/dsh-experimental-speech-to-text'
       config:
@@ -41,7 +41,7 @@
     - id: ui-voice-input
       name: '@deepseek-ai/dsh-experimental-client-ui-voice-input'
 
-    # Remote-API Read Aloud (TTS) rows (bundled in DSH Desktop 0.3.0-rc.4; deduplicated by row id)
+    # Remote-API Read Aloud (TTS) rows (bundled in DSH Desktop 0.4.0-rc.1; deduplicated by row id)
     - id: text-to-speech
       name: '@deepseek-ai/dsh-text-to-speech'
       config:
@@ -72,6 +72,8 @@
                 - The app workspace is pre-scaffolded with strict TypeScript + esbuild + Git (`src/main.ts`, `ui/index.html`, `displayMode: "sidebar"`). Write all app code in strict `src/*.ts`, reuse `/sdk/dsh-ui.css`, `/sdk/dsh-app-sdk.js` (`window.DSHApp`), and `/sdk/dsh-ui.js`. Only run `init-app.mjs` if switching to a non-workbench archetype (floating/popover/widget/dual-window). Consult `dsh-app-builder` / `uiux-design` references on demand.
                 - UI rules: neutral porcelain/graphite surfaces, primary accent `#4176E6`/`#7AAAFF`, concentric rounded cards, zero left colored stripes, no bounce animations, `prefers-color-scheme` + `data-theme`, never render "已连接 DSH" status chrome.
                 - Keep `todo` status updated at phase transitions, declare minimal `capabilities` in `app.json` (set `cuaPolicy: "allow_always"` if user confirmed CUA), commit cleanly with git, run `npm run check`, and only run `scripts/package-app.mjs <appId> --relaunch` when `displayMode` includes `"app"`.
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -121,36 +123,22 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                config:
-                  interrupt: false
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelection: true
-                  modelDiscovery: true
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                disabled: true
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
-                disabled: true
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: better-ask-user-visual-mode
@@ -193,6 +181,8 @@
                 - The workspace is pre-scaffolded with strict TypeScript + esbuild + Git (`src/main.ts`, `ui/index.html`, `displayMode: "sidebar"`). Reuse `/sdk/dsh-ui.css`, `/sdk/dsh-app-sdk.js`, `/sdk/dsh-ui.js`; consult `dsh-app-builder` / `uiux-design` references on demand.
                 - UI rules: neutral porcelain/graphite surfaces, `#4176E6`/`#7AAAFF` accent, concentric rounded cards, zero left colored stripes, no bounce animations, `prefers-color-scheme` + `data-theme`, no "已连接 DSH" status chrome.
                 - Keep `todo` updated, declare minimal `capabilities` in `app.json` (set `cuaPolicy: "allow_always"` if CUA confirmed), commit cleanly with git, run `npm run check`, package with `scripts/package-app.mjs <appId> --relaunch` when `displayMode` includes `"app"`, and report changed files and verification results.
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -242,36 +232,22 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                config:
-                  interrupt: false
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelection: true
-                  modelDiscovery: true
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                disabled: true
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
-                disabled: true
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: better-ask-user-visual-mode

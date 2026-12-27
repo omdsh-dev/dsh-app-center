@@ -130,7 +130,8 @@ const pkg = readJson('package.json')
 if (pkg !== undefined) {
   check(pkg.name === 'dsh-app-center', 'package.json name must be dsh-app-center')
   check(pkg.type === 'module', 'package.json must use type: module')
-  check(typeof pkg.engines?.dsh === 'string' && pkg.engines.dsh.length > 0, 'package.json must declare engines.dsh')
+  check(typeof pkg.engines?.dsh === 'string' && pkg.engines.dsh.includes('0.4.0-rc.1'), 'package.json engines.dsh must target 0.4.0-rc.1')
+  check(pkg.peerDependencies?.['@deepseek-ai/cordis'] === '~4.3.0', 'package.json peerDependencies["@deepseek-ai/cordis"] must be ~4.3.0')
   check(pkg.dsh?.manifestVersion === 1, 'package.json must declare dsh.manifestVersion: 1')
   check(pkg.dsh?.bundle?.patch === './cordis.patch.yml', 'dsh.bundle.patch must point to ./cordis.patch.yml')
   check(
@@ -215,9 +216,10 @@ check(/^\s+- id:\s*preset-app-center-professional\s*$/m.test(patch), 'cordis.pat
 check(/^\s+id:\s*app-center-ordinary\s*$/m.test(patch), 'cordis.patch.yml must define preset id app-center-ordinary')
 check(/^\s+id:\s*app-center-professional\s*$/m.test(patch), 'cordis.patch.yml must define preset id app-center-professional')
 
-// Both presets must keep PTC + todo + goal + ask-user + visual-mode and strip ONLY planning & tool-schedule
+// Both presets must keep PTC + progress-updates + todo + goal + ask-user + visual-mode and strip ONLY planning & tool-schedule (plus removed 0.3.x workflow/delegation)
 const presetCount = (patch.match(/name:\s*['"]?@deepseek-ai\/dsh-agent-preset['"]?/g) || []).length
 check(presetCount === 2, 'cordis.patch.yml must declare exactly 2 agent presets (ordinary & professional)')
+check((patch.match(/@deepseek-ai\/dsh-progress-updates/g) || []).length === 2, 'both presets must include @deepseek-ai/dsh-progress-updates (0.4.0-rc.1 ptc.patch.yml baseline)')
 check((patch.match(/@deepseek-ai\/dsh-tool-registry-ptc/g) || []).length === 2, 'both presets must keep tool-registry-ptc')
 check((patch.match(/@deepseek-ai\/dsh-tool-todo/g) || []).length === 2, 'both presets must keep tool-todo for Timeline')
 check((patch.match(/@deepseek-ai\/dsh-tool-goal/g) || []).length === 2, 'both presets must keep tool-goal')
@@ -227,6 +229,10 @@ check(/^\s+- id:\s*speech-to-text\s*$/m.test(patch) && /defaultProvider:\s*deeps
 check(/^\s+- id:\s*text-to-speech\s*$/m.test(patch) && /defaultProvider:\s*deepseek-tts/.test(patch), 'cordis.patch.yml must enable remote TTS (deepseek-tts)')
 check(!patch.includes('tool-schedule'), 'creation presets must strip tool-schedule')
 check(!patch.includes('dsh-plan-mode') && !/^\s+- id:\s*planning\s*$/m.test(patch), 'creation presets must strip planning / plan-mode')
+check(
+  !patch.includes('dsh-workflow-ptc') && !patch.includes('dsh-tool-workflow') && !patch.includes('workflowEngine'),
+  'cordis.patch.yml must not reference removed 0.3.x workflow-ptc / tool-workflow / workflowEngine entries',
+)
 check(
   /^\s*-\s+id:\s*ui-user-questions\b[\s\S]*?^\s*disabled:\s*true\b/m.test(patch),
   'cordis.patch.yml must disable base ui-user-questions (avoiding duplicate slot registration & FIFO starvation; dsh-better-ask-user handles out-of-scope vanilla fallback)',
@@ -579,6 +585,33 @@ for (const token of [
   'appCenterSettings/watchEvents',
 ]) {
   check(typertSrc.includes(token), 'src/shared/typert.ts must declare ' + token)
+}
+
+/* ---------------- Cordis 4.3.0 & DSH 0.4.0-rc.1 Regression Guards ---------------- */
+{
+  const srcFiles = []
+  const walkSrc = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) walkSrc(full)
+      else if (entry.isFile() && /\.(ts|tsx|mjs)$/.test(entry.name) && !entry.name.endsWith('.test.mjs')) {
+        srcFiles.push(full)
+      }
+    }
+  }
+  walkSrc(join(root, 'src'))
+  for (const file of srcFiles) {
+    const content = readFileSync(file, 'utf8')
+    const rel = file.slice(root.length + 1)
+    check(
+      !/['"`]remote\.[a-zA-Z$]/.test(content),
+      `${rel} must use Cordis 4.3.0 colon-keyed associated services (remote:<ns>) instead of legacy remote.<ns>`,
+    )
+    check(
+      !/\.on\([^)]+,\s*(?:true|false)\s*\)/.test(content) && !/\.once\([^)]+,\s*(?:true|false)\s*\)/.test(content),
+      `${rel} must pass EventOptions object to ctx.on()/ctx.once() instead of removed Cordis 4.2 boolean shorthand`,
+    )
+  }
 }
 
 /* ---------------- Zero-TCC Per-App Info.plist Invariant ---------------- */

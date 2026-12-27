@@ -19760,7 +19760,7 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// node_modules/.pnpm/@deepseek-ai+dsh-typert-protocol@0.3.0-rc.2_@deepseek-ai+cordis@4.2.1_@deepseek-ai+dsh-_7ec22ffb8bbba41e5eb48aaaf27a8ee9/node_modules/@deepseek-ai/dsh-typert-protocol/lib/types/remote-info.js
+// node_modules/.pnpm/@deepseek-ai+dsh-typert-protocol@0.4.0-rc.1_@deepseek-ai+cordis@4.3.0_@deepseek-ai+dsh-_72de41e6001c700da15354b2118f44c1/node_modules/@deepseek-ai/dsh-typert-protocol/lib/types/remote-info.js
 function createTypertRemoteInfo(spec, zod) {
   return new RemoteInfo(spec, zod);
 }
@@ -23315,7 +23315,7 @@ function getRemoteNamespace(ctx, namespace) {
   if (injected !== void 0) {
     return injected;
   }
-  const direct = getClientService(ctx, `remote.${namespace}`);
+  const direct = getClientService(ctx, `remote:${namespace}`);
   if (direct !== void 0) return direct;
   const remote = getClientService(ctx, "remote");
   if (!remote) return void 0;
@@ -41428,7 +41428,7 @@ function SettingsView({
 var CSS = `
 .dsh-app-center-page,
 .dsh-app-center-dialog {
-  /* ---- Exact Real DSH 0.3.0-rc.4 Host Token Mapping ---- */
+  /* ---- Exact Real DSH 0.4.0-rc.1 Host Token Mapping ---- */
   --ui-bg-canvas: var(--dsw-alias-bg-base);
   --ui-bg-base: var(--dsw-alias-bg-layer-1);
   --ui-bg-subtle: var(--dsw-alias-bg-module-platform);
@@ -52199,7 +52199,8 @@ function apply(ctx) {
   let restartWatchStream = () => {
   };
   ctx.effect(() => {
-    let disposed = false;
+    const fiberSignal = ctx.fiber?.signal;
+    let disposed = Boolean(fiberSignal?.aborted);
     let activeAbort = null;
     let reconnectTimer;
     let running = false;
@@ -52210,19 +52211,26 @@ function apply(ctx) {
         reconnectTimer = void 0;
       }
     };
+    const onFiberAbort = () => {
+      disposed = true;
+      clearReconnectTimer();
+      activeAbort?.abort();
+    };
+    fiberSignal?.addEventListener("abort", onFiberAbort, { once: true });
     const scheduleReconnect = () => {
-      if (disposed || reconnectTimer !== void 0) return;
+      if (disposed || fiberSignal?.aborted || reconnectTimer !== void 0) return;
       const delay = backoffMs;
       backoffMs = Math.min(5e3, backoffMs * 2);
       reconnectTimer = window.setTimeout(() => {
         reconnectTimer = void 0;
-        if (!disposed) void pump();
+        if (!disposed && !fiberSignal?.aborted) void pump();
       }, delay);
     };
     const pump = async () => {
-      if (disposed || running) return;
+      if (disposed || fiberSignal?.aborted || running) return;
       const controller = new AbortController();
-      const handle = openWatchEventsStream(ctx, controller.signal);
+      const streamSignal = fiberSignal ? AbortSignal.any([controller.signal, fiberSignal]) : controller.signal;
+      const handle = openWatchEventsStream(ctx, streamSignal);
       if (!handle) {
         scheduleReconnect();
         return;
@@ -52232,7 +52240,7 @@ function apply(ctx) {
       try {
         await refreshStateImpl(true);
         for await (const event of handle) {
-          if (disposed || controller.signal.aborted) break;
+          if (disposed || streamSignal.aborted) break;
           backoffMs = 500;
           await handleStreamEvent(event);
         }
@@ -52246,19 +52254,19 @@ function apply(ctx) {
         if (activeAbort === controller) {
           activeAbort = null;
         }
-        if (!disposed) {
+        if (!disposed && !fiberSignal?.aborted) {
           scheduleReconnect();
         }
       }
     };
     startWatchStream = () => {
-      if (disposed || running) return;
+      if (disposed || fiberSignal?.aborted || running) return;
       clearReconnectTimer();
       backoffMs = 500;
       void pump();
     };
     restartWatchStream = () => {
-      if (disposed) return;
+      if (disposed || fiberSignal?.aborted) return;
       clearReconnectTimer();
       backoffMs = 500;
       activeAbort?.abort();
@@ -52271,6 +52279,7 @@ function apply(ctx) {
     }) : void 0;
     return () => {
       disposed = true;
+      fiberSignal?.removeEventListener("abort", onFiberAbort);
       clearReconnectTimer();
       activeAbort?.abort();
       if (typeof disposeResetListener === "function") disposeResetListener();
@@ -52289,17 +52298,18 @@ function apply(ctx) {
   };
   const mountTypertRemotes = (targetCtx) => {
     const remote = getClientService(targetCtx, "remote");
-    let disposed = false;
+    const fiberSignal = targetCtx.fiber?.signal ?? ctx.fiber?.signal;
+    let disposed = Boolean(fiberSignal?.aborted);
     let unmount;
     if (typeof remote?.$mount === "function") {
       void remote.$mount(TYPERT_REMOTE).then((dispose) => {
-        if (disposed) {
+        if (disposed || fiberSignal?.aborted) {
           void dispose?.();
           return;
         }
         unmount = dispose;
         for (const ns of APP_CENTER_REMOTE_NAMESPACES) {
-          const svc = getClientService(targetCtx, `remote.${ns}`);
+          const svc = getClientService(targetCtx, `remote:${ns}`);
           if (svc !== void 0) {
             registerInjectedRemoteNamespace(ctx, ns, svc);
           }
@@ -52307,10 +52317,11 @@ function apply(ctx) {
         void refreshStateImpl(false);
         startWatchStream();
       }).catch(() => {
+        if (disposed || fiberSignal?.aborted) return;
         void refreshStateImpl(false);
         startWatchStream();
       });
-    } else {
+    } else if (!disposed) {
       void refreshStateImpl(false);
       startWatchStream();
     }
@@ -52325,8 +52336,8 @@ function apply(ctx) {
       remoteCtx.effect(() => mountTypertRemotes(remoteCtx), "app-center: mount TYPERT_REMOTE");
     });
     for (const ns of APP_CENTER_REMOTE_NAMESPACES) {
-      ctx.inject([`remote.${ns}`], (nsCtx) => {
-        const svc = getClientService(nsCtx, `remote.${ns}`);
+      ctx.inject([`remote:${ns}`], (nsCtx) => {
+        const svc = getClientService(nsCtx, `remote:${ns}`);
         if (svc !== void 0) {
           nsCtx.effect(() => {
             const dispose = registerInjectedRemoteNamespace(ctx, ns, svc);
@@ -52339,8 +52350,8 @@ function apply(ctx) {
         }
       });
     }
-    ctx.inject(["remote.session"], (sessionRemoteCtx) => {
-      const sessionRemote = getClientService(sessionRemoteCtx, "remote.session");
+    ctx.inject(["remote:session"], (sessionRemoteCtx) => {
+      const sessionRemote = getClientService(sessionRemoteCtx, "remote:session");
       if (sessionRemote !== void 0) {
         sessionRemoteCtx.effect(
           () => registerInjectedRemoteNamespace(ctx, "session", sessionRemote),
@@ -52348,8 +52359,8 @@ function apply(ctx) {
         );
       }
     });
-    ctx.inject(["remote.speech"], (speechRemoteCtx) => {
-      const speechRemote = getClientService(speechRemoteCtx, "remote.speech");
+    ctx.inject(["remote:speech"], (speechRemoteCtx) => {
+      const speechRemote = getClientService(speechRemoteCtx, "remote:speech");
       if (speechRemote !== void 0) {
         speechRemoteCtx.effect(
           () => registerInjectedRemoteNamespace(ctx, "speech", speechRemote),
@@ -52357,8 +52368,8 @@ function apply(ctx) {
         );
       }
     });
-    ctx.inject(["remote.userQuestions"], (uqRemoteCtx) => {
-      const uqRemote = getClientService(uqRemoteCtx, "remote.userQuestions");
+    ctx.inject(["remote:userQuestions"], (uqRemoteCtx) => {
+      const uqRemote = getClientService(uqRemoteCtx, "remote:userQuestions");
       if (uqRemote !== void 0) {
         uqRemoteCtx.effect(
           () => registerInjectedRemoteNamespace(ctx, "userQuestions", uqRemote),

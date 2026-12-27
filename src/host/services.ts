@@ -330,9 +330,7 @@ export interface AppCenterRuntimeDeps {
 }
 
 function assertOwnerRemote(ctx: Context, action: string): void {
-  const invocation = (ctx as unknown as {
-    invocation?: { peer?: { principal?: { kind?: string } } }
-  }).invocation
+  const invocation = ctx.invocation
   if (invocation && invocation.peer?.principal?.kind !== 'owner') {
     throw new RemoteError(
       'app-center/forbidden',
@@ -2533,7 +2531,12 @@ export class AppCenterSettingsService extends TypertRemoteService {
 
   @Remote({ mode: 'stream' })
   async *watchEvents(signal?: AbortSignal): RemoteStream<AppCenterStreamEvent> {
-    yield* this.deps.events.subscribe(signal)
+    const fiberSignal = (this.ctx as unknown as { fiber?: { signal?: AbortSignal } }).fiber?.signal
+    const combinedSignal =
+      signal && fiberSignal
+        ? AbortSignal.any([signal, fiberSignal])
+        : (signal ?? fiberSignal)
+    yield* this.deps.events.subscribe(combinedSignal)
   }
 }
 

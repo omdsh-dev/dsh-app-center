@@ -83,15 +83,6 @@ export interface DshSessionController {
   cancel(request: { sessionId: string }): Promise<unknown> | unknown
   state(request: { sessionId: string }, signal: AbortSignal): Promise<Record<string, unknown>>
   projections?(request: { sessionId: string }, signal: AbortSignal): Promise<Record<string, unknown>>
-  page?(
-    request: {
-      address: DshSessionAddress
-      throughSeq?: number
-      beforeSeq?: number
-      maxMessages?: number
-    },
-    signal: AbortSignal,
-  ): Promise<DshSessionPageResult>
   events?(
     request: {
       address: DshSessionAddress

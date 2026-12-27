@@ -7461,33 +7461,14 @@ function extractMessagesFromRecords(records) {
 }
 async function readSessionMessages(controller, sessionId, signal, maxMessages = 60) {
   const address = { kind: "session", sessionId };
-  let best = {
-    messages: [],
-    lastAssistantText: ""
-  };
-  try {
-    if (typeof controller.page === "function") {
-      const page = await controller.page({ address, maxMessages }, signal);
-      const extracted = extractMessagesFromRecords(page?.records);
-      if (extracted.messages.length > 0 || extracted.lastAssistantText) {
-        return extracted;
-      }
-      best = extracted;
-    }
-  } catch {
-  }
   try {
     if (typeof controller.events === "function") {
       const page = await controller.events({ address, maxMessages }, signal);
-      const extracted = extractMessagesFromRecords(page?.records);
-      if (extracted.messages.length > 0 || extracted.lastAssistantText) {
-        return extracted;
-      }
-      best = extracted;
+      return extractMessagesFromRecords(page?.records);
     }
   } catch {
   }
-  return best;
+  return { messages: [], lastAssistantText: "" };
 }
 function parseModalitiesForVision(val) {
   if (typeof val === "boolean") return val;
@@ -17786,7 +17767,9 @@ var AppCenterSettingsService = class extends (_a5 = TypertRemoteService, _getSta
     return { nav };
   }
   async *watchEvents(signal) {
-    yield* this.deps.events.subscribe(signal);
+    const fiberSignal = this.ctx.fiber?.signal;
+    const combinedSignal = signal && fiberSignal ? AbortSignal.any([signal, fiberSignal]) : signal ?? fiberSignal;
+    yield* this.deps.events.subscribe(combinedSignal);
   }
 };
 _init5 = __decoratorStart(_a5);
@@ -17985,6 +17968,19 @@ function createNativeApprovalPrompter(pluginRoot) {
     };
   };
 }
+function runFiberTask(ctx, fn) {
+  const fiber = ctx.fiber;
+  const signal = fiber?.signal;
+  if (signal?.aborted) return Promise.resolve();
+  if (typeof fiber?.task === "function") {
+    try {
+      return fiber.task(() => fn(signal));
+    } catch {
+      return Promise.resolve();
+    }
+  }
+  return fn(signal);
+}
 function emitCordisEvent2(ctx, event, ...args) {
   const emitter = ctx.emit;
   if (typeof emitter === "function") {
@@ -18115,7 +18111,10 @@ function mountAppCenterServices(ctx, options = {}) {
     }
     typert.register(TYPERT);
   });
-  void capabilities.syncAll().catch((err) => {
+  void runFiberTask(ctx, async (signal) => {
+    if (signal?.aborted) return;
+    await capabilities.syncAll();
+  }).catch((err) => {
     console.error("[dsh-app-center] failed to sync per-app capabilities:", err);
   });
   const dispose = async () => {
@@ -18232,12 +18231,14 @@ function apply(ctx) {
     }, "app-center:betterPtc-scope");
   });
   bindRemoteVoiceSetup(hostCtx);
-  void runtime.bridge.start().then(async (status) => {
-    if (!status?.running) return;
+  void runFiberTask(ctx, async (signal) => {
+    if (signal?.aborted) return;
+    const status = await runtime.bridge.start();
+    if (!status?.running || signal?.aborted) return;
     const { hotkeys } = runtime.registry.syncAllAppDefaultHotkeys();
-    if (process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1") return;
+    if (process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1" || signal?.aborted) return;
     const rt = await runtime.helperManager.ensureRunning().catch(() => null);
-    if (rt && hotkeys.length > 0) {
+    if (rt && hotkeys.length > 0 && !signal?.aborted) {
       await runtime.helperManager.syncHotkeys(hotkeys).catch(() => {
       });
     }

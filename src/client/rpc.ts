@@ -182,9 +182,9 @@ const injectedRemoteMap = new WeakMap<DshClientContext, Map<string, unknown>>()
 const remoteListenersMap = new WeakMap<DshClientContext, Set<() => void>>()
 
 /**
- * Register a Cordis-injected remote namespace (captured inside `ctx.inject(['remote.<ns>'], ...)`)
- * so App Center client services can call it without triggering Cordis 4's
- * `cannot get property "remote.<ns>" without inject` error, and notify listeners once ready.
+ * Register a Cordis-injected remote namespace (captured inside `ctx.inject(['remote:<ns>'], ...)`)
+ * so App Center client services can call it without triggering Cordis 4.3's
+ * `cannot get property "remote:<ns>" without inject` error, and notify listeners once ready.
  */
 export function registerInjectedRemoteNamespace(
   ctx: DshClientContext,
@@ -230,9 +230,9 @@ export function subscribeRemoteNamespace(
 }
 
 /**
- * Safely read a dotted Remote namespace (e.g. `'speech'`, `'session'`, `'userQuestions'`,
+ * Safely read a colon-keyed Remote namespace (e.g. `'speech'`, `'session'`, `'userQuestions'`,
  * `'appCenterApps'`, `'appCenterBuilds'`, `'appCenterHelper'`, `'appCenterSettings'`)
- * checking Cordis-injected captures first, then `ctx.get('remote.<ns>')`, then `remote[ns]`.
+ * checking Cordis-injected captures first, then `ctx.get('remote:<ns>')`, then `remote[ns]`.
  */
 export function getRemoteNamespace<T = unknown>(
   ctx: DshClientContext,
@@ -242,7 +242,7 @@ export function getRemoteNamespace<T = unknown>(
   if (injected !== undefined) {
     return injected as T
   }
-  const direct = getClientService<T>(ctx, `remote.${namespace}`)
+  const direct = getClientService<T>(ctx, `remote:${namespace}`)
   if (direct !== undefined) return direct
   const remote = getClientService<Record<string, unknown>>(ctx, 'remote')
   if (!remote) return undefined

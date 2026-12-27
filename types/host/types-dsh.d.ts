@@ -86,12 +86,6 @@ export interface DshSessionController {
     projections?(request: {
         sessionId: string;
     }, signal: AbortSignal): Promise<Record<string, unknown>>;
-    page?(request: {
-        address: DshSessionAddress;
-        throughSeq?: number;
-        beforeSeq?: number;
-        maxMessages?: number;
-    }, signal: AbortSignal): Promise<DshSessionPageResult>;
     events?(request: {
         address: DshSessionAddress;
         throughSeq?: number;

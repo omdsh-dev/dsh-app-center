@@ -25,16 +25,16 @@ export declare function selectDshPanel(ctx: DshClientContext, panelId: string): 
  */
 export declare function getClientService<T = unknown>(ctx: DshClientContext, name: string): T | undefined;
 /**
- * Register a Cordis-injected remote namespace (captured inside `ctx.inject(['remote.<ns>'], ...)`)
- * so App Center client services can call it without triggering Cordis 4's
- * `cannot get property "remote.<ns>" without inject` error, and notify listeners once ready.
+ * Register a Cordis-injected remote namespace (captured inside `ctx.inject(['remote:<ns>'], ...)`)
+ * so App Center client services can call it without triggering Cordis 4.3's
+ * `cannot get property "remote:<ns>" without inject` error, and notify listeners once ready.
  */
 export declare function registerInjectedRemoteNamespace(ctx: DshClientContext, namespace: string, service: unknown): () => void;
 export declare function subscribeRemoteNamespace(ctx: DshClientContext | undefined, listener: () => void): () => void;
 /**
- * Safely read a dotted Remote namespace (e.g. `'speech'`, `'session'`, `'userQuestions'`,
+ * Safely read a colon-keyed Remote namespace (e.g. `'speech'`, `'session'`, `'userQuestions'`,
  * `'appCenterApps'`, `'appCenterBuilds'`, `'appCenterHelper'`, `'appCenterSettings'`)
- * checking Cordis-injected captures first, then `ctx.get('remote.<ns>')`, then `remote[ns]`.
+ * checking Cordis-injected captures first, then `ctx.get('remote:<ns>')`, then `remote[ns]`.
  */
 export declare function getRemoteNamespace<T = unknown>(ctx: DshClientContext, namespace: string): T | undefined;
 /**
