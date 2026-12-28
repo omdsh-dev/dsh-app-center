@@ -1,6 +1,6 @@
 # DSH 桌面 APP
 
-由 DSH APP 中心生成的 macOS APP，默认以 **DSH 侧栏嵌入式主视图（`displayMode: "sidebar"`）** 即开即用（支持融合 34px 顶栏原位速改与 Helper 悬浮胶囊），也可一键切换或同时打包为 `~/Applications` 下的**零 TCC 独立 macOS `.app`（`displayMode: "app"` / `"both"`）**。
+由 DSH APP 中心生成的 macOS APP，默认以 **DSH 侧栏嵌入式主视图（`displayMode: "sidebar"`）** 即开即用（采用统一单行 `44px` 融合顶栏、支持原位速改与 Helper 悬浮胶囊），也可一键切换为 `~/Applications` 下的**零 TCC 独立 macOS `.app`（`displayMode: "app"` / `"both"`）**或纯悬浮窗（`displayMode: "floating"`）。
 
 ## 运行方式
 
@@ -16,9 +16,8 @@ npm run build   # 编译 src/*.ts -> ui/dist/*.js
 
 ## 目录说明
 
-- `app.json` — 应用清单、展示模式（`displayMode`）、窗口/悬浮胶囊/全局快捷键配置与 DSH 能力声明
-- `src/main.ts` — 严格 TypeScript 业务逻辑与交互源码
-- `ui/index.html` / `ui/styles.css` — 主界面壳（遵循 `uiux-design` 规范，双态适配侧栏与独立窗口）
-- `ui/floating.html` — 可选 Helper 悬浮胶囊界面
+- `app.json` — 应用清单、展示模式（`displayMode`）、声明式 `settings`、窗口/悬浮胶囊/快捷键配置与能力声明
+- `src/main.ts` / `src/floating.ts` / `src/types.d.ts` — 严格 TypeScript 业务逻辑、版本化 `data/` 持久层与 SDK 类型
+- `ui/index.html` / `ui/floating.html` / `ui/styles.css` — 主视图与悬浮窗壳（统一 `44px` 顶栏 + 双态明暗主题）
 - `docs/README.md` — 产品、交互与权限说明
-- `AGENTS.md` — 给维护者与 Agent 的指令
+- `AGENTS.md` — 给维护者与 Agent 的工程指令

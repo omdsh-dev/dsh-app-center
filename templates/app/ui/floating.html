@@ -1,38 +1,26 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="dsh-transparent">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>悬浮面板</title>
   <link rel="stylesheet" href="/sdk/dsh-ui.css" />
-  <style>
-    body { padding: 8px; margin: 0; }
-  </style>
+  <link rel="stylesheet" href="./styles.css" />
 </head>
-<body>
-  <div class="dsh-tray">
-    <div class="dsh-card">
-      <div class="dsh-row-between" style="margin-bottom:8px;" data-dsh-drag>
-        <h2 style="margin:0;font-size:14px;font-weight:600;">快捷悬浮窗</h2>
-        <button id="btn-hide" type="button" class="dsh-btn dsh-btn-ghost dsh-btn-sm" data-dsh-no-drag>收起</button>
-      </div>
-      <p style="margin:0 0 12px;font-size:12.5px;color:var(--ui-ink-2);">置于桌面最上层，按 Esc 快速收起。</p>
+<body class="dsh-transparent">
+  <div class="floating-root">
+    <div class="floating-head" data-dsh-drag>
+      <h2 class="floating-title">快捷悬浮窗</h2>
+      <button id="btn-close" type="button" class="floating-close" aria-label="关闭" data-dsh-no-drag>×</button>
+    </div>
+    <p class="floating-hint">置于桌面最上层，按 Esc 或点击 × 快速收起。</p>
+    <div class="dsh-row">
       <button id="btn-main" type="button" class="dsh-btn dsh-btn-primary dsh-btn-sm">打开主窗口</button>
     </div>
   </div>
 
   <script src="/sdk/dsh-app-sdk.js"></script>
   <script src="/sdk/dsh-ui.js"></script>
-  <script>
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') window.DSHApp.floating.hide().catch(() => {})
-    })
-    document.getElementById('btn-hide').addEventListener('click', () => {
-      window.DSHApp.floating.hide().catch(() => {})
-    })
-    document.getElementById('btn-main').addEventListener('click', () => {
-      window.DSHApp.window.show().then(() => window.DSHApp.window.focus()).catch(() => {})
-    })
-  </script>
+  <script src="./dist/floating.js"></script>
 </body>
 </html>

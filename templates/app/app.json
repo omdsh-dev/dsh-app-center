@@ -56,16 +56,28 @@
       "type": "path",
       "pathKind": "directory",
       "label": "默认工作目录",
-      "description": "应用读取与保存本地文件时的默认目录，留空使用应用内置数据目录。",
+      "description": "应用读取与保存本地文件时的默认目录，留空使用应用内置 data/ 目录。",
       "group": "常规",
       "default": "",
       "placeholder": "留空使用默认数据目录"
     },
     {
+      "key": "replyStyle",
+      "type": "select",
+      "label": "回复风格",
+      "description": "控制 AI 助手输出结果的详略程度。",
+      "group": "常规",
+      "default": "concise",
+      "options": [
+        { "value": "concise", "label": "简洁直接" },
+        { "value": "detailed", "label": "详尽展开" }
+      ]
+    },
+    {
       "key": "autoSave",
       "type": "boolean",
-      "label": "自动保存更改",
-      "description": "编辑内容后自动保存到本地数据目录。",
+      "label": "自动保存记录",
+      "description": "处理完成后自动保存到本地数据目录。",
       "group": "常规",
       "default": true
     }

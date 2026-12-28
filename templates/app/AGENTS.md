@@ -1,46 +1,35 @@
 # AGENTS.md — DSH 桌面 APP 模板
 
-> 这是 APP 中心的 v2 APP 模板（默认 `displayMode: "sidebar"`、`hasMainView: true`，严格 TypeScript + Git）。创建具体 APP 时，请将本文件更新为该 APP 的真实说明。
+> 这是 APP 中心的 v2 APP 模板（默认 `displayMode: "sidebar"`、`hasMainView: true`，严格 TypeScript + Git，单行 `44px` 融合顶栏）。创建具体 APP 时，请将本文件更新为该 APP 的真实说明。
 
 ## 这个 APP 是什么
 
-说明给谁用、解决什么问题，以及它是 **AI 原生 / Agentic 桌面 APP**（调用无会话直连 LLM `DSHApp.llm.*`、隐藏标签会话 `DSHApp.agent.*`、零 TCC Helper 语音/悬浮窗/快捷键、远程 STT/TTS、CUA、Schedule、Skills/MCP、免跨域代理 `DSHApp.net.fetch`）还是**纯功能 / 工具型 macOS APP**（无需 AI 能力时在 `app.json` 中关闭未使用的 `capabilities`）。
+说明给谁用、解决什么问题，以及它是 **AI 原生 / Agentic 桌面 APP**（调用直连 LLM `DSHApp.llm.*`、隐藏标签会话 `DSHApp.agent.*`、DeepSeek `DSHApp.ocr` / `DSHApp.search`、零 TCC Helper 录音与自动 VAD `DSHApp.stt.*AutoListen`、悬浮窗/快捷键、CUA、Schedule、Skills/MCP、免跨域代理 `DSHApp.net.fetch`）还是**纯功能 / 工具型 macOS APP**（无需 AI 能力时在 `app.json` 中关闭未使用的 `capabilities`）。
 
-## 展示模式与双态托管
+## 展示模式与统一 `44px` 顶栏
 
-- **`displayMode: "sidebar"`（默认）**：动态注册到 DSH 左侧栏，融合式 34px 顶栏支持原位 Quick-Edit 速改与一键呼出悬浮胶囊；构建（`npm run build`）后立即生效。
-- **`displayMode: "app"` / `"both"`**：组装并 ad-hoc 签名到 `~/Applications/<Name>.app`（零 TCC 权限声明，不重复弹系统麦克风提示）。
-- **统一 SDK 兼容**：`window.DSHApp`（`/sdk/dsh-app-sdk.js`）在 DSH 侧栏 iframe、Helper 悬浮胶囊与独立 `.app` 中自动适配鉴权、`DSHApp.llm.*`、`DSHApp.agent.*`、`DSHApp.stt.record*`、`DSHApp.floating.*`、`DSHApp.system.*`、`DSHApp.net.fetch` 与明暗主题同步（`data-theme` + `prefers-color-scheme`）。
+- **`displayMode: "sidebar"`（默认）**：动态注册到 DSH 左侧栏，页面自带**唯一 `44px` `.dsh-topbar`**（通过 `dsh-topbar-ready` 握手与 `--dsh-host-right-inset` 给宿主右侧按钮留白，**零双层顶栏**），支持原位 Quick-Edit 速改与一键呼出悬浮胶囊；构建（`npm run build`）后立即生效。
+- **`displayMode: "app"` / `"both"`**：组装并 ad-hoc 签名到 `~/Applications/<Name>.app`（零 TCC 权限声明）；`hiddenInset` 独立窗下顶栏自动适配 `--dsh-safe-top-left: 78px` 与 `--dsh-safe-top-right: 48px`。
+- **`displayMode: "floating"`（`hasMainView: false`）**：纯悬浮工具窗（支持声明式 `preCapture` 截屏热键）；浮窗根容器填满 `100% × 100%`、`border-radius: 10px; border: 0; box-shadow: none`（不与 Helper `FloatingContainerView` 双重描边），每态保留 `×` 关闭与 `Esc` 退出。
 
-## 两层 AI 与会话分流约定
+## 存储与设置分层
 
-- **无状态工具任务**（翻译、摘要、标签、分类、提取、单次结构化输出）：严格使用 `DSHApp.llm.complete` / `DSHApp.llm.stream`（默认 DeepSeek Flash High/Low，**零会话创建**）。
-- **多轮交互对话与工具型 Agent 任务**：使用隐藏标签会话 `DSHApp.agent.createSession({ preset: 'ptc', hidden: true, scopeKey })` + `listSessions` / `getSessionMessages` / `updateSession` / `deleteSession`（持久化历史且自动隐藏于 DSH 主侧栏）；React 应用推荐复用 `@deepseek-ai/dsh-app-ui`（`AgentOutputView` / `CompactChatDock` / `ResizablePanel`）与官方 `@changfenhuang/dsh-genui/embed`（`GenuiBlock` + ```` ```dsh-ui ````）。
+- **UI 偏好**：仅使用带命名空间的 `<appId>.*` `localStorage` 键（React 应用用 `@deepseek-ai/dsh-app-ui` `scopedStorageKey(appId, key)`）。
+- **持久化业务数据**：写入 `<appDir>/data/*.json` 版本化信封（含 `schemaVersion` + 串行写队列；React 应用优先用 `createVersionedAppStore`），并在 `.gitignore` 忽略 `data/`。
+- **用户设置**：在 `app.json` 声明 `settings` schema，通过 `DSHApp.settings.get()` / `onChange` 读取，自动接入 DSH 与 APP 中心设置页。
 
-## UI/UX 设计基线（遵循内置 `uiux-design` Skill）
+## 单 Loop 与严格两层 AI 约定
 
-- 浅色冷瓷灰画布（`#F6F7F9`）+ 纯白抬升面（`#FFFFFF`）；深色纯中性石墨灰（`#111214` / `#17181B` / `#1E2024`），同时响应 `prefers-color-scheme` 与 `:root[data-theme="dark"]`。
-- 默认主色浅 `#4176E6` / 深 `#7AAAFF`，同心圆角托盘结构，克制去线框；严禁左侧彩色高亮竖条、弹簧回弹过冲动效与「已连接 DSH」状态条；标准密度 `13.5px/20px`、`tabular-nums`。
-- **通用交互工程标准**（详见插件 `skills/dsh-app-builder/references/04-uiux-and-interaction-patterns.md`）：侧边栏与右侧 Agent 输出区默认可拖拽调宽（复用 `ResizablePanel`）；清爽「主页」收敛输入与全局概览，避免顶部多排 Tab 与「当前/全局」对话割裂 Tab；文档/画布优先双栏语义框选并自动清场浮条；卡片操作按钮与打开热区必须平级隔离（严禁嵌套删除按钮防误删）。
+- **无状态工具任务**（翻译、摘要、标签、分类、提取、单次结构化输出）：严格使用 `DSHApp.llm.complete` / `DSHApp.llm.stream`（**零会话创建**）；文档/图片识别优先用 `DSHApp.ocr.recognize`；联网检索用 `DSHApp.search.web`。
+- **多轮对话与工具型 Agent**：使用隐藏标签会话 `DSHApp.agent.createSession({ hidden: true, scopeKey, preset })`（常规问答用 `preset: 'standard'`，仅在确需文件/代码/多步工具时才用 `'ptc'`）；**严禁在能力处理器或工具内嵌套第二套 Agent Loop**；重度研究/代码复现使用 `DSHApp.dsh.delegateSession` 拉起可见 DSH 主会话。
+- **能力暴露（`provides.actions`）**：通过动态 Skill `dsh-app-<appId>` + 通用工具 `app_center_call` 渐进暴露（避免全局工具膨胀）；磁盘/数据写入优先使用 `mode: "headless"` 独立脚本。
 
-## 代码规范与可维护性（强制 TypeScript + Git）
+## UI/UX 基线（遵循内置 `uiux-design` Skill）
 
-- **强制 TypeScript**：所有业务逻辑与界面代码写在 `src/*.ts`（`strict: true`），通过 `npm run check` / `npm run build` 编译到 `ui/dist/*.js`；禁止手写 `.js` 业务文件或在 HTML 中塞大段内联 `<script>`。
-- **使用 Git 版本控制**：项目初始化与每次迭代完成后提交清晰 commit（`git add -A && git commit -m "..."`）。
+- 中性浅冷瓷灰 / 深纯石墨灰表面，同时响应 `prefers-color-scheme` 与 `:root[data-theme="dark"]`；默认主色浅 `#4176E6` / 深 `#7AAAFF`。
+- 新手友好冷静首屏：右侧 AI/检查器抽屉默认收起、每视图仅 1 个实心主 CTA、无 native `<select>`（用 `UiSelect`）、无输入框内层焦点环（仅外层 `:focus-within`）、交互控件加 `user-select: none`、图标优先 `lucide-react`。
 
-## 目录结构
+## 代码规范与验证
 
-- `app.json` — APP 清单（`schemaVersion: 2`，含 `displayMode`、`hasMainView`、`runtime`、`capabilities`、`permissions` 及可选对外能力声明 `provides.actions`）
-- `handlers/*.mjs` — 可选无界面后台能力脚本（`mode: "headless"`，stdin/stdout JSON 协议）
-- `tsconfig.json` / `package.json` / `scripts/build.mjs` — 严格 TypeScript 类型检查与 esbuild 构建配置
-- `src/main.ts`（及按需 `src/floating.ts`、`src/types.d.ts`）— 应用 TypeScript 源码
-- `ui/index.html` / `ui/floating.html` / `ui/styles.css` — 页面入口（引用 `./dist/*.js` 与 `/sdk/dsh-ui.*`）
-- `sdk/` — DSH App SDK、内置组件与 `.d.ts` 类型声明（由 Host 自动同步最新版）
-- `prototypes/*.html` — 与用户确认方案时生成的轻量 HTML 原型
-- `icon.svg` — `1024×1024` 应用图标
-- `AGENTS.md` / `README.md` / `docs/README.md` — 文档
-
-## 验证与交付
-
-- `sidebar` 模式：运行 `npm run check` 确保类型检查与 `ui/dist/*.js` 编译通过，即刻在 DSH 侧栏打开验证。
-- `app` / `both` 模式：运行 `npm run check` 后通过打包脚本生成签名后的 `~/Applications/<Name>.app`（前端热重载用 `--reload-ui`，全量重打用 `--relaunch`）。
+- **强制严格 TypeScript + Git**：全部业务逻辑写在 `src/*.ts`（`strict: true`），编译至 `ui/dist/*.js`，禁止手写 `.js` 或 HTML 大段内联 `<script>`；交付前跑 `npm run check` 并 `git commit`。
+- `sidebar` 模式：`npm run check` 通过即刻在 DSH 侧栏验证；`app` / `both` 模式通过 `scripts/package-app.mjs` 打包签名到 `~/Applications/<Name>.app`。

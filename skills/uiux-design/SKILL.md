@@ -53,6 +53,7 @@ description: >
 - ❌ 不分场景胡乱混搭（把落地页巨幅留白塞进后台表格，或把 12px 紧凑字号直接当长文阅读页）
 - ❌ 硬编码 `#hex`/`rgb(`、语义色当分类色、彩虹标签墙
 - ❌ 图片无宽高比导致页面跳动（CLS）、用 `div` 冒充按钮、空态只有“暂无数据”、用 `disabled` 隐藏校验错误
+- ❌ DSH APP 专属否决项：双层堆叠顶栏（必须统一唯一 `44px` `.dsh-topbar`）、原生 `<select>`（一律用 `UiSelect`）、复合输入框内层双焦点环（仅外层 `:focus-within`）、悬浮窗双重描边/缺 `×` 与 `Esc`、首屏默认展开右侧 AI 抽屉或每视图多个实心主 CTA、交互 chrome 缺 `user-select: none`、描边 SVG 漏写 `fill="none"`（详见 `dsh-app-builder/references/04-uiux-and-interaction-patterns.md`）
 
 ## 按需参考手册（渐进式加载，勿一次全读）
 

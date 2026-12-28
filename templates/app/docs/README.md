@@ -7,18 +7,19 @@
 
 ## 交互与托管
 
-- 主视图：`ui/index.html`（逻辑编写于 `src/main.ts`，构建输出 `ui/dist/main.js`），兼容 DSH 侧栏嵌入 iframe 与独立 `.app` 原生外壳
-- 悬浮胶囊：`ui/floating.html`（由单一常驻 `DSH App Center Helper.app` 托管，支持 `window.dshFloating` 与全局快捷键呼出）
-- AI 与能力调用：无状态工具任务走纯直连 `window.DSHApp.llm.complete/stream`（零会话创建）；多轮对话与工具任务走隐藏标签会话 `window.DSHApp.agent.*`；录音/文件/网络走 `window.DSHApp.stt.record*`、`DSHApp.system.*`、`DSHApp.net.fetch`
+- **主视图**：`ui/index.html`（逻辑编写于 `src/main.ts`，构建输出 `ui/dist/main.js`），采用统一单行 `44px` `.dsh-topbar`，同时兼容 DSH 侧栏嵌入（`--dsh-host-right-inset`）与独立 `.app` `hiddenInset` 窗口（`--dsh-safe-top-left` / `--dsh-safe-top-right`）。
+- **悬浮胶囊**：`ui/floating.html`（逻辑编写于 `src/floating.ts`），由单一常驻 `DSH App Center Helper.app` 托管，内层填满 `100% × 100%` 零双重描边并保留 `×` 与 `Esc` 收起。
+- **存储与设置**：UI 偏好走 `<appId>.*` `localStorage`；持久化业务数据走 `<appDir>/data/*.json` 版本化文件（React 应用推荐 `createVersionedAppStore`）；用户可配选项声明在 `app.json` `settings` 并通过 `DSHApp.settings.get()` / `onChange` 读取。
+- **AI 与能力调用**：无状态工具任务走直连 `DSHApp.llm.complete/stream`（零会话创建）；文档/图像识别走 `DSHApp.ocr.recognize`；联网搜索走 `DSHApp.search.web`；多轮对话走隐藏标签会话 `DSHApp.agent.*`（常规问答用 `standard`，需工具/代码才用 `ptc`）；重度研究委派走 `DSHApp.dsh.delegateSession`；免手动语音走 `DSHApp.stt.*AutoListen`。
 
 ## 数据、权限与对外能力暴露
 
-- 能力权限统一声明在 `app.json` 的 `capabilities` 字段，并在 APP 中心以只读标签展示；麦克风与全局快捷键收敛到唯一 `DSH App Center Helper.app`，本应用打包不申请 TCC 权限。
+- 能力权限统一声明在 `app.json` 的 `capabilities` 字段；麦克风、截屏与全局快捷键收敛到唯一 `DSH App Center Helper.app`，本应用打包零 TCC 权限声明。
 - 高风险能力（如桌面自动化 `cua`）受分级审批保护。
-- **对外暴露能力（可选 `provides.actions`）**：若希望 DSH 其他插件、Agent 或 APP 通过 Typert 动态发现并调用本应用的能力（`app.<appId>/<action>`），可在 `app.json` 中声明 `provides.actions`：
-  - `mode: "headless"`：提供应用内 Node 脚本（如 `handlers/query.mjs`），从 stdin 读取 `{ appId, appDir, action, input, bridgeUrl, appToken }` 并向 stdout 输出 `{ ok, result, error }` JSON，**无需打开 UI 即可后台执行**。
-  - `mode: "ui-rpc"`：在 `src/main.ts` 中通过 `window.DSHApp.capabilities.registerHandler('<action>', fn)` 注册处理器，并配置 `wakeMode: "auto" | "sidebar" | "floating" | "app" | "none"`，离线调用时由 APP 中心自动唤醒/跳转至本应用并执行。
-  - 每个 action 须附带标准 JSON Schema `inputSchema`（可选 `outputSchema`、`readOnly`、`timeoutMs`），由 Host 自动转换为 Zod 校验并注册至 `ctx.typert`。
+- **对外暴露能力（可选 `provides.actions`）**：通过动态 DSH Skill `dsh-app-<appId>` 渐进式暴露并由通用工具 `app_center_call({ appId, action, input })` 统一执行，同时经 `appCenterCapabilities/*` 服务向其他插件/APP 开放：
+  - `mode: "headless"`：提供独立 Node 脚本（如 `handlers/query.mjs`），通过 stdin/stdout JSON 协议后台隔离执行（写盘类动作首选，避免多窗口 `ui-rpc` 竞争）。
+  - `mode: "ui-rpc"`：在前端通过 `DSHApp.capabilities.registerHandler('<action>', fn)` 注册处理器，配合 `wakeMode` 支持离线自动唤醒。
+  - 声明 `uiContexts: ["screenshot"]` + `screenshotMeta` 即可自动接入「智能截图」快捷动作栏。
 
 ## 验证
 

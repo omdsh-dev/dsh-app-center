@@ -1,132 +1,103 @@
-# macOS 全形态窗口、Helper 悬浮胶囊、全局快捷键与展示模式配方 (`01-windows-and-frameless.md`)
+# 全形态窗口、统一 44px 顶栏、悬浮窗防双重描边与热键配方 (`01-windows-and-frameless.md`)
 
-DSH APP 支持 **DSH 侧栏嵌入主视图**、**统一 Helper 托管的全局悬浮胶囊/浮窗** 与 **独立 macOS 原生外壳 `dsh-app-shell`（Swift/AppKit + WKWebView）** 三者无缝协同。
-
----
-
-## 0. 三种展示模式 (`displayMode`)、Helper 悬浮窗与全局快捷键
-
-在 `app.json`（v2）顶层声明：
-
-- `displayMode`: `"sidebar" | "app" | "both"`
-  - **`"sidebar"`（主视图应用默认）**：应用动态注册为 DSH 左侧栏入口，点击即在 DSH 主区（融合式 34px 极简顶栏 + 全幅 iframe，由 Bridge `/v1/apps/<appId>/t/<token>/ui/*` 路径鉴权托管）即时打开；`npm run build` 后立即生效，**无需等待 `.app` 打包**。若声明了 `runtime.floating` 或 `runtime.hotkeys`，**即使仅在 `sidebar` 模式下也能通过顶栏图标或全局快捷键直接唤起由 `DSH App Center Helper.app` 托管的桌面悬浮胶囊！**
-  - **`"app"`**：打包为独立 `~/Applications/<Name>.app`（零 TCC 权限声明，不重复弹窗），支持独立窗口、菜单栏托盘与桌面小组件；无主视图的纯托盘/纯小组件应用（`hasMainView: false`）固定使用此模式。
-  - **`"both"`**：同时拥有 DSH 侧栏快捷主视图与独立 `.app`。
-- `hasMainView`: `boolean`（默认按 `runtime` 推导：有常规主窗入口为 `true`，纯托盘/纯悬浮为 `false`）。
-- **统一全局快捷键（由 Helper 集中托管）**：
-  - 在 `app.json` 的 `runtime.hotkeys` 声明默认快捷键，例如：
-    ```json
-    "hotkeys": [
-      { "id": "suiji-capsule", "shortcut": "Alt+Space", "action": "toggle-floating", "label": "呼出悬浮窗" }
-    ]
-    ```
-  - 安装/启动时自动注册到 APP 中心集中快捷键表（支持用户在设置中心/应用详情页随时改键、启用禁用与冲突检测），原生侧由唯一常驻 `DSH App Center Helper.app` 统一监听 Carbon 热键并经 Bridge WS 广播到 `DSHApp.hotkey.onTrigger`（侧栏 iframe 与独立窗口均能接收）。
-- **明暗主题双态适配**：在 CSS 中同时支持 `@media (prefers-color-scheme: dark)` 与 `:root[data-theme="dark"]`（SDK 自动同步宿主 `{ type: 'dsh-theme', theme }` `postMessage`）。
+DSH APP 支持 **DSH 侧栏嵌入主视图**、**统一 Helper 托管的全局悬浮窗/胶囊（`displayMode: "floating"` 或伴随浮窗）** 与 **零 TCC 独立 macOS `.app`（`dsh-app-shell`）** 三态协同。
 
 ---
 
-## 1. APP 形态速查决策表
+## 1. 统一单行 `44px` 顶栏协议（零双层顶栏铁律）
+
+无论是 DSH 侧栏嵌入模式还是独立 `.app` `hiddenInset` 窗口，应用主视图都**只渲染唯一一条 `44px` 顶栏（`.dsh-topbar`）**，绝不允许出现「宿主顶栏 + 应用自画顶栏」双层/三层堆叠：
+
+- **React 应用推荐直接调用 `packages/dsh-app-ui` 的 `initUnifiedTopbar()`**：
+  ```ts
+  import { initUnifiedTopbar } from '@deepseek-ai/dsh-app-ui'
+
+  // 自动完成：
+  // 1) 读取 ?embedded=1&unifiedTopbar=1&topbarHeight=44&hostRightInset=<px>
+  // 2) 监听宿主 postMessage({ type: 'dsh-embedded' | 'dsh-theme' }) 实时更新变量与主题
+  // 3) 向父窗口发送 { type: 'dsh-topbar-ready', height: 44 } 开启单行融合模式
+  initUnifiedTopbar({ height: 44 })
+  ```
+- **核心安全区 CSS 变量（主视图必配）**：
+  - **侧栏嵌入融合态**（`:root[data-dsh-unified-topbar="1"]`）：
+    - 顶栏高度 `--dsh-topbar-height: 44px`；
+    - 顶栏右侧留出宿主悬浮按钮组宽度：`padding-right: calc(var(--dsh-host-right-inset, 0px) + 10px)`；左侧 `padding-left: 14px`。
+  - **独立 macOS `.app` `hiddenInset` 态**（`:root[data-shell="hiddenInset"]`）：
+    - `sdk/dsh-app-sdk.js` 自动注入安全边距变量：**`--dsh-safe-top-left: 78px`**（避让红绿灯）与 **`--dsh-safe-top-right: 48px`**（避让右上角速改按钮，仅在 `[data-quick-edit="1"]` 时生效）；
+    - 顶栏加 `data-dsh-drag`（或 `-webkit-app-region: drag`），内部可点击按钮/输入框加 `data-dsh-no-drag`（`-webkit-app-region: no-drag`）。
+- **弃用旧 `<dsh-titlebar>` 38px 独立条**：新建与改造工作台一律采用标准 `<header class="dsh-topbar">`（`44px`）。
+
+---
+
+## 2. 四种展示模式 (`displayMode`) 与形态决策表
+
+在 `app.json`（v2）顶层声明 `displayMode` 与 `hasMainView`：
+
+- **`"sidebar"`（主视图应用默认，`hasMainView: true`）**：动态注册 DSH 侧栏入口，以单行 `44px` 融合顶栏即开即用，`npm run build` 后即时生效；若配置了 `runtime.floating` / `runtime.hotkeys`，**无需打包独立 `.app` 即可直接唤起 Helper 桌面悬浮窗**。
+- **`"floating"`（纯悬浮工具首选，`hasMainView: false`）**：专为截图工具（如「智能截图」）、灵动执行监控条（如「执行悬浮窗」）、Spotlight 胶囊等轻交互工具设计，不占 DSH 左侧栏，按全局快捷键或从 APP 中心秒开 Helper 非抢焦悬浮窗。
+- **`"app"`**：打包为独立 `~/Applications/<Name>.app`（零 TCC），适用于纯菜单栏托盘或桌面贴壁纸小组件（`hasMainView: false`）或只需独立窗口的应用。
+- **`"both"`（`hasMainView: true`）**：同时提供 DSH 侧栏主视图与独立 `.app`。
 
 | 形态 | 典型场景 | 默认 `displayMode` | 推荐尺寸 | 核心 `app.json` 组合 |
 | :--- | :--- | :--- | :--- | :--- |
-| **A. 标准生产力工作台** | 知识库、论文阅读、笔记、AI 助手主窗 | `sidebar`（`hasMainView: true`） | `980×680`（最小 `680×480`） | `titleBarStyle: "hiddenInset"`（独立窗原生 38px 紧凑一体栏） |
-| **B. 侧栏工作台 + Helper 悬浮胶囊（推荐双态）** | 平时 `Alt+Space` 呼出桌面悬浮胶囊速记/拖入文件/语音问答，整理回顾时在 DSH 侧栏打开主视图 | `sidebar` 或 `both`（`hasMainView: true`） | 主窗 `1120×740` + 胶囊 `400×64` | `runtime.floating: { enabled: true, entry: "ui/floating.html", width: 400, height: 64, mode: "capsule", alwaysOnTop: true }` + `runtime.hotkeys` |
-| **C. 纯悬浮胶囊 / Spotlight 命令条** | 随口一问、快译、剪贴板速查、快速记一条 | `app`（`hasMainView: false`） | 收起 `420×64` → 展开 `420×340` | `floating` (`mode: "capsule"`, `alwaysOnTop: true`) + `hotkeys` + `window.dshFloating.resize` |
-| **D. 菜单栏贴边 Popover 弹层** | 待办快览、番茄钟、汇率/词典、系统监控 | `app`（`hasMainView: false`） | `320×380` ~ `360×440` | `window.showOnLaunch: false` + `tray: { enabled: true, popover: true }` + `floating: { titleBarStyle: "frameless", vibrancy: "popover", cornerRadius: 14, hideOnBlur: true }` |
-| **E. 桌面常驻小组件 / 迷你 HUD 浮标** | 倒计时胶囊、录音波形条、桌面便签、日程卡片 | `app`（`hasMainView: false`） | `240×72`（条状）或 `280×220`（卡片） | `titleBarStyle: "frameless"` + `transparent: true` + `vibrancy: "hud"` + `windowLevel: "desktop"`（贴桌）或 `"floating"`（置顶） |
-| **F. 无边框紧凑工具窗** | 图片压缩、格式转换、正则测试、颜色吸管 | `sidebar`（`hasMainView: true`） | `460×340` ~ `560×420` | `titleBarStyle: "frameless"` + `vibrancy: "popover"` + `cornerRadius: 14` |
+| **A. 标准工作台** | 知识库、论文阅读、流程编排、演练台 | `sidebar` (`hasMainView: true`) | `980×680`（最小 `680×480`） | `titleBarStyle: "hiddenInset"` + 统一 `44px` `.dsh-topbar` |
+| **B. 侧栏工作台 + Helper 悬浮胶囊** | 平时热键呼出速记/提词/接管条，整理回看走侧栏 | `sidebar` 或 `both` (`hasMainView: true`) | 主窗 `1120×740` + 浮窗 `360–420px` | `runtime.floating` + `runtime.hotkeys` |
+| **C. 纯悬浮工具 / 胶囊** | 智能截图、执行悬浮窗、随口快问 | **`floating`** (`hasMainView: false`) | 收起 `360×44` ~ `420×68` → 展开自适应 | `runtime.floating` + `runtime.hotkeys`（可选 `preCapture`） |
+| **D. 菜单栏贴边 Popover** | 待办快览、番茄钟、汇率词典 | `app` (`hasMainView: false`) | `320×380` ~ `360×440` | `tray: { enabled: true, popover: true }` + `floating` (`hideOnBlur: true`) |
+| **E. 桌面常驻小组件 / 迷你 HUD** | 倒计时、桌面便签、日程卡 | `app` (`hasMainView: false`) | `240×72` 或 `280×220` | `titleBarStyle: "frameless"` + `windowLevel: "desktop" \| "floating"` |
+| **F. 紧凑工具窗** | 图片压缩、格式转换、正则测试 | `sidebar` (`hasMainView: true`) | `460×340` ~ `560×420` | `titleBarStyle: "hiddenInset"` + 统一 `44px` 顶栏 |
 
 ---
 
-## 2. Helper 托管悬浮胶囊（`DSHApp.floating.*` + `window.dshFloating`）
+## 3. 悬浮窗防双重描边、越界裁剪与退出铁律（生产血泪教训）
 
-Helper（`dsh-app-helper`）提供非抢焦透明无边框 `FloatingNSPanel` + `DragAwareWKWebView`，原生支持：
-- **从主应用或任意处控制**：
-  ```ts
-  await DSHApp.floating.open({ mode: 'capsule', width: 400, height: 64 })
-  await DSHApp.floating.toggle()
-  await DSHApp.floating.resize(400, 340, { animate: true })
-  await DSHApp.floating.close()
-  ```
-- **悬浮页面内自动注入 `window.dshFloating`**：
-  ```ts
-  // 动态平滑伸缩（顶部居中/左上锚定）
-  window.dshFloating?.resize(400, 320)
-  // 拖动胶囊（或使用 CSS -webkit-app-region: drag）
-  window.dshFloating?.startDrag?.()
-  // 监听原生文件拖入（同时兼容 HTML5 drop 事件）
-  const off = window.dshFloating?.onFilesDropped?.((paths) => {
-    console.log('原生拖入文件路径:', paths)
-  })
-  // 按 Esc 立即收起
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') window.dshFloating?.close()
-  })
-  ```
+Helper 原生层（`AppCenterHelper.swift` `FloatingContainerView`）**已经**为悬浮窗绘制了 `10px` 圆角裁切与原生系统投影。因此浮窗前端 HTML/CSS **必须**遵守以下 5 条硬规则：
+
+1. **零双重描边 / 零双重阴影**：
+   - `<html>`、`<body>` 加 `class="dsh-transparent"`，`margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden`。
+   - 浮窗最外层容器**必须填满 `100% × 100%`**，样式设为：
+     ```css
+     .floating-root {
+       width: 100%;
+       height: 100%;
+       border-radius: 10px;
+       border: 0;
+       box-shadow: none;
+       background: var(--ui-surface);
+       overflow: hidden;
+     }
+     ```
+   - **严禁**在外层再加 `margin`/`padding` 露出透明边，也**严禁**套 `border-radius: 999px` 胶囊内边框形成「方圆角套胶囊」双框割裂！
+2. **每一个视觉状态都必须有 `×` 关闭与 `Esc` 退出**：无论是紧凑收起态、加载态、结果态还是报错态，都要提供显式 `×` 关闭按钮（或 hover 显示）并监听 `Escape` 调用 `window.dshFloating?.close()` / `DSHApp.floating.hide()`。
+3. **弹窗/菜单严格视口内裁剪 + 自动向上翻转**：浮窗高度通常只有 `44–360px`，下拉菜单必须使用 `position: fixed` + 边界夹紧与近底自动向上翻转（直接复用 `UiSelect`，它已内置 `computeUiSelectMenuPosition`；自定义浮层参考 `builtin-apps/live-island/src/components/InBoundsPickers.tsx`）。
+4. **严禁把 `ModelSelectorPopover` 硬塞进 `360px` 单行紧凑条**：`360×44`~`360×64` 的紧凑悬浮条只留 1 个核心输入 + 语音/提交 + `×`；模型切换或复杂选项只在展开态（宽度 ≥ `400px`、高度 ≥ `260px`）中呈现。
+5. **原生拖动与文件拖放**：给标题栏/空白区加 `data-dsh-drag`（或调 `window.dshFloating?.startDrag?.()`），交互按钮加 `data-dsh-no-drag`；监听原生文件拖入用 `window.dshFloating?.onFilesDropped?.(paths => ...)`；平滑改尺寸用 `window.dshFloating?.resize(w, h)`。
 
 ---
 
-## 3. `runtime.window` / `runtime.floating` / `runtime.tray` / `runtime.hotkeys` 完整字段
+## 4. 集中式全局快捷键与声明式 `preCapture` 零闪屏截屏
+
+在 `app.json` 的 `runtime.hotkeys` 声明默认快捷键，由 APP 中心集中管理（自动冲突检测、用户可改键/停用/恢复默认，由常驻 Helper 监听 Carbon 热键）：
 
 ```json
-{
-  "displayMode": "sidebar",
-  "hasMainView": true,
-  "runtime": {
-    "type": "native-shell",
-    "entry": "ui/index.html",
-    "window": {
-      "width": 980,
-      "height": 680,
-      "minWidth": 680,
-      "minHeight": 480,
-      "resizable": true,
-      "showOnLaunch": true,
-      "hideOnClose": false,
-      "title": "应用名",
-      "titleBarStyle": "hiddenInset",
-      "quickEdit": true
-    },
-    "floating": {
-      "enabled": true,
-      "entry": "ui/floating.html",
-      "mode": "capsule",
-      "width": 400,
-      "height": 64,
-      "alwaysOnTop": true,
-      "windowLevel": "floating",
-      "nonActivating": true,
-      "hideOnBlur": false,
-      "titleBarStyle": "frameless",
-      "transparent": true,
-      "vibrancy": "hud",
-      "cornerRadius": 16,
-      "shadow": true,
-      "movableByBackground": true
-    },
-    "tray": {
-      "enabled": false,
-      "icon": "tray-template.png",
-      "tooltip": "应用名",
-      "hideOnClose": true,
-      "popover": false
-    },
-    "hotkeys": [
-      { "id": "my-app-capsule", "shortcut": "Alt+Space", "action": "toggle-floating", "label": "呼出悬浮窗" }
-    ]
+"hotkeys": [
+  {
+    "id": "snap-region",
+    "shortcut": "Alt+Shift+S",
+    "action": "toggle-floating",
+    "label": "区域智能截图",
+    "preCapture": "region"
+  },
+  {
+    "id": "snap-screen",
+    "shortcut": "Alt+Shift+A",
+    "action": "toggle-floating",
+    "label": "全屏智能截图",
+    "preCapture": "screen"
   }
-}
+]
 ```
 
-- `titleBarStyle`：`"hiddenInset"`（独立主窗推荐 38px 紧凑一体栏，注入 `--dsh-titlebar-height: 38px`）、`"default"`（传统 28px）、`"frameless"`（完全无边框）。
-- `windowLevel`：`"normal"` | `"floating"`（全桌面置顶） | `"desktop"`（贴壁纸/桌面图标之上、常规窗口之下）。
-- `vibrancy`：`"none" | "hud" | "popover" | "sidebar" | "underWindow"`（HTML 需在 `<html>`/`<body>` 加 `class="dsh-transparent"`）。
-
----
-
-## 4. 常识性体验铁律
-
-1. **悬浮胶囊极致精简小巧**：收起态只留 1 个核心输入/语音/拖放区（`400×64`），按 `Esc` 立即收起，有内容时平滑增高；绝不塞完整侧栏或设置面板。
-2. **红绿灯对齐与顶栏融合**：独立主窗用 `<dsh-titlebar title="应用名">`（38px 精准对齐）；在 DSH 侧栏嵌入模式下（`window.__DSH_APP_EMBED__`），宿主已提供融合式 34px 极简顶栏（含原位速改、悬浮胶囊、刷新、独立窗与设置图标），页面内容区直接全高铺满，无需重复标题栏或速改按钮。
-3. **菜单栏纯图标**：绝不把应用名塞进 `tray.title`（仅允许倒计时/网速等实时短数值）。
-4. **任意区域拖动**：给顶栏或空白区域加 `data-dsh-drag`（或悬浮页调 `window.dshFloating?.startDrag?.()`），交互按钮自动豁免或加 `data-dsh-no-drag`。
+- **`preCapture?: 'region' | 'screen'`**：声明后，按下快捷键时 Helper 会**先静默完成系统区域框选或全屏截屏，再把截图结果带入并按比例打开浮窗**，彻底杜绝「先闪出浮窗挡住目标画面再截屏」的体验瑕疵。
+- 应用内监听热键触发：`DSHApp.hotkey.onTrigger(({ id, action, shortcut }) => ...)`（在侧栏 iframe、悬浮窗与独立 `.app` 中统一可用）。
+- 菜单栏纯图标常识：绝不把应用名塞进 `tray.title`（仅允许倒计时/网速等实时短数值）。

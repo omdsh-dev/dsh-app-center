@@ -1,101 +1,65 @@
-# 通用生产级 UI/UX 与交互工程规范 (`04-uiux-and-interaction-patterns.md`)
+# 通用生产级 UI/UX、新手首屏与交互工程规范 (`04-uiux-and-interaction-patterns.md`)
 
-本规范沉淀自 DSH App Center 真实 macOS 桌面应用打磨与 GUI 自动化验证经验，适用于**所有新建与迭代的桌面 APP**（不绑定具体业务领域）。编写界面与交互逻辑前，逐条对齐以下六大工程标准。
-
----
-
-## 1. 清爽信息架构与「主页」收敛
-
-- **拒绝顶部多排 Tab 与窄侧栏塞满控件**：
-  - 严禁在顶部堆砌多排模式 Tab（如「管理 / 写作 / 导出」强拆页），也严禁把复杂 URL/文本表单、臃肿标签云或迷你图谱硬塞进 200–250px 的窄左侧栏。
-  - **左侧栏保持极简**：顶部「主页」主导航 + 轻量搜索框 + 干净的可折叠目录/对象树 + 底部轻量新建操作（如 `+ 新建` / `+ 文件夹`）。
-  - **一体化「主页」枢纽**：将全局统一输入/文件拖入中心、全局概览视图（关系图谱 / 卡片书架 / 仪表盘）收敛到整页「主页」中，打开即有呼吸感与明确行动入口。
-- **单行克制顶栏（`34–40px`）**：
-  - 顶栏高度严格控制在 `34–40px` 单行，内部按钮与统计数值加 `white-space: nowrap; flex-shrink: 0`，**零折行、零截断、零冗余文字状态胶囊**。
-  - 优先使用纯图标 ghost 按钮（附清晰 tooltip）与克制的分段控件（segmented control），每个区域只保留 **1 个主强调 CTA**。
+本规范提炼自 6 大内置应用与多轮真实 DSH Desktop 视觉/交互 QA 复盘，适用于**所有新建与迭代的 macOS APP**。
 
 ---
 
-## 2. 默认可拖动侧边栏与 Agent 输出区
+## 1. 新手友好的冷静首屏（Novice-First Calm First Screen）
 
-- **凡有默认侧边栏或右侧 Agent 输出区，必须支持水平拖拽调宽**：
-  - 优先直接复用 `@deepseek-ai/dsh-app-ui` 导出的 `ResizablePanel`、`ResizeHandle` 与 `useResizableWidth`：
-    ```tsx
-    import { ResizablePanel } from '@deepseek-ai/dsh-app-ui'
-
-    <ResizablePanel
-      side="right"
-      defaultWidth={380}
-      minWidth={290}
-      maxWidth={680}
-      storageKey="my-app.right-width"
-      onResizeEnd={() => canvasController?.fitWidth()}
-    >
-      {/* AgentOutputView 或右侧面板 */}
-    </ResizablePanel>
-    ```
-  - 自带特性：`1px` 发丝线 + `8px` 不可见热区（`cursor: col-resize`）、`localStorage` 自动记忆宽度、双击分割线复位默认值、键盘无障碍（`role="separator"`）、拖拽瞬间覆盖全屏透明护盾（`z-index: 9999`）防止 `<iframe>` / `<canvas>` / PDF 层吞噬指针事件。
-  - **画布联动**：拖动结束（`onResizeEnd`）或面板折叠/展开时，务必通知中间自适应画布/文档视图重新计算 `fitWidth()` 布局。
+1. **右侧 AI / 检查器抽屉默认收起**：首页、书架、项目中心、画布初始态**默认折叠右侧 AI 对话/属性抽屉**，只在顶栏放 1 个清晰入口图标按需展开，把呼吸感与焦点还给主内容。
+2. **每视图严格 1 个实心主 CTA**：避免满屏蓝色实心按钮竞争注意力；次要操作一律用中性 ghost / muted 按钮或收入菜单。
+3. **首页绝不放双竞争输入框**：不要在首页同时放「顶部大搜索框 + 中部大提问框 + 右侧对话框」三个输入入口；统一收敛为一个清晰主入口或向导卡。
+4. **全面去工程黑话**：面向用户的按钮、空态与引导提示**禁止裸露内部术语**——把 `CUA` 写成「自动操作电脑」、`DAG` 写成「步骤流程」、`Playbook` 写成「配方/模板」、`/hf` 写成「发现新论文」、`#` 写成「引用内容」等自然语言标签。
+5. **次级视图从首屏移出**：知识图谱、历史记录、设置面板等次级视图作为独立导航页或抽屉，不硬塞在首屏侧栏或底部造成拥挤；顶栏移除原始路径字符串、文件计数噪音与「已连接 DSH」状态条。
 
 ---
 
-## 3. 统一对话上下文与零割裂作用域
+## 2. 统一 `44px` 单行顶栏与空间秩序
 
-- **严禁在右侧 Agent 面板强行做「当前页 / 全局」双 Tab 割裂**：
-  - 停留在「主页」时，右侧 Agent 自动进入全局上下文（如 `scopeKey: "workspace:global"`）。
-  - 进入具体文档/对象时，右侧 Agent 自动将该对象纳入当前上下文，并允许用户通过**拖拽左侧条目**或**划选正文浮条「丢给右侧 AI」**追加精确上下文芯片（Context Chips），同时依然保持全库检索能力——无需用户手动切 Tab。
-- **严格两层 AI 与历史分流**：
-  - **多轮交互对话与工具型 Agent 任务**：统一复用 `AgentOutputView`（`mode="chat"`）+ 隐藏标签 DSH 会话（`DSHApp.agent.{createSession,listSessions,getSessionMessages,updateSession,deleteSession}`，`hidden: true` + `scopeKey`），自带统一「历史对话」抽屉与持久化，不污染 DSH 主对话侧栏；交互式图表/流程图/3D 视图接入 `@changfenhuang/dsh-genui/embed`（`GenuiBlock` + ```` ```dsh-ui ````，资产基址指向 Bridge `/sdk/genui-assets/`）。
-  - **无状态加工任务**（翻译、自动摘要、自动打标、意图分类、单次结构化提取）：**严格调用 `DSHApp.llm.complete` / `DSHApp.llm.stream`**（默认 `role: 'auxiliary'` / `'primary'`），**零会话创建，严禁降级 `createSession`**。
+- **单行唯一 `44px` 顶栏**：遵循 `01-windows-and-frameless.md` 的单行融合顶栏（适配 `--dsh-host-right-inset` 与 `--dsh-safe-top-left` / `--dsh-safe-top-right`），**零双层/三层堆叠顶栏**；顶栏内所有控件 `white-space: nowrap; flex-shrink: 0`，在窄窗口（如 `760px`）下严禁折行或与右侧宿主速改按钮重叠。
+- **用 `1px` 发丝分割线取代嵌套叠卡片**：避免「大灰卡包白卡再包小灰卡」的俄罗斯套娃边框；只在核心焦点区使用同心托盘（`.dsh-tray > .dsh-card`），列表与参数分区用轻柔 `1px solid var(--ui-border)` 分隔。
+- **警惕列向 Flex 的幽灵留白 Bug**：在 `flex-direction: column` 容器内，对子元素写 `flex: 1 1 260px` 会把 `260px` 当成**最小高度**而非宽度，导致大段空白！列向固定/自然高度子块一律写 `flex: none`。
 
 ---
 
-## 4. 语义交互、浮条生命周期与防误触铁律
+## 3. 表单控件、焦点环与图标硬约束
 
-- **文档 / 双栏 / 画布类 AI 交互优先提供「框选 / 选择」双模式（默认 `框选`）**：
-  - 双栏对照界面中，两种模式都必须同时在**左栏与右栏**一致工作。
-  - **语义匹配优先于无脑截图**：框选矩形统一转换为归一化坐标 `(x, y, w, h)`，自动匹配相交的语义块（段落、表格、公式、图注等）并在**双栏同步高亮**，直接提取结构化原文/译文/LaTeX 作为上下文芯片注入右侧对话；**仅当选区覆盖无文本表示的纯图形区域时**，才附带高分裁切图。
-- **悬浮操作浮条（Popover）生命周期严格清场**：
-  - 所有选区/框选悬浮操作条必须在**容器滚动（如位移 ≥ 8px）、翻页跳转、缩放变化、模式切换、面板显隐或窗口 Resize** 时自动销毁，严禁残留漂浮遮挡无关正文或页眉。
-- **可访问性与防误删铁律（macOS `AXPress` 必避坑）**：
-  - **严禁在 `<article role="button">` 或 `<button>` 内嵌套删除、标签、重命名等子 `<button>`！** macOS 辅助功能（`AXPress`）与部分屏幕阅读器会误触容器内第一个子按钮，导致点击卡片直接触发误删。
-  - **标准平级遮罩模式**：
-    ```tsx
-    <article className="item-card" style={{ position: 'relative' }}>
-      {/* 平级透明打开按钮覆盖整卡（z-index: 1） */}
-      <button type="button" className="card-open-hit" aria-label={`打开 ${item.title}`} onClick={() => openItem(item.id)} />
-      {/* 展示内容（pointer-events: none 或位于 hit 之上不拦截） */}
-      <div className="card-body">...</div>
-      {/* 平级次级操作按钮（z-index: 2，置于最上层独立点击） */}
-      <div className="card-actions" style={{ position: 'relative', zIndex: 2 }}>
-        <button type="button" onClick={() => requestDelete(item.id)}>删除</button>
-      </div>
-    </article>
-    ```
-  - 所有破坏性删除操作必须提供**二次确认（或内联确认状态）或可撤销提示**。
+1. **零原生 `<select>`**：macOS WKWebView 里的原生 `<select>` 在深浅主题与窄浮窗中违和且无视令牌，**一律使用 `@deepseek-ai/dsh-app-ui` 的 `UiSelect`**（自带键盘导航与向上翻转防截断）。
+2. **零内层输入框焦点环（仅外层 `:focus-within`）**：凡包裹在复合容器（搜索框、Composer、表单壳）内的 `<input>` / `<textarea>`，必须清除内层浏览器默认焦点环，只在**外层容器**用 `:focus-within` 画单一细描边：
+   ```css
+   input:focus, input:focus-visible,
+   textarea:focus, textarea:focus-visible {
+     outline: none;
+     box-shadow: none;
+   }
+   .field-wrap:focus-within {
+     border-color: var(--ui-accent);
+     box-shadow: 0 0 0 2px var(--ui-accent-soft);
+   }
+   ```
+3. **交互 chrome 禁止误选中文本**：按钮、Tab、顶栏、分割线手柄、开关与自定义下拉触发器统一加 `user-select: none; -webkit-user-select: none`。
+4. **图标统一用 `lucide-react`**：
+   - React 应用直接用 `lucide-react`（线条统一 `strokeWidth={1.75}`，尺寸 `14–18px`），**不要随手手写风格迥异的散装内联 SVG**；
+   - 极少数确需自定义描边 SVG 时，**必须在 `<svg>` 上显式写 `fill="none"`**，避免浏览器默认 `fill: black` 把闭合路径涂成黑块！
 
 ---
 
-## 5. 画布 / 文档渲染的感知性能与排版稳健性
+## 4. 无上限可拖拽分栏与语义交互
 
-- **全文档统一缩放（默认 `fit-width` 适应页宽）**：
-  - 缩放比例统一作用于**全部页面槽位**（同步更新所有页面容器尺寸），不要设武断的 `860px` 单栏硬上限，也绝不做单页割裂缩放。
-  - **无闪烁双缓冲重绘**：缩放或切屏重绘高分 `<canvas>` 时，先在离屏/新 canvas 完成绘制再一次性原子替换，并取消过期未完成的渲染任务（render token / `cancel()`），彻底杜绝白屏闪烁与错帧覆盖。
-- **预取与当前焦点追踪彻底解耦**：
-  - 懒加载预取使用带较大 `rootMargin`（如 `500px`）的 `IntersectionObserver`；**当前页码 / 焦点指示器严禁复用预取 Observer**，必须使用 `requestAnimationFrame` 节流的零边距可视交集高度（同高度按距视口中心最近裁决）计算，防止页码超前漂移。
-- **双栏 / 覆盖式排版防错乱与防重叠**：
-  - 先按真实栏宽合并属于同一自然段的折行文本块，避免窄碎片导致一句话被硬折成两行。
-  - 放置译文块后执行**同栏无碰撞纵向排布**（译文高于原文框时顺延下方块并同步撑开容器 `minHeight`），杜绝文字压表格/压公式。
-  - **复杂表格与大型展示公式稳健策略**：PDF 文本提取易损的复杂表格与多行公式优先保留**高分原样视觉裁切** + 翻译标题/条件说明词（如 `where`→`其中`、`subject to`→`约束条件为`）；行内公式经 KaTeX 渲染时必须校验无解析错误并准备纯文本安全回退，**绝不在界面裸露红字解析报错**。
+- **侧栏与右侧 Agent 面板默认可拖拽调宽**：复用 `@deepseek-ai/dsh-app-ui` 的 `ResizablePanel`（默认左 `280px` / 右 `440px`，**不传硬编码窄 `maxWidth`**，由容器宽度减去 `minSiblingWidth` 动态限位），宽度持久化用 `scopedStorageKey(appId, 'panelWidth')`，`onResizeEnd` 联动中间画布重算自适应尺寸。
+- **统一对话上下文（零「当前页/全局」Tab 割裂）**：主页自动全局上下文，进入具体对象自动带入该对象并支持拖拽/划词引用追加芯片；`AgentOutputView` 已内置划词 Quote-to-Chat 浮条。
+- **双栏文档语义框选 & 浮条清场**：文档/双栏阅读优先提供一致的「框选 / 选择」双模式（默认框选做归一化坐标→语义块匹配，仅纯图形才附高分裁切图）；悬浮浮条在滚动 ≥ 8px、翻页、缩放或切模式时自动销毁。
+- **防 macOS `AXPress` 误删铁律**：**严禁在 `<article role="button">` 或 `<button>` 内嵌套删除/重命名子按钮**！改为卡片内平级透明打开遮罩按钮（`z-index: 1`）+ 平级操作按钮组（`z-index: 2`）+ 破坏性操作二次确认。
 
 ---
 
-## 6. 桌面原生交互与 `/uiux-design` 视觉底线
+## 5. 画布渲染稳健性与交付前真实宿主视觉 QA 清单
 
-- **零 TCC 权限收敛与写入前确认**：
-  - 麦克风录音（`DSHApp.stt.record*`）、全局快捷键（`runtime.hotkeys`）与非抢焦置顶悬浮窗（`DSHApp.floating.*`）统一走单一常驻 `DSH App Center Helper.app`，用户 `.app` 永不声明 `NSMicrophoneUsageDescription`。
-  - 悬浮胶囊优先复用 `CompactChatDock`；当 AI 自动意图分类触发写入/入库/修改本地文件类动作时，必须先展开轻量预览并**请用户显式确认或一键纠正**（如「确认入库 / 改作问答 / 取消」），绝不静默落盘。
-- **`/uiux-design` 视觉基线**：
-  - 中性冷瓷灰/石墨灰表面层级、同心双托盘结构、去线框堆砌（取消无意义的多重 1px 嵌套灰框与重复标签胶囊）。
-  - 严禁左侧彩色高亮竖条（`border-left` / `::before` 彩条）、严禁弹簧回弹过冲（统一 `cubic-bezier(0.22, 1, 0.36, 1)`，尊重 `prefers-reduced-motion`）。
-  - 明暗双态同时适配 `prefers-color-scheme` 与 `:root[data-theme="dark"]`；正文 `13.5px/20px`、数字/页码/缩放/计时一律 `tabular-nums`。
+- **无闪烁双缓冲 & 独立焦点追踪**：多页缩放默认 `fit-width` 全局一致缩放 + 离屏双缓冲原子替换 + 过期渲染 token 取消；懒加载预取 Observer（带 `rootMargin`）与零边距可视中心页码追踪彻底解耦；双栏译文按栏宽合并自然段并做同栏无碰撞纵向排布，行内公式 KaTeX 渲染失败安全回退纯文本（绝不裸露红字错误）。
+- **交付前必过 6 项视觉与交互自查**（切勿未经验证直接交付）：
+  1. **浅色 + 深色双态检查**：同时验证 `prefers-color-scheme` 与 `:root[data-theme="dark"]` / `"light"`，确认文字对比度、边框与图标均无黑块/隐身。
+  2. **单行顶栏与速改按钮避让**：在嵌入侧栏（带 `--dsh-host-right-inset`）与独立窗（`760px` 窄宽）下确认顶栏零折行、不遮挡右侧宿主图标。
+  3. **抽屉收起态 & 展开态**：首屏右抽屉默认折叠；展开后拖拽边界流畅、无横向溢出、不压住 QuickEdit 区域。
+  4. **表单与浮窗细节**：零原生 `<select>`、输入框无双层焦点环、浮窗无双重描边且每态有 `×` 与 `Esc`。
+  5. **空态与加载态**：空数据态给出 1 个清晰的引导行动或示例体验，而非孤零零一行「暂无数据」。
+  6. **交互防抖与持久化**：连点按钮幂等、刷新后 `<appDir>/data/*.json` 与 `DSHApp.settings` 正常恢复。

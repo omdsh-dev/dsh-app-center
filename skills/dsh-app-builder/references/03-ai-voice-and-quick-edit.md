@@ -1,227 +1,150 @@
-# 两层 AI 分流、隐藏标签会话、零 TCC Helper 语音、CUA 与速改 (`03-ai-voice-and-quick-edit.md`)
+# 单 Loop AI 架构、DeepSeek OCR/Search、免手动 VAD 语音与 Skill 能力暴露 (`03-ai-voice-and-quick-edit.md`)
 
-## 1. 零感知 DSH 底座（无需手写连接状态）
+## 1. 零感知 DSH 底座
 
-`DSHApp` SDK 在每次调用 DSH 能力时会自动检测运行状态、静默拉起 DeepSeek Harness 并在端口变化后自动重试；若连续失败由宿主弹出标准排障提示层。
+`DSHApp` SDK 每次调用都会自动探测并静默拉起 DSH、在端口变化后自动重试；连续失败时由宿主弹出排障层。**严禁**在 UI 放「连接中 / 已连接 DSH / 重新连接」状态条，做好业务级 loading 与可重试错误提示即可。
 
-- **严禁**在 UI 中放「连接中 / 已连接 DSH / 重新连接」按钮或状态点。
-- **直接调用能力即可**，做好业务层的 loading 与错误提示。
+---
 
-## 2. 严格两层 AI 分流（核心架构铁律）
+## 2. 严格单 Loop Agent 与 AI 反模式清单（核心性能与体验铁律）
 
-| 任务类别 | 必须使用的接口 | 会话与历史 | 适用场景 |
-|---|---|---|---|
-| **Tier 1：无状态工具型 AI 任务** | **`DSHApp.llm.complete` / `DSHApp.llm.stream`** | **零 DSH 会话创建**（直调 `ctx.llm.stream`，严禁降级 `createSession`） | 翻译、自动摘要、自动打标签、意图分类、文本/网页转写、信息抽取、单次 JSON/Word/PPT 生成 |
-| **Tier 2：多轮交互对话 / 工具型 Agent** | **`DSHApp.agent.*`（`hidden: true` 隐藏标签会话）** | 持久化在 DSH 后端、自动在 DSH 主侧栏隐藏，由 APP 内 `AgentOutputView` 历史抽屉管理 | 笔记/论文多轮追问、跨重载保留历史、需要文件/Python/Shell/Web/MCP/CUA 工具（如解析未知二进制文件或查看截图） |
+来自 6 大内置应用真实性能剖析的 **6 条不可违背工程铁律**：
 
-### Tier 1：纯直连无会话 LLM (`DSHApp.llm.*` — 内置全局并发队列与 JSON 3 次自动纠偏重试)
-
-全局双角色模型与 API 并发上限由用户在 APP 中心设置中心统一配置：
-- `role: 'primary'`（**主模型**，默认 **DeepSeek Flash · `reasoningEffort: 'high'`**）：深度分析、报告/PPT 生成、复杂推导。
-- `role: 'auxiliary'`（**辅助模型**，默认 **DeepSeek Flash · `reasoningEffort: 'low'`**）：逐页/划词翻译、自动摘要、自动标签、意图分类、快速抽取。
-- **全局并发队列（无需自建信号量）**：所有 APP 发起的 `DSHApp.llm.complete` 与 `DSHApp.llm.stream` 自动走 Bridge 的全局 abort-safe FIFO `AsyncConcurrencyQueue`（默认上限 `20`，用户可在设置中心 1–100 调节），应用侧放心并发提交即可。
-- **结构化 JSON 自动回退与 3 次重试（无需手写重试循环）**：直接传入 `json: true`（或 `responseFormat` / `jsonSchema`，可选 `jsonMaxRetries` 默认 `3`），Bridge 会：① 优先使用原生 API `responseFormat`（`jsonMode: 'native'`）；② 若模型/服务商不支持则**静默回退**至严格 prompt 约束（`jsonMode: 'prompt-fallback'`）；③ 若返回非法 JSON 则自动携带具体 `JSON.parse` 报错多轮纠偏重试最多 3 次；成功直接读取 `res.parsedJson`（`res.text` 亦为规范化 JSON 字符串），全部失败才返回 `502 LLM_INVALID_JSON`。
+1. **严禁嵌套第二套 Agent Loop / 冗余 LLM 环**：
+   - 绝对不要在 `provides.actions` 处理器或工具执行内部再起一个新的 `DSHApp.agent.createSession` 或冗余 LLM 循环！坚持 **单 Agent Loop + 确定性预处理（如 `DSHApp.ocr.recognize`）+ 无界面原子落盘（`headless` handler）**。
+2. **已提供提取文本时，严禁把原始本地文件路径塞进 prompt**：
+   - 一旦把 `/Users/.../paper.pdf` 或原始附件路径放进 prompt，模型往往会触发 15–40 秒的 Python/Shell 重新解析循环。既然前端/预处理已经提取好文本或 OCR 结果，就只传结构化文本与文档 ID，隐藏磁盘物理路径！
+3. **严禁每轮重复注入完整静态上下文（守护 Prefix Cache 与低 TTFT）**：
+   - 会话第 1 轮注入稳定的文档元数据/摘要/规则；后续每轮**只追加本轮增量（Delta）上下文**（如当前页码变化、用户新框选片段），保持消息前缀稳定以最大化 KV/Prefix Cache 命中率。
+4. **严禁要求每轮强制输出 `dsh-ui` GenUI JSON**：
+   - 普通问答直接输出简洁 Markdown；仅在用户需要图表、评分卡、流程图、结构对比或数据可视化时**按需**输出 ```` ```dsh-ui ```` 块，避免每轮浪费数百 token 且拖慢首字延迟。
+5. **精准选择模型层、Preset 与批处理隔离**：
+   - **无状态任务**（翻译、摘要、标签、意图分类、单次结构化提取、单次 JSON/文档生成）→ **严格用 `DSHApp.llm.complete` / `stream`**（轻量 `role: 'auxiliary'`，深度 `role: 'primary'`；**零 DSH 会话创建，严禁降级 `createSession`**）。内置全局 FIFO 并发队列（默认 20）+ `json: true` / `jsonSchema` 原生优先→prompt 静默回退→最多 3 次自动 JSON 纠偏重试，直接读 `res.parsedJson`。
+   - **常规多轮 Q&A** → 隐藏会话用 **`preset: 'standard'`**（无重型 PTC 工具头开销，响应极快）。
+   - **工具/代码/多步执行** → 确需文件/Python/Shell/MCP/CUA 时才用 **`preset: 'ptc'`**。
+   - **CSV / 批量逐行处理** → **每行必须使用独立隔离会话（或无状态 `DSHApp.llm.complete`）**，严禁把前序所有行累积进同一会话导致上下文雪崩与串台！
+6. **一次性工具默认用临时 AI（Ephemeral AI）+ 显式「保存到 DSH 主会话」**：
+   - 像「智能截图」里的单次追问/OCR/翻译，默认走直连 `DSHApp.llm.stream`（用完即走、零侧栏污染），同时提供显式按钮调用 `DSHApp.dsh.delegateSession` 将对话与图片一键转存为可见 DSH 主会话。
 
 ```ts
-// 1. 一次性结构化 JSON 补全（直接读 res.parsedJson，无需手写 JSON 重试或并发信号量）
+// Tier 1: 无状态结构化直连（零会话、内置队列与 JSON 3 次纠偏）
 const res = await DSHApp.llm.complete({
   role: 'auxiliary',
-  system: '你是专业学术翻译，按 schema 输出每段译文。',
-  prompt: 'Translate the following blocks to Simplified Chinese...',
-  json: true, // 或传 jsonSchema: { type: 'object', properties: { ... }, required: [...] }
+  system: '按 schema 输出结构化标签。',
+  prompt: sourceText,
+  jsonSchema: {
+    type: 'object',
+    properties: { tags: { type: 'array', items: { type: 'string' } } },
+    required: ['tags'],
+  },
 })
-const data = res.parsedJson // 已解析校验通过的对象/数组（res.jsonMode: 'native' | 'prompt-fallback', res.jsonRetries）
-// 失败时直接提示可重试错误，绝不降级调用 DSHApp.agent.createSession！
+const { tags } = res.parsedJson as { tags: string[] }
 
-// 2. 流式 SSE 补全（同样受全局并发队列保护）
-const streamed = await DSHApp.llm.stream(
-  {
-    role: 'primary',
-    system: '基于提供的上下文回答问题。',
-    messages: [{ role: 'user', content: question }],
-  },
-  (chunk) => {
-    if (chunk.type === 'text-delta' && chunk.text) {
-      acc += chunk.text
-      mdEl.content = acc
-    }
-  },
-)
-
-// 3. 查询当前生效的全局主/辅模型、目录与实时队列状态（models.llmQueue）
-const models = await DSHApp.llm.getModels()
-```
-
-### Tier 2：隐藏标签 DSH 会话与统一历史管理 (`DSHApp.agent.*`)
-
-`DSHApp.agent.createSession` 默认设置 `hidden: true`（自动打标 `metadata: { dshAppCenter: true, appId, scopeKey, hidden }` 并从 DSH 主对话侧栏隐藏），未传 `model` 时自动沿用全局生效的 `primary`（或所传 `role`）模型：
-
-```ts
-// 1. 按 scopeKey 列出该笔记/论文的历史会话（支持跨重载、跨侧栏/独立窗无缝延续）
-const { sessions } = await DSHApp.agent.listSessions(`paper:${paperId}`)
-
-// 2. 加载指定会话的完整标准化消息（含 title / scopeKey / tools / visuals）
-const history = await DSHApp.agent.getSessionMessages(sessionId)
-
-// 3. 新建隐藏标签会话并提问（完整回复用 askAndWait 或 subscribe 流式监听）
-const created = await DSHApp.agent.createSession({
-  preset: 'ptc',
-  title: '论文方法精读',
-  scopeKey: `paper:${paperId}`,
+// Tier 2: 隐藏标签多轮会话（常规问答用 preset: 'standard'）
+const { sessionId } = await DSHApp.agent.createSession({
+  preset: 'standard', // 仅需工具/代码时改用 'ptc'
+  title: '文档精读',
+  scopeKey: `doc:${docId}`,
   hidden: true,
 })
-const reply = await DSHApp.agent.askAndWait(created.sessionId as string, question)
-
-// 4. 重命名或删除历史会话
-await DSHApp.agent.updateSession(sessionId, { title: '新标题' })
-await DSHApp.agent.deleteSession(sessionId)
 ```
 
-> 推荐 React 应用直接把上述 5 个方法接入 `packages/dsh-app-ui` 的 `<AgentOutputView mode="chat" />`，开箱获得统一的「历史对话」抽屉、新建对话、上下文芯片栏、KaTeX 与官方 `@changfenhuang/dsh-genui/embed`（`GenuiBlock` + ```` ```dsh-ui ````）交互式图表渲染。
+---
 
-## 3. 零 TCC Helper 语音录入（STT）与语音朗读（TTS）
+## 3. 标准化 DeepSeek 官方工具 API（`DSHApp.ocr` & `DSHApp.search`）
 
-所有系统麦克风权限收敛到唯一常驻的 `DSH App Center Helper.app`，用户 `.app` 不再声明 `NSMicrophoneUsageDescription`，重新打包永不重复弹出系统权限提示：
+### 3.1 文档与图像高精度识别：`DSHApp.ocr.recognize`
+- **直接原生支持 PDF、DOC/DOCX、PPT/PPTX、PNG/JPEG/WebP/GIF/BMP/TIFF**（最大 50 MiB），**无需在本地拼装 pdf2image / tesseract / python 脚本**！
+- Host 自动复用 DSH `llm-deepseek` 凭据调用 `/v1/tools/ocr`，已处理流式保活空白与分页归一化：
+  ```ts
+  const ocr = await DSHApp.ocr.recognize({
+    filePath: 'data/captures/shot.png', // 或传 dataUrl / base64（可选 fileName / mimeType）
+    purpose: 'rich_layout_recognition', // 'rich_layout_recognition'（默认，保留表格/公式/版式）| 'text_recognition'（纯文本极速）
+    timeoutMs: 120_000,
+  })
+  // 返回: { ok: true, id, purpose, pageCount, pages: [{ index, text, finishReason }], fullText, usage? }
+  ```
 
+### 3.2 联网与以图搜图：`DSHApp.search.web`
+- 优先调用 DeepSeek 官方 Search API；`mode: 'text'` 在凭据缺失或上游不可用时**自动无缝降级至 DSH 内置 `ctx.web.search`**：
+  ```ts
+  const found = await DSHApp.search.web({
+    query: 'DeepSeek OCR layout benchmark',
+    mode: 'text', // 'text' | 'text_to_image' | 'image_to_image'（以图搜图传 imageUrl）
+    maxResults: 10,
+  })
+  // 返回: { ok: true, mode, query, results: [{ title?, url, snippet?, imageUrl?, publishedAt? }], provider }
+  ```
+
+---
+
+## 4. 零 TCC 语音：手动录音 & 免手动连续 VAD 自动监听 (`DSHApp.stt.*`)
+
+所有麦克风权限统一收敛到 `DSH App Center Helper.app`，用户 `.app` 永不申请 TCC 权限：
+
+### 4.1 按住/点按录音（适合输入条与速记）
 ```ts
-// 优先使用 Helper 录音（16kHz 单声道 WAV，可在侧栏 iframe / 悬浮胶囊 / 独立窗统一工作）
 await DSHApp.stt.recordStart()
-const { level, durationMs } = await DSHApp.stt.recordLevel() // 实时驱动声波动画
+const { level, durationMs } = await DSHApp.stt.recordLevel()
 const { text, wavBase64 } = await DSHApp.stt.recordStop({ transcribe: true })
-// 取消录音：await DSHApp.stt.recordCancel()
-
-// 一键远程朗读（默认 deepseek-tts）
-await DSHApp.tts.speak('今日共有 3 项待办事项。')
+// 取消：await DSHApp.stt.recordCancel()
 ```
 
-> 使用 `packages/dsh-app-ui` 的 `VoiceButton` 或 `<dsh-voice-input>` 时已自动按「Helper 录音 → SDK 录音 → Web Audio 回退」顺序处理。
-
-## 4. 桌面操作（CUA）策略约定
-
-- 若应用核心功能需要 CUA（且用户已确认）：在 `app.json` 写入 `"capabilities": { "agent": true, "cua": true, "workspace": true }` 与 `"permissions": { "cuaPolicy": "allow_always" }`。
-- 调用：`await DSHApp.cua.run({ action: '...', code: '...' })`；策略为 `ask` 时由 Host 自动弹窗审批。
-
-## 5. 速改入口：侧栏原位速改 vs 独立 `.app` 标题栏速改
-
-- **DSH 侧栏嵌入模式（`displayMode: "sidebar" | "both"`）**：融合式 34px 极简顶栏右侧自带纯图标 **原位速改（Quick-Edit）** 按钮，点击直接在 iframe 上方展开 `QuickEditOverlay`（框选/箭头/画笔 + 语音/文字 + 跳过自动校验），提交后在右侧滑出 `AgentOutputView` 实时追踪构建并在完成后自动刷新 iframe。
-- **独立 `.app` 标准有框主窗（`default` / `hiddenInset`）**：原生外壳在标题栏右上角挂载纯图标速改按钮并拉起独立 Swift 构建浮窗（`dsh-app-shell --build-panel`）。
-- **严禁在应用页面内手动重复放置「界面速改/圈选修改」按钮**。
-- 主视图与 Helper 悬浮窗互通状态优先使用 Bridge API / 持久化文件或 `BroadcastChannel`。
-
-## 6. Per-APP 对外能力暴露（`provides.actions` + `DSHApp.capabilities`）与 DSH 深度研究委派（`DSHApp.dsh`）
-
-APP 可以在 `app.json` 中声明 `provides.actions`，由 APP 中心通过统一的 `appCenterCapabilities/*` 服务治理与对外暴露，并支持用户在应用详情页「互通与权限」中按能力独立开关「允许其他应用调用（默认开）」「允许 DSH 对话调用（默认关，开启后动态注册为 DSH `ctx.tools` 工具）」「允许其他插件调用（默认开）」，以及配置 2 级树状跨应用调用白名单。
-
-### 6.1 在 `app.json` 中声明 `provides.actions`
-
-```json
-{
-  "provides": {
-    "actions": [
-      {
-        "name": "searchNotes",
-        "title": "搜索笔记",
-        "description": "后台检索本地 Markdown 笔记（无需打开 UI）",
-        "mode": "headless",
-        "handler": "handlers/search-notes.mjs",
-        "readOnly": true,
-        "allowOtherApps": true,
-        "allowDsh": false,
-        "allowPlugins": true,
-        "timeoutMs": 10000,
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "query": { "type": "string", "description": "搜索关键词" },
-            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
-          },
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "notes": { "type": "array", "items": { "type": "object" } },
-            "total": { "type": "integer" }
-          },
-          "required": ["notes", "total"]
-        }
-      },
-      {
-        "name": "openNote",
-        "title": "打开笔记",
-        "description": "打开并定位到指定笔记（离线时自动唤醒界面）",
-        "mode": "ui-rpc",
-        "wakeMode": "auto",
-        "readOnly": false,
-        "allowOtherApps": true,
-        "allowDsh": false,
-        "allowPlugins": true,
-        "timeoutMs": 15000,
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "path": { "type": "string", "description": "相对路径" },
-            "title": { "type": "string", "description": "标题或别名" },
-            "highlight": { "type": "string", "description": "可选高亮关键词" }
-          },
-          "additionalProperties": false
-        }
-      }
-    ]
-  }
-}
-```
-
-### 6.2 `headless` 隔离脚本协议（`handlers/*.mjs`）
-
-Host 绝不将用户脚本 `import()` 进主进程，而是在隔离 Node 子进程中运行 `<appDir>/<handler>`（带 `realpath` 路径围栏、超时与输出上限）：
-- **stdin**：单个 JSON 对象 `{ appId, appDir, action, input, bridgeUrl, appToken }`
-- **stdout**：单个 JSON 对象 `{ ok: true, result }` 或 `{ ok: false, error }`
-
-### 6.3 `ui-rpc` 前端注册与跨 APP 互调（`DSHApp.capabilities`）
+### 4.2 免手动连续对话 VAD 自动监听（适合面试/演讲陪练/语音助手）
+Helper 原生 `MicCaptureManager` 内置自适应噪声基线 VAD + **400ms pre-roll 缓冲**（不吞首字），通过 Bridge WS 实时推送 `stt:auto-listen` 事件；**播报 TTS 前调用 `pauseAutoListen()`、播报结束调用 `resumeAutoListen()` 即可零回声防自激**（戴耳机场景可开 `bargeIn: true` 支持随时插话打断）：
 
 ```ts
-// 1. 注册 ui-rpc 处理器（SDK 自动建立/复用 Bridge WS 连接响应 capability:invoke 帧）
-const dispose = DSHApp.capabilities.registerHandler('openNote', async (input) => {
-  await openNoteByPathOrTitle(input.path, input.title, input.highlight)
-  return { opened: true, path: currentPath, title: currentTitle }
+const off = DSHApp.stt.onAutoListenEvent((ev) => {
+  if (ev.event === 'speech-start') setListeningState('speaking')
+  if (ev.event === 'level') setMicLevel(ev.level ?? 0)
+  if (ev.event === 'utterance' && ev.text) {
+    void handleUserSpeech(ev.text) // 已自动转写完成的单句
+  }
+  if (ev.event === 'error') window.DSHUI?.toast(ev.error || '语音监听异常', 'error')
 })
 
-// 2. 发现与调用其他 APP 暴露的能力（Bridge GET /v1/capabilities & POST /v1/capabilities/:appId/:action）
-// 仅返回本应用有权调用的能力；无权限时 invoke 抛出 403 CAPABILITY_FORBIDDEN（自调用始终放行）
-const { capabilities } = await DSHApp.capabilities.list()
-const res = await DSHApp.capabilities.invoke('knowledge-studio', 'searchNotes', { query: 'Typert', limit: 5 })
-```
+await DSHApp.stt.startAutoListen({
+  silenceMs: 900,
+  minSpeechMs: 250,
+  preRollMs: 400,
+  maxUtteranceMs: 30_000,
+  bargeIn: false, // 戴耳机且需随时打断 TTS 时设为 true
+  transcribe: true,
+})
 
-### 6.4 交给 DSH 做深度研究 / 复现（`DSHApp.dsh` + `DSHUI.renderDelegationCard`）
-
-当任务涉及长程代码复现、多步实验或需要独立工作目录时，调用 `DSHApp.dsh.delegateSession` 拉起**可见 DSH 主会话**（不隐藏），并用 `DSHUI.renderDelegationCard` 渲染跳转卡片；同时本应用的运行时 Q&A Agent 自动获得作用域隔离的 `delegate_to_dsh` 工具：
-
-```ts
-// 1. 选择工作目录并开启可见 DSH 主会话
-const pick = await DSHApp.system.pickFile({ directories: true, files: false, title: '选择研究目录' })
-if (!pick.canceled && pick.paths[0]) {
-  try {
-    const { session } = await DSHApp.dsh.delegateSession({
-      title: '复现实验：Attention Benchmark',
-      prompt: '请基于上下文在该目录搭建最小可运行复现脚本并输出评测结果。',
-      cwd: pick.paths[0],
-      createDir: true,
-      contextSummary: '来源论文摘要与关键超参数...',
-    })
-    // 2. 渲染标准跳转卡片（点击「前往 DSH 查看 →」自动调 DSHApp.dsh.openSession）
-    const card = window.DSHUI.renderDelegationCard(session)
-    containerEl.appendChild(card)
-  } catch (err) {
-    if (err?.code === 'DSH_DELEGATION_DISABLED') {
-      window.DSHUI?.toast('请在 APP 中心详情页开启「交给 DSH 做深度研究」权限', 'error')
-    }
-  }
+// 播报 AI 语音回复时防回声自激：
+await DSHApp.stt.pauseAutoListen()
+try {
+  await DSHApp.tts.speak(replyText)
+} finally {
+  await DSHApp.stt.resumeAutoListen()
 }
 
-// 3. 刷新后恢复历史委派卡片，或直接编程式跳转
-const { sessions } = await DSHApp.dsh.listDelegatedSessions()
-// await DSHApp.dsh.openSession(sessions[0].sessionId)
+// 结束对话时务必清理：
+off()
+await DSHApp.stt.stopAutoListen()
 ```
 
-> 完整参考实现见内置应用「随记」（`builtin-apps/knowledge-studio`：`provides.actions`）与「论文阅读」（`builtin-apps/paper-reader`：DSH 深度研究委派与跳转卡片）。
+---
+
+## 5. Skill 渐进式能力暴露 (`provides.actions` → `dsh-app-<appId>` + `app_center_call`)
+
+为避免已安装 APP 增多导致全局 DSH 工具列表膨胀与 token 浪费，APP 中心采用 **Skill 渐进式发现 + 单一通用执行工具** 架构：
+
+- **动态 Skill（`ctx.skills.registerProvider` / `dsh-app-center-apps`）**：凡某已安装 APP 至少有 1 个动作开启 `allowDsh` 或 `allowOtherApps`，Host 自动生成一个动态 Skill **`dsh-app-<appId>`**（摘要极轻量，模型仅在需要时按需读取该 Skill 内的完整动作列表与 JSON Schema）。
+- **单一通用工具 `app_center_call`**：无论装了多少 APP，DSH 全局仅注册 **1 个**通用工具 `app_center_call({ appId, action, input })`，执行时严格校验目标 `allowDsh`（主对话）或 `allowOtherApps` + 2 级白名单（跨 APP 运行时会话），并发安全自动映射 `readOnly`。
+- **执行模式与最佳实践**：
+  - **`mode: "headless"`（写盘/查询首选）**：隔离 Node 子进程（`handlers/*.mjs`，stdin 读 `{ appId, appDir, action, input, bridgeUrl, appToken }` JSON，stdout 写 `{ ok, result, error }` JSON，严禁 `import()` 进 Host 进程）。**凡涉及磁盘/数据写入的动作务必优先用 `headless`**，避免侧栏 + 悬浮窗多开时 `ui-rpc` 路由错窗或劫持！
+  - **`mode: "ui-rpc"`（界面跳转/聚焦/弹窗用）**：前端调 `DSHApp.capabilities.registerHandler(action, fn)`，配合 `wakeMode: "auto" | "sidebar" | "floating" | "app" | "none"` 离线自动唤醒。
+  - **`exposeToSelfRuntime: true` + `runtimeToolName`**：**严格克制使用**！仅用于某 APP 自己内部隐藏 Agent 会话高频调用的极少数核心专属工具（例如「论文阅读」的 `paper_reader_search_papers`），切勿滥用。
+- **前端跨 APP 互调**：`await DSHApp.capabilities.list()` 与 `await DSHApp.capabilities.invoke(appId, action, input)`（受策略控制，同应用自调用豁免）。
+
+---
+
+## 6. DSH 深度研究委派、多会话总控、CUA 与速改
+
+- **委派可见 DSH 主会话（`DSHApp.dsh.*`）**：
+  - `await DSHApp.dsh.delegateSession({ title, prompt, cwd, createDir: true, contextSummary })` → 拉起**可见 DSH 主会话（`hidden: false`）**，用 `DSHUI.renderDelegationCard(session)` 渲染跳转卡（或调 `DSHApp.dsh.openSession(sessionId)`）；运行时会话自动获得作用域隔离的 `delegate_to_dsh` 工具。关闭策略时抛 `403 DSH_DELEGATION_DISABLED`。
+  - **实时多会话监控与指令**：`DSHApp.dsh.listLiveSessions()`、`DSHApp.dsh.promptSession(sessionId, { text, mode: 'steer' | 'queue' })`、`DSHApp.dsh.subscribeLiveSessions(onUpdate)`。
+- **CUA 策略**：若核心功能需桌面控制且用户已确认，在 `app.json` 写 `"capabilities": { "cua": true, ... }` 与 `"permissions": { "cuaPolicy": "allow_always" }`；调用 `await DSHApp.cua.run({ action, code })`。
+- **速改唯一入口**：侧栏嵌入由顶栏右侧宿主速改按钮触发原位 `QuickEditOverlay`；独立 `.app` 由标题栏右上角速改按钮拉起 `--build-panel`；**严禁在应用页面内重复自画「速改」按钮**。

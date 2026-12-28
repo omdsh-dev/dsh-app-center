@@ -1,7 +1,88 @@
+:root {
+  --dsh-topbar-height: 44px;
+  --dsh-host-right-inset: 0px;
+  --dsh-safe-top-left: 78px;
+  --dsh-safe-top-right: 48px;
+}
+
+/* Explicit `[data-theme="dark"]` mirror so sidebar iframe theme switching always works */
+:root[data-theme="dark"] {
+  --ui-canvas: #111214;
+  --ui-tray: #17181B;
+  --ui-surface: #1E2024;
+  --ui-surface-hover: #25282E;
+  --ui-surface-muted: #22252B;
+  --ui-border: rgba(255, 255, 255, 0.08);
+  --ui-border-strong: rgba(255, 255, 255, 0.14);
+  --ui-ink: #EBEDF0;
+  --ui-ink-2: #A0A6B2;
+  --ui-ink-3: #707784;
+  --ui-accent: #7AAAFF;
+  --ui-accent-hover: #90B8FF;
+  --ui-accent-soft: rgba(122, 170, 255, 0.14);
+  --ui-accent-fg: #0D1117;
+  --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--ui-border);
+}
+
+:root[data-theme="light"] {
+  --ui-canvas: #F6F7F9;
+  --ui-tray: #EFF1F5;
+  --ui-surface: #FFFFFF;
+  --ui-surface-hover: #F2F4F8;
+  --ui-surface-muted: #F0F2F6;
+  --ui-border: rgba(17, 18, 20, 0.08);
+  --ui-border-strong: rgba(17, 18, 20, 0.14);
+  --ui-ink: #111214;
+  --ui-ink-2: #525866;
+  --ui-ink-3: #808694;
+  --ui-accent: #4176E6;
+  --ui-accent-hover: #3566D1;
+  --ui-accent-soft: rgba(65, 118, 230, 0.10);
+  --ui-accent-fg: #FFFFFF;
+  --ui-shadow-card: 0 1px 2px rgba(17, 18, 20, 0.05), 0 0 0 1px var(--ui-border);
+}
+
 html, body {
   margin: 0;
   padding: 0;
   height: 100%;
+}
+
+/* Unified single 44px topbar safe-area rules (sidebar embedded + standalone hiddenInset) */
+:root[data-shell="hiddenInset"] .dsh-topbar {
+  padding-left: var(--dsh-safe-top-left, 78px);
+}
+
+:root[data-shell="hiddenInset"][data-quick-edit="1"] .dsh-topbar {
+  padding-right: var(--dsh-safe-top-right, 48px);
+}
+
+:root[data-dsh-unified-topbar="1"] .dsh-topbar {
+  padding-left: 14px;
+  padding-right: calc(var(--dsh-host-right-inset, 0px) + 10px);
+}
+
+/* Interactive chrome must never trigger accidental text selection */
+button,
+[role="button"],
+.dsh-topbar {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Zero inner input/textarea focus ring — outer container uses :focus-within only */
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.app-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ui-ink-2);
 }
 
 .reply-card {
@@ -16,4 +97,60 @@ html, body {
   font-size: 12px;
   color: var(--ui-ink-3);
   min-height: 18px;
+}
+
+/* Floating window shell — zero double border/shadow against native FloatingContainerView */
+.floating-root {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  border: 0;
+  box-shadow: none;
+  background: var(--ui-surface);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.floating-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.floating-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+
+.floating-close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-ink-2);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.floating-close:hover {
+  background: var(--ui-surface-muted);
+  color: var(--ui-ink);
+}
+
+.floating-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ui-ink-2);
 }
