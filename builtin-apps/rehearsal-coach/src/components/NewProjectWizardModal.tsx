@@ -49,6 +49,7 @@ export interface ParsedImportedDocument {
 
 export interface NewProjectWizardModalProps {
   open: boolean
+  defaultScenario?: RehearsalMode
   importingFile: boolean
   onClose: () => void
   onPickLocalDocument: (mode: RehearsalMode) => Promise<ParsedImportedDocument | null>
@@ -71,6 +72,7 @@ function ScenarioCardIcon({ mode }: { mode: RehearsalMode }) {
 
 export function NewProjectWizardModal({
   open,
+  defaultScenario = 'presentation',
   importingFile,
   onClose,
   onPickLocalDocument,
@@ -80,7 +82,7 @@ export function NewProjectWizardModal({
   onCreateProject,
 }: NewProjectWizardModalProps) {
   const [step, setStep] = useState<1 | 2>(1)
-  const [mode, setMode] = useState<RehearsalMode>('presentation')
+  const [mode, setMode] = useState<RehearsalMode>(defaultScenario)
   const [title, setTitle] = useState('')
   const [strictness, setStrictness] = useState<StrictnessLevel>('senior')
   const [language, setLanguage] = useState<RehearsalLanguage>('zh')
@@ -107,7 +109,7 @@ export function NewProjectWizardModal({
   useEffect(() => {
     if (!open) return
     setStep(1)
-    setMode('presentation')
+    setMode(defaultScenario)
     setTitle('')
     setStrictness('senior')
     setLanguage('zh')
@@ -117,13 +119,13 @@ export function NewProjectWizardModal({
     setMaterialText('')
     setMaterialSource('paste')
     setSlides([])
-    setSlideSyncDefault(true)
+    setSlideSyncDefault(defaultScenario === 'presentation')
     setProjectPath('')
     setValidationError('')
     setSuijiOpen(false)
     setSuijiQuery('')
     setSuijiResults([])
-  }, [open])
+  }, [open, defaultScenario])
 
   useEffect(() => {
     if (!open) return
@@ -597,15 +599,15 @@ export function NewProjectWizardModal({
                     <div>
                       <div className="rc-upload-title">
                         {mode === 'presentation'
-                          ? '拖入或选择 .pptx / .pdf / .md 文件'
+                          ? '拖入或选择 .pptx / .pdf / 幻灯片图片 / .md'
                           : mode === 'interview'
-                            ? '拖入或选择简历文件（.pdf / .docx / .md）'
-                            : '拖入或选择方案文档（.pdf / .docx / .md）'}
+                            ? '拖入或选择简历文件（.pdf / .docx / 图片 / .md）'
+                            : '拖入或选择方案文档（.pdf / .docx / 图片 / .md）'}
                       </div>
                       <div className="rc-upload-sub">
                         {mode === 'presentation'
-                          ? '自动拆解每一页标题、核心要点与演讲备注'
-                          : '自动提取正文并生成演练必讲要点清单'}
+                          ? '优先通过 DeepSeek OCR 识别版面与扫描件，自动拆解每页标题与要点'
+                          : '支持 PDF 简历、Word 文档与扫描图片 OCR 识别，自动提取必讲要点'}
                       </div>
                     </div>
                   </div>

@@ -1795,7 +1795,7 @@ button,
 .rc-coach-settings-popover {
   right: 0;
   left: auto;
-  width: 268px;
+  width: 288px;
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -2009,12 +2009,126 @@ button,
 }
 
 .rc-voice-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 7px 11px;
   border-radius: 8px;
   background: var(--rc-danger-soft);
   color: var(--rc-danger);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.rc-voice-error-link {
+  appearance: none;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.rc-autolisten-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--rc-bg-subtle);
+  border: 1px solid var(--rc-line-1);
+  color: var(--rc-ink-2);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.rc-autolisten-strip.is-speaking-user {
+  background: var(--rc-danger-soft);
+  border-color: transparent;
+  color: var(--rc-danger);
+}
+
+.rc-autolisten-strip.is-speaking-ai {
+  background: var(--rc-accent-soft);
+  border-color: transparent;
+  color: var(--rc-accent);
+}
+
+.rc-autolisten-strip.is-paused {
+  color: var(--rc-ink-3);
+}
+
+.rc-autolisten-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--rc-ink-3);
+}
+
+.rc-autolisten-dot.is-listening {
+  background: var(--rc-ok, #18794e);
+}
+
+.rc-autolisten-dot.is-speaking-user {
+  background: var(--rc-danger);
+}
+
+.rc-autolisten-dot.is-speaking-ai,
+.rc-autolisten-dot.is-thinking,
+.rc-autolisten-dot.is-transcribing {
+  background: var(--rc-accent);
+}
+
+.rc-autolisten-dot.is-error {
+  background: var(--rc-danger);
+}
+
+.rc-autolisten-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.rc-wave-inline.is-ambient .rc-wave-bar {
+  background: var(--rc-ok, #18794e);
+  opacity: 0.52;
+}
+
+.rc-btn-mute-active {
+  background: var(--rc-bg-subtle);
+  border-color: var(--rc-line-2);
+  color: var(--rc-ink-1);
+}
+
+.rc-btn-mute-active:hover:not(:disabled) {
+  background: var(--rc-bg-hover);
+}
+
+.rc-btn-mute-toggle {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+.rc-btn-mute-toggle.is-paused {
+  background: var(--rc-warn-soft);
+  color: var(--rc-warn);
+  border-color: transparent;
+}
+
+.rc-live-dot.is-rec {
+  background: var(--rc-danger);
 }
 
 .rc-voice-bar {

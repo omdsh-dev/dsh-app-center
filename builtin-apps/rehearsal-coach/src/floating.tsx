@@ -4,9 +4,11 @@
  *
  * Designed for fullscreen Keynote / PowerPoint / Zoom rehearsal:
  *   - Live elapsed timer + current slide pace badge
- *   - Current coach cue / follow-up question + subtle pacing hint
- *   - 1-click 「同步当前 PPT 画面」 (triggers CUA screen capture + vision sync)
- *   - Instant 「按住回答 / 打断」 voice button via Helper zero-TCC STT
+ *   - Current coach cue / follow-up question + subtle auto-listen status / pacing hint
+ *   - 1-click 「同步当前 PPT 画面」 with main-window delegation + ack (ZERO duplicate captures!)
+ *   - Auto-Listen sync: reflects main window VAD state & dispatches pause/resume/interrupt
+ *     without fighting the main window for the Helper microphone; gracefully falls back to
+ *     direct manual capture when auto-voice is off or main window is not running.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -16,18 +18,21 @@ import {
   CloseXIcon,
   InterruptBoltIcon,
   MicIcon,
+  PauseIcon,
   ScreenSyncIcon,
   StopCircleIcon,
 } from './icons.tsx'
 import {
   readFloatingSyncState,
   sendFloatingCommand,
+  subscribeFloatingAcks,
   subscribeFloatingState,
 } from './storage.ts'
 import type { FloatingSyncState } from './types.ts'
 
 const PANEL_W = 340
 const PANEL_H = 156
+const MAIN_ACK_WAIT_MS = 450
 
 function applyFloatingTheme(theme: 'light' | 'dark'): void {
   document.documentElement.dataset.theme = theme
@@ -86,17 +91,38 @@ function FloatingTeleprompterApp() {
   const isRecordingRef = useRef(false)
   isRecordingRef.current = isRecording
 
+  const pendingSyncRef = useRef<{
+    requestId: string
+    accepted: boolean
+    onAccepted?: () => void
+    onFinished?: (summary?: string) => void
+  } | null>(null)
+
   useEffect(() => {
     try {
       window.dshFloating?.resize?.(PANEL_W, PANEL_H)
     } catch {
       // ignore
     }
-    return subscribeFloatingState((next) => {
+    const unsubState = subscribeFloatingState((next) => {
       setSyncState(next)
       setLocalElapsed(next.elapsedSec)
       setLocalCue('')
     })
+    const unsubAcks = subscribeFloatingAcks((ack) => {
+      const pending = pendingSyncRef.current
+      if (!pending || ack.requestId !== pending.requestId || ack.type !== 'rc:sync-slide') return
+      if (ack.status === 'accepted') {
+        pending.accepted = true
+        pending.onAccepted?.()
+      } else if (ack.status === 'done' || ack.status === 'error') {
+        pending.onFinished?.(ack.summary)
+      }
+    })
+    return () => {
+      unsubState()
+      unsubAcks()
+    }
   }, [])
 
   // Keep timer ticking smoothly if rehearsal is running
@@ -117,7 +143,7 @@ function FloatingTeleprompterApp() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Poll live mic levels while recording inside pill
+  // Poll live mic levels ONLY when floating pill itself is doing manual fallback recording
   useEffect(() => {
     if (!isRecording) return
     let alive = true
@@ -136,13 +162,57 @@ function FloatingTeleprompterApp() {
     }
   }, [isRecording])
 
+  /**
+   * Single-owner slide capture/sync:
+   *   1. Dispatches `rc:sync-slide` with a unique `requestId` to the main window.
+   *   2. If the main window acknowledges (`status: 'accepted'`) within 450ms, the main window
+   *      is sole owner of screen capture + Vision analysis (ZERO duplicate captures!).
+   *   3. Only if NO ack arrives (main window closed/unloaded) does the floating pill execute
+   *      local `capture.screen()` + `summarizeSlideFrameWithVision()` fallback.
+   */
   const handleSyncSlide = useCallback(async () => {
     if (syncingSlide) return
     setSyncingSlide(true)
-    sendFloatingCommand({ type: 'rc:sync-slide', timestamp: Date.now() })
 
-    // Also run direct screen capture preview in case main window is minimized/closed
+    const requestId = `sync_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+    let resolveDone!: () => void
+    const donePromise = new Promise<void>((resolve) => {
+      resolveDone = resolve
+    })
+
+    let resolveAccepted!: (accepted: boolean) => void
+    const acceptedPromise = new Promise<boolean>((resolve) => {
+      resolveAccepted = resolve
+    })
+
+    const ackTimer = window.setTimeout(() => resolveAccepted(false), MAIN_ACK_WAIT_MS)
+    let doneSafetyTimer = 0
+
+    pendingSyncRef.current = {
+      requestId,
+      accepted: false,
+      onAccepted: () => {
+        window.clearTimeout(ackTimer)
+        resolveAccepted(true)
+      },
+      onFinished: (summary) => {
+        if (summary) setLocalCue(summary)
+        if (doneSafetyTimer) window.clearTimeout(doneSafetyTimer)
+        resolveDone()
+      },
+    }
+
+    sendFloatingCommand({ type: 'rc:sync-slide', requestId, timestamp: Date.now() })
+
     try {
+      const handledByMain = await acceptedPromise
+      if (handledByMain) {
+        doneSafetyTimer = window.setTimeout(() => resolveDone(), 14_000)
+        await donePromise
+        return
+      }
+
+      // Main window is not active/open — run local capture fallback inside floating pill
       const cap = await window.DSHApp?.capture?.screen?.({ mode: 'screen', maxDimension: 1280 })
       if (cap?.ok && cap.dataUrl) {
         const vision = await summarizeSlideFrameWithVision(
@@ -152,16 +222,44 @@ function FloatingTeleprompterApp() {
         setLocalCue(`已同步《${vision.title}》· 建议追问：${vision.suggestedQuestion}`)
       }
     } catch {
-      // main window sync still handles it
+      setLocalCue('同步当前画面失败，请检查屏幕录制权限。')
     } finally {
+      window.clearTimeout(ackTimer)
+      if (doneSafetyTimer) window.clearTimeout(doneSafetyTimer)
+      if (pendingSyncRef.current?.requestId === requestId) {
+        pendingSyncRef.current = null
+      }
       setSyncingSlide(false)
     }
   }, [syncingSlide, syncState?.slideIndex])
 
-  const handleVoiceToggleOrInterrupt = useCallback(async () => {
+  // Determine whether the main window is actively managing Hands-Free Auto-Listen
+  const mainOwnsAutoListen = Boolean(
+    syncState?.isRunning &&
+      syncState?.autoVoice &&
+      syncState.autoListenState !== 'off' &&
+      syncState.autoListenState !== 'error',
+  )
+
+  const handleVoiceAction = useCallback(async () => {
+    // When main window owns Auto-Listen, delegate cleanly — NEVER fight for the Helper mic!
+    if (mainOwnsAutoListen) {
+      if (syncState?.coachSpeaking) {
+        sendFloatingCommand({ type: 'rc:interrupt', timestamp: Date.now() })
+        setLocalCue('已打断 AI，直接开口回答即可…')
+      } else if (syncState?.autoListenState === 'paused') {
+        sendFloatingCommand({ type: 'rc:resume-auto-listen', timestamp: Date.now() })
+        setLocalCue('已恢复自动聆听，直接开口即可')
+      } else {
+        sendFloatingCommand({ type: 'rc:pause-auto-listen', timestamp: Date.now() })
+        setLocalCue('已静音暂停自动聆听')
+      }
+      return
+    }
+
     if (isTranscribing) return
 
-    // Stop recording and dispatch transcript to main workspace
+    // Manual mode fallback: stop recording and dispatch transcript to main workspace
     if (isRecordingRef.current) {
       const durationSec = Math.max(1, Math.round((Date.now() - recordStartRef.current) / 1000))
       setIsRecording(false)
@@ -204,18 +302,40 @@ function FloatingTeleprompterApp() {
     } catch {
       setLocalCue('Helper 录音启动失败')
     }
-  }, [isTranscribing, syncState?.coachSpeaking])
+  }, [
+    isTranscribing,
+    mainOwnsAutoListen,
+    syncState?.autoListenState,
+    syncState?.coachSpeaking,
+  ])
+
+  const autoSubHint = (() => {
+    if (!mainOwnsAutoListen) return syncState?.microHint || ''
+    if (syncState?.coachSpeaking) {
+      return syncState.headphoneBargeIn
+        ? 'AI 回答中 · 耳机模式开口可打断'
+        : 'AI 回答中 · 点击右侧可打断'
+    }
+    if (syncState?.autoListenState === 'speaking') return '正在聆听你的回答…'
+    if (syncState?.autoListenState === 'transcribing') return '正在识别语音…'
+    if (syncState?.autoListenState === 'paused') return '自动聆听已暂停'
+    return syncState?.microHint || '自动聆听中 · 直接开口即可'
+  })()
 
   const cueText =
     localCue ||
     syncState?.currentCue ||
-    '点击「同步 PPT 画面」跟随翻页，或按下方按钮语音作答与打断。'
+    '点击「同步 PPT 画面」跟随翻页，或开始语音演练。'
   const slideOver =
     Boolean(syncState && syncState.slideTotal > 0 && syncState.slideSpentSec > syncState.slideTargetSec)
   const paceText =
     syncState && syncState.slideTotal > 0
       ? `P${syncState.slideIndex + 1}/${syncState.slideTotal} · ${formatSecondsMmSs(syncState.slideSpentSec)}/${formatSecondsMmSs(syncState.slideTargetSec)}`
       : syncState?.title || '实战演练提词窗'
+
+  const isSpeakingDot =
+    isRecording || (mainOwnsAutoListen && syncState?.autoListenState === 'speaking')
+  const isPausedDot = mainOwnsAutoListen && syncState?.autoListenState === 'paused'
 
   return (
     <div className="rcf-shell">
@@ -230,7 +350,17 @@ function FloatingTeleprompterApp() {
         }}
       >
         <div className="rcf-head-left">
-          <span className={`rcf-dot ${isRecording ? 'is-rec' : syncState?.isRunning ? 'is-live' : ''}`} />
+          <span
+            className={`rcf-dot ${
+              isSpeakingDot
+                ? 'is-rec'
+                : isPausedDot
+                  ? 'is-paused'
+                  : syncState?.isRunning
+                    ? 'is-live'
+                    : ''
+            }`}
+          />
           <span className="rcf-timer dsh-num">{formatSecondsMmSs(localElapsed)}</span>
           <span className={`rcf-pace-pill dsh-num ${slideOver ? 'is-over' : ''}`} title={paceText}>
             {paceText}
@@ -263,7 +393,7 @@ function FloatingTeleprompterApp() {
 
       <div className="rcf-cue-box" role="status" aria-live="polite">
         <div className="rcf-cue-text">{cueText}</div>
-        {syncState?.microHint && <div className="rcf-cue-sub">{syncState.microHint}</div>}
+        {autoSubHint && <div className="rcf-cue-sub">{autoSubHint}</div>}
       </div>
 
       <div className="rcf-actions">
@@ -278,40 +408,80 @@ function FloatingTeleprompterApp() {
           <span>{syncingSlide ? '同步中…' : '同步当前 PPT 画面'}</span>
         </button>
 
-        <button
-          type="button"
-          className={`rcf-btn rcf-btn-voice ${
-            isRecording ? 'is-recording' : syncState?.coachSpeaking ? 'is-interrupt' : ''
-          }`}
-          disabled={isTranscribing}
-          onClick={() => void handleVoiceToggleOrInterrupt()}
-        >
-          {isRecording ? (
-            <>
-              <StopCircleIcon size={13} />
-              <span className="rcf-mini-bars" aria-hidden="true">
-                {miniLevels.map((lvl, i) => (
-                  <span
-                    key={i}
-                    className="rcf-mini-bar"
-                    style={{ height: `${Math.round(lvl * 100)}%` }}
-                  />
-                ))}
-              </span>
-              <span>发送</span>
-            </>
-          ) : syncState?.coachSpeaking ? (
-            <>
-              <InterruptBoltIcon size={13} />
-              <span>打断回答</span>
-            </>
-          ) : (
-            <>
-              <MicIcon size={13} />
-              <span>{isTranscribing ? '识别中…' : '按住回答 / 打断'}</span>
-            </>
-          )}
-        </button>
+        {mainOwnsAutoListen ? (
+          <button
+            type="button"
+            className={`rcf-btn rcf-btn-voice ${
+              syncState?.coachSpeaking
+                ? 'is-interrupt'
+                : syncState?.autoListenState === 'speaking'
+                  ? 'is-recording'
+                  : syncState?.autoListenState === 'paused'
+                    ? ''
+                    : 'is-listening'
+            }`}
+            onClick={() => void handleVoiceAction()}
+          >
+            {syncState?.coachSpeaking ? (
+              <>
+                <InterruptBoltIcon size={13} />
+                <span>打断说话</span>
+              </>
+            ) : syncState?.autoListenState === 'paused' ? (
+              <>
+                <MicIcon size={13} />
+                <span>恢复聆听</span>
+              </>
+            ) : syncState?.autoListenState === 'transcribing' ? (
+              <>
+                <MicIcon size={13} />
+                <span>识别中…</span>
+              </>
+            ) : (
+              <>
+                <PauseIcon size={12} />
+                <span>
+                  {syncState?.autoListenState === 'speaking' ? '聆听中 · 暂停' : '静音暂停'}
+                </span>
+              </>
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`rcf-btn rcf-btn-voice ${
+              isRecording ? 'is-recording' : syncState?.coachSpeaking ? 'is-interrupt' : ''
+            }`}
+            disabled={isTranscribing}
+            onClick={() => void handleVoiceAction()}
+          >
+            {isRecording ? (
+              <>
+                <StopCircleIcon size={13} />
+                <span className="rcf-mini-bars" aria-hidden="true">
+                  {miniLevels.map((lvl, i) => (
+                    <span
+                      key={i}
+                      className="rcf-mini-bar"
+                      style={{ height: `${Math.round(lvl * 100)}%` }}
+                    />
+                  ))}
+                </span>
+                <span>发送</span>
+              </>
+            ) : syncState?.coachSpeaking ? (
+              <>
+                <InterruptBoltIcon size={13} />
+                <span>打断回答</span>
+              </>
+            ) : (
+              <>
+                <MicIcon size={13} />
+                <span>{isTranscribing ? '识别中…' : '按住回答 / 打断'}</span>
+              </>
+            )}
+          </button>
+        )}
       </div>
     </div>
   )

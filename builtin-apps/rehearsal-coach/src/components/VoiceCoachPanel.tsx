@@ -1,30 +1,50 @@
 /**
  * Right Pane of Focused Rehearsal Room: AI Coach (`VoiceCoachPanel`).
  *
- * Calm, single-focus coaching experience:
+ * Hands-free continuous VAD auto-listen coaching experience:
  *   - Clean header: `AI 演练教练` + live timer when active + ONE compact settings popover icon
- *     (housing TTS voice/speed `1.0x`, coach strategy selector, and floating teleprompter toggle)
+ *     (housing Auto-Listen toggle, Headphone Barge-In toggle, Silence auto-send duration `UiSelect`,
+ *     TTS auto-speak/speed, coach strategy selector, and floating teleprompter toggle)
  *   - Calm editorial transcript stream
- *   - Bottom dock with strictly ONE primary CTA (`开始演练` when idle -> `按住说话 / 空格` or `打断并说话`
- *     during active rehearsal) + subtle `结束并生成评分卡` button + clean ghost-border-free text fallback
+ *   - Bottom dock:
+ *     - When idle: single primary CTA (`开始演练`)
+ *     - When active in Auto-Listen mode (`autoVoice: true`): calm live state indicator + live
+ *       level waveform + compact Mute/Pause toggle + Interrupt CTA (during AI TTS) + Finish & Score
+ *     - When active in Manual mode (`autoVoice: false`): classic Spacebar / click-to-talk controls
+ *     - Always includes quiet ghost-border-free text fallback input
  */
 import React, { useEffect, useRef, useState } from 'react'
+import { UiSelect, UiSwitch, type UiSelectOption } from '@deepseek-ai/dsh-app-ui'
 import { formatSecondsMmSs, splitFillerHighlights } from '../analytics.ts'
 import {
   ChartRadarIcon,
   FloatingPillIcon,
   InterruptBoltIcon,
   MicIcon,
+  MicOffIcon,
+  PauseIcon,
   PlayIcon,
+  RefreshIcon,
   SendIcon,
   SlidersIcon,
   StopCircleIcon,
-  VolumeOffIcon,
-  VolumeOnIcon,
 } from '../icons.tsx'
-import type { RehearsalMode, RehearsalStrategy, RehearsalTurn, TtsRate } from '../types.ts'
+import type {
+  AutoListenVisualState,
+  RehearsalMode,
+  RehearsalStrategy,
+  RehearsalTurn,
+  SilenceDurationMs,
+  TtsRate,
+} from '../types.ts'
 
 const TTS_RATES: TtsRate[] = [0.9, 1.0, 1.15, 1.3]
+
+const SILENCE_OPTIONS: readonly UiSelectOption[] = [
+  { value: '1000', label: '1.0 秒（快节奏）' },
+  { value: '1500', label: '1.5 秒（推荐）' },
+  { value: '2200', label: '2.2 秒（从容思考）' },
+]
 
 export interface VoiceCoachPanelProps {
   mode: RehearsalMode
@@ -33,13 +53,24 @@ export interface VoiceCoachPanelProps {
   isThinking: boolean
   isRehearsing: boolean
   elapsedSec: number
+  // Auto-listen VAD props
+  autoVoice: boolean
+  onToggleAutoVoice: (next: boolean) => void
+  headphoneBargeIn: boolean
+  onToggleHeadphoneBargeIn: (next: boolean) => void
+  silenceMs: SilenceDurationMs
+  onChangeSilenceMs: (ms: SilenceDurationMs) => void
+  autoListenState: AutoListenVisualState
+  onToggleAutoListenPause: () => void
+  onRetryAutoListen: () => void
+  // Manual fallback / shared voice props
   isRecording: boolean
   isTranscribing: boolean
   recordingSec: number
   audioLevels: number[]
   coachSpeaking: boolean
   autoSpeak: boolean
-  onToggleAutoSpeak: () => void
+  onToggleAutoSpeak: (next: boolean) => void
   ttsRate: TtsRate
   onChangeTtsRate: (rate: TtsRate) => void
   strategies: RehearsalStrategy[]
@@ -67,6 +98,15 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
     isThinking,
     isRehearsing,
     elapsedSec,
+    autoVoice,
+    onToggleAutoVoice,
+    headphoneBargeIn,
+    onToggleHeadphoneBargeIn,
+    silenceMs,
+    onChangeSilenceMs,
+    autoListenState,
+    onToggleAutoListenPause,
+    onRetryAutoListen,
     isRecording,
     isTranscribing,
     recordingSec,
@@ -124,7 +164,9 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
     }
   }, [settingsOpen])
 
-  // Spacebar hold-to-speak (only when active & not focused inside an input/textarea)
+  // Spacebar shortcut:
+  //   - Auto-voice mode: Space interrupts AI TTS immediately & resumes listening (or toggles pause/resume when idle)
+  //   - Manual mode: Space hold-to-speak (keyDown starts / interrupts, keyUp stops & sends)
   useEffect(() => {
     const isEditableTarget = (target: EventTarget | null) => {
       if (!(target instanceof HTMLElement)) return false
@@ -135,8 +177,19 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
       if (isEditableTarget(e.target)) return
-      if (!isRehearsing || isTranscribing || isScoring) return
+      if (!isRehearsing || isScoring) return
       e.preventDefault()
+
+      if (autoVoice) {
+        if (coachSpeaking) {
+          onInterruptAndSpeak()
+        } else if (autoListenState !== 'transcribing') {
+          onToggleAutoListenPause()
+        }
+        return
+      }
+
+      if (isTranscribing) return
       spaceHoldActiveRef.current = true
       if (coachSpeaking) {
         onInterruptAndSpeak()
@@ -149,7 +202,7 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
       if (e.code !== 'Space' || !spaceHoldActiveRef.current) return
       e.preventDefault()
       spaceHoldActiveRef.current = false
-      if (isRecording) {
+      if (!autoVoice && isRecording) {
         onStopRecordingAndSend()
       }
     }
@@ -161,6 +214,8 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
       window.removeEventListener('keyup', onKeyUp)
     }
   }, [
+    autoVoice,
+    autoListenState,
     isRehearsing,
     isRecording,
     isTranscribing,
@@ -169,6 +224,7 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
     onStartRecording,
     onStopRecordingAndSend,
     onInterruptAndSpeak,
+    onToggleAutoListenPause,
   ])
 
   const userTurnCount = turns.filter((t) => t.role === 'user').length
@@ -187,15 +243,62 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
     mode === 'presentation'
       ? 'AI 将结合左侧每页讲稿与桌面画面听你演讲，随时模拟现场观众追问并记录每页用时。'
       : mode === 'interview'
-        ? 'AI 将基于左侧简历与岗位要求扮演面试官逐轮深挖，支持语音即时打断抢答。'
+        ? 'AI 将基于左侧简历与岗位要求扮演面试官逐轮深挖，支持自动语音识别与随时插话抢答。'
         : 'AI 将扮演评审或客户方针对左侧方案发起实战质询，演后自动生成五维评分卡。'
+
+  // Calm live status copy for auto-listen mode
+  const isAutoSpeaking = autoVoice && autoListenState === 'speaking'
+  const isAutoTranscribing = autoVoice && (autoListenState === 'transcribing' || isTranscribing)
+  const isAutoPaused = autoVoice && autoListenState === 'paused'
+  const isAutoError = autoVoice && autoListenState === 'error'
+  const isAutoListening = autoVoice && autoListenState === 'listening' && !coachSpeaking && !isThinking
+
+  const autoStatusInfo = (() => {
+    if (coachSpeaking) {
+      return {
+        tone: 'speaking-ai' as const,
+        label: headphoneBargeIn
+          ? 'AI 回答中（耳机模式 · 开口即可打断）'
+          : 'AI 回答中（按空格可打断）',
+      }
+    }
+    if (isThinking) {
+      return { tone: 'thinking' as const, label: 'AI 教练正在组织追问…' }
+    }
+    if (isAutoSpeaking) {
+      return {
+        tone: 'speaking-user' as const,
+        label: `正在聆听你的回答… ${recordingSec > 0 ? formatSecondsMmSs(recordingSec) : ''}`.trim(),
+      }
+    }
+    if (isAutoTranscribing) {
+      return { tone: 'transcribing' as const, label: '正在识别语音…' }
+    }
+    if (isAutoPaused) {
+      return { tone: 'paused' as const, label: '已静音暂停 · 按空格或点击恢复聆听' }
+    }
+    if (isAutoError) {
+      return { tone: 'error' as const, label: '自动语音监听异常 · 可重试或改用手动/文字输入' }
+    }
+    return { tone: 'listening' as const, label: '自动聆听中 · 直接开口即可' }
+  })()
+
+  const showWaveform = isAutoSpeaking || isAutoListening || isRecording || coachSpeaking
 
   return (
     <div className="rc-coach-panel">
       {/* Clean Header: Title + Live Timer + ONE Compact Settings Popover */}
       <div className="rc-coach-head">
         <div className="rc-coach-head-left">
-          <span className={`rc-live-dot ${isRehearsing ? 'is-live' : ''}`} />
+          <span
+            className={`rc-live-dot ${
+              isAutoSpeaking || isRecording
+                ? 'is-rec'
+                : isRehearsing
+                  ? 'is-live'
+                  : ''
+            }`}
+          />
           <span className="rc-coach-title">AI 演练教练</span>
           {(isRehearsing || elapsedSec > 0) && (
             <span className="rc-timer-text dsh-num">{formatSecondsMmSs(elapsedSec)}</span>
@@ -210,7 +313,7 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
             aria-haspopup="dialog"
             aria-expanded={settingsOpen}
             aria-label="语音与悬浮提词设置"
-            title="语音朗读、语速与悬浮提词窗"
+            title="自动语音监听、耳机打断、朗读语速与悬浮提词窗"
           >
             <SlidersIcon size={15} />
           </button>
@@ -219,20 +322,62 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
             <div className="rc-popover-menu rc-coach-settings-popover" role="dialog" aria-label="教练语音与提词设置">
               <div className="rc-popover-row">
                 <div className="rc-popover-row-copy">
-                  <span className="rc-popover-row-title">教练自动语音朗读</span>
-                  <span className="rc-popover-row-sub">开口说话可随时打断播放</span>
+                  <span className="rc-popover-row-title">自动语音识别（免手动点按）</span>
+                  <span className="rc-popover-row-sub">开口自动收音，停顿后自动发送</span>
                 </div>
-                <button
-                  type="button"
-                  className={`rc-btn rc-btn-sm ${autoSpeak ? 'rc-btn-accent-soft' : ''}`}
-                  onClick={onToggleAutoSpeak}
-                >
-                  {autoSpeak ? <VolumeOnIcon size={13} /> : <VolumeOffIcon size={13} />}
-                  <span>{autoSpeak ? '已开启' : '已静音'}</span>
-                </button>
+                <UiSwitch
+                  checked={autoVoice}
+                  ariaLabel="自动语音识别（免手动点按）"
+                  onChange={onToggleAutoVoice}
+                />
               </div>
 
+              <div className="rc-popover-row">
+                <div className="rc-popover-row-copy">
+                  <span className="rc-popover-row-title">耳机模式（开口随时打断 AI）</span>
+                  <span className="rc-popover-row-sub">外放请保持关闭以防扬声器回声</span>
+                </div>
+                <UiSwitch
+                  checked={headphoneBargeIn}
+                  disabled={!autoVoice}
+                  ariaLabel="耳机模式（开口随时打断 AI）"
+                  onChange={onToggleHeadphoneBargeIn}
+                />
+              </div>
+
+              {autoVoice && (
+                <div className="rc-popover-block">
+                  <div className="rc-popover-row-title">停顿自动发送时长</div>
+                  <UiSelect
+                    size="sm"
+                    fullWidth
+                    align="right"
+                    ariaLabel="停顿自动发送时长"
+                    value={String(silenceMs)}
+                    options={SILENCE_OPTIONS}
+                    onChange={(val) => {
+                      const num = Number(val)
+                      if (num === 1000 || num === 1500 || num === 2200) {
+                        onChangeSilenceMs(num)
+                      }
+                    }}
+                  />
+                </div>
+              )}
+
               <div className="rc-popover-divider" />
+
+              <div className="rc-popover-row">
+                <div className="rc-popover-row-copy">
+                  <span className="rc-popover-row-title">教练自动语音朗读</span>
+                  <span className="rc-popover-row-sub">按空格或点击可随时打断播放</span>
+                </div>
+                <UiSwitch
+                  checked={autoSpeak}
+                  ariaLabel="教练自动语音朗读"
+                  onChange={onToggleAutoSpeak}
+                />
+              </div>
 
               <div className="rc-popover-block">
                 <div className="rc-popover-row-title">朗读语速</div>
@@ -310,7 +455,15 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
             <div className="rc-empty-coach-title">演练已就绪</div>
             <p className="rc-empty-coach-desc">{idleDescription}</p>
             <p className="rc-empty-coach-tip">
-              开始后可按住 <strong>空格键</strong> 或点击说话按钮语音作答，也可在底部直接打字。
+              {autoVoice ? (
+                <>
+                  点击「开始演练」后将进入<strong>免手动自动聆听</strong>：直接开口说话、停顿自动发送，AI 朗读时按<strong>空格键</strong>即可打断。
+                </>
+              ) : (
+                <>
+                  开始后可按住 <strong>空格键</strong> 或点击说话按钮语音作答，也可在底部直接打字。
+                </>
+              )}
             </p>
           </div>
         ) : (
@@ -371,7 +524,7 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
         )}
       </div>
 
-      {/* Bottom Dock: Strictly ONE Primary CTA + Subtle End & Score */}
+      {/* Bottom Dock */}
       <div className="rc-voice-dock">
         {!isIdle && (
           <div className="rc-dock-meta-row">
@@ -388,7 +541,16 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
 
         {voiceError && (
           <div className="rc-voice-error" role="alert">
-            {voiceError}
+            <span>{voiceError}</span>
+            {autoVoice && (
+              <button
+                type="button"
+                className="rc-voice-error-link"
+                onClick={() => onToggleAutoVoice(false)}
+              >
+                切换手动说话
+              </button>
+            )}
           </div>
         )}
 
@@ -404,6 +566,132 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
               <span>开始演练</span>
             </button>
           </div>
+        ) : autoVoice ? (
+          <>
+            {/* Calm Hands-Free Auto-Listen Live State Strip */}
+            <div className={`rc-autolisten-strip is-${autoStatusInfo.tone}`} role="status" aria-live="polite">
+              <span className={`rc-autolisten-dot is-${autoStatusInfo.tone}`} aria-hidden="true" />
+              <span className="rc-autolisten-label dsh-num">{autoStatusInfo.label}</span>
+
+              {showWaveform && (
+                <div
+                  className={`rc-wave-inline ${
+                    isAutoSpeaking
+                      ? 'is-recording'
+                      : coachSpeaking
+                        ? 'is-speaking'
+                        : 'is-ambient'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {audioLevels.slice(-12).map((lvl, idx) => {
+                    const pct =
+                      isAutoSpeaking || isAutoListening
+                        ? Math.max(14, Math.min(100, Math.round(lvl * 100)))
+                        : 24 + ((idx * 17) % 44)
+                    return <span key={idx} className="rc-wave-bar" style={{ height: `${pct}%` }} />
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="rc-voice-bar">
+              <div className="rc-voice-controls">
+                {coachSpeaking ? (
+                  <>
+                    <button
+                      type="button"
+                      className="rc-btn rc-btn-interrupt rc-voice-main-btn"
+                      onClick={onInterruptAndSpeak}
+                    >
+                      <InterruptBoltIcon size={15} />
+                      <span>打断并说话</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`rc-btn rc-btn-mute-toggle ${isAutoPaused ? 'is-paused' : ''}`}
+                      onClick={onToggleAutoListenPause}
+                      title={isAutoPaused ? '恢复自动聆听' : '静音暂停自动聆听'}
+                      aria-label={isAutoPaused ? '恢复自动聆听' : '静音暂停自动聆听'}
+                    >
+                      {isAutoPaused ? <MicIcon size={14} /> : <MicOffIcon size={14} />}
+                    </button>
+                  </>
+                ) : isAutoError ? (
+                  <>
+                    <button
+                      type="button"
+                      className="rc-btn rc-btn-primary rc-voice-main-btn"
+                      onClick={onRetryAutoListen}
+                    >
+                      <RefreshIcon size={14} />
+                      <span>重试自动聆听</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="rc-btn rc-btn-sm"
+                      onClick={() => onToggleAutoVoice(false)}
+                    >
+                      手动说话
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className={`rc-btn rc-voice-main-btn ${
+                      isAutoPaused ? 'rc-btn-primary' : 'rc-btn-mute-active'
+                    }`}
+                    disabled={isScoring}
+                    onClick={onToggleAutoListenPause}
+                  >
+                    {isAutoPaused ? (
+                      <>
+                        <MicIcon size={15} />
+                        <span>恢复自动聆听</span>
+                      </>
+                    ) : (
+                      <>
+                        <PauseIcon size={13} />
+                        <span>静音暂停</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="rc-btn rc-btn-quiet-end"
+                  onClick={onFinishAndScore}
+                  disabled={isScoring}
+                  title="结束本次演练并生成五维评分卡与升级表达"
+                >
+                  <ChartRadarIcon size={13} />
+                  <span>{isScoring ? '评分中…' : '结束并生成评分卡'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Quiet Ghost-Border-Free Text Fallback */}
+            <form className="rc-text-fallback" onSubmit={handleSubmitDraft}>
+              <input
+                type="text"
+                className="rc-bare-input rc-text-input"
+                value={draftText}
+                onChange={(e) => setDraftText(e.target.value)}
+                placeholder="不便开口时可直接打字回答，回车发送…"
+                disabled={isThinking || isScoring}
+              />
+              <button
+                type="submit"
+                className="rc-send-btn"
+                disabled={!draftText.trim() || isThinking || isScoring}
+                aria-label="发送文字回答"
+                title="发送回答"
+              >
+                <SendIcon size={14} />
+              </button>
+            </form>
+          </>
         ) : (
           <>
             <div className="rc-voice-bar">

@@ -1,14 +1,14 @@
 /**
- * Pure TypeScript zero-dependency document & slide parser for 实战演练 (`rehearsal-coach`).
+ * Document & slide parser for 实战演练 (`rehearsal-coach`).
  *
- * Supports:
- *   - Real `.pptx` archives (ZIP reader + `DecompressionStream('deflate-raw')` + OOXML slide & speaker notes parser)
- *   - Real `.docx` archives (`word/document.xml` paragraph extraction for resumes / briefs)
- *   - Lightweight `.pdf` text extraction (literal/hex PDF text operators + FlateDecode streams with graceful fallback)
+ * Prefers Wave 1 `DSHApp.ocr.recognize({ purpose: 'rich_layout_recognition' })` for
+ * PDF, PPTX, DOCX, and slide images (`.png`/`.jpg`/`.jpeg`/`.webp`), with pure TypeScript
+ * zero-dependency local ZIP/OOXML/PDF parsers as resilient offline fallbacks.
  *
- * Zero external dependencies — works identically in WebKit/Safari browser & Node 24 tests!
+ * Works identically in WebKit/Safari browser & Node 24 tests.
  */
-import type { SlideCard } from './types.ts'
+import type { DshOcrPageResult, DshOcrRecognizeOptions, DshOcrRecognizeResult } from './env.d.ts'
+import type { RehearsalMode, SlideCard } from './types.ts'
 
 export interface ZipEntryInfo {
   name: string
@@ -430,4 +430,247 @@ export async function parsePdfBytes(bytes: Uint8Array): Promise<string> {
     .filter((l) => l.length >= 2)
     .join('\n')
     .trim()
+}
+
+export function uint8ArrayToBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
+  }
+  const chunkSize = 0x8000
+  const parts: string[] = []
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(bytes.length, i + chunkSize))
+    parts.push(String.fromCharCode(...slice))
+  }
+  return btoa(parts.join(''))
+}
+
+export function guessDocumentMimeType(fileName: string): string {
+  const lower = String(fileName || '').toLowerCase()
+  if (lower.endsWith('.pdf')) return 'application/pdf'
+  if (lower.endsWith('.pptx')) {
+    return 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  }
+  if (lower.endsWith('.docx')) {
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  }
+  if (lower.endsWith('.png')) return 'image/png'
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg'
+  if (lower.endsWith('.webp')) return 'image/webp'
+  return 'application/octet-stream'
+}
+
+export function isOcrSupportedDocument(fileName: string): boolean {
+  return /\.(?:pdf|pptx|docx|png|jpe?g|webp)$/i.test(String(fileName || ''))
+}
+
+export function isImageDocument(fileName: string): boolean {
+  return /\.(?:png|jpe?g|webp)$/i.test(String(fileName || ''))
+}
+
+/**
+ * Converts DeepSeek OCR page results into structured `SlideCard[]` and Markdown outline text.
+ */
+export function ocrPagesToSlides(
+  pages: readonly DshOcrPageResult[],
+  defaultTargetSec = 60,
+): { slides: SlideCard[]; markdown: string } {
+  const nonEmptyPages = pages.filter((p) => typeof p?.text === 'string' && p.text.trim().length > 0)
+  const slides: SlideCard[] = nonEmptyPages.map((page, idx) => {
+    const lines = page.text
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+
+    const firstHeading = lines.find((l) => /^#{1,4}\s+/.test(l)) || lines[0] || `第 ${idx + 1} 页`
+    const title =
+      firstHeading
+        .replace(/^#{1,4}\s*/, '')
+        .replace(/^\*\*|\*\*$/g, '')
+        .replace(/^(?:Slide|Page|P)\s*\d+\s*[:：.\-]\s*/i, '')
+        .replace(/^第\s*[0-9一二三四五六七八九十百]+\s*[页张节]\s*[:：.\-]?\s*/, '')
+        .trim()
+        .slice(0, 80) || `第 ${idx + 1} 页`
+
+    const bullets: string[] = []
+    const noteLines: string[] = []
+    let skippedTitle = false
+
+    for (const line of lines) {
+      if (!skippedTitle && line === firstHeading) {
+        skippedTitle = true
+        continue
+      }
+      if (/^[-*•·]\s+/.test(line) || /^\d+[.)、]\s+/.test(line)) {
+        const clean = line.replace(/^(?:[-*•·]|\d+[.)、])\s+/, '').trim()
+        if (clean && bullets.length < 10) bullets.push(clean)
+      } else if (/^#{1,4}\s+/.test(line)) {
+        const clean = line.replace(/^#{1,4}\s*/, '').trim()
+        if (clean && bullets.length < 10) bullets.push(clean)
+      } else {
+        noteLines.push(line)
+      }
+    }
+
+    if (bullets.length === 0 && noteLines.length > 0) {
+      bullets.push(...noteLines.splice(0, 4))
+    }
+
+    return {
+      index: idx,
+      title,
+      bullets,
+      notes: noteLines.join('\n').trim(),
+      targetSec: defaultTargetSec,
+      spentSec: 0,
+    }
+  })
+
+  const markdown = slides
+    .map((s) => {
+      const parts = [`## 第${s.index + 1}页：${s.title} (${s.targetSec}s)`]
+      for (const b of s.bullets) parts.push(`- ${b}`)
+      if (s.notes) parts.push(`备注：${s.notes}`)
+      return parts.join('\n')
+    })
+    .join('\n---\n')
+
+  return { slides, markdown }
+}
+
+export interface DocumentOcrApiLike {
+  recognize(opts: DshOcrRecognizeOptions): Promise<DshOcrRecognizeResult>
+}
+
+export interface ParsedRichDocumentResult {
+  fileName: string
+  text: string
+  slides?: SlideCard[]
+  usedOcr: boolean
+}
+
+/**
+ * Standardized document/slide parser:
+ *   1. For PDF, PPTX, DOCX, and slide images, prefers `DSHApp.ocr.recognize` with
+ *      `purpose: 'rich_layout_recognition'` (passing `filePath` when available or `base64`).
+ *   2. Automatically falls back to pure-TS local `.pptx`/`.docx`/`.pdf` parsers if OCR
+ *      is unavailable or fails.
+ */
+export async function parseDocumentPreferringOcr(opts: {
+  fileName: string
+  mode: RehearsalMode
+  defaultTargetSec?: number
+  filePath?: string
+  data?: Uint8Array | string
+  loadFallbackBytes?: () => Promise<Uint8Array | string | null>
+  ocrApi?: DocumentOcrApiLike | null
+}): Promise<ParsedRichDocumentResult | null> {
+  const {
+    fileName,
+    mode,
+    defaultTargetSec = 60,
+    filePath,
+    data,
+    loadFallbackBytes,
+    ocrApi,
+  } = opts
+  const lower = fileName.toLowerCase()
+  const mimeType = guessDocumentMimeType(fileName)
+
+  if (isOcrSupportedDocument(fileName) && ocrApi && typeof ocrApi.recognize === 'function') {
+    try {
+      const req: DshOcrRecognizeOptions = {
+        fileName,
+        mimeType,
+        purpose: 'rich_layout_recognition',
+      }
+      if (filePath && filePath.trim()) {
+        req.filePath = filePath.trim()
+      } else if (typeof data === 'string' && data.trim()) {
+        if (/^data:/i.test(data.trim())) {
+          req.dataUrl = data.trim()
+        } else {
+          req.base64 = data.trim()
+        }
+      } else if (data instanceof Uint8Array && data.byteLength > 0) {
+        req.base64 = uint8ArrayToBase64(data)
+      }
+
+      if (req.filePath || req.base64 || req.dataUrl) {
+        const ocrRes = await ocrApi.recognize(req)
+        const pages = Array.isArray(ocrRes?.pages) ? ocrRes.pages : []
+        const fullText =
+          typeof ocrRes?.fullText === 'string' && ocrRes.fullText.trim()
+            ? ocrRes.fullText.trim()
+            : pages
+                .map((p) => (typeof p?.text === 'string' ? p.text.trim() : ''))
+                .filter(Boolean)
+                .join('\n\n')
+                .trim()
+
+        if (ocrRes?.ok !== false && fullText) {
+          if (mode === 'presentation' && pages.length > 0) {
+            const converted = ocrPagesToSlides(pages, defaultTargetSec)
+            if (converted.slides.length > 0) {
+              return {
+                fileName,
+                text: converted.markdown,
+                slides: converted.slides,
+                usedOcr: true,
+              }
+            }
+          }
+          return {
+            fileName,
+            text: fullText,
+            usedOcr: true,
+          }
+        }
+      }
+    } catch {
+      // Fall through cleanly to local parser fallback below
+    }
+  }
+
+  // Fallback to local parsers when OCR is unavailable or fails
+  const fallbackRaw = data !== undefined ? data : loadFallbackBytes ? await loadFallbackBytes() : null
+  if (fallbackRaw == null) {
+    return null
+  }
+
+  if (lower.endsWith('.pptx')) {
+    const bytes = typeof fallbackRaw === 'string' ? base64ToUint8Array(fallbackRaw) : fallbackRaw
+    const parsed = await parsePptxBytes(bytes, defaultTargetSec)
+    return {
+      fileName,
+      text: parsed.markdown,
+      slides: parsed.slides,
+      usedOcr: false,
+    }
+  }
+
+  if (lower.endsWith('.docx')) {
+    const bytes = typeof fallbackRaw === 'string' ? base64ToUint8Array(fallbackRaw) : fallbackRaw
+    const text = await parseDocxBytes(bytes)
+    if (!text.trim()) return null
+    return { fileName, text, usedOcr: false }
+  }
+
+  if (lower.endsWith('.pdf')) {
+    const bytes = typeof fallbackRaw === 'string' ? base64ToUint8Array(fallbackRaw) : fallbackRaw
+    const text = await parsePdfBytes(bytes)
+    if (!text.trim()) return null
+    return { fileName, text, usedOcr: false }
+  }
+
+  if (isImageDocument(fileName)) {
+    return null
+  }
+
+  const text =
+    typeof fallbackRaw === 'string'
+      ? fallbackRaw
+      : new TextDecoder('utf-8', { fatal: false }).decode(fallbackRaw)
+  return { fileName, text, usedOcr: false }
 }

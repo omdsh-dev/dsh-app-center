@@ -1,6 +1,6 @@
 {
   "name": "dsh-app-rehearsal-coach",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "实战演练：全场景语音面试、PPT 屏幕跟随彩排与 GenUI 五维复盘教练",

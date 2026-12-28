@@ -124,6 +124,7 @@ html, body, #floating-root {
 
 .rcf-dot.is-live { background: var(--rcf-ok); }
 .rcf-dot.is-rec { background: var(--rcf-danger); }
+.rcf-dot.is-paused { background: var(--rcf-ink-3); opacity: 0.65; }
 
 .rcf-timer {
   font-size: 12.5px;
@@ -266,6 +267,16 @@ html, body, #floating-root {
   background: var(--rcf-warn-soft);
   color: var(--rcf-warn);
   border-color: var(--rcf-warn);
+}
+
+.rcf-btn-voice.is-listening {
+  background: var(--rcf-subtle);
+  color: var(--rcf-ink-1);
+  border-color: var(--rcf-line);
+}
+
+.rcf-btn-voice.is-listening:hover:not(:disabled) {
+  background: var(--rcf-line);
 }
 
 .rcf-mini-bars {

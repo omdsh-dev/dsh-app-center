@@ -125,6 +125,90 @@ export interface DshDelegateSessionOptions {
   autoOpen?: boolean
 }
 
+export interface DshSttAutoListenOptions {
+  silenceMs?: number
+  minSpeechMs?: number
+  preRollMs?: number
+  speechThreshold?: number
+  maxUtteranceMs?: number
+  bargeIn?: boolean
+  transcribe?: boolean
+  language?: string
+  provider?: string
+}
+
+export type DshAutoListenEventKind =
+  | 'speech-start'
+  | 'speech-end'
+  | 'utterance'
+  | 'level'
+  | 'error'
+
+export interface DshAutoListenEvent {
+  type: 'stt:auto-listen'
+  event: DshAutoListenEventKind
+  sessionId?: string
+  listenId?: string
+  utteranceId?: string
+  text?: string
+  wavBase64?: string
+  level?: number
+  speaking?: boolean
+  paused?: boolean
+  durationMs?: number
+  bargeIn?: boolean
+  error?: string
+  code?: string
+  timestamp?: string | number
+  ts?: number
+  [key: string]: unknown
+}
+
+export type DshOcrPurpose = 'text_recognition' | 'rich_layout_recognition'
+
+export interface DshOcrRecognizeOptions {
+  filePath?: string
+  base64?: string
+  dataUrl?: string
+  fileName?: string
+  mimeType?: string
+  purpose?: DshOcrPurpose
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+export interface DshOcrPageResult {
+  index: number
+  text: string
+  finishReason?: string
+}
+
+export interface DshOcrRecognizeResult {
+  ok: boolean
+  id?: string
+  purpose: DshOcrPurpose | string
+  pageCount: number
+  pages: DshOcrPageResult[]
+  fullText: string
+  usage?: Record<string, unknown>
+}
+
+export interface DshSettingsChangeMeta {
+  changedKeys: string[]
+  updatedAt?: string
+}
+
+export interface DshSettingsApi {
+  get(): Promise<Record<string, unknown>>
+  get<T = unknown>(key: string): Promise<T | undefined>
+  getSchema?(): Promise<Array<Record<string, unknown>>>
+  set(patch: Record<string, unknown>): Promise<Record<string, unknown>>
+  set(key: string, value: unknown): Promise<Record<string, unknown>>
+  onChange(
+    cb: (values: Record<string, unknown>, meta: DshSettingsChangeMeta) => void,
+  ): () => void
+}
+
 export interface DshAppEmbedConfig {
   appId?: string
   token?: string
@@ -163,8 +247,24 @@ export interface DshAppClientLike {
       provider?: string
     }): Promise<{ ok: boolean; wavBase64?: string; durationMs?: number; text?: string; error?: string }>
     recordCancel(): Promise<{ ok: boolean }>
+    startAutoListen?(opts?: DshSttAutoListenOptions): Promise<{
+      ok: boolean
+      sessionId?: string
+      listenId?: string
+      active?: boolean
+      error?: string
+      [k: string]: unknown
+    }>
+    pauseAutoListen?(): Promise<{ ok: boolean; paused?: boolean; error?: string; [k: string]: unknown }>
+    resumeAutoListen?(): Promise<{ ok: boolean; paused?: boolean; error?: string; [k: string]: unknown }>
+    stopAutoListen?(): Promise<{ ok: boolean; active?: boolean; error?: string; [k: string]: unknown }>
+    onAutoListenEvent?(listener: (ev: DshAutoListenEvent) => void): () => void
     transcribe?(opts: { wavBase64?: string; audioBase64?: string; language?: string; provider?: string }): Promise<{ ok?: boolean; text?: string; [k: string]: unknown }>
   }
+  ocr?: {
+    recognize(opts: DshOcrRecognizeOptions): Promise<DshOcrRecognizeResult>
+  }
+  settings?: DshSettingsApi
   tts?: {
     synthesize?(opts: { text: string; voice?: string; rate?: number; format?: string; provider?: string }): Promise<{ audioBase64: string; mimeType: string }>
     speak(

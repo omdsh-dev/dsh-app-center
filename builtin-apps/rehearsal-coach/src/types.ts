@@ -40,6 +40,18 @@ export type RehearsalLanguage = 'zh' | 'en' | 'bilingual'
 
 export type TtsRate = 0.9 | 1.0 | 1.15 | 1.3
 
+export type AutoListenVisualState =
+  | 'off'
+  | 'listening'
+  | 'speaking'
+  | 'transcribing'
+  | 'paused'
+  | 'error'
+
+export type SilenceDurationMs = 1000 | 1500 | 2200
+
+export type BargeInSensitivity = 'low' | 'medium' | 'high'
+
 export interface TalkingPointItem {
   id: string
   text: string
@@ -156,13 +168,33 @@ export interface FloatingSyncState {
   currentCue: string
   coachSpeaking: boolean
   isRecording: boolean
+  isTranscribing?: boolean
+  autoVoice: boolean
+  autoListenState: AutoListenVisualState
+  headphoneBargeIn: boolean
   microHint: string
   updatedAt: number
 }
 
 export interface FloatingCommandMessage {
-  type: 'rc:sync-slide' | 'rc:voice-answer' | 'rc:interrupt' | 'rc:next-slide' | 'rc:focus-main'
+  type:
+    | 'rc:sync-slide'
+    | 'rc:voice-answer'
+    | 'rc:interrupt'
+    | 'rc:next-slide'
+    | 'rc:focus-main'
+    | 'rc:pause-auto-listen'
+    | 'rc:resume-auto-listen'
+  requestId?: string
   text?: string
   durationSec?: number
+  timestamp: number
+}
+
+export interface FloatingAckMessage {
+  requestId: string
+  type: 'rc:sync-slide'
+  status: 'accepted' | 'done' | 'error'
+  summary?: string
   timestamp: number
 }
