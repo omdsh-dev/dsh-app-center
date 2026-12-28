@@ -9,10 +9,11 @@ import ImageIO
 import Foundation
 import Darwin
 
-let HELPER_VERSION = "1.1.0"
+let HELPER_VERSION = "1.2.0"
 
 let HELPER_CAPABILITIES: [String: Bool] = [
     "mic": true,
+    "autoListen": true,
     "hotkey": true,
     "floating": true,
     "capture": true,
@@ -214,13 +215,13 @@ final class BridgeEventPoster {
         self.configuredBridgeUrl = bridgeUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         self.helperToken = helperToken
         let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 3.0
-        cfg.timeoutIntervalForResource = 5.0
+        cfg.timeoutIntervalForRequest = 5.0
+        cfg.timeoutIntervalForResource = 10.0
         self.session = URLSession(configuration: cfg)
     }
 
     private func resolveBridgeBaseUrl() -> String? {
-        if !configuredBridgeUrl.isEmpty {
+        if !configuredBridgeUrl.isEmpty && !configuredBridgeUrl.hasSuffix(":0") {
             return configuredBridgeUrl.hasSuffix("/") ? String(configuredBridgeUrl.dropLast()) : configuredBridgeUrl
         }
         let runtimePath = ProcessInfo.processInfo.environment["DSH_APP_CENTER_RUNTIME"]
@@ -240,7 +241,7 @@ final class BridgeEventPoster {
                   let url = URL(string: base + "/v1/internal/helper/event") else {
                 return
             }
-            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3.0)
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5.0)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             if !self.helperToken.isEmpty {
@@ -291,19 +292,347 @@ enum WavEncoder {
     }
 }
 
+// MARK: - Continuous Adaptive VAD (16kHz 16-bit Mono PCM)
+
+struct VadAutoListenConfig {
+    let appId: String
+    let silenceMs: Int
+    let minSpeechMs: Int
+    let preRollMs: Int
+    let speechThreshold: Double
+    let maxUtteranceMs: Int
+    let bargeIn: Bool
+
+    static func parse(_ params: [String: Any]) -> VadAutoListenConfig {
+        let appId = (params["appId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawSilence = numberValue(params["silenceMs"]).map { Int(round($0)) } ?? 1400
+        let rawMinSpeech = numberValue(params["minSpeechMs"]).map { Int(round($0)) } ?? 250
+        let rawPreRoll = numberValue(params["preRollMs"]).map { Int(round($0)) } ?? 400
+        let rawThreshold = numberValue(params["speechThreshold"]) ?? 0.035
+        let rawMaxUtterance = numberValue(params["maxUtteranceMs"]).map { Int(round($0)) } ?? 45000
+        let bargeIn = (params["bargeIn"] as? Bool) ?? false
+
+        return VadAutoListenConfig(
+            appId: appId,
+            silenceMs: max(400, min(5000, rawSilence)),
+            minSpeechMs: max(100, min(3000, rawMinSpeech)),
+            preRollMs: max(100, min(1500, rawPreRoll)),
+            speechThreshold: max(0.005, min(0.5, rawThreshold)),
+            maxUtteranceMs: max(5000, min(120000, rawMaxUtterance)),
+            bargeIn: bargeIn
+        )
+    }
+}
+
+final class PreRollRingBuffer {
+    let capacity: Int
+    private var storage: [UInt8]
+    private var writeIndex: Int = 0
+    private(set) var count: Int = 0
+
+    init(capacityBytes: Int) {
+        let aligned = max(2, capacityBytes - (capacityBytes % 2))
+        self.capacity = aligned
+        self.storage = [UInt8](repeating: 0, count: aligned)
+    }
+
+    func append(_ ptr: UnsafePointer<UInt8>, count byteCount: Int) {
+        guard byteCount > 0 else { return }
+        if byteCount >= capacity {
+            let startOffset = byteCount - capacity
+            storage.withUnsafeMutableBufferPointer { dst in
+                guard let base = dst.baseAddress else { return }
+                memcpy(base, ptr.advanced(by: startOffset), capacity)
+            }
+            writeIndex = 0
+            count = capacity
+            return
+        }
+
+        let firstPart = min(byteCount, capacity - writeIndex)
+        let secondPart = byteCount - firstPart
+        storage.withUnsafeMutableBufferPointer { dst in
+            guard let base = dst.baseAddress else { return }
+            memcpy(base.advanced(by: writeIndex), ptr, firstPart)
+            if secondPart > 0 {
+                memcpy(base, ptr.advanced(by: firstPart), secondPart)
+            }
+        }
+        writeIndex = (writeIndex + byteCount) % capacity
+        count = min(capacity, count + byteCount)
+    }
+
+    func snapshot() -> Data {
+        guard count > 0 else { return Data() }
+        if count < capacity {
+            return Data(storage[0..<count])
+        }
+        var out = Data(capacity: capacity)
+        let tailLen = capacity - writeIndex
+        if tailLen > 0 {
+            out.append(contentsOf: storage[writeIndex..<capacity])
+        }
+        if writeIndex > 0 {
+            out.append(contentsOf: storage[0..<writeIndex])
+        }
+        return out
+    }
+
+    func clear() {
+        writeIndex = 0
+        count = 0
+    }
+}
+
+enum VadAction {
+    case speechStart
+    case utterance(pcmData: Data, speechDurationMs: Int)
+    case level(level: Double, speaking: Bool, paused: Bool)
+}
+
+final class AdaptiveVadProcessor {
+    enum State {
+        case idle
+        case speaking
+    }
+
+    static let sampleRate: Int = 16000
+    static let bytesPerSample: Int = 2
+    static let bytesPerMs: Int = 32 // 16000 * 2 / 1000
+    static let trailingTailMs: Int = 250
+    static let resumeWarmupMs: Double = 120.0
+    static let levelIntervalMs: Double = 100.0
+
+    let config: VadAutoListenConfig
+    private(set) var state: State = .idle
+    private(set) var paused: Bool = false
+    private(set) var noiseFloor: Double = 0.008
+    private(set) var latestLevel: Double = 0.0
+
+    private let preRollBuffer: PreRollRingBuffer
+    private var utteranceBuffer = Data()
+    private let maxUtteranceBytes: Int
+
+    private var onsetFrames: Int = 0
+    private var onsetAccumMs: Double = 0.0
+    private var utteranceElapsedMs: Double = 0.0
+    private var lastVoiceOffsetMs: Double = 0.0
+    private var lastVoiceByteOffset: Int = 0
+    private var warmupRemainingMs: Double = 0.0
+
+    private var levelAccumMs: Double = 0.0
+    private var levelPeakInWindow: Double = 0.0
+
+    var onsetThreshold: Double {
+        return max(config.speechThreshold, noiseFloor * 2.6)
+    }
+
+    var offsetThreshold: Double {
+        return max(config.speechThreshold * 0.65, noiseFloor * 1.8)
+    }
+
+    init(config: VadAutoListenConfig) {
+        self.config = config
+        self.preRollBuffer = PreRollRingBuffer(capacityBytes: config.preRollMs * Self.bytesPerMs)
+        self.maxUtteranceBytes = (config.maxUtteranceMs + config.preRollMs + 5000) * Self.bytesPerMs
+    }
+
+    func pause() -> VadAction {
+        paused = true
+        state = .idle
+        utteranceBuffer.removeAll(keepingCapacity: false)
+        preRollBuffer.clear()
+        onsetFrames = 0
+        onsetAccumMs = 0.0
+        utteranceElapsedMs = 0.0
+        lastVoiceOffsetMs = 0.0
+        lastVoiceByteOffset = 0
+        warmupRemainingMs = 0.0
+        levelAccumMs = 0.0
+        levelPeakInWindow = 0.0
+        latestLevel = 0.0
+        return .level(level: 0.0, speaking: false, paused: true)
+    }
+
+    func resume() {
+        paused = false
+        state = .idle
+        utteranceBuffer.removeAll(keepingCapacity: false)
+        preRollBuffer.clear()
+        onsetFrames = 0
+        onsetAccumMs = 0.0
+        utteranceElapsedMs = 0.0
+        lastVoiceOffsetMs = 0.0
+        lastVoiceByteOffset = 0
+        warmupRemainingMs = Self.resumeWarmupMs
+        levelAccumMs = 0.0
+        levelPeakInWindow = 0.0
+        latestLevel = 0.0
+    }
+
+    func reset() {
+        paused = false
+        state = .idle
+        utteranceBuffer.removeAll(keepingCapacity: false)
+        preRollBuffer.clear()
+        onsetFrames = 0
+        onsetAccumMs = 0.0
+        utteranceElapsedMs = 0.0
+        lastVoiceOffsetMs = 0.0
+        lastVoiceByteOffset = 0
+        warmupRemainingMs = 0.0
+        levelAccumMs = 0.0
+        levelPeakInWindow = 0.0
+        latestLevel = 0.0
+    }
+
+    func process(samples: UnsafePointer<Int16>, frameCount: Int) -> [VadAction] {
+        guard frameCount > 0 else { return [] }
+        if paused {
+            return []
+        }
+
+        let byteCount = frameCount * Self.bytesPerSample
+        let rawBytes = UnsafeRawPointer(samples).assumingMemoryBound(to: UInt8.self)
+        let chunkMs = (Double(frameCount) / Double(Self.sampleRate)) * 1000.0
+
+        var sumSq: Double = 0.0
+        for i in 0..<frameCount {
+            let s = Double(samples[i]) / 32768.0
+            sumSq += s * s
+        }
+        let rms = sqrt(sumSq / Double(frameCount))
+        let db = 20.0 * log10(max(rms, 1e-6))
+        let normalized = max(0.0, min(1.0, (db + 55.0) / 50.0))
+        latestLevel = normalized
+
+        var actions: [VadAction] = []
+        var forceLevelEmit = false
+
+        // Post-resume warmup: suppress speech & pre-roll during residual speaker TTS tail echo,
+        // while gently adapting noiseFloor without letting loud echo spike the onset threshold.
+        if warmupRemainingMs > 0.0 {
+            warmupRemainingMs = max(0.0, warmupRemainingMs - chunkMs)
+            let boundedRms = min(rms, config.speechThreshold * 0.85)
+            noiseFloor = max(0.003, min(0.15, noiseFloor * 0.85 + boundedRms * 0.15))
+        } else {
+            switch state {
+            case .idle:
+                let onsetThresh = onsetThreshold
+                if rms >= onsetThresh {
+                    onsetFrames += 1
+                    onsetAccumMs += chunkMs
+                    // Require >=2 consecutive frames (>=40ms) or >=60ms single chunk to reject single keyclicks
+                    let confirmed = (onsetFrames >= 2 && onsetAccumMs >= 40.0) || (onsetAccumMs >= 60.0)
+                    if confirmed {
+                        let preRollData = preRollBuffer.snapshot()
+                        preRollBuffer.clear()
+                        utteranceBuffer = Data(capacity: preRollData.count + byteCount + Self.sampleRate * 4)
+                        utteranceBuffer.append(preRollData)
+                        utteranceBuffer.append(rawBytes, count: byteCount)
+
+                        state = .speaking
+                        utteranceElapsedMs = onsetAccumMs
+                        lastVoiceOffsetMs = onsetAccumMs
+                        lastVoiceByteOffset = utteranceBuffer.count
+                        onsetFrames = 0
+                        onsetAccumMs = 0.0
+                        actions.append(.speechStart)
+                        forceLevelEmit = true
+                    } else {
+                        // Keep candidate frame in pre-roll so zero audio is lost if next frame confirms speech
+                        preRollBuffer.append(rawBytes, count: byteCount)
+                    }
+                } else {
+                    onsetFrames = 0
+                    onsetAccumMs = 0.0
+                    let alpha = min(0.25, max(0.02, 1.0 - exp(-chunkMs / 400.0)))
+                    noiseFloor = max(0.003, min(0.15, noiseFloor * (1.0 - alpha) + rms * alpha))
+                    preRollBuffer.append(rawBytes, count: byteCount)
+                }
+
+            case .speaking:
+                if utteranceBuffer.count + byteCount <= maxUtteranceBytes {
+                    utteranceBuffer.append(rawBytes, count: byteCount)
+                }
+                utteranceElapsedMs += chunkMs
+                if rms >= offsetThreshold {
+                    lastVoiceOffsetMs = utteranceElapsedMs
+                    lastVoiceByteOffset = utteranceBuffer.count
+                }
+
+                let trailingSilenceMs = utteranceElapsedMs - lastVoiceOffsetMs
+                let reachedSilence = trailingSilenceMs >= Double(config.silenceMs)
+                let reachedMaxUtterance = utteranceElapsedMs >= Double(config.maxUtteranceMs)
+
+                if reachedSilence || reachedMaxUtterance {
+                    let speechDurationMs = Int(round(lastVoiceOffsetMs))
+                    if speechDurationMs >= config.minSpeechMs {
+                        let tailBytes = Self.trailingTailMs * Self.bytesPerMs
+                        var trimmedEnd = min(utteranceBuffer.count, lastVoiceByteOffset + tailBytes)
+                        trimmedEnd -= (trimmedEnd % Self.bytesPerSample)
+                        let finalPcm = Data(utteranceBuffer.prefix(trimmedEnd))
+                        actions.append(.utterance(pcmData: finalPcm, speechDurationMs: speechDurationMs))
+                    } else {
+                        // Brief noise burst below minSpeechMs discarded; notify speaking=false promptly
+                        forceLevelEmit = true
+                    }
+
+                    state = .idle
+                    utteranceBuffer.removeAll(keepingCapacity: false)
+                    preRollBuffer.clear()
+                    onsetFrames = 0
+                    onsetAccumMs = 0.0
+                    utteranceElapsedMs = 0.0
+                    lastVoiceOffsetMs = 0.0
+                    lastVoiceByteOffset = 0
+                }
+            }
+        }
+
+        levelAccumMs += chunkMs
+        levelPeakInWindow = max(levelPeakInWindow, normalized)
+        if forceLevelEmit || levelAccumMs >= Self.levelIntervalMs {
+            let rounded = round(levelPeakInWindow * 1000.0) / 1000.0
+            actions.append(.level(level: rounded, speaking: state == .speaking, paused: paused))
+            levelAccumMs = 0.0
+            levelPeakInWindow = 0.0
+        }
+
+        return actions
+    }
+}
+
 // MARK: - Microphone Capture Manager (AVAudioEngine -> 16kHz 16-bit Mono PCM)
 
 final class MicCaptureManager {
     private let lock = NSLock()
+    private let vadEventQueue = DispatchQueue(label: "com.deepseek.dsh.helper.vad-events", qos: .userInitiated)
     private var engine: AVAudioEngine?
+    private var configChangeObserver: NSObjectProtocol?
+
+    // Manual recording state
     private var pcmBuffer = Data()
     private var recording = false
     private var recordingId: String?
     private var startedAt: Date?
     private var latestLevel: Double = 0.0
     private var lastLevelAt: Date?
+
+    // Continuous VAD auto-listen state
+    private var autoListening = false
+    private var autoListenId: String?
+    private var autoListenConfig: VadAutoListenConfig?
+    private var vadProcessor: AdaptiveVadProcessor?
+
     private let targetSampleRate: Double = 16000.0
     private let maxPcmBytes: Int = 16000 * 2 * 60 * 30 // 30 min max safety cap
+
+    var onEvent: (([String: Any]) -> Void)?
+
+    private static func nowMs() -> Int64 {
+        return Int64(Date().timeIntervalSince1970 * 1000.0)
+    }
 
     func permissionStatusString() -> String {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -316,6 +645,13 @@ final class MicCaptureManager {
         @unknown default:
             return "denied"
         }
+    }
+
+    func isAutoListening() -> Bool {
+        lock.lock()
+        let active = self.autoListening
+        lock.unlock()
+        return active
     }
 
     private func ensureMicPermission() -> Bool {
@@ -348,8 +684,8 @@ final class MicCaptureManager {
             ])
         }
 
-        // Stop any prior capture first
-        stopEngineOnly()
+        // Stop any prior manual recording or continuous auto-listen first
+        stopEngineAndResetAutoListenLocked()
 
         let audioEngine = AVAudioEngine()
         let inputNode = audioEngine.inputNode
@@ -495,11 +831,13 @@ final class MicCaptureManager {
         let activeEngine = self.engine
         self.recording = false
         self.recordingId = nil
-        self.engine = nil
+        if wasRecording {
+            self.engine = nil
+        }
         self.latestLevel = 0.0
         lock.unlock()
 
-        if let eng = activeEngine {
+        if wasRecording, let eng = activeEngine {
             eng.inputNode.removeTap(onBus: 0)
             eng.stop()
         }
@@ -530,7 +868,7 @@ final class MicCaptureManager {
     }
 
     func cancel() -> [String: Any] {
-        stopEngineOnly()
+        stopEngineAndResetAutoListenLocked()
         lock.lock()
         self.recording = false
         self.recordingId = nil
@@ -541,11 +879,298 @@ final class MicCaptureManager {
         return ["ok": true]
     }
 
+    // MARK: Continuous VAD Auto-Listen
+
+    func startAutoListen(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        guard ensureMicPermission() else {
+            return (403, [
+                "ok": false,
+                "error": "Microphone permission denied",
+                "micPermission": permissionStatusString()
+            ])
+        }
+
+        // Stop any existing manual recording or previous auto-listen cleanly
+        _ = cancel()
+
+        let config = VadAutoListenConfig.parse(params)
+        let audioEngine = AVAudioEngine()
+        let inputNode = audioEngine.inputNode
+        let inputFormat = inputNode.outputFormat(forBus: 0)
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+            return (500, [
+                "ok": false,
+                "error": "No valid audio input device available"
+            ])
+        }
+
+        guard let targetFormat = AVAudioFormat(
+            commonFormat: .pcmFormatInt16,
+            sampleRate: targetSampleRate,
+            channels: 1,
+            interleaved: true
+        ) else {
+            return (500, ["ok": false, "error": "Failed to create target 16kHz PCM format"])
+        }
+
+        guard let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
+            return (500, ["ok": false, "error": "Failed to initialize AVAudioConverter"])
+        }
+
+        let newListenId = UUID().uuidString
+        let processor = AdaptiveVadProcessor(config: config)
+
+        lock.lock()
+        self.engine = audioEngine
+        self.autoListening = true
+        self.autoListenId = newListenId
+        self.autoListenConfig = config
+        self.vadProcessor = processor
+        self.latestLevel = 0.0
+        self.lastLevelAt = Date()
+        lock.unlock()
+
+        // Observe audio route / hardware configuration changes while auto-listening
+        let observer = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: audioEngine,
+            queue: nil
+        ) { [weak self] _ in
+            self?.handleEngineConfigChange(expectedListenId: newListenId, engine: audioEngine)
+        }
+        lock.lock()
+        if self.autoListenId == newListenId {
+            self.configChangeObserver = observer
+        } else {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        lock.unlock()
+
+        let ratio = targetSampleRate / inputFormat.sampleRate
+        // Target ~32ms tap chunks across hardware sample rates (e.g. 48kHz -> 1536, 16kHz -> 512)
+        let tapBufferSize = AVAudioFrameCount(max(512, min(2048, Int(round(inputFormat.sampleRate * 0.032)))))
+
+        inputNode.installTap(onBus: 0, bufferSize: tapBufferSize, format: inputFormat) { [weak self] buffer, _ in
+            guard let self = self, buffer.frameLength > 0 else { return }
+            let outCapacity = AVAudioFrameCount(ceil(Double(buffer.frameLength) * ratio)) + 64
+            guard let outBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: outCapacity) else { return }
+
+            var convError: NSError?
+            var provided = false
+            let status = converter.convert(to: outBuffer, error: &convError) { _, outStatus in
+                if provided {
+                    outStatus.pointee = .noDataNow
+                    return nil
+                }
+                provided = true
+                outStatus.pointee = .haveData
+                return buffer
+            }
+
+            if status == .error || convError != nil || outBuffer.frameLength == 0 {
+                return
+            }
+            guard let channelPtr = outBuffer.int16ChannelData?[0] else { return }
+            let frameCount = Int(outBuffer.frameLength)
+
+            self.lock.lock()
+            guard self.autoListening, self.autoListenId == newListenId, let proc = self.vadProcessor else {
+                self.lock.unlock()
+                return
+            }
+            let actions = proc.process(samples: channelPtr, frameCount: frameCount)
+            self.latestLevel = proc.latestLevel
+            self.lastLevelAt = Date()
+            self.lock.unlock()
+
+            if !actions.isEmpty {
+                self.dispatchVadActions(actions, config: config, listenId: newListenId)
+            }
+        }
+
+        audioEngine.prepare()
+        do {
+            try audioEngine.start()
+        } catch {
+            stopEngineAndResetAutoListenLocked()
+            return (500, ["ok": false, "error": "Failed to start AVAudioEngine: \(error.localizedDescription)"])
+        }
+
+        return (200, [
+            "ok": true,
+            "listening": true,
+            "listenId": newListenId,
+            "paused": false,
+            "bargeIn": config.bargeIn
+        ])
+    }
+
+    func pauseAutoListen() -> (status: Int, body: [String: Any]) {
+        lock.lock()
+        let isListening = self.autoListening
+        let currentListenId = self.autoListenId
+        let currentConfig = self.autoListenConfig
+        let pauseAction = self.vadProcessor?.pause()
+        self.latestLevel = 0.0
+        lock.unlock()
+
+        if isListening, let action = pauseAction, let lid = currentListenId, let cfg = currentConfig {
+            dispatchVadActions([action], config: cfg, listenId: lid)
+        }
+
+        return (200, [
+            "ok": true,
+            "listening": isListening,
+            "paused": true
+        ])
+    }
+
+    func resumeAutoListen() -> (status: Int, body: [String: Any]) {
+        lock.lock()
+        let isListening = self.autoListening
+        self.vadProcessor?.resume()
+        self.latestLevel = 0.0
+        lock.unlock()
+
+        return (200, [
+            "ok": true,
+            "listening": isListening,
+            "paused": false
+        ])
+    }
+
+    func stopAutoListen() -> (status: Int, body: [String: Any]) {
+        stopEngineAndResetAutoListenLocked()
+        return (200, [
+            "ok": true,
+            "listening": false
+        ])
+    }
+
+    private func handleEngineConfigChange(expectedListenId: String, engine: AVAudioEngine) {
+        vadEventQueue.async { [weak self] in
+            guard let self = self else { return }
+            self.lock.lock()
+            let stillActive = self.autoListening && self.autoListenId == expectedListenId && self.engine === engine
+            let cfg = self.autoListenConfig
+            self.lock.unlock()
+            guard stillActive else { return }
+
+            do {
+                if !engine.isRunning {
+                    try engine.start()
+                }
+            } catch {
+                self.stopEngineAndResetAutoListenLocked()
+                self.emitEvent([
+                    "type": "mic-error",
+                    "appId": cfg?.appId ?? "",
+                    "listenId": expectedListenId,
+                    "error": "Audio input configuration changed and engine restart failed: \(error.localizedDescription)",
+                    "ts": Self.nowMs()
+                ])
+            }
+        }
+    }
+
+    private func dispatchVadActions(_ actions: [VadAction], config: VadAutoListenConfig, listenId: String) {
+        let capturedTs = Self.nowMs()
+        vadEventQueue.async { [weak self] in
+            guard let self = self else { return }
+            for action in actions {
+                self.lock.lock()
+                let isCurrentSession = self.autoListening && self.autoListenId == listenId
+                self.lock.unlock()
+                guard isCurrentSession else { return }
+
+                switch action {
+                case .speechStart:
+                    self.emitEvent([
+                        "type": "mic-speech-start",
+                        "appId": config.appId,
+                        "listenId": listenId,
+                        "bargeIn": config.bargeIn,
+                        "ts": capturedTs
+                    ])
+
+                case .utterance(let pcmData, let speechDurationMs):
+                    let wavData = WavEncoder.encodePCM16Mono(pcmData: pcmData, sampleRate: UInt32(self.targetSampleRate))
+                    let wavBase64 = wavData.base64EncodedString()
+                    let wavDurationMs = max(
+                        speechDurationMs,
+                        Int((Double(pcmData.count / 2) / self.targetSampleRate) * 1000.0)
+                    )
+                    let endTs = Self.nowMs()
+                    self.emitEvent([
+                        "type": "mic-speech-end",
+                        "appId": config.appId,
+                        "listenId": listenId,
+                        "durationMs": speechDurationMs,
+                        "ts": endTs
+                    ])
+                    self.emitEvent([
+                        "type": "mic-utterance",
+                        "appId": config.appId,
+                        "listenId": listenId,
+                        "wavBase64": wavBase64,
+                        "durationMs": wavDurationMs,
+                        "sampleRate": Int(self.targetSampleRate),
+                        "bargeIn": config.bargeIn,
+                        "ts": endTs
+                    ])
+
+                case .level(let lvl, let speaking, let paused):
+                    self.emitEvent([
+                        "type": "mic-level",
+                        "appId": config.appId,
+                        "listenId": listenId,
+                        "level": lvl,
+                        "speaking": speaking,
+                        "paused": paused,
+                        "ts": capturedTs
+                    ])
+                }
+            }
+        }
+    }
+
+    private func emitEvent(_ payload: [String: Any]) {
+        onEvent?(payload)
+    }
+
+    private func stopEngineAndResetAutoListenLocked() {
+        lock.lock()
+        let activeEngine = self.engine
+        let observer = self.configChangeObserver
+        self.engine = nil
+        self.configChangeObserver = nil
+        self.autoListening = false
+        self.autoListenId = nil
+        self.autoListenConfig = nil
+        self.vadProcessor?.reset()
+        self.vadProcessor = nil
+        lock.unlock()
+
+        if let obs = observer {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        if let eng = activeEngine {
+            eng.inputNode.removeTap(onBus: 0)
+            eng.stop()
+        }
+    }
+
     private func stopEngineOnly() {
         lock.lock()
         let activeEngine = self.engine
+        let observer = self.configChangeObserver
         self.engine = nil
+        self.configChangeObserver = nil
         lock.unlock()
+
+        if let obs = observer {
+            NotificationCenter.default.removeObserver(obs)
+        }
         if let eng = activeEngine {
             eng.inputNode.removeTap(onBus: 0)
             eng.stop()
@@ -2644,10 +3269,15 @@ final class HelperHTTPServer {
             return
         }
 
-        // Authenticate Bearer token before reading large bodies
+        // Authenticate Bearer token or X-DSH-Helper-Token before reading large bodies
         let authHeader = headers["authorization"] ?? ""
+        let helperTokenHeader = headers["x-dsh-helper-token"] ?? ""
         let expectedAuth = "Bearer \(expectedToken)"
-        guard !expectedToken.isEmpty, timingSafeEqual(authHeader, expectedAuth) else {
+        let authorized = !expectedToken.isEmpty && (
+            timingSafeEqual(authHeader, expectedAuth) ||
+            timingSafeEqual(helperTokenHeader, expectedToken)
+        )
+        guard authorized else {
             sendResponse(fd: fd, response: .json(401, ["ok": false, "error": "Unauthorized"]))
             return
         }
@@ -2734,6 +3364,10 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMinimalEditMenu()
         installShutdownSignals()
+
+        micManager.onEvent = { [weak self] payload in
+            self?.eventPoster.postEvent(payload)
+        }
 
         hotkeyManager.onTrigger = { [weak self] bindingId, appId, action, shortcut in
             self?.eventPoster.postEvent([
@@ -2910,6 +3544,25 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
 
         case ("POST", "/helper/mic/cancel"):
             return .json(200, micManager.cancel())
+
+        case ("POST", "/helper/mic/auto-listen/start"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let result = micManager.startAutoListen(params: body)
+            return .json(result.status, result.body)
+
+        case ("POST", "/helper/mic/auto-listen/pause"):
+            let result = micManager.pauseAutoListen()
+            return .json(result.status, result.body)
+
+        case ("POST", "/helper/mic/auto-listen/resume"):
+            let result = micManager.resumeAutoListen()
+            return .json(result.status, result.body)
+
+        case ("POST", "/helper/mic/auto-listen/stop"):
+            let result = micManager.stopAutoListen()
+            return .json(result.status, result.body)
 
         case ("POST", "/helper/hotkeys/sync"):
             guard let body = parseJSONBody(req.body) else {
@@ -3096,6 +3749,15 @@ func runHelperSelfTests() -> Int32 {
             return .json(200, micMgr.level())
         case ("POST", "/helper/mic/cancel"):
             return .json(200, micMgr.cancel())
+        case ("POST", "/helper/mic/auto-listen/pause"):
+            let res = micMgr.pauseAutoListen()
+            return .json(res.status, res.body)
+        case ("POST", "/helper/mic/auto-listen/resume"):
+            let res = micMgr.resumeAutoListen()
+            return .json(res.status, res.body)
+        case ("POST", "/helper/mic/auto-listen/stop"):
+            let res = micMgr.stopAutoListen()
+            return .json(res.status, res.body)
         case ("POST", "/helper/permissions/open"):
             guard let body = parsedBody, let permission = body["permission"] as? String, !permission.isEmpty else {
                 return .json(400, ["ok": false, "error": "permission is required"])
@@ -3193,6 +3855,7 @@ func runHelperSelfTests() -> Int32 {
             jHealth?["accessibilityTrusted"] is Bool &&
             jHealth?["screenRecordingGranted"] is Bool &&
             (caps["mic"] as? Bool) == true &&
+            (caps["autoListen"] as? Bool) == true &&
             (caps["hotkey"] as? Bool) == true &&
             (caps["floating"] as? Bool) == true &&
             (caps["capture"] as? Bool) == true &&
@@ -3206,6 +3869,50 @@ func runHelperSelfTests() -> Int32 {
             "http.mic.level_idle",
             sLevel == 200 && (jLevel?["ok"] as? Bool) == true && (jLevel?["recording"] as? Bool) == false
         )
+
+        // Auto-listen pause/resume/stop idle endpoints + X-DSH-Helper-Token auth header
+        let (sVadPause, jVadPause) = httpCall(method: "POST", path: "/helper/mic/auto-listen/pause", token: testToken, body: [:])
+        let (sVadResume, jVadResume) = httpCall(method: "POST", path: "/helper/mic/auto-listen/resume", token: testToken, body: [:])
+        let (sVadStop, jVadStop) = httpCall(method: "POST", path: "/helper/mic/auto-listen/stop", token: testToken, body: [:])
+        assertCheck(
+            "http.mic.auto_listen_idle_controls",
+            sVadPause == 200 && (jVadPause?["ok"] as? Bool) == true && (jVadPause?["listening"] as? Bool) == false && (jVadPause?["paused"] as? Bool) == true &&
+            sVadResume == 200 && (jVadResume?["ok"] as? Bool) == true && (jVadResume?["listening"] as? Bool) == false && (jVadResume?["paused"] as? Bool) == false &&
+            sVadStop == 200 && (jVadStop?["ok"] as? Bool) == true && (jVadStop?["listening"] as? Bool) == false,
+            "pause=\(sVadPause), resume=\(sVadResume), stop=\(sVadStop)"
+        )
+
+        // Verify X-DSH-Helper-Token authentication header is accepted
+        do {
+            let url = URL(string: "http://127.0.0.1:\(port)/helper/mic/auto-listen/stop")!
+            var req = URLRequest(url: url, timeoutInterval: 3.0)
+            req.httpMethod = "POST"
+            req.setValue(testToken, forHTTPHeaderField: "X-DSH-Helper-Token")
+            let tokLock = NSLock()
+            var tokDone = false
+            var tokStatus = 0
+            let tokSession = URLSession(configuration: .ephemeral)
+            tokSession.dataTask(with: req) { _, resp, _ in
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                tokLock.lock()
+                tokStatus = code
+                tokDone = true
+                tokLock.unlock()
+            }.resume()
+            let tokDeadline = Date(timeIntervalSinceNow: 3.0)
+            while Date() < tokDeadline {
+                tokLock.lock()
+                let finished = tokDone
+                tokLock.unlock()
+                if finished { break }
+                RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+            }
+            tokSession.invalidateAndCancel()
+            tokLock.lock()
+            let finalTokStatus = tokStatus
+            tokLock.unlock()
+            assertCheck("http.auth.accept_helper_token_header", finalTokStatus == 200, "status=\(finalTokStatus)")
+        }
 
         // Permissions pane URL mapping + validation
         assertCheck(
@@ -3393,6 +4100,188 @@ func runHelperSelfTests() -> Int32 {
         spotlightFrame.maxY > visibleScreen.midY,
         "frame=\(spotlightFrame)"
     )
+
+    // 8. Continuous VAD Auto-Listen config clamping, pre-roll ring buffer, adaptive VAD state machine
+    do {
+        let defCfg = VadAutoListenConfig.parse([:])
+        assertCheck(
+            "vad.config.defaults",
+            defCfg.appId == "" &&
+            defCfg.silenceMs == 1400 &&
+            defCfg.minSpeechMs == 250 &&
+            defCfg.preRollMs == 400 &&
+            abs(defCfg.speechThreshold - 0.035) < 1e-6 &&
+            defCfg.maxUtteranceMs == 45000 &&
+            defCfg.bargeIn == false
+        )
+        let clampedLow = VadAutoListenConfig.parse([
+            "appId": "rehearsal-coach",
+            "silenceMs": 50,
+            "minSpeechMs": 10,
+            "preRollMs": 10,
+            "speechThreshold": 0.0001,
+            "maxUtteranceMs": 500,
+            "bargeIn": true
+        ])
+        let clampedHigh = VadAutoListenConfig.parse([
+            "silenceMs": 99999,
+            "minSpeechMs": 99999,
+            "preRollMs": 99999,
+            "speechThreshold": 9.9,
+            "maxUtteranceMs": 999999
+        ])
+        assertCheck(
+            "vad.config.clamp",
+            clampedLow.appId == "rehearsal-coach" &&
+            clampedLow.silenceMs == 400 &&
+            clampedLow.minSpeechMs == 100 &&
+            clampedLow.preRollMs == 100 &&
+            abs(clampedLow.speechThreshold - 0.005) < 1e-6 &&
+            clampedLow.maxUtteranceMs == 5000 &&
+            clampedLow.bargeIn == true &&
+            clampedHigh.silenceMs == 5000 &&
+            clampedHigh.minSpeechMs == 3000 &&
+            clampedHigh.preRollMs == 1500 &&
+            abs(clampedHigh.speechThreshold - 0.5) < 1e-6 &&
+            clampedHigh.maxUtteranceMs == 120000
+        )
+
+        // PreRollRingBuffer wrap-around & exact byte order
+        let ring = PreRollRingBuffer(capacityBytes: 8)
+        let b1: [UInt8] = [1, 2, 3, 4, 5, 6]
+        let b2: [UInt8] = [7, 8, 9, 10]
+        b1.withUnsafeBufferPointer { ring.append($0.baseAddress!, count: $0.count) }
+        b2.withUnsafeBufferPointer { ring.append($0.baseAddress!, count: $0.count) }
+        let snap = Array(ring.snapshot())
+        assertCheck("vad.preroll.ring_wrap", snap == [3, 4, 5, 6, 7, 8, 9, 10], "snap=\(snap)")
+
+        // Helper to generate synthetic 16kHz Int16 PCM chunk with given RMS amplitude
+        func makeChunk(ms: Int, amplitude: Double) -> [Int16] {
+            let count = max(1, (16000 * ms) / 1000)
+            let peak = min(32767.0, amplitude * sqrt(2.0) * 32768.0)
+            var out = [Int16](repeating: 0, count: count)
+            for i in 0..<count {
+                let v = sin(Double(i) * 0.25) * peak
+                out[i] = Int16(max(-32767.0, min(32767.0, v)))
+            }
+            return out
+        }
+
+        func feed(_ vad: AdaptiveVadProcessor, chunks: Int, ms: Int, amp: Double) -> [VadAction] {
+            let samples = makeChunk(ms: ms, amplitude: amp)
+            var collected: [VadAction] = []
+            for _ in 0..<chunks {
+                samples.withUnsafeBufferPointer { buf in
+                    collected.append(contentsOf: vad.process(samples: buf.baseAddress!, frameCount: buf.count))
+                }
+            }
+            return collected
+        }
+
+        // Test 1: Keyclick rejection, normal utterance with pre-roll + hysteresis + tail trim
+        let vadCfg = VadAutoListenConfig.parse([
+            "appId": "rehearsal-coach",
+            "silenceMs": 800,
+            "minSpeechMs": 250,
+            "preRollMs": 300,
+            "speechThreshold": 0.035,
+            "maxUtteranceMs": 5000
+        ])
+        let vad = AdaptiveVadProcessor(config: vadCfg)
+
+        // Quiet ambient room (500ms)
+        let quietActions = feed(vad, chunks: 16, ms: 32, amp: 0.004)
+        let levelEvents = quietActions.filter {
+            if case .level(_, _, _) = $0 { return true }
+            return false
+        }
+        assertCheck("vad.idle.level_throttled", levelEvents.count >= 4 && levelEvents.count <= 6, "levels=\(levelEvents.count)")
+
+        // Single 32ms keyclick (amp 0.25) followed by quiet -> must NOT trigger speechStart
+        var clickActions = feed(vad, chunks: 1, ms: 32, amp: 0.25)
+        clickActions.append(contentsOf: feed(vad, chunks: 5, ms: 32, amp: 0.004))
+        let clickTriggered = clickActions.contains {
+            if case .speechStart = $0 { return true }
+            return false
+        }
+        assertCheck("vad.reject_single_click", !clickTriggered && vad.state == .idle)
+
+        // Brief 128ms cough (< 250ms minSpeechMs) + 900ms silence -> must NOT emit utterance
+        var coughActions = feed(vad, chunks: 4, ms: 32, amp: 0.15)
+        coughActions.append(contentsOf: feed(vad, chunks: 30, ms: 32, amp: 0.004))
+        let coughEmittedUtterance = coughActions.contains {
+            if case .utterance(_, _) = $0 { return true }
+            return false
+        }
+        assertCheck("vad.reject_short_cough", !coughEmittedUtterance && vad.state == .idle)
+
+        // Normal speech: 400ms ambient -> 480ms loud speech (0.14) -> 160ms soft ending (0.026, above offsetThreshold ~0.02275) -> 900ms silence
+        _ = feed(vad, chunks: 13, ms: 32, amp: 0.004)
+        var speechActions = feed(vad, chunks: 15, ms: 32, amp: 0.14)
+        speechActions.append(contentsOf: feed(vad, chunks: 5, ms: 32, amp: 0.026))
+        speechActions.append(contentsOf: feed(vad, chunks: 30, ms: 32, amp: 0.004))
+        let gotStart = speechActions.contains {
+            if case .speechStart = $0 { return true }
+            return false
+        }
+        var emittedPcm: Data? = nil
+        var emittedSpeechMs = 0
+        for act in speechActions {
+            if case .utterance(let pcm, let dur) = act {
+                emittedPcm = pcm
+                emittedSpeechMs = dur
+            }
+        }
+        // Expected speech duration ~640ms (480 + 160), trimmed PCM ~ 300ms pre-roll + 640ms speech + 250ms tail ≈ 1190ms (well under full 300+640+960=1900ms)
+        let pcmMs = emittedPcm.map { $0.count / 32 } ?? 0
+        assertCheck(
+            "vad.utterance_preroll_hysteresis_trim",
+            gotStart &&
+            emittedPcm != nil &&
+            emittedSpeechMs >= 580 && emittedSpeechMs <= 720 &&
+            pcmMs >= 1000 && pcmMs <= 1350 &&
+            vad.state == .idle,
+            "start=\(gotStart), speechMs=\(emittedSpeechMs), pcmMs=\(pcmMs)"
+        )
+
+        // Pause during speech discards partial buffer & suppresses TTS; resume warms up ~120ms against echo
+        // and immediately detects normal speech afterward without threshold inflation
+        _ = feed(vad, chunks: 5, ms: 32, amp: 0.15)
+        let wasSpeaking = (vad.state == .speaking)
+        let pauseAct = vad.pause()
+        let pausedLoudActions = feed(vad, chunks: 10, ms: 32, amp: 0.35)
+        vad.resume()
+        let warmupEchoActions = feed(vad, chunks: 3, ms: 32, amp: 0.25) // 96ms inside 120ms warmup
+        let echoTriggered = warmupEchoActions.contains {
+            if case .speechStart = $0 { return true }
+            return false
+        }
+        // Finish remaining 24ms warmup (1 chunk = 32ms) then speak at normal volume (0.10)
+        _ = feed(vad, chunks: 1, ms: 32, amp: 0.005)
+        let postWarmupSpeech = feed(vad, chunks: 4, ms: 32, amp: 0.10)
+        let postWarmupTriggered = postWarmupSpeech.contains {
+            if case .speechStart = $0 { return true }
+            return false
+        }
+        var pauseOk = false
+        if case .level(let lvl, let spk, let psd) = pauseAct {
+            pauseOk = (lvl == 0.0 && !spk && psd)
+        }
+        assertCheck(
+            "vad.pause_suppress_and_resume_warmup",
+            wasSpeaking && pauseOk && pausedLoudActions.isEmpty && !echoTriggered && postWarmupTriggered && vad.state == .speaking,
+            "wasSpeaking=\(wasSpeaking), pausedEmpty=\(pausedLoudActions.isEmpty), echoTriggered=\(echoTriggered), postWarmupTriggered=\(postWarmupTriggered)"
+        )
+
+        // maxUtteranceMs safety flush (5000ms)
+        let capVad = AdaptiveVadProcessor(config: vadCfg)
+        let continuousActions = feed(capVad, chunks: 165, ms: 32, amp: 0.18) // 5280ms continuous speech
+        let capUtterances = continuousActions.filter {
+            if case .utterance(_, _) = $0 { return true }
+            return false
+        }
+        assertCheck("vad.max_utterance_flush", capUtterances.count == 1, "count=\(capUtterances.count)")
+    }
 
     let failed = checks.filter { !$0.1 }
     let summary: [String: Any] = [
