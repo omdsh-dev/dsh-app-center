@@ -22,11 +22,14 @@
 import React, { useSyncExternalStore } from 'react'
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TYPERT_REMOTE } from '../shared/typert'
+import { AppBundleConfigEntry } from './app-plugin-client'
 import { AppCenterPage } from './AppCenterPage'
 import {
   APP_CENTER_MAIN_CHILDREN,
+  type AppBundleConfigInjected,
   type AppCenterClientService,
   type AppCenterMainInjected,
+  type AppPluginBundleRegistration,
   type EmbeddedAppFactoryProps,
   type EmbeddedAppInjected,
   type SettingsRowInjected,
@@ -72,6 +75,8 @@ import {
 } from './types'
 
 export type {
+  AppBundleConfigInjected,
+  AppBundleConfigProps,
   AppCenterApi,
   AppCenterChildSlotKey,
   AppCenterClientService,
@@ -79,6 +84,7 @@ export type {
   AppCenterMainSlotProps,
   AppCenterRenderFactorySlot,
   AppCenterRenderSlot,
+  AppPluginBundleRegistration,
   BetterAskEmbeddedPanelProps,
   EmbeddedAppFactoryProps,
   EmbeddedAppInjected,
@@ -342,13 +348,49 @@ export function apply(ctx: DshClientContext): void {
   // Forward-declared refresh helper wired into AppCenterApi
   let refreshStateImpl: (silent?: boolean) => Promise<void> = async () => {}
 
+  // Item 6c: Reliable panel switch into 'app-center' even if layout service injects slightly later
+  let pendingAppCenterPanelFocus = false
+  const ensureAppCenterPanelSelected = (): boolean => {
+    if (selectDshPanel(ctx, 'app-center')) {
+      pendingAppCenterPanelFocus = false
+      return true
+    }
+    pendingAppCenterPanelFocus = true
+    window.setTimeout(() => {
+      if (pendingAppCenterPanelFocus && selectDshPanel(ctx, 'app-center')) {
+        pendingAppCenterPanelFocus = false
+      }
+    }, 80)
+    window.setTimeout(() => {
+      if (pendingAppCenterPanelFocus && selectDshPanel(ctx, 'app-center')) {
+        pendingAppCenterPanelFocus = false
+      }
+    }, 260)
+    return false
+  }
+
   const navigateToView = (nav: PendingNavIntent) => {
     store.actions.setPendingNav(nav)
-    selectDshPanel(ctx, 'app-center')
+    ensureAppCenterPanelSelected()
+  }
+
+  const openOnboarding = () => {
+    const snap = store.getSnapshot()
+    if (snap.mode !== null && snap.onboardingCompletedVersion >= snap.currentOnboardingVersion) {
+      store.actions.setReopenedOnboarding(true)
+    }
+    ensureAppCenterPanelSelected()
+  }
+
+  const isOnboardingRequired = (): boolean => {
+    const snap = store.getSnapshot()
+    if (!snap.hydrated) return false
+    return snap.mode === null || snap.onboardingCompletedVersion < snap.currentOnboardingVersion
   }
 
   const api = createAppCenterApi(ctx, {
     navigateToView,
+    openOnboarding,
     refreshState: (silent = false) => refreshStateImpl(silent),
   })
   const speechBridge = createSpeechBridge(ctx)
@@ -359,6 +401,8 @@ export function apply(ctx: DshClientContext): void {
     api,
     speechBridge,
     sessionBridge,
+    getOnboardingRequired: isOnboardingRequired,
+    subscribeStore: (listener: () => void) => store.subscribe(listener),
   }
 
   // 2. Register Component Factory `'app-center.embedded-app'` (embeddable by dynamic panels & 3rd parties)
@@ -369,6 +413,8 @@ export function apply(ctx: DshClientContext): void {
       api: props.api,
       speechBridge: props.speechBridge,
       sessionBridge: props.sessionBridge,
+      getOnboardingRequired: props.getOnboardingRequired,
+      subscribeStore: props.subscribeStore,
       t: boundT,
       app: props.app,
       onAppUpdated: props.onAppUpdated,
@@ -453,6 +499,8 @@ export function apply(ctx: DshClientContext): void {
         api,
         speechBridge,
         sessionBridge,
+        getOnboardingRequired: isOnboardingRequired,
+        subscribeStore: (listener: () => void) => store.subscribe(listener),
         t: props?.t ?? t,
         app: currentApp,
         onAppUpdated,
@@ -519,7 +567,141 @@ export function apply(ctx: DshClientContext): void {
     }
   }, 'app-center: dynamic sidebar slots')
 
-  // Reactive store subscriber driving dynamic sidebar slots, Better Ask scope, and hidden session CSS
+  // 3b. Deduplicated per-APP `plugins.bundle.config` registry (native DSH Plugin Settings tab)
+  interface BundleConfigSlotEntry {
+    appId: string
+    title?: string
+    fromStore: boolean
+    externalRefs: number
+    dispose: () => void
+  }
+  const bundleConfigSlots = new Map<string, BundleConfigSlotEntry>()
+
+  const openAppSmartFromBundleConfig = (target: AppSummary) => {
+    if (target.displayMode === 'floating') {
+      void api.openAppFloating({ appId: target.id }).catch(() => {})
+    } else if (isSidebarEligible(target)) {
+      selectDshPanel(ctx, sidebarPanelIdForApp(target.id))
+    } else {
+      void api.launchApp(target.id).catch(() => {})
+    }
+  }
+
+  const ensureBundleConfigRegistered = (
+    packageName: string,
+    appId: string,
+    title?: string,
+  ): BundleConfigSlotEntry => {
+    const existing = bundleConfigSlots.get(packageName)
+    if (existing) {
+      if (appId) existing.appId = appId
+      if (title) existing.title = title
+      return existing
+    }
+    const dispose = ctx.slots.inject('plugins.bundle.config', () =>
+      ctx.slots.register(
+        {
+          name: 'plugins.bundle.config',
+          key: packageName,
+          store: appCenterStore.handle,
+          locale: NS,
+          inject: (): AppBundleConfigInjected => ({
+            api,
+            appId,
+            packageName,
+            title,
+            openAppDetail: (targetAppId: string) => {
+              store.actions.setView({ kind: 'detail', appId: targetAppId })
+              ensureAppCenterPanelSelected()
+            },
+            openApp: openAppSmartFromBundleConfig,
+            openUpgradeBuildSession: (targetAppId: string, targetAppName: string, sessionId: string) => {
+              store.actions.setView({
+                kind: 'create',
+                appId: targetAppId,
+                appName: targetAppName,
+                sessionId,
+              })
+              ensureAppCenterPanelSelected()
+            },
+          }),
+        },
+        AppBundleConfigEntry,
+      ),
+    )
+    const entry: BundleConfigSlotEntry = {
+      appId,
+      title,
+      fromStore: false,
+      externalRefs: 0,
+      dispose,
+    }
+    bundleConfigSlots.set(packageName, entry)
+    return entry
+  }
+
+  const syncAppBundleConfigs = (apps: readonly AppSummary[]) => {
+    const activePackageNames = new Set<string>()
+    for (const app of apps) {
+      const pkgName = typeof app.packageName === 'string' ? app.packageName.trim() : ''
+      if (!pkgName || pkgName === 'dsh-app-center') continue
+      activePackageNames.add(pkgName)
+      const entry = ensureBundleConfigRegistered(pkgName, app.id, app.name)
+      entry.fromStore = true
+    }
+
+    for (const [pkgName, entry] of bundleConfigSlots.entries()) {
+      if (!activePackageNames.has(pkgName)) {
+        entry.fromStore = false
+        if (entry.externalRefs <= 0) {
+          try {
+            entry.dispose()
+          } catch {
+            // ignore
+          }
+          bundleConfigSlots.delete(pkgName)
+        }
+      }
+    }
+  }
+
+  const registerAppPluginBundleConfig = (options: AppPluginBundleRegistration): (() => void) => {
+    const pkgName = typeof options?.packageName === 'string' ? options.packageName.trim() : ''
+    if (!pkgName || pkgName === 'dsh-app-center') return () => {}
+    const entry = ensureBundleConfigRegistered(pkgName, options.appId, options.title)
+    entry.externalRefs += 1
+    let disposed = false
+    return () => {
+      if (disposed) return
+      disposed = true
+      const current = bundleConfigSlots.get(pkgName)
+      if (!current) return
+      current.externalRefs = Math.max(0, current.externalRefs - 1)
+      if (!current.fromStore && current.externalRefs <= 0) {
+        try {
+          current.dispose()
+        } catch {
+          // ignore
+        }
+        bundleConfigSlots.delete(pkgName)
+      }
+    }
+  }
+
+  ctx.effect(() => {
+    return () => {
+      for (const entry of bundleConfigSlots.values()) {
+        try {
+          entry.dispose()
+        } catch {
+          // ignore
+        }
+      }
+      bundleConfigSlots.clear()
+    }
+  }, 'app-center: dynamic app bundle config slots')
+
+  // Reactive store subscriber driving dynamic sidebar slots, bundle configs, Better Ask scope, and hidden session CSS
   ctx.effect(() => {
     let lastAppsRef = store.getSnapshot().apps
     let lastHiddenRef = store.getSnapshot().hiddenSessionIds
@@ -528,6 +710,7 @@ export function apply(ctx: DshClientContext): void {
       if (snap.apps !== lastAppsRef) {
         lastAppsRef = snap.apps
         syncSidebarApps(snap.apps)
+        syncAppBundleConfigs(snap.apps)
       }
       for (const b of snap.activeBuilds) {
         if (b.sessionId) knownAppCenterSessionIds.add(b.sessionId)
@@ -579,7 +762,7 @@ export function apply(ctx: DshClientContext): void {
       }
 
       if (state.pendingNav && typeof state.pendingNav.view === 'string') {
-        selectDshPanel(ctx, 'app-center')
+        ensureAppCenterPanelSelected()
       }
 
       const [hiddenRes, catalogRes] = await Promise.all([
@@ -633,7 +816,7 @@ export function apply(ctx: DshClientContext): void {
       case 'pending-nav': {
         if (event.nav && typeof event.nav.view === 'string') {
           store.actions.setPendingNav(event.nav)
-          selectDshPanel(ctx, 'app-center')
+          ensureAppCenterPanelSelected()
         }
         break
       }
@@ -921,10 +1104,13 @@ export function apply(ctx: DshClientContext): void {
         'layout',
       )
       if (svc) {
-        layoutCtx.effect(
-          () => registerInjectedLayoutService(ctx, svc),
-          'app-center: layout service capture',
-        )
+        layoutCtx.effect(() => {
+          const dispose = registerInjectedLayoutService(ctx, svc)
+          if (pendingAppCenterPanelFocus || store.getSnapshot().pendingNav) {
+            ensureAppCenterPanelSelected()
+          }
+          return dispose
+        }, 'app-center: layout service capture')
       }
     })
 
@@ -959,20 +1145,24 @@ export function apply(ctx: DshClientContext): void {
         return selectDshPanel(ctx, sidebarPanelIdForApp(appId))
       }
       store.actions.setView({ kind: 'detail', appId })
-      return selectDshPanel(ctx, 'app-center')
+      return ensureAppCenterPanelSelected()
     },
     openCreate(initialIdea?: string): void {
       store.actions.setView({ kind: 'create', initialIdea })
-      selectDshPanel(ctx, 'app-center')
+      ensureAppCenterPanelSelected()
     },
     openSettings(): void {
       store.actions.setView({ kind: 'settings' })
-      selectDshPanel(ctx, 'app-center')
+      ensureAppCenterPanelSelected()
     },
     openDetail(appId: string): void {
       store.actions.setView({ kind: 'detail', appId })
-      selectDshPanel(ctx, 'app-center')
+      ensureAppCenterPanelSelected()
     },
+    openOnboarding(): void {
+      openOnboarding()
+    },
+    registerAppPluginBundleConfig,
   }
 
   ctx.effect(() => {
@@ -1036,6 +1226,21 @@ export function apply(ctx: DshClientContext): void {
     ),
   )
 
+  const createSettingsRowInjected = (): SettingsRowInjected => ({
+    setMode: async (nextMode: UserMode) => {
+      writeStoredMode(nextMode)
+      store.actions.setMode(nextMode)
+      await api.setMode(nextMode)
+    },
+    setPluginScope: async (key: 'betterPtc' | 'betterAsk', value: PluginScopeMode) => {
+      const res = await api.setPluginScopes({ [key]: value })
+      store.actions.setPluginScopes(res.pluginScopes)
+    },
+    openAppCenterSettings: () => {
+      appCenterClientService.openSettings()
+    },
+  })
+
   ctx.slots.inject('plugins.row.config', () =>
     ctx.slots.register(
       {
@@ -1043,20 +1248,20 @@ export function apply(ctx: DshClientContext): void {
         key: 'dsh-app-center#app-center',
         store: appCenterStore.handle,
         locale: NS,
-        inject: (): SettingsRowInjected => ({
-          setMode: async (nextMode: UserMode) => {
-            writeStoredMode(nextMode)
-            store.actions.setMode(nextMode)
-            await api.setMode(nextMode)
-          },
-          setPluginScope: async (key: 'betterPtc' | 'betterAsk', value: PluginScopeMode) => {
-            const res = await api.setPluginScopes({ [key]: value })
-            store.actions.setPluginScopes(res.pluginScopes)
-          },
-          openAppCenterSettings: () => {
-            appCenterClientService.openSettings()
-          },
-        }),
+        inject: createSettingsRowInjected,
+      },
+      SettingsRowEntry,
+    ),
+  )
+
+  ctx.slots.inject('plugins.bundle.config', () =>
+    ctx.slots.register(
+      {
+        name: 'plugins.bundle.config',
+        key: 'dsh-app-center',
+        store: appCenterStore.handle,
+        locale: NS,
+        inject: createSettingsRowInjected,
       },
       SettingsRowEntry,
     ),

@@ -18,6 +18,7 @@ import {
 import { join, relative, resolve, sep } from 'node:path'
 import {
   deriveHasMainView,
+  normalizeAppSettingsSchema,
   normalizeCapabilities,
   normalizeProvidesConfig,
   resolveDisplayMode,
@@ -130,6 +131,15 @@ export function readBuiltinAppManifest(
     const raw = JSON.parse(readFileSync(manifestPath, 'utf8')) as Partial<AppManifestV2>
     if (!raw || typeof raw !== 'object') return null
     const id = typeof raw.id === 'string' && isValidAppId(raw.id) ? raw.id : builtinId
+    const settings = normalizeAppSettingsSchema(raw.settings)
+    const packageName =
+      typeof raw.packageName === 'string' && raw.packageName.trim()
+        ? raw.packageName.trim()
+        : undefined
+    const settingsEntry =
+      typeof raw.settingsEntry === 'string' && raw.settingsEntry.trim()
+        ? raw.settingsEntry.trim()
+        : undefined
     const manifest: AppManifestV2 = {
       schemaVersion: 2,
       id,
@@ -137,6 +147,7 @@ export function readBuiltinAppManifest(
       description: typeof raw.description === 'string' ? raw.description : '',
       version: typeof raw.version === 'string' && raw.version.trim() ? raw.version.trim() : '1.0.0',
       icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : 'icon.svg',
+      ...(packageName ? { packageName } : {}),
       displayMode:
         raw.displayMode === 'sidebar' ||
         raw.displayMode === 'app' ||
@@ -161,6 +172,8 @@ export function readBuiltinAppManifest(
       ...(normalizeProvidesConfig(raw.provides)
         ? { provides: normalizeProvidesConfig(raw.provides) }
         : {}),
+      ...(settings ? { settings } : {}),
+      ...(settingsEntry ? { settingsEntry } : {}),
     }
     return { dir, manifest }
   } catch {
@@ -199,8 +212,14 @@ export function listBuiltinApps(registry: AppRegistry): BuiltinAppCatalogItem[] 
       manifest.runtime?.hotkeys?.[0]?.shortcut?.trim() ||
       undefined
     const installedVersion = installedManifest?.version
+    const missingBundledMeta = Boolean(
+      installedManifest &&
+        ((manifest.settings && manifest.settings.length > 0 && !(installedManifest.settings && installedManifest.settings.length > 0)) ||
+          (manifest.packageName && !installedManifest.packageName)),
+    )
     const hasUpdate = Boolean(
-      installedManifest && compareSemver(manifest.version, installedVersion ?? '0.0.0') > 0,
+      installedManifest &&
+        (compareSemver(manifest.version, installedVersion ?? '0.0.0') > 0 || missingBundledMeta),
     )
 
     items.push({

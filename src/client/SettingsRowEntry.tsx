@@ -6,6 +6,7 @@
  */
 import React, { useState } from 'react'
 import type { SettingsRowConfigProps } from './contract/slots'
+import { ChevronRightIcon, SlidersIcon } from './icons'
 import { CSS } from './styles'
 import type { PluginScopeMode, UserMode } from './types'
 
@@ -153,10 +154,16 @@ export function SettingsRowEntry({
       <div className="dsh-app-center-row-config-foot">
         <button
           type="button"
-          className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+          className="dsh-app-center-full-cta-btn"
           onClick={openAppCenterSettings}
         >
-          <span>{t('rowConfigOpenSettings')}</span>
+          <span className="dsh-app-center-full-cta-lead">
+            <SlidersIcon size={15} />
+            <span className="dsh-app-center-full-cta-label">
+              {t('rowConfigOpenSettings').replace(/\s*→\s*$/, '')}
+            </span>
+          </span>
+          <ChevronRightIcon size={15} className="dsh-app-center-full-cta-arrow" />
         </button>
       </div>
     </div>

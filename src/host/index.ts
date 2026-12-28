@@ -312,7 +312,7 @@ export interface CreateAppCenterServicesOptions {
   wakeTimeoutMs?: number
   onPluginScopesChanged?: (scopes: PluginScopes) => void
   openInFinder?: (targetPath: string, reveal: boolean) => Promise<void>
-  pickLocalInstallPath?: (kind: 'directory' | 'archive') => Promise<string | null>
+  pickLocalInstallPath?: (kind: 'directory' | 'archive' | 'file') => Promise<string | null>
   quitRunningApp?: (appId: string, bundlePath: string) => unknown
   launchBundle?: (bundlePath: string) => { bundlePath: string; launched: boolean }
   openBuildPanel?: (appId: string, sessionId: string, appName?: string) => boolean
@@ -789,6 +789,20 @@ export {
   resolveDefaultAppModels,
   resolveWorkflowTemplate,
 } from './bridge.ts'
+export {
+  buildThreeWayUpgradePrompt,
+  detectWorkingCopyModifications,
+  ensureAppBundleScaffolding,
+  ensureAppGitignore,
+  ensureAppGitRepo,
+  readUpstreamMeta,
+  registerLocalAppBundleWithDsh,
+  resetAppToUpstream,
+  syncPluginPackage,
+  unregisterAppBundleFromDsh,
+  UPSTREAM_META_FILENAME,
+} from './plugin-sync.ts'
+export { defineAppPluginHost, type AppPluginHostOptions, type AppPluginRegistrationSpec } from './app-plugin.ts'
 export { compareSemver, installBuiltinApp, listBuiltinApps, readBuiltinAppManifest } from './builtins.ts'
 export {
   extractArchiveSafely,

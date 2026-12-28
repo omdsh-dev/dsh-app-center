@@ -85,13 +85,13 @@ export function BatchTableEditor({ batch, onChange }: BatchTableEditorProps) {
   }
 
   return (
-    <section className="fp-inline-drawer" aria-label="批量表格循环配置">
+    <section className="fp-inline-drawer" aria-label="批量运行数据表">
       <div className="fp-drawer-head">
         <div className="fp-drawer-title">
           <TableIcon size={13} />
-          <span>批量表格循环 (CSV)</span>
+          <span>批量运行</span>
           <span className={`fp-drawer-meta dsh-num ${batch.enabled ? 'is-on' : ''}`}>
-            {batch.enabled ? `${parsed.rows.length} 行 · ${parsed.headers.length} 列` : '未启用'}
+            {batch.enabled ? `共 ${parsed.rows.length} 行数据` : '未开启'}
           </span>
         </div>
         <div className="fp-inline-actions">
@@ -102,7 +102,7 @@ export function BatchTableEditor({ batch, onChange }: BatchTableEditorProps) {
                 className="fp-btn fp-btn-ghost fp-btn-sm"
                 onClick={() => setRawMode((v) => !v)}
               >
-                {rawMode ? '表格视图' : 'CSV 原文'}
+                {rawMode ? '表格视图' : '文本视图'}
               </button>
               <button
                 type="button"
@@ -110,7 +110,7 @@ export function BatchTableEditor({ batch, onChange }: BatchTableEditorProps) {
                 onClick={() => void handlePickCsv()}
               >
                 <FolderIcon size={12} />
-                <span>导入 CSV</span>
+                <span>导入表格</span>
               </button>
             </>
           )}
@@ -119,7 +119,7 @@ export function BatchTableEditor({ batch, onChange }: BatchTableEditorProps) {
               type="checkbox"
               checked={batch.enabled}
               onChange={(e) => onChange({ ...batch, enabled: e.target.checked })}
-              aria-label="开启批量表格循环"
+              aria-label="开启批量运行"
             />
             <span className="fp-switch-track" />
           </label>

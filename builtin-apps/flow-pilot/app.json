@@ -1,9 +1,10 @@
 {
   "schemaVersion": 2,
   "id": "flow-pilot",
+  "packageName": "dsh-app-flow-pilot",
   "name": "智流",
   "description": "面向 macOS 的可视化并行 DAG 自动化工作台：一句话生成多分支工作流，融合 CUA 跨任意桌面软件操作、DSH Agent 智能执行、跨应用能力编排、定时巡检、表格逐行批处理与人工确认断点，运行中可通过悬浮接管条随时暂停、放行或接管。",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "category": "automation",
   "highlights": [
     "可视化 DAG 节点画布与多分支并行执行",
@@ -63,6 +64,38 @@
   "permissions": {
     "cuaPolicy": "allow_always"
   },
+  "settings": [
+    {
+      "key": "maxParallelNodes",
+      "type": "number",
+      "label": "默认节点并行度",
+      "description": "DAG 多分支工作流同一时间最多并行执行的节点数量（1–8）。",
+      "group": "执行引擎",
+      "default": 3,
+      "min": 1,
+      "max": 8,
+      "step": 1
+    },
+    {
+      "key": "confirmBeforeCua",
+      "type": "boolean",
+      "label": "CUA 步骤前人工确认",
+      "description": "执行桌面操控（CUA）节点前先在悬浮接管条暂停并请求确认。",
+      "group": "安全与接管",
+      "default": true
+    },
+    {
+      "key": "logRetentionDays",
+      "type": "number",
+      "label": "保留运行日志天数",
+      "description": "本地自动保留工作流历史运行日志与产物的天数（1–90）。",
+      "group": "日志与存储",
+      "default": 14,
+      "min": 1,
+      "max": 90,
+      "step": 1
+    }
+  ],
   "provides": {
     "actions": [
       {

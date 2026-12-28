@@ -2,6 +2,30 @@ export type RehearsalMode = 'interview' | 'presentation' | 'pitch'
 
 export type StrictnessLevel = 'friendly' | 'senior' | 'pressure'
 
+export type ProjectMaterialSource = 'demo' | 'file' | 'paste' | 'suiji' | 'live-screen'
+
+export interface RehearsalProject {
+  id: string
+  title: string
+  mode: RehearsalMode
+  isStarterDemo?: boolean
+  role: string
+  stakeholder: string
+  strictness: StrictnessLevel
+  strategyId?: string
+  language: RehearsalLanguage
+  materialTitle: string
+  materialSource: ProjectMaterialSource
+  materialText: string
+  slides: SlideCard[]
+  talkingPoints: TalkingPointItem[]
+  slideSyncDefault: boolean
+  projectPath?: string
+  projectGrillBrief?: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface RehearsalStrategy {
   id: string
   name: string
@@ -94,6 +118,7 @@ export interface RehearsalScorecard {
 
 export interface RehearsalSessionRecord {
   id: string
+  projectId?: string
   title: string
   mode: RehearsalMode
   role: string

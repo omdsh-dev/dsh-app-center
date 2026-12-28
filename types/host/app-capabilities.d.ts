@@ -61,6 +61,7 @@ export declare class AppCapabilitiesManager {
     private readonly bridge;
     private readonly options;
     private readonly registeredDshTools;
+    private readonly selfRuntimeToolsCache;
     private activeToolsService;
     private disposeDelegateInclusion;
     private disposeSelfRuntimeInclusion;
@@ -74,6 +75,9 @@ export declare class AppCapabilitiesManager {
     private registerDelegateToDshInclusion;
     private buildSelfRuntimeCapabilityTool;
     private buildSelfRuntimeToolsForApp;
+    private getManifestMtimeMs;
+    private getSelfRuntimeToolsForApp;
+    private invalidateSelfRuntimeToolsCache;
     private registerSelfRuntimeToolsInclusion;
     private buildCapabilityDshTool;
     private disposeDshToolsForApp;

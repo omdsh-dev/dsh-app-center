@@ -56,10 +56,14 @@ import {
   type DeleteAppResult,
   type DelegatedSessionInfo,
   type DiagnosticsReport,
+  type DismissPendingUpgradeRequest,
+  type DismissPendingUpgradeResult,
   type EnsureHelperInstalledRequest,
   type ExposedCapabilityInfo,
   type ExtractedSessionMessage,
   type GetAppRequest,
+  type GetAppSettingsRequest,
+  type GetAppSettingsResult,
   type GetCapabilityPolicyRequest,
   type GetCapabilityPolicyResult,
   type GetCapabilitySchemaRequest,
@@ -112,6 +116,8 @@ import {
   type RemoveHotkeyResult,
   type RepackAppRequest,
   type RepackAppResult,
+  type ResetAppToUpstreamRequest,
+  type ResetAppToUpstreamResult,
   type ResolveApprovalRequest,
   type ResolveApprovalResult,
   type SelectSessionModelRequest,
@@ -132,11 +138,15 @@ import {
   type StartCreateResult,
   type StartIterateRequest,
   type StartIterateResult,
+  type StartUpgradeAppRequest,
+  type StartUpgradeAppResult,
   type SyncVoiceRemoteResult,
   type TestHotkeyRequest,
   type TestHotkeyResult,
   type TimelineView,
   type UpdateAppMetaRequest,
+  type UpdateAppSettingsRequest,
+  type UpdateAppSettingsResult,
   type UpdateCapabilitiesRequest,
   type UpdateCapabilityPolicyRequest,
   type UpdateCapabilityPolicyResult,
@@ -167,6 +177,16 @@ import {
   uninstallBundle,
 } from './packager.ts'
 import type { PermissionManager } from './permissions.ts'
+import type { AppPluginRegistrationSpec } from './app-plugin.ts'
+import {
+  buildThreeWayUpgradePrompt,
+  registerLocalAppBundleWithDsh,
+  resetAppToUpstream as resetAppWorkingCopyToUpstream,
+  resolveAppPackageName,
+  syncPluginPackage,
+  unregisterAppBundleFromDsh,
+  type SyncPluginPackageResult,
+} from './plugin-sync.ts'
 import {
   buildCreateInitialPrompt,
   buildIterateInitialPrompt,
@@ -322,7 +342,7 @@ export interface AppCenterRuntimeDeps {
   skipCodesign?: boolean
   onPluginScopesChanged?: (scopes: PluginScopes) => void
   openInFinder?: (targetPath: string, reveal: boolean) => Promise<void>
-  pickLocalInstallPath?: (kind: 'directory' | 'archive') => Promise<string | null>
+  pickLocalInstallPath?: (kind: 'directory' | 'archive' | 'file') => Promise<string | null>
   quitRunningApp?: (appId: string, bundlePath: string) => unknown
   launchBundle?: (bundlePath: string) => { bundlePath: string; launched: boolean }
   openBuildPanel?: (appId: string, sessionId: string, appName?: string) => boolean
@@ -628,7 +648,9 @@ export class AppCenterAppsService extends TypertRemoteService {
     if (existsSync(bundlePath)) {
       uninstallBundle(bundlePath, this.deps.registry.applicationsDir)
     }
+    const pkgNameToRemove = manifest.packageName || resolveAppPackageName(manifest)
     await this.deps.capabilities.unregisterApp(appId)
+    await unregisterAppBundleFromDsh(this.deps.ctx, pkgNameToRemove)
     this.deps.registry.deleteAppRecord(appId, { removeFiles })
     const hotkeys = this.deps.registry.listHotkeys()
     const conflicts = await syncHotkeysToHelper(this.deps, hotkeys)
@@ -774,6 +796,7 @@ export class AppCenterAppsService extends TypertRemoteService {
       },
     )
     await this.deps.capabilities.syncApp(installed.appId)
+    await registerLocalAppBundleWithDsh(this.deps.ctx, installed.appDir, installed.manifest)
     const detail = await this.deps.registry.getAppDetail(
       installed.appId,
       this.deps.ctx,
@@ -876,10 +899,12 @@ export class AppCenterAppsService extends TypertRemoteService {
     const installed = installBuiltinApp(this.deps.registry, builtinId, {
       displayMode,
       overwrite: request.overwrite === true,
+      preserveDisplayMode: request.overwrite === true && !displayMode,
       shellBinaryPath: this.deps.shellBinaryPath,
       skipCodesign: this.deps.skipCodesign,
     })
     await this.deps.capabilities.syncApp(installed.appId)
+    await registerLocalAppBundleWithDsh(this.deps.ctx, installed.appDir, installed.manifest)
     const detail = await this.deps.registry.getAppDetail(
       installed.appId,
       this.deps.ctx,
@@ -908,10 +933,203 @@ export class AppCenterAppsService extends TypertRemoteService {
     _signal?: AbortSignal,
   ): Promise<PickLocalInstallPathResult> {
     assertOwnerRemote(this.ctx, 'appCenterApps/pickLocalInstallPath')
-    const kind = request?.kind === 'archive' ? 'archive' : 'directory'
+    const kind =
+      request?.kind === 'archive' ? 'archive' : request?.kind === 'file' ? 'file' : 'directory'
     const pickFn = this.deps.pickLocalInstallPath ?? pickLocalInstallPathMacOS
     const picked = await pickFn(kind)
     return { path: picked }
+  }
+
+  @Remote
+  async getAppSettings(
+    request: GetAppSettingsRequest,
+    _signal?: AbortSignal,
+  ): Promise<GetAppSettingsResult> {
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    try {
+      const settings = this.deps.registry.getAppSettings(appId)
+      return {
+        appId,
+        schema: settings.schema,
+        values: settings.values,
+        ...(settings.settingsEntry ? { settingsEntry: settings.settingsEntry } : {}),
+      }
+    } catch {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+  }
+
+  @Remote
+  async updateAppSettings(
+    request: UpdateAppSettingsRequest,
+    _signal?: AbortSignal,
+  ): Promise<UpdateAppSettingsResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/updateAppSettings')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    const patch =
+      request?.values && typeof request.values === 'object' && !Array.isArray(request.values)
+        ? request.values
+        : null
+    if (!patch) {
+      throw new RemoteError('app-center/bad-request', 'values object is required.', {
+        field: 'values',
+      })
+    }
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    const { values, changedKeys } = this.deps.registry.updateAppSettings(appId, patch)
+    if (changedKeys.length > 0) {
+      this.deps.bridge.broadcastToApp(appId, {
+        type: 'settings:changed',
+        appId,
+        values,
+        changedKeys,
+        updatedAt: new Date().toISOString(),
+      })
+    }
+    return { appId, values }
+  }
+
+  @Remote
+  async startUpgradeApp(
+    request: StartUpgradeAppRequest,
+    _signal?: AbortSignal,
+  ): Promise<StartUpgradeAppResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/startUpgradeApp')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    const pending = this.deps.registry.getPendingUpgrade(appId)
+    if (!pending) {
+      throw new RemoteError(
+        'app-center/bad-request',
+        `App "${appId}" has no pending upstream upgrade.`,
+        { field: 'appId' },
+      )
+    }
+    const controller = getHostService<DshSessionController>(this.deps.ctx, 'sessionController')
+    if (!controller) {
+      throw new RemoteError('app-center/unavailable', 'DSH sessionController is unavailable.', {
+        service: 'sessionController',
+      })
+    }
+    const mode: UserMode =
+      request.mode === 'ordinary' || request.mode === 'professional'
+        ? request.mode
+        : (manifest.mode ?? this.deps.registry.getMode() ?? 'ordinary')
+    const presetId = resolveCreationPresetId(this.deps.ctx, mode)
+    const appDir = this.deps.registry.getAppDir(appId)
+    const created = await controller.create({
+      cwd: appDir,
+      agentPreset: presetId,
+    })
+    const sessionId = created.sessionId ?? created.id
+    if (!sessionId) {
+      throw new RemoteError('app-center/internal', 'DSH failed to create an upgrade merge session.', {})
+    }
+    const upgradeTitle = `平滑升级 ${manifest.name} (v${pending.fromVersion} → v${pending.toVersion})`
+    const upgradePrompt = buildThreeWayUpgradePrompt(this.deps.registry, appId, pending)
+    this.deps.registry.tagSession(sessionId, appId, 'build', presetId, {
+      title: upgradeTitle,
+      initialPrompt: `平滑升级 ${manifest.name} 至 v${pending.toVersion}`,
+    })
+    if (typeof controller.rename === 'function') {
+      void Promise.resolve(controller.rename({ sessionId, title: upgradeTitle })).catch(() => {})
+    }
+    const promptSignal = new AbortController().signal
+    void Promise.resolve(
+      controller.prompt(
+        {
+          sessionId,
+          requestId: randomUUID(),
+          content: [{ type: 'text', text: upgradePrompt }],
+          mode: 'queue',
+        },
+        promptSignal,
+      ),
+    ).catch(() => {})
+
+    emitCordisEvent(this.deps.ctx, 'app-center/build-activity', { sessionId, appId })
+    this.deps.events.push({ type: 'build-activity', sessionId, appId, timestamp: Date.now() })
+    return {
+      sessionId,
+      presetId,
+      appId,
+      fromVersion: pending.fromVersion,
+      toVersion: pending.toVersion,
+    }
+  }
+
+  @Remote
+  async resetAppToUpstream(
+    request: ResetAppToUpstreamRequest,
+    _signal?: AbortSignal,
+  ): Promise<ResetAppToUpstreamResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/resetAppToUpstream')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    let resetRes: ReturnType<typeof resetAppWorkingCopyToUpstream>
+    try {
+      resetRes = resetAppWorkingCopyToUpstream(this.deps.registry, appId, {
+        shellBinaryPath: this.deps.shellBinaryPath,
+        skipCodesign: this.deps.skipCodesign,
+        emitAppsChanged: (id, reason) => this.emitAppsChanged(id, reason),
+      })
+    } catch (err) {
+      throw new RemoteError(
+        'app-center/bad-request',
+        err instanceof Error ? err.message : String(err),
+        { field: 'appId' },
+      )
+    }
+    await this.deps.capabilities.syncApp(appId)
+    const detail = await this.deps.registry.getAppDetail(appId, this.deps.ctx, this.bridgeHttpUrl())
+    if (!detail) {
+      throw new RemoteError('app-center/internal', `Reset app "${appId}" could not be loaded.`, {})
+    }
+    return {
+      app: detail.app,
+      ...(resetRes.backupBranch ? { backupBranch: resetRes.backupBranch } : {}),
+      version: resetRes.version,
+    }
+  }
+
+  @Remote
+  async dismissPendingUpgrade(
+    request: DismissPendingUpgradeRequest,
+    _signal?: AbortSignal,
+  ): Promise<DismissPendingUpgradeResult> {
+    assertOwnerRemote(this.ctx, 'appCenterApps/dismissPendingUpgrade')
+    const appId = typeof request?.appId === 'string' ? request.appId.trim() : ''
+    if (!appId) {
+      throw new RemoteError('app-center/bad-request', 'appId is required.', { field: 'appId' })
+    }
+    const manifest = this.deps.registry.readManifest(appId)
+    if (!manifest) {
+      throw new RemoteError('app-center/not-found', `App not found: "${appId}"`, { appId })
+    }
+    this.deps.registry.dismissPendingUpgrade(appId)
+    this.emitAppsChanged(appId, 'dismiss-upgrade')
+    return { ok: true, appId }
   }
 }
 
@@ -1095,6 +1313,7 @@ export class AppCenterBuildsService extends TypertRemoteService {
     const selectedModel = parseModelSelection(request.model)
 
     const draft = this.deps.registry.createDraftApp({ idea, name, mode })
+    await registerLocalAppBundleWithDsh(this.deps.ctx, draft.appDir, draft.manifest)
     const presetId = resolveCreationPresetId(this.deps.ctx, mode)
     const created = await controller.create({
       cwd: draft.appDir,
@@ -2612,5 +2831,36 @@ export class AppCenterService extends Service {
 
   registerScreenshotAction(spec: HostScreenshotActionSpec): () => void {
     return this.deps.bridge.registerHostScreenshotAction(spec)
+  }
+
+  async registerAppPlugin(spec: AppPluginRegistrationSpec): Promise<SyncPluginPackageResult> {
+    const result = syncPluginPackage(this.deps.registry, {
+      packageName: spec.packageName,
+      appId: spec.appId,
+      upstreamDir: spec.upstreamDir,
+      version: spec.version,
+      name: spec.name,
+      shellBinaryPath: this.deps.shellBinaryPath,
+      skipCodesign: this.deps.skipCodesign,
+      emitAppsChanged: (appId, reason) => {
+        emitCordisEvent(this.deps.ctx, 'app-center/apps-changed', { appId, reason })
+        this.deps.events.push({
+          type: 'apps-changed',
+          appId,
+          reason,
+          timestamp: Date.now(),
+        })
+      },
+    })
+    await this.deps.capabilities.syncApp(spec.appId)
+    const hotkeys = this.deps.registry.listHotkeys()
+    const conflicts = await syncHotkeysToHelper(this.deps, hotkeys)
+    this.deps.events.push({
+      type: 'hotkeys-changed',
+      hotkeys,
+      conflicts,
+      timestamp: Date.now(),
+    })
+    return result
   }
 }

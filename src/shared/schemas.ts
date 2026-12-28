@@ -519,6 +519,49 @@ export const BridgeStatusInfoSchema = z
   })
   .describe('Local loopback Capability Bridge server status.')
 
+export const AppSettingFieldTypeSchema = z
+  .enum(['boolean', 'select', 'text', 'number', 'path'])
+  .describe('Declarative app setting input field type.')
+
+export const AppSettingOptionSchema = z
+  .object({
+    value: z.string().describe('Option value persisted to settings.json.'),
+    label: z.string().describe('Human-readable option label.'),
+    description: z.string().optional().describe('Optional option helper description.'),
+  })
+  .describe('One selectable option for a select setting field.')
+
+export const AppSettingFieldSchema = z
+  .object({
+    key: z.string().min(1).describe('Stable setting key persisted in data/settings.json.'),
+    type: AppSettingFieldTypeSchema,
+    label: z.string().min(1).describe('Human-readable setting label.'),
+    description: z.string().optional().describe('Optional helper text explaining the setting.'),
+    group: z.string().optional().describe('Optional UI section group name.'),
+    default: z.union([z.boolean(), z.string(), z.number()]).optional().describe('Default value when unset.'),
+    placeholder: z.string().optional().describe('Optional input placeholder.'),
+    options: z.array(AppSettingOptionSchema).optional().describe('Choices when type is select.'),
+    min: z.number().optional().describe('Minimum numeric bound when type is number.'),
+    max: z.number().optional().describe('Maximum numeric bound when type is number.'),
+    step: z.number().positive().optional().describe('Numeric step increment when type is number.'),
+    pathKind: z.enum(['directory', 'file']).optional().describe('Picker mode when type is path.'),
+    secret: z.boolean().optional().describe('Render text input masked as a password/secret field.'),
+  })
+  .describe('One declarative setting field declared in app.json settings.')
+
+export const AppPendingUpgradeInfoSchema = z
+  .object({
+    fromVersion: z.string().describe('Previously synced upstream baseline version.'),
+    toVersion: z.string().describe('New upstream package version awaiting merge or reset.'),
+    packageName: z.string().describe('Upstream NPM / DSH plugin package name.'),
+    upstreamDir: z.string().describe('Filesystem path to the immutable upstream app payload.'),
+    baselineCommit: z.string().describe('Git commit SHA of the last synced upstream baseline.'),
+    detectedAt: z.string().describe('ISO-8601 timestamp when the upgrade conflict was detected.'),
+    changedFiles: z.array(z.string()).describe('User-modified or untracked files preventing fast-forward sync.'),
+    dismissed: z.boolean().optional().describe('True when user chose to snooze/dismiss the upgrade banner.'),
+  })
+  .describe('Pending upstream plugin upgrade metadata for a user-customized app working copy.')
+
 export const AppSummarySchema = z
   .object({
     id: z.string().describe('Unique app identifier.'),
@@ -528,6 +571,7 @@ export const AppSummarySchema = z
     icon: z.string().describe('Icon filename relative to appDir.'),
     iconSvg: z.string().optional(),
     iconDataUrl: z.string().optional(),
+    packageName: z.string().optional().describe('Optional DSH plugin / NPM package name for this app.'),
     appDir: z.string(),
     bundlePath: z.string(),
     bundleInstalled: z.boolean(),
@@ -548,6 +592,9 @@ export const AppSummarySchema = z
     runtimeSessionCount: z.number(),
     runningSessionCount: z.number(),
     exposedActions: z.array(AppProvidedActionSchema).optional(),
+    settingsSchema: z.array(AppSettingFieldSchema).optional(),
+    settingsEntry: z.string().optional(),
+    pendingUpgrade: AppPendingUpgradeInfoSchema.nullable().optional(),
   })
   .describe('Summary representation of an installed App Center application.')
 
@@ -559,6 +606,7 @@ export const AppManifestV2Schema = z
     description: z.string(),
     version: z.string(),
     icon: z.string(),
+    packageName: z.string().optional(),
     displayMode: AppDisplayModeSchema.optional(),
     hasMainView: z.boolean().optional(),
     source: AppSourceMetadataSchema.optional(),
@@ -571,6 +619,8 @@ export const AppManifestV2Schema = z
     capabilities: PartialAppCapabilitiesSchema.optional(),
     permissions: z.object({ cuaPolicy: CuaPolicySchema.optional() }).optional(),
     provides: AppProvidesConfigSchema.optional(),
+    settings: z.array(AppSettingFieldSchema).optional(),
+    settingsEntry: z.string().optional(),
   })
   .describe('Parsed app.json manifest for an App Center application.')
 
@@ -911,9 +961,53 @@ export const InstallBuiltinAppRequestSchema = z.object({
   overwrite: z.boolean().optional(),
 })
 export const PickLocalInstallPathRequestSchema = z.object({
-  kind: z.enum(['directory', 'archive']).describe('Whether to pick a folder or archive file.'),
+  kind: z.enum(['directory', 'archive', 'file']).describe('Whether to pick a folder, archive file, or regular file.'),
 })
 export const PickLocalInstallPathResultSchema = z.object({ path: z.string().nullable() })
+
+export const GetAppSettingsRequestSchema = z.object({
+  appId: z.string().min(1).describe('Target app identifier.'),
+})
+export const GetAppSettingsResultSchema = z.object({
+  appId: z.string(),
+  schema: z.array(AppSettingFieldSchema),
+  values: z.record(z.string(), z.unknown()),
+  settingsEntry: z.string().optional(),
+})
+export const UpdateAppSettingsRequestSchema = z.object({
+  appId: z.string().min(1).describe('Target app identifier.'),
+  values: z.record(z.string(), z.unknown()).describe('Partial settings values patch to merge and persist.'),
+})
+export const UpdateAppSettingsResultSchema = z.object({
+  appId: z.string(),
+  values: z.record(z.string(), z.unknown()),
+})
+export const StartUpgradeAppRequestSchema = z.object({
+  appId: z.string().min(1).describe('Customized app identifier with a pending upstream upgrade.'),
+  mode: UserModeSchema.optional(),
+})
+export const StartUpgradeAppResultSchema = z.object({
+  sessionId: z.string(),
+  presetId: z.string(),
+  appId: z.string(),
+  fromVersion: z.string(),
+  toVersion: z.string(),
+})
+export const ResetAppToUpstreamRequestSchema = z.object({
+  appId: z.string().min(1).describe('App identifier to backup and reset to the latest upstream release.'),
+})
+export const ResetAppToUpstreamResultSchema = z.object({
+  app: AppSummarySchema,
+  backupBranch: z.string().optional(),
+  version: z.string(),
+})
+export const DismissPendingUpgradeRequestSchema = z.object({
+  appId: z.string().min(1).describe('App identifier whose pending upgrade banner should be dismissed.'),
+})
+export const DismissPendingUpgradeResultSchema = z.object({
+  ok: z.literal(true),
+  appId: z.string(),
+})
 
 // Domain 5: appCenterCapabilities
 export const ListCapabilityCatalogRequestSchema = z.object({

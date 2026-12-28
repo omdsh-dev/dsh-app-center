@@ -1,14 +1,12 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { VoiceButton } from '@deepseek-ai/dsh-app-ui'
-import { hasParallelBranches } from '../recipes.ts'
 import type { WorkflowDefinition } from '../types.ts'
-import { BoltIcon, PlusIcon, SparkleIcon } from './Icons.tsx'
+import { ClockIcon, FolderIcon, MonitorIcon, PlusIcon, SparkleIcon, TableIcon } from './Icons.tsx'
 
-const EXAMPLE_PROMPTS = [
-  '每天早 9 点并行巡检 Chrome 看板和今日热门论文，汇总成行动简报存入随记',
-  '扫描下载目录并按类型生成归档方案，经我确认后再移动并写归档报告到随记',
-  '按 CSV 表格逐行填写外部报销表单，每行提交前截图让我确认再提交',
-  '并行识别截图内容并检索随记相关笔记，整理后归档到随记',
+const FEATURED_STARTER_IDS = [
+  'starter-daily-briefing',
+  'starter-batch-form-fill',
+  'starter-downloads-tidy',
 ]
 
 export interface PromptHeroProps {
@@ -19,6 +17,13 @@ export interface PromptHeroProps {
   onGenerate: (idea: string) => Promise<void>
   onCreateBlank: () => void
   onSelectTemplate: (wf: WorkflowDefinition) => void
+}
+
+function StarterIcon({ wf }: { wf: WorkflowDefinition }) {
+  if (wf.category === 'batch') return <MonitorIcon size={15} />
+  if (wf.category === 'files') return <FolderIcon size={15} />
+  if (wf.category === 'monitor') return <ClockIcon size={15} />
+  return <TableIcon size={15} />
 }
 
 export function PromptHero({
@@ -32,6 +37,23 @@ export function PromptHero({
 }: PromptHeroProps) {
   const [prompt, setPrompt] = useState('')
 
+  const featuredStarters = useMemo(() => {
+    const picked: WorkflowDefinition[] = []
+    for (const id of FEATURED_STARTER_IDS) {
+      const found = starters.find((s) => s.id === id)
+      if (found) picked.push(found)
+    }
+    if (picked.length < 3) {
+      for (const s of starters) {
+        if (!picked.some((p) => p.id === s.id)) {
+          picked.push(s)
+          if (picked.length === 3) break
+        }
+      }
+    }
+    return picked.slice(0, 3)
+  }, [starters])
+
   const handleSubmit = async (ev?: React.FormEvent) => {
     ev?.preventDefault()
     if (!prompt.trim() || generating) return
@@ -43,13 +65,9 @@ export function PromptHero({
     <div className="fp-hero-wrap">
       <div className="fp-hero-inner">
         <div className="fp-hero-head">
-          <div className="fp-hero-badge">
-            <BoltIcon size={13} />
-            <span>智流 · 可视化并行自动化</span>
-          </div>
-          <h1 className="fp-hero-title">用一句话描述你想自动化的任务</h1>
+          <h1 className="fp-hero-title">你想自动完成什么事？</h1>
           <p className="fp-hero-sub">
-            自动拆解为支持多分支并行执行的 DAG 流程图，随时可视化编辑节点、接入桌面 CUA 与跨应用能力。
+            用一句话说明目标，智流会自动拆解成清晰可编辑的步骤，支持定时运行与桌面操作。
           </p>
         </div>
 
@@ -60,13 +78,13 @@ export function PromptHero({
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 void handleSubmit()
               }
             }}
-            placeholder="例如：每天早 9 点并行巡检 2 个网站和最新论文，汇总成简报写入随记…"
-            aria-label="用一句话描述你想自动化的任务"
+            placeholder="例如：每天早 9 点整理热点资讯与待办，汇总成简报存入随记…"
+            aria-label="描述你想自动完成的任务"
           />
           <div className="fp-hero-composer-bar">
             <div className="fp-hero-composer-left">
@@ -82,7 +100,7 @@ export function PromptHero({
                 onClick={onCreateBlank}
               >
                 <PlusIcon size={12} />
-                <span>从空白画布开始</span>
+                <span>空白创建</span>
               </button>
             </div>
             <button
@@ -91,7 +109,7 @@ export function PromptHero({
               disabled={generating || !prompt.trim()}
             >
               <SparkleIcon size={13} />
-              <span>{generating ? '正在生成 DAG…' : '生成工作流'}</span>
+              <span>{generating ? '正在生成流程…' : '生成流程'}</span>
             </button>
           </div>
         </form>
@@ -115,25 +133,11 @@ export function PromptHero({
           </div>
         )}
 
-        <div className="fp-hero-examples">
-          {EXAMPLE_PROMPTS.map((sample) => (
-            <button
-              key={sample}
-              type="button"
-              className="fp-hero-chip"
-              onClick={() => setPrompt(sample)}
-            >
-              {sample}
-            </button>
-          ))}
-        </div>
-
         <div className="fp-hero-templates">
-          <div className="fp-hero-templates-label">或直接从精选工作流模板开始</div>
+          <div className="fp-hero-templates-label">或从常用场景一键体验</div>
           <div className="fp-hero-template-grid">
-            {starters.map((wf) => {
-              const execCount = wf.nodes.filter((n) => n.enabled !== false && n.kind !== 'trigger').length
-              const isParallel = hasParallelBranches(wf)
+            {featuredStarters.map((wf) => {
+              const stepCount = wf.nodes.filter((n) => n.enabled !== false && n.kind !== 'trigger').length
               return (
                 <button
                   key={wf.id}
@@ -141,15 +145,14 @@ export function PromptHero({
                   className="fp-template-item"
                   onClick={() => onSelectTemplate(wf)}
                 >
-                  <div className="fp-template-item-top">
-                    <span className="fp-template-item-name">{wf.name}</span>
-                    {isParallel && <span className="fp-template-badge">并行 DAG</span>}
+                  <div className="fp-template-item-icon" aria-hidden="true">
+                    <StarterIcon wf={wf} />
                   </div>
+                  <div className="fp-template-item-name">{wf.name}</div>
                   <p className="fp-template-item-desc">{wf.description}</p>
-                  <div className="fp-template-item-meta dsh-num">
-                    <span>{execCount} 个节点</span>
-                    {wf.batch.enabled && <span>· CSV 批量</span>}
-                    {wf.schedule.cron && <span>· 支持定时</span>}
+                  <div className="fp-template-item-footer">
+                    <span className="fp-template-item-meta dsh-num">{stepCount} 个步骤</span>
+                    <span className="fp-template-item-cta">体验此流程 →</span>
                   </div>
                 </button>
               )

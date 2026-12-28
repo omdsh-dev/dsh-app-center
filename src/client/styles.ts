@@ -580,11 +580,46 @@ export const CSS = `
   }
 }
 
-/* Focus rings ONLY on discrete interactive controls — NEVER on borderless inner inputs */
-.dsh-app-center-page :is(button, a, [role='button'], [role='radio'], [role='checkbox'], [role='switch'], [role='tab']):focus-visible,
-.dsh-app-center-dialog :is(button, input):focus-visible {
+/* Focus rings ONLY on keyboard-navigated discrete controls — NEVER on text inputs/textareas */
+.dsh-app-center-page :is(button, a, [role='button'], [role='radio'], [role='checkbox'], [role='switch'], [role='tab'], [role='combobox']):focus-visible,
+.dsh-app-center-dialog :is(button, input[type='checkbox'], input[type='radio'], [role='combobox']):focus-visible {
   outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
+}
+
+/* Strictly suppress accidental browser outline boxes on ALL text/number inputs & textareas */
+.dsh-app-center-page :is(input:not([type='checkbox']):not([type='radio']), textarea),
+.dsh-app-center-page :is(input:not([type='checkbox']):not([type='radio']), textarea):focus,
+.dsh-app-center-page :is(input:not([type='checkbox']):not([type='radio']), textarea):focus-visible,
+.dsh-app-center-dialog :is(input:not([type='checkbox']):not([type='radio']), textarea),
+.dsh-app-center-dialog :is(input:not([type='checkbox']):not([type='radio']), textarea):focus,
+.dsh-app-center-dialog :is(input:not([type='checkbox']):not([type='radio']), textarea):focus-visible {
+  outline: none;
+}
+
+/* Prevent accidental bright text selection highlight when clicking chrome, tabs, switches, or toggle rows */
+.dsh-app-center-page :is(
+  button,
+  [role='tab'],
+  [role='switch'],
+  [role='combobox'],
+  .dsh-app-center-interop-toggle-row,
+  .dsh-app-center-cap-summary-btn,
+  .dsh-app-center-checkbox-row,
+  .dsh-app-center-target-app-row,
+  .dsh-app-center-target-action-row,
+  .dsh-app-center-choice,
+  .dsh-app-center-settings-row-title
+),
+.dsh-app-center-dialog :is(
+  button,
+  [role='tab'],
+  [role='switch'],
+  [role='combobox'],
+  .dsh-app-center-checkbox-row
+) {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .dsh-app-center-icon-button {
@@ -3952,6 +3987,8 @@ export const CSS = `
 }
 
 .dsh-app-center-ptc-seg {
+  box-sizing: border-box;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4145,9 +4182,9 @@ export const CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 34px;
-  min-height: 34px;
-  padding: 0 10px 0 12px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px 0 14px;
   border-bottom: 1px solid var(--ui-line-hairline);
   background: var(--ui-bg-base);
 }
@@ -4295,6 +4332,32 @@ export const CSS = `
   padding: 0;
   display: block;
   background: var(--ui-bg-base);
+}
+
+/* True Fused Single-Bar Mode: transparent right-aligned host utility cluster overlaid inside the app's 44px topbar */
+.dsh-app-center-embed-host-cluster {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 5;
+  height: 44px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px 0 8px;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.dsh-app-center-embed-host-cluster::before {
+  content: '';
+  width: 1px;
+  height: 16px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: var(--ui-line-hairline);
+  flex: none;
 }
 
 .dsh-app-center-embed-empty {
@@ -5102,7 +5165,7 @@ export const CSS = `
 .dsh-app-center-text-input:focus {
   background: var(--ui-bg-base);
   border-color: var(--ui-accent);
-  box-shadow: 0 0 0 3px var(--ui-accent-soft);
+  box-shadow: 0 0 0 2px var(--ui-accent-soft);
 }
 
 .dsh-app-center-text-input::placeholder {
@@ -5255,6 +5318,7 @@ export const CSS = `
 .dsh-app-center-tone-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -5485,6 +5549,8 @@ export const CSS = `
 /* ---- Plugins Row Config Entry (plugins.row.config) ---- */
 
 .dsh-app-center-row-config {
+  height: auto;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -5494,9 +5560,244 @@ export const CSS = `
 
 .dsh-app-center-row-config-foot {
   display: flex;
+  align-items: stretch;
+  margin-top: 2px;
+}
+
+/* Full-width prominent action bar in DSH Native Plugins settings (plugins.bundle.config & plugins.row.config) */
+.dsh-app-center-full-cta-btn {
+  appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ui-accent-ring);
+  color: var(--ui-accent);
+  font: inherit;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+  display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ui-dur-fast) var(--ui-ease), box-shadow var(--ui-dur-fast) var(--ui-ease);
+}
+
+.dsh-app-center-full-cta-lead {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.dsh-app-center-full-cta-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-app-center-full-cta-arrow {
+  flex: none;
+  transition: transform var(--ui-dur-fast) var(--ui-ease);
+}
+
+@media (hover: hover) {
+  .dsh-app-center-full-cta-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ui-accent) 15%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 42%, transparent);
+  }
+  .dsh-app-center-full-cta-btn:hover:not(:disabled) .dsh-app-center-full-cta-arrow {
+    transform: translateX(2px);
+  }
+}
+
+/* Unified Custom Dropdown Select (UiSelect in UiControls.tsx) */
+.dsh-app-center-ui-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.dsh-app-center-ui-select-full {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.dsh-app-center-ui-select-trigger {
+  appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--ui-control-h);
+  padding: 0 10px 0 11px;
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid var(--ui-line-1);
+  background: var(--ui-bg-subtle);
+  color: var(--ui-ink-1);
+  font: inherit;
+  font-size: 13px;
+  line-height: 19px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    border-color var(--ui-dur-fast) var(--ui-ease),
+    box-shadow var(--ui-dur-fast) var(--ui-ease);
+}
+
+.dsh-app-center-ui-select-trigger[data-placeholder='true'] {
+  color: var(--ui-ink-3);
+}
+
+.dsh-app-center-ui-select-trigger[data-open='true'] {
+  background: var(--ui-bg-base);
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px var(--ui-accent-soft);
+}
+
+.dsh-app-center-ui-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .dsh-app-center-ui-select-trigger:hover:not(:disabled):not([data-open='true']) {
+    background: var(--ui-bg-base);
+    border-color: var(--ui-line-2);
+  }
+}
+
+.dsh-app-center-ui-select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-app-center-ui-select-chevron {
+  flex: none;
+  color: var(--ui-ink-3);
+  transition: transform var(--ui-dur-fast) var(--ui-ease), color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.dsh-app-center-ui-select-chevron-open {
+  transform: rotate(180deg);
+  color: var(--ui-accent);
+}
+
+.dsh-app-center-ui-select-menu {
+  position: fixed;
+  z-index: 200;
+  box-sizing: border-box;
+  max-width: min(340px, calc(100vw - 16px));
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: var(--ui-radius-md);
+  border: 1px solid var(--ui-line-1);
+  background: var(--ui-bg-base);
+  box-shadow:
+    0 12px 28px -8px color-mix(in srgb, var(--ui-ink-1) 16%, transparent),
+    0 2px 6px color-mix(in srgb, var(--ui-ink-1) 6%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dsh-app-center-ui-select-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dsh-app-center-ui-select-group + .dsh-app-center-ui-select-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--ui-line-hairline);
+}
+
+.dsh-app-center-ui-select-group-label {
+  padding: 4px 8px 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ui-ink-3);
+  user-select: none;
+}
+
+.dsh-app-center-ui-select-option {
+  appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-ink-1);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ui-dur-fast) ease;
+}
+
+.dsh-app-center-ui-select-option[data-active='true'] {
+  background: var(--ui-bg-hover);
+}
+
+.dsh-app-center-ui-select-option[data-selected='true'] {
+  background: var(--ui-bg-selected);
+  font-weight: 500;
+}
+
+.dsh-app-center-ui-select-option:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.dsh-app-center-ui-select-option-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dsh-app-center-ui-select-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-app-center-ui-select-option-desc {
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--ui-ink-3);
+  font-weight: 400;
+}
+
+.dsh-app-center-ui-select-option-check {
+  flex: none;
+  width: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-accent);
 }
 
 .dsh-app-center-slot-inline {
@@ -9071,14 +9372,734 @@ export const CSS = `
   background: var(--dui-danger);
 }
 
+/* ---- Home 2-Tab Navigation (My Apps / Discover) & Explicit Install Confirmation ---- */
+
+.dsh-app-center-home-tabs {
+  margin-left: 6px;
+}
+
+.dsh-app-center-home-tabs .dsh-app-center-mode-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dsh-app-center-home-tab-count {
+  font-size: 11px;
+  color: var(--ui-ink-3);
+}
+
+.dsh-app-center-discover-view {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dsh-app-center-discover-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.dsh-app-center-discover-cta-row {
+  display: flex;
+  justify-content: center;
+  margin: -8px 0 -4px;
+}
+
+.dsh-app-center-install-modal-app-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+}
+
+.dsh-app-center-floating-confirm-card {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dsh-app-center-floating-confirm-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dsh-app-center-floating-confirm-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--ui-ink-2);
+}
+
+/* ---- Reusable Declarative App Settings Form (AppSettingsForm.tsx) ---- */
+
+.dsh-app-center-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dsh-app-center-settings-form-compact {
+  gap: 12px;
+}
+
+.dsh-app-center-settings-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dsh-app-center-settings-form-group-title {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 500;
+  color: var(--ui-ink-3);
+}
+
+.dsh-app-center-settings-form-loading,
+.dsh-app-center-settings-form-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px 16px;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+  font-size: 12.5px;
+  color: var(--ui-ink-3);
+}
+
+.dsh-app-center-settings-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.dsh-app-center-settings-row-stack > .dsh-app-center-settings-row-info {
+  flex: none;
+}
+
+.dsh-app-center-settings-control-select {
+  min-width: 156px;
+  max-width: 240px;
+  flex: none;
+}
+
+.dsh-app-center-settings-control-num {
+  width: 96px;
+  flex: none;
+  text-align: right;
+}
+
+.dsh-app-center-settings-path-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dsh-app-center-settings-path-row .dsh-app-center-text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.dsh-app-center-settings-custom-frame-wrap {
+  border-radius: var(--ui-radius-lg);
+  overflow: hidden;
+  background: var(--ui-bg-base);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.dsh-app-center-settings-custom-frame {
+  display: block;
+  width: 100%;
+  min-height: 280px;
+  border: 0;
+  background: var(--ui-bg-base);
+}
+
+/* ---- 4-Tab App Detail & Smooth AI Upgrade Banner ---- */
+
+.dsh-app-center-detail-tabs {
+  margin-top: 18px;
+}
+
+.dsh-app-center-detail-tab-panel {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dsh-app-center-upgrade-tray {
+  background: color-mix(in srgb, var(--ui-accent) 6%, var(--ui-bg-subtle));
+  box-shadow: inset 0 0 0 1px var(--ui-accent-ring);
+}
+
+.dsh-app-center-upgrade-card {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dsh-app-center-upgrade-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dsh-app-center-upgrade-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dsh-app-center-upgrade-title {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--ui-ink-1);
+}
+
+.dsh-app-center-upgrade-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--ui-ink-2);
+}
+
+.dsh-app-center-upgrade-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dsh-app-center-schema-list-card {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dsh-app-center-button-danger {
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+}
+
+@media (hover: hover) {
+  .dsh-app-center-button-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ui-danger) 16%, transparent);
+  }
+}
+
+/* ---- Embedded App View: Upgrade Pill & Uninitialized Onboarding Gate ---- */
+
+.dsh-app-center-embed-upgrade-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-accent-ring);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ui-dur-fast) ease;
+}
+
+@media (hover: hover) {
+  .dsh-app-center-embed-upgrade-pill:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  }
+}
+
+.dsh-app-center-embed-upgrade-pill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dsh-app-center-embed-gate {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px;
+  background: var(--ui-bg-base);
+}
+
+.dsh-app-center-embed-gate-tray {
+  width: 100%;
+  max-width: 440px;
+}
+
+.dsh-app-center-embed-gate-card {
+  padding: 26px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.dsh-app-center-embed-gate-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+/* ---- Native DSH Plugin Bundle Config (plugins.bundle.config) ---- */
+
+.dsh-app-center-bundle-config {
+  height: auto;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0;
+}
+
+/* ---- Onboarding v4: Responsive Scroll Shell + Sticky Footer + Default/Custom + 60s PTC Line + Hi-Fi Ask ---- */
+
+.dsh-app-center-onboarding-shell {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dsh-app-center-onboarding-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: calc(28px + var(--dsh-frame-top-clearance, 0px)) clamp(16px, 4vw, 32px) 28px;
+  box-sizing: border-box;
+}
+
+.dsh-app-center-onboarding-footer {
+  flex: none;
+  border-top: 1px solid var(--ui-line-hairline);
+  background: var(--ui-bg-base);
+  padding: 12px clamp(16px, 4vw, 32px);
+}
+
+.dsh-app-center-onboarding-footer-inner {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dsh-app-center-choice-title-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dsh-app-center-scope-summary-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+}
+
+.dsh-app-center-scope-checks-card {
+  padding: 4px 0;
+}
+
+.dsh-app-center-scope-check-row {
+  align-items: flex-start;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--ui-line-hairline);
+}
+
+.dsh-app-center-scope-check-row:last-child {
+  border-bottom: 0;
+}
+
+.dsh-app-center-scope-check-row input[type='checkbox'] {
+  margin-top: 3px;
+}
+
+.dsh-app-center-scope-check-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dsh-app-center-scope-check-label {
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 500;
+  color: var(--ui-ink-1);
+}
+
+.dsh-app-center-scope-check-desc {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ui-ink-3);
+}
+
+/* Better PTC v4 Shared 60s Vertical Red Line */
+.dsh-app-center-ptc-compare-v4 {
+  gap: 6px;
+}
+
+.dsh-app-center-ptc-deadline-row {
+  position: relative;
+  height: 18px;
+}
+
+.dsh-app-center-ptc-deadline-badge {
+  position: absolute;
+  left: 56%;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.dsh-app-center-ptc-tracks-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.dsh-app-center-ptc-deadline-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 56%;
+  width: 0;
+  border-left: 1.5px dashed var(--ui-danger);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.dsh-app-center-ptc-bar-v4 {
+  position: relative;
+  z-index: 1;
+  gap: 0;
+  background: color-mix(in srgb, var(--ui-bg-base) 55%, transparent);
+  border-radius: 6px;
+}
+
+.dsh-app-center-ptc-bar-v4 .dsh-app-center-ptc-seg {
+  border-inline: 1px solid var(--ui-bg-subtle);
+}
+
+.dsh-app-center-ptc-bar-v4 .dsh-app-center-ptc-seg-paused {
+  justify-content: flex-start;
+  padding: 0 10px;
+}
+
+/* Better Ask v4 High-Fidelity Interactive Prototype Comparison */
+.dsh-app-center-ask-demo-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dsh-app-center-ask-demo-tab[data-selected='true'] {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-accent-ring);
+}
+
+.dsh-app-center-ask-demo-radio {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ui-line-3);
+  background: var(--ui-bg-base);
+  flex: none;
+}
+
+.dsh-app-center-ask-demo-radio[data-selected='true'] {
+  border-color: var(--ui-accent);
+  border-width: 3.5px;
+}
+
+.dsh-app-center-ask-hifi-split {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.dsh-app-center-ask-hifi-sidebar {
+  border-radius: 7px;
+  background: var(--ui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dsh-app-center-ask-hifi-nav {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ui-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsh-app-center-ask-hifi-nav-active {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-weight: 500;
+}
+
+.dsh-app-center-ask-hifi-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ui-line-3);
+  flex: none;
+}
+
+.dsh-app-center-ask-hifi-dot[data-tone='accent'] {
+  background: var(--ui-accent);
+}
+
+.dsh-app-center-ask-hifi-main {
+  border-radius: 7px;
+  background: var(--ui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dsh-app-center-ask-hifi-main-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dsh-app-center-ask-hifi-title {
+  font-size: 11.5px;
+  line-height: 15px;
+  font-weight: 600;
+  color: var(--ui-ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-app-center-ask-hifi-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  background: var(--ui-bg-subtle);
+  color: var(--ui-ink-2);
+}
+
+.dsh-app-center-ask-hifi-badge[data-tone='success'] {
+  background: var(--ui-success-soft);
+  color: var(--ui-success);
+}
+
+.dsh-app-center-ask-hifi-badge[data-tone='warn'] {
+  background: var(--ui-warn-soft);
+  color: var(--ui-warn);
+}
+
+.dsh-app-center-ask-hifi-chart-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--ui-bg-subtle);
+}
+
+.dsh-app-center-ask-hifi-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 28px;
+}
+
+.dsh-app-center-ask-hifi-bar {
+  width: 8px;
+  border-radius: 3px 3px 1px 1px;
+  background: color-mix(in srgb, var(--ui-accent) 42%, var(--ui-bg-muted));
+}
+
+.dsh-app-center-ask-hifi-bar-peak {
+  background: var(--ui-accent);
+}
+
+.dsh-app-center-ask-hifi-chart-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.dsh-app-center-ask-hifi-metric {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--ui-ink-1);
+}
+
+.dsh-app-center-ask-hifi-bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dsh-app-center-ask-hifi-bento-card {
+  border-radius: 7px;
+  background: var(--ui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dsh-app-center-ask-hifi-bento-accent {
+  box-shadow: inset 0 0 0 1.5px var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 5%, var(--ui-bg-base));
+}
+
+.dsh-app-center-ask-hifi-bento-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dsh-app-center-ask-hifi-kpi {
+  font-size: 18px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ui-ink-1);
+}
+
+.dsh-app-center-ask-hifi-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ui-bg-subtle);
+  overflow: hidden;
+}
+
+.dsh-app-center-ask-hifi-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ui-accent);
+}
+
+.dsh-app-center-ask-hifi-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.dsh-app-center-ask-hifi-tag {
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 500;
+  background: var(--ui-bg-subtle);
+  color: var(--ui-ink-2);
+}
+
+.dsh-app-center-ask-hifi-tag[data-tone='accent'] {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+.dsh-app-center-ask-demo-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-line-hairline);
+}
+
 @media (max-width: 760px) {
   .dsh-app-center-app-grid,
   .dsh-app-center-starter-grid,
   .dsh-app-center-builtin-grid,
   .dsh-app-center-ask-split,
   .dsh-app-center-ask-option-grid,
+  .dsh-app-center-ask-hifi-bento,
   .dsh-app-center-display-grid,
   .dsh-app-center-field-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .dsh-app-center-ask-hifi-split {
     grid-template-columns: 1fr;
   }
   .dsh-app-center-template-grid {

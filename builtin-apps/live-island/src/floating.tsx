@@ -382,7 +382,7 @@ export function FloatingIslandApp() {
               <span className="li-compact-sep" aria-hidden="true">·</span>
               <span className="li-compact-step">{step}</span>
               {s.needsAttention ? (
-                <span className="li-attn-pill">需介入</span>
+                <span className="li-attn-pill">待你确认</span>
               ) : hasTasks ? (
                 <span className="li-compact-ratio dui-num">
                   {s.taskStats.done}/{s.taskStats.total}
@@ -608,7 +608,7 @@ export function FloatingIslandApp() {
                 运行中 {activeSessions.length}
               </span>
               {activeSummary.attentionCount > 0 && (
-                <span className="li-attn-pill dui-num">需介入 {activeSummary.attentionCount}</span>
+                <span className="li-attn-pill dui-num">待你确认 {activeSummary.attentionCount}</span>
               )}
             </div>
 

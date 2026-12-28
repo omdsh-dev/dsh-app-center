@@ -1,6 +1,7 @@
 {
   "schemaVersion": 2,
   "id": "my-app",
+  "packageName": "dsh-app-my-app",
   "name": "我的 APP",
   "description": "用一句话说明这个 APP 做什么。",
   "version": "0.1.0",
@@ -48,5 +49,25 @@
   },
   "permissions": {
     "cuaPolicy": "ask"
-  }
+  },
+  "settings": [
+    {
+      "key": "workspaceDir",
+      "type": "path",
+      "pathKind": "directory",
+      "label": "默认工作目录",
+      "description": "应用读取与保存本地文件时的默认目录，留空使用应用内置数据目录。",
+      "group": "常规",
+      "default": "",
+      "placeholder": "留空使用默认数据目录"
+    },
+    {
+      "key": "autoSave",
+      "type": "boolean",
+      "label": "自动保存更改",
+      "description": "编辑内容后自动保存到本地数据目录。",
+      "group": "常规",
+      "default": true
+    }
+  ]
 }

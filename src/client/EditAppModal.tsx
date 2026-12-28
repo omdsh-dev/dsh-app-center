@@ -22,6 +22,14 @@ import {
   QuietSpinner,
   UploadIcon,
 } from './icons'
+import {
+  ICON_TONES,
+  VECTOR_TEMPLATES,
+  buildTemplateSvg,
+  buildToneDotUrl,
+  type PaletteTone,
+  type VectorTemplate,
+} from './icon-templates'
 import { formatText } from './locale'
 import { resolveAppIconUrl, svgToDataUrl } from './rpc'
 import type {
@@ -29,92 +37,6 @@ import type {
   AppSummary,
   TranslateFn,
 } from './types'
-
-interface PaletteTone {
-  id: string
-  bg: string
-  fg: string
-}
-
-const ICON_TONES: readonly PaletteTone[] = [
-  { id: 'blue', bg: 'hsl(221, 77%, 58%)', fg: 'hsl(0, 0%, 100%)' },
-  { id: 'indigo', bg: 'hsl(234, 57%, 60%)', fg: 'hsl(0, 0%, 100%)' },
-  { id: 'emerald', bg: 'hsl(162, 74%, 32%)', fg: 'hsl(0, 0%, 100%)' },
-  { id: 'amber', bg: 'hsl(30, 80%, 42%)', fg: 'hsl(0, 0%, 100%)' },
-  { id: 'rose', bg: 'hsl(344, 58%, 51%)', fg: 'hsl(0, 0%, 100%)' },
-  { id: 'ink', bg: 'hsl(220, 12%, 14%)', fg: 'hsl(220, 10%, 95%)' },
-]
-
-interface VectorTemplate {
-  id: string
-  glyph: string
-}
-
-const VECTOR_TEMPLATES: readonly VectorTemplate[] = [
-  {
-    id: 'grid',
-    glyph:
-      '<rect x="14" y="14" width="16" height="16" rx="4" fill="currentColor" fill-opacity="0.92"/>'
-      + '<rect x="34" y="14" width="16" height="16" rx="4" stroke="currentColor" stroke-width="2.6" fill="none"/>'
-      + '<rect x="14" y="34" width="16" height="16" rx="4" stroke="currentColor" stroke-width="2.6" fill="none"/>'
-      + '<rect x="34" y="34" width="16" height="16" rx="4" fill="currentColor" fill-opacity="0.4"/>',
-  },
-  {
-    id: 'book',
-    glyph:
-      '<path d="M14 19h12a6 6 0 0 1 6 6v22a4 4 0 0 0-4-4H14V19z" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" fill="currentColor" fill-opacity="0.18"/>'
-      + '<path d="M50 19H38a6 6 0 0 0-6 6v22a4 4 0 0 1 4-4h14V19z" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" fill="none"/>',
-  },
-  {
-    id: 'doc',
-    glyph:
-      '<rect x="17" y="12" width="30" height="40" rx="5" stroke="currentColor" stroke-width="2.8" fill="currentColor" fill-opacity="0.14"/>'
-      + '<path d="M24 24h16M24 32h16M24 40h10" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
-  },
-  {
-    id: 'spark',
-    glyph:
-      '<path d="M32 12l5.2 14.8L52 32l-14.8 5.2L32 52l-5.2-14.8L12 32l14.8-5.2L32 12z" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" fill="currentColor" fill-opacity="0.24"/>',
-  },
-  {
-    id: 'terminal',
-    glyph:
-      '<rect x="12" y="15" width="40" height="34" rx="6" stroke="currentColor" stroke-width="2.8" fill="currentColor" fill-opacity="0.12"/>'
-      + '<path d="M21 26l6 6-6 6M31 38h11" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
-  },
-  {
-    id: 'clock',
-    glyph:
-      '<circle cx="32" cy="32" r="18" stroke="currentColor" stroke-width="2.8" fill="currentColor" fill-opacity="0.14"/>'
-      + '<path d="M32 21v11l7 5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
-  },
-  {
-    id: 'mic',
-    glyph:
-      '<rect x="25" y="13" width="14" height="22" rx="7" stroke="currentColor" stroke-width="2.8" fill="currentColor" fill-opacity="0.2"/>'
-      + '<path d="M18 30a14 14 0 0 0 28 0M32 44v7M24 51h16" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
-  },
-  {
-    id: 'layers',
-    glyph:
-      '<path d="M32 14L13 24l19 10 19-10-19-10z" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" fill="currentColor" fill-opacity="0.22"/>'
-      + '<path d="M13 33l19 10 19-10M13 42l19 10 19-10" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>',
-  },
-]
-
-function buildTemplateSvg(template: VectorTemplate, tone: PaletteTone): string {
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" color="${tone.fg}">`
-    + `<rect width="64" height="64" rx="15" fill="${tone.bg}"/>`
-    + template.glyph
-    + '</svg>'
-  )
-}
-
-function buildToneDotUrl(tone: PaletteTone): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="${tone.bg}"/></svg>`
-  return svgToDataUrl(svg) ?? ''
-}
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 

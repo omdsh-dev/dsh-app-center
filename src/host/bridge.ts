@@ -7371,12 +7371,78 @@ export class CapabilityBridge {
             name: manifest.name,
             description: manifest.description,
             version: manifest.version,
+            ...(manifest.packageName ? { packageName: manifest.packageName } : {}),
             appDir: this.registry.getAppDir(appId),
             runtime: manifest.runtime,
             capabilities: manifest.capabilities,
             permissions: manifest.permissions,
+            ...(manifest.settings ? { settings: manifest.settings } : {}),
+            ...(manifest.settingsEntry ? { settingsEntry: manifest.settingsEntry } : {}),
           },
         })
+        return
+      }
+
+      // GET /v1/settings & PATCH /v1/settings (Declarative App Settings backed by <appDir>/data/settings.json)
+      if (pathname === '/v1/settings' && method === 'GET') {
+        try {
+          const settings = this.registry.getAppSettings(appId)
+          this.sendJson(res, 200, {
+            ok: true,
+            appId,
+            schema: settings.schema,
+            values: settings.values,
+            ...(settings.settingsEntry ? { settingsEntry: settings.settingsEntry } : {}),
+          })
+        } catch (err) {
+          this.sendJson(res, 404, {
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+        return
+      }
+
+      if (pathname === '/v1/settings' && (method === 'PATCH' || method === 'PUT' || method === 'POST')) {
+        const body = await this.readJsonBody(req)
+        const patchRaw =
+          body && typeof body === 'object' && !Array.isArray(body)
+            ? body.values && typeof body.values === 'object' && !Array.isArray(body.values)
+              ? (body.values as Record<string, unknown>)
+              : body.patch && typeof body.patch === 'object' && !Array.isArray(body.patch)
+                ? (body.patch as Record<string, unknown>)
+                : (body as Record<string, unknown>)
+            : null
+        if (!patchRaw) {
+          this.sendJson(res, 400, {
+            ok: false,
+            error: 'Invalid settings payload: expected JSON object.',
+          })
+          return
+        }
+        try {
+          const { values, changedKeys } = this.registry.updateAppSettings(appId, patchRaw)
+          if (changedKeys.length > 0) {
+            this.broadcastToApp(appId, {
+              type: 'settings:changed',
+              appId,
+              values,
+              changedKeys,
+              updatedAt: new Date().toISOString(),
+            })
+          }
+          this.sendJson(res, 200, {
+            ok: true,
+            appId,
+            values,
+            changedKeys,
+          })
+        } catch (err) {
+          this.sendJson(res, 400, {
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
         return
       }
 

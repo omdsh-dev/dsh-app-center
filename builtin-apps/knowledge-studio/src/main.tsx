@@ -18,6 +18,7 @@ import { PanelLeft, PanelRight } from 'lucide-react'
 import {
   ResizablePanel,
   formatSessionTitle,
+  initUnifiedTopbar,
   type ChatComposerSendMode,
   type ChatMessage,
   type CitationTarget,
@@ -34,6 +35,7 @@ import {
 } from './composer-triggers'
 import { ArtifactViewer } from './components/ArtifactViewer'
 import { initGenuiAssetBase } from './components/GenuiVisualBlock'
+import { GraphView } from './components/GraphView'
 import { HomeHub } from './components/HomeHub'
 import { NoteEditorPane } from './components/NoteEditorPane'
 import { RightAgentPane } from './components/RightAgentPane'
@@ -91,27 +93,7 @@ function triggerBrowserDownload(bytes: Uint8Array | string, filename: string, mi
 }
 
 function syncThemeAndShell(): void {
-  const isNativeHiddenInset = window.dshNative?.meta?.titleBarStyle === 'hiddenInset'
-  document.documentElement.dataset.shell = isNativeHiddenInset ? 'hiddenInset' : 'embedded'
-  if (isNativeHiddenInset && window.dshNative?.meta?.quickEditEnabled !== false) {
-    document.documentElement.dataset.quickEdit = '1'
-  }
-  try {
-    const qTheme = new URLSearchParams(window.location.search).get('theme')
-    if (qTheme === 'dark' || qTheme === 'light') {
-      document.documentElement.dataset.theme = qTheme
-      document.documentElement.style.colorScheme = qTheme
-    }
-  } catch {
-    // ignore
-  }
-  window.addEventListener('message', (ev: MessageEvent) => {
-    const data = ev.data as { type?: string; theme?: string } | null
-    if (data && data.type === 'dsh-theme' && (data.theme === 'dark' || data.theme === 'light')) {
-      document.documentElement.dataset.theme = data.theme
-      document.documentElement.style.colorScheme = data.theme
-    }
-  })
+  initUnifiedTopbar({ height: 44 })
 }
 
 function SuijiApp() {
@@ -124,7 +106,7 @@ function SuijiApp() {
   const [viewMode, setViewMode] = useState<NoteViewMode>('wysiwyg')
   const [searchQuery, setSearchQuery] = useState('')
   const [leftOpen, setLeftOpen] = useState(true)
-  const [rightOpen, setRightOpen] = useState(() => window.innerWidth >= 900)
+  const [rightOpen, setRightOpen] = useState(false)
   const [ingestingCount, setIngestingCount] = useState(0)
   const [dropOverlayVisible, setDropOverlayVisible] = useState(false)
 
@@ -376,7 +358,6 @@ function SuijiApp() {
 
       if (persisted) {
         setLeftOpen(persisted.leftOpen)
-        setRightOpen(persisted.rightOpen)
         setViewMode(persisted.viewMode)
         if (persisted.selectedModel) {
           setSelectedModel(persisted.selectedModel)
@@ -388,11 +369,13 @@ function SuijiApp() {
         }
 
         // Restore active view & note/export without snapping back to Home!
+        // Keep right AI drawer closed by default when landing on Home or Graph to avoid competing composers.
         if (persisted.activeView === 'note' && persisted.activeNoteId) {
           const restoredNote = vault.getItemById(persisted.activeNoteId)
           if (restoredNote) {
             setActiveNoteId(restoredNote.id)
             setActiveView('note')
+            setRightOpen(persisted.rightOpen)
             const md = await vault.getNoteContent(restoredNote)
             if (!cancelled) setActiveNoteMd(md)
           }
@@ -401,10 +384,13 @@ function SuijiApp() {
           if (restoredExport) {
             setActiveExportId(restoredExport.id)
             setActiveView('artifact')
+            setRightOpen(persisted.rightOpen)
             if (persisted.activeNoteId && vault.getItemById(persisted.activeNoteId)) {
               setActiveNoteId(persisted.activeNoteId)
             }
           }
+        } else if (persisted.activeView === 'graph') {
+          setActiveView('graph')
         }
       }
 
@@ -414,6 +400,9 @@ function SuijiApp() {
         querySid = new URLSearchParams(window.location.search).get('sessionId') || ''
       } catch {
         // ignore
+      }
+      if (querySid) {
+        setRightOpen(true)
       }
 
       const preferredSid = querySid || persisted?.activeSessionId || ''
@@ -608,6 +597,12 @@ function SuijiApp() {
     setActiveExportId(null)
     setHighlightQuery(null)
     setActiveView('home')
+  }, [])
+
+  const handleSelectGraph = useCallback(() => {
+    setActiveExportId(null)
+    setHighlightQuery(null)
+    setActiveView('graph')
   }, [])
 
   const handleSelectNote = useCallback(async (id: string, highlight?: string | null) => {
@@ -891,12 +886,7 @@ function SuijiApp() {
   const handleOpenFullGraph = useCallback(() => {
     setActiveExportId(null)
     setHighlightQuery(null)
-    setActiveView('home')
-    window.setTimeout(() => {
-      document
-        .querySelector('.sj-home-graph-section')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 60)
+    setActiveView('graph')
   }, [])
 
   const handleSaveNote = useCallback(
@@ -1896,7 +1886,6 @@ function SuijiApp() {
     }
   }, [makeIngestCallbacks, runIngestTask])
 
-  const readyCount = allItems.filter((i) => i.status === 'ready').length
   const heroContextChips = useMemo(() => attachmentsToContextChips(attachments), [attachments])
 
   return (
@@ -1921,7 +1910,6 @@ function SuijiApp() {
             <PanelLeft size={15} strokeWidth={1.7} />
           </button>
           <span className="sj-brand">随记</span>
-          <span className="sj-brand-count dui-num">{readyCount} 篇</span>
           {ingestingCount > 0 && (
             <span className="sj-ingesting-pill">
               <span className="sj-spinner" />
@@ -1933,26 +1921,18 @@ function SuijiApp() {
         <div className="sj-topbar-right" data-dsh-no-drag>
           <button
             type="button"
-            className="sj-ghost-btn"
-            onClick={handleToggleCapsule}
-            title="呼出桌面悬浮胶囊 (Alt+Space)"
-          >
-            <span>悬浮胶囊</span>
-            <kbd className="sj-kbd">⌥Space</kbd>
-          </button>
-          <button
-            type="button"
-            className={`sj-icon-btn ${rightOpen ? 'is-on' : ''}`}
+            className={`sj-ai-toggle-btn ${rightOpen ? 'is-active' : ''}`}
             onClick={() => setRightOpen((v) => !v)}
-            title="展开/收起 AI 对话栏"
-            aria-label="展开或收起 AI 对话栏"
+            title="展开/收起 AI 助手"
+            aria-label="展开或收起 AI 助手"
           >
-            <PanelRight size={15} strokeWidth={1.7} />
+            <PanelRight size={14} strokeWidth={1.7} />
+            <span>AI 助手</span>
           </button>
         </div>
       </header>
 
-      <div className="sj-workbench">
+      <div className={`sj-workbench${rightOpen ? ' has-right-open' : ''}`}>
         <ResizablePanel
           side="left"
           defaultWidth={280}
@@ -1976,6 +1956,7 @@ function SuijiApp() {
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             onSelectHome={handleSelectHome}
+            onSelectGraph={handleSelectGraph}
             onOpenFullGraph={handleOpenFullGraph}
             onSelectNote={(id) => void handleSelectNote(id)}
             onSelectExport={handleSelectExport}
@@ -2069,13 +2050,20 @@ function SuijiApp() {
               onExportNoteAs={(it, fmt) => void handleExportNoteAs(it, fmt)}
               onSendSelectionToAi={handleSendSelectionToAi}
             />
-          ) : (
-            <HomeHub
-              activeVault={activeVault}
+          ) : activeView === 'graph' ? (
+            <GraphView
               items={allItems}
-              folders={folders}
               allTags={allTags}
               backlinks={backlinkIndex}
+              leftOpen={leftOpen}
+              rightOpen={rightOpen}
+              onToggleLeft={() => setLeftOpen((v) => !v)}
+              onToggleRight={() => setRightOpen((v) => !v)}
+              onSelectNote={(id) => void handleSelectNote(id)}
+            />
+          ) : (
+            <HomeHub
+              items={allItems}
               ingestingCount={ingestingCount}
               triggers={sharedTriggers}
               selectedModel={selectedModel}
@@ -2091,7 +2079,6 @@ function SuijiApp() {
               onPickFiles={() => void handlePickFiles()}
               onDropFiles={handleDropBrowserFiles}
               onSelectNote={(id) => void handleSelectNote(id)}
-              onOpenObsidianFolder={() => void handleOpenObsidianFolder()}
             />
           )}
         </main>
@@ -2099,7 +2086,7 @@ function SuijiApp() {
         <ResizablePanel
           side="right"
           defaultWidth={440}
-          minWidth={240}
+          minWidth={320}
           storageKey="suiji-right-width-v2"
           collapsed={!rightOpen}
           handleLabel="调整右侧 AI 对话栏宽度"

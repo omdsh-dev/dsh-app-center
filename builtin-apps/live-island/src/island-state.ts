@@ -555,13 +555,13 @@ export function detectTimelineDelta(
 
     // 1. Newly needs approval or user question
     if (next.needsAttention && (!prev || !prev.needsAttention)) {
-      const badge = next.attentionKind === 'approval' ? '待审批' : '需介入'
+      const badge = '待你确认'
       const headline =
         next.attentionKind === 'approval'
-          ? '需要审批工具执行'
+          ? '需要你确认后继续'
           : next.attentionKind === 'question'
-            ? '等待你回答问题'
-            : '等待用户输入'
+            ? '等待你回复问题'
+            : '需要你确认输入'
       candidates.push({
         priority: 100,
         notice: buildNotice('attention', badge, headline, next.taskStats.activeTaskTitle || next.liveActivity.detail),
@@ -609,7 +609,7 @@ export function detectTimelineDelta(
     if (nextActiveTitle && nextActiveTitle !== prevActiveTitle) {
       candidates.push({
         priority: 80,
-        notice: buildNotice('step-active', '进行中', nextActiveTitle, next.taskStats.activeTaskNote),
+        notice: buildNotice('step-active', '运行中', nextActiveTitle, next.taskStats.activeTaskNote),
       })
       continue
     }
@@ -622,7 +622,7 @@ export function detectTimelineDelta(
         notice: buildNotice(
           'session-done',
           '已完成',
-          allDone ? `全部 ${next.taskStats.total} 项步骤执行完成` : '本轮执行已结束',
+          allDone ? `全部 ${next.taskStats.total} 项步骤已完成` : '本轮执行已完成',
         ),
       })
       continue
@@ -634,7 +634,7 @@ export function detectTimelineDelta(
         priority: 50,
         notice: buildNotice(
           'session-started',
-          '进行中',
+          '运行中',
           next.taskStats.activeTaskTitle || next.liveActivity.detail || '继续执行任务',
         ),
       })
@@ -806,7 +806,7 @@ export function islandReducer(state: IslandState, action: IslandAction): IslandS
 
 export function formatSessionStepSummary(session: LiveSession): string {
   if (session.needsAttention) {
-    return session.attentionKind === 'approval' ? '等待工具审批' : '需要你的回复'
+    return session.attentionKind === 'approval' ? '等待你确认执行' : '等待你的回复'
   }
   if (session.taskStats.activeTaskTitle) {
     return session.taskStats.activeTaskTitle
@@ -818,23 +818,23 @@ export function formatSessionStepSummary(session: LiveSession): string {
     return `执行 ${session.liveActivity.toolName}`
   }
   if (session.running) {
-    return '思考与执行中…'
+    return '正在处理中…'
   }
   if (session.taskStats.total > 0 && session.taskStats.done >= session.taskStats.total) {
     return `已完成 ${session.taskStats.done}/${session.taskStats.total}`
   }
-  return '空闲'
+  return '已完成'
 }
 
 export function formatCompactStatusLine(summary: LiveSummary): string {
   if (summary.attentionCount > 0) {
-    return `${summary.attentionCount} 个会话需介入`
+    return `${summary.attentionCount} 个任务待你确认`
   }
   if (summary.runningCount > 0) {
     if (summary.totalTasks > 0) {
-      return `${summary.runningCount} 个任务执行中 · ${summary.doneTasks}/${summary.totalTasks}`
+      return `${summary.runningCount} 个任务运行中 · ${summary.doneTasks}/${summary.totalTasks}`
     }
-    return `${summary.runningCount} 个任务执行中`
+    return `${summary.runningCount} 个任务运行中`
   }
   return '空闲 · ⌥⇧I 发指令'
 }
@@ -842,19 +842,19 @@ export function formatCompactStatusLine(summary: LiveSummary): string {
 export function formatPhaseLabel(phase: SessionPhase): string {
   switch (phase) {
     case 'thinking':
-      return '思考中'
+      return '运行中'
     case 'tool':
-      return '工具中'
+      return '运行中'
     case 'subagent':
-      return '子代理'
+      return '运行中'
     case 'approval':
-      return '待审批'
+      return '待你确认'
     case 'question':
-      return '需介入'
+      return '待你确认'
     case 'done':
       return '已完成'
     default:
-      return '空闲'
+      return '已完成'
   }
 }
 

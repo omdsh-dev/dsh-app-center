@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <linearGradient id="rc-bg" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFAE73" />
+      <stop offset="55%" stop-color="#FF7442" />
+      <stop offset="100%" stop-color="#E5501F" />
+    </linearGradient>
+    <linearGradient id="rc-gloss" x1="512" y1="100" x2="512" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="rc-bubble" x1="512" y1="380" x2="512" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#FFEDE3" />
+    </linearGradient>
+    <linearGradient id="rc-ink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF9A5C" />
+      <stop offset="100%" stop-color="#F0602C" />
+    </linearGradient>
+    <filter id="rc-shadow" x="120" y="140" width="784" height="780" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#7A2500" flood-opacity="0.18" />
+      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#7A2500" flood-opacity="0.28" />
+    </filter>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#rc-bg)" />
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#rc-gloss)" />
+
+  <g filter="url(#rc-shadow)">
+    <!-- Coach bubble (behind) -->
+    <rect x="432" y="236" width="356" height="244" rx="96" fill="#FFFFFF" fill-opacity="0.55" />
+    <path d="M706 468L770 548L640 478Z" fill="#FFFFFF" fill-opacity="0.55" />
+    <circle cx="560" cy="330" r="16" fill="#FFFFFF" />
+    <circle cx="612" cy="330" r="16" fill="#FFFFFF" fill-opacity="0.85" />
+    <circle cx="664" cy="330" r="16" fill="#FFFFFF" fill-opacity="0.7" />
+
+    <!-- Your voice bubble (front) -->
+    <rect x="236" y="384" width="452" height="316" rx="112" fill="url(#rc-bubble)" />
+    <path d="M318 680L272 776L420 696Z" fill="url(#rc-bubble)" />
+    <rect x="324" y="502" width="32" height="80" rx="16" fill="url(#rc-ink)" />
+    <rect x="388" y="468" width="32" height="148" rx="16" fill="url(#rc-ink)" />
+    <rect x="452" y="436" width="32" height="212" rx="16" fill="url(#rc-ink)" />
+    <rect x="516" y="476" width="32" height="132" rx="16" fill="url(#rc-ink)" />
+    <rect x="580" y="508" width="32" height="68" rx="16" fill="url(#rc-ink)" />
+  </g>
+</svg>

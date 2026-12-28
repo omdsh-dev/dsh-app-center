@@ -52,7 +52,12 @@ export interface AppCenterApi {
     updateInstalledApp: (appId: string) => Promise<import('../types').AppResult>;
     listBuiltinApps: () => Promise<import('../types').ListBuiltinAppsResult>;
     installBuiltinApp: (input: import('../types').InstallBuiltinAppRequest) => Promise<import('../types').AppResult>;
-    pickLocalInstallPath: (kind: 'directory' | 'archive') => Promise<import('../types').PickLocalInstallPathResult>;
+    pickLocalInstallPath: (kind: 'directory' | 'archive' | 'file') => Promise<import('../types').PickLocalInstallPathResult>;
+    getAppSettings: (appId: string) => Promise<import('../types').GetAppSettingsResult>;
+    updateAppSettings: (input: import('../types').UpdateAppSettingsRequest) => Promise<import('../types').UpdateAppSettingsResult>;
+    startUpgradeApp: (input: import('../types').StartUpgradeAppRequest) => Promise<import('../types').StartUpgradeAppResult>;
+    resetAppToUpstream: (appId: string) => Promise<import('../types').ResetAppToUpstreamResult>;
+    dismissPendingUpgrade: (appId: string) => Promise<import('../types').DismissPendingUpgradeResult>;
     listCapabilityCatalog: (input?: import('../types').ListCapabilityCatalogRequest) => Promise<import('../types').ListCapabilityCatalogResult>;
     listCapabilities: (input?: import('../types').ListCapabilitiesRequest) => Promise<import('../types').ListCapabilitiesResult>;
     getCapabilitySchema: (appId: string, action: string) => Promise<import('../types').GetCapabilitySchemaResult>;
@@ -80,6 +85,7 @@ export interface AppCenterApi {
     selectPanel: (panelId: string) => boolean;
     selectSidebarApp: (appId: string) => boolean;
     navigateToView: (nav: PendingNavIntent) => void;
+    openOnboarding: () => void;
     refreshState: (silent?: boolean) => Promise<void>;
 }
 /** Business face injected into `AppCenterPage` (`main` slot `key: 'app-center'`). */
@@ -95,12 +101,29 @@ export interface EmbeddedAppInjected {
     api: AppCenterApi;
     speechBridge: SpeechBridge;
     sessionBridge: SessionBridge;
+    getOnboardingRequired?: () => boolean;
+    subscribeStore?: (listener: () => void) => () => void;
 }
-/** Business face injected into `SettingsRowEntry` (`plugins.row.config`). */
+/** Business face injected into `SettingsRowEntry` (`plugins.row.config` & `plugins.bundle.config`). */
 export interface SettingsRowInjected {
     setMode: (mode: UserMode) => Promise<void>;
     setPluginScope: (key: 'betterPtc' | 'betterAsk', value: 'all' | 'app-center-only') => Promise<void>;
     openAppCenterSettings: () => void;
+}
+/** Business face injected into per-APP `plugins.bundle.config` (`AppBundleConfigEntry`). */
+export interface AppBundleConfigInjected {
+    api: AppCenterApi;
+    appId: string;
+    packageName: string;
+    title?: string;
+    openAppDetail: (appId: string) => void;
+    openApp: (app: AppSummary) => void;
+    openUpgradeBuildSession: (appId: string, appName: string, sessionId: string) => void;
+}
+export interface AppPluginBundleRegistration {
+    packageName: string;
+    appId: string;
+    title?: string;
 }
 /** Client-side Cordis service exposed as `ctx.appCenterClient` for sibling plugins. */
 export interface AppCenterClientService {
@@ -112,6 +135,8 @@ export interface AppCenterClientService {
     openCreate(initialIdea?: string): void;
     openSettings(): void;
     openDetail(appId: string): void;
+    openOnboarding(): void;
+    registerAppPluginBundleConfig(options: AppPluginBundleRegistration): () => void;
 }
 export type AppCenterChildSlotKey = 'app-center.header.actions' | 'app-center.home.banner' | 'app-center.home.sections' | 'app-center.app.card.actions' | 'app-center.app.detail.sections' | 'app-center.settings.sections' | 'app-center.create.composer.extra';
 export declare const APP_CENTER_MAIN_CHILDREN: {
@@ -152,6 +177,10 @@ export type SettingsRowConfigProps = PropsStore<AppCenterStoreHandle> & Settings
     view?: 'summary' | 'page' | string;
     t: (key: AppCenterLocaleKey, params?: Record<string, unknown>) => string;
 };
+export type AppBundleConfigProps = PropsStore<AppCenterStoreHandle> & AppBundleConfigInjected & {
+    view?: 'summary' | 'page' | string;
+    t: (key: AppCenterLocaleKey, params?: Record<string, unknown>) => string;
+};
 export type EmbeddedAppDisplayMode = AppDisplayMode;
 export type EmbeddedAppFactoryComponent = SlotComponent<EmbeddedAppFactoryProps>;
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -175,6 +204,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
         };
         /** Plugins settings page row configuration slot. */
         'plugins.row.config': {
+            kind: 'keyed';
+            scope: 'root';
+        };
+        /** Plugins settings page bundle configuration slot (native plugin Settings tab). */
+        'plugins.bundle.config': {
             kind: 'keyed';
             scope: 'root';
         };

@@ -3,6 +3,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   WorkflowDagCanvas,
+  initUnifiedTopbar,
+  readUnifiedTopbarState,
   type ChatMessage,
   type ChatToolTrace,
   type LiveActivityState,
@@ -15,15 +17,18 @@ import {
   BoltIcon,
   ClockIcon,
   CopyIcon,
-  FloatingWindowIcon,
+  MonitorIcon,
   PlaySolidIcon,
+  PlugIcon,
   PlusIcon,
   SearchIcon,
+  ShieldCheckIcon,
+  SparkleIcon,
   StopSolidIcon,
   TableIcon,
   TrashIcon,
 } from './components/Icons.tsx'
-import { NodeInspector } from './components/NodeInspector.tsx'
+import { NODE_KIND_META, NodeInspector } from './components/NodeInspector.tsx'
 import { PromptHero } from './components/PromptHero.tsx'
 import { RunMonitorPanel } from './components/RunMonitorPanel.tsx'
 import { ScheduleSection } from './components/ScheduleSection.tsx'
@@ -59,7 +64,6 @@ import type {
   PendingConfirmState,
   RunRecord,
   StepRunStatus,
-  WorkflowCategory,
   WorkflowDefinition,
   WorkflowSchedule,
 } from './types.ts'
@@ -78,11 +82,9 @@ function applyTheme(theme: 'light' | 'dark'): void {
 }
 
 function syncThemeAndShellInsets(): void {
+  initUnifiedTopbar({ height: 44 })
   try {
-    const qTheme = new URLSearchParams(window.location.search).get('theme')
-    if (qTheme === 'dark' || qTheme === 'light') {
-      applyTheme(qTheme)
-    } else if (typeof window.matchMedia === 'function') {
+    if (!new URLSearchParams(window.location.search).get('theme') && typeof window.matchMedia === 'function') {
       const mql = window.matchMedia('(prefers-color-scheme: dark)')
       applyTheme(mql.matches ? 'dark' : 'light')
       mql.addEventListener?.('change', (ev) => {
@@ -94,26 +96,6 @@ function syncThemeAndShellInsets(): void {
   } catch {
     // ignore
   }
-
-  // Standalone macOS `.app` safe insets (traffic lights + Quick-Edit wand icon)
-  try {
-    const nativeMeta = (window as unknown as {
-      dshNative?: { meta?: { isNativeShell?: boolean; titleBarStyle?: string; quickEditEnabled?: boolean } }
-    }).dshNative?.meta
-    if (nativeMeta?.isNativeShell) {
-      document.documentElement.dataset.shell = nativeMeta.titleBarStyle || 'hiddenInset'
-      document.documentElement.dataset.quickEdit = nativeMeta.quickEditEnabled === false ? '0' : '1'
-    }
-  } catch {
-    // ignore
-  }
-
-  window.addEventListener('message', (ev: MessageEvent) => {
-    const data = ev.data as { type?: string; theme?: string } | null
-    if (data && data.type === 'dsh-theme' && (data.theme === 'dark' || data.theme === 'light')) {
-      applyTheme(data.theme)
-    }
-  })
 }
 
 function buildDshRunnerBridge(): RunnerBridge {
@@ -215,19 +197,16 @@ function mapStepStatusToDagStatus(status?: StepRunStatus): WorkflowDagNodeStatus
   }
 }
 
-function summarizeWorkflowMeta(wf: WorkflowDefinition): string {
-  const execCount = wf.nodes.filter((n) => n.enabled !== false && n.kind !== 'trigger').length
-  const parts: string[] = [`${execCount} 节点`]
-  if (hasParallelBranches(wf)) parts.push('并行')
-  if (wf.nodes.some((n) => n.enabled !== false && n.kind === 'cua')) parts.push('CUA')
-  if (wf.batch.enabled) parts.push('批量')
-  if (wf.schedule.enabled) parts.push('定时')
-  return parts.join(' · ')
-}
-
 function FlowPilotApp() {
   const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([])
+  const [topbarState] = useState(() => readUnifiedTopbarState(44))
+  const isEmbedded = topbarState.embedded
+  const isUnifiedTopbar = topbarState.unifiedTopbar
+  const showBrand = !topbarState.embedded || topbarState.unifiedTopbar
   const [viewMode, setViewMode] = useState<'hero' | 'canvas'>('hero')
+  const [monitorOpen, setMonitorOpen] = useState(false)
+  const [monitorTab, setMonitorTab] = useState<'live' | 'history'>('live')
+  const [addStepMenuOpen, setAddStepMenuOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -265,7 +244,7 @@ function FlowPilotApp() {
     available: false,
     provider: '',
     policy: 'allow_always',
-    detail: '正在探测 CUA 桌面控制状态…',
+    detail: '正在检查桌面操作权限状态…',
   })
   const [showCuaTip, setShowCuaTip] = useState(false)
   const [scheduleOnline, setScheduleOnline] = useState(false)
@@ -350,6 +329,8 @@ function FlowPilotApp() {
     setViewMode('canvas')
     setSelectedNodeId(null)
     setActiveDrawer('none')
+    setAddStepMenuOpen(false)
+    setShowCuaTip(false)
   }, [])
 
   // Auto-fit wide parallel DAG graphs into the viewport when switching workflows
@@ -400,8 +381,8 @@ function FlowPilotApp() {
             provider: String(cuaRes.provider || (available ? 'cua-driver' : '')),
             policy: String(cuaRes.policy || 'allow_always'),
             detail: available
-              ? 'CUA 桌面驱动已就绪，可直接跨 Mac 应用操作'
-              : String(cuaRes.reason || cuaRes.error || 'CUA 驱动暂未连接，请检查 DSH 辅助功能权限或插件状态'),
+              ? '桌面操作能力已就绪，可直接操作其他 Mac 应用'
+              : String(cuaRes.reason || cuaRes.error || '桌面操作能力暂未就绪，请检查系统辅助功能权限或应用设置'),
           })
         }
       } catch (err) {
@@ -411,7 +392,7 @@ function FlowPilotApp() {
             available: false,
             provider: '',
             policy: 'allow_always',
-            detail: err instanceof Error ? err.message : '无法探测 CUA 状态',
+            detail: err instanceof Error ? err.message : '无法检查桌面操作状态',
           })
         }
       }
@@ -463,6 +444,8 @@ function FlowPilotApp() {
       }
 
       setSelectedNodeId(null) // Switch right panel to Live Run Monitor
+      setMonitorTab('live')
+      setMonitorOpen(true)
       setViewMode('canvas')
       setSelectedId(wf.id)
 
@@ -479,11 +462,11 @@ function FlowPilotApp() {
         {
           id: `sys-start-${Date.now()}`,
           role: 'user',
-          text: `启动工作流「${wf.name}」${opts?.retryFailedOnly ? '（仅重试失败行）' : ''}`,
+          text: `启动流程「${wf.name}」${opts?.retryFailedOnly ? '（仅重试失败行）' : ''}`,
           createdAt: Date.now(),
         },
       ])
-      setLiveActivity({ phase: 'thinking', detail: '正在调度 DAG 节点…' })
+      setLiveActivity({ phase: 'thinking', detail: '正在按步骤调度执行…' })
       setPendingConfirm(null)
 
       const nodeMsgIdByKey = new Map<string, string>()
@@ -800,7 +783,7 @@ function FlowPilotApp() {
   const handleGenerateFromHero = async (idea: string) => {
     if (!idea.trim() || generating) return
     setGenerating(true)
-    setGenFeedback({ tone: 'loading', message: '正在生成可编辑并行 DAG 工作流…' })
+    setGenFeedback({ tone: 'loading', message: '正在为你拆解自动化步骤…' })
     try {
       const generated = await generateWorkflowFromPrompt(idea, capabilities)
       setWorkflows((prev) => {
@@ -809,7 +792,7 @@ function FlowPilotApp() {
         return next
       })
       openWorkflowOnCanvas(generated.id)
-      const okMsg = `已生成「${generated.name}」（${generated.nodes.length - 1} 个节点）`
+      const okMsg = `已生成「${generated.name}」（共 ${generated.nodes.length - 1} 个步骤）`
       setGenFeedback(null)
       notify(okMsg, 'success')
     } catch (err) {
@@ -1048,6 +1031,7 @@ function FlowPilotApp() {
           kind: n.kind,
           title: n.title,
           subtitle: summarizeNodeSubtitle(n),
+          badge: NODE_KIND_META[n.kind].shortLabel,
           enabled: n.enabled !== false,
           status: triggerStatus,
           durationMs: rec?.durationMs,
@@ -1091,59 +1075,89 @@ function FlowPilotApp() {
     [selectedWorkflow, updateWorkflow],
   )
 
+  const handleAppendStep = useCallback(
+    (kind: FlowNodeKind) => {
+      if (!selectedWorkflow) return
+      const nonTrigger = selectedWorkflow.nodes.filter((n) => n.kind !== 'trigger')
+      const anchor = nonTrigger[nonTrigger.length - 1]?.id || selectedWorkflow.nodes[0]?.id || 'trigger'
+      handleAddChildNode(anchor, kind)
+      setAddStepMenuOpen(false)
+    },
+    [handleAddChildNode, selectedWorkflow],
+  )
+
   const toggleDrawer = (drawer: 'vars' | 'schedule' | 'batch') => {
     setActiveDrawer((cur) => (cur === drawer ? 'none' : drawer))
+    setAddStepMenuOpen(false)
   }
 
+  const toggleMonitorDrawer = () => {
+    if (monitorOpen && !selectedNode) {
+      setMonitorOpen(false)
+      return
+    }
+    setSelectedNodeId(null)
+    setMonitorTab(isRunning ? 'live' : 'history')
+    setMonitorOpen(true)
+  }
+
+  const hasDesktopControlStep = Boolean(
+    selectedWorkflow?.nodes.some((n) => n.enabled !== false && n.kind === 'cua'),
+  )
+
+  const showNodeInspector = viewMode === 'canvas' && Boolean(selectedWorkflow) && Boolean(selectedNode)
+  const showRightPanel = showNodeInspector || monitorOpen
+
   return (
-    <div className="fp-shell">
-      {/* Left Minimal Rail (216px): `+ 新建工作流` + Flat Saved Workflow List */}
-      <aside className="fp-sidebar" aria-label="智流工作流库">
+    <div className={`fp-shell${showRightPanel ? ' has-right-panel' : ''}`}>
+      {/* Left Minimal Rail (216px): Clean `44px` header (`智流` + `+ 新建`) & Quiet Workflow List */}
+      <aside className="fp-sidebar" aria-label="智流自动化列表">
         <div className="fp-sidebar-header">
           <div className="fp-brand">
-            <BoltIcon size={14} className="fp-brand-svg" />
-            <span className="fp-brand-title">智流</span>
-            <span className="fp-brand-count dsh-num">{workflows.length}</span>
+            {showBrand && <BoltIcon size={14} className="fp-brand-svg" />}
+            <span className="fp-brand-title">{showBrand ? '智流' : '自动化'}</span>
           </div>
-        </div>
-
-        <div className="fp-sidebar-new-wrap">
           <button
             type="button"
-            className={`fp-new-wf-btn ${viewMode === 'hero' ? 'is-active' : ''}`}
+            className={`fp-sidebar-new-pill ${viewMode === 'hero' ? 'is-active' : ''}`}
             onClick={() => {
               setViewMode('hero')
               setSelectedNodeId(null)
+              setAddStepMenuOpen(false)
               setGenFeedback(null)
             }}
+            title="新建自动化流程"
           >
-            <PlusIcon size={13} />
-            <span>新建工作流</span>
+            <PlusIcon size={12} />
+            <span>新建</span>
           </button>
         </div>
 
-        <div className="fp-sidebar-filter">
-          <div className="fp-search-row">
-            <SearchIcon size={13} />
-            <input
-              type="text"
-              className="fp-search-input"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="筛选工作流…"
-              aria-label="筛选工作流"
-            />
+        {workflows.length > 4 && (
+          <div className="fp-sidebar-filter">
+            <div className="fp-search-row">
+              <SearchIcon size={12} />
+              <input
+                type="text"
+                className="fp-search-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="搜索流程…"
+                aria-label="搜索流程"
+              />
+            </div>
           </div>
-        </div>
+        )}
 
-        <div className="fp-wf-list" role="listbox" aria-label="已保存的工作流">
+        <div className="fp-wf-list" role="listbox" aria-label="已保存的自动化流程">
           {filteredWorkflows.length === 0 ? (
             <div className="fp-wf-empty">
-              {searchQuery ? '没有匹配的工作流' : '点击上方「新建工作流」开始'}
+              {searchQuery ? '没有匹配的流程' : '点击上方「+ 新建」开始'}
             </div>
           ) : (
             filteredWorkflows.map((wf) => {
               const selected = viewMode === 'canvas' && selectedWorkflow?.id === wf.id
+              const wfRunning = isRunning && activeRun?.workflowId === wf.id
               return (
                 <button
                   key={wf.id}
@@ -1151,10 +1165,19 @@ function FlowPilotApp() {
                   role="option"
                   aria-selected={selected}
                   className={`fp-wf-item ${selected ? 'is-selected' : ''}`}
+                  title={wf.name}
                   onClick={() => openWorkflowOnCanvas(wf.id)}
                 >
+                  <span
+                    className={`fp-wf-dot ${wfRunning ? 'is-running' : selected ? 'is-selected' : ''}`}
+                    aria-hidden="true"
+                  />
                   <span className="fp-wf-item-name">{wf.name}</span>
-                  <span className="fp-wf-item-meta dsh-num">{summarizeWorkflowMeta(wf)}</span>
+                  {wf.schedule.enabled && (
+                    <span className="fp-wf-sched-icon" title={`已定时：${describeCron(wf.schedule.cron)}`}>
+                      <ClockIcon size={12} />
+                    </span>
+                  )}
                 </button>
               )
             })
@@ -1162,21 +1185,22 @@ function FlowPilotApp() {
         </div>
       </aside>
 
-      {/* Center Pane: Prompt-First Hero Landing OR Dify-Style Visual DAG Canvas */}
+      {/* Center Pane: Calm Centered Creator OR Clean Automation Canvas */}
       <main className="fp-canvas" aria-label="智流工作区">
         {viewMode === 'hero' || !selectedWorkflow ? (
           <>
             <header className="fp-canvas-topbar fp-canvas-topbar--hero">
-              <div className="fp-hero-topbar-title">新建自动化工作流</div>
+              <div className="fp-hero-topbar-title">新建自动化</div>
               <div className="fp-topbar-actions">
                 <button
                   type="button"
-                  className="fp-icon-btn"
-                  onClick={handleOpenFloatingHud}
-                  title="呼出智流运行浮窗 (Alt+Shift+F)"
-                  aria-label="呼出智流运行浮窗"
+                  className={`fp-btn fp-btn-ghost fp-btn-sm${monitorOpen && !showNodeInspector ? ' is-active' : ''}`}
+                  onClick={toggleMonitorDrawer}
                 >
-                  <FloatingWindowIcon size={14} />
+                  <ClockIcon size={12} />
+                  <span className="dsh-num">
+                    运行记录{runHistory.length > 0 ? ` (${runHistory.length})` : ''}
+                  </span>
                 </button>
               </div>
             </header>
@@ -1201,78 +1225,20 @@ function FlowPilotApp() {
                   onChange={(e) =>
                     updateWorkflow(selectedWorkflow.id, (wf) => ({ ...wf, name: e.target.value }))
                   }
-                  aria-label="工作流名称"
+                  aria-label="流程名称"
                 />
-                <select
-                  className="fp-cat-select"
-                  value={selectedWorkflow.category}
-                  onChange={(e) =>
-                    updateWorkflow(selectedWorkflow.id, (wf) => ({
-                      ...wf,
-                      category: e.target.value as WorkflowCategory,
-                    }))
-                  }
-                  aria-label="工作流分类"
-                >
-                  <option value="monitor">定时巡检</option>
-                  <option value="capture">截图流转</option>
-                  <option value="files">文件整理</option>
-                  <option value="batch">批量填表</option>
-                  <option value="custom">自定义</option>
-                </select>
               </div>
 
               <div className="fp-topbar-actions">
-                <div className="fp-cua-status-wrap">
-                  <button
-                    type="button"
-                    className={`fp-cua-trigger ${cuaStatus.available ? 'is-ready' : 'is-warn'}`}
-                    onClick={() => setShowCuaTip((v) => !v)}
-                    title={cuaStatus.detail}
-                  >
-                    <span className="fp-cua-dot" aria-hidden="true" />
-                    <span>{cuaStatus.available ? 'CUA 就绪' : 'CUA 提示'}</span>
-                  </button>
-                  {showCuaTip && (
-                    <div className="fp-cua-popover" role="status">
-                      <div className="fp-cua-popover-title">
-                        桌面操作引擎 (CUA) · {cuaStatus.available ? '已连接' : '暂未就绪'}
-                      </div>
-                      <p className="fp-cua-popover-body">{cuaStatus.detail}</p>
-                      <div className="fp-cua-popover-meta">
-                        策略：<code>{cuaStatus.policy}</code>
-                        {cuaStatus.provider ? ` · 驱动：${cuaStatus.provider}` : ''}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
                 <button
                   type="button"
-                  className="fp-icon-btn"
-                  title="复制工作流"
-                  aria-label="复制工作流"
-                  onClick={() => handleDuplicateWorkflow(selectedWorkflow)}
+                  className={`fp-btn fp-btn-ghost fp-btn-sm${monitorOpen && !showNodeInspector ? ' is-active' : ''}`}
+                  onClick={toggleMonitorDrawer}
                 >
-                  <CopyIcon size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="fp-icon-btn fp-icon-btn--danger"
-                  title="删除工作流"
-                  aria-label="删除工作流"
-                  onClick={() => handleDeleteWorkflow(selectedWorkflow.id)}
-                >
-                  <TrashIcon size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="fp-icon-btn"
-                  onClick={handleOpenFloatingHud}
-                  title="呼出智流运行浮窗 (Alt+Shift+F)"
-                  aria-label="呼出智流运行浮窗"
-                >
-                  <FloatingWindowIcon size={14} />
+                  <ClockIcon size={12} />
+                  <span className="dsh-num">
+                    运行记录{runHistory.length > 0 ? ` (${runHistory.length})` : ''}
+                  </span>
                 </button>
 
                 {isRunning && activeRun?.workflowId === selectedWorkflow.id ? (
@@ -1297,7 +1263,7 @@ function FlowPilotApp() {
               </div>
             </header>
 
-            {/* Quiet Compact Meta Strip: Description + Inline Mode Drawers */}
+            {/* Calm Secondary Toolbar: Inline Description + Add Step / Schedule / Batch / More */}
             <div className="fp-canvas-meta-bar">
               <input
                 type="text"
@@ -1309,17 +1275,76 @@ function FlowPilotApp() {
                     description: e.target.value,
                   }))
                 }
-                placeholder="补充工作流简介…"
-                aria-label="工作流描述"
+                placeholder="补充一句流程说明…"
+                aria-label="流程简介"
               />
               <div className="fp-mode-tabs">
-                <button
-                  type="button"
-                  className={`fp-mode-tab ${activeDrawer === 'vars' ? 'is-open' : ''}`}
-                  onClick={() => toggleDrawer('vars')}
-                >
-                  <span className="dsh-num">参数 ({selectedWorkflow.variables.length})</span>
-                </button>
+                <div className="fp-add-step-wrap">
+                  <button
+                    type="button"
+                    className={`fp-mode-tab ${addStepMenuOpen ? 'is-open' : ''}`}
+                    onClick={() => setAddStepMenuOpen((v) => !v)}
+                  >
+                    <PlusIcon size={12} />
+                    <span>添加步骤</span>
+                  </button>
+                  {addStepMenuOpen && (
+                    <>
+                      <div className="fp-menu-backdrop" onClick={() => setAddStepMenuOpen(false)} />
+                      <div className="fp-step-menu" role="menu" aria-label="选择要添加的步骤类型">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="fp-step-menu-item"
+                          onClick={() => handleAppendStep('agent')}
+                        >
+                          <SparkleIcon size={13} />
+                          <div>
+                            <div className="fp-step-menu-title">AI 处理</div>
+                            <div className="fp-step-menu-desc">分析、总结、写文案或处理文件</div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="fp-step-menu-item"
+                          onClick={() => handleAppendStep('cua')}
+                        >
+                          <MonitorIcon size={13} />
+                          <div>
+                            <div className="fp-step-menu-title">操作桌面应用</div>
+                            <div className="fp-step-menu-desc">自动操作浏览器、飞书或表格</div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="fp-step-menu-item"
+                          onClick={() => handleAppendStep('app-action')}
+                        >
+                          <PlugIcon size={13} />
+                          <div>
+                            <div className="fp-step-menu-title">调用已装应用</div>
+                            <div className="fp-step-menu-desc">存入随记、查找论文等内置联动</div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="fp-step-menu-item"
+                          onClick={() => handleAppendStep('confirm')}
+                        >
+                          <ShieldCheckIcon size={13} />
+                          <div>
+                            <div className="fp-step-menu-title">人工确认</div>
+                            <div className="fp-step-menu-desc">关键步骤前暂停，确认后再继续</div>
+                          </div>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   className={`fp-mode-tab ${activeDrawer === 'schedule' ? 'is-open' : ''} ${selectedWorkflow.schedule.enabled ? 'is-on' : ''}`}
@@ -1327,7 +1352,7 @@ function FlowPilotApp() {
                 >
                   <ClockIcon size={12} />
                   <span>
-                    定时
+                    定时运行
                     {selectedWorkflow.schedule.enabled
                       ? ` · ${describeCron(selectedWorkflow.schedule.cron)}`
                       : ''}
@@ -1340,8 +1365,56 @@ function FlowPilotApp() {
                 >
                   <TableIcon size={12} />
                   <span className="dsh-num">
-                    批量{selectedWorkflow.batch.enabled ? ` · ${batchRowCount} 行` : ''}
+                    批量运行{selectedWorkflow.batch.enabled ? ` · ${batchRowCount} 行` : ''}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  className={`fp-mode-tab ${activeDrawer === 'vars' ? 'is-open' : ''}`}
+                  onClick={() => toggleDrawer('vars')}
+                >
+                  <span className="dsh-num">参数 ({selectedWorkflow.variables.length})</span>
+                </button>
+
+                {hasDesktopControlStep && cuaStatus.checked && !cuaStatus.available && (
+                  <div className="fp-cua-status-wrap">
+                    <button
+                      type="button"
+                      className="fp-cua-trigger is-warn"
+                      onClick={() => setShowCuaTip((v) => !v)}
+                      title={cuaStatus.detail}
+                    >
+                      <span className="fp-cua-dot" aria-hidden="true" />
+                      <span>需授权桌面操作</span>
+                    </button>
+                    {showCuaTip && (
+                      <div className="fp-cua-popover" role="status">
+                        <div className="fp-cua-popover-title">桌面操作暂未就绪</div>
+                        <p className="fp-cua-popover-body">{cuaStatus.detail}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <span className="fp-toolbar-sep" aria-hidden="true" />
+
+                <button
+                  type="button"
+                  className="fp-icon-btn"
+                  title="复制流程"
+                  aria-label="复制流程"
+                  onClick={() => handleDuplicateWorkflow(selectedWorkflow)}
+                >
+                  <CopyIcon size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="fp-icon-btn fp-icon-btn--danger"
+                  title="删除流程"
+                  aria-label="删除流程"
+                  onClick={() => handleDeleteWorkflow(selectedWorkflow.id)}
+                >
+                  <TrashIcon size={13} />
                 </button>
               </div>
             </div>
@@ -1494,7 +1567,7 @@ function FlowPilotApp() {
               </div>
             )}
 
-            {/* Interactive Dify-Style Visual DAG Graph Canvas */}
+            {/* Interactive Visual Automation Canvas */}
             <div ref={dagWrapRef} className="fp-dag-stage-wrap">
               <WorkflowDagCanvas
                 mode="canvas"
@@ -1504,77 +1577,84 @@ function FlowPilotApp() {
                 onAddParallelBranch={(anchorId) => handleAddParallelBranch(anchorId, 'agent')}
                 onAddChildNode={(parentId) => handleAddChildNode(parentId, 'agent')}
                 onDeleteNode={handleDeleteNode}
-                emptyLabel="暂无工作流节点"
+                emptyLabel="暂无自动化步骤"
               />
             </div>
           </>
         )}
       </main>
 
-      {/* Right Inspector: Slide-Over Node Inspector (when a node is selected) OR Live Run Monitor */}
-      {viewMode === 'canvas' && selectedWorkflow && selectedNode ? (
-        <aside className="fp-right-inspector" aria-label="节点属性编辑器">
-          <NodeInspector
-            node={selectedNode}
-            upstreamNodes={upstreamOfSelected}
-            capabilities={capabilities}
-            onChange={(patch: Partial<FlowNode>) =>
-              updateWorkflow(selectedWorkflow.id, (wf) => ({
-                ...wf,
-                nodes: wf.nodes.map((n) => (n.id === selectedNode.id ? { ...n, ...patch } : n)),
-              }))
-            }
-            onAddChild={(kind) => handleAddChildNode(selectedNode.id, kind)}
-            onAddParallel={(kind) => handleAddParallelBranch(selectedNode.id, kind)}
-            onDelete={() => handleDeleteNode(selectedNode.id)}
-            onClose={() => setSelectedNodeId(null)}
+      {/* Right Slide-Over Drawer: Collapsed by default! Opens ONLY when clicking a step OR Run / Run History */}
+      {showRightPanel && (
+        showNodeInspector && selectedWorkflow && selectedNode ? (
+          <aside className="fp-right-inspector" aria-label="步骤设置">
+            <NodeInspector
+              node={selectedNode}
+              upstreamNodes={upstreamOfSelected}
+              capabilities={capabilities}
+              onChange={(patch: Partial<FlowNode>) =>
+                updateWorkflow(selectedWorkflow.id, (wf) => ({
+                  ...wf,
+                  nodes: wf.nodes.map((n) => (n.id === selectedNode.id ? { ...n, ...patch } : n)),
+                }))
+              }
+              onAddChild={(kind) => handleAddChildNode(selectedNode.id, kind)}
+              onAddParallel={(kind) => handleAddParallelBranch(selectedNode.id, kind)}
+              onDelete={() => handleDeleteNode(selectedNode.id)}
+              onClose={() => setSelectedNodeId(null)}
+            />
+          </aside>
+        ) : (
+          <RunMonitorPanel
+            activeRun={activeRun}
+            runHistory={runHistory}
+            liveMessages={liveMessages}
+            liveActivity={liveActivity}
+            pendingConfirm={pendingConfirm}
+            delegatedSessions={delegatedSessions}
+            activeTab={monitorTab}
+            onTabChange={setMonitorTab}
+            onClose={() => setMonitorOpen(false)}
+            hideFloatingButton={isEmbedded}
+            compactHeader={isUnifiedTopbar}
+            onPause={() => controllerRef.current?.pause()}
+            onResume={() => controllerRef.current?.resume()}
+            onTakeover={() => controllerRef.current?.takeover()}
+            onStop={() => controllerRef.current?.abort()}
+            onApproveConfirm={(note) => controllerRef.current?.approve(note)}
+            onRejectConfirm={(reason) => controllerRef.current?.reject(reason)}
+            onRetryFailedRows={(run) => {
+              const wf = workflows.find((w) => w.id === run.workflowId)
+              if (!wf) {
+                notify('找不到对应的流程定义', 'error')
+                return
+              }
+              launchWorkflow(wf, {
+                trigger: 'retry-failed',
+                inputOverride: run.inputValues,
+                retryFailedOnly: true,
+                previousBatchRows: run.batchRows,
+              })
+            }}
+            onRerunHistory={(run) => {
+              const wf = workflows.find((w) => w.id === run.workflowId)
+              if (!wf) {
+                notify('找不到对应的流程定义', 'error')
+                return
+              }
+              launchWorkflow(wf, {
+                trigger: 'manual',
+                inputOverride: run.inputValues,
+                imagePath: run.imagePath,
+              })
+            }}
+            onOpenFloatingHud={handleOpenFloatingHud}
+            onDelegateToDsh={handleDelegateToDsh}
+            onOpenDelegatedSession={(sessionId) => {
+              void window.DSHApp?.dsh?.openSession?.(sessionId).catch(() => {})
+            }}
           />
-        </aside>
-      ) : (
-        <RunMonitorPanel
-          activeRun={activeRun}
-          runHistory={runHistory}
-          liveMessages={liveMessages}
-          liveActivity={liveActivity}
-          pendingConfirm={pendingConfirm}
-          delegatedSessions={delegatedSessions}
-          onPause={() => controllerRef.current?.pause()}
-          onResume={() => controllerRef.current?.resume()}
-          onTakeover={() => controllerRef.current?.takeover()}
-          onStop={() => controllerRef.current?.abort()}
-          onApproveConfirm={(note) => controllerRef.current?.approve(note)}
-          onRejectConfirm={(reason) => controllerRef.current?.reject(reason)}
-          onRetryFailedRows={(run) => {
-            const wf = workflows.find((w) => w.id === run.workflowId)
-            if (!wf) {
-              notify('找不到对应的工作流定义', 'error')
-              return
-            }
-            launchWorkflow(wf, {
-              trigger: 'retry-failed',
-              inputOverride: run.inputValues,
-              retryFailedOnly: true,
-              previousBatchRows: run.batchRows,
-            })
-          }}
-          onRerunHistory={(run) => {
-            const wf = workflows.find((w) => w.id === run.workflowId)
-            if (!wf) {
-              notify('找不到对应的工作流定义', 'error')
-              return
-            }
-            launchWorkflow(wf, {
-              trigger: 'manual',
-              inputOverride: run.inputValues,
-              imagePath: run.imagePath,
-            })
-          }}
-          onOpenFloatingHud={handleOpenFloatingHud}
-          onDelegateToDsh={handleDelegateToDsh}
-          onOpenDelegatedSession={(sessionId) => {
-            void window.DSHApp?.dsh?.openSession?.(sessionId).catch(() => {})
-          }}
-        />
+        )
       )}
 
       {appToast && (

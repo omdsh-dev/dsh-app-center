@@ -1,13 +1,13 @@
 /**
  * Home / App Library (`AppList.tsx`):
- * - Borderless top bar: title (+ count when populated) on left;
- *   soft subtle search, `安装` external installer trigger, blue `+ 新建`, quiet `⚙` settings on right.
- * - Active Build Banner (`2f`) at top whenever builds are running.
- * - Empty State: Instant Studio (`IdeaComposer`) + Built-in Recommended Apps (`BuiltinAppsSection`)
+ * Clean 2-tab segmented switcher in the borderless top bar:
+ * - `我的应用` (`my-apps`): Only shows installed apps in calm shadow-ring cards
+ *   (squircle icon + title + concise description + primary Open/Summon CTA +
+ *   subtle Settings gear / Edit / Chat modify + pending upgrade badge).
+ *   Empty state shows Instant Studio (`IdeaComposer`) + clear CTA to browse `发现`
  *   + 4 tactile macOS desktop preview starters (`StarterPreviewGrid`).
- * - Populated State: 2-column grid of shadow-ring app cards with display-mode badges,
- *   smart primary/secondary CTAs (sidebar vs standalone `.app`), quick Edit button,
- *   read-only AI capability chips, plus Built-in Recommended Apps section below.
+ * - `发现` (`discover`): Flagship 6 recommended built-in apps showcase with miniature
+ *   previews, toggle to hide already-installed apps, and Open / Update / Install actions.
  */
 import React, { useMemo, useState } from 'react'
 import { BuiltinAppsSection } from './BuiltinAppsSection'
@@ -25,6 +25,8 @@ import {
   PlusIcon,
   QuietSpinner,
   SearchIcon,
+  SlidersIcon,
+  SparklesIcon,
 } from './icons'
 import { IdeaComposer } from './IdeaComposer'
 import { PermissionBanner } from './PermissionBanner'
@@ -43,6 +45,8 @@ import {
   type SpeechBridge,
   type TranslateFn,
 } from './types'
+
+export type HomeTab = 'my-apps' | 'discover'
 
 export interface AppListProps {
   modelBridge?: ModelBridge
@@ -112,6 +116,8 @@ export function AppList({
   onOpenSmartApp,
   onResolveApproval,
 }: AppListProps) {
+  const [activeTab, setActiveTab] = useState<HomeTab>('my-apps')
+  const [hideInstalled, setHideInstalled] = useState(false)
   const [search, setSearch] = useState('')
   const [busyAppId, setBusyAppId] = useState<string | null>(null)
   const [instantIdea, setInstantIdea] = useState('')
@@ -119,7 +125,6 @@ export function AppList({
   const [skipSelfVerify, setSkipSelfVerify] = useState<boolean>(() => {
     try {
       const saved = window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY)
-      // Speed default: auto-verify OFF -> skipSelfVerify = true unless explicitly enabled
       return saved !== 'true'
     } catch {
       return true
@@ -186,6 +191,11 @@ export function AppList({
     onEditApp(app)
   }
 
+  const handleOpenSettingsDetail = (event: React.MouseEvent, app: AppSummary) => {
+    event.stopPropagation()
+    onOpenDetail(app.id)
+  }
+
   const handleIterate = (event: React.MouseEvent, app: AppSummary) => {
     event.stopPropagation()
     onIterateApp(app)
@@ -203,10 +213,11 @@ export function AppList({
   }
 
   const hasApps = apps.length > 0
+  const showSearch = activeTab === 'discover' || hasApps
 
   return (
     <div className="dsh-app-center-view">
-      {/* Full-Bleed Borderless Top Bar */}
+      {/* Full-Bleed Borderless Top Bar with 2-Tab Segmented Switcher */}
       <header className="dsh-app-center-topbar" data-window-drag="">
         <div className="dsh-app-center-topbar-left">
           <h1
@@ -217,15 +228,47 @@ export function AppList({
           >
             {t('title')}
           </h1>
-          {hasApps && (
-            <span className="dsh-app-center-title-count dsh-app-center-num">
-              {apps.length}
-            </span>
-          )}
+
+          <div
+            className="dsh-app-center-mode-switch dsh-app-center-home-tabs"
+            role="tablist"
+            aria-label={t('title')}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'my-apps'}
+              aria-pressed={activeTab === 'my-apps'}
+              className="dsh-app-center-mode-option"
+              onClick={() => setActiveTab('my-apps')}
+            >
+              <span>{t('homeTabMyApps')}</span>
+              {hasApps && (
+                <span className="dsh-app-center-home-tab-count dsh-app-center-num">
+                  {apps.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'discover'}
+              aria-pressed={activeTab === 'discover'}
+              className="dsh-app-center-mode-option"
+              onClick={() => setActiveTab('discover')}
+            >
+              <span>{t('homeTabDiscover')}</span>
+              {builtins.length > 0 && (
+                <span className="dsh-app-center-home-tab-count dsh-app-center-num">
+                  {builtins.length}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
         <div className="dsh-app-center-topbar-right">
-          {hasApps && (
+          {showSearch && (
             <div className="dsh-app-center-search">
               <SearchIcon size={13} className="dsh-app-center-search-icon" />
               <input
@@ -259,16 +302,14 @@ export function AppList({
             <span>{t('installApp')}</span>
           </button>
 
-          {hasApps && (
-            <button
-              type="button"
-              className="dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm"
-              onClick={() => onStartCreate()}
-            >
-              <PlusIcon size={13} />
-              <span>{t('newApp')}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm"
+            onClick={() => onStartCreate()}
+          >
+            <PlusIcon size={13} />
+            <span>{t('newApp')}</span>
+          </button>
 
           <button
             type="button"
@@ -285,7 +326,13 @@ export function AppList({
       </header>
 
       <div className="dsh-app-center-scroll">
-        <div className={hasApps ? 'dsh-app-center-container' : 'dsh-app-center-container-narrow'}>
+        <div
+          className={
+            activeTab === 'my-apps' && !hasApps
+              ? 'dsh-app-center-container-narrow'
+              : 'dsh-app-center-container'
+          }
+        >
           {renderSlot?.('app-center.home.banner', {})}
 
           <PermissionBanner
@@ -351,13 +398,55 @@ export function AppList({
             </div>
           )}
 
-          {loading && !hasApps ? (
+          {activeTab === 'discover' ? (
+            /* Tab 2: Discover Showcase */
+            <div className="dsh-app-center-discover-view">
+              <div className="dsh-app-center-discover-bar">
+                <div>
+                  <h2 className="dsh-app-center-section-title">{t('builtinSectionHeading')}</h2>
+                  <p className="dsh-app-center-section-sub">{t('builtinSectionSubtitle')}</p>
+                </div>
+
+                {hasApps && (
+                  <label className="dsh-app-center-switch-field">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={hideInstalled}
+                      aria-label={t('discoverFilterHideInstalled')}
+                      className="dsh-app-center-switch"
+                      onClick={() => setHideInstalled((prev) => !prev)}
+                    >
+                      <span className="dsh-app-center-switch-thumb" aria-hidden="true" />
+                    </button>
+                    <span className="dsh-app-center-switch-label">
+                      {t('discoverFilterHideInstalled')}
+                    </span>
+                  </label>
+                )}
+              </div>
+
+              <BuiltinAppsSection
+                t={t}
+                builtins={builtins}
+                installedApps={apps}
+                busyId={busyBuiltinId}
+                hideHeader={true}
+                hideInstalled={hideInstalled}
+                searchQuery={search}
+                onShowAllInstalled={() => setHideInstalled(false)}
+                onClearSearch={() => setSearch('')}
+                onInstall={onInstallBuiltin}
+                onOpenApp={onOpenSmartApp}
+              />
+            </div>
+          ) : loading && !hasApps ? (
             <div className="dsh-app-center-loading-state">
               <QuietSpinner size={16} />
               <span>{t('loadingApps')}</span>
             </div>
           ) : !hasApps ? (
-            /* Empty State = Instant Studio + Built-in Recommended Apps + Tactile Desktop Previews */
+            /* Tab 1 Empty State: Instant Studio + Clear CTA to browse Discover + Starters */
             <div className="dsh-app-center-instant-studio">
               <div className="dsh-app-center-instant-hero">
                 <h2 className="dsh-app-center-instant-heading">{t('emptyStudioHeading')}</h2>
@@ -383,20 +472,25 @@ export function AppList({
                 extraNode={renderSlot?.('app-center.create.composer.extra', {})}
               />
 
-              <BuiltinAppsSection
-                t={t}
-                builtins={builtins}
-                installedApps={apps}
-                busyId={busyBuiltinId}
-                onInstall={onInstallBuiltin}
-                onOpenApp={onOpenSmartApp}
-              />
+              {builtins.length > 0 && (
+                <div className="dsh-app-center-discover-cta-row">
+                  <button
+                    type="button"
+                    className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-md"
+                    onClick={() => setActiveTab('discover')}
+                  >
+                    <SparklesIcon size={14} />
+                    <span>{t('discoverBrowseAction')}</span>
+                  </button>
+                </div>
+              )}
 
               <StarterPreviewGrid t={t} onSelectIdea={(idea) => onStartCreate(idea)} />
 
               {renderSlot?.('app-center.home.sections', {})}
             </div>
           ) : (
+            /* Tab 1 Populated State: Clean Calm Installed App Cards ONLY */
             <div className="dsh-app-center-library-stack">
               {filteredApps.length === 0 ? (
                 <div className="dsh-app-center-search-empty">
@@ -410,15 +504,18 @@ export function AppList({
                   </button>
                 </div>
               ) : (
-                /* Populated State = 2-Column Shadow-Ring App Library */
                 <div className="dsh-app-center-app-grid">
                   {filteredApps.map((app) => {
                     const iconUrl = resolveAppIconUrl(app)
                     const mode = app.displayMode ?? 'app'
                     const isFloating = mode === 'floating'
-                    const canSidebar = !isFloating && app.hasMainView !== false && (mode === 'sidebar' || mode === 'both')
+                    const canSidebar =
+                      !isFloating && app.hasMainView !== false && (mode === 'sidebar' || mode === 'both')
                     const canStandalone = !isFloating && (mode === 'app' || mode === 'both')
                     const isBusy = busyAppId === app.id
+                    const hasPendingUpgrade = Boolean(
+                      app.pendingUpgrade && !app.pendingUpgrade.dismissed,
+                    )
 
                     return (
                       <article
@@ -447,8 +544,18 @@ export function AppList({
                                   aria-label={t('runningBadge')}
                                 />
                               )}
+                              {hasPendingUpgrade && (
+                                <span className="dsh-app-center-pill" data-tone="business">
+                                  <SparklesIcon size={10} />
+                                  <span>{t('myAppsPendingUpgradeBadge')}</span>
+                                </span>
+                              )}
                             </div>
-                            <p className="dsh-app-center-app-desc" title={app.description} style={{ margin: '2px 0 0' }}>
+                            <p
+                              className="dsh-app-center-app-desc"
+                              title={app.description}
+                              style={{ margin: '2px 0 0' }}
+                            >
                               {app.description || t('noDescription')}
                             </p>
                           </div>
@@ -484,7 +591,7 @@ export function AppList({
                             >
                               <PlayIcon size={11} />
                               <span>
-                                {isBusy ? t('openingApp') : (app.running ? t('focusApp') : t('openApp'))}
+                                {isBusy ? t('openingApp') : app.running ? t('focusApp') : t('openApp')}
                               </span>
                             </button>
                           )}
@@ -541,6 +648,16 @@ export function AppList({
                               type="button"
                               className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm dsh-app-center-button-icon"
                               disabled={isBusy}
+                              aria-label={t('myAppsSettingsBtn')}
+                              title={t('myAppsSettingsBtn')}
+                              onClick={(e) => handleOpenSettingsDetail(e, app)}
+                            >
+                              <SlidersIcon size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm dsh-app-center-button-icon"
+                              disabled={isBusy}
                               aria-label={t('editAppAction')}
                               title={t('editAppAction')}
                               onClick={(e) => handleEdit(e, app)}
@@ -567,17 +684,6 @@ export function AppList({
                     )
                   })}
                 </div>
-              )}
-
-              {!search.trim() && (
-                <BuiltinAppsSection
-                  t={t}
-                  builtins={builtins}
-                  installedApps={apps}
-                  busyId={busyBuiltinId}
-                  onInstall={onInstallBuiltin}
-                  onOpenApp={onOpenSmartApp}
-                />
               )}
 
               {renderSlot?.('app-center.home.sections', {})}

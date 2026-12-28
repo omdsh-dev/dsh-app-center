@@ -1,16 +1,23 @@
 /**
- * 实战演练 (`rehearsal-coach` v1.0.0) — Main Workspace Entry (`ui/index.html` -> `ui/dist/main.js`).
+ * 实战演练 (`rehearsal-coach`) — Project-Based Main Workspace Entry (`ui/index.html` -> `ui/dist/main.js`).
  *
- * Apple / Craft / Linear studio layout:
- *   - Single slim 44px topbar with integrated flat segmented mode switcher (模拟面试 | PPT 彩排 | 汇报 / 谈判)
- *   - Two calm hairline-separated studio panes (Left Material/Slide Stage + Right ResizablePanel Live Voice Coach)
- *   - Clean editorial Post-Session Scorecard (GenUI 5-dim radar + pacing + flat turn-by-turn upgrade diffs)
- *   - Full real capabilities: Helper STT waveform, DSH TTS instant-interrupt, CUA live Keynote/PPT slide sync,
- *     Tier-2 hidden `ptc` Agent repo grill, 随记 search/save, DSH delegation, `startRehearsal` ui-rpc.
+ * Clean 3-View Project Architecture:
+ *   - View 1 (`hub`): 「演练项目」大厅 (default landing screen, seeded with 3 built-in starter demo projects)
+ *   - Guided 2-Step 「新建演练项目」 Wizard Modal (Scenario + Material Import or 1-click Built-in Sample)
+ *   - View 2 (`room`): Focused 2-Pane 「演练室」 (Left Material/Slide Stage + Right ResizablePanel AI Coach)
+ *   - View 3 (`scorecard`): Post-Rehearsal Editorial GenUI 5-Dimension Scorecard
+ *
+ * Preserves 100% of real backend capabilities:
+ *   - Helper zero-TCC STT waveform + DSH remote TTS instant barge-in
+ *   - CUA live Keynote/PowerPoint slide tracking
+ *   - Tier-2 hidden `ptc` Agent repo grill
+ *   - Cross-app 随记 search/save + DSH deep delegation
+ *   - Floating teleprompter HUD bidirectional sync (`ui/floating.html`)
+ *   - Exposed capabilities `listReports` (headless) & `startRehearsal` (ui-rpc)
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ResizablePanel } from '@deepseek-ai/dsh-app-ui'
+import { ResizablePanel, initUnifiedTopbar, readUnifiedTopbarState } from '@deepseek-ai/dsh-app-ui'
 import {
   analyzeSpeechTurn,
   computeLiveMicroHint,
@@ -27,17 +34,23 @@ import {
   saveReportToSuiji,
   searchSuijiNotes,
   summarizeSlideFrameWithVision,
-  type SuijiNoteSearchItem,
 } from './coach-engine.ts'
+import { EditMaterialModal } from './components/EditMaterialModal.tsx'
 import { HistoryDrawer } from './components/HistoryDrawer.tsx'
 import { MaterialStage } from './components/MaterialStage.tsx'
+import {
+  NewProjectWizardModal,
+  type ParsedImportedDocument,
+} from './components/NewProjectWizardModal.tsx'
+import { ProjectHubView } from './components/ProjectHubView.tsx'
 import { ScorecardView } from './components/ScorecardView.tsx'
 import { StrategyEditorModal } from './components/StrategyEditorModal.tsx'
 import { VoiceCoachPanel } from './components/VoiceCoachPanel.tsx'
 import type { DshDelegatedSession } from './env.d.ts'
 import {
+  ArrowLeftIcon,
   BriefcaseIcon,
-  FloatingPillIcon,
+  EditPenIcon,
   HistoryClockIcon,
   PitchIcon,
   PresentationIcon,
@@ -49,9 +62,19 @@ import {
   parsePptxBytes,
 } from './pptx-parser.ts'
 import {
+  MODE_META,
+  cloneStarterDemoProjects,
+  createProjectFromDraft,
+  createSessionForProject,
+  upsertProjectList,
+  type CreateProjectDraft,
+} from './projects.ts'
+import {
+  loadPersistedProjects,
   loadPersistedSessions,
   loadPersistedStrategies,
   publishFloatingSyncState,
+  savePersistedProjects,
   savePersistedSessions,
   savePersistedStrategies,
   subscribeFloatingCommands,
@@ -66,6 +89,7 @@ import {
 import type {
   RehearsalLanguage,
   RehearsalMode,
+  RehearsalProject,
   RehearsalSessionRecord,
   RehearsalStrategy,
   RehearsalTurn,
@@ -76,72 +100,8 @@ import type {
 
 const WAVE_BAR_COUNT = 18
 
-const DEFAULT_OUTLINE_BY_MODE: Record<RehearsalMode, { title: string; material: string }> = {
-  interview: {
-    title: '高级工程架构模拟面试',
-    material: [
-      '# 核心经历摘要',
-      '- 主导核心工作台前端与本地 Bridge 通信重构，将首屏加载耗时降低 48%，弱网断线重连成功率提升至 99.7%。',
-      '- 设计多源插件权限隔离机制（headless 子进程沙箱 + ui-rpc 唤醒），保障跨应用调用零阻塞与可控审计。',
-      '- 负责高并发流式 AI 响应队列调度，在 20 并发下将 P95 延迟稳定控制在 1.4s 内。',
-    ].join('\n'),
-  },
-  presentation: {
-    title: 'Q3 产品架构升级 Keynote 彩排',
-    material: [
-      '## 第1页：现状痛点与演进目标 (45s)',
-      '- 传统孤立工具频繁切换上下文，知识沉淀与执行割裂',
-      '- 目标：打造桌面原生、语音+视觉驱动的一体化工作台',
-      '备注：开场 15 秒用真实卡顿场景抓住听众注意力',
-      '---',
-      '## 第2页：核心技术架构与性能收益 (60s)',
-      '- 两层 AI 分流：无状态直连毫秒级响应，复杂任务交由隐藏 Agent',
-      '- 单一 Helper 常驻承载语音与屏幕捕获，零重复授权打扰',
-      '备注：重点讲清楚为什么不用一套 Agent 跑所有任务',
-      '---',
-      '## 第3页：落地路线图与风险对冲 (50s)',
-      '- 4 周完成 4 个旗舰场景交付与全量自动化验收',
-      '- 关键风险：跨应用权限边界与低延迟语音打断体验',
-    ].join('\n'),
-  },
-  pitch: {
-    title: '年度重点项目立项评审汇报',
-    material: [
-      '# 提案背景与核心诉求',
-      '- 申请 3 人·月研发预算，落地 AI 辅助研发与演示自动化平台。',
-      '- 预期收益：研发方案评审准备耗时减少 45%，跨团队知识复用率提升 2 倍。',
-      '- 风险与兜底：分两阶段灰度上线，第 4 周可验证首批真实团队留存指标。',
-    ].join('\n'),
-  },
-}
-
 function createId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
-}
-
-function createFreshSession(mode: RehearsalMode = 'interview'): RehearsalSessionRecord {
-  const preset = DEFAULT_OUTLINE_BY_MODE[mode]
-  const slides = mode === 'presentation' ? parseSlideOutline(preset.material) : []
-  const talkingPoints = extractTalkingPoints(preset.material, slides)
-  const now = new Date().toISOString()
-  return {
-    id: createId('rc'),
-    title: preset.title,
-    mode,
-    role: mode === 'interview' ? '前端架构' : '',
-    strictness: 'senior',
-    language: 'zh',
-    stakeholder: mode === 'pitch' ? '技术评审委员会' : '资深面试官',
-    materialTitle: mode === 'presentation' ? '示例演讲大纲' : mode === 'interview' ? '示例简历摘要' : '示例立项背景',
-    materialText: preset.material,
-    slides,
-    talkingPoints,
-    turns: [],
-    durationSec: 0,
-    createdAt: now,
-    updatedAt: now,
-    scorecard: null,
-  }
 }
 
 function applyTheme(theme: 'light' | 'dark'): void {
@@ -150,26 +110,12 @@ function applyTheme(theme: 'light' | 'dark'): void {
 }
 
 function initNativeShellInsets(): void {
-  try {
-    const meta = window.dshNative?.meta
-    if (meta?.isNativeShell) {
-      document.documentElement.dataset.shell = meta.titleBarStyle || 'hiddenInset'
-      document.documentElement.dataset.quickEdit = meta.quickEditEnabled === false ? '0' : '1'
-      if (typeof meta.titleBarHeight === 'number' && meta.titleBarHeight > 0) {
-        document.documentElement.style.setProperty('--dsh-titlebar-height', `${meta.titleBarHeight}px`)
-      }
-    }
-  } catch {
-    // ignore
-  }
+  initUnifiedTopbar({ height: 44 })
 }
 
 function initThemeSync(): void {
   try {
-    const qTheme = new URLSearchParams(window.location.search).get('theme')
-    if (qTheme === 'dark' || qTheme === 'light') {
-      applyTheme(qTheme)
-    } else if (typeof window.matchMedia === 'function') {
+    if (!new URLSearchParams(window.location.search).get('theme') && typeof window.matchMedia === 'function') {
       const mql = window.matchMedia('(prefers-color-scheme: dark)')
       applyTheme(mql.matches ? 'dark' : 'light')
       mql.addEventListener?.('change', (ev) => {
@@ -181,12 +127,6 @@ function initThemeSync(): void {
   } catch {
     // ignore
   }
-  window.addEventListener('message', (ev: MessageEvent) => {
-    const data = ev.data as { type?: string; theme?: string } | null
-    if (data && data.type === 'dsh-theme' && (data.theme === 'dark' || data.theme === 'light')) {
-      applyTheme(data.theme)
-    }
-  })
 }
 
 let lastToastKey = ''
@@ -201,14 +141,32 @@ function toast(msg: string, tone: 'info' | 'success' | 'error' = 'info'): void {
   window.DSHUI?.toast?.(msg, tone)
 }
 
+function RoomScenarioIcon({ mode }: { mode: RehearsalMode }) {
+  if (mode === 'presentation') return <PresentationIcon size={12} />
+  if (mode === 'pitch') return <PitchIcon size={12} />
+  return <BriefcaseIcon size={12} />
+}
+
 function RehearsalCoachApp() {
+  const [topbarState] = useState(() => readUnifiedTopbarState(44))
+  const showBrand = !topbarState.embedded || topbarState.unifiedTopbar
+
+  // Persistent domain state
+  const [projects, setProjects] = useState<RehearsalProject[]>(() => cloneStarterDemoProjects())
   const [sessions, setSessions] = useState<RehearsalSessionRecord[]>([])
   const [strategies, setStrategies] = useState<RehearsalStrategy[]>(() => cloneDefaultStrategies())
+
+  // Navigation & Modal state
+  const [view, setView] = useState<'hub' | 'room' | 'scorecard'>('hub')
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null)
+  const [activeSession, setActiveSession] = useState<RehearsalSessionRecord>(() =>
+    createSessionForProject(cloneStarterDemoProjects()[0]!),
+  )
+  const [wizardOpen, setWizardOpen] = useState(false)
+  const [editingProject, setEditingProject] = useState<RehearsalProject | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [strategyModalOpen, setStrategyModalOpen] = useState(false)
   const [importingFile, setImportingFile] = useState(false)
-  const [activeSession, setActiveSession] = useState<RehearsalSessionRecord>(() => createFreshSession('interview'))
-  const [view, setView] = useState<'studio' | 'scorecard'>('studio')
-  const [historyOpen, setHistoryOpen] = useState(false)
 
   // Live rehearsal state
   const [isRehearsing, setIsRehearsing] = useState(false)
@@ -240,6 +198,8 @@ function RehearsalCoachApp() {
   const [delegatingToDsh, setDelegatingToDsh] = useState(false)
   const [delegatedSession, setDelegatedSession] = useState<DshDelegatedSession | null>(null)
 
+  const projectsRef = useRef(projects)
+  projectsRef.current = projects
   const sessionRef = useRef(activeSession)
   sessionRef.current = activeSession
   const strategiesRef = useRef(strategies)
@@ -262,7 +222,22 @@ function RehearsalCoachApp() {
   const isRecordingRef = useRef(isRecording)
   isRecordingRef.current = isRecording
 
-  // Persist helper
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) || null,
+    [projects, activeProjectId],
+  )
+
+  // Persist helpers
+  const commitProject = useCallback((updated: RehearsalProject) => {
+    setProjects((prev) => {
+      const next = upsertProjectList(prev, updated)
+      projectsRef.current = next
+      void savePersistedProjects(next)
+      return next
+    })
+    return updated
+  }, [])
+
   const commitSession = useCallback((updated: RehearsalSessionRecord) => {
     const stamped: RehearsalSessionRecord = {
       ...updated,
@@ -279,9 +254,13 @@ function RehearsalCoachApp() {
     return stamped
   }, [])
 
-  // Initial load: sessions + persisted editable strategies + standalone shell insets
+  // Initial load: projects (auto-seeding 3 starter demos on first launch), sessions, strategies
   useEffect(() => {
     initNativeShellInsets()
+    void loadPersistedProjects().then((loaded) => {
+      setProjects(loaded)
+      projectsRef.current = loaded
+    })
     void loadPersistedSessions().then((loaded) => {
       setSessions(loaded)
       sessionsRef.current = loaded
@@ -350,29 +329,32 @@ function RehearsalCoachApp() {
     setCoachSpeaking(false)
   }, [])
 
-  const speakCoachText = useCallback(async (text: string) => {
-    if (!autoSpeakRef.current || !text.trim()) return
-    const tts = window.DSHApp?.tts
-    if (!tts?.speak) return
+  const speakCoachText = useCallback(
+    async (text: string) => {
+      if (!autoSpeakRef.current || !text.trim()) return
+      const tts = window.DSHApp?.tts
+      if (!tts?.speak) return
 
-    abortActiveTts()
-    const controller = new AbortController()
-    ttsAbortRef.current = controller
-    setCoachSpeaking(true)
-    try {
-      await tts.speak(text, {
-        rate: ttsRateRef.current,
-        signal: controller.signal,
-      })
-    } catch {
-      // Aborted or remote TTS temporarily unavailable; text transcript remains visible
-    } finally {
-      if (ttsAbortRef.current === controller) {
-        ttsAbortRef.current = null
-        setCoachSpeaking(false)
+      abortActiveTts()
+      const controller = new AbortController()
+      ttsAbortRef.current = controller
+      setCoachSpeaking(true)
+      try {
+        await tts.speak(text, {
+          rate: ttsRateRef.current,
+          signal: controller.signal,
+        })
+      } catch {
+        // Aborted or remote TTS temporarily unavailable; text transcript remains visible
+      } finally {
+        if (ttsAbortRef.current === controller) {
+          ttsAbortRef.current = null
+          setCoachSpeaking(false)
+        }
       }
-    }
-  }, [abortActiveTts])
+    },
+    [abortActiveTts],
+  )
 
   const requestCoachTurn = useCallback(
     async (baseSession: RehearsalSessionRecord, isOpening = false): Promise<string> => {
@@ -439,11 +421,51 @@ function RehearsalCoachApp() {
     [commitSession, speakCoachText],
   )
 
+  // Enter a Project into Focused Rehearsal Room
+  const enterProjectRoom = useCallback(
+    (project: RehearsalProject) => {
+      abortActiveTts()
+      llmAbortRef.current?.abort()
+      setIsRehearsing(false)
+      setIsThinking(false)
+      setStreamingCoachText('')
+      setVoiceError('')
+      setActiveSlideIndex(0)
+      setLastCaptureDataUrl('')
+      lastSlideFpRef.current = null
+      setDelegatedSession(null)
+      setSaveSuijiFeedback(null)
+      setRepoAnalyzeStatus('')
+
+      const freshSession = createSessionForProject(project)
+      setActiveProjectId(project.id)
+      setActiveSession(freshSession)
+      sessionRef.current = freshSession
+      // Enable slide-sync only once user starts rehearsing or toggles switch (keep default preference ready)
+      setSlideSyncEnabled(false)
+      setView('room')
+    },
+    [abortActiveTts],
+  )
+
+  const handleBackToHub = useCallback(() => {
+    abortActiveTts()
+    llmAbortRef.current?.abort()
+    setIsRehearsing(false)
+    setSlideSyncEnabled(false)
+    setVoiceError('')
+    setView('hub')
+  }, [abortActiveTts])
+
   const handleStartRehearsal = useCallback(async () => {
     setVoiceError('')
-    setView('studio')
+    setView('room')
     setIsRehearsing(true)
     const cur = sessionRef.current
+    const proj = projectsRef.current.find((p) => p.id === cur.projectId)
+    if (cur.mode === 'presentation' && proj?.slideSyncDefault) {
+      setSlideSyncEnabled(true)
+    }
     if (cur.turns.length === 0) {
       await requestCoachTurn(cur, true)
     } else {
@@ -553,7 +575,7 @@ function RehearsalCoachApp() {
     void handleStartRecording()
   }, [abortActiveTts, handleStartRecording])
 
-  // CUA Live Keynote/PPT Slide Screen-Sync (stable callback via slideSyncBusyRef to avoid effect re-trigger loops)
+  // CUA Live Keynote/PPT Slide Screen-Sync
   const captureAndSyncSlide = useCallback(async (opts: { manual?: boolean; initial?: boolean } = {}) => {
     const manual = Boolean(opts.manual)
     const initial = Boolean(opts.initial)
@@ -656,15 +678,15 @@ function RehearsalCoachApp() {
     }
   }, [])
 
-  // Periodic CUA slide-sync watcher when enabled (single initial silent sync + 4.5s diff-gated poll)
+  // Periodic CUA slide-sync watcher when enabled
   useEffect(() => {
-    if (!slideSyncEnabled || activeSession.mode !== 'presentation') return
+    if (view !== 'room' || !slideSyncEnabled || activeSession.mode !== 'presentation') return
     void captureAndSyncSlide({ initial: true, manual: false })
     const interval = window.setInterval(() => {
       void captureAndSyncSlide({ manual: false })
     }, 4500)
     return () => window.clearInterval(interval)
-  }, [slideSyncEnabled, activeSession.mode, captureAndSyncSlide])
+  }, [view, slideSyncEnabled, activeSession.mode, captureAndSyncSlide])
 
   const handleAskAboutCurrentSlide = useCallback(async () => {
     const cur = sessionRef.current
@@ -721,43 +743,9 @@ function RehearsalCoachApp() {
     }
   }, [abortActiveTts, commitSession, handleCancelRecording])
 
-  // Mode switching
-  const handleModeChange = useCallback((nextMode: RehearsalMode) => {
-    if (nextMode === sessionRef.current.mode) {
-      setView('studio')
-      return
-    }
-    abortActiveTts()
-    setSlideSyncEnabled(false)
-    setActiveSlideIndex(0)
-    setLastCaptureDataUrl('')
-    lastSlideFpRef.current = null
-    setView('studio')
-    const cur = sessionRef.current
-    if (cur.turns.length === 0) {
-      setActiveSession(createFreshSession(nextMode))
-    } else {
-      const slides = nextMode === 'presentation' ? parseSlideOutline(cur.materialText) : []
-      setActiveSession({ ...cur, mode: nextMode, slides })
-    }
-  }, [abortActiveTts])
-
-  const handleMaterialTextChange = useCallback((text: string, nextTitle?: string) => {
-    setActiveSession((prev) => {
-      const slides = prev.mode === 'presentation' ? parseSlideOutline(text) : prev.slides
-      const points = extractTalkingPoints(text, slides)
-      return {
-        ...prev,
-        materialText: text,
-        materialTitle: nextTitle ?? prev.materialTitle,
-        slides,
-        talkingPoints: prev.talkingPoints.length > 0 && prev.turns.length > 0 ? prev.talkingPoints : points,
-      }
-    })
-  }, [])
-
-  const importBinaryOrTextDocument = useCallback(
-    async (fileName: string, data: Uint8Array | string) => {
+  // Shared binary/text document parser (used by Wizard, EditMaterialModal, and Stage Drag-Drop)
+  const parseRawDocument = useCallback(
+    async (fileName: string, data: Uint8Array | string, mode: RehearsalMode): Promise<ParsedImportedDocument | null> => {
       const lower = fileName.toLowerCase()
       const activeStrategy = resolveActiveStrategy(
         strategiesRef.current,
@@ -769,18 +757,8 @@ function RehearsalCoachApp() {
         if (lower.endsWith('.pptx')) {
           const bytes = typeof data === 'string' ? base64ToUint8Array(data) : data
           const parsed = await parsePptxBytes(bytes, activeStrategy.targetSeconds)
-          const points = extractTalkingPoints(parsed.markdown, parsed.slides)
-          setActiveSession((prev) => ({
-            ...prev,
-            mode: 'presentation',
-            materialTitle: fileName,
-            materialText: parsed.markdown,
-            slides: parsed.slides,
-            talkingPoints: points,
-          }))
-          setActiveSlideIndex(0)
           toast(`已解析 ${fileName}：共 ${parsed.slides.length} 页幻灯片`, 'success')
-          return
+          return { fileName, text: parsed.markdown, slides: parsed.slides }
         }
 
         if (lower.endsWith('.docx')) {
@@ -788,80 +766,199 @@ function RehearsalCoachApp() {
           const text = await parseDocxBytes(bytes)
           if (!text.trim()) {
             toast('未能从该 Word 文档中提取到正文', 'error')
-            return
+            return null
           }
-          handleMaterialTextChange(text, fileName)
           toast(`已导入 Word 文档：${fileName}`, 'success')
-          return
+          return { fileName, text }
         }
 
         if (lower.endsWith('.pdf')) {
           const bytes = typeof data === 'string' ? base64ToUint8Array(data) : data
           const text = await parsePdfBytes(bytes)
           if (!text.trim()) {
-            toast('该 PDF 可能为纯图片扫描件，建议直接开启「自动跟随 Keynote / PPT 翻页」或导出为 .pptx / .md', 'info')
-            return
+            toast('该 PDF 可能为纯图片扫描件，建议开启「桌面 PPT 实时跟页」或导入 .pptx / .md', 'info')
+            return null
           }
-          handleMaterialTextChange(text, fileName)
           toast(`已导入 PDF 文档：${fileName}`, 'success')
-          return
+          return {
+            fileName,
+            text,
+            slides: mode === 'presentation' ? parseSlideOutline(text) : undefined,
+          }
         }
 
         const text =
           typeof data === 'string' ? data : new TextDecoder('utf-8', { fatal: false }).decode(data)
-        handleMaterialTextChange(text, fileName)
         toast(`已加载材料：${fileName}`, 'success')
+        return {
+          fileName,
+          text,
+          slides: mode === 'presentation' ? parseSlideOutline(text) : undefined,
+        }
       } catch (err) {
         toast(err instanceof Error ? err.message : `解析 ${fileName} 失败`, 'error')
+        return null
       } finally {
         setImportingFile(false)
       }
     },
-    [handleMaterialTextChange],
+    [],
   )
 
-  // Load local .pptx / .pdf / .docx / .md / .txt file
-  const handlePickLocalFile = useCallback(async () => {
-    try {
-      const isPres = sessionRef.current.mode === 'presentation'
-      const picked = await window.DSHApp?.system?.pickFile?.({
-        title: isPres ? '选择演示文稿或演讲大纲 (.pptx / .pdf / .md / .txt)' : '选择简历、JD 或参考材料 (.pdf / .docx / .md / .txt)',
-        files: true,
-        directories: false,
-        allowedExtensions: isPres
-          ? ['pptx', 'pdf', 'md', 'txt', 'markdown']
-          : ['pdf', 'docx', 'md', 'txt', 'json', 'markdown'],
-      })
-      if (!picked || picked.canceled || !picked.paths[0]) return
-      const filePath = picked.paths[0]
-      const isBinary = /\.(?:pptx|docx|pdf)$/i.test(filePath)
-      const res = await window.DSHApp?.system?.readFile?.({
-        path: filePath,
-        encoding: isBinary ? 'base64' : 'utf8',
-      })
-      if (!res?.ok) {
-        toast('无法读取所选文件', 'error')
-        return
+  const handlePickLocalDocument = useCallback(
+    async (mode: RehearsalMode): Promise<ParsedImportedDocument | null> => {
+      try {
+        const isPres = mode === 'presentation'
+        const picked = await window.DSHApp?.system?.pickFile?.({
+          title: isPres
+            ? '选择演示文稿或演讲大纲 (.pptx / .pdf / .md / .txt)'
+            : '选择简历、方案或参考材料 (.pdf / .docx / .md / .txt)',
+          files: true,
+          directories: false,
+          allowedExtensions: isPres
+            ? ['pptx', 'pdf', 'md', 'txt', 'markdown']
+            : ['pdf', 'docx', 'md', 'txt', 'json', 'markdown'],
+        })
+        if (!picked || picked.canceled || !picked.paths[0]) return null
+        const filePath = picked.paths[0]
+        const isBinary = /\.(?:pptx|docx|pdf)$/i.test(filePath)
+        const res = await window.DSHApp?.system?.readFile?.({
+          path: filePath,
+          encoding: isBinary ? 'base64' : 'utf8',
+        })
+        if (!res?.ok) {
+          toast('无法读取所选文件', 'error')
+          return null
+        }
+        return await parseRawDocument(res.name || filePath.split('/').pop() || '材料', res.content, mode)
+      } catch (err) {
+        toast(err instanceof Error ? err.message : '读取文件失败', 'error')
+        return null
       }
-      await importBinaryOrTextDocument(res.name || filePath.split('/').pop() || '材料', res.content)
-    } catch (err) {
-      toast(err instanceof Error ? err.message : '读取文件失败', 'error')
-    }
-  }, [importBinaryOrTextDocument])
+    },
+    [parseRawDocument],
+  )
 
-  const handleDropLocalFile = useCallback(
-    async (file: File) => {
+  const handleParseDroppedFile = useCallback(
+    async (file: File, mode: RehearsalMode): Promise<ParsedImportedDocument | null> => {
       const isBinary = /\.(?:pptx|docx|pdf)$/i.test(file.name)
       if (isBinary) {
         const buf = await file.arrayBuffer()
-        await importBinaryOrTextDocument(file.name, new Uint8Array(buf))
-      } else {
-        const text = await file.text()
-        await importBinaryOrTextDocument(file.name, text)
+        return await parseRawDocument(file.name, new Uint8Array(buf), mode)
+      }
+      const text = await file.text()
+      return await parseRawDocument(file.name, text, mode)
+    },
+    [parseRawDocument],
+  )
+
+  // Drop replacement file directly onto Rehearsal Room stage
+  const handleDropFileOnStage = useCallback(
+    async (file: File) => {
+      const curMode = sessionRef.current.mode
+      const parsed = await handleParseDroppedFile(file, curMode)
+      if (!parsed) return
+      const nextSlides =
+        curMode === 'presentation' ? parsed.slides || parseSlideOutline(parsed.text) : []
+      const nextPoints = extractTalkingPoints(parsed.text, nextSlides)
+
+      setActiveSession((prev) => ({
+        ...prev,
+        materialTitle: parsed.fileName,
+        materialText: parsed.text,
+        slides: nextSlides,
+        talkingPoints: nextPoints,
+      }))
+      setActiveSlideIndex(0)
+
+      const curProj = projectsRef.current.find((p) => p.id === sessionRef.current.projectId)
+      if (curProj) {
+        commitProject({
+          ...curProj,
+          materialTitle: parsed.fileName,
+          materialSource: 'file',
+          materialText: parsed.text,
+          slides: nextSlides,
+          talkingPoints: nextPoints,
+        })
       }
     },
-    [importBinaryOrTextDocument],
+    [commitProject, handleParseDroppedFile],
   )
+
+  // Project CRUD handlers
+  const handleCreateProject = useCallback(
+    (draft: CreateProjectDraft) => {
+      const created = createProjectFromDraft(draft)
+      commitProject(created)
+      setWizardOpen(false)
+      enterProjectRoom(created)
+      toast(`已创建演练项目「${created.title}」`, 'success')
+    },
+    [commitProject, enterProjectRoom],
+  )
+
+  const handleSaveEditedProject = useCallback(
+    (updated: RehearsalProject) => {
+      const points = extractTalkingPoints(updated.materialText, updated.slides)
+      const normalized: RehearsalProject = {
+        ...updated,
+        talkingPoints: points,
+      }
+      commitProject(normalized)
+      // Sync live session if editing the currently open project
+      if (sessionRef.current.projectId === normalized.id) {
+        setActiveSession((prev) => ({
+          ...prev,
+          title: normalized.title,
+          role: normalized.role,
+          stakeholder: normalized.stakeholder,
+          strictness: normalized.strictness,
+          strategyId: normalized.strategyId,
+          language: normalized.language,
+          materialTitle: normalized.materialTitle,
+          materialText: normalized.materialText,
+          projectPath: normalized.projectPath,
+          projectGrillBrief: normalized.projectGrillBrief,
+          slides:
+            normalized.mode === 'presentation'
+              ? normalized.slides.length > 0
+                ? normalized.slides
+                : parseSlideOutline(normalized.materialText)
+              : [],
+          talkingPoints: prev.turns.length > 0 && prev.talkingPoints.length > 0 ? prev.talkingPoints : points,
+        }))
+        setActiveSlideIndex(0)
+      }
+      toast(`已保存项目「${normalized.title}」`, 'success')
+    },
+    [commitProject],
+  )
+
+  const handleDeleteProject = useCallback(
+    (projectId: string) => {
+      setProjects((prev) => {
+        const next = prev.filter((p) => p.id !== projectId)
+        projectsRef.current = next
+        void savePersistedProjects(next)
+        return next
+      })
+      if (activeProjectId === projectId) {
+        setActiveProjectId(null)
+        if (view === 'room') setView('hub')
+      }
+      toast('已删除演练项目', 'info')
+    },
+    [activeProjectId, view],
+  )
+
+  const handleRestoreStarterDemos = useCallback(() => {
+    const demos = cloneStarterDemoProjects()
+    setProjects(demos)
+    projectsRef.current = demos
+    void savePersistedProjects(demos)
+    toast('已恢复 3 个内置示例项目', 'success')
+  }, [])
 
   // Editable Strategy handlers
   const activeStrategy = useMemo(
@@ -869,15 +966,26 @@ function RehearsalCoachApp() {
     [strategies, activeSession.strategyId, activeSession.strictness],
   )
 
-  const handleSelectStrategy = useCallback((id: string) => {
-    const found = strategiesRef.current.find((s) => s.id === id)
-    if (!found) return
-    setActiveSession((prev) => ({
-      ...prev,
-      strategyId: found.id,
-      strictness: found.baseLevel,
-    }))
-  }, [])
+  const handleSelectStrategy = useCallback(
+    (id: string) => {
+      const found = strategiesRef.current.find((s) => s.id === id)
+      if (!found) return
+      setActiveSession((prev) => ({
+        ...prev,
+        strategyId: found.id,
+        strictness: found.baseLevel,
+      }))
+      const curProj = projectsRef.current.find((p) => p.id === sessionRef.current.projectId)
+      if (curProj) {
+        commitProject({
+          ...curProj,
+          strategyId: found.id,
+          strictness: found.baseLevel,
+        })
+      }
+    },
+    [commitProject],
+  )
 
   const handleSaveStrategy = useCallback((updated: RehearsalStrategy) => {
     setStrategies((prev) => {
@@ -916,62 +1024,61 @@ function RehearsalCoachApp() {
     toast('已恢复默认策略配置', 'success')
   }, [])
 
-  // Pick local project repo folder & optional Tier-2 Agent analysis
-  const handlePickProjectFolder = useCallback(async () => {
+  // Local project repo folder & Tier-2 Agent analysis
+  const handlePickProjectFolder = useCallback(async (): Promise<string | null> => {
     try {
       const picked = await window.DSHApp?.system?.pickFile?.({
         title: '选择本地代码仓库目录',
         files: false,
         directories: true,
       })
-      if (!picked || picked.canceled || !picked.paths[0]) return
-      const folder = picked.paths[0]
-      setActiveSession((prev) => ({ ...prev, projectPath: folder }))
-      toast(`已绑定项目目录：${folder.split('/').pop()}`, 'success')
+      if (!picked || picked.canceled || !picked.paths[0]) return null
+      return picked.paths[0]
     } catch (err) {
       toast(err instanceof Error ? err.message : '选择目录失败', 'error')
+      return null
     }
   }, [])
 
-  const handleRunRepoAgentAnalysis = useCallback(async () => {
-    const projectPath = sessionRef.current.projectPath
-    if (!projectPath || repoAnalyzing) return
-    setRepoAnalyzing(true)
-    setRepoAnalyzeStatus('正在启动隐藏 Agent 通读项目代码…')
-    try {
-      const brief = await analyzeProjectRepoWithAgent({
-        projectPath,
-        role: sessionRef.current.role || '资深工程师',
-        onStatus: (msg) => setRepoAnalyzeStatus(msg),
-      })
-      setActiveSession((prev) => ({
-        ...prev,
-        projectGrillBrief: brief,
-        talkingPoints:
-          prev.talkingPoints.length > 0
-            ? prev.talkingPoints
-            : extractTalkingPoints(brief),
-      }))
-      setRepoAnalyzeStatus('项目代码拷打题纲已提炼完成并注入面试官上下文')
-      toast('Agent 已提炼项目拷打题纲', 'success')
-    } catch (err) {
-      setRepoAnalyzeStatus('')
-      toast(err instanceof Error ? err.message : '项目分析失败', 'error')
-    } finally {
-      setRepoAnalyzing(false)
-    }
-  }, [repoAnalyzing])
-
-  // Suiji integration
-  const handleImportSuijiNote = useCallback(
-    (note: SuijiNoteSearchItem) => {
-      const combined = `# ${note.title}\n${note.snippet || ''}`
-      handleMaterialTextChange(combined, `随记：${note.title}`)
-      toast(`已从随记导入《${note.title}》`, 'success')
+  const handleRunRepoAgentAnalysis = useCallback(
+    async (folderPath: string, roleLabel: string): Promise<string | null> => {
+      if (!folderPath || repoAnalyzing) return null
+      setRepoAnalyzing(true)
+      setRepoAnalyzeStatus('正在启动隐藏 Agent 通读项目代码…')
+      try {
+        const brief = await analyzeProjectRepoWithAgent({
+          projectPath: folderPath,
+          role: roleLabel || '资深工程师',
+          onStatus: (msg) => setRepoAnalyzeStatus(msg),
+        })
+        setActiveSession((prev) => ({
+          ...prev,
+          projectPath: folderPath,
+          projectGrillBrief: brief,
+        }))
+        const curProj = projectsRef.current.find((p) => p.id === sessionRef.current.projectId)
+        if (curProj) {
+          commitProject({
+            ...curProj,
+            projectPath: folderPath,
+            projectGrillBrief: brief,
+          })
+        }
+        setRepoAnalyzeStatus('项目代码拷打题纲已提炼完成并注入面试官上下文')
+        toast('Agent 已提炼项目拷打题纲', 'success')
+        return brief
+      } catch (err) {
+        setRepoAnalyzeStatus('')
+        toast(err instanceof Error ? err.message : '项目分析失败', 'error')
+        return null
+      } finally {
+        setRepoAnalyzing(false)
+      }
     },
-    [handleMaterialTextChange],
+    [commitProject, repoAnalyzing],
   )
 
+  // Suiji save & DSH delegation
   const handleSaveToSuiji = useCallback(async () => {
     setSavingToSuiji(true)
     setSaveSuijiFeedback(null)
@@ -1022,7 +1129,7 @@ function RehearsalCoachApp() {
     }
   }, [])
 
-  // Register `startRehearsal` ui-rpc capability handler
+  // Register `startRehearsal` ui-rpc capability handler (100% contract-compatible)
   useEffect(() => {
     const caps = window.DSHApp?.capabilities
     if (!caps?.registerHandler) return
@@ -1041,14 +1148,22 @@ function RehearsalCoachApp() {
     >('startRehearsal', async (input) => {
       const mode: RehearsalMode =
         input?.mode === 'presentation' || input?.mode === 'pitch' ? input.mode : 'interview'
-      const fresh = createFreshSession(mode)
-      const materialText = typeof input?.material === 'string' && input.material.trim() ? input.material.trim() : fresh.materialText
-      const slides = mode === 'presentation' ? parseSlideOutline(materialText) : []
-      const configured: RehearsalSessionRecord = {
-        ...fresh,
-        title: typeof input?.title === 'string' && input.title.trim() ? input.title.trim() : fresh.title,
-        role: typeof input?.role === 'string' && input.role.trim() ? input.role.trim() : fresh.role,
-        stakeholder: mode === 'pitch' && typeof input?.role === 'string' && input.role.trim() ? input.role.trim() : fresh.stakeholder,
+      const starterFallback = cloneStarterDemoProjects().find((p) => p.mode === mode)!
+      const materialText =
+        typeof input?.material === 'string' && input.material.trim()
+          ? input.material.trim()
+          : starterFallback.materialText
+      const proj = createProjectFromDraft({
+        title:
+          typeof input?.title === 'string' && input.title.trim()
+            ? input.title.trim()
+            : starterFallback.title.replace(/^示例：/, ''),
+        mode,
+        role: typeof input?.role === 'string' && input.role.trim() ? input.role.trim() : starterFallback.role,
+        stakeholder:
+          mode === 'pitch' && typeof input?.role === 'string' && input.role.trim()
+            ? input.role.trim()
+            : starterFallback.stakeholder,
         strictness:
           input?.strictness === 'friendly' || input?.strictness === 'pressure'
             ? input.strictness
@@ -1056,11 +1171,14 @@ function RehearsalCoachApp() {
         language:
           input?.language === 'en' || input?.language === 'bilingual' ? input.language : 'zh',
         materialText,
-        slides,
-        talkingPoints: extractTalkingPoints(materialText, slides),
-      }
-      const saved = commitSession(configured)
-      setView('studio')
+        materialSource: input?.material ? 'paste' : 'demo',
+        slideSyncDefault: Boolean(input?.enableSlideSync),
+      })
+      commitProject(proj)
+      setActiveProjectId(proj.id)
+      const freshSession = createSessionForProject(proj)
+      const saved = commitSession(freshSession)
+      setView('room')
       setActiveSlideIndex(0)
       if (mode === 'presentation' && input?.enableSlideSync) {
         setSlideSyncEnabled(true)
@@ -1078,7 +1196,7 @@ function RehearsalCoachApp() {
         openingQuestion,
       }
     })
-  }, [commitSession, requestCoachTurn])
+  }, [commitProject, commitSession, requestCoachTurn])
 
   // Compute subtle real-time micro-coach hint
   const microHint = useMemo(() => {
@@ -1153,116 +1271,75 @@ function RehearsalCoachApp() {
     })
   }, [])
 
-  const handleSelectHistorySession = useCallback((record: RehearsalSessionRecord) => {
-    abortActiveTts()
-    setIsRehearsing(false)
-    setSlideSyncEnabled(false)
-    setActiveSession(record)
-    setActiveSlideIndex(0)
-    setDelegatedSession(null)
-    setSaveSuijiFeedback(null)
-    setView(record.scorecard ? 'scorecard' : 'studio')
-  }, [abortActiveTts])
+  const handleSelectHistorySession = useCallback(
+    (record: RehearsalSessionRecord) => {
+      abortActiveTts()
+      setIsRehearsing(false)
+      setSlideSyncEnabled(false)
+      setActiveSession(record)
+      sessionRef.current = record
+      if (record.projectId) setActiveProjectId(record.projectId)
+      setActiveSlideIndex(0)
+      setDelegatedSession(null)
+      setSaveSuijiFeedback(null)
+      setView(record.scorecard ? 'scorecard' : 'room')
+    },
+    [abortActiveTts],
+  )
 
-  const handleStartNewSession = useCallback(() => {
-    abortActiveTts()
-    setIsRehearsing(false)
-    setSlideSyncEnabled(false)
-    setActiveSlideIndex(0)
-    setLastCaptureDataUrl('')
-    setDelegatedSession(null)
-    setSaveSuijiFeedback(null)
-    setActiveSession(createFreshSession(sessionRef.current.mode))
-    setView('studio')
-  }, [abortActiveTts])
+  const handleStartNewRoundOnCurrentProject = useCallback(() => {
+    const proj =
+      projectsRef.current.find((p) => p.id === (sessionRef.current.projectId || activeProjectId)) || null
+    if (proj) {
+      enterProjectRoom(proj)
+    } else {
+      handleBackToHub()
+    }
+  }, [activeProjectId, enterProjectRoom, handleBackToHub])
+
+  const handleOpenEditForCurrentRoom = useCallback(() => {
+    const proj =
+      activeProject ||
+      createProjectFromDraft({
+        id: activeSession.projectId,
+        title: activeSession.title,
+        mode: activeSession.mode,
+        role: activeSession.role,
+        stakeholder: activeSession.stakeholder,
+        strictness: activeSession.strictness,
+        strategyId: activeSession.strategyId,
+        language: activeSession.language,
+        materialTitle: activeSession.materialTitle,
+        materialText: activeSession.materialText,
+        slides: activeSession.slides,
+        slideSyncDefault: slideSyncEnabled,
+        projectPath: activeSession.projectPath,
+        projectGrillBrief: activeSession.projectGrillBrief,
+      })
+    setEditingProject(proj)
+  }, [activeProject, activeSession, slideSyncEnabled])
 
   return (
     <div className="rc-app">
-      {/* Slim 44px Unified Topbar with Flat Mode Switcher */}
-      <header className="rc-topbar">
-        <div className="rc-topbar-left">
-          <span className="rc-brand-title">实战演练</span>
-          <span className="rc-topbar-sep" aria-hidden="true">/</span>
-          <input
-            type="text"
-            className="rc-title-inline-edit"
-            value={activeSession.title}
-            onChange={(e) => setActiveSession((p) => ({ ...p, title: e.target.value }))}
-            aria-label="演练主题"
-            placeholder="输入本次演练主题…"
-          />
-        </div>
-
-        <nav className="rc-mode-tabs" role="tablist" aria-label="演练场景">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSession.mode === 'interview' && view === 'studio'}
-            className={`rc-mode-tab ${activeSession.mode === 'interview' ? 'is-active' : ''}`}
-            onClick={() => handleModeChange('interview')}
-          >
-            <BriefcaseIcon size={13} />
-            <span>模拟面试</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSession.mode === 'presentation' && view === 'studio'}
-            className={`rc-mode-tab ${activeSession.mode === 'presentation' ? 'is-active' : ''}`}
-            onClick={() => handleModeChange('presentation')}
-          >
-            <PresentationIcon size={13} />
-            <span>PPT 彩排</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSession.mode === 'pitch' && view === 'studio'}
-            className={`rc-mode-tab ${activeSession.mode === 'pitch' ? 'is-active' : ''}`}
-            onClick={() => handleModeChange('pitch')}
-          >
-            <PitchIcon size={13} />
-            <span>汇报 / 谈判</span>
-          </button>
-        </nav>
-
-        <div className="rc-topbar-right">
-          {activeSession.scorecard && view === 'studio' && (
-            <button
-              type="button"
-              className="rc-btn rc-btn-sm rc-btn-accent-soft"
-              onClick={() => setView('scorecard')}
-            >
-              评分卡 ({activeSession.scorecard.overallScore})
-            </button>
-          )}
-          <button
-            type="button"
-            className="rc-btn rc-btn-sm rc-btn-ghost"
-            onClick={() => void handleOpenFloatingHud()}
-            title="打开 340×156 悬浮提词窗 (Alt+Shift+R)"
-          >
-            <FloatingPillIcon size={14} />
-            <span>悬浮提词</span>
-          </button>
-          <button
-            type="button"
-            className="rc-btn rc-btn-sm rc-btn-ghost"
-            onClick={() => setHistoryOpen(true)}
-            title="演练历史与评分趋势"
-          >
-            <HistoryClockIcon size={14} />
-            <span className="dsh-num">历史{sessions.length > 0 ? ` (${sessions.length})` : ''}</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Content Area */}
-      {view === 'scorecard' ? (
+      {view === 'hub' ? (
+        <ProjectHubView
+          showBrand={showBrand}
+          projects={projects}
+          sessions={sessions}
+          onEnterProject={enterProjectRoom}
+          onOpenNewProjectWizard={() => setWizardOpen(true)}
+          onEditProject={(proj) => setEditingProject(proj)}
+          onDeleteProject={handleDeleteProject}
+          onRestoreStarterDemos={handleRestoreStarterDemos}
+          onOpenHistory={() => setHistoryOpen(true)}
+          onOpenScorecardSession={handleSelectHistorySession}
+        />
+      ) : view === 'scorecard' ? (
         <ScorecardView
           session={activeSession}
-          onBackToStudio={() => setView('studio')}
-          onStartNewSession={handleStartNewSession}
+          onBackToRoom={() => setView('room')}
+          onBackToHub={handleBackToHub}
+          onStartNewRound={handleStartNewRoundOnCurrentProject}
           onSaveToSuiji={handleSaveToSuiji}
           savingToSuiji={savingToSuiji}
           saveSuijiFeedback={saveSuijiFeedback}
@@ -1271,113 +1348,190 @@ function RehearsalCoachApp() {
           delegatedSession={delegatedSession}
         />
       ) : (
-        <main className="rc-workspace">
-          <section className="rc-left-pane" aria-label="演练材料与幻灯片舞台">
-            <MaterialStage
-              mode={activeSession.mode}
-              role={activeSession.role}
-              onRoleChange={(r) => setActiveSession((p) => ({ ...p, role: r }))}
-              strategies={strategies}
-              activeStrategy={activeStrategy}
-              onSelectStrategy={handleSelectStrategy}
-              onOpenStrategyEditor={() => setStrategyModalOpen(true)}
-              language={activeSession.language}
-              onLanguageChange={(l) => setActiveSession((p) => ({ ...p, language: l }))}
-              stakeholder={activeSession.stakeholder}
-              onStakeholderChange={(s) => setActiveSession((p) => ({ ...p, stakeholder: s }))}
-              materialTitle={activeSession.materialTitle}
-              materialText={activeSession.materialText}
-              onMaterialTextChange={handleMaterialTextChange}
-              projectPath={activeSession.projectPath || ''}
-              onClearProjectFolder={() =>
-                setActiveSession((p) => ({ ...p, projectPath: undefined, projectGrillBrief: undefined }))
-              }
-              projectGrillBrief={activeSession.projectGrillBrief || ''}
-              repoAnalyzing={repoAnalyzing}
-              repoAnalyzeStatus={repoAnalyzeStatus}
-              importingFile={importingFile}
-              onPickLocalFile={() => void handlePickLocalFile()}
-              onDropLocalFile={(file) => void handleDropLocalFile(file)}
-              onPickProjectFolder={() => void handlePickProjectFolder()}
-              onRunRepoAgentAnalysis={() => void handleRunRepoAgentAnalysis()}
-              onSearchSuijiNotes={searchSuijiNotes}
-              onImportSuijiNote={handleImportSuijiNote}
-              slides={activeSession.slides}
-              activeSlideIndex={activeSlideIndex}
-              onSelectSlide={setActiveSlideIndex}
-              slideSyncEnabled={slideSyncEnabled}
-              onToggleSlideSync={() => setSlideSyncEnabled((v) => !v)}
-              slideSyncBusy={slideSyncBusy}
-              onManualSyncSlide={() => void captureAndSyncSlide({ manual: true })}
-              lastCaptureDataUrl={lastCaptureDataUrl}
-              onOpenFloatingHud={() => void handleOpenFloatingHud()}
-              talkingPoints={activeSession.talkingPoints}
-              onToggleTalkingPoint={(id) =>
-                setActiveSession((p) => ({
-                  ...p,
-                  talkingPoints: p.talkingPoints.map((tp) =>
-                    tp.id === id ? { ...tp, covered: !tp.covered } : tp,
-                  ),
-                }))
-              }
-              onAddTalkingPoint={(text) =>
-                setActiveSession((p) => ({
-                  ...p,
-                  talkingPoints: [
-                    ...p.talkingPoints,
-                    { id: createId('tp'), text, covered: false } satisfies TalkingPointItem,
-                  ],
-                }))
-              }
-              isRehearsing={isRehearsing}
-              onStartRehearsal={() => void handleStartRehearsal()}
-              onAskAboutCurrentSlide={() => void handleAskAboutCurrentSlide()}
-            />
-          </section>
+        <>
+          {/* View 2: Clean Single 44px Unified Topbar for Focused Rehearsal Room */}
+          <header className="rc-topbar">
+            <div className="rc-topbar-left">
+              <button
+                type="button"
+                className="rc-btn rc-btn-sm rc-btn-ghost"
+                onClick={handleBackToHub}
+              >
+                <ArrowLeftIcon size={14} />
+                <span>返回项目</span>
+              </button>
+              <span className="rc-topbar-sep" aria-hidden="true">/</span>
+              <span className="rc-room-title" title={activeSession.title}>
+                {activeSession.title}
+              </span>
+              <span className="rc-scenario-badge rc-scenario-badge-sm">
+                <RoomScenarioIcon mode={activeSession.mode} />
+                <span>{MODE_META[activeSession.mode].label}</span>
+              </span>
+            </div>
 
-          <ResizablePanel
-            side="right"
-            storageKey="rehearsal-coach.coach-panel-width.v2"
-            defaultWidth={436}
-            minWidth={340}
-            maxWidth={680}
-            className="rc-right-resizable"
-            handleLabel="调整实时语音教练面板宽度"
-          >
-            <VoiceCoachPanel
-              turns={activeSession.turns}
-              streamingCoachText={streamingCoachText}
-              isThinking={isThinking}
-              isRehearsing={isRehearsing}
-              elapsedSec={activeSession.durationSec}
-              isRecording={isRecording}
-              isTranscribing={isTranscribing}
-              recordingSec={recordingSec}
-              audioLevels={audioLevels}
-              coachSpeaking={coachSpeaking}
-              autoSpeak={autoSpeak}
-              onToggleAutoSpeak={() => {
-                setAutoSpeak((v) => {
-                  if (v) abortActiveTts()
-                  return !v
-                })
-              }}
-              ttsRate={ttsRate}
-              onChangeTtsRate={setTtsRate}
-              microHint={microHint}
-              voiceError={voiceError}
-              onStartRehearsal={() => void handleStartRehearsal()}
-              onStartRecording={() => void handleStartRecording()}
-              onStopRecordingAndSend={() => void handleStopRecordingAndSend()}
-              onCancelRecording={() => void handleCancelRecording()}
-              onInterruptAndSpeak={handleInterruptAndSpeak}
-              onSendTextAnswer={(text) => void submitUserAnswer(text)}
-              onFinishAndScore={() => void handleFinishAndScore()}
-              isScoring={isScoring}
-            />
-          </ResizablePanel>
-        </main>
+            <div className="rc-topbar-right">
+              {activeSession.scorecard && (
+                <button
+                  type="button"
+                  className="rc-btn rc-btn-sm rc-btn-accent-soft"
+                  onClick={() => setView('scorecard')}
+                >
+                  评分卡 ({activeSession.scorecard.overallScore})
+                </button>
+              )}
+              <button
+                type="button"
+                className="rc-btn rc-btn-sm rc-btn-ghost"
+                onClick={handleOpenEditForCurrentRoom}
+              >
+                <EditPenIcon size={13} />
+                <span>编辑材料</span>
+              </button>
+              <button
+                type="button"
+                className="rc-btn rc-btn-sm rc-btn-ghost"
+                onClick={() => setHistoryOpen(true)}
+              >
+                <HistoryClockIcon size={14} />
+                <span className="dsh-num">
+                  复盘历史{sessions.length > 0 ? ` (${sessions.length})` : ''}
+                </span>
+              </button>
+            </div>
+          </header>
+
+          {/* Calm 2-Pane Split Layout */}
+          <main className="rc-workspace">
+            <section className="rc-left-pane" aria-label="演练材料与幻灯片舞台">
+              <MaterialStage
+                mode={activeSession.mode}
+                role={activeSession.role}
+                stakeholder={activeSession.stakeholder}
+                language={activeSession.language}
+                activeStrategy={activeStrategy}
+                materialTitle={activeSession.materialTitle}
+                materialText={activeSession.materialText}
+                projectPath={activeSession.projectPath || ''}
+                projectGrillBrief={activeSession.projectGrillBrief || ''}
+                repoAnalyzing={repoAnalyzing}
+                repoAnalyzeStatus={repoAnalyzeStatus}
+                onRunRepoAgentAnalysis={() => {
+                  if (activeSession.projectPath) {
+                    void handleRunRepoAgentAnalysis(activeSession.projectPath, activeSession.role)
+                  }
+                }}
+                onDropLocalFile={(file) => void handleDropFileOnStage(file)}
+                onOpenEditMaterial={handleOpenEditForCurrentRoom}
+                slides={activeSession.slides}
+                activeSlideIndex={activeSlideIndex}
+                onSelectSlide={setActiveSlideIndex}
+                slideSyncEnabled={slideSyncEnabled}
+                onToggleSlideSync={() => setSlideSyncEnabled((v) => !v)}
+                slideSyncBusy={slideSyncBusy}
+                onManualSyncSlide={() => void captureAndSyncSlide({ manual: true })}
+                lastCaptureDataUrl={lastCaptureDataUrl}
+                talkingPoints={activeSession.talkingPoints}
+                onToggleTalkingPoint={(id) =>
+                  setActiveSession((p) => ({
+                    ...p,
+                    talkingPoints: p.talkingPoints.map((tp) =>
+                      tp.id === id ? { ...tp, covered: !tp.covered } : tp,
+                    ),
+                  }))
+                }
+                onAddTalkingPoint={(text) =>
+                  setActiveSession((p) => ({
+                    ...p,
+                    talkingPoints: [
+                      ...p.talkingPoints,
+                      { id: createId('tp'), text, covered: false } satisfies TalkingPointItem,
+                    ],
+                  }))
+                }
+                onAskAboutCurrentSlide={() => void handleAskAboutCurrentSlide()}
+              />
+            </section>
+
+            <ResizablePanel
+              side="right"
+              storageKey="rehearsal-coach.coach-panel-width.v2"
+              defaultWidth={436}
+              minWidth={340}
+              maxWidth={680}
+              className="rc-right-resizable"
+              handleLabel="调整 AI 演练教练面板宽度"
+            >
+              <VoiceCoachPanel
+                mode={activeSession.mode}
+                turns={activeSession.turns}
+                streamingCoachText={streamingCoachText}
+                isThinking={isThinking}
+                isRehearsing={isRehearsing}
+                elapsedSec={activeSession.durationSec}
+                isRecording={isRecording}
+                isTranscribing={isTranscribing}
+                recordingSec={recordingSec}
+                audioLevels={audioLevels}
+                coachSpeaking={coachSpeaking}
+                autoSpeak={autoSpeak}
+                onToggleAutoSpeak={() => {
+                  setAutoSpeak((v) => {
+                    if (v) abortActiveTts()
+                    return !v
+                  })
+                }}
+                ttsRate={ttsRate}
+                onChangeTtsRate={setTtsRate}
+                strategies={strategies}
+                activeStrategy={activeStrategy}
+                onSelectStrategy={handleSelectStrategy}
+                onOpenStrategyEditor={() => setStrategyModalOpen(true)}
+                onOpenFloatingHud={() => void handleOpenFloatingHud()}
+                microHint={microHint}
+                voiceError={voiceError}
+                onStartRehearsal={() => void handleStartRehearsal()}
+                onStartRecording={() => void handleStartRecording()}
+                onStopRecordingAndSend={() => void handleStopRecordingAndSend()}
+                onCancelRecording={() => void handleCancelRecording()}
+                onInterruptAndSpeak={handleInterruptAndSpeak}
+                onSendTextAnswer={(text) => void submitUserAnswer(text)}
+                onFinishAndScore={() => void handleFinishAndScore()}
+                isScoring={isScoring}
+              />
+            </ResizablePanel>
+          </main>
+        </>
       )}
+
+      {/* Guided 2-Step New Project Wizard Modal */}
+      <NewProjectWizardModal
+        open={wizardOpen}
+        importingFile={importingFile}
+        onClose={() => setWizardOpen(false)}
+        onPickLocalDocument={handlePickLocalDocument}
+        onParseDroppedFile={handleParseDroppedFile}
+        onPickProjectFolder={handlePickProjectFolder}
+        onSearchSuijiNotes={searchSuijiNotes}
+        onCreateProject={handleCreateProject}
+      />
+
+      {/* Clean Edit Material & Project Settings Modal */}
+      <EditMaterialModal
+        open={Boolean(editingProject)}
+        project={editingProject}
+        strategies={strategies}
+        importingFile={importingFile}
+        repoAnalyzing={repoAnalyzing}
+        repoAnalyzeStatus={repoAnalyzeStatus}
+        onClose={() => setEditingProject(null)}
+        onOpenStrategyEditor={() => setStrategyModalOpen(true)}
+        onPickLocalDocument={handlePickLocalDocument}
+        onPickProjectFolder={handlePickProjectFolder}
+        onRunRepoAgentAnalysis={handleRunRepoAgentAnalysis}
+        onSearchSuijiNotes={searchSuijiNotes}
+        onSaveProject={handleSaveEditedProject}
+      />
 
       <HistoryDrawer
         open={historyOpen}

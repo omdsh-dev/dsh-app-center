@@ -1,7 +1,7 @@
 export type SourceType = 'file' | 'url' | 'topic' | 'note' | 'audio'
 export type IngestStatus = 'processing' | 'ready' | 'error'
 export type NoteViewMode = 'wysiwyg' | 'source'
-export type ActiveCenterView = 'home' | 'note' | 'artifact'
+export type ActiveCenterView = 'home' | 'graph' | 'note' | 'artifact'
 export type PptThemeId = 'porcelain' | 'slate' | 'cobalt'
 
 export interface VaultDescriptor {

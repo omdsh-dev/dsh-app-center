@@ -173,9 +173,15 @@ body,
   box-sizing: border-box;
 }
 
-.dsh-hr-root :is(button, a, input, textarea, [tabindex]):focus-visible {
+.dsh-hr-root :is(button, a, [role='button'], [role='tab']):focus-visible {
   outline: 2px solid var(--ui-accent);
   outline-offset: 1px;
+}
+
+.dsh-hr-root :is(input, textarea),
+.dsh-hr-root :is(input, textarea):focus,
+.dsh-hr-root :is(input, textarea):focus-visible {
+  outline: none;
 }
 
 .dsh-hr-num {

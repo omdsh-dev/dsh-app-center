@@ -1,0 +1,283 @@
+/* ==========================================================================
+ * 实战演练 Compact Non-Activating Floating Teleprompter & Live Coach Pill
+ * Native FloatingContainerView (340 × 156, 10px radius):
+ *   Fills 100% × 100% edge-to-edge with ZERO outer padding, ZERO border,
+ *   and ZERO shadow halo so native macOS FloatingContainerView never doubles up.
+ * ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+  --rcf-surface: #FFFFFF;
+  --rcf-subtle: #F2F4F7;
+  --rcf-line: rgba(15, 23, 42, 0.09);
+  --rcf-ink-1: #14161A;
+  --rcf-ink-2: #525866;
+  --rcf-ink-3: #7A8190;
+  --rcf-hint-ink: #5B6270;
+  --rcf-cta-bg: #4176E6;
+  --rcf-cta-hover: #3464CC;
+  --rcf-cta-fg: #FFFFFF;
+  --rcf-warn: #B4690E;
+  --rcf-warn-soft: rgba(180, 105, 14, 0.14);
+  --rcf-danger: #C6363C;
+  --rcf-on-danger: #FFFFFF;
+  --rcf-ok: #18794E;
+  --rcf-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --rcf-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --rcf-surface: #17181B;
+    --rcf-subtle: #202227;
+    --rcf-line: rgba(255, 255, 255, 0.10);
+    --rcf-ink-1: #F0F2F5;
+    --rcf-ink-2: #B4BAC6;
+    --rcf-ink-3: #8A92A2;
+    --rcf-hint-ink: #AEB5C3;
+    --rcf-cta-bg: #3669D9;
+    --rcf-cta-hover: #4275E6;
+    --rcf-cta-fg: #FFFFFF;
+    --rcf-warn: #F0B44A;
+    --rcf-warn-soft: rgba(240, 180, 74, 0.18);
+    --rcf-danger: #DC4B54;
+    --rcf-on-danger: #FFFFFF;
+    --rcf-ok: #3CC984;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --rcf-surface: #17181B;
+  --rcf-subtle: #202227;
+  --rcf-line: rgba(255, 255, 255, 0.10);
+  --rcf-ink-1: #F0F2F5;
+  --rcf-ink-2: #B4BAC6;
+  --rcf-ink-3: #8A92A2;
+  --rcf-hint-ink: #AEB5C3;
+  --rcf-cta-bg: #3669D9;
+  --rcf-cta-hover: #4275E6;
+  --rcf-cta-fg: #FFFFFF;
+  --rcf-warn: #F0B44A;
+  --rcf-warn-soft: rgba(240, 180, 74, 0.18);
+  --rcf-danger: #DC4B54;
+  --rcf-on-danger: #FFFFFF;
+  --rcf-ok: #3CC984;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body, #floating-root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: var(--rcf-font);
+  font-size: 12.5px;
+  color: var(--rcf-ink-1);
+  -webkit-font-smoothing: antialiased;
+}
+
+.dsh-num { font-variant-numeric: tabular-nums; }
+
+.rcf-shell {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 0;
+  box-shadow: none;
+  background: var(--rcf-surface);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rcf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.rcf-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rcf-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--rcf-ink-3);
+  flex: none;
+}
+
+.rcf-dot.is-live { background: var(--rcf-ok); }
+.rcf-dot.is-rec { background: var(--rcf-danger); }
+
+.rcf-timer {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--rcf-ink-1);
+}
+
+.rcf-pace-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--rcf-subtle);
+  color: var(--rcf-ink-2);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 152px;
+}
+
+.rcf-pace-pill.is-over {
+  background: var(--rcf-warn-soft);
+  color: var(--rcf-warn);
+}
+
+.rcf-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+
+.rcf-icon-btn {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--rcf-ink-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rcf-icon-btn:hover {
+  background: var(--rcf-subtle);
+  color: var(--rcf-ink-1);
+}
+
+.rcf-cue-box {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 2px;
+  border-top: 1px solid var(--rcf-line);
+  border-bottom: 1px solid var(--rcf-line);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.rcf-cue-text {
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--rcf-ink-1);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rcf-cue-sub {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--rcf-hint-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rcf-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.rcf-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--rcf-line);
+  background: var(--rcf-subtle);
+  color: var(--rcf-ink-1);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 110ms var(--rcf-ease), opacity 110ms var(--rcf-ease);
+}
+
+.rcf-btn svg {
+  display: block;
+  flex: none;
+}
+
+.rcf-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rcf-btn-voice {
+  flex: 1;
+  background: var(--rcf-cta-bg);
+  color: var(--rcf-cta-fg);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.rcf-btn-voice:hover:not(:disabled) {
+  background: var(--rcf-cta-hover);
+}
+
+.rcf-btn-voice.is-recording {
+  background: var(--rcf-danger);
+  color: var(--rcf-on-danger);
+}
+
+.rcf-btn-voice.is-interrupt {
+  background: var(--rcf-warn-soft);
+  color: var(--rcf-warn);
+  border-color: var(--rcf-warn);
+}
+
+.rcf-mini-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+}
+
+.rcf-mini-bar {
+  width: 2.5px;
+  border-radius: 999px;
+  background: currentColor;
+  transition: height 80ms var(--rcf-ease);
+}

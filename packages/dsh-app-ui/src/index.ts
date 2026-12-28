@@ -168,5 +168,13 @@ export {
   type RecordedWav,
 } from './wav'
 
+export {
+  applyUnifiedTopbarState,
+  initUnifiedTopbar,
+  readUnifiedTopbarState,
+  type InitUnifiedTopbarOptions,
+  type UnifiedTopbarState,
+} from './unified-topbar'
+
 export * from './icons'
 export * from './types'

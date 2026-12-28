@@ -313,23 +313,30 @@ html, body, #floating-root {
 }
 
 .fp-hud-select {
+  appearance: none;
+  -webkit-appearance: none;
   flex: 1 1 auto;
   min-width: 0;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 26px 0 9px;
   border-radius: 7px;
   border: 1px solid var(--hud-line);
   outline: none;
   box-shadow: none;
-  background: var(--hud-subtle);
+  background-color: var(--hud-subtle);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 16 16' fill='none' stroke='%237A8190' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 11px 11px;
   color: var(--hud-ink);
   font: inherit;
   font-size: 12px;
+  cursor: pointer;
 }
 
 .fp-hud-select:focus,
 .fp-hud-select:focus-visible {
-  outline: none;
+  outline: none !important;
   border-color: var(--hud-accent);
   box-shadow: 0 0 0 2px var(--hud-accent-soft);
 }

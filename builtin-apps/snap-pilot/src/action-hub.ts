@@ -8,9 +8,9 @@ import type {
 export const BUILTIN_QUICK_ACTIONS: ReadonlyArray<BuiltinQuickActionDef> = [
   {
     id: 'ocr',
-    label: '识别文字 OCR',
-    shortLabel: 'OCR',
-    description: '零会话视觉模型毫秒级提取全部文字与代码',
+    label: '提取文字',
+    shortLabel: '提取文字',
+    description: '快速识别并提取截图中的全部文字与代码',
     tier: 'vision-llm',
     category: 'vision',
     promptTemplate:
@@ -18,9 +18,9 @@ export const BUILTIN_QUICK_ACTIONS: ReadonlyArray<BuiltinQuickActionDef> = [
   },
   {
     id: 'table-csv',
-    label: '提取表格 / CSV',
-    shortLabel: '提取表格',
-    description: '零会话结构化提取表格，支持一键复制 TSV 或导出 .csv',
+    label: '识别表格',
+    shortLabel: '识别表格',
+    description: '提取截图中的表格数据，支持一键复制或导出 CSV',
     tier: 'vision-llm',
     category: 'vision',
     promptTemplate:
@@ -28,9 +28,9 @@ export const BUILTIN_QUICK_ACTIONS: ReadonlyArray<BuiltinQuickActionDef> = [
   },
   {
     id: 'translate',
-    label: '视觉翻译',
+    label: '双语翻译',
     shortLabel: '翻译',
-    description: '零会话纯视觉双语译解，保留术语与界面语境',
+    description: '对照翻译截图中的文字，保留原意与界面语境',
     tier: 'vision-llm',
     category: 'vision',
     promptTemplate:
@@ -40,7 +40,7 @@ export const BUILTIN_QUICK_ACTIONS: ReadonlyArray<BuiltinQuickActionDef> = [
     id: 'debug-code',
     label: '排查报错 / 解释代码',
     shortLabel: '排查报错',
-    description: '分析报错栈与代码片段定位根因并给出修复方案',
+    description: '分析报错信息或代码片段，定位原因并给出修复方案',
     tier: 'agent-ptc',
     category: 'code',
     promptTemplate:
@@ -49,8 +49,8 @@ export const BUILTIN_QUICK_ACTIONS: ReadonlyArray<BuiltinQuickActionDef> = [
   {
     id: 'feishu-task',
     label: '整理飞书任务',
-    shortLabel: '整理飞书任务',
-    description: '提取任务标题、负责人、截止时间与清单，调用可用飞书/MCP 工具或 CUA 创建任务',
+    shortLabel: '转飞书任务',
+    description: '提取任务标题、负责人与截止时间，整理为可执行任务清单',
     tier: 'agent-ptc',
     category: 'productivity',
     promptTemplate:
@@ -58,9 +58,9 @@ export const BUILTIN_QUICK_ACTIONS: ReadonlyArray<BuiltinQuickActionDef> = [
   },
   {
     id: 'cua-continue',
-    label: 'CUA 按图续做',
-    shortLabel: 'CUA 按图续做',
-    description: '基于截图理解界面状态，由 DSH Agent 结合 CUA 桌面操作继续下一步',
+    label: '按图继续操作',
+    shortLabel: '按图续做',
+    description: '理解当前截图画面，自动在桌面上帮你继续完成下一步',
     tier: 'agent-ptc',
     category: 'automation',
     promptTemplate:

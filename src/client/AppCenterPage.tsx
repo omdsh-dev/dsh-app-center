@@ -396,23 +396,21 @@ export function AppCenterPage({
         aria-labelledby={onboardingHeadingId}
       >
         <style>{CSS}</style>
-        <div className="dsh-app-center-scroll dsh-app-center-scroll-onboarding">
-          <Onboarding
-            t={t}
-            headingId={onboardingHeadingId}
-            initialMode={mode}
-            initialScopes={pluginScopes}
-            isUpgrade={isUpgrade}
-            canCancel={reopenedOnboarding}
-            submitting={onboardingSubmitting}
-            error={onboardingError}
-            onCancel={() => {
-              setOnboardingError(null)
-              actions.setReopenedOnboarding(false)
-            }}
-            onComplete={handleCompleteOnboarding}
-          />
-        </div>
+        <Onboarding
+          t={t}
+          headingId={onboardingHeadingId}
+          initialMode={mode}
+          initialScopes={pluginScopes}
+          isUpgrade={isUpgrade}
+          canCancel={reopenedOnboarding}
+          submitting={onboardingSubmitting}
+          error={onboardingError}
+          onCancel={() => {
+            setOnboardingError(null)
+            actions.setReopenedOnboarding(false)
+          }}
+          onComplete={handleCompleteOnboarding}
+        />
         <ToastViewport
           toasts={toasts}
           onDismiss={actions.dismissToast}

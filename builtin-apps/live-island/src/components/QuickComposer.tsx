@@ -291,8 +291,8 @@ export function QuickComposer({
     target.kind === 'session'
       ? target.mode === 'queue'
         ? `向「${target.sessionTitle}」排队追加指令…`
-        : `向「${target.sessionTitle}」插话…`
-      : '输入指令，回车发起新 DSH 主会话…'
+        : `向「${target.sessionTitle}」补充说明…`
+      : '输入指令，回车直接发起新任务…'
 
   return (
     <div className="li-composer">

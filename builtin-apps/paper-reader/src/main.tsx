@@ -19,6 +19,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ResizablePanel,
+  initUnifiedTopbar,
+  readUnifiedTopbarState,
   type ContextChipItem,
   type DuiModelSelection,
 } from '@deepseek-ai/dsh-app-ui'
@@ -66,37 +68,14 @@ import { VisualQaSidebar, type PendingQaAction } from './VisualQaSidebar.tsx'
 
 const MODE_STORAGE_KEY = 'dsh-paper-reader.mode.v1'
 
-function isEmbeddedInDsh(): boolean {
-  if (window.__DSH_APP_EMBED__) return true
-  try {
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('embedded') === '1') return true
-  } catch {
-    // ignore
-  }
-  return window.parent !== window
-}
-
 function setupThemeSync(): void {
-  const applyTheme = (theme: 'light' | 'dark') => {
-    document.documentElement.dataset.theme = theme
-    document.documentElement.style.colorScheme = theme
-  }
-
-  try {
-    const params = new URLSearchParams(window.location.search)
-    const t = params.get('theme')
-    if (t === 'light' || t === 'dark') applyTheme(t)
-  } catch {
-    // ignore
-  }
-
-  window.addEventListener('message', (ev: MessageEvent) => {
-    const data = ev.data as { type?: string; theme?: string } | null
-    if (data && data.type === 'dsh-theme' && (data.theme === 'light' || data.theme === 'dark')) {
-      applyTheme(data.theme)
-    }
+  const st = initUnifiedTopbar({
+    height: 44,
+    onChange: (next) => {
+      document.body?.classList.toggle('pr-embedded', next.embedded)
+    },
   })
+  document.body?.classList.toggle('pr-embedded', st.embedded)
 }
 
 function loadSavedMode(): ReadingMode {
@@ -127,7 +106,9 @@ interface ToastState {
 }
 
 function PaperReaderApp() {
-  const embedded = isEmbeddedInDsh()
+  const topbarState = readUnifiedTopbarState(44)
+  const embedded = topbarState.embedded
+  const showBrandInTopbar = !topbarState.embedded || topbarState.unifiedTopbar
   const [papers, setPapers] = useState<PaperRecord[]>([])
   const [activePaperId, setActivePaperId] = useState<string | null>(null)
   const [mode, setMode] = useState<ReadingMode>(loadSavedMode)
@@ -987,13 +968,14 @@ function PaperReaderApp() {
       )}
 
       {!activePaper ? (
-        <div className="pr-bookshelf-workspace">
+        <div className={`pr-bookshelf-workspace${globalQaOpen ? ' has-global-qa' : ''}`}>
           <div className="pr-bookshelf-main">
             <BookshelfView
               papers={papers}
               importing={importing}
               importStatus={importStatus}
               embedded={embedded}
+              showBrand={showBrandInTopbar}
               globalQaOpen={globalQaOpen}
               triggers={bookshelfTriggers}
               selectedModel={selectedModel}
@@ -1025,8 +1007,8 @@ function PaperReaderApp() {
 
           <ResizablePanel
             side="right"
-            defaultWidth={420}
-            minWidth={300}
+            defaultWidth={440}
+            minWidth={340}
             storageKey="pr-global-qa-width-v1"
             collapsed={!globalQaOpen}
             handleLabel="拖拽调整书架 AI 助手宽度（双击重置）"
@@ -1091,8 +1073,8 @@ function PaperReaderApp() {
                 {(
                   [
                     ['original', '原文'],
-                    ['side-by-side', '双栏对照'],
-                    ['overlay', '原位译文'],
+                    ['side-by-side', '双语'],
+                    ['overlay', '译文'],
                   ] as const
                 ).map(([key, label]) => (
                   <button
@@ -1175,9 +1157,17 @@ function PaperReaderApp() {
                 >
                   <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M3.5 8h9" /></svg>
                 </button>
-                <span className="pr-zoom-readout dsh-num" title="当前全局缩放比例">
+                <button
+                  type="button"
+                  className={`pr-zoom-readout-btn dsh-num${zoomMode === 'fit-width' ? ' is-active' : ''}`}
+                  title="点击适应页宽 (⌘0)"
+                  onClick={() => {
+                    snipRef.current?.clearSelection()
+                    viewerRef.current?.fitWidth()
+                  }}
+                >
                   {Math.round(scale * 100)}%
-                </span>
+                </button>
                 <button
                   type="button"
                   className="pr-icon-btn pr-icon-sm"
@@ -1189,17 +1179,6 @@ function PaperReaderApp() {
                   }}
                 >
                   <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3.5v9M3.5 8h9" /></svg>
-                </button>
-                <button
-                  type="button"
-                  className={`pr-fit-btn${zoomMode === 'fit-width' ? ' is-active' : ''}`}
-                  title="全局适应页宽 (⌘0)"
-                  onClick={() => {
-                    snipRef.current?.clearSelection()
-                    viewerRef.current?.fitWidth()
-                  }}
-                >
-                  适应页宽
                 </button>
               </div>
             </div>
@@ -1292,15 +1271,16 @@ function PaperReaderApp() {
               </button>
               <button
                 type="button"
-                className={`pr-icon-btn${qaOpen ? ' is-active' : ''}`}
-                title="展开 / 收起可视化问答面板"
-                aria-label="展开或收起问答面板"
+                className={`pr-ghost-btn pr-ai-read-btn${qaOpen ? ' is-active' : ''}`}
+                title="展开 / 收起 AI 精读面板"
+                aria-label="展开或收起 AI 精读面板"
                 onClick={handleToggleQa}
               >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <rect x="2" y="2.5" width="12" height="11" rx="2" />
                   <path d="M10.25 2.5v11" />
                 </svg>
+                <span>AI 精读</span>
               </button>
             </div>
           </header>

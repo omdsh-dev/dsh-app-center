@@ -155,7 +155,7 @@ test('normalizeLiveSessionsResponse aggregates visible sessions and deduplicates
   assert.equal(snapshot.summary.attentionCount, 1)
   assert.equal(snapshot.summary.totalTasks, 4)
   assert.equal(snapshot.summary.doneTasks, 3)
-  assert.equal(formatCompactStatusLine(snapshot.summary), '1 个会话需介入')
+  assert.equal(formatCompactStatusLine(snapshot.summary), '1 个任务待你确认')
   assert.equal(formatCompactStatusLine(aggregateSummary([])), '空闲 · ⌥⇧I 发指令')
 
   // recentWorkspaces deduplicates trailing slash and includes visible session cwd, excluding hidden
@@ -252,7 +252,7 @@ test('detectTimelineDelta detects task completion, attention, and completion wit
   const attnNotice = detectTimelineDelta(stepDone, needApproval, 3000)
   assert.ok(attnNotice)
   assert.equal(attnNotice.kind, 'attention')
-  assert.equal(attnNotice.badge, '待审批')
+  assert.equal(attnNotice.badge, '待你确认')
 })
 
 test('3-state Dynamic Island state machine handles 10s auto-collapse, hover-pause, resume, and expanded lock', () => {

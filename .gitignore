@@ -1,6 +1,7 @@
 # OS & local build temp files
 .DS_Store
 .client.tmp.cjs
+.tmp-*/
 *.app/
 
 logs

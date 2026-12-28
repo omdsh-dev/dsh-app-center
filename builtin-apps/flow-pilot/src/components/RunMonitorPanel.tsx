@@ -12,6 +12,7 @@ import { renderGenuiVisualBlock } from './GenuiVisualBlock.tsx'
 import {
   AlertIcon,
   CheckCircleIcon,
+  CloseIcon,
   ExternalLinkIcon,
   FloatingWindowIcon,
   HandIcon,
@@ -29,6 +30,9 @@ export interface RunMonitorPanelProps {
   liveActivity: LiveActivityState | null
   pendingConfirm: PendingConfirmState | null
   delegatedSessions: DshDelegatedSession[]
+  activeTab?: 'live' | 'history'
+  onTabChange?: (tab: 'live' | 'history') => void
+  onClose?: () => void
   onPause: () => void
   onResume: () => void
   onTakeover: () => void
@@ -38,6 +42,8 @@ export interface RunMonitorPanelProps {
   onRetryFailedRows: (run: RunRecord) => void
   onRerunHistory: (run: RunRecord) => void
   onOpenFloatingHud: () => void
+  hideFloatingButton?: boolean
+  compactHeader?: boolean
   onDelegateToDsh: (run: RunRecord | null) => Promise<void>
   onOpenDelegatedSession: (sessionId: string) => void
 }
@@ -80,6 +86,9 @@ export function RunMonitorPanel({
   liveActivity,
   pendingConfirm,
   delegatedSessions,
+  activeTab,
+  onTabChange,
+  onClose,
   onPause,
   onResume,
   onTakeover,
@@ -89,10 +98,17 @@ export function RunMonitorPanel({
   onRetryFailedRows,
   onRerunHistory,
   onOpenFloatingHud,
+  hideFloatingButton = false,
+  compactHeader = false,
   onDelegateToDsh,
   onOpenDelegatedSession,
 }: RunMonitorPanelProps) {
-  const [tab, setTab] = useState<'live' | 'history'>('live')
+  const [internalTab, setInternalTab] = useState<'live' | 'history'>('live')
+  const tab = activeTab ?? internalTab
+  const setTab = (next: 'live' | 'history') => {
+    setInternalTab(next)
+    onTabChange?.(next)
+  }
   const [confirmNote, setConfirmNote] = useState('')
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null)
   const [delegating, setDelegating] = useState(false)
@@ -123,10 +139,10 @@ export function RunMonitorPanel({
     <ResizablePanel
       side="right"
       storageKey="flow-pilot.monitor-width.v2"
-      defaultWidth={320}
-      minWidth={280}
+      defaultWidth={compactHeader ? 380 : 320}
+      minWidth={compactHeader ? 330 : 280}
       maxWidth={480}
-      minSiblingWidth={660}
+      minSiblingWidth={620}
       className="fp-monitor-panel"
       handleLabel="调整运行监控面板宽度（双击重置）"
     >
@@ -141,7 +157,7 @@ export function RunMonitorPanel({
               className={`fp-flat-tab ${tab === 'live' ? 'is-active' : ''}`}
               onClick={() => setTab('live')}
             >
-              实时执行
+              {compactHeader ? '运行中' : '本次运行'}
               {isRunningActive && <span className="fp-live-dot" aria-hidden="true" />}
             </button>
             <button
@@ -151,31 +167,45 @@ export function RunMonitorPanel({
               className={`fp-flat-tab ${tab === 'history' ? 'is-active' : ''}`}
               onClick={() => setTab('history')}
             >
-              历史记录
+              {compactHeader ? '记录' : '运行记录'}
               <span className="fp-seg-count dsh-num">{runHistory.length}</span>
             </button>
           </div>
 
           <div className="fp-monitor-head-actions">
+            {!hideFloatingButton && (
+              <button
+                type="button"
+                className="fp-icon-btn"
+                title="呼出悬浮控制条 (⌥⇧F)"
+                aria-label="呼出悬浮控制条"
+                onClick={onOpenFloatingHud}
+              >
+                <FloatingWindowIcon size={14} />
+              </button>
+            )}
             <button
               type="button"
-              className="fp-icon-btn"
-              title="呼出悬浮接管条 (Alt+Shift+F)"
-              aria-label="呼出悬浮接管条"
-              onClick={onOpenFloatingHud}
-            >
-              <FloatingWindowIcon size={14} />
-            </button>
-            <button
-              type="button"
-              className="fp-btn fp-btn-ghost fp-btn-sm"
+              className={compactHeader ? 'fp-icon-btn' : 'fp-btn fp-btn-ghost fp-btn-sm'}
               disabled={delegating}
               onClick={() => void handleDelegate()}
-              title="将当前工作流排查或重度任务交给 DSH 主会话"
+              title="交给 DSH 主会话继续处理或排查"
+              aria-label="交给 DSH 主会话"
             >
-              <ExternalLinkIcon size={12} />
-              <span>{delegating ? '委派中…' : '交给 DSH'}</span>
+              <ExternalLinkIcon size={compactHeader ? 13 : 12} />
+              {!compactHeader && <span>{delegating ? '委派中…' : '交给 DSH'}</span>}
             </button>
+            {onClose && (
+              <button
+                type="button"
+                className="fp-icon-btn"
+                title="收起面板"
+                aria-label="收起运行记录面板"
+                onClick={onClose}
+              >
+                <CloseIcon size={13} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -387,7 +417,7 @@ export function RunMonitorPanel({
                     isRunning={activeRun.status === 'running'}
                     renderVisualBlock={renderVisual}
                     emptyTitle="等待步骤输出"
-                    emptyDescription="CUA、Agent 与跨应用能力的执行日志会实时呈现在这里。"
+                    emptyDescription="每个步骤的执行结果、截图与人工确认都会实时呈现在这里。"
                   />
                 </div>
               </>
@@ -395,7 +425,7 @@ export function RunMonitorPanel({
               <div className="fp-empty-monitor">
                 <div className="fp-empty-monitor-title">准备就绪</div>
                 <p className="fp-empty-monitor-desc">
-                  点击「运行」启动当前工作流。并行分支轨迹、断点确认与验证截图会实时显示在此，并同步至智流浮窗（⌥⇧F）。
+                  点击右上角「运行」即可开始执行，每一步结果、截图与人工确认都会在此展示。
                 </p>
               </div>
             )}

@@ -625,6 +625,41 @@ export interface CapabilityInvokeResult {
   error?: string
 }
 
+export type AppSettingFieldType = 'boolean' | 'select' | 'text' | 'number' | 'path'
+
+export interface AppSettingOption {
+  value: string
+  label: string
+  description?: string
+}
+
+export interface AppSettingField {
+  key: string
+  type: AppSettingFieldType
+  label: string
+  description?: string
+  group?: string
+  default?: boolean | string | number
+  placeholder?: string
+  options?: AppSettingOption[]
+  min?: number
+  max?: number
+  step?: number
+  pathKind?: 'directory' | 'file'
+  secret?: boolean
+}
+
+export interface AppPendingUpgradeInfo {
+  fromVersion: string
+  toVersion: string
+  packageName: string
+  upstreamDir: string
+  baselineCommit: string
+  detectedAt: string
+  changedFiles: string[]
+  dismissed?: boolean
+}
+
 export interface AppManifestV2 {
   schemaVersion: 1 | 2
   id: string
@@ -632,6 +667,7 @@ export interface AppManifestV2 {
   description: string
   version: string
   icon: string
+  packageName?: string
   displayMode?: AppDisplayMode
   hasMainView?: boolean
   source?: AppSourceMetadata
@@ -646,6 +682,8 @@ export interface AppManifestV2 {
     cuaPolicy?: CuaPolicy
   }
   provides?: AppProvidesConfig
+  settings?: AppSettingField[]
+  settingsEntry?: string
 }
 
 export type AppSessionRole = 'build' | 'runtime'
@@ -827,6 +865,7 @@ export interface AppSummary {
   icon: string
   iconSvg?: string
   iconDataUrl?: string
+  packageName?: string
   appDir: string
   bundlePath: string
   bundleInstalled: boolean
@@ -847,6 +886,9 @@ export interface AppSummary {
   runtimeSessionCount: number
   runningSessionCount: number
   exposedActions?: AppProvidedAction[]
+  settingsSchema?: AppSettingField[]
+  settingsEntry?: string
+  pendingUpgrade?: AppPendingUpgradeInfo | null
 }
 
 export interface AppDetail {
@@ -1144,11 +1186,64 @@ export interface InstallBuiltinAppRequest {
 }
 
 export interface PickLocalInstallPathRequest {
-  kind: 'directory' | 'archive'
+  kind: 'directory' | 'archive' | 'file'
 }
 
 export interface PickLocalInstallPathResult {
   path: string | null
+}
+
+export interface GetAppSettingsRequest {
+  appId: string
+}
+
+export interface GetAppSettingsResult {
+  appId: string
+  schema: AppSettingField[]
+  values: Record<string, unknown>
+  settingsEntry?: string
+}
+
+export interface UpdateAppSettingsRequest {
+  appId: string
+  values: Record<string, unknown>
+}
+
+export interface UpdateAppSettingsResult {
+  appId: string
+  values: Record<string, unknown>
+}
+
+export interface StartUpgradeAppRequest {
+  appId: string
+  mode?: UserMode
+}
+
+export interface StartUpgradeAppResult {
+  sessionId: string
+  presetId: string
+  appId: string
+  fromVersion: string
+  toVersion: string
+}
+
+export interface ResetAppToUpstreamRequest {
+  appId: string
+}
+
+export interface ResetAppToUpstreamResult {
+  app: AppSummary
+  backupBranch?: string
+  version: string
+}
+
+export interface DismissPendingUpgradeRequest {
+  appId: string
+}
+
+export interface DismissPendingUpgradeResult {
+  ok: true
+  appId: string
 }
 
 /* ---- Domain 5: appCenterCapabilities ---- */
@@ -1489,7 +1584,7 @@ export const APP_CENTER_MODE_STORAGE_KEY = 'dsh-app-center.mode.v1'
 export const APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY = 'dsh-app-center.onboardingVersion.v1'
 export const APP_CENTER_SKIP_VERIFY_STORAGE_KEY = 'dsh-app-center.skipSelfVerify.v1'
 export const APP_CENTER_AUTO_VERIFY_STORAGE_KEY = 'dsh-app-center.autoVerify.v1'
-export const CURRENT_ONBOARDING_VERSION = 3
+export const CURRENT_ONBOARDING_VERSION = 4
 export const DEFAULT_LLM_MAX_CONCURRENCY = 20
 export const MIN_LLM_MAX_CONCURRENCY = 1
 export const MAX_LLM_MAX_CONCURRENCY = 100
@@ -1753,4 +1848,94 @@ export function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undef
     })
   }
   return actions.length > 0 ? { actions } : undefined
+}
+
+const SETTING_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/
+
+export function normalizeAppSettingsSchema(raw: unknown): AppSettingField[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const fields: AppSettingField[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const rec = item as Record<string, unknown>
+    const key = typeof rec.key === 'string' ? rec.key.trim() : ''
+    if (!key || !SETTING_KEY_PATTERN.test(key) || seen.has(key)) continue
+    const type: AppSettingFieldType | null =
+      rec.type === 'boolean' ||
+      rec.type === 'select' ||
+      rec.type === 'text' ||
+      rec.type === 'number' ||
+      rec.type === 'path'
+        ? rec.type
+        : null
+    if (!type) continue
+    const label =
+      typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : key
+    const description =
+      typeof rec.description === 'string' && rec.description.trim()
+        ? rec.description.trim()
+        : undefined
+    const group =
+      typeof rec.group === 'string' && rec.group.trim() ? rec.group.trim() : undefined
+    const placeholder =
+      typeof rec.placeholder === 'string' && rec.placeholder.trim()
+        ? rec.placeholder.trim()
+        : undefined
+    const defaultVal =
+      typeof rec.default === 'boolean' ||
+      typeof rec.default === 'string' ||
+      (typeof rec.default === 'number' && Number.isFinite(rec.default))
+        ? rec.default
+        : undefined
+    let options: AppSettingOption[] | undefined
+    if (Array.isArray(rec.options)) {
+      const cleanOpts: AppSettingOption[] = []
+      const seenOpt = new Set<string>()
+      for (const opt of rec.options) {
+        if (!opt || typeof opt !== 'object' || Array.isArray(opt)) continue
+        const o = opt as Record<string, unknown>
+        const val = typeof o.value === 'string' ? o.value : ''
+        if (!val || seenOpt.has(val)) continue
+        seenOpt.add(val)
+        const optLabel = typeof o.label === 'string' && o.label.trim() ? o.label.trim() : val
+        const optDesc =
+          typeof o.description === 'string' && o.description.trim()
+            ? o.description.trim()
+            : undefined
+        cleanOpts.push({
+          value: val,
+          label: optLabel,
+          ...(optDesc ? { description: optDesc } : {}),
+        })
+      }
+      if (cleanOpts.length > 0) options = cleanOpts
+    }
+    const min = typeof rec.min === 'number' && Number.isFinite(rec.min) ? rec.min : undefined
+    const max = typeof rec.max === 'number' && Number.isFinite(rec.max) ? rec.max : undefined
+    const step =
+      typeof rec.step === 'number' && Number.isFinite(rec.step) && rec.step > 0
+        ? rec.step
+        : undefined
+    const pathKind =
+      rec.pathKind === 'directory' || rec.pathKind === 'file' ? rec.pathKind : undefined
+    const secret = rec.secret === true ? true : undefined
+    seen.add(key)
+    fields.push({
+      key,
+      type,
+      label,
+      ...(description ? { description } : {}),
+      ...(group ? { group } : {}),
+      ...(defaultVal !== undefined ? { default: defaultVal } : {}),
+      ...(placeholder ? { placeholder } : {}),
+      ...(options ? { options } : {}),
+      ...(min !== undefined ? { min } : {}),
+      ...(max !== undefined ? { max } : {}),
+      ...(step !== undefined ? { step } : {}),
+      ...(pathKind ? { pathKind } : {}),
+      ...(secret ? { secret: true } : {}),
+    })
+  }
+  return fields.length > 0 ? fields : undefined
 }

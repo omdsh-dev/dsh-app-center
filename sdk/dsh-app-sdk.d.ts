@@ -297,6 +297,46 @@ export interface ScreenshotActionInvokeResult {
   durationMs: number
 }
 
+export type AppSettingFieldType = 'boolean' | 'select' | 'text' | 'number' | 'path'
+
+export interface AppSettingOption {
+  value: string
+  label: string
+  description?: string
+}
+
+export interface AppSettingField {
+  key: string
+  type: AppSettingFieldType
+  label: string
+  description?: string
+  group?: string
+  default?: boolean | string | number
+  placeholder?: string
+  options?: AppSettingOption[]
+  min?: number
+  max?: number
+  step?: number
+  pathKind?: 'directory' | 'file'
+  secret?: boolean
+}
+
+export interface DSHSettingsChangeMeta {
+  changedKeys: string[]
+  updatedAt?: string
+}
+
+export interface DSHSettingsAPI {
+  get(): Promise<Record<string, unknown>>
+  get<T = unknown>(key: string): Promise<T | undefined>
+  getSchema(): Promise<AppSettingField[]>
+  set(patch: Record<string, unknown>): Promise<Record<string, unknown>>
+  set(key: string, value: unknown): Promise<Record<string, unknown>>
+  onChange(
+    cb: (values: Record<string, unknown>, meta: DSHSettingsChangeMeta) => void,
+  ): Unsubscribe
+}
+
 export interface DSHScreenshotActionsAPI {
   list(): Promise<{ ok: boolean; actions: ScreenshotActionDescriptor[] }>
   invoke(id: string, payload?: ScreenshotActionInvokePayload): Promise<ScreenshotActionInvokeResult>
@@ -1103,6 +1143,7 @@ export interface DSHAppClient {
   capabilities: DSHCapabilitiesAPI
   capture: DSHCaptureAPI
   screenshotActions: DSHScreenshotActionsAPI
+  settings: DSHSettingsAPI
   dsh: DSHDshAPI
   app: DSHNativeAppAPI
   quickEdit: DSHNativeQuickEditAPI

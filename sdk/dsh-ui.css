@@ -90,6 +90,60 @@ html.dsh-transparent {
   flex-direction: column;
 }
 
+/* Unified 44px Single Topbar (supports BOTH DSH Unified Embedded Mode & Standalone .app Mode) */
+.dsh-topbar {
+  flex: none;
+  height: var(--dsh-topbar-height, 44px);
+  min-height: var(--dsh-topbar-height, 44px);
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--ui-surface);
+  border-bottom: 1px solid var(--ui-border);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:root[data-shell="hiddenInset"] .dsh-topbar {
+  padding-left: 80px;
+  -webkit-app-region: drag;
+}
+
+:root[data-shell="hiddenInset"][data-quick-edit="1"] .dsh-topbar {
+  padding-right: 52px;
+}
+
+:root[data-dsh-unified-topbar="1"] .dsh-topbar {
+  padding-left: 14px;
+  padding-right: calc(var(--dsh-host-right-inset, 0px) + 10px);
+}
+
+.dsh-topbar button,
+.dsh-topbar input,
+.dsh-topbar select,
+.dsh-topbar [data-dsh-no-drag] {
+  -webkit-app-region: no-drag;
+}
+
+.dsh-topbar-left,
+.dsh-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dsh-topbar-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ui-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .dsh-main {
   flex: 1;
   width: 100%;
@@ -217,16 +271,69 @@ html.dsh-transparent {
   width: 100%;
   border: 0;
   outline: none;
+  box-shadow: none;
   background: transparent;
   color: var(--ui-ink);
   font: inherit;
   padding: 10px 12px;
 }
 
+.dsh-input:focus,
+.dsh-input:focus-visible,
+.dsh-textarea:focus,
+.dsh-textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 .dsh-textarea {
   resize: none;
   min-height: 76px;
   line-height: 20px;
+}
+
+/* Unified Select Control (matches buttons & inputs, custom SVG chevron) */
+.dsh-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border-radius: var(--ui-radius-control);
+  border: 1px solid var(--ui-border-strong);
+  background-color: var(--ui-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%23808694' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 12px 12px;
+  color: var(--ui-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 120ms var(--ui-ease), background-color 120ms var(--ui-ease), box-shadow 120ms var(--ui-ease);
+}
+
+.dsh-select:hover:not(:disabled) {
+  background-color: var(--ui-surface-hover);
+}
+
+.dsh-select:focus,
+.dsh-select:focus-visible {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px var(--ui-accent-soft);
+}
+
+.dsh-select:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.dsh-select-sm {
+  height: 28px;
+  padding: 0 26px 0 9px;
+  font-size: 12.5px;
 }
 
 .dsh-field-bar {

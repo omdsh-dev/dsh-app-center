@@ -1,12 +1,46 @@
 {
-  "name": "my-app",
+  "name": "dsh-app-my-app",
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "description": "用一句话说明这个 APP 做什么。",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.4.0-rc.1"
+  },
+  "exports": {
+    ".": "./plugin-host.js",
+    "./client": "./plugin-client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-typert-registry"
+      ]
+    }
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "node scripts/build.mjs --typecheck-only",
     "check": "node scripts/build.mjs --check"
+  },
+  "dependencies": {
+    "dsh-app-center": "^0.10.0"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

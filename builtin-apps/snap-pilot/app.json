@@ -1,9 +1,10 @@
 {
   "schemaVersion": 2,
   "id": "snap-pilot",
+  "packageName": "dsh-app-snap-pilot",
   "name": "智能截图",
   "description": "轻量原生 macOS 快捷截图、标注贴图与即用即弃 AI 动作浮窗：快捷键秒呼区域/全屏截屏、画布标注打码、无边框置顶贴图，底部直达 OCR/表格提 CSV/翻译/一句话指令与跨插件生态动作，需要深入处理时一键保存到 DSH 主会话。",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "category": "productivity",
   "icon": "icon.svg",
   "displayMode": "floating",
@@ -71,6 +72,49 @@
   "permissions": {
     "cuaPolicy": "allow_always"
   },
+  "settings": [
+    {
+      "key": "saveDir",
+      "type": "path",
+      "pathKind": "directory",
+      "label": "截图默认保存目录",
+      "description": "保存或导出标注截图时的默认本地目录，留空使用应用默认目录。",
+      "group": "截图与保存",
+      "default": "",
+      "placeholder": "留空使用默认截图缓存目录"
+    },
+    {
+      "key": "defaultCaptureMode",
+      "type": "select",
+      "label": "默认截图模式",
+      "description": "打开智能截图或未指定模式触发时的默认截屏方式。",
+      "group": "截图与保存",
+      "default": "region",
+      "options": [
+        { "value": "region", "label": "区域框选截图" },
+        { "value": "fullscreen", "label": "全屏截图" }
+      ]
+    },
+    {
+      "key": "autoCopyClipboard",
+      "type": "boolean",
+      "label": "截图后自动复制到剪贴板",
+      "description": "完成截图或标注确认后自动将图像写入系统剪贴板。",
+      "group": "截图与保存",
+      "default": true
+    },
+    {
+      "key": "pinOpacity",
+      "type": "number",
+      "label": "置顶贴图默认不透明度 (%)",
+      "description": "无边框置顶贴图窗口的初始不透明度百分比（50–100）。",
+      "group": "贴图与浮窗",
+      "default": 100,
+      "min": 50,
+      "max": 100,
+      "step": 5
+    }
+  ],
   "provides": {
     "actions": [
       {

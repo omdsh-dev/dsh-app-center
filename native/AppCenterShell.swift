@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import Foundation
 import Darwin
 
-let SHELL_VERSION = "1.3.0"
+let SHELL_VERSION = "1.4.0"
 
 // MARK: - Data Models & Config
 
@@ -581,7 +581,28 @@ final class LocalHTTPServer {
 
 // MARK: - DSH Runtime Discovery & Auto-Launch
 
+struct DSHDesktopActionResult {
+    let ok: Bool
+    let installed: Bool
+    let alreadyRunning: Bool
+    let appPath: String?
+    let error: String?
+}
+
 final class DSHRuntimeManager {
+    static let dshBundleIdentifiers: [String] = [
+        "com.deepseek.dsh",
+        "com.deepseek.harness",
+        "com.deepseek.dsh.desktop",
+        "ai.deepseek.dsh",
+        "ai.deepseek.harness"
+    ]
+
+    static let dshAppBundleNames: [String] = [
+        "DeepSeek Harness.app",
+        "DSH.app"
+    ]
+
     let runtimeFilePath: String
     let appInfo: AppRuntimeInfo
 
@@ -616,6 +637,86 @@ final class DSHRuntimeManager {
         return merged
     }
 
+    func findRunningDSHApplication() -> NSRunningApplication? {
+        let selfPid = ProcessInfo.processInfo.processIdentifier
+        let bundleIdSet = Set(Self.dshBundleIdentifiers.map { $0.lowercased() })
+        let bundleNameSet = Set(Self.dshAppBundleNames.map { $0.lowercased() })
+        let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.processIdentifier != selfPid }
+
+        if let byId = running.first(where: { app in
+            guard let bid = app.bundleIdentifier?.lowercased() else { return false }
+            return bundleIdSet.contains(bid)
+        }) {
+            return byId
+        }
+
+        if let byName = running.first(where: { app in
+            if let fileName = app.bundleURL?.lastPathComponent.lowercased(), bundleNameSet.contains(fileName) {
+                return true
+            }
+            if let localized = app.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+               localized == "deepseek harness" {
+                return true
+            }
+            return false
+        }) {
+            return byName
+        }
+
+        return nil
+    }
+
+    func findDSHAppURL() -> URL? {
+        let fm = FileManager.default
+        let selfBundlePath = Bundle.main.bundleURL.standardizedFileURL.path
+
+        // 1. Optional explicit environment override (useful for dev/tests)
+        if let envApp = ProcessInfo.processInfo.environment["DSH_DESKTOP_APP_PATH"], !envApp.isEmpty {
+            let expanded = expandTilde(envApp)
+            if fm.fileExists(atPath: expanded) {
+                return URL(fileURLWithPath: expanded).standardizedFileURL
+            }
+        }
+
+        // 2. Currently running DeepSeek Harness instance
+        if let runningURL = findRunningDSHApplication()?.bundleURL?.standardizedFileURL,
+           fm.fileExists(atPath: runningURL.path) {
+            return runningURL
+        }
+
+        // 3. Direct filesystem checks in standard Applications directories
+        let directCandidates = [
+            "/Applications/DeepSeek Harness.app",
+            expandTilde("~/Applications/DeepSeek Harness.app"),
+            "/Applications/DSH.app",
+            expandTilde("~/Applications/DSH.app")
+        ]
+        for path in directCandidates {
+            if fm.fileExists(atPath: path) {
+                return URL(fileURLWithPath: path).standardizedFileURL
+            }
+        }
+
+        // 4. LaunchServices lookup by bundle identifier
+        for bid in Self.dshBundleIdentifiers {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid)?.standardizedFileURL,
+               url.path != selfBundlePath,
+               fm.fileExists(atPath: url.path) {
+                return url
+            }
+        }
+
+        // 5. LaunchServices lookup for dsh:// URL scheme
+        if let schemeURL = URL(string: "dsh://open"),
+           let appURL = NSWorkspace.shared.urlForApplication(toOpen: schemeURL)?.standardizedFileURL,
+           appURL.path != selfBundlePath,
+           fm.fileExists(atPath: appURL.path) {
+            return appURL
+        }
+
+        return nil
+    }
+
     func checkHealthSync(httpUrl: String, timeoutSec: TimeInterval = 2.0) -> Bool {
         let trimmed = httpUrl.hasSuffix("/") ? String(httpUrl.dropLast()) : httpUrl
         guard let url = URL(string: trimmed + "/v1/health") else { return false }
@@ -636,9 +737,16 @@ final class DSHRuntimeManager {
         cfg.timeoutIntervalForRequest = timeoutSec
         cfg.timeoutIntervalForResource = timeoutSec
         let session = URLSession(configuration: cfg)
-        let task = session.dataTask(with: req) { _, resp, err in
-            if err == nil, let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) {
-                healthy = true
+        let task = session.dataTask(with: req) { data, resp, err in
+            if err == nil,
+               let http = resp as? HTTPURLResponse,
+               (200...299).contains(http.statusCode) {
+                if let data = data, !data.isEmpty,
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    healthy = (obj["ok"] as? Bool) == true
+                } else {
+                    healthy = false
+                }
             }
             sem.signal()
         }
@@ -648,49 +756,90 @@ final class DSHRuntimeManager {
         return healthy
     }
 
-    func ensureRunning(timeoutMs: Int = 20000, allowLaunch: Bool = true, completion: @escaping ([String: Any]) -> Void) {
+    func checkBridgeReadyQuick(timeoutSec: TimeInterval = 1.0) -> (ok: Bool, httpUrl: String, wsUrl: String) {
+        let cfg = getRuntimeConfig()
+        let httpUrl = cfg["httpUrl"] as? String ?? ""
+        let wsUrl = cfg["wsUrl"] as? String ?? ""
+        guard !httpUrl.isEmpty else {
+            return (false, "", "")
+        }
+        let ok = checkHealthSync(httpUrl: httpUrl, timeoutSec: timeoutSec)
+        return (ok, ok ? httpUrl : "", ok ? wsUrl : "")
+    }
+
+    func ensureRunning(
+        timeoutMs: Int = 20000,
+        allowLaunch: Bool = true,
+        onPhase: ((String) -> Void)? = nil,
+        completion: @escaping ([String: Any]) -> Void
+    ) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let clampedTimeout = max(500, min(timeoutMs, 120000))
 
             // 1. Check if already healthy
+            onPhase?("checking")
             let initialCfg = self.getRuntimeConfig()
             if let httpUrl = initialCfg["httpUrl"] as? String, !httpUrl.isEmpty,
-               self.checkHealthSync(httpUrl: httpUrl, timeoutSec: 1.5) {
+               self.checkHealthSync(httpUrl: httpUrl, timeoutSec: 1.2) {
+                let dshPath = self.findDSHAppURL()?.path ?? ""
                 completion([
                     "ok": true,
                     "httpUrl": httpUrl,
                     "wsUrl": initialCfg["wsUrl"] as? String ?? "",
-                    "started": false
+                    "started": false,
+                    "reasonCode": "ok",
+                    "dshInstalled": true,
+                    "dshRunning": true,
+                    "dshAppPath": dshPath
                 ])
                 return
             }
 
             if !allowLaunch {
+                let runningApp = self.findRunningDSHApplication()
+                let appURL = runningApp?.bundleURL ?? self.findDSHAppURL()
+                let installed = appURL != nil
+                let isRunning = runningApp != nil
                 completion([
                     "ok": false,
                     "httpUrl": initialCfg["httpUrl"] as? String ?? "",
                     "wsUrl": initialCfg["wsUrl"] as? String ?? "",
                     "started": false,
-                    "error": "DSH Desktop Bridge is not reachable at \(self.runtimeFilePath)."
+                    "reasonCode": installed ? "bridge_unreachable" : "dsh_not_installed",
+                    "dshInstalled": installed,
+                    "dshRunning": isRunning,
+                    "dshAppPath": appURL?.path ?? "",
+                    "error": installed
+                        ? "DSH Desktop Bridge is not reachable at \(self.runtimeFilePath)."
+                        : "未检测到 DeepSeek Harness，请先安装 DeepSeek Harness Desktop。"
                 ])
                 return
             }
 
-            // 2. Auto-launch DeepSeek Harness
-            let launched = self.launchDSHDesktop()
-            if !launched {
+            // 2. Auto-launch DeepSeek Harness (or detect that it is already running)
+            onPhase?("launching")
+            let launch = self.launchDSHDesktop(background: true)
+            if !launch.ok {
+                let reasonCode = launch.installed ? "dsh_launch_failed" : "dsh_not_installed"
                 completion([
                     "ok": false,
                     "httpUrl": "",
                     "wsUrl": "",
                     "started": false,
-                    "error": "Unable to launch DeepSeek Harness automatically. Please open DeepSeek Harness manually and try again."
+                    "reasonCode": reasonCode,
+                    "dshInstalled": launch.installed,
+                    "dshRunning": false,
+                    "dshAppPath": launch.appPath ?? "",
+                    "error": launch.error ?? (launch.installed
+                        ? "已检测到 DeepSeek Harness，但未能自动启动。请手动打开 DeepSeek Harness 后重试。"
+                        : "未检测到 DeepSeek Harness。请先安装并打开 DeepSeek Harness Desktop。")
                 ])
                 return
             }
 
             // 3. Poll until runtime.json + /v1/health is ready or deadline expires
+            onPhase?("waiting_bridge")
             let deadline = Date().addingTimeInterval(Double(clampedTimeout) / 1000.0)
             while Date() < deadline {
                 let cfg = self.getRuntimeConfig()
@@ -700,24 +849,35 @@ final class DSHRuntimeManager {
                         "ok": true,
                         "httpUrl": httpUrl,
                         "wsUrl": cfg["wsUrl"] as? String ?? "",
-                        "started": true
+                        "started": !launch.alreadyRunning,
+                        "reasonCode": "ok",
+                        "dshInstalled": true,
+                        "dshRunning": true,
+                        "dshAppPath": launch.appPath ?? ""
                     ])
                     return
                 }
                 Thread.sleep(forTimeInterval: 0.35)
             }
 
+            let isRunningNow = self.findRunningDSHApplication() != nil
+            let waitSec = max(1, Int(round(Double(clampedTimeout) / 1000.0)))
             completion([
                 "ok": false,
                 "httpUrl": "",
                 "wsUrl": "",
-                "started": true,
-                "error": "DeepSeek Harness was launched, but the App Center Bridge did not become ready within \(clampedTimeout)ms. Please check that DeepSeek Harness is running and the App Center plugin is enabled."
+                "started": !launch.alreadyRunning,
+                "reasonCode": "bridge_not_ready",
+                "dshInstalled": true,
+                "dshRunning": isRunningNow,
+                "dshAppPath": launch.appPath ?? "",
+                "error": "DeepSeek Harness 已启动，但 APP 中心插件在 \(waitSec) 秒内未就绪。请确认已在 DeepSeek Harness 左侧「插件」中安装并启用「APP 中心」。"
             ])
         }
     }
 
-    func writePendingNav(view: String, appId: String? = nil, sessionId: String? = nil, error: String? = nil) {
+    @discardableResult
+    func writePendingNav(view: String, appId: String? = nil, sessionId: String? = nil, error: String? = nil) -> Bool {
         let navURL = URL(fileURLWithPath: runtimeFilePath)
             .deletingLastPathComponent()
             .appendingPathComponent("pending-nav.json")
@@ -733,33 +893,122 @@ final class DSHRuntimeManager {
             payload["error"] = err
         }
         let dir = navURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]) {
-            try? data.write(to: navURL, options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])
+            try data.write(to: navURL, options: .atomic)
+            return true
+        } catch {
+            return false
         }
     }
 
+    private func activateRunningApp(_ app: NSRunningApplication) {
+        DispatchQueue.main.async {
+            if #available(macOS 14.0, *) {
+                app.activate(options: [.activateAllWindows])
+            } else {
+                app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+            }
+        }
+    }
+
+    private func openApplicationSync(at appURL: URL, activates: Bool) -> Bool {
+        let sem = DispatchSemaphore(value: 0)
+        var succeeded = false
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = activates
+        config.createsNewApplicationInstance = false
+        NSWorkspace.shared.openApplication(at: appURL, configuration: config) { running, err in
+            if err == nil && running != nil {
+                succeeded = true
+                if activates, let running = running {
+                    self.activateRunningApp(running)
+                }
+            }
+            sem.signal()
+        }
+        _ = sem.wait(timeout: .now() + 4.0)
+        return succeeded
+    }
+
     @discardableResult
-    func activateDSHDesktop() -> Bool {
+    func activateDSHDesktop() -> DSHDesktopActionResult {
+        // 1. Already running: unhide/reopen window via `open -a` AND activate all windows
+        if let running = findRunningDSHApplication() {
+            let bundlePath = running.bundleURL?.path
+            if let path = bundlePath {
+                _ = runProcess("/usr/bin/open", args: ["-a", path])
+            }
+            activateRunningApp(running)
+            return DSHDesktopActionResult(
+                ok: true,
+                installed: true,
+                alreadyRunning: true,
+                appPath: bundlePath,
+                error: nil
+            )
+        }
+
+        // 2. Installed at known path / bundle ID / URL scheme handler
+        if let appURL = findDSHAppURL() {
+            let openedViaCLI = runProcess("/usr/bin/open", args: ["-a", appURL.path]) == 0
+            let opened = openedViaCLI || openApplicationSync(at: appURL, activates: true)
+            if opened {
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                    if let running = self?.findRunningDSHApplication() {
+                        self?.activateRunningApp(running)
+                    }
+                }
+                return DSHDesktopActionResult(
+                    ok: true,
+                    installed: true,
+                    alreadyRunning: false,
+                    appPath: appURL.path,
+                    error: nil
+                )
+            }
+            return DSHDesktopActionResult(
+                ok: false,
+                installed: true,
+                alreadyRunning: false,
+                appPath: appURL.path,
+                error: "已找到 DeepSeek Harness（\(appURL.path)），但未能打开，请从「应用程序」手动启动。"
+            )
+        }
+
+        // 3. Last-resort LaunchServices name & URL scheme fallbacks
         if runProcess("/usr/bin/open", args: ["-a", "DeepSeek Harness"]) == 0 {
-            return true
+            return DSHDesktopActionResult(ok: true, installed: true, alreadyRunning: false, appPath: nil, error: nil)
         }
         if runProcess("/usr/bin/open", args: ["dsh://open"]) == 0 {
-            return true
+            return DSHDesktopActionResult(ok: true, installed: true, alreadyRunning: false, appPath: nil, error: nil)
         }
-        return false
+
+        return DSHDesktopActionResult(
+            ok: false,
+            installed: false,
+            alreadyRunning: false,
+            appPath: nil,
+            error: "未在本机检测到 DeepSeek Harness Desktop，请先安装 DeepSeek Harness。"
+        )
     }
 
     func openAppCenter(view: String, sessionId: String? = nil, error: String? = nil, completion: @escaping ([String: Any]) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
-            self.writePendingNav(view: view, appId: self.appInfo.appId, sessionId: sessionId, error: error)
 
-            // Best-effort notify live bridge so an already-open App Center tab navigates immediately
+            // 1. Always persist pending-nav.json FIRST so cold-starting DSH hydrates the intent
+            let pendingNavWritten = self.writePendingNav(view: view, appId: self.appInfo.appId, sessionId: sessionId, error: error)
+
+            // 2. If the live bridge is reachable, POST /v1/app-center/navigate so an open DSH switches immediately
+            var navigatedViaBridge = false
+            var bridgeError = ""
             let cfg = self.getRuntimeConfig()
             if let httpUrl = cfg["httpUrl"] as? String, !httpUrl.isEmpty,
+               self.checkHealthSync(httpUrl: httpUrl, timeoutSec: 1.0),
                let url = URL(string: (httpUrl.hasSuffix("/") ? String(httpUrl.dropLast()) : httpUrl) + "/v1/app-center/navigate") {
-                var req = URLRequest(url: url, timeoutInterval: 1.5)
+                var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1.8)
                 req.httpMethod = "POST"
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 if !self.appInfo.appToken.isEmpty {
@@ -773,25 +1022,96 @@ final class DSHRuntimeManager {
                 if let err = error, !err.isEmpty { body["error"] = err }
                 req.httpBody = try? JSONSerialization.data(withJSONObject: body)
                 let sem = DispatchSemaphore(value: 0)
-                let session = URLSession(configuration: .ephemeral)
-                session.dataTask(with: req) { _, _, _ in sem.signal() }.resume()
-                _ = sem.wait(timeout: .now() + 1.8)
+                let sessionCfg = URLSessionConfiguration.ephemeral
+                sessionCfg.timeoutIntervalForRequest = 1.8
+                sessionCfg.timeoutIntervalForResource = 1.8
+                let session = URLSession(configuration: sessionCfg)
+                session.dataTask(with: req) { data, resp, err in
+                    if let err = err {
+                        bridgeError = err.localizedDescription
+                    } else if let http = resp as? HTTPURLResponse {
+                        if (200...299).contains(http.statusCode) {
+                            navigatedViaBridge = true
+                        } else {
+                            let respText = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                            bridgeError = "HTTP \(http.statusCode)\(respText.isEmpty ? "" : ": \(respText)")"
+                        }
+                    }
+                    sem.signal()
+                }.resume()
+                _ = sem.wait(timeout: .now() + 2.2)
                 session.invalidateAndCancel()
             }
 
-            let opened = self.activateDSHDesktop()
-            completion(["ok": opened, "view": view])
+            // 3. Always bring DeepSeek Harness window to foreground
+            let act = self.activateDSHDesktop()
+            completion([
+                "ok": act.ok,
+                "view": view,
+                "installed": act.installed,
+                "appPath": act.appPath ?? "",
+                "pendingNavWritten": pendingNavWritten,
+                "navigatedViaBridge": navigatedViaBridge,
+                "bridgeError": bridgeError,
+                "error": act.error ?? ""
+            ])
         }
     }
 
-    private func launchDSHDesktop() -> Bool {
-        if runProcess("/usr/bin/open", args: ["-g", "-a", "DeepSeek Harness"]) == 0 {
-            return true
+    private func launchDSHDesktop(background: Bool = true) -> DSHDesktopActionResult {
+        if let running = findRunningDSHApplication() {
+            return DSHDesktopActionResult(
+                ok: true,
+                installed: true,
+                alreadyRunning: true,
+                appPath: running.bundleURL?.path,
+                error: nil
+            )
+        }
+
+        if let appURL = findDSHAppURL() {
+            let cliArgs = background ? ["-g", "-a", appURL.path] : ["-a", appURL.path]
+            if runProcess("/usr/bin/open", args: cliArgs) == 0 {
+                return DSHDesktopActionResult(
+                    ok: true,
+                    installed: true,
+                    alreadyRunning: false,
+                    appPath: appURL.path,
+                    error: nil
+                )
+            }
+            if openApplicationSync(at: appURL, activates: !background) {
+                return DSHDesktopActionResult(
+                    ok: true,
+                    installed: true,
+                    alreadyRunning: false,
+                    appPath: appURL.path,
+                    error: nil
+                )
+            }
+            return DSHDesktopActionResult(
+                ok: false,
+                installed: true,
+                alreadyRunning: false,
+                appPath: appURL.path,
+                error: "已检测到 DeepSeek Harness，但自动启动失败，请手动打开 DeepSeek Harness。"
+            )
+        }
+
+        if runProcess("/usr/bin/open", args: background ? ["-g", "-a", "DeepSeek Harness"] : ["-a", "DeepSeek Harness"]) == 0 {
+            return DSHDesktopActionResult(ok: true, installed: true, alreadyRunning: false, appPath: nil, error: nil)
         }
         if runProcess("/usr/bin/open", args: ["dsh://open"]) == 0 {
-            return true
+            return DSHDesktopActionResult(ok: true, installed: true, alreadyRunning: false, appPath: nil, error: nil)
         }
-        return false
+
+        return DSHDesktopActionResult(
+            ok: false,
+            installed: false,
+            alreadyRunning: false,
+            appPath: nil,
+            error: "未检测到 DeepSeek Harness，请先安装 DeepSeek Harness Desktop。"
+        )
     }
 
     private func runProcess(_ path: String, args: [String]) -> Int32 {
@@ -807,6 +1127,745 @@ final class DSHRuntimeManager {
         } catch {
             return -1
         }
+    }
+}
+
+// MARK: - Native Startup Connecting & Manual Troubleshoot Pages
+
+enum StartupOverlayPage {
+    static func defaultIsChinese() -> Bool {
+        let lang = (Locale.preferredLanguages.first ?? "zh").lowercased()
+        return lang.hasPrefix("zh")
+    }
+
+    static func renderHtml(
+        appName: String,
+        appId: String,
+        runtimeFile: String,
+        initialState: [String: Any],
+        isFrameless: Bool
+    ) -> String {
+        let configPayload: [String: Any] = [
+            "appName": appName,
+            "appId": appId,
+            "runtimeFile": runtimeFile,
+            "defaultLang": defaultIsChinese() ? "zh" : "en",
+            "isFrameless": isFrameless,
+            "initialState": initialState
+        ]
+        let configJson = jsonStringify(configPayload)
+            .replacingOccurrences(of: "</script>", with: "<\\/script>")
+        let dragAttr = isFrameless ? " data-dsh-drag" : ""
+
+        return """
+        <!doctype html>
+        <html lang="zh-CN" data-dsh-shell-builtin="1">
+        <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>\(escapeHtml(appName))</title>
+        <style>
+          :root {
+            color-scheme: light dark;
+            --bg: #F6F7F9;
+            --surface: #FFFFFF;
+            --surface-subtle: #F2F4F7;
+            --border: rgba(17, 18, 20, 0.09);
+            --border-strong: rgba(17, 18, 20, 0.14);
+            --ink: #111214;
+            --ink-secondary: #525866;
+            --ink-muted: #828A99;
+            --accent: #4176E6;
+            --accent-hover: #3465D1;
+            --accent-soft: rgba(65, 118, 230, 0.11);
+            --warn: #D97706;
+            --warn-soft: rgba(217, 119, 6, 0.12);
+            --danger: #DC2626;
+            --danger-soft: rgba(220, 38, 38, 0.10);
+            --ok: #15803D;
+            --ok-soft: rgba(21, 128, 61, 0.11);
+            --shadow: 0 10px 30px rgba(17, 18, 20, 0.06), 0 1px 2px rgba(17, 18, 20, 0.04);
+          }
+          @media (prefers-color-scheme: dark) {
+            :root {
+              --bg: #14161A;
+              --surface: #1C1F26;
+              --surface-subtle: #242832;
+              --border: rgba(255, 255, 255, 0.09);
+              --border-strong: rgba(255, 255, 255, 0.16);
+              --ink: #EBEDF0;
+              --ink-secondary: #A4ABB8;
+              --ink-muted: #767E8D;
+              --accent: #7AAAFF;
+              --accent-hover: #8EB7FF;
+              --accent-soft: rgba(122, 170, 255, 0.14);
+              --warn: #F59E0B;
+              --warn-soft: rgba(245, 158, 11, 0.16);
+              --danger: #F87171;
+              --danger-soft: rgba(248, 113, 113, 0.14);
+              --ok: #4ADE80;
+              --ok-soft: rgba(74, 222, 128, 0.14);
+              --shadow: 0 14px 36px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.22);
+            }
+          }
+          * { box-sizing: border-box; }
+          html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg);
+            color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+            font-size: 13.5px;
+            line-height: 20px;
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+            -webkit-user-select: none;
+          }
+          .drag-bar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: var(--dsh-titlebar-height, 38px);
+            z-index: 2;
+          }
+          .shell {
+            min-height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: max(28px, var(--dsh-titlebar-height, 28px)) 20px 24px;
+            overflow-y: auto;
+          }
+          .card {
+            width: min(468px, 100%);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+          }
+          .card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+          }
+          .app-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 3px 9px 3px 7px;
+            border-radius: 999px;
+            background: var(--surface-subtle);
+            color: var(--ink-secondary);
+            font-size: 12px;
+            font-weight: 500;
+            max-width: 280px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+          }
+          .app-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--accent);
+            flex-shrink: 0;
+          }
+          .app-dot[data-tone="warn"] { background: var(--warn); }
+          .app-dot[data-tone="danger"] { background: var(--danger); }
+          .lang-btn {
+            appearance: none;
+            border: 1px solid var(--border);
+            background: transparent;
+            color: var(--ink-muted);
+            border-radius: 7px;
+            padding: 2px 8px;
+            font: inherit;
+            font-size: 11.5px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+          }
+          .lang-btn:hover {
+            color: var(--ink);
+            background: var(--surface-subtle);
+            border-color: var(--border-strong);
+          }
+
+          /* Connecting State */
+          .connecting-body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 14px;
+            padding: 16px 8px 12px;
+          }
+          .spinner-wrap {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+          .quiet-spinner {
+            width: 22px;
+            height: 22px;
+            animation: spin 1s linear infinite;
+          }
+          @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+          }
+          .title {
+            margin: 0;
+            font-size: 16px;
+            line-height: 23px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+          }
+          .subtitle {
+            margin: 0;
+            color: var(--ink-secondary);
+            font-size: 13px;
+            line-height: 19px;
+          }
+          .elapsed {
+            font-size: 11.5px;
+            color: var(--ink-muted);
+            font-variant-numeric: tabular-nums;
+          }
+
+          /* Troubleshoot State */
+          .hero {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+          }
+          .hero-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: var(--warn-soft);
+            color: var(--warn);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-top: 1px;
+          }
+          .hero-icon[data-tone="danger"] {
+            background: var(--danger-soft);
+            color: var(--danger);
+          }
+          .hero-copy {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+          }
+          .steps-box {
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+            border-radius: 11px;
+            padding: 13px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+          }
+          .steps-heading {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--ink-secondary);
+            margin: 0;
+          }
+          .steps-list {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+          }
+          .steps-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            font-size: 13px;
+            line-height: 19px;
+            color: var(--ink);
+          }
+          .step-num {
+            width: 19px;
+            height: 19px;
+            border-radius: 999px;
+            background: var(--surface);
+            border: 1px solid var(--border-strong);
+            color: var(--ink-secondary);
+            font-size: 11px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-top: 1px;
+          }
+          .feedback {
+            padding: 9px 11px;
+            border-radius: 9px;
+            font-size: 12.5px;
+            line-height: 18px;
+            background: var(--surface-subtle);
+            color: var(--ink-secondary);
+            border: 1px solid var(--border);
+          }
+          .feedback[data-tone="ok"] {
+            background: var(--ok-soft);
+            color: var(--ok);
+            border-color: transparent;
+          }
+          .feedback[data-tone="error"] {
+            background: var(--danger-soft);
+            color: var(--danger);
+            border-color: transparent;
+          }
+          .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+          }
+          .btn {
+            appearance: none;
+            border: 1px solid var(--border-strong);
+            background: var(--surface);
+            color: var(--ink);
+            border-radius: 9px;
+            height: 34px;
+            padding: 0 13px;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+          }
+          .btn:hover:not(:disabled) {
+            background: var(--surface-subtle);
+          }
+          .btn:disabled {
+            opacity: 0.55;
+            cursor: default;
+          }
+          .btn-primary {
+            background: var(--accent);
+            border-color: transparent;
+            color: #FFFFFF;
+          }
+          @media (prefers-color-scheme: dark) {
+            .btn-primary {
+              color: #0D1117;
+              font-weight: 600;
+            }
+          }
+          .btn-primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+          }
+          details.tech {
+            border-top: 1px solid var(--border);
+            padding-top: 10px;
+            font-size: 12px;
+            color: var(--ink-muted);
+          }
+          details.tech summary {
+            cursor: pointer;
+            list-style: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            color: var(--ink-muted);
+          }
+          details.tech summary::-webkit-details-marker { display: none; }
+          .tech-pre {
+            margin: 8px 0 0;
+            padding: 9px 10px;
+            border-radius: 8px;
+            background: var(--surface-subtle);
+            color: var(--ink-secondary);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+            font-size: 11px;
+            line-height: 16px;
+            white-space: pre-wrap;
+            word-break: break-all;
+            user-select: text;
+            -webkit-user-select: text;
+          }
+          .footer-skip {
+            margin-top: 12px;
+            text-align: center;
+          }
+          .link-btn {
+            appearance: none;
+            border: 0;
+            background: transparent;
+            color: var(--ink-muted);
+            font: inherit;
+            font-size: 12px;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 6px;
+          }
+          .link-btn:hover {
+            color: var(--ink-secondary);
+            background: var(--surface-subtle);
+          }
+          @media (max-height: 440px) {
+            .shell { padding: 14px 12px; justify-content: flex-start; }
+            .card { padding: 16px; gap: 12px; }
+          }
+        </style>
+        </head>
+        <body>
+          <div class="drag-bar" data-dsh-drag></div>
+          <main class="shell"\(dragAttr)>
+            <section class="card" id="card" data-dsh-no-drag></section>
+            <div class="footer-skip" id="footer-skip" data-dsh-no-drag style="display:none;"></div>
+          </main>
+          <script>
+          (function() {
+            var CFG = \(configJson);
+            var lang = CFG.defaultLang === 'en' ? 'en' : 'zh';
+            var state = Object.assign({ mode: 'connecting', phase: 'launching' }, CFG.initialState || {});
+            var feedback = null; // { tone: 'info'|'ok'|'error', text: string }
+            var busyAction = '';
+            var connectStartedAt = Date.now();
+
+            var COPY = {
+              zh: {
+                connectingTitle: '正在启动 DeepSeek Harness 与 APP 中心…',
+                phaseChecking: '正在检测本地能力引擎状态…',
+                phaseLaunching: '正在自动启动 DeepSeek Harness，通常只需几秒钟…',
+                phaseWaiting: 'DeepSeek Harness 已启动，正在等待 APP 中心就绪…',
+                elapsedPrefix: '已等待 ',
+                reasonNotInstalledTitle: '未检测到 DeepSeek Harness',
+                reasonNotInstalledDesc: '本应用需要 DeepSeek Harness Desktop 与「APP 中心」插件提供 AI 和系统能力，当前未在本机检测到 DeepSeek Harness。',
+                reasonLaunchFailedTitle: '未能自动启动 DeepSeek Harness',
+                reasonLaunchFailedDesc: '已检测到 DeepSeek Harness，但未能自动拉起。请先手动打开 DeepSeek Harness，再点击「重试连接」。',
+                reasonBridgeNotReadyTitle: 'DeepSeek Harness 已启动，但 APP 中心插件未就绪',
+                reasonBridgeNotReadyDesc: '在等待时间内未能连上 APP 中心服务，请按以下步骤检查后重试。',
+                stepsHeading: '请按以下步骤手动排查：',
+                steps: [
+                  '确认已安装并打开 DeepSeek Harness Desktop；',
+                  '在 DeepSeek Harness 左侧「插件」中确认已安装并启用「APP 中心」；',
+                  '如首次使用，请先在「APP 中心」完成初始化引导。'
+                ],
+                btnRetry: '重试连接',
+                btnRetrying: '正在连接…',
+                btnOpenDsh: '打开 DeepSeek Harness',
+                btnTroubleshoot: '前往 APP 中心排障',
+                btnContinue: '跳过检查，直接打开应用',
+                techSummary: '查看诊断详情',
+                dshOpenedHint: '已尝试打开 DeepSeek Harness，启动完成后请点击「重试连接」。',
+                dshNotInstalledHint: '未在本机检测到 DeepSeek Harness Desktop，请先完成安装。',
+                troubleshootOpenedHint: '已跳转到 DeepSeek Harness，请在「APP 中心」查看自动排障。',
+                troubleshootNotInstalledHint: '未在本机检测到 DeepSeek Harness，无法前往 APP 中心，请先安装 DeepSeek Harness Desktop。',
+                toggleLang: 'EN'
+              },
+              en: {
+                connectingTitle: 'Starting DeepSeek Harness & App Center…',
+                phaseChecking: 'Checking local runtime bridge…',
+                phaseLaunching: 'Launching DeepSeek Harness automatically, this usually takes a few seconds…',
+                phaseWaiting: 'DeepSeek Harness is running, waiting for App Center plugin…',
+                elapsedPrefix: 'Waiting ',
+                reasonNotInstalledTitle: 'DeepSeek Harness Not Detected',
+                reasonNotInstalledDesc: 'This app relies on DeepSeek Harness Desktop and the App Center plugin. DeepSeek Harness was not found on this Mac.',
+                reasonLaunchFailedTitle: 'Failed to Auto-Launch DeepSeek Harness',
+                reasonLaunchFailedDesc: 'DeepSeek Harness was found, but could not be launched automatically. Please open it manually and retry.',
+                reasonBridgeNotReadyTitle: 'DeepSeek Harness Started, App Center Not Ready',
+                reasonBridgeNotReadyDesc: 'The App Center bridge did not respond in time. Please verify the setup steps below and retry.',
+                stepsHeading: 'Manual troubleshooting steps:',
+                steps: [
+                  'Confirm DeepSeek Harness Desktop is installed and running;',
+                  'Open Plugins in the DeepSeek Harness sidebar and ensure "App Center" is installed and enabled;',
+                  'If this is your first launch, complete the onboarding guide in App Center.'
+                ],
+                btnRetry: 'Retry Connection',
+                btnRetrying: 'Connecting…',
+                btnOpenDsh: 'Open DeepSeek Harness',
+                btnTroubleshoot: 'Troubleshoot in App Center',
+                btnContinue: 'Skip check and open app anyway',
+                techSummary: 'Diagnostic details',
+                dshOpenedHint: 'Opened DeepSeek Harness. Click "Retry Connection" once it is ready.',
+                dshNotInstalledHint: 'DeepSeek Harness Desktop was not detected on this Mac. Please install it first.',
+                troubleshootOpenedHint: 'Switched to DeepSeek Harness. Follow the troubleshooting guide in App Center.',
+                troubleshootNotInstalledHint: 'DeepSeek Harness Desktop was not found on this Mac, so App Center cannot be opened.',
+                toggleLang: '中文'
+              }
+            };
+
+            function esc(s) {
+              return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+            }
+
+            function spinnerSvg() {
+              var rays = '';
+              for (var i = 0; i < 12; i++) {
+                var rot = i * 30;
+                var op = (0.18 + (i / 12) * 0.82).toFixed(2);
+                rays += '<line x1="12" y1="2.5" x2="12" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="' + op + '" transform="rotate(' + rot + ' 12 12)" />';
+              }
+              return '<svg class="quiet-spinner" viewBox="0 0 24 24" aria-hidden="true">' + rays + '</svg>';
+            }
+
+            function warnSvg() {
+              return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+            }
+
+            function render() {
+              var t = COPY[lang];
+              var card = document.getElementById('card');
+              var footer = document.getElementById('footer-skip');
+              if (!card) return;
+
+              var isError = state.mode === 'error';
+              var reasonCode = String(state.reasonCode || 'bridge_not_ready');
+              var dotTone = isError ? (reasonCode === 'dsh_not_installed' ? 'danger' : 'warn') : 'accent';
+
+              var headerHtml =
+                '<div class="card-head">' +
+                  '<div class="app-pill" title="' + esc(CFG.appName) + '">' +
+                    '<span class="app-dot" data-tone="' + dotTone + '"></span>' +
+                    '<span>' + esc(CFG.appName) + '</span>' +
+                  '</div>' +
+                  '<button type="button" class="lang-btn" id="btn-lang">' + esc(t.toggleLang) + '</button>' +
+                '</div>';
+
+              if (!isError) {
+                var phaseText = state.phase === 'checking'
+                  ? t.phaseChecking
+                  : (state.phase === 'waiting_bridge' ? t.phaseWaiting : t.phaseLaunching);
+                var sec = Math.max(0, Math.floor((Date.now() - connectStartedAt) / 1000));
+                card.innerHTML =
+                  headerHtml +
+                  '<div class="connecting-body">' +
+                    '<div class="spinner-wrap">' + spinnerSvg() + '</div>' +
+                    '<h1 class="title">' + esc(t.connectingTitle) + '</h1>' +
+                    '<p class="subtitle">' + esc(phaseText) + '</p>' +
+                    '<div class="elapsed" id="elapsed">' + esc(t.elapsedPrefix + sec + 's') + '</div>' +
+                  '</div>';
+                if (footer) footer.style.display = 'none';
+              } else {
+                var title = t.reasonBridgeNotReadyTitle;
+                var desc = t.reasonBridgeNotReadyDesc;
+                var iconTone = 'warn';
+                if (reasonCode === 'dsh_not_installed') {
+                  title = t.reasonNotInstalledTitle;
+                  desc = t.reasonNotInstalledDesc;
+                  iconTone = 'danger';
+                } else if (reasonCode === 'dsh_launch_failed') {
+                  title = t.reasonLaunchFailedTitle;
+                  desc = t.reasonLaunchFailedDesc;
+                }
+
+                var stepsHtml = t.steps.map(function(step, idx) {
+                  return '<li><span class="step-num">' + (idx + 1) + '</span><span>' + esc(step) + '</span></li>';
+                }).join('');
+
+                var fbHtml = feedback
+                  ? '<div class="feedback" data-tone="' + esc(feedback.tone) + '">' + esc(feedback.text) + '</div>'
+                  : '';
+
+                var techLines = [
+                  'appId: ' + CFG.appId,
+                  'reasonCode: ' + reasonCode,
+                  'dshInstalled: ' + String(Boolean(state.dshInstalled)),
+                  'dshRunning: ' + String(Boolean(state.dshRunning)),
+                  state.dshAppPath ? ('dshAppPath: ' + state.dshAppPath) : '',
+                  'runtimeFile: ' + CFG.runtimeFile,
+                  state.error ? ('error: ' + state.error) : ''
+                ].filter(Boolean).join('\\n');
+
+                card.innerHTML =
+                  headerHtml +
+                  '<div class="hero">' +
+                    '<div class="hero-icon" data-tone="' + iconTone + '">' + warnSvg() + '</div>' +
+                    '<div class="hero-copy">' +
+                      '<h1 class="title">' + esc(title) + '</h1>' +
+                      '<p class="subtitle">' + esc(desc) + '</p>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="steps-box">' +
+                    '<p class="steps-heading">' + esc(t.stepsHeading) + '</p>' +
+                    '<ol class="steps-list">' + stepsHtml + '</ol>' +
+                  '</div>' +
+                  fbHtml +
+                  '<div class="actions">' +
+                    '<button type="button" class="btn btn-primary" id="btn-retry"' + (busyAction ? ' disabled' : '') + '>' +
+                      esc(busyAction === 'retry' ? t.btnRetrying : t.btnRetry) +
+                    '</button>' +
+                    '<button type="button" class="btn" id="btn-open-dsh"' + (busyAction ? ' disabled' : '') + '>' +
+                      esc(t.btnOpenDsh) +
+                    '</button>' +
+                    '<button type="button" class="btn" id="btn-troubleshoot"' + (busyAction ? ' disabled' : '') + '>' +
+                      esc(t.btnTroubleshoot) +
+                    '</button>' +
+                  '</div>' +
+                  '<details class="tech">' +
+                    '<summary>' + esc(t.techSummary) + '</summary>' +
+                    '<pre class="tech-pre">' + esc(techLines) + '</pre>' +
+                  '</details>';
+
+                if (footer) {
+                  footer.style.display = 'block';
+                  footer.innerHTML = '<button type="button" class="link-btn" id="btn-continue">' + esc(t.btnContinue) + '</button>';
+                }
+              }
+
+              var langBtn = document.getElementById('btn-lang');
+              if (langBtn) {
+                langBtn.onclick = function() {
+                  lang = lang === 'zh' ? 'en' : 'zh';
+                  render();
+                };
+              }
+
+              var retryBtn = document.getElementById('btn-retry');
+              if (retryBtn) {
+                retryBtn.onclick = function() {
+                  if (busyAction || !window.dshNative || !window.dshNative.dsh) return;
+                  busyAction = 'retry';
+                  feedback = null;
+                  connectStartedAt = Date.now();
+                  state = { mode: 'connecting', phase: 'launching' };
+                  render();
+                  window.dshNative.dsh.retryStartup().then(function(res) {
+                    busyAction = '';
+                    if (res && res.ok) return;
+                    state = Object.assign({ mode: 'error' }, res || {});
+                    render();
+                  }).catch(function(err) {
+                    busyAction = '';
+                    state = Object.assign({}, state, {
+                      mode: 'error',
+                      error: (err && err.message) ? err.message : String(err)
+                    });
+                    render();
+                  });
+                };
+              }
+
+              var openBtn = document.getElementById('btn-open-dsh');
+              if (openBtn) {
+                openBtn.onclick = function() {
+                  if (busyAction || !window.dshNative || !window.dshNative.dsh) return;
+                  busyAction = 'open';
+                  render();
+                  window.dshNative.dsh.activateDSH().then(function(res) {
+                    busyAction = '';
+                    var tNow = COPY[lang];
+                    if (res && res.ok) {
+                      feedback = { tone: 'ok', text: tNow.dshOpenedHint };
+                    } else if (res && res.installed === false) {
+                      feedback = { tone: 'error', text: tNow.dshNotInstalledHint };
+                    } else {
+                      feedback = { tone: 'error', text: (res && res.error) ? res.error : tNow.dshNotInstalledHint };
+                    }
+                    render();
+                  }).catch(function(err) {
+                    busyAction = '';
+                    feedback = { tone: 'error', text: (err && err.message) ? err.message : COPY[lang].dshNotInstalledHint };
+                    render();
+                  });
+                };
+              }
+
+              var tsBtn = document.getElementById('btn-troubleshoot');
+              if (tsBtn) {
+                tsBtn.onclick = function() {
+                  if (busyAction || !window.dshNative || !window.dshNative.dsh) return;
+                  busyAction = 'troubleshoot';
+                  render();
+                  var errMsg = String(state.error || state.reasonCode || 'Unable to connect to DeepSeek Harness');
+                  window.dshNative.dsh.openTroubleshoot({ error: errMsg }).then(function(res) {
+                    busyAction = '';
+                    var tNow = COPY[lang];
+                    if (res && res.ok) {
+                      feedback = { tone: 'ok', text: tNow.troubleshootOpenedHint };
+                    } else if (res && res.installed === false) {
+                      feedback = { tone: 'error', text: tNow.troubleshootNotInstalledHint };
+                    } else {
+                      feedback = { tone: 'error', text: (res && res.error) ? res.error : tNow.troubleshootNotInstalledHint };
+                    }
+                    render();
+                  }).catch(function(err) {
+                    busyAction = '';
+                    feedback = { tone: 'error', text: (err && err.message) ? err.message : COPY[lang].troubleshootNotInstalledHint };
+                    render();
+                  });
+                };
+              }
+
+              var skipBtn = document.getElementById('btn-continue');
+              if (skipBtn) {
+                skipBtn.onclick = function() {
+                  if (window.dshNative && window.dshNative.dsh && window.dshNative.dsh.continueWithoutBridge) {
+                    window.dshNative.dsh.continueWithoutBridge().catch(function() {});
+                  }
+                };
+              }
+            }
+
+            window.__dshStartupUpdate = function(nextState) {
+              if (!nextState || typeof nextState !== 'object') return;
+              if (nextState.mode === 'connecting' && state.mode !== 'connecting') {
+                connectStartedAt = Date.now();
+                feedback = null;
+              }
+              state = Object.assign({}, state, nextState);
+              busyAction = '';
+              render();
+            };
+
+            setInterval(function() {
+              if (state.mode !== 'connecting') return;
+              var el = document.getElementById('elapsed');
+              if (!el) return;
+              var sec = Math.max(0, Math.floor((Date.now() - connectStartedAt) / 1000));
+              el.textContent = COPY[lang].elapsedPrefix + sec + 's';
+            }, 500);
+
+            render();
+          })();
+          </script>
+        </body>
+        </html>
+        """
+    }
+
+    private static func escapeHtml(_ s: String) -> String {
+        return s
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
     }
 }
 
@@ -1274,6 +2333,9 @@ enum BridgeScript {
             dsh: {
               getRuntimeConfig: function() { return invoke('dsh.getRuntimeConfig'); },
               ensureRunning: function(timeoutMs) { return invoke('dsh.ensureRunning', timeoutMs != null ? { timeoutMs: Number(timeoutMs) } : {}); },
+              activateDSH: function() { return invoke('dsh.activateDSH'); },
+              retryStartup: function(timeoutMs) { return invoke('dsh.retryStartup', timeoutMs != null ? { timeoutMs: Number(timeoutMs) } : {}); },
+              continueWithoutBridge: function() { return invoke('dsh.continueWithoutBridge'); },
               openTroubleshoot: function(opts) { return invoke('dsh.openTroubleshoot', opts || {}); },
               openAppCenter: function(opts) { return invoke('dsh.openAppCenter', opts || {}); }
             },
@@ -1310,6 +2372,7 @@ enum BridgeScript {
           if (window.__dshShellEnhancerLoaded) return;
           window.__dshShellEnhancerLoaded = true;
           function mountEnhancer() {
+            if (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.dshShellBuiltin === '1') return;
             if (!document.head && !document.body) return;
             var target = document.head || document.documentElement;
             if (!window.DSHApp && !document.querySelector('script[src*="/sdk/dsh-app-sdk.js"]')) {
@@ -1483,6 +2546,16 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     private var defaultMainMovableByBackground: Bool = false
     private var defaultFloatingMovableByBackground: Bool = false
     private var dragLocked: Bool = false
+    private var hasLoadedMainEntry: Bool = false
+    private var hasLoadedFloatingEntry: Bool = false
+    private var startupOverlayMounted: Bool = false
+    private var startupOverlayReady: Bool = false
+    private var startupOverlayTarget: WKWebView?
+    private var pendingStartupState: [String: Any]?
+    private var startupInProgress: Bool = false
+    private var startupBypassed: Bool = false
+    private var bridgeReady: Bool = false
+    private var lastStartupFailure: [String: Any]?
 
     var trayEnabled: Bool = false
     var hideOnClose: Bool = false
@@ -1511,9 +2584,10 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
         setupMainWindow()
 
+        let showFloatingOnLaunch = (manifest.runtime?.floating?.enabled == true) && (manifest.runtime?.floating?.showOnLaunch == true)
         if let floatingCfg = manifest.runtime?.floating, floatingCfg.enabled == true {
             ensureFloatingPanel(config: floatingCfg)
-            if floatingCfg.showOnLaunch == true {
+            if showFloatingOnLaunch {
                 showFloating(opts: [:])
             }
         }
@@ -1527,10 +2601,179 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             mainWindow?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         }
+
+        beginProactiveStartup(showMain: showMain, showFloatingOnLaunch: showFloatingOnLaunch)
+    }
+
+    private func loadAppEntries() {
+        self.startupOverlayMounted = false
+        self.startupOverlayReady = false
+        self.startupOverlayTarget = nil
+        self.pendingStartupState = nil
+        self.lastStartupFailure = nil
+
+        if let mainWV = mainWebView, !hasLoadedMainEntry {
+            let entry = manifest.runtime?.entry ?? "ui/index.html"
+            mainWV.load(URLRequest(url: entryURL(relPath: entry)))
+            hasLoadedMainEntry = true
+        }
+        if let floatWV = floatingWebView, !hasLoadedFloatingEntry {
+            let entry = manifest.runtime?.floating?.entry ?? manifest.runtime?.entry ?? "ui/index.html"
+            floatWV.load(URLRequest(url: entryURL(relPath: entry)))
+            hasLoadedFloatingEntry = true
+        }
+    }
+
+    private func presentStartupOverlay(in webView: WKWebView?, state: [String: Any]) {
+        guard let webView = webView else { return }
+        let isFloatingTarget = (webView === floatingWebView)
+        let styleRaw = isFloatingTarget
+            ? (manifest.runtime?.floating?.titleBarStyle ?? (trayPopoverMode ? "frameless" : "default"))
+            : manifest.runtime?.window?.titleBarStyle
+        let isFrameless = normalizeTitleBarStyle(styleRaw) == "frameless"
+
+        self.pendingStartupState = state
+
+        if startupOverlayMounted && startupOverlayTarget === webView {
+            if startupOverlayReady {
+                let js = "window.__dshStartupUpdate && window.__dshStartupUpdate(\(jsonStringify(state)));"
+                webView.evaluateJavaScript(js, completionHandler: nil)
+            }
+            return
+        }
+
+        let html = StartupOverlayPage.renderHtml(
+            appName: manifest.name ?? appInfo.appId,
+            appId: appInfo.appId,
+            runtimeFile: runtimeManager.runtimeFilePath,
+            initialState: state,
+            isFrameless: isFrameless
+        )
+        startupOverlayMounted = true
+        startupOverlayReady = false
+        startupOverlayTarget = webView
+        webView.loadHTMLString(html, baseURL: nil)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard startupOverlayMounted, webView === startupOverlayTarget else { return }
+        startupOverlayReady = true
+        if let latest = pendingStartupState {
+            let js = "window.__dshStartupUpdate && window.__dshStartupUpdate(\(jsonStringify(latest)));"
+            webView.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    private func resolveOverlayTargetWebView() -> WKWebView? {
+        if let existing = startupOverlayTarget {
+            return existing
+        }
+        if mainWindow?.isVisible == true, let mainWV = mainWebView {
+            return mainWV
+        }
+        if floatingPanel?.isVisible == true, let floatWV = floatingWebView {
+            return floatWV
+        }
+        return mainWebView ?? floatingWebView
+    }
+
+    private func beginProactiveStartup(showMain: Bool, showFloatingOnLaunch: Bool) {
+        let initialTarget: WKWebView? = showMain
+            ? mainWebView
+            : (showFloatingOnLaunch ? floatingWebView : nil)
+
+        var quickProbeDone = false
+        let slowProbeWork = DispatchWorkItem { [weak self] in
+            guard let self = self, !quickProbeDone, !self.bridgeReady, !self.startupBypassed else { return }
+            self.presentStartupOverlay(in: initialTarget, state: [
+                "mode": "connecting",
+                "phase": "checking"
+            ])
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14, execute: slowProbeWork)
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let probe = self.runtimeManager.checkBridgeReadyQuick(timeoutSec: 1.0)
+            DispatchQueue.main.async {
+                quickProbeDone = true
+                slowProbeWork.cancel()
+                if self.startupBypassed { return }
+                if probe.ok {
+                    self.bridgeReady = true
+                    self.loadAppEntries()
+                } else {
+                    self.presentStartupOverlay(in: initialTarget, state: [
+                        "mode": "connecting",
+                        "phase": "launching"
+                    ])
+                    self.runStartupEnsureBridge(timeoutMs: 20000, targetWebView: initialTarget, completion: nil)
+                }
+            }
+        }
+    }
+
+    private func runStartupEnsureBridge(
+        timeoutMs: Int,
+        targetWebView: WKWebView?,
+        completion: (([String: Any]) -> Void)?
+    ) {
+        if startupInProgress {
+            completion?(["ok": false, "reasonCode": "in_progress", "error": "Startup check already in progress."])
+            return
+        }
+        startupInProgress = true
+        let target = targetWebView ?? resolveOverlayTargetWebView()
+        presentStartupOverlay(in: target, state: [
+            "mode": "connecting",
+            "phase": "launching"
+        ])
+
+        runtimeManager.ensureRunning(
+            timeoutMs: timeoutMs,
+            allowLaunch: true,
+            onPhase: { [weak self] phase in
+                DispatchQueue.main.async {
+                    guard let self = self, !self.bridgeReady, !self.startupBypassed else { return }
+                    self.presentStartupOverlay(in: target, state: [
+                        "mode": "connecting",
+                        "phase": phase
+                    ])
+                }
+            },
+            completion: { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.startupInProgress = false
+                    if self.startupBypassed {
+                        completion?(result)
+                        return
+                    }
+                    let ok = (result["ok"] as? Bool) == true
+                    if ok {
+                        self.bridgeReady = true
+                        self.loadAppEntries()
+                    } else {
+                        var errState = result
+                        errState["mode"] = "error"
+                        self.lastStartupFailure = errState
+                        self.presentStartupOverlay(in: target ?? self.resolveOverlayTargetWebView(), state: errState)
+                    }
+                    completion?(result)
+                }
+            }
+        )
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag {
+            if !hasLoadedMainEntry && !bridgeReady && !startupBypassed {
+                if let failure = lastStartupFailure {
+                    presentStartupOverlay(in: mainWebView, state: failure)
+                } else if !startupInProgress {
+                    runStartupEnsureBridge(timeoutMs: 20000, targetWebView: mainWebView, completion: nil)
+                }
+            }
             mainWindow?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         }
@@ -1575,8 +2818,14 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 }
             }
         }
-        mainWebView?.reloadFromOrigin()
-        floatingWebView?.reloadFromOrigin()
+        if hasLoadedMainEntry {
+            mainWebView?.reloadFromOrigin()
+        } else if !startupInProgress {
+            runStartupEnsureBridge(timeoutMs: 20000, targetWebView: mainWebView, completion: nil)
+        }
+        if hasLoadedFloatingEntry {
+            floatingWebView?.reloadFromOrigin()
+        }
     }
 
     // MARK: App Menu & Icon
@@ -1838,9 +3087,6 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             self.quickEditAccessory = accessory
         }
 
-        let entry = manifest.runtime?.entry ?? "ui/index.html"
-        webView.load(URLRequest(url: entryURL(relPath: entry)))
-
         self.mainWindow = window
         self.mainWebView = webView
     }
@@ -1939,8 +3185,13 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             cornerRadius: effectiveRadius
         )
 
-        let entry = cfg?.entry ?? manifest.runtime?.entry ?? "ui/index.html"
-        webView.load(URLRequest(url: entryURL(relPath: entry)))
+        if bridgeReady || startupBypassed {
+            let entry = cfg?.entry ?? manifest.runtime?.entry ?? "ui/index.html"
+            webView.load(URLRequest(url: entryURL(relPath: entry)))
+            hasLoadedFloatingEntry = true
+        } else if let failure = lastStartupFailure {
+            presentStartupOverlay(in: webView, state: failure)
+        }
 
         self.floatingPanel = panel
         self.floatingWebView = webView
@@ -1963,6 +3214,10 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             if let w = numberValue(opts["width"]) { frame.size.width = max(120, CGFloat(w)) }
             if let h = numberValue(opts["height"]) { frame.size.height = max(100, CGFloat(h)) }
             panel.setFrame(frame, display: true)
+        }
+
+        if !hasLoadedFloatingEntry && !bridgeReady && !startupBypassed, let failure = lastStartupFailure {
+            presentStartupOverlay(in: floatingWebView, state: failure)
         }
 
         let nonActivating = (opts["nonActivating"] as? Bool) ?? (manifest.runtime?.floating?.nonActivating ?? false)
@@ -2115,6 +3370,13 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     private func handleBuiltInTrayId(_ id: String) {
         switch id {
         case "__show_window":
+            if !hasLoadedMainEntry && !bridgeReady && !startupBypassed {
+                if let failure = lastStartupFailure {
+                    presentStartupOverlay(in: mainWebView, state: failure)
+                } else if !startupInProgress {
+                    runStartupEnsureBridge(timeoutMs: 20000, targetWebView: mainWebView, completion: nil)
+                }
+            }
             mainWindow?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         case "__toggle_floating":
@@ -2422,6 +3684,30 @@ final class ShellAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             runtimeManager.ensureRunning(timeoutMs: timeoutMs) { [weak self] result in
                 self?.resolveCall(webView: sourceWebView, id: id, ok: true, payload: result)
             }
+
+        case "dsh.activateDSH":
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                let act = self.runtimeManager.activateDSHDesktop()
+                self.resolveCall(webView: sourceWebView, id: id, ok: true, payload: [
+                    "ok": act.ok,
+                    "installed": act.installed,
+                    "alreadyRunning": act.alreadyRunning,
+                    "appPath": act.appPath ?? "",
+                    "error": act.error ?? ""
+                ])
+            }
+
+        case "dsh.retryStartup":
+            let timeoutMs = Int(numberValue(params["timeoutMs"]) ?? 20000)
+            runStartupEnsureBridge(timeoutMs: timeoutMs, targetWebView: sourceWebView) { [weak self] result in
+                self?.resolveCall(webView: sourceWebView, id: id, ok: true, payload: result)
+            }
+
+        case "dsh.continueWithoutBridge":
+            startupBypassed = true
+            loadAppEntries()
+            resolveCall(webView: sourceWebView, id: id, ok: true, payload: ["ok": true])
 
         case "dsh.openTroubleshoot":
             let errText = params["error"] as? String
@@ -3340,6 +4626,9 @@ func runSelfTests(cli: CLIOptions) -> Int32 {
                 bridgeJS.contains("window.dshNative") &&
                 bridgeJS.contains("window.__dshNativeEmit") &&
                 bridgeJS.contains("dsh.ensureRunning") &&
+                bridgeJS.contains("dsh.activateDSH") &&
+                bridgeJS.contains("dsh.retryStartup") &&
+                bridgeJS.contains("dsh.continueWithoutBridge") &&
                 bridgeJS.contains("dsh.openTroubleshoot") &&
                 bridgeJS.contains("floating.load") &&
                 bridgeJS.contains("hotkey.register") &&
@@ -3465,13 +4754,41 @@ func runSelfTests(cli: CLIOptions) -> Int32 {
     let sem = DispatchSemaphore(value: 0)
     var ensureOk = true
     var ensureErr = ""
+    var ensureReason = ""
     runtimeMgr.ensureRunning(timeoutMs: 600, allowLaunch: false) { res in
         ensureOk = (res["ok"] as? Bool) ?? true
         ensureErr = (res["error"] as? String) ?? ""
+        ensureReason = (res["reasonCode"] as? String) ?? ""
         sem.signal()
     }
     _ = sem.wait(timeout: .now() + 3.0)
-    assertCheck("dsh.runtime.unreachable_graceful", !ensureOk && !ensureErr.isEmpty)
+    assertCheck("dsh.runtime.unreachable_graceful", !ensureOk && !ensureErr.isEmpty && !ensureReason.isEmpty)
+
+    let pendingWritten = runtimeMgr.writePendingNav(view: "troubleshoot", appId: "self-test-app", error: "bridge offline")
+    let pendingFile = tmpDir.appendingPathComponent("pending-nav.json")
+    let pendingRaw = (try? Data(contentsOf: pendingFile))
+        .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    assertCheck("dsh.runtime.pending_nav_write",
+                pendingWritten &&
+                (pendingRaw?["view"] as? String) == "troubleshoot" &&
+                (pendingRaw?["appId"] as? String) == "self-test-app" &&
+                (pendingRaw?["error"] as? String) == "bridge offline" &&
+                ((pendingRaw?["createdAt"] as? String)?.isEmpty == false))
+
+    let startupHtml = StartupOverlayPage.renderHtml(
+        appName: "Self Test App",
+        appId: "self-test-app",
+        runtimeFile: runtimeFile.path,
+        initialState: ["mode": "error", "reasonCode": "bridge_not_ready", "dshInstalled": true],
+        isFrameless: false
+    )
+    assertCheck("startup.overlay.html_valid",
+                startupHtml.contains("data-dsh-shell-builtin=\"1\"") &&
+                startupHtml.contains("正在启动 DeepSeek Harness 与 APP 中心") &&
+                startupHtml.contains("DeepSeek Harness 已启动，但 APP 中心插件未就绪") &&
+                startupHtml.contains("dsh.retryStartup") &&
+                startupHtml.contains("dsh.activateDSH") &&
+                startupHtml.contains("dsh.openTroubleshoot"))
 
     // 6. CLI config loading if --app-dir provided
     let loaded = loadAppConfig(cli: cli)

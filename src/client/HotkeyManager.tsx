@@ -50,6 +50,7 @@ import {
   QuickInputBox,
   renderHotkeyInputIcon,
 } from './QuickInputBox'
+import { UiSelect, type UiSelectOption } from './UiControls'
 import {
   ALL_HOTKEY_INPUT_SOURCES,
   resolveHotkeyScope,
@@ -1468,52 +1469,37 @@ export function HotkeyManager({
           </span>
 
           <div className="dsh-app-center-input-row">
-            <select
-              className="dsh-app-center-select-input"
+            <UiSelect
+              fullWidth={true}
               value={newStepKind}
-              aria-label={t('hotkeysStepAddKindLabel')}
-              onChange={(e) => setNewStepKind(e.target.value as HotkeyWorkflowStepKind)}
-            >
-              {ALL_STEP_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(stepKindLabelKey(kind))}
-                </option>
-              ))}
-            </select>
+              ariaLabel={t('hotkeysStepAddKindLabel')}
+              options={ALL_STEP_KINDS.map((kind) => ({
+                value: kind,
+                label: t(stepKindLabelKey(kind)),
+              }))}
+              onChange={(nextVal) => setNewStepKind(nextVal as HotkeyWorkflowStepKind)}
+            />
 
             {newStepKind === 'app-capability' && (
-              <select
-                className="dsh-app-center-select-input"
+              <UiSelect
+                fullWidth={true}
                 value={selectedPickerCap}
-                onChange={(e) => setSelectedPickerCap(e.target.value)}
-                aria-label={t('hotkeysComposerWorkflowPickerPlaceholder')}
-              >
-                <option value="">{t('hotkeysComposerWorkflowPickerPlaceholder')}</option>
-                {selfCaps.length > 0 && (
-                  <optgroup label={t('hotkeysComposerWorkflowGroupSelf')}>
-                    {selfCaps.map((cap) => (
-                      <option
-                        key={`${cap.appId}::${cap.action}`}
-                        value={`${cap.appId}::${cap.action}`}
-                      >
-                        {cap.title || cap.action}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {otherCaps.length > 0 && (
-                  <optgroup label={t('hotkeysComposerWorkflowGroupOther')}>
-                    {otherCaps.map((cap) => (
-                      <option
-                        key={`${cap.appId}::${cap.action}`}
-                        value={`${cap.appId}::${cap.action}`}
-                      >
-                        {appNameMap.get(cap.appId) || cap.appId} · {cap.title || cap.action}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+                placeholder={t('hotkeysComposerWorkflowPickerPlaceholder')}
+                ariaLabel={t('hotkeysComposerWorkflowPickerPlaceholder')}
+                options={[
+                  ...selfCaps.map((cap): UiSelectOption => ({
+                    value: `${cap.appId}::${cap.action}`,
+                    label: cap.title || cap.action,
+                    group: t('hotkeysComposerWorkflowGroupSelf'),
+                  })),
+                  ...otherCaps.map((cap): UiSelectOption => ({
+                    value: `${cap.appId}::${cap.action}`,
+                    label: `${appNameMap.get(cap.appId) || cap.appId} · ${cap.title || cap.action}`,
+                    group: t('hotkeysComposerWorkflowGroupOther'),
+                  })),
+                ]}
+                onChange={(nextVal) => setSelectedPickerCap(nextVal)}
+              />
             )}
 
             <button
@@ -1626,19 +1612,20 @@ export function HotkeyManager({
                                 handlePatchStep(step.uid, { systemPrompt: e.target.value })
                               }
                             />
-                            <select
-                              className="dsh-app-center-select-input"
+                            <UiSelect
+                              fullWidth={true}
                               value={step.role}
-                              aria-label={t('hotkeysStepRoleLabel')}
-                              onChange={(e) =>
+                              ariaLabel={t('hotkeysStepRoleLabel')}
+                              options={[
+                                { value: 'primary', label: t('hotkeysStepRolePrimary') },
+                                { value: 'auxiliary', label: t('hotkeysStepRoleAuxiliary') },
+                              ]}
+                              onChange={(nextVal) =>
                                 handlePatchStep(step.uid, {
-                                  role: e.target.value === 'auxiliary' ? 'auxiliary' : 'primary',
+                                  role: nextVal === 'auxiliary' ? 'auxiliary' : 'primary',
                                 })
                               }
-                            >
-                              <option value="primary">{t('hotkeysStepRolePrimary')}</option>
-                              <option value="auxiliary">{t('hotkeysStepRoleAuxiliary')}</option>
-                            </select>
+                            />
                           </div>
                           <div className="dsh-app-center-step-checks">
                             <label className="dsh-app-center-checkbox-row">
@@ -1731,34 +1718,38 @@ export function HotkeyManager({
                           <span className="dsh-app-center-field-label">
                             {t('hotkeysStepTargetAppLabel')}
                           </span>
-                          <select
-                            className="dsh-app-center-select-input"
+                          <UiSelect
+                            fullWidth={true}
                             value={step.appId}
-                            onChange={(e) => handlePatchStep(step.uid, { appId: e.target.value })}
-                          >
-                            {step.appId && !targetAppOptions.some((o) => o.id === step.appId) && (
-                              <option value={step.appId}>
-                                {appNameMap.get(step.appId) || step.appId}
-                              </option>
-                            )}
-                            {targetAppOptions.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.name}
-                              </option>
-                            ))}
-                          </select>
+                            ariaLabel={t('hotkeysStepTargetAppLabel')}
+                            options={[
+                              ...(step.appId && !targetAppOptions.some((o) => o.id === step.appId)
+                                ? [{ value: step.appId, label: appNameMap.get(step.appId) || step.appId }]
+                                : []),
+                              ...targetAppOptions.map((opt) => ({
+                                value: opt.id,
+                                label: opt.name,
+                              })),
+                            ]}
+                            onChange={(nextVal) => handlePatchStep(step.uid, { appId: nextVal })}
+                          />
                         </div>
                       )}
 
                       {step.kind === 'app-capability' && (
                         <>
-                          <select
-                            className="dsh-app-center-select-input"
+                          <UiSelect
+                            fullWidth={true}
                             value={step.appId && step.action ? `${step.appId}::${step.action}` : ''}
-                            onChange={(e) => {
-                              const [nextAppId, nextAction] = e.target.value.split('::')
+                            ariaLabel={t('hotkeysComposerWorkflowPickerPlaceholder')}
+                            options={allCallableCaps.map((c) => ({
+                              value: `${c.appId}::${c.action}`,
+                              label: `${appNameMap.get(c.appId) || c.appId} · ${c.title || c.action}`,
+                            }))}
+                            onChange={(nextVal) => {
+                              const [nextAppId, nextAction] = nextVal.split('::')
                               if (nextAppId && nextAction) {
-                                const nextCap = capabilityLookup.get(e.target.value)
+                                const nextCap = capabilityLookup.get(nextVal)
                                 handlePatchStep(step.uid, {
                                   appId: nextAppId,
                                   action: nextAction,
@@ -1766,13 +1757,7 @@ export function HotkeyManager({
                                 })
                               }
                             }}
-                          >
-                            {allCallableCaps.map((c) => (
-                              <option key={`${c.appId}::${c.action}`} value={`${c.appId}::${c.action}`}>
-                                {(appNameMap.get(c.appId) || c.appId)} · {c.title || c.action}
-                              </option>
-                            ))}
-                          </select>
+                          />
                           <div className="dsh-app-center-field-head">
                             <span className="dsh-app-center-field-label">
                               {t('hotkeysComposerWorkflowInputLabel')}
@@ -2081,21 +2066,20 @@ export function HotkeyManager({
                   <label className="dsh-app-center-field-label" htmlFor={`${composerTitleId}-app`}>
                     {t('hotkeysComposerAppLabel')}
                   </label>
-                  <select
+                  <UiSelect
                     id={`${composerTitleId}-app`}
-                    className="dsh-app-center-select-input"
+                    fullWidth={true}
                     value={draftAppId}
-                    onChange={(e) => {
-                      setDraftAppId(e.target.value)
+                    ariaLabel={t('hotkeysComposerAppLabel')}
+                    options={apps.map((app) => ({
+                      value: app.id,
+                      label: app.name,
+                    }))}
+                    onChange={(nextVal) => {
+                      setDraftAppId(nextVal)
                       setSelectedPickerCap('')
                     }}
-                  >
-                    {apps.map((app) => (
-                      <option key={app.id} value={app.id}>
-                        {app.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               )}
 

@@ -101,6 +101,19 @@ async function buildHost() {
       logLevel: 'info',
     }),
     esbuildBuild({
+      entryPoints: [join(root, 'src/host/app-plugin.ts')],
+      outfile: join(root, 'app-plugin.js'),
+      bundle: true,
+      format: 'esm',
+      platform: 'node',
+      target: 'node22',
+      banner: {
+        js: '/* Built from src/host/app-plugin.ts by scripts/build.mjs — do not edit directly. */',
+      },
+      external: hostExternals,
+      logLevel: 'info',
+    }),
+    esbuildBuild({
       entryPoints: [join(root, 'src/shared/typert-host-entry.ts')],
       outfile: join(root, 'typert.host.js'),
       bundle: true,
@@ -213,6 +226,34 @@ async function buildClient() {
   emitDeclarations(join(root, 'tsconfig.client.json'), 'client')
 }
 
+async function buildAppPluginClient() {
+  const entry = join(root, 'src/client/app-plugin-client.tsx')
+  if (!existsSync(entry)) {
+    console.log('[build] skipping app-plugin-client: src/client/app-plugin-client.tsx not found yet')
+    return
+  }
+  await esbuildBuild({
+    entryPoints: [entry],
+    outfile: join(root, 'app-plugin-client.js'),
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2022',
+    jsx: 'automatic',
+    external: [
+      'react',
+      'react-dom',
+      'react/jsx-runtime',
+      '@deepseek-ai/*',
+    ],
+    banner: {
+      js: '/* Built from src/client/app-plugin-client.tsx by scripts/build.mjs — do not edit directly. */',
+    },
+    logLevel: 'info',
+  })
+  console.log('[build] built app-plugin-client.js')
+}
+
 async function buildBuildPanel() {
   const entry = join(root, 'src/client/build-panel-entry.tsx')
   if (!existsSync(entry)) {
@@ -322,6 +363,7 @@ if (!buildClientOnly) {
 }
 if (!buildHostOnly) {
   await buildClient()
+  await buildAppPluginClient()
   await buildBuildPanel()
   await buildHotkeyRunner()
 }

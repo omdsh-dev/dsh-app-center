@@ -1,9 +1,10 @@
 {
   "schemaVersion": 2,
   "id": "live-island",
+  "packageName": "dsh-app-live-island",
   "name": "执行悬浮窗",
   "description": "轻量常驻的 macOS 桌面灵动执行悬浮窗：实时一览所有并行运行中的 DSH 会话进度与待介入提醒，Timeline 节点推进时自动弹出并在 10 秒后自动收起，一键直达对应 DSH 会话，也可随时展开插话、切换工作区并发起新主会话。",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "category": "productivity",
   "icon": "icon.svg",
   "displayMode": "floating",
@@ -52,6 +53,40 @@
   "permissions": {
     "cuaPolicy": "ask"
   },
+  "settings": [
+    {
+      "key": "autoCollapseSec",
+      "type": "number",
+      "label": "悬停后自动收起秒数",
+      "description": "进度提醒弹出（peek）后自动收起回紧凑条的等待秒数（3–60）。",
+      "group": "显示与行为",
+      "default": 10,
+      "min": 3,
+      "max": 60,
+      "step": 1
+    },
+    {
+      "key": "dockPosition",
+      "type": "select",
+      "label": "屏幕停靠位置",
+      "description": "执行悬浮窗在 macOS 屏幕中的默认吸附位置。",
+      "group": "显示与行为",
+      "default": "top-center",
+      "options": [
+        { "value": "top-center", "label": "顶部居中" },
+        { "value": "top-right", "label": "顶部右侧" },
+        { "value": "bottom-right", "label": "底部右侧" }
+      ]
+    },
+    {
+      "key": "onlyActiveSessions",
+      "type": "boolean",
+      "label": "仅显示运行中会话",
+      "description": "开启后紧凑条与一览面板只展示正在运行或等待介入的 DSH 会话。",
+      "group": "会话过滤",
+      "default": false
+    }
+  ],
   "provides": {
     "actions": [
       {

@@ -41,7 +41,7 @@ export interface CreateAppCenterServicesOptions {
     wakeTimeoutMs?: number;
     onPluginScopesChanged?: (scopes: PluginScopes) => void;
     openInFinder?: (targetPath: string, reveal: boolean) => Promise<void>;
-    pickLocalInstallPath?: (kind: 'directory' | 'archive') => Promise<string | null>;
+    pickLocalInstallPath?: (kind: 'directory' | 'archive' | 'file') => Promise<string | null>;
     quitRunningApp?: (appId: string, bundlePath: string) => unknown;
     launchBundle?: (bundlePath: string) => {
         bundlePath: string;
@@ -103,6 +103,8 @@ export { AppCapabilitiesManager, AppCenterAppsService, AppCenterBuildsService, A
 export type { AppProvidedActionScreenshotMeta, AppProvidedActionUiContext, HostScreenshotActionSpec, LiveSessionItem, LiveSessionLatestUpdate, LiveSessionTaskStats, LiveSessionsPayload, LiveSessionsSummary, ScreenshotActionInvokeInput, ScreenshotActionInvokeResult, ScreenshotActionItem, } from '../shared/types.js';
 export { buildHelperInfoPlist, HELPER_BUNDLE_ID } from './helper-manager.js';
 export { AsyncConcurrencyQueue, parseStrictJsonOutput, resolveAppModelsState, resolveDefaultAppModels, resolveWorkflowTemplate, } from './bridge.js';
+export { buildThreeWayUpgradePrompt, detectWorkingCopyModifications, ensureAppBundleScaffolding, ensureAppGitignore, ensureAppGitRepo, readUpstreamMeta, registerLocalAppBundleWithDsh, resetAppToUpstream, syncPluginPackage, unregisterAppBundleFromDsh, UPSTREAM_META_FILENAME, } from './plugin-sync.js';
+export { defineAppPluginHost, type AppPluginHostOptions, type AppPluginRegistrationSpec } from './app-plugin.js';
 export { compareSemver, installBuiltinApp, listBuiltinApps, readBuiltinAppManifest } from './builtins.js';
 export { extractArchiveSafely, parseGitHubLocation, parseNpmSpec, pickLocalInstallPathMacOS, validateArchiveEntries, } from './installer.js';
 export { assertSafePublicUrl, injectEmbedBootstrapScript, isPrivateOrReservedIp, netFetchProxy, resolveJailedFile, } from './bridge-system.js';

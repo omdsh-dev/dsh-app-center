@@ -19,7 +19,7 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync, realpathSync, statSync } from 'node:fs'
-import { isAbsolute, resolve, sep } from 'node:path'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { jsonSchemaToZod, sanitizeJsonSchema } from '../shared/json-schema-zod.ts'
 import {
@@ -333,6 +333,10 @@ export class AppCapabilitiesManager {
   private readonly bridge: CapabilityBridgeAdapter
   private readonly options: AppCapabilitiesManagerOptions
   private readonly registeredDshTools = new Map<string, RegisteredDshToolEntry>()
+  private readonly selfRuntimeToolsCache = new Map<
+    string,
+    { mtimeMs: number; tools: DshToolDefinition[] }
+  >()
   private activeToolsService: DshToolsService | null = null
   private disposeDelegateInclusion: (() => void) | null = null
   private disposeSelfRuntimeInclusion: (() => void) | null = null
@@ -397,6 +401,7 @@ export class AppCapabilitiesManager {
       }
     }
     this.registeredDshTools.clear()
+    this.selfRuntimeToolsCache.clear()
     if (this.disposeDelegateInclusion) {
       try {
         this.disposeDelegateInclusion()
@@ -660,6 +665,35 @@ export class AppCapabilitiesManager {
     return out
   }
 
+  private getManifestMtimeMs(appId: string): number {
+    try {
+      const manifestPath = join(this.registry.getAppDir(appId), 'app.json')
+      return statSync(manifestPath).mtimeMs
+    } catch {
+      return -1
+    }
+  }
+
+  private getSelfRuntimeToolsForApp(appId: string): DshToolDefinition[] {
+    if (this.disposed) return []
+    const mtimeMs = this.getManifestMtimeMs(appId)
+    const cached = this.selfRuntimeToolsCache.get(appId)
+    if (cached && cached.mtimeMs === mtimeMs) {
+      return cached.tools
+    }
+    const tools = this.buildSelfRuntimeToolsForApp(appId)
+    this.selfRuntimeToolsCache.set(appId, { mtimeMs, tools })
+    return tools
+  }
+
+  private invalidateSelfRuntimeToolsCache(appId?: string): void {
+    if (appId) {
+      this.selfRuntimeToolsCache.delete(appId)
+    } else {
+      this.selfRuntimeToolsCache.clear()
+    }
+  }
+
   private registerSelfRuntimeToolsInclusion(tools: DshToolsService): void {
     if (this.disposeSelfRuntimeInclusion) {
       try {
@@ -675,12 +709,12 @@ export class AppCapabilitiesManager {
         get: (name, scope) => {
           const appId = this.resolveRuntimeAppIdFromScope(scope)
           if (!appId) return undefined
-          return this.buildSelfRuntimeToolsForApp(appId).find((t) => t.name === name)
+          return this.getSelfRuntimeToolsForApp(appId).find((t) => t.name === name)
         },
         getAll: (scope) => {
           const appId = this.resolveRuntimeAppIdFromScope(scope)
           if (!appId) return []
-          return this.buildSelfRuntimeToolsForApp(appId)
+          return this.getSelfRuntimeToolsForApp(appId)
         },
       })
     } catch (err) {
@@ -749,6 +783,7 @@ export class AppCapabilitiesManager {
   }
 
   private disposeDshToolsForApp(appId: string): void {
+    this.invalidateSelfRuntimeToolsCache(appId)
     for (const [key, entry] of [...this.registeredDshTools.entries()]) {
       if (entry.appId !== appId) continue
       this.registeredDshTools.delete(key)
@@ -791,10 +826,12 @@ export class AppCapabilitiesManager {
         )
       }
     }
+    this.invalidateSelfRuntimeToolsCache(appId)
   }
 
   private syncAllDshTools(): void {
     if (this.disposed) return
+    this.invalidateSelfRuntimeToolsCache()
     const installedIds = new Set(this.registry.listAppIds())
     for (const entry of [...this.registeredDshTools.values()]) {
       if (!installedIds.has(entry.appId)) {

@@ -1,0 +1,70 @@
+{
+  "name": "dsh-app-live-island",
+  "version": "1.1.1",
+  "type": "module",
+  "description": "轻量常驻的 macOS 桌面灵动执行悬浮窗：实时一览并行运行中的 DSH 会话进度与待介入提醒，一键直达或发起新会话。",
+  "license": "MIT",
+  "homepage": "https://github.com/omdsh-dev/dsh-app-center#readme",
+  "bugs": {
+    "url": "https://github.com/omdsh-dev/dsh-app-center/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/omdsh-dev/dsh-app-center.git",
+    "directory": "packages/apps/dsh-app-live-island"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-app",
+    "deepseek-harness",
+    "deepseek-harness-plugin",
+    "dsh-app-center",
+    "macos",
+    "live-island"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.4.0-rc.1"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "app"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-typert-registry"
+      ]
+    }
+  },
+  "dependencies": {
+    "dsh-app-center": "^0.10.0"
+  }
+}

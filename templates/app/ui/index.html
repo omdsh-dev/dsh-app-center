@@ -9,14 +9,16 @@
 </head>
 <body>
   <div class="dsh-page">
-    <main class="dsh-main">
-      <div class="dsh-row-between">
-        <div>
-          <h1 id="app-title" style="margin:0;font-size:18px;font-weight:600;letter-spacing:-0.01em;">我的应用</h1>
-          <p id="app-desc" style="margin:2px 0 0;font-size:13px;color:var(--ui-ink-2);">输入内容或按住说话，立即开始处理。</p>
-        </div>
+    <header class="dsh-topbar" data-dsh-drag>
+      <div class="dsh-topbar-left" data-dsh-no-drag>
+        <span id="app-title" class="dsh-topbar-title">我的应用</span>
+      </div>
+      <div class="dsh-topbar-right" data-dsh-no-drag>
         <button id="btn-new-chat" type="button" class="dsh-btn dsh-btn-ghost dsh-btn-sm">新对话</button>
       </div>
+    </header>
+    <main class="dsh-main">
+      <p id="app-desc" style="margin:0;font-size:13px;color:var(--ui-ink-2);">输入内容或按住说话，立即开始处理。</p>
 
       <div class="dsh-field-shell">
         <textarea id="prompt-input" class="dsh-textarea" placeholder="输入你的需求，Enter 发送…"></textarea>

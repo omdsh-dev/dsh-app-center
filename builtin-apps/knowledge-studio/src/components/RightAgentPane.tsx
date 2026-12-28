@@ -176,10 +176,8 @@ export function RightAgentPane({
     [activeSessionId],
   )
 
-  const scopeHint =
-    activeView === 'note' && activeNoteTitle
-      ? `全库 + ${activeNoteTitle.slice(0, 12)}`
-      : '全局对话'
+  const resolvedHeaderTitle =
+    threadTitle && threadTitle !== '随记 AI 对话' ? threadTitle : 'AI 助手'
 
   const ctxMenuEntries = useMemo<ContextMenuEntry[]>(() => {
     const list: ContextMenuEntry[] = [
@@ -269,16 +267,15 @@ export function RightAgentPane({
           collapsedReplyMode="final-only"
           timelineAutoCollapse={true}
           showHeader
-          threadTitle={threadTitle}
-          scopeLabel={scopeHint}
+          threadTitle={resolvedHeaderTitle}
           headerActions={
             onCollapseRight ? (
               <button
                 type="button"
                 className="dui-icon-btn dui-icon-btn-sm sj-pane-toggle-embedded"
                 onClick={onCollapseRight}
-                title="收起右侧 AI 面板"
-                aria-label="收起右侧 AI 面板"
+                title="关闭 AI 助手"
+                aria-label="关闭 AI 助手"
               >
                 <PanelRightClose size={14} strokeWidth={1.7} />
               </button>

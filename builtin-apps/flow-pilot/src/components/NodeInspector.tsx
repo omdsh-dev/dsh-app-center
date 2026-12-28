@@ -18,38 +18,43 @@ export const NODE_KIND_META: Record<
   { label: string; shortLabel: string; hint: string }
 > = {
   trigger: {
-    label: '触发入口',
-    shortLabel: '入口',
-    hint: '工作流起点，注入变量、截图路径或批量表格行',
+    label: '流程起点',
+    shortLabel: '起点',
+    hint: '设定触发方式、输入参数或批量数据表',
   },
   cua: {
-    label: '桌面操作 CUA',
-    shortLabel: 'CUA',
-    hint: '跨任意 Mac 软件与浏览器自适应点击、输入与采集',
+    label: '操作桌面应用',
+    shortLabel: '操作桌面应用',
+    hint: '自动打开任意桌面软件或网页完成点击、输入与读取',
   },
   agent: {
-    label: '智能执行 Agent',
-    shortLabel: 'Agent',
-    hint: '调用 Shell / Python / MCP / Web 分析推理与处理数据',
+    label: 'AI 处理',
+    shortLabel: 'AI 处理',
+    hint: '让 AI 负责整理分析、联网查询或处理本地文件',
   },
   'app-action': {
-    label: '跨应用能力',
-    shortLabel: '跨应用',
-    hint: '确定性直调「随记」「论文阅读」等已安装 APP 能力',
+    label: '调用已装应用',
+    shortLabel: '调用已装应用',
+    hint: '直接联动「随记」「论文阅读」等已安装应用',
   },
   confirm: {
-    label: '人工确认断点',
-    shortLabel: '确认断点',
-    hint: '暂停等待人工核对中间结果或截图，放行后再继续',
+    label: '人工确认',
+    shortLabel: '人工确认',
+    hint: '运行到此处暂停，等待你核对结果或截图后再继续',
   },
   merge: {
-    label: '汇聚并行结果',
-    shortLabel: '汇聚',
-    hint: '等待全部上游并行分支完成后合并输出，供下游节点使用',
+    label: '汇总结果',
+    shortLabel: '汇总结果',
+    hint: '等待前面并行的步骤全部完成后合并内容',
   },
 }
 
-const AGENT_TOOL_OPTIONS = ['Shell', 'Python', 'MCP', 'Web']
+const AGENT_TOOL_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'Shell', label: '系统命令' },
+  { id: 'Python', label: '数据处理' },
+  { id: 'MCP', label: '扩展工具' },
+  { id: 'Web', label: '网页检索' },
+]
 
 function NodeKindIcon({ kind }: { kind: FlowNodeKind }) {
   switch (kind) {
@@ -99,7 +104,7 @@ export function NodeInspector({
       JSON.parse(raw)
       return null
     } catch (err) {
-      return err instanceof Error ? err.message : 'JSON 格式无效'
+      return err instanceof Error ? err.message : '参数格式无效'
     }
   }, [node.kind, node.paramsJson])
 
@@ -132,7 +137,7 @@ export function NodeInspector({
     const cap = capabilities.find((c) => c.appId === appId && c.action === action)
     const nextPatch: Partial<FlowNode> = { appId, action }
     if (cap) {
-      if (!node.title || node.title === '调用跨应用能力') {
+      if (!node.title || node.title === '调用已装应用' || node.title === '调用跨应用能力') {
         nextPatch.title = `${cap.appName} · ${cap.title || cap.action}`
       }
       const props = (cap.inputSchema as { properties?: Record<string, { type?: string; default?: unknown }> })?.properties
@@ -166,16 +171,15 @@ export function NodeInspector({
             <NodeKindIcon kind={node.kind} />
             <span>{meta.shortLabel}</span>
           </span>
-          <span className="fp-inspector-id fp-mono">{node.id}</span>
         </div>
         <div className="fp-inspector-head-btns">
           {node.kind !== 'trigger' && (
-            <label className="fp-switch" title={node.enabled ? '已启用该节点' : '已跳过该节点'}>
+            <label className="fp-switch" title={node.enabled ? '已启用此步骤' : '已暂停此步骤'}>
               <input
                 type="checkbox"
                 checked={node.enabled}
                 onChange={(e) => onChange({ enabled: e.target.checked })}
-                aria-label="启用节点"
+                aria-label="启用步骤"
               />
               <span className="fp-switch-track" />
             </label>
@@ -184,8 +188,8 @@ export function NodeInspector({
             type="button"
             className="fp-icon-btn"
             onClick={onClose}
-            aria-label="关闭节点属性面板"
-            title="返回执行监控"
+            aria-label="关闭步骤设置"
+            title="收起步骤设置"
           >
             <CloseIcon size={13} />
           </button>
@@ -195,7 +199,7 @@ export function NodeInspector({
       <div className="fp-inspector-body">
         <label className="fp-field">
           <span className="fp-field-label">
-            <span className="fp-field-label-text">节点名称</span>
+            <span className="fp-field-label-text">步骤名称</span>
           </span>
           <input
             type="text"
@@ -209,25 +213,25 @@ export function NodeInspector({
         {node.kind !== 'trigger' && (
           <label className="fp-field">
             <span className="fp-field-label">
-              <span className="fp-field-label-text">节点类型</span>
+              <span className="fp-field-label-text">步骤类型</span>
             </span>
             <select
               className="fp-select"
               value={node.kind}
               onChange={(e) => onChange({ kind: e.target.value as FlowNodeKind })}
             >
-              <option value="cua">桌面操作 CUA</option>
-              <option value="agent">智能执行 Agent</option>
-              <option value="app-action">跨应用能力</option>
-              <option value="confirm">人工确认断点</option>
-              <option value="merge">汇聚并行结果</option>
+              <option value="cua">操作桌面应用</option>
+              <option value="agent">AI 处理</option>
+              <option value="app-action">调用已装应用</option>
+              <option value="confirm">人工确认</option>
+              <option value="merge">汇总结果</option>
             </select>
           </label>
         )}
 
         {upstreamNodes.length > 0 && node.kind !== 'trigger' && (
           <div className="fp-upstream-hints">
-            <span className="fp-field-hint">可引用上游输出：</span>
+            <span className="fp-field-hint">可引用上一步输出：</span>
             <code className="fp-param-pill">{'{{prev}}'}</code>
             {upstreamNodes.map((up) => (
               <code key={up.id} className="fp-param-pill" title={`引用「${up.title}」输出`}>
@@ -239,7 +243,7 @@ export function NodeInspector({
 
         {node.kind === 'trigger' && (
           <div className="fp-subtle-meta">
-            这是工作流的起点节点。你可以在顶部展开「参数」「定时」或「批量」面板配置触发输入，或直接向下添加多个并行分支。
+            这是整个流程的起点。你可以在上方工具栏开启「定时运行」或「批量运行」，或在下方继续添加步骤。
           </div>
         )}
 
@@ -247,7 +251,7 @@ export function NodeInspector({
           <>
             <label className="fp-field">
               <span className="fp-field-label">
-                <span className="fp-field-label-text">目标软件 / 窗口</span>
+                <span className="fp-field-label-text">目标应用或窗口</span>
               </span>
               <input
                 type="text"
@@ -260,29 +264,29 @@ export function NodeInspector({
 
             <label className="fp-field">
               <span className="fp-field-label">
-                <span className="fp-field-label-text">安全级别</span>
+                <span className="fp-field-label-text">操作谨慎度</span>
               </span>
               <select
                 className="fp-select"
                 value={node.safetyLevel || 'standard'}
                 onChange={(e) => onChange({ safetyLevel: e.target.value as CuaSafetyLevel })}
               >
-                <option value="readonly">只读巡检</option>
-                <option value="standard">标准操作</option>
+                <option value="readonly">仅查看不修改</option>
+                <option value="standard">常规操作</option>
                 <option value="careful">谨慎核对</option>
               </select>
             </label>
 
             <label className="fp-field">
               <span className="fp-field-label">
-                <span className="fp-field-label-text">自然语言 GUI 目标</span>
+                <span className="fp-field-label-text">要自动完成的操作</span>
               </span>
               <textarea
                 className="fp-textarea"
                 rows={4}
                 value={node.goal || ''}
                 onChange={(e) => onChange({ goal: e.target.value })}
-                placeholder="描述要在目标软件中点击、输入或采集什么…"
+                placeholder="用自然语言说明要在目标软件里点击、输入或收集什么…"
               />
             </label>
 
@@ -293,7 +297,7 @@ export function NodeInspector({
                 onChange={(e) => onChange({ verifyScreenshot: e.target.checked })}
               />
               <CameraIcon size={13} />
-              <span>完成后截取验证画面</span>
+              <span>完成后截图留底</span>
             </label>
           </>
         )}
@@ -302,32 +306,32 @@ export function NodeInspector({
           <>
             <label className="fp-field">
               <span className="fp-field-label">
-                <span className="fp-field-label-text">执行指令</span>
+                <span className="fp-field-label-text">要让 AI 做什么</span>
               </span>
               <textarea
                 className="fp-textarea"
                 rows={5}
                 value={node.prompt || ''}
                 onChange={(e) => onChange({ prompt: e.target.value })}
-                placeholder="输入需要 DSH Agent 执行的分析、脚本、总结或 MCP 指令…"
+                placeholder="描述需要 AI 整理、总结、分析或处理的任务内容…"
               />
             </label>
 
             <div className="fp-field">
               <span className="fp-field-label">
-                <span className="fp-field-label-text">推荐工具</span>
+                <span className="fp-field-label-text">可用辅助能力</span>
               </span>
               <div className="fp-chip-row">
                 {AGENT_TOOL_OPTIONS.map((tool) => {
-                  const active = (node.toolsHint || []).includes(tool)
+                  const active = (node.toolsHint || []).includes(tool.id)
                   return (
                     <button
-                      key={tool}
+                      key={tool.id}
                       type="button"
                       className={`fp-toggle-chip ${active ? 'is-active' : ''}`}
-                      onClick={() => toggleToolHint(tool)}
+                      onClick={() => toggleToolHint(tool.id)}
                     >
-                      {tool}
+                      {tool.label}
                     </button>
                   )
                 })}
@@ -340,14 +344,14 @@ export function NodeInspector({
           <>
             <label className="fp-field">
               <span className="fp-field-label">
-                <span className="fp-field-label-text">选择已安装的跨应用能力</span>
+                <span className="fp-field-label-text">选择要调用的应用功能</span>
               </span>
               <select
                 className="fp-select"
                 value={node.appId && node.action ? `${node.appId}::${node.action}` : ''}
                 onChange={(e) => handleSelectCapability(e.target.value)}
               >
-                <option value="">-- 请选择能力 --</option>
+                <option value="">-- 请选择应用功能 --</option>
                 {capabilities.map((cap) => (
                   <option key={`${cap.appId}::${cap.action}`} value={`${cap.appId}::${cap.action}`}>
                     {cap.appName} / {cap.title || cap.action}
@@ -371,7 +375,7 @@ export function NodeInspector({
                     {schemaProps.slice(0, 6).map((p) => (
                       <code key={p.key} className="fp-param-pill" title={p.description}>
                         {p.key}
-                        {p.required ? '*' : ''}: {p.type}
+                        {p.required ? '*' : ''}
                       </code>
                     ))}
                   </div>
@@ -381,7 +385,7 @@ export function NodeInspector({
 
             <label className="fp-field">
               <span className="fp-field-label">
-                <span className="fp-field-label-text">调用参数 (JSON)</span>
+                <span className="fp-field-label-text">传入参数</span>
               </span>
               <textarea
                 className={`fp-textarea fp-textarea--mono ${jsonError ? 'is-error' : ''}`}
@@ -390,7 +394,7 @@ export function NodeInspector({
                 onChange={(e) => onChange({ paramsJson: e.target.value })}
                 spellCheck={false}
               />
-              {jsonError && <span className="fp-field-error">JSON 语法错误：{jsonError}</span>}
+              {jsonError && <span className="fp-field-error">参数格式错误：{jsonError}</span>}
             </label>
           </>
         )}
@@ -399,14 +403,14 @@ export function NodeInspector({
           <>
             <label className="fp-field">
               <span className="fp-field-label">
-                <span className="fp-field-label-text">断点确认提示</span>
+                <span className="fp-field-label-text">暂停时的确认提示</span>
               </span>
               <textarea
                 className="fp-textarea"
                 rows={3}
                 value={node.confirmPrompt || ''}
                 onChange={(e) => onChange({ confirmPrompt: e.target.value })}
-                placeholder="运行至此挂起，等待人工核对后放行…"
+                placeholder="运行到此暂停，提醒自己需要核对哪些信息…"
               />
             </label>
             <label className="fp-check-inline">
@@ -416,7 +420,7 @@ export function NodeInspector({
                 onChange={(e) => onChange({ showScreenshot: e.target.checked })}
               />
               <CameraIcon size={13} />
-              <span>确认面板展示验证截图</span>
+              <span>确认时展示最新截图</span>
             </label>
           </>
         )}
@@ -424,31 +428,31 @@ export function NodeInspector({
         {node.kind === 'merge' && (
           <label className="fp-field">
             <span className="fp-field-label">
-              <span className="fp-field-label-text">汇聚拼接方式</span>
+              <span className="fp-field-label-text">结果合并方式</span>
             </span>
             <select
               className="fp-select"
               value={node.mergeStrategy || 'markdown-sections'}
               onChange={(e) => onChange({ mergeStrategy: e.target.value as MergeStrategy })}
             >
-              <option value="markdown-sections">按分支标题分段（推荐）</option>
-              <option value="concat">直接换行拼接</option>
-              <option value="json-map">结构化 JSON 映射</option>
+              <option value="markdown-sections">按步骤标题分段（推荐）</option>
+              <option value="concat">直接按顺序拼接</option>
+              <option value="json-map">结构化汇总</option>
             </select>
           </label>
         )}
 
-        {/* Quick Topology Actions */}
+        {/* Quick Step Additions */}
         <div className="fp-inspector-actions-block">
-          <div className="fp-inspector-actions-label">扩展节点拓扑</div>
+          <div className="fp-inspector-actions-label">继续添加步骤</div>
           <div className="fp-inspector-actions-grid">
             <button
               type="button"
               className="fp-btn fp-btn-secondary fp-btn-sm"
               onClick={() => onAddChild('agent')}
             >
-              <PlusIcon size={12} />
-              <span>+ 下游 Agent</span>
+              <SparkleIcon size={12} />
+              <span>+ AI 处理</span>
             </button>
             <button
               type="button"
@@ -456,15 +460,15 @@ export function NodeInspector({
               onClick={() => onAddChild('cua')}
             >
               <MonitorIcon size={12} />
-              <span>+ 下游 CUA</span>
+              <span>+ 操作应用</span>
             </button>
             <button
               type="button"
               className="fp-btn fp-btn-secondary fp-btn-sm"
               onClick={() => onAddParallel('agent')}
             >
-              <SparkleIcon size={12} />
-              <span>+ 并行分支</span>
+              <PlusIcon size={12} />
+              <span>+ 同时执行</span>
             </button>
             <button
               type="button"
@@ -472,7 +476,7 @@ export function NodeInspector({
               onClick={() => onAddChild('confirm')}
             >
               <ShieldCheckIcon size={12} />
-              <span>+ 确认断点</span>
+              <span>+ 人工确认</span>
             </button>
           </div>
           {node.kind !== 'trigger' && (
@@ -482,7 +486,7 @@ export function NodeInspector({
               onClick={onDelete}
             >
               <TrashIcon size={12} />
-              <span>删除此节点</span>
+              <span>删除此步骤</span>
             </button>
           )}
         </div>

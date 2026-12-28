@@ -1,4 +1,4 @@
-import { type ActiveBuildSummary, type AppCapabilities, type AppCapabilityPolicyOverride, type AppDetail, type AppDisplayMode, type AppFormFactor, type AppManifestV2, type AppModelsConfig, type AppSessionInfo, type AppSessionRole, type AppSummary, type CuaPolicy, type DefaultCuaPolicy, type GlobalHotkeyBinding, type HotkeyConflictInfo, type ModelSelectionChoice, type PendingNavIntent, type PluginScopes, type ResolvedAppCapabilityPolicy, type UserMode } from '../shared/types.js';
+import { type ActiveBuildSummary, type AppCapabilities, type AppCapabilityPolicyOverride, type AppDetail, type AppDisplayMode, type AppFormFactor, type AppManifestV2, type AppModelsConfig, type AppPendingUpgradeInfo, type AppSessionInfo, type AppSessionRole, type AppSettingField, type AppSummary, type CuaPolicy, type DefaultCuaPolicy, type GlobalHotkeyBinding, type HotkeyConflictInfo, type ModelSelectionChoice, type PendingNavIntent, type PluginScopes, type ResolvedAppCapabilityPolicy, type UserMode } from '../shared/types.js';
 import type { LiveActivityTracker } from './live-activity.js';
 import { type DshHostContext, type DshSessionListEntry } from './types-dsh.js';
 export interface SessionTagRecord {
@@ -28,6 +28,7 @@ export interface HostStateFile {
     llmMaxConcurrency?: number;
     hotkeys?: GlobalHotkeyBinding[];
     appCapabilityPolicies?: Record<string, AppCapabilityPolicyOverride>;
+    pendingUpgrades?: Record<string, AppPendingUpgradeInfo>;
     updatedAt?: string;
 }
 export declare function deriveFormFactor(manifest: AppManifestV2): AppFormFactor;
@@ -141,6 +142,19 @@ export declare class AppRegistry {
         skipCodesign?: boolean;
         quitRunningApp?: (appId: string, bundlePath: string) => unknown;
     }): AppManifestV2;
+    getAppSettingsPath(appId: string): string;
+    getAppSettings(appId: string): {
+        schema: AppSettingField[];
+        values: Record<string, unknown>;
+        settingsEntry?: string;
+    };
+    updateAppSettings(appId: string, patch: Record<string, unknown>): {
+        values: Record<string, unknown>;
+        changedKeys: string[];
+    };
+    getPendingUpgrade(appId: string): AppPendingUpgradeInfo | null;
+    setPendingUpgrade(appId: string, info: AppPendingUpgradeInfo | null): void;
+    dismissPendingUpgrade(appId: string): AppPendingUpgradeInfo | null;
     updateCapabilities(appId: string, patch: Partial<AppCapabilities>, cuaPolicy?: CuaPolicy): AppManifestV2;
     setCuaPolicy(appId: string, policy: CuaPolicy): void;
     private readSessionTags;

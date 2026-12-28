@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Flow Pilot",
+    "description": "Visual parallel DAG automation studio for macOS: generate workflows from a prompt with CUA desktop actions, DSH Agent steps, schedules, and CSV batch runs."
+  }
+}

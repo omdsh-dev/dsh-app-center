@@ -9,7 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   PanelLeftOpen,
-  PanelRightOpen,
+  Sparkles,
 } from 'lucide-react'
 import { MarkdownRich } from '@deepseek-ai/dsh-app-ui'
 import type { ExportRecord, PptDeckSpec, PptSlide, PptThemeId, WordBlock, WordDocumentSpec } from '../types'
@@ -282,15 +282,16 @@ export function ArtifactViewer({
             <button type="button" className="sj-primary-btn-sm" onClick={() => onExportDocx(spec, record)}>
               导出 .docx
             </button>
-            {!rightOpen && onToggleRight && (
+            {onToggleRight && (
               <button
                 type="button"
-                className="sj-icon-btn sj-pane-toggle-embedded"
+                className={`sj-ai-toggle-btn ${rightOpen ? 'is-active' : ''}`}
                 onClick={onToggleRight}
-                title="展开右侧 AI 面板"
-                aria-label="展开右侧 AI 面板"
+                title={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
+                aria-label={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
               >
-                <PanelRightOpen size={14} strokeWidth={1.7} />
+                <Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />
+                <span>AI 助手</span>
               </button>
             )}
           </div>
@@ -403,15 +404,16 @@ export function ArtifactViewer({
             <button type="button" className="sj-primary-btn-sm" onClick={() => onExportPptx(deck, record)}>
               导出 .pptx
             </button>
-            {!rightOpen && onToggleRight && (
+            {onToggleRight && (
               <button
                 type="button"
-                className="sj-icon-btn sj-pane-toggle-embedded"
+                className={`sj-ai-toggle-btn ${rightOpen ? 'is-active' : ''}`}
                 onClick={onToggleRight}
-                title="展开右侧 AI 面板"
-                aria-label="展开右侧 AI 面板"
+                title={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
+                aria-label={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
               >
-                <PanelRightOpen size={14} strokeWidth={1.7} />
+                <Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />
+                <span>AI 助手</span>
               </button>
             )}
           </div>

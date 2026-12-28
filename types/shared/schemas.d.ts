@@ -607,6 +607,56 @@ export declare const BridgeStatusInfoSchema: z.ZodObject<{
     startedAt: z.ZodString;
     runtimeFile: z.ZodString;
 }, z.core.$strip>;
+export declare const AppSettingFieldTypeSchema: z.ZodEnum<{
+    number: "number";
+    boolean: "boolean";
+    path: "path";
+    text: "text";
+    select: "select";
+}>;
+export declare const AppSettingOptionSchema: z.ZodObject<{
+    value: z.ZodString;
+    label: z.ZodString;
+    description: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const AppSettingFieldSchema: z.ZodObject<{
+    key: z.ZodString;
+    type: z.ZodEnum<{
+        number: "number";
+        boolean: "boolean";
+        path: "path";
+        text: "text";
+        select: "select";
+    }>;
+    label: z.ZodString;
+    description: z.ZodOptional<z.ZodString>;
+    group: z.ZodOptional<z.ZodString>;
+    default: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodString, z.ZodNumber]>>;
+    placeholder: z.ZodOptional<z.ZodString>;
+    options: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        value: z.ZodString;
+        label: z.ZodString;
+        description: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>>;
+    min: z.ZodOptional<z.ZodNumber>;
+    max: z.ZodOptional<z.ZodNumber>;
+    step: z.ZodOptional<z.ZodNumber>;
+    pathKind: z.ZodOptional<z.ZodEnum<{
+        file: "file";
+        directory: "directory";
+    }>>;
+    secret: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const AppPendingUpgradeInfoSchema: z.ZodObject<{
+    fromVersion: z.ZodString;
+    toVersion: z.ZodString;
+    packageName: z.ZodString;
+    upstreamDir: z.ZodString;
+    baselineCommit: z.ZodString;
+    detectedAt: z.ZodString;
+    changedFiles: z.ZodArray<z.ZodString>;
+    dismissed: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
 export declare const AppSummarySchema: z.ZodObject<{
     id: z.ZodString;
     name: z.ZodString;
@@ -615,6 +665,7 @@ export declare const AppSummarySchema: z.ZodObject<{
     icon: z.ZodString;
     iconSvg: z.ZodOptional<z.ZodString>;
     iconDataUrl: z.ZodOptional<z.ZodString>;
+    packageName: z.ZodOptional<z.ZodString>;
     appDir: z.ZodString;
     bundlePath: z.ZodString;
     bundleInstalled: z.ZodBoolean;
@@ -716,6 +767,45 @@ export declare const AppSummarySchema: z.ZodObject<{
             category: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>;
     }, z.core.$strip>>>;
+    settingsSchema: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        key: z.ZodString;
+        type: z.ZodEnum<{
+            number: "number";
+            boolean: "boolean";
+            path: "path";
+            text: "text";
+            select: "select";
+        }>;
+        label: z.ZodString;
+        description: z.ZodOptional<z.ZodString>;
+        group: z.ZodOptional<z.ZodString>;
+        default: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodString, z.ZodNumber]>>;
+        placeholder: z.ZodOptional<z.ZodString>;
+        options: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            value: z.ZodString;
+            label: z.ZodString;
+            description: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>>;
+        min: z.ZodOptional<z.ZodNumber>;
+        max: z.ZodOptional<z.ZodNumber>;
+        step: z.ZodOptional<z.ZodNumber>;
+        pathKind: z.ZodOptional<z.ZodEnum<{
+            file: "file";
+            directory: "directory";
+        }>>;
+        secret: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>>>;
+    settingsEntry: z.ZodOptional<z.ZodString>;
+    pendingUpgrade: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+        fromVersion: z.ZodString;
+        toVersion: z.ZodString;
+        packageName: z.ZodString;
+        upstreamDir: z.ZodString;
+        baselineCommit: z.ZodString;
+        detectedAt: z.ZodString;
+        changedFiles: z.ZodArray<z.ZodString>;
+        dismissed: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>>>;
 }, z.core.$strip>;
 export declare const AppManifestV2Schema: z.ZodObject<{
     schemaVersion: z.ZodUnion<readonly [z.ZodLiteral<1>, z.ZodLiteral<2>]>;
@@ -724,6 +814,7 @@ export declare const AppManifestV2Schema: z.ZodObject<{
     description: z.ZodString;
     version: z.ZodString;
     icon: z.ZodString;
+    packageName: z.ZodOptional<z.ZodString>;
     displayMode: z.ZodOptional<z.ZodEnum<{
         floating: "floating";
         sidebar: "sidebar";
@@ -814,6 +905,35 @@ export declare const AppManifestV2Schema: z.ZodObject<{
             }, z.core.$strip>>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
+    settings: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        key: z.ZodString;
+        type: z.ZodEnum<{
+            number: "number";
+            boolean: "boolean";
+            path: "path";
+            text: "text";
+            select: "select";
+        }>;
+        label: z.ZodString;
+        description: z.ZodOptional<z.ZodString>;
+        group: z.ZodOptional<z.ZodString>;
+        default: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodString, z.ZodNumber]>>;
+        placeholder: z.ZodOptional<z.ZodString>;
+        options: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            value: z.ZodString;
+            label: z.ZodString;
+            description: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>>;
+        min: z.ZodOptional<z.ZodNumber>;
+        max: z.ZodOptional<z.ZodNumber>;
+        step: z.ZodOptional<z.ZodNumber>;
+        pathKind: z.ZodOptional<z.ZodEnum<{
+            file: "file";
+            directory: "directory";
+        }>>;
+        secret: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>>>;
+    settingsEntry: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export declare const AppSessionInfoSchema: z.ZodObject<{
     id: z.ZodString;
@@ -843,6 +963,7 @@ export declare const AppDetailSchema: z.ZodObject<{
         icon: z.ZodString;
         iconSvg: z.ZodOptional<z.ZodString>;
         iconDataUrl: z.ZodOptional<z.ZodString>;
+        packageName: z.ZodOptional<z.ZodString>;
         appDir: z.ZodString;
         bundlePath: z.ZodString;
         bundleInstalled: z.ZodBoolean;
@@ -944,6 +1065,45 @@ export declare const AppDetailSchema: z.ZodObject<{
                 category: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>>;
         }, z.core.$strip>>>;
+        settingsSchema: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            key: z.ZodString;
+            type: z.ZodEnum<{
+                number: "number";
+                boolean: "boolean";
+                path: "path";
+                text: "text";
+                select: "select";
+            }>;
+            label: z.ZodString;
+            description: z.ZodOptional<z.ZodString>;
+            group: z.ZodOptional<z.ZodString>;
+            default: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodString, z.ZodNumber]>>;
+            placeholder: z.ZodOptional<z.ZodString>;
+            options: z.ZodOptional<z.ZodArray<z.ZodObject<{
+                value: z.ZodString;
+                label: z.ZodString;
+                description: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>>;
+            min: z.ZodOptional<z.ZodNumber>;
+            max: z.ZodOptional<z.ZodNumber>;
+            step: z.ZodOptional<z.ZodNumber>;
+            pathKind: z.ZodOptional<z.ZodEnum<{
+                file: "file";
+                directory: "directory";
+            }>>;
+            secret: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+        settingsEntry: z.ZodOptional<z.ZodString>;
+        pendingUpgrade: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            fromVersion: z.ZodString;
+            toVersion: z.ZodString;
+            packageName: z.ZodString;
+            upstreamDir: z.ZodString;
+            baselineCommit: z.ZodString;
+            detectedAt: z.ZodString;
+            changedFiles: z.ZodArray<z.ZodString>;
+            dismissed: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
     }, z.core.$strip>;
     manifest: z.ZodObject<{
         schemaVersion: z.ZodUnion<readonly [z.ZodLiteral<1>, z.ZodLiteral<2>]>;
@@ -952,6 +1112,7 @@ export declare const AppDetailSchema: z.ZodObject<{
         description: z.ZodString;
         version: z.ZodString;
         icon: z.ZodString;
+        packageName: z.ZodOptional<z.ZodString>;
         displayMode: z.ZodOptional<z.ZodEnum<{
             floating: "floating";
             sidebar: "sidebar";
@@ -1042,6 +1203,35 @@ export declare const AppDetailSchema: z.ZodObject<{
                 }, z.core.$strip>>;
             }, z.core.$strip>>;
         }, z.core.$strip>>;
+        settings: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            key: z.ZodString;
+            type: z.ZodEnum<{
+                number: "number";
+                boolean: "boolean";
+                path: "path";
+                text: "text";
+                select: "select";
+            }>;
+            label: z.ZodString;
+            description: z.ZodOptional<z.ZodString>;
+            group: z.ZodOptional<z.ZodString>;
+            default: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodString, z.ZodNumber]>>;
+            placeholder: z.ZodOptional<z.ZodString>;
+            options: z.ZodOptional<z.ZodArray<z.ZodObject<{
+                value: z.ZodString;
+                label: z.ZodString;
+                description: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>>;
+            min: z.ZodOptional<z.ZodNumber>;
+            max: z.ZodOptional<z.ZodNumber>;
+            step: z.ZodOptional<z.ZodNumber>;
+            pathKind: z.ZodOptional<z.ZodEnum<{
+                file: "file";
+                directory: "directory";
+            }>>;
+            secret: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+        settingsEntry: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>;
     sessions: z.ZodObject<{
         build: z.ZodArray<z.ZodObject<{
@@ -1503,6 +1693,7 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
         icon: z.ZodString;
         iconSvg: z.ZodOptional<z.ZodString>;
         iconDataUrl: z.ZodOptional<z.ZodString>;
+        packageName: z.ZodOptional<z.ZodString>;
         appDir: z.ZodString;
         bundlePath: z.ZodString;
         bundleInstalled: z.ZodBoolean;
@@ -1603,6 +1794,45 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
                 textParam: z.ZodOptional<z.ZodString>;
                 category: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>>;
+        }, z.core.$strip>>>;
+        settingsSchema: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            key: z.ZodString;
+            type: z.ZodEnum<{
+                number: "number";
+                boolean: "boolean";
+                path: "path";
+                text: "text";
+                select: "select";
+            }>;
+            label: z.ZodString;
+            description: z.ZodOptional<z.ZodString>;
+            group: z.ZodOptional<z.ZodString>;
+            default: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodString, z.ZodNumber]>>;
+            placeholder: z.ZodOptional<z.ZodString>;
+            options: z.ZodOptional<z.ZodArray<z.ZodObject<{
+                value: z.ZodString;
+                label: z.ZodString;
+                description: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>>;
+            min: z.ZodOptional<z.ZodNumber>;
+            max: z.ZodOptional<z.ZodNumber>;
+            step: z.ZodOptional<z.ZodNumber>;
+            pathKind: z.ZodOptional<z.ZodEnum<{
+                file: "file";
+                directory: "directory";
+            }>>;
+            secret: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+        settingsEntry: z.ZodOptional<z.ZodString>;
+        pendingUpgrade: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            fromVersion: z.ZodString;
+            toVersion: z.ZodString;
+            packageName: z.ZodString;
+            upstreamDir: z.ZodString;
+            baselineCommit: z.ZodString;
+            detectedAt: z.ZodString;
+            changedFiles: z.ZodArray<z.ZodString>;
+            dismissed: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>;
     activeBuilds: z.ZodOptional<z.ZodArray<z.ZodObject<{
@@ -1955,6 +2185,7 @@ export declare const ListAppsResultSchema: z.ZodObject<{
         icon: z.ZodString;
         iconSvg: z.ZodOptional<z.ZodString>;
         iconDataUrl: z.ZodOptional<z.ZodString>;
+        packageName: z.ZodOptional<z.ZodString>;
         appDir: z.ZodString;
         bundlePath: z.ZodString;
         bundleInstalled: z.ZodBoolean;
@@ -2056,6 +2287,45 @@ export declare const ListAppsResultSchema: z.ZodObject<{
                 category: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>>;
         }, z.core.$strip>>>;
+        settingsSchema: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            key: z.ZodString;
+            type: z.ZodEnum<{
+                number: "number";
+                boolean: "boolean";
+                path: "path";
+                text: "text";
+                select: "select";
+            }>;
+            label: z.ZodString;
+            description: z.ZodOptional<z.ZodString>;
+            group: z.ZodOptional<z.ZodString>;
+            default: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodString, z.ZodNumber]>>;
+            placeholder: z.ZodOptional<z.ZodString>;
+            options: z.ZodOptional<z.ZodArray<z.ZodObject<{
+                value: z.ZodString;
+                label: z.ZodString;
+                description: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>>;
+            min: z.ZodOptional<z.ZodNumber>;
+            max: z.ZodOptional<z.ZodNumber>;
+            step: z.ZodOptional<z.ZodNumber>;
+            pathKind: z.ZodOptional<z.ZodEnum<{
+                file: "file";
+                directory: "directory";
+            }>>;
+            secret: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+        settingsEntry: z.ZodOptional<z.ZodString>;
+        pendingUpgrade: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            fromVersion: z.ZodString;
+            toVersion: z.ZodString;
+            packageName: z.ZodString;
+            upstreamDir: z.ZodString;
+            baselineCommit: z.ZodString;
+            detectedAt: z.ZodString;
+            changedFiles: z.ZodArray<z.ZodString>;
+            dismissed: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const GetAppRequestSchema: z.ZodObject<{
@@ -2137,6 +2407,7 @@ export declare const AppResultSchema: z.ZodObject<{
         icon: z.ZodString;
         iconSvg: z.ZodOptional<z.ZodString>;
         iconDataUrl: z.ZodOptional<z.ZodString>;
+        packageName: z.ZodOptional<z.ZodString>;
         appDir: z.ZodString;
         bundlePath: z.ZodString;
         bundleInstalled: z.ZodBoolean;
@@ -2237,6 +2508,45 @@ export declare const AppResultSchema: z.ZodObject<{
                 textParam: z.ZodOptional<z.ZodString>;
                 category: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>>;
+        }, z.core.$strip>>>;
+        settingsSchema: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            key: z.ZodString;
+            type: z.ZodEnum<{
+                number: "number";
+                boolean: "boolean";
+                path: "path";
+                text: "text";
+                select: "select";
+            }>;
+            label: z.ZodString;
+            description: z.ZodOptional<z.ZodString>;
+            group: z.ZodOptional<z.ZodString>;
+            default: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodString, z.ZodNumber]>>;
+            placeholder: z.ZodOptional<z.ZodString>;
+            options: z.ZodOptional<z.ZodArray<z.ZodObject<{
+                value: z.ZodString;
+                label: z.ZodString;
+                description: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>>;
+            min: z.ZodOptional<z.ZodNumber>;
+            max: z.ZodOptional<z.ZodNumber>;
+            step: z.ZodOptional<z.ZodNumber>;
+            pathKind: z.ZodOptional<z.ZodEnum<{
+                file: "file";
+                directory: "directory";
+            }>>;
+            secret: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+        settingsEntry: z.ZodOptional<z.ZodString>;
+        pendingUpgrade: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            fromVersion: z.ZodString;
+            toVersion: z.ZodString;
+            packageName: z.ZodString;
+            upstreamDir: z.ZodString;
+            baselineCommit: z.ZodString;
+            detectedAt: z.ZodString;
+            changedFiles: z.ZodArray<z.ZodString>;
+            dismissed: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>>;
     }, z.core.$strip>;
 }, z.core.$strip>;
@@ -2329,12 +2639,235 @@ export declare const InstallBuiltinAppRequestSchema: z.ZodObject<{
 }, z.core.$strip>;
 export declare const PickLocalInstallPathRequestSchema: z.ZodObject<{
     kind: z.ZodEnum<{
+        file: "file";
         archive: "archive";
         directory: "directory";
     }>;
 }, z.core.$strip>;
 export declare const PickLocalInstallPathResultSchema: z.ZodObject<{
     path: z.ZodNullable<z.ZodString>;
+}, z.core.$strip>;
+export declare const GetAppSettingsRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+}, z.core.$strip>;
+export declare const GetAppSettingsResultSchema: z.ZodObject<{
+    appId: z.ZodString;
+    schema: z.ZodArray<z.ZodObject<{
+        key: z.ZodString;
+        type: z.ZodEnum<{
+            number: "number";
+            boolean: "boolean";
+            path: "path";
+            text: "text";
+            select: "select";
+        }>;
+        label: z.ZodString;
+        description: z.ZodOptional<z.ZodString>;
+        group: z.ZodOptional<z.ZodString>;
+        default: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodString, z.ZodNumber]>>;
+        placeholder: z.ZodOptional<z.ZodString>;
+        options: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            value: z.ZodString;
+            label: z.ZodString;
+            description: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>>;
+        min: z.ZodOptional<z.ZodNumber>;
+        max: z.ZodOptional<z.ZodNumber>;
+        step: z.ZodOptional<z.ZodNumber>;
+        pathKind: z.ZodOptional<z.ZodEnum<{
+            file: "file";
+            directory: "directory";
+        }>>;
+        secret: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>>;
+    values: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+    settingsEntry: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const UpdateAppSettingsRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    values: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+}, z.core.$strip>;
+export declare const UpdateAppSettingsResultSchema: z.ZodObject<{
+    appId: z.ZodString;
+    values: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+}, z.core.$strip>;
+export declare const StartUpgradeAppRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+    mode: z.ZodOptional<z.ZodEnum<{
+        ordinary: "ordinary";
+        professional: "professional";
+    }>>;
+}, z.core.$strip>;
+export declare const StartUpgradeAppResultSchema: z.ZodObject<{
+    sessionId: z.ZodString;
+    presetId: z.ZodString;
+    appId: z.ZodString;
+    fromVersion: z.ZodString;
+    toVersion: z.ZodString;
+}, z.core.$strip>;
+export declare const ResetAppToUpstreamRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+}, z.core.$strip>;
+export declare const ResetAppToUpstreamResultSchema: z.ZodObject<{
+    app: z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        description: z.ZodString;
+        version: z.ZodString;
+        icon: z.ZodString;
+        iconSvg: z.ZodOptional<z.ZodString>;
+        iconDataUrl: z.ZodOptional<z.ZodString>;
+        packageName: z.ZodOptional<z.ZodString>;
+        appDir: z.ZodString;
+        bundlePath: z.ZodString;
+        bundleInstalled: z.ZodBoolean;
+        running: z.ZodOptional<z.ZodBoolean>;
+        runtimeType: z.ZodEnum<{
+            custom: "custom";
+            "native-shell": "native-shell";
+        }>;
+        formFactor: z.ZodEnum<{
+            window: "window";
+            floating: "floating";
+            tray: "tray";
+        }>;
+        displayMode: z.ZodEnum<{
+            floating: "floating";
+            sidebar: "sidebar";
+            app: "app";
+            both: "both";
+        }>;
+        hasMainView: z.ZodBoolean;
+        source: z.ZodOptional<z.ZodObject<{
+            kind: z.ZodEnum<{
+                created: "created";
+                builtin: "builtin";
+                github: "github";
+                npm: "npm";
+                archive: "archive";
+                local: "local";
+            }>;
+            location: z.ZodOptional<z.ZodString>;
+            ref: z.ZodOptional<z.ZodString>;
+            subpath: z.ZodOptional<z.ZodString>;
+            version: z.ZodOptional<z.ZodString>;
+            builtinId: z.ZodOptional<z.ZodString>;
+            installedAt: z.ZodOptional<z.ZodString>;
+            updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+        embedUrl: z.ZodOptional<z.ZodString>;
+        primaryShortcut: z.ZodOptional<z.ZodString>;
+        capabilities: z.ZodObject<{
+            agent: z.ZodBoolean;
+            stt: z.ZodBoolean;
+            tts: z.ZodBoolean;
+            cua: z.ZodBoolean;
+            schedule: z.ZodBoolean;
+            mcp: z.ZodBoolean;
+            skills: z.ZodBoolean;
+            workspace: z.ZodBoolean;
+        }, z.core.$strip>;
+        cuaPolicy: z.ZodEnum<{
+            ask: "ask";
+            allow_always: "allow_always";
+            deny: "deny";
+        }>;
+        mode: z.ZodOptional<z.ZodEnum<{
+            ordinary: "ordinary";
+            professional: "professional";
+        }>>;
+        createdAt: z.ZodString;
+        updatedAt: z.ZodString;
+        buildSessionCount: z.ZodNumber;
+        runtimeSessionCount: z.ZodNumber;
+        runningSessionCount: z.ZodNumber;
+        exposedActions: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            name: z.ZodString;
+            title: z.ZodOptional<z.ZodString>;
+            description: z.ZodString;
+            mode: z.ZodEnum<{
+                headless: "headless";
+                "ui-rpc": "ui-rpc";
+            }>;
+            handler: z.ZodOptional<z.ZodString>;
+            wakeMode: z.ZodOptional<z.ZodEnum<{
+                floating: "floating";
+                sidebar: "sidebar";
+                app: "app";
+                auto: "auto";
+                none: "none";
+            }>>;
+            timeoutMs: z.ZodOptional<z.ZodNumber>;
+            inputSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+            outputSchema: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+            readOnly: z.ZodOptional<z.ZodBoolean>;
+            allowOtherApps: z.ZodOptional<z.ZodBoolean>;
+            allowDsh: z.ZodOptional<z.ZodBoolean>;
+            allowPlugins: z.ZodOptional<z.ZodBoolean>;
+            exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
+            runtimeToolName: z.ZodOptional<z.ZodString>;
+            uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+                file: "file";
+                text: "text";
+                screenshot: "screenshot";
+            }>>>;
+            screenshotMeta: z.ZodOptional<z.ZodObject<{
+                label: z.ZodOptional<z.ZodString>;
+                description: z.ZodOptional<z.ZodString>;
+                imageParam: z.ZodOptional<z.ZodString>;
+                textParam: z.ZodOptional<z.ZodString>;
+                category: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
+        }, z.core.$strip>>>;
+        settingsSchema: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            key: z.ZodString;
+            type: z.ZodEnum<{
+                number: "number";
+                boolean: "boolean";
+                path: "path";
+                text: "text";
+                select: "select";
+            }>;
+            label: z.ZodString;
+            description: z.ZodOptional<z.ZodString>;
+            group: z.ZodOptional<z.ZodString>;
+            default: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodString, z.ZodNumber]>>;
+            placeholder: z.ZodOptional<z.ZodString>;
+            options: z.ZodOptional<z.ZodArray<z.ZodObject<{
+                value: z.ZodString;
+                label: z.ZodString;
+                description: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>>;
+            min: z.ZodOptional<z.ZodNumber>;
+            max: z.ZodOptional<z.ZodNumber>;
+            step: z.ZodOptional<z.ZodNumber>;
+            pathKind: z.ZodOptional<z.ZodEnum<{
+                file: "file";
+                directory: "directory";
+            }>>;
+            secret: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+        settingsEntry: z.ZodOptional<z.ZodString>;
+        pendingUpgrade: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            fromVersion: z.ZodString;
+            toVersion: z.ZodString;
+            packageName: z.ZodString;
+            upstreamDir: z.ZodString;
+            baselineCommit: z.ZodString;
+            detectedAt: z.ZodString;
+            changedFiles: z.ZodArray<z.ZodString>;
+            dismissed: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>>;
+    }, z.core.$strip>;
+    backupBranch: z.ZodOptional<z.ZodString>;
+    version: z.ZodString;
+}, z.core.$strip>;
+export declare const DismissPendingUpgradeRequestSchema: z.ZodObject<{
+    appId: z.ZodString;
+}, z.core.$strip>;
+export declare const DismissPendingUpgradeResultSchema: z.ZodObject<{
+    ok: z.ZodLiteral<true>;
+    appId: z.ZodString;
 }, z.core.$strip>;
 export declare const ListCapabilityCatalogRequestSchema: z.ZodObject<{
     includeDisabled: z.ZodOptional<z.ZodBoolean>;

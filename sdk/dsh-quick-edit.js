@@ -115,6 +115,8 @@
 
       // Bridge error state
       this._bridgeError = ''
+      this._bridgeRetrying = false
+      this._bridgeNotice = ''
 
       this.attachShadow({ mode: 'open' })
     }
@@ -140,6 +142,8 @@
       this._onBridgeError = (ev) => {
         const err = ev?.detail?.error || '无法连接 DeepSeek Harness 能力引擎'
         this._bridgeError = String(err)
+        this._bridgeNotice = ''
+        this._bridgeRetrying = false
         this._render()
       }
       root.addEventListener?.('dsh:bridge-unavailable', this._onBridgeError)
@@ -743,22 +747,76 @@
     }
 
     async _retryBridge() {
-      this._bridgeError = ''
+      if (this._bridgeRetrying) return
+      this._bridgeRetrying = true
+      this._bridgeNotice = '正在尝试启动并连接 DeepSeek Harness 与 APP 中心…'
       this._render()
-      if (root.DSHApp?.ensureDSH) {
-        const res = await root.DSHApp.ensureDSH({ timeoutMs: 20000 })
-        if (!res || res.ok === false) {
-          this._bridgeError = res?.error || '仍无法连接 DeepSeek Harness，建议前往 APP 中心自动排障。'
-          this._render()
+      try {
+        let res = null
+        if (root.DSHApp?.ensureDSH) {
+          res = await root.DSHApp.ensureDSH({ timeoutMs: 20000 })
+        } else if (root.dshNative?.dsh?.ensureRunning) {
+          res = await root.dshNative.dsh.ensureRunning(20000)
         }
+        this._bridgeRetrying = false
+        if (res && res.ok !== false) {
+          this._bridgeError = ''
+          this._bridgeNotice = ''
+          this._render()
+          return
+        }
+        this._bridgeError = res?.error || '仍无法连接 DeepSeek Harness，建议按步骤检查或前往 APP 中心排障。'
+        this._bridgeNotice = ''
+        this._render()
+      } catch (err) {
+        this._bridgeRetrying = false
+        this._bridgeError = err?.message || '仍无法连接 DeepSeek Harness，建议前往 APP 中心排障。'
+        this._bridgeNotice = ''
+        this._render()
       }
     }
 
-    _openTroubleshoot() {
-      const err = this._bridgeError
-      if (root.DSHApp?.openTroubleshoot) {
-        root.DSHApp.openTroubleshoot({ error: err }).catch(() => {})
+    async _openDSHDesktop() {
+      if (!root.dshNative?.dsh?.activateDSH) {
+        this._bridgeNotice = '请手动从「应用程序」打开 DeepSeek Harness Desktop。'
+        this._render()
+        return
       }
+      try {
+        const res = await root.dshNative.dsh.activateDSH()
+        if (res?.ok) {
+          this._bridgeNotice = '已打开 DeepSeek Harness，就绪后请点击「重试连接」。'
+        } else if (res?.installed === false) {
+          this._bridgeNotice = '未在本机检测到 DeepSeek Harness Desktop，请先完成安装。'
+        } else {
+          this._bridgeNotice = res?.error || '未能自动打开 DeepSeek Harness，请从「应用程序」手动启动。'
+        }
+      } catch (err) {
+        this._bridgeNotice = err?.message || '未能自动打开 DeepSeek Harness，请手动启动。'
+      }
+      this._render()
+    }
+
+    async _openTroubleshoot() {
+      const err = this._bridgeError
+      try {
+        let res = null
+        if (root.dshNative?.dsh?.openTroubleshoot) {
+          res = await root.dshNative.dsh.openTroubleshoot({ error: err })
+        } else if (root.DSHApp?.openTroubleshoot) {
+          res = await root.DSHApp.openTroubleshoot({ error: err })
+        }
+        if (res?.ok) {
+          this._bridgeNotice = '已跳转到 DeepSeek Harness，请在「APP 中心」查看排障指引。'
+        } else if (res?.installed === false) {
+          this._bridgeNotice = '未在本机检测到 DeepSeek Harness，无法打开 APP 中心，请先安装 DeepSeek Harness Desktop。'
+        } else if (res?.error) {
+          this._bridgeNotice = String(res.error)
+        }
+      } catch (e) {
+        this._bridgeNotice = e?.message || '无法打开 DeepSeek Harness，请确认已安装 DeepSeek Harness Desktop。'
+      }
+      this._render()
     }
 
     _render() {
@@ -874,6 +932,9 @@
             flex-direction: column;
             gap: 8px;
           }
+          .dock:focus-within {
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22), 0 0 0 1.5px #4176E6;
+          }
           .dock-row {
             display: flex;
             align-items: center;
@@ -891,10 +952,16 @@
             height: 34px;
             border: 0;
             outline: none;
+            box-shadow: none;
             background: transparent;
             color: inherit;
             font: inherit;
             font-size: 13.5px;
+          }
+          .qe-input:focus,
+          .qe-input:focus-visible {
+            outline: none !important;
+            box-shadow: none !important;
           }
           .qe-voice-capsule {
             display: inline-flex;
@@ -1019,8 +1086,8 @@
             padding: 20px;
           }
           .sheet {
-            width: min(400px, 100%);
-            padding: 18px 20px;
+            width: min(440px, 100%);
+            padding: 20px 22px;
             border-radius: 16px;
             background: #FFFFFF;
             color: #111214;
@@ -1031,7 +1098,25 @@
           }
           .sheet h3 { margin: 0; font-size: 15px; font-weight: 600; }
           .sheet p { margin: 0; font-size: 13px; color: #525866; }
-          .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+          .sheet-steps {
+            margin: 2px 0 0;
+            padding: 10px 12px 10px 28px;
+            border-radius: 10px;
+            background: rgba(128, 134, 148, 0.09);
+            font-size: 12.5px;
+            line-height: 19px;
+            color: inherit;
+          }
+          .sheet-steps li { margin: 2px 0; }
+          .sheet-notice {
+            margin: 0;
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: rgba(65, 118, 230, 0.10);
+            color: #4176E6;
+            font-size: 12.5px;
+          }
+          .sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
           @media (prefers-color-scheme: dark) {
             .toolbar, .dock, .sheet {
@@ -1040,6 +1125,8 @@
               box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.10);
             }
             .sheet p, .qe-switch-field { color: #A0A6B2; }
+            .sheet-steps { background: rgba(255, 255, 255, 0.06); }
+            .sheet-notice { background: rgba(122, 170, 255, 0.16); color: #7AAAFF; }
             .qe-btn[data-active="true"], .qe-btn-primary, .qe-send { background: #679EFE; color: #FFFFFF; }
             .qe-verify { background: rgba(255, 255, 255, 0.22); }
             .qe-verify[aria-checked="true"] { background: #679EFE; }
@@ -1112,12 +1199,19 @@
         ${showBridgeSheet ? `
           <div class="sheet-backdrop">
             <div class="sheet" role="alertdialog" aria-modal="true">
-              <h3>未能自动连上 DeepSeek Harness</h3>
-              <p>已尝试自动拉起底座服务但仍未响应。你可以重试，或前往 APP 中心运行一键自动排障。</p>
+              <h3>未能连上 DeepSeek Harness 与 APP 中心</h3>
+              <p>${esc(this._bridgeError)}</p>
+              <ol class="sheet-steps">
+                <li>确认已安装并打开 DeepSeek Harness Desktop；</li>
+                <li>在 DeepSeek Harness 左侧「插件」中确认已安装并启用「APP 中心」；</li>
+                <li>如首次使用，请先在「APP 中心」完成初始化引导。</li>
+              </ol>
+              ${this._bridgeNotice ? `<p class="sheet-notice">${esc(this._bridgeNotice)}</p>` : ''}
               <div class="sheet-actions">
                 <button type="button" class="qe-btn qe-dismiss-err">稍后再试</button>
-                <button type="button" class="qe-btn qe-retry-bridge">重试</button>
-                <button type="button" class="qe-btn qe-btn-primary qe-open-troubleshoot">打开 APP 中心自动排障</button>
+                ${root.dshNative?.dsh?.activateDSH ? '<button type="button" class="qe-btn qe-open-dsh">打开 DeepSeek Harness</button>' : ''}
+                <button type="button" class="qe-btn qe-open-troubleshoot">前往 APP 中心排障</button>
+                <button type="button" class="qe-btn qe-btn-primary qe-retry-bridge" ${this._bridgeRetrying ? 'disabled' : ''}>${this._bridgeRetrying ? '正在连接…' : '重试连接'}</button>
               </div>
             </div>
           </div>
@@ -1222,10 +1316,12 @@
       this.shadowRoot.querySelector('.qe-submit')?.addEventListener('click', () => { void this._submitEdit() })
       this.shadowRoot.querySelector('.qe-dismiss-err')?.addEventListener('click', () => {
         this._bridgeError = ''
+        this._bridgeNotice = ''
         this._render()
       })
       this.shadowRoot.querySelector('.qe-retry-bridge')?.addEventListener('click', () => { void this._retryBridge() })
-      this.shadowRoot.querySelector('.qe-open-troubleshoot')?.addEventListener('click', () => this._openTroubleshoot())
+      this.shadowRoot.querySelector('.qe-open-dsh')?.addEventListener('click', () => { void this._openDSHDesktop() })
+      this.shadowRoot.querySelector('.qe-open-troubleshoot')?.addEventListener('click', () => { void this._openTroubleshoot() })
     }
   }
 

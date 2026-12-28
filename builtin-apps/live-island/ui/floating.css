@@ -674,6 +674,20 @@ body,
   white-space: nowrap;
 }
 
+.li-done-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dui-success-soft);
+  color: var(--dui-success);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .li-row-line2 {
   display: flex;
   align-items: center;
@@ -963,7 +977,7 @@ body,
 
 .li-input-wrap {
   background: var(--dui-bg-base);
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--dui-line-1);
   transition: border-color 120ms var(--dui-ease), box-shadow 120ms var(--dui-ease);
 }
@@ -981,21 +995,22 @@ body,
   background: transparent;
   appearance: none;
   -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
   color: var(--dui-ink-1);
   font: inherit;
   font-size: 12.5px;
   line-height: 18px;
-  padding: 6px 9px;
+  padding: 7px 10px;
   resize: none;
   display: block;
 }
 
 .li-input:focus,
 .li-input:focus-visible {
-  border: 0;
-  outline: none;
-  box-shadow: none;
-  background: transparent;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
 }
 
 .li-input::placeholder {
@@ -1170,8 +1185,8 @@ body,
 .li-sheet-search-input:focus,
 .li-sheet-search-input:focus-visible {
   border: 0;
-  outline: none;
-  box-shadow: none;
+  outline: none !important;
+  box-shadow: none !important;
   background: transparent;
 }
 

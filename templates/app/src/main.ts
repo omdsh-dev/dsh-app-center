@@ -9,6 +9,62 @@
  */
 const SESSION_KEY = 'dsh.app.activeSessionId'
 
+function initUnifiedTopbar(): void {
+  const root = document.documentElement
+  const params = new URLSearchParams(window.location.search)
+  const embedded = params.get('embedded') === '1' || window.self !== window.top
+  const unified = embedded && params.get('unifiedTopbar') === '1'
+  const height = Math.max(36, Number(params.get('topbarHeight') || 44) || 44)
+  const inset = unified ? Math.max(0, Number(params.get('hostRightInset') || 156) || 156) : 0
+
+  if (embedded) {
+    root.dataset.dshEmbedded = '1'
+    root.dataset.shell = 'embedded'
+    if (unified) root.dataset.dshUnifiedTopbar = '1'
+  }
+  root.style.setProperty('--dsh-topbar-height', `${height}px`)
+  root.style.setProperty('--dsh-host-right-inset', `${inset}px`)
+
+  window.addEventListener('message', (ev: MessageEvent) => {
+    const data = ev.data as {
+      type?: string
+      theme?: string
+      embedded?: boolean
+      unifiedTopbar?: boolean
+      topbarHeight?: number
+      hostRightInset?: number
+    } | null
+    if (!data || typeof data !== 'object') return
+    if (data.type === 'dsh-theme' && (data.theme === 'light' || data.theme === 'dark')) {
+      root.dataset.theme = data.theme
+      root.style.colorScheme = data.theme
+    } else if (data.type === 'dsh-embedded') {
+      const nextEmbedded = data.embedded !== false
+      const nextUnified = nextEmbedded && data.unifiedTopbar === true
+      root.dataset.dshEmbedded = nextEmbedded ? '1' : ''
+      if (nextUnified) root.dataset.dshUnifiedTopbar = '1'
+      else delete root.dataset.dshUnifiedTopbar
+      if (typeof data.topbarHeight === 'number' && data.topbarHeight >= 36) {
+        root.style.setProperty('--dsh-topbar-height', `${Math.round(data.topbarHeight)}px`)
+      }
+      root.style.setProperty(
+        '--dsh-host-right-inset',
+        `${nextUnified && typeof data.hostRightInset === 'number' ? Math.max(0, Math.round(data.hostRightInset)) : 0}px`,
+      )
+    }
+  })
+
+  if (window.self !== window.top) {
+    try {
+      window.parent.postMessage({ type: 'dsh-topbar-ready', height: 44 }, '*')
+    } catch {
+      // ignore
+    }
+  }
+}
+
+initUnifiedTopbar()
+
 const titleEl = document.getElementById('app-title') as HTMLElement | null
 const descEl = document.getElementById('app-desc') as HTMLElement | null
 const inputEl = document.getElementById('prompt-input') as HTMLTextAreaElement | null

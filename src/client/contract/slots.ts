@@ -111,8 +111,23 @@ export interface AppCenterApi {
     input: import('../types').InstallBuiltinAppRequest,
   ) => Promise<import('../types').AppResult>
   pickLocalInstallPath: (
-    kind: 'directory' | 'archive',
+    kind: 'directory' | 'archive' | 'file',
   ) => Promise<import('../types').PickLocalInstallPathResult>
+  getAppSettings: (
+    appId: string,
+  ) => Promise<import('../types').GetAppSettingsResult>
+  updateAppSettings: (
+    input: import('../types').UpdateAppSettingsRequest,
+  ) => Promise<import('../types').UpdateAppSettingsResult>
+  startUpgradeApp: (
+    input: import('../types').StartUpgradeAppRequest,
+  ) => Promise<import('../types').StartUpgradeAppResult>
+  resetAppToUpstream: (
+    appId: string,
+  ) => Promise<import('../types').ResetAppToUpstreamResult>
+  dismissPendingUpgrade: (
+    appId: string,
+  ) => Promise<import('../types').DismissPendingUpgradeResult>
 
   // ---- appCenterCapabilities ----
   listCapabilityCatalog: (
@@ -185,6 +200,7 @@ export interface AppCenterApi {
   selectPanel: (panelId: string) => boolean
   selectSidebarApp: (appId: string) => boolean
   navigateToView: (nav: PendingNavIntent) => void
+  openOnboarding: () => void
   refreshState: (silent?: boolean) => Promise<void>
 }
 
@@ -202,13 +218,32 @@ export interface EmbeddedAppInjected {
   api: AppCenterApi
   speechBridge: SpeechBridge
   sessionBridge: SessionBridge
+  getOnboardingRequired?: () => boolean
+  subscribeStore?: (listener: () => void) => () => void
 }
 
-/** Business face injected into `SettingsRowEntry` (`plugins.row.config`). */
+/** Business face injected into `SettingsRowEntry` (`plugins.row.config` & `plugins.bundle.config`). */
 export interface SettingsRowInjected {
   setMode: (mode: UserMode) => Promise<void>
   setPluginScope: (key: 'betterPtc' | 'betterAsk', value: 'all' | 'app-center-only') => Promise<void>
   openAppCenterSettings: () => void
+}
+
+/** Business face injected into per-APP `plugins.bundle.config` (`AppBundleConfigEntry`). */
+export interface AppBundleConfigInjected {
+  api: AppCenterApi
+  appId: string
+  packageName: string
+  title?: string
+  openAppDetail: (appId: string) => void
+  openApp: (app: AppSummary) => void
+  openUpgradeBuildSession: (appId: string, appName: string, sessionId: string) => void
+}
+
+export interface AppPluginBundleRegistration {
+  packageName: string
+  appId: string
+  title?: string
 }
 
 /** Client-side Cordis service exposed as `ctx.appCenterClient` for sibling plugins. */
@@ -221,6 +256,8 @@ export interface AppCenterClientService {
   openCreate(initialIdea?: string): void
   openSettings(): void
   openDetail(appId: string): void
+  openOnboarding(): void
+  registerAppPluginBundleConfig(options: AppPluginBundleRegistration): () => void
 }
 
 export type AppCenterChildSlotKey =
@@ -263,6 +300,12 @@ export type SettingsRowConfigProps = PropsStore<AppCenterStoreHandle> &
     t: (key: AppCenterLocaleKey, params?: Record<string, unknown>) => string
   }
 
+export type AppBundleConfigProps = PropsStore<AppCenterStoreHandle> &
+  AppBundleConfigInjected & {
+    view?: 'summary' | 'page' | string
+    t: (key: AppCenterLocaleKey, params?: Record<string, unknown>) => string
+  }
+
 export type EmbeddedAppDisplayMode = AppDisplayMode
 export type EmbeddedAppFactoryComponent = SlotComponent<EmbeddedAppFactoryProps>
 
@@ -279,6 +322,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'main': { kind: 'keyed'; scope: 'root' }
     /** Plugins settings page row configuration slot. */
     'plugins.row.config': { kind: 'keyed'; scope: 'root' }
+    /** Plugins settings page bundle configuration slot (native plugin Settings tab). */
+    'plugins.bundle.config': { kind: 'keyed'; scope: 'root' }
 
     /** Extra header actions in the App Center top bar. */
     'app-center.header.actions': {

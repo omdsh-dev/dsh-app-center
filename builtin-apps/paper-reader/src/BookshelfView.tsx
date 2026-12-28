@@ -28,6 +28,7 @@ export interface BookshelfViewProps {
   importing: boolean
   importStatus: string | null
   embedded: boolean
+  showBrand?: boolean
   globalQaOpen: boolean
   triggers: ComposerTriggerConfig[]
   selectedModel: DuiModelSelection | null
@@ -69,6 +70,7 @@ export function BookshelfView({
   importing,
   importStatus,
   embedded,
+  showBrand = !embedded,
   globalQaOpen,
   triggers,
   selectedModel,
@@ -105,10 +107,19 @@ export function BookshelfView({
     void onSubmitOmnibox(trimmed)
   }
 
-  const appendTriggerChar = (ch: '#' | '@' | '/') => {
-    setHeroInput((prev) => {
-      const needsSpace = prev.length > 0 && !/\s$/.test(prev)
-      return `${prev}${needsSpace ? ' ' : ''}${ch}`
+  const triggerHeroPrompt = (prompt: string, submitImmediately: boolean) => {
+    if (submitImmediately) {
+      setHeroInput('')
+      void onSubmitOmnibox(prompt)
+      return
+    }
+    setHeroInput(prompt)
+    requestAnimationFrame(() => {
+      const textarea = document.querySelector<HTMLTextAreaElement>('.pr-hero-tray textarea')
+      if (textarea) {
+        textarea.focus()
+        textarea.setSelectionRange(prompt.length, prompt.length)
+      }
     })
   }
 
@@ -116,25 +127,49 @@ export function BookshelfView({
     <div className="pr-bookshelf-page">
       <header className="pr-shelf-topbar" {...(embedded ? {} : { 'data-dsh-drag': '' })}>
         <div className="pr-shelf-topbar-left" data-dsh-no-drag>
-          <span className="pr-brand-title">论文阅读</span>
-          <span className="pr-brand-count dsh-num">{papers.length} 篇</span>
+          {showBrand ? (
+            <>
+              <span className="pr-brand-title">论文阅读</span>
+              <span className="pr-brand-count dsh-num">{papers.length} 篇</span>
+            </>
+          ) : (
+            <>
+              <div className="pr-home-search pr-home-search-embedded">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="7" cy="7" r="4.5" />
+                  <path d="M10.5 10.5L13.5 13.5" />
+                </svg>
+                <input
+                  type="search"
+                  className="pr-home-search-input"
+                  placeholder="筛选书架论文…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="筛选书架论文"
+                />
+              </div>
+              <span className="pr-brand-count dsh-num">{papers.length} 篇</span>
+            </>
+          )}
         </div>
 
         <div className="pr-shelf-topbar-right" data-dsh-no-drag>
-          <div className="pr-home-search">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.5" />
-              <path d="M10.5 10.5L13.5 13.5" />
-            </svg>
-            <input
-              type="search"
-              className="pr-home-search-input"
-              placeholder="筛选书架论文…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="筛选书架论文"
-            />
-          </div>
+          {showBrand && (
+            <div className="pr-home-search">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" />
+                <path d="M10.5 10.5L13.5 13.5" />
+              </svg>
+              <input
+                type="search"
+                className="pr-home-search-input"
+                placeholder="筛选书架论文…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="筛选书架论文"
+              />
+            </div>
+          )}
           <button
             type="button"
             className="pr-primary-soft-btn"
@@ -239,33 +274,34 @@ export function BookshelfView({
                   ? '松开论文卡片，附加到本次提问或对比上下文…'
                   : heroDragKind === 'file'
                     ? '松开 PDF 文件，立即导入到书架…'
-                    : '粘贴 arXiv / HF 论文链接直接导入，或输入 /hf、/找论文 发现新论文、@ 引用对比…'
+                    : '粘贴 arXiv / Hugging Face 链接直接导入，拖入本地 PDF，或让 AI 帮你找论文、做对比…'
               }
               leftSlot={
-                <div className="pr-hero-trigger-hints" aria-label="快捷触发符">
+                <div className="pr-hero-quick-actions" aria-label="快捷操作">
                   <button
                     type="button"
-                    className="pr-trigger-chip-btn"
-                    onClick={() => appendTriggerChar('#')}
-                    title="按 # 插入论文领域标签"
+                    className="pr-quick-action-pill"
+                    onClick={() => triggerHeroPrompt('/hf 推荐今日热门论文', true)}
                   >
-                    # 标签
+                    今日热门论文
                   </button>
                   <button
                     type="button"
-                    className="pr-trigger-chip-btn"
-                    onClick={() => appendTriggerChar('@')}
-                    title="按 @ 引用书架论文作为上下文"
+                    className="pr-quick-action-pill"
+                    onClick={() => triggerHeroPrompt('帮我找几篇关于 ', false)}
                   >
-                    @ 引用论文
+                    按主题找论文
                   </button>
                   <button
                     type="button"
-                    className="pr-trigger-chip-btn"
-                    onClick={() => appendTriggerChar('/')}
-                    title="按 / 调用发现、导入与对比命令"
+                    className="pr-quick-action-pill"
+                    onClick={() =>
+                      papers.length >= 2
+                        ? triggerHeroPrompt('请对比我书架中论文的核心方法、创新点与主要结论', true)
+                        : triggerHeroPrompt('请帮我对比几篇论文的核心思路：', false)
+                    }
                   >
-                    / 发现与命令
+                    对比已读论文
                   </button>
                   {importing && (
                     <span className="pr-hero-ingesting">
@@ -291,7 +327,7 @@ export function BookshelfView({
                 <span>全部</span>
                 <span className="pr-tag-count dsh-num">{papers.length}</span>
               </button>
-              {tagStats.map(({ tag, count }) => (
+              {tagStats.slice(0, 8).map(({ tag, count }) => (
                 <button
                   key={tag}
                   type="button"
@@ -315,7 +351,7 @@ export function BookshelfView({
                   <div className="pr-welcome-kicker">全屏书架 · 保留排版 KaTeX 翻译 · AI 论文发现</div>
                   <h1 className="pr-welcome-title">开始精读你的下一篇论文</h1>
                   <p className="pr-welcome-desc">
-                    在上方粘贴任意 arXiv / Hugging Face 论文链接、拖入本地 PDF，或输入 <code>/hf</code> 让 AI 发现并自动导入最新热门论文。
+                    在上方粘贴任意 arXiv / Hugging Face 论文链接、拖入本地 PDF，或点击「今日热门论文」让 AI 为你发现最新研究。
                   </p>
                   <div className="pr-welcome-or">
                     <button type="button" className="dsh-btn dsh-btn-primary" onClick={onPickLocalPdf} disabled={importing}>
@@ -459,26 +495,19 @@ export function BookshelfView({
                       {authorStr && <div className="pr-paper-authors">{authorStr}</div>}
                     </div>
 
-                    <div className="pr-paper-summary-box">
+                    <div className="pr-paper-summary-area">
                       {metaGenerating ? (
                         <div className="pr-meta-generating">
                           <span className="pr-dot-pulse" />
-                          <span>正在通过纯 API 提炼中文摘要与标签…</span>
+                          <span>正在提炼中文摘要…</span>
                         </div>
                       ) : (
                         <>
                           {displaySummary && <p className="pr-paper-summary">{displaySummary}</p>}
-                          {paper.highlights && paper.highlights.length > 0 && (
-                            <ul className="pr-paper-highlights">
-                              {paper.highlights.slice(0, 3).map((item, idx) => (
-                                <li key={idx}>{item}</li>
-                              ))}
-                            </ul>
-                          )}
                           {(metaError || (!paper.summary && paper.metaStatus !== 'done')) && (
                             <div className="pr-meta-retry-row">
                               <span className="pr-meta-retry-hint">
-                                {metaError ? paper.metaError || '摘要生成失败' : '尚未生成中文摘要与标签'}
+                                {metaError ? paper.metaError || '摘要生成失败' : '尚未生成中文摘要'}
                               </span>
                               <button
                                 type="button"
@@ -488,7 +517,7 @@ export function BookshelfView({
                                   onRetryMetadata(paper)
                                 }}
                               >
-                                {metaError ? '重试生成' : '生成摘要'}
+                                {metaError ? '重试' : '生成摘要'}
                               </button>
                             </div>
                           )}
@@ -498,7 +527,7 @@ export function BookshelfView({
 
                     <div className="pr-paper-card-footer">
                       <div className="pr-card-tags">
-                        {(paper.tags ?? []).slice(0, 4).map((tag) => (
+                        {(paper.tags ?? []).slice(0, 2).map((tag) => (
                           <button
                             key={tag}
                             type="button"
@@ -511,6 +540,9 @@ export function BookshelfView({
                             {tag}
                           </button>
                         ))}
+                        {(paper.tags?.length ?? 0) > 2 && (
+                          <span className="pr-card-tag-more dsh-num">+{(paper.tags?.length ?? 0) - 2}</span>
+                        )}
                       </div>
 
                       <div className="pr-card-progress" title={`已翻译 ${translatedCount} / ${totalPages || '?'} 页`}>

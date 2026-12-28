@@ -1,0 +1,346 @@
+import { createStarterWorkflows, ensureWorkflowDag } from './recipes.ts'
+import type {
+  FloatingCommandMessage,
+  LiveRunSnapshot,
+  RunRecord,
+  WorkflowDefinition,
+  WorkflowQuickSummary,
+} from './types.ts'
+
+const WORKFLOWS_REL_PATH = 'data/workflows.json'
+const RUNS_REL_PATH = 'data/runs.json'
+const LIVE_RUN_REL_PATH = 'data/live-run.json'
+
+export const LS_WORKFLOWS_KEY = 'flow-pilot.workflows.v2'
+export const LS_RUNS_KEY = 'flow-pilot.runs.v1'
+export const LS_LIVE_RUN_KEY = 'flow-pilot.live-run.v1'
+export const LS_WORKFLOWS_SUMMARY_KEY = 'flow-pilot.workflows-summary.v1'
+export const LS_HUD_CMD_KEY = 'flow-pilot.hud-cmd.v1'
+export const BROADCAST_CHANNEL_NAME = 'dsh-flow-pilot-sync-v1'
+
+const MAX_RUN_HISTORY = 40
+
+let sharedChannel: BroadcastChannel | null = null
+
+function getChannel(): BroadcastChannel | null {
+  if (typeof BroadcastChannel === 'undefined') return null
+  if (!sharedChannel) {
+    try {
+      sharedChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME)
+    } catch {
+      return null
+    }
+  }
+  return sharedChannel
+}
+
+async function readAppJson<T>(relPath: string): Promise<T | null> {
+  const sys = window.DSHApp?.system
+  if (!sys?.readFile) return null
+  try {
+    const res = await sys.readFile({ path: relPath, encoding: 'utf8' })
+    if (res?.ok && typeof res.content === 'string' && res.content.trim()) {
+      return JSON.parse(res.content) as T
+    }
+  } catch {
+    // file does not exist yet
+  }
+  return null
+}
+
+async function writeAppJson(relPath: string, data: unknown): Promise<void> {
+  const sys = window.DSHApp?.system
+  if (!sys?.writeFile) return
+  try {
+    await sys.writeFile({
+      path: relPath,
+      content: JSON.stringify(data, null, 2) + '\n',
+      encoding: 'utf8',
+    })
+  } catch {
+    // ignore outside bridge
+  }
+}
+
+export function summarizeWorkflowsForHud(workflows: readonly WorkflowDefinition[]): WorkflowQuickSummary[] {
+  return workflows.map((wf) => ({
+    id: wf.id,
+    name: wf.name,
+    category: wf.category,
+    stepCount: wf.nodes.filter((n) => n.enabled !== false && n.kind !== 'trigger').length,
+    pinned: wf.pinned,
+  }))
+}
+
+export function migrateLoadedWorkflows(rawList: Partial<WorkflowDefinition>[]): WorkflowDefinition[] {
+  const freshStarters = new Map(createStarterWorkflows().map((s) => [s.id, s]))
+  return rawList.map((raw) => {
+    const isLegacyLinear = !Array.isArray(raw.nodes) || raw.nodes.length === 0
+    if (isLegacyLinear && raw.id && freshStarters.has(raw.id)) {
+      const upgraded = freshStarters.get(raw.id)!
+      return {
+        ...upgraded,
+        schedule: raw.schedule ? { ...upgraded.schedule, ...raw.schedule } : upgraded.schedule,
+        batch: raw.batch && raw.batch.csvText ? raw.batch : upgraded.batch,
+      }
+    }
+    return ensureWorkflowDag(raw)
+  })
+}
+
+export async function loadWorkflows(): Promise<WorkflowDefinition[]> {
+  const fromDisk = await readAppJson<Partial<WorkflowDefinition>[] | { workflows?: Partial<WorkflowDefinition>[] }>(
+    WORKFLOWS_REL_PATH,
+  )
+  const diskList = Array.isArray(fromDisk)
+    ? fromDisk
+    : fromDisk && Array.isArray(fromDisk.workflows)
+      ? fromDisk.workflows
+      : null
+
+  if (diskList && diskList.length > 0) {
+    const migrated = migrateLoadedWorkflows(diskList)
+    const hadLegacy = diskList.some((w) => !Array.isArray(w?.nodes) || w.nodes.length === 0)
+    if (hadLegacy) {
+      void writeAppJson(WORKFLOWS_REL_PATH, migrated)
+    }
+    syncWorkflowsSummaryToHud(migrated)
+    return migrated
+  }
+
+  try {
+    const cached = window.localStorage.getItem(LS_WORKFLOWS_KEY) || window.localStorage.getItem('flow-pilot.workflows.v1')
+    if (cached) {
+      const parsed = JSON.parse(cached)
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const migrated = migrateLoadedWorkflows(parsed as Partial<WorkflowDefinition>[])
+        void writeAppJson(WORKFLOWS_REL_PATH, migrated)
+        syncWorkflowsSummaryToHud(migrated)
+        return migrated
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  const starters = createStarterWorkflows()
+  await saveWorkflows(starters)
+  return starters
+}
+
+export function syncWorkflowsSummaryToHud(workflows: readonly WorkflowDefinition[]): void {
+  const summary = summarizeWorkflowsForHud(workflows)
+  try {
+    window.localStorage.setItem(LS_WORKFLOWS_SUMMARY_KEY, JSON.stringify(summary))
+  } catch {
+    // ignore
+  }
+  try {
+    getChannel()?.postMessage({ type: 'workflows-summary', workflows: summary })
+  } catch {
+    // ignore
+  }
+}
+
+export async function saveWorkflows(workflows: readonly WorkflowDefinition[]): Promise<void> {
+  try {
+    window.localStorage.setItem(LS_WORKFLOWS_KEY, JSON.stringify(workflows))
+  } catch {
+    // ignore
+  }
+  syncWorkflowsSummaryToHud(workflows)
+  await writeAppJson(WORKFLOWS_REL_PATH, workflows)
+}
+
+export async function loadRunHistory(): Promise<RunRecord[]> {
+  const fromDisk = await readAppJson<RunRecord[]>(RUNS_REL_PATH)
+  if (Array.isArray(fromDisk)) {
+    return fromDisk.slice(0, MAX_RUN_HISTORY)
+  }
+  try {
+    const raw = window.localStorage.getItem(LS_RUNS_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed.slice(0, MAX_RUN_HISTORY) as RunRecord[]
+    }
+  } catch {
+    // ignore
+  }
+  return []
+}
+
+function sanitizeRunForStorage(run: RunRecord): RunRecord {
+  return {
+    ...run,
+    steps: run.steps.map((s) => ({
+      ...s,
+      screenshotDataUrl:
+        s.screenshotDataUrl && s.screenshotDataUrl.length > 260_000 ? undefined : s.screenshotDataUrl,
+    })),
+  }
+}
+
+export async function saveRunHistory(runs: readonly RunRecord[]): Promise<void> {
+  const trimmed = runs.slice(0, MAX_RUN_HISTORY).map(sanitizeRunForStorage)
+  try {
+    window.localStorage.setItem(LS_RUNS_KEY, JSON.stringify(trimmed))
+  } catch {
+    // ignore
+  }
+  await writeAppJson(RUNS_REL_PATH, trimmed)
+}
+
+export function publishLiveRunSnapshot(snapshot: LiveRunSnapshot): void {
+  const compact: LiveRunSnapshot = {
+    ...snapshot,
+    pendingConfirm: snapshot.pendingConfirm
+      ? {
+          ...snapshot.pendingConfirm,
+          prevOutput: snapshot.pendingConfirm.prevOutput.slice(0, 600),
+          screenshotDataUrl: undefined,
+        }
+      : null,
+  }
+  try {
+    window.localStorage.setItem(LS_LIVE_RUN_KEY, JSON.stringify(compact))
+  } catch {
+    // ignore
+  }
+  try {
+    getChannel()?.postMessage({ type: 'live-run', snapshot: compact })
+  } catch {
+    // ignore
+  }
+  void writeAppJson(LIVE_RUN_REL_PATH, compact)
+}
+
+export function readLiveRunSnapshotSync(): LiveRunSnapshot | null {
+  try {
+    const raw = window.localStorage.getItem(LS_LIVE_RUN_KEY)
+    if (raw) return JSON.parse(raw) as LiveRunSnapshot
+  } catch {
+    // ignore
+  }
+  return null
+}
+
+export async function readLiveRunSnapshotDisk(): Promise<LiveRunSnapshot | null> {
+  return await readAppJson<LiveRunSnapshot>(LIVE_RUN_REL_PATH)
+}
+
+export function readWorkflowsSummarySync(): WorkflowQuickSummary[] {
+  try {
+    const raw = window.localStorage.getItem(LS_WORKFLOWS_SUMMARY_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed as WorkflowQuickSummary[]
+    }
+  } catch {
+    // ignore
+  }
+  return summarizeWorkflowsForHud(createStarterWorkflows())
+}
+
+export function sendFloatingCommand(
+  action: FloatingCommandMessage['action'],
+  extra?: { workflowId?: string; note?: string },
+): void {
+  const msg: FloatingCommandMessage = {
+    id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    action,
+    workflowId: extra?.workflowId,
+    note: extra?.note,
+    timestamp: Date.now(),
+  }
+  try {
+    window.localStorage.setItem(LS_HUD_CMD_KEY, JSON.stringify(msg))
+  } catch {
+    // ignore
+  }
+  try {
+    getChannel()?.postMessage({ type: 'hud-cmd', command: msg })
+  } catch {
+    // ignore
+  }
+}
+
+export function subscribeFloatingCommands(onCommand: (cmd: FloatingCommandMessage) => void): () => void {
+  const seen = new Set<string>()
+  const handle = (cmd: FloatingCommandMessage | null | undefined) => {
+    if (!cmd || !cmd.id || seen.has(cmd.id)) return
+    seen.add(cmd.id)
+    if (seen.size > 80) {
+      const first = seen.values().next().value
+      if (first) seen.delete(first)
+    }
+    onCommand(cmd)
+  }
+
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key === LS_HUD_CMD_KEY && ev.newValue) {
+      try {
+        handle(JSON.parse(ev.newValue) as FloatingCommandMessage)
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  const ch = getChannel()
+  const onMsg = (ev: MessageEvent) => {
+    const data = ev.data as { type?: string; command?: FloatingCommandMessage } | null
+    if (data?.type === 'hud-cmd' && data.command) {
+      handle(data.command)
+    }
+  }
+
+  window.addEventListener('storage', onStorage)
+  ch?.addEventListener('message', onMsg)
+  return () => {
+    window.removeEventListener('storage', onStorage)
+    ch?.removeEventListener('message', onMsg)
+  }
+}
+
+export function subscribeLiveRunUpdates(callbacks: {
+  onLiveRun: (snapshot: LiveRunSnapshot) => void
+  onWorkflowsSummary: (workflows: WorkflowQuickSummary[]) => void
+}): () => void {
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key === LS_LIVE_RUN_KEY && ev.newValue) {
+      try {
+        callbacks.onLiveRun(JSON.parse(ev.newValue) as LiveRunSnapshot)
+      } catch {
+        // ignore
+      }
+    } else if (ev.key === LS_WORKFLOWS_SUMMARY_KEY && ev.newValue) {
+      try {
+        const parsed = JSON.parse(ev.newValue)
+        if (Array.isArray(parsed)) callbacks.onWorkflowsSummary(parsed as WorkflowQuickSummary[])
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  const ch = getChannel()
+  const onMsg = (ev: MessageEvent) => {
+    const data = ev.data as
+      | { type: 'live-run'; snapshot: LiveRunSnapshot }
+      | { type: 'workflows-summary'; workflows: WorkflowQuickSummary[] }
+      | null
+    if (!data) return
+    if (data.type === 'live-run' && data.snapshot) {
+      callbacks.onLiveRun(data.snapshot)
+    } else if (data.type === 'workflows-summary' && Array.isArray(data.workflows)) {
+      callbacks.onWorkflowsSummary(data.workflows)
+    }
+  }
+
+  window.addEventListener('storage', onStorage)
+  ch?.addEventListener('message', onMsg)
+  return () => {
+    window.removeEventListener('storage', onStorage)
+    ch?.removeEventListener('message', onMsg)
+  }
+}

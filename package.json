@@ -59,6 +59,14 @@
       "types": "./typert.remote-client.d.ts",
       "default": "./typert.remote-client.js"
     },
+    "./app-plugin": {
+      "types": "./types/host/app-plugin.d.ts",
+      "default": "./app-plugin.js"
+    },
+    "./app-plugin-client": {
+      "types": "./types/client/app-plugin-client.d.ts",
+      "default": "./app-plugin-client.js"
+    },
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -66,6 +74,8 @@
   "files": [
     "index.js",
     "client.js",
+    "app-plugin.js",
+    "app-plugin-client.js",
     "build-panel.js",
     "hotkey-runner.js",
     "typert.host.js",
@@ -119,6 +129,7 @@
     "@changfenhuang/dsh-genui": "^0.22.0",
     "dsh-better-ask-user": "^0.5.0",
     "dsh-better-ptc": "^0.4.0",
+    "lucide-react": "^1.96.0",
     "zod": "4.6.6"
   },
   "peerDependencies": {

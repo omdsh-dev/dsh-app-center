@@ -35,6 +35,7 @@ import { basename, extname, isAbsolute, join, normalize, relative, resolve, sep 
 import { promisify } from 'node:util'
 import {
   deriveHasMainView,
+  normalizeAppSettingsSchema,
   normalizeCapabilities,
   normalizeProvidesConfig,
   resolveDisplayMode,
@@ -379,6 +380,15 @@ function parseCandidateManifest(
       typeof raw.id === 'string' && isValidAppId(raw.id.trim())
         ? raw.id.trim()
         : slugifyCandidateId(raw.name || basename(dir))
+    const settings = normalizeAppSettingsSchema(raw.settings)
+    const packageName =
+      typeof raw.packageName === 'string' && raw.packageName.trim()
+        ? raw.packageName.trim()
+        : undefined
+    const settingsEntry =
+      typeof raw.settingsEntry === 'string' && raw.settingsEntry.trim()
+        ? raw.settingsEntry.trim()
+        : undefined
     const manifest: AppManifestV2 = {
       schemaVersion: 2,
       id,
@@ -386,8 +396,12 @@ function parseCandidateManifest(
       description: typeof raw.description === 'string' ? raw.description : '',
       version: typeof raw.version === 'string' && raw.version.trim() ? raw.version.trim() : '0.1.0',
       icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : 'icon.svg',
+      ...(packageName ? { packageName } : {}),
       displayMode:
-        raw.displayMode === 'sidebar' || raw.displayMode === 'app' || raw.displayMode === 'both'
+        raw.displayMode === 'sidebar' ||
+        raw.displayMode === 'app' ||
+        raw.displayMode === 'both' ||
+        raw.displayMode === 'floating'
           ? raw.displayMode
           : undefined,
       hasMainView: typeof raw.hasMainView === 'boolean' ? raw.hasMainView : undefined,
@@ -407,6 +421,8 @@ function parseCandidateManifest(
       ...(normalizeProvidesConfig(raw.provides)
         ? { provides: normalizeProvidesConfig(raw.provides) }
         : {}),
+      ...(settings ? { settings } : {}),
+      ...(settingsEntry ? { settingsEntry } : {}),
     }
 
     const hasMainView = deriveHasMainView(manifest)
@@ -918,8 +934,14 @@ export class AppInstaller {
         return { hasUpdate: false, currentVersion, reason: 'Built-in app template not found.' }
       }
       const latestVersion = builtin.manifest.version
+      const missingBundledMeta = Boolean(
+        (builtin.manifest.settings &&
+          builtin.manifest.settings.length > 0 &&
+          !(manifest.settings && manifest.settings.length > 0)) ||
+          (builtin.manifest.packageName && !manifest.packageName),
+      )
       return {
-        hasUpdate: compareSemver(latestVersion, currentVersion) > 0,
+        hasUpdate: compareSemver(latestVersion, currentVersion) > 0 || missingBundledMeta,
         currentVersion,
         latestVersion,
       }
@@ -1043,13 +1065,15 @@ export class AppInstaller {
  * Prompts macOS Finder picker for selecting a local directory or archive file.
  */
 export async function pickLocalInstallPathMacOS(
-  kind: 'directory' | 'archive',
+  kind: 'directory' | 'archive' | 'file',
 ): Promise<string | null> {
   if (process.platform !== 'darwin') return null
   const script =
     kind === 'directory'
-      ? 'try\nset p to choose folder with prompt "选择包含 app.json 的本地 APP 目录"\nreturn POSIX path of p\non error number -128\nreturn ""\nend try'
-      : 'try\nset p to choose file with prompt "选择 APP 压缩包 (.zip / .tar.gz / .tgz)" of type {"zip", "gz", "tgz", "tar", "public.zip-archive", "org.gnu.gnu-zip-archive"}\nreturn POSIX path of p\non error number -128\nreturn ""\nend try'
+      ? 'try\nset p to choose folder with prompt "选择目录"\nreturn POSIX path of p\non error number -128\nreturn ""\nend try'
+      : kind === 'file'
+        ? 'try\nset p to choose file with prompt "选择文件"\nreturn POSIX path of p\non error number -128\nreturn ""\nend try'
+        : 'try\nset p to choose file with prompt "选择 APP 压缩包 (.zip / .tar.gz / .tgz)" of type {"zip", "gz", "tgz", "tar", "public.zip-archive", "org.gnu.gnu-zip-archive"}\nreturn POSIX path of p\non error number -128\nreturn ""\nend try'
   const { stdout } = await execFileAsync('/usr/bin/osascript', ['-e', script], {
     encoding: 'utf8',
     timeout: 120_000,

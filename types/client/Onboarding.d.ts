@@ -1,13 +1,19 @@
 /**
- * Versioned 2-step Visual Onboarding Wizard (`Onboarding.tsx`, v3):
+ * Versioned 2-step Visual Onboarding Wizard (`Onboarding.tsx`, v4):
  *   - Step 1: Collaboration mode (`ordinary` vs `professional`), pre-filled when upgrading.
- *   - Step 2: Interactive visual previews & live scope toggles for Better PTC and Better Ask,
- *     plus an informational note for bundled official GenUI (`@changfenhuang/dsh-genui`).
+ *   - Step 2: Clean top-level Default (`推荐默认`, conservative `'app-center-only'`) vs
+ *     Custom (`自定义` checkboxes) scope selection + high-fidelity visual demos:
+ *     * Better PTC: Shared vertical `60s 超时红线` spanning both tracks; Ordinary PTC stops
+ *       and aborts at 60s while Better PTC's paused segment extends clearly past 60s before
+ *       resuming and finishing in 12s!
+ *     * Better Ask: Interactive high-fidelity miniature workspace vs bento dashboard preview
+ *       with clickable option switching & confirm bar.
+ *   - Responsive Narrow-Screen Layout: Scrollable body with sticky bottom action footer so
+ *     primary actions are never clipped on small DSH windows.
  *
  * Strictly adheres to `/uiux-design`:
- * - Neutral porcelain/graphite surface hierarchy via `--ui-*` (DSH host tokens)
+ * - Neutral porcelain/graphite surface hierarchy via `--ui-*` (DSH host tokens ONLY)
  * - Concentric double-tray cards, ZERO left vertical colored stripes, ZERO overshoot
- * - Standard density (`13.5px/20px`, `tabular-nums`), accessible stepper & controls
  */
 import React from 'react';
 import type { PluginScopes, TranslateFn, UserMode } from './types';

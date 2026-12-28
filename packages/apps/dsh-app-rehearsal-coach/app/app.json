@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 2,
+  "id": "rehearsal-coach",
+  "packageName": "dsh-app-rehearsal-coach",
+  "name": "实战演练",
+  "description": "面向模拟面试、PPT/Keynote 演讲彩排与高难度汇报谈判的全场景语音教练：结合 Helper 零弹窗语音与 DSH 远程 TTS 真人追问打断、CUA 实时跟随幻灯片翻页同步节奏，并在演后输出 GenUI 五维评分卡、逐轮升级表达与一键存入随记。",
+  "version": "1.1.1",
+  "category": "learning",
+  "highlights": [
+    "模拟面试/PPT 演讲/汇报谈判全场景",
+    "Helper 零弹窗语音 + DSH 远程 TTS 真人追问打断",
+    "CUA 实时跟随 Keynote/PPT 翻页同步节奏",
+    "演后 GenUI 五维评分卡与一键存入随记"
+  ],
+  "icon": "icon.svg",
+  "displayMode": "sidebar",
+  "hasMainView": true,
+  "runtime": {
+    "type": "native-shell",
+    "entry": "ui/index.html",
+    "window": {
+      "width": 1240,
+      "height": 800,
+      "minWidth": 880,
+      "minHeight": 560,
+      "resizable": true,
+      "showOnLaunch": true,
+      "title": "实战演练",
+      "titleBarStyle": "hiddenInset",
+      "quickEdit": true
+    },
+    "floating": {
+      "enabled": true,
+      "entry": "ui/floating.html",
+      "width": 340,
+      "height": 156,
+      "mode": "panel",
+      "alwaysOnTop": true,
+      "shortcut": "Alt+Shift+R",
+      "title": "实战演练提词与语音浮窗"
+    },
+    "tray": {
+      "enabled": false
+    },
+    "hotkeys": [
+      {
+        "id": "rehearsal-coach-hud",
+        "shortcut": "Alt+Shift+R",
+        "action": "toggle-floating",
+        "label": "呼出演练提词浮窗"
+      }
+    ]
+  },
+  "capabilities": {
+    "agent": true,
+    "stt": true,
+    "tts": true,
+    "cua": true,
+    "workspace": true,
+    "schedule": false,
+    "mcp": false,
+    "skills": false
+  },
+  "permissions": {
+    "cuaPolicy": "allow_always"
+  },
+  "settings": [
+    {
+      "key": "defaultScenario",
+      "type": "select",
+      "label": "默认演练场景",
+      "description": "打开实战演练时默认选中的语音训练模式。",
+      "group": "演练偏好",
+      "default": "interview",
+      "options": [
+        { "value": "interview", "label": "模拟面试" },
+        { "value": "presentation", "label": "PPT / Keynote 演讲" },
+        { "value": "negotiation", "label": "汇报与商务谈判" }
+      ]
+    },
+    {
+      "key": "bargeInSensitivity",
+      "type": "select",
+      "label": "语音打断灵敏度",
+      "description": "TTS 播放教练追问时，检测到你开口说话立即打断播放的灵敏度。",
+      "group": "语音与交互",
+      "default": "medium",
+      "options": [
+        { "value": "low", "label": "低（减少环境音误触）" },
+        { "value": "medium", "label": "中（推荐）" },
+        { "value": "high", "label": "高（极速插话打断）" }
+      ]
+    },
+    {
+      "key": "autoScorecard",
+      "type": "boolean",
+      "label": "演后自动生成五维评分卡",
+      "description": "结束演练后自动汇总逻辑、深度、简洁度、节奏与应变五维 GenUI 评分卡。",
+      "group": "复盘与报告",
+      "default": true
+    }
+  ],
+  "provides": {
+    "actions": [
+      {
+        "name": "listReports",
+        "title": "查看演练复盘报告",
+        "description": "无需打开界面，快速读取已持久化的实战演练历史记录、五维评分摘要、平均语速与薄弱项复盘报告。",
+        "mode": "headless",
+        "handler": "handlers/list-reports.mjs",
+        "readOnly": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 10000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["interview", "presentation", "pitch", "all"],
+              "default": "all",
+              "description": "按演练场景筛选：interview（模拟面试）、presentation（PPT 演讲）、pitch（汇报谈判）或 all（全部）"
+            },
+            "query": {
+              "type": "string",
+              "description": "按标题、岗位、主题或总结关键词过滤（可选）"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "description": "最多返回报告条数（默认 10，范围 1-50）"
+            },
+            "includeTurns": {
+              "type": "boolean",
+              "default": false,
+              "description": "是否包含逐轮问答与升级表达详情（默认 false）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "reports": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "title": { "type": "string" },
+                  "mode": { "type": "string" },
+                  "createdAt": { "type": "string" },
+                  "updatedAt": { "type": "string" },
+                  "durationSec": { "type": "number" },
+                  "turnCount": { "type": "integer" },
+                  "overallScore": { "type": "number" },
+                  "grade": { "type": "string" },
+                  "summary": { "type": "string" },
+                  "avgWpm": { "type": "number" },
+                  "totalFillers": { "type": "integer" },
+                  "dimensions": {
+                    "type": "object",
+                    "properties": {
+                      "logic": { "type": "number" },
+                      "depth": { "type": "number" },
+                      "conciseness": { "type": "number" },
+                      "pacing": { "type": "number" },
+                      "adaptability": { "type": "number" }
+                    }
+                  },
+                  "weaknesses": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  }
+                },
+                "required": ["id", "title", "mode", "createdAt", "turnCount"]
+              }
+            },
+            "total": { "type": "integer" },
+            "averageScore": { "type": "number" },
+            "sessionsFile": { "type": "string" }
+          },
+          "required": ["reports", "total", "sessionsFile"]
+        }
+      },
+      {
+        "name": "startRehearsal",
+        "title": "发起实战演练",
+        "description": "在实战演练界面中按指定场景、角色严格度、语言与预置材料直接发起一场语音模拟面试、PPT 彩排或汇报谈判。",
+        "mode": "ui-rpc",
+        "wakeMode": "auto",
+        "readOnly": false,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 15000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["interview", "presentation", "pitch"],
+              "default": "interview",
+              "description": "演练场景：interview（模拟面试）、presentation（PPT/Keynote 演讲）、pitch（汇报/英语/谈判）"
+            },
+            "title": {
+              "type": "string",
+              "description": "本次演练标题（可选）"
+            },
+            "role": {
+              "type": "string",
+              "description": "面试目标岗位或汇报听众角色（如 前端架构师 / 投资人 / 技术评审委员会）"
+            },
+            "strictness": {
+              "type": "string",
+              "enum": ["friendly", "senior", "pressure"],
+              "default": "senior",
+              "description": "教练严格度：friendly（友善引导）、senior（资深专家）、pressure（压力面）"
+            },
+            "language": {
+              "type": "string",
+              "enum": ["zh", "en", "bilingual"],
+              "default": "zh",
+              "description": "演练语言：zh（中文）、en（English）、bilingual（中英双语）"
+            },
+            "material": {
+              "type": "string",
+              "description": "可选：初始简历文本、PPT 演讲大纲或汇报背景材料"
+            },
+            "enableSlideSync": {
+              "type": "boolean",
+              "default": false,
+              "description": "演讲模式下是否自动开启 CUA 幻灯片屏幕跟随"
+            },
+            "autoBegin": {
+              "type": "boolean",
+              "default": true,
+              "description": "是否立即生成开场问题并进入实战状态（默认 true）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "started": { "type": "boolean" },
+            "sessionId": { "type": "string" },
+            "mode": { "type": "string" },
+            "title": { "type": "string" },
+            "openingQuestion": { "type": "string" }
+          },
+          "required": ["started", "sessionId", "mode", "title"]
+        }
+      }
+    ]
+  }
+}

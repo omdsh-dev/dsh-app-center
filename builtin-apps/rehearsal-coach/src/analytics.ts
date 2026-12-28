@@ -624,6 +624,7 @@ export function parseSessionsPayload(raw: unknown): RehearsalSessionRecord[] {
     if (typeof rec.id !== 'string' || !rec.id.trim()) continue
     normalized.push({
       id: rec.id,
+      projectId: typeof rec.projectId === 'string' && rec.projectId.trim() ? rec.projectId : undefined,
       title: typeof rec.title === 'string' && rec.title.trim() ? rec.title : '未命名演练',
       mode: rec.mode === 'presentation' || rec.mode === 'pitch' ? rec.mode : 'interview',
       role: typeof rec.role === 'string' ? rec.role : '资深工程师',

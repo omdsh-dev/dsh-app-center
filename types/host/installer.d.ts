@@ -69,4 +69,4 @@ export declare class AppInstaller {
 /**
  * Prompts macOS Finder picker for selecting a local directory or archive file.
  */
-export declare function pickLocalInstallPathMacOS(kind: 'directory' | 'archive'): Promise<string | null>;
+export declare function pickLocalInstallPathMacOS(kind: 'directory' | 'archive' | 'file'): Promise<string | null>;

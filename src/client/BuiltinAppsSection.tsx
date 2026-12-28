@@ -1,14 +1,15 @@
 /**
  * Built-in Recommended Apps Section (`BuiltinAppsSection.tsx`):
- * Apple / Linear / Craft editorial 2-column showcase of flagship built-in apps
- * (Knowledge Studio & Paper Reader), shown cleanly on both empty & populated Home.
+ * Apple / Linear / Craft editorial 2-column showcase of flagship 6 built-in apps.
  *
- * Visual restraint per `/uiux-design`:
- * - Calm recessed miniature preview stage (`124px`) with crisp neutral craft
- * - Zero bullet+chip double clutter: concise 2-line description + max 3 subtle highlight chips
- * - Single focal action per card (borderless mode select + soft-tonal or primary install/open CTA)
+ * Universal Explicit Install Confirmation Modal:
+ * - Clicking "安装" on ANY app (multi-mode, floating-only, or standalone-only)
+ *   ALWAYS opens the confirmation modal requiring explicit user confirmation!
+ * - Floating-only apps (`!hasMainView && suggestedDisplayMode === 'floating'`) explicitly
+ *   explain that only the floating panel & global shortcut will be installed (without
+ *   occupying the sidebar), showing their shortcut and declared capability chips.
  */
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   AppFallbackIcon,
   AppWindowIcon,
@@ -16,6 +17,7 @@ import {
   CloseIcon,
   DownloadIcon,
   FloatingPanelIcon,
+  KeyboardIcon,
   LayersIcon,
   LayoutSidebarIcon,
   PlayIcon,
@@ -24,18 +26,35 @@ import {
 } from './icons'
 import { formatText } from './locale'
 import { resolveAppIconUrl } from './rpc'
-import type {
-  AppDisplayMode,
-  AppSummary,
-  BuiltinAppCatalogItem,
-  TranslateFn,
+import {
+  HIGH_RISK_CAPABILITIES,
+  type AppCapabilityKey,
+  type AppDisplayMode,
+  type AppSummary,
+  type BuiltinAppCatalogItem,
+  type TranslateFn,
 } from './types'
+
+const DISPLAY_AI_CAPABILITIES: readonly AppCapabilityKey[] = [
+  'agent',
+  'stt',
+  'tts',
+  'cua',
+  'schedule',
+  'mcp',
+  'skills',
+]
 
 export interface BuiltinAppsSectionProps {
   t: TranslateFn
   builtins: readonly BuiltinAppCatalogItem[]
   installedApps: readonly AppSummary[]
   busyId: string | null
+  hideHeader?: boolean
+  hideInstalled?: boolean
+  searchQuery?: string
+  onShowAllInstalled?: () => void
+  onClearSearch?: () => void
   onInstall: (builtin: BuiltinAppCatalogItem, displayMode: AppDisplayMode, overwrite?: boolean) => Promise<void>
   onOpenApp: (app: AppSummary) => void
 }
@@ -257,6 +276,11 @@ export function BuiltinAppsSection({
   builtins,
   installedApps,
   busyId,
+  hideHeader = false,
+  hideInstalled = false,
+  searchQuery = '',
+  onShowAllInstalled,
+  onClearSearch,
   onInstall,
   onOpenApp,
 }: BuiltinAppsSectionProps) {
@@ -275,13 +299,31 @@ export function BuiltinAppsSection({
     }
   }, [installPromptItem])
 
+  const visibleBuiltins = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return builtins.filter((item) => {
+      if (hideInstalled && item.installed) return false
+      if (!q) return true
+      return (
+        item.name.toLowerCase().includes(q)
+        || (item.description && item.description.toLowerCase().includes(q))
+        || (item.category && item.category.toLowerCase().includes(q))
+        || (Array.isArray(item.highlights) && item.highlights.some((h) => h.toLowerCase().includes(q)))
+      )
+    })
+  }, [builtins, hideInstalled, searchQuery])
+
   if (!builtins || builtins.length === 0) return null
 
   const openInstallDialog = (item: BuiltinAppCatalogItem) => {
-    const defaultMode: AppDisplayMode =
-      item.suggestedDisplayMode === 'app' || item.suggestedDisplayMode === 'both'
-        ? item.suggestedDisplayMode
-        : 'sidebar'
+    const isFloatingOnly = !item.hasMainView && item.suggestedDisplayMode === 'floating'
+    const defaultMode: AppDisplayMode = isFloatingOnly
+      ? 'floating'
+      : !item.hasMainView
+        ? 'app'
+        : item.suggestedDisplayMode === 'app' || item.suggestedDisplayMode === 'both'
+          ? item.suggestedDisplayMode
+          : 'sidebar'
     setChosenMode(defaultMode)
     setInstallPromptItem(item)
   }
@@ -289,167 +331,207 @@ export function BuiltinAppsSection({
   const handleConfirmInstallDialog = async () => {
     if (!installPromptItem) return
     const target = installPromptItem
-    const mode = chosenMode
+    const isFloatingOnly = !target.hasMainView && target.suggestedDisplayMode === 'floating'
+    const mode: AppDisplayMode = isFloatingOnly
+      ? 'floating'
+      : !target.hasMainView
+        ? 'app'
+        : chosenMode
     setInstallPromptItem(null)
     await onInstall(target, mode, false)
   }
 
+  const promptIsFloatingOnly = Boolean(
+    installPromptItem
+    && !installPromptItem.hasMainView
+    && installPromptItem.suggestedDisplayMode === 'floating',
+  )
+  const promptIsStandaloneOnly = Boolean(
+    installPromptItem
+    && !installPromptItem.hasMainView
+    && installPromptItem.suggestedDisplayMode !== 'floating',
+  )
+  const promptCaps = installPromptItem
+    ? DISPLAY_AI_CAPABILITIES.filter((key) => Boolean(installPromptItem.capabilities?.[key]))
+    : []
+  const promptShortcut = installPromptItem
+    ? formatShortcutDisplay(installPromptItem.primaryShortcut)
+    : ''
+  const promptIconUrl = installPromptItem ? resolveAppIconUrl(installPromptItem) : null
+
   return (
     <section className="dsh-app-center-builtin-section" aria-label={t('builtinSectionHeading')}>
-      <div className="dsh-app-center-section-head">
-        <div>
-          <h2 className="dsh-app-center-section-title">{t('builtinSectionHeading')}</h2>
-          <p className="dsh-app-center-section-sub">{t('builtinSectionSubtitle')}</p>
+      {!hideHeader && (
+        <div className="dsh-app-center-section-head">
+          <div>
+            <h2 className="dsh-app-center-section-title">{t('builtinSectionHeading')}</h2>
+            <p className="dsh-app-center-section-sub">{t('builtinSectionSubtitle')}</p>
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className="dsh-app-center-builtin-grid">
-        {builtins.map((item) => {
-          const iconUrl = resolveAppIconUrl(item)
-          const isFloatingOnly = !item.hasMainView && item.suggestedDisplayMode === 'floating'
-          const matchedApp = item.installedAppId
-            ? installedApps.find((a) => a.id === item.installedAppId)
-            : installedApps.find((a) => a.id === item.id || a.source?.builtinId === item.id)
-          const isBusy = busyId === item.id
-          const tags = Array.isArray(item.highlights) ? item.highlights.slice(0, 3) : []
-          const shortcutLabel = formatShortcutDisplay(item.primaryShortcut)
+      {visibleBuiltins.length === 0 ? (
+        <div className="dsh-app-center-search-empty">
+          <p>
+            {searchQuery.trim() ? t('searchEmptyTitle') : t('discoverEmptyAllInstalled')}
+          </p>
+          {searchQuery.trim() && onClearSearch ? (
+            <button
+              type="button"
+              className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+              onClick={onClearSearch}
+            >
+              {t('searchEmptyClear')}
+            </button>
+          ) : hideInstalled && onShowAllInstalled ? (
+            <button
+              type="button"
+              className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+              onClick={onShowAllInstalled}
+            >
+              {t('discoverShowAllInstalled')}
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <div className="dsh-app-center-builtin-grid">
+          {visibleBuiltins.map((item) => {
+            const iconUrl = resolveAppIconUrl(item)
+            const isFloatingOnly = !item.hasMainView && item.suggestedDisplayMode === 'floating'
+            const matchedApp = item.installedAppId
+              ? installedApps.find((a) => a.id === item.installedAppId)
+              : installedApps.find((a) => a.id === item.id || a.source?.builtinId === item.id)
+            const isBusy = busyId === item.id
+            const tags = Array.isArray(item.highlights) ? item.highlights.slice(0, 3) : []
+            const shortcutLabel = formatShortcutDisplay(item.primaryShortcut)
 
-          return (
-            <article key={item.id} className="dsh-app-center-builtin-card">
-              <BuiltinMiniPreview builtin={item} t={t} />
+            return (
+              <article key={item.id} className="dsh-app-center-builtin-card">
+                <BuiltinMiniPreview builtin={item} t={t} />
 
-              <div className="dsh-app-center-builtin-body">
-                <div className="dsh-app-center-app-card-top">
-                  <div className="dsh-app-center-squircle dsh-app-center-squircle-sm" aria-hidden="true">
-                    {iconUrl ? <img src={iconUrl} alt="" /> : <AppFallbackIcon size={18} />}
-                  </div>
-                  <div className="dsh-app-center-app-info">
-                    <div className="dsh-app-center-app-name-row">
-                      <h3 className="dsh-app-center-app-name" title={item.name}>
-                        {item.name}
-                      </h3>
-                      {item.installed && item.hasUpdate && (
-                        <span className="dsh-app-center-pill" data-tone="business">
-                          {t('builtinUpdateBadge')}
-                        </span>
+                <div className="dsh-app-center-builtin-body">
+                  <div className="dsh-app-center-app-card-top">
+                    <div className="dsh-app-center-squircle dsh-app-center-squircle-sm" aria-hidden="true">
+                      {iconUrl ? <img src={iconUrl} alt="" /> : <AppFallbackIcon size={18} />}
+                    </div>
+                    <div className="dsh-app-center-app-info">
+                      <div className="dsh-app-center-app-name-row">
+                        <h3 className="dsh-app-center-app-name" title={item.name}>
+                          {item.name}
+                        </h3>
+                        {item.installed && item.hasUpdate && (
+                          <span className="dsh-app-center-pill" data-tone="business">
+                            {t('builtinUpdateBadge')}
+                          </span>
+                        )}
+                      </div>
+                      {item.category && (
+                        <div className="dsh-app-center-form-meta">{item.category}</div>
                       )}
                     </div>
-                    {item.category && (
-                      <div className="dsh-app-center-form-meta">
-                        {item.category}
-                      </div>
+                  </div>
+
+                  <p className="dsh-app-center-app-desc">{item.description}</p>
+
+                  {tags.length > 0 && (
+                    <div className="dsh-app-center-chip-row dsh-app-center-builtin-highlights">
+                      {tags.map((hl) => (
+                        <span key={hl} className="dsh-app-center-chip" title={hl}>
+                          {hl}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="dsh-app-center-builtin-foot">
+                    {!item.installed ? (
+                      <>
+                        {isFloatingOnly ? (
+                          <span className="dsh-app-center-pill dsh-app-center-num">
+                            {shortcutLabel
+                              ? `${t('displayModeShort_floating')} · ${shortcutLabel}`
+                              : t('displayMode_floating')}
+                          </span>
+                        ) : !item.hasMainView ? (
+                          <span className="dsh-app-center-form-meta">
+                            {t('displayModeShort_app')}
+                          </span>
+                        ) : (
+                          <span />
+                        )}
+                        <button
+                          type="button"
+                          className="dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm"
+                          disabled={isBusy}
+                          aria-busy={isBusy || undefined}
+                          onClick={() => openInstallDialog(item)}
+                        >
+                          {isBusy ? <QuietSpinner size={12} /> : <DownloadIcon size={12} />}
+                          <span>{isBusy ? t('builtinInstalling') : t('builtinInstallNow')}</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="dsh-app-center-status-inline" data-tone="success">
+                          <CheckIcon size={12} />
+                          <span>{t('builtinInstalledBadge')}</span>
+                        </span>
+                        <div className="dsh-app-center-app-foot-actions">
+                          {item.hasUpdate && (
+                            <button
+                              type="button"
+                              className="dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm"
+                              disabled={isBusy}
+                              aria-busy={isBusy || undefined}
+                              onClick={() =>
+                                void onInstall(
+                                  item,
+                                  isFloatingOnly
+                                    ? 'floating'
+                                    : (matchedApp?.displayMode ?? item.suggestedDisplayMode ?? 'sidebar'),
+                                  true,
+                                )
+                              }
+                            >
+                              {isBusy ? <QuietSpinner size={12} /> : <RefreshIcon size={12} />}
+                              <span>
+                                {isBusy
+                                  ? t('builtinUpdating')
+                                  : formatText(t, 'builtinUpdateNow', { version: item.version })}
+                              </span>
+                            </button>
+                          )}
+                          {matchedApp && (
+                            <button
+                              type="button"
+                              className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                              disabled={isBusy}
+                              onClick={() => onOpenApp(matchedApp)}
+                            >
+                              {matchedApp.displayMode === 'floating' || isFloatingOnly ? (
+                                <FloatingPanelIcon size={11} />
+                              ) : (
+                                <PlayIcon size={11} />
+                              )}
+                              <span>
+                                {matchedApp.displayMode === 'floating' || isFloatingOnly
+                                  ? t('summonApp')
+                                  : t('openApp')}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      </>
                     )}
                   </div>
                 </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
 
-                <p className="dsh-app-center-app-desc">{item.description}</p>
-
-                {tags.length > 0 && (
-                  <div className="dsh-app-center-chip-row dsh-app-center-builtin-highlights">
-                    {tags.map((hl) => (
-                      <span key={hl} className="dsh-app-center-chip" title={hl}>
-                        {hl}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="dsh-app-center-builtin-foot">
-                  {!item.installed ? (
-                    <>
-                      {isFloatingOnly ? (
-                        <span className="dsh-app-center-pill dsh-app-center-num">
-                          {shortcutLabel
-                            ? `${t('displayModeShort_floating')} · ${shortcutLabel}`
-                            : t('displayMode_floating')}
-                        </span>
-                      ) : !item.hasMainView ? (
-                        <span className="dsh-app-center-form-meta">
-                          {t('displayModeShort_app')}
-                        </span>
-                      ) : (
-                        <span />
-                      )}
-                      <button
-                        type="button"
-                        className="dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm"
-                        disabled={isBusy}
-                        aria-busy={isBusy || undefined}
-                        onClick={() => {
-                          if (isFloatingOnly) {
-                            void onInstall(item, 'floating', false)
-                          } else if (!item.hasMainView) {
-                            void onInstall(item, 'app', false)
-                          } else {
-                            openInstallDialog(item)
-                          }
-                        }}
-                      >
-                        {isBusy ? <QuietSpinner size={12} /> : <DownloadIcon size={12} />}
-                        <span>{isBusy ? t('builtinInstalling') : t('builtinInstallNow')}</span>
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <span className="dsh-app-center-status-inline" data-tone="success">
-                        <CheckIcon size={12} />
-                        <span>{t('builtinInstalledBadge')}</span>
-                      </span>
-                      <div className="dsh-app-center-app-foot-actions">
-                        {item.hasUpdate && (
-                          <button
-                            type="button"
-                            className="dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm"
-                            disabled={isBusy}
-                            aria-busy={isBusy || undefined}
-                            onClick={() =>
-                              void onInstall(
-                                item,
-                                isFloatingOnly
-                                  ? 'floating'
-                                  : (matchedApp?.displayMode ?? item.suggestedDisplayMode ?? 'sidebar'),
-                                true,
-                              )
-                            }
-                          >
-                            {isBusy ? <QuietSpinner size={12} /> : <RefreshIcon size={12} />}
-                            <span>
-                              {isBusy
-                                ? t('builtinUpdating')
-                                : formatText(t, 'builtinUpdateNow', { version: item.version })}
-                            </span>
-                          </button>
-                        )}
-                        {matchedApp && (
-                          <button
-                            type="button"
-                            className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
-                            disabled={isBusy}
-                            onClick={() => onOpenApp(matchedApp)}
-                          >
-                            {matchedApp.displayMode === 'floating' || isFloatingOnly ? (
-                              <FloatingPanelIcon size={11} />
-                            ) : (
-                              <PlayIcon size={11} />
-                            )}
-                            <span>
-                              {matchedApp.displayMode === 'floating' || isFloatingOnly
-                                ? t('summonApp')
-                                : t('openApp')}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            </article>
-          )
-        })}
-      </div>
-
-      {/* Lightweight Install Mode Dialog for main-view built-in apps */}
+      {/* Universal Explicit Install Mode Confirmation Modal (for ALL built-in apps!) */}
       <dialog
         ref={dialogRef}
         className="dsh-app-center-dialog"
@@ -467,7 +549,9 @@ export function BuiltinAppsSection({
           <div className="dsh-app-center-dialog-content">
             <div className="dsh-app-center-dialog-header">
               <h2 id={dialogTitleId} className="dsh-app-center-dialog-title">
-                {t('builtinInstallModalTitle')}
+                {promptIsFloatingOnly
+                  ? t('installConfirmFloatingTitle')
+                  : t('builtinInstallModalTitle')}
               </h2>
               <button
                 type="button"
@@ -479,61 +563,138 @@ export function BuiltinAppsSection({
                 <CloseIcon size={16} />
               </button>
             </div>
-            <p className="dsh-app-center-dialog-description">
-              {formatText(t, 'builtinInstallModalSubtitle', { name: installPromptItem.name })}
-            </p>
-            <div
-              className="dsh-app-center-install-mode-list"
-              role="radiogroup"
-              aria-label={t('displayModeLabel')}
-            >
-              {(
-                [
-                  {
-                    mode: 'sidebar' as const,
-                    icon: LayoutSidebarIcon,
-                    titleKey: 'builtinInstallModeSidebarTitle',
-                    descKey: 'builtinInstallModeSidebarDesc',
-                  },
-                  {
-                    mode: 'both' as const,
-                    icon: LayersIcon,
-                    titleKey: 'builtinInstallModeBothTitle',
-                    descKey: 'builtinInstallModeBothDesc',
-                  },
-                  {
-                    mode: 'app' as const,
-                    icon: AppWindowIcon,
-                    titleKey: 'builtinInstallModeAppTitle',
-                    descKey: 'builtinInstallModeAppDesc',
-                  },
-                ] as const
-              ).map(({ mode, icon: IconComp, titleKey, descKey }) => {
-                const selected = chosenMode === mode
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    className="dsh-app-center-install-mode-option"
-                    data-selected={selected ? 'true' : undefined}
-                    onClick={() => setChosenMode(mode)}
-                  >
-                    <span className="dsh-app-center-install-mode-icon" aria-hidden="true">
-                      <IconComp size={15} />
-                    </span>
-                    <span className="dsh-app-center-install-mode-text">
-                      <span className="dsh-app-center-install-mode-title">{t(titleKey)}</span>
-                      <span className="dsh-app-center-install-mode-desc">{t(descKey)}</span>
-                    </span>
-                    <span className="dsh-app-center-install-mode-check" aria-hidden="true">
-                      {selected ? <CheckIcon size={12} /> : null}
-                    </span>
-                  </button>
-                )
-              })}
+
+            {/* App identity strip inside modal */}
+            <div className="dsh-app-center-install-modal-app-row">
+              <div className="dsh-app-center-squircle dsh-app-center-squircle-sm" aria-hidden="true">
+                {promptIconUrl ? <img src={promptIconUrl} alt="" /> : <AppFallbackIcon size={18} />}
+              </div>
+              <div className="dsh-app-center-app-info">
+                <div className="dsh-app-center-app-name-row">
+                  <span className="dsh-app-center-app-name">{installPromptItem.name}</span>
+                  <span className="dsh-app-center-pill dsh-app-center-num">
+                    v{installPromptItem.version}
+                  </span>
+                </div>
+                <p className="dsh-app-center-app-desc" style={{ margin: '2px 0 0' }}>
+                  {installPromptItem.description}
+                </p>
+              </div>
             </div>
+
+            {promptIsFloatingOnly ? (
+              <div className="dsh-app-center-tray">
+                <div className="dsh-app-center-tray-inner dsh-app-center-floating-confirm-card">
+                  <div className="dsh-app-center-floating-confirm-head">
+                    <span className="dsh-app-center-pill" data-tone="business">
+                      <FloatingPanelIcon size={11} />
+                      <span>{t('installConfirmFloatingBadge')}</span>
+                    </span>
+                    {promptShortcut && (
+                      <span className="dsh-app-center-pill dsh-app-center-num">
+                        <KeyboardIcon size={11} />
+                        <span>{promptShortcut}</span>
+                      </span>
+                    )}
+                  </div>
+                  <p className="dsh-app-center-floating-confirm-text">
+                    {t('installConfirmFloatingNotice')}
+                  </p>
+                </div>
+              </div>
+            ) : promptIsStandaloneOnly ? (
+              <div className="dsh-app-center-tray">
+                <div className="dsh-app-center-tray-inner dsh-app-center-floating-confirm-card">
+                  <div className="dsh-app-center-floating-confirm-head">
+                    <span className="dsh-app-center-pill" data-tone="business">
+                      <AppWindowIcon size={11} />
+                      <span>{t('displayMode_app')}</span>
+                    </span>
+                  </div>
+                  <p className="dsh-app-center-floating-confirm-text">
+                    {t('installConfirmStandaloneNotice')}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="dsh-app-center-dialog-description">
+                  {formatText(t, 'builtinInstallModalSubtitle', { name: installPromptItem.name })}
+                </p>
+                <div
+                  className="dsh-app-center-install-mode-list"
+                  role="radiogroup"
+                  aria-label={t('displayModeLabel')}
+                >
+                  {(
+                    [
+                      {
+                        mode: 'sidebar' as const,
+                        icon: LayoutSidebarIcon,
+                        titleKey: 'builtinInstallModeSidebarTitle',
+                        descKey: 'builtinInstallModeSidebarDesc',
+                      },
+                      {
+                        mode: 'both' as const,
+                        icon: LayersIcon,
+                        titleKey: 'builtinInstallModeBothTitle',
+                        descKey: 'builtinInstallModeBothDesc',
+                      },
+                      {
+                        mode: 'app' as const,
+                        icon: AppWindowIcon,
+                        titleKey: 'builtinInstallModeAppTitle',
+                        descKey: 'builtinInstallModeAppDesc',
+                      },
+                    ] as const
+                  ).map(({ mode, icon: IconComp, titleKey, descKey }) => {
+                    const selected = chosenMode === mode
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        className="dsh-app-center-install-mode-option"
+                        data-selected={selected ? 'true' : undefined}
+                        onClick={() => setChosenMode(mode)}
+                      >
+                        <span className="dsh-app-center-install-mode-icon" aria-hidden="true">
+                          <IconComp size={15} />
+                        </span>
+                        <span className="dsh-app-center-install-mode-text">
+                          <span className="dsh-app-center-install-mode-title">{t(titleKey)}</span>
+                          <span className="dsh-app-center-install-mode-desc">{t(descKey)}</span>
+                        </span>
+                        <span className="dsh-app-center-install-mode-check" aria-hidden="true">
+                          {selected ? <CheckIcon size={12} /> : null}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+
+            {promptCaps.length > 0 && (
+              <div className="dsh-app-center-field">
+                <span className="dsh-app-center-field-label">
+                  {t('installConfirmFloatingCapsLabel')}
+                </span>
+                <div className="dsh-app-center-chip-row">
+                  {promptCaps.map((cap) => (
+                    <span
+                      key={cap}
+                      className="dsh-app-center-chip"
+                      data-risk={HIGH_RISK_CAPABILITIES.includes(cap) ? 'high' : undefined}
+                    >
+                      {t(`cap_${cap}`)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="dsh-app-center-dialog-actions">
               <button
                 type="button"

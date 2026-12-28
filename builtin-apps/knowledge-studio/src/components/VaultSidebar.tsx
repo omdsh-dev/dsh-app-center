@@ -23,6 +23,7 @@ import {
   Home,
   Link2,
   MoreHorizontal,
+  Network,
   PanelLeftClose,
   Paperclip,
   Pencil,
@@ -67,6 +68,7 @@ export interface VaultSidebarProps {
   searchQuery: string
   onSearchChange: (q: string) => void
   onSelectHome: () => void
+  onSelectGraph: () => void
   onOpenFullGraph: () => void
   onSelectNote: (id: string) => void
   onSelectExport: (id: string) => void
@@ -97,17 +99,6 @@ type SidebarMenuTarget =
 
 type SidebarMenuState = SidebarMenuTarget & { x: number; y: number }
 
-function formatCompactVaultPath(path: string, isDefault?: boolean): string {
-  if (isDefault) return '本地 Obsidian Markdown 兼容'
-  const clean = String(path || '').replace(/^\/Users\/[^/]+/, '~')
-  if (clean.length <= 28) return clean
-  const parts = clean.split('/').filter(Boolean)
-  if (parts.length >= 2) {
-    return `…/${parts[parts.length - 2]}/${parts[parts.length - 1]}`
-  }
-  return '…' + clean.slice(-26)
-}
-
 export function VaultSidebar({
   activeVault,
   recentVaults,
@@ -122,6 +113,7 @@ export function VaultSidebar({
   searchQuery,
   onSearchChange,
   onSelectHome,
+  onSelectGraph,
   onOpenFullGraph,
   onSelectNote,
   onSelectExport,
@@ -626,40 +618,37 @@ export function VaultSidebar({
 
   return (
     <div className="sj-left-rail-inner">
-      {/* 1. Prominent Obsidian Workspace Card & Guidance */}
-      <div className="sj-vault-head" ref={menuRef}>
-        <div className="sj-vault-card">
+      {/* Embedded Unified 44px Rail Header */}
+      <div className="sj-rail-topbar">
+        <div className="sj-rail-topbar-left">
+          <span className="sj-brand">随记</span>
+        </div>
+        {onCollapseLeft && (
           <button
             type="button"
-            className="sj-vault-switcher"
-            aria-expanded={vaultMenuOpen}
-            onClick={() => setVaultMenuOpen((v) => !v)}
-            title={activeVault.path}
+            className="sj-icon-btn"
+            onClick={onCollapseLeft}
+            title="收起目录栏"
+            aria-label="收起目录栏"
           >
-            <span className="sj-vault-glyph" aria-hidden="true">
-              <Folder size={14} strokeWidth={1.7} />
-            </span>
-            <span className="sj-vault-meta">
-              <span className="sj-vault-name">{activeVault.name}</span>
-              <span className="sj-vault-path" title={activeVault.path}>
-                {formatCompactVaultPath(activeVault.path, activeVault.isDefault)}
-              </span>
-            </span>
-            <ChevronDown size={13} strokeWidth={1.7} className="sj-vault-caret" />
+            <PanelLeftClose size={14} strokeWidth={1.7} />
           </button>
+        )}
+      </div>
 
-          {activeVault.isDefault && (
-            <button
-              type="button"
-              className="sj-obsidian-cta"
-              onClick={onOpenObsidianFolder}
-              title="直接打开你已有的本地 Obsidian 仓库，零迁移、自动保护 .obsidian/"
-            >
-              <FolderOpen size={13} strokeWidth={1.7} aria-hidden="true" />
-              <span>打开 Obsidian 仓库</span>
-            </button>
-          )}
-        </div>
+      {/* 1. Sleek Single-Row Vault Selector Pill */}
+      <div className="sj-vault-head" ref={menuRef}>
+        <button
+          type="button"
+          className="sj-vault-pill"
+          aria-expanded={vaultMenuOpen}
+          onClick={() => setVaultMenuOpen((v) => !v)}
+          title={activeVault.path}
+        >
+          <Folder size={13.5} strokeWidth={1.7} className="sj-vault-pill-icon" aria-hidden="true" />
+          <span className="sj-vault-pill-name">{activeVault.name}</span>
+          <ChevronDown size={13} strokeWidth={1.7} className="sj-vault-caret" aria-hidden="true" />
+        </button>
 
         {vaultMenuOpen && (
           <div className="sj-vault-popover" role="menu">
@@ -735,8 +724,8 @@ export function VaultSidebar({
         )}
       </div>
 
-      {/* 2. Top Primary Home Nav Item + Embedded Sidebar Collapse Toggle */}
-      <div className="sj-nav-primary">
+      {/* 2. Two Crisp Top Nav Items: 主页 & 关系图谱 */}
+      <nav className="sj-nav-primary" aria-label="主导航">
         <button
           type="button"
           className={`sj-home-nav-btn ${activeView === 'home' ? 'is-selected' : ''}`}
@@ -745,18 +734,15 @@ export function VaultSidebar({
           <Home size={14} strokeWidth={1.7} aria-hidden="true" />
           <span>主页</span>
         </button>
-        {onCollapseLeft && (
-          <button
-            type="button"
-            className="sj-icon-btn sj-pane-toggle-embedded"
-            onClick={onCollapseLeft}
-            title="收起目录栏"
-            aria-label="收起目录栏"
-          >
-            <PanelLeftClose size={14} strokeWidth={1.7} />
-          </button>
-        )}
-      </div>
+        <button
+          type="button"
+          className={`sj-home-nav-btn ${activeView === 'graph' ? 'is-selected' : ''}`}
+          onClick={onSelectGraph}
+        >
+          <Network size={14} strokeWidth={1.7} aria-hidden="true" />
+          <span>关系图谱</span>
+        </button>
+      </nav>
 
       {/* 3. Quiet Search Input */}
       <div className="sj-search-wrap">
@@ -871,15 +857,17 @@ export function VaultSidebar({
         )}
       </div>
 
-      {/* 5. Collapsible Bottom-Left Link Map */}
-      <MiniLinkGraph
-        activeView={activeView}
-        activeNoteId={activeNoteId}
-        items={allItems}
-        backlinks={backlinks}
-        onSelectNote={onSelectNote}
-        onOpenFullGraph={onOpenFullGraph}
-      />
+      {/* 5. Collapsible Bottom-Left Link Map (shown when editing a note so Home & Graph stay clean) */}
+      {activeView !== 'home' && activeView !== 'graph' && allItems.length > 0 && (
+        <MiniLinkGraph
+          activeView={activeView}
+          activeNoteId={activeNoteId}
+          items={allItems}
+          backlinks={backlinks}
+          onSelectNote={onSelectNote}
+          onOpenFullGraph={onOpenFullGraph}
+        />
+      )}
 
       {/* 6. Minimal Footer */}
       <div className="sj-rail-footer">

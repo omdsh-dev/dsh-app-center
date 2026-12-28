@@ -21,6 +21,7 @@ import {
   ArchiveIcon,
   CheckIcon,
   CloseIcon,
+  FloatingPanelIcon,
   FolderIcon,
   LayersIcon,
   LayoutSidebarIcon,
@@ -508,38 +509,56 @@ export function InstallAppModal({
                 {/* Display Mode Picker */}
                 <div className="dsh-app-center-field">
                   <span className="dsh-app-center-field-label">{t('displayModeLabel')}</span>
-                  {!activeCandidate.hasMainView && (
-                    <p className="dsh-app-center-field-hint">{t('displayModeNoMainViewHint')}</p>
-                  )}
-                  <div className="dsh-app-center-display-grid" role="radiogroup" aria-label={t('displayModeLabel')}>
-                    {(
-                      [
-                        { mode: 'sidebar' as const, icon: LayoutSidebarIcon },
-                        { mode: 'app' as const, icon: AppWindowIcon },
-                        { mode: 'both' as const, icon: LayersIcon },
-                      ] as const
-                    ).map(({ mode: itemMode, icon: IconComp }) => {
-                      const disabledOption = !activeCandidate.hasMainView && itemMode !== 'app'
-                      const selected = displayMode === itemMode
-                      return (
-                        <button
-                          key={itemMode}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          disabled={disabledOption || confirming}
-                          className="dsh-app-center-display-card"
-                          data-selected={selected ? 'true' : undefined}
-                          onClick={() => setDisplayMode(itemMode)}
-                        >
-                          <IconComp size={15} />
-                          <span className="dsh-app-center-display-card-title">
-                            {t(`displayMode_${itemMode}`)}
+                  {!activeCandidate.hasMainView && activeCandidate.suggestedDisplayMode === 'floating' ? (
+                    <div className="dsh-app-center-tray">
+                      <div className="dsh-app-center-tray-inner dsh-app-center-floating-confirm-card">
+                        <div className="dsh-app-center-floating-confirm-head">
+                          <span className="dsh-app-center-pill" data-tone="business">
+                            <FloatingPanelIcon size={11} />
+                            <span>{t('installConfirmFloatingBadge')}</span>
                           </span>
-                        </button>
-                      )
-                    })}
-                  </div>
+                        </div>
+                        <p className="dsh-app-center-floating-confirm-text">
+                          {t('installConfirmFloatingNotice')}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {!activeCandidate.hasMainView && (
+                        <p className="dsh-app-center-field-hint">{t('displayModeNoMainViewHint')}</p>
+                      )}
+                      <div className="dsh-app-center-display-grid" role="radiogroup" aria-label={t('displayModeLabel')}>
+                        {(
+                          [
+                            { mode: 'sidebar' as const, icon: LayoutSidebarIcon },
+                            { mode: 'app' as const, icon: AppWindowIcon },
+                            { mode: 'both' as const, icon: LayersIcon },
+                          ] as const
+                        ).map(({ mode: itemMode, icon: IconComp }) => {
+                          const disabledOption = !activeCandidate.hasMainView && itemMode !== 'app'
+                          const selected = displayMode === itemMode
+                          return (
+                            <button
+                              key={itemMode}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              disabled={disabledOption || confirming}
+                              className="dsh-app-center-display-card"
+                              data-selected={selected ? 'true' : undefined}
+                              onClick={() => setDisplayMode(itemMode)}
+                            >
+                              <IconComp size={15} />
+                              <span className="dsh-app-center-display-card-title">
+                                {t(`displayMode_${itemMode}`)}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <label className="dsh-app-center-field">

@@ -1,17 +1,18 @@
 /**
  * Home / App Library (`AppList.tsx`):
- * - Borderless top bar: title (+ count when populated) on left;
- *   soft subtle search, `安装` external installer trigger, blue `+ 新建`, quiet `⚙` settings on right.
- * - Active Build Banner (`2f`) at top whenever builds are running.
- * - Empty State: Instant Studio (`IdeaComposer`) + Built-in Recommended Apps (`BuiltinAppsSection`)
+ * Clean 2-tab segmented switcher in the borderless top bar:
+ * - `我的应用` (`my-apps`): Only shows installed apps in calm shadow-ring cards
+ *   (squircle icon + title + concise description + primary Open/Summon CTA +
+ *   subtle Settings gear / Edit / Chat modify + pending upgrade badge).
+ *   Empty state shows Instant Studio (`IdeaComposer`) + clear CTA to browse `发现`
  *   + 4 tactile macOS desktop preview starters (`StarterPreviewGrid`).
- * - Populated State: 2-column grid of shadow-ring app cards with display-mode badges,
- *   smart primary/secondary CTAs (sidebar vs standalone `.app`), quick Edit button,
- *   read-only AI capability chips, plus Built-in Recommended Apps section below.
+ * - `发现` (`discover`): Flagship 6 recommended built-in apps showcase with miniature
+ *   previews, toggle to hide already-installed apps, and Open / Update / Install actions.
  */
 import React from 'react';
 import type { AppCenterRenderSlot } from './contract/slots';
 import { type ActiveBuildSummary, type AppDisplayMode, type AppSummary, type BuiltinAppCatalogItem, type CapabilityApprovalDecision, type CapabilityApprovalRequest, type ModelBridge, type ModelSelectionChoice, type SpeechBridge, type TranslateFn } from './types';
+export type HomeTab = 'my-apps' | 'discover';
 export interface AppListProps {
     modelBridge?: ModelBridge;
     speechBridge?: SpeechBridge;

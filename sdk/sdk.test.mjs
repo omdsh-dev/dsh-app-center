@@ -90,6 +90,11 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
   const requests = []
   let wsConnectCount = 0
   const wsSockets = new Set()
+  const appSettingsSchema = [
+    { key: 'autoTag', type: 'boolean', label: 'Auto Tag', default: true },
+    { key: 'themeMode', type: 'select', label: 'Theme', default: 'auto' },
+  ]
+  const appSettingsValues = { autoTag: true, themeMode: 'auto' }
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1')
@@ -383,6 +388,47 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
     }
     if (req.method === 'GET' && url.pathname === '/v1/mcp/list') {
       return sendJson(200, { ok: true, servers: [{ name: 'filesystem', status: 'connected' }] })
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/settings') {
+      return sendJson(200, {
+        ok: true,
+        appId: validAppId,
+        schema: appSettingsSchema,
+        values: { ...appSettingsValues },
+      })
+    }
+    if (req.method === 'PATCH' && url.pathname === '/v1/settings') {
+      const patch = jsonBody?.values && typeof jsonBody.values === 'object' ? jsonBody.values : (jsonBody || {})
+      const changedKeys = []
+      for (const [k, v] of Object.entries(patch)) {
+        if (appSettingsValues[k] !== v) {
+          appSettingsValues[k] = v
+          changedKeys.push(k)
+        }
+      }
+      if (changedKeys.length > 0) {
+        const frame = encodeWsTextFrame(
+          JSON.stringify({
+            type: 'settings:changed',
+            appId: validAppId,
+            values: { ...appSettingsValues },
+            changedKeys,
+            updatedAt: new Date().toISOString(),
+          }),
+        )
+        for (const sock of wsSockets) {
+          try {
+            sock.write(frame)
+          } catch {}
+        }
+      }
+      return sendJson(200, {
+        ok: true,
+        appId: validAppId,
+        values: { ...appSettingsValues },
+        changedKeys,
+      })
     }
 
     if (req.method === 'POST' && url.pathname === '/v1/dsh/delegate-session') {
@@ -1830,5 +1876,54 @@ describe('DSH App SDK & CLI', () => {
     assert.equal(props.get('--dsh-safe-top-left'), '78px')
     assert.equal(props.get('--dsh-safe-top-right'), '48px')
     assert.equal(props.get('--dsh-titlebar-height'), '38px')
+  })
+
+  it('supports DSHApp.settings.get, getSchema, set, and live WS onChange updates', async () => {
+    const client = createDSHApp({
+      httpUrl: bridge.httpUrl,
+      wsUrl: bridge.wsUrl,
+      appId: 'demo-app',
+      appToken: 'secret-tok-123',
+    })
+
+    const initial = await client.settings.get()
+    assert.equal(initial.autoTag, true)
+    assert.equal(initial.themeMode, 'auto')
+    assert.equal(await client.settings.get('themeMode'), 'auto')
+
+    const schema = await client.settings.getSchema()
+    assert.equal(schema.length, 2)
+    assert.equal(schema[0].key, 'autoTag')
+
+    const changes = []
+    const received = new Promise((resolveDone, rejectDone) => {
+      const timer = setTimeout(() => rejectDone(new Error('settings.onChange timed out')), 3000)
+      const unsub = client.settings.onChange((vals, meta) => {
+        changes.push({ vals, meta })
+        if (vals.themeMode === 'dark') {
+          clearTimeout(timer)
+          unsub()
+          resolveDone()
+        }
+      })
+    })
+    await new Promise((r) => setTimeout(r, 80))
+
+    const updated = await client.settings.set({ themeMode: 'dark' })
+    assert.equal(updated.themeMode, 'dark')
+    await received
+    assert.deepEqual(changes[0].meta.changedKeys, ['themeMode'])
+
+    const updatedSingle = await client.settings.set('autoTag', false)
+    assert.equal(updatedSingle.autoTag, false)
+
+    await assert.rejects(
+      () => client.settings.set(null),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
+    assert.throws(
+      () => client.settings.onChange('not-a-fn'),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
   })
 })

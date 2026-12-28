@@ -524,7 +524,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.id, 'knowledge-studio')
   assert.equal(manifest.name, '随记')
-  assert.equal(manifest.version, '2.2.0')
+  assert.match(manifest.version, /^2\.\d+\.\d+$/)
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
   assert.equal(manifest.runtime.floating.entry, 'ui/floating.html')

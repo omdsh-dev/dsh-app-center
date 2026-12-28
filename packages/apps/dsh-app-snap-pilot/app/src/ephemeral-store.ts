@@ -1,0 +1,415 @@
+/**
+ * Ephemeral Screenshot Helper (`ephemeral-store.ts`):
+ * - Zero permanent gallery or history clutter!
+ * - Writes ONLY a single temp PNG (`data/captures/current.png`) on disk when handing off
+ *   an `imagePath` to cross-plugin actions, Agent, or DSH delegation, and keeps a lightweight
+ *   1-item `data/index.json` so headless `listCaptures` works cleanly if queried.
+ * - Provides image decoding, PNG clipboard copy, PNG/CSV export dialogs, and ephemeral
+ *   Agent session cleanup (`cleanupEphemeralAgentSession`).
+ */
+import type { CaptureSource, EphemeralCapture } from './types.ts'
+
+const LATEST_PNG_REL = 'data/captures/latest.png'
+const LATEST_META_REL = 'data/captures/latest.json'
+const INDEX_REL = 'data/index.json'
+
+let cachedAppDir: string | null = null
+
+export function createEphemeralId(prefix = 'snap'): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+}
+
+export function stripDataUrlPrefix(dataUrl: string): { mimeType: string; base64: string } {
+  const match = /^data:([^;,]+);base64,(.*)$/s.exec(dataUrl)
+  if (match) return { mimeType: match[1] || 'image/png', base64: match[2] || '' }
+  return { mimeType: 'image/png', base64: dataUrl }
+}
+
+export function toDataUrl(base64: string, mimeType = 'image/png'): string {
+  if (base64.startsWith('data:')) return base64
+  return `data:${mimeType};base64,${base64}`
+}
+
+export function guessMimeTypeFromPath(filePath: string): string {
+  const lower = filePath.toLowerCase()
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg'
+  if (lower.endsWith('.webp')) return 'image/webp'
+  if (lower.endsWith('.gif')) return 'image/gif'
+  return 'image/png'
+}
+
+export async function resolveAppDir(): Promise<string | null> {
+  if (cachedAppDir) return cachedAppDir
+  if (typeof window !== 'undefined') {
+    if (window.__DSH_APP_EMBED__?.appDir) {
+      cachedAppDir = window.__DSH_APP_EMBED__.appDir
+      return cachedAppDir
+    }
+    try {
+      const cfg = await window.DSHApp?.getRuntimeConfig?.()
+      if (cfg?.appDir) {
+        cachedAppDir = cfg.appDir
+        return cachedAppDir
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null
+}
+
+export function loadImageElement(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('无法解码截图图像'))
+    img.src = dataUrl
+  })
+}
+
+export function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result)
+      else reject(new Error('读取图片失败'))
+    }
+    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+export async function normalizeDataUrlToPng(
+  dataUrl: string,
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const img = await loadImageElement(dataUrl)
+  const width = img.naturalWidth || img.width || 1
+  const height = img.naturalHeight || img.height || 1
+  if (dataUrl.startsWith('data:image/png;base64,')) {
+    return { dataUrl, width, height }
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return { dataUrl, width, height }
+  ctx.drawImage(img, 0, 0, width, height)
+  return { dataUrl: canvas.toDataURL('image/png'), width, height }
+}
+
+export function makeEphemeralCapture(params: {
+  dataUrl: string
+  width: number
+  height: number
+  source: CaptureSource
+  title?: string
+  filePath?: string
+}): EphemeralCapture {
+  const sourceLabels: Record<CaptureSource, string> = {
+    region: '区域截图',
+    screen: '全屏截图',
+    clipboard: '剪贴板截图',
+    file: '图片',
+    drop: '拖入图片',
+  }
+  const now = new Date()
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  return {
+    id: createEphemeralId('cap'),
+    title: params.title?.trim() || `${sourceLabels[params.source]} ${hhmm}`,
+    source: params.source,
+    dataUrl: params.dataUrl,
+    width: params.width,
+    height: params.height,
+    filePath: params.filePath,
+    createdAt: now.toISOString(),
+  }
+}
+
+export interface PreCapturedLatestPayload {
+  dataUrl: string
+  width: number
+  height: number
+  mode: 'region' | 'screen'
+  savedPath?: string
+  relativePath: string
+  capturedAt?: string
+}
+
+/**
+ * Loads the pre-captured screenshot written by Host `preCapture` (`data/captures/latest.png`
+ * + `data/captures/latest.json`) so the floating window opens directly onto the canvas
+ * with ZERO empty placeholder step!
+ */
+export async function loadPreCapturedLatest(): Promise<PreCapturedLatestPayload | null> {
+  const sys = window.DSHApp?.system
+  if (!sys?.readFile) return null
+
+  try {
+    const [imgRes, metaRes] = await Promise.all([
+      sys.readFile({ path: LATEST_PNG_REL, encoding: 'base64', maxBytes: 30 * 1024 * 1024 }),
+      sys.readFile({ path: LATEST_META_REL, encoding: 'utf8' }).catch(() => null),
+    ])
+    if (!imgRes?.ok || !imgRes.content) return null
+
+    let meta: Record<string, unknown> = {}
+    if (metaRes?.ok && metaRes.content) {
+      try {
+        meta = JSON.parse(metaRes.content) as Record<string, unknown>
+      } catch {
+        meta = {}
+      }
+    }
+
+    const dataUrl = toDataUrl(imgRes.content, 'image/png')
+    const mode: 'region' | 'screen' = meta.mode === 'screen' ? 'screen' : 'region'
+    let width = typeof meta.width === 'number' && meta.width > 0 ? Math.round(meta.width) : 0
+    let height = typeof meta.height === 'number' && meta.height > 0 ? Math.round(meta.height) : 0
+
+    if (!width || !height) {
+      const img = await loadImageElement(dataUrl)
+      width = img.naturalWidth || img.width || 800
+      height = img.naturalHeight || img.height || 500
+    }
+
+    return {
+      dataUrl,
+      width,
+      height,
+      mode,
+      savedPath:
+        (typeof meta.savedPath === 'string' && meta.savedPath.trim()) || imgRes.path || undefined,
+      relativePath:
+        (typeof meta.relativePath === 'string' && meta.relativePath.trim()) || LATEST_PNG_REL,
+      capturedAt: typeof meta.capturedAt === 'string' ? meta.capturedAt : undefined,
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Computes clean floating studio window bounds fitting a captured screenshot's aspect ratio
+ * plus toolbar & compact AI bar chrome (matches Host preCapture sizing: 680..940 × 400..660).
+ */
+export function computeStudioWindowSize(
+  imageWidth: number,
+  imageHeight: number,
+): { width: number; height: number } {
+  const w = Math.max(1, imageWidth || 760)
+  const h = Math.max(1, imageHeight || 420)
+  const aspect = w / h
+  const chromeH = 128
+  const desiredCanvasW = Math.min(900, Math.max(640, Math.round(w * 0.65)))
+  const desiredCanvasH = Math.round(desiredCanvasW / aspect)
+  const width = Math.max(680, Math.min(940, desiredCanvasW + 24))
+  const height = Math.max(400, Math.min(660, desiredCanvasH + chromeH))
+  return { width, height }
+}
+
+/**
+ * Persists only the active temp PNG (`data/captures/latest.png`) on disk when handing off
+ * to cross-plugin actions, Agent, or DSH delegation — zero history accumulation!
+ */
+export async function syncTempCaptureToDisk(params: {
+  capture: EphemeralCapture
+  pngDataUrl: string
+  width: number
+  height: number
+}): Promise<string> {
+  const appDir = await resolveAppDir()
+  const fallbackPath = appDir
+    ? `${appDir.replace(/\/+$/, '')}/${LATEST_PNG_REL}`
+    : params.capture.filePath || LATEST_PNG_REL
+
+  const sys = window.DSHApp?.system
+  if (!sys?.writeFile) return fallbackPath
+
+  try {
+    await sys.mkdir?.({ path: 'data/captures', recursive: true }).catch(() => {})
+    const { base64 } = stripDataUrlPrefix(params.pngDataUrl)
+    const writeRes = await sys.writeFile({
+      path: LATEST_PNG_REL,
+      content: base64,
+      encoding: 'base64',
+    })
+    const absPath = writeRes?.path || fallbackPath
+    await sys
+      .writeFile({
+        path: LATEST_META_REL,
+        content: JSON.stringify(
+          {
+            width: params.width,
+            height: params.height,
+            mode: params.capture.source === 'screen' ? 'screen' : 'region',
+            capturedAt: params.capture.createdAt,
+            savedPath: absPath,
+            relativePath: LATEST_PNG_REL,
+          },
+          null,
+          2,
+        ),
+        encoding: 'utf8',
+      })
+      .catch(() => {})
+    await sys
+      .writeFile({
+        path: INDEX_REL,
+        content: JSON.stringify(
+          {
+            version: 1,
+            items: [
+              {
+                id: params.capture.id,
+                title: params.capture.title,
+                summary: '',
+                tags: [],
+                width: params.width,
+                height: params.height,
+                relativePath: LATEST_PNG_REL,
+                filePath: absPath,
+                ocrText: params.capture.ocrText || '',
+                source: params.capture.source,
+                createdAt: params.capture.createdAt,
+              },
+            ],
+          },
+          null,
+          2,
+        ),
+        encoding: 'utf8',
+      })
+      .catch(() => {})
+    return absPath
+  } catch {
+    return fallbackPath
+  }
+}
+
+export async function cleanupEphemeralAgentSession(sessionId: string | null | undefined): Promise<void> {
+  if (!sessionId) return
+  const agent = window.DSHApp?.agent
+  if (!agent) return
+  try {
+    await agent.cancel?.(sessionId).catch(() => {})
+    await agent.deleteSession?.(sessionId).catch(() => {})
+  } catch {
+    // ignore cleanup failures
+  }
+}
+
+export async function copyPngToClipboard(dataUrl: string): Promise<boolean> {
+  try {
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard?.write &&
+      typeof ClipboardItem !== 'undefined'
+    ) {
+      const resp = await fetch(dataUrl)
+      const blob = await resp.blob()
+      const pngBlob = blob.type === 'image/png' ? blob : new Blob([blob], { type: 'image/png' })
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
+      return true
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    if (window.DSHApp?.system?.copyText) {
+      await window.DSHApp.system.copyText(dataUrl)
+      return true
+    }
+  } catch {
+    // ignore
+  }
+  return false
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (window.DSHApp?.system?.copyText) {
+      await window.DSHApp.system.copyText(text)
+      return true
+    }
+  } catch {
+    // fallback
+  }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // ignore
+  }
+  return false
+}
+
+export async function savePngWithDialog(dataUrl: string, defaultName: string): Promise<string | null> {
+  const safeName = defaultName.endsWith('.png') ? defaultName : `${defaultName}.png`
+  const sys = window.DSHApp?.system
+  if (sys?.saveFile && sys?.writeFile) {
+    const pick = await sys.saveFile({
+      title: '保存截图',
+      buttonLabel: '保存 PNG',
+      defaultName: safeName,
+      allowedExtensions: ['png'],
+    })
+    if (pick.canceled || !pick.path) return null
+    const { base64 } = stripDataUrlPrefix(dataUrl)
+    await sys.writeFile({ path: pick.path, content: base64, encoding: 'base64' })
+    return pick.path
+  }
+  const a = document.createElement('a')
+  a.href = dataUrl
+  a.download = safeName
+  a.click()
+  return safeName
+}
+
+export async function saveCsvWithDialog(csvContent: string, defaultName: string): Promise<string | null> {
+  const safeName = defaultName.endsWith('.csv') ? defaultName : `${defaultName}.csv`
+  const sys = window.DSHApp?.system
+  if (sys?.saveFile && sys?.writeFile) {
+    const pick = await sys.saveFile({
+      title: '导出表格 CSV',
+      buttonLabel: '导出 CSV',
+      defaultName: safeName,
+      allowedExtensions: ['csv'],
+    })
+    if (pick.canceled || !pick.path) return null
+    await sys.writeFile({ path: pick.path, content: csvContent, encoding: 'utf8' })
+    return pick.path
+  }
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = safeName
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return safeName
+}
+
+/**
+ * Computes crisp proportional Pin Sticker window dimensions clamped nicely for macOS desktop.
+ */
+export function computePinStickerSize(
+  imageWidth: number,
+  imageHeight: number,
+): { width: number; height: number } {
+  const w = Math.max(1, imageWidth || 640)
+  const h = Math.max(1, imageHeight || 400)
+  const aspect = w / h
+  let targetW = Math.min(560, Math.max(240, Math.round(w * 0.55)))
+  let targetH = Math.round(targetW / aspect)
+  if (targetH > 520) {
+    targetH = 520
+    targetW = Math.max(200, Math.round(targetH * aspect))
+  }
+  if (targetH < 140) {
+    targetH = 140
+    targetW = Math.min(640, Math.max(200, Math.round(targetH * aspect)))
+  }
+  return { width: targetW, height: targetH }
+}

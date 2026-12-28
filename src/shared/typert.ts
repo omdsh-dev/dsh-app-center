@@ -42,8 +42,12 @@ import type {
   DeleteAppRequest,
   DeleteAppResult,
   DiagnosticsReport,
+  DismissPendingUpgradeRequest,
+  DismissPendingUpgradeResult,
   EnsureHelperInstalledRequest,
   GetAppRequest,
+  GetAppSettingsRequest,
+  GetAppSettingsResult,
   GetCapabilityPolicyRequest,
   GetCapabilityPolicyResult,
   GetCapabilitySchemaRequest,
@@ -84,6 +88,8 @@ import type {
   RemoveHotkeyResult,
   RepackAppRequest,
   RepackAppResult,
+  ResetAppToUpstreamRequest,
+  ResetAppToUpstreamResult,
   ResolveApprovalRequest,
   ResolveApprovalResult,
   SelectSessionModelRequest,
@@ -104,10 +110,14 @@ import type {
   StartCreateResult,
   StartIterateRequest,
   StartIterateResult,
+  StartUpgradeAppRequest,
+  StartUpgradeAppResult,
   SyncVoiceRemoteResult,
   TestHotkeyRequest,
   TestHotkeyResult,
   UpdateAppMetaRequest,
+  UpdateAppSettingsRequest,
+  UpdateAppSettingsResult,
   UpdateCapabilitiesRequest,
   UpdateCapabilityPolicyRequest,
   UpdateCapabilityPolicyResult,
@@ -146,6 +156,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     listBuiltinApps: (signal?: AbortSignal) => Promise<RemoteResult<ListBuiltinAppsResult>>
     installBuiltinApp: (request: InstallBuiltinAppRequest, signal?: AbortSignal) => Promise<RemoteResult<AppResult>>
     pickLocalInstallPath: (request: PickLocalInstallPathRequest, signal?: AbortSignal) => Promise<RemoteResult<PickLocalInstallPathResult>>
+    getAppSettings: (request: GetAppSettingsRequest, signal?: AbortSignal) => Promise<RemoteResult<GetAppSettingsResult>>
+    updateAppSettings: (request: UpdateAppSettingsRequest, signal?: AbortSignal) => Promise<RemoteResult<UpdateAppSettingsResult>>
+    startUpgradeApp: (request: StartUpgradeAppRequest, signal?: AbortSignal) => Promise<RemoteResult<StartUpgradeAppResult>>
+    resetAppToUpstream: (request: ResetAppToUpstreamRequest, signal?: AbortSignal) => Promise<RemoteResult<ResetAppToUpstreamResult>>
+    dismissPendingUpgrade: (request: DismissPendingUpgradeRequest, signal?: AbortSignal) => Promise<RemoteResult<DismissPendingUpgradeResult>>
   }
 
   interface TypertRemoteNamespaceAppCenterCapabilities {
@@ -215,6 +230,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'appCenterApps/listBuiltinApps': TypertRemoteNamespaceAppCenterApps['listBuiltinApps']
     'appCenterApps/installBuiltinApp': TypertRemoteNamespaceAppCenterApps['installBuiltinApp']
     'appCenterApps/pickLocalInstallPath': TypertRemoteNamespaceAppCenterApps['pickLocalInstallPath']
+    'appCenterApps/getAppSettings': TypertRemoteNamespaceAppCenterApps['getAppSettings']
+    'appCenterApps/updateAppSettings': TypertRemoteNamespaceAppCenterApps['updateAppSettings']
+    'appCenterApps/startUpgradeApp': TypertRemoteNamespaceAppCenterApps['startUpgradeApp']
+    'appCenterApps/resetAppToUpstream': TypertRemoteNamespaceAppCenterApps['resetAppToUpstream']
+    'appCenterApps/dismissPendingUpgrade': TypertRemoteNamespaceAppCenterApps['dismissPendingUpgrade']
 
     'appCenterCapabilities/listCatalog': TypertRemoteNamespaceAppCenterCapabilities['listCatalog']
     'appCenterCapabilities/listCapabilities': TypertRemoteNamespaceAppCenterCapabilities['listCapabilities']
@@ -459,9 +479,44 @@ export const APP_CENTER_REMOTE_SPEC: TypertRemoteSpec = {
     'appCenterApps/pickLocalInstallPath': unaryWithRequest(
       'appCenterApps',
       'pickLocalInstallPath',
-      'Open macOS file/folder picker for local app installation.',
+      'Open macOS file/folder picker for local app installation or path settings.',
       S.PickLocalInstallPathRequestSchema,
       S.PickLocalInstallPathResultSchema,
+    ),
+    'appCenterApps/getAppSettings': unaryWithRequest(
+      'appCenterApps',
+      'getAppSettings',
+      'Get declarative settings schema and merged persisted values for an app.',
+      S.GetAppSettingsRequestSchema,
+      S.GetAppSettingsResultSchema,
+    ),
+    'appCenterApps/updateAppSettings': unaryWithRequest(
+      'appCenterApps',
+      'updateAppSettings',
+      'Merge and persist declarative settings values for an app and broadcast settings:changed.',
+      S.UpdateAppSettingsRequestSchema,
+      S.UpdateAppSettingsResultSchema,
+    ),
+    'appCenterApps/startUpgradeApp': unaryWithRequest(
+      'appCenterApps',
+      'startUpgradeApp',
+      'Start a 3-way AI merge build session to smoothly upgrade a customized app working copy.',
+      S.StartUpgradeAppRequestSchema,
+      S.StartUpgradeAppResultSchema,
+    ),
+    'appCenterApps/resetAppToUpstream': unaryWithRequest(
+      'appCenterApps',
+      'resetAppToUpstream',
+      'Backup user changes to a git branch and reset an app working copy to the latest upstream release.',
+      S.ResetAppToUpstreamRequestSchema,
+      S.ResetAppToUpstreamResultSchema,
+    ),
+    'appCenterApps/dismissPendingUpgrade': unaryWithRequest(
+      'appCenterApps',
+      'dismissPendingUpgrade',
+      'Dismiss/snooze the pending upstream upgrade banner for an app.',
+      S.DismissPendingUpgradeRequestSchema,
+      S.DismissPendingUpgradeResultSchema,
     ),
 
     // Domain 5: appCenterCapabilities (Unified Plugin & Policy Capability API)
@@ -752,6 +807,11 @@ export type AppCenterRemoteMethods = {
   readonly 'appCenterApps/listBuiltinApps': TypertRemoteMethod<Record<string, never>, ListBuiltinAppsResult>
   readonly 'appCenterApps/installBuiltinApp': TypertRemoteMethod<{ readonly request: InstallBuiltinAppRequest }, AppResult>
   readonly 'appCenterApps/pickLocalInstallPath': TypertRemoteMethod<{ readonly request: PickLocalInstallPathRequest }, PickLocalInstallPathResult>
+  readonly 'appCenterApps/getAppSettings': TypertRemoteMethod<{ readonly request: GetAppSettingsRequest }, GetAppSettingsResult>
+  readonly 'appCenterApps/updateAppSettings': TypertRemoteMethod<{ readonly request: UpdateAppSettingsRequest }, UpdateAppSettingsResult>
+  readonly 'appCenterApps/startUpgradeApp': TypertRemoteMethod<{ readonly request: StartUpgradeAppRequest }, StartUpgradeAppResult>
+  readonly 'appCenterApps/resetAppToUpstream': TypertRemoteMethod<{ readonly request: ResetAppToUpstreamRequest }, ResetAppToUpstreamResult>
+  readonly 'appCenterApps/dismissPendingUpgrade': TypertRemoteMethod<{ readonly request: DismissPendingUpgradeRequest }, DismissPendingUpgradeResult>
 
   readonly 'appCenterCapabilities/listCatalog': TypertRemoteMethod<{ readonly request?: ListCapabilityCatalogRequest }, ListCapabilityCatalogResult>
   readonly 'appCenterCapabilities/listCapabilities': TypertRemoteMethod<{ readonly request?: ListCapabilitiesRequest }, ListCapabilitiesResult>
@@ -820,6 +880,7 @@ const APP_CENTER_PACKAGE_MODEL: TypertPackageModel = {
         { kind: 'method', name: 'streamLlm', signature: 'streamLlm(options: DirectLlmRequestOptions, onChunk?: (chunk: Record<string, unknown>) => void): Promise<DirectLlmCompleteResult>', summary: 'Execute a stateless streaming LLM completion via the global concurrency queue.' },
         { kind: 'method', name: 'registerInstallSourceProvider', signature: 'registerInstallSourceProvider(provider: InstallSourceProvider): () => void', summary: 'Register a third-party external app installation source provider.' },
         { kind: 'method', name: 'registerLifecycleHook', signature: 'registerLifecycleHook(hook: AppLifecycleHook): () => void', summary: 'Register a lifecycle hook observing app install, update, launch, and delete.' },
+        { kind: 'method', name: 'registerAppPlugin', signature: 'registerAppPlugin(spec: AppPluginRegistrationSpec): Promise<SyncPluginPackageResult>', summary: 'Register an independent DSH APP plugin bundle and synchronize its editable working copy.' },
       ],
       types: [],
     },
@@ -930,6 +991,8 @@ export const TYPERT: TypertContribution = {
     { name: 'AppSummary', create: () => S.AppSummarySchema },
     { name: 'AppDetail', create: () => S.AppDetailSchema },
     { name: 'AppManifestV2', create: () => S.AppManifestV2Schema },
+    { name: 'AppSettingField', create: () => S.AppSettingFieldSchema },
+    { name: 'AppPendingUpgradeInfo', create: () => S.AppPendingUpgradeInfoSchema },
     { name: 'AppProvidedAction', create: () => S.AppProvidedActionSchema },
     { name: 'ExposedCapabilityInfo', create: () => S.ExposedCapabilityInfoSchema },
     { name: 'AppCapabilityCatalogEntry', create: () => S.AppCapabilityCatalogEntrySchema },

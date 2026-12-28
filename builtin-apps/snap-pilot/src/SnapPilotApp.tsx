@@ -625,7 +625,7 @@ export function SnapPilotApp() {
       setResult({
         id: resId,
         kind: 'agent',
-        sourceLabel: '临时 Agent',
+        sourceLabel: 'AI 助手',
         title,
         status: 'running',
         promptUsed: instruction,
@@ -654,7 +654,7 @@ export function SnapPilotApp() {
         setResult({
           id: resId,
           kind: 'agent',
-          sourceLabel: '临时 Agent',
+          sourceLabel: 'AI 助手',
           title,
           status: 'done',
           promptUsed: instruction,
@@ -667,7 +667,7 @@ export function SnapPilotApp() {
         setResult({
           id: resId,
           kind: 'agent',
-          sourceLabel: '临时 Agent',
+          sourceLabel: 'AI 助手',
           title,
           status: 'error',
           promptUsed: instruction,
@@ -711,7 +711,7 @@ export function SnapPilotApp() {
       setResult({
         id: resId,
         kind: kindMap[actionId] || 'vision-ocr',
-        sourceLabel: '零会话视觉',
+        sourceLabel: '画面识别',
         title: def.label,
         status: 'running',
         promptUsed: def.label,
@@ -725,7 +725,7 @@ export function SnapPilotApp() {
           setResult({
             id: resId,
             kind: 'vision-ocr',
-            sourceLabel: '视觉 OCR',
+            sourceLabel: '提取文字',
             title: def.label,
             status: 'done',
             promptUsed: '识别截图中的全部文字',
@@ -740,7 +740,7 @@ export function SnapPilotApp() {
           setResult({
             id: resId,
             kind: 'vision-table',
-            sourceLabel: '表格提取',
+            sourceLabel: '识别表格',
             title: table?.title || def.label,
             status: 'done',
             promptUsed: '提取截图中的表格数据',
@@ -767,7 +767,7 @@ export function SnapPilotApp() {
         setResult({
           id: resId,
           kind: kindMap[actionId] || 'vision-ocr',
-          sourceLabel: '视觉模型',
+          sourceLabel: '画面识别',
           title: def.label,
           status: 'error',
           text: '',
@@ -1069,6 +1069,12 @@ export function SnapPilotApp() {
               startWindowDrag()
             }}
           >
+            <div className="sp-empty-head">
+              <div className="sp-empty-title">随时截屏，即标即用</div>
+              <div className="sp-empty-hint">
+                按 <kbd className="sp-kbd">⌥⇧S</kbd> 框选区域、<kbd className="sp-kbd">⌥⇧A</kbd> 截取全屏，或直接 <kbd className="sp-kbd">⌘V</kbd> 粘贴 / 拖入图片
+              </div>
+            </div>
             <div className="sp-empty-actions">
               <button
                 type="button"
@@ -1095,9 +1101,6 @@ export function SnapPilotApp() {
                 <span>粘贴剪贴板</span>
                 <kbd className="sp-kbd">⌘V</kbd>
               </button>
-            </div>
-            <div className="sp-empty-hint">
-              支持拖入图片、画布标注打码、桌面置顶贴图与即用即弃 AI 动作
             </div>
           </div>
         )}
@@ -1198,7 +1201,9 @@ export function SnapPilotApp() {
 
         <div className="sp-tb-spacer" />
 
-        {/* Right: Core Screenshot Actions (Pin · Save · Copy · Recapture · Close) */}
+        <span className="sp-tb-sep" aria-hidden="true" />
+
+        {/* Right: Output Actions (Pin Sticker · Save · Copy) + Recapture · Close */}
         <div className="sp-tb-group">
           <button
             type="button"
@@ -1208,13 +1213,13 @@ export function SnapPilotApp() {
             onClick={enterPinStickerMode}
           >
             <PinIcon size={14} />
-            <span>贴图</span>
+            <span>贴图置顶</span>
           </button>
           <button
             type="button"
             className="sp-tb-btn"
             disabled={!capture}
-            title="保存标注后的 PNG 到本地"
+            title="保存标注后的图片到本地"
             onClick={() => void handleSavePng()}
           >
             <SaveIcon size={14} />
@@ -1224,12 +1229,13 @@ export function SnapPilotApp() {
             type="button"
             className="sp-tb-btn is-primary"
             disabled={!capture}
-            title="复制标注后的 PNG 到剪贴板"
+            title="复制图片到剪贴板"
             onClick={() => void handleCopyPng()}
           >
             {copySuccess ? <CheckSmallIcon size={14} /> : <CopySmallIcon size={14} />}
             <span>{copySuccess ? '已复制' : '复制'}</span>
           </button>
+          <span className="sp-tb-sep" aria-hidden="true" />
           <button
             type="button"
             className="sp-tb-btn"
@@ -1243,7 +1249,7 @@ export function SnapPilotApp() {
           <button
             type="button"
             className="sp-tb-icon sp-tb-close"
-            title="关闭并清理临时会话 (Esc)"
+            title="关闭 (Esc)"
             aria-label="关闭"
             onClick={handleCloseCleanly}
           >
@@ -1317,8 +1323,8 @@ export function SnapPilotApp() {
             disabled={!capture}
             placeholder={
               capture
-                ? '对截图说一句话，回车即处理（如「整理成飞书任务」或「解释这个报错」）…'
-                : '先截屏或粘贴一张图片，即可一句话处理或发送给其他插件…'
+                ? '想对这张截图做什么？直接输入并回车（如「提取要点」「解释这个报错」）…'
+                : '按 ⌥⇧S 截屏或 ⌘V 粘贴图片后，即可一键分析或发送到其他应用…'
             }
             value={promptValue}
             onChange={(e) => setPromptValue(e.target.value)}

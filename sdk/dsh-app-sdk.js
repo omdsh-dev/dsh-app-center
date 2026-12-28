@@ -2094,6 +2094,152 @@
       },
     }
 
+    // --- Declarative App Settings Namespace (`GET/PATCH /v1/settings` + WS `settings:changed`) ---
+    const settingsListeners = new Set()
+    let settingsWs = null
+    let settingsWsConnecting = false
+    let settingsWsReconnectTimer = null
+    let settingsWsAttempt = 0
+
+    function closeSettingsWs() {
+      if (settingsWsReconnectTimer) {
+        clearTimeout(settingsWsReconnectTimer)
+        settingsWsReconnectTimer = null
+      }
+      settingsWsConnecting = false
+      settingsWsAttempt = 0
+      if (settingsWs) {
+        const old = settingsWs
+        settingsWs = null
+        try {
+          old.close()
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    async function ensureSettingsWs() {
+      if (settingsListeners.size === 0) return
+      if (settingsWs && (settingsWs.readyState === 0 || settingsWs.readyState === 1)) return
+      if (settingsWsConnecting) return
+      settingsWsConnecting = true
+      try {
+        const cfg = await resolveConfig(false)
+        if (!cfg.wsUrl && !cfg.httpUrl) {
+          settingsWsConnecting = false
+          return
+        }
+        const WS = getWebSocketCtor()
+        const url = buildWsUrl(cfg.wsUrl, cfg.httpUrl, {
+          appId: cfg.appId,
+          token: cfg.appToken,
+        })
+        const ws = new WS(url)
+        settingsWs = ws
+        settingsWsConnecting = false
+
+        const handleOpen = () => {
+          settingsWsAttempt = 0
+        }
+
+        const handleMessage = (ev) => {
+          const raw = typeof ev === 'string' ? ev : ev?.data
+          if (typeof raw !== 'string') return
+          let msg
+          try {
+            msg = JSON.parse(raw)
+          } catch {
+            return
+          }
+          if (!msg || typeof msg !== 'object' || msg.type !== 'settings:changed') return
+          const values = msg.values && typeof msg.values === 'object' ? msg.values : {}
+          const meta = {
+            changedKeys: Array.isArray(msg.changedKeys) ? msg.changedKeys : [],
+            updatedAt: msg.updatedAt,
+          }
+          for (const listener of Array.from(settingsListeners)) {
+            try {
+              listener(values, meta)
+            } catch {
+              // isolate listener errors
+            }
+          }
+        }
+
+        const handleClose = () => {
+          if (settingsWs === ws) settingsWs = null
+          if (settingsListeners.size > 0 && !settingsWsReconnectTimer) {
+            const delay = Math.min(10000, 400 * Math.pow(2, settingsWsAttempt))
+            settingsWsAttempt += 1
+            settingsWsReconnectTimer = setTimeout(() => {
+              settingsWsReconnectTimer = null
+              void ensureSettingsWs()
+            }, delay)
+          }
+        }
+
+        if (typeof ws.addEventListener === 'function') {
+          ws.addEventListener('open', handleOpen)
+          ws.addEventListener('message', handleMessage)
+          ws.addEventListener('close', handleClose)
+        } else {
+          ws.onopen = handleOpen
+          ws.onmessage = handleMessage
+          ws.onclose = handleClose
+        }
+      } catch {
+        settingsWsConnecting = false
+      }
+    }
+
+    const settingsApi = {
+      async get(key) {
+        const res = await request('GET', '/v1/settings')
+        const values =
+          res && typeof res.values === 'object' && res.values !== null ? res.values : {}
+        if (typeof key === 'string' && key.trim()) {
+          return values[key.trim()]
+        }
+        return values
+      },
+      async getSchema() {
+        const res = await request('GET', '/v1/settings')
+        return Array.isArray(res?.schema) ? res.schema : []
+      },
+      async set(keyOrPatch, value) {
+        let patch
+        if (typeof keyOrPatch === 'string') {
+          patch = { [keyOrPatch]: value }
+        } else if (keyOrPatch && typeof keyOrPatch === 'object' && !Array.isArray(keyOrPatch)) {
+          patch = keyOrPatch
+        } else {
+          throw new DSHBridgeError(
+            'INVALID_ARG',
+            'settings.set expects (key, value) or a plain object patch',
+          )
+        }
+        const res = await request('PATCH', '/v1/settings', { body: { values: patch } })
+        return res && typeof res.values === 'object' && res.values !== null ? res.values : {}
+      },
+      onChange(cb) {
+        if (typeof cb !== 'function') {
+          throw new DSHBridgeError('INVALID_ARG', 'callback function is required for settings.onChange')
+        }
+        settingsListeners.add(cb)
+        void ensureSettingsWs()
+        const unsub = () => {
+          settingsListeners.delete(cb)
+          if (settingsListeners.size === 0) {
+            closeSettingsWs()
+          }
+        }
+        unsub.close = unsub
+        unsub.unsubscribe = unsub
+        return unsub
+      },
+    }
+
     const screenshotActionsApi = {
       async list() {
         return await request('GET', '/v1/screenshot-actions')
@@ -2174,6 +2320,7 @@
       capabilities: capabilitiesApi,
       capture: captureApi,
       screenshotActions: screenshotActionsApi,
+      settings: settingsApi,
       dsh: dshApi,
       app: appApi,
       quickEdit: quickEditApi,

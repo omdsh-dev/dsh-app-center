@@ -18,7 +18,6 @@ import {
   Link2,
   MoreHorizontal,
   PanelLeftOpen,
-  PanelRightOpen,
   Presentation,
   Sparkles,
   Trash2,
@@ -603,6 +602,10 @@ export function NoteEditorPane({
               </option>
             ))}
           </select>
+          <span className="sj-crumb-sep">/</span>
+          <span className="sj-crumb-title" title={draftTitle || item.title}>
+            {draftTitle || item.title}
+          </span>
         </div>
 
         <div className="sj-ctx-right">
@@ -641,7 +644,7 @@ export function NoteEditorPane({
           <button
             type="button"
             className="sj-icon-btn"
-            title="更多操作（导出 Word / PPT、插入双链等）"
+            title="更多操作（导出、插入双链、删除等）"
             aria-label="更多操作"
             onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect()
@@ -654,24 +657,16 @@ export function NoteEditorPane({
           >
             <MoreHorizontal size={15} strokeWidth={1.7} />
           </button>
-          <button
-            type="button"
-            className="sj-icon-btn sj-icon-btn-danger"
-            onClick={() => onDeleteNote(item.id)}
-            title="删除笔记"
-            aria-label="删除笔记"
-          >
-            <Trash2 size={14} strokeWidth={1.7} />
-          </button>
-          {!rightOpen && onToggleRight && (
+          {onToggleRight && (
             <button
               type="button"
-              className="sj-icon-btn sj-pane-toggle-embedded"
+              className={`sj-ai-toggle-btn ${rightOpen ? 'is-active' : ''}`}
               onClick={onToggleRight}
-              title="展开右侧 AI 面板"
-              aria-label="展开右侧 AI 面板"
+              title={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
+              aria-label={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
             >
-              <PanelRightOpen size={14} strokeWidth={1.7} />
+              <Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />
+              <span>AI 助手</span>
             </button>
           )}
         </div>

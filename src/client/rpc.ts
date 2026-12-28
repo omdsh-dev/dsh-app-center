@@ -28,7 +28,9 @@ import {
   type CreationPromptStatus,
   type DeleteAppResult,
   type DiagnosticsReport,
+  type DismissPendingUpgradeResult,
   type DshClientContext,
+  type GetAppSettingsResult,
   type GetCapabilityPolicyResult,
   type GetCapabilitySchemaResult,
   type HelperStatusInfo,
@@ -57,6 +59,7 @@ import {
   type ReadVisualFileResult,
   type RemoveHotkeyResult,
   type RepackAppResult,
+  type ResetAppToUpstreamResult,
   type ResolveApprovalResult,
   type SelectSessionModelResult,
   type SessionBridge,
@@ -69,8 +72,10 @@ import {
   type SpeechBridge,
   type StartCreateResult,
   type StartIterateResult,
+  type StartUpgradeAppResult,
   type SyncVoiceRemoteResult,
   type TestHotkeyResult,
+  type UpdateAppSettingsResult,
   type UpdateCapabilityPolicyResult,
   type UserMode,
   type VisualAskQuestion,
@@ -337,6 +342,7 @@ export function createAppCenterApi(
   ctx: DshClientContext,
   hooks: {
     navigateToView: (nav: PendingNavIntent) => void
+    openOnboarding: () => void
     refreshState: (silent?: boolean) => Promise<void>
   },
 ): AppCenterApi {
@@ -418,6 +424,20 @@ export function createAppCenterApi(
     pickLocalInstallPath: (kind) =>
       invokeRemote<PickLocalInstallPathResult>(ctx, 'appCenterApps', 'pickLocalInstallPath', [
         { kind },
+      ]),
+    getAppSettings: (appId) =>
+      invokeRemote<GetAppSettingsResult>(ctx, 'appCenterApps', 'getAppSettings', [{ appId }]),
+    updateAppSettings: (input) =>
+      invokeRemote<UpdateAppSettingsResult>(ctx, 'appCenterApps', 'updateAppSettings', [input]),
+    startUpgradeApp: (input) =>
+      invokeRemote<StartUpgradeAppResult>(ctx, 'appCenterApps', 'startUpgradeApp', [input]),
+    resetAppToUpstream: (appId) =>
+      invokeRemote<ResetAppToUpstreamResult>(ctx, 'appCenterApps', 'resetAppToUpstream', [
+        { appId },
+      ]),
+    dismissPendingUpgrade: (appId) =>
+      invokeRemote<DismissPendingUpgradeResult>(ctx, 'appCenterApps', 'dismissPendingUpgrade', [
+        { appId },
       ]),
 
     // ---- appCenterCapabilities ----
@@ -506,6 +526,7 @@ export function createAppCenterApi(
     selectPanel: (panelId) => selectDshPanel(ctx, panelId),
     selectSidebarApp: (appId) => selectDshPanel(ctx, sidebarPanelIdForApp(appId)),
     navigateToView: hooks.navigateToView,
+    openOnboarding: hooks.openOnboarding,
     refreshState: hooks.refreshState,
   }
 }

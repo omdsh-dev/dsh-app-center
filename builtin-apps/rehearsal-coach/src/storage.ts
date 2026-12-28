@@ -8,6 +8,11 @@
  */
 import { parseSessionsPayload, serializeSessionsPayload } from './analytics.ts'
 import {
+  cloneStarterDemoProjects,
+  parseProjectsPayload,
+  serializeProjectsPayload,
+} from './projects.ts'
+import {
   cloneDefaultStrategies,
   parseStrategiesPayload,
   serializeStrategiesPayload,
@@ -15,10 +20,12 @@ import {
 import type {
   FloatingCommandMessage,
   FloatingSyncState,
+  RehearsalProject,
   RehearsalSessionRecord,
   RehearsalStrategy,
 } from './types.ts'
 
+export const LS_PROJECTS_KEY = 'rehearsal-coach.projects.v1'
 export const LS_SESSIONS_KEY = 'rehearsal-coach.sessions.v1'
 export const LS_STRATEGIES_KEY = 'rehearsal-coach.strategies.v1'
 export const LS_FLOATING_STATE_KEY = 'rehearsal-coach.floating-state.v1'
@@ -43,6 +50,65 @@ async function resolveDataFilePath(filename: string): Promise<string> {
 
 async function resolveSessionsPath(): Promise<string> {
   return resolveDataFilePath('sessions.json')
+}
+
+export async function loadPersistedProjects(): Promise<RehearsalProject[]> {
+  try {
+    const path = await resolveDataFilePath('projects.json')
+    if (path && window.DSHApp?.system?.readFile) {
+      const res = await window.DSHApp.system.readFile({ path, encoding: 'utf8' })
+      if (res?.ok && res.content) {
+        const parsed = parseProjectsPayload(JSON.parse(res.content))
+        if (parsed.seeded) {
+          try {
+            localStorage.setItem(LS_PROJECTS_KEY, serializeProjectsPayload(parsed.projects))
+          } catch {
+            // ignore quota
+          }
+          return parsed.projects
+        }
+      }
+    }
+  } catch {
+    // projects.json does not exist yet on first launch
+  }
+
+  try {
+    const raw = localStorage.getItem(LS_PROJECTS_KEY)
+    if (raw) {
+      const parsed = parseProjectsPayload(JSON.parse(raw))
+      if (parsed.seeded) return parsed.projects
+    }
+  } catch {
+    // ignore corrupt localStorage
+  }
+
+  // First launch: automatically seed the 3 built-in starter demo projects
+  const seeded = cloneStarterDemoProjects()
+  void savePersistedProjects(seeded)
+  return seeded
+}
+
+export async function savePersistedProjects(projects: RehearsalProject[]): Promise<void> {
+  const payload = serializeProjectsPayload(projects)
+  try {
+    localStorage.setItem(LS_PROJECTS_KEY, payload)
+  } catch {
+    // ignore quota
+  }
+
+  try {
+    const path = await resolveDataFilePath('projects.json')
+    if (path && window.DSHApp?.system?.writeFile) {
+      await window.DSHApp.system.writeFile({
+        path,
+        content: payload,
+        encoding: 'utf8',
+      })
+    }
+  } catch {
+    // non-fatal if running outside host bridge
+  }
 }
 
 export async function loadPersistedSessions(): Promise<RehearsalSessionRecord[]> {

@@ -24,6 +24,7 @@ import {
   ALL_HOTKEY_INPUT_SOURCES,
   SYSTEM_HOTKEY_APP_ID,
   deriveHasMainView,
+  normalizeAppSettingsSchema,
   normalizeCapabilities,
   normalizeLlmMaxConcurrency,
   normalizePluginScopes,
@@ -42,8 +43,10 @@ import {
   type AppFormFactor,
   type AppManifestV2,
   type AppModelsConfig,
+  type AppPendingUpgradeInfo,
   type AppSessionInfo,
   type AppSessionRole,
+  type AppSettingField,
   type AppSummary,
   type CallOtherAppsScope,
   type CuaPolicy,
@@ -166,6 +169,7 @@ export interface HostStateFile {
   llmMaxConcurrency?: number
   hotkeys?: GlobalHotkeyBinding[]
   appCapabilityPolicies?: Record<string, AppCapabilityPolicyOverride>
+  pendingUpgrades?: Record<string, AppPendingUpgradeInfo>
   updatedAt?: string
 }
 
@@ -1221,6 +1225,15 @@ export class AppRegistry {
       const raw = JSON.parse(readFileSync(manifestPath, 'utf8')) as Partial<AppManifestV2>
       if (!raw || typeof raw !== 'object') return null
       const schemaVersion = raw.schemaVersion === 2 ? 2 : 1
+      const settings = normalizeAppSettingsSchema(raw.settings)
+      const packageName =
+        typeof raw.packageName === 'string' && raw.packageName.trim()
+          ? raw.packageName.trim()
+          : undefined
+      const settingsEntry =
+        typeof raw.settingsEntry === 'string' && raw.settingsEntry.trim()
+          ? raw.settingsEntry.trim()
+          : undefined
       return {
         schemaVersion,
         id: typeof raw.id === 'string' && isValidAppId(raw.id) ? raw.id : appId,
@@ -1228,6 +1241,7 @@ export class AppRegistry {
         description: typeof raw.description === 'string' ? raw.description : '',
         version: typeof raw.version === 'string' && raw.version.trim() ? raw.version.trim() : '0.1.0',
         icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : 'icon.svg',
+        ...(packageName ? { packageName } : {}),
         displayMode:
           raw.displayMode === 'sidebar' ||
           raw.displayMode === 'app' ||
@@ -1260,6 +1274,8 @@ export class AppRegistry {
         ...(normalizeProvidesConfig(raw.provides)
           ? { provides: normalizeProvidesConfig(raw.provides) }
           : {}),
+        ...(settings ? { settings } : {}),
+        ...(settingsEntry ? { settingsEntry } : {}),
       }
     } catch {
       return null
@@ -1707,6 +1723,163 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
     }
 
     return saved
+  }
+
+  /* ---------------- Per-App Declarative Settings (`<appDir>/data/settings.json`) ---------------- */
+
+  getAppSettingsPath(appId: string): string {
+    return join(this.getAppDir(appId), 'data', 'settings.json')
+  }
+
+  getAppSettings(appId: string): {
+    schema: AppSettingField[]
+    values: Record<string, unknown>
+    settingsEntry?: string
+  } {
+    const manifest = this.readManifest(appId)
+    if (!manifest) {
+      throw new Error(`App not found: "${appId}"`)
+    }
+    const schema = manifest.settings ?? []
+    const settingsPath = this.getAppSettingsPath(appId)
+    const rawStored = readJsonFile<Record<string, unknown>>(settingsPath, {})
+    const stored =
+      rawStored && typeof rawStored === 'object' && !Array.isArray(rawStored) ? rawStored : {}
+
+    const merged: Record<string, unknown> = { ...stored }
+    for (const field of schema) {
+      if (merged[field.key] === undefined && field.default !== undefined) {
+        merged[field.key] = field.default
+      }
+    }
+    return {
+      schema,
+      values: merged,
+      ...(manifest.settingsEntry ? { settingsEntry: manifest.settingsEntry } : {}),
+    }
+  }
+
+  updateAppSettings(
+    appId: string,
+    patch: Record<string, unknown>,
+  ): { values: Record<string, unknown>; changedKeys: string[] } {
+    const manifest = this.readManifest(appId)
+    if (!manifest) {
+      throw new Error(`App not found: "${appId}"`)
+    }
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw new Error('Settings patch must be a plain object.')
+    }
+    const schema = manifest.settings ?? []
+    const fieldByKey = new Map(schema.map((f) => [f.key, f]))
+    const settingsPath = this.getAppSettingsPath(appId)
+    const rawStored = readJsonFile<Record<string, unknown>>(settingsPath, {})
+    const nextStored: Record<string, unknown> =
+      rawStored && typeof rawStored === 'object' && !Array.isArray(rawStored)
+        ? { ...rawStored }
+        : {}
+
+    const changedKeys: string[] = []
+    for (const [rawKey, rawVal] of Object.entries(patch)) {
+      const key = rawKey.trim()
+      if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+      if (rawVal === undefined) continue
+      if (rawVal === null) {
+        if (Object.hasOwn(nextStored, key)) {
+          delete nextStored[key]
+          changedKeys.push(key)
+        }
+        continue
+      }
+
+      const field = fieldByKey.get(key)
+      let coerced: unknown = rawVal
+      if (field) {
+        if (field.type === 'boolean') {
+          coerced = Boolean(rawVal)
+        } else if (field.type === 'number') {
+          const n = typeof rawVal === 'number' ? rawVal : Number(rawVal)
+          if (!Number.isFinite(n)) continue
+          let bounded = n
+          if (typeof field.min === 'number' && bounded < field.min) bounded = field.min
+          if (typeof field.max === 'number' && bounded > field.max) bounded = field.max
+          coerced = bounded
+        } else if (field.type === 'select' || field.type === 'text' || field.type === 'path') {
+          coerced = typeof rawVal === 'string' ? rawVal : String(rawVal)
+        }
+      }
+
+      if (JSON.stringify(nextStored[key]) !== JSON.stringify(coerced)) {
+        nextStored[key] = coerced
+        changedKeys.push(key)
+      }
+    }
+
+    writeJsonFile(settingsPath, nextStored)
+    const { values } = this.getAppSettings(appId)
+    return { values, changedKeys }
+  }
+
+  /* ---------------- Pending Upstream Plugin Upgrades (`state.json`) ---------------- */
+
+  getPendingUpgrade(appId: string): AppPendingUpgradeInfo | null {
+    if (!isValidAppId(appId)) return null
+    const state = this.readHostState()
+    const map = state.pendingUpgrades
+    if (!map || typeof map !== 'object') return null
+    const entry = map[appId]
+    if (!entry || typeof entry !== 'object') return null
+    if (
+      typeof entry.fromVersion !== 'string' ||
+      typeof entry.toVersion !== 'string' ||
+      typeof entry.packageName !== 'string' ||
+      typeof entry.upstreamDir !== 'string' ||
+      typeof entry.baselineCommit !== 'string'
+    ) {
+      return null
+    }
+    return {
+      fromVersion: entry.fromVersion,
+      toVersion: entry.toVersion,
+      packageName: entry.packageName,
+      upstreamDir: entry.upstreamDir,
+      baselineCommit: entry.baselineCommit,
+      detectedAt: typeof entry.detectedAt === 'string' ? entry.detectedAt : new Date().toISOString(),
+      changedFiles: Array.isArray(entry.changedFiles)
+        ? entry.changedFiles.filter((f): f is string => typeof f === 'string')
+        : [],
+      ...(entry.dismissed === true ? { dismissed: true } : {}),
+    }
+  }
+
+  setPendingUpgrade(appId: string, info: AppPendingUpgradeInfo | null): void {
+    if (!isValidAppId(appId)) return
+    this.ensureDataDirs()
+    const prev = this.readHostState()
+    const nextMap: Record<string, AppPendingUpgradeInfo> = {
+      ...(prev.pendingUpgrades && typeof prev.pendingUpgrades === 'object'
+        ? prev.pendingUpgrades
+        : {}),
+    }
+    if (info === null) {
+      if (!Object.hasOwn(nextMap, appId)) return
+      delete nextMap[appId]
+    } else {
+      nextMap[appId] = info
+    }
+    writeJsonFile(this.statePath, {
+      ...prev,
+      pendingUpgrades: nextMap,
+      updatedAt: new Date().toISOString(),
+    })
+  }
+
+  dismissPendingUpgrade(appId: string): AppPendingUpgradeInfo | null {
+    const existing = this.getPendingUpgrade(appId)
+    if (!existing) return null
+    const updated: AppPendingUpgradeInfo = { ...existing, dismissed: true }
+    this.setPendingUpgrade(appId, updated)
+    return updated
   }
 
   /* ---------------- Capabilities & CUA Policy ---------------- */
@@ -2184,6 +2357,7 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
 
     const { iconSvg, iconDataUrl } = this.readIconPreview(appDir, manifest.icon)
     const fallbackTime = new Date(0).toISOString()
+    const pendingUpgrade = this.getPendingUpgrade(manifest.id)
     return {
       id: manifest.id,
       name: manifest.name,
@@ -2192,6 +2366,7 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       icon: manifest.icon,
       iconSvg,
       iconDataUrl,
+      ...(manifest.packageName ? { packageName: manifest.packageName } : {}),
       appDir,
       bundlePath,
       bundleInstalled,
@@ -2214,6 +2389,9 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       ...(manifest.provides?.actions?.length
         ? { exposedActions: manifest.provides.actions }
         : {}),
+      ...(manifest.settings?.length ? { settingsSchema: manifest.settings } : {}),
+      ...(manifest.settingsEntry ? { settingsEntry: manifest.settingsEntry } : {}),
+      ...(pendingUpgrade ? { pendingUpgrade } : { pendingUpgrade: null }),
     }
   }
 
@@ -2325,9 +2503,10 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       this.writeSessionTags(tags)
     }
 
-    // Remove centralized hotkey bindings & capability policy overlay for this app
+    // Remove centralized hotkey bindings, capability policy overlay, & pending upgrade record for this app
     this.removeHotkeysForApp(appId)
     this.deleteAppCapabilityPolicyOverride(appId)
+    this.setPendingUpgrade(appId, null)
 
     // Optionally remove source directory
     if (options?.removeFiles) {

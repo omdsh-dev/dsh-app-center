@@ -48,6 +48,7 @@ const requiredFiles = [
   'tsconfig.client.json',
   'cordis.patch.yml',
   'index.js',
+  'app-plugin.js',
   'client.js',
   'build-panel.js',
   'typert.host.js',
@@ -69,6 +70,8 @@ const requiredFiles = [
   'src/host/index.ts',
   'src/host/services.ts',
   'src/host/app-capabilities.ts',
+  'src/host/plugin-sync.ts',
+  'src/host/app-plugin.ts',
   'src/host/registry.ts',
   'src/host/packager.ts',
   'src/host/bridge.ts',
@@ -158,6 +161,7 @@ if (pkg !== undefined) {
   const exportTargets = {
     '.': './index.js',
     './client': './client.js',
+    './app-plugin': './app-plugin.js',
     './typert': './typert.host.js',
     './remote': './typert.remote-client.js',
     './icon': './icon.svg',
@@ -738,6 +742,8 @@ for (const token of [
   'HostScreenshotActionSpec',
   'ScreenshotActionItem',
   'LiveSessionsPayload',
+  'AppPendingUpgradeInfo',
+  'AppSettingField',
   'AppCenterStreamEvent',
 ]) {
   check(sharedTypes.includes(token), 'src/shared/types.ts must export/declare ' + token)
@@ -747,6 +753,11 @@ const typertSrc = read('src/shared/typert.ts')
 for (const token of [
   'TYPERT_REMOTE',
   'TYPERT',
+  'appCenterApps/getAppSettings',
+  'appCenterApps/updateAppSettings',
+  'appCenterApps/startUpgradeApp',
+  'appCenterApps/resetAppToUpstream',
+  'appCenterApps/dismissPendingUpgrade',
   'appCenterCapabilities/listCatalog',
   'appCenterCapabilities/listCapabilities',
   'appCenterCapabilities/getCapabilitySchema',
@@ -838,6 +849,7 @@ for (const [swiftFile, binFile, hashFile] of [
 /* ---------------- Syntax Check ---------------- */
 for (const file of [
   'index.js',
+  'app-plugin.js',
   'client.js',
   'build-panel.js',
   'typert.host.js',

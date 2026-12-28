@@ -509,6 +509,37 @@ export interface CapabilityInvokeResult {
     result?: unknown;
     error?: string;
 }
+export type AppSettingFieldType = 'boolean' | 'select' | 'text' | 'number' | 'path';
+export interface AppSettingOption {
+    value: string;
+    label: string;
+    description?: string;
+}
+export interface AppSettingField {
+    key: string;
+    type: AppSettingFieldType;
+    label: string;
+    description?: string;
+    group?: string;
+    default?: boolean | string | number;
+    placeholder?: string;
+    options?: AppSettingOption[];
+    min?: number;
+    max?: number;
+    step?: number;
+    pathKind?: 'directory' | 'file';
+    secret?: boolean;
+}
+export interface AppPendingUpgradeInfo {
+    fromVersion: string;
+    toVersion: string;
+    packageName: string;
+    upstreamDir: string;
+    baselineCommit: string;
+    detectedAt: string;
+    changedFiles: string[];
+    dismissed?: boolean;
+}
 export interface AppManifestV2 {
     schemaVersion: 1 | 2;
     id: string;
@@ -516,6 +547,7 @@ export interface AppManifestV2 {
     description: string;
     version: string;
     icon: string;
+    packageName?: string;
     displayMode?: AppDisplayMode;
     hasMainView?: boolean;
     source?: AppSourceMetadata;
@@ -530,6 +562,8 @@ export interface AppManifestV2 {
         cuaPolicy?: CuaPolicy;
     };
     provides?: AppProvidesConfig;
+    settings?: AppSettingField[];
+    settingsEntry?: string;
 }
 export type AppSessionRole = 'build' | 'runtime';
 export interface AppSessionInfo {
@@ -688,6 +722,7 @@ export interface AppSummary {
     icon: string;
     iconSvg?: string;
     iconDataUrl?: string;
+    packageName?: string;
     appDir: string;
     bundlePath: string;
     bundleInstalled: boolean;
@@ -708,6 +743,9 @@ export interface AppSummary {
     runtimeSessionCount: number;
     runningSessionCount: number;
     exposedActions?: AppProvidedAction[];
+    settingsSchema?: AppSettingField[];
+    settingsEntry?: string;
+    pendingUpgrade?: AppPendingUpgradeInfo | null;
 }
 export interface AppDetail {
     app: AppSummary;
@@ -998,10 +1036,53 @@ export interface InstallBuiltinAppRequest {
     overwrite?: boolean;
 }
 export interface PickLocalInstallPathRequest {
-    kind: 'directory' | 'archive';
+    kind: 'directory' | 'archive' | 'file';
 }
 export interface PickLocalInstallPathResult {
     path: string | null;
+}
+export interface GetAppSettingsRequest {
+    appId: string;
+}
+export interface GetAppSettingsResult {
+    appId: string;
+    schema: AppSettingField[];
+    values: Record<string, unknown>;
+    settingsEntry?: string;
+}
+export interface UpdateAppSettingsRequest {
+    appId: string;
+    values: Record<string, unknown>;
+}
+export interface UpdateAppSettingsResult {
+    appId: string;
+    values: Record<string, unknown>;
+}
+export interface StartUpgradeAppRequest {
+    appId: string;
+    mode?: UserMode;
+}
+export interface StartUpgradeAppResult {
+    sessionId: string;
+    presetId: string;
+    appId: string;
+    fromVersion: string;
+    toVersion: string;
+}
+export interface ResetAppToUpstreamRequest {
+    appId: string;
+}
+export interface ResetAppToUpstreamResult {
+    app: AppSummary;
+    backupBranch?: string;
+    version: string;
+}
+export interface DismissPendingUpgradeRequest {
+    appId: string;
+}
+export interface DismissPendingUpgradeResult {
+    ok: true;
+    appId: string;
 }
 export interface ListCapabilityCatalogRequest {
     includeDisabled?: boolean;
@@ -1271,7 +1352,7 @@ export declare const APP_CENTER_MODE_STORAGE_KEY = "dsh-app-center.mode.v1";
 export declare const APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY = "dsh-app-center.onboardingVersion.v1";
 export declare const APP_CENTER_SKIP_VERIFY_STORAGE_KEY = "dsh-app-center.skipSelfVerify.v1";
 export declare const APP_CENTER_AUTO_VERIFY_STORAGE_KEY = "dsh-app-center.autoVerify.v1";
-export declare const CURRENT_ONBOARDING_VERSION = 3;
+export declare const CURRENT_ONBOARDING_VERSION = 4;
 export declare const DEFAULT_LLM_MAX_CONCURRENCY = 20;
 export declare const MIN_LLM_MAX_CONCURRENCY = 1;
 export declare const MAX_LLM_MAX_CONCURRENCY = 100;
@@ -1295,3 +1376,4 @@ export declare function buildDshToolName(appId: string, actionName: string): str
  */
 export declare function buildSelfRuntimeToolName(appId: string, action: Pick<AppProvidedAction, 'name' | 'runtimeToolName'>): string;
 export declare function normalizeProvidesConfig(raw: unknown): AppProvidesConfig | undefined;
+export declare function normalizeAppSettingsSchema(raw: unknown): AppSettingField[] | undefined;

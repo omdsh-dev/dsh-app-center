@@ -15,7 +15,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { Context } from '@deepseek-ai/cordis'
 import { TypertGatewayService } from '@deepseek-ai/dsh-api-gateway'
@@ -48,7 +48,11 @@ import {
   assertSafePublicUrl,
   buildHelperInfoPlist,
   buildInfoPlist,
+  buildThreeWayUpgradePrompt,
   compareSemver,
+  defineAppPluginHost,
+  detectWorkingCopyModifications,
+  ensureAppBundleScaffolding,
   ensureRemoteVoiceCapabilities,
   extractSanitizedToolDetail,
   getVoiceStatus,
@@ -60,8 +64,12 @@ import {
   normalizeSvgForIcon,
   packageApp,
   packageAppById,
+  readUpstreamMeta,
+  resetAppToUpstream,
   resolveWorkflowTemplate,
+  syncPluginPackage,
   toDshToolJsonSchema,
+  UPSTREAM_META_FILENAME,
   parseGitHubLocation,
   parseNpmSpec,
   parseStrictJsonOutput,
@@ -2590,10 +2598,10 @@ test('v0.5 Pillar 5: Versioned Onboarding v2 & dynamic Better PTC / Better Ask s
     await cordisCtx.plugin({ name: 'dsh-app-center', apply })
     const settingsSvc = cordisCtx.get('appCenterSettings')
 
-    // Default state: onboardingCompletedVersion === 0, currentOnboardingVersion === 3, scopes default
+    // Default state: onboardingCompletedVersion === 0, currentOnboardingVersion === 4, scopes default
     const st0 = await settingsSvc.getState()
     assert.equal(st0.onboardingCompletedVersion, 0)
-    assert.equal(st0.currentOnboardingVersion, 3)
+    assert.equal(st0.currentOnboardingVersion, 4)
     assert.deepEqual(st0.pluginScopes, {
       betterPtc: 'app-center-only',
       betterAsk: 'app-center-only',
@@ -2610,11 +2618,11 @@ test('v0.5 Pillar 5: Versioned Onboarding v2 & dynamic Better PTC / Better Ask s
 
     // completeOnboarding switches betterPtc -> 'all', keeps betterAsk -> 'app-center-only' live!
     const doneRes = await settingsSvc.completeOnboarding({
-      version: 3,
+      version: 4,
       mode: 'ordinary',
       pluginScopes: { betterPtc: 'all', betterAsk: 'app-center-only' },
     })
-    assert.equal(doneRes.onboardingCompletedVersion, 3)
+    assert.equal(doneRes.onboardingCompletedVersion, 4)
     assert.equal(activePtcFilter, null)
     assert.equal(typeof activeAskFilter, 'function')
 
@@ -5437,7 +5445,7 @@ test('v0.7 Cordis + Typert + TypertGateway: 4 domain services, ctx.appCenter fac
       args: {},
       peer: viewerPeer,
     })
-    assert.equal(viewerState.currentOnboardingVersion, 3)
+    assert.equal(viewerState.currentOnboardingVersion, 4)
 
     // Non-owner is FORBIDDEN from calling mutating endpoint (setMode)
     await assert.rejects(
@@ -8801,6 +8809,411 @@ test('live-sessions filters build sessions + strict needsAttention, and declarat
     await cordisCtx.fiber.dispose()
     mockHelperServer.closeAllConnections?.()
     await new Promise((r) => mockHelperServer.close(r))
+    dirs.cleanup()
+  }
+})
+
+test('v0.11 Item 1: self-runtime PTC tool definitions preserve strict === identity between getAll and get, and invalidate on syncApp', async () => {
+  const dirs = makeTempDirs()
+  const includedSources = []
+  const mockTools = {
+    register: () => () => {},
+    include: (src) => {
+      includedSources.push(src)
+      return () => {
+        const idx = includedSources.indexOf(src)
+        if (idx >= 0) includedSources.splice(idx, 1)
+      }
+    },
+    notifyChange: () => {},
+  }
+  const cordisCtx = createCordisCtxWithMocks({ tools: mockTools })
+  let runtime = null
+
+  try {
+    const registry = new AppRegistry({
+      dataDir: dirs.dataDir,
+      applicationsDir: dirs.applicationsDir,
+      pluginRoot: PLUGIN_ROOT,
+    })
+    const draft = registry.createDraftApp({ idea: 'Self Runtime Cache Demo', name: 'Cache Demo' })
+    const appDir = draft.appDir
+    mkdirSync(join(appDir, 'handlers'), { recursive: true })
+    writeFileSync(
+      join(appDir, 'handlers', 'ping.mjs'),
+      'process.stdout.write(JSON.stringify({ ok: true, result: { pong: true } }) + "\\n")\n',
+      'utf8',
+    )
+    registry.writeManifest(draft.appId, {
+      ...draft.manifest,
+      provides: {
+        actions: [
+          {
+            name: 'ping',
+            description: 'Ping self-runtime tool',
+            mode: 'headless',
+            handler: 'handlers/ping.mjs',
+            readOnly: true,
+            exposeToSelfRuntime: true,
+            runtimeToolName: 'cache_demo_ping',
+            inputSchema: { type: 'object', properties: {} },
+          },
+        ],
+      },
+    })
+    registry.tagSession('sess-self-rt-1', draft.appId, 'runtime', 'ptc')
+
+    runtime = mountAppCenterServices(cordisCtx, { registry, skipCodesign: true })
+    await runtime.capabilities.syncAll()
+
+    // Find the self-runtime inclusion source (provides cache_demo_ping for sess-self-rt-1)
+    const scope = { id: 'sess-self-rt-1' }
+    const selfSrc = includedSources.find((s) =>
+      s.getAll(scope).some((t) => t.name === 'cache_demo_ping'),
+    )
+    assert.ok(selfSrc, 'self-runtime tool source must be included')
+
+    const allFirst = selfSrc.getAll(scope)
+    const gotFirst = selfSrc.get('cache_demo_ping', scope)
+    const gotSecond = selfSrc.get('cache_demo_ping', scope)
+    const allSecond = selfSrc.getAll(scope)
+
+    const toolFromAll = allFirst.find((t) => t.name === 'cache_demo_ping')
+    assert.ok(toolFromAll)
+    assert.strictEqual(gotFirst, toolFromAll, 'get() must return the exact === object as getAll()')
+    assert.strictEqual(gotSecond, toolFromAll, 'subsequent get() must keep === identity')
+    assert.strictEqual(allSecond[0], toolFromAll, 'subsequent getAll() must keep === identity')
+
+    // After syncApp(), cache must invalidate and return a new object that again keeps === identity
+    await runtime.capabilities.syncApp(draft.appId)
+    const allAfterSync = selfSrc.getAll(scope)
+    const gotAfterSync = selfSrc.get('cache_demo_ping', scope)
+    assert.notStrictEqual(allAfterSync[0], toolFromAll, 'syncApp() must invalidate cached tool object')
+    assert.strictEqual(gotAfterSync, allAfterSync[0], 'get() === getAll() must hold after invalidation')
+  } finally {
+    if (runtime) await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('v0.11 Item 4: Declarative app settings persistence, RPCs, Bridge /v1/settings, and WS settings:changed broadcast', async () => {
+  const dirs = makeTempDirs()
+  const cordisCtx = new Context()
+  let runtime = null
+
+  try {
+    const registry = new AppRegistry({
+      dataDir: dirs.dataDir,
+      applicationsDir: dirs.applicationsDir,
+      pluginRoot: PLUGIN_ROOT,
+    })
+    const draft = registry.createDraftApp({ idea: 'Settings Demo', name: 'Settings Demo' })
+    registry.writeManifest(draft.appId, {
+      ...draft.manifest,
+      packageName: 'dsh-app-settings-demo',
+      settingsEntry: 'ui/settings.html',
+      settings: [
+        { key: 'autoTag', type: 'boolean', label: 'Auto Tag', group: 'AI', default: true },
+        {
+          key: 'language',
+          type: 'select',
+          label: 'Language',
+          group: 'General',
+          default: 'zh',
+          options: [
+            { value: 'zh', label: '中文' },
+            { value: 'en', label: 'English' },
+          ],
+        },
+        { key: 'concurrency', type: 'number', label: 'Concurrency', min: 1, max: 6, step: 1, default: 2 },
+        { key: 'vaultPath', type: 'path', label: 'Vault Path', pathKind: 'directory', default: '~/Notes' },
+      ],
+    })
+
+    runtime = mountAppCenterServices(cordisCtx, { registry, skipCodesign: true })
+    const status = await runtime.bridge.start()
+
+    // 1. Summary exposes packageName, settingsSchema, settingsEntry
+    const detail = await runtime.apps.getApp({ appId: draft.appId })
+    assert.equal(detail.app.packageName, 'dsh-app-settings-demo')
+    assert.equal(detail.app.settingsEntry, 'ui/settings.html')
+    assert.equal(detail.app.settingsSchema?.length, 4)
+
+    // 2. Typert getAppSettings returns defaults before settings.json is written
+    const initial = await runtime.apps.getAppSettings({ appId: draft.appId })
+    assert.equal(initial.appId, draft.appId)
+    assert.equal(initial.settingsEntry, 'ui/settings.html')
+    assert.equal(initial.values.autoTag, true)
+    assert.equal(initial.values.language, 'zh')
+    assert.equal(initial.values.concurrency, 2)
+    assert.equal(initial.values.vaultPath, '~/Notes')
+
+    // 3. Connect SDK client & subscribe to settings.onChange over real Bridge WS
+    const sdk = createDSHApp({
+      httpUrl: status.httpUrl,
+      wsUrl: status.wsUrl,
+      appId: draft.appId,
+      appToken: draft.appToken,
+    })
+
+    const receivedUpdates = []
+    const gotWsPush = new Promise((resolveDone, rejectDone) => {
+      const timer = setTimeout(() => rejectDone(new Error('timed out waiting for settings:changed')), 4000)
+      const unsub = sdk.settings.onChange((values, meta) => {
+        receivedUpdates.push({ values, meta })
+        if (values.concurrency === 6) {
+          clearTimeout(timer)
+          unsub()
+          resolveDone()
+        }
+      })
+    })
+    // Brief settle so WS connects before RPC update
+    await new Promise((r) => setTimeout(r, 120))
+
+    // 4. updateAppSettings clamps number to max (99 -> 6), persists to data/settings.json, and pushes WS event
+    const updated = await runtime.apps.updateAppSettings({
+      appId: draft.appId,
+      values: { concurrency: 99, autoTag: false },
+    })
+    assert.equal(updated.values.concurrency, 6)
+    assert.equal(updated.values.autoTag, false)
+    assert.equal(updated.values.language, 'zh')
+    assert.equal(existsSync(join(draft.appDir, 'data', 'settings.json')), true)
+
+    await gotWsPush
+    assert.equal(receivedUpdates.length >= 1, true)
+    assert.deepEqual(receivedUpdates[0].meta.changedKeys.sort(), ['autoTag', 'concurrency'])
+
+    // 5. SDK settings.get & settings.set round-trip over Bridge /v1/settings
+    const sdkRead = await sdk.settings.get()
+    assert.equal(sdkRead.concurrency, 6)
+    assert.equal(await sdk.settings.get('autoTag'), false)
+
+    const sdkSet = await sdk.settings.set({ language: 'en', vaultPath: '/tmp/my-vault' })
+    assert.equal(sdkSet.language, 'en')
+    assert.equal(sdkSet.vaultPath, '/tmp/my-vault')
+
+    const persisted = JSON.parse(readFileSync(join(draft.appDir, 'data', 'settings.json'), 'utf8'))
+    assert.equal(persisted.language, 'en')
+    assert.equal(persisted.vaultPath, '/tmp/my-vault')
+  } finally {
+    if (runtime) await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('v0.11 Smooth Upgrade & Independent Plugin Sync: clean fast-forward, customized pendingUpgrade, AI 3-way merge, backup/reset, dismiss, and pluginManager lifecycle', async () => {
+  const dirs = makeTempDirs()
+  const upstreamRoot = mkdtempSync(join(tmpdir(), 'dsh-upstream-pkgs-'))
+  const installedBundles = []
+  const removedBundles = []
+  const createdSessions = []
+  const sentPrompts = []
+
+  const mockPluginManager = {
+    listBundles: async () =>
+      installedBundles.map((spec) => {
+        const dir = spec.replace(/^link:/, '')
+        try {
+          const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+          return { name: pkg.name, spec }
+        } catch {
+          return { name: spec, spec }
+        }
+      }),
+    installBundle: async (spec) => {
+      installedBundles.push(spec)
+    },
+    removeBundle: async (pkgName) => {
+      removedBundles.push(pkgName)
+    },
+  }
+  const mockSessionController = {
+    create: async (req) => {
+      const id = `sess-upgrade-${createdSessions.length + 1}`
+      createdSessions.push({ id, ...req })
+      return { sessionId: id }
+    },
+    prompt: async (req) => {
+      sentPrompts.push(req)
+      return { ok: true }
+    },
+    list: async () => [],
+    cancel: async () => {},
+    state: async () => ({ running: false }),
+  }
+
+  const cordisCtx = createCordisCtxWithMocks({
+    pluginManager: mockPluginManager,
+    sessionController: mockSessionController,
+  })
+  let runtime = null
+
+  const writeUpstreamRelease = (dirName, version, mainJsBody) => {
+    const dir = join(upstreamRoot, dirName)
+    mkdirSync(join(dir, 'src'), { recursive: true })
+    mkdirSync(join(dir, 'ui', 'dist'), { recursive: true })
+    writeFileSync(
+      join(dir, 'app.json'),
+      JSON.stringify(
+        {
+          schemaVersion: 2,
+          id: 'sync-demo',
+          name: 'Sync Demo',
+          description: `Sync Demo v${version}`,
+          version,
+          packageName: 'dsh-app-sync-demo',
+          icon: 'icon.svg',
+          displayMode: 'sidebar',
+          hasMainView: true,
+          runtime: { type: 'native-shell', entry: 'ui/index.html' },
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    )
+    writeFileSync(join(dir, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"></svg>', 'utf8')
+    writeFileSync(join(dir, 'ui', 'index.html'), '<!doctype html><html><body>hi</body></html>', 'utf8')
+    writeFileSync(join(dir, 'ui', 'dist', 'main.js'), mainJsBody, 'utf8')
+    writeFileSync(join(dir, 'src', 'main.ts'), mainJsBody, 'utf8')
+    return dir
+  }
+
+  try {
+    const registry = new AppRegistry({
+      dataDir: dirs.dataDir,
+      applicationsDir: dirs.applicationsDir,
+      pluginRoot: PLUGIN_ROOT,
+    })
+    runtime = mountAppCenterServices(cordisCtx, { registry, skipCodesign: true })
+
+    const v1Dir = writeUpstreamRelease('v1', '1.0.0', 'export const VER = "1.0.0"\n')
+    const v2Dir = writeUpstreamRelease('v2', '1.1.0', 'export const VER = "1.1.0"\nexport const NEW_FEAT = true\n')
+    const v3Dir = writeUpstreamRelease('v3', '1.2.0', 'export const VER = "1.2.0"\nexport const NEW_FEAT = true\nexport const V3 = 3\n')
+
+    // 1. defineAppPluginHost registers v1.0.0 via ctx.appCenter.registerAppPlugin
+    const pluginV1 = defineAppPluginHost({
+      packageName: 'dsh-app-sync-demo',
+      appId: 'sync-demo',
+      appDir: pathToFileURL(v1Dir),
+      version: '1.0.0',
+      name: 'Sync Demo',
+    })
+    assert.equal(pluginV1.name, 'dsh-app-sync-demo')
+    assert.deepEqual(pluginV1.inject, ['appCenter'])
+
+    const r1 = await runtime.appCenter.registerAppPlugin({
+      packageName: 'dsh-app-sync-demo',
+      appId: 'sync-demo',
+      upstreamDir: v1Dir,
+      version: '1.0.0',
+      name: 'Sync Demo',
+    })
+    assert.equal(r1.status, 'installed')
+    assert.equal(r1.version, '1.0.0')
+    assert.ok(r1.baselineCommit)
+
+    const appDir = registry.getAppDir('sync-demo')
+    assert.equal(existsSync(join(appDir, '.git')), true)
+    assert.equal(existsSync(join(appDir, UPSTREAM_META_FILENAME)), true)
+    assert.equal(readFileSync(join(appDir, '.gitignore'), 'utf8').includes('data/'), true)
+
+    // Add user runtime data under data/ (MUST survive all fast-forwards and resets)
+    mkdirSync(join(appDir, 'data'), { recursive: true })
+    writeFileSync(join(appDir, 'data', 'user-notes.json'), JSON.stringify({ keep: 'precious' }), 'utf8')
+    assert.equal(detectWorkingCopyModifications(appDir, r1.baselineCommit).dirty, false)
+
+    // 2. Unmodified working copy -> v1.1.0 silently fast-forwards while preserving data/
+    const r2 = await runtime.appCenter.registerAppPlugin({
+      packageName: 'dsh-app-sync-demo',
+      appId: 'sync-demo',
+      upstreamDir: v2Dir,
+      version: '1.1.0',
+    })
+    assert.equal(r2.status, 'fast-forwarded')
+    assert.equal(r2.fromVersion, '1.0.0')
+    assert.equal(r2.toVersion, '1.1.0')
+    assert.equal(readFileSync(join(appDir, 'src', 'main.ts'), 'utf8').includes('1.1.0'), true)
+    assert.equal(JSON.parse(readFileSync(join(appDir, 'data', 'user-notes.json'), 'utf8')).keep, 'precious')
+    assert.equal(registry.getPendingUpgrade('sync-demo'), null)
+
+    // 3. User customizes src/main.ts -> v1.2.0 MUST NOT overwrite, records pendingUpgrade
+    writeFileSync(
+      join(appDir, 'src', 'main.ts'),
+      'export const VER = "1.1.0"\nexport const USER_CUSTOM = "my-theme"\n',
+      'utf8',
+    )
+    const r3 = await runtime.appCenter.registerAppPlugin({
+      packageName: 'dsh-app-sync-demo',
+      appId: 'sync-demo',
+      upstreamDir: v3Dir,
+      version: '1.2.0',
+    })
+    assert.equal(r3.status, 'pending-upgrade')
+    assert.equal(r3.pendingUpgrade?.fromVersion, '1.1.0')
+    assert.equal(r3.pendingUpgrade?.toVersion, '1.2.0')
+    assert.equal(r3.pendingUpgrade?.changedFiles.includes('src/main.ts'), true)
+    assert.equal(
+      readFileSync(join(appDir, 'src', 'main.ts'), 'utf8').includes('USER_CUSTOM'),
+      true,
+      'customized file must NOT be overwritten',
+    )
+
+    const detailPending = await runtime.apps.getApp({ appId: 'sync-demo' })
+    assert.equal(detailPending.app.pendingUpgrade?.toVersion, '1.2.0')
+    assert.equal(detailPending.app.pendingUpgrade?.dismissed, undefined)
+
+    // 4. dismissPendingUpgrade sets dismissed=true
+    const dismissRes = await runtime.apps.dismissPendingUpgrade({ appId: 'sync-demo' })
+    assert.equal(dismissRes.ok, true)
+    assert.equal(registry.getPendingUpgrade('sync-demo')?.dismissed, true)
+
+    // 5. startUpgradeApp creates a 3-way merge build session containing user diff + upstream diff
+    const upgradeSession = await runtime.apps.startUpgradeApp({ appId: 'sync-demo' })
+    assert.equal(upgradeSession.appId, 'sync-demo')
+    assert.equal(upgradeSession.fromVersion, '1.1.0')
+    assert.equal(upgradeSession.toVersion, '1.2.0')
+    assert.ok(upgradeSession.sessionId)
+    await new Promise((r) => setTimeout(r, 30))
+    const promptText = sentPrompts.at(-1)?.content?.[0]?.text ?? ''
+    assert.equal(promptText.includes('USER_CUSTOM'), true, '3-way prompt must include user diff')
+    assert.equal(promptText.includes('V3 = 3'), true, '3-way prompt must include upstream diff')
+
+    // 6. resetAppToUpstream creates backup/before-upgrade-* branch, resets to v1.2.0, preserves data/, clears pendingUpgrade
+    const resetRes = await runtime.apps.resetAppToUpstream({ appId: 'sync-demo' })
+    assert.equal(resetRes.version, '1.2.0')
+    assert.ok(resetRes.backupBranch?.startsWith('backup/before-upgrade-'))
+    assert.equal(resetRes.app.pendingUpgrade, null)
+    assert.equal(readFileSync(join(appDir, 'src', 'main.ts'), 'utf8').includes('V3 = 3'), true)
+    assert.equal(JSON.parse(readFileSync(join(appDir, 'data', 'user-notes.json'), 'utf8')).keep, 'precious')
+
+    // Verify backup branch still holds the user's customization in git history
+    const backupFile = spawnSync('git', ['show', `${resetRes.backupBranch}:src/main.ts`], {
+      cwd: appDir,
+      encoding: 'utf8',
+    })
+    assert.equal(backupFile.status, 0)
+    assert.equal(backupFile.stdout.includes('USER_CUSTOM'), true)
+
+    // 7. Local created app scaffolds DSH bundle & calls pluginManager.installBundle('link:...') / removeBundle on delete
+    const created = await runtime.builds.startCreate({ idea: 'Local Bundle App', name: 'Bundle App' })
+    assert.equal(installedBundles.some((s) => s.startsWith('link:') && s.includes(created.appId)), true)
+    const createdDir = registry.getAppDir(created.appId)
+    assert.equal(existsSync(join(createdDir, 'cordis.patch.yml')), true)
+    assert.equal(existsSync(join(createdDir, 'plugin-host.js')), true)
+    assert.equal(existsSync(join(createdDir, 'plugin-client.js')), true)
+    assert.equal(existsSync(join(createdDir, 'locale', 'zh.json')), true)
+
+    await runtime.apps.deleteApp({ appId: created.appId, removeFiles: true })
+    assert.equal(removedBundles.includes(`dsh-app-${created.appId}`), true)
+  } finally {
+    if (runtime) await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    rmSync(upstreamRoot, { recursive: true, force: true })
     dirs.cleanup()
   }
 })

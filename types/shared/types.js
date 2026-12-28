@@ -32,7 +32,7 @@ var APP_CENTER_MODE_STORAGE_KEY = "dsh-app-center.mode.v1";
 var APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY = "dsh-app-center.onboardingVersion.v1";
 var APP_CENTER_SKIP_VERIFY_STORAGE_KEY = "dsh-app-center.skipSelfVerify.v1";
 var APP_CENTER_AUTO_VERIFY_STORAGE_KEY = "dsh-app-center.autoVerify.v1";
-var CURRENT_ONBOARDING_VERSION = 3;
+var CURRENT_ONBOARDING_VERSION = 4;
 var DEFAULT_LLM_MAX_CONCURRENCY = 20;
 var MIN_LLM_MAX_CONCURRENCY = 1;
 var MAX_LLM_MAX_CONCURRENCY = 100;
@@ -210,6 +210,67 @@ function normalizeProvidesConfig(raw) {
   }
   return actions.length > 0 ? { actions } : void 0;
 }
+var SETTING_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+function normalizeAppSettingsSchema(raw) {
+  if (!Array.isArray(raw)) return void 0;
+  const fields = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item;
+    const key = typeof rec.key === "string" ? rec.key.trim() : "";
+    if (!key || !SETTING_KEY_PATTERN.test(key) || seen.has(key)) continue;
+    const type = rec.type === "boolean" || rec.type === "select" || rec.type === "text" || rec.type === "number" || rec.type === "path" ? rec.type : null;
+    if (!type) continue;
+    const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : key;
+    const description = typeof rec.description === "string" && rec.description.trim() ? rec.description.trim() : void 0;
+    const group = typeof rec.group === "string" && rec.group.trim() ? rec.group.trim() : void 0;
+    const placeholder = typeof rec.placeholder === "string" && rec.placeholder.trim() ? rec.placeholder.trim() : void 0;
+    const defaultVal = typeof rec.default === "boolean" || typeof rec.default === "string" || typeof rec.default === "number" && Number.isFinite(rec.default) ? rec.default : void 0;
+    let options;
+    if (Array.isArray(rec.options)) {
+      const cleanOpts = [];
+      const seenOpt = /* @__PURE__ */ new Set();
+      for (const opt of rec.options) {
+        if (!opt || typeof opt !== "object" || Array.isArray(opt)) continue;
+        const o = opt;
+        const val = typeof o.value === "string" ? o.value : "";
+        if (!val || seenOpt.has(val)) continue;
+        seenOpt.add(val);
+        const optLabel = typeof o.label === "string" && o.label.trim() ? o.label.trim() : val;
+        const optDesc = typeof o.description === "string" && o.description.trim() ? o.description.trim() : void 0;
+        cleanOpts.push({
+          value: val,
+          label: optLabel,
+          ...optDesc ? { description: optDesc } : {}
+        });
+      }
+      if (cleanOpts.length > 0) options = cleanOpts;
+    }
+    const min = typeof rec.min === "number" && Number.isFinite(rec.min) ? rec.min : void 0;
+    const max = typeof rec.max === "number" && Number.isFinite(rec.max) ? rec.max : void 0;
+    const step = typeof rec.step === "number" && Number.isFinite(rec.step) && rec.step > 0 ? rec.step : void 0;
+    const pathKind = rec.pathKind === "directory" || rec.pathKind === "file" ? rec.pathKind : void 0;
+    const secret = rec.secret === true ? true : void 0;
+    seen.add(key);
+    fields.push({
+      key,
+      type,
+      label,
+      ...description ? { description } : {},
+      ...group ? { group } : {},
+      ...defaultVal !== void 0 ? { default: defaultVal } : {},
+      ...placeholder ? { placeholder } : {},
+      ...options ? { options } : {},
+      ...min !== void 0 ? { min } : {},
+      ...max !== void 0 ? { max } : {},
+      ...step !== void 0 ? { step } : {},
+      ...pathKind ? { pathKind } : {},
+      ...secret ? { secret: true } : {}
+    });
+  }
+  return fields.length > 0 ? fields : void 0;
+}
 export {
   ALL_APP_CAPABILITIES,
   ALL_HOTKEY_INPUT_SOURCES,
@@ -231,6 +292,7 @@ export {
   buildDshToolName,
   buildSelfRuntimeToolName,
   deriveHasMainView,
+  normalizeAppSettingsSchema,
   normalizeCapabilities,
   normalizeLlmMaxConcurrency,
   normalizePluginScopes,

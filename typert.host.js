@@ -297,6 +297,37 @@ var BridgeStatusInfoSchema = z.object({
   startedAt: z.string(),
   runtimeFile: z.string()
 }).describe("Local loopback Capability Bridge server status.");
+var AppSettingFieldTypeSchema = z.enum(["boolean", "select", "text", "number", "path"]).describe("Declarative app setting input field type.");
+var AppSettingOptionSchema = z.object({
+  value: z.string().describe("Option value persisted to settings.json."),
+  label: z.string().describe("Human-readable option label."),
+  description: z.string().optional().describe("Optional option helper description.")
+}).describe("One selectable option for a select setting field.");
+var AppSettingFieldSchema = z.object({
+  key: z.string().min(1).describe("Stable setting key persisted in data/settings.json."),
+  type: AppSettingFieldTypeSchema,
+  label: z.string().min(1).describe("Human-readable setting label."),
+  description: z.string().optional().describe("Optional helper text explaining the setting."),
+  group: z.string().optional().describe("Optional UI section group name."),
+  default: z.union([z.boolean(), z.string(), z.number()]).optional().describe("Default value when unset."),
+  placeholder: z.string().optional().describe("Optional input placeholder."),
+  options: z.array(AppSettingOptionSchema).optional().describe("Choices when type is select."),
+  min: z.number().optional().describe("Minimum numeric bound when type is number."),
+  max: z.number().optional().describe("Maximum numeric bound when type is number."),
+  step: z.number().positive().optional().describe("Numeric step increment when type is number."),
+  pathKind: z.enum(["directory", "file"]).optional().describe("Picker mode when type is path."),
+  secret: z.boolean().optional().describe("Render text input masked as a password/secret field.")
+}).describe("One declarative setting field declared in app.json settings.");
+var AppPendingUpgradeInfoSchema = z.object({
+  fromVersion: z.string().describe("Previously synced upstream baseline version."),
+  toVersion: z.string().describe("New upstream package version awaiting merge or reset."),
+  packageName: z.string().describe("Upstream NPM / DSH plugin package name."),
+  upstreamDir: z.string().describe("Filesystem path to the immutable upstream app payload."),
+  baselineCommit: z.string().describe("Git commit SHA of the last synced upstream baseline."),
+  detectedAt: z.string().describe("ISO-8601 timestamp when the upgrade conflict was detected."),
+  changedFiles: z.array(z.string()).describe("User-modified or untracked files preventing fast-forward sync."),
+  dismissed: z.boolean().optional().describe("True when user chose to snooze/dismiss the upgrade banner.")
+}).describe("Pending upstream plugin upgrade metadata for a user-customized app working copy.");
 var AppSummarySchema = z.object({
   id: z.string().describe("Unique app identifier."),
   name: z.string().describe("Display name."),
@@ -305,6 +336,7 @@ var AppSummarySchema = z.object({
   icon: z.string().describe("Icon filename relative to appDir."),
   iconSvg: z.string().optional(),
   iconDataUrl: z.string().optional(),
+  packageName: z.string().optional().describe("Optional DSH plugin / NPM package name for this app."),
   appDir: z.string(),
   bundlePath: z.string(),
   bundleInstalled: z.boolean(),
@@ -324,7 +356,10 @@ var AppSummarySchema = z.object({
   buildSessionCount: z.number(),
   runtimeSessionCount: z.number(),
   runningSessionCount: z.number(),
-  exposedActions: z.array(AppProvidedActionSchema).optional()
+  exposedActions: z.array(AppProvidedActionSchema).optional(),
+  settingsSchema: z.array(AppSettingFieldSchema).optional(),
+  settingsEntry: z.string().optional(),
+  pendingUpgrade: AppPendingUpgradeInfoSchema.nullable().optional()
 }).describe("Summary representation of an installed App Center application.");
 var AppManifestV2Schema = z.object({
   schemaVersion: z.union([z.literal(1), z.literal(2)]),
@@ -333,6 +368,7 @@ var AppManifestV2Schema = z.object({
   description: z.string(),
   version: z.string(),
   icon: z.string(),
+  packageName: z.string().optional(),
   displayMode: AppDisplayModeSchema.optional(),
   hasMainView: z.boolean().optional(),
   source: AppSourceMetadataSchema.optional(),
@@ -344,7 +380,9 @@ var AppManifestV2Schema = z.object({
   runtime: z.record(z.string(), z.unknown()).optional(),
   capabilities: PartialAppCapabilitiesSchema.optional(),
   permissions: z.object({ cuaPolicy: CuaPolicySchema.optional() }).optional(),
-  provides: AppProvidesConfigSchema.optional()
+  provides: AppProvidesConfigSchema.optional(),
+  settings: z.array(AppSettingFieldSchema).optional(),
+  settingsEntry: z.string().optional()
 }).describe("Parsed app.json manifest for an App Center application.");
 var AppSessionInfoSchema = z.object({
   id: z.string(),
@@ -638,9 +676,52 @@ var InstallBuiltinAppRequestSchema = z.object({
   overwrite: z.boolean().optional()
 });
 var PickLocalInstallPathRequestSchema = z.object({
-  kind: z.enum(["directory", "archive"]).describe("Whether to pick a folder or archive file.")
+  kind: z.enum(["directory", "archive", "file"]).describe("Whether to pick a folder, archive file, or regular file.")
 });
 var PickLocalInstallPathResultSchema = z.object({ path: z.string().nullable() });
+var GetAppSettingsRequestSchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier.")
+});
+var GetAppSettingsResultSchema = z.object({
+  appId: z.string(),
+  schema: z.array(AppSettingFieldSchema),
+  values: z.record(z.string(), z.unknown()),
+  settingsEntry: z.string().optional()
+});
+var UpdateAppSettingsRequestSchema = z.object({
+  appId: z.string().min(1).describe("Target app identifier."),
+  values: z.record(z.string(), z.unknown()).describe("Partial settings values patch to merge and persist.")
+});
+var UpdateAppSettingsResultSchema = z.object({
+  appId: z.string(),
+  values: z.record(z.string(), z.unknown())
+});
+var StartUpgradeAppRequestSchema = z.object({
+  appId: z.string().min(1).describe("Customized app identifier with a pending upstream upgrade."),
+  mode: UserModeSchema.optional()
+});
+var StartUpgradeAppResultSchema = z.object({
+  sessionId: z.string(),
+  presetId: z.string(),
+  appId: z.string(),
+  fromVersion: z.string(),
+  toVersion: z.string()
+});
+var ResetAppToUpstreamRequestSchema = z.object({
+  appId: z.string().min(1).describe("App identifier to backup and reset to the latest upstream release.")
+});
+var ResetAppToUpstreamResultSchema = z.object({
+  app: AppSummarySchema,
+  backupBranch: z.string().optional(),
+  version: z.string()
+});
+var DismissPendingUpgradeRequestSchema = z.object({
+  appId: z.string().min(1).describe("App identifier whose pending upgrade banner should be dismissed.")
+});
+var DismissPendingUpgradeResultSchema = z.object({
+  ok: z.literal(true),
+  appId: z.string()
+});
 var ListCapabilityCatalogRequestSchema = z.object({
   includeDisabled: z.boolean().optional().describe("Owner-only: include capabilities where allowPlugins is false.")
 });
@@ -1047,9 +1128,44 @@ var APP_CENTER_REMOTE_SPEC = {
     "appCenterApps/pickLocalInstallPath": unaryWithRequest(
       "appCenterApps",
       "pickLocalInstallPath",
-      "Open macOS file/folder picker for local app installation.",
+      "Open macOS file/folder picker for local app installation or path settings.",
       PickLocalInstallPathRequestSchema,
       PickLocalInstallPathResultSchema
+    ),
+    "appCenterApps/getAppSettings": unaryWithRequest(
+      "appCenterApps",
+      "getAppSettings",
+      "Get declarative settings schema and merged persisted values for an app.",
+      GetAppSettingsRequestSchema,
+      GetAppSettingsResultSchema
+    ),
+    "appCenterApps/updateAppSettings": unaryWithRequest(
+      "appCenterApps",
+      "updateAppSettings",
+      "Merge and persist declarative settings values for an app and broadcast settings:changed.",
+      UpdateAppSettingsRequestSchema,
+      UpdateAppSettingsResultSchema
+    ),
+    "appCenterApps/startUpgradeApp": unaryWithRequest(
+      "appCenterApps",
+      "startUpgradeApp",
+      "Start a 3-way AI merge build session to smoothly upgrade a customized app working copy.",
+      StartUpgradeAppRequestSchema,
+      StartUpgradeAppResultSchema
+    ),
+    "appCenterApps/resetAppToUpstream": unaryWithRequest(
+      "appCenterApps",
+      "resetAppToUpstream",
+      "Backup user changes to a git branch and reset an app working copy to the latest upstream release.",
+      ResetAppToUpstreamRequestSchema,
+      ResetAppToUpstreamResultSchema
+    ),
+    "appCenterApps/dismissPendingUpgrade": unaryWithRequest(
+      "appCenterApps",
+      "dismissPendingUpgrade",
+      "Dismiss/snooze the pending upstream upgrade banner for an app.",
+      DismissPendingUpgradeRequestSchema,
+      DismissPendingUpgradeResultSchema
     ),
     // Domain 5: appCenterCapabilities (Unified Plugin & Policy Capability API)
     "appCenterCapabilities/listCatalog": unaryWithRequest(
@@ -1340,7 +1456,8 @@ var APP_CENTER_PACKAGE_MODEL = {
         { kind: "method", name: "completeLlm", signature: "completeLlm(options: DirectLlmRequestOptions): Promise<DirectLlmCompleteResult>", summary: "Execute a stateless direct LLM completion via the global concurrency queue." },
         { kind: "method", name: "streamLlm", signature: "streamLlm(options: DirectLlmRequestOptions, onChunk?: (chunk: Record<string, unknown>) => void): Promise<DirectLlmCompleteResult>", summary: "Execute a stateless streaming LLM completion via the global concurrency queue." },
         { kind: "method", name: "registerInstallSourceProvider", signature: "registerInstallSourceProvider(provider: InstallSourceProvider): () => void", summary: "Register a third-party external app installation source provider." },
-        { kind: "method", name: "registerLifecycleHook", signature: "registerLifecycleHook(hook: AppLifecycleHook): () => void", summary: "Register a lifecycle hook observing app install, update, launch, and delete." }
+        { kind: "method", name: "registerLifecycleHook", signature: "registerLifecycleHook(hook: AppLifecycleHook): () => void", summary: "Register a lifecycle hook observing app install, update, launch, and delete." },
+        { kind: "method", name: "registerAppPlugin", signature: "registerAppPlugin(spec: AppPluginRegistrationSpec): Promise<SyncPluginPackageResult>", summary: "Register an independent DSH APP plugin bundle and synchronize its editable working copy." }
       ],
       types: []
     },
@@ -1438,6 +1555,8 @@ var TYPERT = {
     { name: "AppSummary", create: () => AppSummarySchema },
     { name: "AppDetail", create: () => AppDetailSchema },
     { name: "AppManifestV2", create: () => AppManifestV2Schema },
+    { name: "AppSettingField", create: () => AppSettingFieldSchema },
+    { name: "AppPendingUpgradeInfo", create: () => AppPendingUpgradeInfoSchema },
     { name: "AppProvidedAction", create: () => AppProvidedActionSchema },
     { name: "ExposedCapabilityInfo", create: () => ExposedCapabilityInfoSchema },
     { name: "AppCapabilityCatalogEntry", create: () => AppCapabilityCatalogEntrySchema },

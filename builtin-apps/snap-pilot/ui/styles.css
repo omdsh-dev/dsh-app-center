@@ -156,6 +156,8 @@ html, body, #root, #floating-root {
 
 button {
   font-family: inherit;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .dsh-num {
@@ -215,10 +217,25 @@ button {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 20px;
+  gap: 18px;
+  padding: 24px;
   cursor: move;
   user-select: none;
+}
+
+.sp-empty-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.sp-empty-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ui-ink-1);
 }
 
 .sp-empty-actions {
@@ -230,9 +247,10 @@ button {
 }
 
 .sp-empty-hint {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--ui-ink-3);
   text-align: center;
+  line-height: 20px;
 }
 
 .sp-btn {
@@ -363,8 +381,8 @@ button {
 .sp-inline-text-input:focus,
 .sp-inline-text-input:focus-visible {
   border: 0;
-  outline: none;
-  box-shadow: none;
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 .sp-crop-confirm-bar {
@@ -701,17 +719,18 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 4px 0 10px;
-  border-radius: 8px;
+  height: 36px;
+  padding: 0 5px 0 12px;
+  border-radius: 10px;
   background: var(--ui-bg-subtle);
   border: 1px solid var(--ui-line-1);
-  transition: border-color 110ms var(--ui-ease), background 110ms var(--ui-ease);
+  transition: border-color 120ms var(--ui-ease), background 120ms var(--ui-ease), box-shadow 120ms var(--ui-ease);
 }
 
 .sp-prompt-bar:focus-within {
   background: var(--ui-bg-base);
   border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px var(--ui-accent-soft);
 }
 
 .sp-prompt-input {
@@ -725,6 +744,7 @@ button {
   background: transparent;
   appearance: none;
   -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
   color: var(--ui-ink-1);
   font: inherit;
   font-size: 12.5px;
@@ -732,9 +752,10 @@ button {
 
 .sp-prompt-input:focus,
 .sp-prompt-input:focus-visible {
-  border: 0;
-  outline: none;
-  box-shadow: none;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
 }
 
 .sp-prompt-input::placeholder {

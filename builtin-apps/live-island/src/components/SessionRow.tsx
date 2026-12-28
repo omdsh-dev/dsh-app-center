@@ -81,19 +81,17 @@ export function SessionRow({
 
         <div className="li-row-body">
           <div className="li-row-line1">
-            <span className="li-row-title" title={session.title}>
+            <span
+              className="li-row-title"
+              title={session.cwd ? `${session.title} (${session.cwd})` : session.title}
+            >
               {session.title}
             </span>
-            {session.cwdName && (
-              <span className="li-row-cwd" title={session.cwd}>
-                {session.cwdName}
-              </span>
-            )}
-            {session.needsAttention && (
-              <span className="li-attn-pill">
-                {session.attentionKind === 'approval' ? '待审批' : '需介入'}
-              </span>
-            )}
+            {session.needsAttention ? (
+              <span className="li-attn-pill">待你确认</span>
+            ) : isAllDone ? (
+              <span className="li-done-pill">已完成</span>
+            ) : null}
           </div>
 
           <div className="li-row-line2">

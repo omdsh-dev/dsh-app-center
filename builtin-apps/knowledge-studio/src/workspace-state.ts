@@ -106,7 +106,10 @@ export function loadWorkspaceUiState(vaultPath: string): PersistedWorkspaceUiSta
   if (!raw || typeof raw !== 'object') return null
 
   const activeView: ActiveCenterView =
-    raw.activeView === 'note' || raw.activeView === 'artifact' || raw.activeView === 'home'
+    raw.activeView === 'note' ||
+    raw.activeView === 'artifact' ||
+    raw.activeView === 'graph' ||
+    raw.activeView === 'home'
       ? raw.activeView
       : 'home'
   const viewMode: NoteViewMode = raw.viewMode === 'source' ? 'source' : 'wysiwyg'
@@ -119,7 +122,7 @@ export function loadWorkspaceUiState(vaultPath: string): PersistedWorkspaceUiSta
     activeSessionId:
       typeof raw.activeSessionId === 'string' && raw.activeSessionId ? raw.activeSessionId : null,
     leftOpen: typeof raw.leftOpen === 'boolean' ? raw.leftOpen : true,
-    rightOpen: typeof raw.rightOpen === 'boolean' ? raw.rightOpen : true,
+    rightOpen: typeof raw.rightOpen === 'boolean' ? raw.rightOpen : false,
     viewMode,
     selectedModel: normalizeModelSelection(raw.selectedModel),
     unreadSessionIds: Array.isArray(raw.unreadSessionIds)

@@ -53,6 +53,7 @@ export declare function openWatchEventsStream(ctx: DshClientContext, signal?: Ab
  */
 export declare function createAppCenterApi(ctx: DshClientContext, hooks: {
     navigateToView: (nav: PendingNavIntent) => void;
+    openOnboarding: () => void;
     refreshState: (silent?: boolean) => Promise<void>;
 }): AppCenterApi;
 /** Open a session in the standard full DSH conversation view. */

@@ -401,7 +401,7 @@ test('offline vendor assets, app.json v2 (2.3.0), GenUI embed, ResizablePanel, a
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.schemaVersion, 2)
   assert.equal(manifest.id, 'paper-reader')
-  assert.match(manifest.version, /^2\.[34]\.\d+$/)
+  assert.match(manifest.version, /^2\.\d+\.\d+$/)
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
 

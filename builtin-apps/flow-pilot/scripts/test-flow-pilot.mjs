@@ -83,7 +83,7 @@ describe('智流 (flow-pilot) app.json v2 manifest & capability contracts', () =
     assert.equal(manifest.schemaVersion, 2)
     assert.equal(manifest.id, 'flow-pilot')
     assert.equal(manifest.name, '智流')
-    assert.equal(manifest.version, '1.0.0')
+    assert.match(manifest.version, /^1\.\d+\.\d+$/)
     assert.equal(manifest.category, 'automation')
     assert.equal(manifest.displayMode, 'sidebar')
     assert.equal(manifest.hasMainView, true)

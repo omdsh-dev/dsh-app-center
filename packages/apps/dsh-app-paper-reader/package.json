@@ -1,0 +1,70 @@
+{
+  "name": "dsh-app-paper-reader",
+  "version": "2.5.1",
+  "type": "module",
+  "description": "arXiv、Hugging Face 与本地 PDF 论文的全屏书架、保留排版双语翻译与双侧框选语义问答工作台，支持一键委派 DSH 深度研究。",
+  "license": "MIT",
+  "homepage": "https://github.com/omdsh-dev/dsh-app-center#readme",
+  "bugs": {
+    "url": "https://github.com/omdsh-dev/dsh-app-center/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/omdsh-dev/dsh-app-center.git",
+    "directory": "packages/apps/dsh-app-paper-reader"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-app",
+    "deepseek-harness",
+    "deepseek-harness-plugin",
+    "dsh-app-center",
+    "macos",
+    "paper-reader"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.4.0-rc.1"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "app"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-typert-registry"
+      ]
+    }
+  },
+  "dependencies": {
+    "dsh-app-center": "^0.10.0"
+  }
+}

@@ -1,25 +1,21 @@
 /**
- * Fused 34px Sidebar Embedded Main View + Standalone-Identical Quick-Edit (`EmbeddedAppView.tsx`):
- * - Sleek, borderless 34px header naturally fused with DSH chrome (zero top/bottom gap):
- *   * Left: 16×16 app squircle icon + app name only (zero bulky mode pill).
- *   * Right: icon-only ghost buttons with crisp tooltips:
- *     Quick-Edit (`WandIcon`, with live running dot when an iteration build is active),
- *     Floating Capsule (`FloatingPanelIcon` when app supports floating),
- *     Reload (`RefreshIcon`), Open Standalone Window (`AppWindowIcon`),
- *     Settings (`SlidersIcon`).
- * - Standalone-Identical Quick-Edit:
- *   * Clicking Quick-Edit captures a real zero-TCC screenshot from the embedded iframe
- *     via `postMessage({ type: 'dsh-capture-screenshot' })` (with short timeout fallback)
- *     and opens `QuickEditOverlay` (`position="absolute"`) directly over the real screenshot.
- *   * Submitting composites annotations onto PNG and invokes `startIterate` with
- *     `{ screenshotDataUrl, region, domHint, hasAnnotations, skipSelfVerify, openBuildPanel: true }`,
- *     launching the exact same independent Swift Build Panel popup (`dsh-app-shell --build-panel`)
- *     as standalone `.app` windows!
- *   * Lightweight background polling tracks only the running indicator dot (clicking
- *     Quick-Edit while running re-focuses the Swift Build Panel) and automatically reloads
- *     the iframe when the iteration finishes.
+ * True Single Unified 44px Topbar Embedded View + Standalone-Identical Quick-Edit (`EmbeddedAppView.tsx`):
+ * - **True Fused Single-Bar Mode (`unifiedTopbar`)**:
+ *   * Active immediately (zero flash) for built-in flagship apps (`app.source?.kind === 'builtin'`
+ *     or known flagship IDs) and dynamically for any app posting `{ type: 'dsh-topbar-ready', height? }`.
+ *   * The `<iframe>` fills 100% height from `top: 0` — ZERO separate host header row stacked above!
+ *   * Host utility cluster (`[Upgrade pill?] [Quick-Edit] [Floating?] [Reload] [Standalone] [Settings]`)
+ *     overlays cleanly at `top: 0; right: 0; height: 44px` with a delicate `1px × 16px` left hairline,
+ *     measured via `ResizeObserver` and synced to the iframe via `?embedded=1&unifiedTopbar=1&topbarHeight=44&hostRightInset=<px>`
+ *     + live `postMessage({ type: 'dsh-embedded', ... })` + same-origin CSS custom properties.
+ * - **Legacy Fallback Mode**:
+ *   * Quiet 36px stacked topbar retained ONLY for legacy third-party apps that do not opt into
+ *     unified topbar, or when showing the uninitialized onboarding gate / unavailable state.
+ * - **Item 6a Uninitialized Gate**:
+ *   * When App Center has not completed onboarding (`onboardingRequired`), shows a calm centered
+ *     prompt card ("请先完成 APP 中心初始化引导") with a primary 1-click jump button.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   QuickEditOverlay,
   type QuickEditSubmitPayload,
@@ -28,9 +24,11 @@ import type { AppCenterApi, EmbeddedAppFactoryProps } from './contract/slots'
 import {
   AppFallbackIcon,
   AppWindowIcon,
+  ArrowUpCircleIcon,
   FloatingPanelIcon,
   QuietSpinner,
   RefreshIcon,
+  SidebarIcon,
   SlidersIcon,
   WandIcon,
 } from './icons'
@@ -53,9 +51,23 @@ export interface EmbeddedAppViewProps {
   app: AppSummary
   onAppUpdated?: (app: AppSummary) => void
   renderSlot?: EmbeddedAppFactoryProps['renderSlot']
+  getOnboardingRequired?: () => boolean
+  subscribeStore?: (listener: () => void) => () => void
+  onboardingRequired?: boolean
 }
 
 const IFRAME_SCREENSHOT_TIMEOUT_MS = 1800
+const DEFAULT_UNIFIED_TOPBAR_HEIGHT = 44
+const NOOP_SUBSCRIBE = () => () => {}
+
+const BUILTIN_UNIFIED_TOPBAR_APP_IDS = new Set([
+  'knowledge-studio',
+  'paper-reader',
+  'flow-pilot',
+  'rehearsal-coach',
+  'live-island',
+  'snap-pilot',
+])
 
 function detectCurrentDshTheme(): 'light' | 'dark' {
   if (typeof document === 'undefined') return 'light'
@@ -76,6 +88,13 @@ function detectCurrentDshTheme(): 'light' | 'dark' {
   return 'light'
 }
 
+function estimateHostClusterWidth(hasFloating: boolean, hasUpgradePill: boolean): number {
+  let width = 136 // 4 ghost icon buttons (26px) + gaps + left divider + padding
+  if (hasFloating) width += 28
+  if (hasUpgradePill) width += 126
+  return width
+}
+
 export function EmbeddedAppView({
   api,
   speechBridge,
@@ -83,14 +102,23 @@ export function EmbeddedAppView({
   app,
   onAppUpdated,
   renderSlot,
+  getOnboardingRequired,
+  subscribeStore,
+  onboardingRequired: onboardingRequiredProp,
 }: EmbeddedAppViewProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const hostClusterRef = useRef<HTMLDivElement | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
   const [launchingStandalone, setLaunchingStandalone] = useState(false)
   const [openingFloating, setOpeningFloating] = useState(false)
+  const [startingUpgrade, setStartingUpgrade] = useState(false)
   const [hasFloatingRuntime, setHasFloatingRuntime] = useState(
     app.formFactor === 'floating',
   )
+  const [iframeDeclaredUnified, setIframeDeclaredUnified] = useState(false)
+  const [unifiedTopbarHeight, setUnifiedTopbarHeight] = useState(DEFAULT_UNIFIED_TOPBAR_HEIGHT)
+  const [measuredHostInset, setMeasuredHostInset] = useState<number | null>(null)
+
   const { toasts, pushToast, dismissToast } = useLocalToasts()
   const setNotice = useCallback(
     (next: { kind: 'status' | 'error'; text: string } | null) => {
@@ -100,6 +128,13 @@ export function EmbeddedAppView({
     },
     [pushToast],
   )
+
+  const liveOnboardingRequired = useSyncExternalStore(
+    subscribeStore ?? NOOP_SUBSCRIBE,
+    () => (getOnboardingRequired ? getOnboardingRequired() : false),
+    () => false,
+  )
+  const onboardingRequired = onboardingRequiredProp ?? liveOnboardingRequired
 
   // Quick-Edit overlay & lightweight active-build tracker (Build Panel runs in standalone Swift window)
   const [quickEditOpen, setQuickEditOpen] = useState(false)
@@ -116,6 +151,32 @@ export function EmbeddedAppView({
     () => (t('cancel') === 'Cancel' ? 'en' : 'zh'),
     [t],
   )
+
+  const pendingUpgrade =
+    app.pendingUpgrade && !app.pendingUpgrade.dismissed ? app.pendingUpgrade : null
+
+  const supportsUnifiedByDefault =
+    app.source?.kind === 'builtin' || BUILTIN_UNIFIED_TOPBAR_APP_IDS.has(app.id)
+
+  const unifiedTopbar =
+    !onboardingRequired
+    && Boolean(app.embedUrl)
+    && (supportsUnifiedByDefault || iframeDeclaredUnified)
+
+  const estimatedHostInset = estimateHostClusterWidth(
+    hasFloatingRuntime,
+    Boolean(pendingUpgrade),
+  )
+  const effectiveHostInset = unifiedTopbar
+    ? (measuredHostInset ?? estimatedHostInset)
+    : 0
+
+  // Reset per-app handshake state when switching apps
+  useEffect(() => {
+    setIframeDeclaredUnified(false)
+    setUnifiedTopbarHeight(DEFAULT_UNIFIED_TOPBAR_HEIGHT)
+    setMeasuredHostInset(null)
+  }, [app.id])
 
   // Inspect manifest once per appId to discover `runtime.floating` capability
   useEffect(() => {
@@ -136,22 +197,101 @@ export function EmbeddedAppView({
     }
   }, [api, app.id, app.formFactor])
 
-  const postThemeToIframe = useCallback(() => {
-    const win = iframeRef.current?.contentWindow
+  const syncIframeHostState = useCallback(() => {
+    const iframe = iframeRef.current
+    const win = iframe?.contentWindow
     if (!win) return
     const theme = detectCurrentDshTheme()
+    const inset = unifiedTopbar ? effectiveHostInset : 0
     try {
+      const docEl = iframe?.contentDocument?.documentElement
+      if (docEl) {
+        docEl.dataset.dshEmbedded = '1'
+        if (unifiedTopbar) {
+          docEl.dataset.dshUnifiedTopbar = '1'
+          docEl.style.setProperty('--dsh-topbar-height', `${unifiedTopbarHeight}px`)
+          docEl.style.setProperty('--dsh-host-right-inset', `${inset}px`)
+        } else {
+          delete docEl.dataset.dshUnifiedTopbar
+          docEl.style.setProperty('--dsh-host-right-inset', '0px')
+        }
+      }
+    } catch {
+      // cross-origin iframe — synced via query params & postMessage below
+    }
+    try {
+      win.postMessage(
+        {
+          type: 'dsh-embedded',
+          embedded: true,
+          unifiedTopbar,
+          topbarHeight: unifiedTopbarHeight,
+          hostRightInset: inset,
+        },
+        '*',
+      )
       win.postMessage({ type: 'dsh-theme', theme }, '*')
     } catch {
       // ignore cross-origin transient failures
     }
+  }, [unifiedTopbar, unifiedTopbarHeight, effectiveHostInset])
+
+  // Push live updates whenever unified mode, topbar height, or measured inset changes
+  useEffect(() => {
+    syncIframeHostState()
+  }, [syncIframeHostState])
+
+  // Listen for `{ type: 'dsh-topbar-ready', height? }` from any embedded app iframe
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const onMessage = (event: MessageEvent) => {
+      const win = iframeRef.current?.contentWindow
+      if (!win || event.source !== win) return
+      const data = event.data
+      if (!data || typeof data !== 'object' || data.type !== 'dsh-topbar-ready') return
+      setIframeDeclaredUnified(true)
+      if (typeof data.height === 'number' && Number.isFinite(data.height)) {
+        const clamped = Math.max(32, Math.min(64, Math.round(data.height)))
+        setUnifiedTopbarHeight(clamped)
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+    }
   }, [])
+
+  // Measure the exact pixel width of the fused host utility cluster via ResizeObserver
+  useEffect(() => {
+    if (!unifiedTopbar) {
+      setMeasuredHostInset(null)
+      return undefined
+    }
+    const el = hostClusterRef.current
+    if (!el) return undefined
+
+    const measure = () => {
+      const rect = el.getBoundingClientRect()
+      const next = Math.ceil(rect.width)
+      if (next > 0) {
+        setMeasuredHostInset((prev) => (prev === next ? prev : next))
+      }
+    }
+    measure()
+
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(() => measure())
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+    }
+  }, [unifiedTopbar, hasFloatingRuntime, pendingUpgrade])
 
   // Keep embedded iframe theme synchronized live whenever DSH switches light/dark
   useEffect(() => {
     if (typeof document === 'undefined') return undefined
     const observer = new MutationObserver(() => {
-      postThemeToIframe()
+      syncIframeHostState()
     })
     observer.observe(document.documentElement, {
       attributes: true,
@@ -160,13 +300,13 @@ export function EmbeddedAppView({
     const mql = typeof window !== 'undefined'
       ? window.matchMedia?.('(prefers-color-scheme: dark)')
       : undefined
-    const onMediaChange = () => postThemeToIframe()
+    const onMediaChange = () => syncIframeHostState()
     mql?.addEventListener?.('change', onMediaChange)
     return () => {
       observer.disconnect()
       mql?.removeEventListener?.('change', onMediaChange)
     }
-  }, [postThemeToIframe])
+  }, [syncIframeHostState])
 
   // Lightweight background status polling ONLY while an active Quick-Edit session is running
   useEffect(() => {
@@ -256,7 +396,6 @@ export function EmbeddedAppView({
 
   const handleQuickEditButtonClick = async () => {
     if (quickEditCapturing) return
-    // If a Quick-Edit build is currently running, re-focus its independent Swift Build Panel popup
     if (activeBuildSessionId && activeBuildRunning) {
       try {
         const res = await api.openBuildPanel({
@@ -294,6 +433,25 @@ export function EmbeddedAppView({
     } finally {
       setQuickEditCapturing(false)
       setQuickEditOpen(true)
+    }
+  }
+
+  const handleSmoothUpgrade = async () => {
+    if (startingUpgrade) return
+    setStartingUpgrade(true)
+    try {
+      const res = await api.startUpgradeApp({ appId: app.id })
+      api.navigateToView({
+        view: 'create',
+        appId: app.id,
+        sessionId: res.sessionId,
+        createdAt: new Date().toISOString(),
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setNotice({ kind: 'error', text: formatText(t, 'detailUpgradeError', { error: msg }) })
+    } finally {
+      setStartingUpgrade(false)
     }
   }
 
@@ -384,110 +542,192 @@ export function EmbeddedAppView({
   )
 
   const iconUrl = resolveAppIconUrl(app)
-  const iframeSrc = app.embedUrl
-    ? `${app.embedUrl}${app.embedUrl.includes('?') ? '&' : '?'}_r=${reloadNonce}`
-    : null
+
+  // Stable iframe URL per (app.embedUrl, reloadNonce) so ResizeObserver inset refinements
+  // update via postMessage without ever reloading the iframe!
+  const initialQueryInsetRef = useRef<{ key: string; inset: number }>({
+    key: '',
+    inset: estimatedHostInset,
+  })
+  const urlKey = `${app.id}:${app.embedUrl ?? ''}:${reloadNonce}`
+  if (initialQueryInsetRef.current.key !== urlKey) {
+    initialQueryInsetRef.current = {
+      key: urlKey,
+      inset: estimatedHostInset,
+    }
+  }
+
+  const iframeSrc = useMemo(() => {
+    if (!app.embedUrl) return null
+    const sep = app.embedUrl.includes('?') ? '&' : '?'
+    const params = supportsUnifiedByDefault
+      ? `embedded=1&unifiedTopbar=1&topbarHeight=${DEFAULT_UNIFIED_TOPBAR_HEIGHT}&hostRightInset=${initialQueryInsetRef.current.inset}&_r=${reloadNonce}`
+      : `embedded=1&_r=${reloadNonce}`
+    return `${app.embedUrl}${sep}${params}`
+  }, [app.embedUrl, reloadNonce, supportsUnifiedByDefault])
+
+  const hostActionButtons = (
+    <>
+      {pendingUpgrade && !onboardingRequired && (
+        <button
+          type="button"
+          className="dsh-app-center-embed-upgrade-pill"
+          disabled={startingUpgrade}
+          title={formatText(t, 'embeddedUpgradeTooltip', {
+            version: pendingUpgrade.toVersion,
+          })}
+          onClick={() => void handleSmoothUpgrade()}
+        >
+          {startingUpgrade ? <QuietSpinner size={11} /> : <ArrowUpCircleIcon size={12} />}
+          <span>{t('embeddedUpgradePill')}</span>
+        </button>
+      )}
+
+      <button
+        type="button"
+        className="dsh-app-center-embed-icon-btn"
+        disabled={quickEditCapturing || onboardingRequired}
+        data-active={quickEditOpen || activeBuildRunning ? 'true' : undefined}
+        aria-label={t('embeddedQuickEdit')}
+        title={t('embeddedQuickEdit')}
+        onClick={() => void handleQuickEditButtonClick()}
+      >
+        {quickEditCapturing ? <QuietSpinner size={12} /> : <WandIcon size={13} />}
+        {activeBuildRunning && (
+          <span className="dsh-app-center-embed-run-dot" aria-hidden="true" />
+        )}
+      </button>
+
+      {hasFloatingRuntime && (
+        <button
+          type="button"
+          className="dsh-app-center-embed-icon-btn"
+          disabled={openingFloating || onboardingRequired}
+          aria-label={t('embeddedFloatingOpen')}
+          title={t('embeddedFloatingOpen')}
+          onClick={() => void handleOpenFloating()}
+        >
+          {openingFloating ? <QuietSpinner size={12} /> : <FloatingPanelIcon size={13} />}
+        </button>
+      )}
+
+      <button
+        type="button"
+        className="dsh-app-center-embed-icon-btn"
+        disabled={onboardingRequired}
+        aria-label={t('embeddedReload')}
+        title={t('embeddedReload')}
+        onClick={() => setReloadNonce((n) => n + 1)}
+      >
+        <RefreshIcon size={13} />
+      </button>
+
+      <button
+        type="button"
+        className="dsh-app-center-embed-icon-btn"
+        disabled={launchingStandalone || onboardingRequired}
+        aria-busy={launchingStandalone || undefined}
+        aria-label={
+          app.displayMode === 'both' ? t('openStandaloneApp') : t('switchToBothAndOpen')
+        }
+        title={
+          app.displayMode === 'both' ? t('openStandaloneApp') : t('switchToBothAndOpen')
+        }
+        onClick={() => void handleOpenStandalone()}
+      >
+        {launchingStandalone ? <QuietSpinner size={12} /> : <AppWindowIcon size={13} />}
+      </button>
+
+      <button
+        type="button"
+        className="dsh-app-center-embed-icon-btn"
+        aria-label={t('embeddedSettings')}
+        title={t('embeddedSettings')}
+        onClick={handleOpenSettings}
+      >
+        <SlidersIcon size={13} />
+      </button>
+
+      {renderSlot?.('app-center.embedded.toolbar', { app })}
+    </>
+  )
 
   return (
     <section
       className="dsh-app-center-page dsh-app-center-embed-shell"
       data-app-center="embedded"
+      data-unified-topbar={unifiedTopbar ? 'true' : undefined}
       aria-label={app.name}
     >
       <style>{CSS}</style>
 
-      {/* Fused 34px Borderless Header */}
-      <header className="dsh-app-center-embed-header" data-window-drag="">
-        <div className="dsh-app-center-embed-header-left">
-          <span className="dsh-app-center-embed-icon" aria-hidden="true">
-            {iconUrl ? <img src={iconUrl} alt="" /> : <AppFallbackIcon size={12} />}
-          </span>
-          <span className="dsh-app-center-embed-name" title={app.name}>
-            {app.name}
-          </span>
-        </div>
+      {/* Legacy stacked 36px fallback header ONLY when not in True Fused Single-Bar Mode */}
+      {!unifiedTopbar && (
+        <header className="dsh-app-center-embed-header" data-window-drag="">
+          <div className="dsh-app-center-embed-header-left">
+            <span className="dsh-app-center-embed-icon" aria-hidden="true">
+              {iconUrl ? <img src={iconUrl} alt="" /> : <AppFallbackIcon size={12} />}
+            </span>
+            <span className="dsh-app-center-embed-name" title={app.name}>
+              {app.name}
+            </span>
+          </div>
 
-        <div className="dsh-app-center-embed-header-right">
-          <button
-            type="button"
-            className="dsh-app-center-embed-icon-btn"
-            disabled={quickEditCapturing}
-            data-active={quickEditOpen || activeBuildRunning ? 'true' : undefined}
-            aria-label={t('embeddedQuickEdit')}
-            title={t('embeddedQuickEdit')}
-            onClick={() => void handleQuickEditButtonClick()}
-          >
-            {quickEditCapturing ? <QuietSpinner size={12} /> : <WandIcon size={13} />}
-            {activeBuildRunning && (
-              <span className="dsh-app-center-embed-run-dot" aria-hidden="true" />
-            )}
-          </button>
-
-          {hasFloatingRuntime && (
-            <button
-              type="button"
-              className="dsh-app-center-embed-icon-btn"
-              disabled={openingFloating}
-              aria-label={t('embeddedFloatingOpen')}
-              title={t('embeddedFloatingOpen')}
-              onClick={() => void handleOpenFloating()}
-            >
-              {openingFloating ? <QuietSpinner size={12} /> : <FloatingPanelIcon size={13} />}
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="dsh-app-center-embed-icon-btn"
-            aria-label={t('embeddedReload')}
-            title={t('embeddedReload')}
-            onClick={() => setReloadNonce((n) => n + 1)}
-          >
-            <RefreshIcon size={13} />
-          </button>
-
-          <button
-            type="button"
-            className="dsh-app-center-embed-icon-btn"
-            disabled={launchingStandalone}
-            aria-busy={launchingStandalone || undefined}
-            aria-label={
-              app.displayMode === 'both' ? t('openStandaloneApp') : t('switchToBothAndOpen')
-            }
-            title={
-              app.displayMode === 'both' ? t('openStandaloneApp') : t('switchToBothAndOpen')
-            }
-            onClick={() => void handleOpenStandalone()}
-          >
-            {launchingStandalone ? <QuietSpinner size={12} /> : <AppWindowIcon size={13} />}
-          </button>
-
-          <button
-            type="button"
-            className="dsh-app-center-embed-icon-btn"
-            aria-label={t('embeddedSettings')}
-            title={t('embeddedSettings')}
-            onClick={handleOpenSettings}
-          >
-            <SlidersIcon size={13} />
-          </button>
-
-          {renderSlot?.('app-center.embedded.toolbar', { app })}
-        </div>
-      </header>
+          <div className="dsh-app-center-embed-header-right">{hostActionButtons}</div>
+        </header>
+      )}
 
       <div className="dsh-app-center-embed-workspace">
         <div className="dsh-app-center-embed-body">
-          {iframeSrc ? (
-            <iframe
-              key={`${app.id}:${reloadNonce}`}
-              ref={iframeRef}
-              className="dsh-app-center-embed-iframe"
-              src={iframeSrc}
-              title={app.name}
-              sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups"
-              onLoad={postThemeToIframe}
-            />
+          {onboardingRequired ? (
+            /* Item 6a: Uninitialized App Center Gate */
+            <div className="dsh-app-center-embed-gate">
+              <div className="dsh-app-center-tray dsh-app-center-embed-gate-tray">
+                <div className="dsh-app-center-tray-inner dsh-app-center-embed-gate-card">
+                  <div className="dsh-app-center-embed-gate-icon" aria-hidden="true">
+                    <SidebarIcon size={22} />
+                  </div>
+                  <h2 className="dsh-app-center-embed-empty-title">
+                    {t('embeddedInitGateTitle')}
+                  </h2>
+                  <p className="dsh-app-center-embed-empty-desc">
+                    {formatText(t, 'embeddedInitGateDesc', { name: app.name })}
+                  </p>
+                  <div className="dsh-app-center-embed-empty-actions">
+                    <button
+                      type="button"
+                      className="dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-md"
+                      onClick={() => api.openOnboarding()}
+                    >
+                      <span>{t('embeddedInitGateAction')}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : iframeSrc ? (
+            <>
+              <iframe
+                key={`${app.id}:${reloadNonce}`}
+                ref={iframeRef}
+                className="dsh-app-center-embed-iframe"
+                src={iframeSrc}
+                title={app.name}
+                sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups"
+                onLoad={syncIframeHostState}
+              />
+
+              {/* True Fused Single-Bar Mode: transparent top-right host utility cluster */}
+              {unifiedTopbar && (
+                <div
+                  ref={hostClusterRef}
+                  className="dsh-app-center-embed-host-cluster"
+                  style={{ height: `${unifiedTopbarHeight}px` }}
+                >
+                  {hostActionButtons}
+                </div>
+              )}
+            </>
           ) : (
             <div className="dsh-app-center-embed-empty">
               <h2 className="dsh-app-center-embed-empty-title">{t('embeddedUnavailableTitle')}</h2>
@@ -513,25 +753,27 @@ export function EmbeddedAppView({
           )}
 
           {/* Standalone-Identical Quick-Edit Overlay over real captured iframe screenshot */}
-          <QuickEditOverlay
-            open={quickEditOpen}
-            screenshotDataUrl={quickEditScreenshot}
-            position="absolute"
-            locale={locale}
-            defaultSkipSelfVerify={true}
-            submitting={quickEditSubmitting}
-            error={quickEditError}
-            captureDomHint={() => ''}
-            voiceProps={{
-              available: true,
-              transcribeAudio: transcribeOverride,
-            }}
-            onClose={() => {
-              setQuickEditOpen(false)
-              setQuickEditScreenshot(undefined)
-            }}
-            onSubmit={handleQuickEditSubmit}
-          />
+          {!onboardingRequired && (
+            <QuickEditOverlay
+              open={quickEditOpen}
+              screenshotDataUrl={quickEditScreenshot}
+              position="absolute"
+              locale={locale}
+              defaultSkipSelfVerify={true}
+              submitting={quickEditSubmitting}
+              error={quickEditError}
+              captureDomHint={() => ''}
+              voiceProps={{
+                available: true,
+                transcribeAudio: transcribeOverride,
+              }}
+              onClose={() => {
+                setQuickEditOpen(false)
+                setQuickEditScreenshot(undefined)
+              }}
+              onSubmit={handleQuickEditSubmit}
+            />
+          )}
         </div>
       </div>
 

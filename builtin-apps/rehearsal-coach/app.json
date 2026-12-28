@@ -1,9 +1,10 @@
 {
   "schemaVersion": 2,
   "id": "rehearsal-coach",
+  "packageName": "dsh-app-rehearsal-coach",
   "name": "实战演练",
   "description": "面向模拟面试、PPT/Keynote 演讲彩排与高难度汇报谈判的全场景语音教练：结合 Helper 零弹窗语音与 DSH 远程 TTS 真人追问打断、CUA 实时跟随幻灯片翻页同步节奏，并在演后输出 GenUI 五维评分卡、逐轮升级表达与一键存入随记。",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "category": "learning",
   "highlights": [
     "模拟面试/PPT 演讲/汇报谈判全场景",
@@ -63,6 +64,42 @@
   "permissions": {
     "cuaPolicy": "allow_always"
   },
+  "settings": [
+    {
+      "key": "defaultScenario",
+      "type": "select",
+      "label": "默认演练场景",
+      "description": "打开实战演练时默认选中的语音训练模式。",
+      "group": "演练偏好",
+      "default": "interview",
+      "options": [
+        { "value": "interview", "label": "模拟面试" },
+        { "value": "presentation", "label": "PPT / Keynote 演讲" },
+        { "value": "negotiation", "label": "汇报与商务谈判" }
+      ]
+    },
+    {
+      "key": "bargeInSensitivity",
+      "type": "select",
+      "label": "语音打断灵敏度",
+      "description": "TTS 播放教练追问时，检测到你开口说话立即打断播放的灵敏度。",
+      "group": "语音与交互",
+      "default": "medium",
+      "options": [
+        { "value": "low", "label": "低（减少环境音误触）" },
+        { "value": "medium", "label": "中（推荐）" },
+        { "value": "high", "label": "高（极速插话打断）" }
+      ]
+    },
+    {
+      "key": "autoScorecard",
+      "type": "boolean",
+      "label": "演后自动生成五维评分卡",
+      "description": "结束演练后自动汇总逻辑、深度、简洁度、节奏与应变五维 GenUI 评分卡。",
+      "group": "复盘与报告",
+      "default": true
+    }
+  ],
   "provides": {
     "actions": [
       {

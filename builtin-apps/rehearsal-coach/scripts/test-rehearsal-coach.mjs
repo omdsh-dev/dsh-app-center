@@ -34,6 +34,16 @@ import {
 import { buildCoachSystemPrompt } from '../src/coach-engine.ts'
 import { parseDocxBytes, parsePptxBytes } from '../src/pptx-parser.ts'
 import {
+  cloneStarterDemoProjects,
+  createProjectFromDraft,
+  createSessionForProject,
+  describeProjectMaterial,
+  getLatestSessionForProject,
+  parseProjectsPayload,
+  serializeProjectsPayload,
+  upsertProjectList,
+} from '../src/projects.ts'
+import {
   cloneDefaultStrategies,
   deleteStrategyById,
   parseStrategiesPayload,
@@ -567,4 +577,52 @@ test('editable strategies persist cleanly and inject custom personaPrompt & focu
   // Builtin strategies cannot be deleted, custom strategies can
   assert.equal(deleteStrategyById(roundTripped, 'senior').length, 4)
   assert.equal(deleteStrategyById(roundTripped, 'vc_blitz').length, 3)
+})
+
+test('project-based model seeds 3 built-in starter demos and supports create, serialize, and latest score lookup', () => {
+  const demos = cloneStarterDemoProjects()
+  assert.equal(demos.length, 3)
+  assert.deepEqual(
+    demos.map((d) => d.mode),
+    ['presentation', 'interview', 'pitch'],
+  )
+  assert.ok(demos.every((d) => d.isStarterDemo === true))
+  assert.equal(demos[0].slides.length, 5, 'starter PPT demo should have 5 realistic slides')
+  assert.equal(demos[0].slideSyncDefault, true)
+  assert.ok(describeProjectMaterial(demos[0]).includes('5 页'))
+  assert.ok(describeProjectMaterial(demos[1]).includes('简历'))
+  assert.ok(describeProjectMaterial(demos[2]).includes('汇报提纲'))
+
+  // Create a new project from wizard draft & persist round-trip
+  const customProj = createProjectFromDraft({
+    title: '年度架构评审',
+    mode: 'presentation',
+    strictness: 'pressure',
+    materialTitle: 'arch-review.pptx',
+    materialSource: 'file',
+    materialText: '## 第1页：现状\n- 问题A\n---\n## 第2页：方案\n- 收益B',
+    slideSyncDefault: true,
+  })
+  assert.equal(customProj.slides.length, 2)
+  assert.equal(customProj.slideSyncDefault, true)
+  assert.equal(customProj.isStarterDemo, false)
+
+  const list = upsertProjectList(demos, customProj)
+  assert.equal(list.length, 4)
+  const serialized = serializeProjectsPayload(list)
+  const parsed = parseProjectsPayload(JSON.parse(serialized))
+  assert.equal(parsed.seeded, true)
+  assert.equal(parsed.projects.length, 4)
+
+  // Session created from project links via projectId and resolves latest score cleanly
+  const session = createSessionForProject(customProj)
+  assert.equal(session.projectId, customProj.id)
+  assert.equal(session.slides.length, 2)
+  const scoredSession = {
+    ...session,
+    scorecard: normalizeScorecardJson({ overallScore: 89, grade: 'A' }, []),
+  }
+  const latest = getLatestSessionForProject(customProj, [scoredSession])
+  assert.equal(latest?.scorecard?.overallScore, 89)
+  assert.equal(getLatestSessionForProject(demos[1], [scoredSession]), null)
 })

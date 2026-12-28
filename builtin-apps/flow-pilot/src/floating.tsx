@@ -358,19 +358,19 @@ function FloatingHudApp() {
             {live?.status === 'completed'
               ? `上次「${live.workflowName}」已完成`
               : live?.status === 'failed'
-                ? `上次「${live.workflowName}」存在失败节点`
-                : '选择常用工作流一键启动，运行中可随时暂停或接管'}
+                ? `上次「${live.workflowName}」存在失败步骤`
+                : '选择常用流程一键启动，运行中可随时暂停或接管'}
           </div>
           <div className="fp-hud-idle-bar">
             <select
               className="fp-hud-select"
               value={pickedWorkflowId}
               onChange={(e) => setPickedWorkflowId(e.target.value)}
-              aria-label="选择要运行的工作流"
+              aria-label="选择要运行的流程"
             >
               {workflows.map((wf) => (
                 <option key={wf.id} value={wf.id}>
-                  {wf.name} ({wf.stepCount} 节点)
+                  {wf.name} ({wf.stepCount} 步)
                 </option>
               ))}
             </select>

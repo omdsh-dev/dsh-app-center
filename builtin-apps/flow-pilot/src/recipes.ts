@@ -169,31 +169,49 @@ export function hasParallelBranches(wf: Pick<WorkflowDefinition, 'edges'>): bool
   return false
 }
 
+const FRIENDLY_APP_NAMES: Record<string, string> = {
+  'knowledge-studio': '随记',
+  'paper-reader': '论文阅读',
+  'snap-pilot': '智能截图',
+  'flow-pilot': '智流',
+  'live-island': '执行悬浮窗',
+  'rehearsal-coach': '实战演练',
+}
+
+const FRIENDLY_ACTION_NAMES: Record<string, string> = {
+  saveNote: '保存笔记',
+  searchNotes: '查找笔记',
+  openNote: '打开笔记',
+  discoverPapers: '获取热门论文',
+  addPaper: '加入论文书架',
+  captureAndAnalyze: '截图并分析',
+  runWorkflow: '运行流程',
+  listWorkflows: '查看流程列表',
+  startRehearsal: '开始演练',
+}
+
 export function summarizeNodeSubtitle(node: FlowNode): string {
   switch (node.kind) {
     case 'trigger':
-      return '工作流入口 · 变量与输入参数'
+      return '流程起点'
     case 'cua': {
-      const target = node.targetApp?.trim() || '当前桌面'
-      const safety =
-        node.safetyLevel === 'readonly'
-          ? '只读'
-          : node.safetyLevel === 'careful'
-            ? '谨慎'
-            : '标准'
-      return `${target} · ${safety}`
+      const target = node.targetApp?.trim()
+      return target ? `操作 ${target}` : '操作桌面应用'
     }
     case 'agent': {
-      const tools = node.toolsHint?.length ? node.toolsHint.join('/') : 'PTC Agent'
       const snippet = (node.prompt || '').replace(/\s+/g, ' ').trim()
-      return snippet ? `${tools} · ${snippet.slice(0, 26)}` : tools
+      return snippet ? snippet.slice(0, 26) : 'AI 处理'
     }
-    case 'app-action':
-      return node.appId && node.action ? `${node.appId}.${node.action}` : '选择跨应用能力'
+    case 'app-action': {
+      if (!node.appId || !node.action) return '调用已装应用'
+      const appName = FRIENDLY_APP_NAMES[node.appId] || node.appId
+      const actName = FRIENDLY_ACTION_NAMES[node.action] || node.action
+      return `${appName} · ${actName}`
+    }
     case 'confirm':
-      return (node.confirmPrompt || '暂停等待人工核对并放行').replace(/\s+/g, ' ').slice(0, 28)
+      return (node.confirmPrompt || '等待人工确认后继续').replace(/\s+/g, ' ').slice(0, 26)
     case 'merge':
-      return '汇聚并行分支输出'
+      return '合并多路结果'
   }
 }
 
@@ -202,9 +220,9 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
   return [
     {
       id: 'starter-daily-briefing',
-      name: '跨源信息并行巡检与每日简报',
+      name: '每天整理热点资讯存入随记',
       description:
-        '并行执行三路采集：CUA 巡检看板与飞书动态、调用「论文阅读」获取今日 AI 热门论文、扫描本地工作区进度，随后汇聚生成每日行动简报并归档到「随记」。',
+        '同时收集项目看板动态、今日热门论文与本地进展，自动汇总成每日简报并存入「随记」。',
       category: 'monitor',
       icon: 'radar',
       pinned: true,
@@ -214,14 +232,14 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
           name: 'targets',
           label: '巡检页面 / 软件',
           defaultValue: 'Chrome 项目看板与飞书未读待办',
-          placeholder: '输入需要巡检的桌面应用或网页',
+          placeholder: '输入需要查看的桌面应用或网页',
           required: true,
         },
         {
           name: 'paperTopic',
-          label: '论文关注主题',
+          label: '关注主题',
           defaultValue: 'agent reasoning',
-          placeholder: '用于并行检索最新论文的关键词',
+          placeholder: '用于检索最新论文的关键词',
         },
       ],
       batch: { enabled: false, csvText: '' },
@@ -234,13 +252,13 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'trigger',
           kind: 'trigger',
-          title: '每日早 9:00 / 手动触发',
+          title: '每日早 9:00 / 手动启动',
           enabled: true,
         },
         {
           id: 'brief-cua',
           kind: 'cua',
-          title: 'CUA 巡检看板与飞书',
+          title: '查看看板与飞书动态',
           enabled: true,
           targetApp: 'Google Chrome / 飞书',
           safetyLevel: 'readonly',
@@ -252,7 +270,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'brief-papers',
           kind: 'app-action',
-          title: '并行拉取热门论文',
+          title: '获取今日热门论文',
           enabled: true,
           appId: 'paper-reader',
           action: 'discoverPapers',
@@ -269,7 +287,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'brief-local',
           kind: 'agent',
-          title: '扫描本地工作区进展',
+          title: '梳理本地工作区进展',
           enabled: true,
           toolsHint: ['Shell', 'Python'],
           prompt:
@@ -278,7 +296,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'brief-merge',
           kind: 'merge',
-          title: '汇聚三路并行结果',
+          title: '汇总三路收集结果',
           enabled: true,
           mergeStrategy: 'markdown-sections',
         },
@@ -295,7 +313,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'brief-save',
           kind: 'app-action',
-          title: '归档每日简报至随记',
+          title: '保存每日简报至随记',
           enabled: true,
           appId: 'knowledge-studio',
           action: 'saveNote',
@@ -326,9 +344,9 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
     },
     {
       id: 'starter-screenshot-dispatch',
-      name: '截图/素材并行解析与跨软件流转',
+      name: '截图识别并自动同步到随记',
       description:
-        '接收来自「智能截图」或本地的截图与指令，并行执行视觉结构化抽取与随记历史检索，融合上下文后按需 CUA 分发并沉淀至「随记」。',
+        '接收截图与补充说明，自动提取画面要点、关联随记历史笔记，并按需同步填写与保存。',
       category: 'capture',
       icon: 'image',
       pinned: true,
@@ -336,7 +354,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
       variables: [
         {
           name: 'dispatchTarget',
-          label: '流转目标软件',
+          label: '目标应用',
           defaultValue: '仅整理入库至随记（如指令提及飞书/日历则同步分发）',
           placeholder: '例如 飞书多维表格 / Notion / 日历',
         },
@@ -347,13 +365,13 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'trigger',
           kind: 'trigger',
-          title: '智能截图 / 素材输入',
+          title: '截图 / 素材输入',
           enabled: true,
         },
         {
           id: 'cap-vision',
           kind: 'agent',
-          title: '视觉识别与结构化提取',
+          title: '提取截图文字与要点',
           enabled: true,
           toolsHint: ['Python', 'MCP'],
           prompt:
@@ -363,7 +381,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'cap-search',
           kind: 'app-action',
-          title: '并行检索随记相关笔记',
+          title: '查找随记相关笔记',
           enabled: true,
           appId: 'knowledge-studio',
           action: 'searchNotes',
@@ -379,14 +397,14 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'cap-merge',
           kind: 'merge',
-          title: '融合画面与已有知识',
+          title: '合并截图与历史笔记',
           enabled: true,
           mergeStrategy: 'markdown-sections',
         },
         {
           id: 'cap-cua',
           kind: 'cua',
-          title: '按需跨软件流转/填写',
+          title: '按需填写到目标应用',
           enabled: true,
           targetApp: '{{dispatchTarget}}',
           safetyLevel: 'standard',
@@ -399,7 +417,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'cap-save',
           kind: 'app-action',
-          title: '沉淀素材记录至随记',
+          title: '保存记录到随记',
           enabled: true,
           appId: 'knowledge-studio',
           action: 'saveNote',
@@ -429,9 +447,9 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
     },
     {
       id: 'starter-downloads-tidy',
-      name: '下载目录智能整理与归档报告',
+      name: '批量整理文件并生成汇总报告',
       description:
-        '只读扫描本地下载目录并拟定分类归档方案；经人工确认断点审批后执行安全移动重命名，并将整理报告存入「随记」。',
+        '扫描下载目录拟定分类方案，经你人工确认后安全归档文件，并将汇总报告存入「随记」。',
       category: 'files',
       icon: 'folder',
       pinned: true,
@@ -446,7 +464,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         },
         {
           name: 'archiveRule',
-          label: '归档偏好',
+          label: '整理偏好',
           defaultValue: '按 文档/图片/安装包/压缩包 分类，保留近 3 天临时文件不动',
           placeholder: '描述分类规则或排除项',
         },
@@ -454,11 +472,11 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
       batch: { enabled: false, csvText: '' },
       schedule: { enabled: false, cron: '30 17 * * 5', label: '每周五 17:30' },
       nodes: [
-        { id: 'trigger', kind: 'trigger', title: '手动 / 周五触发', enabled: true },
+        { id: 'trigger', kind: 'trigger', title: '手动 / 每周五启动', enabled: true },
         {
           id: 'tidy-scan',
           kind: 'agent',
-          title: '扫描下载目录并拟定方案',
+          title: '扫描目录并拟定方案',
           enabled: true,
           toolsHint: ['Shell', 'Python'],
           prompt:
@@ -468,15 +486,15 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'tidy-confirm',
           kind: 'confirm',
-          title: '人工审批归档计划',
+          title: '人工确认整理方案',
           enabled: true,
-          confirmPrompt: '请核对上一步生成的归档对照表，确认无误后点击「继续执行」移动文件。',
+          confirmPrompt: '请核对上一步生成的分类方案，确认无误后点击「继续执行」移动文件。',
           showScreenshot: false,
         },
         {
           id: 'tidy-execute',
           kind: 'agent',
-          title: '安全执行移动与重命名',
+          title: '安全归档与重命名',
           enabled: true,
           toolsHint: ['Shell', 'Python'],
           prompt:
@@ -486,7 +504,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'tidy-save',
           kind: 'app-action',
-          title: '归档报告存入随记',
+          title: '汇总报告存入随记',
           enabled: true,
           appId: 'knowledge-studio',
           action: 'saveNote',
@@ -513,9 +531,9 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
     },
     {
       id: 'starter-batch-form-fill',
-      name: '表格/清单逐行自动填报外部表单',
+      name: '自动操作桌面应用完成重复填表',
       description:
-        '按 CSV 表格逐行驱动 CUA 在外部 Mac 或网页表单中填写字段，每行提交前触发人工确认断点防误提交，支持一键「仅重试失败行」。',
+        '按表格清单逐行自动填写网页或桌面表单，每条提交前由你确认核对，失败行支持一键重试。',
       category: 'batch',
       icon: 'table',
       pinned: true,
@@ -536,11 +554,11 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
       },
       schedule: { enabled: false, cron: '', label: '手动触发' },
       nodes: [
-        { id: 'trigger', kind: 'trigger', title: 'CSV 表格逐行触发', enabled: true },
+        { id: 'trigger', kind: 'trigger', title: '按表格逐行启动', enabled: true },
         {
           id: 'batch-fill',
           kind: 'cua',
-          title: '按当前行填写外部表单',
+          title: '自动填写当前行表单',
           enabled: true,
           targetApp: '{{formTarget}}',
           safetyLevel: 'careful',
@@ -553,7 +571,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'batch-confirm',
           kind: 'confirm',
-          title: '提交前核对当前行表单',
+          title: '提交前人工核对',
           enabled: true,
           confirmPrompt:
             '第 {{rowIndex}}/{{rowTotal}} 行（{{row.姓名}} · {{row.报销类目}} ¥{{row.金额}}）已填好，核对截图无误后放行提交。',
@@ -562,7 +580,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
         {
           id: 'batch-submit',
           kind: 'cua',
-          title: '确认提交并校验回执',
+          title: '确认提交并检查回执',
           enabled: true,
           targetApp: '{{formTarget}}',
           safetyLevel: 'careful',
@@ -585,12 +603,12 @@ export function createBlankNode(kind: FlowNodeKind): FlowNode {
   const id = createNodeId(kind)
   switch (kind) {
     case 'trigger':
-      return { id, kind: 'trigger', title: '工作流入口', enabled: true }
+      return { id, kind: 'trigger', title: '流程起点', enabled: true }
     case 'cua':
       return {
         id,
         kind: 'cua',
-        title: '桌面操作 CUA',
+        title: '操作桌面应用',
         enabled: true,
         targetApp: '',
         goal: '',
@@ -601,7 +619,7 @@ export function createBlankNode(kind: FlowNodeKind): FlowNode {
       return {
         id,
         kind: 'agent',
-        title: '智能执行 Agent',
+        title: 'AI 处理',
         enabled: true,
         prompt: '',
         toolsHint: ['Shell', 'Python'],
@@ -610,7 +628,7 @@ export function createBlankNode(kind: FlowNodeKind): FlowNode {
       return {
         id,
         kind: 'app-action',
-        title: '调用跨应用能力',
+        title: '调用已装应用',
         enabled: true,
         appId: 'knowledge-studio',
         action: 'saveNote',
@@ -620,16 +638,16 @@ export function createBlankNode(kind: FlowNodeKind): FlowNode {
       return {
         id,
         kind: 'confirm',
-        title: '人工确认断点',
+        title: '人工确认',
         enabled: true,
-        confirmPrompt: '请核对上游结果，确认无误后点击「继续执行」。',
+        confirmPrompt: '请核对上一步结果，确认无误后点击「继续执行」。',
         showScreenshot: true,
       }
     case 'merge':
       return {
         id,
         kind: 'merge',
-        title: '汇聚并行结果',
+        title: '汇总结果',
         enabled: true,
         mergeStrategy: 'markdown-sections',
       }
@@ -639,11 +657,11 @@ export function createBlankNode(kind: FlowNodeKind): FlowNode {
 export function createBlankWorkflow(): WorkflowDefinition {
   const now = new Date().toISOString()
   const firstNode = createBlankNode('agent')
-  firstNode.title = '执行自动化任务'
+  firstNode.title = 'AI 处理任务'
   return {
     id: createWorkflowId('wf'),
-    name: '新建工作流',
-    description: '自定义可视化并行自动化工作流',
+    name: '新建自动化流程',
+    description: '可视化编排自动化步骤',
     category: 'custom',
     icon: 'bolt',
     pinned: false,
@@ -657,7 +675,7 @@ export function createBlankWorkflow(): WorkflowDefinition {
     ],
     batch: { enabled: false, csvText: '' },
     schedule: { enabled: false, cron: '0 9 * * *', label: '每天早 9:00' },
-    nodes: [{ id: 'trigger', kind: 'trigger', title: '手动触发', enabled: true }, firstNode],
+    nodes: [{ id: 'trigger', kind: 'trigger', title: '手动启动', enabled: true }, firstNode],
     edges: [{ id: createEdgeId('trigger', firstNode.id), from: 'trigger', to: firstNode.id }],
     createdAt: now,
     updatedAt: now,

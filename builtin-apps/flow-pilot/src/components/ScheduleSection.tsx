@@ -66,13 +66,13 @@ export function ScheduleSection({
   }
 
   return (
-    <section className="fp-inline-drawer" aria-label="定时巡检配置">
+    <section className="fp-inline-drawer" aria-label="定时运行设置">
       <div className="fp-drawer-head">
         <div className="fp-drawer-title">
           <ClockIcon size={13} />
-          <span>定时巡检</span>
+          <span>定时运行</span>
           <span className={`fp-drawer-meta ${schedule.enabled ? 'is-on' : ''}`}>
-            {schedule.enabled ? describeCron(schedule.cron) : '未启用'}
+            {schedule.enabled ? describeCron(schedule.cron) : '未开启'}
           </span>
         </div>
         <label className="fp-switch">
@@ -81,7 +81,7 @@ export function ScheduleSection({
             checked={schedule.enabled}
             disabled={syncing}
             onChange={(e) => void handleToggle(e.target.checked)}
-            aria-label="开启定时巡检"
+            aria-label="开启定时运行"
           />
           <span className="fp-switch-track" />
         </label>
@@ -107,7 +107,7 @@ export function ScheduleSection({
       <div className="fp-form-row fp-form-row--tight">
         <label className="fp-field fp-field--grow">
           <span className="fp-field-label">
-            <span className="fp-field-label-text">Cron 表达式（分 时 日 月 周）</span>
+            <span className="fp-field-label-text">自定义时间规则（分 时 日 月 周）</span>
           </span>
           <input
             type="text"
@@ -130,21 +130,21 @@ export function ScheduleSection({
           onClick={() => void handleApplyCron(schedule.cron.trim() || '0 9 * * *')}
         >
           <RotateCcwIcon size={12} />
-          <span>{syncing ? '同步中…' : '同步调度'}</span>
+          <span>{syncing ? '保存中…' : '保存定时'}</span>
         </button>
       </div>
 
-      {!validCron && <div className="fp-field-error">请输入标准 5 段 Cron 表达式（例如 `0 9 * * *`）</div>}
+      {!validCron && <div className="fp-field-error">请输入 5 段定时规则（例如 `0 9 * * *` 表示每天早 9:00）</div>}
 
       <div className="fp-subtle-meta">
         {localMsg ? (
           <span>{localMsg}</span>
         ) : !scheduleOnline ? (
-          <span>{scheduleError || 'DSH Schedule 服务暂未连接，计划已保存在本地。'}</span>
+          <span>{scheduleError || '后台定时服务暂未连接，计划已保存在本地。'}</span>
         ) : schedule.scheduleId ? (
-          <span className="fp-mono">Schedule ID: {schedule.scheduleId}</span>
+          <span>已启用后台定时，将按设定时间自动运行。</span>
         ) : (
-          <span>开启后将在后台按周期由 DSH 调度器触发执行。</span>
+          <span>开启后将在后台按设定周期自动运行此流程。</span>
         )}
       </div>
     </section>

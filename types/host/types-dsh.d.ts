@@ -353,7 +353,15 @@ export interface DshToolsService {
     notifyChange?(): void;
     [key: string]: unknown;
 }
+export interface DshPluginManagerService {
+    installBundle?(spec: string, options?: Record<string, unknown>): Promise<unknown> | unknown;
+    removeBundle?(packageName: string, options?: Record<string, unknown>): Promise<unknown> | unknown;
+    listBundles?(): Promise<unknown> | unknown;
+    list?(): Promise<unknown> | unknown;
+    [key: string]: unknown;
+}
 export interface DshHostContext {
+    pluginManager?: DshPluginManagerService;
     sessionController?: DshSessionController;
     sessionPersistence?: DshSessionPersistence;
     speechController?: DshSpeechController;

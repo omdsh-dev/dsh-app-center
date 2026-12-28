@@ -195,10 +195,10 @@ function assertSupportedJsonSchema(schema, pathLabel = '<root>') {
 describe('Paper Reader app.json capability manifest & schemas', () => {
   const manifest = JSON.parse(readFileSync(join(APP_ROOT, 'app.json'), 'utf8'))
 
-  it('declares v2.4.0 and all 5 exposed capabilities cleanly', () => {
+  it('declares v2.x and all 5 exposed capabilities cleanly', () => {
     assert.equal(manifest.schemaVersion, 2)
     assert.equal(manifest.id, 'paper-reader')
-    assert.equal(manifest.version, '2.4.0')
+    assert.match(manifest.version, /^2\.\d+\.\d+$/)
 
     const normalized = normalizeProvidesConfig(manifest.provides)
     assert.ok(normalized, 'normalizeProvidesConfig should accept manifest.provides')

@@ -239,3 +239,82 @@ export function RefreshIcon({ size = 14, className }: IconProps) {
     </svg>
   )
 }
+
+export function PlusIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  )
+}
+
+export function ArrowLeftIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <line x1="19" y1="12" x2="5" y2="12" />
+      <polyline points="11.5 5.5 5 12 11.5 18.5" />
+    </svg>
+  )
+}
+
+export function SlidersIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <line x1="4" y1="6.5" x2="20" y2="6.5" />
+      <line x1="4" y1="12" x2="20" y2="12" />
+      <line x1="4" y1="17.5" x2="20" y2="17.5" />
+      <circle cx="9" cy="6.5" r="2" fill="var(--rc-bg-surface, #fff)" />
+      <circle cx="15.5" cy="12" r="2" fill="var(--rc-bg-surface, #fff)" />
+      <circle cx="10.5" cy="17.5" r="2" fill="var(--rc-bg-surface, #fff)" />
+    </svg>
+  )
+}
+
+export function EditPenIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+    </svg>
+  )
+}
+
+export function FileTextIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z" />
+      <polyline points="14 2.5 14 8 19.5 8" />
+      <line x1="8.5" y1="13" x2="15.5" y2="13" />
+      <line x1="8.5" y1="16.5" x2="13.5" y2="16.5" />
+    </svg>
+  )
+}
+
+export function MoreHorizontalIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+export function PlayIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <polygon points="7 4.5 19.5 12 7 19.5 7 4.5" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+export function LayersIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <polygon points="12 3 21 7.8 12 12.6 3 7.8 12 3" />
+      <polyline points="3 12.5 12 17.3 21 12.5" />
+      <polyline points="3 17 12 21.5 21 17" />
+    </svg>
+  )
+}
