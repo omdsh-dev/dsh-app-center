@@ -188,13 +188,19 @@ function FloatingCapsuleApp() {
   useEffect(() => {
     const el = rootRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
+    let lastSentHeight = 0
     const syncHeight = () => {
-      const h = Math.ceil(el.scrollHeight)
+      const rectH = Math.ceil(el.getBoundingClientRect().height)
+      const scrollH = Math.ceil(el.scrollHeight)
+      const measured = Math.max(rectH, scrollH)
       const hasResponse = Boolean(response && response.status !== 'idle')
-      if (hasResponse || h > COLLAPSED_H + 2) {
-        requestResize(Math.max(COLLAPSED_H, h))
-      } else {
-        requestResize(COLLAPSED_H)
+      const target =
+        hasResponse || measured > COLLAPSED_H + 1
+          ? Math.max(COLLAPSED_H, measured)
+          : COLLAPSED_H
+      if (target !== lastSentHeight) {
+        lastSentHeight = target
+        requestResize(target)
       }
     }
     syncHeight()
