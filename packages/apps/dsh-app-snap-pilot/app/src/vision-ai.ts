@@ -17,15 +17,65 @@ import { createBridgeStreamTracker } from '@deepseek-ai/dsh-app-ui'
 import { getBuiltinQuickAction } from './action-hub.ts'
 import type { DshDelegatedSession, DshModelSelection } from './env.d.ts'
 import { parseVisionTableResponse } from './table-utils.ts'
-import type { EphemeralCapture, ExtractedTable } from './types.ts'
+import type {
+  EphemeralCapture,
+  EphemeralResultState,
+  ExtractedTable,
+  OcrViewMode,
+} from './types.ts'
 
-export async function runVisionOcr(dataUrl: string, filePath?: string): Promise<string> {
+export interface OcrRunResult {
+  text: string
+  durationMs: number
+  engine: 'apple-vision' | 'deepseek-ocr' | 'vlm-fallback'
+}
+
+/**
+ * Stage 1 OCR: macOS native Apple Vision OCR (~80-150ms, works completely offline).
+ */
+export async function runAppleVisionOcr(
+  pngDataUrl: string,
+  imagePath?: string,
+): Promise<OcrRunResult> {
+  const recognizeLocal = window.DSHApp?.ocr?.recognizeLocal
+  if (typeof recognizeLocal !== 'function') {
+    throw new Error('Apple 本地识别接口暂不可用')
+  }
+  const started = Date.now()
+  const res = await recognizeLocal({
+    ...(imagePath ? { filePath: imagePath } : { dataUrl: pngDataUrl }),
+    recognitionLevel: 'accurate',
+  })
+  if (!res?.ok) {
+    throw new Error(res?.error || 'Apple 本地识别失败')
+  }
+  const text = (res.fullText || res.text || '').trim()
+  const durationMs =
+    typeof res.durationMs === 'number' && Number.isFinite(res.durationMs) && res.durationMs >= 0
+      ? Math.round(res.durationMs)
+      : Math.max(1, Date.now() - started)
+  return {
+    text,
+    durationMs,
+    engine: 'apple-vision',
+  }
+}
+
+/**
+ * Stage 2 OCR: DeepSeek Official OCR (`rich_layout_recognition`), with clean `role: 'auxiliary'`
+ * VLM fallback if the DeepSeek OCR endpoint is unavailable.
+ */
+export async function runDeepSeekOcr(
+  pngDataUrl: string,
+  imagePath?: string,
+): Promise<OcrRunResult> {
+  const started = Date.now()
   const ocr = window.DSHApp?.ocr
   if (typeof ocr?.recognize === 'function') {
     try {
       const ocrRes = await ocr.recognize({
-        ...(dataUrl ? { dataUrl } : {}),
-        ...(filePath ? { filePath } : {}),
+        ...(pngDataUrl ? { dataUrl: pngDataUrl } : {}),
+        ...(imagePath ? { filePath: imagePath } : {}),
         fileName: 'screenshot.png',
         mimeType: 'image/png',
         purpose: 'rich_layout_recognition',
@@ -34,11 +84,12 @@ export async function runVisionOcr(dataUrl: string, filePath?: string): Promise<
         ocrRes?.fullText ||
         (Array.isArray(ocrRes?.pages) ? ocrRes.pages.map((p) => p?.text || '').join('\n\n') : '')
       ).trim()
-      if (ocrRes?.ok && recognized) {
-        return recognized
-      }
-      if (ocrRes?.ok && !recognized) {
-        return ''
+      if (ocrRes?.ok) {
+        return {
+          text: recognized,
+          durationMs: Math.max(1, Date.now() - started),
+          engine: 'deepseek-ocr',
+        }
       }
     } catch {
       // Fall through cleanly to auxiliary VLM fallback when OCR endpoint is unavailable
@@ -50,13 +101,131 @@ export async function runVisionOcr(dataUrl: string, filePath?: string): Promise<
   const action = getBuiltinQuickAction('ocr')
   const res = await llm.complete({
     role: 'auxiliary',
-    images: [dataUrl],
+    images: [pngDataUrl],
     temperature: 0.1,
     maxTokens: 4096,
     system: '你是高精度视觉 OCR 引擎，忠实还原图中文字、符号、代码与排版结构。',
     prompt: action.promptTemplate,
   })
-  return (res.text || '').trim()
+  return {
+    text: (res.text || '').trim(),
+    durationMs: Math.max(1, Date.now() - started),
+    engine: 'vlm-fallback',
+  }
+}
+
+export async function runVisionOcr(dataUrl: string, filePath?: string): Promise<string> {
+  const res = await runDeepSeekOcr(dataUrl, filePath)
+  return res.text
+}
+
+export function createInitialOcrResult(id: string, title = '提取文字'): EphemeralResultState {
+  return {
+    id,
+    kind: 'vision-ocr',
+    sourceLabel: '提取文字',
+    title,
+    status: 'running',
+    promptUsed: '识别截图中的全部文字',
+    text: '',
+    ocrStage: 'apple-running',
+  }
+}
+
+export function applyAppleOcrStage(
+  prev: EphemeralResultState,
+  appleRes: OcrRunResult,
+  autoRefine: boolean,
+): EphemeralResultState {
+  return {
+    ...prev,
+    status: 'done',
+    sourceLabel: '提取文字',
+    text: appleRes.text,
+    durationMs: appleRes.durationMs,
+    ocrStage: autoRefine ? 'apple-ready-refining' : 'apple-only',
+    appleText: appleRes.text,
+    appleDurationMs: appleRes.durationMs,
+    activeOcrView: 'apple',
+    deepseekError: undefined,
+    error: undefined,
+  }
+}
+
+export function applyDeepSeekOcrStage(
+  prev: EphemeralResultState,
+  dsRes: OcrRunResult,
+): EphemeralResultState {
+  const resolvedText = dsRes.text || prev.appleText || ''
+  return {
+    ...prev,
+    status: 'done',
+    sourceLabel: '提取文字',
+    text: resolvedText,
+    durationMs: dsRes.durationMs,
+    ocrStage: 'done',
+    deepseekText: dsRes.text,
+    deepseekDurationMs: dsRes.durationMs,
+    deepseekEngine: dsRes.engine === 'vlm-fallback' ? 'vlm-fallback' : 'deepseek-ocr',
+    deepseekError: undefined,
+    activeOcrView: 'deepseek',
+    error: undefined,
+  }
+}
+
+export function applyDeepSeekOcrFailure(
+  prev: EphemeralResultState,
+  errorMessage: string,
+): EphemeralResultState {
+  if (typeof prev.appleText === 'string') {
+    return {
+      ...prev,
+      status: 'done',
+      ocrStage: 'apple-only',
+      text: prev.appleText,
+      activeOcrView: 'apple',
+      deepseekError: errorMessage,
+      error: undefined,
+    }
+  }
+  return {
+    ...prev,
+    status: 'error',
+    ocrStage: 'done',
+    error: errorMessage,
+  }
+}
+
+export function switchOcrResultView(
+  prev: EphemeralResultState,
+  view: OcrViewMode,
+): EphemeralResultState {
+  if (prev.kind !== 'vision-ocr') return prev
+  const nextText =
+    view === 'apple'
+      ? (prev.appleText ?? prev.text)
+      : (prev.deepseekText ?? prev.text)
+  const nextDuration =
+    view === 'apple'
+      ? (prev.appleDurationMs ?? prev.durationMs)
+      : (prev.deepseekDurationMs ?? prev.durationMs)
+  return {
+    ...prev,
+    activeOcrView: view,
+    text: nextText,
+    durationMs: nextDuration,
+  }
+}
+
+export function getActiveOcrText(result: EphemeralResultState): string {
+  if (result.kind !== 'vision-ocr') return result.text
+  if (result.activeOcrView === 'apple' && typeof result.appleText === 'string') {
+    return result.appleText
+  }
+  if (result.activeOcrView === 'deepseek' && typeof result.deepseekText === 'string') {
+    return result.deepseekText
+  }
+  return result.text
 }
 
 export async function runVisionTableExtract(

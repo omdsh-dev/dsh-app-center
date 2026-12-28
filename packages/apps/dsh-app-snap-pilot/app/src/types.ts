@@ -1,5 +1,23 @@
 export type CaptureSource = 'region' | 'screen' | 'clipboard' | 'file' | 'drop'
 
+export interface CaptureRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+  scaleFactor?: number
+  screenX?: number
+  screenY?: number
+  screenWidth?: number
+  screenHeight?: number
+}
+
+export type OcrStrategy = 'apple-then-deepseek' | 'apple-only' | 'deepseek-only'
+
+export type OcrViewMode = 'deepseek' | 'apple'
+
+export type OcrStage = 'apple-running' | 'apple-ready-refining' | 'apple-only' | 'done'
+
 export type AnnotationTool =
   | 'select'
   | 'crop'
@@ -103,6 +121,8 @@ export interface EphemeralCapture {
   height: number
   /** Temp disk path for passing imagePath to plugins / Agent / DSH delegation */
   filePath?: string
+  /** Logical desktop region captured on macOS (top-left global logical screen points) */
+  region?: CaptureRegion
   ocrText?: string
   createdAt: string
 }
@@ -166,6 +186,15 @@ export interface EphemeralResultState {
   liveToolName?: string
   savedDshSessionId?: string
   savedDshSessionTitle?: string
+  /** Two-stage OCR state (Apple native Vision -> DeepSeek OCR refinement) */
+  ocrStage?: OcrStage
+  appleText?: string
+  appleDurationMs?: number
+  deepseekText?: string
+  deepseekDurationMs?: number
+  deepseekEngine?: 'deepseek-ocr' | 'vlm-fallback'
+  deepseekError?: string
+  activeOcrView?: OcrViewMode
 }
 
 export interface PermissionErrorState {

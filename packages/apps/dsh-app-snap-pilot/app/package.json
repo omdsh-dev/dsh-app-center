@@ -1,6 +1,6 @@
 {
   "name": "snap-pilot",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "智能截图 — macOS 专业截图画布、标注贴图、直达快捷动作与跨插件动作枢纽",

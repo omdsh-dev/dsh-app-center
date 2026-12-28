@@ -24,10 +24,13 @@
   --ui-ink-3: #6D7483;
   --ui-ink-4: #9EA5B3;
   --ui-accent: #4176E6;
+  --ui-accent-ring: rgba(65, 118, 230, 0.34);
   --ui-accent-btn-bg: #4176E6;
   --ui-accent-btn-hover: #3363CC;
   --ui-accent-btn-fg: #FFFFFF;
   --ui-accent-soft: rgba(65, 118, 230, 0.11);
+  --sp-surface: var(--ui-bg-base);
+  --sp-accent: var(--ui-accent);
   --ui-ok: #18794E;
   --ui-ok-soft: rgba(24, 121, 78, 0.11);
   --ui-warn: #AD6707;
@@ -69,10 +72,13 @@
     --ui-ink-3: #858D9D;
     --ui-ink-4: #5C6373;
     --ui-accent: #7AAAFF;
+    --ui-accent-ring: rgba(122, 170, 255, 0.42);
     --ui-accent-btn-bg: #3D73E5;
     --ui-accent-btn-hover: #4E82EE;
     --ui-accent-btn-fg: #FFFFFF;
     --ui-accent-soft: rgba(122, 170, 255, 0.16);
+    --sp-surface: var(--ui-bg-base);
+    --sp-accent: var(--ui-accent);
     --ui-ok: #3CC984;
     --ui-ok-soft: rgba(60, 201, 132, 0.15);
     --ui-warn: #E5A33C;
@@ -111,10 +117,13 @@
   --ui-ink-3: #858D9D;
   --ui-ink-4: #5C6373;
   --ui-accent: #7AAAFF;
+  --ui-accent-ring: rgba(122, 170, 255, 0.42);
   --ui-accent-btn-bg: #3D73E5;
   --ui-accent-btn-hover: #4E82EE;
   --ui-accent-btn-fg: #FFFFFF;
   --ui-accent-soft: rgba(122, 170, 255, 0.16);
+  --sp-surface: var(--ui-bg-base);
+  --sp-accent: var(--ui-accent);
   --ui-ok: #3CC984;
   --ui-ok-soft: rgba(60, 201, 132, 0.15);
   --ui-warn: #E5A33C;
@@ -320,7 +329,7 @@ button {
   color: var(--ui-kbd-primary-ink);
 }
 
-/* High-DPI Canvas Stage */
+/* High-DPI Canvas Stage — minimal clean padding so window aligns tightly over captured desktop region */
 .sp-canvas-stage {
   position: relative;
   flex: 1;
@@ -329,7 +338,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  padding: 5px 6px;
   overflow: hidden;
   background: var(--ui-stage-bg);
 }
@@ -453,11 +462,11 @@ button {
 .sp-main-toolbar {
   flex: none;
   min-height: 38px;
-  padding: 5px 10px;
+  padding: 5px 8px;
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  gap: 4px;
+  gap: 3px;
   background: var(--ui-bg-base);
   border-top: 1px solid var(--ui-line-1);
   user-select: none;
@@ -474,12 +483,12 @@ button {
   align-items: center;
   flex-wrap: nowrap;
   flex-shrink: 0;
-  gap: 2px;
+  gap: 1.5px;
 }
 
 .sp-tb-spacer {
-  flex: 1 1 8px;
-  min-width: 4px;
+  flex: 1 1 6px;
+  min-width: 2px;
 }
 
 .sp-tb-sep {
@@ -495,7 +504,7 @@ button {
   -webkit-appearance: none;
   flex-shrink: 0;
   height: 27px;
-  padding: 0 7px;
+  padding: 0 6px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -506,7 +515,7 @@ button {
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3.5px;
   cursor: pointer;
   transition: background 110ms var(--ui-ease), color 110ms var(--ui-ease);
 }
@@ -573,13 +582,14 @@ button {
 }
 
 .sp-tb-tool-icon {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
 }
 
 .sp-tb-tool-icon.is-active {
   background: var(--ui-accent-soft);
   color: var(--ui-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-accent-ring);
 }
 
 .sp-tb-close {
@@ -594,37 +604,103 @@ button {
 .sp-tb-swatches {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 3px 4px;
 }
 
 .sp-swatch-btn {
   appearance: none;
   -webkit-appearance: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  margin: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: 9999px;
+  flex: 0 0 22px;
   background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background 110ms var(--ui-ease), box-shadow 110ms var(--ui-ease);
+}
+
+.sp-swatch-btn:hover {
+  background: var(--ui-bg-hover);
 }
 
 .sp-swatch-btn.is-active {
-  box-shadow: 0 0 0 1.5px var(--ui-accent);
+  box-shadow: 0 0 0 1.5px var(--sp-surface), 0 0 0 3px var(--sp-accent);
 }
 
 .sp-swatch-dot {
-  width: 11px;
-  height: 11px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  min-height: 14px;
+  border-radius: 9999px;
+  flex: 0 0 14px;
+  display: block;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+
+.sp-swatch-dot.is-dark-swatch {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32);
+}
+
+.sp-swatch-dot.is-light-swatch {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.22);
+}
+
+.sp-tb-strokes {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 3px 4px;
+}
+
+.sp-stroke-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 9999px;
+  flex: 0 0 22px;
+  background: transparent;
+  color: var(--ui-ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 110ms var(--ui-ease), color 110ms var(--ui-ease), box-shadow 110ms var(--ui-ease);
+}
+
+.sp-stroke-btn:hover {
+  background: var(--ui-bg-hover);
+  color: var(--ui-ink-1);
+}
+
+.sp-stroke-btn.is-active {
+  background: var(--ui-accent-soft);
+  color: var(--sp-accent);
+  box-shadow: 0 0 0 1.5px var(--sp-surface), 0 0 0 3px var(--sp-accent);
 }
 
 .sp-stroke-dot {
-  border-radius: 999px;
-  background: var(--ui-ink-1);
+  border-radius: 9999px;
+  flex: 0 0 auto;
+  display: block;
+  background: currentColor;
 }
 
 /* Compact Hairline-Separated Bottom AI Quick Bar */
@@ -865,6 +941,87 @@ button {
 
 .sp-sheet-dur {
   font-size: 11px;
+  color: var(--ui-ink-3);
+}
+
+/* Two-Stage OCR Compact Bar (Apple Local -> DeepSeek Refinement) */
+.sp-ocr-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 10px 5px 12px;
+  background: var(--ui-bg-subtle);
+  border-bottom: 1px solid var(--ui-line-1);
+  font-size: 11px;
+}
+
+.sp-ocr-badge {
+  color: var(--ui-ink-2);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-ocr-refining {
+  color: var(--ui-accent);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sp-ocr-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--ui-bg-muted);
+  gap: 2px;
+}
+
+.sp-ocr-seg-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4.5px;
+  background: transparent;
+  color: var(--ui-ink-2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 110ms var(--ui-ease), color 110ms var(--ui-ease);
+}
+
+.sp-ocr-seg-btn:hover {
+  color: var(--ui-ink-1);
+}
+
+.sp-ocr-seg-btn.is-active {
+  background: var(--ui-bg-base);
+  color: var(--ui-ink-1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.sp-ocr-refine-btn {
+  height: 21px;
+  padding: 0 6px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.sp-sticker-loading {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
   color: var(--ui-ink-3);
 }
 

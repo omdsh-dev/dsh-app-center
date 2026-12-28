@@ -2,7 +2,8 @@ import React, { useCallback, useState } from 'react'
 import { MarkdownRich, type VisualBlockPayload } from '@deepseek-ai/dsh-app-ui'
 import { copyTextToClipboard } from '../ephemeral-store.ts'
 import { serializeTableToCsv, serializeTableToTsv } from '../table-utils.ts'
-import type { EphemeralResultState, ExtractedTable } from '../types.ts'
+import type { EphemeralResultState, ExtractedTable, OcrViewMode } from '../types.ts'
+import { getActiveOcrText } from '../vision-ai.ts'
 import { renderGenuiVisualBlock } from './GenuiVisualBlock.tsx'
 import {
   CheckSmallIcon,
@@ -10,6 +11,7 @@ import {
   CopySmallIcon,
   ExternalOpenIcon,
   SaveIcon,
+  SparkIcon,
   TableIcon,
 } from './Icons.tsx'
 
@@ -19,8 +21,16 @@ export interface EphemeralResultSheetProps {
   onSaveToDsh: () => void | Promise<void>
   onOpenSavedDshSession: (sessionId: string) => void | Promise<void>
   onExportCsv: (table: ExtractedTable) => void | Promise<void>
+  onSwitchOcrView?: (view: OcrViewMode) => void
+  onTriggerDeepSeekRefine?: () => void | Promise<void>
   onClose: () => void
   onStatusToast: (msg: string) => void
+}
+
+function formatDurationBadge(ms?: number): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return ''
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  return `${(ms / 1000).toFixed(1)}s`
 }
 
 export function EphemeralResultSheet({
@@ -29,6 +39,8 @@ export function EphemeralResultSheet({
   onSaveToDsh,
   onOpenSavedDshSession,
   onExportCsv,
+  onSwitchOcrView,
+  onTriggerDeepSeekRefine,
   onClose,
   onStatusToast,
 }: EphemeralResultSheetProps) {
@@ -39,8 +51,21 @@ export function EphemeralResultSheet({
     [result.id],
   )
 
+  const displayText = getActiveOcrText(result)
+  const hasDualOcr =
+    result.kind === 'vision-ocr' &&
+    typeof result.appleText === 'string' &&
+    typeof result.deepseekText === 'string'
+  const showOcrBar =
+    result.kind === 'vision-ocr' &&
+    !result.error &&
+    (hasDualOcr ||
+      result.ocrStage === 'apple-ready-refining' ||
+      result.ocrStage === 'apple-only' ||
+      (result.ocrStage === 'done' && typeof result.deepseekText === 'string'))
+
   const handleCopy = async () => {
-    const content = result.table ? serializeTableToTsv(result.table) : result.text
+    const content = result.table ? serializeTableToTsv(result.table) : displayText
     const ok = await copyTextToClipboard(content)
     if (ok) {
       setCopied(true)
@@ -65,8 +90,8 @@ export function EphemeralResultSheet({
               {result.liveToolName ? `调用 ${result.liveToolName}…` : '处理中…'}
             </span>
           )}
-          {result.status === 'done' && typeof result.durationMs === 'number' && (
-            <span className="sp-sheet-dur dsh-num">{(result.durationMs / 1000).toFixed(1)}s</span>
+          {result.status === 'done' && typeof result.durationMs === 'number' && !showOcrBar && (
+            <span className="sp-sheet-dur dsh-num">{formatDurationBadge(result.durationMs)}</span>
           )}
           <button
             type="button"
@@ -79,6 +104,74 @@ export function EphemeralResultSheet({
           </button>
         </div>
       </header>
+
+      {/* Compact Two-Stage OCR Status / Segmented Switch Strip */}
+      {showOcrBar && (
+        <div className="sp-ocr-strip">
+          {hasDualOcr ? (
+            <>
+              <div className="sp-ocr-seg" role="tablist" aria-label="OCR 识别引擎切换">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={result.activeOcrView !== 'apple'}
+                  className={`sp-ocr-seg-btn ${result.activeOcrView !== 'apple' ? 'is-active' : ''}`}
+                  onClick={() => onSwitchOcrView?.('deepseek')}
+                >
+                  <span>DeepSeek 精校</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={result.activeOcrView === 'apple'}
+                  className={`sp-ocr-seg-btn ${result.activeOcrView === 'apple' ? 'is-active' : ''}`}
+                  onClick={() => onSwitchOcrView?.('apple')}
+                >
+                  <span>Apple 本地</span>
+                </button>
+              </div>
+              <span className="sp-sheet-dur dsh-num">
+                {formatDurationBadge(
+                  result.activeOcrView === 'apple'
+                    ? result.appleDurationMs
+                    : result.deepseekDurationMs,
+                )}
+              </span>
+            </>
+          ) : result.ocrStage === 'apple-ready-refining' ? (
+            <>
+              <span className="sp-ocr-badge dsh-num">
+                Apple 本地识别 · {formatDurationBadge(result.appleDurationMs ?? result.durationMs)}
+              </span>
+              <span className="sp-ocr-refining">正在用 DeepSeek 深度精校…</span>
+            </>
+          ) : result.ocrStage === 'apple-only' ? (
+            <>
+              <span
+                className="sp-ocr-badge dsh-num"
+                title={result.deepseekError ? `DeepSeek 精校暂不可用：${result.deepseekError}` : undefined}
+              >
+                Apple 本地识别 · {formatDurationBadge(result.appleDurationMs ?? result.durationMs)}
+              </span>
+              {onTriggerDeepSeekRefine && (
+                <button
+                  type="button"
+                  className="sp-mini-link is-accent sp-ocr-refine-btn"
+                  title={result.deepseekError ? `重试 DeepSeek 精校（上次：${result.deepseekError}）` : '使用 DeepSeek OCR 深度精校版式与公式'}
+                  onClick={() => void onTriggerDeepSeekRefine()}
+                >
+                  <SparkIcon size={11} />
+                  <span>DeepSeek 精校</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <span className="sp-ocr-badge dsh-num">
+              DeepSeek 精校 · {formatDurationBadge(result.deepseekDurationMs ?? result.durationMs)}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Scrollable clean body (NO nested card boxes) */}
       <div className="sp-sheet-body">
@@ -137,7 +230,13 @@ export function EphemeralResultSheet({
           </div>
         ) : (
           <div className="sp-sheet-markdown">
-            <MarkdownRich text={result.text || '正在分析截图…'} renderVisualBlock={renderVisualBlock} />
+            <MarkdownRich
+              text={
+                displayText ||
+                (result.status === 'running' ? '正在分析截图…' : '未识别到文字内容。')
+              }
+              renderVisualBlock={renderVisualBlock}
+            />
           </div>
         )}
       </div>
@@ -147,7 +246,7 @@ export function EphemeralResultSheet({
         <button
           type="button"
           className="sp-mini-link"
-          disabled={result.status === 'running' || (!result.text && !result.table)}
+          disabled={result.status === 'running' || (!displayText && !result.table)}
           onClick={() => {
             if (result.table) {
               void copyTextToClipboard(serializeTableToCsv(result.table)).then(() => {
