@@ -24,25 +24,68 @@ export function CloseIcon({ size = 16, className }: IconProps) {
   )
 }
 
+/**
+ * Stacked app-cards + creation spark emblem for the DSH sidebar (matches icon.svg).
+ * Crisp monochrome stroke at 16-20px with zero resemblance to the 4-square grid icon.
+ */
 export function SidebarIcon({ size }: { size?: number | null }) {
   const edge = size == null ? 18 : size
   return (
-    <svg width={edge} height={edge} viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
-      <rect x={3.25} y={3.25} width={5.5} height={5.5} rx={1.5} stroke="currentColor" strokeWidth={1.4} />
-      <rect x={11.25} y={3.25} width={5.5} height={5.5} rx={1.5} stroke="currentColor" strokeWidth={1.4} />
-      <rect x={3.25} y={11.25} width={5.5} height={5.5} rx={1.5} stroke="currentColor" strokeWidth={1.4} />
-      <path d="M14 11.5v5M11.5 14h5" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" />
+    <svg width={edge} height={edge} viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="M11.6 4.6H16.6A2.8 2.8 0 0 1 19.4 7.4V12.4"
+        stroke="currentColor"
+        strokeOpacity={0.6}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+      />
+      <rect x={4.6} y={9.6} width={9.8} height={9.8} rx={2.8} stroke="currentColor" strokeWidth={1.8} />
+      <path
+        d="M9.5 11.6C9.79 13.282 10.718 14.21 12.4 14.5C10.718 14.79 9.79 15.718 9.5 17.4C9.21 15.718 8.282 14.79 6.6 14.5C8.282 14.21 9.21 13.282 9.5 11.6Z"
+        fill="currentColor"
+      />
     </svg>
   )
 }
 
+/** Minimal stacked app-cards & spark empty-state emblem matching App Center's brand mark. */
 export function EmptyArt() {
   return (
-    <svg className="dsh-app-center-empty-art" width={64} height={64} viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">
-      <rect x={9} y={10.5} width={22} height={22} rx={6} fill="currentColor" fillOpacity={0.1} stroke="currentColor" strokeWidth={1.3} />
-      <rect x={35} y={10.5} width={20} height={20} rx={5} stroke="currentColor" strokeWidth={1.3} />
-      <rect x={9} y={36.5} width={20} height={20} rx={5} stroke="currentColor" strokeWidth={1.3} />
-      <path d="M45 36.5v20M35 46.5h20" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" />
+    <svg
+      className="dsh-app-center-empty-art"
+      width={64}
+      height={64}
+      viewBox="0 0 64 64"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M30 14H43A7 7 0 0 1 50 21V34"
+        stroke="currentColor"
+        strokeOpacity={0.28}
+        strokeWidth={1.5}
+        strokeLinecap="round"
+      />
+      <rect
+        x={14}
+        y={24}
+        width={26}
+        height={26}
+        rx={7}
+        fill="currentColor"
+        fillOpacity={0.07}
+        stroke="currentColor"
+        strokeOpacity={0.5}
+        strokeWidth={1.5}
+      />
+      <path
+        d="M27 30.5C27.65 34.27 29.73 36.35 33.5 37C29.73 37.65 27.65 39.73 27 43.5C26.35 39.73 24.27 37.65 20.5 37C24.27 36.35 26.35 34.27 27 30.5Z"
+        fill="currentColor"
+        fillOpacity={0.78}
+      />
+      <circle cx={49.5} cy={14.5} r={2} fill="currentColor" fillOpacity={0.35} />
+      <circle cx={14.5} cy={49.5} r={1.6} fill="currentColor" fillOpacity={0.28} />
     </svg>
   )
 }

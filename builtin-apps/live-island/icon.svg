@@ -1,61 +1,51 @@
-<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
   <defs>
-    <linearGradient id="li-bg" x1="128" y1="92" x2="896" y2="932" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1E232D" />
-      <stop offset="100%" stop-color="#111318" />
+    <linearGradient id="li-bg" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7D8DA8" />
+      <stop offset="55%" stop-color="#4A5872" />
+      <stop offset="100%" stop-color="#2E384C" />
     </linearGradient>
-    <linearGradient id="li-pill" x1="208" y1="296" x2="816" y2="496" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2A3140" />
-      <stop offset="100%" stop-color="#1B202A" />
+    <linearGradient id="li-gloss" x1="512" y1="100" x2="512" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
-    <linearGradient id="li-accent" x1="256" y1="330" x2="416" y2="490" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#7AAAFF" />
-      <stop offset="100%" stop-color="#4176E6" />
+    <linearGradient id="li-pill" x1="512" y1="364" x2="512" y2="564" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#EAEEF5" />
     </linearGradient>
-    <linearGradient id="li-card" x1="248" y1="540" x2="776" y2="792" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#242A36" />
-      <stop offset="100%" stop-color="#191D26" />
+    <linearGradient id="li-ring" x1="266" y1="414" x2="366" y2="514" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3EDC9C" />
+      <stop offset="100%" stop-color="#0FAE72" />
     </linearGradient>
-    <filter id="li-shadow" x="152" y="256" width="720" height="580" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#05070B" flood-opacity="0.45" />
+    <linearGradient id="li-wave" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3EDC9C" />
+      <stop offset="100%" stop-color="#14A9C8" />
+    </linearGradient>
+    <filter id="li-shadow" x="120" y="220" width="784" height="640" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0B1220" flood-opacity="0.18" />
+      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#0B1220" flood-opacity="0.3" />
     </filter>
   </defs>
 
-  <!-- macOS squircle with ~9% outer margin -->
-  <rect x="92" y="92" width="840" height="840" rx="192" fill="url(#li-bg)" />
-  <rect x="96" y="96" width="832" height="832" rx="188" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="8" />
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#li-bg)" />
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#li-gloss)" />
 
   <g filter="url(#li-shadow)">
-    <!-- Dynamic Island Top Pill -->
-    <rect x="200" y="286" width="624" height="196" rx="98" fill="url(#li-pill)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="6" />
+    <!-- Expanded session panel -->
+    <rect x="262" y="430" width="500" height="280" rx="64" fill="#FFFFFF" fill-opacity="0.82" />
+    <circle cx="328" cy="578" r="15" fill="#22C98A" />
+    <rect x="362" y="569" width="230" height="18" rx="9" fill="#4A5872" fill-opacity="0.3" />
+    <circle cx="328" cy="640" r="15" fill="#4A5872" fill-opacity="0.25" />
+    <rect x="362" y="631" width="170" height="18" rx="9" fill="#4A5872" fill-opacity="0.18" />
 
-    <!-- Circular progress ring inside pill -->
-    <circle cx="304" cy="384" r="54" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="16" />
-    <path d="M304 330 A54 54 0 1 1 255.8 408.5" stroke="url(#li-accent)" stroke-width="16" stroke-linecap="round" />
-    <circle cx="304" cy="384" r="14" fill="#7AAAFF" />
-
-    <!-- Live timeline bars inside pill -->
-    <rect x="404" y="346" width="244" height="28" rx="14" fill="#F1F4FA" fill-opacity="0.92" />
-    <rect x="404" y="396" width="168" height="20" rx="10" fill="#9AA4B8" fill-opacity="0.52" />
-
-    <!-- Subtle active status dot -->
-    <circle cx="744" cy="384" r="22" fill="#3CC984" fill-opacity="0.20" />
-    <circle cx="744" cy="384" r="10" fill="#3CC984" />
-
-    <!-- Expanded preview timeline drawer card below -->
-    <rect x="236" y="528" width="552" height="218" rx="44" fill="url(#li-card)" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="6" />
-
-    <!-- Segmented progress track -->
-    <rect x="292" y="586" width="440" height="20" rx="10" fill="#FFFFFF" fill-opacity="0.09" />
-    <rect x="292" y="586" width="284" height="20" rx="10" fill="#4176E6" />
-    <rect x="582" y="586" width="76" height="20" rx="10" fill="#7AAAFF" fill-opacity="0.72" />
-
-    <!-- Step rows -->
-    <circle cx="310" cy="656" r="14" fill="#3CC984" />
-    <rect x="348" y="645" width="240" height="22" rx="11" fill="#E6EBF5" fill-opacity="0.72" />
-    <rect x="652" y="645" width="80" height="22" rx="11" fill="#7AAAFF" fill-opacity="0.28" />
-
-    <circle cx="310" cy="706" r="11" stroke="#7AAAFF" stroke-width="6" />
-    <rect x="348" y="695" width="184" height="20" rx="10" fill="#A0A6B2" fill-opacity="0.46" />
+    <!-- Floating island -->
+    <rect x="222" y="314" width="580" height="192" rx="96" fill="url(#li-pill)" />
+    <circle cx="318" cy="410" r="44" stroke="#DCE3EC" stroke-width="18" />
+    <circle cx="318" cy="410" r="44" stroke="url(#li-ring)" stroke-width="18" stroke-linecap="round" stroke-dasharray="194 277" transform="rotate(-90 318 410)" />
+    <rect x="394" y="380" width="196" height="24" rx="12" fill="#4A5872" />
+    <rect x="394" y="422" width="128" height="20" rx="10" fill="#C6CEDA" />
+    <rect x="652" y="388" width="20" height="44" rx="10" fill="url(#li-wave)" />
+    <rect x="686" y="368" width="20" height="84" rx="10" fill="url(#li-wave)" />
+    <rect x="720" y="395" width="20" height="30" rx="10" fill="url(#li-wave)" />
   </g>
 </svg>
