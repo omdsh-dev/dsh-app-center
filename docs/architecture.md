@@ -13,12 +13,12 @@ DSH Desktop (macOS)
 │  └─ apps/dsh-app-*          6 款旗舰应用的独立可发布 npm 插件包（自动依赖 dsh-app-center 基座 + Git 双层 upstream 3-Way AI 平滑升级）
 ├─ @changfenhuang/dsh-genui   官方 GenUI 依赖包（cordis.patch.yml 挂载 id: genui；Bridge /sdk/genui-assets/:file 离线代理懒加载资源）
 ├─ builtin-apps/ (6 款内置旗舰示范样本)
-│  ├─ knowledge-studio        「随记」v2.2.0：Obsidian Vault + TipTap + 单 Loop 入库/OCR/headless saveNote + 悬浮胶囊
-│  ├─ paper-reader            「论文阅读」v2.4.0：书架 + 纯直连翻译 + OCR + 增量上下文 Q&A + DSH 委派研究
-│  ├─ live-island             「执行悬浮窗」v1.0.0 (floating)：三态灵动悬浮窗 + 多会话 Timeline + DSH 快捷指令栏
-│  ├─ snap-pilot              「智能截图」v1.0.0 (floating, cuaPolicy: allow_always)：preCapture 零闪屏截屏 + 标注贴图 + 开放动作栏 + OCR/临时 AI
-│  ├─ flow-pilot              「智流」v1.0.0 (cuaPolicy: allow_always)：WorkflowDagCanvas 并行编排 + 定时巡检 + 隔离批处理 + 悬浮接管条
-│  └─ rehearsal-coach         「实战演练」v1.0.0 (cuaPolicy: allow_always)：向导式项目 + Auto-VAD 连续语音对话 + TTS 轮转 + GenUI 评分卡 + 悬浮提词条
+│  ├─ knowledge-studio        「随记」v2.4.0：Obsidian Vault + TipTap + 单 Loop 入库/OCR/headless extractSource·saveNote + 悬浮胶囊
+│  ├─ paper-reader            「论文阅读」v2.6.0：书架 + 纯直连翻译 + OCR + 增量上下文 Q&A + DSH 委派研究
+│  ├─ live-island             「执行悬浮窗」v1.2.0 (floating)：三态灵动悬浮窗 + 多会话 Timeline + DSH 快捷指令栏
+│  ├─ snap-pilot              「智能截图」v1.2.0 (floating, cuaPolicy: allow_always)：preCapture 零闪屏截屏 + 标注贴图 + 开放动作栏 + OCR/临时 AI
+│  ├─ flow-pilot              「智流」v1.2.0 (cuaPolicy: allow_always)：WorkflowDagCanvas 并行编排 + 定时巡检 + 隔离批处理 + 悬浮接管条
+│  └─ rehearsal-coach         「实战演练」v1.2.0 (cuaPolicy: allow_always)：向导式项目 + Auto-VAD 连续语音对话 + TTS 轮转 + GenUI 评分卡 + 悬浮提词条
 ├─ native/ (双原生 Swift 二进制 + 双 SHA-256 防漏编门禁)
 │  ├─ AppCenterHelper.swift -> bin/dsh-app-helper (+ .sha256)
 │  │   └─ 唯一常驻 ~/.dsh/app-center/helper/DSH App Center Helper.app (LSUIElement，集中持有麦克风/自适应 VAD 自动监听/截屏/剪贴板/划词/全局热键/悬浮窗)

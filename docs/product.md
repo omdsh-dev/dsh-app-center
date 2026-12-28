@@ -31,12 +31,12 @@ APP 中心是 macOS DSH Desktop 的左侧栏插件，用来发现、创建、安
 - **Onboarding v4（`CURRENT_ONBOARDING_VERSION = 4`）**：
   - 首次进入或版本升级自动触发：支持默认/自定义复选框配置、对齐 60 秒 PTC 时间线展示、高保真 Better Ask 视觉预览、窄窗口粘性底栏，以及 Better PTC / Better Ask 运行时作用域热切换与官方 `@changfenhuang/dsh-genui` 说明。
 - **内置 6 款旗舰应用（`builtin-apps/`）**：
-  - **随记（`knowledge-studio`，v2.2.0）**：100% 原生 Obsidian Markdown Vault + TipTap 所见即所得编辑器、独立关系图谱页、统一 `ChatComposer`、单 Loop 入库 + `DSHApp.ocr` + headless `saveNote`（接入截图栏「一键入随记」）、纯 TS `.docx`/`.pptx` 导出与 Helper 悬浮胶囊（`Alt+Space`）。
-  - **论文阅读（`paper-reader`，v2.4.0）**：全屏书架 + 发现新论文、100% 纯直连 LLM 双语翻译（高分表格/公式无碰撞排布）、`DSHApp.ocr` 复杂版式/扫描件识别、双栏默认框选语义问答（增量上下文保 Prefix Cache）、`DSHApp.dsh.delegateSession` 深度研究委派与 `addPaper`（接入截图栏「识别论文入书架」）。
-  - **执行悬浮窗（`live-island`，v1.0.0，`displayMode: "floating"`）**：三态灵动悬浮窗（`compact` / `peek` 悬停暂停 10 秒收起 / `expanded` 多会话 Timeline 任务树 + DSH 快捷指令栏，过滤构建会话）与 `Alt+Shift+I`。
-  - **智能截图（`snap-pilot`，v1.0.0，`displayMode: "floating"`，`cuaPolicy: "allow_always"`）**：声明式 `preCapture` 零闪屏区域/全屏截屏、高 DPI Canvas 标注/裁切/马赛克/贴图、开放截图快捷动作栏、`DSHApp.ocr` + 表格提 CSV、临时 AI + 一键保存 DSH 主会话（`Alt+Shift+S` / `Alt+Shift+A`）。
-  - **智流（`flow-pilot`，v1.0.0，`cuaPolicy: "allow_always"`）**：基于共享 `WorkflowDagCanvas` / `runWorkflowDag` 的去黑话流程编排、自然语言一句话生成步骤、定时巡检（`DSHApp.schedule`）、逐行隔离会话 CSV 批处理与悬浮接管条（`Alt+Shift+F`），接入截图栏 `runWorkflow`（「传给智流」）。
-  - **实战演练（`rehearsal-coach`，v1.0.0，`cuaPolicy: "allow_always"`）**：项目中心 + 新建向导与入门示例，覆盖模拟面试、PPT/Keynote 演讲（CUA 实时翻页跟随）与汇报谈判；集成 **`DSHApp.stt.startAutoListen` 免手动连续 VAD 语音对话** + DSH 远程 TTS 防回声轮转、GenUI 五维评分卡与悬浮提词条（`Alt+Shift+R`）。
+  - **随记（`knowledge-studio`，v2.4.0）**：100% 原生 Obsidian Markdown Vault + TipTap 所见即所得编辑器、独立关系图谱页、统一 `ChatComposer`、单 Loop 入库 + `DSHApp.ocr` + headless `extractSource`/`saveNote`（接入截图栏「一键入随记」）、纯 TS `.docx`/`.pptx` 导出与 Helper 悬浮胶囊（`Alt+Space`）。
+  - **论文阅读（`paper-reader`，v2.6.0）**：全屏书架 + 发现新论文、100% 纯直连 LLM 双语翻译（高分表格/公式无碰撞排布）、`DSHApp.ocr` 复杂版式/扫描件识别、双栏默认框选语义问答（增量上下文保 Prefix Cache）、`DSHApp.dsh.delegateSession` 深度研究委派与 `addPaper`（接入截图栏「识别论文入书架」）。
+  - **执行悬浮窗（`live-island`，v1.2.0，`displayMode: "floating"`）**：三态灵动悬浮窗（`compact` / `peek` 悬停暂停 10 秒收起 / `expanded` 多会话 Timeline 任务树 + DSH 快捷指令栏，过滤构建会话）与 `Alt+Shift+I`。
+  - **智能截图（`snap-pilot`，v1.2.0，`displayMode: "floating"`，`cuaPolicy: "allow_always"`）**：声明式 `preCapture` 零闪屏区域/全屏截屏、高 DPI Canvas 标注/裁切/马赛克/贴图、开放截图快捷动作栏、`DSHApp.ocr` + 表格提 CSV、临时 AI + 一键保存 DSH 主会话（`Alt+Shift+S` / `Alt+Shift+A`）。
+  - **智流（`flow-pilot`，v1.2.0，`cuaPolicy: "allow_always"`）**：基于共享 `WorkflowDagCanvas` / `runWorkflowDag` 的去黑话流程编排、自然语言一句话生成步骤、定时巡检（`DSHApp.schedule`）、逐行隔离会话 CSV 批处理与悬浮接管条（`Alt+Shift+F`），接入截图栏 `runWorkflow`（「传给智流」）。
+  - **实战演练（`rehearsal-coach`，v1.2.0，`cuaPolicy: "allow_always"`）**：项目中心 + 新建向导与入门示例，覆盖模拟面试、PPT/Keynote 演讲（CUA 实时翻页跟随）与汇报谈判；集成 **`DSHApp.stt.startAutoListen` 免手动连续 VAD 语音对话** + DSH 远程 TTS 防回声轮转、GenUI 五维评分卡与悬浮提词条（`Alt+Shift+R`）。
 - **4-Tab 应用详情、声明式设置与原生插件配置融合**：
   - 应用详情支持声明式 `settings`（及可选 `settingsEntry`）表单、Skill 化能力互通与 2 级树状白名单、单应用 CUA 权限直显切换（`始终允许 / 每次询问 / 拒绝`）与默认折叠的「专业详情」；在 DSH 原生插件配置槽位（`plugins.bundle.config` / `plugins.row.config`）提供直达设置入口。
 - **外部多源安装、Creation Studio 与系统级全局快捷键**：

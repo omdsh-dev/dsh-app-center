@@ -25,12 +25,12 @@
    - `templates/app/`、`skills/dsh-app-builder/{SKILL.md,references/01~05,scripts/init-app.mjs}` 与 `prompts/*.md` 沉淀全套单 Loop AI 铁律、新手友好冷静首屏、浮窗零双重描边与 6 大内置示范样本精确文件索引（`05-builtin-reference-samples.md`）。
 6. **单一常驻 Helper、零 TCC 用户 `.app` 与两层快捷键**：`native/AppCenterHelper.swift`（`native/bin/dsh-app-helper` + `.sha256`）与 `src/host/helper-manager.ts` 管理唯一常驻 `~/.dsh/app-center/helper/DSH App Center Helper.app`（`LSUIElement = true`）；用户 `.app` `Info.plist` 严禁包含 `NSMicrophoneUsageDescription`（`npm run check` 静态守护）。
 7. **内置 6 款旗舰应用（`builtin-apps/`）**：
-   - `knowledge-studio`（「随记」v2.2.0）：原生 Obsidian Vault + TipTap + 独立图谱页 + 单 Loop 入库/`DSHApp.ocr`/headless `saveNote` + `.docx`/`.pptx` + 悬浮胶囊 + `searchNotes`/`openNote`/`saveNote`；
-   - `paper-reader`（「论文阅读」v2.4.0）：书架 + 纯直连翻译 + `DSHApp.ocr` + 双栏框选语义问答（增量上下文保 Prefix Cache）+ DSH 委派研究 + `addPaper`；
-   - `live-island`（「执行悬浮窗」v1.0.0，`displayMode: "floating"`）：三态灵动悬浮窗 + 多会话 Timeline 任务树 + DSH 快捷指令栏；
-   - `snap-pilot`（「智能截图」v1.0.0，`displayMode: "floating"`，`cuaPolicy: "allow_always"`）：声明式 `preCapture` 零闪屏截屏 + Canvas 标注贴图 + `DSHApp.ocr` + 开放截图快捷动作栏 + 临时 AI 转存 DSH 主会话；
-   - `flow-pilot`（「智流」v1.0.0，`cuaPolicy: "allow_always"`）：共享 `WorkflowDagCanvas` / `runWorkflowDag` 去黑话编排 + 定时巡检 + 逐行隔离批处理 + 悬浮接管条；
-   - `rehearsal-coach`（「实战演练」v1.0.0，`cuaPolicy: "allow_always"`）：向导式项目 + `DSHApp.stt.startAutoListen` 免手动 VAD 连续语音 + TTS 防回声轮转 + GenUI 五维评分卡 + 悬浮提词条。
+   - `knowledge-studio`（「随记」v2.4.0）：原生 Obsidian Vault + TipTap + 独立图谱页 + 单 Loop 入库/`DSHApp.ocr`/headless `extractSource` & `saveNote` + `.docx`/`.pptx` + 悬浮胶囊 + `searchNotes`/`openNote`/`saveNote`；
+   - `paper-reader`（「论文阅读」v2.6.0）：书架 + 纯直连翻译 + `DSHApp.ocr` + 双栏框选语义问答（增量上下文保 Prefix Cache）+ DSH 委派研究 + `addPaper`；
+   - `live-island`（「执行悬浮窗」v1.2.0，`displayMode: "floating"`）：三态灵动悬浮窗 + 多会话 Timeline 任务树 + DSH 快捷指令栏；
+   - `snap-pilot`（「智能截图」v1.2.0，`displayMode: "floating"`，`cuaPolicy: "allow_always"`）：声明式 `preCapture` 零闪屏截屏 + Canvas 标注贴图 + `DSHApp.ocr` + 开放截图快捷动作栏 + 临时 AI 转存 DSH 主会话；
+   - `flow-pilot`（「智流」v1.2.0，`cuaPolicy: "allow_always"`）：共享 `WorkflowDagCanvas` / `runWorkflowDag` 去黑话编排 + 定时巡检 + 逐行隔离批处理 + 悬浮接管条；
+   - `rehearsal-coach`（「实战演练」v1.2.0，`cuaPolicy: "allow_always"`）：向导式项目 + `DSHApp.stt.startAutoListen` 免手动 VAD 连续语音 + TTS 防回声轮转 + GenUI 五维评分卡 + 悬浮提词条。
 
 ## 先读什么
 
