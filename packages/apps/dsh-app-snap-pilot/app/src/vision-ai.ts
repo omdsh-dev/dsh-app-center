@@ -156,19 +156,24 @@ export function applyDeepSeekOcrStage(
   prev: EphemeralResultState,
   dsRes: OcrRunResult,
 ): EphemeralResultState {
-  const resolvedText = dsRes.text || prev.appleText || ''
+  const dsTrim = (dsRes.text || '').trim()
+  const dsHasMeaningfulText = Boolean(dsTrim && dsTrim !== '未识别到文字内容。')
+  const appleTrim = (prev.appleText || '').trim()
+  const appleHasMeaningfulText = Boolean(appleTrim && appleTrim !== '未识别到文字内容。')
+  const preferApple = !dsHasMeaningfulText && appleHasMeaningfulText
+  const resolvedText = preferApple ? (prev.appleText || '') : (dsRes.text || prev.appleText || '')
   return {
     ...prev,
     status: 'done',
     sourceLabel: '提取文字',
     text: resolvedText,
-    durationMs: dsRes.durationMs,
+    durationMs: preferApple ? (prev.appleDurationMs ?? dsRes.durationMs) : dsRes.durationMs,
     ocrStage: 'done',
     deepseekText: dsRes.text,
     deepseekDurationMs: dsRes.durationMs,
     deepseekEngine: dsRes.engine === 'vlm-fallback' ? 'vlm-fallback' : 'deepseek-ocr',
     deepseekError: undefined,
-    activeOcrView: 'deepseek',
+    activeOcrView: preferApple ? 'apple' : 'deepseek',
     error: undefined,
   }
 }
