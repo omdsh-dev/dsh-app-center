@@ -341,28 +341,61 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
         }
       }
       setTimeout(() => {
-        broadcast({ type: 'stt:auto-listen', event: 'speech-start', sessionId: 'vad-1', bargeIn: Boolean(jsonBody?.bargeIn) })
-        broadcast({ type: 'stt:auto-listen', event: 'level', sessionId: 'vad-1', level: 0.72 })
-        broadcast({ type: 'stt:auto-listen', event: 'speech-end', sessionId: 'vad-1', durationMs: 1120 })
+        broadcast({
+          type: 'stt:auto-listen',
+          event: 'speech-start',
+          appId: validAppId,
+          listenId: 'vad-1',
+          bargeIn: Boolean(jsonBody?.bargeIn),
+          ts: 1001,
+        })
+        broadcast({
+          type: 'stt:auto-listen',
+          event: 'level',
+          appId: validAppId,
+          listenId: 'vad-1',
+          level: 0.72,
+          speaking: true,
+          paused: false,
+          ts: 1002,
+        })
+        broadcast({
+          type: 'stt:auto-listen',
+          event: 'speech-end',
+          appId: validAppId,
+          listenId: 'vad-1',
+          durationMs: 1120,
+          ts: 1003,
+        })
         broadcast({
           type: 'stt:auto-listen',
           event: 'utterance',
-          sessionId: 'vad-1',
-          utteranceId: 'utt-1',
+          appId: validAppId,
+          listenId: 'vad-1',
+          bargeIn: Boolean(jsonBody?.bargeIn),
           text: 'Hello continuous voice',
           durationMs: 1120,
+          ts: 1004,
+          ...(jsonBody?.includeAudio ? { wavBase64: 'UklGRg==' } : {}),
         })
       }, 20)
-      return sendJson(200, { ok: true, sessionId: 'vad-1', active: true, received: jsonBody })
+      return sendJson(200, {
+        ok: true,
+        listenId: 'vad-1',
+        listening: true,
+        paused: false,
+        bargeIn: Boolean(jsonBody?.bargeIn),
+        received: jsonBody,
+      })
     }
     if (req.method === 'POST' && url.pathname === '/v1/stt/auto-listen/pause') {
-      return sendJson(200, { ok: true, paused: true })
+      return sendJson(200, { ok: true, listening: true, paused: true })
     }
     if (req.method === 'POST' && url.pathname === '/v1/stt/auto-listen/resume') {
-      return sendJson(200, { ok: true, paused: false })
+      return sendJson(200, { ok: true, listening: true, paused: false })
     }
     if (req.method === 'POST' && url.pathname === '/v1/stt/auto-listen/stop') {
-      return sendJson(200, { ok: true, active: false })
+      return sendJson(200, { ok: true, listening: false })
     }
     if (req.method === 'POST' && url.pathname === '/v1/ocr') {
       return sendJson(200, {
@@ -2041,6 +2074,7 @@ describe('DSH App SDK & CLI', () => {
       query: 'deepseek harness sdk',
       mode: 'text',
       maxResults: 5,
+      needContent: true,
       timeoutMs: 8000,
     })
     assert.equal(textSearch.ok, true)
@@ -2049,6 +2083,7 @@ describe('DSH App SDK & CLI', () => {
     assert.equal(textSearch.provider, 'mock-search')
     assert.equal(textSearch.results.length, 1)
     assert.equal(textSearch.results[0].url, 'https://deepseek.com/docs')
+    assert.equal(textSearch.received.needContent, true)
 
     const imgSearch = await client.search.web({
       query: '',
@@ -2087,15 +2122,22 @@ describe('DSH App SDK & CLI', () => {
       preRollMs: 300,
       speechThreshold: 0.025,
       maxUtteranceMs: 25000,
+      levelIntervalMs: 80,
       bargeIn: true,
       transcribe: true,
+      includeAudio: true,
       language: 'zh',
       provider: 'deepseek-asr',
     })
     assert.equal(started.ok, true)
-    assert.equal(started.sessionId, 'vad-1')
+    assert.equal(started.listenId, 'vad-1')
+    assert.equal(started.listening, true)
+    assert.equal(started.paused, false)
+    assert.equal(started.bargeIn, true)
     assert.equal(started.received.silenceMs, 750)
+    assert.equal(started.received.levelIntervalMs, 80)
     assert.equal(started.received.bargeIn, true)
+    assert.equal(started.received.includeAudio, true)
     assert.equal(started.received.language, 'zh')
 
     await gotUtterance
@@ -2104,11 +2146,17 @@ describe('DSH App SDK & CLI', () => {
       ['speech-start', 'level', 'speech-end', 'utterance'],
     )
     assert.equal(vadEvents[0].bargeIn, true)
+    assert.equal(vadEvents[0].listenId, 'vad-1')
+    assert.equal(vadEvents[0].appId, 'demo-app')
+    assert.equal(vadEvents[1].speaking, true)
+    assert.equal(vadEvents[1].paused, false)
+    assert.equal(vadEvents[3].bargeIn, true)
     assert.equal(vadEvents[3].text, 'Hello continuous voice')
+    assert.equal(vadEvents[3].wavBase64, 'UklGRg==')
 
     assert.equal((await client.stt.pauseAutoListen()).paused, true)
     assert.equal((await client.stt.resumeAutoListen()).paused, false)
-    assert.equal((await client.stt.stopAutoListen()).active, false)
+    assert.equal((await client.stt.stopAutoListen()).listening, false)
 
     assert.throws(
       () => client.stt.onAutoListenEvent(null),

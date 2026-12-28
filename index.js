@@ -13468,6 +13468,8 @@ ${transcript}`);
             ...typeof body.listenId === "string" ? { listenId: body.listenId } : {},
             ...typeof body.level === "number" ? { level: body.level } : {},
             ...typeof body.speaking === "boolean" ? { speaking: body.speaking } : {},
+            ...typeof body.paused === "boolean" ? { paused: body.paused } : {},
+            ...typeof body.bargeIn === "boolean" ? { bargeIn: body.bargeIn } : {},
             ...typeof body.durationMs === "number" ? { durationMs: body.durationMs } : {},
             ...typeof body.error === "string" ? { error: body.error } : {},
             ...typeof body.code === "string" ? { code: body.code } : {},
@@ -13477,6 +13479,7 @@ ${transcript}`);
           return;
         } else if (evType === "mic-utterance" && targetAppId) {
           const listenId = typeof body.listenId === "string" ? body.listenId : void 0;
+          const bargeIn = typeof body.bargeIn === "boolean" ? body.bargeIn : void 0;
           const wavBase64 = typeof body.wavBase64 === "string" ? body.wavBase64 : typeof body.audioBase64 === "string" ? body.audioBase64 : "";
           const durationMs = typeof body.durationMs === "number" && Number.isFinite(body.durationMs) ? body.durationMs : 0;
           const ts = typeof body.ts === "number" ? body.ts : Date.now();
@@ -13492,6 +13495,7 @@ ${transcript}`);
                 event: "utterance",
                 appId: targetAppId,
                 ...listenId ? { listenId } : {},
+                ...bargeIn !== void 0 ? { bargeIn } : {},
                 text: "",
                 durationMs,
                 ts,
@@ -13505,6 +13509,7 @@ ${transcript}`);
                 event: "utterance",
                 appId: targetAppId,
                 ...listenId ? { listenId } : {},
+                ...bargeIn !== void 0 ? { bargeIn } : {},
                 text: "",
                 durationMs,
                 ts,
@@ -13519,6 +13524,7 @@ ${transcript}`);
                 event: "utterance",
                 appId: targetAppId,
                 ...listenId ? { listenId } : {},
+                ...bargeIn !== void 0 ? { bargeIn } : {},
                 text: "",
                 durationMs,
                 ts,
@@ -13545,6 +13551,7 @@ ${transcript}`);
                 event: "utterance",
                 appId: targetAppId,
                 ...listenId ? { listenId } : {},
+                ...bargeIn !== void 0 ? { bargeIn } : {},
                 text,
                 durationMs,
                 ts,
@@ -13556,6 +13563,7 @@ ${transcript}`);
                 event: "utterance",
                 appId: targetAppId,
                 ...listenId ? { listenId } : {},
+                ...bargeIn !== void 0 ? { bargeIn } : {},
                 text: "",
                 durationMs,
                 ts,

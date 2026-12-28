@@ -1037,29 +1037,63 @@ export interface STTAutoListenOptions {
   preRollMs?: number
   speechThreshold?: number
   maxUtteranceMs?: number
+  levelIntervalMs?: number
   bargeIn?: boolean
   transcribe?: boolean
+  includeAudio?: boolean
   language?: string
   provider?: string
 }
 
+export interface DSHAutoListenStartResult {
+  ok: boolean
+  listenId?: string
+  listening?: boolean
+  paused?: boolean
+  bargeIn?: boolean
+  /** @deprecated Compatibility alias for `listenId`. */
+  sessionId?: string
+  /** @deprecated Compatibility alias for `listening`. */
+  active?: boolean
+  [k: string]: unknown
+}
+
+export interface DSHAutoListenStateResult {
+  ok: boolean
+  listening?: boolean
+  paused?: boolean
+  /** @deprecated Compatibility alias for `listening`. */
+  active?: boolean
+  [k: string]: unknown
+}
+
 export type AutoListenEventKind = 'speech-start' | 'speech-end' | 'utterance' | 'level' | 'error'
 
-export interface AutoListenEvent {
+export interface DSHAutoListenEvent {
   type: 'stt:auto-listen'
   event: AutoListenEventKind
-  sessionId?: string
-  utteranceId?: string
-  text?: string
-  wavBase64?: string
+  appId?: string
+  listenId?: string
+  speaking?: boolean
+  paused?: boolean
+  bargeIn?: boolean
   level?: number
   durationMs?: number
-  bargeIn?: boolean
+  text?: string
+  wavBase64?: string
   error?: string
   code?: string
+  ts?: number
+  /** @deprecated Compatibility alias for `listenId`. */
+  sessionId?: string
+  /** @deprecated Optional utterance identifier if supplied by a bridge implementation. */
+  utteranceId?: string
+  /** @deprecated Compatibility alias for `ts`. */
   timestamp?: string | number
   [key: string]: unknown
 }
+
+export type AutoListenEvent = DSHAutoListenEvent
 
 export type OcrPurpose = 'text_recognition' | 'rich_layout_recognition'
 
@@ -1101,9 +1135,12 @@ export interface SearchWebOptions {
   mode?: SearchMode
   imageUrl?: string
   maxResults?: number
+  needContent?: boolean
   timeoutMs?: number
   signal?: AbortSignal
 }
+
+export type DSHSearchWebOptions = SearchWebOptions
 
 export interface SearchWebResultItem {
   title?: string
@@ -1202,11 +1239,11 @@ export interface DSHAppClient {
     recordLevel(): Promise<{ ok: boolean; recording: boolean; level: number; durationMs: number }>
     recordStop(opts?: { transcribe?: boolean; language?: string; provider?: string }): Promise<{ ok: boolean; wavBase64: string; durationMs: number; text?: string; [k: string]: unknown }>
     recordCancel(): Promise<{ ok: boolean }>
-    startAutoListen(opts?: STTAutoListenOptions): Promise<{ ok: boolean; sessionId?: string; active?: boolean; [k: string]: unknown }>
-    pauseAutoListen(): Promise<{ ok: boolean; paused?: boolean; [k: string]: unknown }>
-    resumeAutoListen(): Promise<{ ok: boolean; paused?: boolean; [k: string]: unknown }>
-    stopAutoListen(): Promise<{ ok: boolean; active?: boolean; [k: string]: unknown }>
-    onAutoListenEvent(listener: (ev: AutoListenEvent) => void): Unsubscribe
+    startAutoListen(opts?: STTAutoListenOptions): Promise<DSHAutoListenStartResult>
+    pauseAutoListen(): Promise<DSHAutoListenStateResult>
+    resumeAutoListen(): Promise<DSHAutoListenStateResult>
+    stopAutoListen(): Promise<DSHAutoListenStateResult>
+    onAutoListenEvent(listener: (ev: DSHAutoListenEvent) => void): Unsubscribe
     transcribe(opts: STTTranscribeOptions): Promise<Record<string, unknown>>
     transcribeWav(wavDataOrBase64: Uint8Array | ArrayBuffer | string, opts?: { language?: string; provider?: string }): Promise<Record<string, unknown>>
     startRecording(opts?: STTRecordOptions): Promise<STTRecordingHandle>

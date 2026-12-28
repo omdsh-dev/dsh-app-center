@@ -950,11 +950,17 @@
           if (typeof opts.maxUtteranceMs === 'number' && Number.isFinite(opts.maxUtteranceMs)) {
             body.maxUtteranceMs = opts.maxUtteranceMs
           }
+          if (typeof opts.levelIntervalMs === 'number' && Number.isFinite(opts.levelIntervalMs)) {
+            body.levelIntervalMs = opts.levelIntervalMs
+          }
           if (typeof opts.bargeIn === 'boolean') {
             body.bargeIn = opts.bargeIn
           }
           if (typeof opts.transcribe === 'boolean') {
             body.transcribe = opts.transcribe
+          }
+          if (typeof opts.includeAudio === 'boolean') {
+            body.includeAudio = opts.includeAudio
           }
           if (typeof opts.language === 'string' && opts.language.trim()) {
             body.language = opts.language.trim()
@@ -1855,6 +1861,7 @@
           ...(typeof opts.maxResults === 'number' && Number.isFinite(opts.maxResults)
             ? { maxResults: opts.maxResults }
             : {}),
+          ...(typeof opts.needContent === 'boolean' ? { needContent: opts.needContent } : {}),
           ...(typeof opts.timeoutMs === 'number' && Number.isFinite(opts.timeoutMs)
             ? { timeoutMs: opts.timeoutMs }
             : {}),

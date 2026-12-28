@@ -7462,6 +7462,8 @@ export class CapabilityBridge {
             ...(typeof body.listenId === 'string' ? { listenId: body.listenId } : {}),
             ...(typeof body.level === 'number' ? { level: body.level } : {}),
             ...(typeof body.speaking === 'boolean' ? { speaking: body.speaking } : {}),
+            ...(typeof body.paused === 'boolean' ? { paused: body.paused } : {}),
+            ...(typeof body.bargeIn === 'boolean' ? { bargeIn: body.bargeIn } : {}),
             ...(typeof body.durationMs === 'number' ? { durationMs: body.durationMs } : {}),
             ...(typeof body.error === 'string' ? { error: body.error } : {}),
             ...(typeof body.code === 'string' ? { code: body.code } : {}),
@@ -7471,6 +7473,7 @@ export class CapabilityBridge {
           return
         } else if (evType === 'mic-utterance' && targetAppId) {
           const listenId = typeof body.listenId === 'string' ? body.listenId : undefined
+          const bargeIn = typeof body.bargeIn === 'boolean' ? body.bargeIn : undefined
           const wavBase64 =
             typeof body.wavBase64 === 'string'
               ? body.wavBase64
@@ -7497,6 +7500,7 @@ export class CapabilityBridge {
                 event: 'utterance',
                 appId: targetAppId,
                 ...(listenId ? { listenId } : {}),
+                ...(bargeIn !== undefined ? { bargeIn } : {}),
                 text: '',
                 durationMs,
                 ts,
@@ -7511,6 +7515,7 @@ export class CapabilityBridge {
                 event: 'utterance',
                 appId: targetAppId,
                 ...(listenId ? { listenId } : {}),
+                ...(bargeIn !== undefined ? { bargeIn } : {}),
                 text: '',
                 durationMs,
                 ts,
@@ -7526,6 +7531,7 @@ export class CapabilityBridge {
                 event: 'utterance',
                 appId: targetAppId,
                 ...(listenId ? { listenId } : {}),
+                ...(bargeIn !== undefined ? { bargeIn } : {}),
                 text: '',
                 durationMs,
                 ts,
@@ -7558,6 +7564,7 @@ export class CapabilityBridge {
                 event: 'utterance',
                 appId: targetAppId,
                 ...(listenId ? { listenId } : {}),
+                ...(bargeIn !== undefined ? { bargeIn } : {}),
                 text,
                 durationMs,
                 ts,
@@ -7569,6 +7576,7 @@ export class CapabilityBridge {
                 event: 'utterance',
                 appId: targetAppId,
                 ...(listenId ? { listenId } : {}),
+                ...(bargeIn !== undefined ? { bargeIn } : {}),
                 text: '',
                 durationMs,
                 ts,

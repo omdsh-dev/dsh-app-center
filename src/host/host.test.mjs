@@ -9841,6 +9841,8 @@ test('Wave 1 Helper Continuous Auto-Listen (/v1/stt/auto-listen/*) & mic-utteran
       body: JSON.stringify({
         vadThreshold: 0.02,
         silenceMs: 700,
+        levelIntervalMs: 80,
+        bargeIn: true,
         language: 'zh',
         provider: 'deepseek-asr',
         transcribe: true,
@@ -9853,6 +9855,8 @@ test('Wave 1 Helper Continuous Auto-Listen (/v1/stt/auto-listen/*) & mic-utteran
     assert.equal(helperCalls[0].body.appId, draft.appId)
     assert.equal(helperCalls[0].body.vadThreshold, 0.02)
     assert.equal(helperCalls[0].body.silenceMs, 700)
+    assert.equal(helperCalls[0].body.levelIntervalMs, 80)
+    assert.equal(helperCalls[0].body.bargeIn, true)
 
     const pauseRes = await fetch(`${status.httpUrl}/v1/stt/auto-listen/pause`, {
       method: 'POST',
@@ -9874,8 +9878,9 @@ test('Wave 1 Helper Continuous Auto-Listen (/v1/stt/auto-listen/*) & mic-utteran
       'X-DSH-Helper-Token': mockHelperToken,
     }
     for (const evPayload of [
-      { type: 'mic-speech-start', appId: draft.appId, listenId: 'listen-42', ts: 1001 },
-      { type: 'mic-level', appId: draft.appId, listenId: 'listen-42', level: 0.65, speaking: true, ts: 1002 },
+      { type: 'mic-speech-start', appId: draft.appId, listenId: 'listen-42', bargeIn: true, ts: 1001 },
+      { type: 'mic-level', appId: draft.appId, listenId: 'listen-42', level: 0.65, speaking: true, paused: false, ts: 1002 },
+      { type: 'mic-level', appId: draft.appId, listenId: 'listen-42', level: 0.0, speaking: false, paused: true, ts: 10025 },
       { type: 'mic-speech-end', appId: draft.appId, listenId: 'listen-42', durationMs: 1450, ts: 1003 },
       { type: 'mic-error', appId: draft.appId, listenId: 'listen-42', error: 'mic hiccup', ts: 1004 },
     ]) {
@@ -9888,8 +9893,19 @@ test('Wave 1 Helper Continuous Auto-Listen (/v1/stt/auto-listen/*) & mic-utteran
     }
 
     await new Promise((r) => setTimeout(r, 40))
-    const forwardedEvents = wsEvents.filter((e) => e.type === 'stt:auto-listen').map((e) => e.event)
-    assert.deepEqual(forwardedEvents, ['speech-start', 'level', 'speech-end', 'error'])
+    const autoListenWsEvents = wsEvents.filter((e) => e.type === 'stt:auto-listen')
+    assert.deepEqual(
+      autoListenWsEvents.map((e) => e.event),
+      ['speech-start', 'level', 'level', 'speech-end', 'error'],
+    )
+    assert.equal(autoListenWsEvents[0].bargeIn, true)
+    assert.equal(autoListenWsEvents[0].listenId, 'listen-42')
+    assert.equal(autoListenWsEvents[0].appId, draft.appId)
+    assert.equal(autoListenWsEvents[0].ts, 1001)
+    assert.equal(autoListenWsEvents[1].speaking, true)
+    assert.equal(autoListenWsEvents[1].paused, false)
+    assert.equal(autoListenWsEvents[2].speaking, false)
+    assert.equal(autoListenWsEvents[2].paused, true)
 
     // 3. Helper posts mic-utterance -> HTTP responds immediately (non-blocking) AND async STT pushes utterance over WS!
     sttFinished = false
@@ -9901,6 +9917,7 @@ test('Wave 1 Helper Continuous Auto-Listen (/v1/stt/auto-listen/*) & mic-utteran
         type: 'mic-utterance',
         appId: draft.appId,
         listenId: 'listen-42',
+        bargeIn: true,
         wavBase64: wavB64,
         durationMs: 1450,
         ts: 1005,
@@ -9922,7 +9939,10 @@ test('Wave 1 Helper Continuous Auto-Listen (/v1/stt/auto-listen/*) & mic-utteran
     }
     const uttWs = wsEvents.find((e) => e.type === 'stt:auto-listen' && e.event === 'utterance')
     assert.ok(uttWs, 'expected WS stt:auto-listen utterance event')
+    assert.equal(uttWs.appId, draft.appId)
     assert.equal(uttWs.listenId, 'listen-42')
+    assert.equal(uttWs.bargeIn, true)
+    assert.equal(uttWs.ts, 1005)
     assert.equal(uttWs.text, '你好，这是实时自动听写内容')
     assert.equal(uttWs.durationMs, 1450)
     assert.equal(uttWs.wavBase64, undefined, 'includeAudio defaults to false')

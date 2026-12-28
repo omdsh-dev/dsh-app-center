@@ -8,7 +8,7 @@
  */
 import { build as esbuildBuild } from 'esbuild'
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -329,10 +329,29 @@ function ensureLocalSubpackageLinks() {
   }
 }
 
+function getNewestMtimeMs(targets) {
+  let newest = 0
+  const visit = (targetPath) => {
+    if (!existsSync(targetPath)) return
+    const st = statSync(targetPath)
+    if (st.isDirectory()) {
+      for (const entry of readdirSync(targetPath, { withFileTypes: true })) {
+        visit(join(targetPath, entry.name))
+      }
+      return
+    }
+    if (st.mtimeMs > newest) newest = st.mtimeMs
+  }
+  for (const target of targets) {
+    visit(target)
+  }
+  return newest
+}
+
 /**
- * Ensures local subpackage `packages/dsh-app-ui` has its `dist/` artifacts built
- * before client/typecheck steps run (since `packages/dsh-app-ui/dist/` is gitignored
- * and absent on fresh CI checkouts).
+ * Ensures local subpackage `packages/dsh-app-ui` has fresh `dist/` artifacts
+ * before client/typecheck steps run (since `packages/dsh-app-ui/dist/` is
+ * gitignored and may be absent on fresh checkouts or stale after editing `src/`).
  */
 function ensureLocalSubpackageDist() {
   const pkgDir = join(root, 'packages', 'dsh-app-ui')
@@ -342,10 +361,23 @@ function ensureLocalSubpackageDist() {
     join(pkgDir, 'dist', 'index.js'),
     join(pkgDir, 'dist', 'index.d.ts'),
     join(pkgDir, 'dist', 'browser.js'),
+    join(pkgDir, 'dist', 'browser.d.ts'),
     join(pkgDir, 'dist', 'styles.css'),
   ]
-  if (requiredOutputs.every((file) => existsSync(file))) return
-  console.log('[build] building local subpackage packages/dsh-app-ui...')
+  const allExist = requiredOutputs.every((file) => existsSync(file))
+  if (allExist) {
+    const oldestOutputMtime = Math.min(...requiredOutputs.map((file) => statSync(file).mtimeMs))
+    const newestInputMtime = getNewestMtimeMs([
+      join(pkgDir, 'src'),
+      join(pkgDir, 'package.json'),
+      join(pkgDir, 'tsconfig.build.json'),
+      buildScript,
+    ])
+    if (newestInputMtime <= oldestOutputMtime) return
+    console.log('[build] packages/dsh-app-ui/dist is stale; rebuilding local subpackage...')
+  } else {
+    console.log('[build] building local subpackage packages/dsh-app-ui...')
+  }
   const res = spawnSync(process.execPath, [buildScript], {
     cwd: pkgDir,
     stdio: 'inherit',
