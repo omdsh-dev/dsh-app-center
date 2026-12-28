@@ -1,24 +1,39 @@
 #!/usr/bin/env node
 /**
- * Silent Background Headless Ingest Handler for 随记 (`app.knowledge-studio/saveNote`).
+ * Headless Atomic Note Writer for 随记 (`saveNote` & `exitAndIngestNote`).
  *
  * Protocol:
  *   - Reads a single JSON payload from stdin:
  *     `{ appId, appDir, action, input: { content?, title?, folder?, tags?, aliases?, links?, source?, append?, vaultPath? }, bridgeUrl?, appToken? }`
- *   - Silently writes a standard Obsidian Markdown (`.md`) note (with YAML frontmatter and
- *     optional `[[wikilinks]]`) directly into the vault WITHOUT opening or waking the UI.
+ *   - Writes a standard Obsidian Markdown (`.md`) note atomically (single write, no placeholder/rename)
+ *     directly into the active vault WITHOUT waking UI or hijacking WebSockets.
+ *   - Resolves target vault in order: `input.vaultPath` -> `<appDir>/data/settings.json` (`vaultPath`) -> `<appDir>/vault`.
+ *   - Respects `<appDir>/data/settings.json` (`autoTag`).
  *   - When `content` is omitted and `source` is provided:
  *       * `http(s)://...` URL: fetches readable text via Bridge `/v1/net/fetch` (or native `fetch` fallback)
- *       * Local file path: reads UTF-8 text/Markdown directly from disk
- *   - Writes `{ ok: true, result: { saved, path, absPath, title, folder, tags, wordCount, appended, vaultPath } }` to stdout.
- *
- * Zero external dependencies; strict path-traversal and dot-directory protection.
+ *       * Local PDF/DOCX/PPTX/image file: extracts via Bridge `POST /v1/ocr` (zero nested Agent!)
+ *       * Local text/Markdown/HTML file: reads UTF-8 directly from disk
+ *   - Writes `{ ok: true, result: { saved, shouldExit?, path, absPath, title, folder, tags, wordCount, appended, vaultPath } }` to stdout.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 
 const MAX_SOURCE_FILE_BYTES = 2 * 1024 * 1024
 const FORBIDDEN_SEGMENTS = new Set(['_inbox', 'node_modules', 'Exports'])
+const OCR_EXTENSIONS = new Set([
+  '.pdf',
+  '.docx',
+  '.pptx',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.bmp',
+  '.tiff',
+  '.tif',
+  '.heic',
+])
 
 function readStdin() {
   return new Promise((resolvePromise, rejectPromise) => {
@@ -27,6 +42,21 @@ function readStdin() {
     process.stdin.on('end', () => resolvePromise(Buffer.concat(chunks).toString('utf8')))
     process.stdin.on('error', rejectPromise)
   })
+}
+
+function readAppSettings(appDir) {
+  if (!appDir) return {}
+  try {
+    const settingsPath = join(resolve(appDir), 'data', 'settings.json')
+    if (!existsSync(settingsPath)) return {}
+    const parsed = JSON.parse(readFileSync(settingsPath, 'utf8'))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed.values && typeof parsed.values === 'object' ? parsed.values : parsed
+    }
+  } catch {
+    // ignore malformed or unreadable settings
+  }
+  return {}
 }
 
 function sanitizeFileName(raw) {
@@ -45,7 +75,7 @@ function sanitizeFolder(raw) {
     .replace(/\\/g, '/')
     .replace(/^\/+|\/+$/g, '')
     .trim()
-  if (!norm || norm === '全部' || norm === '未分类') return ''
+  if (!norm || norm === '全部' || norm === '未分类' || norm === '根目录') return ''
   const parts = norm.split('/').filter(Boolean)
   for (const seg of parts) {
     if (seg === '.' || seg === '..' || seg.startsWith('.') || FORBIDDEN_SEGMENTS.has(seg)) {
@@ -64,11 +94,12 @@ function normalizeStringList(raw, stripPrefix = '') {
   const out = []
   for (const item of raw) {
     let val = String(item ?? '').trim()
-    if (stripPrefix && val.startsWith(stripPrefix)) {
-      val = val.slice(stripPrefix.length).trim()
-    }
-    if (stripPrefix === '[[' && val.startsWith('[[') && val.endsWith(']]')) {
+    if (stripPrefix === '#') {
+      val = val.replace(/^#+/, '').trim()
+    } else if (stripPrefix === '[[' && val.startsWith('[[') && val.endsWith(']]')) {
       val = val.slice(2, -2).trim()
+    } else if (stripPrefix && val.startsWith(stripPrefix)) {
+      val = val.slice(stripPrefix.length).trim()
     }
     if (val && !seen.has(val)) {
       seen.add(val)
@@ -143,9 +174,12 @@ function extractReadableTextFromHtml(html) {
   return { title: rawTitle, text: cleaned }
 }
 
-function resolveVaultDir(appDir, requestedVaultPath) {
+function resolveVaultDir(appDir, requestedVaultPath, appSettings) {
   if (typeof requestedVaultPath === 'string' && requestedVaultPath.trim()) {
     return resolve(requestedVaultPath.trim())
+  }
+  if (typeof appSettings?.vaultPath === 'string' && appSettings.vaultPath.trim()) {
+    return resolve(appSettings.vaultPath.trim())
   }
   const base = typeof appDir === 'string' && appDir.trim() ? resolve(appDir.trim()) : process.cwd()
   return join(base, 'vault')
@@ -187,10 +221,32 @@ async function fetchUrlSilently(url, bridgeUrl, appToken) {
   }
 }
 
+async function recognizeViaBridgeOcr(filePath, bridgeUrl, appToken) {
+  if (!bridgeUrl || !appToken) return ''
+  try {
+    const resp = await fetch(`${bridgeUrl.replace(/\/+$/, '')}/v1/ocr`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${appToken}`,
+      },
+      body: JSON.stringify({ filePath, purpose: 'rich_layout_recognition' }),
+    })
+    if (!resp.ok) return ''
+    const data = await resp.json()
+    if (data?.ok && typeof data.fullText === 'string' && data.fullText.trim()) {
+      return data.fullText.trim()
+    }
+  } catch {
+    // ignore OCR failure and fall back to metadata note
+  }
+  return ''
+}
+
 function deriveTitleFromContent(content, fallback = '未命名笔记') {
   const lines = String(content || '')
     .split(/\r?\n/)
-    .map((l) => l.replace(/^#+\s*/, '').trim())
+    .map((l) => l.replace(/^#+\s*/, '').replace(/^[-*]\s+/, '').trim())
     .filter(Boolean)
   if (lines.length === 0) return fallback
   const first = lines[0]
@@ -227,7 +283,11 @@ function allocateTargetPath(vaultDir, folder, title, append) {
 async function main() {
   const rawStdin = (await readStdin()).trim()
   const payload = rawStdin ? JSON.parse(rawStdin) : {}
+  const action = typeof payload.action === 'string' ? payload.action : 'saveNote'
+  const isExitAndIngest = action === 'exitAndIngestNote'
   const input = payload && typeof payload.input === 'object' && payload.input !== null ? payload.input : {}
+  const appSettings = readAppSettings(payload.appDir)
+  const autoTagEnabled = appSettings.autoTag !== false
 
   let content = typeof input.content === 'string' ? input.content.trim() : ''
   let title = typeof input.title === 'string' ? input.title.trim() : ''
@@ -239,7 +299,7 @@ async function main() {
   const append = input.append === true
 
   if (!content && !source) {
-    throw new Error('saveNote requires at least `content` or `source` (URL / local file path).')
+    throw new Error(`${action} requires at least \`content\` or \`source\` (URL / local file path).`)
   }
 
   if (!content && source) {
@@ -261,7 +321,7 @@ async function main() {
           title = '网页摘录'
         }
       }
-      if (tags.length === 0) tags.push('网页')
+      if (tags.length === 0 && autoTagEnabled) tags.push('网页')
     } else {
       const absSource = resolve(source)
       if (!existsSync(absSource)) {
@@ -271,17 +331,22 @@ async function main() {
       if (!st.isFile()) {
         throw new Error(`Source path is not a file: "${source}"`)
       }
-      if (st.size > MAX_SOURCE_FILE_BYTES) {
-        throw new Error(`Source file exceeds 2 MiB headless limit: "${source}"`)
-      }
-      const rawFile = readFileSync(absSource, 'utf8')
       const ext = extname(absSource).toLowerCase()
-      if (ext === '.html' || ext === '.htm') {
-        const extracted = extractReadableTextFromHtml(rawFile)
-        if (!title && extracted.title) title = extracted.title
-        content = extracted.text
+      if (OCR_EXTENSIONS.has(ext)) {
+        const ocrText = await recognizeViaBridgeOcr(absSource, payload.bridgeUrl, payload.appToken)
+        content = ocrText || `> 来源文件：\`${absSource}\`\n`
       } else {
-        content = rawFile.trim()
+        if (st.size > MAX_SOURCE_FILE_BYTES) {
+          throw new Error(`Source file exceeds 2 MiB headless limit: "${source}"`)
+        }
+        const rawFile = readFileSync(absSource, 'utf8')
+        if (ext === '.html' || ext === '.htm') {
+          const extracted = extractReadableTextFromHtml(rawFile)
+          if (!title && extracted.title) title = extracted.title
+          content = extracted.text
+        } else {
+          content = rawFile.trim()
+        }
       }
       if (!title) {
         title = basename(absSource, ext) || '导入文档'
@@ -293,14 +358,20 @@ async function main() {
     title = deriveTitleFromContent(content, '随手记')
   }
 
-  const vaultPath = resolveVaultDir(payload.appDir, input.vaultPath)
+  const cleanedContent = isExitAndIngest
+    ? content.replace(/^#\s+[^\n]+\n+/, '').trim() || content
+    : content
+
+  const vaultPath = resolveVaultDir(payload.appDir, input.vaultPath, appSettings)
   mkdirSync(vaultPath, { recursive: true })
 
   const target = allocateTargetPath(vaultPath, folder, title, append)
   mkdirSync(dirname(target.absPath), { recursive: true })
 
   const today = new Date().toISOString().slice(0, 10)
-  const finalBody = appendWikilinksSection(content, links)
+  const finalBody = appendWikilinksSection(cleanedContent, links)
+  const defaultTag = isExitAndIngest ? '随手记' : '静默入库'
+  const finalTags = tags.length > 0 ? tags : autoTagEnabled ? [defaultTag] : []
   let appended = false
 
   if (append && existsSync(target.absPath)) {
@@ -312,7 +383,7 @@ async function main() {
   } else {
     const fullMarkdown = serializeObsidianMarkdown(
       {
-        tags: tags.length > 0 ? tags : ['静默入库'],
+        tags: finalTags.length > 0 ? finalTags : undefined,
         aliases: aliases.length > 0 ? aliases : undefined,
         created: today,
         updated: today,
@@ -328,11 +399,12 @@ async function main() {
       ok: true,
       result: {
         saved: true,
+        ...(isExitAndIngest ? { shouldExit: true } : {}),
         path: target.relPath,
         absPath: target.absPath,
         title,
         folder,
-        tags: tags.length > 0 ? tags : ['静默入库'],
+        tags: finalTags,
         wordCount: countWords(finalBody),
         appended,
         vaultPath,

@@ -4,7 +4,7 @@
   "packageName": "dsh-app-knowledge-studio",
   "name": "随记",
   "description": "100% 兼容 Obsidian 原生 Markdown 工作区的双向链接知识库与全能悬浮胶囊：可直接打开本地 Obsidian 文件夹，主页汇聚万能输入/拖拽转写与交互式关系图谱，支持 GenUI 可视化、拖拽上下文对话与一键导出 Word (.docx) / PPT (.pptx)。",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "category": "productivity",
   "highlights": [
     "100% 兼容原生 Obsidian Vault（支持直接打开本地 Obsidian 文件夹）",
@@ -299,9 +299,9 @@
         "name": "exitAndIngestNote",
         "title": "退出并入库",
         "runtimeToolName": "suiji_exit_and_ingest",
-        "description": "将用户的随手记录、想法、备忘或整理好的 Markdown 笔记直接保存为当前 Obsidian 工作区的标准 .md 双链笔记，并返回保存结果以简洁结束本轮对话。",
-        "mode": "ui-rpc",
-        "wakeMode": "auto",
+        "description": "在后台以原子写入方式将用户的随手记录、想法、备忘或整理好的 Markdown 笔记直接保存为当前 Obsidian 工作区的标准 .md 双链笔记，并返回保存结果以简洁结束本轮对话。",
+        "mode": "headless",
+        "handler": "handlers/save-note.mjs",
         "readOnly": false,
         "exposeToSelfRuntime": true,
         "allowOtherApps": false,
@@ -332,6 +332,14 @@
               "type": "array",
               "items": { "type": "string" },
               "description": "可选：需关联的已有笔记标题列表（自动追加 [[双向链接]]）"
+            },
+            "source": {
+              "type": "string",
+              "description": "可选：来源网页 URL 或本地文件路径，记录在 YAML frontmatter 的 source 字段中"
+            },
+            "vaultPath": {
+              "type": "string",
+              "description": "可选：目标 Obsidian 工作区绝对路径（留空自动读取随记当前配置的 Vault）"
             }
           },
           "required": ["content"],
@@ -344,28 +352,31 @@
             "shouldExit": { "type": "boolean" },
             "title": { "type": "string" },
             "path": { "type": "string" },
+            "absPath": { "type": "string" },
             "folder": { "type": "string" },
             "tags": {
               "type": "array",
               "items": { "type": "string" }
-            }
+            },
+            "wordCount": { "type": "integer" },
+            "vaultPath": { "type": "string" }
           },
           "required": ["saved", "shouldExit", "title", "path"]
         }
       },
       {
-        "name": "ingestSource",
-        "title": "按地址入库",
-        "runtimeToolName": "suiji_ingest_source",
-        "description": "抓取网页链接（http(s)://...）或解析本地文件路径并转写为标准 Obsidian .md 双链笔记存入知识库，返回标题、路径、目录、摘要与正文，便于直接确认入库或在同轮中继续基于其内容作答。",
-        "mode": "ui-rpc",
-        "wakeMode": "auto",
-        "readOnly": false,
+        "name": "extractSource",
+        "title": "提取来源内容",
+        "runtimeToolName": "suiji_extract_source",
+        "description": "确定性快速提取网页 URL（HTTP 抓取正文）或本地文件（纯文本直接读取、PDF/DOCX/PPTX/图片调用 DeepSeek OCR、音频调用语音转写），内部零嵌套 LLM/Agent；返回纯文本后由你在同一轮中整理并调用 suiji_exit_and_ingest 入库。",
+        "mode": "headless",
+        "handler": "handlers/extract-source.mjs",
+        "readOnly": true,
         "exposeToSelfRuntime": true,
         "allowOtherApps": false,
         "allowDsh": false,
         "allowPlugins": false,
-        "timeoutMs": 60000,
+        "timeoutMs": 45000,
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -373,13 +384,12 @@
               "type": "string",
               "description": "网页 URL（http:// 或 https://）或本地文件绝对路径"
             },
-            "folder": {
-              "type": "string",
-              "description": "可选：目标目录相对路径（留空表示根目录）"
-            },
-            "titleHint": {
-              "type": "string",
-              "description": "可选：建议的笔记标题"
+            "maxChars": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 60000,
+              "default": 24000,
+              "description": "可选：最大返回字符数（默认 24000）"
             }
           },
           "required": ["source"],
@@ -388,14 +398,16 @@
         "outputSchema": {
           "type": "object",
           "properties": {
-            "ingested": { "type": "boolean" },
+            "extracted": { "type": "boolean" },
+            "kind": { "type": "string" },
+            "source": { "type": "string" },
             "title": { "type": "string" },
-            "path": { "type": "string" },
-            "folder": { "type": "string" },
-            "summary": { "type": "string" },
-            "content": { "type": "string" }
+            "text": { "type": "string" },
+            "pageCount": { "type": "integer" },
+            "truncated": { "type": "boolean" },
+            "fallbackHint": { "type": "string" }
           },
-          "required": ["ingested", "title", "path", "folder", "summary", "content"]
+          "required": ["extracted", "kind", "source", "title", "text"]
         }
       }
     ]

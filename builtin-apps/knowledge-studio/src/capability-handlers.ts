@@ -1,219 +1,206 @@
 /**
- * Shared self-runtime `ui-rpc` capability handlers for 随记 (`exitAndIngestNote` & `ingestSource`).
- * Registered in BOTH the main workbench (`main.tsx`) and Floating Capsule (`floating.tsx`)
- * so whichever window handles the Bridge `capability:invoke` writes standard Obsidian `.md`
- * files and synchronizes vault state across windows via `suiji.vault.syncTick.v2`.
+ * Cross-Window Vault Sync & Single-Window `openNote` UI-RPC Capability Handler (`src/capability-handlers.ts`).
+ *
+ * Wave 2 Single-Loop Architecture:
+ *   - All write/extract agent tools (`saveNote`, `exitAndIngestNote`, `extractSource`, `searchNotes`)
+ *     run in `mode: "headless"` so they NEVER suffer from dual-window WS hijacking or closed-window timeouts.
+ *   - ONLY `openNote` remains `ui-rpc`, registered EXCLUSIVELY in `main.tsx` (NEVER in `floating.tsx`).
+ *   - Cross-window vault sync uses a debounced `BroadcastChannel('suiji-vault-sync')` +
+ *     `localStorage` `suiji.vault.syncTick.v2` notification to eliminate reload storms.
  */
-import { IngestPipeline, isLikelyUrl } from './ingest'
 import type { KnowledgeItem } from './types'
-import { KnowledgeVault, normalizeFolderPath } from './vault'
-import { appendWikilinksSection } from './wikilinks'
+import type { KnowledgeVault } from './vault'
 
-export interface ExitAndIngestInput {
-  content: string
-  title?: string
-  folder?: string
-  tags?: string[]
-  links?: string[]
+export const SUIJI_VAULT_SYNC_KEY = 'suiji.vault.syncTick.v2'
+export const SUIJI_VAULT_SYNC_CHANNEL = 'suiji-vault-sync'
+
+let broadcastTimer: ReturnType<typeof setTimeout> | null = null
+let sharedChannel: BroadcastChannel | null = null
+
+function getSyncChannel(): BroadcastChannel | null {
+  if (typeof BroadcastChannel === 'undefined' || typeof document === 'undefined') return null
+  if (!sharedChannel) {
+    try {
+      sharedChannel = new BroadcastChannel(SUIJI_VAULT_SYNC_CHANNEL)
+    } catch {
+      return null
+    }
+  }
+  return sharedChannel
 }
 
-export interface ExitAndIngestResult {
-  saved: true
-  shouldExit: true
-  title: string
-  path: string
-  folder: string
-  tags: string[]
-}
-
-export interface IngestSourceInput {
-  source: string
-  folder?: string
-  titleHint?: string
-}
-
-export interface IngestSourceResult {
-  ingested: true
-  title: string
-  path: string
-  folder: string
-  summary: string
-  content: string
-}
-
-export interface SuijiCapabilityHandlerOptions {
-  vault: KnowledgeVault
-  ingest: IngestPipeline
-  ensureReady?: () => Promise<unknown>
-  onVaultMutated?: (item: KnowledgeItem) => void
-  sourceRef?: string
-}
-
-function cleanFolderArg(raw: unknown): string {
-  const norm = normalizeFolderPath(typeof raw === 'string' ? raw : '')
-  if (!norm || norm === '全部' || norm === '未分类' || norm === '根目录') return ''
-  return norm
-}
-
-function cleanStringList(raw: unknown, stripPrefix: 'tag' | 'link'): string[] {
-  if (!Array.isArray(raw)) return []
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const entry of raw) {
-    if (typeof entry !== 'string') continue
-    const cleaned =
-      stripPrefix === 'tag'
-        ? entry.trim().replace(/^#+/, '').trim()
-        : entry.trim().replace(/^\[\[|\]\]$/g, '').trim()
-    if (!cleaned || seen.has(cleaned)) continue
-    seen.add(cleaned)
-    out.push(cleaned)
-    if (out.length >= 12) break
-  }
-  return out
-}
-
-function deriveNoteTitle(rawTitle: unknown, content: string): string {
-  if (typeof rawTitle === 'string' && rawTitle.trim()) {
-    return rawTitle.trim().slice(0, 64)
-  }
-  const firstLine = content
-    .split(/\r?\n/)
-    .map((line) => line.replace(/^#+\s*/, '').replace(/^[-*]\s+/, '').trim())
-    .find(Boolean)
-  if (!firstLine) return '随手记'
-  return firstLine.length > 36 ? `${firstLine.slice(0, 36)}…` : firstLine
-}
-
-function broadcastVaultSyncTick(): void {
-  try {
-    localStorage.setItem('suiji.vault.syncTick.v2', String(Date.now()))
-  } catch {
-    // ignore storage quota / unavailable errors
-  }
-}
-
-export async function handleExitAndIngestNote(
-  opts: SuijiCapabilityHandlerOptions,
-  rawInput: Record<string, unknown>,
-): Promise<ExitAndIngestResult> {
-  if (opts.ensureReady) {
-    await opts.ensureReady()
-  }
-
-  const content = typeof rawInput.content === 'string' ? rawInput.content.trim() : ''
-  if (!content) {
-    throw new Error('exitAndIngestNote requires a non-empty `content` string.')
-  }
-
-  const title = deriveNoteTitle(rawInput.title, content)
-  const folder = cleanFolderArg(rawInput.folder)
-  const tags = cleanStringList(rawInput.tags, 'tag')
-  const links = cleanStringList(rawInput.links, 'link')
-
-  let body = content.replace(/^#\s+[^\n]+\n+/, '').trim() || content
-  if (links.length > 0) {
-    body = appendWikilinksSection(body, links)
-  }
-
-  const { item } = await opts.vault.createNote({
-    title,
-    topic: folder,
-    tags: tags.length > 0 ? tags : ['随手记'],
-    markdown: body,
-    sourceType: 'note',
-    sourceRef: opts.sourceRef || '随记 AI 智能入库',
-  })
-
-  broadcastVaultSyncTick()
-  opts.onVaultMutated?.(item)
-
-  return {
-    saved: true,
-    shouldExit: true,
-    title: item.title,
-    path: item.notePath,
-    folder: item.topic || '',
-    tags: item.tags,
-  }
-}
-
-export async function handleIngestSource(
-  opts: SuijiCapabilityHandlerOptions,
-  rawInput: Record<string, unknown>,
-): Promise<IngestSourceResult> {
-  if (opts.ensureReady) {
-    await opts.ensureReady()
-  }
-
-  const source = typeof rawInput.source === 'string' ? rawInput.source.trim() : ''
-  if (!source) {
-    throw new Error('ingestSource requires a non-empty `source` URL or file path.')
-  }
-
-  const folder = cleanFolderArg(rawInput.folder)
-  const titleHint = typeof rawInput.titleHint === 'string' ? rawInput.titleHint.trim() : ''
-
-  const callbacks = {
-    onUpdate: (item: KnowledgeItem) => {
-      opts.onVaultMutated?.(item)
-    },
-  }
-
-  let ingestedItem = isLikelyUrl(source)
-    ? await opts.ingest.ingestUrl(source, folder, callbacks)
-    : await opts.ingest.ingestFilePath(source, folder, callbacks)
-
-  if (ingestedItem.status === 'error') {
-    throw new Error(ingestedItem.errorMessage || `无法解析并入库来源：${source}`)
-  }
-
-  const patch: { title?: string; topic?: string } = {}
-  if (titleHint && titleHint !== ingestedItem.title) {
-    patch.title = titleHint
-  }
-  if (folder && folder !== ingestedItem.topic) {
-    patch.topic = folder
-    await opts.vault.createFolder(folder).catch(() => {})
-  }
-  if (patch.title !== undefined || patch.topic !== undefined) {
-    const updated = await opts.vault.updateNote(ingestedItem.id, patch)
-    if (updated) {
-      ingestedItem = updated
+/**
+ * Broadcast a debounced vault mutation notice across windows after real disk writes.
+ */
+export function broadcastVaultSync(immediate = false): void {
+  const emit = () => {
+    broadcastTimer = null
+    const tick = String(Date.now())
+    try {
+      localStorage.setItem(SUIJI_VAULT_SYNC_KEY, tick)
+    } catch {
+      // ignore storage quota / unavailable errors
+    }
+    try {
+      getSyncChannel()?.postMessage({ type: 'vault-sync', tick })
+    } catch {
+      // ignore closed channel errors
     }
   }
 
-  const content = await opts.vault.getNoteContent(ingestedItem)
-  broadcastVaultSyncTick()
-  opts.onVaultMutated?.(ingestedItem)
+  if (immediate) {
+    if (broadcastTimer !== null) {
+      clearTimeout(broadcastTimer)
+      broadcastTimer = null
+    }
+    emit()
+    return
+  }
 
-  return {
-    ingested: true,
-    title: ingestedItem.title,
-    path: ingestedItem.notePath,
-    folder: ingestedItem.topic || '',
-    summary: ingestedItem.summary || ingestedItem.excerpt || '',
-    content: content.slice(0, 16000),
+  if (broadcastTimer !== null) {
+    clearTimeout(broadcastTimer)
+  }
+  broadcastTimer = setTimeout(emit, 160)
+  const maybeNodeTimer = broadcastTimer as unknown as { unref?: () => void }
+  maybeNodeTimer?.unref?.()
+}
+
+/**
+ * Subscribe to cross-window vault sync ticks (via BroadcastChannel & storage events)
+ * with built-in trailing debounce so burst writes trigger at most one reload.
+ */
+export function subscribeVaultSync(onSync: () => void, debounceMs = 160): () => void {
+  let pending: ReturnType<typeof setTimeout> | null = null
+  const schedule = () => {
+    if (pending !== null) clearTimeout(pending)
+    pending = setTimeout(() => {
+      pending = null
+      onSync()
+    }, debounceMs)
+  }
+
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key === SUIJI_VAULT_SYNC_KEY) schedule()
+  }
+  window.addEventListener('storage', onStorage)
+
+  let channel: BroadcastChannel | null = null
+  const onMessage = () => schedule()
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      channel = new BroadcastChannel(SUIJI_VAULT_SYNC_CHANNEL)
+      channel.addEventListener('message', onMessage)
+    } catch {
+      channel = null
+    }
+  }
+
+  return () => {
+    if (pending !== null) {
+      clearTimeout(pending)
+      pending = null
+    }
+    window.removeEventListener('storage', onStorage)
+    if (channel) {
+      channel.removeEventListener('message', onMessage)
+      try {
+        channel.close()
+      } catch {
+        // ignore
+      }
+    }
   }
 }
 
-export function registerSuijiAgentCapabilityHandlers(
-  opts: SuijiCapabilityHandlerOptions,
-): () => void {
+export interface OpenNoteHandlerOptions {
+  vault: KnowledgeVault
+  ensureReady?: () => Promise<unknown>
+  onReloaded?: () => void
+  onSelectNote: (noteId: string, highlight: string | null) => Promise<void>
+}
+
+export function resolveOpenNoteTarget(
+  vault: KnowledgeVault,
+  reqPath: string,
+  reqTitle: string,
+): KnowledgeItem | undefined {
+  const items = vault.getIndex().items
+  const normPath = reqPath.replace(/\\/g, '/').replace(/^\/+/, '').trim()
+  if (normPath) {
+    const lower = normPath.toLowerCase()
+    const withMd = lower.endsWith('.md') ? lower : `${lower}.md`
+    const byPath =
+      items.find((it) => it.notePath === normPath || it.id === normPath) ||
+      items.find(
+        (it) => it.notePath.toLowerCase() === lower || it.notePath.toLowerCase() === withMd,
+      ) ||
+      items.find(
+        (it) =>
+          it.notePath.toLowerCase().endsWith(`/${lower}`) ||
+          it.notePath.toLowerCase().endsWith(`/${withMd}`),
+      )
+    if (byPath) return byPath
+  }
+  if (reqTitle) {
+    const byTitle = vault.findItemByTitle(reqTitle)
+    if (byTitle) return byTitle
+    const lowerTitle = reqTitle.toLowerCase()
+    const fuzzy = items.find(
+      (it) =>
+        it.title.toLowerCase().includes(lowerTitle) ||
+        (it.aliases || []).some((a) => a.toLowerCase().includes(lowerTitle)),
+    )
+    if (fuzzy) return fuzzy
+  }
+  if (normPath) {
+    const fallback = vault.findItemByTitle(normPath)
+    if (fallback) return fallback
+  }
+  return undefined
+}
+
+/**
+ * Register the ONLY `ui-rpc` capability (`openNote`) exclusively in `main.tsx`.
+ */
+export function registerOpenNoteCapabilityHandler(opts: OpenNoteHandlerOptions): () => void {
   const caps = window.DSHApp?.capabilities
   if (!caps?.registerHandler) {
     return () => {}
   }
 
-  const disposeExit = caps.registerHandler('exitAndIngestNote', async (rawInput) =>
-    handleExitAndIngestNote(opts, rawInput && typeof rawInput === 'object' ? rawInput : {}),
-  )
-  const disposeIngest = caps.registerHandler('ingestSource', async (rawInput) =>
-    handleIngestSource(opts, rawInput && typeof rawInput === 'object' ? rawInput : {}),
-  )
+  return caps.registerHandler('openNote', async (rawInput) => {
+    const input = rawInput && typeof rawInput === 'object' ? rawInput : {}
+    const reqPath = typeof input.path === 'string' ? input.path.trim() : ''
+    const reqTitle = typeof input.title === 'string' ? input.title.trim() : ''
+    const highlight = typeof input.highlight === 'string' ? input.highlight.trim() : ''
 
-  return () => {
-    disposeExit()
-    disposeIngest()
-  }
+    if (!reqPath && !reqTitle) {
+      throw new Error('openNote requires at least `path` or `title`.')
+    }
+
+    if (opts.ensureReady) {
+      await opts.ensureReady()
+    } else {
+      await opts.vault.init()
+    }
+
+    let found = resolveOpenNoteTarget(opts.vault, reqPath, reqTitle)
+    if (!found) {
+      await opts.vault.reload()
+      opts.onReloaded?.()
+      found = resolveOpenNoteTarget(opts.vault, reqPath, reqTitle)
+    }
+    if (!found) {
+      throw new Error(`未找到笔记：${reqPath || reqTitle}`)
+    }
+
+    await opts.onSelectNote(found.id, highlight || null)
+    window.DSHApp?.window?.focus?.().catch(() => {})
+    return {
+      opened: true,
+      path: found.notePath,
+      title: found.title,
+      highlighted: Boolean(highlight),
+    }
+  })
 }

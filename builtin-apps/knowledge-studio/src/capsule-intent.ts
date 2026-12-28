@@ -54,28 +54,35 @@ export function parseCapsuleIntentJson(
   rawReply: string,
   rawInput: string,
   existingTitles: string[] = [],
+  opts?: { parsedJson?: unknown; autoTag?: boolean },
 ): CapsuleIntentResult {
+  const autoTag = opts?.autoTag !== false
   const text = String(rawReply || '').trim()
-  let parsed: Record<string, unknown> | null = null
+  let parsed: Record<string, unknown> | null =
+    opts?.parsedJson && typeof opts.parsedJson === 'object' && !Array.isArray(opts.parsedJson)
+      ? (opts.parsedJson as Record<string, unknown>)
+      : null
 
-  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)
-  const candidates = [fence ? fence[1].trim() : '', text]
-  const braceStart = text.indexOf('{')
-  const braceEnd = text.lastIndexOf('}')
-  if (braceStart >= 0 && braceEnd > braceStart) {
-    candidates.push(text.slice(braceStart, braceEnd + 1))
-  }
+  if (!parsed) {
+    const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)
+    const candidates = [fence ? fence[1].trim() : '', text]
+    const braceStart = text.indexOf('{')
+    const braceEnd = text.lastIndexOf('}')
+    if (braceStart >= 0 && braceEnd > braceStart) {
+      candidates.push(text.slice(braceStart, braceEnd + 1))
+    }
 
-  for (const cand of candidates) {
-    if (!cand) continue
-    try {
-      const obj = JSON.parse(cand)
-      if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
-        parsed = obj as Record<string, unknown>
-        break
+    for (const cand of candidates) {
+      if (!cand) continue
+      try {
+        const obj = JSON.parse(cand)
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          parsed = obj as Record<string, unknown>
+          break
+        }
+      } catch {
+        // try next candidate
       }
-    } catch {
-      // try next candidate
     }
   }
 
@@ -106,13 +113,13 @@ export function parseCapsuleIntentJson(
     rawInput: rawInput.trim(),
     title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : fallback.title,
     topic: typeof parsed.topic === 'string' && parsed.topic.trim() ? parsed.topic.trim() : fallback.topic,
-    tags: toStrList(parsed.tags).length > 0 ? toStrList(parsed.tags) : fallback.tags,
+    tags: autoTag ? (toStrList(parsed.tags).length > 0 ? toStrList(parsed.tags) : fallback.tags) : [],
     summary: typeof parsed.summary === 'string' && parsed.summary.trim() ? parsed.summary.trim() : fallback.summary,
     cleanedMarkdown:
       typeof parsed.cleanedMarkdown === 'string' && parsed.cleanedMarkdown.trim()
         ? parsed.cleanedMarkdown.trim()
         : fallback.cleanedMarkdown,
-    suggestedLinks: toStrList(parsed.suggestedLinks),
+    suggestedLinks: autoTag ? toStrList(parsed.suggestedLinks) : [],
   }
 }
 
@@ -120,6 +127,7 @@ export async function classifyCapsuleIntent(
   rawInput: string,
   existingTitles: string[],
   existingTopics: string[],
+  opts?: { autoTag?: boolean },
 ): Promise<CapsuleIntentResult> {
   const trimmed = rawInput.trim()
   if (!trimmed) {
@@ -170,7 +178,10 @@ ${trimmed}`
       json: true,
       temperature: 0.2,
     })
-    return parseCapsuleIntentJson(res?.text || '', trimmed, existingTitles)
+    return parseCapsuleIntentJson(res?.text || '', trimmed, existingTitles, {
+      parsedJson: res?.parsedJson,
+      autoTag: opts?.autoTag,
+    })
   } catch {
     return fallbackClassifyIntent(trimmed, existingTitles)
   }

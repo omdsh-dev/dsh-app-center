@@ -39,10 +39,70 @@ export interface LlmCompleteOptions {
 export interface LlmCompleteResult {
   ok?: boolean
   text: string
+  parsedJson?: unknown
+  jsonMode?: 'native' | 'prompt-fallback'
+  jsonRetries?: number
   reasoning?: string
   finishReason?: string
   usage?: Record<string, unknown>
   model?: ModelSelectionChoice
+}
+
+export type OcrPurpose = 'text_recognition' | 'rich_layout_recognition'
+
+export interface OcrRecognizeOptions {
+  filePath?: string
+  base64?: string
+  dataUrl?: string
+  fileName?: string
+  mimeType?: string
+  purpose?: OcrPurpose
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+export interface OcrRecognizeResult {
+  ok: boolean
+  id?: string
+  purpose: OcrPurpose | string
+  pageCount: number
+  pages: Array<{ index: number; text: string; finishReason?: string }>
+  fullText: string
+  usage?: Record<string, unknown>
+}
+
+export interface SearchWebOptions {
+  query: string
+  mode?: 'text' | 'text_to_image' | 'image_to_image'
+  imageUrl?: string
+  maxResults?: number
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+export interface SearchWebResult {
+  ok: boolean
+  mode: string
+  query: string
+  results: Array<{
+    title?: string
+    url: string
+    snippet?: string
+    imageUrl?: string
+    publishedAt?: string
+  }>
+  provider?: string
+}
+
+export interface DSHSettingsAPI {
+  get(): Promise<Record<string, unknown>>
+  get<T = unknown>(key: string): Promise<T | undefined>
+  getSchema(): Promise<Array<Record<string, unknown>>>
+  set(patch: Record<string, unknown>): Promise<Record<string, unknown>>
+  set(key: string, value: unknown): Promise<Record<string, unknown>>
+  onChange(
+    cb: (values: Record<string, unknown>, meta: { changedKeys: string[]; updatedAt?: string }) => void,
+  ): () => void
 }
 
 export interface LlmStreamChunk {
@@ -283,6 +343,13 @@ export interface DSHAppClient {
       onChunk?: (chunk: LlmStreamChunk) => void,
     ): Promise<LlmCompleteResult>
   }
+  ocr?: {
+    recognize(opts: OcrRecognizeOptions): Promise<OcrRecognizeResult>
+  }
+  search?: {
+    web(opts: SearchWebOptions): Promise<SearchWebResult>
+  }
+  settings?: DSHSettingsAPI
   agent: {
     createSession(opts?: {
       preset?: string

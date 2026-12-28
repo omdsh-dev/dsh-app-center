@@ -164,9 +164,29 @@ function walkMarkdownFiles(rootDir, currentDir = rootDir, depth = 0, acc = []) {
   return acc
 }
 
+function readConfiguredVaultPath(appDir) {
+  if (!appDir) return ''
+  try {
+    const settingsPath = join(resolve(appDir), 'data', 'settings.json')
+    if (!existsSync(settingsPath)) return ''
+    const parsed = JSON.parse(readFileSync(settingsPath, 'utf8'))
+    const values =
+      parsed && typeof parsed === 'object' && parsed.values && typeof parsed.values === 'object'
+        ? parsed.values
+        : parsed
+    return typeof values?.vaultPath === 'string' ? values.vaultPath.trim() : ''
+  } catch {
+    return ''
+  }
+}
+
 function resolveVaultDir(appDir, requestedVaultPath) {
   if (typeof requestedVaultPath === 'string' && requestedVaultPath.trim()) {
     return resolve(requestedVaultPath.trim())
+  }
+  const configured = readConfiguredVaultPath(appDir)
+  if (configured) {
+    return resolve(configured)
   }
   const base = typeof appDir === 'string' && appDir.trim() ? resolve(appDir.trim()) : process.cwd()
   return join(base, 'vault')
