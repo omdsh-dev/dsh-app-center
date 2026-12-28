@@ -197,6 +197,16 @@ export interface ActionExposureFlags {
   allowPlugins: boolean
 }
 
+export type CapabilityUiContext = 'screenshot' | 'file' | 'text'
+
+export interface CapabilityScreenshotMeta {
+  label?: string
+  description?: string
+  imageParam?: string
+  textParam?: string
+  category?: string
+}
+
 export interface ExposedCapabilityDescriptor {
   appId: string
   appName: string
@@ -211,7 +221,178 @@ export interface ExposedCapabilityDescriptor {
   outputSchema?: Record<string, unknown>
   exposure: ActionExposureFlags
   dshToolName?: string
+  uiContexts?: CapabilityUiContext[]
+  screenshotMeta?: CapabilityScreenshotMeta
   online: boolean
+}
+
+export interface CaptureScreenOptions {
+  mode?: 'region' | 'screen'
+  maxDimension?: number
+  save?: boolean
+  filename?: string
+}
+
+export interface CaptureScreenResult {
+  ok: boolean
+  cancelled?: boolean
+  dataUrl?: string
+  mimeType?: string
+  width?: number
+  height?: number
+  savedPath?: string
+  relativePath?: string
+  code?: string
+  permission?: 'microphone' | 'screen-recording' | 'accessibility'
+  error?: string
+}
+
+export interface CaptureClipboardResult {
+  ok: boolean
+  kind: 'image' | 'files' | 'text' | 'empty'
+  text?: string
+  files?: string[]
+  imageDataUrl?: string
+  imageMimeType?: string
+  error?: string
+}
+
+export interface DSHCaptureAPI {
+  screen(opts?: CaptureScreenOptions): Promise<CaptureScreenResult>
+  clipboard(): Promise<CaptureClipboardResult>
+}
+
+export interface ScreenshotActionDescriptor {
+  id: string
+  kind: 'app-capability' | 'host-plugin'
+  label: string
+  description: string
+  category?: string
+  icon?: string
+  sourceId: string
+  sourceName: string
+  appId?: string
+  action?: string
+  imageParam?: string
+  textParam?: string
+  online?: boolean
+}
+
+export interface ScreenshotActionInvokePayload {
+  imagePath?: string
+  imageDataUrl?: string
+  prompt?: string
+  ocrText?: string
+  width?: number
+  height?: number
+  extra?: Record<string, unknown>
+}
+
+export interface ScreenshotActionInvokeResult {
+  ok: boolean
+  id: string
+  kind: 'app-capability' | 'host-plugin'
+  result?: unknown
+  error?: string
+  durationMs: number
+}
+
+export interface DSHScreenshotActionsAPI {
+  list(): Promise<{ ok: boolean; actions: ScreenshotActionDescriptor[] }>
+  invoke(id: string, payload?: ScreenshotActionInvokePayload): Promise<ScreenshotActionInvokeResult>
+}
+
+export interface LiveSessionTaskStats {
+  total: number
+  done: number
+  active: number
+  pending: number
+  blocked: number
+}
+
+export interface LiveSessionLatestUpdate {
+  sessionId: string
+  sessionTitle: string
+  text: string
+  kind: 'done' | 'active' | 'attention' | 'update'
+  at: string
+}
+
+export interface LiveSessionActivity {
+  phase: 'thinking' | 'tool' | 'subagent' | 'approval' | 'question' | 'idle'
+  toolName?: string
+  detail?: string
+  activeSubagents: number
+  elapsedMs?: number
+  lastActivityAt?: number
+  recentActions?: string[]
+}
+
+export interface LiveSessionItem {
+  sessionId: string
+  title: string
+  cwd?: string
+  running: boolean
+  hidden: boolean
+  appId?: string
+  appName?: string
+  delegated?: boolean
+  pendingInput: Array<'approval' | 'question' | 'other'>
+  needsAttention: boolean
+  timeline: AgentTimelineView | null
+  taskStats: LiveSessionTaskStats
+  liveActivity: LiveSessionActivity
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface LiveSessionsSummary {
+  totalSessions: number
+  runningCount: number
+  attentionCount: number
+  totalTasks: number
+  doneTasks: number
+  activeTasks: number
+  progressRatio: number
+  latestUpdate?: LiveSessionLatestUpdate
+}
+
+export interface LiveWorkspaceEntry {
+  path: string
+  name: string
+}
+
+export interface LiveSessionsResult {
+  ok: boolean
+  updatedAt: string
+  summary: LiveSessionsSummary
+  recentWorkspaces: LiveWorkspaceEntry[]
+  sessions: LiveSessionItem[]
+}
+
+export interface DSHPromptSessionOptions {
+  text: string
+  mode?: 'steer' | 'queue'
+  attachments?: unknown[]
+  model?: ModelSelection
+}
+
+export interface DSHPromptSessionResult {
+  ok: boolean
+  sessionId: string
+  mode: 'steer' | 'queue'
+}
+
+export interface DSHLiveTimelineUpdateEvent {
+  type: 'dsh:timeline-update'
+  sessionId?: string
+  reason: string
+  at: string
+}
+
+export interface DSHLiveSessionsSubscribeOptions extends AgentSubscribeOptions {
+  fallbackPoll?: boolean
+  fallbackPollMs?: number
 }
 
 export interface DSHDelegatedSession {
@@ -247,6 +428,12 @@ export interface DSHDshAPI {
   delegateSession(opts: DSHDelegateSessionOptions): Promise<DSHDelegateSessionResult>
   openSession(sessionId: string): Promise<{ ok: boolean; sessionId: string }>
   listDelegatedSessions(): Promise<{ ok: boolean; sessions: DSHDelegatedSession[] }>
+  listLiveSessions(opts?: { includeHidden?: boolean }): Promise<LiveSessionsResult>
+  promptSession(sessionId: string, opts: DSHPromptSessionOptions): Promise<DSHPromptSessionResult>
+  subscribeLiveSessions(
+    onUpdate: (event: DSHLiveTimelineUpdateEvent) => void,
+    opts?: DSHLiveSessionsSubscribeOptions,
+  ): Unsubscribe
 }
 
 export interface CapabilityInvokeOptions {
@@ -914,6 +1101,8 @@ export interface DSHAppClient {
     fetch(url: string, opts?: NetFetchOptions): Promise<NetFetchResult>
   }
   capabilities: DSHCapabilitiesAPI
+  capture: DSHCaptureAPI
+  screenshotActions: DSHScreenshotActionsAPI
   dsh: DSHDshAPI
   app: DSHNativeAppAPI
   quickEdit: DSHNativeQuickEditAPI

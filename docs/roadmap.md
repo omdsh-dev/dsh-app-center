@@ -1,5 +1,18 @@
 # 路线图与未决问题
 
+## 已完成（`0.10.0` 四大新旗舰内置应用 + 截图/剪贴板与实时多会话底座 + 开放截图快捷动作协议）
+
+- **屏幕捕获与剪贴板底座（Bridge + SDK `DSHApp.capture`）**：
+  - 新增 `POST /v1/capture/screen`（复用常驻 Helper `captureScreen`，支持 `region`/`screen`、缩放尺寸与 `save: true` 围栏落盘至 `<appDir>/data/captures/<safe-filename>`，无损透传取消与 `PERMISSION_DENIED`）及 `GET /v1/capture/clipboard`，统一暴露为 `DSHApp.capture.{screen,clipboard}`。
+- **实时多会话 Timeline 总控与快捷指令（Bridge + SDK `DSHApp.dsh`）**：
+  - 新增 `GET /v1/dsh/live-sessions?includeHidden=false`（过滤隐藏会话、子代理与 APP 中心内部 `role: 'build'` 构建会话，按运行态优先汇总 Timeline `taskStats`、`liveActivity`、严格运行态 `needsAttention` 与全局 `summary.latestUpdate`）、`POST /v1/dsh/prompt-session`（支持切模型、`steer`/`queue` 与附件），以及 Bridge WS 250ms 防抖推送 `dsh:timeline-update`，配套 `DSHApp.dsh.{listLiveSessions,promptSession,subscribeLiveSessions}`（含离线自动轮询降级）。
+- **开放截图快捷动作协议、声明式 `preCapture` 热键与共享 DAG 底座**：
+  - 扩展 `provides.actions` 支持 `uiContexts?: Array<'screenshot' | 'file' | 'text'>` 与 `screenshotMeta`；`ctx.appCenter.registerScreenshotAction(spec)` 允许任意 Cordis 宿主插件编程注册截图动作；Bridge `GET /v1/screenshot-actions` 与 `POST /v1/screenshot-actions/:id/invoke` 统一合并宿主插件与受跨 APP 策略过滤的 APP 能力（自动映射 `imageParam`/`textParam`）。「随记」`saveNote`、「论文阅读」`addPaper` 与「智流」`runWorkflow` 已率先接入。
+  - 扩展 `AppHotkeyConfig` / `GlobalHotkeyBinding` 支持声明式 `preCapture?: 'region' | 'screen'`（零闪屏预截屏并按比例打开悬浮窗）、`sdk/dsh-app-sdk.js` 自动注入独立 `.app` 安全边距（`--dsh-safe-top-left`/`--dsh-safe-top-right`），并在 `@deepseek-ai/dsh-app-ui` 提供共享 `WorkflowDagCanvas` 与 `runWorkflowDag` 并行编排底座（供「智流」与 `HotkeyManager` 统一复用）。
+- **应用详情 CUA 权限配置与 6 款内置旗舰应用全景预览**：
+  - `AppDetail.tsx` 为所有声明 `capabilities.cua === true` 的应用在主权限区直接呈现消费级 **桌面控制权限 (CUA)** 开关（`始终允许` / `每次询问` / `拒绝`，实时持久化）；`BuiltinAppsSection.tsx` 补齐 4 款新内置应用的纯主题令牌微缩预览。
+  - 正式落地 4 款全新内置旗舰应用（均预构建 `ui/dist/{main,floating}.{js,css}`、通过独立单测与静态检查）：**「执行悬浮窗」（`live-island`）**、**「智能截图」（`snap-pilot`）**、**「智流」（`flow-pilot`）** 与 **「实战演练」（`rehearsal-coach`）**。
+
 ## 已完成（`0.9.0` 能力精细化治理 + DSH 深度研究委派 + 消费者优先 UI/UX 主线）
 
 - **统一插件能力服务 `appCenterCapabilities/*`（取代零散每 APP Cordis Fiber）**：

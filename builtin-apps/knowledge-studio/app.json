@@ -179,6 +179,14 @@
         "allowDsh": false,
         "allowPlugins": true,
         "timeoutMs": 30000,
+        "uiContexts": ["screenshot"],
+        "screenshotMeta": {
+          "label": "一键入随记",
+          "description": "将截图与识别结果静默保存为随记 Obsidian 笔记",
+          "imageParam": "source",
+          "textParam": "content",
+          "category": "knowledge"
+        },
         "inputSchema": {
           "type": "object",
           "properties": {

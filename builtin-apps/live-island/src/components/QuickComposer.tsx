@@ -1,0 +1,457 @@
+/**
+ * Compact, Edge-Safe Quick Command Composer for the Floating Dynamic Island (`380×420`).
+ *
+ * Features:
+ *   - Default target: new visible DSH main session (`delegateSession({ prompt, cwd, model, autoOpen: false })`)
+ *   - Targeted session: follow-up `steer` (插话) or `queue` (排队) via `promptSession`
+ *   - In-bounds upward Model Picker & Workspace (`cwd`) Picker — NEVER clips off-screen!
+ *   - Zero-TCC Helper Voice input (`VoiceButton`), optional region screen capture & clipboard attach
+ *   - Instant dispatch toast with 1-click 「前往 DSH」 jump
+ */
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  ArrowUpIcon,
+  CloseIcon,
+  QuietSpinner,
+  VoiceButton,
+  type DuiModelSelection,
+} from '@deepseek-ai/dsh-app-ui'
+import { resolveComposerDispatch } from '../island-state'
+import type {
+  ComposerAttachment,
+  ComposerDispatchMode,
+  ComposerTarget,
+  LiveSession,
+  WorkspaceOption,
+} from '../types'
+import { ClipboardIcon, ExternalOpenIcon, ScreenCropIcon } from './Icons'
+import { InBoundsModelPicker, InBoundsWorkspacePicker } from './InBoundsPickers'
+
+export interface QuickComposerProps {
+  target: ComposerTarget
+  sessions: readonly LiveSession[]
+  workspaces: readonly WorkspaceOption[]
+  selectedWorkspace: string | null
+  selectedModel: DuiModelSelection | null
+  onWorkspaceChange: (nextPath: string) => void
+  onModelChange: (next: DuiModelSelection) => void
+  onTargetChange: (next: ComposerTarget) => void
+  onDispatched?: (info: { sessionId: string; title: string; action: 'delegate' | 'prompt' }) => void
+  autoFocus?: boolean
+}
+
+interface DispatchToast {
+  id: number
+  kind: 'success' | 'error'
+  message: string
+  sessionId?: string
+}
+
+let attCounter = 0
+function nextAttId(): string {
+  attCounter += 1
+  return `att_${Date.now()}_${attCounter}`
+}
+
+export function QuickComposer({
+  target,
+  sessions,
+  workspaces,
+  selectedWorkspace,
+  selectedModel,
+  onWorkspaceChange,
+  onModelChange,
+  onTargetChange,
+  onDispatched,
+  autoFocus = false,
+}: QuickComposerProps) {
+  const [text, setText] = useState('')
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
+  const [sending, setSending] = useState(false)
+  const [capturing, setCapturing] = useState(false)
+  const [toast, setToast] = useState<DispatchToast | null>(null)
+  const [openPicker, setOpenPicker] = useState<'none' | 'model' | 'workspace'>('none')
+
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+
+  const showToast = useCallback((next: Omit<DispatchToast, 'id'>) => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    setToast({ ...next, id: Date.now() })
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null)
+      toastTimerRef.current = null
+    }, 5500)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (autoFocus) {
+      textareaRef.current?.focus()
+    }
+  }, [autoFocus])
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(72, Math.max(30, el.scrollHeight))}px`
+  }, [text])
+
+  const handleCaptureScreen = useCallback(async () => {
+    if (capturing) return
+    const fn = window.DSHApp?.capture?.screen
+    if (!fn) {
+      showToast({ kind: 'error', message: '暂不支持截屏接口' })
+      return
+    }
+    setCapturing(true)
+    try {
+      const res = await fn({ mode: 'region', maxDimension: 1600, save: true })
+      if (res.cancelled) return
+      if (!res.ok) {
+        showToast({ kind: 'error', message: res.error || '截屏失败' })
+        return
+      }
+      setAttachments((prev) => [
+        ...prev,
+        {
+          id: nextAttId(),
+          kind: 'screenshot',
+          label: res.width && res.height ? `截屏 ${res.width}×${res.height}` : '区域截屏',
+          dataUrl: res.dataUrl,
+          savedPath: res.savedPath,
+          relativePath: res.relativePath,
+          width: res.width,
+          height: res.height,
+        },
+      ])
+    } catch (err) {
+      showToast({ kind: 'error', message: err instanceof Error ? err.message : '截屏失败' })
+    } finally {
+      setCapturing(false)
+    }
+  }, [capturing, showToast])
+
+  const handleAttachClipboard = useCallback(async () => {
+    if (capturing) return
+    const fn = window.DSHApp?.capture?.clipboard
+    if (!fn) {
+      showToast({ kind: 'error', message: '暂不支持剪贴板接口' })
+      return
+    }
+    setCapturing(true)
+    try {
+      const res = await fn()
+      if (!res.ok) {
+        showToast({ kind: 'error', message: res.error || '读取剪贴板失败' })
+        return
+      }
+      if (res.imageDataUrl) {
+        setAttachments((prev) => [
+          ...prev,
+          { id: nextAttId(), kind: 'clipboard-image', label: '剪贴板图片', dataUrl: res.imageDataUrl },
+        ])
+        return
+      }
+      const clipText = (res.text || '').trim()
+      if (clipText) {
+        const preview = clipText.replace(/\s+/g, ' ').slice(0, 20)
+        setAttachments((prev) => [
+          ...prev,
+          {
+            id: nextAttId(),
+            kind: 'clipboard-text',
+            label: preview.length < clipText.length ? `剪贴板：${preview}…` : `剪贴板：${preview}`,
+            text: clipText,
+          },
+        ])
+        return
+      }
+      if (Array.isArray(res.files) && res.files.length > 0) {
+        setAttachments((prev) => [
+          ...prev,
+          { id: nextAttId(), kind: 'clipboard-text', label: `文件 (${res.files!.length})`, text: res.files!.join('\n') },
+        ])
+        return
+      }
+      showToast({ kind: 'error', message: '剪贴板为空' })
+    } catch (err) {
+      showToast({ kind: 'error', message: err instanceof Error ? err.message : '读取剪贴板失败' })
+    } finally {
+      setCapturing(false)
+    }
+  }, [capturing, showToast])
+
+  const setDispatchMode = useCallback(
+    (mode: ComposerDispatchMode) => {
+      if (target.kind === 'session') {
+        onTargetChange({ ...target, mode })
+      }
+    },
+    [onTargetChange, target],
+  )
+
+  const handleSubmit = useCallback(async () => {
+    if (sending) return
+    const plan = resolveComposerDispatch({
+      text,
+      target,
+      sessions,
+      attachments,
+      model: selectedModel,
+      cwd: selectedWorkspace,
+    })
+    if (!plan) return
+
+    setOpenPicker('none')
+    setSending(true)
+    try {
+      if (plan.action === 'prompt' && plan.sessionId) {
+        const promptFn = window.DSHApp?.dsh?.promptSession
+        if (!promptFn) throw new Error('DSH 会话指令接口暂不可用')
+        const res = await promptFn(plan.sessionId, {
+          text: plan.prompt,
+          mode: plan.mode ?? 'steer',
+          attachments: plan.attachments.length > 0 ? plan.attachments : undefined,
+          model: plan.model ?? undefined,
+        })
+        if (!res.ok) throw new Error(res.error || '发送指令失败')
+        setText('')
+        setAttachments([])
+        const targetTitle =
+          target.kind === 'session' ? target.sessionTitle : plan.sessionId.slice(0, 8)
+        showToast({
+          kind: 'success',
+          message: `${plan.mode === 'queue' ? '已排队' : '已插话'} → ${targetTitle}`,
+          sessionId: plan.sessionId,
+        })
+        onDispatched?.({ sessionId: plan.sessionId, title: targetTitle, action: 'prompt' })
+      } else {
+        const delegateFn = window.DSHApp?.dsh?.delegateSession
+        if (!delegateFn) throw new Error('DSH 新建会话接口暂不可用')
+        const res = await delegateFn({
+          title: plan.title,
+          prompt: plan.prompt,
+          ...(plan.cwd ? { cwd: plan.cwd } : {}),
+          contextSummary: plan.contextSummary,
+          ...(plan.model ? { model: plan.model } : {}),
+          preset: 'ptc',
+          autoOpen: false,
+        })
+        if (!res.ok) throw new Error(res.error || '创建主会话失败')
+        const createdId = res.session?.sessionId || res.session?.id || res.sessionId || ''
+        const createdTitle = res.session?.title || plan.title || '新 DSH 会话'
+        setText('')
+        setAttachments([])
+        showToast({
+          kind: 'success',
+          message: `已发起：${createdTitle}`,
+          sessionId: createdId || undefined,
+        })
+        if (createdId) {
+          onDispatched?.({ sessionId: createdId, title: createdTitle, action: 'delegate' })
+        }
+      }
+    } catch (err) {
+      showToast({
+        kind: 'error',
+        message: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setSending(false)
+    }
+  }, [attachments, onDispatched, selectedModel, selectedWorkspace, sending, sessions, showToast, target, text])
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault()
+        void handleSubmit()
+      }
+    },
+    [handleSubmit],
+  )
+
+  const handleTranscript = useCallback((transcript: string) => {
+    const clean = transcript.trim()
+    if (!clean) return
+    setText((prev) => (prev.trim() ? `${prev.trimEnd()} ${clean}` : clean))
+    textareaRef.current?.focus()
+  }, [])
+
+  const canSend = !sending && (text.trim().length > 0 || attachments.length > 0)
+
+  const placeholder =
+    target.kind === 'session'
+      ? target.mode === 'queue'
+        ? `向「${target.sessionTitle}」排队追加指令…`
+        : `向「${target.sessionTitle}」插话…`
+      : '输入指令，回车发起新 DSH 主会话…'
+
+  return (
+    <div className="li-composer">
+      {toast && (
+        <div className="li-toast" data-kind={toast.kind} role="status" aria-live="polite">
+          <span className="li-toast-msg">{toast.message}</span>
+          {toast.sessionId && (
+            <button
+              type="button"
+              className="li-toast-jump"
+              onClick={() => void window.DSHApp?.dsh?.openSession?.(toast.sessionId!).catch(() => {})}
+            >
+              <span>前往</span>
+              <ExternalOpenIcon size={10} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="li-icon-xs"
+            aria-label="关闭提示"
+            onClick={() => setToast(null)}
+          >
+            <CloseIcon size={10} />
+          </button>
+        </div>
+      )}
+
+      {/* Session follow-up target strip (shown cleanly when targeting an existing session) */}
+      {target.kind === 'session' && (
+        <div className="li-target-row">
+          <span className="li-target-chip" title={target.sessionTitle}>
+            <span className="li-target-dot" />
+            <span className="li-target-name">{target.sessionTitle}</span>
+            <button
+              type="button"
+              className="li-target-clear"
+              aria-label="切换为新建主会话"
+              title="切换为新建主会话"
+              onClick={() => onTargetChange({ kind: 'new' })}
+            >
+              <CloseIcon size={10} />
+            </button>
+          </span>
+          <div className="li-seg li-seg-xs" role="group" aria-label="发送模式">
+            <button
+              type="button"
+              className={`li-seg-btn ${target.mode === 'steer' ? 'is-active' : ''}`}
+              onClick={() => setDispatchMode('steer')}
+            >
+              插话
+            </button>
+            <button
+              type="button"
+              className={`li-seg-btn ${target.mode === 'queue' ? 'is-active' : ''}`}
+              onClick={() => setDispatchMode('queue')}
+            >
+              排队
+            </button>
+          </div>
+        </div>
+      )}
+
+      {attachments.length > 0 && (
+        <div className="li-att-row">
+          {attachments.map((att) => (
+            <span key={att.id} className="li-att-chip" title={att.text || att.savedPath || att.label}>
+              {att.dataUrl && <img src={att.dataUrl} alt={att.label} className="li-att-thumb" />}
+              <span className="li-att-label">{att.label}</span>
+              <button
+                type="button"
+                className="li-att-rm"
+                aria-label={`移除 ${att.label}`}
+                onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== att.id))}
+              >
+                <CloseIcon size={9} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Input line */}
+      <div className="li-input-wrap">
+        <textarea
+          ref={textareaRef}
+          className="li-input"
+          rows={1}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          disabled={sending}
+          aria-label="快捷指令输入"
+        />
+      </div>
+
+      {/* Bottom toolbar: In-Bounds Model Picker + Workspace Picker + Capture + Voice + Send */}
+      <div className="li-toolbar">
+        <div className="li-toolbar-left">
+          <InBoundsModelPicker
+            value={selectedModel}
+            onChange={onModelChange}
+            open={openPicker === 'model'}
+            onOpenChange={(isOpen) => setOpenPicker(isOpen ? 'model' : 'none')}
+            disabled={sending}
+          />
+          {target.kind === 'new' && (
+            <InBoundsWorkspacePicker
+              value={selectedWorkspace}
+              workspaces={workspaces}
+              onChange={onWorkspaceChange}
+              open={openPicker === 'workspace'}
+              onOpenChange={(isOpen) => setOpenPicker(isOpen ? 'workspace' : 'none')}
+              disabled={sending}
+            />
+          )}
+        </div>
+
+        <div className="li-toolbar-right">
+          <button
+            type="button"
+            className="li-icon-sm"
+            disabled={capturing || sending}
+            onClick={() => void handleCaptureScreen()}
+            title="附带区域截屏"
+            aria-label="附带区域截屏"
+          >
+            <ScreenCropIcon size={13} />
+          </button>
+          <button
+            type="button"
+            className="li-icon-sm"
+            disabled={capturing || sending}
+            onClick={() => void handleAttachClipboard()}
+            title="附带剪贴板"
+            aria-label="附带剪贴板"
+          >
+            <ClipboardIcon size={13} />
+          </button>
+          <VoiceButton
+            onTranscript={handleTranscript}
+            compact
+            iconOnly
+            mode="hybrid"
+            locale="zh"
+            disabled={sending}
+          />
+          <button
+            type="button"
+            className="li-send-btn"
+            disabled={!canSend}
+            onClick={() => void handleSubmit()}
+            title="发送 (Enter)"
+            aria-label="发送指令"
+          >
+            {sending ? <QuietSpinner size={12} /> : <ArrowUpIcon size={13} />}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

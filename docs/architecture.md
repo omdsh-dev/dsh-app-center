@@ -1,6 +1,6 @@
 # 架构：已实现系统设计与边界
 
-## 整体分层（已实现 · v0.8.0）
+## 整体分层（已实现 · v0.10.0）
 
 环境：macOS（`darwin`），DSH Desktop `^0.4.0-rc.1`，Node.js `>=22`，Cordis `4.3.0`（冒号关联服务键 `remote:<ns>`、`fiber.signal` / `fiber.task()`、`EventOptions`）+ 原生 DSH Typert (`@deepseek-ai/dsh-typert-protocol` / `@deepseek-ai/dsh-typert-registry`) + `dsh-client-ui-slots` + `dsh-client-store`。
 
@@ -9,11 +9,15 @@ DSH Desktop (macOS)
 ├─ packages/ (子模块与独立可发布子包)
 │  ├─ dsh-better-ptc          Git Submodule：BetterPtc extends TypertRemoteService (betterPtc/*) + TYPERT 注册 + 运行时动态作用域过滤 + Cordis 事件 better-ptc/scope-changed
 │  ├─ dsh-better-ask-user     Git Submodule：BetterAskUserService extends TypertRemoteService (betterAskUser/*) + TYPERT 注册 + Client SlotFactory 'better-ask-user.embedded-panel' + 动态作用域降级官方卡片
-│  └─ dsh-app-ui              独立 UI NPM 包（@deepseek-ai/dsh-app-ui）：AgentOutputView / CompactChatDock / QuickEditOverlay / ResizablePanel / ResizeHandle / VoiceButton / MarkdownRich / TimelineView
+│  └─ dsh-app-ui              独立 UI NPM 包（@deepseek-ai/dsh-app-ui）：AgentOutputView / CompactChatDock / QuickEditOverlay / ResizablePanel / ResizeHandle / VoiceButton / MarkdownRich / TimelineView / WorkflowDagCanvas & runWorkflowDag
 ├─ @changfenhuang/dsh-genui   官方 GenUI 依赖包（cordis.patch.yml 挂载 id: genui；Bridge /sdk/genui-assets/:file 离线代理懒加载资源；应用内走 @changfenhuang/dsh-genui/embed）
-├─ builtin-apps/ (内置推荐精品应用)
-│  ├─ knowledge-studio        「随记」v2.2.0：100% 原生 Obsidian Markdown Vault + 极简侧栏/主页图谱 + 可拖拽分栏 + Helper 悬浮胶囊 + GenUI + .docx/.pptx + Per-APP 能力暴露参考实现 (searchNotes「搜索笔记」headless + openNote「打开笔记」ui-rpc auto-wake)
-│  └─ paper-reader            「论文阅读」v2.1.0：全屏书架（摘要/标签）+ 100% 纯直连 LLM 翻译 + 双栏语义框选/选择 + 高分原样表格与公式防重叠 + 可拖拽 Q&A + GenUI + DSH 深度研究/复现委派（文件夹选择 + delegate_to_dsh + 跳转卡片）
+├─ builtin-apps/ (内置 6 款推荐精品应用)
+│  ├─ knowledge-studio        「随记」v2.2.0：100% 原生 Obsidian Markdown Vault + 极简侧栏/主页图谱 + 可拖拽分栏 + Helper 悬浮胶囊 + GenUI + .docx/.pptx + 能力暴露 (searchNotes/openNote/saveNote [screenshot])
+│  ├─ paper-reader            「论文阅读」v2.4.0：全屏书架 + HF/arXiv 发现 + 100% 纯直连 LLM 翻译 + 双栏语义框选/选择 + DSH 深度研究委派 + 能力暴露 (searchPapers/getPaperDetails/addPaper [screenshot]/openPaper/discoverPapers)
+│  ├─ live-island             「执行悬浮窗」v1.0.0 (displayMode: floating)：三态桌面灵动悬浮窗（compact/peek 悬停暂停 10s 收起/expanded）+ 多会话 Timeline 任务树 + DSH 快捷指令栏 (getProgressSummary/showIsland)
+│  ├─ snap-pilot              「智能截图」v1.0.0 (displayMode: floating, cuaPolicy: allow_always)：声明式 preCapture 零闪屏区域/全屏截图 + 高 DPI Canvas 标注/裁切/马赛克/贴图 + 开放跨插件快捷动作栏 + 一句话指令 (captureAndAnalyze)
+│  ├─ flow-pilot              「智流」v1.0.0 (cuaPolicy: allow_always)：共享 WorkflowDagCanvas 并行 DAG 编排（CUA/Agent/跨应用/断点）+ 定时巡检 + CSV 批处理 + 悬浮接管条 (listWorkflows/runWorkflow [screenshot])
+│  └─ rehearsal-coach         「实战演练」v1.0.0 (cuaPolicy: allow_always)：模拟面试/PPT 彩排（CUA 翻页跟随）/汇报谈判 + Helper STT & DSH TTS 打断 + GenUI 五维评分卡 + 悬浮提词条 (listReports/startRehearsal)
 ├─ native/ (双原生 Swift 二进制 + 双 SHA-256 防漏编门禁)
 │  ├─ AppCenterHelper.swift -> bin/dsh-app-helper (+ .sha256)
 │  │   └─ 安装为唯一常驻 ~/.dsh/app-center/helper/DSH App Center Helper.app (LSUIElement, 仅此声明麦克风 TCC，托管录音/全局快捷键/悬浮胶囊)
@@ -69,7 +73,7 @@ v0.8.0 彻底移除了旧的 `connection.rpc.handle('/app-center', ...)` 通道�
 
    - **`appCenterSettings/watchEvents` 实时流事件（`AppCenterStreamEvent`）**：推送 `apps-changed`、`plugin-scopes-changed`、`hidden-sessions-changed`、`pending-nav`、`approvals-changed`、`hotkeys-changed`、`capabilities-changed`、`navigate-app`、`open-session`、`delegated-session-created`、`build-activity`、`state-invalidated`，彻底取代 3 秒轮询与 `window.CustomEvent` DOM 事件总线。
 3. **聚合门面服务 `ctx.appCenter` 与 Cordis 事件**：
-   - `AppCenterService`（`ctx.appCenter`）汇聚 `apps` / `builds` / `helper` / `settings` / `capabilitiesService` / `capabilities`，并向第三方宿主插件开放 `completeLlm` / `streamLlm`（走全局直连队列）、`registerInstallSourceProvider` 与 `registerLifecycleHook` 扩展点。
+   - `AppCenterService`（`ctx.appCenter`）汇聚 `apps` / `builds` / `helper` / `settings` / `capabilitiesService` / `capabilities`，并向第三方宿主插件开放 `completeLlm` / `streamLlm`（走全局直连队列）、`registerInstallSourceProvider`、`registerLifecycleHook` 与 **`registerScreenshotAction(spec)`**（向「智能截图」快捷动作栏注册跨插件动作）扩展点。
    - 通过 `declare module '@deepseek-ai/cordis'` 声明强类型事件：`app-center/apps-changed`、`app-center/app-launched`、`app-center/hotkey-triggered`、`app-center/approval-requested`、`app-center/plugin-scopes-changed`、`app-center/capabilities-changed`、`app-center/navigate-app`、`app-center/open-session`、`app-center/delegated-session-created`。
 4. **配套子模块 Typert 化（`packages/dsh-better-ptc`、`packages/dsh-better-ask-user`）**：
    - `BetterPtc`（`ctx.betterPtc`，`betterPtc/getStatus` + owner 鉴权 `betterPtc/setGlobalEnabled`，事件 `better-ptc/scope-changed`）与 `BetterAskUserService`（`ctx.betterAskUser`，`betterAskUser/getStatus` + owner 鉴权 `betterAskUser/resolveVisual`，事件 `better-ask-user/scope-changed`）均已升级为 `TypertRemoteService` 并导出 `./typert`、`./remote`、`./types`。
@@ -97,7 +101,7 @@ v0.8.0 彻底移除了旧的 `connection.rpc.handle('/app-center', ...)` 通道�
 ## 前端 UI 组合架构与消费者优先设计（`dsh-client-ui-slots` + `dsh-client-store`）
 
 - **消费者优先默认视图 + 显式渐进披露（专业详情 / 高级与开发者选项）**：
-  - 无论处于普通还是专业创建模式，**首屏**一律保持清晰友好的消费者体验：首页卡片仅呈现图标、名称、一句话简介、运行态与「打开」按钮（隐藏 `Agent/STT/CUA/MCP` 等技术标签及版本/来源噪音）；应用详情首屏聚焦 **「互通与权限」**（每项对外能力显示友好中文标题与 3 个即时生效开关，下方配置 2 级树状跨应用调用白名单与「交给 DSH 做深度研究」开关），设置中心首屏仅保留「创作方式」「语音与桌面助手」「全局快捷键」。
+  - 无论处于普通还是专业创建模式，**首屏**一律保持清晰友好的消费者体验：首页卡片仅呈现图标、名称、一句话简介、运行态与「打开」按钮（隐藏 `Agent/STT/CUA/MCP` 等技术标签及版本/来源噪音），内置推荐区为 6 款旗舰应用提供纯主题令牌微缩预览；应用详情首屏聚焦 **「互通与权限」**（每项对外能力显示友好中文标题与 3 个即时生效开关，下方配置 2 级树状跨应用调用白名单、「交给 DSH 做深度研究」开关，以及针对 `capabilities.cua === true` 应用的 **桌面控制权限 (CUA)** 三态切换 `始终允许 / 每次询问 / 拒绝`），设置中心首屏仅保留「创作方式」「语音与桌面助手」「全局快捷键」。
   - 所有技术细节（JSON Schema、`action` ID、`dshToolName`、`headless`/`ui-rpc`、底层系统权限、版本与源码路径、构建/运行日志、模型/并发/插件作用域/CUA/Bridge & Helper 诊断）统一收口在默认折叠的 **「专业详情」** 与 **「高级与开发者选项」** 开关后，开发者一键展开。
 - **声明式状态存储（`src/client/store.ts`）**：使用 `@deepseek-ai/dsh-client-store` 持有全部同步后端状态与视图状态，由 `appCenterSettings/watchEvents` 实时流增量驱动（含 `open-session` 自动跳转 DSH 会话、`delegated-session-created` 与 `capabilities-changed`），所有 React 组件仅接收强类型 `api` / `store` / `renderSlot` / `renderFactorySlot` / `t`，**彻底消除裸 `ctx` 属性透传**。
 - **客户端 Cordis 服务（`ctx.appCenterClient`）**：向同级客户端插件暴露 `store`、`api`、`askInterceptor`、`betterAskScope` 及 `selectApp` / `openCreate` / `openSettings` / `openDetail`。
@@ -149,9 +153,12 @@ v0.8.0 彻底移除了旧的 `connection.rpc.handle('/app-center', ...)` 通道�
 | `/v1/capabilities/:appId/:action` | `POST` | 鉴权 + 策略校验 | 跨 APP 调用目标应用能力（强制校验目标 `allowOtherApps` 与调用方出站 2 级白名单，自调用豁免；拒绝返回 `403 CAPABILITY_FORBIDDEN`） |
 | `/v1/dsh/delegate-session` | `POST` | 鉴权 + 策略校验 | 校验 `allowDshDelegation`（关闭返回 `403 DSH_DELEGATION_DISABLED`），在指定 `cwd` 创建可见 DSH 主会话（`hidden: false`）并异步启动研究任务 |
 | `/v1/dsh/open-session` / `/v1/dsh/delegated-sessions` | `POST` / `GET` | 鉴权 | 推送 `open-session` 事件跳转 DSH 对应会话 / 查询该 APP 委派的 DSH 会话列表及运行态 |
+| `/v1/dsh/live-sessions` / `/v1/dsh/prompt-session` | `GET` / `POST` | 鉴权 / `agent` | 聚合多会话实时 Timeline（`?includeHidden=false` 过滤隐藏与子代理会话，含 `taskStats`、`liveActivity`、`summary.latestUpdate`）/ 向指定可见 DSH 会话发送 `steer` 或 `queue` 指令（支持可选切模型与附件） |
+| `/v1/capture/screen` / `/v1/capture/clipboard` | `POST` / `GET` | 鉴权 | 复用 Helper 截屏（`region`/`screen`，`save: true` 围栏落盘 `<appDir>/data/captures/` 并返回 `savedPath`/`relativePath`）与系统剪贴板读取（`DSHApp.capture.*`） |
+| `/v1/screenshot-actions` / `/v1/screenshot-actions/:id/invoke` | `GET` / `POST` | 鉴权 + 策略校验 | 开放截图快捷动作协议：合并 `ctx.appCenter.registerScreenshotAction` 宿主插件与声明 `uiContexts: ["screenshot"]` 的已安装 APP 能力（自动按 `screenshotMeta` 映射 `imageParam`/`textParam` 并受跨 APP 策略校验；`DSHApp.screenshotActions.*`） |
 | `/v1/llm/models` / `/v1/llm/complete` / `/v1/llm/stream` | `GET` / `POST` | `agent` | 查询双层模型与队列状态 / 经全局 FIFO 并发队列直连 `ctx.llm.stream`（零会话 + JSON 自动回退重试） |
 | `/v1/agent/sessions` 及 `:id/*` | `GET`/`POST`/`PATCH`/`DELETE` | `agent` | 隐藏标签会话 CRUD、标准化消息历史、提问、取消与模型目录 |
-| `/ws` | `WS` | 鉴权 + 归属 | RFC 6455 WebSocket 实时订阅会话事件、Helper 广播及 `capability:invoke` / `capability:result` 双向帧 |
+| `/ws` | `WS` | 鉴权 + 归属 | RFC 6455 WebSocket 实时订阅会话事件、Helper 广播、250ms 防抖 `dsh:timeline-update` 实时推送及 `capability:invoke` / `capability:result` 双向帧 |
 | `/v1/stt/record/{start,level,stop,cancel}` / `/v1/stt/{catalog,transcribe}` / `/v1/tts/synthesize` | `GET` / `POST` | `stt` / `tts` | 零 TCC Helper 录音代理、远程语音转写与合成 |
 | `/v1/floating/{open,toggle,resize,close}` / `/v1/internal/helper/event` | `POST` | 鉴权 / Helper Token | Helper 悬浮胶囊控制与内部事件回调 |
 | `/v1/cua/{status,run}` / `/v1/schedule/*` / `/v1/skills/list` / `/v1/mcp/list` | `GET`/`POST`/`PATCH`/`DELETE` | 对应能力 | CUA 高风险分级审批执行、定时任务、Skills 与 MCP 列表 |

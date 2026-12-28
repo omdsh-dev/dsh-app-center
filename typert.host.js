@@ -27,7 +27,7 @@ var PartialAppCapabilitiesSchema = AppCapabilitiesSchema.partial().describe(
 var CuaPolicySchema = z.enum(["ask", "allow_always", "deny"]).describe("Per-app Computer Use approval policy.");
 var DefaultCuaPolicySchema = z.enum(["ask", "deny"]).describe("Global default Computer Use approval policy.");
 var AppFormFactorSchema = z.enum(["window", "floating", "tray"]).describe("Primary UI form factor of the app.");
-var AppDisplayModeSchema = z.enum(["sidebar", "app", "both"]).describe("Where the app is presented: DSH sidebar, standalone .app, or both.");
+var AppDisplayModeSchema = z.enum(["sidebar", "app", "both", "floating"]).describe("Where the app is presented: DSH sidebar, standalone .app, both, or floating/hotkey-only.");
 var AppSourceKindSchema = z.enum(["created", "builtin", "github", "npm", "archive", "local"]).describe("Origin kind of an installed application.");
 var InstallSourceTypeSchema = z.enum(["github", "npm", "archive", "local"]).describe("External installation source kind.");
 var PluginScopeModeSchema = z.enum(["all", "app-center-only"]).describe("Activation scope for bundled companion plugins.");
@@ -71,6 +71,7 @@ var HotkeyWorkflowStepSchema = z.object({
   text: z.string().optional().describe("Text template to write for clipboard-write steps."),
   label: z.string().optional().describe("Human-readable label for this workflow step.")
 }).describe("One composable step in a global hotkey workflow.");
+var HotkeyPreCaptureModeSchema = z.enum(["region", "screen"]).describe("Optional native screenshot capture executed before opening the app floating window.");
 var GlobalHotkeyBindingSchema = z.object({
   id: z.string().min(1).describe("Stable hotkey binding identifier."),
   scope: HotkeyScopeSchema.optional().describe(
@@ -81,6 +82,7 @@ var GlobalHotkeyBindingSchema = z.object({
   action: GlobalHotkeyActionSchema,
   label: z.string().describe("Human-readable label for Settings UI."),
   enabled: z.boolean().describe("Whether this shortcut is actively registered in Helper."),
+  preCapture: HotkeyPreCaptureModeSchema.optional(),
   builtin: z.boolean().optional().describe("True for app.json default hotkeys (cannot be deleted, only disabled/rebound/reset)."),
   defaultShortcut: z.string().optional().describe("Original default shortcut declared in app.json for reset."),
   prompt: z.string().optional().describe("Optional natural-language prompt describing a user-created workflow shortcut."),
@@ -119,6 +121,14 @@ var AppSourceMetadataSchema = z.object({
 }).describe("Provenance metadata describing where an app came from.");
 var AppProvidedActionModeSchema = z.enum(["headless", "ui-rpc"]).describe("Execution mode: isolated Node headless script or live UI WebSocket RPC.");
 var AppProvidedActionWakeModeSchema = z.enum(["auto", "sidebar", "floating", "app", "none"]).describe("How App Center wakes an offline ui-rpc app before dispatching.");
+var AppProvidedActionUiContextSchema = z.enum(["screenshot", "file", "text"]).describe("Contextual UI surface where this capability can be presented as a quick action.");
+var AppProvidedActionScreenshotMetaSchema = z.object({
+  label: z.string().optional().describe("Short label shown on the screenshot quick-action bar."),
+  description: z.string().optional().describe("Tooltip or subtitle explaining the screenshot quick action."),
+  imageParam: z.string().optional().describe("Target input property name receiving imagePath or imageDataUrl."),
+  textParam: z.string().optional().describe("Target input property name receiving prompt or ocrText."),
+  category: z.string().optional().describe("Optional grouping category for the screenshot quick action.")
+}).describe("Presentation and parameter mapping metadata for screenshot quick actions.");
 var ActionExposureFlagsSchema = z.object({
   allowOtherApps: z.boolean().describe("Allow other App Center APPs to discover and invoke this capability."),
   allowDsh: z.boolean().describe("Register this capability as an independent DSH Agent tool (default false)."),
@@ -155,7 +165,9 @@ var AppProvidedActionSchema = z.object({
   allowDsh: z.boolean().optional().describe("Default exposure as a DSH Agent tool (default false)."),
   allowPlugins: z.boolean().optional().describe("Default exposure to other DSH plugins (default true)."),
   exposeToSelfRuntime: z.boolean().optional().describe("Expose this capability as a scoped tool ONLY inside this app\u2019s own runtime sessions (default false)."),
-  runtimeToolName: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/).optional().describe("Optional clean tool name when exposed to this app\u2019s own runtime sessions.")
+  runtimeToolName: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/).optional().describe("Optional clean tool name when exposed to this app\u2019s own runtime sessions."),
+  uiContexts: z.array(AppProvidedActionUiContextSchema).optional().describe("UI surfaces where this capability is exposed as a quick action."),
+  screenshotMeta: AppProvidedActionScreenshotMetaSchema.optional()
 }).describe("One capability action declared in app.json provides.actions.");
 var AppProvidesConfigSchema = z.object({
   actions: z.array(AppProvidedActionSchema).describe("Exposed capability actions.")
@@ -176,6 +188,8 @@ var ExposedCapabilityInfoSchema = z.object({
   dshToolName: z.string().optional().describe("Registered DSH Agent tool name when allowDsh is enabled."),
   exposeToSelfRuntime: z.boolean().optional().describe("True when exposed as a scoped tool to the owning app\u2019s own runtime sessions."),
   runtimeToolName: z.string().optional().describe("Scoped self-runtime tool name when exposeToSelfRuntime is enabled."),
+  uiContexts: z.array(AppProvidedActionUiContextSchema).optional().describe("Contextual UI surfaces where this capability is presented."),
+  screenshotMeta: AppProvidedActionScreenshotMetaSchema.optional(),
   online: z.boolean().describe("True when ready to accept calls without waking.")
 }).describe("Runtime descriptor for one capability action exposed by an installed app.");
 var AppCapabilityCatalogEntrySchema = z.object({
@@ -366,6 +380,7 @@ var BuiltinAppCatalogItemSchema = z.object({
   icon: z.string().optional(),
   iconSvg: z.string().optional(),
   iconDataUrl: z.string().optional(),
+  primaryShortcut: z.string().optional(),
   capabilities: AppCapabilitiesSchema,
   hasMainView: z.boolean(),
   suggestedDisplayMode: AppDisplayModeSchema,
@@ -383,6 +398,7 @@ var InstallAppCandidateSchema = z.object({
   icon: z.string().optional(),
   iconSvg: z.string().optional(),
   iconDataUrl: z.string().optional(),
+  primaryShortcut: z.string().optional(),
   capabilities: AppCapabilitiesSchema,
   hasMainView: z.boolean(),
   suggestedDisplayMode: AppDisplayModeSchema,

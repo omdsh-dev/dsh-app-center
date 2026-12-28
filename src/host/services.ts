@@ -69,6 +69,7 @@ import {
   type GlobalHotkeyBinding,
   type HelperPermissionKind,
   type HelperStatusInfo,
+  type HostScreenshotActionSpec,
   type HotkeyConflictInfo,
   type HotkeyInputSource,
   type HotkeyScope,
@@ -518,6 +519,10 @@ export class AppCenterAppsService extends TypertRemoteService {
     let bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir)
     const bundleInstalled = existsSync(bundlePath)
     const displayMode = resolveDisplayMode(manifest, bundleInstalled)
+    if (displayMode === 'floating') {
+      await this.deps.bridge.openAppFloating(appId)
+      return { bundlePath, launched: true, mode: 'floating' }
+    }
     if (displayMode === 'sidebar' && !bundleInstalled) {
       return { bundlePath, launched: false, mode: 'sidebar' }
     }
@@ -650,7 +655,8 @@ export class AppCenterAppsService extends TypertRemoteService {
     const displayMode =
       request.displayMode === 'sidebar' ||
       request.displayMode === 'app' ||
-      request.displayMode === 'both'
+      request.displayMode === 'both' ||
+      request.displayMode === 'floating'
         ? request.displayMode
         : undefined
     this.deps.registry.updateAppMeta(
@@ -748,7 +754,9 @@ export class AppCenterAppsService extends TypertRemoteService {
       throw new RemoteError('app-center/bad-request', 'stagingId is required.', { field: 'stagingId' })
     }
     const displayMode: AppDisplayMode =
-      request.displayMode === 'app' || request.displayMode === 'both'
+      request.displayMode === 'app' ||
+      request.displayMode === 'both' ||
+      request.displayMode === 'floating'
         ? request.displayMode
         : 'sidebar'
     const installed = this.deps.installer.confirmInstallApp(
@@ -861,7 +869,8 @@ export class AppCenterAppsService extends TypertRemoteService {
     const displayMode =
       request.displayMode === 'sidebar' ||
       request.displayMode === 'app' ||
-      request.displayMode === 'both'
+      request.displayMode === 'both' ||
+      request.displayMode === 'floating'
         ? request.displayMode
         : undefined
     const installed = installBuiltinApp(this.deps.registry, builtinId, {
@@ -2599,5 +2608,9 @@ export class AppCenterService extends Service {
       const idx = this.deps.lifecycleHooks.indexOf(hook)
       if (idx >= 0) this.deps.lifecycleHooks.splice(idx, 1)
     }
+  }
+
+  registerScreenshotAction(spec: HostScreenshotActionSpec): () => void {
+    return this.deps.bridge.registerHostScreenshotAction(spec)
   }
 }

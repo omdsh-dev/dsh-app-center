@@ -100,6 +100,7 @@ export declare function reloadAppUiById(appId: string, options?: {
     built?: boolean;
 };
 export { AppCapabilitiesManager, AppCenterAppsService, AppCenterBuildsService, AppCenterCapabilitiesService, AppCenterEventHub, AppCenterHelperService, AppCenterService, AppCenterSettingsService, AppInstaller, AppRegistry, CapabilityBridge, DELEGATE_TO_DSH_TOOL_NAME, HelperManager, LiveActivityTracker, PermissionManager, TYPERT, TYPERT_REMOTE, packageApp, toDshToolJsonSchema, type AppLifecycleHook, type InstallSourceProvider, };
+export type { AppProvidedActionScreenshotMeta, AppProvidedActionUiContext, HostScreenshotActionSpec, LiveSessionItem, LiveSessionLatestUpdate, LiveSessionTaskStats, LiveSessionsPayload, LiveSessionsSummary, ScreenshotActionInvokeInput, ScreenshotActionInvokeResult, ScreenshotActionItem, } from '../shared/types.js';
 export { buildHelperInfoPlist, HELPER_BUNDLE_ID } from './helper-manager.js';
 export { AsyncConcurrencyQueue, parseStrictJsonOutput, resolveAppModelsState, resolveDefaultAppModels, resolveWorkflowTemplate, } from './bridge.js';
 export { compareSemver, installBuiltinApp, listBuiltinApps, readBuiltinAppManifest } from './builtins.js';

@@ -7814,3 +7814,993 @@ test('Cordis 4.3.0 & DSH 0.4.0-rc.1: fiber.signal terminates watchEvents stream 
     dirs.cleanup()
   }
 })
+
+test('Capture Bridge (/v1/capture/screen & clipboard), Live Multi-Session Timeline (/v1/dsh/live-sessions, prompt-session, WS push), Screenshot Quick Actions, and CUA policy persistence', async () => {
+  const dirs = makeTempDirs('dsh-platform-infra-')
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const samplePngBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+  const sampleDataUrl = `data:image/png;base64,${samplePngBase64}`
+
+  let mockCaptureMode = 'ok'
+  let mockClipboardPayload = {
+    ok: true,
+    kind: 'text',
+    text: 'Clipboard snippet for snap-pilot',
+  }
+
+  // Mock Helper HTTP control server
+  const mockHelperServer = createServer(async (req, res) => {
+    const chunks = []
+    for await (const ch of req) chunks.push(ch)
+    const raw = Buffer.concat(chunks).toString('utf8')
+    const body = raw ? JSON.parse(raw) : {}
+    const send = (status, obj) => {
+      const s = JSON.stringify(obj)
+      res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(s) })
+      res.end(s)
+    }
+    if (req.url === '/helper/health') {
+      return send(200, { ok: true, pid: process.pid, micPermission: 'authorized', screenRecordingGranted: true })
+    }
+    if (req.url === '/helper/capture/screen') {
+      if (mockCaptureMode === 'cancelled') {
+        return send(200, { ok: false, cancelled: true })
+      }
+      if (mockCaptureMode === 'denied') {
+        return send(403, {
+          ok: false,
+          code: 'PERMISSION_DENIED',
+          permission: 'screen-recording',
+          error: 'Screen recording permission required',
+        })
+      }
+      return send(200, {
+        ok: true,
+        dataUrl: sampleDataUrl,
+        mimeType: 'image/png',
+        width: 1440,
+        height: 900,
+        receivedMode: body.mode,
+        receivedMaxDimension: body.maxDimension,
+      })
+    }
+    if (req.url === '/helper/clipboard/read') {
+      return send(200, mockClipboardPayload)
+    }
+    if (req.url === '/helper/hotkeys/sync') {
+      return send(200, { ok: true, registered: [], conflicts: [] })
+    }
+    return send(404, { ok: false, error: 'not found' })
+  })
+
+  await new Promise((r) => mockHelperServer.listen(0, '127.0.0.1', r))
+  const helperPort = mockHelperServer.address().port
+  const helperManager = new HelperManager({
+    dataDir: dirs.dataDir,
+    pluginRoot: PLUGIN_ROOT,
+    mockControlBaseUrl: `http://127.0.0.1:${helperPort}`,
+    mockToken: 'helper-test-token',
+  })
+
+  const cordisCtx = new Context()
+  let runtime = null
+
+  try {
+    // Create caller app (with cua: true) and target app (with screenshot quick action)
+    const callerDraft = registry.createDraftApp({
+      name: 'Caller Snap',
+      idea: 'Test caller with CUA',
+      mode: 'ordinary',
+    })
+    const callerAppId = callerDraft.appId
+    registry.writeManifest(callerAppId, {
+      ...callerDraft.manifest,
+      capabilities: { ...callerDraft.manifest.capabilities, agent: true, workspace: true, cua: true },
+    })
+    const callerToken = registry.getOrCreateToken(callerAppId)
+
+    const targetDraft = registry.createDraftApp({
+      name: 'Target Notes',
+      idea: 'Test screenshot target app',
+      mode: 'ordinary',
+    })
+    const targetAppId = targetDraft.appId
+    const handlerDir = join(targetDraft.appDir, 'handlers')
+    mkdirSync(handlerDir, { recursive: true })
+    writeFileSync(
+      join(handlerDir, 'ingest-shot.mjs'),
+      [
+        'let raw = "";',
+        'for await (const chunk of process.stdin) raw += chunk;',
+        'const req = JSON.parse(raw);',
+        'process.stdout.write(JSON.stringify({ ok: true, result: { ingested: true, input: req.input } }) + "\\n");',
+      ].join('\n'),
+      'utf8',
+    )
+    registry.writeManifest(targetAppId, {
+      ...targetDraft.manifest,
+      provides: {
+        actions: [
+          {
+            name: 'ingestShot',
+            title: '静默入库',
+            description: 'Save screenshot into notes',
+            mode: 'headless',
+            handler: 'handlers/ingest-shot.mjs',
+            readOnly: false,
+            allowOtherApps: true,
+            allowDsh: false,
+            allowPlugins: true,
+            uiContexts: ['screenshot'],
+            screenshotMeta: {
+              label: '一键入测试笔记',
+              description: '把截图和文本保存到测试笔记',
+              imageParam: 'source',
+              textParam: 'content',
+              category: 'knowledge',
+            },
+            inputSchema: {
+              type: 'object',
+              properties: {
+                source: { type: 'string' },
+                content: { type: 'string' },
+              },
+              additionalProperties: false,
+            },
+          },
+        ],
+      },
+    })
+
+    // Tag one hidden app-internal session so live-sessions filtering is exercised
+    registry.tagSession('sess-hidden-1', callerAppId, 'runtime', 'ptc', {
+      title: 'Hidden Internal Session',
+      hidden: true,
+    })
+
+    const promptedCalls = []
+    const selectedModels = []
+    const mockSessionController = {
+      async list() {
+        return [
+          {
+            id: 'sess-visible-run',
+            title: 'Build Live Island',
+            cwd: '/tmp/work',
+            running: true,
+            updatedAt: '2026-12-27T10:00:00.000Z',
+          },
+          {
+            id: 'sess-visible-idle',
+            title: 'Refactor Bridge',
+            cwd: '/tmp/work',
+            running: false,
+            updatedAt: '2026-12-27T09:00:00.000Z',
+          },
+          {
+            id: 'sess-hidden-1',
+            title: 'Hidden Internal Session',
+            cwd: '/tmp/work',
+            running: true,
+            updatedAt: '2026-12-27T10:05:00.000Z',
+          },
+          {
+            id: 'sess-subagent-1',
+            title: 'Child Subagent',
+            origin: 'subagent',
+            parentSessionId: 'sess-visible-run',
+            running: true,
+            updatedAt: '2026-12-27T10:06:00.000Z',
+          },
+        ]
+      },
+      async state({ sessionId }) {
+        if (sessionId === 'sess-visible-run') {
+          return {
+            running: true,
+            pendingInput: ['approval'],
+            title: 'Build Live Island',
+            cwd: '/tmp/work',
+            updatedAt: '2026-12-27T10:01:00.000Z',
+          }
+        }
+        if (sessionId === 'sess-hidden-1') {
+          return { running: true, pendingInput: [], title: 'Hidden Internal Session', updatedAt: '2026-12-27T10:05:00.000Z' }
+        }
+        return {
+          running: false,
+          pendingInput: [],
+          title: 'Refactor Bridge',
+          cwd: '/tmp/work',
+          updatedAt: '2026-12-27T09:00:00.000Z',
+        }
+      },
+      async projections({ sessionId }) {
+        if (sessionId === 'sess-visible-run') {
+          return {
+            timeline: {
+              activeTreeId: 'tree-1',
+              error: null,
+              trees: [
+                {
+                  id: 'tree-1',
+                  title: 'Main Plan',
+                  tasks: [
+                    { id: 't1', parent: null, title: 'Step 1', status: 'done', updatedAt: 1000 },
+                    { id: 't2', parent: null, title: 'Step 2', status: 'done', updatedAt: 2000 },
+                    { id: 't3', parent: null, title: 'Step 3', status: 'active', updatedAt: 3000 },
+                    { id: 't4', parent: null, title: 'Step 4', status: 'pending', updatedAt: 4000 },
+                    { id: 't5', parent: null, title: 'Step 5', status: 'blocked', updatedAt: 5000 },
+                  ],
+                },
+              ],
+            },
+          }
+        }
+        return {
+          timeline: {
+            activeTreeId: 'tree-2',
+            error: null,
+            trees: [
+              {
+                id: 'tree-2',
+                title: 'Done Plan',
+                tasks: [{ id: 'd1', parent: null, title: 'Completed refactor', status: 'done', updatedAt: 1500 }],
+              },
+            ],
+          },
+        }
+      },
+      async selectModel(req) {
+        selectedModels.push(req)
+        return { ok: true }
+      },
+      async prompt(req) {
+        promptedCalls.push(req)
+        return { accepted: true }
+      },
+    }
+    cordisCtx.provide('sessionController', mockSessionController)
+
+    runtime = mountAppCenterServices(cordisCtx, {
+      registry,
+      permissions,
+      helperManager,
+    })
+
+    const status = await runtime.bridge.start()
+    const sdk = createDSHApp({
+      httpUrl: status.httpUrl,
+      wsUrl: status.wsUrl,
+      appId: callerAppId,
+      appToken: callerToken,
+    })
+
+    // 1. POST /v1/capture/screen with save: true & filename sanitization
+    const capSaved = await sdk.capture.screen({
+      mode: 'region',
+      maxDimension: 1280,
+      save: true,
+      filename: '../../weird name?.png',
+    })
+    assert.equal(capSaved.ok, true)
+    assert.equal(capSaved.dataUrl, sampleDataUrl)
+    assert.equal(capSaved.width, 1440)
+    assert.equal(capSaved.height, 900)
+    assert.ok(capSaved.savedPath && existsSync(capSaved.savedPath))
+    assert.ok(capSaved.relativePath?.startsWith('data/captures/'))
+    assert.ok(!capSaved.relativePath?.includes('..'))
+    assert.equal(readFileSync(capSaved.savedPath).toString('base64'), samplePngBase64)
+
+    // Cancelled & permission-denied capture
+    mockCaptureMode = 'cancelled'
+    const capCancelled = await sdk.capture.screen({ mode: 'region' })
+    assert.equal(capCancelled.ok, false)
+    assert.equal(capCancelled.cancelled, true)
+
+    mockCaptureMode = 'denied'
+    const capDenied = await sdk.capture.screen({ mode: 'screen' })
+    assert.equal(capDenied.ok, false)
+    assert.equal(capDenied.code, 'PERMISSION_DENIED')
+    assert.equal(capDenied.permission, 'screen-recording')
+    mockCaptureMode = 'ok'
+
+    // 2. GET /v1/capture/clipboard
+    const cbRes = await sdk.capture.clipboard()
+    assert.equal(cbRes.ok, true)
+    assert.equal(cbRes.kind, 'text')
+    assert.equal(cbRes.text, 'Clipboard snippet for snap-pilot')
+
+    // 3. GET /v1/dsh/live-sessions (default excludes hidden & subagents; includeHidden=true includes hidden)
+    const liveVisible = await sdk.dsh.listLiveSessions()
+    assert.equal(liveVisible.ok, true)
+    assert.equal(liveVisible.sessions.length, 2)
+    assert.equal(liveVisible.sessions[0].sessionId, 'sess-visible-run')
+    assert.equal(liveVisible.sessions[0].running, true)
+    assert.equal(liveVisible.sessions[0].needsAttention, true)
+    assert.deepEqual(liveVisible.sessions[0].taskStats, {
+      total: 5,
+      done: 2,
+      active: 1,
+      pending: 1,
+      blocked: 1,
+    })
+    assert.equal(liveVisible.summary.totalSessions, 2)
+    assert.equal(liveVisible.summary.runningCount, 1)
+    assert.equal(liveVisible.summary.attentionCount, 1)
+    assert.equal(liveVisible.summary.totalTasks, 6)
+    assert.equal(liveVisible.summary.doneTasks, 3)
+    assert.equal(liveVisible.summary.activeTasks, 1)
+    assert.equal(liveVisible.summary.progressRatio, 0.5)
+    assert.equal(liveVisible.summary.latestUpdate?.sessionId, 'sess-visible-run')
+    assert.equal(liveVisible.summary.latestUpdate?.kind, 'attention')
+
+    const liveWithHidden = await sdk.dsh.listLiveSessions({ includeHidden: true })
+    assert.equal(liveWithHidden.sessions.length, 3)
+    assert.ok(liveWithHidden.sessions.some((s) => s.sessionId === 'sess-hidden-1' && s.hidden === true))
+
+    // 4. POST /v1/dsh/prompt-session (validation + model switch + steer)
+    await assert.rejects(
+      () => sdk.dsh.promptSession('sess-visible-run', { text: '   ' }),
+      (err) => err.code === 'INVALID_ARG',
+    )
+    const promptRes = await sdk.dsh.promptSession('sess-visible-run', {
+      text: 'Prioritize tests first',
+      mode: 'steer',
+      model: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' },
+    })
+    assert.equal(promptRes.ok, true)
+    assert.equal(promptRes.sessionId, 'sess-visible-run')
+    assert.equal(promptRes.mode, 'steer')
+    assert.equal(selectedModels.length, 1)
+    assert.equal(selectedModels[0].model, 'deepseek-v4-flash')
+    assert.equal(promptedCalls.length, 1)
+    assert.equal(promptedCalls[0].mode, 'steer')
+    assert.equal(promptedCalls[0].content[0].text, 'Prioritize tests first')
+
+    // 5. Real-time WS push `dsh:timeline-update` on session/event (debounced ~250ms)
+    const wsUpdates = []
+    await new Promise((resolveDone, rejectDone) => {
+      const timeout = setTimeout(() => rejectDone(new Error('Timed out waiting for dsh:timeline-update WS push')), 3000)
+      const unsub = sdk.dsh.subscribeLiveSessions(
+        (ev) => {
+          wsUpdates.push(ev)
+          if (ev.type === 'dsh:timeline-update' && ev.sessionId === 'sess-visible-run') {
+            clearTimeout(timeout)
+            unsub()
+            resolveDone()
+          }
+        },
+        {
+          fallbackPoll: false,
+          onOpen: () => {
+            cordisCtx.emit('session/event', { id: 'sess-visible-run' }, { type: 'turn/start' })
+            cordisCtx.emit('session/event', { id: 'sess-visible-run' }, { type: 'tool/call', name: 'todo' })
+          },
+        },
+      )
+    })
+    assert.ok(wsUpdates.some((u) => u.sessionId === 'sess-visible-run' && u.type === 'dsh:timeline-update'))
+
+    // 6. Extensible Screenshot Quick Actions (`ctx.appCenter.registerScreenshotAction` + APP `uiContexts`)
+    const hostActionCalls = []
+    const disposeHostAction = runtime.appCenter.registerScreenshotAction({
+      id: 'lark-create-task',
+      pluginId: 'dsh-lark',
+      label: '创建飞书任务',
+      description: '从截图自动提取待办并创建飞书任务',
+      category: 'collaboration',
+      handler: async (input) => {
+        hostActionCalls.push(input)
+        return { taskId: 'lark-99', receivedCaller: input.callerAppId }
+      },
+    })
+
+    const targetActionId = `app:${targetAppId}:ingestShot`
+    const actionsRes = await sdk.screenshotActions.list()
+    assert.equal(actionsRes.ok, true)
+    const hostAction = actionsRes.actions.find((a) => a.id === 'lark-create-task')
+    const appAction = actionsRes.actions.find((a) => a.id === targetActionId)
+    assert.ok(hostAction && hostAction.kind === 'host-plugin' && hostAction.sourceId === 'dsh-lark')
+    assert.ok(appAction && appAction.kind === 'app-capability' && appAction.imageParam === 'source' && appAction.textParam === 'content')
+
+    // Invoke host plugin screenshot action
+    const invokedHost = await sdk.screenshotActions.invoke('lark-create-task', {
+      imagePath: capSaved.savedPath,
+      prompt: '整理成飞书任务',
+    })
+    assert.equal(invokedHost.ok, true)
+    assert.equal(invokedHost.kind, 'host-plugin')
+    assert.deepEqual(invokedHost.result, { taskId: 'lark-99', receivedCaller: callerAppId })
+    assert.equal(hostActionCalls.length, 1)
+
+    // Invoke APP capability screenshot action -> maps imagePath -> source, prompt+ocrText -> content
+    const invokedApp = await sdk.screenshotActions.invoke(targetActionId, {
+      imagePath: capSaved.savedPath,
+      prompt: '架构评审截图',
+      ocrText: 'OCR body text',
+    })
+    assert.equal(invokedApp.ok, true)
+    assert.equal(invokedApp.kind, 'app-capability')
+    assert.deepEqual(invokedApp.result, {
+      ingested: true,
+      input: {
+        source: capSaved.savedPath,
+        content: '架构评审截图\n\nOCR body text',
+      },
+    })
+
+    // Disabling allowOtherApps on target app filters it out & blocks invoke with 403
+    await runtime.capabilities.updatePolicy({
+      appId: targetAppId,
+      actions: { ingestShot: { allowOtherApps: false } },
+    })
+    const actionsAfterDisable = await sdk.screenshotActions.list()
+    assert.equal(
+      actionsAfterDisable.actions.some((a) => a.id === targetActionId),
+      false,
+    )
+    await assert.rejects(
+      () => sdk.screenshotActions.invoke(targetActionId, { imagePath: capSaved.savedPath }),
+      (err) => err.status === 403 && err.code === 'CAPABILITY_FORBIDDEN',
+    )
+
+    // Disposing host screenshot action removes it cleanly
+    disposeHostAction()
+    const actionsAfterDispose = await sdk.screenshotActions.list()
+    assert.equal(actionsAfterDispose.actions.some((a) => a.id === 'lark-create-task'), false)
+
+    // 7. Verify built-in knowledge-studio & paper-reader screenshot quick action declarations
+    const ksRaw = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'builtin-apps/knowledge-studio/app.json'), 'utf8'))
+    const ksSave = ksRaw.provides.actions.find((a) => a.name === 'saveNote')
+    assert.deepEqual(ksSave.uiContexts, ['screenshot'])
+    assert.equal(ksSave.screenshotMeta.label, '一键入随记')
+    assert.equal(ksSave.screenshotMeta.imageParam, 'source')
+    assert.equal(ksSave.screenshotMeta.textParam, 'content')
+
+    const prRaw = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'builtin-apps/paper-reader/app.json'), 'utf8'))
+    const prAdd = prRaw.provides.actions.find((a) => a.name === 'addPaper')
+    assert.deepEqual(prAdd.uiContexts, ['screenshot'])
+    assert.equal(prAdd.screenshotMeta.label, '识别论文入书架')
+    assert.equal(prAdd.screenshotMeta.imageParam, 'source')
+    assert.equal(prAdd.screenshotMeta.textParam, 'title')
+
+    // 8. CUA Policy persistence via appCenterApps.updateCapabilities
+    const beforeDetail = await runtime.apps.getApp({ appId: callerAppId })
+    assert.equal(beforeDetail.app.cuaPolicy, 'ask')
+
+    const updatedAlways = await runtime.apps.updateCapabilities({
+      appId: callerAppId,
+      capabilities: beforeDetail.app.capabilities,
+      cuaPolicy: 'allow_always',
+    })
+    assert.equal(updatedAlways.app.cuaPolicy, 'allow_always')
+    assert.equal(registry.readManifest(callerAppId)?.permissions?.cuaPolicy, 'allow_always')
+
+    const updatedDeny = await runtime.apps.updateCapabilities({
+      appId: callerAppId,
+      capabilities: beforeDetail.app.capabilities,
+      cuaPolicy: 'deny',
+    })
+    assert.equal(updatedDeny.app.cuaPolicy, 'deny')
+    assert.equal(registry.readManifest(callerAppId)?.permissions?.cuaPolicy, 'deny')
+  } finally {
+    if (runtime) await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    mockHelperServer.closeAllConnections?.()
+    await new Promise((r) => mockHelperServer.close(r))
+    dirs.cleanup()
+  }
+})
+
+test('Live-sessions human title resolution (never raw session-xxxx), recentWorkspaces, and displayMode: floating lifecycle', async () => {
+  const dirs = makeTempDirs('dsh-floating-titles-')
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const helperFloatingOpens = []
+
+  const mockHelperServer = createServer(async (req, res) => {
+    const chunks = []
+    for await (const ch of req) chunks.push(ch)
+    const raw = Buffer.concat(chunks).toString('utf8')
+    const body = raw ? JSON.parse(raw) : {}
+    const send = (status, obj) => {
+      const s = JSON.stringify(obj)
+      res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(s) })
+      res.end(s)
+    }
+    if (req.url === '/helper/health') {
+      return send(200, { ok: true, pid: process.pid })
+    }
+    if (req.url === '/helper/floating/open') {
+      helperFloatingOpens.push(body)
+      return send(200, { ok: true, visible: true })
+    }
+    if (req.url === '/helper/hotkeys/sync') {
+      return send(200, { ok: true, registered: [], conflicts: [] })
+    }
+    return send(404, { ok: false, error: 'not found' })
+  })
+
+  await new Promise((r) => mockHelperServer.listen(0, '127.0.0.1', r))
+  const helperPort = mockHelperServer.address().port
+  const helperManager = new HelperManager({
+    dataDir: dirs.dataDir,
+    pluginRoot: PLUGIN_ROOT,
+    mockControlBaseUrl: `http://127.0.0.1:${helperPort}`,
+    mockToken: 'helper-float-tok',
+  })
+
+  const cordisCtx = new Context()
+  let runtime = null
+  let readCallCount = 0
+
+  try {
+    // 1. Floating-only app (`displayMode: 'floating'`, `hasMainView: false`)
+    const floatDraft = registry.createDraftApp({
+      name: 'Float Tool',
+      idea: 'Floating utility without main view',
+      mode: 'ordinary',
+    })
+    const floatAppId = floatDraft.appId
+    registry.writeManifest(floatAppId, {
+      ...floatDraft.manifest,
+      displayMode: 'floating',
+      hasMainView: false,
+      runtime: {
+        type: 'native-shell',
+        floating: {
+          enabled: true,
+          entry: 'ui/floating.html',
+          width: 260,
+          height: 42,
+          shortcut: 'Alt+Shift+I',
+          title: 'Float Tool',
+        },
+        hotkeys: [
+          { id: 'float-toggle', shortcut: 'Alt+Shift+I', action: 'toggle-floating', label: 'Toggle Float' },
+        ],
+      },
+    })
+    const floatToken = registry.getOrCreateToken(floatAppId)
+
+    const mockSessionController = {
+      async list() {
+        return [
+          {
+            id: 'session-stat-1111',
+            title: 'session-stat-1111',
+            running: true,
+            updatedAt: '2026-12-27T12:05:00.000Z',
+          },
+          {
+            id: 'session-proj-2222',
+            cwd: '/Users/dev/project-alpha',
+            running: true,
+            updatedAt: '2026-12-27T12:04:00.000Z',
+          },
+          {
+            id: 'session-prompt-3333',
+            cwd: '/Users/dev/project-beta',
+            running: false,
+            updatedAt: '2026-12-27T12:03:00.000Z',
+          },
+          {
+            id: 'session-fallback-4444',
+            title: 'session-fallback-4444',
+            cwd: '/Users/dev/project-alpha',
+            running: false,
+            updatedAt: '2026-12-27T12:02:00.000Z',
+          },
+          {
+            id: 'session-bare-5555',
+            running: false,
+            updatedAt: '2026-12-27T12:01:00.000Z',
+          },
+        ]
+      },
+      async state({ sessionId }) {
+        return {
+          running: sessionId === 'session-stat-1111' || sessionId === 'session-proj-2222',
+          pendingInput: [],
+        }
+      },
+      async projections({ sessionId }) {
+        if (sessionId === 'session-proj-2222') {
+          return {
+            timeline: {
+              activeTreeId: 't1',
+              error: null,
+              trees: [
+                {
+                  id: 't1',
+                  title: '优化截图标注引擎',
+                  tasks: [{ id: 'a1', parent: null, title: '重构 Canvas', status: 'active' }],
+                },
+              ],
+            },
+          }
+        }
+        return {}
+      },
+      async read({ sessionId }) {
+        if (sessionId === 'session-prompt-3333') {
+          readCallCount += 1
+          return {
+            records: [
+              {
+                type: 'event',
+                event: {
+                  type: 'user/message',
+                  seq: 1,
+                  data: {
+                    message: {
+                      content: '<system-reminder>ctx</system-reminder>帮我排查 macOS 悬浮窗双边框问题',
+                    },
+                  },
+                },
+              },
+            ],
+          }
+        }
+        return { records: [] }
+      },
+    }
+    const mockPersistence = {
+      async stat(sessionId) {
+        if (sessionId === 'session-stat-1111') {
+          return {
+            header: {
+              title: '实现实时多会话总控台',
+              cwd: '/Users/dev/dsh-app-center',
+            },
+          }
+        }
+        return null
+      },
+    }
+    cordisCtx.provide('sessionController', mockSessionController)
+    cordisCtx.provide('sessionPersistence', mockPersistence)
+
+    runtime = mountAppCenterServices(cordisCtx, {
+      registry,
+      permissions,
+      helperManager,
+    })
+
+    const status = await runtime.bridge.start()
+    const sdk = createDSHApp({
+      httpUrl: status.httpUrl,
+      wsUrl: status.wsUrl,
+      appId: floatAppId,
+      appToken: floatToken,
+    })
+
+    // Verify all 5 title resolution tiers + zero raw `session-xxxx` leaks + deduplicated recentWorkspaces
+    const live1 = await sdk.dsh.listLiveSessions()
+    assert.equal(live1.ok, true)
+    const byId = new Map(live1.sessions.map((s) => [s.sessionId, s]))
+    assert.equal(byId.get('session-stat-1111')?.title, '实现实时多会话总控台')
+    assert.equal(byId.get('session-stat-1111')?.cwd, '/Users/dev/dsh-app-center')
+    assert.equal(byId.get('session-proj-2222')?.title, '优化截图标注引擎')
+    assert.equal(byId.get('session-prompt-3333')?.title, '帮我排查 macOS 悬浮窗双边框问题')
+    assert.equal(byId.get('session-fallback-4444')?.title, 'project-alpha 会话')
+    assert.equal(byId.get('session-bare-5555')?.title, 'DSH 会话')
+    for (const s of live1.sessions) {
+      assert.ok(!/^session-/.test(s.title), `raw session ID leaked as title: ${s.title}`)
+    }
+    assert.deepEqual(live1.recentWorkspaces, [
+      { path: '/Users/dev/dsh-app-center', name: 'dsh-app-center' },
+      { path: '/Users/dev/project-alpha', name: 'project-alpha' },
+      { path: '/Users/dev/project-beta', name: 'project-beta' },
+    ])
+    assert.equal(readCallCount, 1)
+
+    // Second poll must hit sessionPromptTitleCache (O(1), no second controller.read call!)
+    await sdk.dsh.listLiveSessions()
+    assert.equal(readCallCount, 1)
+
+    // Verify launchApp on displayMode: 'floating' opens Helper floating panel directly without packaging a .app bundle
+    const launchRes = await runtime.apps.launchApp({ appId: floatAppId })
+    assert.equal(launchRes.launched, true)
+    assert.equal(launchRes.mode, 'floating')
+    assert.equal(helperFloatingOpens.length, 1)
+    assert.equal(helperFloatingOpens[0].appId, floatAppId)
+    assert.equal(existsSync(launchRes.bundlePath), false, 'floating-only app must NOT package a .app bundle')
+  } finally {
+    if (runtime) await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    mockHelperServer.closeAllConnections?.()
+    await new Promise((r) => mockHelperServer.close(r))
+    dirs.cleanup()
+  }
+})
+
+test('live-sessions filters build sessions + strict needsAttention, and declarative preCapture hotkeys capture before opening floating', async () => {
+  const dirs = makeTempDirs()
+  const cordisCtx = new Context()
+  const helperToken = 'helper-precapture-test-token-012345'
+  const captureCalls = []
+  const floatingOpenCalls = []
+  let nextCaptureCancelled = false
+  let nextCaptureSize = { width: 1920, height: 1080 }
+  const tinyPngB64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7Z0ioAAAAASUVORK5CYII='
+
+  const mockHelperServer = createServer(async (req, res) => {
+    const u = new URL(req.url || '/', 'http://127.0.0.1')
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}
+    if (u.pathname === '/helper/capture/screen') {
+      captureCalls.push(body)
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      if (nextCaptureCancelled) {
+        res.end(JSON.stringify({ ok: true, cancelled: true }))
+      } else {
+        res.end(
+          JSON.stringify({
+            ok: true,
+            dataUrl: `data:image/png;base64,${tinyPngB64}`,
+            mimeType: 'image/png',
+            width: nextCaptureSize.width,
+            height: nextCaptureSize.height,
+          }),
+        )
+      }
+      return
+    }
+    if (u.pathname === '/helper/floating/open') {
+      floatingOpenCalls.push(body)
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, visible: true }))
+      return
+    }
+    if (u.pathname === '/helper/hotkeys/sync') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, registered: [], conflicts: [] }))
+      return
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ ok: true }))
+  })
+  await new Promise((r) => mockHelperServer.listen(0, '127.0.0.1', r))
+  const helperPort = mockHelperServer.address().port
+
+  let runtime = null
+  try {
+    const registry = new AppRegistry({
+      dataDir: dirs.dataDir,
+      applicationsDir: dirs.applicationsDir,
+      pluginRoot: PLUGIN_ROOT,
+    })
+    const permissions = new PermissionManager(registry)
+    const helperManager = new HelperManager({
+      dataDir: dirs.dataDir,
+      pluginRoot: PLUGIN_ROOT,
+      mockControlBaseUrl: `http://127.0.0.1:${helperPort}`,
+      mockToken: helperToken,
+    })
+
+    // Create a generic standalone floating app declaring preCapture hotkeys (zero hardcoded app IDs)
+    const draft = registry.createDraftApp({
+      name: 'Generic Capture Overlay',
+      idea: 'Declarative preCapture floating tool',
+    })
+    const capAppId = draft.appId
+    const capToken = draft.appToken
+    const manifest = registry.readManifest(capAppId)
+    registry.writeManifest(capAppId, {
+      ...manifest,
+      displayMode: 'floating',
+      hasMainView: false,
+      runtime: {
+        ...manifest.runtime,
+        floating: {
+          entry: 'ui/floating.html',
+          width: 720,
+          height: 480,
+          title: 'Capture Overlay',
+        },
+        hotkeys: [
+          {
+            id: 'capture-region',
+            shortcut: 'Alt+Shift+Z',
+            action: 'toggle-floating',
+            label: '区域捕获',
+            preCapture: 'region',
+          },
+          {
+            id: 'capture-screen',
+            shortcut: 'Alt+Shift+X',
+            action: 'toggle-floating',
+            label: '全屏捕获',
+            preCapture: 'screen',
+          },
+        ],
+      },
+    })
+
+    // Tag one session as an internal App Center `role: 'build'` session
+    registry.tagSession(
+      'session-build-internal',
+      capAppId,
+      'build',
+      'app-center-ordinary',
+      { title: '构建内部会话' },
+    )
+
+    // Sync manifest hotkeys and verify preCapture is preserved
+    const synced = registry.registerDefaultHotkeysForApp(registry.readManifest(capAppId))
+    const regionHk = synced.hotkeys.find((h) => h.id === `${capAppId}:capture-region`)
+    const screenHk = synced.hotkeys.find((h) => h.id === `${capAppId}:capture-screen`)
+    assert.equal(regionHk?.preCapture, 'region')
+    assert.equal(screenHk?.preCapture, 'screen')
+
+    const mockSessionController = {
+      async list() {
+        return [
+          {
+            id: 'session-build-internal',
+            title: '构建内部会话',
+            running: true,
+            updatedAt: '2026-12-27T14:05:00.000Z',
+          },
+          {
+            id: 'session-stopped-stale-blocked',
+            title: '历史已完成会话',
+            running: false,
+            updatedAt: '2026-12-27T14:04:00.000Z',
+          },
+          {
+            id: 'session-running-blocked',
+            title: '运行中阻塞会话',
+            running: true,
+            updatedAt: '2026-12-27T14:03:00.000Z',
+          },
+          {
+            id: 'session-idle-pending-approval',
+            title: '等待审批会话',
+            running: false,
+            updatedAt: '2026-12-27T14:02:00.000Z',
+          },
+        ]
+      },
+      async state({ sessionId }) {
+        if (sessionId === 'session-running-blocked' || sessionId === 'session-build-internal') {
+          return { running: true, pendingInput: [] }
+        }
+        if (sessionId === 'session-idle-pending-approval') {
+          return { running: false, pendingInput: ['approval'] }
+        }
+        return { running: false, pendingInput: [] }
+      },
+      async projections({ sessionId }) {
+        if (sessionId === 'session-stopped-stale-blocked' || sessionId === 'session-running-blocked') {
+          return {
+            timeline: {
+              activeTreeId: 't1',
+              error: null,
+              trees: [
+                {
+                  id: 't1',
+                  title: 'Timeline',
+                  tasks: [{ id: 'k1', parent: null, title: 'Blocked step', status: 'blocked' }],
+                },
+              ],
+            },
+          }
+        }
+        return {}
+      },
+    }
+    cordisCtx.provide('sessionController', mockSessionController)
+
+    runtime = mountAppCenterServices(cordisCtx, {
+      registry,
+      permissions,
+      helperManager,
+    })
+
+    const status = await runtime.bridge.start()
+    const sdk = createDSHApp({
+      httpUrl: status.httpUrl,
+      wsUrl: status.wsUrl,
+      appId: capAppId,
+      appToken: capToken,
+    })
+
+    // 1. Live sessions: build session excluded when includeHidden=false, included when includeHidden=true
+    const live = await sdk.dsh.listLiveSessions()
+    assert.equal(live.ok, true)
+    assert.equal(live.sessions.some((s) => s.sessionId === 'session-build-internal'), false)
+    const stoppedBlocked = live.sessions.find((s) => s.sessionId === 'session-stopped-stale-blocked')
+    const runningBlocked = live.sessions.find((s) => s.sessionId === 'session-running-blocked')
+    const pendingApproval = live.sessions.find((s) => s.sessionId === 'session-idle-pending-approval')
+    assert.equal(stoppedBlocked?.needsAttention, false, 'stopped session with old blocked task must NOT need attention')
+    assert.equal(runningBlocked?.needsAttention, true, 'running session with blocked task must need attention')
+    assert.equal(pendingApproval?.needsAttention, true, 'session with pendingInput must need attention')
+    assert.equal(live.summary.attentionCount, 2)
+
+    const liveAll = await sdk.dsh.listLiveSessions({ includeHidden: true })
+    assert.equal(liveAll.sessions.some((s) => s.sessionId === 'session-build-internal'), true)
+
+    // 2. executeHotkeyBinding with preCapture: 'region' captures BEFORE opening floating & writes latest.{png,json}
+    const execRes = await runtime.bridge.executeHotkeyBinding(regionHk)
+    assert.equal(execRes.ok, true)
+    assert.equal(execRes.skipped, undefined)
+    assert.equal(captureCalls.length, 1)
+    assert.equal(captureCalls[0].mode, 'region')
+    assert.equal(captureCalls[0].maxDimension, 2560)
+    assert.equal(floatingOpenCalls.length, 1)
+    const opened = floatingOpenCalls[0]
+    assert.equal(opened.appId, capAppId)
+    assert.ok(opened.width >= 680 && opened.width <= 940, `width out of clamp: ${opened.width}`)
+    assert.ok(opened.height >= 400 && opened.height <= 660, `height out of clamp: ${opened.height}`)
+    const parsedUrl = new URL(opened.url)
+    assert.equal(parsedUrl.searchParams.get('capture'), 'latest')
+    assert.ok(parsedUrl.searchParams.get('ts'))
+    assert.equal(parsedUrl.searchParams.get('embedded'), '1')
+    assert.equal(parsedUrl.searchParams.get('floating'), '1')
+    assert.equal((opened.url.match(/\?/g) || []).length, 1, 'floating URL must have exactly one query delimiter')
+
+    const appDir = registry.getAppDir(capAppId)
+    assert.equal(existsSync(join(appDir, 'data', 'captures', 'latest.png')), true)
+    const latestMeta = JSON.parse(readFileSync(join(appDir, 'data', 'captures', 'latest.json'), 'utf8'))
+    assert.equal(latestMeta.width, 1920)
+    assert.equal(latestMeta.height, 1080)
+    assert.equal(latestMeta.mode, 'region')
+    assert.equal(latestMeta.relativePath, 'data/captures/latest.png')
+
+    // 3. Cancelled preCapture returns { ok: true, skipped: true } and opens NOTHING
+    nextCaptureCancelled = true
+    const cancelRes = await runtime.bridge.executeHotkeyBinding(screenHk)
+    assert.equal(cancelRes.ok, true)
+    assert.equal(cancelRes.skipped, true)
+    assert.equal(captureCalls.length, 2)
+    assert.equal(captureCalls[1].mode, 'screen')
+    assert.equal(floatingOpenCalls.length, 1, 'cancelled preCapture must NOT open floating window')
+
+    // 4. Direct openAppFloating(appId) triggers primary hotkey preCapture cleanly without recursion
+    nextCaptureCancelled = false
+    nextCaptureSize = { width: 420, height: 260 }
+    const directOpen = await runtime.bridge.openAppFloating(capAppId)
+    assert.equal(directOpen.ok, true)
+    assert.equal(directOpen.visible, true)
+    assert.equal(captureCalls.length, 3)
+    assert.equal(captureCalls[2].mode, 'region')
+    assert.equal(floatingOpenCalls.length, 2)
+    assert.equal(floatingOpenCalls[1].width, 680)
+    assert.equal(floatingOpenCalls[1].height, 400)
+
+    // 5. App self-call POST /v1/floating/open skips preCapture so internal resize/re-open never loops
+    const selfOpen = await fetch(`${status.httpUrl}/v1/floating/open`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${capToken}`,
+        'X-DSH-App-Id': capAppId,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ width: 700, height: 500 }),
+    }).then((r) => r.json())
+    assert.equal(selfOpen.ok, true)
+    assert.equal(captureCalls.length, 3, 'self POST /v1/floating/open must NOT re-trigger preCapture')
+    assert.equal(floatingOpenCalls.length, 3)
+  } finally {
+    if (runtime) await runtime.dispose()
+    await cordisCtx.fiber.dispose()
+    mockHelperServer.closeAllConnections?.()
+    await new Promise((r) => mockHelperServer.close(r))
+    dirs.cleanup()
+  }
+})

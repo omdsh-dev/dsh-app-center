@@ -255,12 +255,19 @@ if (existsSync(builtinAppsRoot)) {
     if (bm) {
       check(bm.schemaVersion === 2, `${relDir}/app.json must be schemaVersion 2`)
       check(
-        bm.displayMode === 'sidebar' || bm.displayMode === 'app' || bm.displayMode === 'both',
+        bm.displayMode === 'sidebar' ||
+          bm.displayMode === 'app' ||
+          bm.displayMode === 'both' ||
+          bm.displayMode === 'floating',
         `${relDir}/app.json must declare a valid displayMode`,
       )
       check(typeof bm.hasMainView === 'boolean', `${relDir}/app.json must declare boolean hasMainView`)
       check(existsSync(join(builtinAppsRoot, entry.name, bm.icon || 'icon.svg')), `${relDir} icon must exist`)
-      check(existsSync(join(builtinAppsRoot, entry.name, 'ui/dist/main.js')), `${relDir}/ui/dist/main.js must be prebuilt`)
+      check(existsSync(join(builtinAppsRoot, entry.name, 'src')), `${relDir}/src directory must exist`)
+      const hasHtmlEntry =
+        existsSync(join(builtinAppsRoot, entry.name, 'ui/index.html')) ||
+        existsSync(join(builtinAppsRoot, entry.name, 'ui/floating.html'))
+      check(hasHtmlEntry, `${relDir} must include ui/index.html or ui/floating.html`)
     }
   }
 }
@@ -292,6 +299,16 @@ if (existsSync(builtinAppsRoot)) {
     const res = spawnSync(process.execPath, ['--check', join(root, searchHandlerRel)], { encoding: 'utf8' })
     check(res.status === 0, 'node --check failed for ' + searchHandlerRel + ': ' + (res.stderr || res.stdout || 'unknown error'))
   }
+  const saveNote = actions.find((a) => a?.name === 'saveNote')
+  check(
+    Boolean(saveNote) &&
+      Array.isArray(saveNote.uiContexts) &&
+      saveNote.uiContexts.includes('screenshot') &&
+      Boolean(saveNote.screenshotMeta?.label) &&
+      saveNote.screenshotMeta?.imageParam === 'source' &&
+      saveNote.screenshotMeta?.textParam === 'content',
+    'knowledge-studio saveNote must declare uiContexts: ["screenshot"] and screenshotMeta (imageParam: source, textParam: content)',
+  )
 }
 
 /* ---------------- Reference Per-APP Capabilities (paper-reader) ---------------- */
@@ -371,6 +388,160 @@ if (existsSync(builtinAppsRoot)) {
   if (existsSync(join(root, sharedHelperRel))) {
     const res = spawnSync(process.execPath, ['--check', join(root, sharedHelperRel)], { encoding: 'utf8' })
     check(res.status === 0, 'node --check failed for ' + sharedHelperRel + ': ' + (res.stderr || res.stdout || 'unknown error'))
+  }
+  const addPaper = actions.find((a) => a?.name === 'addPaper')
+  check(
+    Boolean(addPaper) &&
+      Array.isArray(addPaper.uiContexts) &&
+      addPaper.uiContexts.includes('screenshot') &&
+      Boolean(addPaper.screenshotMeta?.label) &&
+      addPaper.screenshotMeta?.imageParam === 'source' &&
+      addPaper.screenshotMeta?.textParam === 'title',
+    'paper-reader addPaper must declare uiContexts: ["screenshot"] and screenshotMeta (imageParam: source, textParam: title)',
+  )
+}
+
+/* ---------------- 4 New Built-in Apps (live-island, snap-pilot, flow-pilot, rehearsal-coach) ---------------- */
+{
+  const newBuiltins = [
+    {
+      id: 'live-island',
+      allowedDisplayModes: ['floating', 'sidebar'],
+      expectedCuaPolicy: 'ask',
+      actions: [
+        { name: 'getProgressSummary', mode: 'ui-rpc', readOnly: true, wakeModes: ['none'] },
+        { name: 'showIsland', mode: 'ui-rpc', readOnly: false, wakeModes: ['floating'] },
+      ],
+    },
+    {
+      id: 'snap-pilot',
+      allowedDisplayModes: ['floating', 'sidebar'],
+      expectedCuaPolicy: 'allow_always',
+      actions: [
+        { name: 'captureAndAnalyze', mode: 'ui-rpc', readOnly: false, wakeModes: ['auto', 'floating'] },
+      ],
+    },
+    {
+      id: 'flow-pilot',
+      allowedDisplayModes: ['sidebar'],
+      expectedCuaPolicy: 'allow_always',
+      actions: [
+        { name: 'listWorkflows', mode: 'headless', readOnly: true, handler: 'handlers/list-workflows.mjs' },
+        {
+          name: 'runWorkflow',
+          mode: 'ui-rpc',
+          readOnly: false,
+          wakeModes: ['auto'],
+          screenshotContext: { imageParam: 'imagePath', textParam: 'input' },
+        },
+      ],
+    },
+    {
+      id: 'rehearsal-coach',
+      allowedDisplayModes: ['sidebar'],
+      expectedCuaPolicy: 'allow_always',
+      actions: [
+        { name: 'listReports', mode: 'headless', readOnly: true, handler: 'handlers/list-reports.mjs' },
+        { name: 'startRehearsal', mode: 'ui-rpc', readOnly: false, wakeModes: ['auto'] },
+      ],
+    },
+  ]
+
+  for (const appSpec of newBuiltins) {
+    const relDir = `builtin-apps/${appSpec.id}`
+    const manifest = readJson(`${relDir}/app.json`)
+    check(Boolean(manifest), `missing or invalid ${relDir}/app.json`)
+    if (!manifest) continue
+
+    check(manifest.schemaVersion === 2 && manifest.id === appSpec.id, `${relDir}/app.json must be schemaVersion 2 with id "${appSpec.id}"`)
+    check(
+      appSpec.allowedDisplayModes.includes(manifest.displayMode),
+      `${relDir}/app.json displayMode must be one of [${appSpec.allowedDisplayModes.join(', ')}] (got "${manifest.displayMode}")`,
+    )
+    check(typeof manifest.hasMainView === 'boolean', `${relDir}/app.json must declare boolean hasMainView`)
+    check(
+      manifest.permissions?.cuaPolicy === appSpec.expectedCuaPolicy,
+      `${relDir}/app.json permissions.cuaPolicy must be "${appSpec.expectedCuaPolicy}" (got "${manifest.permissions?.cuaPolicy}")`,
+    )
+    check(existsSync(join(root, relDir, 'icon.svg')), `${relDir}/icon.svg must exist`)
+    check(existsSync(join(root, relDir, 'src')), `${relDir}/src directory must exist`)
+    check(existsSync(join(root, relDir, 'ui/floating.html')), `${relDir}/ui/floating.html must exist`)
+    if (manifest.hasMainView !== false) {
+      check(existsSync(join(root, relDir, 'ui/index.html')), `${relDir}/ui/index.html must exist for main-view app`)
+    }
+
+    // Standalone plugin hygiene: built-in apps must never reach into host repo `../../src/`
+    const checkStandaloneImports = (dir) => {
+      if (!existsSync(dir)) return
+      for (const item of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, item.name)
+        if (item.isDirectory()) {
+          if (item.name === 'node_modules' || item.name === 'dist') continue
+          checkStandaloneImports(full)
+        } else if (item.isFile() && /\.(ts|tsx|js|mjs|cjs)$/.test(item.name)) {
+          const text = readFileSync(full, 'utf8')
+          const relFile = full.slice(root.length + 1)
+          check(
+            !/from\s+['"](?:\.\.\/){2,}src\//.test(text) && !/import\(\s*['"](?:\.\.\/){2,}src\//.test(text),
+            `${relFile} must remain standalone-plugin-clean (no ../../src/ host imports)`,
+          )
+        }
+      }
+    }
+    checkStandaloneImports(join(root, relDir, 'src'))
+    checkStandaloneImports(join(root, relDir, 'handlers'))
+
+    // Validate optional declarative hotkey preCapture values
+    if (Array.isArray(manifest.runtime?.hotkeys)) {
+      for (const hk of manifest.runtime.hotkeys) {
+        if (hk && hk.preCapture !== undefined) {
+          check(
+            hk.preCapture === 'region' || hk.preCapture === 'screen',
+            `${relDir} hotkey "${hk.id}" preCapture must be "region" or "screen" (got "${hk.preCapture}")`,
+          )
+        }
+      }
+    }
+
+    // Syntax-check all handlers/*.mjs present on disk
+    const handlersDir = join(root, relDir, 'handlers')
+    if (existsSync(handlersDir)) {
+      for (const hEntry of readdirSync(handlersDir, { withFileTypes: true })) {
+        if (!hEntry.isFile() || !hEntry.name.endsWith('.mjs')) continue
+        const handlerRel = `${relDir}/handlers/${hEntry.name}`
+        const res = spawnSync(process.execPath, ['--check', join(root, handlerRel)], { encoding: 'utf8' })
+        check(res.status === 0, `node --check failed for ${handlerRel}: ${(res.stderr || res.stdout || 'unknown error')}`)
+      }
+    }
+
+    const actions = Array.isArray(manifest.provides?.actions) ? manifest.provides.actions : []
+    for (const actSpec of appSpec.actions) {
+      const found = actions.find((a) => a?.name === actSpec.name)
+      check(
+        Boolean(found) &&
+          found.mode === actSpec.mode &&
+          found.readOnly === actSpec.readOnly &&
+          typeof found.inputSchema === 'object' &&
+          typeof found.outputSchema === 'object' &&
+          (actSpec.handler ? found.handler === actSpec.handler : true) &&
+          (actSpec.wakeModes ? actSpec.wakeModes.includes(found.wakeMode) : true),
+        `${relDir} action "${actSpec.name}" must match expected mode/readOnly/handler/wakeMode/inputSchema/outputSchema`,
+      )
+      if (actSpec.handler) {
+        const handlerRel = `${relDir}/${actSpec.handler}`
+        check(existsSync(join(root, handlerRel)), `missing headless handler: ${handlerRel}`)
+      }
+      if (actSpec.screenshotContext && found) {
+        check(
+          Array.isArray(found.uiContexts) &&
+            found.uiContexts.includes('screenshot') &&
+            Boolean(found.screenshotMeta?.label) &&
+            found.screenshotMeta?.imageParam === actSpec.screenshotContext.imageParam &&
+            found.screenshotMeta?.textParam === actSpec.screenshotContext.textParam,
+          `${relDir} action "${actSpec.name}" must declare uiContexts: ["screenshot"] with imageParam "${actSpec.screenshotContext.imageParam}" and textParam "${actSpec.screenshotContext.textParam}"`,
+        )
+      }
+    }
   }
 }
 
@@ -564,6 +735,9 @@ for (const token of [
   'DelegatedSessionInfo',
   'ExposedCapabilityInfo',
   'CapabilityInvokeResult',
+  'HostScreenshotActionSpec',
+  'ScreenshotActionItem',
+  'LiveSessionsPayload',
   'AppCenterStreamEvent',
 ]) {
   check(sharedTypes.includes(token), 'src/shared/types.ts must export/declare ' + token)
@@ -621,6 +795,24 @@ for (const token of [
     !packagerSrc.includes('NSMicrophoneUsageDescription'),
     'src/host/packager.ts must NOT include NSMicrophoneUsageDescription in per-app Info.plist (mic permission belongs solely to Helper App)',
   )
+}
+
+/* ---------------- Built-in Apps Build Output Untracked in Git ---------------- */
+if (existsSync(join(root, '.git'))) {
+  const lsRes = spawnSync('git', ['ls-files', 'builtin-apps/*/ui/dist'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+  if (lsRes.status === 0) {
+    const trackedDist = (lsRes.stdout || '')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    check(
+      trackedDist.length === 0,
+      `builtin-apps/*/ui/dist/ must not be tracked in Git (found ${trackedDist.length} files)`,
+    )
+  }
 }
 
 /* ---------------- Swift Native Binaries Freshness Check ---------------- */

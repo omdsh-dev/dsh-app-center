@@ -1,0 +1,1606 @@
+import '@deepseek-ai/dsh-app-ui/styles.css'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  WorkflowDagCanvas,
+  type ChatMessage,
+  type ChatToolTrace,
+  type LiveActivityState,
+  type WorkflowDagGraph,
+  type WorkflowDagNodeStatus,
+} from '@deepseek-ai/dsh-app-ui'
+import { BatchTableEditor } from './components/BatchTableEditor.tsx'
+import { initGenuiAssetBase } from './components/GenuiVisualBlock.tsx'
+import {
+  BoltIcon,
+  ClockIcon,
+  CopyIcon,
+  FloatingWindowIcon,
+  PlaySolidIcon,
+  PlusIcon,
+  SearchIcon,
+  StopSolidIcon,
+  TableIcon,
+  TrashIcon,
+} from './components/Icons.tsx'
+import { NodeInspector } from './components/NodeInspector.tsx'
+import { PromptHero } from './components/PromptHero.tsx'
+import { RunMonitorPanel } from './components/RunMonitorPanel.tsx'
+import { ScheduleSection } from './components/ScheduleSection.tsx'
+import type { DshDelegatedSession, DshExposedCapability } from './env.d.ts'
+import {
+  addChildNodeToDag,
+  addParallelBranchToDag,
+  createBlankWorkflow,
+  createNodeId,
+  createStarterWorkflows,
+  createWorkflowId,
+  deleteNodeFromDag,
+  generateWorkflowFromPrompt,
+  hasParallelBranches,
+  summarizeNodeSubtitle,
+} from './recipes.ts'
+import { startWorkflowRun, type RunnerBridge, type WorkflowRunController } from './runner.ts'
+import {
+  loadRunHistory,
+  loadWorkflows,
+  publishLiveRunSnapshot,
+  saveRunHistory,
+  saveWorkflows,
+  subscribeFloatingCommands,
+} from './storage.ts'
+import { describeCron, parseCsvTable } from './template.ts'
+import type {
+  CuaStatusSnapshot,
+  FloatingCommandMessage,
+  FlowNode,
+  FlowNodeKind,
+  LiveRunSnapshot,
+  PendingConfirmState,
+  RunRecord,
+  StepRunStatus,
+  WorkflowCategory,
+  WorkflowDefinition,
+  WorkflowSchedule,
+} from './types.ts'
+
+function toast(message: string, tone: 'info' | 'success' | 'error' = 'info'): void {
+  try {
+    window.DSHUI?.toast?.(message, tone)
+  } catch {
+    // ignore
+  }
+}
+
+function applyTheme(theme: 'light' | 'dark'): void {
+  document.documentElement.dataset.theme = theme
+  document.documentElement.style.colorScheme = theme
+}
+
+function syncThemeAndShellInsets(): void {
+  try {
+    const qTheme = new URLSearchParams(window.location.search).get('theme')
+    if (qTheme === 'dark' || qTheme === 'light') {
+      applyTheme(qTheme)
+    } else if (typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(prefers-color-scheme: dark)')
+      applyTheme(mql.matches ? 'dark' : 'light')
+      mql.addEventListener?.('change', (ev) => {
+        if (!new URLSearchParams(window.location.search).get('theme')) {
+          applyTheme(ev.matches ? 'dark' : 'light')
+        }
+      })
+    }
+  } catch {
+    // ignore
+  }
+
+  // Standalone macOS `.app` safe insets (traffic lights + Quick-Edit wand icon)
+  try {
+    const nativeMeta = (window as unknown as {
+      dshNative?: { meta?: { isNativeShell?: boolean; titleBarStyle?: string; quickEditEnabled?: boolean } }
+    }).dshNative?.meta
+    if (nativeMeta?.isNativeShell) {
+      document.documentElement.dataset.shell = nativeMeta.titleBarStyle || 'hiddenInset'
+      document.documentElement.dataset.quickEdit = nativeMeta.quickEditEnabled === false ? '0' : '1'
+    }
+  } catch {
+    // ignore
+  }
+
+  window.addEventListener('message', (ev: MessageEvent) => {
+    const data = ev.data as { type?: string; theme?: string } | null
+    if (data && data.type === 'dsh-theme' && (data.theme === 'dark' || data.theme === 'light')) {
+      applyTheme(data.theme)
+    }
+  })
+}
+
+function buildDshRunnerBridge(): RunnerBridge {
+  return {
+    async createSession(opts) {
+      const agent = window.DSHApp?.agent
+      if (!agent?.createSession) {
+        throw new Error('DSH Agent 服务未就绪，请检查 DSH Desktop 连接状态。')
+      }
+      const res = await agent.createSession({
+        preset: opts.preset,
+        title: opts.title,
+        scopeKey: opts.scopeKey,
+        hidden: opts.hidden,
+      })
+      const sid = String(res?.sessionId || res?.id || '').trim()
+      if (!sid) throw new Error('未能创建 DSH 运行会话')
+      return { sessionId: sid }
+    },
+    async askSession(sessionId, prompt, opts) {
+      const agent = window.DSHApp?.agent
+      if (!agent?.askAndWait) {
+        throw new Error('DSH Agent askAndWait 不可用')
+      }
+      let unsub: ((() => void) & { close?: () => void }) | null = null
+      if (agent.subscribe && opts?.onEvent) {
+        try {
+          unsub = agent.subscribe(sessionId, (ev) => opts.onEvent?.(ev), { autoReconnect: false })
+        } catch {
+          unsub = null
+        }
+      }
+      try {
+        const waited = await agent.askAndWait(sessionId, prompt, {
+          timeoutMs: opts?.timeoutMs ?? 10 * 60 * 1000,
+          maxMessages: 40,
+        })
+        return {
+          replyText: waited?.replyText || '',
+          messages: waited?.messages || [],
+        }
+      } finally {
+        try {
+          unsub?.()
+        } catch {
+          // ignore
+        }
+      }
+    },
+    async cancelSession(sessionId) {
+      await window.DSHApp?.agent?.cancel?.(sessionId)
+    },
+    async invokeCapability(appId, action, input) {
+      const caps = window.DSHApp?.capabilities
+      if (!caps?.invoke) {
+        return { ok: false, error: '当前环境不支持跨应用能力调用（DSHApp.capabilities.invoke 缺失）' }
+      }
+      const res = await caps.invoke(appId, action, input, { autoWake: true, timeoutMs: 45_000 })
+      return {
+        ok: Boolean(res?.ok),
+        result: res?.result,
+        error: res?.error,
+        durationMs: res?.durationMs,
+      }
+    },
+    async cuaRun(opts) {
+      const cua = window.DSHApp?.cua
+      if (!cua?.run) throw new Error('CUA 引擎不可用')
+      return await cua.run(opts)
+    },
+    async captureScreen() {
+      const cap = window.DSHApp?.capture
+      if (!cap?.screen) return { ok: false, error: '截图能力不可用' }
+      const res = await cap.screen({ mode: 'screen', maxDimension: 1440, save: true })
+      return {
+        ok: Boolean(res?.ok),
+        dataUrl: res?.dataUrl,
+        savedPath: res?.savedPath,
+        error: res?.error,
+      }
+    },
+  }
+}
+
+function mapStepStatusToDagStatus(status?: StepRunStatus): WorkflowDagNodeStatus {
+  switch (status) {
+    case 'running':
+      return 'running'
+    case 'waiting_confirm':
+      return 'waiting'
+    case 'done':
+      return 'done'
+    case 'failed':
+      return 'error'
+    case 'skipped':
+      return 'skipped'
+    default:
+      return 'idle'
+  }
+}
+
+function summarizeWorkflowMeta(wf: WorkflowDefinition): string {
+  const execCount = wf.nodes.filter((n) => n.enabled !== false && n.kind !== 'trigger').length
+  const parts: string[] = [`${execCount} 节点`]
+  if (hasParallelBranches(wf)) parts.push('并行')
+  if (wf.nodes.some((n) => n.enabled !== false && n.kind === 'cua')) parts.push('CUA')
+  if (wf.batch.enabled) parts.push('批量')
+  if (wf.schedule.enabled) parts.push('定时')
+  return parts.join(' · ')
+}
+
+function FlowPilotApp() {
+  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([])
+  const [viewMode, setViewMode] = useState<'hero' | 'canvas'>('hero')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [activeDrawer, setActiveDrawer] = useState<'none' | 'vars' | 'schedule' | 'batch'>('none')
+
+  // Prompt-First Hero AI generation state
+  const [generating, setGenerating] = useState(false)
+  const [genFeedback, setGenFeedback] = useState<{
+    tone: 'loading' | 'success' | 'error'
+    message: string
+  } | null>(null)
+
+  // Self-contained toast
+  const [appToast, setAppToast] = useState<{
+    id: number
+    tone: 'info' | 'success' | 'error'
+    message: string
+  } | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+
+  const notify = useCallback((message: string, tone: 'info' | 'success' | 'error' = 'info') => {
+    toast(message, tone)
+    const id = Date.now()
+    setAppToast({ id, tone, message })
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = window.setTimeout(() => {
+      setAppToast((cur) => (cur?.id === id ? null : cur))
+    }, tone === 'error' ? 5200 : 3400)
+  }, [])
+
+  // Live capabilities, CUA status, schedule status, delegated sessions
+  const [capabilities, setCapabilities] = useState<DshExposedCapability[]>([])
+  const [cuaStatus, setCuaStatus] = useState<CuaStatusSnapshot>({
+    checked: false,
+    available: false,
+    provider: '',
+    policy: 'allow_always',
+    detail: '正在探测 CUA 桌面控制状态…',
+  })
+  const [showCuaTip, setShowCuaTip] = useState(false)
+  const [scheduleOnline, setScheduleOnline] = useState(false)
+  const [scheduleError, setScheduleError] = useState<string | null>(null)
+  const [delegatedSessions, setDelegatedSessions] = useState<DshDelegatedSession[]>([])
+
+  // Runtime inputs & attached image
+  const [runtimeInputs, setRuntimeInputs] = useState<Record<string, Record<string, string>>>({})
+  const [attachedImagePath, setAttachedImagePath] = useState<string>('')
+
+  // Execution state
+  const [activeRun, setActiveRun] = useState<RunRecord | null>(null)
+  const [runHistory, setRunHistory] = useState<RunRecord[]>([])
+  const [liveMessages, setLiveMessages] = useState<ChatMessage[]>([])
+  const [liveActivity, setLiveActivity] = useState<LiveActivityState | null>(null)
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmState | null>(null)
+
+  const controllerRef = useRef<WorkflowRunController | null>(null)
+  const workflowsRef = useRef<WorkflowDefinition[]>(workflows)
+  workflowsRef.current = workflows
+  const saveTimerRef = useRef<number | null>(null)
+  const lastHudCmdRef = useRef<string>('')
+  const dagWrapRef = useRef<HTMLDivElement | null>(null)
+
+  const starterTemplates = useMemo(() => createStarterWorkflows(), [])
+
+  const selectedWorkflow = useMemo(
+    () => workflows.find((w) => w.id === selectedId) || null,
+    [workflows, selectedId],
+  )
+
+  const selectedNode = useMemo(
+    () => selectedWorkflow?.nodes.find((n) => n.id === selectedNodeId) || null,
+    [selectedWorkflow, selectedNodeId],
+  )
+
+  const upstreamOfSelected = useMemo(() => {
+    if (!selectedWorkflow || !selectedNode) return []
+    const parentIds = new Set(
+      selectedWorkflow.edges.filter((e) => e.to === selectedNode.id).map((e) => e.from),
+    )
+    return selectedWorkflow.nodes.filter((n) => parentIds.has(n.id) && n.kind !== 'trigger')
+  }, [selectedWorkflow, selectedNode])
+
+  const batchRowCount = useMemo(
+    () => (selectedWorkflow?.batch.enabled ? parseCsvTable(selectedWorkflow.batch.csvText).rows.length : 0),
+    [selectedWorkflow?.batch.enabled, selectedWorkflow?.batch.csvText],
+  )
+
+  const filteredWorkflows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return workflows
+    return workflows.filter((wf) => {
+      const hay = `${wf.name} ${wf.description} ${wf.nodes.map((n) => n.title).join(' ')}`.toLowerCase()
+      return hay.includes(q)
+    })
+  }, [workflows, searchQuery])
+
+  const persistWorkflowsDebounced = useCallback((nextList: WorkflowDefinition[]) => {
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null
+      void saveWorkflows(nextList)
+    }, 280)
+  }, [])
+
+  const updateWorkflow = useCallback(
+    (id: string, updater: (wf: WorkflowDefinition) => WorkflowDefinition) => {
+      setWorkflows((prev) => {
+        const next = prev.map((wf) =>
+          wf.id === id ? { ...updater(wf), updatedAt: new Date().toISOString() } : wf,
+        )
+        persistWorkflowsDebounced(next)
+        return next
+      })
+    },
+    [persistWorkflowsDebounced],
+  )
+
+  const openWorkflowOnCanvas = useCallback((id: string) => {
+    setSelectedId(id)
+    setViewMode('canvas')
+    setSelectedNodeId(null)
+    setActiveDrawer('none')
+  }, [])
+
+  // Auto-fit wide parallel DAG graphs into the viewport when switching workflows
+  useEffect(() => {
+    if (viewMode !== 'canvas' || !selectedId) return undefined
+    const raf = window.requestAnimationFrame(() => {
+      const wrap = dagWrapRef.current
+      if (!wrap) return
+      const viewport = wrap.querySelector<HTMLElement>('.dui-dag-viewport')
+      const stage = wrap.querySelector<HTMLElement>('.dui-dag-stage')
+      const fitBtn = wrap.querySelector<HTMLButtonElement>('.dui-dag-zoom-fit')
+      if (viewport && stage && fitBtn && stage.offsetWidth > viewport.clientWidth - 16) {
+        fitBtn.click()
+      }
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [viewMode, selectedId])
+
+  // Initial load
+  useEffect(() => {
+    let alive = true
+    void loadWorkflows().then((list) => {
+      if (!alive) return
+      setWorkflows(list)
+      setSelectedId((prev) => prev || list[0]?.id || null)
+    })
+    void loadRunHistory().then((hist) => {
+      if (alive) setRunHistory(hist)
+    })
+
+    const refreshEnv = async () => {
+      try {
+        const capRes = await window.DSHApp?.capabilities?.list?.()
+        if (alive && capRes?.ok && Array.isArray(capRes.capabilities)) {
+          setCapabilities(capRes.capabilities.filter((c) => c.appId !== 'flow-pilot'))
+        }
+      } catch {
+        // ignore
+      }
+
+      try {
+        const cuaRes = await window.DSHApp?.cua?.status?.()
+        if (alive && cuaRes) {
+          const available = Boolean(cuaRes.available ?? cuaRes.ready ?? cuaRes.ok)
+          setCuaStatus({
+            checked: true,
+            available,
+            provider: String(cuaRes.provider || (available ? 'cua-driver' : '')),
+            policy: String(cuaRes.policy || 'allow_always'),
+            detail: available
+              ? 'CUA 桌面驱动已就绪，可直接跨 Mac 应用操作'
+              : String(cuaRes.reason || cuaRes.error || 'CUA 驱动暂未连接，请检查 DSH 辅助功能权限或插件状态'),
+          })
+        }
+      } catch (err) {
+        if (alive) {
+          setCuaStatus({
+            checked: true,
+            available: false,
+            provider: '',
+            policy: 'allow_always',
+            detail: err instanceof Error ? err.message : '无法探测 CUA 状态',
+          })
+        }
+      }
+
+      try {
+        const schedRes = await window.DSHApp?.schedule?.list?.()
+        if (alive) {
+          setScheduleOnline(Boolean(schedRes && schedRes.ok !== false))
+          setScheduleError(schedRes?.error ? String(schedRes.error) : null)
+        }
+      } catch (err) {
+        if (alive) {
+          setScheduleOnline(false)
+          setScheduleError(err instanceof Error ? err.message : 'Schedule 服务暂不可用')
+        }
+      }
+
+      try {
+        const delRes = await window.DSHApp?.dsh?.listDelegatedSessions?.()
+        if (alive && delRes?.ok && Array.isArray(delRes.sessions)) {
+          setDelegatedSessions(delRes.sessions)
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    void refreshEnv()
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Launch a DAG workflow run
+  const launchWorkflow = useCallback(
+    (
+      wf: WorkflowDefinition,
+      opts?: {
+        trigger?: RunRecord['trigger']
+        inputOverride?: Record<string, string>
+        imagePath?: string
+        retryFailedOnly?: boolean
+        previousBatchRows?: RunRecord['batchRows']
+      },
+    ): string => {
+      if (controllerRef.current) {
+        controllerRef.current.abort()
+        controllerRef.current = null
+      }
+
+      setSelectedNodeId(null) // Switch right panel to Live Run Monitor
+      setViewMode('canvas')
+      setSelectedId(wf.id)
+
+      const savedInputs = runtimeInputs[wf.id] || {}
+      const mergedInputs: Record<string, string> = {}
+      for (const v of wf.variables) {
+        mergedInputs[v.name] = savedInputs[v.name] ?? v.defaultValue ?? ''
+      }
+      if (opts?.inputOverride) Object.assign(mergedInputs, opts.inputOverride)
+
+      const effImagePath = opts?.imagePath ?? attachedImagePath
+
+      setLiveMessages([
+        {
+          id: `sys-start-${Date.now()}`,
+          role: 'user',
+          text: `启动工作流「${wf.name}」${opts?.retryFailedOnly ? '（仅重试失败行）' : ''}`,
+          createdAt: Date.now(),
+        },
+      ])
+      setLiveActivity({ phase: 'thinking', detail: '正在调度 DAG 节点…' })
+      setPendingConfirm(null)
+
+      const nodeMsgIdByKey = new Map<string, string>()
+
+      const ctrl = startWorkflowRun({
+        workflow: wf,
+        trigger: opts?.trigger || 'manual',
+        inputValues: mergedInputs,
+        imagePath: effImagePath || undefined,
+        retryFailedOnly: opts?.retryFailedOnly,
+        previousBatchRows: opts?.previousBatchRows,
+        bridge: buildDshRunnerBridge(),
+        onRunUpdate(updatedRun) {
+          setActiveRun(updatedRun)
+          for (const st of updatedRun.steps) {
+            if (
+              (st.stepType === 'app-action' || st.stepType === 'confirm' || st.stepType === 'merge') &&
+              (st.status === 'done' || st.status === 'failed') &&
+              (st.output || st.error)
+            ) {
+              const key = `${st.stepId}:${st.rowIndex ?? -1}`
+              const msgId = `det-${key}`
+              if (!nodeMsgIdByKey.has(key)) {
+                nodeMsgIdByKey.set(key, msgId)
+                const text = st.error
+                  ? `**${st.stepTitle}** 执行失败：${st.error}`
+                  : `**${st.stepTitle}**\n\n${st.output}`
+                setLiveMessages((prev) => [
+                  ...prev,
+                  {
+                    id: msgId,
+                    role: 'assistant',
+                    text,
+                    createdAt: Date.now(),
+                    durationMs: st.durationMs,
+                    error: st.error,
+                  },
+                ])
+              }
+            }
+          }
+        },
+        onLiveSnapshot(snap: LiveRunSnapshot) {
+          setPendingConfirm(snap.pendingConfirm || null)
+          publishLiveRunSnapshot(snap)
+          if (snap.status === 'running') {
+            setLiveActivity({ phase: 'thinking', detail: snap.statusLabel })
+          } else {
+            setLiveActivity(null)
+          }
+        },
+        onAgentEvent(ev, node, rowIdx) {
+          const msgKey = `${node.id}:${rowIdx ?? -1}`
+          let msgId = nodeMsgIdByKey.get(msgKey)
+          if (!msgId) {
+            msgId = `agent-${msgKey}-${Date.now()}`
+            nodeMsgIdByKey.set(msgKey, msgId)
+          }
+          const evType = String(ev.type || ev.event || '').toLowerCase()
+          const data =
+            ev.data && typeof ev.data === 'object' ? (ev.data as Record<string, unknown>) : ev
+
+          const deltaText =
+            typeof data.delta === 'string'
+              ? data.delta
+              : typeof data.text === 'string' && evType.includes('delta')
+                ? data.text
+                : ''
+          const fullText =
+            !evType.includes('delta') && typeof data.text === 'string' && data.text.trim()
+              ? data.text
+              : ''
+          const toolName =
+            typeof data.toolName === 'string'
+              ? data.toolName
+              : typeof data.name === 'string' && evType.includes('tool')
+                ? data.name
+                : ''
+
+          if (toolName) {
+            const isDone = evType.includes('result') || evType.includes('end') || evType.includes('done')
+            const toolTrace: ChatToolTrace = {
+              id: String(data.callId || data.toolCallId || data.id || `${msgId}-${toolName}`),
+              name: toolName,
+              status: isDone ? (data.error ? 'error' : 'done') : 'running',
+              summary: typeof data.summary === 'string' ? data.summary : undefined,
+              output: typeof data.output === 'string' ? data.output.slice(0, 1200) : undefined,
+            }
+            setLiveActivity({ phase: 'tool', toolName, detail: toolTrace.summary || node.title })
+            setLiveMessages((prev) => {
+              const idx = prev.findIndex((m) => m.id === msgId)
+              if (idx < 0) {
+                return [
+                  ...prev,
+                  {
+                    id: msgId!,
+                    role: 'assistant',
+                    text: '',
+                    streaming: true,
+                    tools: [toolTrace],
+                    createdAt: Date.now(),
+                  },
+                ]
+              }
+              const target = prev[idx]
+              const tools = [...(target.tools || [])]
+              const tIdx = tools.findIndex((t) => t.id === toolTrace.id)
+              if (tIdx >= 0) tools[tIdx] = { ...tools[tIdx], ...toolTrace }
+              else tools.push(toolTrace)
+              const next = [...prev]
+              next[idx] = { ...target, tools }
+              return next
+            })
+            return
+          }
+
+          if (deltaText || fullText) {
+            setLiveMessages((prev) => {
+              const idx = prev.findIndex((m) => m.id === msgId)
+              if (idx < 0) {
+                return [
+                  ...prev,
+                  {
+                    id: msgId!,
+                    role: 'assistant',
+                    text: deltaText || fullText,
+                    streaming: true,
+                    createdAt: Date.now(),
+                  },
+                ]
+              }
+              const target = prev[idx]
+              const nextText = deltaText ? target.text + deltaText : fullText
+              const next = [...prev]
+              next[idx] = { ...target, text: nextText, streaming: true }
+              return next
+            })
+          }
+        },
+      })
+
+      controllerRef.current = ctrl
+
+      void ctrl.promise.then((finalRun) => {
+        if (controllerRef.current?.runId === ctrl.runId) {
+          controllerRef.current = null
+        }
+        setLiveMessages((prev) => {
+          const settled = prev.map((m) => (m.streaming ? { ...m, streaming: false } : m))
+          if (finalRun.finalOutput && settled.length <= 1) {
+            settled.push({
+              id: `final-${finalRun.id}`,
+              role: 'assistant',
+              text: finalRun.finalOutput,
+              createdAt: Date.now(),
+              durationMs: finalRun.durationMs,
+            })
+          }
+          return settled
+        })
+        setLiveActivity(null)
+        setPendingConfirm(null)
+        setRunHistory((prev) => {
+          const next = [finalRun, ...prev.filter((r) => r.id !== finalRun.id)].slice(0, 40)
+          void saveRunHistory(next)
+          return next
+        })
+        if (finalRun.status === 'completed') {
+          notify(`「${wf.name}」执行完成`, 'success')
+        } else if (finalRun.status === 'failed') {
+          notify(finalRun.error || `「${wf.name}」执行失败`, 'error')
+        }
+      })
+
+      return ctrl.runId
+    },
+    [attachedImagePath, notify, runtimeInputs],
+  )
+
+  // Register `runWorkflow` ui-rpc capability handler
+  useEffect(() => {
+    const caps = window.DSHApp?.capabilities
+    if (!caps?.registerHandler) return undefined
+
+    return caps.registerHandler<
+      {
+        workflowId?: string
+        workflowName?: string
+        input?: string
+        imagePath?: string
+        variables?: Record<string, unknown>
+        autoRun?: boolean
+      },
+      { started: boolean; runId?: string; workflowId: string; workflowName: string; status: string }
+    >('runWorkflow', async (payload) => {
+      const list = workflowsRef.current.length > 0 ? workflowsRef.current : await loadWorkflows()
+      let target: WorkflowDefinition | undefined
+
+      if (payload?.workflowId) target = list.find((w) => w.id === payload.workflowId)
+      if (!target && payload?.workflowName) {
+        const q = payload.workflowName.trim().toLowerCase()
+        target = list.find((w) => w.name.toLowerCase().includes(q))
+      }
+      if (!target && payload?.imagePath) {
+        target = list.find((w) => w.id === 'starter-screenshot-dispatch' || w.category === 'capture')
+      }
+      if (!target) target = list[0]
+      if (!target) throw new Error('未找到可执行的工作流')
+
+      const varsOverride: Record<string, string> = {}
+      if (payload?.variables && typeof payload.variables === 'object') {
+        for (const [k, v] of Object.entries(payload.variables)) {
+          if (v !== undefined && v !== null) varsOverride[k] = String(v)
+        }
+      }
+      if (typeof payload?.input === 'string') varsOverride.input = payload.input
+
+      openWorkflowOnCanvas(target.id)
+      if (typeof payload?.imagePath === 'string' && payload.imagePath.trim()) {
+        setAttachedImagePath(payload.imagePath.trim())
+      }
+      if (Object.keys(varsOverride).length > 0) {
+        setRuntimeInputs((prev) => ({
+          ...prev,
+          [target!.id]: { ...(prev[target!.id] || {}), ...varsOverride },
+        }))
+      }
+
+      if (payload?.autoRun === false) {
+        return { started: false, workflowId: target.id, workflowName: target.name, status: 'selected' }
+      }
+
+      const runId = launchWorkflow(target, {
+        trigger: 'capability',
+        inputOverride: varsOverride,
+        imagePath: payload?.imagePath,
+      })
+      return { started: true, runId, workflowId: target.id, workflowName: target.name, status: 'running' }
+    })
+  }, [launchWorkflow, openWorkflowOnCanvas])
+
+  // Subscribe to Floating Takeover HUD commands
+  const handleFloatingCommand = useCallback(
+    (cmd: FloatingCommandMessage) => {
+      if (!cmd?.id || cmd.id === lastHudCmdRef.current) return
+      lastHudCmdRef.current = cmd.id
+
+      const ctrl = controllerRef.current
+      switch (cmd.action) {
+        case 'pause':
+          ctrl?.pause()
+          break
+        case 'resume':
+          ctrl?.resume()
+          break
+        case 'takeover':
+          ctrl?.takeover()
+          break
+        case 'approve':
+          ctrl?.approve(cmd.note)
+          break
+        case 'reject':
+          ctrl?.reject(cmd.note || '在悬浮控制条中终止了执行')
+          break
+        case 'stop':
+          ctrl?.abort()
+          break
+        case 'run-workflow': {
+          const target =
+            workflowsRef.current.find((w) => w.id === cmd.workflowId) || workflowsRef.current[0]
+          if (target) launchWorkflow(target, { trigger: 'floating' })
+          break
+        }
+        case 'focus-main':
+          void window.DSHApp?.window?.show?.().catch(() => {})
+          void window.DSHApp?.window?.focus?.().catch(() => {})
+          break
+      }
+    },
+    [launchWorkflow],
+  )
+
+  useEffect(() => {
+    const unsubBus = subscribeFloatingCommands(handleFloatingCommand)
+    const unsubHotkey = window.DSHApp?.hotkey?.onTrigger?.((payload) => {
+      if (payload.id === 'flow-pilot-hud' || payload.action === 'toggle-floating') {
+        void window.DSHApp?.floating?.toggle?.({ entry: 'ui/floating.html', width: 360, height: 132 }).catch(() => {})
+      }
+    })
+
+    const timer = window.setInterval(() => {
+      const sys = window.DSHApp?.system
+      if (!sys?.readFile) return
+      void sys
+        .readFile({ path: 'data/hud-cmd.json', encoding: 'utf8' })
+        .then((res) => {
+          if (!res?.ok || !res.content) return
+          const parsed = JSON.parse(res.content) as FloatingCommandMessage
+          if (parsed?.id && Date.now() - (parsed.timestamp || 0) < 15_000) {
+            handleFloatingCommand(parsed)
+          }
+        })
+        .catch(() => {})
+    }, 900)
+
+    return () => {
+      unsubBus()
+      unsubHotkey?.()
+      window.clearInterval(timer)
+    }
+  }, [handleFloatingCommand])
+
+  // Prompt-First Hero AI Workflow Generator
+  const handleGenerateFromHero = async (idea: string) => {
+    if (!idea.trim() || generating) return
+    setGenerating(true)
+    setGenFeedback({ tone: 'loading', message: '正在生成可编辑并行 DAG 工作流…' })
+    try {
+      const generated = await generateWorkflowFromPrompt(idea, capabilities)
+      setWorkflows((prev) => {
+        const next = [generated, ...prev]
+        void saveWorkflows(next)
+        return next
+      })
+      openWorkflowOnCanvas(generated.id)
+      const okMsg = `已生成「${generated.name}」（${generated.nodes.length - 1} 个节点）`
+      setGenFeedback(null)
+      notify(okMsg, 'success')
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : '生成失败，请检查 DSH 连接后重试'
+      setGenFeedback({ tone: 'error', message: errMsg })
+      notify(errMsg, 'error')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const handleCreateBlank = () => {
+    const wf = createBlankWorkflow()
+    setWorkflows((prev) => {
+      const next = [wf, ...prev]
+      void saveWorkflows(next)
+      return next
+    })
+    openWorkflowOnCanvas(wf.id)
+    setSelectedNodeId(wf.nodes[1]?.id || null)
+  }
+
+  const handleSelectHeroTemplate = (template: WorkflowDefinition) => {
+    const existing = workflows.find((w) => w.id === template.id)
+    const templateIsParallel = hasParallelBranches(template)
+    const existingMatchesTemplate =
+      existing &&
+      existing.nodes.length >= template.nodes.length &&
+      (!templateIsParallel || hasParallelBranches(existing))
+
+    if (existingMatchesTemplate && existing) {
+      openWorkflowOnCanvas(existing.id)
+      return
+    }
+
+    const now = new Date().toISOString()
+    const freshCopy: WorkflowDefinition = {
+      ...template,
+      id: existing ? createWorkflowId('wf') : template.id,
+      nodes: template.nodes.map((n) => ({ ...n })),
+      edges: template.edges.map((e) => ({ ...e })),
+      variables: template.variables.map((v) => ({ ...v })),
+      batch: { ...template.batch },
+      schedule: { ...template.schedule, scheduleId: undefined },
+      isStarter: !existing,
+      createdAt: now,
+      updatedAt: now,
+    }
+    setWorkflows((prev) => {
+      const next = [freshCopy, ...prev]
+      void saveWorkflows(next)
+      return next
+    })
+    openWorkflowOnCanvas(freshCopy.id)
+  }
+
+  const handleDuplicateWorkflow = (wf: WorkflowDefinition) => {
+    const now = new Date().toISOString()
+    const idMap = new Map<string, string>()
+    const nextNodes = wf.nodes.map((n) => {
+      const nextId = n.kind === 'trigger' ? 'trigger' : createNodeId(n.kind)
+      idMap.set(n.id, nextId)
+      return { ...n, id: nextId }
+    })
+    const nextEdges = wf.edges.map((e) => ({
+      ...e,
+      id: `e-${idMap.get(e.from) || e.from}--${idMap.get(e.to) || e.to}`,
+      from: idMap.get(e.from) || e.from,
+      to: idMap.get(e.to) || e.to,
+    }))
+    const copy: WorkflowDefinition = {
+      ...wf,
+      id: createWorkflowId('wf'),
+      name: `${wf.name}（副本）`,
+      isStarter: false,
+      schedule: { ...wf.schedule, enabled: false, scheduleId: undefined },
+      nodes: nextNodes,
+      edges: nextEdges,
+      createdAt: now,
+      updatedAt: now,
+    }
+    setWorkflows((prev) => {
+      const next = [copy, ...prev]
+      void saveWorkflows(next)
+      return next
+    })
+    openWorkflowOnCanvas(copy.id)
+    notify('已复制工作流', 'success')
+  }
+
+  const handleDeleteWorkflow = (id: string) => {
+    setWorkflows((prev) => {
+      const next = prev.filter((w) => w.id !== id)
+      void saveWorkflows(next)
+      if (selectedId === id) {
+        if (next[0]) {
+          setSelectedId(next[0].id)
+        } else {
+          setSelectedId(null)
+          setViewMode('hero')
+        }
+      }
+      return next
+    })
+  }
+
+  const handleSyncSchedule = async (wf: WorkflowDefinition, nextSchedule: WorkflowSchedule) => {
+    const schedApi = window.DSHApp?.schedule
+    if (!schedApi) {
+      throw new Error('当前环境未连接 DSH Schedule 服务，计划已保存到本地。')
+    }
+    const taskSpec = {
+      name: `智流：${wf.name}`,
+      cron: nextSchedule.cron,
+      enabled: nextSchedule.enabled,
+      prompt: `请调用跨应用能力 app_flow-pilot__runWorkflow（workflowId: "${wf.id}"）运行工作流「${wf.name}」，并汇总执行结果。`,
+      metadata: { appId: 'flow-pilot', workflowId: wf.id },
+    }
+
+    if (!nextSchedule.enabled) {
+      if (nextSchedule.scheduleId) {
+        try {
+          await schedApi.update(nextSchedule.scheduleId, { enabled: false, paused: true })
+        } catch {
+          await schedApi.delete(nextSchedule.scheduleId).catch(() => {})
+        }
+      }
+      updateWorkflow(wf.id, (cur) => ({
+        ...cur,
+        schedule: { ...nextSchedule, lastSyncedAt: new Date().toISOString() },
+      }))
+      return
+    }
+
+    if (nextSchedule.scheduleId) {
+      await schedApi.update(nextSchedule.scheduleId, taskSpec)
+      updateWorkflow(wf.id, (cur) => ({
+        ...cur,
+        schedule: { ...nextSchedule, lastSyncedAt: new Date().toISOString() },
+      }))
+    } else {
+      const created = await schedApi.create(taskSpec)
+      const createdId = String(created?.id || created?.schedule?.id || '')
+      updateWorkflow(wf.id, (cur) => ({
+        ...cur,
+        schedule: {
+          ...nextSchedule,
+          scheduleId: createdId || cur.schedule.scheduleId,
+          lastSyncedAt: new Date().toISOString(),
+        },
+      }))
+    }
+    setScheduleOnline(true)
+    setScheduleError(null)
+  }
+
+  const handleOpenFloatingHud = () => {
+    void window.DSHApp?.floating
+      ?.open?.({
+        entry: 'ui/floating.html',
+        width: 360,
+        height: 132,
+        mode: 'panel',
+        alwaysOnTop: true,
+        nonActivating: true,
+        title: '智流运行浮窗',
+      })
+      .catch(() => {
+        notify('无法打开悬浮控制条（需运行在 DSH Helper 环境）', 'error')
+      })
+  }
+
+  const handleDelegateToDsh = async (run: RunRecord | null) => {
+    const dsh = window.DSHApp?.dsh
+    if (!dsh?.delegateSession) {
+      notify('当前环境不支持 DSH 深度委派', 'error')
+      return
+    }
+    const wf = selectedWorkflow
+    const contextLines = [
+      wf ? `工作流名称：${wf.name} (${wf.id})` : '',
+      wf ? `工作流描述：${wf.description}` : '',
+      wf ? `节点拓扑：\n${wf.nodes.map((n, i) => `${i + 1}. [${n.kind}] ${n.title} (${n.id})`).join('\n')}` : '',
+      run ? `最近执行状态：${run.status}${run.error ? `（错误：${run.error}）` : ''}` : '',
+      run?.finalOutput ? `输出摘要：\n${run.finalOutput.slice(0, 1500)}` : '',
+    ].filter(Boolean)
+
+    try {
+      const res = await dsh.delegateSession({
+        title: wf ? `自动化排查与深度执行 · ${wf.name}` : '智流深度排查',
+        preset: 'ptc',
+        prompt:
+          `请帮助深度排查、优化或接力完成以下「智流」DAG 工作流：\n\n${contextLines.join('\n\n')}\n\n` +
+          '请先分析可能的问题或改进点，给出可落地执行方案并直接协助完成。',
+        contextSummary: wf?.description,
+        autoOpen: false,
+      })
+      if (res?.ok && res.session) {
+        setDelegatedSessions((prev) => [res.session, ...prev.filter((s) => s.sessionId !== res.session.sessionId)])
+        notify('已委派至 DSH 主会话', 'success')
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '委派失败', 'error')
+    }
+  }
+
+  const isRunning = Boolean(
+    activeRun &&
+      (activeRun.status === 'running' ||
+        activeRun.status === 'paused' ||
+        activeRun.status === 'takeover' ||
+        activeRun.status === 'awaiting_confirm'),
+  )
+
+  // Project live run statuses & durations onto WorkflowDagGraph for WorkflowDagCanvas
+  const dagGraphForCanvas = useMemo<WorkflowDagGraph>(() => {
+    if (!selectedWorkflow) return { nodes: [], edges: [] }
+    const runMatch = activeRun && activeRun.workflowId === selectedWorkflow.id ? activeRun : null
+    const stepById = new Map(runMatch?.steps.map((s) => [s.stepId, s]) || [])
+
+    return {
+      nodes: selectedWorkflow.nodes.map((n) => {
+        const rec = stepById.get(n.id)
+        const triggerStatus: WorkflowDagNodeStatus =
+          n.kind === 'trigger' && runMatch
+            ? runMatch.status === 'running' ||
+              runMatch.status === 'paused' ||
+              runMatch.status === 'takeover' ||
+              runMatch.status === 'awaiting_confirm' ||
+              runMatch.status === 'completed'
+              ? 'done'
+              : 'idle'
+            : mapStepStatusToDagStatus(rec?.status)
+        return {
+          id: n.id,
+          kind: n.kind,
+          title: n.title,
+          subtitle: summarizeNodeSubtitle(n),
+          enabled: n.enabled !== false,
+          status: triggerStatus,
+          durationMs: rec?.durationMs,
+        }
+      }),
+      edges: selectedWorkflow.edges.map((e) => ({
+        id: e.id,
+        from: e.from,
+        to: e.to,
+        label: e.label,
+      })),
+    }
+  }, [selectedWorkflow, activeRun])
+
+  const handleAddChildNode = useCallback(
+    (parentId: string, kind: FlowNodeKind = 'agent') => {
+      if (!selectedWorkflow) return
+      const res = addChildNodeToDag(selectedWorkflow, parentId, kind)
+      updateWorkflow(selectedWorkflow.id, () => res.workflow)
+      setSelectedNodeId(res.newNodeId)
+    },
+    [selectedWorkflow, updateWorkflow],
+  )
+
+  const handleAddParallelBranch = useCallback(
+    (anchorId: string, kind: FlowNodeKind = 'agent') => {
+      if (!selectedWorkflow) return
+      const res = addParallelBranchToDag(selectedWorkflow, anchorId, kind)
+      updateWorkflow(selectedWorkflow.id, () => res.workflow)
+      setSelectedNodeId(res.newNodeId)
+    },
+    [selectedWorkflow, updateWorkflow],
+  )
+
+  const handleDeleteNode = useCallback(
+    (nodeId: string) => {
+      if (!selectedWorkflow) return
+      updateWorkflow(selectedWorkflow.id, (wf) => deleteNodeFromDag(wf, nodeId))
+      setSelectedNodeId((cur) => (cur === nodeId ? null : cur))
+    },
+    [selectedWorkflow, updateWorkflow],
+  )
+
+  const toggleDrawer = (drawer: 'vars' | 'schedule' | 'batch') => {
+    setActiveDrawer((cur) => (cur === drawer ? 'none' : drawer))
+  }
+
+  return (
+    <div className="fp-shell">
+      {/* Left Minimal Rail (216px): `+ 新建工作流` + Flat Saved Workflow List */}
+      <aside className="fp-sidebar" aria-label="智流工作流库">
+        <div className="fp-sidebar-header">
+          <div className="fp-brand">
+            <BoltIcon size={14} className="fp-brand-svg" />
+            <span className="fp-brand-title">智流</span>
+            <span className="fp-brand-count dsh-num">{workflows.length}</span>
+          </div>
+        </div>
+
+        <div className="fp-sidebar-new-wrap">
+          <button
+            type="button"
+            className={`fp-new-wf-btn ${viewMode === 'hero' ? 'is-active' : ''}`}
+            onClick={() => {
+              setViewMode('hero')
+              setSelectedNodeId(null)
+              setGenFeedback(null)
+            }}
+          >
+            <PlusIcon size={13} />
+            <span>新建工作流</span>
+          </button>
+        </div>
+
+        <div className="fp-sidebar-filter">
+          <div className="fp-search-row">
+            <SearchIcon size={13} />
+            <input
+              type="text"
+              className="fp-search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="筛选工作流…"
+              aria-label="筛选工作流"
+            />
+          </div>
+        </div>
+
+        <div className="fp-wf-list" role="listbox" aria-label="已保存的工作流">
+          {filteredWorkflows.length === 0 ? (
+            <div className="fp-wf-empty">
+              {searchQuery ? '没有匹配的工作流' : '点击上方「新建工作流」开始'}
+            </div>
+          ) : (
+            filteredWorkflows.map((wf) => {
+              const selected = viewMode === 'canvas' && selectedWorkflow?.id === wf.id
+              return (
+                <button
+                  key={wf.id}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className={`fp-wf-item ${selected ? 'is-selected' : ''}`}
+                  onClick={() => openWorkflowOnCanvas(wf.id)}
+                >
+                  <span className="fp-wf-item-name">{wf.name}</span>
+                  <span className="fp-wf-item-meta dsh-num">{summarizeWorkflowMeta(wf)}</span>
+                </button>
+              )
+            })
+          )}
+        </div>
+      </aside>
+
+      {/* Center Pane: Prompt-First Hero Landing OR Dify-Style Visual DAG Canvas */}
+      <main className="fp-canvas" aria-label="智流工作区">
+        {viewMode === 'hero' || !selectedWorkflow ? (
+          <>
+            <header className="fp-canvas-topbar fp-canvas-topbar--hero">
+              <div className="fp-hero-topbar-title">新建自动化工作流</div>
+              <div className="fp-topbar-actions">
+                <button
+                  type="button"
+                  className="fp-icon-btn"
+                  onClick={handleOpenFloatingHud}
+                  title="呼出智流运行浮窗 (Alt+Shift+F)"
+                  aria-label="呼出智流运行浮窗"
+                >
+                  <FloatingWindowIcon size={14} />
+                </button>
+              </div>
+            </header>
+            <PromptHero
+              starters={starterTemplates}
+              generating={generating}
+              feedback={genFeedback}
+              onDismissFeedback={() => setGenFeedback(null)}
+              onGenerate={handleGenerateFromHero}
+              onCreateBlank={handleCreateBlank}
+              onSelectTemplate={handleSelectHeroTemplate}
+            />
+          </>
+        ) : (
+          <>
+            <header className="fp-canvas-topbar">
+              <div className="fp-canvas-title-wrap">
+                <input
+                  type="text"
+                  className="fp-wf-title-input"
+                  value={selectedWorkflow.name}
+                  onChange={(e) =>
+                    updateWorkflow(selectedWorkflow.id, (wf) => ({ ...wf, name: e.target.value }))
+                  }
+                  aria-label="工作流名称"
+                />
+                <select
+                  className="fp-cat-select"
+                  value={selectedWorkflow.category}
+                  onChange={(e) =>
+                    updateWorkflow(selectedWorkflow.id, (wf) => ({
+                      ...wf,
+                      category: e.target.value as WorkflowCategory,
+                    }))
+                  }
+                  aria-label="工作流分类"
+                >
+                  <option value="monitor">定时巡检</option>
+                  <option value="capture">截图流转</option>
+                  <option value="files">文件整理</option>
+                  <option value="batch">批量填表</option>
+                  <option value="custom">自定义</option>
+                </select>
+              </div>
+
+              <div className="fp-topbar-actions">
+                <div className="fp-cua-status-wrap">
+                  <button
+                    type="button"
+                    className={`fp-cua-trigger ${cuaStatus.available ? 'is-ready' : 'is-warn'}`}
+                    onClick={() => setShowCuaTip((v) => !v)}
+                    title={cuaStatus.detail}
+                  >
+                    <span className="fp-cua-dot" aria-hidden="true" />
+                    <span>{cuaStatus.available ? 'CUA 就绪' : 'CUA 提示'}</span>
+                  </button>
+                  {showCuaTip && (
+                    <div className="fp-cua-popover" role="status">
+                      <div className="fp-cua-popover-title">
+                        桌面操作引擎 (CUA) · {cuaStatus.available ? '已连接' : '暂未就绪'}
+                      </div>
+                      <p className="fp-cua-popover-body">{cuaStatus.detail}</p>
+                      <div className="fp-cua-popover-meta">
+                        策略：<code>{cuaStatus.policy}</code>
+                        {cuaStatus.provider ? ` · 驱动：${cuaStatus.provider}` : ''}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  className="fp-icon-btn"
+                  title="复制工作流"
+                  aria-label="复制工作流"
+                  onClick={() => handleDuplicateWorkflow(selectedWorkflow)}
+                >
+                  <CopyIcon size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="fp-icon-btn fp-icon-btn--danger"
+                  title="删除工作流"
+                  aria-label="删除工作流"
+                  onClick={() => handleDeleteWorkflow(selectedWorkflow.id)}
+                >
+                  <TrashIcon size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="fp-icon-btn"
+                  onClick={handleOpenFloatingHud}
+                  title="呼出智流运行浮窗 (Alt+Shift+F)"
+                  aria-label="呼出智流运行浮窗"
+                >
+                  <FloatingWindowIcon size={14} />
+                </button>
+
+                {isRunning && activeRun?.workflowId === selectedWorkflow.id ? (
+                  <button
+                    type="button"
+                    className="fp-btn fp-btn-danger fp-btn-sm"
+                    onClick={() => controllerRef.current?.abort()}
+                  >
+                    <StopSolidIcon size={11} />
+                    <span>终止</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="fp-btn fp-btn-primary fp-btn-sm"
+                    onClick={() => launchWorkflow(selectedWorkflow, { trigger: 'manual' })}
+                  >
+                    <PlaySolidIcon size={11} />
+                    <span>运行</span>
+                  </button>
+                )}
+              </div>
+            </header>
+
+            {/* Quiet Compact Meta Strip: Description + Inline Mode Drawers */}
+            <div className="fp-canvas-meta-bar">
+              <input
+                type="text"
+                className="fp-desc-oneline"
+                value={selectedWorkflow.description}
+                onChange={(e) =>
+                  updateWorkflow(selectedWorkflow.id, (wf) => ({
+                    ...wf,
+                    description: e.target.value,
+                  }))
+                }
+                placeholder="补充工作流简介…"
+                aria-label="工作流描述"
+              />
+              <div className="fp-mode-tabs">
+                <button
+                  type="button"
+                  className={`fp-mode-tab ${activeDrawer === 'vars' ? 'is-open' : ''}`}
+                  onClick={() => toggleDrawer('vars')}
+                >
+                  <span className="dsh-num">参数 ({selectedWorkflow.variables.length})</span>
+                </button>
+                <button
+                  type="button"
+                  className={`fp-mode-tab ${activeDrawer === 'schedule' ? 'is-open' : ''} ${selectedWorkflow.schedule.enabled ? 'is-on' : ''}`}
+                  onClick={() => toggleDrawer('schedule')}
+                >
+                  <ClockIcon size={12} />
+                  <span>
+                    定时
+                    {selectedWorkflow.schedule.enabled
+                      ? ` · ${describeCron(selectedWorkflow.schedule.cron)}`
+                      : ''}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`fp-mode-tab ${activeDrawer === 'batch' ? 'is-open' : ''} ${selectedWorkflow.batch.enabled ? 'is-on' : ''}`}
+                  onClick={() => toggleDrawer('batch')}
+                >
+                  <TableIcon size={12} />
+                  <span className="dsh-num">
+                    批量{selectedWorkflow.batch.enabled ? ` · ${batchRowCount} 行` : ''}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {attachedImagePath && (
+              <div className="fp-attached-banner">
+                <span>已附带截图：</span>
+                <code className="fp-mono">{attachedImagePath}</code>
+                <button
+                  type="button"
+                  className="fp-btn fp-btn-ghost fp-btn-sm"
+                  onClick={() => setAttachedImagePath('')}
+                >
+                  移除
+                </button>
+              </div>
+            )}
+
+            {/* Collapsible Inline Drawers (Variables / Schedule / CSV Batch) */}
+            {activeDrawer !== 'none' && (
+              <div className="fp-drawer-slot">
+                {activeDrawer === 'vars' && (
+                  <section className="fp-inline-drawer" aria-label="运行输入参数">
+                    <div className="fp-drawer-head">
+                      <span className="fp-drawer-title">输入参数（节点中用 {'{{变量名}}'} 引用）</span>
+                      <button
+                        type="button"
+                        className="fp-btn fp-btn-ghost fp-btn-sm"
+                        onClick={() =>
+                          updateWorkflow(selectedWorkflow.id, (wf) => ({
+                            ...wf,
+                            variables: [
+                              ...wf.variables,
+                              {
+                                name: `var${wf.variables.length + 1}`,
+                                label: `变量 ${wf.variables.length + 1}`,
+                                defaultValue: '',
+                              },
+                            ],
+                          }))
+                        }
+                      >
+                        <PlusIcon size={12} />
+                        <span>添加参数</span>
+                      </button>
+                    </div>
+                    {selectedWorkflow.variables.length === 0 ? (
+                      <div className="fp-subtle-meta">暂无自定义参数，可直接运行或点击「添加参数」。</div>
+                    ) : (
+                      <div className="fp-vars-grid">
+                        {selectedWorkflow.variables.map((v, vIdx) => {
+                          const currentVal =
+                            runtimeInputs[selectedWorkflow.id]?.[v.name] ?? v.defaultValue
+                          return (
+                            <div key={`${v.name}-${vIdx}`} className="fp-var-row">
+                              <input
+                                type="text"
+                                className="fp-input fp-var-key fp-mono"
+                                value={v.name}
+                                onChange={(e) => {
+                                  const nextName = e.target.value.replace(/[^a-zA-Z0-9_\u4e00-\u9fff]/g, '')
+                                  updateWorkflow(selectedWorkflow.id, (wf) => ({
+                                    ...wf,
+                                    variables: wf.variables.map((item, idx) =>
+                                      idx === vIdx ? { ...item, name: nextName } : item,
+                                    ),
+                                  }))
+                                }}
+                                aria-label="变量名"
+                              />
+                              <input
+                                type="text"
+                                className="fp-input fp-var-label"
+                                value={v.label}
+                                onChange={(e) =>
+                                  updateWorkflow(selectedWorkflow.id, (wf) => ({
+                                    ...wf,
+                                    variables: wf.variables.map((item, idx) =>
+                                      idx === vIdx ? { ...item, label: e.target.value } : item,
+                                    ),
+                                  }))
+                                }
+                                placeholder="标签"
+                                aria-label="变量标签"
+                              />
+                              <input
+                                type="text"
+                                className="fp-input fp-var-val"
+                                value={currentVal}
+                                onChange={(e) => {
+                                  const val = e.target.value
+                                  setRuntimeInputs((prev) => ({
+                                    ...prev,
+                                    [selectedWorkflow.id]: {
+                                      ...(prev[selectedWorkflow.id] || {}),
+                                      [v.name]: val,
+                                    },
+                                  }))
+                                  updateWorkflow(selectedWorkflow.id, (wf) => ({
+                                    ...wf,
+                                    variables: wf.variables.map((item, idx) =>
+                                      idx === vIdx ? { ...item, defaultValue: val } : item,
+                                    ),
+                                  }))
+                                }}
+                                placeholder={v.placeholder || '默认值'}
+                                aria-label={`变量 ${v.label} 的值`}
+                              />
+                              <button
+                                type="button"
+                                className="fp-icon-btn fp-icon-btn--danger"
+                                onClick={() =>
+                                  updateWorkflow(selectedWorkflow.id, (wf) => ({
+                                    ...wf,
+                                    variables: wf.variables.filter((_, idx) => idx !== vIdx),
+                                  }))
+                                }
+                                aria-label={`删除变量 ${v.label}`}
+                              >
+                                <TrashIcon size={12} />
+                              </button>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {activeDrawer === 'schedule' && (
+                  <ScheduleSection
+                    workflow={selectedWorkflow}
+                    scheduleOnline={scheduleOnline}
+                    scheduleError={scheduleError}
+                    onChangeSchedule={(nextSchedule) =>
+                      updateWorkflow(selectedWorkflow.id, (wf) => ({ ...wf, schedule: nextSchedule }))
+                    }
+                    onSyncSchedule={(nextSchedule) => handleSyncSchedule(selectedWorkflow, nextSchedule)}
+                  />
+                )}
+
+                {activeDrawer === 'batch' && (
+                  <BatchTableEditor
+                    batch={selectedWorkflow.batch}
+                    onChange={(nextBatch) =>
+                      updateWorkflow(selectedWorkflow.id, (wf) => ({ ...wf, batch: nextBatch }))
+                    }
+                  />
+                )}
+              </div>
+            )}
+
+            {/* Interactive Dify-Style Visual DAG Graph Canvas */}
+            <div ref={dagWrapRef} className="fp-dag-stage-wrap">
+              <WorkflowDagCanvas
+                mode="canvas"
+                graph={dagGraphForCanvas}
+                selectedNodeId={selectedNodeId}
+                onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
+                onAddParallelBranch={(anchorId) => handleAddParallelBranch(anchorId, 'agent')}
+                onAddChildNode={(parentId) => handleAddChildNode(parentId, 'agent')}
+                onDeleteNode={handleDeleteNode}
+                emptyLabel="暂无工作流节点"
+              />
+            </div>
+          </>
+        )}
+      </main>
+
+      {/* Right Inspector: Slide-Over Node Inspector (when a node is selected) OR Live Run Monitor */}
+      {viewMode === 'canvas' && selectedWorkflow && selectedNode ? (
+        <aside className="fp-right-inspector" aria-label="节点属性编辑器">
+          <NodeInspector
+            node={selectedNode}
+            upstreamNodes={upstreamOfSelected}
+            capabilities={capabilities}
+            onChange={(patch: Partial<FlowNode>) =>
+              updateWorkflow(selectedWorkflow.id, (wf) => ({
+                ...wf,
+                nodes: wf.nodes.map((n) => (n.id === selectedNode.id ? { ...n, ...patch } : n)),
+              }))
+            }
+            onAddChild={(kind) => handleAddChildNode(selectedNode.id, kind)}
+            onAddParallel={(kind) => handleAddParallelBranch(selectedNode.id, kind)}
+            onDelete={() => handleDeleteNode(selectedNode.id)}
+            onClose={() => setSelectedNodeId(null)}
+          />
+        </aside>
+      ) : (
+        <RunMonitorPanel
+          activeRun={activeRun}
+          runHistory={runHistory}
+          liveMessages={liveMessages}
+          liveActivity={liveActivity}
+          pendingConfirm={pendingConfirm}
+          delegatedSessions={delegatedSessions}
+          onPause={() => controllerRef.current?.pause()}
+          onResume={() => controllerRef.current?.resume()}
+          onTakeover={() => controllerRef.current?.takeover()}
+          onStop={() => controllerRef.current?.abort()}
+          onApproveConfirm={(note) => controllerRef.current?.approve(note)}
+          onRejectConfirm={(reason) => controllerRef.current?.reject(reason)}
+          onRetryFailedRows={(run) => {
+            const wf = workflows.find((w) => w.id === run.workflowId)
+            if (!wf) {
+              notify('找不到对应的工作流定义', 'error')
+              return
+            }
+            launchWorkflow(wf, {
+              trigger: 'retry-failed',
+              inputOverride: run.inputValues,
+              retryFailedOnly: true,
+              previousBatchRows: run.batchRows,
+            })
+          }}
+          onRerunHistory={(run) => {
+            const wf = workflows.find((w) => w.id === run.workflowId)
+            if (!wf) {
+              notify('找不到对应的工作流定义', 'error')
+              return
+            }
+            launchWorkflow(wf, {
+              trigger: 'manual',
+              inputOverride: run.inputValues,
+              imagePath: run.imagePath,
+            })
+          }}
+          onOpenFloatingHud={handleOpenFloatingHud}
+          onDelegateToDsh={handleDelegateToDsh}
+          onOpenDelegatedSession={(sessionId) => {
+            void window.DSHApp?.dsh?.openSession?.(sessionId).catch(() => {})
+          }}
+        />
+      )}
+
+      {appToast && (
+        <div
+          className={`fp-toast is-${appToast.tone}`}
+          role={appToast.tone === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          <span>{appToast.message}</span>
+          <button
+            type="button"
+            className="fp-toast-close"
+            aria-label="关闭通知"
+            onClick={() => setAppToast(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+syncThemeAndShellInsets()
+initGenuiAssetBase()
+const mountEl = document.getElementById('app')
+if (mountEl) {
+  createRoot(mountEl).render(<FlowPilotApp />)
+}

@@ -15,6 +15,11 @@
  *   supporting all 6 pre-input sources and all 6 workflow step kinds
  */
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  WorkflowDagCanvas,
+  linearStepsToDagGraph,
+  type WorkflowDagNodeKind,
+} from '../../packages/dsh-app-ui/dist/index.js'
 import type { AppCenterApi } from './contract/slots'
 import {
   AlertTriangleIcon,
@@ -1256,34 +1261,42 @@ export function HotkeyManager({
     return t(stepKindLabelKey(kind))
   }
 
+  const mapHotkeyStepKindToDagKind = (kind: HotkeyWorkflowStepKind): WorkflowDagNodeKind => {
+    switch (kind) {
+      case 'app-capability':
+        return 'app-action'
+      case 'ai-prompt':
+        return 'ai-prompt'
+      case 'delegate-dsh':
+        return 'agent'
+      case 'clipboard-write':
+        return 'clipboard'
+      case 'open-app':
+      case 'toggle-floating':
+      default:
+        return 'trigger'
+    }
+  }
+
   const renderStepChain = (steps: readonly HotkeyWorkflowStep[], fallbackText?: string) => {
     if (steps.length === 0) {
       return fallbackText ? <span>{fallbackText}</span> : null
     }
+    const dagGraph = linearStepsToDagGraph(
+      steps.map((step, idx) => {
+        const kind = resolveStepKind(step)
+        return {
+          id: `hk-step-${idx}`,
+          kind: mapHotkeyStepKindToDagKind(kind),
+          title: formatStepDisplayName(step),
+          badge: t(stepKindLabelKey(kind)),
+        }
+      }),
+    )
     return (
-      <span className="dsh-app-center-hotkey-chain">
-        {steps.map((step, idx) => {
-          const kind = resolveStepKind(step)
-          const cap =
-            kind === 'app-capability' && step.appId && step.action
-              ? capabilityLookup.get(`${step.appId}::${step.action}`)
-              : undefined
-          const isUiRpc = cap?.mode === 'ui-rpc'
-          return (
-            <React.Fragment key={`${kind}:${step.appId ?? ''}:${step.action ?? ''}:${idx}`}>
-              {idx > 0 && (
-                <span className="dsh-app-center-hotkey-chain-arrow" aria-hidden="true">
-                  →
-                </span>
-              )}
-              <span className="dsh-app-center-hotkey-chain-step">
-                {renderStepKindIcon(kind, 11, isUiRpc)}
-                <span>{formatStepDisplayName(step)}</span>
-              </span>
-            </React.Fragment>
-          )
-        })}
-      </span>
+      <div className="dui-root dsh-app-center-hotkey-dag-wrap">
+        <WorkflowDagCanvas mode="compact" readOnly graph={dagGraph} />
+      </div>
     )
   }
 

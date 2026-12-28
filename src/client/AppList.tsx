@@ -18,6 +18,7 @@ import {
   CloseIcon,
   DownloadIcon,
   EditIcon,
+  FloatingPanelIcon,
   GearIcon,
   LayoutSidebarIcon,
   PlayIcon,
@@ -67,6 +68,7 @@ export interface AppListProps {
   onResumeBuild: (build: ActiveBuildSummary) => void
   onOpenDetail: (appId: string) => void
   onOpenSidebarApp: (app: AppSummary) => void
+  onOpenFloatingApp: (app: AppSummary) => Promise<void>
   onLaunchApp: (app: AppSummary) => Promise<void>
   onQuitApp: (app: AppSummary) => Promise<void>
   onEditApp: (app: AppSummary) => void
@@ -101,6 +103,7 @@ export function AppList({
   onResumeBuild,
   onOpenDetail,
   onOpenSidebarApp,
+  onOpenFloatingApp,
   onLaunchApp,
   onQuitApp,
   onEditApp,
@@ -166,6 +169,16 @@ export function AppList({
   const handleOpenSidebar = (event: React.MouseEvent, app: AppSummary) => {
     event.stopPropagation()
     onOpenSidebarApp(app)
+  }
+
+  const handleOpenFloating = async (event: React.MouseEvent, app: AppSummary) => {
+    event.stopPropagation()
+    setBusyAppId(app.id)
+    try {
+      await onOpenFloatingApp(app)
+    } finally {
+      setBusyAppId(null)
+    }
   }
 
   const handleEdit = (event: React.MouseEvent, app: AppSummary) => {
@@ -402,8 +415,9 @@ export function AppList({
                   {filteredApps.map((app) => {
                     const iconUrl = resolveAppIconUrl(app)
                     const mode = app.displayMode ?? 'app'
-                    const canSidebar = app.hasMainView !== false && (mode === 'sidebar' || mode === 'both')
-                    const canStandalone = mode === 'app' || mode === 'both'
+                    const isFloating = mode === 'floating'
+                    const canSidebar = !isFloating && app.hasMainView !== false && (mode === 'sidebar' || mode === 'both')
+                    const canStandalone = !isFloating && (mode === 'app' || mode === 'both')
                     const isBusy = busyAppId === app.id
 
                     return (
@@ -439,7 +453,18 @@ export function AppList({
                             </p>
                           </div>
 
-                          {canSidebar ? (
+                          {isFloating ? (
+                            <button
+                              type="button"
+                              className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
+                              disabled={isBusy}
+                              aria-busy={isBusy || undefined}
+                              onClick={(e) => void handleOpenFloating(e, app)}
+                            >
+                              <FloatingPanelIcon size={12} />
+                              <span>{t('summonApp')}</span>
+                            </button>
+                          ) : canSidebar ? (
                             <button
                               type="button"
                               className="dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm"
@@ -476,6 +501,12 @@ export function AppList({
                                 />
                                 <span>{t('runningBadge')}</span>
                               </>
+                            ) : isFloating ? (
+                              <span className="dsh-app-center-form-meta dsh-app-center-num">
+                                {app.primaryShortcut
+                                  ? `${t('displayModeShort_floating')} · ${app.primaryShortcut}`
+                                  : t('displayMode_floating')}
+                              </span>
                             ) : app.primaryShortcut ? (
                               <span className="dsh-app-center-form-meta dsh-app-center-num">
                                 {app.primaryShortcut}

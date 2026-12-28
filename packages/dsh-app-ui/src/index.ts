@@ -134,6 +134,32 @@ export {
 } from './ResizableLayout'
 
 export {
+  addChildNodeToDag,
+  addParallelBranchToDag,
+  computeDagLayout,
+  linearStepsToDagGraph,
+  removeNodeFromDag,
+  runWorkflowDag,
+  type DagLayoutEdge,
+  type DagLayoutNode,
+  type DagLayoutOptions,
+  type DagLayoutResult,
+  type WorkflowDagEdge,
+  type WorkflowDagExecutorContext,
+  type WorkflowDagGraph,
+  type WorkflowDagNode,
+  type WorkflowDagNodeKind,
+  type WorkflowDagNodeStatus,
+  type WorkflowDagRunOptions,
+  type WorkflowDagRunResult,
+} from './workflow-dag'
+
+export {
+  WorkflowDagCanvas,
+  type WorkflowDagCanvasProps,
+} from './WorkflowDagCanvas'
+
+export {
   downsampleFloat32,
   encodePcm16Wav,
   startBrowserVoiceRecording,

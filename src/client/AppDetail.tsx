@@ -21,10 +21,12 @@ import {
   DownloadIcon,
   EditIcon,
   ExternalLinkIcon,
+  FloatingPanelIcon,
   FolderIcon,
   GridAppsIcon,
   KeyboardIcon,
   LayoutSidebarIcon,
+  MonitorIcon,
   MoreHorizontalIcon,
   PlayIcon,
   PlugIcon,
@@ -48,6 +50,7 @@ import {
   type AppSessionInfo,
   type AppSummary,
   type CallOtherAppsScope,
+  type CuaPolicy,
   type ExposedCapabilityInfo,
   type GlobalHotkeyBinding,
   type HotkeyConflictInfo,
@@ -214,6 +217,7 @@ export function AppDetail({
     defaultPolicyForApp(appId),
   )
   const [policySaving, setPolicySaving] = useState(false)
+  const [cuaPolicySaving, setCuaPolicySaving] = useState(false)
   const [localCatalog, setLocalCatalog] = useState<AppCapabilityCatalogEntry[]>([])
   const [expandedTargets, setExpandedTargets] = useState<Record<string, boolean>>({})
 
@@ -373,6 +377,51 @@ export function AppDetail({
     )
   }
 
+  const handleChangeCuaPolicy = async (nextPolicy: CuaPolicy) => {
+    if (!detail || cuaPolicySaving) return
+    const currentPolicy = detail.app.cuaPolicy ?? 'ask'
+    if (currentPolicy === nextPolicy) return
+    const previousDetail = detail
+    setCuaPolicySaving(true)
+    setDetail({
+      ...detail,
+      app: { ...detail.app, cuaPolicy: nextPolicy },
+      manifest: {
+        ...detail.manifest,
+        permissions: { ...(detail.manifest.permissions ?? {}), cuaPolicy: nextPolicy },
+      },
+    })
+    try {
+      const res = await api.updateCapabilities({
+        appId: detail.app.id,
+        capabilities: detail.app.capabilities,
+        cuaPolicy: nextPolicy,
+      })
+      if (res?.app) {
+        setDetail((prev) =>
+          prev
+            ? {
+                ...prev,
+                app: res.app,
+                manifest: {
+                  ...prev.manifest,
+                  permissions: { ...(prev.manifest.permissions ?? {}), cuaPolicy: res.app.cuaPolicy },
+                },
+              }
+            : prev,
+        )
+        await onAppUpdated(res.app)
+      }
+      setNotice({ kind: 'status', text: t('detailCuaPolicySaved') })
+    } catch (err) {
+      setDetail(previousDetail)
+      const msg = err instanceof Error ? err.message : String(err)
+      setNotice({ kind: 'error', text: formatText(t, 'detailCuaPolicySaveError', { error: msg }) })
+    } finally {
+      setCuaPolicySaving(false)
+    }
+  }
+
   const handleToggleTargetApp = (targetAppId: string, currentlyFullyChecked: boolean) => {
     const remaining = policy.allowedTargets.filter((entry) => entry.appId !== targetAppId)
     const nextTargets: AppAllowedTarget[] = currentlyFullyChecked
@@ -473,6 +522,20 @@ export function AppDetail({
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setNotice({ kind: 'error', text: formatText(t, 'launchError', { error: msg }) })
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const handleSummonFloating = async () => {
+    if (!detail) return
+    setBusyAction('floating')
+    try {
+      await api.openAppFloating({ appId: detail.app.id })
+      setNotice({ kind: 'status', text: formatText(t, 'summonSuccess', { name: detail.app.name }) })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setNotice({ kind: 'error', text: formatText(t, 'summonError', { error: msg }) })
     } finally {
       setBusyAction(null)
     }
@@ -607,10 +670,11 @@ export function AppDetail({
   const formLabel = app ? t(`formFactor_${app.formFactor || 'window'}`) : ''
   const formMeta = app?.primaryShortcut ? `${formLabel} · ${app.primaryShortcut}` : formLabel
   const displayMode = app?.displayMode ?? 'app'
+  const canFloating = Boolean(app && displayMode === 'floating')
   const canSidebar = Boolean(
-    app && app.hasMainView !== false && (displayMode === 'sidebar' || displayMode === 'both'),
+    app && !canFloating && app.hasMainView !== false && (displayMode === 'sidebar' || displayMode === 'both'),
   )
-  const canStandalone = Boolean(app && (displayMode === 'app' || displayMode === 'both'))
+  const canStandalone = Boolean(app && !canFloating && (displayMode === 'app' || displayMode === 'both'))
   const canCheckUpdate = Boolean(
     app?.source?.kind === 'github'
     || app?.source?.kind === 'npm'
@@ -869,6 +933,18 @@ export function AppDetail({
                 </div>
 
                 <div className="dsh-app-center-detail-actions">
+                  {canFloating && (
+                    <button
+                      type="button"
+                      className="dsh-app-center-button dsh-app-center-button-primary"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleSummonFloating()}
+                    >
+                      <FloatingPanelIcon size={13} />
+                      <span>{t('summonFloatingApp')}</span>
+                    </button>
+                  )}
+
                   {canSidebar && (
                     <button
                       type="button"
@@ -1492,6 +1568,47 @@ export function AppDetail({
                       <span className="dsh-app-center-switch-thumb" aria-hidden="true" />
                     </button>
                   </div>
+
+                  {/* Row 3: Computer Use (CUA) Permission Policy (shown for apps declaring capabilities.cua) */}
+                  {app.capabilities?.cua === true && (
+                    <div className="dsh-app-center-settings-row">
+                      <div className="dsh-app-center-row-lead">
+                        <span
+                          className="dsh-app-center-row-badge"
+                          data-tone="warning"
+                          aria-hidden="true"
+                        >
+                          <MonitorIcon size={15} />
+                        </span>
+                        <div className="dsh-app-center-settings-row-info">
+                          <div className="dsh-app-center-settings-row-title">
+                            {t('detailCuaPolicyTitle')}
+                          </div>
+                          <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
+                            {t('detailCuaPolicyDesc')}
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        className="dsh-app-center-mode-switch"
+                        role="group"
+                        aria-label={t('detailCuaPolicyTitle')}
+                      >
+                        {(['allow_always', 'ask', 'deny'] as const).map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            className="dsh-app-center-mode-option"
+                            aria-pressed={(app.cuaPolicy ?? 'ask') === option}
+                            disabled={cuaPolicySaving}
+                            onClick={() => void handleChangeCuaPolicy(option)}
+                          >
+                            {t(`detailCuaPolicy_${option}`)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </section>
 
@@ -1577,18 +1694,20 @@ export function AppDetail({
                         data-tone={
                           app.running
                             ? 'business'
-                            : app.bundleInstalled || displayMode === 'sidebar'
+                            : app.bundleInstalled || displayMode === 'sidebar' || displayMode === 'floating'
                               ? 'success'
                               : undefined
                         }
                       >
                         {app.running
                           ? t('runningBadge')
-                          : displayMode === 'sidebar'
-                            ? t('displayModeShort_sidebar')
-                            : app.bundleInstalled
-                              ? t('packagedBadge')
-                              : t('draftBadge')}
+                          : displayMode === 'floating'
+                            ? t('displayModeShort_floating')
+                            : displayMode === 'sidebar'
+                              ? t('displayModeShort_sidebar')
+                              : app.bundleInstalled
+                                ? t('packagedBadge')
+                                : t('draftBadge')}
                       </span>
                     </div>
 

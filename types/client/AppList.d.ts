@@ -36,6 +36,7 @@ export interface AppListProps {
     onResumeBuild: (build: ActiveBuildSummary) => void;
     onOpenDetail: (appId: string) => void;
     onOpenSidebarApp: (app: AppSummary) => void;
+    onOpenFloatingApp: (app: AppSummary) => Promise<void>;
     onLaunchApp: (app: AppSummary) => Promise<void>;
     onQuitApp: (app: AppSummary) => Promise<void>;
     onEditApp: (app: AppSummary) => void;
@@ -44,4 +45,4 @@ export interface AppListProps {
     onOpenSmartApp: (app: AppSummary) => void;
     onResolveApproval: (approvalId: string, decision: CapabilityApprovalDecision) => Promise<void>;
 }
-export declare function AppList({ modelBridge, speechBridge, renderSlot, t, headingId, headingRef, apps, builtins, busyBuiltinId, activeBuilds, loading, speechAvailable, pendingApprovals, onOpenSettings, onOpenInstallModal, onStartCreate, onInstantCreate, onResumeBuild, onOpenDetail, onOpenSidebarApp, onLaunchApp, onQuitApp, onEditApp, onIterateApp, onInstallBuiltin, onOpenSmartApp, onResolveApproval, }: AppListProps): React.JSX.Element;
+export declare function AppList({ modelBridge, speechBridge, renderSlot, t, headingId, headingRef, apps, builtins, busyBuiltinId, activeBuilds, loading, speechAvailable, pendingApprovals, onOpenSettings, onOpenInstallModal, onStartCreate, onInstantCreate, onResumeBuild, onOpenDetail, onOpenSidebarApp, onOpenFloatingApp, onLaunchApp, onQuitApp, onEditApp, onIterateApp, onInstallBuiltin, onOpenSmartApp, onResolveApproval, }: AppListProps): React.JSX.Element;

@@ -67,8 +67,14 @@ function deriveHasMainView(manifest) {
 }
 function resolveDisplayMode(manifest, fallbackForLegacyBundleInstalled = false) {
   const hasMain = deriveHasMainView(manifest);
-  if (!hasMain) return "app";
-  if (manifest.displayMode === "sidebar" || manifest.displayMode === "app" || manifest.displayMode === "both") {
+  if (!hasMain) {
+    if (manifest.displayMode === "floating") return "floating";
+    if (manifest.runtime?.floating?.enabled === true && !manifest.runtime?.tray?.enabled) {
+      return "floating";
+    }
+    return "app";
+  }
+  if (manifest.displayMode === "sidebar" || manifest.displayMode === "app" || manifest.displayMode === "both" || manifest.displayMode === "floating") {
     return manifest.displayMode;
   }
   return fallbackForLegacyBundleInstalled ? "app" : "sidebar";
@@ -153,6 +159,34 @@ function normalizeProvidesConfig(raw) {
     const readOnly = a.readOnly === true;
     const rawRuntimeToolName = typeof a.runtimeToolName === "string" ? a.runtimeToolName.trim() : "";
     const runtimeToolName = rawRuntimeToolName && RUNTIME_TOOL_NAME_PATTERN.test(rawRuntimeToolName) && !RESERVED_RUNTIME_TOOL_NAMES.has(rawRuntimeToolName) ? rawRuntimeToolName : void 0;
+    const uiContexts = Array.isArray(a.uiContexts) ? [
+      ...new Set(
+        a.uiContexts.filter(
+          (ctxVal) => ctxVal === "screenshot" || ctxVal === "file" || ctxVal === "text"
+        )
+      )
+    ] : void 0;
+    let screenshotMeta;
+    if (a.screenshotMeta && typeof a.screenshotMeta === "object" && !Array.isArray(a.screenshotMeta)) {
+      const sm = a.screenshotMeta;
+      const normalizedMeta = {};
+      if (typeof sm.label === "string" && sm.label.trim()) normalizedMeta.label = sm.label.trim();
+      if (typeof sm.description === "string" && sm.description.trim()) {
+        normalizedMeta.description = sm.description.trim();
+      }
+      if (typeof sm.imageParam === "string" && sm.imageParam.trim()) {
+        normalizedMeta.imageParam = sm.imageParam.trim();
+      }
+      if (typeof sm.textParam === "string" && sm.textParam.trim()) {
+        normalizedMeta.textParam = sm.textParam.trim();
+      }
+      if (typeof sm.category === "string" && sm.category.trim()) {
+        normalizedMeta.category = sm.category.trim();
+      }
+      if (Object.keys(normalizedMeta).length > 0) {
+        screenshotMeta = normalizedMeta;
+      }
+    }
     seen.add(name);
     actions.push({
       name,
@@ -169,7 +203,9 @@ function normalizeProvidesConfig(raw) {
       ...typeof a.allowDsh === "boolean" ? { allowDsh: a.allowDsh } : {},
       ...typeof a.allowPlugins === "boolean" ? { allowPlugins: a.allowPlugins } : {},
       ...typeof a.exposeToSelfRuntime === "boolean" ? { exposeToSelfRuntime: a.exposeToSelfRuntime } : {},
-      ...runtimeToolName ? { runtimeToolName } : {}
+      ...runtimeToolName ? { runtimeToolName } : {},
+      ...uiContexts && uiContexts.length > 0 ? { uiContexts } : {},
+      ...screenshotMeta ? { screenshotMeta } : {}
     });
   }
   return actions.length > 0 ? { actions } : void 0;

@@ -378,6 +378,10 @@ function normalizeHotkeyWorkflowSteps(raw: unknown): HotkeyWorkflowStep[] | unde
   return out.length > 0 ? out : undefined
 }
 
+function normalizeHotkeyPreCapture(raw: unknown): 'region' | 'screen' | undefined {
+  return raw === 'region' || raw === 'screen' ? raw : undefined
+}
+
 function normalizeHotkeyBinding(raw: unknown): GlobalHotkeyBinding | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const rec = raw as Record<string, unknown>
@@ -389,6 +393,7 @@ function normalizeHotkeyBinding(raw: unknown): GlobalHotkeyBinding | null {
   const appId = scope === 'system' ? SYSTEM_HOTKEY_APP_ID : rawAppId
   const shortcut = typeof rec.shortcut === 'string' ? rec.shortcut.trim() : ''
   if (!id || !appId || !shortcut) return null
+  const preCapture = normalizeHotkeyPreCapture(rec.preCapture)
   const builtin = rec.builtin === true ? true : undefined
   const defaultShortcut =
     typeof rec.defaultShortcut === 'string' && rec.defaultShortcut.trim()
@@ -406,6 +411,7 @@ function normalizeHotkeyBinding(raw: unknown): GlobalHotkeyBinding | null {
     action: normalizeHotkeyAction(rec.action),
     label: typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : id,
     enabled: rec.enabled !== false,
+    ...(preCapture ? { preCapture } : {}),
     ...(builtin ? { builtin: true } : {}),
     ...(defaultShortcut ? { defaultShortcut } : {}),
     ...(prompt ? { prompt } : {}),
@@ -785,8 +791,14 @@ export class AppRegistry {
 
   /* ---------------- Centralized Global Hotkeys ---------------- */
 
-  private collectManifestDeclaredHotkeys(): Map<string, { defaultShortcut: string }> {
-    const declared = new Map<string, { defaultShortcut: string }>()
+  private collectManifestDeclaredHotkeys(): Map<
+    string,
+    { defaultShortcut: string; preCapture?: 'region' | 'screen' }
+  > {
+    const declared = new Map<
+      string,
+      { defaultShortcut: string; preCapture?: 'region' | 'screen' }
+    >()
     for (const appId of this.listAppIds()) {
       const manifest = this.readManifest(appId)
       if (!manifest) continue
@@ -796,8 +808,12 @@ export class AppRegistry {
           if (!hk || typeof hk.shortcut !== 'string' || !hk.shortcut.trim()) continue
           const hkId = `${manifest.id}:${(hk.id || 'hotkey').trim()}`
           const action = normalizeHotkeyAction(hk.action)
+          const preCapture = normalizeHotkeyPreCapture(hk.preCapture)
           if (action === 'toggle-floating') hasToggleFloating = true
-          declared.set(hkId, { defaultShortcut: hk.shortcut.trim() })
+          declared.set(hkId, {
+            defaultShortcut: hk.shortcut.trim(),
+            ...(preCapture ? { preCapture } : {}),
+          })
         }
       }
       const floatingShortcut = manifest.runtime?.floating?.shortcut?.trim()
@@ -820,10 +836,12 @@ export class AppRegistry {
       seen.add(norm.id)
       const declared = manifestDeclared.get(norm.id)
       if (declared) {
+        const preCapture = norm.preCapture ?? declared.preCapture
         out.push({
           ...norm,
           builtin: true,
           defaultShortcut: norm.defaultShortcut ?? declared.defaultShortcut,
+          ...(preCapture ? { preCapture } : {}),
         })
       } else {
         out.push(norm)
@@ -859,10 +877,13 @@ export class AppRegistry {
     const isBuiltin = prevBinding?.builtin === true || Boolean(manifestDeclared)
     const preservedDefault =
       prevBinding?.defaultShortcut ?? manifestDeclared?.defaultShortcut ?? norm.defaultShortcut
+    const preservedPreCapture =
+      norm.preCapture ?? prevBinding?.preCapture ?? manifestDeclared?.preCapture
     const finalBinding: GlobalHotkeyBinding = {
       ...norm,
       ...(isBuiltin ? { builtin: true } : {}),
       ...(preservedDefault ? { defaultShortcut: preservedDefault } : {}),
+      ...(preservedPreCapture ? { preCapture: preservedPreCapture } : {}),
     }
 
     const conflicts: HotkeyConflictInfo[] = []
@@ -939,6 +960,7 @@ export class AppRegistry {
         const hkId = `${manifest.id}:${(hk.id || 'hotkey').trim()}`
         const action = normalizeHotkeyAction(hk.action)
         const shortcut = hk.shortcut.trim()
+        const preCapture = normalizeHotkeyPreCapture(hk.preCapture)
         declared.push({
           id: hkId,
           scope: 'app',
@@ -949,6 +971,7 @@ export class AppRegistry {
           action,
           label: hk.label?.trim() || `${manifest.name} · ${hk.id || '快捷键'}`,
           enabled: true,
+          ...(preCapture ? { preCapture } : {}),
         })
       }
     }
@@ -976,11 +999,14 @@ export class AppRegistry {
       const existingIdx = indexById.get(candidate.id)
       if (existingIdx !== undefined) {
         const cur = next[existingIdx]!
-        if (!cur.builtin || cur.defaultShortcut !== candidate.defaultShortcut) {
+        const needsPreCaptureSync =
+          candidate.preCapture !== undefined && cur.preCapture !== candidate.preCapture
+        if (!cur.builtin || cur.defaultShortcut !== candidate.defaultShortcut || needsPreCaptureSync) {
           next[existingIdx] = {
             ...cur,
             builtin: true,
             defaultShortcut: candidate.defaultShortcut,
+            ...(candidate.preCapture ? { preCapture: candidate.preCapture } : {}),
           }
           mutated = true
         }
@@ -1203,7 +1229,10 @@ export class AppRegistry {
         version: typeof raw.version === 'string' && raw.version.trim() ? raw.version.trim() : '0.1.0',
         icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : 'icon.svg',
         displayMode:
-          raw.displayMode === 'sidebar' || raw.displayMode === 'app' || raw.displayMode === 'both'
+          raw.displayMode === 'sidebar' ||
+          raw.displayMode === 'app' ||
+          raw.displayMode === 'both' ||
+          raw.displayMode === 'floating'
             ? raw.displayMode
             : undefined,
         hasMainView: typeof raw.hasMainView === 'boolean' ? raw.hasMainView : undefined,
@@ -1594,9 +1623,15 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
     if (
       params.displayMode === 'sidebar' ||
       params.displayMode === 'app' ||
-      params.displayMode === 'both'
+      params.displayMode === 'both' ||
+      params.displayMode === 'floating'
     ) {
-      nextDisplayMode = hasMainView ? params.displayMode : 'app'
+      if (hasMainView) {
+        nextDisplayMode = params.displayMode
+      } else {
+        nextDisplayMode =
+          params.displayMode === 'floating' || nextDisplayMode === 'floating' ? 'floating' : 'app'
+      }
     }
 
     const nextManifest: AppManifestV2 = {
@@ -1895,10 +1930,16 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       manifest.runtime?.floating?.entry ||
       manifest.runtime?.entry ||
       'ui/index.html'
-    const normalizedEntry = rawEntry.replace(/^\/+/, '').replace(/^ui\/+/, '') || 'index.html'
+    const qIdx = rawEntry.indexOf('?')
+    const rawPath = qIdx >= 0 ? rawEntry.slice(0, qIdx) : rawEntry
+    const rawQuery = qIdx >= 0 ? rawEntry.slice(qIdx + 1) : ''
+    const normalizedEntry = rawPath.replace(/^\/+/, '').replace(/^ui\/+/, '') || 'index.html'
     const token = this.getOrCreateToken(manifest.id)
     const base = bridgeHttpUrl.replace(/\/+$/, '')
-    return `${base}/v1/apps/${encodeURIComponent(manifest.id)}/t/${encodeURIComponent(token)}/ui/${normalizedEntry}?embedded=1&floating=1`
+    const params = new URLSearchParams(rawQuery)
+    params.set('embedded', '1')
+    params.set('floating', '1')
+    return `${base}/v1/apps/${encodeURIComponent(manifest.id)}/t/${encodeURIComponent(token)}/ui/${normalizedEntry}?${params.toString()}`
   }
 
   private async resolveSessionCwd(

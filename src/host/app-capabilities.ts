@@ -981,6 +981,10 @@ export class AppCapabilitiesManager {
             runtimeToolName: buildSelfRuntimeToolName(manifest.id, action),
           }
         : {}),
+      ...(action.uiContexts && action.uiContexts.length > 0
+        ? { uiContexts: [...action.uiContexts] }
+        : {}),
+      ...(action.screenshotMeta ? { screenshotMeta: { ...action.screenshotMeta } } : {}),
       online: action.mode === 'headless' ? true : wsOnline,
     }
   }

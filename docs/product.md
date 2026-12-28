@@ -28,14 +28,18 @@ APP 中心是 macOS DSH Desktop 的左侧栏插件，用来发现、创建、安
 - **版本化可视化引导（`CURRENT_ONBOARDING_VERSION = 3`）**：
   - 首次进入或插件引导版本升级时自动触发（升级时预填旧配置），也可在设置中心随时重开。
   - 可视化向导：① 选择普通/专业协作模式；② 直观配置 **Better PTC**（默认 `app-center-only`）与 **Better Ask**（默认 `app-center-only`）的运行时生效范围（热切换免重启），并展示已预装的官方 **GenUI（`@changfenhuang/dsh-genui`）** 交互式图表能力说明。
-- **内置精品旗舰应用（`builtin-apps/`，v2.1.0）**：
-  - 首页推荐区一键安装与无损版本升级（保留用户 `vault/`、`library/`、`data/`），默认 `sidebar` 即装即用：
-    - **随记（`knowledge-studio`，v2.1.0）**：基于 `@deepseek-ai/dsh-app-ui`（含左右可拖拽 `ResizablePanel`）+ `@changfenhuang/dsh-genui/embed` 的 **100% 原生 Obsidian Markdown Vault**（无需专有 `index.json`，支持直接打开/切换本机任意现有 Obsidian 工作区文件夹，不侵入 `.obsidian/` 与 `.trash/`）；极简清爽左侧栏 + 顶部默认 **「主页」**（统一输入/文件拖入中心 + 宽敞交互式知识关系图谱；主页下右侧自动进入全局对话，切到具体笔记自动带入笔记上下文，彻底消除「当前笔记 / 全局」混乱切页）；支持万能拖入（常见格式纯直连 LLM，未知复杂文件落盘自动交隐藏标签 Agent 解析入库）、笔记拖拽或划词「丢给右侧 AI」、纯 TS `.docx`/`.pptx` 导出，以及 Helper 托管的 **All-in-One 悬浮胶囊**（`Alt+Space` 呼出，支持直接拖入文件、点击/按住 Helper 语音与自动意图分流 + 保存前显式确认）。
-    - **论文阅读（`paper-reader`，v2.1.0）**：基于 `@deepseek-ai/dsh-app-ui`（含右侧可拖拽 `ResizablePanel`）+ `@changfenhuang/dsh-genui/embed` 的离线 PDF.js + KaTeX 学术阅读器；采用**全屏书架首页**（展示自动生成中文标题、核心摘要、亮点与可点击主题标签过滤），翻译/自动摘要/自动标签 **100% 严格纯直连 LLM API（零会话创建）**；阅读页支持全文档统一 **适应页宽（`fit-width`）** 缩放、**双模式「框选 / 选择」（默认 `框选`）在左右双栏同步生效且自动匹配语义区域（段落/表格/公式/图注，结构化注入上下文而非盲目截图）**、高分原样保留复杂表格与大型展示公式并配合**无碰撞纵向排布**与条件词翻译，以及右侧带持久化历史切换、`[p.N]` 跳转与 GenUI 交互图表的 `AgentOutputView` 问答面板。
+- **内置 6 款精品旗舰应用（`builtin-apps/`）**：
+  - 首页推荐区提供 6 款应用的定制微缩预览、一键安装与无损版本升级（保留用户 `vault/`、`library/`、`data/`），默认 `sidebar` 即装即用：
+    - **随记（`knowledge-studio`，v2.2.0）**：100% 原生 Obsidian Markdown Vault（支持直接打开/切换本机任意现有 Obsidian 文件夹，零 `.obsidian/` 侵入）、主页万能输入与交互式关系图谱、可拖拽分栏、GenUI 交互图表、纯 TS `.docx`/`.pptx` 导出与 Helper 悬浮胶囊（`Alt+Space`），并对外暴露 `searchNotes`、`openNote` 与支持截图快存的 `saveNote`（「一键入随记」）。
+    - **论文阅读（`paper-reader`，v2.4.0）**：全屏论文书架 + Hugging Face / arXiv 新论文发现、100% 严格纯直连 LLM 保留排版双语翻译（表格/复杂公式高分保真与防重叠排布）、双侧默认「框选」语义问答、「交给 DSH 复现/研究」委派工作流及支持截图入书架的 `addPaper`（「识别论文入书架」）。
+    - **执行悬浮窗（`live-island`，v1.0.0）**：DSH 桌面三态灵动悬浮窗（`compact` 进度环胶囊 / `peek` 节点推进自动弹出、悬停暂停 10 秒自动收起 / `expanded` 多会话 Timeline 任务树全景 + DSH 同款快捷指令栏，支持直接新建可见 DSH 主会话或对运行中会话插话/排队）与侧栏总控台（`Alt+Shift+I`）。
+    - **智能截图（`snap-pilot`，v1.0.0，`displayMode: "floating"`，默认 `cuaPolicy: "allow_always"`）**：支持声明式 `preCapture` 零闪屏直达区域/全屏截图、高 DPI Canvas 标注/裁切/马赛克打码与置顶贴图模式；截图页直达开放式跨插件/APP 快捷动作栏（动态接入「随记」「论文阅读」「智流」与宿主插件注册的动作）以及 OCR、表格提 CSV、视觉翻译、飞书任务整理、CUA 按图续做与一句话指令（`Alt+Shift+S` / `Alt+Shift+A`）。
+    - **智流（`flow-pilot`，v1.0.0，默认 `cuaPolicy: "allow_always"`）**：基于共享 `@deepseek-ai/dsh-app-ui` DAG 引擎的可视化并行步骤编排（`cua` / `agent` / `app-action` / `confirm` 人工确认断点）与纯 LLM 一句话生成流程，内置开箱配方，支持 DSH 定时巡检、CSV 逐行批处理（失败行一键重试）与运行中悬浮接管条（`Alt+Shift+F`），并接入截图快捷动作栏（`runWorkflow`「传给智流」）。
+    - **实战演练（`rehearsal-coach`，v1.0.0，默认 `cuaPolicy: "allow_always"`）**：覆盖模拟面试、PPT/Keynote 演讲彩排（支持 CUA 实时跟随翻页计时与按页追问）与高难度汇报/英语谈判，结合 Helper 零弹窗语音与 DSH 远程 TTS 即时打断、演后 GenUI 五维评分卡与一键存入随记，配套全屏演讲悬浮提词条（`Alt+Shift+R`）。
 - **外部 APP 多源安装（`InstallAppModal`）**：支持 **GitHub**、**npm**、**本地压缩包**（`.zip` / `.tar.gz` / `.tgz`，严格防 zip-slip）与 **本地文件夹** 两步预览安装及更新检查。
 - **极速 Creation Studio 与原位速改**：采用 **Fast-Track 智能闸门** 与预置 TS + Git 草稿工程，统一由 `@deepseek-ai/dsh-app-ui` 的 `AgentOutputView` 驱动构建流，默认关闭耗时自动校验（`skipSelfVerify` 默认开启）。
 - **独立设置中心**：集中管理协作模式、**全局 APP 模型与 API 并发配置**（主模型默认 `DeepSeek Flash · High`、辅助模型默认 `DeepSeek Flash · Low`、**全局 API 最大并发数默认 `20`** 含实时队列状态与恢复默认）、**权限与 Helper 状态**（安装/启动 Helper、麦克风/辅助功能状态）、**集中式全局快捷键管理**（按键录制、启用/禁用与冲突警告）、**插件能力范围**（Better PTC / Better Ask 作用域开关 + 官方 `@changfenhuang/dsh-genui` 状态说明）、重开引导、远程 STT/TTS 一键同步、默认 `cua` 策略、自动排障与目录直达。
-- **高风险权限内联审批**：当 APP 请求桌面自动化（`cua`）且策略为 `ask` 时，在 APP 中心顶部横幅或独立原生审批浮窗弹出审批卡片（允许一次 / 始终允许 / 拒绝，60 秒超时）。
+- **高风险权限内联审批与单应用 CUA 策略配置**：凡声明 `capabilities.cua === true` 的应用，应用详情页「跨应用与 DSH 权限」主区域直接提供消费级 **桌面控制权限 (CUA)** 三态配置（`始终允许` / `每次询问` / `拒绝`，实时持久化至 `app.json` `permissions.cuaPolicy`）；当策略为 `ask` 且 APP 请求桌面自动化时，在 APP 中心顶部横幅或独立原生审批浮窗弹出审批卡片（允许一次 / 始终允许 / 拒绝，60 秒超时）。
 
 ## 两种用户模式
 
@@ -49,7 +53,7 @@ APP 中心是 macOS DSH Desktop 的左侧栏插件，用来发现、创建、安
 
 ## 当前范围边界
 
-- **已实现**：macOS（`darwin`）DSH Desktop 插件完整链路、单一常驻 Helper 与零 TCC 用户 `.app`、集中全局快捷键与 Helper 悬浮胶囊、可复用 UI 包 `@deepseek-ai/dsh-app-ui`（含可拖拽分栏 `ResizablePanel`）与官方 `@changfenhuang/dsh-genui` 交互图表集成、严格两层 AI 分流（纯直连 LLM vs 隐藏标签会话）、3 种展示形态与融合式 34px 侧栏原位速改、外部多源安装与更新、内置旗舰应用 v2.1.0（随记、论文阅读）、Onboarding v3 与动态作用域控制、双语 UI（简体中文 / English）。
+- **已实现**：macOS（`darwin`）DSH Desktop 插件完整链路、单一常驻 Helper 与零 TCC 用户 `.app`、集中全局快捷键（含声明式 `preCapture`）与 Helper 悬浮胶囊、可复用 UI 包 `@deepseek-ai/dsh-app-ui`（含可拖拽分栏 `ResizablePanel` 与共享 `WorkflowDagCanvas` / `runWorkflowDag` DAG 编排底座）与官方 `@changfenhuang/dsh-genui` 交互图表集成、严格两层 AI 分流（纯直连 LLM vs 隐藏标签会话）、屏幕捕获/剪贴板与开放截图快捷动作协议、实时多会话 Timeline 总控与快捷指令、4 种展示形态（含纯悬浮 `floating`）与融合式 34px 侧栏原位速改、应用详情 CUA 权限直显配置、外部多源安装与更新、内置 6 款旗舰应用（随记、论文阅读、执行悬浮窗、智能截图、智流、实战演练）、Onboarding v3 与动态作用域控制、双语 UI（简体中文 / English）。
 - **暂不包含**：Windows / Linux / 普通 Web 客户端、Developer ID 正式签名与 Apple 公证、在线公开商店索引、跨设备云同步。
 
 ## 名称与语言

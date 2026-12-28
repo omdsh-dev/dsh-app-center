@@ -138,7 +138,10 @@ export function readBuiltinAppManifest(
       version: typeof raw.version === 'string' && raw.version.trim() ? raw.version.trim() : '1.0.0',
       icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : 'icon.svg',
       displayMode:
-        raw.displayMode === 'sidebar' || raw.displayMode === 'app' || raw.displayMode === 'both'
+        raw.displayMode === 'sidebar' ||
+        raw.displayMode === 'app' ||
+        raw.displayMode === 'both' ||
+        raw.displayMode === 'floating'
           ? raw.displayMode
           : undefined,
       hasMainView: typeof raw.hasMainView === 'boolean' ? raw.hasMainView : undefined,
@@ -191,6 +194,10 @@ export function listBuiltinApps(registry: AppRegistry): BuiltinAppCatalogItem[] 
     const hasMainView = deriveHasMainView(manifest)
     const suggestedDisplayMode = resolveDisplayMode(manifest, false)
     const { iconSvg, iconDataUrl } = readBuiltinIconPreview(dir, manifest.icon)
+    const primaryShortcut =
+      manifest.runtime?.floating?.shortcut?.trim() ||
+      manifest.runtime?.hotkeys?.[0]?.shortcut?.trim() ||
+      undefined
     const installedVersion = installedManifest?.version
     const hasUpdate = Boolean(
       installedManifest && compareSemver(manifest.version, installedVersion ?? '0.0.0') > 0,
@@ -206,6 +213,7 @@ export function listBuiltinApps(registry: AppRegistry): BuiltinAppCatalogItem[] 
       icon: manifest.icon,
       iconSvg,
       iconDataUrl,
+      ...(primaryShortcut ? { primaryShortcut } : {}),
       capabilities: normalizeCapabilities(manifest.capabilities),
       hasMainView,
       suggestedDisplayMode,
@@ -301,20 +309,23 @@ export function installBuiltinApp(
   }
 
   const hasMainView = deriveHasMainView(srcManifest)
+  const defaultResolvedMode = resolveDisplayMode(srcManifest, false)
   const requestedMode = options?.displayMode
   let displayMode: AppDisplayMode
   if (!hasMainView) {
-    displayMode = 'app'
+    displayMode =
+      defaultResolvedMode === 'floating' || requestedMode === 'floating' ? 'floating' : 'app'
   } else if (
     requestedMode === 'sidebar' ||
     requestedMode === 'app' ||
-    requestedMode === 'both'
+    requestedMode === 'both' ||
+    requestedMode === 'floating'
   ) {
     displayMode = requestedMode
   } else if (options?.preserveDisplayMode && existing?.displayMode) {
     displayMode = existing.displayMode
   } else {
-    displayMode = resolveDisplayMode(srcManifest, false)
+    displayMode = defaultResolvedMode
   }
 
   const now = new Date().toISOString()

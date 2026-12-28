@@ -56,6 +56,15 @@ import {
 } from './ResizableLayout'
 import { TimelineView, parseTimelineData, type TimelineViewProps } from './TimelineView'
 import { VoiceButton, type VoiceButtonProps } from './VoiceButton'
+import { WorkflowDagCanvas, type WorkflowDagCanvasProps } from './WorkflowDagCanvas'
+import {
+  addChildNodeToDag,
+  addParallelBranchToDag,
+  computeDagLayout,
+  linearStepsToDagGraph,
+  removeNodeFromDag,
+  runWorkflowDag,
+} from './workflow-dag'
 
 export interface MountedWidgetHandle<P> {
   update: (nextProps: P) => void
@@ -142,6 +151,13 @@ export function mountResizablePanel(
   return mountComponent(container, ResizablePanel, props)
 }
 
+export function mountWorkflowDagCanvas(
+  container: HTMLElement,
+  props: WorkflowDagCanvasProps,
+): MountedWidgetHandle<WorkflowDagCanvasProps> {
+  return mountComponent(container, WorkflowDagCanvas, props)
+}
+
 export function injectStyles(cssText: string, id = 'dsh-app-ui-styles'): HTMLStyleElement | null {
   if (typeof document === 'undefined') return null
   const existing = document.getElementById(id) as HTMLStyleElement | null
@@ -169,7 +185,14 @@ export const DSHAppUI = {
   mountMarkdownRich,
   mountVoiceButton,
   mountResizablePanel,
+  mountWorkflowDagCanvas,
   injectStyles,
+  computeDagLayout,
+  runWorkflowDag,
+  linearStepsToDagGraph,
+  addParallelBranchToDag,
+  addChildNodeToDag,
+  removeNodeFromDag,
   parseRichMarkdown,
   parseInlineTokens,
   extractVisualFences,
@@ -208,6 +231,7 @@ export const DSHAppUI = {
     VoiceButton,
     ResizablePanel,
     ResizeHandle,
+    WorkflowDagCanvas,
   },
 }
 

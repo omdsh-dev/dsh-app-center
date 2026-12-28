@@ -284,6 +284,16 @@ export const CSS = `
   font: inherit;
   font-size: 12.5px;
   outline: none;
+  box-shadow: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.dsh-app-center-search-input:focus,
+.dsh-app-center-search-input:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
 }
 
 .dsh-app-center-search-input::placeholder {
@@ -937,7 +947,17 @@ export const CSS = `
   resize: none;
   overflow-y: auto;
   outline: none;
+  box-shadow: none;
+  appearance: none;
+  -webkit-appearance: none;
   caret-color: var(--dsw-alias-state-business-primary);
+}
+
+.dsh-app-center-textarea:focus,
+.dsh-app-center-textarea:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
 }
 
 .dsh-app-center-textarea-docked {
@@ -1593,8 +1613,10 @@ export const CSS = `
 .dsh-app-center-chip {
   display: inline-flex;
   align-items: center;
-  height: 21px;
-  padding: 0 8px;
+  min-height: 21px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 2px 8px;
   border-radius: 999px;
   border: 0;
   background: var(--ui-bg-subtle);
@@ -4378,6 +4400,27 @@ export const CSS = `
   flex-direction: column;
   gap: 11px;
   padding: 15px 16px 15px;
+  min-width: 0;
+}
+
+.dsh-app-center-builtin-highlights {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  min-width: 0;
+}
+
+.dsh-app-center-builtin-highlights .dsh-app-center-chip {
+  display: inline-block;
+  max-width: 100%;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 9px;
+  line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .dsh-app-center-builtin-foot {
@@ -4601,6 +4644,378 @@ export const CSS = `
   width: 86%;
   border-radius: 3px;
   background: var(--ui-accent-soft);
+}
+
+/* Built-in Preview: Live Island */
+.dsh-app-center-mini-builtin-island {
+  width: 248px;
+  max-width: 100%;
+  height: 86px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ui-bg-base);
+  box-shadow: 0 0 0 1px var(--ui-line-hairline), 0 6px 14px -6px color-mix(in srgb, var(--ui-ink-1) 12%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dsh-app-center-mini-island-pill {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+}
+
+.dsh-app-center-mini-island-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+  flex-shrink: 0;
+}
+
+.dsh-app-center-mini-island-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dsh-app-center-mini-island-track {
+  height: 5px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--ui-bg-subtle);
+  overflow: hidden;
+}
+
+.dsh-app-center-mini-island-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ui-accent);
+}
+
+.dsh-app-center-mini-island-fill-alt {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ui-success);
+}
+
+.dsh-app-center-mini-island-cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 6px 3px 8px;
+  border-radius: 7px;
+  background: var(--ui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+}
+
+.dsh-app-center-mini-island-cmd-text {
+  font-size: 9.5px;
+  color: var(--ui-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Built-in Preview: Snap Pilot */
+.dsh-app-center-mini-builtin-snap {
+  width: 248px;
+  max-width: 100%;
+  height: 86px;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--ui-bg-base);
+  box-shadow: 0 0 0 1px var(--ui-line-hairline), 0 6px 14px -6px color-mix(in srgb, var(--ui-ink-1) 12%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dsh-app-center-mini-snap-canvas {
+  flex: 1;
+  border-radius: 7px;
+  background: var(--ui-bg-subtle);
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dsh-app-center-mini-snap-crop {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  border: 1px dashed var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 6%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  box-sizing: border-box;
+}
+
+.dsh-app-center-mini-snap-pin {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+  color: var(--ui-bg-base);
+  font-size: 8.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dsh-app-center-mini-snap-pin-b {
+  background: var(--ui-success);
+}
+
+.dsh-app-center-mini-snap-rect {
+  width: 56px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+
+.dsh-app-center-mini-snap-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dsh-app-center-mini-snap-prompt {
+  flex: 1;
+  min-width: 0;
+  font-size: 9px;
+  color: var(--ui-ink-3);
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--ui-bg-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Built-in Preview: Flow Pilot */
+.dsh-app-center-mini-builtin-flow {
+  width: 248px;
+  max-width: 100%;
+  height: 86px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ui-bg-base);
+  box-shadow: 0 0 0 1px var(--ui-line-hairline), 0 6px 14px -6px color-mix(in srgb, var(--ui-ink-1) 12%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dsh-app-center-mini-flow-cua {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--ui-accent);
+}
+
+.dsh-app-center-mini-flow-chain {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dsh-app-center-mini-flow-node {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 7px;
+  border-radius: 7px;
+  background: var(--ui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dsh-app-center-mini-flow-node-active {
+  background: var(--ui-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 28%, transparent);
+}
+
+.dsh-app-center-mini-flow-tag {
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--ui-ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsh-app-center-mini-flow-link {
+  width: 10px;
+  height: 1.5px;
+  background: var(--ui-line-strong);
+  flex-shrink: 0;
+}
+
+/* Built-in Preview: Rehearsal Coach */
+.dsh-app-center-mini-builtin-rehearsal {
+  width: 248px;
+  max-width: 100%;
+  height: 86px;
+  border-radius: 10px;
+  background: var(--ui-bg-base);
+  box-shadow: 0 0 0 1px var(--ui-line-hairline), 0 6px 14px -6px color-mix(in srgb, var(--ui-ink-1) 12%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 74px;
+  overflow: hidden;
+}
+
+.dsh-app-center-mini-rehearsal-slide {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dsh-app-center-mini-rehearsal-coach {
+  padding: 7px 8px;
+  border-left: 1px solid var(--ui-line-hairline);
+  background: var(--ui-bg-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dsh-app-center-mini-rehearsal-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+}
+
+.dsh-app-center-mini-rehearsal-wave span {
+  width: 3px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+}
+
+.dsh-app-center-mini-rehearsal-radar {
+  display: block;
+}
+
+.dsh-app-center-mini-radar-grid {
+  fill: none;
+  stroke: var(--ui-line-strong);
+  stroke-width: 1;
+}
+
+.dsh-app-center-mini-radar-shape {
+  fill: var(--ui-accent-soft);
+  stroke: var(--ui-accent);
+  stroke-width: 1.4;
+}
+
+/* Built-in Install Mode Dialog */
+.dsh-app-center-install-mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 4px;
+}
+
+.dsh-app-center-install-mode-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+  color: var(--ui-ink-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.dsh-app-center-install-mode-option:hover {
+  background: var(--ui-bg-hover);
+}
+
+.dsh-app-center-install-mode-option[data-selected='true'] {
+  background: var(--ui-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--ui-accent);
+}
+
+.dsh-app-center-install-mode-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--ui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+  color: var(--ui-ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dsh-app-center-install-mode-option[data-selected='true'] .dsh-app-center-install-mode-icon {
+  color: var(--ui-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 26%, transparent);
+}
+
+.dsh-app-center-install-mode-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dsh-app-center-install-mode-title {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ui-ink-1);
+}
+
+.dsh-app-center-install-mode-desc {
+  font-size: 12px;
+  color: var(--ui-ink-3);
+}
+
+.dsh-app-center-install-mode-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-accent);
+  flex-shrink: 0;
 }
 
 /* ---- Install & Edit Modals ---- */
@@ -5204,6 +5619,12 @@ export const CSS = `
   background: var(--ui-success-soft);
   color: var(--ui-success);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-success) 18%, transparent);
+}
+
+.dsh-app-center-row-badge[data-tone='warning'] {
+  background: var(--ui-warn-soft);
+  color: var(--ui-warn);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-warn) 22%, transparent);
 }
 
 /* ---- Collapsible Capability Summary Rows ---- */
@@ -8533,6 +8954,121 @@ export const CSS = `
   background: transparent;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Shared @deepseek-ai/dsh-app-ui WorkflowDagCanvas compact mode (100% theme tokens) */
+.dsh-app-center-hotkey-dag-wrap {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.dsh-app-center-page .dui-dag-compact {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dsh-app-center-page .dui-dag-compact-connector {
+  color: var(--dui-ink-4);
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.dsh-app-center-page .dui-dag-compact-col {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dsh-app-center-page .dui-dag-compact-col[data-parallel='true'] {
+  padding: 3px 5px;
+  border-radius: var(--dui-radius-sm);
+  background: var(--dui-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+}
+
+.dsh-app-center-page .dui-dag-compact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 210px;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  color: var(--dui-ink-1);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  text-align: left;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease), box-shadow var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dsh-app-center-page .dui-dag-compact-chip[data-selected='true'] {
+  background: var(--dui-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--dui-accent);
+}
+
+.dsh-app-center-page .dui-dag-compact-chip[data-disabled='true'] {
+  opacity: 0.52;
+}
+
+.dsh-app-center-page .dui-dag-compact-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dui-ink-3);
+  flex-shrink: 0;
+}
+
+.dsh-app-center-page .dui-dag-compact-chip[data-tone='accent'] .dui-dag-compact-icon {
+  color: var(--dui-accent);
+}
+
+.dsh-app-center-page .dui-dag-compact-chip[data-tone='success'] .dui-dag-compact-icon {
+  color: var(--dui-success);
+}
+
+.dsh-app-center-page .dui-dag-compact-chip[data-tone='warn'] .dui-dag-compact-icon {
+  color: var(--dui-warn);
+}
+
+.dsh-app-center-page .dui-dag-compact-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-app-center-page .dui-dag-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--dui-line-2);
+  flex-shrink: 0;
+}
+
+.dsh-app-center-page .dui-dag-status-dot[data-status='running'] {
+  background: var(--dui-accent);
+}
+
+.dsh-app-center-page .dui-dag-status-dot[data-status='waiting'] {
+  background: var(--dui-warn);
+}
+
+.dsh-app-center-page .dui-dag-status-dot[data-status='done'] {
+  background: var(--dui-success);
+}
+
+.dsh-app-center-page .dui-dag-status-dot[data-status='error'] {
+  background: var(--dui-danger);
 }
 
 @media (max-width: 760px) {

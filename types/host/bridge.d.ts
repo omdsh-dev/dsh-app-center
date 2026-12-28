@@ -1,4 +1,4 @@
-import { type AppModelRole, type AppModelsState, type BridgeStatusInfo, type CapabilityInvokeOptions, type CapabilityInvokeResult, type ContextInjectionRecord, type DelegatedSessionInfo, type ExposedCapabilityInfo, type ExtractedPtcSubCall, type ExtractedSessionMessage, type ExtractedToolTrace, type GlobalHotkeyBinding, type HotkeyCollectedImage, type HotkeyRunState, type HotkeyWorkflowStepKind, type LlmQueueStats, type ModelCatalogPayload, type ModelSelectionChoice, type PendingNavIntent } from '../shared/types.js';
+import { type AppModelRole, type AppModelsState, type BridgeStatusInfo, type CapabilityInvokeOptions, type CapabilityInvokeResult, type ContextInjectionRecord, type DelegatedSessionInfo, type ExposedCapabilityInfo, type ExtractedPtcSubCall, type ExtractedSessionMessage, type ExtractedToolTrace, type GlobalHotkeyBinding, type HostScreenshotActionSpec, type HotkeyCollectedImage, type HotkeyRunState, type HotkeyWorkflowStepKind, type LlmQueueStats, type ModelCatalogPayload, type ModelSelectionChoice, type PendingNavIntent } from '../shared/types.js';
 import type { DelegateSessionInput } from './app-capabilities.js';
 import { type LiveActivityTracker } from './live-activity.js';
 import type { HelperManager } from './helper-manager.js';
@@ -175,13 +175,32 @@ export declare class CapabilityBridge {
     private readonly pendingPanelQuestions;
     private readonly rememberedPanelQuestions;
     private readonly hotkeyRuns;
+    private readonly hostScreenshotActions;
+    private readonly sessionPromptTitleCache;
+    private readonly liveTimelineDebounceTimers;
     private disposeQuestionListener;
+    private disposeLiveTimelineListener;
     private server;
     private boundPort;
     private startedAt;
     private stopped;
     constructor(ctx: DshHostContext, registry: AppRegistry, permissions: PermissionManager, options?: CapabilityBridgeOptions);
     setCapabilitiesProvider(provider: BridgeCapabilitiesProvider | null): void;
+    registerHostScreenshotAction(spec: HostScreenshotActionSpec): () => void;
+    listHostScreenshotActions(): HostScreenshotActionSpec[];
+    private scheduleLiveTimelineBroadcast;
+    private attachLiveTimelineBroadcastListener;
+    private saveCapturedImageToApp;
+    private extractTimelineFromProjection;
+    private computeTimelineTaskStats;
+    private toIsoStringOrUndefined;
+    private toEpochMs;
+    private isRawSessionIdTitle;
+    private pickHumanSessionTitle;
+    private resolveFirstUserPromptTitle;
+    private buildLiveSessionsPayload;
+    private listScreenshotActionsForApp;
+    private invokeScreenshotActionForApp;
     private resolveDelegationCwd;
     delegateSessionForApp(appId: string, opts: DelegateSessionInput): Promise<DelegatedSessionInfo>;
     openDshSession(sessionId: string, appId?: string, meta?: {
@@ -229,7 +248,12 @@ export declare class CapabilityBridge {
     start(): Promise<BridgeStatusInfo>;
     broadcastToApp(appId: string, payload: Record<string, unknown>): number;
     private buildFloatingPanelOptions;
-    openAppFloating(appId: string, overrides?: Parameters<CapabilityBridge['buildFloatingPanelOptions']>[1]): Promise<{
+    private computePreCaptureWindowBounds;
+    private resolvePrimaryAppPreCapture;
+    private runPreCaptureAndOpenFloating;
+    openAppFloating(appId: string, overrides?: Parameters<CapabilityBridge['buildFloatingPanelOptions']>[1] & {
+        skipPreCapture?: boolean;
+    }): Promise<{
         ok: boolean;
         visible: boolean;
     }>;

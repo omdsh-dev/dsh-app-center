@@ -1,0 +1,570 @@
+/**
+ * Unit & integration tests for 实战演练 (`rehearsal-coach` v1.0.0).
+ *
+ * Covers:
+ *   1. WPM & filler-word analyzer (ZH / EN / bilingual) + micro-coach hints
+ *   2. Slide outline parser & visual slide-change detector
+ *   3. Scorecard JSON normalizer & Obsidian Markdown report exporter
+ *   4. Session persistence helpers (round-trip + screenshot stripping)
+ *   5. `handlers/list-reports.mjs` headless subprocess execution
+ */
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { deflateRawSync } from 'node:zlib'
+import {
+  analyzeSpeechTurn,
+  buildObsidianReportMarkdown,
+  computeLiveMicroHint,
+  computeVisualFingerprint,
+  detectSlideChange,
+  extractTalkingPoints,
+  formatSecondsMmSs,
+  normalizeScorecardJson,
+  parseSessionsPayload,
+  parseSlideOutline,
+  serializeSessionsPayload,
+  splitFillerHighlights,
+  updateCoveredTalkingPoints,
+} from '../src/analytics.ts'
+import { buildCoachSystemPrompt } from '../src/coach-engine.ts'
+import { parseDocxBytes, parsePptxBytes } from '../src/pptx-parser.ts'
+import {
+  cloneDefaultStrategies,
+  deleteStrategyById,
+  parseStrategiesPayload,
+  resolveActiveStrategy,
+  serializeStrategiesPayload,
+  upsertStrategy,
+} from '../src/strategies.ts'
+
+const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const HANDLER_PATH = join(APP_ROOT, 'handlers', 'list-reports.mjs')
+
+test('analyzeSpeechTurn computes Chinese WPM, filler counts, and pacing status', () => {
+  const sample = '嗯，那个，我们上个季度重构了核心消息队列，然后把 P99 延迟从 320 毫秒降到了 85 毫秒，就是说稳定性提升很明显。'
+  const metrics = analyzeSpeechTurn(sample, 18, 'zh')
+
+  assert.ok(metrics.wordCount > 30, 'should count CJK chars and alphanumeric tokens')
+  assert.ok(metrics.wpm >= 100 && metrics.wpm <= 260, `expected realistic WPM, got ${metrics.wpm}`)
+  assert.equal(metrics.fillerCount, 4, 'should detect 嗯, 那个, 然后, 就是说')
+  assert.deepEqual(
+    metrics.fillerMatches.map((m) => m.word).sort(),
+    ['嗯', '就是说', '然后', '那个'].sort(),
+  )
+
+  const highlighted = splitFillerHighlights(sample)
+  assert.ok(highlighted.some((s) => s.isFiller && s.text === '嗯'))
+  assert.ok(highlighted.some((s) => s.isFiller && s.text === '就是说'))
+})
+
+test('analyzeSpeechTurn supports English & bilingual pacing detection', () => {
+  const enFast =
+    'Um basically we redesigned the ingestion pipeline and cut tail latency by forty percent while scaling throughput across twelve regions without downtime and you know keeping costs flat across all tenants'
+  const metrics = analyzeSpeechTurn(enFast, 8, 'en')
+  assert.equal(metrics.pacingStatus, 'fast')
+  assert.ok(metrics.fillerCount >= 3, 'should detect um, basically, you know')
+
+  const hint = computeLiveMicroHint({
+    recordingSec: 112,
+    lastTurnMetrics: metrics,
+    mode: 'interview',
+  })
+  assert.ok(hint.includes('1分52秒'), `expected over-time hint, got: ${hint}`)
+  assert.equal(formatSecondsMmSs(125), '02:05')
+})
+
+test('parseSlideOutline parses --- dividers, headings, durations, bullets, and notes', () => {
+  const md = [
+    '## 第1页：背景与核心痛点 (45s)',
+    '- 工具碎片化导致上下文频繁丢失',
+    '- 语音与演示画面缺少协同',
+    '备注：开场先抛一个真实翻车案例',
+    '---',
+    '## 第2页：技术方案 (2min)',
+    '1. Helper 零弹窗录音',
+    '2. CUA 实时跟踪翻页节奏',
+    'Notes: Highlight zero-TCC user bundle design',
+  ].join('\n')
+
+  const slides = parseSlideOutline(md)
+  assert.equal(slides.length, 2)
+  assert.equal(slides[0].title, '背景与核心痛点 (45s)')
+  assert.equal(slides[0].targetSec, 45)
+  assert.equal(slides[0].bullets.length, 2)
+  assert.ok(slides[0].notes.includes('真实翻车案例'))
+
+  assert.equal(slides[1].targetSec, 120)
+  assert.equal(slides[1].bullets.length, 2)
+  assert.ok(slides[1].notes.includes('zero-TCC'))
+
+  const points = extractTalkingPoints(md, slides)
+  assert.equal(points.length, 2)
+  const updated = updateCoveredTalkingPoints(points, [
+    {
+      id: 'u1',
+      role: 'user',
+      text: '今天先讲背景与核心痛点，主要是工具碎片化导致上下文频繁丢失。',
+      timestamp: new Date().toISOString(),
+    },
+  ])
+  assert.equal(updated[0].covered, true)
+  assert.equal(updated[1].covered, false)
+
+  // Ensure Markdown headings (# ...) are stripped from non-slide talking points checklist
+  const resumeMd = [
+    '# 核心经历摘要',
+    '## 重点项目',
+    '- 主导工作台重构，首屏加载耗时降低 48%',
+    '- 设计多源插件隔离机制，保障跨应用零阻塞',
+  ].join('\n')
+  const resumePoints = extractTalkingPoints(resumeMd)
+  assert.equal(resumePoints.length, 2)
+  assert.ok(!resumePoints.some((p) => p.text.includes('核心经历摘要') || p.text.includes('重点项目')))
+  assert.ok(resumePoints[0].text.includes('首屏加载耗时降低 48%'))
+})
+
+test('detectSlideChange distinguishes identical frames from changed slides', () => {
+  const header = 'data:image/png;base64,' + 'A'.repeat(120)
+  const frameA = header + 'ABCDEFGHIJ0123456789'.repeat(80)
+  const frameASame = header + 'ABCDEFGHIJ0123456789'.repeat(80)
+  const frameB = header + 'ZYXWVUTSRQ9876543210'.repeat(80)
+
+  const fpA = computeVisualFingerprint(frameA)
+  assert.equal(fpA.length, 48)
+
+  const first = detectSlideChange(null, frameA)
+  assert.equal(first.changed, true)
+
+  const same = detectSlideChange(first.fingerprint, frameASame)
+  assert.equal(same.changed, false)
+  assert.equal(same.diffRatio, 0)
+
+  const shifted = detectSlideChange(first.fingerprint, frameB)
+  assert.equal(shifted.changed, true)
+  assert.ok(shifted.diffRatio >= 0.8, `expected high diff ratio, got ${shifted.diffRatio}`)
+})
+
+test('normalizeScorecardJson and buildObsidianReportMarkdown produce clean structured output', () => {
+  const turns = [
+    {
+      id: 'c1',
+      role: 'coach',
+      text: '请介绍你在高并发架构中的最难一次排障经历。',
+      timestamp: '2026-12-27T08:00:00.000Z',
+    },
+    {
+      id: 'u1',
+      role: 'user',
+      text: '嗯，我们排查过一次连接池耗尽问题，通过分桶限流和超时熔断把错误率从 4.2% 压回到 0.05%。',
+      timestamp: '2026-12-27T08:00:40.000Z',
+      metrics: analyzeSpeechTurn(
+        '嗯，我们排查过一次连接池耗尽问题，通过分桶限流和超时熔断把错误率从 4.2% 压回到 0.05%。',
+        20,
+        'zh',
+      ),
+    },
+  ]
+
+  const scorecard = normalizeScorecardJson(
+    {
+      overallScore: 108, // intentionally out of bounds to test clamping
+      dimensions: {
+        logic: 88,
+        depth: 84,
+        conciseness: 79,
+        pacing: 86,
+        adaptability: 82,
+      },
+      summary: '排障链路清晰，量化结果有说服力。',
+      strengths: ['故障定位逻辑扎实', '给出明确降幅指标'],
+      weaknesses: ['未说明预防复发的长效监控机制'],
+      actionItems: ['补充复盘后的告警阈值与压测常态化方案'],
+      turnEvaluations: [
+        {
+          turnId: 'u1',
+          score: 86,
+          strengths: ['结果导向清晰'],
+          gaps: ['可前置一句结论'],
+          upgradedAnswer: '结论先行：我们用 25 分钟定位并根治了连接池雪崩，错误率从 4.2% 降至 0.05%。',
+        },
+      ],
+    },
+    turns,
+  )
+
+  assert.equal(scorecard.overallScore, 100)
+  assert.equal(scorecard.grade, 'S')
+  assert.equal(scorecard.dimensions.logic, 88)
+  assert.equal(scorecard.turnEvaluations.length, 1)
+  assert.equal(scorecard.turnEvaluations[0].turnId, 'u1')
+
+  const session = {
+    id: 'rc_test_1',
+    title: '后端系统架构终面',
+    mode: 'interview',
+    role: '后端系统',
+    strictness: 'pressure',
+    language: 'zh',
+    stakeholder: '架构师面试官',
+    materialTitle: '简历.md',
+    materialText: '分布式系统经验',
+    slides: [],
+    talkingPoints: [],
+    turns,
+    durationSec: 185,
+    createdAt: '2026-12-27T08:00:00.000Z',
+    updatedAt: '2026-12-27T08:03:05.000Z',
+    scorecard,
+  }
+
+  const md = buildObsidianReportMarkdown(session)
+  assert.ok(md.includes('# 实战演练复盘 · 后端系统架构终面'))
+  assert.ok(md.includes('| 逻辑结构 | 88 |'))
+  assert.ok(md.includes('推荐升级表达'))
+  assert.ok(md.includes('错误率从 4.2% 降至 0.05%'))
+})
+
+test('session persistence serialization strips bulky capturedDataUrl and sorts newest first', () => {
+  const s1 = {
+    id: 'older',
+    title: '早场演练',
+    mode: 'presentation',
+    role: '',
+    strictness: 'senior',
+    language: 'zh',
+    stakeholder: '听众',
+    materialTitle: '',
+    materialText: '',
+    slides: [
+      {
+        index: 0,
+        title: 'P1',
+        bullets: [],
+        notes: '',
+        targetSec: 60,
+        spentSec: 32,
+        capturedDataUrl: 'data:image/png;base64,HUGE_PAYLOAD',
+      },
+    ],
+    talkingPoints: [],
+    turns: [],
+    durationSec: 32,
+    createdAt: '2026-12-20T08:00:00.000Z',
+    updatedAt: '2026-12-20T08:05:00.000Z',
+    scorecard: null,
+  }
+  const s2 = {
+    ...s1,
+    id: 'newer',
+    title: '新场演练',
+    slides: [],
+    updatedAt: '2026-12-27T08:05:00.000Z',
+  }
+
+  const serialized = serializeSessionsPayload([s1, s2])
+  assert.ok(!serialized.includes('HUGE_PAYLOAD'), 'capturedDataUrl should be stripped before saving')
+  const parsed = parseSessionsPayload(JSON.parse(serialized))
+  assert.equal(parsed.length, 2)
+  assert.equal(parsed[0].id, 'newer')
+  assert.equal(parsed[1].id, 'older')
+})
+
+test('handlers/list-reports.mjs executes cleanly via stdin/stdout JSON (empty & populated)', () => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'rc-handler-test-'))
+  try {
+    // 1. Missing sessions.json -> graceful empty list
+    const emptyRes = spawnSync(process.execPath, [HANDLER_PATH], {
+      input: JSON.stringify({
+        appId: 'rehearsal-coach',
+        appDir: tempDir,
+        action: 'listReports',
+        input: { limit: 5 },
+      }),
+      encoding: 'utf8',
+    })
+    assert.equal(emptyRes.status, 0, emptyRes.stderr)
+    const emptyJson = JSON.parse(emptyRes.stdout)
+    assert.equal(emptyJson.ok, true)
+    assert.equal(emptyJson.result.total, 0)
+    assert.deepEqual(emptyJson.result.reports, [])
+
+    // 2. Populated data/sessions.json -> filtering, averageScore & includeTurns
+    mkdirSync(join(tempDir, 'data'), { recursive: true })
+    writeFileSync(
+      join(tempDir, 'data', 'sessions.json'),
+      JSON.stringify({
+        version: 1,
+        sessions: [
+          {
+            id: 'r1',
+            title: 'AI 算法面试',
+            mode: 'interview',
+            role: 'AI 算法',
+            durationSec: 240,
+            createdAt: '2026-12-26T10:00:00.000Z',
+            updatedAt: '2026-12-26T10:05:00.000Z',
+            turns: [
+              { id: 'c1', role: 'coach', text: '介绍一下你的推理优化方案' },
+              {
+                id: 'u1',
+                role: 'user',
+                text: '我们使用 KV Cache 量化与投机解码降低延迟 38%。',
+                metrics: { wpm: 192, fillerCount: 0 },
+              },
+            ],
+            scorecard: {
+              overallScore: 90,
+              grade: 'A',
+              summary: '指标明确，表达干脆。',
+              dimensions: { logic: 92, depth: 91, conciseness: 89, pacing: 90, adaptability: 88 },
+              weaknesses: ['可补充显存带宽瓶颈对比'],
+            },
+          },
+          {
+            id: 'r2',
+            title: 'Q4 Keynote 彩排',
+            mode: 'presentation',
+            durationSec: 320,
+            createdAt: '2026-12-27T10:00:00.000Z',
+            updatedAt: '2026-12-27T10:06:00.000Z',
+            turns: [
+              { id: 'u2', role: 'user', text: '第一页聚焦用户留存拐点。', metrics: { wpm: 176, fillerCount: 1 } },
+            ],
+            scorecard: {
+              overallScore: 82,
+              grade: 'B+',
+              summary: '节奏稳定。',
+              dimensions: { logic: 84, depth: 80, conciseness: 82, pacing: 85, adaptability: 79 },
+              weaknesses: ['转场过渡稍急'],
+            },
+          },
+        ],
+      }),
+      'utf8',
+    )
+
+    const allRes = spawnSync(process.execPath, [HANDLER_PATH], {
+      input: JSON.stringify({
+        appId: 'rehearsal-coach',
+        appDir: tempDir,
+        action: 'listReports',
+        input: { mode: 'all', includeTurns: true },
+      }),
+      encoding: 'utf8',
+    })
+    assert.equal(allRes.status, 0, allRes.stderr)
+    const allJson = JSON.parse(allRes.stdout)
+    assert.equal(allJson.ok, true)
+    assert.equal(allJson.result.total, 2)
+    assert.equal(allJson.result.averageScore, 86)
+    assert.equal(allJson.result.reports[0].id, 'r2')
+    assert.equal(allJson.result.reports[1].turns.length, 2)
+
+    const filteredRes = spawnSync(process.execPath, [HANDLER_PATH], {
+      input: JSON.stringify({
+        appId: 'rehearsal-coach',
+        appDir: tempDir,
+        action: 'listReports',
+        input: { mode: 'interview', query: '推理优化' },
+      }),
+      encoding: 'utf8',
+    })
+    assert.equal(filteredRes.status, 0, filteredRes.stderr)
+    const filteredJson = JSON.parse(filteredRes.stdout)
+    assert.equal(filteredJson.ok, true)
+    assert.equal(filteredJson.result.total, 0) // query matches title/role/summary/weaknesses
+
+    const queryMatchRes = spawnSync(process.execPath, [HANDLER_PATH], {
+      input: JSON.stringify({
+        appId: 'rehearsal-coach',
+        appDir: tempDir,
+        action: 'listReports',
+        input: { mode: 'interview', query: 'AI 算法' },
+      }),
+      encoding: 'utf8',
+    })
+    assert.equal(queryMatchRes.status, 0, queryMatchRes.stderr)
+    const queryMatchJson = JSON.parse(queryMatchRes.stdout)
+    assert.equal(queryMatchJson.result.total, 1)
+    assert.equal(queryMatchJson.result.reports[0].overallScore, 90)
+    assert.equal(queryMatchJson.result.reports[0].avgWpm, 192)
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+/**
+ * Helper: builds a real standards-compliant ZIP archive (supporting both stored & deflate-raw entries)
+ * so we can test `.pptx` and `.docx` parsing end-to-end with zero external libraries.
+ */
+function buildTestZip(entries) {
+  const localParts = []
+  const centralParts = []
+  let offset = 0
+
+  for (const { name, content, compress = true } of entries) {
+    const nameBuf = Buffer.from(name, 'utf8')
+    const rawBuf = Buffer.from(content, 'utf8')
+    const bodyBuf = compress ? deflateRawSync(rawBuf) : rawBuf
+    const method = compress ? 8 : 0
+
+    const local = Buffer.alloc(30 + nameBuf.length)
+    local.writeUInt32LE(0x04034b50, 0)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt16LE(0, 6)
+    local.writeUInt16LE(method, 8)
+    local.writeUInt32LE(0, 14) // crc32 ignored by reader
+    local.writeUInt32LE(bodyBuf.length, 18)
+    local.writeUInt32LE(rawBuf.length, 22)
+    local.writeUInt16LE(nameBuf.length, 26)
+    local.writeUInt16LE(0, 28)
+    nameBuf.copy(local, 30)
+
+    const central = Buffer.alloc(46 + nameBuf.length)
+    central.writeUInt32LE(0x02014b50, 0)
+    central.writeUInt16LE(20, 4)
+    central.writeUInt16LE(20, 6)
+    central.writeUInt16LE(0, 8)
+    central.writeUInt16LE(method, 10)
+    central.writeUInt32LE(0, 16)
+    central.writeUInt32LE(bodyBuf.length, 20)
+    central.writeUInt32LE(rawBuf.length, 24)
+    central.writeUInt16LE(nameBuf.length, 28)
+    central.writeUInt16LE(0, 30)
+    central.writeUInt16LE(0, 32)
+    central.writeUInt32LE(offset, 42)
+    nameBuf.copy(central, 46)
+
+    localParts.push(local, bodyBuf)
+    centralParts.push(central)
+    offset += local.length + bodyBuf.length
+  }
+
+  const centralBuf = Buffer.concat(centralParts)
+  const eocd = Buffer.alloc(22)
+  eocd.writeUInt32LE(0x06054b50, 0)
+  eocd.writeUInt16LE(entries.length, 8)
+  eocd.writeUInt16LE(entries.length, 10)
+  eocd.writeUInt32LE(centralBuf.length, 12)
+  eocd.writeUInt32LE(offset, 16)
+
+  const full = Buffer.concat([...localParts, centralBuf, eocd])
+  return new Uint8Array(full.buffer, full.byteOffset, full.byteLength)
+}
+
+test('parsePptxBytes extracts slides, bullets, XML entities, and speaker notes from real ZIP archives', async () => {
+  const slide1Xml = `<?xml version="1.0" encoding="UTF-8"?>
+  <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+    <p:cSld><p:spTree>
+      <p:sp><p:nvSpPr><p:nvPr><p:ph type="ctrTitle"/></p:nvPr></p:nvSpPr>
+        <p:txBody><a:p><a:r><a:t>Q3 架构演进 &amp; 收益</a:t></a:r></a:p></p:txBody>
+      </p:sp>
+      <p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr>
+        <p:txBody>
+          <a:p><a:r><a:t>P95 延迟降低 45%</a:t></a:r></a:p>
+          <a:p><a:r><a:t>跨应用调用零阻塞</a:t></a:r></a:p>
+        </p:txBody>
+      </p:sp>
+    </p:spTree></p:cSld>
+  </p:sld>`
+
+  const slide2Xml = `<?xml version="1.0" encoding="UTF-8"?>
+  <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+    <p:cSld><p:spTree>
+      <p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr>
+        <p:txBody><a:p><a:r><a:t>下一步路线图</a:t></a:r></a:p></p:txBody>
+      </p:sp>
+      <p:sp><p:nvSpPr><p:nvPr/></p:nvSpPr>
+        <p:txBody><a:p><a:r><a:t>四周灰度交付</a:t></a:r></a:p></p:txBody>
+      </p:sp>
+    </p:spTree></p:cSld>
+  </p:sld>`
+
+  const notes1Xml = `<?xml version="1.0" encoding="UTF-8"?>
+  <p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+    <p:cSld><p:spTree><p:sp><p:txBody>
+      <a:p><a:r><a:t>开场 15 秒先抛真实线上延迟对比。</a:t></a:r></a:p>
+      <a:p><a:r><a:t>1</a:t></a:r></a:p>
+    </p:txBody></p:sp></p:spTree></p:cSld>
+  </p:notes>`
+
+  const rels1Xml = `<?xml version="1.0" encoding="UTF-8"?>
+  <Relationships><Relationship Target="../notesSlides/notesSlide1.xml"/></Relationships>`
+
+  const pptxBytes = buildTestZip([
+    { name: 'ppt/slides/slide2.xml', content: slide2Xml, compress: false },
+    { name: 'ppt/slides/slide1.xml', content: slide1Xml, compress: true },
+    { name: 'ppt/slides/_rels/slide1.xml.rels', content: rels1Xml, compress: true },
+    { name: 'ppt/notesSlides/notesSlide1.xml', content: notes1Xml, compress: true },
+  ])
+
+  const parsed = await parsePptxBytes(pptxBytes, 70)
+  assert.equal(parsed.slides.length, 2)
+  assert.equal(parsed.slides[0].title, 'Q3 架构演进 & 收益')
+  assert.deepEqual(parsed.slides[0].bullets, ['P95 延迟降低 45%', '跨应用调用零阻塞'])
+  assert.equal(parsed.slides[0].notes, '开场 15 秒先抛真实线上延迟对比。')
+  assert.equal(parsed.slides[0].targetSec, 70)
+
+  assert.equal(parsed.slides[1].title, '下一步路线图')
+  assert.deepEqual(parsed.slides[1].bullets, ['四周灰度交付'])
+  assert.ok(parsed.markdown.includes('## 第1页：Q3 架构演进 & 收益'))
+})
+
+test('parseDocxBytes extracts Word resume paragraphs cleanly', async () => {
+  const docxXml = `<?xml version="1.0" encoding="UTF-8"?>
+  <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+    <w:body>
+      <w:p><w:r><w:t>张三 · 高级系统架构师</w:t></w:r></w:p>
+      <w:p><w:r><w:t>主导分布式任务调度重构，吞吐提升 3.2x。</w:t></w:r></w:p>
+    </w:body>
+  </w:document>`
+  const docxBytes = buildTestZip([{ name: 'word/document.xml', content: docxXml, compress: true }])
+  const text = await parseDocxBytes(docxBytes)
+  assert.ok(text.includes('张三 · 高级系统架构师'))
+  assert.ok(text.includes('吞吐提升 3.2x'))
+})
+
+test('editable strategies persist cleanly and inject custom personaPrompt & focusAreas into coach prompt', () => {
+  const defaults = cloneDefaultStrategies()
+  assert.equal(defaults.length, 3)
+
+  const custom = {
+    id: 'vc_blitz',
+    name: 'VC 快问快答',
+    baseLevel: 'pressure',
+    personaPrompt: '扮演一线美元基金合伙人，紧盯单位经济模型、壁垒与获客成本。',
+    focusAreas: ['商业壁垒', '单位经济模型', '留存曲线'],
+    targetSeconds: 45,
+    isBuiltin: false,
+  }
+  const withCustom = upsertStrategy(defaults, custom)
+  const serialized = serializeStrategiesPayload(withCustom)
+  const roundTripped = parseStrategiesPayload(JSON.parse(serialized))
+  assert.equal(roundTripped.length, 4)
+
+  const active = resolveActiveStrategy(roundTripped, 'vc_blitz', 'senior')
+  assert.equal(active.name, 'VC 快问快答')
+  assert.equal(active.targetSeconds, 45)
+
+  const prompt = buildCoachSystemPrompt({
+    mode: 'pitch',
+    role: '',
+    strictness: active.baseLevel,
+    strategy: active,
+    language: 'zh',
+    stakeholder: '投资人',
+    materialText: 'AI 生产力平台种子轮融资',
+  })
+  assert.ok(prompt.includes('VC 快问快答'))
+  assert.ok(prompt.includes('单位经济模型'))
+  assert.ok(prompt.includes('45 秒'))
+
+  // Builtin strategies cannot be deleted, custom strategies can
+  assert.equal(deleteStrategyById(roundTripped, 'senior').length, 4)
+  assert.equal(deleteStrategyById(roundTripped, 'vc_blitz').length, 3)
+})

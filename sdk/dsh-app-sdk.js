@@ -168,7 +168,45 @@
     return u.toString()
   }
 
+  function applyNativeShellInsets(win, nativeOverride) {
+    if (!win || typeof win !== 'object') return
+    const nativeObj = nativeOverride || win.dshNative
+    const meta = nativeObj && typeof nativeObj === 'object' ? nativeObj.meta : null
+    if (!meta || meta.isNativeShell !== true) return
+    const docEl = win.document && win.document.documentElement
+    if (!docEl) return
+    try {
+      const shellStyle =
+        typeof meta.titleBarStyle === 'string' && meta.titleBarStyle.trim()
+          ? meta.titleBarStyle.trim()
+          : 'hiddenInset'
+      if (docEl.dataset) {
+        docEl.dataset.shell = shellStyle
+        docEl.dataset.quickEdit = meta.quickEditEnabled === false ? '0' : '1'
+      }
+      if (docEl.style && typeof docEl.style.setProperty === 'function') {
+        if (shellStyle === 'hiddenInset') {
+          docEl.style.setProperty('--dsh-safe-top-left', '78px')
+          docEl.style.setProperty('--dsh-safe-top-right', '48px')
+        }
+        if (
+          typeof meta.titleBarHeight === 'number' &&
+          Number.isFinite(meta.titleBarHeight) &&
+          meta.titleBarHeight > 0
+        ) {
+          docEl.style.setProperty('--dsh-titlebar-height', `${Math.round(meta.titleBarHeight)}px`)
+        }
+      }
+    } catch {
+      // ignore read-only DOM mocks
+    }
+  }
+
   function createDSHApp(initialOptions = {}) {
+    applyNativeShellInsets(
+      typeof globalThis !== 'undefined' ? globalThis : root,
+      initialOptions.native || null,
+    )
     const state = {
       httpUrl: initialOptions.httpUrl || '',
       wsUrl: initialOptions.wsUrl || '',
@@ -1856,6 +1894,221 @@
       async listDelegatedSessions() {
         return await request('GET', '/v1/dsh/delegated-sessions')
       },
+      async listLiveSessions(opts = {}) {
+        const includeHidden = opts?.includeHidden === true
+        return await request('GET', '/v1/dsh/live-sessions', {
+          query: { includeHidden: includeHidden ? 'true' : 'false' },
+        })
+      },
+      async promptSession(sessionId, opts = {}) {
+        if (!sessionId || typeof sessionId !== 'string' || !sessionId.trim()) {
+          throw new DSHBridgeError('INVALID_ARG', 'sessionId is required for dsh.promptSession')
+        }
+        const text = typeof opts?.text === 'string' ? opts.text.trim() : ''
+        if (!text) {
+          throw new DSHBridgeError('INVALID_ARG', 'text is required for dsh.promptSession')
+        }
+        return await request('POST', '/v1/dsh/prompt-session', {
+          body: {
+            sessionId: sessionId.trim(),
+            text,
+            ...(opts.mode === 'steer' || opts.mode === 'queue' ? { mode: opts.mode } : {}),
+            ...(Array.isArray(opts.attachments) ? { attachments: opts.attachments } : {}),
+            ...(opts.model && typeof opts.model === 'object' ? { model: opts.model } : {}),
+          },
+        })
+      },
+      subscribeLiveSessions(onUpdate, opts = {}) {
+        const autoReconnect = opts.autoReconnect !== false
+        const baseDelay = Math.max(100, Number(opts.reconnectDelayMs) || 500)
+        const maxDelay = Math.max(baseDelay, Number(opts.maxReconnectDelayMs) || 10000)
+        const enableFallbackPoll = opts.fallbackPoll !== false
+        const fallbackPollMs = Math.max(1000, Number(opts.fallbackPollMs) || 2500)
+
+        let closed = false
+        let ws = null
+        let wsActive = false
+        let attempt = 0
+        let reconnectTimer = null
+        let pollTimer = null
+
+        const stopFallbackPoll = () => {
+          if (pollTimer) {
+            clearInterval(pollTimer)
+            pollTimer = null
+          }
+        }
+
+        const startFallbackPoll = () => {
+          if (closed || !enableFallbackPoll || wsActive || pollTimer) return
+          pollTimer = setInterval(() => {
+            if (closed || wsActive) {
+              stopFallbackPoll()
+              return
+            }
+            if (typeof onUpdate === 'function') {
+              onUpdate({
+                type: 'dsh:timeline-update',
+                reason: 'poll',
+                at: new Date().toISOString(),
+              })
+            }
+          }, fallbackPollMs)
+        }
+
+        const scheduleReconnect = () => {
+          if (closed || !autoReconnect || reconnectTimer) return
+          const delay = Math.min(maxDelay, baseDelay * Math.pow(2, attempt))
+          attempt += 1
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null
+            void connect()
+          }, delay)
+        }
+
+        const connect = async () => {
+          if (closed) return
+          try {
+            const cfg = await resolveConfig(false)
+            const WS = getWebSocketCtor()
+            const url = buildWsUrl(cfg.wsUrl, cfg.httpUrl, {
+              appId: cfg.appId,
+              token: cfg.appToken,
+            })
+            ws = new WS(url)
+
+            const handleOpen = () => {
+              attempt = 0
+              wsActive = true
+              stopFallbackPoll()
+              try {
+                ws.send(JSON.stringify({ type: 'subscribe-live-sessions' }))
+              } catch {
+                // ignore
+              }
+              if (typeof opts.onOpen === 'function') opts.onOpen()
+            }
+
+            const handleMessage = (ev) => {
+              const raw = typeof ev === 'string' ? ev : ev?.data
+              let parsed = raw
+              if (typeof raw === 'string') {
+                try {
+                  parsed = JSON.parse(raw)
+                } catch {
+                  return
+                }
+              }
+              if (parsed && typeof parsed === 'object' && parsed.type === 'dsh:timeline-update') {
+                if (typeof onUpdate === 'function') {
+                  onUpdate(parsed)
+                }
+              }
+            }
+
+            const handleError = (err) => {
+              if (typeof opts.onError === 'function') opts.onError(err)
+            }
+
+            const handleClose = (ev) => {
+              wsActive = false
+              if (typeof opts.onClose === 'function') opts.onClose(ev)
+              if (!closed) {
+                startFallbackPoll()
+                scheduleReconnect()
+              }
+            }
+
+            if (typeof ws.addEventListener === 'function') {
+              ws.addEventListener('open', handleOpen)
+              ws.addEventListener('message', handleMessage)
+              ws.addEventListener('error', handleError)
+              ws.addEventListener('close', handleClose)
+            } else {
+              ws.onopen = handleOpen
+              ws.onmessage = handleMessage
+              ws.onerror = handleError
+              ws.onclose = handleClose
+            }
+          } catch (err) {
+            wsActive = false
+            if (typeof opts.onError === 'function') opts.onError(err)
+            if (!closed) {
+              startFallbackPoll()
+              scheduleReconnect()
+            }
+          }
+        }
+
+        void connect()
+
+        const unsubscribe = () => {
+          closed = true
+          wsActive = false
+          stopFallbackPoll()
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer)
+            reconnectTimer = null
+          }
+          if (ws) {
+            try {
+              if (ws.readyState === 1) {
+                ws.send(JSON.stringify({ type: 'unsubscribe-live-sessions' }))
+              }
+              ws.close()
+            } catch {
+              // ignore
+            }
+            ws = null
+          }
+        }
+
+        unsubscribe.close = unsubscribe
+        unsubscribe.unsubscribe = unsubscribe
+        Object.defineProperty(unsubscribe, 'readyState', {
+          get() {
+            return ws ? ws.readyState : 3
+          },
+        })
+        return unsubscribe
+      },
+    }
+
+    const captureApi = {
+      async screen(opts = {}) {
+        const body = {}
+        if (opts && typeof opts === 'object') {
+          if (opts.mode === 'region' || opts.mode === 'screen') body.mode = opts.mode
+          if (typeof opts.maxDimension === 'number' && Number.isFinite(opts.maxDimension)) {
+            body.maxDimension = opts.maxDimension
+          }
+          if (opts.save === true) body.save = true
+          if (typeof opts.filename === 'string' && opts.filename.trim()) {
+            body.filename = opts.filename.trim()
+          }
+        }
+        return await request('POST', '/v1/capture/screen', { body })
+      },
+      async clipboard() {
+        return await request('GET', '/v1/capture/clipboard')
+      },
+    }
+
+    const screenshotActionsApi = {
+      async list() {
+        return await request('GET', '/v1/screenshot-actions')
+      },
+      async invoke(id, payload = {}) {
+        if (!id || typeof id !== 'string' || !id.trim()) {
+          throw new DSHBridgeError('INVALID_ARG', 'id is required for screenshotActions.invoke')
+        }
+        const body = payload && typeof payload === 'object' ? payload : {}
+        return await request(
+          'POST',
+          `/v1/screenshot-actions/${encodeURIComponent(id.trim())}/invoke`,
+          { body },
+        )
+      },
     }
 
     const appApi = {
@@ -1919,6 +2172,8 @@
       llm: llmApi,
       net: netApi,
       capabilities: capabilitiesApi,
+      capture: captureApi,
+      screenshotActions: screenshotActionsApi,
       dsh: dshApi,
       app: appApi,
       quickEdit: quickEditApi,
@@ -2372,6 +2627,8 @@
       }
     })
   }
+
+  applyNativeShellInsets(root)
 
   const DSHApp = createDSHApp()
   const sdkExports = {

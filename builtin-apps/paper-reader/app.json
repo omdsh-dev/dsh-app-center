@@ -281,6 +281,14 @@
         "allowDsh": false,
         "allowPlugins": true,
         "timeoutMs": 60000,
+        "uiContexts": ["screenshot"],
+        "screenshotMeta": {
+          "label": "识别论文入书架",
+          "description": "将截图中的 arXiv / 论文来源导入论文阅读书架",
+          "imageParam": "source",
+          "textParam": "title",
+          "category": "research"
+        },
         "inputSchema": {
           "type": "object",
           "properties": {

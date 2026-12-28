@@ -1,0 +1,776 @@
+import {
+  runWorkflowDag,
+  type WorkflowDagGraph,
+  type WorkflowDagNodeStatus,
+} from '@deepseek-ai/dsh-app-ui'
+import { ensureWorkflowDag } from './recipes.ts'
+import {
+  interpolateJsonValue,
+  interpolateTemplate,
+  parseCsvTable,
+  selectBatchRowIndices,
+  type TemplateContext,
+} from './template.ts'
+import type {
+  BatchRowRunStatus,
+  FlowNode,
+  LiveRunSnapshot,
+  PendingConfirmState,
+  RunRecord,
+  StepRunStatus,
+  WorkflowDefinition,
+} from './types.ts'
+
+export interface RunnerBridge {
+  createSession(opts: {
+    preset: 'ptc' | 'standard' | 'minimal'
+    title: string
+    scopeKey: string
+    hidden: boolean
+  }): Promise<{ sessionId: string }>
+  askSession(
+    sessionId: string,
+    prompt: string,
+    opts?: {
+      onEvent?: (event: Record<string, unknown>) => void
+      timeoutMs?: number
+    },
+  ): Promise<{ replyText: string; messages?: unknown[] }>
+  cancelSession(sessionId: string): Promise<void>
+  invokeCapability(
+    appId: string,
+    action: string,
+    input: unknown,
+  ): Promise<{ ok: boolean; result?: unknown; error?: string; durationMs?: number }>
+  cuaRun?: (opts: {
+    action?: string
+    code?: string
+    params?: Record<string, unknown>
+  }) => Promise<Record<string, unknown>>
+  captureScreen?: () => Promise<{
+    ok: boolean
+    dataUrl?: string
+    savedPath?: string
+    error?: string
+  }>
+}
+
+export interface RunExecutionOptions {
+  workflow: Partial<WorkflowDefinition>
+  trigger: RunRecord['trigger']
+  inputValues?: Record<string, string>
+  imagePath?: string
+  retryFailedOnly?: boolean
+  previousBatchRows?: BatchRowRunStatus[]
+  bridge: RunnerBridge
+  onRunUpdate?: (run: RunRecord) => void
+  onLiveSnapshot?: (snapshot: LiveRunSnapshot) => void
+  onAgentEvent?: (event: Record<string, unknown>, node: FlowNode, rowIndex?: number) => void
+}
+
+export interface WorkflowRunController {
+  readonly runId: string
+  readonly promise: Promise<RunRecord>
+  pause(): void
+  resume(): void
+  takeover(): void
+  approve(note?: string): void
+  reject(reason?: string): void
+  abort(): void
+}
+
+function createRunId(): string {
+  const rand = Math.random().toString(36).slice(2, 7)
+  return `run-${Date.now().toString(36)}-${rand}`
+}
+
+function formatNodeOutput(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value === undefined || value === null) return ''
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
+function combineUpstreamOutputs(
+  upstreamOutputs: Record<string, string>,
+  nodeById: Map<string, FlowNode>,
+  strategy: FlowNode['mergeStrategy'] = 'markdown-sections',
+  fallbackInput = '',
+): string {
+  const entries = Object.entries(upstreamOutputs).filter(([, v]) => String(v || '').trim().length > 0)
+  if (entries.length === 0) return fallbackInput
+  if (entries.length === 1 && strategy !== 'json-map') return entries[0][1]
+
+  if (strategy === 'json-map') {
+    const obj: Record<string, string> = {}
+    for (const [id, val] of entries) obj[id] = val
+    return JSON.stringify(obj, null, 2)
+  }
+
+  if (strategy === 'concat') {
+    return entries.map(([, val]) => val).join('\n\n')
+  }
+
+  return entries
+    .map(([id, val]) => {
+      const title = nodeById.get(id)?.title || id
+      return `### ${title}\n${val}`
+    })
+    .join('\n\n')
+}
+
+export function buildNodePrompt(
+  node: FlowNode,
+  workflow: WorkflowDefinition,
+  ctx: TemplateContext,
+): string {
+  if (node.kind === 'cua') {
+    const targetApp = interpolateTemplate(node.targetApp || '当前 macOS 桌面', ctx)
+    const goal = interpolateTemplate(node.goal || node.title, ctx)
+    const safetyMap: Record<string, string> = {
+      readonly: '【安全模式：仅只读巡检】严禁点击提交/删除/发送/保存等变更按钮，仅浏览并读取信息。',
+      careful: '【安全模式：谨慎操作】每次关键点击与输入前先核对元素位置与数值，切勿越权执行最终提交。',
+      standard: '【安全模式：标准执行】清晰完成目标操作并在完成后汇报关键结果。',
+    }
+    const safety = safetyMap[node.safetyLevel || 'standard'] || safetyMap.standard
+    const parts = [
+      `你正在执行「智流：${workflow.name}」的 CUA 桌面操作节点「${node.title}」。`,
+      `目标软件 / 窗口：${targetApp}`,
+      safety,
+      `操作目标：\n${goal}`,
+    ]
+    if (ctx.row && ctx.rowIndex !== undefined) {
+      parts.push(`当前批量行（第 ${ctx.rowIndex + 1}/${ctx.rowTotal ?? 1} 行）：\n${JSON.stringify(ctx.row, null, 2)}`)
+    }
+    if (ctx.prev) {
+      parts.push(`上游节点上下文参考：\n${ctx.prev.slice(0, 4000)}`)
+    }
+    parts.push('请优先使用桌面 CUA / 自动化工具完成上述操作，结束后用简洁的中文 Markdown 汇总实际执行结果与关键观察。')
+    return parts.join('\n\n')
+  }
+
+  const prompt = interpolateTemplate(node.prompt || node.title, ctx)
+  const hints = node.toolsHint && node.toolsHint.length > 0 ? node.toolsHint.join(' / ') : 'Shell / Python / MCP'
+  const parts = [
+    `你正在执行「智流：${workflow.name}」的智能执行节点「${node.title}」。`,
+    `推荐可用工具：${hints}`,
+    prompt,
+  ]
+  if (ctx.imagePath && !prompt.includes(ctx.imagePath)) {
+    parts.push(`附带截图/素材路径：${ctx.imagePath}`)
+  }
+  if (ctx.row && ctx.rowIndex !== undefined && !prompt.includes('{{row')) {
+    parts.push(`当前批量行（第 ${ctx.rowIndex + 1}/${ctx.rowTotal ?? 1} 行）：\n${JSON.stringify(ctx.row, null, 2)}`)
+  }
+  return parts.join('\n\n')
+}
+
+function mapDagStatusToStepStatus(status: WorkflowDagNodeStatus): StepRunStatus {
+  switch (status) {
+    case 'running':
+      return 'running'
+    case 'waiting':
+      return 'waiting_confirm'
+    case 'done':
+      return 'done'
+    case 'error':
+      return 'failed'
+    case 'skipped':
+      return 'skipped'
+    default:
+      return 'pending'
+  }
+}
+
+export function startWorkflowRun(options: RunExecutionOptions): WorkflowRunController {
+  const workflow = ensureWorkflowDag(options.workflow)
+  const { trigger, bridge, onRunUpdate, onLiveSnapshot, onAgentEvent } = options
+  const runId = createRunId()
+  const startedAtMs = Date.now()
+  const startedAt = new Date(startedAtMs).toISOString()
+
+  const executableNodes = workflow.nodes.filter((n) => n.enabled !== false && n.kind !== 'trigger')
+  const nodeById = new Map<string, FlowNode>()
+  for (const n of workflow.nodes) nodeById.set(n.id, n)
+
+  const inputValues: Record<string, string> = {}
+  for (const v of workflow.variables) {
+    inputValues[v.name] = v.defaultValue ?? ''
+  }
+  if (options.inputValues) {
+    for (const [k, v] of Object.entries(options.inputValues)) {
+      inputValues[k] = v ?? ''
+    }
+  }
+
+  const parsedCsv = workflow.batch.enabled ? parseCsvTable(workflow.batch.csvText) : { headers: [], rows: [] }
+  const isBatchMode = workflow.batch.enabled && parsedCsv.rows.length > 0
+
+  let batchRows: BatchRowRunStatus[] | undefined = undefined
+  let rowIndicesToRun: number[] = [-1]
+
+  if (isBatchMode) {
+    const selectedIndices = selectBatchRowIndices(
+      parsedCsv.rows.length,
+      options.previousBatchRows,
+      Boolean(options.retryFailedOnly),
+    )
+    const selectedSet = new Set(selectedIndices)
+    batchRows = parsedCsv.rows.map((rowData, idx) => {
+      const prev = options.previousBatchRows?.find((r) => r.rowIndex === idx)
+      if (options.retryFailedOnly && prev && prev.status === 'done' && !selectedSet.has(idx)) {
+        return { ...prev }
+      }
+      return {
+        rowIndex: idx,
+        rowData,
+        status: selectedSet.has(idx) ? 'pending' : 'skipped',
+      }
+    })
+    rowIndicesToRun = selectedIndices
+  }
+
+  const buildInitialSteps = (rowIdx?: number) =>
+    executableNodes.map((n) => ({
+      stepId: n.id,
+      stepTitle: n.title,
+      stepType: n.kind,
+      status: 'pending' as StepRunStatus,
+      ...(rowIdx !== undefined ? { rowIndex: rowIdx } : {}),
+    }))
+
+  const run: RunRecord = {
+    id: runId,
+    workflowId: workflow.id,
+    workflowName: workflow.name,
+    status: 'running',
+    trigger,
+    inputValues,
+    imagePath: options.imagePath,
+    startedAt,
+    steps: buildInitialSteps(undefined),
+    batchRows,
+  }
+
+  const abortController = new AbortController()
+  let aborted = false
+  let paused = false
+  let takeoverMode = false
+  const activeSessionIds = new Set<string>()
+  let sharedSessionId: string | null = null
+  let sharedSessionBusy = false
+  let currentNodeId: string | null = executableNodes[0]?.id ?? null
+  let currentRowIdx: number | undefined = undefined
+  let pendingConfirm: PendingConfirmState | null = null
+  let latestScreenshot: { dataUrl?: string; savedPath?: string } = {}
+
+  let pauseResolver: (() => void) | null = null
+  let confirmResolver: ((decision: { approved: boolean; note?: string; aborted?: boolean }) => void) | null = null
+
+  const cloneRun = (): RunRecord => ({
+    ...run,
+    steps: run.steps.map((s) => ({ ...s })),
+    batchRows: run.batchRows ? run.batchRows.map((r) => ({ ...r, rowData: { ...r.rowData } })) : undefined,
+  })
+
+  const emitState = (statusLabel: string) => {
+    const totalSteps = Math.max(1, executableNodes.length)
+    const curIdx = Math.max(
+      0,
+      executableNodes.findIndex((n) => n.id === currentNodeId),
+    )
+    const activeNode = executableNodes[curIdx]
+    const doneSteps = run.steps.filter((s) => s.status === 'done').length
+    const progressRatio =
+      run.status === 'completed'
+        ? 1
+        : isBatchMode && batchRows && batchRows.length > 0
+          ? Math.min(
+              0.99,
+              batchRows.filter((r) => r.status === 'done' || r.status === 'failed').length /
+                batchRows.length,
+            )
+          : Math.min(0.99, doneSteps / totalSteps)
+
+    onRunUpdate?.(cloneRun())
+    onLiveSnapshot?.({
+      runId,
+      workflowId: workflow.id,
+      workflowName: workflow.name,
+      status: run.status,
+      currentStepIndex: curIdx,
+      totalSteps: executableNodes.length,
+      currentStepTitle: activeNode?.title || workflow.name,
+      currentStepType: activeNode?.kind,
+      statusLabel,
+      rowIndex: currentRowIdx,
+      rowTotal: isBatchMode ? parsedCsv.rows.length : undefined,
+      pendingConfirm: pendingConfirm ? { ...pendingConfirm } : null,
+      progressRatio,
+      updatedAt: Date.now(),
+      error: run.error,
+    })
+  }
+
+  const waitWhilePaused = async () => {
+    while ((paused || takeoverMode) && !aborted) {
+      run.status = takeoverMode ? 'takeover' : 'paused'
+      emitState(takeoverMode ? '人工接管中 · 完成后点继续' : '已暂停')
+      await new Promise<void>((resolve) => {
+        pauseResolver = resolve
+      })
+      pauseResolver = null
+    }
+    if (!aborted && run.status !== 'running' && run.status !== 'awaiting_confirm') {
+      run.status = 'running'
+      emitState('继续执行中')
+    }
+  }
+
+  /**
+   * Acquires a hidden-tag PTC session:
+   * - Reuses the primary shared session across sequential nodes (preserving context!)
+   * - Spawns an isolated concurrent hidden session when sibling parallel branches
+   *   execute Agent/CUA steps at the exact same time.
+   */
+  const acquireSession = async (nodeTitle: string): Promise<{ sessionId: string; isShared: boolean }> => {
+    if (!sharedSessionBusy) {
+      sharedSessionBusy = true
+      if (!sharedSessionId) {
+        const created = await bridge.createSession({
+          preset: 'ptc',
+          title: `智流 · ${workflow.name}`,
+          scopeKey: `flow-pilot:run:${runId}`,
+          hidden: true,
+        })
+        sharedSessionId = created.sessionId
+        activeSessionIds.add(sharedSessionId)
+        run.sessionId = sharedSessionId
+        emitState('已连接 DSH 执行会话')
+      }
+      return { sessionId: sharedSessionId, isShared: true }
+    }
+
+    const created = await bridge.createSession({
+      preset: 'ptc',
+      title: `智流并行 · ${nodeTitle}`,
+      scopeKey: `flow-pilot:run:${runId}`,
+      hidden: true,
+    })
+    activeSessionIds.add(created.sessionId)
+    return { sessionId: created.sessionId, isShared: false }
+  }
+
+  const executeSingleDagPass = async (rowIdx?: number): Promise<{ output: string }> => {
+    const rowData = rowIdx !== undefined ? parsedCsv.rows[rowIdx] : undefined
+    if (rowIdx !== undefined) {
+      run.steps = buildInitialSteps(rowIdx)
+    }
+
+    const dagGraph: WorkflowDagGraph = {
+      nodes: workflow.nodes.map((n) => ({
+        id: n.id,
+        kind: n.kind,
+        title: n.title,
+        enabled: n.enabled !== false,
+      })),
+      edges: workflow.edges.map((e) => ({
+        id: e.id,
+        from: e.from,
+        to: e.to,
+        label: e.label,
+      })),
+    }
+
+    const stepRecordById = new Map(run.steps.map((s) => [s.stepId, s]))
+
+    const dagResult = await runWorkflowDag<string>(
+      dagGraph,
+      async ({ node: dagNode, upstreamOutputs, allOutputs }) => {
+        const flowNode = nodeById.get(dagNode.id)
+        if (!flowNode) return ''
+
+        // Trigger root node injects initial input seamlessly
+        if (flowNode.kind === 'trigger') {
+          return inputValues.input || ''
+        }
+
+        currentNodeId = flowNode.id
+        const rec = stepRecordById.get(flowNode.id)
+        const stepStartMs = Date.now()
+        if (rec) {
+          rec.status = 'running'
+          rec.startedAt = new Date(stepStartMs).toISOString()
+        }
+
+        const prevCombined = combineUpstreamOutputs(
+          upstreamOutputs,
+          nodeById,
+          flowNode.mergeStrategy || 'markdown-sections',
+          inputValues.input || '',
+        )
+
+        const indexedOutputs: Record<string, string> = { ...allOutputs }
+        executableNodes.forEach((n, idx) => {
+          if (n.id in allOutputs) indexedOutputs[String(idx)] = allOutputs[n.id]
+        })
+
+        const ctx: TemplateContext = {
+          input: inputValues.input ?? '',
+          prev: prevCombined,
+          imagePath: options.imagePath ?? inputValues.imagePath ?? '',
+          variables: inputValues,
+          row: rowData,
+          rowIndex: rowIdx,
+          rowTotal: rowIdx !== undefined ? parsedCsv.rows.length : undefined,
+          steps: indexedOutputs,
+          nodes: allOutputs,
+        }
+
+        const kindLabel =
+          flowNode.kind === 'cua'
+            ? 'CUA 桌面操作中'
+            : flowNode.kind === 'agent'
+              ? 'Agent 执行中'
+              : flowNode.kind === 'app-action'
+                ? '调用跨应用能力'
+                : flowNode.kind === 'merge'
+                  ? '汇聚并行结果'
+                  : '等待人工确认'
+        emitState(`${flowNode.title} · ${kindLabel}`)
+
+        // Merge node: deterministic fan-in combining parallel upstream outputs
+        if (flowNode.kind === 'merge') {
+          const merged = combineUpstreamOutputs(
+            upstreamOutputs,
+            nodeById,
+            flowNode.mergeStrategy || 'markdown-sections',
+            prevCombined,
+          )
+          if (rec) {
+            rec.output = merged
+            rec.status = 'done'
+            rec.endedAt = new Date().toISOString()
+            rec.durationMs = Date.now() - stepStartMs
+          }
+          emitState(`完成 · ${flowNode.title}`)
+          return merged
+        }
+
+        // Confirm breakpoint gate
+        if (flowNode.kind === 'confirm') {
+          if (rec) rec.status = 'waiting_confirm'
+          run.status = 'awaiting_confirm'
+          const stepIndex = Math.max(0, executableNodes.findIndex((n) => n.id === flowNode.id))
+          const prompt = interpolateTemplate(
+            flowNode.confirmPrompt || '请核对上游输出，确认无误后放行继续。',
+            ctx,
+          )
+          pendingConfirm = {
+            runId,
+            stepId: flowNode.id,
+            stepTitle: flowNode.title,
+            stepIndex,
+            totalSteps: executableNodes.length,
+            prompt,
+            prevOutput: prevCombined,
+            screenshotDataUrl: flowNode.showScreenshot !== false ? latestScreenshot.dataUrl : undefined,
+            screenshotPath: flowNode.showScreenshot !== false ? latestScreenshot.savedPath : undefined,
+            rowIndex: rowIdx,
+            rowTotal: rowIdx !== undefined ? parsedCsv.rows.length : undefined,
+          }
+          emitState(`等待人工确认 · ${flowNode.title}`)
+
+          const decision = await new Promise<{ approved: boolean; note?: string; aborted?: boolean }>((resolve) => {
+            confirmResolver = resolve
+          })
+          confirmResolver = null
+          pendingConfirm = null
+
+          if (decision.aborted || aborted) {
+            throw new Error('RUN_ABORTED')
+          }
+          if (!decision.approved) {
+            throw new Error(decision.note?.trim() || '用户在确认断点终止了执行')
+          }
+
+          run.status = 'running'
+          const noteSuffix = decision.note?.trim()
+            ? `\n\n【人工确认备注】\n${decision.note.trim()}`
+            : ''
+          const confirmedOutput = `${prevCombined}${noteSuffix}`.trim() || '已确认放行'
+          if (rec) {
+            rec.output = decision.note?.trim() ? `已放行（备注：${decision.note.trim()}）` : '已人工确认放行'
+            rec.status = 'done'
+            rec.endedAt = new Date().toISOString()
+            rec.durationMs = Date.now() - stepStartMs
+          }
+          emitState(`已放行 · ${flowNode.title}`)
+          return confirmedOutput
+        }
+
+        // Cross-app deterministic capability invocation
+        if (flowNode.kind === 'app-action') {
+          const appId = (flowNode.appId || '').trim()
+          const action = (flowNode.action || '').trim()
+          if (!appId || !action) {
+            throw new Error('跨应用能力节点未指定 appId 或 action')
+          }
+          let parsedParams: unknown = {}
+          const rawJson = (flowNode.paramsJson || '{}').trim()
+          if (rawJson) {
+            try {
+              parsedParams = JSON.parse(rawJson)
+            } catch (err) {
+              throw new Error(`参数 JSON 格式错误：${err instanceof Error ? err.message : String(err)}`)
+            }
+          }
+          const interpolated = interpolateJsonValue(parsedParams, ctx)
+          const capRes = await bridge.invokeCapability(appId, action, interpolated)
+          if (!capRes.ok) {
+            throw new Error(capRes.error || `调用 ${appId}.${action} 失败`)
+          }
+          const outText = formatNodeOutput(capRes.result ?? capRes)
+          if (rec) {
+            rec.output = outText
+            rec.status = 'done'
+            rec.endedAt = new Date().toISOString()
+            rec.durationMs = capRes.durationMs ?? Date.now() - stepStartMs
+          }
+          emitState(`完成 · ${flowNode.title}`)
+          return outText
+        }
+
+        // CUA or Agent node -> hidden-tag PTC session (+ optional direct CUA action & verification screenshot)
+        let directPreNote = ''
+        if (flowNode.kind === 'cua' && flowNode.directAction && flowNode.directAction.trim() && bridge.cuaRun) {
+          const directRes = await bridge.cuaRun({
+            action: flowNode.directAction.trim(),
+            params: {
+              targetApp: interpolateTemplate(flowNode.targetApp || '', ctx),
+              goal: interpolateTemplate(flowNode.goal || '', ctx),
+            },
+          })
+          directPreNote = formatNodeOutput(directRes)
+        }
+
+        const { sessionId, isShared } = await acquireSession(flowNode.title)
+        try {
+          const fullPrompt = buildNodePrompt(flowNode, workflow, ctx)
+          const res = await bridge.askSession(sessionId, fullPrompt, {
+            onEvent: (ev) => onAgentEvent?.(ev, flowNode, rowIdx),
+            timeoutMs: 10 * 60 * 1000,
+          })
+          if (aborted) throw new Error('RUN_ABORTED')
+
+          const reply = [directPreNote, res.replyText || ''].filter(Boolean).join('\n\n').trim() || '节点执行完成'
+
+          if (flowNode.kind === 'cua' && flowNode.verifyScreenshot && bridge.captureScreen) {
+            try {
+              const cap = await bridge.captureScreen()
+              if (cap.ok && (cap.dataUrl || cap.savedPath)) {
+                if (rec) {
+                  rec.screenshotDataUrl = cap.dataUrl
+                  rec.screenshotPath = cap.savedPath
+                }
+                latestScreenshot = { dataUrl: cap.dataUrl, savedPath: cap.savedPath }
+              }
+            } catch {
+              // Screenshot verification is best-effort
+            }
+          }
+
+          if (rec) {
+            rec.output = reply
+            rec.status = 'done'
+            rec.endedAt = new Date().toISOString()
+            rec.durationMs = Date.now() - stepStartMs
+          }
+          emitState(`完成 · ${flowNode.title}`)
+          return reply
+        } finally {
+          if (isShared) sharedSessionBusy = false
+        }
+      },
+      {
+        signal: abortController.signal,
+        waitIfPaused: waitWhilePaused,
+        onNodeStatus(nodeId, status, meta) {
+          const rec = stepRecordById.get(nodeId)
+          if (!rec) return
+          if (status === 'error') {
+            rec.status = 'failed'
+            rec.error = meta?.error
+            rec.endedAt = new Date().toISOString()
+            rec.durationMs = meta?.durationMs ?? rec.durationMs
+            emitState(`节点失败 · ${rec.stepTitle}`)
+          } else if (status === 'skipped') {
+            rec.status = 'skipped'
+            rec.endedAt = new Date().toISOString()
+            rec.durationMs = meta?.durationMs ?? 0
+          } else if (rec.status !== 'waiting_confirm') {
+            rec.status = mapDagStatusToStepStatus(status)
+          }
+        },
+      },
+    )
+
+    if (dagResult.aborted || aborted) {
+      throw new Error('RUN_ABORTED')
+    }
+
+    const firstError = Object.values(dagResult.errors)[0]
+    if (!dagResult.ok || firstError) {
+      throw new Error(firstError || '工作流执行失败')
+    }
+
+    // Collect terminal leaf outputs as the pass final output
+    const hasOutgoing = new Set(workflow.edges.map((e) => e.from))
+    const terminalOutputs = executableNodes
+      .filter((n) => !hasOutgoing.has(n.id) && dagResult.outputs[n.id])
+      .map((n) => dagResult.outputs[n.id])
+
+    if (terminalOutputs.length > 0) {
+      return { output: terminalOutputs.join('\n\n') }
+    }
+    const lastId = [...dagResult.order].reverse().find((id) => id !== 'trigger' && dagResult.outputs[id])
+    return { output: lastId ? dagResult.outputs[lastId] : '' }
+  }
+
+  const promise = (async (): Promise<RunRecord> => {
+    emitState('正在初始化并行工作流…')
+    try {
+      if (executableNodes.length === 0) {
+        throw new Error('该工作流没有已启用的执行节点，请先在画布中添加至少一个节点。')
+      }
+
+      if (isBatchMode && batchRows) {
+        const rowSummaries: string[] = []
+        let failedCount = 0
+
+        for (const rIdx of rowIndicesToRun) {
+          if (aborted) throw new Error('RUN_ABORTED')
+          currentRowIdx = rIdx
+          const rowStatus = batchRows[rIdx]
+          const rowStart = Date.now()
+          rowStatus.status = 'running'
+          rowStatus.error = undefined
+          emitState(`批量第 ${rIdx + 1}/${parsedCsv.rows.length} 行执行中`)
+
+          try {
+            const pass = await executeSingleDagPass(rIdx)
+            rowStatus.status = 'done'
+            rowStatus.summary = pass.output.slice(0, 180)
+            rowStatus.durationMs = Date.now() - rowStart
+            rowSummaries.push(`- 第 ${rIdx + 1} 行：成功 (${Math.round(rowStatus.durationMs / 1000)}s)`)
+          } catch (rowErr) {
+            const msg = rowErr instanceof Error ? rowErr.message : String(rowErr)
+            if (msg === 'RUN_ABORTED' || aborted) {
+              rowStatus.status = 'failed'
+              rowStatus.error = '已手动终止'
+              throw new Error('RUN_ABORTED')
+            }
+            failedCount += 1
+            rowStatus.status = 'failed'
+            rowStatus.error = msg
+            rowStatus.durationMs = Date.now() - rowStart
+            rowSummaries.push(`- 第 ${rIdx + 1} 行：失败 — ${msg}`)
+          }
+          emitState(`批量进度 ${rIdx + 1}/${parsedCsv.rows.length}`)
+        }
+
+        const totalDone = batchRows.filter((r) => r.status === 'done').length
+        const totalFailed = batchRows.filter((r) => r.status === 'failed').length
+        run.finalOutput = `批量执行完成：共 ${batchRows.length} 行，成功 ${totalDone} 行，失败 ${totalFailed} 行。\n\n${rowSummaries.join('\n')}`
+        run.status = failedCount > 0 || totalFailed > 0 ? 'failed' : 'completed'
+        if (totalFailed > 0) {
+          run.error = `有 ${totalFailed} 行执行失败，可点击「仅重试失败行」补跑。`
+        }
+      } else {
+        const pass = await executeSingleDagPass(undefined)
+        run.finalOutput = pass.output
+        run.status = 'completed'
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (msg === 'RUN_ABORTED' || aborted) {
+        run.status = 'cancelled'
+        run.error = '已终止运行'
+      } else {
+        run.status = 'failed'
+        run.error = msg
+      }
+    } finally {
+      pendingConfirm = null
+      run.endedAt = new Date().toISOString()
+      run.durationMs = Date.now() - startedAtMs
+      const label =
+        run.status === 'completed'
+          ? '执行完成'
+          : run.status === 'cancelled'
+            ? '已终止'
+            : '执行失败'
+      emitState(label)
+    }
+
+    return cloneRun()
+  })()
+
+  return {
+    runId,
+    promise,
+    pause() {
+      if (aborted) return
+      paused = true
+      takeoverMode = false
+      if (run.status === 'running') {
+        run.status = 'paused'
+        emitState('已暂停（当前节点完成后挂起）')
+      }
+    },
+    resume() {
+      if (aborted) return
+      paused = false
+      takeoverMode = false
+      if (pauseResolver) {
+        pauseResolver()
+      } else if (run.status === 'paused' || run.status === 'takeover') {
+        run.status = 'running'
+        emitState('继续执行中')
+      }
+    },
+    takeover() {
+      if (aborted) return
+      paused = true
+      takeoverMode = true
+      if (run.status === 'running' || run.status === 'paused') {
+        run.status = 'takeover'
+        emitState('人工接管中 · 手动操作完成后点继续')
+      }
+    },
+    approve(note?: string) {
+      if (confirmResolver) {
+        confirmResolver({ approved: true, note })
+      }
+    },
+    reject(reason?: string) {
+      if (confirmResolver) {
+        confirmResolver({ approved: false, note: reason })
+      }
+    },
+    abort() {
+      aborted = true
+      paused = false
+      takeoverMode = false
+      abortController.abort()
+      if (pauseResolver) pauseResolver()
+      if (confirmResolver) confirmResolver({ approved: false, aborted: true })
+      for (const sid of activeSessionIds) {
+        void bridge.cancelSession(sid).catch(() => {})
+      }
+    },
+  }
+}

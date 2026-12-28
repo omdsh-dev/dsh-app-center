@@ -286,15 +286,30 @@ export function AppCenterPage({
     [api],
   )
 
+  const handleOpenFloatingApp = useCallback(
+    async (app: AppSummary) => {
+      try {
+        await api.openAppFloating({ appId: app.id })
+        actions.setNotice({ kind: 'status', text: formatText(t, 'summonSuccess', { name: app.name }) })
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        actions.setNotice({ kind: 'error', text: formatText(t, 'summonError', { error: msg }) })
+      }
+    },
+    [api, actions, t],
+  )
+
   const handleOpenSmartApp = useCallback(
     (app: AppSummary) => {
-      if (app.hasMainView !== false && (app.displayMode === 'sidebar' || app.displayMode === 'both')) {
+      if (app.displayMode === 'floating') {
+        void handleOpenFloatingApp(app)
+      } else if (app.hasMainView !== false && (app.displayMode === 'sidebar' || app.displayMode === 'both')) {
         handleOpenSidebarApp(app)
       } else {
         void handleLaunchApp(app)
       }
     },
-    [handleOpenSidebarApp, handleLaunchApp],
+    [handleOpenFloatingApp, handleOpenSidebarApp, handleLaunchApp],
   )
 
   const handleQuitApp = useCallback(
@@ -440,6 +455,7 @@ export function AppCenterPage({
           onResumeBuild={handleResumeBuild}
           onOpenDetail={(appId) => actions.setView({ kind: 'detail', appId })}
           onOpenSidebarApp={handleOpenSidebarApp}
+          onOpenFloatingApp={handleOpenFloatingApp}
           onLaunchApp={handleLaunchApp}
           onQuitApp={handleQuitApp}
           onEditApp={(target) => actions.setEditingApp(target)}

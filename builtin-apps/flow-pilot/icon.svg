@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <linearGradient id="fp-bg" x1="120" y1="96" x2="904" y2="928" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4A80F0" />
+      <stop offset="100%" stop-color="#2952B3" />
+    </linearGradient>
+    <linearGradient id="fp-card" x1="220" y1="200" x2="780" y2="820" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#F1F5FC" />
+    </linearGradient>
+    <linearGradient id="fp-badge" x1="580" y1="580" x2="824" y2="824" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1C2333" />
+      <stop offset="100%" stop-color="#111622" />
+    </linearGradient>
+    <filter id="fp-shadow" x="180" y="180" width="664" height="684" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#102454" flood-opacity="0.25" />
+    </filter>
+  </defs>
+
+  <!-- macOS squircle with ~9% safe padding -->
+  <rect x="92" y="92" width="840" height="840" rx="190" fill="url(#fp-bg)" />
+  <rect x="96" y="96" width="832" height="832" rx="186" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="6" />
+
+  <!-- Subtle canvas backdrop layer -->
+  <rect x="266" y="216" width="504" height="580" rx="48" fill="#FFFFFF" fill-opacity="0.16" />
+
+  <!-- Primary Playbook Sheet -->
+  <g filter="url(#fp-shadow)">
+    <rect x="230" y="246" width="510" height="552" rx="48" fill="url(#fp-card)" />
+  </g>
+
+  <!-- Connected vertical workflow nodes -->
+  <!-- Connector spine -->
+  <path d="M332 374 V650" stroke="#9BB8F7" stroke-width="10" stroke-linecap="round" stroke-dasharray="14 14" />
+
+  <!-- Step 1: CUA Desktop Action node -->
+  <rect x="284" y="310" width="396" height="96" rx="24" fill="#EEF3FE" stroke="#C9DAFB" stroke-width="5" />
+  <circle cx="332" cy="358" r="24" fill="#4176E6" />
+  <path d="M324 348 L345 358 L334 362 L330 373 Z" fill="#FFFFFF" />
+  <rect x="378" y="338" width="184" height="18" rx="9" fill="#1E293B" fill-opacity="0.86" />
+  <rect x="378" y="368" width="128" height="14" rx="7" fill="#64748B" fill-opacity="0.45" />
+
+  <!-- Step 2: Agent Reasoning / Data Transform node -->
+  <rect x="284" y="454" width="396" height="96" rx="24" fill="#FFFFFF" stroke="#D9E2F2" stroke-width="5" />
+  <circle cx="332" cy="502" r="24" fill="#1E293B" />
+  <path d="M332 486 L336 498 L348 502 L336 506 L332 518 L328 506 L316 502 L328 498 Z" fill="#7AAAFF" />
+  <rect x="378" y="482" width="212" height="18" rx="9" fill="#1E293B" fill-opacity="0.82" />
+  <rect x="378" y="512" width="146" height="14" rx="7" fill="#64748B" fill-opacity="0.42" />
+
+  <!-- Step 3: Cross-App / Schedule node -->
+  <rect x="284" y="598" width="320" height="96" rx="24" fill="#FFFFFF" stroke="#D9E2F2" stroke-width="5" />
+  <circle cx="332" cy="646" r="24" fill="#18794E" />
+  <path d="M321 646 L329 654 L344 638" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="378" y="626" width="156" height="18" rx="9" fill="#1E293B" fill-opacity="0.78" />
+  <rect x="378" y="656" width="108" height="14" rx="7" fill="#64748B" fill-opacity="0.40" />
+
+  <!-- Floating Play / Automation Spark Badge -->
+  <rect x="580" y="576" width="224" height="224" rx="64" fill="url(#fp-badge)" />
+  <rect x="584" y="580" width="216" height="216" rx="60" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="4" />
+  <!-- Crisp Run Bolt / Play Arrow -->
+  <path d="M706 622 L650 698 H694 L678 756 L736 678 H692 Z" fill="#7AAAFF" />
+</svg>

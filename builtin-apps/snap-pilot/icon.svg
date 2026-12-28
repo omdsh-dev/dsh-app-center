@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <linearGradient id="sp-bg" x1="132" y1="100" x2="892" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4A80F0" />
+      <stop offset="100%" stop-color="#2750B5" />
+    </linearGradient>
+    <linearGradient id="sp-card" x1="236" y1="220" x2="788" y2="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#F1F5FC" />
+    </linearGradient>
+    <linearGradient id="sp-badge" x1="588" y1="588" x2="824" y2="824" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2430" />
+      <stop offset="100%" stop-color="#111318" />
+    </linearGradient>
+    <filter id="sp-shadow" x="176" y="180" width="672" height="672" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#0F224F" flood-opacity="0.26" />
+    </filter>
+  </defs>
+
+  <!-- macOS squircle container (~9% outer margin) -->
+  <rect x="92" y="92" width="840" height="840" rx="190" fill="url(#sp-bg)" />
+  <rect x="96" y="96" width="832" height="832" rx="186" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="6" />
+
+  <!-- Outer capture viewfinder corners -->
+  <path d="M214 316 V244 C214 227 227 214 244 214 H316" stroke="#FFFFFF" stroke-opacity="0.88" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M708 214 H780 C797 214 810 227 810 244 V316" stroke="#FFFFFF" stroke-opacity="0.88" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M214 708 V780 C214 797 227 810 244 810 H316" stroke="#FFFFFF" stroke-opacity="0.88" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Captured canvas sheet -->
+  <g filter="url(#sp-shadow)">
+    <rect x="256" y="256" width="484" height="444" rx="42" fill="url(#sp-card)" />
+  </g>
+
+  <!-- Minimal UI preview inside captured card -->
+  <circle cx="310" cy="306" r="11" fill="#CBD5E1" />
+  <circle cx="344" cy="306" r="11" fill="#CBD5E1" />
+  <circle cx="378" cy="306" r="11" fill="#CBD5E1" />
+  <rect x="296" y="348" width="186" height="22" rx="11" fill="#1E293B" fill-opacity="0.82" />
+  <rect x="296" y="392" width="388" height="16" rx="8" fill="#94A3B8" fill-opacity="0.45" />
+
+  <!-- Annotated highlight region & crisp vector arrow -->
+  <rect x="296" y="438" width="236" height="148" rx="22" fill="#4176E6" fill-opacity="0.11" stroke="#4176E6" stroke-width="12" />
+  <rect x="326" y="472" width="144" height="16" rx="8" fill="#4176E6" fill-opacity="0.68" />
+  <rect x="326" y="506" width="174" height="14" rx="7" fill="#64748B" fill-opacity="0.42" />
+  <rect x="326" y="538" width="118" height="14" rx="7" fill="#64748B" fill-opacity="0.34" />
+
+  <!-- Crisp annotation callout arrow -->
+  <path d="M562 478 L646 414" stroke="#E04F5F" stroke-width="14" stroke-linecap="round" />
+  <path d="M604 410 L652 409 L638 455" stroke="#E04F5F" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Subtle bottom quick-action pills inside card -->
+  <rect x="296" y="618" width="108" height="36" rx="18" fill="#E6EEFD" />
+  <rect x="418" y="618" width="124" height="36" rx="18" fill="#E9EEF6" />
+
+  <!-- Floating AI Action Hub badge -->
+  <rect x="594" y="594" width="228" height="228" rx="64" fill="url(#sp-badge)" />
+  <rect x="598" y="598" width="220" height="220" rx="60" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="4" />
+  <path d="M708 646 L724 688 L766 704 L724 720 L708 762 L692 720 L650 704 L692 688 Z" fill="#7AAAFF" />
+  <circle cx="764" cy="656" r="10" fill="#E2E8F0" fill-opacity="0.9" />
+</svg>

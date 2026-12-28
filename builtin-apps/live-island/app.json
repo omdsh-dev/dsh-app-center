@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 2,
+  "id": "live-island",
+  "name": "执行悬浮窗",
+  "description": "轻量常驻的 macOS 桌面灵动执行悬浮窗：实时一览所有并行运行中的 DSH 会话进度与待介入提醒，Timeline 节点推进时自动弹出并在 10 秒后自动收起，一键直达对应 DSH 会话，也可随时展开插话、切换工作区并发起新主会话。",
+  "version": "1.0.0",
+  "category": "productivity",
+  "icon": "icon.svg",
+  "displayMode": "floating",
+  "hasMainView": false,
+  "highlights": [
+    "轻量桌面灵动条：空闲紧凑常驻，单任务单行显示，多并发任务自动按需展开紧凑一览条并标出「需介入」",
+    "Timeline 进度自动提醒：节点完成、阶段切换或等待审批时自动弹出，悬停暂停、10 秒自动收起，一键前往 DSH",
+    "极简展开面板（380×420）：无嵌套卡片堆叠的平铺列表，展示真实会话标题、工作区目录与可折叠步骤清单",
+    "边界安全快捷指令栏：内置不裁切的向上模型选择器、工作区目录选择器与零 TCC 语音输入，一键新建主会话或插话"
+  ],
+  "runtime": {
+    "type": "native-shell",
+    "entry": "ui/floating.html",
+    "floating": {
+      "enabled": true,
+      "entry": "ui/floating.html",
+      "width": 252,
+      "height": 40,
+      "mode": "capsule",
+      "alwaysOnTop": true,
+      "shortcut": "Alt+Shift+I",
+      "title": "DSH 执行悬浮窗"
+    },
+    "tray": {
+      "enabled": false
+    },
+    "hotkeys": [
+      {
+        "id": "live-island-toggle",
+        "shortcut": "Alt+Shift+I",
+        "action": "toggle-floating",
+        "label": "呼出/收起执行悬浮窗"
+      }
+    ]
+  },
+  "capabilities": {
+    "agent": true,
+    "stt": true,
+    "workspace": true,
+    "tts": false,
+    "cua": false,
+    "schedule": false,
+    "mcp": false,
+    "skills": false
+  },
+  "permissions": {
+    "cuaPolicy": "ask"
+  },
+  "provides": {
+    "actions": [
+      {
+        "name": "getProgressSummary",
+        "title": "获取执行进度总览",
+        "description": "读取当前执行悬浮窗汇总的多会话运行状态、Timeline 完成进度、待确认数量与最新推进节点。",
+        "mode": "ui-rpc",
+        "wakeMode": "none",
+        "readOnly": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 8000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "includeHidden": {
+              "type": "boolean",
+              "default": false,
+              "description": "是否包含后台隐藏会话（默认 false，仅汇总可见 DSH 主会话）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "updatedAt": { "type": "string" },
+            "mode": {
+              "type": "string",
+              "enum": ["compact", "peek", "expanded"]
+            },
+            "totalSessions": { "type": "integer" },
+            "runningCount": { "type": "integer" },
+            "attentionCount": { "type": "integer" },
+            "totalTasks": { "type": "integer" },
+            "doneTasks": { "type": "integer" },
+            "activeTasks": { "type": "integer" },
+            "progressRatio": { "type": "number" },
+            "latestHeadline": { "type": "string" }
+          },
+          "required": [
+            "updatedAt",
+            "mode",
+            "totalSessions",
+            "runningCount",
+            "attentionCount",
+            "totalTasks",
+            "doneTasks",
+            "activeTasks",
+            "progressRatio"
+          ]
+        }
+      },
+      {
+        "name": "showIsland",
+        "title": "显示或切换执行悬浮窗",
+        "description": "呼出桌面执行悬浮窗，并可指定切换到静息紧凑条（compact）、进度提醒（peek）或展开面板（expanded），或选中指定会话。",
+        "mode": "ui-rpc",
+        "wakeMode": "floating",
+        "readOnly": false,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 10000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["compact", "peek", "expanded"],
+              "default": "expanded",
+              "description": "目标悬浮窗形态：compact（静息条）、peek（进度提醒）或 expanded（展开面板）"
+            },
+            "sessionId": {
+              "type": "string",
+              "description": "可选：展开后自动定位并选中的 DSH 会话 ID"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "shown": { "type": "boolean" },
+            "mode": {
+              "type": "string",
+              "enum": ["compact", "peek", "expanded"]
+            },
+            "sessionId": { "type": "string" }
+          },
+          "required": ["shown", "mode"]
+        }
+      }
+    ]
+  }
+}

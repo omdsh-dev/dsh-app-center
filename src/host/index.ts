@@ -768,6 +768,19 @@ export {
   type AppLifecycleHook,
   type InstallSourceProvider,
 }
+export type {
+  AppProvidedActionScreenshotMeta,
+  AppProvidedActionUiContext,
+  HostScreenshotActionSpec,
+  LiveSessionItem,
+  LiveSessionLatestUpdate,
+  LiveSessionTaskStats,
+  LiveSessionsPayload,
+  LiveSessionsSummary,
+  ScreenshotActionInvokeInput,
+  ScreenshotActionInvokeResult,
+  ScreenshotActionItem,
+} from '../shared/types.ts'
 export { buildHelperInfoPlist, HELPER_BUNDLE_ID } from './helper-manager.ts'
 export {
   AsyncConcurrencyQueue,

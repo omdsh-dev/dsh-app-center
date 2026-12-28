@@ -1,0 +1,203 @@
+{
+  "schemaVersion": 2,
+  "id": "flow-pilot",
+  "name": "智流",
+  "description": "面向 macOS 的可视化并行 DAG 自动化工作台：一句话生成多分支工作流，融合 CUA 跨任意桌面软件操作、DSH Agent 智能执行、跨应用能力编排、定时巡检、表格逐行批处理与人工确认断点，运行中可通过悬浮接管条随时暂停、放行或接管。",
+  "version": "1.0.0",
+  "category": "automation",
+  "highlights": [
+    "可视化 DAG 节点画布与多分支并行执行",
+    "一句话生成可编辑多步骤自动化工作流",
+    "CUA 跨任意 Mac 软件操作 + 定时巡检与批量表格循环",
+    "人工确认断点与运行中悬浮接管条随时暂停/接管/继续"
+  ],
+  "icon": "icon.svg",
+  "displayMode": "sidebar",
+  "hasMainView": true,
+  "runtime": {
+    "type": "native-shell",
+    "entry": "ui/index.html",
+    "window": {
+      "width": 1260,
+      "height": 800,
+      "minWidth": 900,
+      "minHeight": 580,
+      "resizable": true,
+      "showOnLaunch": true,
+      "title": "智流",
+      "titleBarStyle": "hiddenInset",
+      "quickEdit": true
+    },
+    "floating": {
+      "enabled": true,
+      "entry": "ui/floating.html",
+      "width": 360,
+      "height": 132,
+      "mode": "panel",
+      "alwaysOnTop": true,
+      "shortcut": "Alt+Shift+F",
+      "title": "智流运行浮窗"
+    },
+    "tray": {
+      "enabled": false
+    },
+    "hotkeys": [
+      {
+        "id": "flow-pilot-hud",
+        "shortcut": "Alt+Shift+F",
+        "action": "toggle-floating",
+        "label": "呼出智流运行浮窗"
+      }
+    ]
+  },
+  "capabilities": {
+    "agent": true,
+    "cua": true,
+    "schedule": true,
+    "workspace": true,
+    "mcp": true,
+    "skills": true,
+    "stt": true,
+    "tts": false
+  },
+  "permissions": {
+    "cuaPolicy": "allow_always"
+  },
+  "provides": {
+    "actions": [
+      {
+        "name": "listWorkflows",
+        "title": "列出智流工作流",
+        "description": "无需打开窗口，列出「智流」中已保存或预置的自动化工作流清单，支持按关键词或分类筛选。",
+        "mode": "headless",
+        "handler": "handlers/list-workflows.mjs",
+        "readOnly": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 10000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "可选：按名称、描述或节点关键词筛选工作流"
+            },
+            "category": {
+              "type": "string",
+              "description": "可选：按分类筛选（如 files / monitor / batch / capture / custom）"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "最多返回条数（默认 50，范围 1-100）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "workflows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "name": { "type": "string" },
+                  "description": { "type": "string" },
+                  "category": { "type": "string" },
+                  "stepCount": { "type": "integer" },
+                  "hasCua": { "type": "boolean" },
+                  "hasBatch": { "type": "boolean" },
+                  "scheduleEnabled": { "type": "boolean" },
+                  "scheduleCron": { "type": "string" },
+                  "updatedAt": { "type": "string" }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "description",
+                  "category",
+                  "stepCount",
+                  "hasCua",
+                  "hasBatch",
+                  "scheduleEnabled"
+                ]
+              }
+            },
+            "total": { "type": "integer" },
+            "source": { "type": "string" }
+          },
+          "required": ["workflows", "total", "source"]
+        }
+      },
+      {
+        "name": "runWorkflow",
+        "title": "运行智流工作流",
+        "description": "在「智流」中启动指定自动化工作流；支持传入截图路径、文本指令与自定义变量，也可由智能截图一键触发。",
+        "mode": "ui-rpc",
+        "wakeMode": "auto",
+        "readOnly": false,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 60000,
+        "uiContexts": ["screenshot"],
+        "screenshotMeta": {
+          "label": "传给智流",
+          "description": "以当前截图作为输入运行已配置的自动化工作流",
+          "imageParam": "imagePath",
+          "textParam": "input",
+          "category": "automation"
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "workflowId": {
+              "type": "string",
+              "description": "可选：目标工作流 ID（留空且传入 imagePath 时默认使用「截图/素材并行解析与跨软件流转」）"
+            },
+            "workflowName": {
+              "type": "string",
+              "description": "可选：按工作流名称模糊匹配（当未提供 workflowId 时使用）"
+            },
+            "input": {
+              "type": "string",
+              "description": "可选：主输入文本，将自动填充至 {{input}}"
+            },
+            "imagePath": {
+              "type": "string",
+              "description": "可选：截图或素材的本地文件路径 / Data URL，将自动填充至 {{imagePath}}"
+            },
+            "variables": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": true,
+              "description": "可选：覆盖工作流自定义变量的键值对"
+            },
+            "autoRun": {
+              "type": "boolean",
+              "default": true,
+              "description": "是否立即启动执行（默认 true；false 则仅选中并预填参数）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "started": { "type": "boolean" },
+            "runId": { "type": "string" },
+            "workflowId": { "type": "string" },
+            "workflowName": { "type": "string" },
+            "status": { "type": "string" }
+          },
+          "required": ["started", "workflowId", "workflowName", "status"]
+        }
+      }
+    ]
+  }
+}

@@ -53,6 +53,7 @@ export declare const AppFormFactorSchema: z.ZodEnum<{
     tray: "tray";
 }>;
 export declare const AppDisplayModeSchema: z.ZodEnum<{
+    floating: "floating";
     sidebar: "sidebar";
     app: "app";
     both: "both";
@@ -144,6 +145,10 @@ export declare const HotkeyWorkflowStepSchema: z.ZodObject<{
     text: z.ZodOptional<z.ZodString>;
     label: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
+export declare const HotkeyPreCaptureModeSchema: z.ZodEnum<{
+    region: "region";
+    screen: "screen";
+}>;
 export declare const GlobalHotkeyBindingSchema: z.ZodObject<{
     id: z.ZodString;
     scope: z.ZodOptional<z.ZodEnum<{
@@ -160,6 +165,10 @@ export declare const GlobalHotkeyBindingSchema: z.ZodObject<{
     }>;
     label: z.ZodString;
     enabled: z.ZodBoolean;
+    preCapture: z.ZodOptional<z.ZodEnum<{
+        region: "region";
+        screen: "screen";
+    }>>;
     builtin: z.ZodOptional<z.ZodBoolean>;
     defaultShortcut: z.ZodOptional<z.ZodString>;
     prompt: z.ZodOptional<z.ZodString>;
@@ -253,6 +262,18 @@ export declare const AppProvidedActionWakeModeSchema: z.ZodEnum<{
     auto: "auto";
     none: "none";
 }>;
+export declare const AppProvidedActionUiContextSchema: z.ZodEnum<{
+    file: "file";
+    text: "text";
+    screenshot: "screenshot";
+}>;
+export declare const AppProvidedActionScreenshotMetaSchema: z.ZodObject<{
+    label: z.ZodOptional<z.ZodString>;
+    description: z.ZodOptional<z.ZodString>;
+    imageParam: z.ZodOptional<z.ZodString>;
+    textParam: z.ZodOptional<z.ZodString>;
+    category: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
 export declare const ActionExposureFlagsSchema: z.ZodObject<{
     allowOtherApps: z.ZodBoolean;
     allowDsh: z.ZodBoolean;
@@ -314,6 +335,18 @@ export declare const AppProvidedActionSchema: z.ZodObject<{
     allowPlugins: z.ZodOptional<z.ZodBoolean>;
     exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
     runtimeToolName: z.ZodOptional<z.ZodString>;
+    uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+        file: "file";
+        text: "text";
+        screenshot: "screenshot";
+    }>>>;
+    screenshotMeta: z.ZodOptional<z.ZodObject<{
+        label: z.ZodOptional<z.ZodString>;
+        description: z.ZodOptional<z.ZodString>;
+        imageParam: z.ZodOptional<z.ZodString>;
+        textParam: z.ZodOptional<z.ZodString>;
+        category: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const AppProvidesConfigSchema: z.ZodObject<{
     actions: z.ZodArray<z.ZodObject<{
@@ -341,6 +374,18 @@ export declare const AppProvidesConfigSchema: z.ZodObject<{
         allowPlugins: z.ZodOptional<z.ZodBoolean>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
+        uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            file: "file";
+            text: "text";
+            screenshot: "screenshot";
+        }>>>;
+        screenshotMeta: z.ZodOptional<z.ZodObject<{
+            label: z.ZodOptional<z.ZodString>;
+            description: z.ZodOptional<z.ZodString>;
+            imageParam: z.ZodOptional<z.ZodString>;
+            textParam: z.ZodOptional<z.ZodString>;
+            category: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const ExposedCapabilityInfoSchema: z.ZodObject<{
@@ -372,6 +417,18 @@ export declare const ExposedCapabilityInfoSchema: z.ZodObject<{
     dshToolName: z.ZodOptional<z.ZodString>;
     exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
     runtimeToolName: z.ZodOptional<z.ZodString>;
+    uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+        file: "file";
+        text: "text";
+        screenshot: "screenshot";
+    }>>>;
+    screenshotMeta: z.ZodOptional<z.ZodObject<{
+        label: z.ZodOptional<z.ZodString>;
+        description: z.ZodOptional<z.ZodString>;
+        imageParam: z.ZodOptional<z.ZodString>;
+        textParam: z.ZodOptional<z.ZodString>;
+        category: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
     online: z.ZodBoolean;
 }, z.core.$strip>;
 export declare const AppCapabilityCatalogEntrySchema: z.ZodObject<{
@@ -411,6 +468,18 @@ export declare const AppCapabilityCatalogEntrySchema: z.ZodObject<{
         dshToolName: z.ZodOptional<z.ZodString>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
+        uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            file: "file";
+            text: "text";
+            screenshot: "screenshot";
+        }>>>;
+        screenshotMeta: z.ZodOptional<z.ZodObject<{
+            label: z.ZodOptional<z.ZodString>;
+            description: z.ZodOptional<z.ZodString>;
+            imageParam: z.ZodOptional<z.ZodString>;
+            textParam: z.ZodOptional<z.ZodString>;
+            category: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
         online: z.ZodBoolean;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -560,6 +629,7 @@ export declare const AppSummarySchema: z.ZodObject<{
         tray: "tray";
     }>;
     displayMode: z.ZodEnum<{
+        floating: "floating";
         sidebar: "sidebar";
         app: "app";
         both: "both";
@@ -633,6 +703,18 @@ export declare const AppSummarySchema: z.ZodObject<{
         allowPlugins: z.ZodOptional<z.ZodBoolean>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
+        uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            file: "file";
+            text: "text";
+            screenshot: "screenshot";
+        }>>>;
+        screenshotMeta: z.ZodOptional<z.ZodObject<{
+            label: z.ZodOptional<z.ZodString>;
+            description: z.ZodOptional<z.ZodString>;
+            imageParam: z.ZodOptional<z.ZodString>;
+            textParam: z.ZodOptional<z.ZodString>;
+            category: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
     }, z.core.$strip>>>;
 }, z.core.$strip>;
 export declare const AppManifestV2Schema: z.ZodObject<{
@@ -643,6 +725,7 @@ export declare const AppManifestV2Schema: z.ZodObject<{
     version: z.ZodString;
     icon: z.ZodString;
     displayMode: z.ZodOptional<z.ZodEnum<{
+        floating: "floating";
         sidebar: "sidebar";
         app: "app";
         both: "both";
@@ -717,6 +800,18 @@ export declare const AppManifestV2Schema: z.ZodObject<{
             allowPlugins: z.ZodOptional<z.ZodBoolean>;
             exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
             runtimeToolName: z.ZodOptional<z.ZodString>;
+            uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+                file: "file";
+                text: "text";
+                screenshot: "screenshot";
+            }>>>;
+            screenshotMeta: z.ZodOptional<z.ZodObject<{
+                label: z.ZodOptional<z.ZodString>;
+                description: z.ZodOptional<z.ZodString>;
+                imageParam: z.ZodOptional<z.ZodString>;
+                textParam: z.ZodOptional<z.ZodString>;
+                category: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -762,6 +857,7 @@ export declare const AppDetailSchema: z.ZodObject<{
             tray: "tray";
         }>;
         displayMode: z.ZodEnum<{
+            floating: "floating";
             sidebar: "sidebar";
             app: "app";
             both: "both";
@@ -835,6 +931,18 @@ export declare const AppDetailSchema: z.ZodObject<{
             allowPlugins: z.ZodOptional<z.ZodBoolean>;
             exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
             runtimeToolName: z.ZodOptional<z.ZodString>;
+            uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+                file: "file";
+                text: "text";
+                screenshot: "screenshot";
+            }>>>;
+            screenshotMeta: z.ZodOptional<z.ZodObject<{
+                label: z.ZodOptional<z.ZodString>;
+                description: z.ZodOptional<z.ZodString>;
+                imageParam: z.ZodOptional<z.ZodString>;
+                textParam: z.ZodOptional<z.ZodString>;
+                category: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
         }, z.core.$strip>>>;
     }, z.core.$strip>;
     manifest: z.ZodObject<{
@@ -845,6 +953,7 @@ export declare const AppDetailSchema: z.ZodObject<{
         version: z.ZodString;
         icon: z.ZodString;
         displayMode: z.ZodOptional<z.ZodEnum<{
+            floating: "floating";
             sidebar: "sidebar";
             app: "app";
             both: "both";
@@ -919,6 +1028,18 @@ export declare const AppDetailSchema: z.ZodObject<{
                 allowPlugins: z.ZodOptional<z.ZodBoolean>;
                 exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
                 runtimeToolName: z.ZodOptional<z.ZodString>;
+                uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+                    file: "file";
+                    text: "text";
+                    screenshot: "screenshot";
+                }>>>;
+                screenshotMeta: z.ZodOptional<z.ZodObject<{
+                    label: z.ZodOptional<z.ZodString>;
+                    description: z.ZodOptional<z.ZodString>;
+                    imageParam: z.ZodOptional<z.ZodString>;
+                    textParam: z.ZodOptional<z.ZodString>;
+                    category: z.ZodOptional<z.ZodString>;
+                }, z.core.$strip>>;
             }, z.core.$strip>>;
         }, z.core.$strip>>;
     }, z.core.$strip>;
@@ -973,6 +1094,7 @@ export declare const BuiltinAppCatalogItemSchema: z.ZodObject<{
     icon: z.ZodOptional<z.ZodString>;
     iconSvg: z.ZodOptional<z.ZodString>;
     iconDataUrl: z.ZodOptional<z.ZodString>;
+    primaryShortcut: z.ZodOptional<z.ZodString>;
     capabilities: z.ZodObject<{
         agent: z.ZodBoolean;
         stt: z.ZodBoolean;
@@ -985,6 +1107,7 @@ export declare const BuiltinAppCatalogItemSchema: z.ZodObject<{
     }, z.core.$strip>;
     hasMainView: z.ZodBoolean;
     suggestedDisplayMode: z.ZodEnum<{
+        floating: "floating";
         sidebar: "sidebar";
         app: "app";
         both: "both";
@@ -1003,6 +1126,7 @@ export declare const InstallAppCandidateSchema: z.ZodObject<{
     icon: z.ZodOptional<z.ZodString>;
     iconSvg: z.ZodOptional<z.ZodString>;
     iconDataUrl: z.ZodOptional<z.ZodString>;
+    primaryShortcut: z.ZodOptional<z.ZodString>;
     capabilities: z.ZodObject<{
         agent: z.ZodBoolean;
         stt: z.ZodBoolean;
@@ -1015,6 +1139,7 @@ export declare const InstallAppCandidateSchema: z.ZodObject<{
     }, z.core.$strip>;
     hasMainView: z.ZodBoolean;
     suggestedDisplayMode: z.ZodEnum<{
+        floating: "floating";
         sidebar: "sidebar";
         app: "app";
         both: "both";
@@ -1050,6 +1175,7 @@ export declare const InstallPreviewPayloadSchema: z.ZodObject<{
         icon: z.ZodOptional<z.ZodString>;
         iconSvg: z.ZodOptional<z.ZodString>;
         iconDataUrl: z.ZodOptional<z.ZodString>;
+        primaryShortcut: z.ZodOptional<z.ZodString>;
         capabilities: z.ZodObject<{
             agent: z.ZodBoolean;
             stt: z.ZodBoolean;
@@ -1062,6 +1188,7 @@ export declare const InstallPreviewPayloadSchema: z.ZodObject<{
         }, z.core.$strip>;
         hasMainView: z.ZodBoolean;
         suggestedDisplayMode: z.ZodEnum<{
+            floating: "floating";
             sidebar: "sidebar";
             app: "app";
             both: "both";
@@ -1256,6 +1383,7 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
         icon: z.ZodOptional<z.ZodString>;
         iconSvg: z.ZodOptional<z.ZodString>;
         iconDataUrl: z.ZodOptional<z.ZodString>;
+        primaryShortcut: z.ZodOptional<z.ZodString>;
         capabilities: z.ZodObject<{
             agent: z.ZodBoolean;
             stt: z.ZodBoolean;
@@ -1268,6 +1396,7 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
         }, z.core.$strip>;
         hasMainView: z.ZodBoolean;
         suggestedDisplayMode: z.ZodEnum<{
+            floating: "floating";
             sidebar: "sidebar";
             app: "app";
             both: "both";
@@ -1293,6 +1422,10 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
         }>;
         label: z.ZodString;
         enabled: z.ZodBoolean;
+        preCapture: z.ZodOptional<z.ZodEnum<{
+            region: "region";
+            screen: "screen";
+        }>>;
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
@@ -1384,6 +1517,7 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
             tray: "tray";
         }>;
         displayMode: z.ZodEnum<{
+            floating: "floating";
             sidebar: "sidebar";
             app: "app";
             both: "both";
@@ -1457,6 +1591,18 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
             allowPlugins: z.ZodOptional<z.ZodBoolean>;
             exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
             runtimeToolName: z.ZodOptional<z.ZodString>;
+            uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+                file: "file";
+                text: "text";
+                screenshot: "screenshot";
+            }>>>;
+            screenshotMeta: z.ZodOptional<z.ZodObject<{
+                label: z.ZodOptional<z.ZodString>;
+                description: z.ZodOptional<z.ZodString>;
+                imageParam: z.ZodOptional<z.ZodString>;
+                textParam: z.ZodOptional<z.ZodString>;
+                category: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>;
     activeBuilds: z.ZodOptional<z.ZodArray<z.ZodObject<{
@@ -1555,6 +1701,18 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
         dshToolName: z.ZodOptional<z.ZodString>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
+        uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            file: "file";
+            text: "text";
+            screenshot: "screenshot";
+        }>>>;
+        screenshotMeta: z.ZodOptional<z.ZodObject<{
+            label: z.ZodOptional<z.ZodString>;
+            description: z.ZodOptional<z.ZodString>;
+            imageParam: z.ZodOptional<z.ZodString>;
+            textParam: z.ZodOptional<z.ZodString>;
+            category: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
         online: z.ZodBoolean;
     }, z.core.$strip>>>;
 }, z.core.$strip>;
@@ -1640,6 +1798,10 @@ export declare const AppCenterStreamEventSchema: z.ZodDiscriminatedUnion<[z.ZodO
         }>;
         label: z.ZodString;
         enabled: z.ZodBoolean;
+        preCapture: z.ZodOptional<z.ZodEnum<{
+            region: "region";
+            screen: "screen";
+        }>>;
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
@@ -1714,6 +1876,18 @@ export declare const AppCenterStreamEventSchema: z.ZodDiscriminatedUnion<[z.ZodO
         dshToolName: z.ZodOptional<z.ZodString>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
+        uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            file: "file";
+            text: "text";
+            screenshot: "screenshot";
+        }>>>;
+        screenshotMeta: z.ZodOptional<z.ZodObject<{
+            label: z.ZodOptional<z.ZodString>;
+            description: z.ZodOptional<z.ZodString>;
+            imageParam: z.ZodOptional<z.ZodString>;
+            textParam: z.ZodOptional<z.ZodString>;
+            category: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
         online: z.ZodBoolean;
     }, z.core.$strip>>;
     timestamp: z.ZodNumber;
@@ -1795,6 +1969,7 @@ export declare const ListAppsResultSchema: z.ZodObject<{
             tray: "tray";
         }>;
         displayMode: z.ZodEnum<{
+            floating: "floating";
             sidebar: "sidebar";
             app: "app";
             both: "both";
@@ -1868,6 +2043,18 @@ export declare const ListAppsResultSchema: z.ZodObject<{
             allowPlugins: z.ZodOptional<z.ZodBoolean>;
             exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
             runtimeToolName: z.ZodOptional<z.ZodString>;
+            uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+                file: "file";
+                text: "text";
+                screenshot: "screenshot";
+            }>>>;
+            screenshotMeta: z.ZodOptional<z.ZodObject<{
+                label: z.ZodOptional<z.ZodString>;
+                description: z.ZodOptional<z.ZodString>;
+                imageParam: z.ZodOptional<z.ZodString>;
+                textParam: z.ZodOptional<z.ZodString>;
+                category: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -1881,6 +2068,7 @@ export declare const LaunchAppResultSchema: z.ZodObject<{
     bundlePath: z.ZodString;
     launched: z.ZodBoolean;
     mode: z.ZodOptional<z.ZodEnum<{
+        floating: "floating";
         sidebar: "sidebar";
         app: "app";
         both: "both";
@@ -1916,6 +2104,7 @@ export declare const UpdateAppMetaRequestSchema: z.ZodObject<{
     iconSvg: z.ZodOptional<z.ZodString>;
     iconDataUrl: z.ZodOptional<z.ZodString>;
     displayMode: z.ZodOptional<z.ZodEnum<{
+        floating: "floating";
         sidebar: "sidebar";
         app: "app";
         both: "both";
@@ -1962,6 +2151,7 @@ export declare const AppResultSchema: z.ZodObject<{
             tray: "tray";
         }>;
         displayMode: z.ZodEnum<{
+            floating: "floating";
             sidebar: "sidebar";
             app: "app";
             both: "both";
@@ -2035,6 +2225,18 @@ export declare const AppResultSchema: z.ZodObject<{
             allowPlugins: z.ZodOptional<z.ZodBoolean>;
             exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
             runtimeToolName: z.ZodOptional<z.ZodString>;
+            uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+                file: "file";
+                text: "text";
+                screenshot: "screenshot";
+            }>>>;
+            screenshotMeta: z.ZodOptional<z.ZodObject<{
+                label: z.ZodOptional<z.ZodString>;
+                description: z.ZodOptional<z.ZodString>;
+                imageParam: z.ZodOptional<z.ZodString>;
+                textParam: z.ZodOptional<z.ZodString>;
+                category: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
         }, z.core.$strip>>>;
     }, z.core.$strip>;
 }, z.core.$strip>;
@@ -2055,6 +2257,7 @@ export declare const ConfirmInstallAppRequestSchema: z.ZodObject<{
     appId: z.ZodOptional<z.ZodString>;
     name: z.ZodOptional<z.ZodString>;
     displayMode: z.ZodEnum<{
+        floating: "floating";
         sidebar: "sidebar";
         app: "app";
         both: "both";
@@ -2090,6 +2293,7 @@ export declare const ListBuiltinAppsResultSchema: z.ZodObject<{
         icon: z.ZodOptional<z.ZodString>;
         iconSvg: z.ZodOptional<z.ZodString>;
         iconDataUrl: z.ZodOptional<z.ZodString>;
+        primaryShortcut: z.ZodOptional<z.ZodString>;
         capabilities: z.ZodObject<{
             agent: z.ZodBoolean;
             stt: z.ZodBoolean;
@@ -2102,6 +2306,7 @@ export declare const ListBuiltinAppsResultSchema: z.ZodObject<{
         }, z.core.$strip>;
         hasMainView: z.ZodBoolean;
         suggestedDisplayMode: z.ZodEnum<{
+            floating: "floating";
             sidebar: "sidebar";
             app: "app";
             both: "both";
@@ -2115,6 +2320,7 @@ export declare const ListBuiltinAppsResultSchema: z.ZodObject<{
 export declare const InstallBuiltinAppRequestSchema: z.ZodObject<{
     builtinId: z.ZodString;
     displayMode: z.ZodOptional<z.ZodEnum<{
+        floating: "floating";
         sidebar: "sidebar";
         app: "app";
         both: "both";
@@ -2171,6 +2377,18 @@ export declare const ListCapabilityCatalogResultSchema: z.ZodObject<{
             dshToolName: z.ZodOptional<z.ZodString>;
             exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
             runtimeToolName: z.ZodOptional<z.ZodString>;
+            uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+                file: "file";
+                text: "text";
+                screenshot: "screenshot";
+            }>>>;
+            screenshotMeta: z.ZodOptional<z.ZodObject<{
+                label: z.ZodOptional<z.ZodString>;
+                description: z.ZodOptional<z.ZodString>;
+                imageParam: z.ZodOptional<z.ZodString>;
+                textParam: z.ZodOptional<z.ZodString>;
+                category: z.ZodOptional<z.ZodString>;
+            }, z.core.$strip>>;
             online: z.ZodBoolean;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
@@ -2209,6 +2427,18 @@ export declare const ListCapabilitiesResultSchema: z.ZodObject<{
         dshToolName: z.ZodOptional<z.ZodString>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
+        uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            file: "file";
+            text: "text";
+            screenshot: "screenshot";
+        }>>>;
+        screenshotMeta: z.ZodOptional<z.ZodObject<{
+            label: z.ZodOptional<z.ZodString>;
+            description: z.ZodOptional<z.ZodString>;
+            imageParam: z.ZodOptional<z.ZodString>;
+            textParam: z.ZodOptional<z.ZodString>;
+            category: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
         online: z.ZodBoolean;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -2246,6 +2476,18 @@ export declare const GetCapabilitySchemaResultSchema: z.ZodObject<{
         dshToolName: z.ZodOptional<z.ZodString>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
+        uiContexts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            file: "file";
+            text: "text";
+            screenshot: "screenshot";
+        }>>>;
+        screenshotMeta: z.ZodOptional<z.ZodObject<{
+            label: z.ZodOptional<z.ZodString>;
+            description: z.ZodOptional<z.ZodString>;
+            imageParam: z.ZodOptional<z.ZodString>;
+            textParam: z.ZodOptional<z.ZodString>;
+            category: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
         online: z.ZodBoolean;
     }, z.core.$strip>;
 }, z.core.$strip>;
@@ -2428,6 +2670,10 @@ export declare const ListHotkeysResultSchema: z.ZodObject<{
         }>;
         label: z.ZodString;
         enabled: z.ZodBoolean;
+        preCapture: z.ZodOptional<z.ZodEnum<{
+            region: "region";
+            screen: "screen";
+        }>>;
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
@@ -2487,6 +2733,10 @@ export declare const SetHotkeyRequestSchema: z.ZodObject<{
         }>;
         label: z.ZodString;
         enabled: z.ZodBoolean;
+        preCapture: z.ZodOptional<z.ZodEnum<{
+            region: "region";
+            screen: "screen";
+        }>>;
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
@@ -2541,6 +2791,10 @@ export declare const SetHotkeyResultSchema: z.ZodObject<{
         }>;
         label: z.ZodString;
         enabled: z.ZodBoolean;
+        preCapture: z.ZodOptional<z.ZodEnum<{
+            region: "region";
+            screen: "screen";
+        }>>;
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
@@ -2593,6 +2847,10 @@ export declare const SetHotkeyResultSchema: z.ZodObject<{
         }>;
         label: z.ZodString;
         enabled: z.ZodBoolean;
+        preCapture: z.ZodOptional<z.ZodEnum<{
+            region: "region";
+            screen: "screen";
+        }>>;
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
@@ -2656,6 +2914,10 @@ export declare const RemoveHotkeyResultSchema: z.ZodObject<{
         }>;
         label: z.ZodString;
         enabled: z.ZodBoolean;
+        preCapture: z.ZodOptional<z.ZodEnum<{
+            region: "region";
+            screen: "screen";
+        }>>;
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;
@@ -2749,6 +3011,10 @@ export declare const PlanHotkeyWorkflowRequestSchema: z.ZodObject<{
         }>;
         label: z.ZodString;
         enabled: z.ZodBoolean;
+        preCapture: z.ZodOptional<z.ZodEnum<{
+            region: "region";
+            screen: "screen";
+        }>>;
         builtin: z.ZodOptional<z.ZodBoolean>;
         defaultShortcut: z.ZodOptional<z.ZodString>;
         prompt: z.ZodOptional<z.ZodString>;

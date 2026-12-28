@@ -616,6 +616,96 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
       })
     }
 
+    if (req.method === 'POST' && url.pathname === '/v1/capture/screen') {
+      return sendJson(200, {
+        ok: true,
+        dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+        mimeType: 'image/png',
+        width: 1280,
+        height: 720,
+        ...(jsonBody?.save
+          ? {
+              savedPath: '/tmp/demo-app/data/captures/snap.png',
+              relativePath: 'data/captures/snap.png',
+            }
+          : {}),
+      })
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/capture/clipboard') {
+      return sendJson(200, {
+        ok: true,
+        kind: 'text',
+        text: 'mock clipboard',
+      })
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/dsh/live-sessions') {
+      const includeHidden = url.searchParams.get('includeHidden') === 'true'
+      return sendJson(200, {
+        ok: true,
+        updatedAt: '2026-12-27T10:00:00.000Z',
+        summary: {
+          totalSessions: includeHidden ? 2 : 1,
+          runningCount: 1,
+          attentionCount: 0,
+          totalTasks: 4,
+          doneTasks: 2,
+          activeTasks: 1,
+          progressRatio: 0.5,
+        },
+        recentWorkspaces: [{ path: '/tmp/demo-workspace', name: 'demo-workspace' }],
+        sessions: [
+          {
+            sessionId: 'sess-100',
+            title: 'Live Session',
+            running: true,
+            hidden: false,
+            pendingInput: [],
+            needsAttention: false,
+            timeline: null,
+            taskStats: { total: 4, done: 2, active: 1, pending: 1, blocked: 0 },
+            liveActivity: { phase: 'thinking', activeSubagents: 0 },
+          },
+        ],
+      })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/dsh/prompt-session') {
+      return sendJson(200, {
+        ok: true,
+        sessionId: jsonBody?.sessionId,
+        mode: jsonBody?.mode || 'queue',
+      })
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/screenshot-actions') {
+      return sendJson(200, {
+        ok: true,
+        actions: [
+          {
+            id: 'app:knowledge-studio:saveNote',
+            kind: 'app-capability',
+            label: '一键入随记',
+            description: 'Save screenshot to notes',
+            sourceId: 'knowledge-studio',
+            sourceName: '随记',
+            appId: 'knowledge-studio',
+            action: 'saveNote',
+            imageParam: 'source',
+            textParam: 'content',
+            online: true,
+          },
+        ],
+      })
+    }
+    const shotActionMatch = /^\/v1\/screenshot-actions\/([^/]+)\/invoke$/.exec(url.pathname)
+    if (req.method === 'POST' && shotActionMatch) {
+      return sendJson(200, {
+        ok: true,
+        id: decodeURIComponent(shotActionMatch[1]),
+        kind: 'app-capability',
+        result: { received: jsonBody },
+        durationMs: 9,
+      })
+    }
+
     return sendJson(404, { ok: false, error: `Not found: ${req.method} ${url.pathname}` })
   })
 
@@ -692,6 +782,24 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
                 ),
               )
             }
+          } else if (parsed.type === 'subscribe-live-sessions') {
+            socket.write(
+              encodeWsTextFrame(
+                JSON.stringify({
+                  type: 'live-sessions:subscribed',
+                }),
+              ),
+            )
+            socket.write(
+              encodeWsTextFrame(
+                JSON.stringify({
+                  type: 'dsh:timeline-update',
+                  sessionId: 'sess-100',
+                  reason: 'timeline',
+                  at: '2026-12-27T10:00:01.000Z',
+                }),
+              ),
+            )
           } else if (parsed.type === 'capability:result') {
             server.emit('capabilityResult', parsed)
           }
@@ -1609,5 +1717,118 @@ describe('DSH App SDK & CLI', () => {
     assert.equal(postedReplies[1].requestId, 'req-shot-2')
     assert.equal(postedReplies[1].ok, false)
     assert.ok(postedReplies[1].error?.includes('tainted'))
+  })
+
+  it('exposes DSHApp.capture, DSHApp.dsh live-session APIs, and DSHApp.screenshotActions', async () => {
+    const client = createDSHApp({
+      httpUrl: bridge.httpUrl,
+      wsUrl: bridge.wsUrl,
+      appId: 'demo-app',
+      appToken: 'secret-tok-123',
+    })
+
+    // 1. Capture screen & clipboard
+    const cap = await client.capture.screen({ mode: 'region', maxDimension: 1280, save: true, filename: 'snap.png' })
+    assert.equal(cap.ok, true)
+    assert.equal(cap.width, 1280)
+    assert.equal(cap.relativePath, 'data/captures/snap.png')
+
+    const cb = await client.capture.clipboard()
+    assert.equal(cb.ok, true)
+    assert.equal(cb.kind, 'text')
+    assert.equal(cb.text, 'mock clipboard')
+
+    // 2. Live multi-session timeline & promptSession
+    const live = await client.dsh.listLiveSessions()
+    assert.equal(live.ok, true)
+    assert.equal(live.summary.totalSessions, 1)
+    assert.equal(live.sessions[0].sessionId, 'sess-100')
+
+    const liveAll = await client.dsh.listLiveSessions({ includeHidden: true })
+    assert.equal(liveAll.summary.totalSessions, 2)
+
+    const prompted = await client.dsh.promptSession('sess-100', { text: 'Focus on tests', mode: 'steer' })
+    assert.equal(prompted.ok, true)
+    assert.equal(prompted.sessionId, 'sess-100')
+    assert.equal(prompted.mode, 'steer')
+
+    await assert.rejects(
+      () => client.dsh.promptSession('', { text: 'hello' }),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
+    await assert.rejects(
+      () => client.dsh.promptSession('sess-100', { text: '   ' }),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
+
+    // 3. subscribeLiveSessions receives WS dsh:timeline-update push
+    const liveEvents = []
+    await new Promise((resolveDone, rejectDone) => {
+      const timer = setTimeout(() => rejectDone(new Error('subscribeLiveSessions timed out')), 3000)
+      const unsub = client.dsh.subscribeLiveSessions(
+        (ev) => {
+          liveEvents.push(ev)
+          if (ev.type === 'dsh:timeline-update' && ev.sessionId === 'sess-100') {
+            clearTimeout(timer)
+            unsub()
+            resolveDone()
+          }
+        },
+        { fallbackPoll: false },
+      )
+    })
+    assert.equal(liveEvents[0].reason, 'timeline')
+
+    // 4. Screenshot quick actions list & invoke
+    const actions = await client.screenshotActions.list()
+    assert.equal(actions.ok, true)
+    assert.equal(actions.actions[0].id, 'app:knowledge-studio:saveNote')
+
+    const invoked = await client.screenshotActions.invoke('app:knowledge-studio:saveNote', {
+      imagePath: '/tmp/demo-app/data/captures/snap.png',
+      prompt: 'Save this',
+    })
+    assert.equal(invoked.ok, true)
+    assert.equal(invoked.id, 'app:knowledge-studio:saveNote')
+    assert.equal(invoked.result.received.prompt, 'Save this')
+
+    await assert.rejects(
+      () => client.screenshotActions.invoke('', {}),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
+  })
+
+  it('automatically applies standalone .app traffic-light & quick-edit safe insets on native shell bootstrap', () => {
+    const props = new Map()
+    const dataset = {}
+    const fakeWin = {
+      dshNative: {
+        meta: {
+          isNativeShell: true,
+          titleBarStyle: 'hiddenInset',
+          titleBarHeight: 38,
+          quickEditEnabled: true,
+        },
+      },
+      document: {
+        documentElement: {
+          dataset,
+          style: {
+            setProperty(name, value) {
+              props.set(name, value)
+            },
+          },
+        },
+      },
+    }
+    const rawSdk = readFileSync(join(__dirname, 'dsh-app-sdk.js'), 'utf8')
+    const fn = new Function('globalThis', 'window', rawSdk)
+    fn(fakeWin, fakeWin)
+
+    assert.equal(dataset.shell, 'hiddenInset')
+    assert.equal(dataset.quickEdit, '1')
+    assert.equal(props.get('--dsh-safe-top-left'), '78px')
+    assert.equal(props.get('--dsh-safe-top-right'), '48px')
+    assert.equal(props.get('--dsh-titlebar-height'), '38px')
   })
 })

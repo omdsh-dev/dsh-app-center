@@ -8,11 +8,11 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import type { Duplex } from 'node:stream'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import {
   DEFAULT_LLM_MAX_CONCURRENCY,
@@ -35,6 +35,7 @@ import {
   type ExtractedToolTrace,
   type GlobalHotkeyBinding,
   type HelperPermissionKind,
+  type HostScreenshotActionSpec,
   type HotkeyCollectedImage,
   type HotkeyCollectedInputs,
   type HotkeyInputSource,
@@ -43,10 +44,20 @@ import {
   type HotkeyRunnerStepState,
   type HotkeyWorkflowStep,
   type HotkeyWorkflowStepKind,
+  type LiveBuildActivity,
+  type LiveSessionItem,
+  type LiveSessionLatestUpdate,
+  type LiveSessionTaskStats,
+  type LiveSessionsPayload,
+  type LiveSessionsSummary,
+  type LiveWorkspaceEntry,
   type LlmQueueStats,
   type ModelCatalogPayload,
   type ModelSelectionChoice,
   type PendingNavIntent,
+  type ScreenshotActionInvokeInput,
+  type ScreenshotActionInvokeResult,
+  type ScreenshotActionItem,
   type TimelineView,
   type UserMode,
 } from '../shared/types.ts'
@@ -88,6 +99,7 @@ import {
   type DshMcpManagerService,
   type DshScheduleService,
   type DshSessionController,
+  type DshSessionPersistence,
   type DshSkillService,
   type DshSpeechController,
   type DshTextToSpeechService,
@@ -3365,7 +3377,14 @@ export class CapabilityBridge {
   private readonly pendingPanelQuestions = new Map<string, PendingPanelQuestionEntry>()
   private readonly rememberedPanelQuestions = new Map<string, { key: string; callId?: string; questions: unknown[] }>()
   private readonly hotkeyRuns = new Map<string, HotkeyRunSessionInternal>()
+  private readonly hostScreenshotActions = new Map<string, HostScreenshotActionSpec>()
+  private readonly sessionPromptTitleCache = new Map<string, string>()
+  private readonly liveTimelineDebounceTimers = new Map<
+    string,
+    { timer: ReturnType<typeof setTimeout>; reason: string }
+  >()
   private disposeQuestionListener: (() => void) | null = null
+  private disposeLiveTimelineListener: (() => void) | null = null
 
   private server: Server | null = null
   private boundPort = 0
@@ -3394,10 +3413,914 @@ export class CapabilityBridge {
     this.onDelegatedSessionCreated = options?.onDelegatedSessionCreated
     this.runtimeFilePath = join(registry.dataDir, 'runtime.json')
     this.attachBuildPanelQuestionListener()
+    this.attachLiveTimelineBroadcastListener()
   }
 
   setCapabilitiesProvider(provider: BridgeCapabilitiesProvider | null): void {
     this.capabilitiesProvider = provider
+  }
+
+  registerHostScreenshotAction(spec: HostScreenshotActionSpec): () => void {
+    const id = typeof spec?.id === 'string' ? spec.id.trim() : ''
+    const pluginId = typeof spec?.pluginId === 'string' ? spec.pluginId.trim() : ''
+    const label = typeof spec?.label === 'string' ? spec.label.trim() : ''
+    if (!id) throw new Error('registerScreenshotAction requires a non-empty id.')
+    if (!pluginId) throw new Error('registerScreenshotAction requires a non-empty pluginId.')
+    if (!label) throw new Error('registerScreenshotAction requires a non-empty label.')
+    if (typeof spec?.handler !== 'function') {
+      throw new Error('registerScreenshotAction requires a handler function.')
+    }
+    const normalized: HostScreenshotActionSpec = {
+      id,
+      pluginId,
+      label,
+      ...(typeof spec.description === 'string' && spec.description.trim()
+        ? { description: spec.description.trim() }
+        : {}),
+      ...(typeof spec.category === 'string' && spec.category.trim()
+        ? { category: spec.category.trim() }
+        : {}),
+      ...(typeof spec.icon === 'string' && spec.icon.trim() ? { icon: spec.icon.trim() } : {}),
+      handler: spec.handler,
+    }
+    this.hostScreenshotActions.set(id, normalized)
+    return () => {
+      if (this.hostScreenshotActions.get(id) === normalized) {
+        this.hostScreenshotActions.delete(id)
+      }
+    }
+  }
+
+  listHostScreenshotActions(): HostScreenshotActionSpec[] {
+    return [...this.hostScreenshotActions.values()]
+  }
+
+  private scheduleLiveTimelineBroadcast(sessionId: string, reason: string): void {
+    if (!sessionId || this.stopped) return
+    const existing = this.liveTimelineDebounceTimers.get(sessionId)
+    if (existing) {
+      clearTimeout(existing.timer)
+    }
+    const timer = setTimeout(() => {
+      this.liveTimelineDebounceTimers.delete(sessionId)
+      if (this.stopped) return
+      const payload = {
+        type: 'dsh:timeline-update',
+        sessionId,
+        reason,
+        at: new Date().toISOString(),
+      }
+      for (const client of this.wsClients) {
+        if (!client.isClosed) {
+          client.sendJson(payload)
+        }
+      }
+    }, 250)
+    if (typeof timer.unref === 'function') timer.unref()
+    this.liveTimelineDebounceTimers.set(sessionId, { timer, reason })
+  }
+
+  private attachLiveTimelineBroadcastListener(): void {
+    if (this.disposeLiveTimelineListener) return
+    const ctxOn = (this.ctx as unknown as {
+      on?: (
+        event: string,
+        listener: (...args: unknown[]) => unknown,
+        options?: { global?: boolean; prepend?: boolean },
+      ) => (() => void) | void
+    }).on
+    if (typeof ctxOn !== 'function') return
+
+    const dispose = ctxOn.call(
+      this.ctx,
+      'session/event',
+      (session: unknown, event: unknown) => {
+        let sid = ''
+        if (session && typeof session === 'object') {
+          const s = session as Record<string, unknown>
+          if (typeof s.id === 'string' && s.id) sid = s.id
+          else if (typeof s.sessionId === 'string' && s.sessionId) sid = s.sessionId
+        }
+        const evObj =
+          event && typeof event === 'object' ? (event as Record<string, unknown>) : undefined
+        if (!sid && evObj && typeof evObj.sessionId === 'string' && evObj.sessionId) {
+          sid = evObj.sessionId
+        }
+        if (!sid) return
+        const evType = typeof evObj?.type === 'string' ? evObj.type : 'session/event'
+        const reason =
+          evType.startsWith('turn/')
+            ? evType
+            : evType.startsWith('approval/')
+              ? evType
+              : evType.includes('timeline') || evType.includes('todo')
+                ? 'timeline'
+                : evType === 'tool/call' || evType === 'tool/result'
+                  ? evType
+                  : evType
+        this.scheduleLiveTimelineBroadcast(sid, reason)
+      },
+      { global: true },
+    )
+    if (typeof dispose === 'function') {
+      this.disposeLiveTimelineListener = dispose
+    }
+  }
+
+  private saveCapturedImageToApp(
+    appId: string,
+    dataUrl: string,
+    requestedFilename?: string,
+  ): { savedPath: string; relativePath: string } {
+    const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i.exec(
+      dataUrl.trim(),
+    )
+    if (!match) {
+      throw new Error('Captured screenshot is not a valid base64 PNG/JPEG/WebP data URL.')
+    }
+    const rawMime = match[1]!.toLowerCase()
+    const ext = rawMime === 'image/png' ? 'png' : rawMime === 'image/webp' ? 'webp' : 'jpg'
+    const cleanB64 = match[2]!.replace(/\s+/g, '')
+    const buffer = Buffer.from(cleanB64, 'base64')
+    if (buffer.length === 0) {
+      throw new Error('Captured screenshot buffer is empty.')
+    }
+
+    const appDir = this.registry.getAppDir(appId)
+    mkdirSync(appDir, { recursive: true })
+    const realAppDir = realpathSync(appDir)
+    const capturesDir = resolve(realAppDir, 'data', 'captures')
+    if (capturesDir !== realAppDir && !capturesDir.startsWith(realAppDir + sep)) {
+      throw new Error('Captures directory escapes app directory.')
+    }
+    mkdirSync(capturesDir, { recursive: true })
+    const realCapturesDir = realpathSync(capturesDir)
+    if (realCapturesDir !== realAppDir && !realCapturesDir.startsWith(realAppDir + sep)) {
+      throw new Error('Captures directory symlink escapes app directory.')
+    }
+
+    let safeFilename = ''
+    if (typeof requestedFilename === 'string' && requestedFilename.trim()) {
+      const base = basename(requestedFilename.trim())
+        .replace(/[^A-Za-z0-9._-]+/g, '-')
+        .replace(/^\.+/, '')
+        .slice(0, 120)
+      if (base) {
+        safeFilename = /\.(png|jpe?g|webp)$/i.test(base) ? base : `${base}.${ext}`
+      }
+    }
+    if (!safeFilename) {
+      safeFilename = `capture-${Date.now()}-${randomBytes(3).toString('hex')}.${ext}`
+    }
+
+    const savedPath = resolve(realCapturesDir, safeFilename)
+    if (!savedPath.startsWith(realCapturesDir + sep)) {
+      throw new Error('Invalid capture filename.')
+    }
+    writeFileSync(savedPath, buffer)
+    return {
+      savedPath,
+      relativePath: `data/captures/${safeFilename}`,
+    }
+  }
+
+  private extractTimelineFromProjection(raw: unknown): TimelineView | null {
+    if (!raw || typeof raw !== 'object') return null
+    const obj = raw as Record<string, unknown>
+    const direct = obj.timeline ?? (obj.values as Record<string, unknown> | undefined)?.timeline
+    if (direct && typeof direct === 'object' && Array.isArray((direct as TimelineView).trees)) {
+      return direct as TimelineView
+    }
+    if (Array.isArray(obj.trees)) {
+      return obj as unknown as TimelineView
+    }
+    return null
+  }
+
+  private computeTimelineTaskStats(timeline: TimelineView | null): LiveSessionTaskStats {
+    const stats: LiveSessionTaskStats = { total: 0, done: 0, active: 0, pending: 0, blocked: 0 }
+    if (!timeline || !Array.isArray(timeline.trees)) return stats
+    for (const tree of timeline.trees) {
+      if (!tree || !Array.isArray(tree.tasks)) continue
+      for (const task of tree.tasks) {
+        if (!task || task.status === 'retired') continue
+        stats.total += 1
+        if (task.status === 'done') stats.done += 1
+        else if (task.status === 'active') stats.active += 1
+        else if (task.status === 'blocked') stats.blocked += 1
+        else stats.pending += 1
+      }
+    }
+    return stats
+  }
+
+  private toIsoStringOrUndefined(raw: unknown): string | undefined {
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      return new Date(raw).toISOString()
+    }
+    if (typeof raw === 'string' && raw.trim()) {
+      const parsed = Date.parse(raw)
+      if (Number.isFinite(parsed)) return new Date(parsed).toISOString()
+      return raw.trim()
+    }
+    return undefined
+  }
+
+  private toEpochMs(raw: unknown): number {
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw
+    if (typeof raw === 'string' && raw.trim()) {
+      const parsed = Date.parse(raw)
+      if (Number.isFinite(parsed)) return parsed
+    }
+    return 0
+  }
+
+  private isRawSessionIdTitle(candidate: string, sessionId: string): boolean {
+    const trimmed = candidate.trim()
+    if (!trimmed) return true
+    const lower = trimmed.toLowerCase()
+    const sidLower = sessionId.trim().toLowerCase()
+    if (lower === sidLower || (sidLower.length >= 8 && lower === sidLower.slice(0, 12))) {
+      return true
+    }
+    if (/^session[-_][a-z0-9_-]{3,}$/i.test(trimmed)) return true
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) return true
+    return false
+  }
+
+  private pickHumanSessionTitle(
+    candidates: readonly unknown[],
+    sessionId: string,
+    maxLen = 48,
+  ): string | undefined {
+    for (const raw of candidates) {
+      if (typeof raw !== 'string') continue
+      const stripped = stripInternalReminderMarkup(raw).replace(/\s+/g, ' ').trim()
+      if (!stripped) continue
+      const cleaned = cleanSessionTitle(stripped)
+      if (!cleaned || this.isRawSessionIdTitle(cleaned, sessionId)) continue
+      return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1).trimEnd()}…` : cleaned
+    }
+    return undefined
+  }
+
+  private async resolveFirstUserPromptTitle(
+    controller: DshSessionController | undefined,
+    sessionId: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    if (this.sessionPromptTitleCache.has(sessionId)) {
+      return this.sessionPromptTitleCache.get(sessionId) || undefined
+    }
+    if (!controller) return undefined
+
+    let records: unknown[] = []
+    try {
+      if (typeof controller.read === 'function') {
+        const readRes = await controller.read({ sessionId, limit: 6 }, signal)
+        if (Array.isArray(readRes)) {
+          records = readRes
+        } else if (readRes && typeof readRes === 'object') {
+          const obj = readRes as Record<string, unknown>
+          if (Array.isArray(obj.records)) records = obj.records
+          else if (Array.isArray(obj.events)) records = obj.events
+          else if (Array.isArray(obj.messages)) records = obj.messages
+        }
+      } else if (typeof controller.events === 'function') {
+        const page = await controller.events(
+          { address: { kind: 'session', sessionId }, maxMessages: 6 },
+          signal,
+        )
+        if (Array.isArray(page?.records)) records = page.records
+      }
+    } catch {
+      return undefined
+    }
+
+    let resolved = ''
+    if (records.length > 0) {
+      const { messages } = extractMessagesFromRecords(records)
+      const firstUser = messages.find((m) => m.role === 'user' && m.text.trim())
+      if (firstUser) {
+        resolved = this.pickHumanSessionTitle([firstUser.text], sessionId, 40) ?? ''
+      } else {
+        // Fallback for raw `{ role: 'user', content/text }` arrays from controller.read()
+        for (const rec of records) {
+          if (!rec || typeof rec !== 'object') continue
+          const obj = rec as Record<string, unknown>
+          if (obj.role === 'user') {
+            const txt = extractTextFromContent(obj.content ?? obj.text)
+            const picked = this.pickHumanSessionTitle([txt], sessionId, 40)
+            if (picked) {
+              resolved = picked
+              break
+            }
+          }
+        }
+      }
+    }
+
+    if (this.sessionPromptTitleCache.size >= 256) {
+      const oldestKey = this.sessionPromptTitleCache.keys().next().value
+      if (oldestKey !== undefined) this.sessionPromptTitleCache.delete(oldestKey)
+    }
+    this.sessionPromptTitleCache.set(sessionId, resolved)
+    return resolved || undefined
+  }
+
+  private async buildLiveSessionsPayload(
+    includeHidden: boolean,
+    signal: AbortSignal,
+  ): Promise<LiveSessionsPayload> {
+    const nowIso = new Date().toISOString()
+    const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+    const persistence = getHostService<DshSessionPersistence>(this.ctx, 'sessionPersistence')
+    const rawHostSessions = await this.registry.discoverAllHostSessions(this.ctx, signal)
+    const hiddenSet = new Set(this.registry.listHiddenSessionIds())
+
+    const seen = new Set<string>()
+    const candidates = rawHostSessions.filter((entry) => {
+      const sid = String(entry.id ?? entry.sessionId ?? '').trim()
+      if (!sid || seen.has(sid)) return false
+      seen.add(sid)
+      const origin = entry.origin ?? entry.header?.origin
+      const parentId = entry.parentSessionId ?? entry.header?.parentSession
+      if (origin === 'subagent' || Boolean(parentId)) return false
+      if (!includeHidden && hiddenSet.has(sid)) return false
+      if (!includeHidden) {
+        const tag = this.registry.getSessionTag(sid)
+        if (tag?.role === 'build') return false
+      }
+      return true
+    })
+
+    candidates.sort((a, b) => {
+      const runDiff = Number(Boolean(b.running)) - Number(Boolean(a.running))
+      if (runDiff !== 0) return runDiff
+      const aTs = this.toEpochMs(
+        a.updatedAt ?? a.header?.updatedAt ?? a.createdAt ?? a.header?.createdAt,
+      )
+      const bTs = this.toEpochMs(
+        b.updatedAt ?? b.header?.updatedAt ?? b.createdAt ?? b.header?.createdAt,
+      )
+      return bTs - aTs
+    })
+
+    const capped = candidates.slice(0, 30)
+    const enriched = await Promise.all(
+      capped.map(async (entry): Promise<LiveSessionItem> => {
+        const sessionId = String(entry.id ?? entry.sessionId ?? '').trim()
+        const tag = this.registry.getSessionTag(sessionId)
+        const manifest = tag?.appId ? this.registry.readManifest(tag.appId) : null
+
+        let stateObj: Record<string, unknown> | null = null
+        let projObj: Record<string, unknown> | null = null
+        let timeline: TimelineView | null = null
+        if (controller) {
+          const [stRes, projRes] = await Promise.all([
+            typeof controller.state === 'function'
+              ? controller.state({ sessionId }, signal).catch(() => null)
+              : Promise.resolve(null),
+            typeof controller.projections === 'function'
+              ? controller.projections({ sessionId }, signal).catch(() => null)
+              : Promise.resolve(null),
+          ])
+          if (stRes && typeof stRes === 'object') {
+            stateObj = stRes as Record<string, unknown>
+          }
+          if (projRes && typeof projRes === 'object') {
+            projObj = projRes as Record<string, unknown>
+            timeline = this.extractTimelineFromProjection(projRes)
+          }
+        }
+
+        const running =
+          stateObj !== null
+            ? Boolean(stateObj.running ?? stateObj.busy ?? stateObj.active)
+            : Boolean(entry.running)
+
+        const pendingInput: Array<'approval' | 'question' | 'other'> = Array.isArray(
+          stateObj?.pendingInput,
+        )
+          ? (stateObj!.pendingInput as unknown[]).filter(
+              (item): item is 'approval' | 'question' | 'other' =>
+                item === 'approval' || item === 'question' || item === 'other',
+            )
+          : []
+
+        const liveActivity: LiveBuildActivity = this.liveActivity
+          ? this.liveActivity.snapshot(sessionId, {
+              running,
+              activeSubagents: 0,
+              pendingInput,
+            })
+          : {
+              phase: pendingInput.includes('approval')
+                ? 'approval'
+                : pendingInput.includes('question')
+                  ? 'question'
+                  : running
+                    ? 'thinking'
+                    : 'idle',
+              activeSubagents: 0,
+            }
+
+        const taskStats = this.computeTimelineTaskStats(timeline)
+        const needsAttention =
+          (running &&
+            (liveActivity.phase === 'approval' ||
+              liveActivity.phase === 'question' ||
+              taskStats.blocked > 0)) ||
+          pendingInput.length > 0
+
+        let cwd =
+          (typeof stateObj?.cwd === 'string' && stateObj.cwd.trim()) ||
+          (typeof entry.cwd === 'string' && entry.cwd.trim()) ||
+          (typeof entry.header?.cwd === 'string' && entry.header.cwd.trim()) ||
+          tag?.cwd ||
+          undefined
+
+        // Priority 1: Direct human title from state / host list entry / tag
+        let title = this.pickHumanSessionTitle(
+          [
+            stateObj?.title,
+            entry.title,
+            entry.header?.title,
+            entry.name,
+            entry.header?.name,
+            entry.summary,
+            entry.header?.summary,
+            tag?.title,
+          ],
+          sessionId,
+        )
+
+        // Priority 2: sessionPersistence.stat(sessionId) for title and/or missing cwd
+        if ((!title || !cwd) && typeof persistence?.stat === 'function') {
+          try {
+            const st = await persistence.stat(sessionId)
+            if (st && typeof st === 'object') {
+              if (!cwd) {
+                const statCwd = st.cwd ?? st.header?.cwd
+                if (typeof statCwd === 'string' && statCwd.trim()) cwd = statCwd.trim()
+              }
+              if (!title) {
+                title = this.pickHumanSessionTitle(
+                  [
+                    st.title,
+                    st.header?.title,
+                    st.name,
+                    st.header?.name,
+                    st.summary,
+                    st.header?.summary,
+                  ],
+                  sessionId,
+                )
+              }
+            }
+          } catch {
+            // non-fatal persistence stat failure
+          }
+        }
+
+        // Priority 3: Projections metadata, Timeline tree title, or first active/done task title
+        if (!title) {
+          const projValues =
+            projObj?.values && typeof projObj.values === 'object'
+              ? (projObj.values as Record<string, unknown>)
+              : undefined
+          const allTasks = (timeline?.trees ?? []).flatMap((tree) => tree.tasks ?? [])
+          const primaryTaskTitle =
+            allTasks.find((t) => t.status === 'active')?.title ??
+            allTasks.find((t) => t.status === 'done')?.title ??
+            allTasks[0]?.title
+          title = this.pickHumanSessionTitle(
+            [
+              projObj?.title,
+              projValues?.title,
+              projValues?.summary,
+              timeline?.trees?.[0]?.title,
+              primaryTaskTitle,
+            ],
+            sessionId,
+          )
+        }
+
+        // Priority 4: Cached first user prompt via controller.read() / events() or tag.initialPrompt
+        if (!title) {
+          const promptTitle = await this.resolveFirstUserPromptTitle(controller, sessionId, signal)
+          title =
+            promptTitle ??
+            this.pickHumanSessionTitle([tag?.initialPrompt], sessionId, 40)
+        }
+
+        // Priority 5: Human-readable workspace fallback (NEVER expose raw session-xxxx IDs!)
+        if (!title) {
+          const folderName = cwd ? basename(cwd).trim() : ''
+          title = folderName ? `${folderName} 会话` : 'DSH 会话'
+        }
+
+        const createdAt = this.toIsoStringOrUndefined(
+          stateObj?.createdAt ?? entry.createdAt ?? entry.header?.createdAt ?? tag?.createdAt,
+        )
+        const updatedAt = this.toIsoStringOrUndefined(
+          stateObj?.updatedAt ??
+            entry.updatedAt ??
+            entry.header?.updatedAt ??
+            liveActivity.lastActivityAt ??
+            tag?.updatedAt ??
+            createdAt,
+        )
+
+        return {
+          sessionId,
+          title,
+          ...(cwd ? { cwd } : {}),
+          running,
+          hidden: hiddenSet.has(sessionId),
+          ...(tag?.appId ? { appId: tag.appId } : {}),
+          ...(manifest?.name ? { appName: manifest.name } : {}),
+          ...(tag?.delegated === true ? { delegated: true } : {}),
+          pendingInput,
+          needsAttention,
+          timeline,
+          taskStats,
+          liveActivity,
+          ...(createdAt ? { createdAt } : {}),
+          ...(updatedAt ? { updatedAt } : {}),
+        }
+      }),
+    )
+
+    enriched.sort((a, b) => {
+      const runDiff = Number(b.running) - Number(a.running)
+      if (runDiff !== 0) return runDiff
+      const attDiff = Number(b.needsAttention) - Number(a.needsAttention)
+      if (attDiff !== 0) return attDiff
+      return this.toEpochMs(b.updatedAt ?? b.createdAt) - this.toEpochMs(a.updatedAt ?? a.createdAt)
+    })
+
+    const recentWorkspaces: LiveWorkspaceEntry[] = []
+    const seenWorkspaces = new Set<string>()
+    for (const s of enriched) {
+      if (!s.cwd) continue
+      const normalizedCwd = s.cwd.replace(/\/+$/, '') || '/'
+      if (seenWorkspaces.has(normalizedCwd)) continue
+      seenWorkspaces.add(normalizedCwd)
+      recentWorkspaces.push({
+        path: normalizedCwd,
+        name: basename(normalizedCwd) || normalizedCwd,
+      })
+      if (recentWorkspaces.length >= 12) break
+    }
+
+    let runningCount = 0
+    let attentionCount = 0
+    let totalTasks = 0
+    let doneTasks = 0
+    let activeTasks = 0
+    let latestUpdate: LiveSessionLatestUpdate | undefined
+    let latestScore = -1
+    let latestTs = -1
+
+    for (const s of enriched) {
+      if (s.running) runningCount += 1
+      if (s.needsAttention) attentionCount += 1
+      totalTasks += s.taskStats.total
+      doneTasks += s.taskStats.done
+      activeTasks += s.taskStats.active
+
+      const at = s.updatedAt ?? s.createdAt ?? nowIso
+      const ts = this.toEpochMs(at)
+      let candidate: LiveSessionLatestUpdate | undefined
+      let score = 0
+
+      if (s.needsAttention) {
+        const text =
+          s.pendingInput.includes('approval') || s.liveActivity.phase === 'approval'
+            ? s.liveActivity.toolName
+              ? `等待审批: ${s.liveActivity.toolName}`
+              : '等待审批确认'
+            : s.pendingInput.includes('question') || s.liveActivity.phase === 'question'
+              ? '等待用户输入回答'
+              : '存在阻塞任务需要关注'
+        candidate = { sessionId: s.sessionId, sessionTitle: s.title, text, kind: 'attention', at }
+        score = 4
+      } else {
+        const allTasks = (s.timeline?.trees ?? []).flatMap((tree) => tree.tasks ?? [])
+        const activeTask = allTasks.find((t) => t.status === 'active')
+        const doneTasksList = allTasks.filter((t) => t.status === 'done')
+        const latestDoneTask =
+          doneTasksList.length > 0
+            ? [...doneTasksList].sort(
+                (x, y) => this.toEpochMs(y.updatedAt) - this.toEpochMs(x.updatedAt),
+              )[0]
+            : undefined
+
+        if (activeTask) {
+          candidate = {
+            sessionId: s.sessionId,
+            sessionTitle: s.title,
+            text: activeTask.title,
+            kind: 'active',
+            at: this.toIsoStringOrUndefined(activeTask.updatedAt) ?? at,
+          }
+          score = s.running ? 3 : 2
+        } else if (s.running && (s.liveActivity.detail || s.liveActivity.toolName)) {
+          const text = s.liveActivity.detail
+            ? `${s.liveActivity.toolName ? `${s.liveActivity.toolName} · ` : ''}${s.liveActivity.detail}`
+            : s.liveActivity.toolName!
+          candidate = { sessionId: s.sessionId, sessionTitle: s.title, text, kind: 'active', at }
+          score = 2
+        } else if (latestDoneTask) {
+          candidate = {
+            sessionId: s.sessionId,
+            sessionTitle: s.title,
+            text: latestDoneTask.title,
+            kind: 'done',
+            at: this.toIsoStringOrUndefined(latestDoneTask.updatedAt) ?? at,
+          }
+          score = 1
+        }
+      }
+
+      if (candidate && (score > latestScore || (score === latestScore && ts > latestTs))) {
+        latestUpdate = candidate
+        latestScore = score
+        latestTs = ts
+      }
+    }
+
+    const summary: LiveSessionsSummary = {
+      totalSessions: enriched.length,
+      runningCount,
+      attentionCount,
+      totalTasks,
+      doneTasks,
+      activeTasks,
+      progressRatio: totalTasks > 0 ? Math.min(1, Math.max(0, doneTasks / totalTasks)) : 0,
+      ...(latestUpdate ? { latestUpdate } : {}),
+    }
+
+    return {
+      ok: true,
+      updatedAt: nowIso,
+      summary,
+      recentWorkspaces,
+      sessions: enriched,
+    }
+  }
+
+  private listScreenshotActionsForApp(callerAppId: string): ScreenshotActionItem[] {
+    const actions: ScreenshotActionItem[] = []
+
+    // (a) Host plugin registered screenshot actions
+    for (const spec of this.hostScreenshotActions.values()) {
+      actions.push({
+        id: spec.id,
+        kind: 'host-plugin',
+        label: spec.label,
+        description: spec.description ?? '',
+        ...(spec.category ? { category: spec.category } : {}),
+        ...(spec.icon ? { icon: spec.icon } : {}),
+        sourceId: spec.pluginId,
+        sourceName: spec.pluginId,
+        online: true,
+      })
+    }
+
+    // (b) Installed APP capabilities declaring uiContexts containing 'screenshot'
+    const caps = this.capabilitiesProvider
+      ? this.capabilitiesProvider.listCapabilitiesForApp(callerAppId)
+      : []
+    for (const cap of caps) {
+      if (!Array.isArray(cap.uiContexts) || !cap.uiContexts.includes('screenshot')) continue
+      actions.push({
+        id: `app:${cap.appId}:${cap.action}`,
+        kind: 'app-capability',
+        label: cap.screenshotMeta?.label || cap.title || cap.action,
+        description: cap.screenshotMeta?.description || cap.description,
+        ...(cap.screenshotMeta?.category ? { category: cap.screenshotMeta.category } : {}),
+        sourceId: cap.appId,
+        sourceName: cap.appName,
+        appId: cap.appId,
+        action: cap.action,
+        ...(cap.screenshotMeta?.imageParam ? { imageParam: cap.screenshotMeta.imageParam } : {}),
+        ...(cap.screenshotMeta?.textParam ? { textParam: cap.screenshotMeta.textParam } : {}),
+        online: cap.online,
+      })
+    }
+
+    return actions
+  }
+
+  private async invokeScreenshotActionForApp(
+    callerAppId: string,
+    actionId: string,
+    payload: ScreenshotActionInvokeInput,
+    signal: AbortSignal,
+  ): Promise<{ status: number; body: ScreenshotActionInvokeResult & { code?: string } }> {
+    const startedAt = Date.now()
+    const trimmedId = actionId.trim()
+
+    // 1. Check host-plugin screenshot actions (exact id or plugin:<pluginId>:<id>)
+    let hostSpec = this.hostScreenshotActions.get(trimmedId)
+    if (!hostSpec) {
+      for (const candidate of this.hostScreenshotActions.values()) {
+        if (`plugin:${candidate.pluginId}:${candidate.id}` === trimmedId) {
+          hostSpec = candidate
+          break
+        }
+      }
+    }
+    if (hostSpec) {
+      try {
+        const result = await hostSpec.handler({
+          ...payload,
+          callerAppId,
+        })
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            id: hostSpec.id,
+            kind: 'host-plugin',
+            result,
+            durationMs: Date.now() - startedAt,
+          },
+        }
+      } catch (err) {
+        return {
+          status: 500,
+          body: {
+            ok: false,
+            id: hostSpec.id,
+            kind: 'host-plugin',
+            code: 'HOST_ACTION_FAILED',
+            error: err instanceof Error ? err.message : String(err),
+            durationMs: Date.now() - startedAt,
+          },
+        }
+      }
+    }
+
+    // 2. Check APP capability actions (`app:<appId>:<action>` or `<appId>:<action>`)
+    if (!this.capabilitiesProvider) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          id: trimmedId,
+          kind: 'app-capability',
+          code: 'CAPABILITIES_UNAVAILABLE',
+          error: 'AppCapabilitiesManager is not available.',
+          durationMs: Date.now() - startedAt,
+        },
+      }
+    }
+
+    let targetAppId = ''
+    let targetAction = ''
+    const appPrefixedMatch = /^app:([^:]+):(.+)$/.exec(trimmedId)
+    if (appPrefixedMatch) {
+      targetAppId = appPrefixedMatch[1]!
+      targetAction = appPrefixedMatch[2]!
+    } else {
+      const colonIdx = trimmedId.indexOf(':')
+      if (colonIdx > 0) {
+        targetAppId = trimmedId.slice(0, colonIdx)
+        targetAction = trimmedId.slice(colonIdx + 1)
+      }
+    }
+
+    if (!targetAppId || !targetAction) {
+      return {
+        status: 404,
+        body: {
+          ok: false,
+          id: trimmedId,
+          kind: 'app-capability',
+          code: 'SCREENSHOT_ACTION_NOT_FOUND',
+          error: `Screenshot action "${trimmedId}" not found.`,
+          durationMs: Date.now() - startedAt,
+        },
+      }
+    }
+
+    const permCheck = this.capabilitiesProvider.canAppInvoke(callerAppId, targetAppId, targetAction)
+    if (!permCheck.allowed) {
+      return {
+        status: 403,
+        body: {
+          ok: false,
+          id: trimmedId,
+          kind: 'app-capability',
+          code: 'CAPABILITY_FORBIDDEN',
+          error: permCheck.reason || `Capability "${targetAppId}/${targetAction}" is not allowed.`,
+          durationMs: Date.now() - startedAt,
+        },
+      }
+    }
+
+    const exposed = this.capabilitiesProvider
+      .listCapabilitiesForApp(callerAppId, targetAppId)
+      .find((c) => c.action === targetAction)
+    if (!exposed || !Array.isArray(exposed.uiContexts) || !exposed.uiContexts.includes('screenshot')) {
+      return {
+        status: 404,
+        body: {
+          ok: false,
+          id: trimmedId,
+          kind: 'app-capability',
+          code: 'SCREENSHOT_ACTION_NOT_FOUND',
+          error: `Screenshot action "${trimmedId}" is not declared with uiContexts: ["screenshot"].`,
+          durationMs: Date.now() - startedAt,
+        },
+      }
+    }
+
+    const mappedInput: Record<string, unknown> =
+      payload.extra && typeof payload.extra === 'object' && !Array.isArray(payload.extra)
+        ? { ...payload.extra }
+        : {}
+
+    const imageParam = exposed.screenshotMeta?.imageParam
+    const textParam = exposed.screenshotMeta?.textParam
+    const imageVal =
+      (typeof payload.imagePath === 'string' && payload.imagePath.trim()) ||
+      (typeof payload.imageDataUrl === 'string' && payload.imageDataUrl.trim()) ||
+      undefined
+    const promptStr = typeof payload.prompt === 'string' ? payload.prompt.trim() : ''
+    const ocrStr = typeof payload.ocrText === 'string' ? payload.ocrText.trim() : ''
+    const combinedText =
+      textParam === 'title'
+        ? (promptStr || ocrStr).split(/\r?\n/)[0]?.trim() || ''
+        : promptStr && ocrStr
+          ? `${promptStr}\n\n${ocrStr}`
+          : promptStr || ocrStr
+
+    if (imageParam && imageVal && mappedInput[imageParam] === undefined) {
+      mappedInput[imageParam] = imageVal
+    }
+    if (textParam && combinedText && mappedInput[textParam] === undefined) {
+      mappedInput[textParam] = combinedText
+    }
+    if (!imageParam && !textParam) {
+      if (payload.imagePath && mappedInput.imagePath === undefined) {
+        mappedInput.imagePath = payload.imagePath
+      }
+      if (payload.imageDataUrl && mappedInput.imageDataUrl === undefined) {
+        mappedInput.imageDataUrl = payload.imageDataUrl
+      }
+      if (promptStr && mappedInput.prompt === undefined) mappedInput.prompt = promptStr
+      if (ocrStr && mappedInput.ocrText === undefined) mappedInput.ocrText = ocrStr
+    }
+
+    try {
+      const outcome = await this.capabilitiesProvider.invokeCapability(
+        targetAppId,
+        targetAction,
+        mappedInput,
+        undefined,
+        signal,
+      )
+      return {
+        status: outcome.ok ? 200 : 500,
+        body: {
+          ok: outcome.ok,
+          id: trimmedId,
+          kind: 'app-capability',
+          ...(outcome.ok ? { result: outcome.result } : { error: outcome.error }),
+          durationMs: Date.now() - startedAt,
+        },
+      }
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && typeof (err as { code?: unknown }).code === 'string'
+          ? (err as { code: string }).code
+          : 'CAPABILITY_ERROR'
+      const status =
+        code === 'app-center/not-found'
+          ? 404
+          : code === 'app-center/bad-request'
+            ? 400
+            : code === 'app-center/forbidden'
+              ? 403
+              : code === 'app-center/capability-timeout'
+                ? 504
+                : 500
+      return {
+        status,
+        body: {
+          ok: false,
+          id: trimmedId,
+          kind: 'app-capability',
+          code,
+          error: err instanceof Error ? err.message : String(err),
+          durationMs: Date.now() - startedAt,
+        },
+      }
+    }
   }
 
   private resolveDelegationCwd(
@@ -4495,6 +5418,30 @@ export class CapabilityBridge {
     const hasSteps = Array.isArray(binding.steps) && binding.steps.length > 0
 
     if (!hasInputs && !hasSteps) {
+      const preCapture =
+        binding.preCapture === 'region' || binding.preCapture === 'screen'
+          ? binding.preCapture
+          : undefined
+      if (preCapture) {
+        try {
+          const res = await this.runPreCaptureAndOpenFloating(binding.appId, preCapture)
+          if (res.skipped) {
+            return { ok: true, action: binding.action, skipped: true }
+          }
+          return {
+            ok: res.ok,
+            action: binding.action,
+            ...(res.error ? { error: res.error } : {}),
+          }
+        } catch (err) {
+          return {
+            ok: false,
+            action: binding.action,
+            error: err instanceof Error ? err.message : String(err),
+          }
+        }
+      }
+
       if (binding.action === 'toggle-floating') {
         try {
           await this.toggleAppFloating(binding.appId)
@@ -5428,6 +6375,7 @@ export class CapabilityBridge {
     }
 
     this.attachBuildPanelQuestionListener()
+    this.attachLiveTimelineBroadcastListener()
     this.helperManager?.setBridgeUrl(`http://${this.host}:${this.boundPort}`)
 
     return this.getStatus()!
@@ -5487,12 +6435,135 @@ export class CapabilityBridge {
     }
   }
 
+  private computePreCaptureWindowBounds(
+    imgWidth?: number,
+    imgHeight?: number,
+  ): { width: number; height: number } {
+    const MIN_W = 680
+    const MAX_W = 940
+    const MIN_H = 400
+    const MAX_H = 660
+    const CHROME_H = 32
+    const CHROME_V = 116
+    if (
+      typeof imgWidth === 'number' &&
+      Number.isFinite(imgWidth) &&
+      imgWidth > 0 &&
+      typeof imgHeight === 'number' &&
+      Number.isFinite(imgHeight) &&
+      imgHeight > 0
+    ) {
+      const maxCanvasW = MAX_W - CHROME_H
+      const maxCanvasH = MAX_H - CHROME_V
+      const scale = Math.min(maxCanvasW / imgWidth, maxCanvasH / imgHeight, 1)
+      const desiredW = Math.round(imgWidth * scale) + CHROME_H
+      const desiredH = Math.round(imgHeight * scale) + CHROME_V
+      return {
+        width: Math.max(MIN_W, Math.min(MAX_W, desiredW)),
+        height: Math.max(MIN_H, Math.min(MAX_H, desiredH)),
+      }
+    }
+    return { width: 820, height: 560 }
+  }
+
+  private resolvePrimaryAppPreCapture(appId: string): 'region' | 'screen' | undefined {
+    const manifest = this.registry.readManifest(appId)
+    const declared = manifest?.runtime?.hotkeys
+    if (Array.isArray(declared) && declared.length > 0) {
+      const primaryToggle = declared.find(
+        (hk) =>
+          hk &&
+          hk.action === 'toggle-floating' &&
+          (hk.preCapture === 'region' || hk.preCapture === 'screen'),
+      )
+      if (primaryToggle?.preCapture === 'region' || primaryToggle?.preCapture === 'screen') {
+        return primaryToggle.preCapture
+      }
+      const first = declared[0]
+      if (first?.preCapture === 'region' || first?.preCapture === 'screen') {
+        return first.preCapture
+      }
+    }
+    const bindings = this.registry
+      .listHotkeys()
+      .filter((h) => h.appId === appId && h.enabled !== false && (!h.steps || h.steps.length === 0))
+    const matched = bindings.find(
+      (h) => h.preCapture === 'region' || h.preCapture === 'screen',
+    )
+    return matched?.preCapture
+  }
+
+  private async runPreCaptureAndOpenFloating(
+    appId: string,
+    mode: 'region' | 'screen',
+  ): Promise<{ ok: boolean; visible: boolean; skipped?: boolean; error?: string }> {
+    if (!this.helperManager) {
+      throw new Error('HelperManager is unavailable.')
+    }
+    const manifest = this.registry.readManifest(appId)
+    if (!manifest) {
+      throw new Error(`App "${appId}" not found.`)
+    }
+    const cap = await this.helperManager.captureScreen(mode, 2560)
+    if (cap.cancelled) {
+      return { ok: true, visible: false, skipped: true }
+    }
+    if (!cap.ok || typeof cap.dataUrl !== 'string' || !cap.dataUrl) {
+      return {
+        ok: false,
+        visible: false,
+        error: cap.error || 'Screen capture failed.',
+      }
+    }
+    const saved = this.saveCapturedImageToApp(appId, cap.dataUrl, 'latest.png')
+    const metaPath = resolve(dirname(saved.savedPath), 'latest.json')
+    const meta = {
+      ...(typeof cap.width === 'number' && Number.isFinite(cap.width) ? { width: cap.width } : {}),
+      ...(typeof cap.height === 'number' && Number.isFinite(cap.height) ? { height: cap.height } : {}),
+      mimeType: cap.mimeType || 'image/png',
+      mode,
+      capturedAt: new Date().toISOString(),
+      savedPath: saved.savedPath,
+      relativePath: saved.relativePath,
+    }
+    writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8')
+
+    const { width, height } = this.computePreCaptureWindowBounds(cap.width, cap.height)
+    const baseEntry =
+      manifest.runtime?.floating?.entry || manifest.runtime?.entry || 'ui/floating.html'
+    const sepChar = baseEntry.includes('?') ? '&' : '?'
+    const entry = `${baseEntry}${sepChar}capture=latest&ts=${Date.now()}`
+
+    const opened = await this.openAppFloating(appId, {
+      entry,
+      width,
+      height,
+      mode: 'panel',
+      resizable: true,
+      skipPreCapture: true,
+    })
+    return {
+      ok: Boolean(opened.ok),
+      visible: Boolean(opened.visible),
+      skipped: false,
+    }
+  }
+
   async openAppFloating(
     appId: string,
-    overrides?: Parameters<CapabilityBridge['buildFloatingPanelOptions']>[1],
+    overrides?: Parameters<CapabilityBridge['buildFloatingPanelOptions']>[1] & {
+      skipPreCapture?: boolean
+    },
   ): Promise<{ ok: boolean; visible: boolean }> {
     if (!this.helperManager) {
       throw new Error('HelperManager is unavailable.')
+    }
+    if (!overrides?.skipPreCapture && !overrides?.entry && !overrides?.url) {
+      const primaryPreCapture = this.resolvePrimaryAppPreCapture(appId)
+      if (primaryPreCapture) {
+        const res = await this.runPreCaptureAndOpenFloating(appId, primaryPreCapture)
+        return { ok: res.ok, visible: res.visible }
+      }
     }
     const opts = this.buildFloatingPanelOptions(appId, overrides)
     return await this.helperManager.floatingOpen(opts)
@@ -5567,6 +6638,7 @@ export class CapabilityBridge {
         if (!sessionId || !Array.isArray(reqObj.questions) || reqObj.questions.length === 0) {
           return next()
         }
+        this.scheduleLiveTimelineBroadcast(sessionId, 'question')
         // Always remember full questions (with visualPath & resolved HTML) for any app session
         // so late-opened build panels or post-timeout `continued` projections never lose HTML visuals.
         if (this.registry.getSessionTag(sessionId) || this.findLiveBuildPanelAppId(sessionId)) {
@@ -5651,6 +6723,18 @@ export class CapabilityBridge {
       }
       this.disposeQuestionListener = null
     }
+    if (this.disposeLiveTimelineListener) {
+      try {
+        this.disposeLiveTimelineListener()
+      } catch {
+        // ignore
+      }
+      this.disposeLiveTimelineListener = null
+    }
+    for (const entry of this.liveTimelineDebounceTimers.values()) {
+      clearTimeout(entry.timer)
+    }
+    this.liveTimelineDebounceTimers.clear()
     for (const entry of [...this.pendingPanelQuestions.values()]) {
       entry.handoff()
     }
@@ -6469,6 +7553,209 @@ export class CapabilityBridge {
           ...(record.updatedAt ? { updatedAt: record.updatedAt } : {}),
         }))
         this.sendJson(res, 200, { ok: true, sessions })
+        return
+      }
+
+      /* -------- Live Multi-Session Timeline & Quick Command (`/v1/dsh/{live-sessions,prompt-session}`) -------- */
+      if (method === 'GET' && pathname === '/v1/dsh/live-sessions') {
+        const rawIncludeHidden = (url.searchParams.get('includeHidden') ?? '').trim().toLowerCase()
+        const includeHidden = rawIncludeHidden === 'true' || rawIncludeHidden === '1'
+        const payload = await this.buildLiveSessionsPayload(includeHidden, signal)
+        this.sendJson(res, 200, payload)
+        return
+      }
+
+      if (method === 'POST' && pathname === '/v1/dsh/prompt-session') {
+        if (!(await this.checkCapability(res, appId, 'agent', 'dsh.promptSession', 'Send prompt to DSH session'))) {
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const targetSessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
+        const rawText = typeof body.text === 'string' ? body.text.trim() : ''
+        if (!targetSessionId) {
+          this.sendJson(res, 400, {
+            ok: false,
+            code: 'INVALID_SESSION_ID',
+            error: 'sessionId is required.',
+          })
+          return
+        }
+        if (!rawText) {
+          this.sendJson(res, 400, {
+            ok: false,
+            code: 'INVALID_PROMPT',
+            error: 'text must be a non-empty string.',
+          })
+          return
+        }
+        const controller = getHostService<DshSessionController>(this.ctx, 'sessionController')
+        if (!controller) {
+          this.sendJson(res, 503, {
+            ok: false,
+            code: 'SERVICE_UNAVAILABLE',
+            error: 'DSH sessionController is not available.',
+          })
+          return
+        }
+
+        const parsedModel = parseModelSelection(body.model)
+        if (parsedModel && typeof controller.selectModel === 'function') {
+          try {
+            await controller.selectModel({
+              sessionId: targetSessionId,
+              provider: parsedModel.provider,
+              model: parsedModel.model,
+              ...(parsedModel.reasoningEffort ? { reasoningEffort: parsedModel.reasoningEffort } : {}),
+            })
+          } catch {
+            // non-fatal best-effort model switch
+          }
+        }
+
+        const content: Array<{ type: string; text?: string; [key: string]: unknown }> = [
+          { type: 'text', text: rawText },
+        ]
+        if (Array.isArray(body.attachments)) {
+          for (const att of body.attachments) {
+            if (att && typeof att === 'object') {
+              const rec = att as Record<string, unknown>
+              content.push(
+                typeof rec.type === 'string'
+                  ? (rec as { type: string; [key: string]: unknown })
+                  : { type: 'file', ...rec },
+              )
+            }
+          }
+        }
+
+        const mode: 'steer' | 'queue' = body.mode === 'steer' ? 'steer' : 'queue'
+        try {
+          await controller.prompt(
+            {
+              sessionId: targetSessionId,
+              requestId: randomUUID(),
+              content,
+              mode,
+            },
+            signal,
+          )
+          this.scheduleLiveTimelineBroadcast(targetSessionId, 'prompt')
+          this.sendJson(res, 200, { ok: true, sessionId: targetSessionId, mode })
+        } catch (err) {
+          this.sendJson(res, 500, {
+            ok: false,
+            code: 'PROMPT_FAILED',
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+        return
+      }
+
+      /* -------- Screen Capture & Clipboard (`/v1/capture/*`) -------- */
+      if (method === 'POST' && pathname === '/v1/capture/screen') {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, {
+            ok: false,
+            code: 'HELPER_UNAVAILABLE',
+            error: 'DSH App Center Helper is unavailable.',
+          })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const mode: 'region' | 'screen' = body.mode === 'screen' ? 'screen' : 'region'
+        const rawMaxDim = typeof body.maxDimension === 'number' ? body.maxDimension : 1920
+        const maxDimension = Number.isFinite(rawMaxDim)
+          ? Math.min(4096, Math.max(128, Math.floor(rawMaxDim)))
+          : 1920
+        try {
+          const cap = await this.helperManager.captureScreen(mode, maxDimension)
+          let savedPath: string | undefined
+          let relativePath: string | undefined
+          if (body.save === true && cap.ok && typeof cap.dataUrl === 'string' && cap.dataUrl) {
+            const saved = this.saveCapturedImageToApp(
+              appId,
+              cap.dataUrl,
+              typeof body.filename === 'string' ? body.filename : undefined,
+            )
+            savedPath = saved.savedPath
+            relativePath = saved.relativePath
+          }
+          this.sendJson(res, 200, {
+            ok: Boolean(cap.ok),
+            ...(cap.cancelled !== undefined ? { cancelled: cap.cancelled } : {}),
+            ...(cap.dataUrl ? { dataUrl: cap.dataUrl } : {}),
+            ...(cap.mimeType ? { mimeType: cap.mimeType } : {}),
+            ...(typeof cap.width === 'number' ? { width: cap.width } : {}),
+            ...(typeof cap.height === 'number' ? { height: cap.height } : {}),
+            ...(savedPath ? { savedPath, relativePath } : {}),
+            ...(cap.code ? { code: cap.code } : {}),
+            ...(cap.permission ? { permission: cap.permission } : {}),
+            ...(cap.error ? { error: cap.error } : {}),
+          })
+        } catch (err) {
+          this.sendJson(res, 503, {
+            ok: false,
+            code: 'CAPTURE_FAILED',
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+        return
+      }
+
+      if (method === 'GET' && pathname === '/v1/capture/clipboard') {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, {
+            ok: false,
+            kind: 'empty',
+            error: 'DSH App Center Helper is unavailable.',
+          })
+          return
+        }
+        try {
+          const cb = await this.helperManager.readClipboard()
+          this.sendJson(res, 200, {
+            ok: Boolean(cb.ok),
+            kind: cb.kind,
+            ...(cb.text !== undefined ? { text: cb.text } : {}),
+            ...(cb.files !== undefined ? { files: cb.files } : {}),
+            ...(cb.imageDataUrl !== undefined ? { imageDataUrl: cb.imageDataUrl } : {}),
+            ...(cb.imageMimeType !== undefined ? { imageMimeType: cb.imageMimeType } : {}),
+            ...(cb.error !== undefined ? { error: cb.error } : {}),
+          })
+        } catch (err) {
+          this.sendJson(res, 503, {
+            ok: false,
+            kind: 'empty',
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+        return
+      }
+
+      /* -------- Extensible Screenshot Quick Actions (`/v1/screenshot-actions`) -------- */
+      if (method === 'GET' && pathname === '/v1/screenshot-actions') {
+        const actions = this.listScreenshotActionsForApp(appId)
+        this.sendJson(res, 200, { ok: true, actions })
+        return
+      }
+
+      const screenshotActionInvokeMatch = /^\/v1\/screenshot-actions\/([^/]+)\/invoke$/.exec(pathname)
+      if (screenshotActionInvokeMatch && method === 'POST') {
+        const actionId = decodeURIComponent(screenshotActionInvokeMatch[1]!)
+        const body = await this.readJsonBody(req)
+        const payload: ScreenshotActionInvokeInput = {
+          ...(typeof body.imagePath === 'string' ? { imagePath: body.imagePath } : {}),
+          ...(typeof body.imageDataUrl === 'string' ? { imageDataUrl: body.imageDataUrl } : {}),
+          ...(typeof body.prompt === 'string' ? { prompt: body.prompt } : {}),
+          ...(typeof body.ocrText === 'string' ? { ocrText: body.ocrText } : {}),
+          ...(typeof body.width === 'number' && Number.isFinite(body.width) ? { width: body.width } : {}),
+          ...(typeof body.height === 'number' && Number.isFinite(body.height) ? { height: body.height } : {}),
+          ...(body.extra && typeof body.extra === 'object' && !Array.isArray(body.extra)
+            ? { extra: body.extra as Record<string, unknown> }
+            : {}),
+        }
+        const outcome = await this.invokeScreenshotActionForApp(appId, actionId, payload, signal)
+        this.sendJson(res, outcome.status, outcome.body)
         return
       }
 
@@ -8147,6 +9434,7 @@ export class CapabilityBridge {
             alwaysOnTop: typeof body.alwaysOnTop === 'boolean' ? body.alwaysOnTop : undefined,
             resizable: typeof body.resizable === 'boolean' ? body.resizable : undefined,
             movable: typeof body.movable === 'boolean' ? body.movable : undefined,
+            skipPreCapture: body.preCapture !== true,
           })
           this.sendJson(res, 200, result)
         } catch (err) {
@@ -8757,6 +10045,16 @@ export class CapabilityBridge {
 
     if (msg.type === 'ping') {
       client.sendJson({ type: 'pong', ts: Date.now() })
+      return
+    }
+
+    if (msg.type === 'subscribe-live-sessions') {
+      client.sendJson({ type: 'live-sessions:subscribed', ts: Date.now() })
+      return
+    }
+
+    if (msg.type === 'unsubscribe-live-sessions') {
+      client.sendJson({ type: 'live-sessions:unsubscribed', ts: Date.now() })
       return
     }
 

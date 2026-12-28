@@ -50,8 +50,8 @@ var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "acce
 
 // src/host/index.ts
 import { spawn as spawn4 } from "node:child_process";
-import { existsSync as existsSync12, realpathSync as realpathSync7 } from "node:fs";
-import { join as join10, resolve as resolve11, sep as sep7 } from "node:path";
+import { existsSync as existsSync12, realpathSync as realpathSync8 } from "node:fs";
+import { join as join10, resolve as resolve11, sep as sep8 } from "node:path";
 import { Context as Context2 } from "@deepseek-ai/cordis";
 
 // src/shared/types.ts
@@ -102,8 +102,14 @@ function deriveHasMainView(manifest) {
 }
 function resolveDisplayMode(manifest, fallbackForLegacyBundleInstalled = false) {
   const hasMain = deriveHasMainView(manifest);
-  if (!hasMain) return "app";
-  if (manifest.displayMode === "sidebar" || manifest.displayMode === "app" || manifest.displayMode === "both") {
+  if (!hasMain) {
+    if (manifest.displayMode === "floating") return "floating";
+    if (manifest.runtime?.floating?.enabled === true && !manifest.runtime?.tray?.enabled) {
+      return "floating";
+    }
+    return "app";
+  }
+  if (manifest.displayMode === "sidebar" || manifest.displayMode === "app" || manifest.displayMode === "both" || manifest.displayMode === "floating") {
     return manifest.displayMode;
   }
   return fallbackForLegacyBundleInstalled ? "app" : "sidebar";
@@ -188,6 +194,34 @@ function normalizeProvidesConfig(raw) {
     const readOnly = a.readOnly === true;
     const rawRuntimeToolName = typeof a.runtimeToolName === "string" ? a.runtimeToolName.trim() : "";
     const runtimeToolName = rawRuntimeToolName && RUNTIME_TOOL_NAME_PATTERN.test(rawRuntimeToolName) && !RESERVED_RUNTIME_TOOL_NAMES.has(rawRuntimeToolName) ? rawRuntimeToolName : void 0;
+    const uiContexts = Array.isArray(a.uiContexts) ? [
+      ...new Set(
+        a.uiContexts.filter(
+          (ctxVal) => ctxVal === "screenshot" || ctxVal === "file" || ctxVal === "text"
+        )
+      )
+    ] : void 0;
+    let screenshotMeta;
+    if (a.screenshotMeta && typeof a.screenshotMeta === "object" && !Array.isArray(a.screenshotMeta)) {
+      const sm = a.screenshotMeta;
+      const normalizedMeta = {};
+      if (typeof sm.label === "string" && sm.label.trim()) normalizedMeta.label = sm.label.trim();
+      if (typeof sm.description === "string" && sm.description.trim()) {
+        normalizedMeta.description = sm.description.trim();
+      }
+      if (typeof sm.imageParam === "string" && sm.imageParam.trim()) {
+        normalizedMeta.imageParam = sm.imageParam.trim();
+      }
+      if (typeof sm.textParam === "string" && sm.textParam.trim()) {
+        normalizedMeta.textParam = sm.textParam.trim();
+      }
+      if (typeof sm.category === "string" && sm.category.trim()) {
+        normalizedMeta.category = sm.category.trim();
+      }
+      if (Object.keys(normalizedMeta).length > 0) {
+        screenshotMeta = normalizedMeta;
+      }
+    }
     seen.add(name2);
     actions.push({
       name: name2,
@@ -204,7 +238,9 @@ function normalizeProvidesConfig(raw) {
       ...typeof a.allowDsh === "boolean" ? { allowDsh: a.allowDsh } : {},
       ...typeof a.allowPlugins === "boolean" ? { allowPlugins: a.allowPlugins } : {},
       ...typeof a.exposeToSelfRuntime === "boolean" ? { exposeToSelfRuntime: a.exposeToSelfRuntime } : {},
-      ...runtimeToolName ? { runtimeToolName } : {}
+      ...runtimeToolName ? { runtimeToolName } : {},
+      ...uiContexts && uiContexts.length > 0 ? { uiContexts } : {},
+      ...screenshotMeta ? { screenshotMeta } : {}
     });
   }
   return actions.length > 0 ? { actions } : void 0;
@@ -237,7 +273,7 @@ var PartialAppCapabilitiesSchema = AppCapabilitiesSchema.partial().describe(
 var CuaPolicySchema = z.enum(["ask", "allow_always", "deny"]).describe("Per-app Computer Use approval policy.");
 var DefaultCuaPolicySchema = z.enum(["ask", "deny"]).describe("Global default Computer Use approval policy.");
 var AppFormFactorSchema = z.enum(["window", "floating", "tray"]).describe("Primary UI form factor of the app.");
-var AppDisplayModeSchema = z.enum(["sidebar", "app", "both"]).describe("Where the app is presented: DSH sidebar, standalone .app, or both.");
+var AppDisplayModeSchema = z.enum(["sidebar", "app", "both", "floating"]).describe("Where the app is presented: DSH sidebar, standalone .app, both, or floating/hotkey-only.");
 var AppSourceKindSchema = z.enum(["created", "builtin", "github", "npm", "archive", "local"]).describe("Origin kind of an installed application.");
 var InstallSourceTypeSchema = z.enum(["github", "npm", "archive", "local"]).describe("External installation source kind.");
 var PluginScopeModeSchema = z.enum(["all", "app-center-only"]).describe("Activation scope for bundled companion plugins.");
@@ -281,6 +317,7 @@ var HotkeyWorkflowStepSchema = z.object({
   text: z.string().optional().describe("Text template to write for clipboard-write steps."),
   label: z.string().optional().describe("Human-readable label for this workflow step.")
 }).describe("One composable step in a global hotkey workflow.");
+var HotkeyPreCaptureModeSchema = z.enum(["region", "screen"]).describe("Optional native screenshot capture executed before opening the app floating window.");
 var GlobalHotkeyBindingSchema = z.object({
   id: z.string().min(1).describe("Stable hotkey binding identifier."),
   scope: HotkeyScopeSchema.optional().describe(
@@ -291,6 +328,7 @@ var GlobalHotkeyBindingSchema = z.object({
   action: GlobalHotkeyActionSchema,
   label: z.string().describe("Human-readable label for Settings UI."),
   enabled: z.boolean().describe("Whether this shortcut is actively registered in Helper."),
+  preCapture: HotkeyPreCaptureModeSchema.optional(),
   builtin: z.boolean().optional().describe("True for app.json default hotkeys (cannot be deleted, only disabled/rebound/reset)."),
   defaultShortcut: z.string().optional().describe("Original default shortcut declared in app.json for reset."),
   prompt: z.string().optional().describe("Optional natural-language prompt describing a user-created workflow shortcut."),
@@ -329,6 +367,14 @@ var AppSourceMetadataSchema = z.object({
 }).describe("Provenance metadata describing where an app came from.");
 var AppProvidedActionModeSchema = z.enum(["headless", "ui-rpc"]).describe("Execution mode: isolated Node headless script or live UI WebSocket RPC.");
 var AppProvidedActionWakeModeSchema = z.enum(["auto", "sidebar", "floating", "app", "none"]).describe("How App Center wakes an offline ui-rpc app before dispatching.");
+var AppProvidedActionUiContextSchema = z.enum(["screenshot", "file", "text"]).describe("Contextual UI surface where this capability can be presented as a quick action.");
+var AppProvidedActionScreenshotMetaSchema = z.object({
+  label: z.string().optional().describe("Short label shown on the screenshot quick-action bar."),
+  description: z.string().optional().describe("Tooltip or subtitle explaining the screenshot quick action."),
+  imageParam: z.string().optional().describe("Target input property name receiving imagePath or imageDataUrl."),
+  textParam: z.string().optional().describe("Target input property name receiving prompt or ocrText."),
+  category: z.string().optional().describe("Optional grouping category for the screenshot quick action.")
+}).describe("Presentation and parameter mapping metadata for screenshot quick actions.");
 var ActionExposureFlagsSchema = z.object({
   allowOtherApps: z.boolean().describe("Allow other App Center APPs to discover and invoke this capability."),
   allowDsh: z.boolean().describe("Register this capability as an independent DSH Agent tool (default false)."),
@@ -365,7 +411,9 @@ var AppProvidedActionSchema = z.object({
   allowDsh: z.boolean().optional().describe("Default exposure as a DSH Agent tool (default false)."),
   allowPlugins: z.boolean().optional().describe("Default exposure to other DSH plugins (default true)."),
   exposeToSelfRuntime: z.boolean().optional().describe("Expose this capability as a scoped tool ONLY inside this app\u2019s own runtime sessions (default false)."),
-  runtimeToolName: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/).optional().describe("Optional clean tool name when exposed to this app\u2019s own runtime sessions.")
+  runtimeToolName: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/).optional().describe("Optional clean tool name when exposed to this app\u2019s own runtime sessions."),
+  uiContexts: z.array(AppProvidedActionUiContextSchema).optional().describe("UI surfaces where this capability is exposed as a quick action."),
+  screenshotMeta: AppProvidedActionScreenshotMetaSchema.optional()
 }).describe("One capability action declared in app.json provides.actions.");
 var AppProvidesConfigSchema = z.object({
   actions: z.array(AppProvidedActionSchema).describe("Exposed capability actions.")
@@ -386,6 +434,8 @@ var ExposedCapabilityInfoSchema = z.object({
   dshToolName: z.string().optional().describe("Registered DSH Agent tool name when allowDsh is enabled."),
   exposeToSelfRuntime: z.boolean().optional().describe("True when exposed as a scoped tool to the owning app\u2019s own runtime sessions."),
   runtimeToolName: z.string().optional().describe("Scoped self-runtime tool name when exposeToSelfRuntime is enabled."),
+  uiContexts: z.array(AppProvidedActionUiContextSchema).optional().describe("Contextual UI surfaces where this capability is presented."),
+  screenshotMeta: AppProvidedActionScreenshotMetaSchema.optional(),
   online: z.boolean().describe("True when ready to accept calls without waking.")
 }).describe("Runtime descriptor for one capability action exposed by an installed app.");
 var AppCapabilityCatalogEntrySchema = z.object({
@@ -576,6 +626,7 @@ var BuiltinAppCatalogItemSchema = z.object({
   icon: z.string().optional(),
   iconSvg: z.string().optional(),
   iconDataUrl: z.string().optional(),
+  primaryShortcut: z.string().optional(),
   capabilities: AppCapabilitiesSchema,
   hasMainView: z.boolean(),
   suggestedDisplayMode: AppDisplayModeSchema,
@@ -593,6 +644,7 @@ var InstallAppCandidateSchema = z.object({
   icon: z.string().optional(),
   iconSvg: z.string().optional(),
   iconDataUrl: z.string().optional(),
+  primaryShortcut: z.string().optional(),
   capabilities: AppCapabilitiesSchema,
   hasMainView: z.boolean(),
   suggestedDisplayMode: AppDisplayModeSchema,
@@ -3189,6 +3241,8 @@ var AppCapabilitiesManager = class {
         exposeToSelfRuntime: true,
         runtimeToolName: buildSelfRuntimeToolName(manifest.id, action)
       } : {},
+      ...action.uiContexts && action.uiContexts.length > 0 ? { uiContexts: [...action.uiContexts] } : {},
+      ...action.screenshotMeta ? { screenshotMeta: { ...action.screenshotMeta } } : {},
       online: action.mode === "headless" ? true : wsOnline
     };
   }
@@ -3587,10 +3641,10 @@ var AppCapabilitiesManager = class {
 // src/host/bridge.ts
 import { spawn as spawn2 } from "node:child_process";
 import { createHash as createHash2, randomBytes as randomBytes2, randomUUID, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
-import { chmodSync as chmodSync3, existsSync as existsSync6, mkdirSync as mkdirSync4, readFileSync as readFileSync5, statSync as statSync6, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
+import { chmodSync as chmodSync3, existsSync as existsSync6, mkdirSync as mkdirSync4, readFileSync as readFileSync5, realpathSync as realpathSync5, statSync as statSync6, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
 import { createServer } from "node:http";
 import { homedir as homedir4 } from "node:os";
-import { dirname as dirname3, join as join5, resolve as resolve6 } from "node:path";
+import { basename as basename4, dirname as dirname3, join as join5, resolve as resolve6, sep as sep4 } from "node:path";
 
 // src/host/live-activity.ts
 import { basename as basename2 } from "node:path";
@@ -4369,6 +4423,9 @@ function normalizeHotkeyWorkflowSteps(raw) {
   }
   return out.length > 0 ? out : void 0;
 }
+function normalizeHotkeyPreCapture(raw) {
+  return raw === "region" || raw === "screen" ? raw : void 0;
+}
 function normalizeHotkeyBinding(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const rec = raw;
@@ -4379,6 +4436,7 @@ function normalizeHotkeyBinding(raw) {
   const appId = scope === "system" ? SYSTEM_HOTKEY_APP_ID : rawAppId;
   const shortcut = typeof rec.shortcut === "string" ? rec.shortcut.trim() : "";
   if (!id || !appId || !shortcut) return null;
+  const preCapture = normalizeHotkeyPreCapture(rec.preCapture);
   const builtin = rec.builtin === true ? true : void 0;
   const defaultShortcut = typeof rec.defaultShortcut === "string" && rec.defaultShortcut.trim() ? rec.defaultShortcut.trim() : void 0;
   const prompt = typeof rec.prompt === "string" && rec.prompt.trim() ? rec.prompt.trim() : void 0;
@@ -4392,6 +4450,7 @@ function normalizeHotkeyBinding(raw) {
     action: normalizeHotkeyAction(rec.action),
     label: typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : id,
     enabled: rec.enabled !== false,
+    ...preCapture ? { preCapture } : {},
     ...builtin ? { builtin: true } : {},
     ...defaultShortcut ? { defaultShortcut } : {},
     ...prompt ? { prompt } : {},
@@ -4698,8 +4757,12 @@ var AppRegistry = class {
           if (!hk || typeof hk.shortcut !== "string" || !hk.shortcut.trim()) continue;
           const hkId = `${manifest.id}:${(hk.id || "hotkey").trim()}`;
           const action = normalizeHotkeyAction(hk.action);
+          const preCapture = normalizeHotkeyPreCapture(hk.preCapture);
           if (action === "toggle-floating") hasToggleFloating = true;
-          declared.set(hkId, { defaultShortcut: hk.shortcut.trim() });
+          declared.set(hkId, {
+            defaultShortcut: hk.shortcut.trim(),
+            ...preCapture ? { preCapture } : {}
+          });
         }
       }
       const floatingShortcut = manifest.runtime?.floating?.shortcut?.trim();
@@ -4721,10 +4784,12 @@ var AppRegistry = class {
       seen.add(norm.id);
       const declared = manifestDeclared.get(norm.id);
       if (declared) {
+        const preCapture = norm.preCapture ?? declared.preCapture;
         out.push({
           ...norm,
           builtin: true,
-          defaultShortcut: norm.defaultShortcut ?? declared.defaultShortcut
+          defaultShortcut: norm.defaultShortcut ?? declared.defaultShortcut,
+          ...preCapture ? { preCapture } : {}
         });
       } else {
         out.push(norm);
@@ -4753,10 +4818,12 @@ var AppRegistry = class {
     const manifestDeclared = this.collectManifestDeclaredHotkeys().get(norm.id);
     const isBuiltin = prevBinding?.builtin === true || Boolean(manifestDeclared);
     const preservedDefault = prevBinding?.defaultShortcut ?? manifestDeclared?.defaultShortcut ?? norm.defaultShortcut;
+    const preservedPreCapture = norm.preCapture ?? prevBinding?.preCapture ?? manifestDeclared?.preCapture;
     const finalBinding = {
       ...norm,
       ...isBuiltin ? { builtin: true } : {},
-      ...preservedDefault ? { defaultShortcut: preservedDefault } : {}
+      ...preservedDefault ? { defaultShortcut: preservedDefault } : {},
+      ...preservedPreCapture ? { preCapture: preservedPreCapture } : {}
     };
     const conflicts = [];
     const normKey = normalizeShortcutKey(finalBinding.shortcut);
@@ -4822,6 +4889,7 @@ var AppRegistry = class {
         const hkId = `${manifest.id}:${(hk.id || "hotkey").trim()}`;
         const action = normalizeHotkeyAction(hk.action);
         const shortcut = hk.shortcut.trim();
+        const preCapture = normalizeHotkeyPreCapture(hk.preCapture);
         declared.push({
           id: hkId,
           scope: "app",
@@ -4831,7 +4899,8 @@ var AppRegistry = class {
           builtin: true,
           action,
           label: hk.label?.trim() || `${manifest.name} \xB7 ${hk.id || "\u5FEB\u6377\u952E"}`,
-          enabled: true
+          enabled: true,
+          ...preCapture ? { preCapture } : {}
         });
       }
     }
@@ -4857,11 +4926,13 @@ var AppRegistry = class {
       const existingIdx = indexById.get(candidate.id);
       if (existingIdx !== void 0) {
         const cur = next[existingIdx];
-        if (!cur.builtin || cur.defaultShortcut !== candidate.defaultShortcut) {
+        const needsPreCaptureSync = candidate.preCapture !== void 0 && cur.preCapture !== candidate.preCapture;
+        if (!cur.builtin || cur.defaultShortcut !== candidate.defaultShortcut || needsPreCaptureSync) {
           next[existingIdx] = {
             ...cur,
             builtin: true,
-            defaultShortcut: candidate.defaultShortcut
+            defaultShortcut: candidate.defaultShortcut,
+            ...candidate.preCapture ? { preCapture: candidate.preCapture } : {}
           };
           mutated = true;
         }
@@ -5046,7 +5117,7 @@ var AppRegistry = class {
         description: typeof raw.description === "string" ? raw.description : "",
         version: typeof raw.version === "string" && raw.version.trim() ? raw.version.trim() : "0.1.0",
         icon: typeof raw.icon === "string" && raw.icon.trim() ? raw.icon.trim() : "icon.svg",
-        displayMode: raw.displayMode === "sidebar" || raw.displayMode === "app" || raw.displayMode === "both" ? raw.displayMode : void 0,
+        displayMode: raw.displayMode === "sidebar" || raw.displayMode === "app" || raw.displayMode === "both" || raw.displayMode === "floating" ? raw.displayMode : void 0,
         hasMainView: typeof raw.hasMainView === "boolean" ? raw.hasMainView : void 0,
         source: raw.source && typeof raw.source === "object" ? raw.source : void 0,
         category: typeof raw.category === "string" ? raw.category : void 0,
@@ -5448,8 +5519,12 @@ prototypes/
     }
     const hasMainView = deriveHasMainView(manifest);
     let nextDisplayMode = resolveDisplayMode(manifest, oldBundleInstalled);
-    if (params.displayMode === "sidebar" || params.displayMode === "app" || params.displayMode === "both") {
-      nextDisplayMode = hasMainView ? params.displayMode : "app";
+    if (params.displayMode === "sidebar" || params.displayMode === "app" || params.displayMode === "both" || params.displayMode === "floating") {
+      if (hasMainView) {
+        nextDisplayMode = params.displayMode;
+      } else {
+        nextDisplayMode = params.displayMode === "floating" || nextDisplayMode === "floating" ? "floating" : "app";
+      }
     }
     const nextManifest = {
       ...manifest,
@@ -5653,10 +5728,16 @@ prototypes/
   }
   buildFloatingUrl(manifest, bridgeHttpUrl, entryOverride) {
     const rawEntry = entryOverride || manifest.runtime?.floating?.entry || manifest.runtime?.entry || "ui/index.html";
-    const normalizedEntry = rawEntry.replace(/^\/+/, "").replace(/^ui\/+/, "") || "index.html";
+    const qIdx = rawEntry.indexOf("?");
+    const rawPath = qIdx >= 0 ? rawEntry.slice(0, qIdx) : rawEntry;
+    const rawQuery = qIdx >= 0 ? rawEntry.slice(qIdx + 1) : "";
+    const normalizedEntry = rawPath.replace(/^\/+/, "").replace(/^ui\/+/, "") || "index.html";
     const token = this.getOrCreateToken(manifest.id);
     const base = bridgeHttpUrl.replace(/\/+$/, "");
-    return `${base}/v1/apps/${encodeURIComponent(manifest.id)}/t/${encodeURIComponent(token)}/ui/${normalizedEntry}?embedded=1&floating=1`;
+    const params = new URLSearchParams(rawQuery);
+    params.set("embedded", "1");
+    params.set("floating", "1");
+    return `${base}/v1/apps/${encodeURIComponent(manifest.id)}/t/${encodeURIComponent(token)}/ui/${normalizedEntry}?${params.toString()}`;
   }
   async resolveSessionCwd(entry, persistence) {
     const direct = entry.cwd ?? entry.header?.cwd;
@@ -8874,7 +8955,11 @@ var CapabilityBridge = class {
   pendingPanelQuestions = /* @__PURE__ */ new Map();
   rememberedPanelQuestions = /* @__PURE__ */ new Map();
   hotkeyRuns = /* @__PURE__ */ new Map();
+  hostScreenshotActions = /* @__PURE__ */ new Map();
+  sessionPromptTitleCache = /* @__PURE__ */ new Map();
+  liveTimelineDebounceTimers = /* @__PURE__ */ new Map();
   disposeQuestionListener = null;
+  disposeLiveTimelineListener = null;
   server = null;
   boundPort = 0;
   startedAt = "";
@@ -8896,9 +8981,720 @@ var CapabilityBridge = class {
     this.onDelegatedSessionCreated = options?.onDelegatedSessionCreated;
     this.runtimeFilePath = join5(registry.dataDir, "runtime.json");
     this.attachBuildPanelQuestionListener();
+    this.attachLiveTimelineBroadcastListener();
   }
   setCapabilitiesProvider(provider) {
     this.capabilitiesProvider = provider;
+  }
+  registerHostScreenshotAction(spec) {
+    const id = typeof spec?.id === "string" ? spec.id.trim() : "";
+    const pluginId = typeof spec?.pluginId === "string" ? spec.pluginId.trim() : "";
+    const label = typeof spec?.label === "string" ? spec.label.trim() : "";
+    if (!id) throw new Error("registerScreenshotAction requires a non-empty id.");
+    if (!pluginId) throw new Error("registerScreenshotAction requires a non-empty pluginId.");
+    if (!label) throw new Error("registerScreenshotAction requires a non-empty label.");
+    if (typeof spec?.handler !== "function") {
+      throw new Error("registerScreenshotAction requires a handler function.");
+    }
+    const normalized = {
+      id,
+      pluginId,
+      label,
+      ...typeof spec.description === "string" && spec.description.trim() ? { description: spec.description.trim() } : {},
+      ...typeof spec.category === "string" && spec.category.trim() ? { category: spec.category.trim() } : {},
+      ...typeof spec.icon === "string" && spec.icon.trim() ? { icon: spec.icon.trim() } : {},
+      handler: spec.handler
+    };
+    this.hostScreenshotActions.set(id, normalized);
+    return () => {
+      if (this.hostScreenshotActions.get(id) === normalized) {
+        this.hostScreenshotActions.delete(id);
+      }
+    };
+  }
+  listHostScreenshotActions() {
+    return [...this.hostScreenshotActions.values()];
+  }
+  scheduleLiveTimelineBroadcast(sessionId, reason) {
+    if (!sessionId || this.stopped) return;
+    const existing = this.liveTimelineDebounceTimers.get(sessionId);
+    if (existing) {
+      clearTimeout(existing.timer);
+    }
+    const timer = setTimeout(() => {
+      this.liveTimelineDebounceTimers.delete(sessionId);
+      if (this.stopped) return;
+      const payload = {
+        type: "dsh:timeline-update",
+        sessionId,
+        reason,
+        at: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      for (const client of this.wsClients) {
+        if (!client.isClosed) {
+          client.sendJson(payload);
+        }
+      }
+    }, 250);
+    if (typeof timer.unref === "function") timer.unref();
+    this.liveTimelineDebounceTimers.set(sessionId, { timer, reason });
+  }
+  attachLiveTimelineBroadcastListener() {
+    if (this.disposeLiveTimelineListener) return;
+    const ctxOn = this.ctx.on;
+    if (typeof ctxOn !== "function") return;
+    const dispose = ctxOn.call(
+      this.ctx,
+      "session/event",
+      (session, event) => {
+        let sid = "";
+        if (session && typeof session === "object") {
+          const s = session;
+          if (typeof s.id === "string" && s.id) sid = s.id;
+          else if (typeof s.sessionId === "string" && s.sessionId) sid = s.sessionId;
+        }
+        const evObj = event && typeof event === "object" ? event : void 0;
+        if (!sid && evObj && typeof evObj.sessionId === "string" && evObj.sessionId) {
+          sid = evObj.sessionId;
+        }
+        if (!sid) return;
+        const evType = typeof evObj?.type === "string" ? evObj.type : "session/event";
+        const reason = evType.startsWith("turn/") ? evType : evType.startsWith("approval/") ? evType : evType.includes("timeline") || evType.includes("todo") ? "timeline" : evType === "tool/call" || evType === "tool/result" ? evType : evType;
+        this.scheduleLiveTimelineBroadcast(sid, reason);
+      },
+      { global: true }
+    );
+    if (typeof dispose === "function") {
+      this.disposeLiveTimelineListener = dispose;
+    }
+  }
+  saveCapturedImageToApp(appId, dataUrl, requestedFilename) {
+    const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i.exec(
+      dataUrl.trim()
+    );
+    if (!match) {
+      throw new Error("Captured screenshot is not a valid base64 PNG/JPEG/WebP data URL.");
+    }
+    const rawMime = match[1].toLowerCase();
+    const ext = rawMime === "image/png" ? "png" : rawMime === "image/webp" ? "webp" : "jpg";
+    const cleanB64 = match[2].replace(/\s+/g, "");
+    const buffer = Buffer.from(cleanB64, "base64");
+    if (buffer.length === 0) {
+      throw new Error("Captured screenshot buffer is empty.");
+    }
+    const appDir = this.registry.getAppDir(appId);
+    mkdirSync4(appDir, { recursive: true });
+    const realAppDir = realpathSync5(appDir);
+    const capturesDir = resolve6(realAppDir, "data", "captures");
+    if (capturesDir !== realAppDir && !capturesDir.startsWith(realAppDir + sep4)) {
+      throw new Error("Captures directory escapes app directory.");
+    }
+    mkdirSync4(capturesDir, { recursive: true });
+    const realCapturesDir = realpathSync5(capturesDir);
+    if (realCapturesDir !== realAppDir && !realCapturesDir.startsWith(realAppDir + sep4)) {
+      throw new Error("Captures directory symlink escapes app directory.");
+    }
+    let safeFilename = "";
+    if (typeof requestedFilename === "string" && requestedFilename.trim()) {
+      const base = basename4(requestedFilename.trim()).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^\.+/, "").slice(0, 120);
+      if (base) {
+        safeFilename = /\.(png|jpe?g|webp)$/i.test(base) ? base : `${base}.${ext}`;
+      }
+    }
+    if (!safeFilename) {
+      safeFilename = `capture-${Date.now()}-${randomBytes2(3).toString("hex")}.${ext}`;
+    }
+    const savedPath = resolve6(realCapturesDir, safeFilename);
+    if (!savedPath.startsWith(realCapturesDir + sep4)) {
+      throw new Error("Invalid capture filename.");
+    }
+    writeFileSync4(savedPath, buffer);
+    return {
+      savedPath,
+      relativePath: `data/captures/${safeFilename}`
+    };
+  }
+  extractTimelineFromProjection(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const obj = raw;
+    const direct = obj.timeline ?? obj.values?.timeline;
+    if (direct && typeof direct === "object" && Array.isArray(direct.trees)) {
+      return direct;
+    }
+    if (Array.isArray(obj.trees)) {
+      return obj;
+    }
+    return null;
+  }
+  computeTimelineTaskStats(timeline) {
+    const stats = { total: 0, done: 0, active: 0, pending: 0, blocked: 0 };
+    if (!timeline || !Array.isArray(timeline.trees)) return stats;
+    for (const tree of timeline.trees) {
+      if (!tree || !Array.isArray(tree.tasks)) continue;
+      for (const task of tree.tasks) {
+        if (!task || task.status === "retired") continue;
+        stats.total += 1;
+        if (task.status === "done") stats.done += 1;
+        else if (task.status === "active") stats.active += 1;
+        else if (task.status === "blocked") stats.blocked += 1;
+        else stats.pending += 1;
+      }
+    }
+    return stats;
+  }
+  toIsoStringOrUndefined(raw) {
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      return new Date(raw).toISOString();
+    }
+    if (typeof raw === "string" && raw.trim()) {
+      const parsed = Date.parse(raw);
+      if (Number.isFinite(parsed)) return new Date(parsed).toISOString();
+      return raw.trim();
+    }
+    return void 0;
+  }
+  toEpochMs(raw) {
+    if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+    if (typeof raw === "string" && raw.trim()) {
+      const parsed = Date.parse(raw);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    return 0;
+  }
+  isRawSessionIdTitle(candidate, sessionId) {
+    const trimmed = candidate.trim();
+    if (!trimmed) return true;
+    const lower = trimmed.toLowerCase();
+    const sidLower = sessionId.trim().toLowerCase();
+    if (lower === sidLower || sidLower.length >= 8 && lower === sidLower.slice(0, 12)) {
+      return true;
+    }
+    if (/^session[-_][a-z0-9_-]{3,}$/i.test(trimmed)) return true;
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) return true;
+    return false;
+  }
+  pickHumanSessionTitle(candidates, sessionId, maxLen = 48) {
+    for (const raw of candidates) {
+      if (typeof raw !== "string") continue;
+      const stripped = stripInternalReminderMarkup(raw).replace(/\s+/g, " ").trim();
+      if (!stripped) continue;
+      const cleaned = cleanSessionTitle(stripped);
+      if (!cleaned || this.isRawSessionIdTitle(cleaned, sessionId)) continue;
+      return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1).trimEnd()}\u2026` : cleaned;
+    }
+    return void 0;
+  }
+  async resolveFirstUserPromptTitle(controller, sessionId, signal) {
+    if (this.sessionPromptTitleCache.has(sessionId)) {
+      return this.sessionPromptTitleCache.get(sessionId) || void 0;
+    }
+    if (!controller) return void 0;
+    let records = [];
+    try {
+      if (typeof controller.read === "function") {
+        const readRes = await controller.read({ sessionId, limit: 6 }, signal);
+        if (Array.isArray(readRes)) {
+          records = readRes;
+        } else if (readRes && typeof readRes === "object") {
+          const obj = readRes;
+          if (Array.isArray(obj.records)) records = obj.records;
+          else if (Array.isArray(obj.events)) records = obj.events;
+          else if (Array.isArray(obj.messages)) records = obj.messages;
+        }
+      } else if (typeof controller.events === "function") {
+        const page = await controller.events(
+          { address: { kind: "session", sessionId }, maxMessages: 6 },
+          signal
+        );
+        if (Array.isArray(page?.records)) records = page.records;
+      }
+    } catch {
+      return void 0;
+    }
+    let resolved = "";
+    if (records.length > 0) {
+      const { messages } = extractMessagesFromRecords(records);
+      const firstUser = messages.find((m) => m.role === "user" && m.text.trim());
+      if (firstUser) {
+        resolved = this.pickHumanSessionTitle([firstUser.text], sessionId, 40) ?? "";
+      } else {
+        for (const rec of records) {
+          if (!rec || typeof rec !== "object") continue;
+          const obj = rec;
+          if (obj.role === "user") {
+            const txt = extractTextFromContent(obj.content ?? obj.text);
+            const picked = this.pickHumanSessionTitle([txt], sessionId, 40);
+            if (picked) {
+              resolved = picked;
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (this.sessionPromptTitleCache.size >= 256) {
+      const oldestKey = this.sessionPromptTitleCache.keys().next().value;
+      if (oldestKey !== void 0) this.sessionPromptTitleCache.delete(oldestKey);
+    }
+    this.sessionPromptTitleCache.set(sessionId, resolved);
+    return resolved || void 0;
+  }
+  async buildLiveSessionsPayload(includeHidden, signal) {
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const controller = getHostService(this.ctx, "sessionController");
+    const persistence = getHostService(this.ctx, "sessionPersistence");
+    const rawHostSessions = await this.registry.discoverAllHostSessions(this.ctx, signal);
+    const hiddenSet = new Set(this.registry.listHiddenSessionIds());
+    const seen = /* @__PURE__ */ new Set();
+    const candidates = rawHostSessions.filter((entry) => {
+      const sid = String(entry.id ?? entry.sessionId ?? "").trim();
+      if (!sid || seen.has(sid)) return false;
+      seen.add(sid);
+      const origin = entry.origin ?? entry.header?.origin;
+      const parentId = entry.parentSessionId ?? entry.header?.parentSession;
+      if (origin === "subagent" || Boolean(parentId)) return false;
+      if (!includeHidden && hiddenSet.has(sid)) return false;
+      if (!includeHidden) {
+        const tag = this.registry.getSessionTag(sid);
+        if (tag?.role === "build") return false;
+      }
+      return true;
+    });
+    candidates.sort((a, b) => {
+      const runDiff = Number(Boolean(b.running)) - Number(Boolean(a.running));
+      if (runDiff !== 0) return runDiff;
+      const aTs = this.toEpochMs(
+        a.updatedAt ?? a.header?.updatedAt ?? a.createdAt ?? a.header?.createdAt
+      );
+      const bTs = this.toEpochMs(
+        b.updatedAt ?? b.header?.updatedAt ?? b.createdAt ?? b.header?.createdAt
+      );
+      return bTs - aTs;
+    });
+    const capped = candidates.slice(0, 30);
+    const enriched = await Promise.all(
+      capped.map(async (entry) => {
+        const sessionId = String(entry.id ?? entry.sessionId ?? "").trim();
+        const tag = this.registry.getSessionTag(sessionId);
+        const manifest = tag?.appId ? this.registry.readManifest(tag.appId) : null;
+        let stateObj = null;
+        let projObj = null;
+        let timeline = null;
+        if (controller) {
+          const [stRes, projRes] = await Promise.all([
+            typeof controller.state === "function" ? controller.state({ sessionId }, signal).catch(() => null) : Promise.resolve(null),
+            typeof controller.projections === "function" ? controller.projections({ sessionId }, signal).catch(() => null) : Promise.resolve(null)
+          ]);
+          if (stRes && typeof stRes === "object") {
+            stateObj = stRes;
+          }
+          if (projRes && typeof projRes === "object") {
+            projObj = projRes;
+            timeline = this.extractTimelineFromProjection(projRes);
+          }
+        }
+        const running = stateObj !== null ? Boolean(stateObj.running ?? stateObj.busy ?? stateObj.active) : Boolean(entry.running);
+        const pendingInput = Array.isArray(
+          stateObj?.pendingInput
+        ) ? stateObj.pendingInput.filter(
+          (item) => item === "approval" || item === "question" || item === "other"
+        ) : [];
+        const liveActivity = this.liveActivity ? this.liveActivity.snapshot(sessionId, {
+          running,
+          activeSubagents: 0,
+          pendingInput
+        }) : {
+          phase: pendingInput.includes("approval") ? "approval" : pendingInput.includes("question") ? "question" : running ? "thinking" : "idle",
+          activeSubagents: 0
+        };
+        const taskStats = this.computeTimelineTaskStats(timeline);
+        const needsAttention = running && (liveActivity.phase === "approval" || liveActivity.phase === "question" || taskStats.blocked > 0) || pendingInput.length > 0;
+        let cwd = typeof stateObj?.cwd === "string" && stateObj.cwd.trim() || typeof entry.cwd === "string" && entry.cwd.trim() || typeof entry.header?.cwd === "string" && entry.header.cwd.trim() || tag?.cwd || void 0;
+        let title = this.pickHumanSessionTitle(
+          [
+            stateObj?.title,
+            entry.title,
+            entry.header?.title,
+            entry.name,
+            entry.header?.name,
+            entry.summary,
+            entry.header?.summary,
+            tag?.title
+          ],
+          sessionId
+        );
+        if ((!title || !cwd) && typeof persistence?.stat === "function") {
+          try {
+            const st = await persistence.stat(sessionId);
+            if (st && typeof st === "object") {
+              if (!cwd) {
+                const statCwd = st.cwd ?? st.header?.cwd;
+                if (typeof statCwd === "string" && statCwd.trim()) cwd = statCwd.trim();
+              }
+              if (!title) {
+                title = this.pickHumanSessionTitle(
+                  [
+                    st.title,
+                    st.header?.title,
+                    st.name,
+                    st.header?.name,
+                    st.summary,
+                    st.header?.summary
+                  ],
+                  sessionId
+                );
+              }
+            }
+          } catch {
+          }
+        }
+        if (!title) {
+          const projValues = projObj?.values && typeof projObj.values === "object" ? projObj.values : void 0;
+          const allTasks = (timeline?.trees ?? []).flatMap((tree) => tree.tasks ?? []);
+          const primaryTaskTitle = allTasks.find((t) => t.status === "active")?.title ?? allTasks.find((t) => t.status === "done")?.title ?? allTasks[0]?.title;
+          title = this.pickHumanSessionTitle(
+            [
+              projObj?.title,
+              projValues?.title,
+              projValues?.summary,
+              timeline?.trees?.[0]?.title,
+              primaryTaskTitle
+            ],
+            sessionId
+          );
+        }
+        if (!title) {
+          const promptTitle = await this.resolveFirstUserPromptTitle(controller, sessionId, signal);
+          title = promptTitle ?? this.pickHumanSessionTitle([tag?.initialPrompt], sessionId, 40);
+        }
+        if (!title) {
+          const folderName = cwd ? basename4(cwd).trim() : "";
+          title = folderName ? `${folderName} \u4F1A\u8BDD` : "DSH \u4F1A\u8BDD";
+        }
+        const createdAt = this.toIsoStringOrUndefined(
+          stateObj?.createdAt ?? entry.createdAt ?? entry.header?.createdAt ?? tag?.createdAt
+        );
+        const updatedAt = this.toIsoStringOrUndefined(
+          stateObj?.updatedAt ?? entry.updatedAt ?? entry.header?.updatedAt ?? liveActivity.lastActivityAt ?? tag?.updatedAt ?? createdAt
+        );
+        return {
+          sessionId,
+          title,
+          ...cwd ? { cwd } : {},
+          running,
+          hidden: hiddenSet.has(sessionId),
+          ...tag?.appId ? { appId: tag.appId } : {},
+          ...manifest?.name ? { appName: manifest.name } : {},
+          ...tag?.delegated === true ? { delegated: true } : {},
+          pendingInput,
+          needsAttention,
+          timeline,
+          taskStats,
+          liveActivity,
+          ...createdAt ? { createdAt } : {},
+          ...updatedAt ? { updatedAt } : {}
+        };
+      })
+    );
+    enriched.sort((a, b) => {
+      const runDiff = Number(b.running) - Number(a.running);
+      if (runDiff !== 0) return runDiff;
+      const attDiff = Number(b.needsAttention) - Number(a.needsAttention);
+      if (attDiff !== 0) return attDiff;
+      return this.toEpochMs(b.updatedAt ?? b.createdAt) - this.toEpochMs(a.updatedAt ?? a.createdAt);
+    });
+    const recentWorkspaces = [];
+    const seenWorkspaces = /* @__PURE__ */ new Set();
+    for (const s of enriched) {
+      if (!s.cwd) continue;
+      const normalizedCwd = s.cwd.replace(/\/+$/, "") || "/";
+      if (seenWorkspaces.has(normalizedCwd)) continue;
+      seenWorkspaces.add(normalizedCwd);
+      recentWorkspaces.push({
+        path: normalizedCwd,
+        name: basename4(normalizedCwd) || normalizedCwd
+      });
+      if (recentWorkspaces.length >= 12) break;
+    }
+    let runningCount = 0;
+    let attentionCount = 0;
+    let totalTasks = 0;
+    let doneTasks = 0;
+    let activeTasks = 0;
+    let latestUpdate;
+    let latestScore = -1;
+    let latestTs = -1;
+    for (const s of enriched) {
+      if (s.running) runningCount += 1;
+      if (s.needsAttention) attentionCount += 1;
+      totalTasks += s.taskStats.total;
+      doneTasks += s.taskStats.done;
+      activeTasks += s.taskStats.active;
+      const at = s.updatedAt ?? s.createdAt ?? nowIso;
+      const ts = this.toEpochMs(at);
+      let candidate;
+      let score = 0;
+      if (s.needsAttention) {
+        const text = s.pendingInput.includes("approval") || s.liveActivity.phase === "approval" ? s.liveActivity.toolName ? `\u7B49\u5F85\u5BA1\u6279: ${s.liveActivity.toolName}` : "\u7B49\u5F85\u5BA1\u6279\u786E\u8BA4" : s.pendingInput.includes("question") || s.liveActivity.phase === "question" ? "\u7B49\u5F85\u7528\u6237\u8F93\u5165\u56DE\u7B54" : "\u5B58\u5728\u963B\u585E\u4EFB\u52A1\u9700\u8981\u5173\u6CE8";
+        candidate = { sessionId: s.sessionId, sessionTitle: s.title, text, kind: "attention", at };
+        score = 4;
+      } else {
+        const allTasks = (s.timeline?.trees ?? []).flatMap((tree) => tree.tasks ?? []);
+        const activeTask = allTasks.find((t) => t.status === "active");
+        const doneTasksList = allTasks.filter((t) => t.status === "done");
+        const latestDoneTask = doneTasksList.length > 0 ? [...doneTasksList].sort(
+          (x, y) => this.toEpochMs(y.updatedAt) - this.toEpochMs(x.updatedAt)
+        )[0] : void 0;
+        if (activeTask) {
+          candidate = {
+            sessionId: s.sessionId,
+            sessionTitle: s.title,
+            text: activeTask.title,
+            kind: "active",
+            at: this.toIsoStringOrUndefined(activeTask.updatedAt) ?? at
+          };
+          score = s.running ? 3 : 2;
+        } else if (s.running && (s.liveActivity.detail || s.liveActivity.toolName)) {
+          const text = s.liveActivity.detail ? `${s.liveActivity.toolName ? `${s.liveActivity.toolName} \xB7 ` : ""}${s.liveActivity.detail}` : s.liveActivity.toolName;
+          candidate = { sessionId: s.sessionId, sessionTitle: s.title, text, kind: "active", at };
+          score = 2;
+        } else if (latestDoneTask) {
+          candidate = {
+            sessionId: s.sessionId,
+            sessionTitle: s.title,
+            text: latestDoneTask.title,
+            kind: "done",
+            at: this.toIsoStringOrUndefined(latestDoneTask.updatedAt) ?? at
+          };
+          score = 1;
+        }
+      }
+      if (candidate && (score > latestScore || score === latestScore && ts > latestTs)) {
+        latestUpdate = candidate;
+        latestScore = score;
+        latestTs = ts;
+      }
+    }
+    const summary = {
+      totalSessions: enriched.length,
+      runningCount,
+      attentionCount,
+      totalTasks,
+      doneTasks,
+      activeTasks,
+      progressRatio: totalTasks > 0 ? Math.min(1, Math.max(0, doneTasks / totalTasks)) : 0,
+      ...latestUpdate ? { latestUpdate } : {}
+    };
+    return {
+      ok: true,
+      updatedAt: nowIso,
+      summary,
+      recentWorkspaces,
+      sessions: enriched
+    };
+  }
+  listScreenshotActionsForApp(callerAppId) {
+    const actions = [];
+    for (const spec of this.hostScreenshotActions.values()) {
+      actions.push({
+        id: spec.id,
+        kind: "host-plugin",
+        label: spec.label,
+        description: spec.description ?? "",
+        ...spec.category ? { category: spec.category } : {},
+        ...spec.icon ? { icon: spec.icon } : {},
+        sourceId: spec.pluginId,
+        sourceName: spec.pluginId,
+        online: true
+      });
+    }
+    const caps = this.capabilitiesProvider ? this.capabilitiesProvider.listCapabilitiesForApp(callerAppId) : [];
+    for (const cap of caps) {
+      if (!Array.isArray(cap.uiContexts) || !cap.uiContexts.includes("screenshot")) continue;
+      actions.push({
+        id: `app:${cap.appId}:${cap.action}`,
+        kind: "app-capability",
+        label: cap.screenshotMeta?.label || cap.title || cap.action,
+        description: cap.screenshotMeta?.description || cap.description,
+        ...cap.screenshotMeta?.category ? { category: cap.screenshotMeta.category } : {},
+        sourceId: cap.appId,
+        sourceName: cap.appName,
+        appId: cap.appId,
+        action: cap.action,
+        ...cap.screenshotMeta?.imageParam ? { imageParam: cap.screenshotMeta.imageParam } : {},
+        ...cap.screenshotMeta?.textParam ? { textParam: cap.screenshotMeta.textParam } : {},
+        online: cap.online
+      });
+    }
+    return actions;
+  }
+  async invokeScreenshotActionForApp(callerAppId, actionId, payload, signal) {
+    const startedAt = Date.now();
+    const trimmedId = actionId.trim();
+    let hostSpec = this.hostScreenshotActions.get(trimmedId);
+    if (!hostSpec) {
+      for (const candidate of this.hostScreenshotActions.values()) {
+        if (`plugin:${candidate.pluginId}:${candidate.id}` === trimmedId) {
+          hostSpec = candidate;
+          break;
+        }
+      }
+    }
+    if (hostSpec) {
+      try {
+        const result = await hostSpec.handler({
+          ...payload,
+          callerAppId
+        });
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            id: hostSpec.id,
+            kind: "host-plugin",
+            result,
+            durationMs: Date.now() - startedAt
+          }
+        };
+      } catch (err) {
+        return {
+          status: 500,
+          body: {
+            ok: false,
+            id: hostSpec.id,
+            kind: "host-plugin",
+            code: "HOST_ACTION_FAILED",
+            error: err instanceof Error ? err.message : String(err),
+            durationMs: Date.now() - startedAt
+          }
+        };
+      }
+    }
+    if (!this.capabilitiesProvider) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          id: trimmedId,
+          kind: "app-capability",
+          code: "CAPABILITIES_UNAVAILABLE",
+          error: "AppCapabilitiesManager is not available.",
+          durationMs: Date.now() - startedAt
+        }
+      };
+    }
+    let targetAppId = "";
+    let targetAction = "";
+    const appPrefixedMatch = /^app:([^:]+):(.+)$/.exec(trimmedId);
+    if (appPrefixedMatch) {
+      targetAppId = appPrefixedMatch[1];
+      targetAction = appPrefixedMatch[2];
+    } else {
+      const colonIdx = trimmedId.indexOf(":");
+      if (colonIdx > 0) {
+        targetAppId = trimmedId.slice(0, colonIdx);
+        targetAction = trimmedId.slice(colonIdx + 1);
+      }
+    }
+    if (!targetAppId || !targetAction) {
+      return {
+        status: 404,
+        body: {
+          ok: false,
+          id: trimmedId,
+          kind: "app-capability",
+          code: "SCREENSHOT_ACTION_NOT_FOUND",
+          error: `Screenshot action "${trimmedId}" not found.`,
+          durationMs: Date.now() - startedAt
+        }
+      };
+    }
+    const permCheck = this.capabilitiesProvider.canAppInvoke(callerAppId, targetAppId, targetAction);
+    if (!permCheck.allowed) {
+      return {
+        status: 403,
+        body: {
+          ok: false,
+          id: trimmedId,
+          kind: "app-capability",
+          code: "CAPABILITY_FORBIDDEN",
+          error: permCheck.reason || `Capability "${targetAppId}/${targetAction}" is not allowed.`,
+          durationMs: Date.now() - startedAt
+        }
+      };
+    }
+    const exposed = this.capabilitiesProvider.listCapabilitiesForApp(callerAppId, targetAppId).find((c) => c.action === targetAction);
+    if (!exposed || !Array.isArray(exposed.uiContexts) || !exposed.uiContexts.includes("screenshot")) {
+      return {
+        status: 404,
+        body: {
+          ok: false,
+          id: trimmedId,
+          kind: "app-capability",
+          code: "SCREENSHOT_ACTION_NOT_FOUND",
+          error: `Screenshot action "${trimmedId}" is not declared with uiContexts: ["screenshot"].`,
+          durationMs: Date.now() - startedAt
+        }
+      };
+    }
+    const mappedInput = payload.extra && typeof payload.extra === "object" && !Array.isArray(payload.extra) ? { ...payload.extra } : {};
+    const imageParam = exposed.screenshotMeta?.imageParam;
+    const textParam = exposed.screenshotMeta?.textParam;
+    const imageVal = typeof payload.imagePath === "string" && payload.imagePath.trim() || typeof payload.imageDataUrl === "string" && payload.imageDataUrl.trim() || void 0;
+    const promptStr = typeof payload.prompt === "string" ? payload.prompt.trim() : "";
+    const ocrStr = typeof payload.ocrText === "string" ? payload.ocrText.trim() : "";
+    const combinedText = textParam === "title" ? (promptStr || ocrStr).split(/\r?\n/)[0]?.trim() || "" : promptStr && ocrStr ? `${promptStr}
+
+${ocrStr}` : promptStr || ocrStr;
+    if (imageParam && imageVal && mappedInput[imageParam] === void 0) {
+      mappedInput[imageParam] = imageVal;
+    }
+    if (textParam && combinedText && mappedInput[textParam] === void 0) {
+      mappedInput[textParam] = combinedText;
+    }
+    if (!imageParam && !textParam) {
+      if (payload.imagePath && mappedInput.imagePath === void 0) {
+        mappedInput.imagePath = payload.imagePath;
+      }
+      if (payload.imageDataUrl && mappedInput.imageDataUrl === void 0) {
+        mappedInput.imageDataUrl = payload.imageDataUrl;
+      }
+      if (promptStr && mappedInput.prompt === void 0) mappedInput.prompt = promptStr;
+      if (ocrStr && mappedInput.ocrText === void 0) mappedInput.ocrText = ocrStr;
+    }
+    try {
+      const outcome = await this.capabilitiesProvider.invokeCapability(
+        targetAppId,
+        targetAction,
+        mappedInput,
+        void 0,
+        signal
+      );
+      return {
+        status: outcome.ok ? 200 : 500,
+        body: {
+          ok: outcome.ok,
+          id: trimmedId,
+          kind: "app-capability",
+          ...outcome.ok ? { result: outcome.result } : { error: outcome.error },
+          durationMs: Date.now() - startedAt
+        }
+      };
+    } catch (err) {
+      const code = err && typeof err === "object" && typeof err.code === "string" ? err.code : "CAPABILITY_ERROR";
+      const status = code === "app-center/not-found" ? 404 : code === "app-center/bad-request" ? 400 : code === "app-center/forbidden" ? 403 : code === "app-center/capability-timeout" ? 504 : 500;
+      return {
+        status,
+        body: {
+          ok: false,
+          id: trimmedId,
+          kind: "app-capability",
+          code,
+          error: err instanceof Error ? err.message : String(err),
+          durationMs: Date.now() - startedAt
+        }
+      };
+    }
   }
   resolveDelegationCwd(rawCwd, fallbackDir, createDir) {
     const trimmed = typeof rawCwd === "string" ? rawCwd.trim() : "";
@@ -9831,6 +10627,26 @@ ${inputCtx.files.join("\n")}` : ""
     const hasInputs = Array.isArray(binding.inputs) && binding.inputs.length > 0;
     const hasSteps = Array.isArray(binding.steps) && binding.steps.length > 0;
     if (!hasInputs && !hasSteps) {
+      const preCapture = binding.preCapture === "region" || binding.preCapture === "screen" ? binding.preCapture : void 0;
+      if (preCapture) {
+        try {
+          const res = await this.runPreCaptureAndOpenFloating(binding.appId, preCapture);
+          if (res.skipped) {
+            return { ok: true, action: binding.action, skipped: true };
+          }
+          return {
+            ok: res.ok,
+            action: binding.action,
+            ...res.error ? { error: res.error } : {}
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            action: binding.action,
+            error: err instanceof Error ? err.message : String(err)
+          };
+        }
+      }
       if (binding.action === "toggle-floating") {
         try {
           await this.toggleAppFloating(binding.appId);
@@ -10649,6 +11465,7 @@ ${transcript}`);
     } catch {
     }
     this.attachBuildPanelQuestionListener();
+    this.attachLiveTimelineBroadcastListener();
     this.helperManager?.setBridgeUrl(`http://${this.host}:${this.boundPort}`);
     return this.getStatus();
   }
@@ -10687,9 +11504,106 @@ ${transcript}`);
       movable: overrides?.movable ?? fl?.movableByBackground ?? true
     };
   }
+  computePreCaptureWindowBounds(imgWidth, imgHeight) {
+    const MIN_W = 680;
+    const MAX_W = 940;
+    const MIN_H = 400;
+    const MAX_H = 660;
+    const CHROME_H = 32;
+    const CHROME_V = 116;
+    if (typeof imgWidth === "number" && Number.isFinite(imgWidth) && imgWidth > 0 && typeof imgHeight === "number" && Number.isFinite(imgHeight) && imgHeight > 0) {
+      const maxCanvasW = MAX_W - CHROME_H;
+      const maxCanvasH = MAX_H - CHROME_V;
+      const scale = Math.min(maxCanvasW / imgWidth, maxCanvasH / imgHeight, 1);
+      const desiredW = Math.round(imgWidth * scale) + CHROME_H;
+      const desiredH = Math.round(imgHeight * scale) + CHROME_V;
+      return {
+        width: Math.max(MIN_W, Math.min(MAX_W, desiredW)),
+        height: Math.max(MIN_H, Math.min(MAX_H, desiredH))
+      };
+    }
+    return { width: 820, height: 560 };
+  }
+  resolvePrimaryAppPreCapture(appId) {
+    const manifest = this.registry.readManifest(appId);
+    const declared = manifest?.runtime?.hotkeys;
+    if (Array.isArray(declared) && declared.length > 0) {
+      const primaryToggle = declared.find(
+        (hk) => hk && hk.action === "toggle-floating" && (hk.preCapture === "region" || hk.preCapture === "screen")
+      );
+      if (primaryToggle?.preCapture === "region" || primaryToggle?.preCapture === "screen") {
+        return primaryToggle.preCapture;
+      }
+      const first = declared[0];
+      if (first?.preCapture === "region" || first?.preCapture === "screen") {
+        return first.preCapture;
+      }
+    }
+    const bindings = this.registry.listHotkeys().filter((h) => h.appId === appId && h.enabled !== false && (!h.steps || h.steps.length === 0));
+    const matched = bindings.find(
+      (h) => h.preCapture === "region" || h.preCapture === "screen"
+    );
+    return matched?.preCapture;
+  }
+  async runPreCaptureAndOpenFloating(appId, mode) {
+    if (!this.helperManager) {
+      throw new Error("HelperManager is unavailable.");
+    }
+    const manifest = this.registry.readManifest(appId);
+    if (!manifest) {
+      throw new Error(`App "${appId}" not found.`);
+    }
+    const cap = await this.helperManager.captureScreen(mode, 2560);
+    if (cap.cancelled) {
+      return { ok: true, visible: false, skipped: true };
+    }
+    if (!cap.ok || typeof cap.dataUrl !== "string" || !cap.dataUrl) {
+      return {
+        ok: false,
+        visible: false,
+        error: cap.error || "Screen capture failed."
+      };
+    }
+    const saved = this.saveCapturedImageToApp(appId, cap.dataUrl, "latest.png");
+    const metaPath = resolve6(dirname3(saved.savedPath), "latest.json");
+    const meta = {
+      ...typeof cap.width === "number" && Number.isFinite(cap.width) ? { width: cap.width } : {},
+      ...typeof cap.height === "number" && Number.isFinite(cap.height) ? { height: cap.height } : {},
+      mimeType: cap.mimeType || "image/png",
+      mode,
+      capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      savedPath: saved.savedPath,
+      relativePath: saved.relativePath
+    };
+    writeFileSync4(metaPath, JSON.stringify(meta, null, 2) + "\n", "utf8");
+    const { width, height } = this.computePreCaptureWindowBounds(cap.width, cap.height);
+    const baseEntry = manifest.runtime?.floating?.entry || manifest.runtime?.entry || "ui/floating.html";
+    const sepChar = baseEntry.includes("?") ? "&" : "?";
+    const entry = `${baseEntry}${sepChar}capture=latest&ts=${Date.now()}`;
+    const opened = await this.openAppFloating(appId, {
+      entry,
+      width,
+      height,
+      mode: "panel",
+      resizable: true,
+      skipPreCapture: true
+    });
+    return {
+      ok: Boolean(opened.ok),
+      visible: Boolean(opened.visible),
+      skipped: false
+    };
+  }
   async openAppFloating(appId, overrides) {
     if (!this.helperManager) {
       throw new Error("HelperManager is unavailable.");
+    }
+    if (!overrides?.skipPreCapture && !overrides?.entry && !overrides?.url) {
+      const primaryPreCapture = this.resolvePrimaryAppPreCapture(appId);
+      if (primaryPreCapture) {
+        const res = await this.runPreCaptureAndOpenFloating(appId, primaryPreCapture);
+        return { ok: res.ok, visible: res.visible };
+      }
     }
     const opts = this.buildFloatingPanelOptions(appId, overrides);
     return await this.helperManager.floatingOpen(opts);
@@ -10739,6 +11653,7 @@ ${transcript}`);
         if (!sessionId || !Array.isArray(reqObj.questions) || reqObj.questions.length === 0) {
           return next();
         }
+        this.scheduleLiveTimelineBroadcast(sessionId, "question");
         if (this.registry.getSessionTag(sessionId) || this.findLiveBuildPanelAppId(sessionId)) {
           const callId = typeof reqObj.wait?.callId === "string" ? reqObj.wait.callId : void 0;
           this.rememberedPanelQuestions.set(sessionId, {
@@ -10818,6 +11733,17 @@ ${transcript}`);
       }
       this.disposeQuestionListener = null;
     }
+    if (this.disposeLiveTimelineListener) {
+      try {
+        this.disposeLiveTimelineListener();
+      } catch {
+      }
+      this.disposeLiveTimelineListener = null;
+    }
+    for (const entry of this.liveTimelineDebounceTimers.values()) {
+      clearTimeout(entry.timer);
+    }
+    this.liveTimelineDebounceTimers.clear();
     for (const entry of [...this.pendingPanelQuestions.values()]) {
       entry.handoff();
     }
@@ -11487,6 +12413,190 @@ ${transcript}`);
           ...record.updatedAt ? { updatedAt: record.updatedAt } : {}
         }));
         this.sendJson(res, 200, { ok: true, sessions });
+        return;
+      }
+      if (method === "GET" && pathname === "/v1/dsh/live-sessions") {
+        const rawIncludeHidden = (url.searchParams.get("includeHidden") ?? "").trim().toLowerCase();
+        const includeHidden = rawIncludeHidden === "true" || rawIncludeHidden === "1";
+        const payload = await this.buildLiveSessionsPayload(includeHidden, signal);
+        this.sendJson(res, 200, payload);
+        return;
+      }
+      if (method === "POST" && pathname === "/v1/dsh/prompt-session") {
+        if (!await this.checkCapability(res, appId, "agent", "dsh.promptSession", "Send prompt to DSH session")) {
+          return;
+        }
+        const body = await this.readJsonBody(req);
+        const targetSessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+        const rawText = typeof body.text === "string" ? body.text.trim() : "";
+        if (!targetSessionId) {
+          this.sendJson(res, 400, {
+            ok: false,
+            code: "INVALID_SESSION_ID",
+            error: "sessionId is required."
+          });
+          return;
+        }
+        if (!rawText) {
+          this.sendJson(res, 400, {
+            ok: false,
+            code: "INVALID_PROMPT",
+            error: "text must be a non-empty string."
+          });
+          return;
+        }
+        const controller = getHostService(this.ctx, "sessionController");
+        if (!controller) {
+          this.sendJson(res, 503, {
+            ok: false,
+            code: "SERVICE_UNAVAILABLE",
+            error: "DSH sessionController is not available."
+          });
+          return;
+        }
+        const parsedModel = parseModelSelection(body.model);
+        if (parsedModel && typeof controller.selectModel === "function") {
+          try {
+            await controller.selectModel({
+              sessionId: targetSessionId,
+              provider: parsedModel.provider,
+              model: parsedModel.model,
+              ...parsedModel.reasoningEffort ? { reasoningEffort: parsedModel.reasoningEffort } : {}
+            });
+          } catch {
+          }
+        }
+        const content = [
+          { type: "text", text: rawText }
+        ];
+        if (Array.isArray(body.attachments)) {
+          for (const att of body.attachments) {
+            if (att && typeof att === "object") {
+              const rec = att;
+              content.push(
+                typeof rec.type === "string" ? rec : { type: "file", ...rec }
+              );
+            }
+          }
+        }
+        const mode = body.mode === "steer" ? "steer" : "queue";
+        try {
+          await controller.prompt(
+            {
+              sessionId: targetSessionId,
+              requestId: randomUUID(),
+              content,
+              mode
+            },
+            signal
+          );
+          this.scheduleLiveTimelineBroadcast(targetSessionId, "prompt");
+          this.sendJson(res, 200, { ok: true, sessionId: targetSessionId, mode });
+        } catch (err) {
+          this.sendJson(res, 500, {
+            ok: false,
+            code: "PROMPT_FAILED",
+            error: err instanceof Error ? err.message : String(err)
+          });
+        }
+        return;
+      }
+      if (method === "POST" && pathname === "/v1/capture/screen") {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, {
+            ok: false,
+            code: "HELPER_UNAVAILABLE",
+            error: "DSH App Center Helper is unavailable."
+          });
+          return;
+        }
+        const body = await this.readJsonBody(req);
+        const mode = body.mode === "screen" ? "screen" : "region";
+        const rawMaxDim = typeof body.maxDimension === "number" ? body.maxDimension : 1920;
+        const maxDimension = Number.isFinite(rawMaxDim) ? Math.min(4096, Math.max(128, Math.floor(rawMaxDim))) : 1920;
+        try {
+          const cap = await this.helperManager.captureScreen(mode, maxDimension);
+          let savedPath;
+          let relativePath;
+          if (body.save === true && cap.ok && typeof cap.dataUrl === "string" && cap.dataUrl) {
+            const saved = this.saveCapturedImageToApp(
+              appId,
+              cap.dataUrl,
+              typeof body.filename === "string" ? body.filename : void 0
+            );
+            savedPath = saved.savedPath;
+            relativePath = saved.relativePath;
+          }
+          this.sendJson(res, 200, {
+            ok: Boolean(cap.ok),
+            ...cap.cancelled !== void 0 ? { cancelled: cap.cancelled } : {},
+            ...cap.dataUrl ? { dataUrl: cap.dataUrl } : {},
+            ...cap.mimeType ? { mimeType: cap.mimeType } : {},
+            ...typeof cap.width === "number" ? { width: cap.width } : {},
+            ...typeof cap.height === "number" ? { height: cap.height } : {},
+            ...savedPath ? { savedPath, relativePath } : {},
+            ...cap.code ? { code: cap.code } : {},
+            ...cap.permission ? { permission: cap.permission } : {},
+            ...cap.error ? { error: cap.error } : {}
+          });
+        } catch (err) {
+          this.sendJson(res, 503, {
+            ok: false,
+            code: "CAPTURE_FAILED",
+            error: err instanceof Error ? err.message : String(err)
+          });
+        }
+        return;
+      }
+      if (method === "GET" && pathname === "/v1/capture/clipboard") {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, {
+            ok: false,
+            kind: "empty",
+            error: "DSH App Center Helper is unavailable."
+          });
+          return;
+        }
+        try {
+          const cb = await this.helperManager.readClipboard();
+          this.sendJson(res, 200, {
+            ok: Boolean(cb.ok),
+            kind: cb.kind,
+            ...cb.text !== void 0 ? { text: cb.text } : {},
+            ...cb.files !== void 0 ? { files: cb.files } : {},
+            ...cb.imageDataUrl !== void 0 ? { imageDataUrl: cb.imageDataUrl } : {},
+            ...cb.imageMimeType !== void 0 ? { imageMimeType: cb.imageMimeType } : {},
+            ...cb.error !== void 0 ? { error: cb.error } : {}
+          });
+        } catch (err) {
+          this.sendJson(res, 503, {
+            ok: false,
+            kind: "empty",
+            error: err instanceof Error ? err.message : String(err)
+          });
+        }
+        return;
+      }
+      if (method === "GET" && pathname === "/v1/screenshot-actions") {
+        const actions = this.listScreenshotActionsForApp(appId);
+        this.sendJson(res, 200, { ok: true, actions });
+        return;
+      }
+      const screenshotActionInvokeMatch = /^\/v1\/screenshot-actions\/([^/]+)\/invoke$/.exec(pathname);
+      if (screenshotActionInvokeMatch && method === "POST") {
+        const actionId = decodeURIComponent(screenshotActionInvokeMatch[1]);
+        const body = await this.readJsonBody(req);
+        const payload = {
+          ...typeof body.imagePath === "string" ? { imagePath: body.imagePath } : {},
+          ...typeof body.imageDataUrl === "string" ? { imageDataUrl: body.imageDataUrl } : {},
+          ...typeof body.prompt === "string" ? { prompt: body.prompt } : {},
+          ...typeof body.ocrText === "string" ? { ocrText: body.ocrText } : {},
+          ...typeof body.width === "number" && Number.isFinite(body.width) ? { width: body.width } : {},
+          ...typeof body.height === "number" && Number.isFinite(body.height) ? { height: body.height } : {},
+          ...body.extra && typeof body.extra === "object" && !Array.isArray(body.extra) ? { extra: body.extra } : {}
+        };
+        const outcome = await this.invokeScreenshotActionForApp(appId, actionId, payload, signal);
+        this.sendJson(res, outcome.status, outcome.body);
         return;
       }
       if (method === "GET" && pathname === "/v1/ui/build-panel") {
@@ -12894,7 +14004,8 @@ ${transcript}`);
             mode: body.mode === "capsule" || body.mode === "panel" ? body.mode : void 0,
             alwaysOnTop: typeof body.alwaysOnTop === "boolean" ? body.alwaysOnTop : void 0,
             resizable: typeof body.resizable === "boolean" ? body.resizable : void 0,
-            movable: typeof body.movable === "boolean" ? body.movable : void 0
+            movable: typeof body.movable === "boolean" ? body.movable : void 0,
+            skipPreCapture: body.preCapture !== true
           });
           this.sendJson(res, 200, result);
         } catch (err) {
@@ -13422,6 +14533,14 @@ ${transcript}`);
     }
     if (msg.type === "ping") {
       client.sendJson({ type: "pong", ts: Date.now() });
+      return;
+    }
+    if (msg.type === "subscribe-live-sessions") {
+      client.sendJson({ type: "live-sessions:subscribed", ts: Date.now() });
+      return;
+    }
+    if (msg.type === "unsubscribe-live-sessions") {
+      client.sendJson({ type: "live-sessions:unsubscribed", ts: Date.now() });
       return;
     }
     if (msg.type === "capability:register" && Array.isArray(msg.actions)) {
@@ -14340,14 +15459,14 @@ import {
   mkdtempSync as mkdtempSync2,
   readdirSync as readdirSync5,
   readFileSync as readFileSync8,
-  realpathSync as realpathSync5,
+  realpathSync as realpathSync6,
   rmSync as rmSync6,
   statSync as statSync8,
   utimesSync as utimesSync2,
   writeFileSync as writeFileSync6
 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { basename as basename4, extname as extname4, isAbsolute as isAbsolute5, join as join8, normalize, relative as relative5, resolve as resolve9, sep as sep5 } from "node:path";
+import { basename as basename5, extname as extname4, isAbsolute as isAbsolute5, join as join8, normalize, relative as relative5, resolve as resolve9, sep as sep6 } from "node:path";
 import { promisify as promisify2 } from "node:util";
 
 // src/host/builtins.ts
@@ -14361,7 +15480,7 @@ import {
   statSync as statSync7,
   utimesSync
 } from "node:fs";
-import { join as join7, relative as relative4, resolve as resolve8, sep as sep4 } from "node:path";
+import { join as join7, relative as relative4, resolve as resolve8, sep as sep5 } from "node:path";
 var MAX_INLINE_ICON_BYTES2 = 128 * 1024;
 var MAX_INLINE_RASTER_BYTES = 512 * 1024;
 function compareSemver(a, b) {
@@ -14389,7 +15508,7 @@ function readBuiltinIconPreview(dir, iconFile) {
   const readSvg = (rel) => {
     if (!rel.toLowerCase().endsWith(".svg")) return void 0;
     const p = resolve8(absDir, rel);
-    if (p !== absDir && !p.startsWith(absDir + sep4)) return void 0;
+    if (p !== absDir && !p.startsWith(absDir + sep5)) return void 0;
     if (!existsSync8(p)) return void 0;
     try {
       const st = statSync7(p);
@@ -14406,7 +15525,7 @@ function readBuiltinIconPreview(dir, iconFile) {
     const mime = lower.endsWith(".png") ? "image/png" : lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "image/jpeg" : lower.endsWith(".webp") ? "image/webp" : null;
     if (!mime) return void 0;
     const p = resolve8(absDir, rel);
-    if (p !== absDir && !p.startsWith(absDir + sep4)) return void 0;
+    if (p !== absDir && !p.startsWith(absDir + sep5)) return void 0;
     if (!existsSync8(p)) return void 0;
     try {
       const st = statSync7(p);
@@ -14447,7 +15566,7 @@ function readBuiltinAppManifest(pluginRoot, builtinId) {
       description: typeof raw.description === "string" ? raw.description : "",
       version: typeof raw.version === "string" && raw.version.trim() ? raw.version.trim() : "1.0.0",
       icon: typeof raw.icon === "string" && raw.icon.trim() ? raw.icon.trim() : "icon.svg",
-      displayMode: raw.displayMode === "sidebar" || raw.displayMode === "app" || raw.displayMode === "both" ? raw.displayMode : void 0,
+      displayMode: raw.displayMode === "sidebar" || raw.displayMode === "app" || raw.displayMode === "both" || raw.displayMode === "floating" ? raw.displayMode : void 0,
       hasMainView: typeof raw.hasMainView === "boolean" ? raw.hasMainView : void 0,
       category: typeof raw.category === "string" ? raw.category : void 0,
       highlights: Array.isArray(raw.highlights) ? raw.highlights.filter((x) => typeof x === "string") : void 0,
@@ -14491,6 +15610,7 @@ function listBuiltinApps(registry) {
     const hasMainView = deriveHasMainView(manifest);
     const suggestedDisplayMode = resolveDisplayMode(manifest, false);
     const { iconSvg, iconDataUrl } = readBuiltinIconPreview(dir, manifest.icon);
+    const primaryShortcut = manifest.runtime?.floating?.shortcut?.trim() || manifest.runtime?.hotkeys?.[0]?.shortcut?.trim() || void 0;
     const installedVersion = installedManifest?.version;
     const hasUpdate = Boolean(
       installedManifest && compareSemver(manifest.version, installedVersion ?? "0.0.0") > 0
@@ -14505,6 +15625,7 @@ function listBuiltinApps(registry) {
       icon: manifest.icon,
       iconSvg,
       iconDataUrl,
+      ...primaryShortcut ? { primaryShortcut } : {},
       capabilities: normalizeCapabilities(manifest.capabilities),
       hasMainView,
       suggestedDisplayMode,
@@ -14547,7 +15668,7 @@ function installBuiltinApp(registry, builtinId, options) {
         filter: (src) => {
           const rel = relative4(from, src);
           if (!rel) return true;
-          const parts = rel.split(sep4);
+          const parts = rel.split(sep5);
           return !parts.includes("node_modules") && !parts.includes(".git");
         }
       });
@@ -14570,16 +15691,17 @@ function installBuiltinApp(registry, builtinId, options) {
     runAppBuildIfPresent(appDir, { pluginRoot: registry.pluginRoot });
   }
   const hasMainView = deriveHasMainView(srcManifest);
+  const defaultResolvedMode = resolveDisplayMode(srcManifest, false);
   const requestedMode = options?.displayMode;
   let displayMode;
   if (!hasMainView) {
-    displayMode = "app";
-  } else if (requestedMode === "sidebar" || requestedMode === "app" || requestedMode === "both") {
+    displayMode = defaultResolvedMode === "floating" || requestedMode === "floating" ? "floating" : "app";
+  } else if (requestedMode === "sidebar" || requestedMode === "app" || requestedMode === "both" || requestedMode === "floating") {
     displayMode = requestedMode;
   } else if (options?.preserveDisplayMode && existing?.displayMode) {
     displayMode = existing.displayMode;
   } else {
-    displayMode = resolveDisplayMode(srcManifest, false);
+    displayMode = defaultResolvedMode;
   }
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const finalManifest = {
@@ -14743,24 +15865,24 @@ function validateArchiveEntries(entries, destDir) {
       throw new Error(`Archive contains unsafe absolute path: "${entry}"`);
     }
     const normalized = normalize(entry);
-    if (normalized === ".." || normalized.startsWith(".." + sep5) || normalized.split(/[\\/]/).includes("..")) {
+    if (normalized === ".." || normalized.startsWith(".." + sep6) || normalized.split(/[\\/]/).includes("..")) {
       throw new Error(`Archive contains unsafe path traversal entry: "${entry}"`);
     }
     const target = resolve9(absDest, normalized);
-    if (target !== absDest && !target.startsWith(absDest + sep5)) {
+    if (target !== absDest && !target.startsWith(absDest + sep6)) {
       throw new Error(`Archive entry escapes staging directory: "${entry}"`);
     }
   }
 }
 function assertExtractedTreeContained(rootDir) {
-  const realRoot = realpathSync5(rootDir);
+  const realRoot = realpathSync6(rootDir);
   const walk = (dir) => {
     for (const entry of readdirSync5(dir, { withFileTypes: true })) {
       const full = join8(dir, entry.name);
       const lst = lstatSync(full);
       if (lst.isSymbolicLink()) {
-        const realTarget = realpathSync5(full);
-        if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep5)) {
+        const realTarget = realpathSync6(full);
+        if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep6)) {
           throw new Error(`Extracted symlink escapes staging directory: "${relative5(rootDir, full)}"`);
         }
         continue;
@@ -14830,7 +15952,7 @@ function readCandidateIcon(dir, iconRel) {
   const trySvg = (rel) => {
     if (!rel.toLowerCase().endsWith(".svg")) return void 0;
     const p = resolve9(absDir, rel);
-    if (p !== absDir && !p.startsWith(absDir + sep5)) return void 0;
+    if (p !== absDir && !p.startsWith(absDir + sep6)) return void 0;
     if (!existsSync9(p)) return void 0;
     try {
       const st = statSync8(p);
@@ -14847,7 +15969,7 @@ function readCandidateIcon(dir, iconRel) {
     const mime = lower.endsWith(".png") ? "image/png" : lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "image/jpeg" : lower.endsWith(".webp") ? "image/webp" : null;
     if (!mime) return void 0;
     const p = resolve9(absDir, rel);
-    if (p !== absDir && !p.startsWith(absDir + sep5)) return void 0;
+    if (p !== absDir && !p.startsWith(absDir + sep6)) return void 0;
     if (!existsSync9(p)) return void 0;
     try {
       const st = statSync8(p);
@@ -14875,7 +15997,7 @@ function parseCandidateManifest(dir, sourceBase, index, registry, subpath) {
   try {
     const raw = JSON.parse(readFileSync8(manifestPath, "utf8"));
     if (!raw || typeof raw !== "object") return null;
-    const id = typeof raw.id === "string" && isValidAppId(raw.id.trim()) ? raw.id.trim() : slugifyCandidateId(raw.name || basename4(dir));
+    const id = typeof raw.id === "string" && isValidAppId(raw.id.trim()) ? raw.id.trim() : slugifyCandidateId(raw.name || basename5(dir));
     const manifest = {
       schemaVersion: 2,
       id,
@@ -14938,7 +16060,7 @@ function discoverCandidates(rootDir, sourceBase, registry, requestedSubpath) {
   if (requestedSubpath) {
     const cleanSub = requestedSubpath.replace(/^\/+|\/+$/g, "");
     const candidate = resolve9(absRoot, cleanSub);
-    if (candidate !== absRoot && !candidate.startsWith(absRoot + sep5)) {
+    if (candidate !== absRoot && !candidate.startsWith(absRoot + sep6)) {
       throw new Error(`Invalid subpath "${requestedSubpath}"`);
     }
     if (!existsSync9(candidate) || !statSync8(candidate).isDirectory()) {
@@ -15190,7 +16312,7 @@ var AppInstaller = class {
       filter: (src) => {
         const rel = relative5(candidate.dir, src);
         if (!rel) return true;
-        const first = rel.split(sep5)[0];
+        const first = rel.split(sep6)[0];
         return first !== ".git" && first !== "node_modules";
       }
     });
@@ -15594,8 +16716,8 @@ var PermissionManager = class {
 // src/host/services.ts
 import { execFile as execFile3 } from "node:child_process";
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { existsSync as existsSync11, mkdirSync as mkdirSync8, realpathSync as realpathSync6, writeFileSync as writeFileSync7 } from "node:fs";
-import { resolve as resolve10, sep as sep6 } from "node:path";
+import { existsSync as existsSync11, mkdirSync as mkdirSync8, realpathSync as realpathSync7, writeFileSync as writeFileSync7 } from "node:fs";
+import { resolve as resolve10, sep as sep7 } from "node:path";
 import { promisify as promisify3 } from "node:util";
 import { Service } from "@deepseek-ai/cordis";
 import {
@@ -16047,16 +17169,16 @@ function saveFeedbackScreenshotDataUrl(appDir, dataUrl) {
   if (buffer.length === 0 || buffer.length > MAX_QUICK_EDIT_SCREENSHOT_BYTES) {
     return null;
   }
-  const realAppDir = existsSync11(appDir) ? realpathSync6(appDir) : resolve10(appDir);
+  const realAppDir = existsSync11(appDir) ? realpathSync7(appDir) : resolve10(appDir);
   const feedbackDir = resolve10(realAppDir, ".dsh-feedback");
-  if (feedbackDir !== realAppDir && !feedbackDir.startsWith(realAppDir + sep6)) {
+  if (feedbackDir !== realAppDir && !feedbackDir.startsWith(realAppDir + sep7)) {
     return null;
   }
   mkdirSync8(feedbackDir, { recursive: true });
   const ext = mediaType === "image/jpeg" ? "jpg" : "png";
   const filename = `quick-edit-${Date.now()}.${ext}`;
   const targetPath = resolve10(feedbackDir, filename);
-  if (!targetPath.startsWith(feedbackDir + sep6)) {
+  if (!targetPath.startsWith(feedbackDir + sep7)) {
     return null;
   }
   writeFileSync7(targetPath, buffer);
@@ -16144,6 +17266,10 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService, _listApps_de
     let bundlePath = getBundlePath(manifest.name, manifest.id, this.deps.registry.applicationsDir);
     const bundleInstalled = existsSync11(bundlePath);
     const displayMode = resolveDisplayMode(manifest, bundleInstalled);
+    if (displayMode === "floating") {
+      await this.deps.bridge.openAppFloating(appId);
+      return { bundlePath, launched: true, mode: "floating" };
+    }
     if (displayMode === "sidebar" && !bundleInstalled) {
       return { bundlePath, launched: false, mode: "sidebar" };
     }
@@ -16264,7 +17390,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService, _listApps_de
     if (!appId) {
       throw new RemoteError3("app-center/bad-request", "appId is required.", { field: "appId" });
     }
-    const displayMode = request.displayMode === "sidebar" || request.displayMode === "app" || request.displayMode === "both" ? request.displayMode : void 0;
+    const displayMode = request.displayMode === "sidebar" || request.displayMode === "app" || request.displayMode === "both" || request.displayMode === "floating" ? request.displayMode : void 0;
     this.deps.registry.updateAppMeta(
       {
         appId,
@@ -16334,7 +17460,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService, _listApps_de
     if (!stagingId) {
       throw new RemoteError3("app-center/bad-request", "stagingId is required.", { field: "stagingId" });
     }
-    const displayMode = request.displayMode === "app" || request.displayMode === "both" ? request.displayMode : "sidebar";
+    const displayMode = request.displayMode === "app" || request.displayMode === "both" || request.displayMode === "floating" ? request.displayMode : "sidebar";
     const installed = this.deps.installer.confirmInstallApp(
       {
         stagingId,
@@ -16421,7 +17547,7 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService, _listApps_de
     if (!builtinId) {
       throw new RemoteError3("app-center/bad-request", "builtinId is required.", { field: "builtinId" });
     }
-    const displayMode = request.displayMode === "sidebar" || request.displayMode === "app" || request.displayMode === "both" ? request.displayMode : void 0;
+    const displayMode = request.displayMode === "sidebar" || request.displayMode === "app" || request.displayMode === "both" || request.displayMode === "floating" ? request.displayMode : void 0;
     const installed = installBuiltinApp(this.deps.registry, builtinId, {
       displayMode,
       overwrite: request.overwrite === true,
@@ -17828,6 +18954,9 @@ var AppCenterService = class extends Service {
       if (idx >= 0) this.deps.lifecycleHooks.splice(idx, 1);
     };
   }
+  registerScreenshotAction(spec) {
+    return this.deps.bridge.registerHostScreenshotAction(spec);
+  }
 };
 
 // src/host/index.ts
@@ -17855,7 +18984,7 @@ function isManagedByTypertLoader(ctx) {
 function normalizeForPrefixCheck(p) {
   const abs = resolve11(p);
   try {
-    return existsSync12(abs) ? realpathSync7(abs) : abs;
+    return existsSync12(abs) ? realpathSync8(abs) : abs;
   } catch {
     return abs;
   }
@@ -17893,7 +19022,7 @@ function isAppCenterAgent(registry, agent) {
   for (const cwd of cwdCandidates) {
     if (typeof cwd === "string" && cwd.trim()) {
       const realCwd = normalizeForPrefixCheck(cwd);
-      if (realCwd === appsDirReal || realCwd.startsWith(appsDirReal + sep7)) {
+      if (realCwd === appsDirReal || realCwd.startsWith(appsDirReal + sep8)) {
         return true;
       }
     }
@@ -17920,7 +19049,7 @@ function isAppCenterPtcContext(registry, ptcCtx) {
   for (const p of paths) {
     if (typeof p === "string" && p.trim()) {
       const realP = normalizeForPrefixCheck(p);
-      if (realP === appsDirReal || realP.startsWith(appsDirReal + sep7)) {
+      if (realP === appsDirReal || realP.startsWith(appsDirReal + sep8)) {
         return true;
       }
     }

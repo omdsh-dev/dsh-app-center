@@ -7,6 +7,7 @@ export interface DshSessionListEntry {
   sessionId?: string
   title?: string
   name?: string
+  summary?: string
   cwd?: string
   running?: boolean
   origin?: string
@@ -18,6 +19,8 @@ export interface DshSessionListEntry {
   header?: {
     cwd?: string
     title?: string
+    name?: string
+    summary?: string
     origin?: string
     parentSession?: string
     agentPreset?: string
@@ -92,6 +95,13 @@ export interface DshSessionController {
     },
     signal: AbortSignal,
   ): Promise<DshSessionPageResult>
+  read?(
+    request: {
+      sessionId: string
+      limit?: number
+    },
+    signal?: AbortSignal,
+  ): Promise<{ records?: unknown[]; events?: unknown[]; messages?: unknown[] } | unknown[]>
   wait?(
     request: {
       sessionId: string
@@ -134,7 +144,26 @@ export interface DshSessionController {
 }
 
 export interface DshSessionPersistence {
-  stat?(sessionId: string): Promise<{ cwd?: string; header?: { cwd?: string }; [key: string]: unknown } | null | undefined>
+  stat?(
+    sessionId: string,
+  ): Promise<
+    | {
+        cwd?: string
+        title?: string
+        name?: string
+        summary?: string
+        header?: {
+          cwd?: string
+          title?: string
+          name?: string
+          summary?: string
+          [key: string]: unknown
+        }
+        [key: string]: unknown
+      }
+    | null
+    | undefined
+  >
   [key: string]: unknown
 }
 

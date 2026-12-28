@@ -1,0 +1,48 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="rc-bg" x1="120" y1="92" x2="904" y2="932" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3C74EB" />
+      <stop offset="100%" stop-color="#2246A6" />
+    </linearGradient>
+    <linearGradient id="rc-card" x1="220" y1="210" x2="790" y2="810" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#EEF3FD" />
+    </linearGradient>
+    <filter id="rc-shadow" x="170" y="180" width="684" height="690" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#0F204E" flood-opacity="0.30" />
+    </filter>
+  </defs>
+
+  <!-- macOS squircle -->
+  <rect x="92" y="92" width="840" height="840" rx="192" fill="url(#rc-bg)" />
+  <rect x="96" y="96" width="832" height="832" rx="188" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="8" />
+
+  <!-- Stage / slide deck card -->
+  <g filter="url(#rc-shadow)">
+    <rect x="218" y="232" width="588" height="360" rx="46" fill="url(#rc-card)" />
+  </g>
+
+  <!-- Slide header bar & talking points -->
+  <rect x="272" y="290" width="184" height="28" rx="14" fill="#1E293B" fill-opacity="0.86" />
+  <rect x="272" y="348" width="240" height="18" rx="9" fill="#64748B" fill-opacity="0.32" />
+  <rect x="272" y="388" width="196" height="18" rx="9" fill="#64748B" fill-opacity="0.24" />
+  <rect x="272" y="428" width="218" height="18" rx="9" fill="#64748B" fill-opacity="0.22" />
+
+  <!-- Live Audio Waveform inside stage right -->
+  <rect x="556" y="294" width="198" height="236" rx="30" fill="#E6EEFD" stroke="#C5D6FA" stroke-width="6" />
+  <rect x="590" y="392" width="22" height="68" rx="11" fill="#89AEF6" />
+  <rect x="626" y="352" width="22" height="148" rx="11" fill="#4176E6" />
+  <rect x="662" y="374" width="22" height="104" rx="11" fill="#5D8EF0" />
+  <rect x="698" y="404" width="22" height="44" rx="11" fill="#9BB8F7" />
+
+  <!-- Bottom Floating Coach Pill with Microphone -->
+  <rect x="278" y="644" width="468" height="148" rx="74" fill="#122352" fill-opacity="0.86" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="8" />
+  <circle cx="358" cy="718" r="46" fill="#4176E6" />
+  <rect x="342" y="690" width="32" height="44" rx="16" fill="#FFFFFF" />
+  <path d="M330 722C330 737.464 342.536 750 358 750C373.464 750 386 737.464 386 722" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" />
+  <line x1="358" y1="750" x2="358" y2="764" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" />
+
+  <!-- Coach cue bars in pill -->
+  <rect x="434" y="692" width="234" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.92" />
+  <rect x="434" y="730" width="164" height="18" rx="9" fill="#9BB8F7" fill-opacity="0.72" />
+</svg>

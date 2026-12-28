@@ -48,8 +48,8 @@ export const AppFormFactorSchema = z
   .describe('Primary UI form factor of the app.')
 
 export const AppDisplayModeSchema = z
-  .enum(['sidebar', 'app', 'both'])
-  .describe('Where the app is presented: DSH sidebar, standalone .app, or both.')
+  .enum(['sidebar', 'app', 'both', 'floating'])
+  .describe('Where the app is presented: DSH sidebar, standalone .app, both, or floating/hotkey-only.')
 
 export const AppSourceKindSchema = z
   .enum(['created', 'builtin', 'github', 'npm', 'archive', 'local'])
@@ -148,6 +148,10 @@ export const HotkeyWorkflowStepSchema = z
   })
   .describe('One composable step in a global hotkey workflow.')
 
+export const HotkeyPreCaptureModeSchema = z
+  .enum(['region', 'screen'])
+  .describe('Optional native screenshot capture executed before opening the app floating window.')
+
 export const GlobalHotkeyBindingSchema = z
   .object({
     id: z.string().min(1).describe('Stable hotkey binding identifier.'),
@@ -159,6 +163,7 @@ export const GlobalHotkeyBindingSchema = z
     action: GlobalHotkeyActionSchema,
     label: z.string().describe('Human-readable label for Settings UI.'),
     enabled: z.boolean().describe('Whether this shortcut is actively registered in Helper.'),
+    preCapture: HotkeyPreCaptureModeSchema.optional(),
     builtin: z
       .boolean()
       .optional()
@@ -238,6 +243,20 @@ export const AppProvidedActionWakeModeSchema = z
   .enum(['auto', 'sidebar', 'floating', 'app', 'none'])
   .describe('How App Center wakes an offline ui-rpc app before dispatching.')
 
+export const AppProvidedActionUiContextSchema = z
+  .enum(['screenshot', 'file', 'text'])
+  .describe('Contextual UI surface where this capability can be presented as a quick action.')
+
+export const AppProvidedActionScreenshotMetaSchema = z
+  .object({
+    label: z.string().optional().describe('Short label shown on the screenshot quick-action bar.'),
+    description: z.string().optional().describe('Tooltip or subtitle explaining the screenshot quick action.'),
+    imageParam: z.string().optional().describe('Target input property name receiving imagePath or imageDataUrl.'),
+    textParam: z.string().optional().describe('Target input property name receiving prompt or ocrText.'),
+    category: z.string().optional().describe('Optional grouping category for the screenshot quick action.'),
+  })
+  .describe('Presentation and parameter mapping metadata for screenshot quick actions.')
+
 export const ActionExposureFlagsSchema = z
   .object({
     allowOtherApps: z.boolean().describe('Allow other App Center APPs to discover and invoke this capability.'),
@@ -305,6 +324,11 @@ export const AppProvidedActionSchema = z
       .regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/)
       .optional()
       .describe('Optional clean tool name when exposed to this app’s own runtime sessions.'),
+    uiContexts: z
+      .array(AppProvidedActionUiContextSchema)
+      .optional()
+      .describe('UI surfaces where this capability is exposed as a quick action.'),
+    screenshotMeta: AppProvidedActionScreenshotMetaSchema.optional(),
   })
   .describe('One capability action declared in app.json provides.actions.')
 
@@ -337,6 +361,11 @@ export const ExposedCapabilityInfoSchema = z
       .string()
       .optional()
       .describe('Scoped self-runtime tool name when exposeToSelfRuntime is enabled.'),
+    uiContexts: z
+      .array(AppProvidedActionUiContextSchema)
+      .optional()
+      .describe('Contextual UI surfaces where this capability is presented.'),
+    screenshotMeta: AppProvidedActionScreenshotMetaSchema.optional(),
     online: z.boolean().describe('True when ready to accept calls without waking.'),
   })
   .describe('Runtime descriptor for one capability action exposed by an installed app.')
@@ -586,6 +615,7 @@ export const BuiltinAppCatalogItemSchema = z
     icon: z.string().optional(),
     iconSvg: z.string().optional(),
     iconDataUrl: z.string().optional(),
+    primaryShortcut: z.string().optional(),
     capabilities: AppCapabilitiesSchema,
     hasMainView: z.boolean(),
     suggestedDisplayMode: AppDisplayModeSchema,
@@ -606,6 +636,7 @@ export const InstallAppCandidateSchema = z
     icon: z.string().optional(),
     iconSvg: z.string().optional(),
     iconDataUrl: z.string().optional(),
+    primaryShortcut: z.string().optional(),
     capabilities: AppCapabilitiesSchema,
     hasMainView: z.boolean(),
     suggestedDisplayMode: AppDisplayModeSchema,

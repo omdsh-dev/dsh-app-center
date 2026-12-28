@@ -9,7 +9,7 @@ export type AppCapabilities = Record<AppCapabilityKey, boolean>;
 export type CuaPolicy = 'ask' | 'allow_always' | 'deny';
 export type DefaultCuaPolicy = 'ask' | 'deny';
 export type AppFormFactor = 'window' | 'floating' | 'tray';
-export type AppDisplayMode = 'sidebar' | 'app' | 'both';
+export type AppDisplayMode = 'sidebar' | 'app' | 'both' | 'floating';
 export type AppSourceKind = 'created' | 'builtin' | 'github' | 'npm' | 'archive' | 'local';
 export type InstallSourceType = 'github' | 'npm' | 'archive' | 'local';
 export type PluginScopeMode = 'all' | 'app-center-only';
@@ -52,6 +52,7 @@ export interface HotkeyWorkflowStep {
     /** Human-readable label for this workflow step. */
     label?: string;
 }
+export type HotkeyPreCaptureMode = 'region' | 'screen';
 export interface GlobalHotkeyBinding {
     id: string;
     /** Hotkey tier: 'system' (universal cross-app) or 'app' (app-scoped). */
@@ -62,6 +63,8 @@ export interface GlobalHotkeyBinding {
     action: GlobalHotkeyAction;
     label: string;
     enabled: boolean;
+    /** Optional declarative pre-capture executed before opening the app's floating window. */
+    preCapture?: HotkeyPreCaptureMode;
     /** True for default hotkeys declared in app.json (cannot be deleted, only disabled/rebound/reset). */
     builtin?: boolean;
     /** Original default shortcut from app.json so users can reset after rebinding. */
@@ -174,6 +177,7 @@ export interface BuiltinAppCatalogItem {
     icon?: string;
     iconSvg?: string;
     iconDataUrl?: string;
+    primaryShortcut?: string;
     capabilities: AppCapabilities;
     hasMainView: boolean;
     suggestedDisplayMode: AppDisplayMode;
@@ -267,7 +271,10 @@ export interface AppHotkeyConfig {
     shortcut: string;
     action?: string;
     label?: string;
+    /** Optional declarative native screen capture performed before opening the floating window. */
+    preCapture?: HotkeyPreCaptureMode;
 }
+export type AppHotkeySpec = AppHotkeyConfig;
 export interface AppRuntimeConfig {
     type: 'native-shell' | 'custom';
     entry?: string;
@@ -279,6 +286,14 @@ export interface AppRuntimeConfig {
 }
 export type AppProvidedActionMode = 'headless' | 'ui-rpc';
 export type AppProvidedActionWakeMode = 'auto' | 'sidebar' | 'floating' | 'app' | 'none';
+export type AppProvidedActionUiContext = 'screenshot' | 'file' | 'text';
+export interface AppProvidedActionScreenshotMeta {
+    label?: string;
+    description?: string;
+    imageParam?: string;
+    textParam?: string;
+    category?: string;
+}
 export interface AppProvidedAction {
     name: string;
     /** Optional friendly human-readable label (e.g. "搜索笔记"). */
@@ -307,7 +322,12 @@ export interface AppProvidedAction {
     exposeToSelfRuntime?: boolean;
     /** Optional clean tool name (matching /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/) when exposed to self-runtime sessions. */
     runtimeToolName?: string;
+    /** UI contexts where this capability should be surfaced as a contextual quick action. */
+    uiContexts?: AppProvidedActionUiContext[];
+    /** Optional presentation & parameter-mapping hints for the screenshot quick-action bar. */
+    screenshotMeta?: AppProvidedActionScreenshotMeta;
 }
+export type AppProvidedActionSpec = AppProvidedAction;
 export interface ActionExposureFlags {
     allowOtherApps: boolean;
     allowDsh: boolean;
@@ -354,7 +374,104 @@ export interface ExposedCapabilityInfo {
     dshToolName?: string;
     exposeToSelfRuntime?: boolean;
     runtimeToolName?: string;
+    uiContexts?: AppProvidedActionUiContext[];
+    screenshotMeta?: AppProvidedActionScreenshotMeta;
     online: boolean;
+}
+export type ExposedCapabilityDescriptor = ExposedCapabilityInfo;
+export interface ScreenshotActionInvokeInput {
+    imagePath?: string;
+    imageDataUrl?: string;
+    prompt?: string;
+    ocrText?: string;
+    width?: number;
+    height?: number;
+    extra?: Record<string, unknown>;
+    callerAppId?: string;
+}
+export interface HostScreenshotActionSpec {
+    id: string;
+    pluginId: string;
+    label: string;
+    description?: string;
+    category?: string;
+    icon?: string;
+    handler: (input: ScreenshotActionInvokeInput) => Promise<unknown> | unknown;
+}
+export interface ScreenshotActionItem {
+    id: string;
+    kind: 'app-capability' | 'host-plugin';
+    label: string;
+    description: string;
+    category?: string;
+    icon?: string;
+    sourceId: string;
+    sourceName: string;
+    appId?: string;
+    action?: string;
+    imageParam?: string;
+    textParam?: string;
+    online?: boolean;
+}
+export interface ScreenshotActionInvokeResult {
+    ok: boolean;
+    id: string;
+    kind: 'app-capability' | 'host-plugin';
+    result?: unknown;
+    error?: string;
+    durationMs: number;
+}
+export interface LiveSessionTaskStats {
+    total: number;
+    done: number;
+    active: number;
+    pending: number;
+    blocked: number;
+}
+export interface LiveSessionLatestUpdate {
+    sessionId: string;
+    sessionTitle: string;
+    text: string;
+    kind: 'done' | 'active' | 'attention' | 'update';
+    at: string;
+}
+export interface LiveSessionItem {
+    sessionId: string;
+    title: string;
+    cwd?: string;
+    running: boolean;
+    hidden: boolean;
+    appId?: string;
+    appName?: string;
+    delegated?: boolean;
+    pendingInput: Array<'approval' | 'question' | 'other'>;
+    needsAttention: boolean;
+    timeline: TimelineView | null;
+    taskStats: LiveSessionTaskStats;
+    liveActivity: LiveBuildActivity;
+    createdAt?: string;
+    updatedAt?: string;
+}
+export interface LiveSessionsSummary {
+    totalSessions: number;
+    runningCount: number;
+    attentionCount: number;
+    totalTasks: number;
+    doneTasks: number;
+    activeTasks: number;
+    progressRatio: number;
+    latestUpdate?: LiveSessionLatestUpdate;
+}
+export interface LiveWorkspaceEntry {
+    path: string;
+    name: string;
+}
+export interface LiveSessionsPayload {
+    ok: true;
+    updatedAt: string;
+    summary: LiveSessionsSummary;
+    recentWorkspaces: LiveWorkspaceEntry[];
+    sessions: LiveSessionItem[];
 }
 export interface AppCapabilityCatalogEntry {
     appId: string;

@@ -138,7 +138,13 @@ export function InstallAppModal({
 
   useEffect(() => {
     if (!activeCandidate) return
-    setDisplayMode(activeCandidate.hasMainView ? activeCandidate.suggestedDisplayMode || 'sidebar' : 'app')
+    setDisplayMode(
+      activeCandidate.hasMainView
+        ? activeCandidate.suggestedDisplayMode || 'sidebar'
+        : activeCandidate.suggestedDisplayMode === 'floating'
+          ? 'floating'
+          : 'app',
+    )
     setCustomName(activeCandidate.name)
     setOverwrite(Boolean(activeCandidate.alreadyInstalled))
   }, [activeCandidate])
@@ -186,7 +192,13 @@ export function InstallAppModal({
       setSelectedIndex(0)
       const first = res.candidates[0]
       if (first) {
-        setDisplayMode(first.hasMainView ? first.suggestedDisplayMode || 'sidebar' : 'app')
+        setDisplayMode(
+          first.hasMainView
+            ? first.suggestedDisplayMode || 'sidebar'
+            : first.suggestedDisplayMode === 'floating'
+              ? 'floating'
+              : 'app',
+        )
         setCustomName(first.name)
         setOverwrite(Boolean(first.alreadyInstalled))
       }
@@ -207,7 +219,11 @@ export function InstallAppModal({
         stagingId: preview.stagingId,
         candidateIndex: activeCandidate.index,
         name: customName.trim() || activeCandidate.name,
-        displayMode: activeCandidate.hasMainView ? displayMode : 'app',
+        displayMode: activeCandidate.hasMainView
+          ? displayMode
+          : activeCandidate.suggestedDisplayMode === 'floating'
+            ? 'floating'
+            : 'app',
         overwrite,
       })
       setInstalledApp(res.app)
