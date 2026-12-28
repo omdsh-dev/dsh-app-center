@@ -11,7 +11,7 @@ import {
   PanelLeftOpen,
   Sparkles,
 } from 'lucide-react'
-import { MarkdownRich } from '@deepseek-ai/dsh-app-ui'
+import { MarkdownRich, UiSelect } from '@deepseek-ai/dsh-app-ui'
 import type { ExportRecord, PptDeckSpec, PptSlide, PptThemeId, WordBlock, WordDocumentSpec } from '../types'
 
 export interface ArtifactViewerProps {
@@ -363,16 +363,19 @@ export function ArtifactViewer({
             </span>
           </div>
           <div className="sj-ctx-right">
-            <select
+            <UiSelect
+              size="sm"
               className="sj-crumb-select"
               value={theme}
-              aria-label="PPT 主题"
-              onChange={(e) => onChangePptTheme(record, e.target.value as PptThemeId)}
-            >
-              <option value="porcelain">浅瓷 Porcelain</option>
-              <option value="cobalt">商务蓝 Cobalt</option>
-              <option value="slate">深石墨 Slate</option>
-            </select>
+              ariaLabel="PPT 主题"
+              align="right"
+              options={[
+                { value: 'porcelain', label: '浅瓷 Porcelain' },
+                { value: 'cobalt', label: '商务蓝 Cobalt' },
+                { value: 'slate', label: '深石墨 Slate' },
+              ]}
+              onChange={(next) => onChangePptTheme(record, next as PptThemeId)}
+            />
             <button
               type="button"
               className="sj-icon-btn"

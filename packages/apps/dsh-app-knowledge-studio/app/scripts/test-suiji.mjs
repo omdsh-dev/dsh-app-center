@@ -87,6 +87,7 @@ try {
   const vaultMod = await loadTsModule('src/vault.ts', 'vault.mjs')
   const mdRoundtrip = await loadTsModule('src/markdown-roundtrip.ts', 'markdown-roundtrip.mjs')
   const capHandlers = await loadTsModule('src/capability-handlers.ts', 'capability-handlers.mjs')
+  const appSettings = await loadTsModule('src/app-settings.ts', 'app-settings.mjs')
   const composerTriggers = await loadTsModule('src/composer-triggers.ts', 'composer-triggers.mjs')
   const workspaceState = await loadTsModule('src/workspace-state.ts', 'workspace-state.mjs')
   const sessionChat = await loadTsModule('src/session-chat.ts', 'session-chat.mjs')
@@ -315,11 +316,39 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
       llm: {
         complete: async () => {
           llmCompleteCalls += 1
+          const structured = {
+            title: '纯文本笔记',
+            topic: '技术文档',
+            tags: ['测试'],
+            summary: '摘要',
+            links: ['项目总览'],
+            markdown: '## 核心要点\n- 测试条目',
+          }
           return {
             ok: true,
-            text: '```json\n{"title":"纯文本笔记","topic":"技术文档","tags":["测试"],"summary":"摘要","links":["项目总览"]}\n```\n## 核心要点\n- 测试条目',
+            text: JSON.stringify(structured),
+            parsedJson: structured,
+            jsonMode: 'native',
           }
         },
+      },
+      ocr: {
+        recognize: async (opts) => ({
+          ok: true,
+          id: 'ocr-test-1',
+          purpose: opts.purpose || 'rich_layout_recognition',
+          pageCount: 2,
+          pages: [
+            { index: 0, text: '# 第一页\n端侧 OCR 识别结果' },
+            { index: 1, text: '## 第二页\n关键性能数据表格' },
+          ],
+          fullText: '# 第一页\n端侧 OCR 识别结果\n\n## 第二页\n关键性能数据表格',
+        }),
+      },
+      stt: {
+        transcribe: async () => ({
+          text: '这是来自语音备忘录的会议核心结论。',
+        }),
       },
       agent: {
         createSession: async (opts) => {
@@ -328,8 +357,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
         },
         askAndWait: async () => ({
           ok: true,
-          replyText:
-            '```json\n{"title":"财务表格解析","topic":"行业研究","tags":["XLSX"],"summary":"Agent已解析","links":["项目总览"]}\n```\n## 核心要点\n- Q4 营收增长 32%',
+          replyText: '已完成单轮回复。',
         }),
       },
     },
@@ -473,16 +501,32 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const genuiBlocks = mdRoundtrip.extractDshUiBlocks(rawObsMd)
   assert.deepEqual(genuiBlocks, ['{"type":"card","title":"Demo"}'])
 
-  // --- 3. File Classification & Unknown-File Agent Fallback ---
+  // --- 2d. Vault transient writeFile failure must NOT permanently disable disk-backed mode ---
+  const origWriteFile = globalThis.window.DSHApp.system.writeFile
+  globalThis.window.DSHApp.system.writeFile = async () => {
+    throw new Error('EIO: transient disk write error')
+  }
+  await assert.rejects(
+    () => obsVault.createNote({ title: '短暂写入失败', markdown: '测试' }),
+    /transient disk write error/,
+  )
+  assert.equal(obsVault.isDiskBacked, true, 'transient writeFile error must NEVER permanently set fsAvailable = false')
+  globalThis.window.DSHApp.system.writeFile = origWriteFile
+
+  // --- 3. Deterministic File Classification, OCR, Audio STT, Single Atomic Write & ZERO Nested Agent Sessions ---
   assert.equal(ingestMod.classifyFileIngestStrategy('notes.md'), 'preset-text')
   assert.equal(ingestMod.classifyFileIngestStrategy('voice.wav'), 'preset-audio')
-  assert.equal(ingestMod.classifyFileIngestStrategy('paper.pdf'), 'preset-doc')
-  assert.equal(ingestMod.classifyFileIngestStrategy('diagram.png'), 'preset-image')
-  for (const unknownFile of ['financials.xlsx', 'deck.pptx', 'book.epub', 'meeting.mp4', 'archive.zip', 'analytics.sqlite']) {
-    assert.equal(ingestMod.classifyFileIngestStrategy(unknownFile), 'agent-fallback')
+  assert.equal(ingestMod.classifyFileIngestStrategy('paper.pdf'), 'preset-ocr')
+  assert.equal(ingestMod.classifyFileIngestStrategy('report.docx'), 'preset-ocr')
+  assert.equal(ingestMod.classifyFileIngestStrategy('slides.pptx'), 'preset-ocr')
+  assert.equal(ingestMod.classifyFileIngestStrategy('diagram.png'), 'preset-ocr')
+  assert.equal(ingestMod.classifyFileIngestStrategy('scan.tiff'), 'preset-ocr')
+  for (const unknownFile of ['financials.xlsx', 'book.epub', 'meeting.mp4', 'archive.zip', 'analytics.sqlite']) {
+    assert.equal(ingestMod.classifyFileIngestStrategy(unknownFile), 'unsupported')
   }
 
   const testIngest = new ingestMod.IngestPipeline(obsVault)
+  const writePathsBeforeIngest = new Set(diskFiles.keys())
   const txtRes = await testIngest.ingestBrowserFile(
     { name: 'memo.txt', type: 'text/plain', text: async () => '端侧大模型部署笔记内容' },
     '',
@@ -490,8 +534,45 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   )
   assert.equal(txtRes.status, 'ready')
   assert.equal(llmCompleteCalls, 1, 'Preset text file must call stateless DSHApp.llm.complete')
-  assert.equal(createdSessions.length, 0, 'Preset text file must create ZERO DSH sessions')
+  assert.equal(createdSessions.length, 0, 'ingest.ts must NEVER create nested Agent sessions')
+  // Verify NO placeholder files (正在整理中 / 正在入库) were written to disk
+  assert.equal(
+    Array.from(diskFiles.keys()).some((k) => !writePathsBeforeIngest.has(k) && /正在/.test(k)),
+    false,
+    'ingest.ts must write atomically ONCE without placeholder files',
+  )
 
+  // PDF / DOCX / PPTX / Images -> deterministic DeepSeek OCR (`DSHApp.ocr.recognize`), ZERO nested Agent session!
+  const pdfUpdates = []
+  const pdfRes = await testIngest.ingestBrowserFile(
+    {
+      name: 'architecture.pdf',
+      type: 'application/pdf',
+      arrayBuffer: async () => new Uint8Array([0x25, 0x50, 0x44, 0x46]).buffer,
+    },
+    '',
+    { onUpdate: (it) => pdfUpdates.push(it.status) },
+  )
+  assert.equal(pdfRes.status, 'ready')
+  assert.deepEqual(pdfUpdates, ['processing', 'ready'])
+  assert.equal(createdSessions.length, 0, 'PDF OCR ingest must create ZERO nested Agent sessions')
+
+  // Audio .wav -> deterministic STT, ZERO nested Agent session
+  const wavRes = await testIngest.ingestBrowserFile(
+    {
+      name: 'standup.wav',
+      type: 'audio/wav',
+      arrayBuffer: async () => new Uint8Array([0x52, 0x49, 0x46, 0x46]).buffer,
+    },
+    '',
+    { onUpdate: () => {} },
+  )
+  assert.equal(wavRes.status, 'ready')
+  assert.equal(createdSessions.length, 0, 'Audio STT ingest must create ZERO nested Agent sessions')
+
+  // Unsupported binary (e.g. .xlsx) -> surfaces clear error WITHOUT spawning nested Agent or writing broken .md
+  const diskCountBeforeUnsupported = diskFiles.size
+  let unsupportedErr = null
   const xlsxRes = await testIngest.ingestBrowserFile(
     {
       name: 'q4-revenue.xlsx',
@@ -499,15 +580,40 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
       arrayBuffer: async () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer,
     },
     '',
-    { onUpdate: () => {} },
+    {
+      onUpdate: () => {},
+      onError: (_it, err) => {
+        unsupportedErr = err
+      },
+    },
   )
-  assert.equal(xlsxRes.status, 'ready')
-  assert.equal(xlsxRes.title, '财务表格解析')
-  assert.equal(createdSessions.length, 1)
-  assert.equal(createdSessions[0].hidden, true)
-  assert.equal(createdSessions[0].scopeKey, 'ingest')
-  assert.equal(createdSessions[0].preset, 'ptc')
-  assert.ok(Array.from(diskFiles.keys()).some((k) => k.includes('/obs-vault/_inbox/')))
+  assert.equal(xlsxRes.status, 'error')
+  assert.ok(unsupportedErr && unsupportedErr.message.includes('AI 对话框'))
+  assert.equal(createdSessions.length, 0, 'Unsupported file must NEVER spawn nested Agent session')
+  assert.equal(diskFiles.size, diskCountBeforeUnsupported, 'Failed ingest must NOT write broken placeholder .md to disk')
+
+  // --- 3b. App Settings normalization & note templates (`app-settings.ts`) ---
+  const normSettings = appSettings.normalizeSuijiSettings({
+    vaultPath: '/custom/obsidian',
+    defaultTemplate: 'meeting',
+    autoTag: false,
+    floatingQuickSave: false,
+  })
+  assert.deepEqual(normSettings, {
+    vaultPath: '/custom/obsidian',
+    defaultTemplate: 'meeting',
+    autoTag: false,
+    floatingQuickSave: false,
+  })
+  const dailyTpl = appSettings.buildNoteFromTemplate('daily', new Date('2026-12-28T00:00:00Z'))
+  assert.equal(dailyTpl.title, '2026-12-28 每日记录')
+  assert.ok(dailyTpl.markdown.includes('## 今日重点'))
+  const meetingTpl = appSettings.buildNoteFromTemplate('meeting', new Date('2026-12-28T00:00:00Z'))
+  assert.ok(meetingTpl.markdown.includes('## 决议与行动项'))
+  const researchTpl = appSettings.buildNoteFromTemplate('research')
+  assert.ok(researchTpl.markdown.includes('## 研究问题'))
+  const blankTpl = appSettings.buildNoteFromTemplate('blank')
+  assert.equal(blankTpl.markdown, '')
 
   // --- 4. Floating Capsule Auto-Intent Routing ---
   const noteIntent = capsuleIntent.parseCapsuleIntentJson(
@@ -516,15 +622,32 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
     ['年度项目总览'],
   )
   assert.equal(noteIntent.intent, 'note')
+  const noAutoTagIntent = capsuleIntent.parseCapsuleIntentJson(
+    '',
+    '记录想法',
+    ['年度项目总览'],
+    {
+      parsedJson: {
+        intent: 'note',
+        title: '无标签笔记',
+        tags: ['应该忽略'],
+        suggestedLinks: ['年度项目总览'],
+        cleanedMarkdown: '正文',
+      },
+      autoTag: false,
+    },
+  )
+  assert.deepEqual(noAutoTagIntent.tags, [])
+  assert.deepEqual(noAutoTagIntent.suggestedLinks, [])
   assert.equal(capsuleIntent.fallbackClassifyIntent('怎么提升本地搜索召回率？').intent, 'qa')
   assert.equal(capsuleIntent.fallbackClassifyIntent('帮我总结一下刚才的会议纪要').intent, 'qa')
   assert.equal(capsuleIntent.fallbackClassifyIntent('明天下午三点同步产品路线图，重点对齐悬浮窗体验').intent, 'note')
 
-  // --- 5. Manifest v2.2.0, Exposed Capabilities (`provides.actions`), & Headless `searchNotes` Handler ---
+  // --- 5. Manifest v2.4.0, Exposed Capabilities (`provides.actions`), & Headless Single-Loop Tools ---
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.id, 'knowledge-studio')
   assert.equal(manifest.name, '随记')
-  assert.match(manifest.version, /^2\.\d+\.\d+$/)
+  assert.equal(manifest.version, '2.4.0')
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
   assert.equal(manifest.runtime.floating.entry, 'ui/floating.html')
@@ -537,7 +660,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const openAction = manifest.provides.actions.find((a) => a.name === 'openNote')
   const saveAction = manifest.provides.actions.find((a) => a.name === 'saveNote')
   const exitIngestAction = manifest.provides.actions.find((a) => a.name === 'exitAndIngestNote')
-  const ingestSourceAction = manifest.provides.actions.find((a) => a.name === 'ingestSource')
+  const extractSourceAction = manifest.provides.actions.find((a) => a.name === 'extractSource')
   assert.equal(searchAction?.title, '搜索笔记')
   assert.equal(searchAction?.mode, 'headless')
   assert.equal(searchAction?.readOnly, true)
@@ -560,88 +683,37 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(saveAction?.allowDsh, false)
   assert.equal(saveAction?.allowPlugins, true)
 
-  // --- 6. Wave-2 Self-Runtime Dedicated Tools (`suiji_exit_and_ingest` & `suiji_ingest_source`) ---
+  // --- 6. Wave-2 Single-Loop Headless Self-Runtime Tools (`suiji_exit_and_ingest` & `suiji_extract_source`) ---
   assert.equal(exitIngestAction?.title, '退出并入库')
   assert.equal(exitIngestAction?.runtimeToolName, 'suiji_exit_and_ingest')
-  assert.equal(exitIngestAction?.mode, 'ui-rpc')
+  assert.equal(exitIngestAction?.mode, 'headless')
+  assert.equal(exitIngestAction?.handler, 'handlers/save-note.mjs')
   assert.equal(exitIngestAction?.exposeToSelfRuntime, true)
   assert.equal(exitIngestAction?.allowDsh, false)
   assert.equal(exitIngestAction?.allowOtherApps, false)
   assert.equal(exitIngestAction?.allowPlugins, false)
 
-  assert.equal(ingestSourceAction?.title, '按地址入库')
-  assert.equal(ingestSourceAction?.runtimeToolName, 'suiji_ingest_source')
-  assert.equal(ingestSourceAction?.mode, 'ui-rpc')
-  assert.equal(ingestSourceAction?.exposeToSelfRuntime, true)
-  assert.equal(ingestSourceAction?.allowDsh, false)
-  assert.equal(ingestSourceAction?.allowOtherApps, false)
-  assert.equal(ingestSourceAction?.allowPlugins, false)
+  assert.equal(extractSourceAction?.title, '提取来源内容')
+  assert.equal(extractSourceAction?.runtimeToolName, 'suiji_extract_source')
+  assert.equal(extractSourceAction?.mode, 'headless')
+  assert.equal(extractSourceAction?.handler, 'handlers/extract-source.mjs')
+  assert.equal(extractSourceAction?.readOnly, true)
+  assert.equal(extractSourceAction?.exposeToSelfRuntime, true)
+  assert.equal(extractSourceAction?.allowDsh, false)
+  assert.equal(extractSourceAction?.allowOtherApps, false)
+  assert.equal(extractSourceAction?.allowPlugins, false)
 
-  // Live handler execution: exitAndIngestNote
-  const mutatedItems = []
-  const exitRes = await capHandlers.handleExitAndIngestNote(
-    {
-      vault: obsVault,
-      ingest: testIngest,
-      onVaultMutated: (it) => mutatedItems.push(it.id),
-    },
-    {
-      title: '随记统一 Agent 备忘',
-      folder: '设计',
-      tags: ['#Agent', '双链'],
-      links: ['年度项目总览'],
-      content: '统一 Agent 支持纯问答、纯入库与 URL 复合问答。',
-    },
+  // Verify ONLY `openNote` is `ui-rpc` in app.json
+  const uiRpcActions = manifest.provides.actions.filter((a) => a.mode === 'ui-rpc')
+  assert.deepEqual(
+    uiRpcActions.map((a) => a.name),
+    ['openNote'],
+    'Only openNote should remain ui-rpc to avoid dual-window WS hijacking',
   )
-  assert.equal(exitRes.saved, true)
-  assert.equal(exitRes.shouldExit, true)
-  assert.equal(exitRes.title, '随记统一 Agent 备忘')
-  assert.equal(exitRes.path, '设计/随记统一 Agent 备忘.md')
-  assert.equal(exitRes.folder, '设计')
-  assert.deepEqual(exitRes.tags, ['Agent', '双链'])
-  assert.ok(lsStore.get('suiji.vault.syncTick.v2'), 'exitAndIngestNote must update suiji.vault.syncTick.v2')
-  assert.ok(mutatedItems.includes('设计/随记统一 Agent 备忘.md'))
-  const savedExitBody = await obsVault.getNoteContent(obsVault.getItemById('设计/随记统一 Agent 备忘.md'))
-  assert.ok(savedExitBody.includes('[[年度项目总览]]'), 'exitAndIngestNote must append requested wikilinks')
 
-  // Live handler execution: ingestSource (URL + local file path)
-  globalThis.window.DSHApp.net = {
-    fetch: async (url) => ({
-      ok: true,
-      status: 200,
-      statusText: 'OK',
-      url,
-      contentType: 'text/html; charset=utf-8',
-      headers: {},
-      body: '<html><head><title>DSH 技术解读</title></head><body><article><p>DSH 支持统一 Agent 工具调用与本地 Obsidian 知识库双向链接沉淀，大幅提升端侧研究效率与工作流闭环。</p></article></body></html>',
-      byteLength: 180,
-    }),
-  }
-  const urlIngestRes = await capHandlers.handleIngestSource(
-    {
-      vault: obsVault,
-      ingest: testIngest,
-      onVaultMutated: (it) => mutatedItems.push(it.id),
-    },
-    {
-      source: 'https://example.com/dsh-article',
-      folder: '研究笔记',
-      titleHint: 'DSH 网页入库笔记',
-    },
-  )
-  assert.equal(urlIngestRes.ingested, true)
-  assert.equal(urlIngestRes.title, 'DSH 网页入库笔记')
-  assert.ok(urlIngestRes.path.endsWith('.md'))
-  assert.equal(urlIngestRes.folder, '研究笔记')
-  assert.ok(urlIngestRes.content.length > 0, 'ingestSource must return content for compound follow-up Q&A')
-
-  diskFiles.set('/tmp/suiji-source-sample.txt', '本地样本文档内容：探讨端侧增量检索与图谱布局。')
-  const fileIngestRes = await capHandlers.handleIngestSource(
-    { vault: obsVault, ingest: testIngest },
-    { source: '/tmp/suiji-source-sample.txt', folder: '' },
-  )
-  assert.equal(fileIngestRes.ingested, true)
-  assert.ok(fileIngestRes.content.length > 0)
+  // Verify openNote resolution helper
+  const resolvedOpen = capHandlers.resolveOpenNoteTarget(obsVault, '设计/系统架构.md', '')
+  assert.equal(resolvedOpen?.id, '设计/系统架构.md')
 
   // --- 7. Global Grouped `#` / `@` / `/` Composer Triggers Builder + `/word` & `/ppt` Convergence ---
   const triggeredActions = []
@@ -865,11 +937,22 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(attachedRes.wasRunning, true)
   assert.ok(liveUpdates.some((t) => t.includes('恢复中的流式输出')))
 
-  // --- 8. V2.2 Upgrade Structural Guards: Unified ChatComposer, ModelSelector, Lucide Icons, BubbleMenu, ContextMenu, Build Isolation ---
+  // Prefix-cache-friendly composeGroundedPrompt: Turn 1 injects catalog + rules; Turn 2 omits repeated catalog when unchanged
+  const turn1Prompt = await mgr.composeGroundedPrompt('总结一下系统架构', [], '设计/系统架构.md', 'sess-prefix')
+  assert.ok(turn1Prompt.includes('工作区目录索引'), 'Turn 1 must inject vault catalog')
+  assert.ok(turn1Prompt.includes('suiji_exit_and_ingest'), 'Turn 1 must include agent tool rules')
+  const turn2Prompt = await mgr.composeGroundedPrompt('继续补充延迟细节', [], '设计/系统架构.md', 'sess-prefix')
+  assert.equal(turn2Prompt.includes('工作区目录索引'), false, 'Turn 2 with unchanged catalog must NOT re-inject full catalog')
+  assert.equal(turn2Prompt.includes('【单循环智能路由与专属工具规范】'), false, 'Turn 2 must NOT re-inject full rules boilerplate')
+  assert.ok(turn2Prompt.includes('继续补充延迟细节'))
+
+  // --- 8. V2.4 Upgrade Structural Guards: Single-Loop, Shared Stream Tracker, UiSelect, Settings, Zero Dual-Window Hijack ---
   const mainSrc = readFileSync(join(ROOT, 'src', 'main.tsx'), 'utf8')
   assert.equal(mainSrc.includes('maxWidth={400}'), false, 'left ResizablePanel must omit maxWidth')
   assert.equal(mainSrc.includes('maxWidth={680}'), false, 'right ResizablePanel must omit maxWidth')
-  assert.ok(mainSrc.includes('registerSuijiAgentCapabilityHandlers'), 'main.tsx must register Wave-2 capability handlers')
+  assert.ok(mainSrc.includes('registerOpenNoteCapabilityHandler'), 'main.tsx must register only openNote as ui-rpc')
+  assert.ok(mainSrc.includes('loadSuijiSettings'), 'main.tsx must load declarative DSHApp.settings')
+  assert.ok(mainSrc.includes('buildNoteFromTemplate'), 'main.tsx must honor defaultTemplate setting')
   assert.ok(mainSrc.includes('forceNewSession: true'), 'HomeHub submit must always start a brand-new session')
   assert.ok(mainSrc.includes('setAttachments([])'), 'main.tsx must clear composer attachments immediately on send')
   assert.ok(mainSrc.includes('attachRunningSession'), 'main.tsx must auto-reattach running sessions')
@@ -889,9 +972,15 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
 
   const editorSrc = readFileSync(join(ROOT, 'src', 'components', 'NoteEditorPane.tsx'), 'utf8')
   assert.ok(editorSrc.includes('ContextMenu'), 'NoteEditorPane must provide right-click ContextMenu')
+  assert.ok(editorSrc.includes('<UiSelect'), 'NoteEditorPane must use UiSelect instead of native <select>')
+  assert.equal(editorSrc.includes('<select'), false, 'NoteEditorPane must NOT contain native <select>')
   assert.equal(editorSrc.includes('<svg'), false, 'NoteEditorPane must use lucide-react icons instead of hand-drawn SVGs')
   assert.equal(editorSrc.includes('>Word<'), false, 'NoteEditorPane header must converge Word button into slash/context menu')
   assert.equal(editorSrc.includes('>PPT<'), false, 'NoteEditorPane header must converge PPT button into slash/context menu')
+
+  const artifactSrc = readFileSync(join(ROOT, 'src', 'components', 'ArtifactViewer.tsx'), 'utf8')
+  assert.ok(artifactSrc.includes('<UiSelect'), 'ArtifactViewer must use UiSelect instead of native <select>')
+  assert.equal(artifactSrc.includes('<select'), false, 'ArtifactViewer must NOT contain native <select>')
 
   const tiptapSrc = readFileSync(join(ROOT, 'src', 'components', 'TipTapMarkdownEditor.tsx'), 'utf8')
   assert.equal(tiptapSrc.includes('sj-tt-toolbar'), false, 'TipTapMarkdownEditor must remove permanently-pinned toolbar')
@@ -913,8 +1002,14 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   )
   assert.ok(floatingSrc.includes('LS_SELECTED_MODEL_KEY'), 'floating.tsx must sync selectedModel from main window')
   assert.ok(floatingSrc.includes('steerOrQueueInSession'), 'floating.tsx must support Steer & Queue')
-  assert.ok(floatingSrc.includes('registerSuijiAgentCapabilityHandlers'), 'floating.tsx must register Wave-2 capability handlers')
+  assert.equal(floatingSrc.includes('registerHandler'), false, 'floating.tsx must NEVER hijack ui-rpc capability handlers')
+  assert.equal(floatingSrc.includes('registerSuijiAgentCapabilityHandlers'), false, 'floating.tsx must NOT register duplicate ui-rpc handlers')
+  assert.ok(floatingSrc.includes('floatingQuickSave'), 'floating.tsx must honor floatingQuickSave setting')
   assert.ok(floatingSrc.includes('setTheme'), 'floating.tsx must sync theme via window.dshFloating.setTheme')
+
+  const ingestSrc = readFileSync(join(ROOT, 'src', 'ingest.ts'), 'utf8')
+  assert.equal(ingestSrc.includes('createSession'), false, 'ingest.ts must NEVER spawn nested Agent sessions')
+  assert.ok(ingestSrc.includes('ocr?.recognize') || ingestSrc.includes('ocrApi?.recognize'), 'ingest.ts must use DSHApp.ocr.recognize')
 
   const buildScriptSrc = readFileSync(join(ROOT, 'scripts', 'build.mjs'), 'utf8')
   assert.ok(buildScriptSrc.includes("resolvePackage('lucide-react')"), 'scripts/build.mjs must check resolvePackage(lucide-react)')
@@ -931,8 +1026,10 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.ok(mainCss.includes('.sj-ctx-menu'), 'ui/styles.css must define custom ContextMenu styles')
 
   const sessionChatSrc = readFileSync(join(ROOT, 'src', 'session-chat.ts'), 'utf8')
+  assert.ok(sessionChatSrc.includes('createBridgeStreamTracker'), 'session-chat.ts must use shared createBridgeStreamTracker from dsh-app-ui')
+  assert.equal(sessionChatSrc.includes('createLiveSessionStreamTracker'), false, 'session-chat.ts must remove legacy custom createLiveSessionStreamTracker')
   assert.ok(sessionChatSrc.includes('suiji_exit_and_ingest'), 'session-chat.ts must instruct suiji_exit_and_ingest')
-  assert.ok(sessionChatSrc.includes('suiji_ingest_source'), 'session-chat.ts must instruct suiji_ingest_source')
+  assert.ok(sessionChatSrc.includes('suiji_extract_source'), 'session-chat.ts must instruct suiji_extract_source')
 
   // Test headless handler `handlers/search-notes.mjs` via child process stdin/stdout
   const handlerPath = join(ROOT, searchAction.handler)
@@ -1056,6 +1153,76 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const rAfterSave = runSearch(tempAppDir, { query: '后台静默笔记' })
   assert.equal(rAfterSave.ok, true)
   assert.ok(rAfterSave.result.notes.some((n) => n.path === '研究/2026/后台静默笔记.md'))
+
+  // Test headless `exitAndIngestNote` action via handlers/save-note.mjs (returns shouldExit: true & honors settings.json)
+  const runExitSave = (appDir, input) => {
+    const res = spawnSync(process.execPath, [saveHandlerPath], {
+      input: JSON.stringify({ appId: 'knowledge-studio', appDir, action: 'exitAndIngestNote', input }),
+      encoding: 'utf8',
+    })
+    return { status: res.status, body: JSON.parse(res.stdout), stderr: res.stderr }
+  }
+  const sExit = runExitSave(tempAppDir, {
+    title: '单循环无头入库',
+    folder: '设计',
+    tags: ['#Agent', '双链'],
+    links: ['欢迎使用随记'],
+    content: '# 单循环无头入库\n\n无需 ui-rpc 即可原子写入并结束本轮对话。',
+  })
+  assert.equal(sExit.status, 0, sExit.stderr)
+  assert.equal(sExit.body.ok, true)
+  assert.equal(sExit.body.result.saved, true)
+  assert.equal(sExit.body.result.shouldExit, true)
+  assert.equal(sExit.body.result.path, '设计/单循环无头入库.md')
+
+  // Test headless settings.json vaultPath + autoTag=false support
+  const customVaultAppDir = join(workDir, 'custom-vault-app')
+  const customVaultDir = join(workDir, 'my-external-obsidian')
+  mkdirSync(join(customVaultAppDir, 'data'), { recursive: true })
+  mkdirSync(customVaultDir, { recursive: true })
+  writeFileSync(
+    join(customVaultAppDir, 'data', 'settings.json'),
+    JSON.stringify({ vaultPath: customVaultDir, autoTag: false }),
+    'utf8',
+  )
+  const sCustomVault = runExitSave(customVaultAppDir, {
+    title: '外部工作区笔记',
+    content: '自动写入 settings.json 指定的外部工作区且不自动加标签。',
+  })
+  assert.equal(sCustomVault.status, 0, sCustomVault.stderr)
+  assert.equal(sCustomVault.body.ok, true)
+  assert.equal(sCustomVault.body.result.vaultPath, customVaultDir)
+  assert.deepEqual(sCustomVault.body.result.tags, [])
+  assert.ok(existsSync(join(customVaultDir, '外部工作区笔记.md')))
+  const rCustomSearch = runSearch(customVaultAppDir, { query: '外部工作区' })
+  assert.equal(rCustomSearch.ok, true)
+  assert.equal(rCustomSearch.result.total, 1)
+
+  // Test headless deterministic `handlers/extract-source.mjs`
+  const extractHandlerPath = join(ROOT, extractSourceAction.handler)
+  assert.ok(existsSync(extractHandlerPath), 'handlers/extract-source.mjs must exist')
+  const runExtract = (input) => {
+    const res = spawnSync(process.execPath, [extractHandlerPath], {
+      input: JSON.stringify({ appId: 'knowledge-studio', appDir: tempAppDir, action: 'extractSource', input }),
+      encoding: 'utf8',
+    })
+    return { status: res.status, body: JSON.parse(res.stdout), stderr: res.stderr }
+  }
+  const exTxt = runExtract({ source: sampleSrcPath })
+  assert.equal(exTxt.status, 0, exTxt.stderr)
+  assert.equal(exTxt.body.ok, true)
+  assert.equal(exTxt.body.result.extracted, true)
+  assert.equal(exTxt.body.result.kind, 'text')
+  assert.ok(exTxt.body.result.text.includes('来自其他应用或全局快捷键'))
+
+  const sampleBinPath = join(workDir, 'sheet.xlsx')
+  writeFileSync(sampleBinPath, Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+  const exUnsupported = runExtract({ source: sampleBinPath })
+  assert.equal(exUnsupported.status, 0, exUnsupported.stderr)
+  assert.equal(exUnsupported.body.ok, true)
+  assert.equal(exUnsupported.body.result.extracted, false)
+  assert.equal(exUnsupported.body.result.kind, 'unsupported')
+  assert.ok(exUnsupported.body.result.fallbackHint.includes('suiji_exit_and_ingest'))
 
   const srcFiles = [...collectSourceFiles(join(ROOT, 'src')), join(ROOT, 'scripts', 'build.mjs')]
   for (const fp of srcFiles) {

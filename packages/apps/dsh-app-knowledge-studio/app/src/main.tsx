@@ -27,7 +27,19 @@ import {
   type HistorySessionItem,
   type LiveActivityState,
 } from '@deepseek-ai/dsh-app-ui'
-import { registerSuijiAgentCapabilityHandlers } from './capability-handlers'
+import {
+  DEFAULT_SUIJI_SETTINGS,
+  buildNoteFromTemplate,
+  loadSuijiSettings,
+  saveSuijiSettingsPatch,
+  subscribeSuijiSettings,
+  type SuijiAppSettings,
+} from './app-settings'
+import {
+  broadcastVaultSync,
+  registerOpenNoteCapabilityHandler,
+  subscribeVaultSync,
+} from './capability-handlers'
 import {
   buildSuijiComposerTriggers,
   parseSlashArtifactCommand,
@@ -129,6 +141,7 @@ function SuijiApp() {
 
   const hiddenFileInputRef = useRef<HTMLInputElement | null>(null)
   const vaultReadyRef = useRef<Promise<unknown> | null>(null)
+  const appSettingsRef = useRef<SuijiAppSettings>({ ...DEFAULT_SUIJI_SETTINGS })
   const uiStateHydratedRef = useRef(false)
   const activeNoteIdRef = useRef<string | null>(null)
   activeNoteIdRef.current = activeNoteId
@@ -326,6 +339,7 @@ function SuijiApp() {
           }
 
           await reloadVaultAndActiveNote()
+          broadcastVaultSync()
           await refreshSessions(activeSessionIdRef.current)
         } finally {
           if (attachingSessionIdRef.current === sid) {
@@ -340,13 +354,61 @@ function SuijiApp() {
     [detachCurrentAttach, markSessionUnread, refreshSessions, reloadVaultAndActiveNote],
   )
 
-  // Initial Obsidian vault scan + full workspace UI state restoration + session hydration & auto-reattach
+  // Initial Obsidian vault scan + declarative settings wiring + full workspace UI state restoration
   useEffect(() => {
     initGenuiAssetBase()
     let cancelled = false
 
-    const initPromise = vault.init()
+    const initPromise = (async () => {
+      const settings = await loadSuijiSettings()
+      appSettingsRef.current = settings
+      ingest.setAutoTag(settings.autoTag)
+      sessionMgr.setAutoTag(settings.autoTag)
+
+      await vault.init()
+      if (settings.vaultPath && settings.vaultPath !== vault.getVaultDiskPath()) {
+        await vault.openExternalVault(settings.vaultPath).catch(() => {})
+      }
+      return vault.getIndex()
+    })()
     vaultReadyRef.current = initPromise
+
+    const unsubSettings = subscribeSuijiSettings((next, changedKeys) => {
+      appSettingsRef.current = next
+      ingest.setAutoTag(next.autoTag)
+      sessionMgr.setAutoTag(next.autoTag)
+      if (changedKeys.includes('vaultPath')) {
+        if (next.vaultPath && next.vaultPath !== vault.getVaultDiskPath()) {
+          void vault
+            .openExternalVault(next.vaultPath)
+            .then((idx) => {
+              if (cancelled) return
+              setActiveNoteId(null)
+              setActiveNoteMd('')
+              setActiveExportId(null)
+              setActiveView('home')
+              setSearchQuery('')
+              bumpVault()
+              toast(`已切换至 Obsidian 工作区「${idx.vaultName}」`, 'success')
+            })
+            .catch(() => {})
+        } else if (!next.vaultPath && !vault.isDefaultVault()) {
+          void vault
+            .switchToDefaultVault()
+            .then(() => {
+              if (cancelled) return
+              setActiveNoteId(null)
+              setActiveNoteMd('')
+              setActiveExportId(null)
+              setActiveView('home')
+              setSearchQuery('')
+              bumpVault()
+              toast('已切换至随记默认工作区', 'success')
+            })
+            .catch(() => {})
+        }
+      }
+    })
 
     void (async () => {
       await initPromise
@@ -447,11 +509,12 @@ function SuijiApp() {
       uiStateHydratedRef.current = true
     })()
 
-    // Sync vault updates & selected model written from Floating Capsule or another window
+    // Debounced cross-window vault sync (BroadcastChannel + storage) & model sync
+    const unsubVaultSync = subscribeVaultSync(() => {
+      void reloadVaultAndActiveNote()
+    })
     const onStorage = (ev: StorageEvent) => {
-      if (ev.key === 'suiji.vault.syncTick.v2') {
-        void reloadVaultAndActiveNote()
-      } else if (ev.key === LS_SELECTED_MODEL_KEY) {
+      if (ev.key === LS_SELECTED_MODEL_KEY) {
         setSelectedModel(loadSelectedModel())
       }
     }
@@ -459,6 +522,8 @@ function SuijiApp() {
     return () => {
       cancelled = true
       detachCurrentAttach()
+      unsubSettings()
+      unsubVaultSync()
       window.removeEventListener('storage', onStorage)
     }
   }, [attachIfRunning, bumpVault, clearSessionUnread, detachCurrentAttach, reloadVaultAndActiveNote])
@@ -616,102 +681,14 @@ function SuijiApp() {
     setActiveNoteMd(md)
   }, [])
 
-  // Register exposed ui-rpc capability: `app.knowledge-studio/openNote` & self-runtime handlers
+  // Register ONLY `openNote` as `ui-rpc` exclusively in `main.tsx` (all save/extract tools are headless!)
   useEffect(() => {
-    const caps = window.DSHApp?.capabilities
-    if (!caps?.registerHandler) return
-
-    const resolveTargetNote = (reqPath: string, reqTitle: string): KnowledgeItem | undefined => {
-      const items = vault.getIndex().items
-      const normPath = reqPath.replace(/\\/g, '/').replace(/^\/+/, '').trim()
-      if (normPath) {
-        const lower = normPath.toLowerCase()
-        const withMd = lower.endsWith('.md') ? lower : `${lower}.md`
-        const byPath =
-          items.find((it) => it.notePath === normPath || it.id === normPath) ||
-          items.find(
-            (it) => it.notePath.toLowerCase() === lower || it.notePath.toLowerCase() === withMd,
-          ) ||
-          items.find(
-            (it) =>
-              it.notePath.toLowerCase().endsWith(`/${lower}`) ||
-              it.notePath.toLowerCase().endsWith(`/${withMd}`),
-          )
-        if (byPath) return byPath
-      }
-      if (reqTitle) {
-        const byTitle = vault.findItemByTitle(reqTitle)
-        if (byTitle) return byTitle
-        const lowerTitle = reqTitle.toLowerCase()
-        const fuzzy = items.find(
-          (it) =>
-            it.title.toLowerCase().includes(lowerTitle) ||
-            (it.aliases || []).some((a) => a.toLowerCase().includes(lowerTitle)),
-        )
-        if (fuzzy) return fuzzy
-      }
-      if (normPath) {
-        const fallback = vault.findItemByTitle(normPath)
-        if (fallback) return fallback
-      }
-      return undefined
-    }
-
-    const disposeOpen = caps.registerHandler('openNote', async (rawInput) => {
-      const input = rawInput && typeof rawInput === 'object' ? rawInput : {}
-      const reqPath = typeof input.path === 'string' ? input.path.trim() : ''
-      const reqTitle = typeof input.title === 'string' ? input.title.trim() : ''
-      const highlight = typeof input.highlight === 'string' ? input.highlight.trim() : ''
-
-      if (!reqPath && !reqTitle) {
-        throw new Error('openNote requires at least `path` or `title`.')
-      }
-
-      if (vaultReadyRef.current) {
-        await vaultReadyRef.current
-      } else {
-        await vault.init()
-      }
-
-      let found = resolveTargetNote(reqPath, reqTitle)
-      if (!found) {
-        await vault.reload()
-        bumpVault()
-        found = resolveTargetNote(reqPath, reqTitle)
-      }
-      if (!found) {
-        throw new Error(`未找到笔记：${reqPath || reqTitle}`)
-      }
-
-      await handleSelectNote(found.id, highlight || null)
-      window.DSHApp?.window?.focus?.().catch(() => {})
-      return {
-        opened: true,
-        path: found.notePath,
-        title: found.title,
-        highlighted: Boolean(highlight),
-      }
-    })
-
-    const disposeAgentCaps = registerSuijiAgentCapabilityHandlers({
+    return registerOpenNoteCapabilityHandler({
       vault,
-      ingest,
       ensureReady: () => vaultReadyRef.current || vault.init(),
-      onVaultMutated: (item) => {
-        bumpVault()
-        if (activeViewRef.current === 'note' && activeNoteIdRef.current === item.id) {
-          void vault.getNoteContent(item).then((md) => {
-            if (activeNoteIdRef.current === item.id) setActiveNoteMd(md)
-          })
-        }
-      },
-      sourceRef: '随记 AI 智能入库',
+      onReloaded: bumpVault,
+      onSelectNote: handleSelectNote,
     })
-
-    return () => {
-      disposeOpen()
-      disposeAgentCaps()
-    }
   }, [bumpVault, handleSelectNote])
 
   const handleSelectExport = useCallback((id: string) => {
@@ -723,6 +700,7 @@ function SuijiApp() {
     try {
       const idx = await vault.pickAndOpenObsidianVault()
       if (!idx) return
+      void saveSuijiSettingsPatch({ vaultPath: idx.vaultPath })
       setActiveNoteId(null)
       setActiveNoteMd('')
       setActiveExportId(null)
@@ -739,6 +717,7 @@ function SuijiApp() {
     async (path: string) => {
       try {
         const idx = await vault.openExternalVault(path)
+        void saveSuijiSettingsPatch({ vaultPath: idx.vaultPath })
         setActiveNoteId(null)
         setActiveNoteMd('')
         setActiveExportId(null)
@@ -756,6 +735,7 @@ function SuijiApp() {
   const handleSwitchDefaultVault = useCallback(async () => {
     try {
       const idx = await vault.switchToDefaultVault()
+      void saveSuijiSettingsPatch({ vaultPath: '' })
       setActiveNoteId(null)
       setActiveNoteMd('')
       setActiveExportId(null)
@@ -797,11 +777,12 @@ function SuijiApp() {
     async (folder?: string) => {
       const targetFolder =
         folder !== undefined ? folder : activeView === 'note' ? activeNote?.topic || '' : ''
+      const tpl = buildNoteFromTemplate(appSettingsRef.current.defaultTemplate)
       const { item, markdown } = await vault.createNote({
-        title: '未命名笔记',
+        title: tpl.title,
         topic: targetFolder,
-        tags: [],
-        markdown: '',
+        tags: tpl.tags,
+        markdown: tpl.markdown,
       })
       bumpVault()
       setActiveExportId(null)
@@ -1712,6 +1693,7 @@ function SuijiApp() {
         }
 
         await reloadVaultAndActiveNote()
+        broadcastVaultSync()
         await refreshSessions(activeSessionIdRef.current)
       } catch (err) {
         if (trackedSid) {
@@ -2147,7 +2129,7 @@ function SuijiApp() {
           <div className="sj-drop-overlay-card">
             <div className="sj-drop-overlay-title">松开鼠标，自动转写入「随记」Obsidian 工作区</div>
             <div className="sj-drop-overlay-sub">
-              常见文档与网页零会话即时解析；复杂/未知格式自动交由后台 Agent 工具提取并写入标准 .md 双链笔记
+              文档与图片通过 DeepSeek OCR 与直连辅助模型单次原子写入标准 .md 双链笔记
             </div>
           </div>
         </div>

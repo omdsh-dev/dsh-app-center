@@ -9,6 +9,7 @@ import { base64ToUint8Array, uint8ArrayToBase64 } from './arxiv.ts'
 import {
   CURRENT_LAYOUT_VERSION,
   type PageTranslationCache,
+  type PaperOcrCacheStore,
   type PaperRecord,
   type PaperTranslationStore,
   type QaMessage,
@@ -17,11 +18,23 @@ import {
 const INDEX_REL = 'library/index.json'
 const LS_INDEX_KEY = 'dsh-paper-reader.index.v1'
 const LS_TRANS_PREFIX = 'dsh-paper-reader.trans.v1.'
+const LS_OCR_PREFIX = 'dsh-paper-reader.ocr.v1.'
 const LS_QA_PREFIX = 'dsh-paper-reader.qa.v1.'
+const CURRENT_OCR_CACHE_VERSION = 1
 const IDB_NAME = 'dsh-paper-reader-pdfs'
 const IDB_STORE = 'pdfs'
 
 let cachedAppDir: string | null | undefined
+let customLibraryDir: string | null = null
+
+export function setCustomLibraryDir(dir: string | null | undefined): void {
+  const cleaned = typeof dir === 'string' ? dir.trim().replace(/\/+$/, '') : ''
+  customLibraryDir = cleaned || null
+}
+
+export function getCustomLibraryDir(): string | null {
+  return customLibraryDir
+}
 
 async function resolveAppDir(): Promise<string | null> {
   if (cachedAppDir !== undefined) return cachedAppDir
@@ -49,6 +62,10 @@ function hasSystemFs(): boolean {
 
 async function resolveFsPath(relPath: string): Promise<string> {
   if (relPath.startsWith('/')) return relPath
+  if (customLibraryDir) {
+    const sub = relPath.startsWith('library/') ? relPath.slice('library/'.length) : relPath
+    return `${customLibraryDir}/${sub}`
+  }
   const appDir = await resolveAppDir()
   // Native shell expects absolute paths; Bridge also accepts relative or absolute inside appDir
   return appDir ? `${appDir}/${relPath}` : relPath
@@ -251,11 +268,107 @@ export async function loadPaperPdf(paper: PaperRecord): Promise<Uint8Array | nul
 export async function deletePaperAssets(paperId: string): Promise<void> {
   try {
     localStorage.removeItem(LS_TRANS_PREFIX + paperId)
+    localStorage.removeItem(LS_OCR_PREFIX + paperId)
     localStorage.removeItem(LS_QA_PREFIX + paperId)
   } catch {
     // ignore
   }
   await idbDeletePdf(paperId)
+}
+
+function createEmptyOcrCacheStore(paperId: string): PaperOcrCacheStore {
+  return {
+    paperId,
+    version: CURRENT_OCR_CACHE_VERSION,
+    updatedAt: new Date().toISOString(),
+    pages: {},
+  }
+}
+
+function sanitizeOcrCacheStore(
+  paperId: string,
+  parsed: PaperOcrCacheStore | null | undefined,
+): PaperOcrCacheStore {
+  if (!parsed || typeof parsed !== 'object' || typeof parsed.pages !== 'object' || parsed.pages === null) {
+    return createEmptyOcrCacheStore(paperId)
+  }
+  const cleanPages: PaperOcrCacheStore['pages'] = {}
+  for (const [k, entry] of Object.entries(parsed.pages)) {
+    const pNum = Number(k)
+    if (!Number.isFinite(pNum) || pNum <= 0 || !entry || typeof entry.text !== 'string' || !entry.text.trim()) {
+      continue
+    }
+    cleanPages[pNum] = {
+      page: pNum,
+      text: entry.text,
+      source: entry.source === 'document' ? 'document' : 'page',
+      purpose: typeof entry.purpose === 'string' ? entry.purpose : 'rich_layout_recognition',
+      recognizedAt: typeof entry.recognizedAt === 'string' ? entry.recognizedAt : new Date().toISOString(),
+      ...(typeof entry.finishReason === 'string' ? { finishReason: entry.finishReason } : {}),
+    }
+  }
+  return {
+    paperId: parsed.paperId || paperId,
+    version: CURRENT_OCR_CACHE_VERSION,
+    ...(parsed.documentScanned ? { documentScanned: true } : {}),
+    ...(typeof parsed.documentRecognizedAt === 'string'
+      ? { documentRecognizedAt: parsed.documentRecognizedAt }
+      : {}),
+    updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+    pages: cleanPages,
+  }
+}
+
+export async function loadOcrCache(paperId: string): Promise<PaperOcrCacheStore> {
+  const relPath = `library/${paperId}/ocr-cache.json`
+  const raw = await fsReadUtf8(relPath)
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as PaperOcrCacheStore
+      return sanitizeOcrCacheStore(paperId, parsed)
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    const cached =
+      typeof localStorage !== 'undefined' ? localStorage.getItem(LS_OCR_PREFIX + paperId) : null
+    if (cached) {
+      const parsed = JSON.parse(cached) as PaperOcrCacheStore
+      return sanitizeOcrCacheStore(paperId, parsed)
+    }
+  } catch {
+    // ignore
+  }
+  return createEmptyOcrCacheStore(paperId)
+}
+
+export async function saveOcrCache(store: PaperOcrCacheStore): Promise<void> {
+  store.version = CURRENT_OCR_CACHE_VERSION
+  store.updatedAt = new Date().toISOString()
+  const json = JSON.stringify(store, null, 2) + '\n'
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LS_OCR_PREFIX + store.paperId, json)
+    }
+  } catch {
+    // ignore quota errors
+  }
+  await fsWriteUtf8(`library/${store.paperId}/ocr-cache.json`, json)
+}
+
+export async function resolvePaperPdfFilePath(paper: Pick<PaperRecord, 'id' | 'pdfRelPath'>): Promise<string | null> {
+  const rel =
+    typeof paper.pdfRelPath === 'string' && paper.pdfRelPath.trim()
+      ? paper.pdfRelPath.trim()
+      : `library/${paper.id}/paper.pdf`
+  if (rel.startsWith('/')) return rel
+  if (customLibraryDir) {
+    const sub = rel.startsWith('library/') ? rel.slice('library/'.length) : rel
+    return `${customLibraryDir}/${sub}`
+  }
+  const appDir = await resolveAppDir()
+  return appDir ? `${appDir}/${rel}` : rel
 }
 
 function createEmptyTranslationStore(paperId: string): PaperTranslationStore {
@@ -422,6 +535,7 @@ export async function saveSnipPng(paperId: string, snipId: string, pngDataUrl: s
 }
 
 export async function getPaperAbsoluteDir(paperId: string): Promise<string | undefined> {
+  if (customLibraryDir) return `${customLibraryDir}/${paperId}`
   const appDir = await resolveAppDir()
   return appDir ? `${appDir}/library/${paperId}` : undefined
 }

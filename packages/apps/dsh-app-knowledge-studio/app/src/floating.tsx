@@ -1,11 +1,13 @@
 /**
  * 随记 All-in-One Compact Desktop Floating Capsule (`ui/floating.html` + `ui/dist/floating.js`).
  *
- * Upgraded Architecture:
+ * Wave 2 Architecture:
  *   - Compact rectangular native capsule (`360 × 44` collapsed, max `460px` expanded).
- *   - Global unified `ChatComposer` via `CompactChatDock` (inherits active model via storage sync),
- *     Steer (插话) & Queue (排队) support (`queuedCount`), and grouped `#`/`@`/`/` triggers.
- *   - Live cross-window Obsidian vault sync (`suiji.vault.syncTick.v2`) & model sync (`suiji.selectedModel.v1`).
+ *   - ZERO `ui-rpc` capability registration in floating window (all write/extract tools are headless,
+ *     and `openNote` is registered exclusively in `main.tsx` — eliminating WS hijacking!).
+ *   - Honors declarative `DSHApp.settings` (`vaultPath`, `autoTag`, `floatingQuickSave`).
+ *   - Debounced cross-window Obsidian vault sync (`BroadcastChannel` + `suiji.vault.syncTick.v2`)
+ *     & selected model sync (`suiji.selectedModel.v1`).
  */
 import '@deepseek-ai/dsh-app-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -18,10 +20,17 @@ import {
   type DuiModelSelection,
   type VisualBlockPayload,
 } from '@deepseek-ai/dsh-app-ui'
-import { registerSuijiAgentCapabilityHandlers } from './capability-handlers'
+import {
+  DEFAULT_SUIJI_SETTINGS,
+  loadSuijiSettings,
+  subscribeSuijiSettings,
+  type SuijiAppSettings,
+} from './app-settings'
+import { broadcastVaultSync, subscribeVaultSync } from './capability-handlers'
+import { fallbackClassifyIntent } from './capsule-intent'
 import { buildSuijiComposerTriggers } from './composer-triggers'
 import { initGenuiAssetBase, renderGenuiVisualBlock } from './components/GenuiVisualBlock'
-import { IngestPipeline } from './ingest'
+import { IngestPipeline, isLikelyUrl } from './ingest'
 import { SuijiSessionManager } from './session-chat'
 import type { KnowledgeItem } from './types'
 import { KnowledgeVault, createId } from './vault'
@@ -116,7 +125,7 @@ function FloatingCapsuleApp() {
   const [selectedModel, setSelectedModel] = useState<DuiModelSelection | null>(() => loadSelectedModel())
 
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const vaultReadyRef = useRef<Promise<unknown> | null>(null)
+  const appSettingsRef = useRef<SuijiAppSettings>({ ...DEFAULT_SUIJI_SETTINGS })
   const sessionIdRef = useRef<string | null>(sessionId)
   sessionIdRef.current = sessionId
   const selectedModelRef = useRef<DuiModelSelection | null>(selectedModel)
@@ -126,29 +135,54 @@ function FloatingCapsuleApp() {
 
   useEffect(() => {
     initGenuiAssetBase()
-    const initPromise = vault.init()
-    vaultReadyRef.current = initPromise
-    void initPromise.then(() => bumpVault())
+    let cancelled = false
 
+    void (async () => {
+      const settings = await loadSuijiSettings()
+      appSettingsRef.current = settings
+      ingest.setAutoTag(settings.autoTag)
+      sessionMgr.setAutoTag(settings.autoTag)
+      await vault.init()
+      if (settings.vaultPath && settings.vaultPath !== vault.getVaultDiskPath()) {
+        await vault.openExternalVault(settings.vaultPath).catch(() => {})
+      }
+      if (!cancelled) bumpVault()
+    })()
+
+    const unsubSettings = subscribeSuijiSettings((next, changedKeys) => {
+      appSettingsRef.current = next
+      ingest.setAutoTag(next.autoTag)
+      sessionMgr.setAutoTag(next.autoTag)
+      if (changedKeys.includes('vaultPath')) {
+        if (next.vaultPath && next.vaultPath !== vault.getVaultDiskPath()) {
+          void vault.openExternalVault(next.vaultPath).then(() => {
+            if (!cancelled) bumpVault()
+          }).catch(() => {})
+        } else if (!next.vaultPath && !vault.isDefaultVault()) {
+          void vault.switchToDefaultVault().then(() => {
+            if (!cancelled) bumpVault()
+          }).catch(() => {})
+        }
+      }
+    })
+
+    const unsubSync = subscribeVaultSync(() => {
+      void vault.reload().then(() => {
+        if (!cancelled) bumpVault()
+      })
+    })
     const onStorage = (ev: StorageEvent) => {
-      if (ev.key === 'suiji.vault.syncTick.v2') {
-        void vault.reload().then(() => bumpVault())
-      } else if (ev.key === LS_SELECTED_MODEL_KEY) {
+      if (ev.key === LS_SELECTED_MODEL_KEY) {
         setSelectedModel(loadSelectedModel())
       }
     }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [bumpVault])
-
-  useEffect(() => {
-    return registerSuijiAgentCapabilityHandlers({
-      vault,
-      ingest,
-      ensureReady: () => vaultReadyRef.current || vault.init(),
-      onVaultMutated: () => bumpVault(),
-      sourceRef: '随记悬浮胶囊',
-    })
+    return () => {
+      cancelled = true
+      unsubSettings()
+      unsubSync()
+      window.removeEventListener('storage', onStorage)
+    }
   }, [bumpVault])
 
   useEffect(() => {
@@ -211,7 +245,7 @@ function FloatingCapsuleApp() {
       setResponse({
         status: 'streaming',
         title: `正在解析 ${paths.length} 个文件…`,
-        text: '常见格式零会话转写；复杂格式自动交由后台 Agent 工具解析。',
+        text: '通过 DeepSeek OCR 与直连辅助模型单次原子入库。',
         onDismiss: resetPanel,
       })
 
@@ -232,6 +266,7 @@ function FloatingCapsuleApp() {
       setBusy(false)
 
       if (savedTitles.length > 0) {
+        broadcastVaultSync()
         setResponse({
           status: 'done',
           title: `已入库 ${savedTitles.length} 份资料`,
@@ -279,6 +314,7 @@ function FloatingCapsuleApp() {
       setBusy(false)
 
       if (savedTitles.length > 0) {
+        broadcastVaultSync()
         setResponse({
           status: 'done',
           title: `已转写入库 (${savedTitles.length})`,
@@ -312,7 +348,127 @@ function FloatingCapsuleApp() {
     }
   }, [handleIngestPaths])
 
-  // Unified Agent Mode submission with Steer (插话) & Queue (排队) support while busy
+  const runAgentSubmit = useCallback(
+    async (trimmed: string) => {
+      setBusy(true)
+      setQueuedCount(0)
+      setResponse({
+        status: 'streaming',
+        title: '随记 AI 处理中…',
+        text: '',
+        onDismiss: resetPanel,
+      })
+
+      try {
+        const res = await sessionMgr.sendPromptInSession({
+          sessionId: sessionIdRef.current,
+          scopeKey: 'vault:global',
+          userText: trimmed,
+          attachments: [],
+          model: selectedModelRef.current,
+          streamAssistantId: createId('cap'),
+          onSessionCreated: (newSid) => {
+            sessionIdRef.current = newSid
+            setSessionId(newSid)
+          },
+          onStreamUpdate: ({ message, liveActivity }) => {
+            let liveTitle = '随记 AI 处理中…'
+            if (liveActivity?.phase === 'tool') {
+              if (liveActivity.toolName?.includes('exit_and_ingest')) {
+                liveTitle = '正在整理并存入知识库…'
+              } else if (liveActivity.toolName?.includes('extract_source')) {
+                liveTitle = '正在提取来源内容…'
+              } else {
+                liveTitle = liveActivity.detail ? `执行中 · ${liveActivity.detail}` : '正在检索知识库…'
+              }
+            }
+            setResponse({
+              status: 'streaming',
+              title: liveTitle,
+              text: message.text || '',
+              onDismiss: resetPanel,
+            })
+          },
+        })
+
+        sessionIdRef.current = res.sessionId
+        setSessionId(res.sessionId)
+        await vault.reload().catch(() => {})
+        bumpVault()
+        broadcastVaultSync()
+
+        const usedIngestTool = res.messages.some((m) =>
+          (m.tools || []).some(
+            (t) =>
+              t.name.includes('exit_and_ingest') ||
+              t.name === 'exitAndIngestNote' ||
+              t.name === 'saveNote',
+          ),
+        )
+
+        setResponse({
+          status: 'done',
+          title: usedIngestTool ? '已处理并同步知识库' : '随记助手',
+          text: res.replyText || '已完成。',
+          onDismiss: resetPanel,
+          actions: [
+            {
+              id: 'continue-main',
+              label: '在主界面继续',
+              primary: true,
+              onClick: () => openMainWorkspace(res.sessionId),
+            },
+            ...(!usedIngestTool && res.replyText.trim()
+              ? [
+                  {
+                    id: 'save-qa-note',
+                    label: '存为笔记',
+                    onClick: () => {
+                      void vault
+                        .createNote({
+                          title: trimmed.slice(0, 26),
+                          topic: '',
+                          tags: appSettingsRef.current.autoTag ? ['胶囊问答'] : [],
+                          markdown: res.replyText,
+                          sourceRef: '随记悬浮胶囊对话',
+                        })
+                        .then(() => {
+                          bumpVault()
+                          broadcastVaultSync()
+                          setResponse({
+                            status: 'confirm',
+                            title: '已存入随记知识库',
+                            text: `已保存笔记 **[[${trimmed.slice(0, 26)}]]**。`,
+                            onDismiss: resetPanel,
+                          })
+                        })
+                    },
+                  },
+                ]
+              : []),
+            {
+              id: 'dismiss',
+              label: '收起',
+              onClick: resetPanel,
+            },
+          ],
+        })
+      } catch (err) {
+        setResponse({
+          status: 'error',
+          title: '处理失败',
+          text: err instanceof Error ? err.message : String(err),
+          onDismiss: resetPanel,
+        })
+      } finally {
+        setBusy(false)
+        setQueuedCount(0)
+      }
+    },
+    [bumpVault, resetPanel],
+  )
+
+  // Unified Agent Mode submission with Steer (插话) & Queue (排队) + `floatingQuickSave` honor
   const handleSubmitText = useCallback(
     async (rawText: string, mode?: ChatComposerSendMode) => {
       const trimmed = rawText.trim()
@@ -345,123 +501,77 @@ function FloatingCapsuleApp() {
       }
 
       if (busy) return
-
       setInputVal('')
-      setBusy(true)
-      setQueuedCount(0)
-      setResponse({
-        status: 'streaming',
-        title: '随记 AI 处理中…',
-        text: '',
-        onDismiss: resetPanel,
-      })
 
-      try {
-        const res = await sessionMgr.sendPromptInSession({
-          sessionId: sessionIdRef.current,
-          scopeKey: 'vault:global',
-          userText: trimmed,
-          attachments: [],
-          model: selectedModelRef.current,
-          streamAssistantId: createId('cap'),
-          onSessionCreated: (newSid) => {
-            sessionIdRef.current = newSid
-            setSessionId(newSid)
-          },
-          onStreamUpdate: ({ message, liveActivity }) => {
-            let liveTitle = '随记 AI 处理中…'
-            if (liveActivity?.phase === 'tool') {
-              if (liveActivity.toolName?.includes('exit_and_ingest')) {
-                liveTitle = '正在整理并存入知识库…'
-              } else if (liveActivity.toolName?.includes('ingest_source')) {
-                liveTitle = '正在抓取来源并入库…'
-              } else {
-                liveTitle = liveActivity.detail ? `执行中 · ${liveActivity.detail}` : '正在检索知识库…'
-              }
-            }
-            setResponse({
-              status: 'streaming',
-              title: liveTitle,
-              text: message.text || '',
-              onDismiss: resetPanel,
-            })
-          },
-        })
-
-        sessionIdRef.current = res.sessionId
-        setSessionId(res.sessionId)
-        await vault.reload().catch(() => {})
-        bumpVault()
-
-        const usedIngestTool = res.messages.some((m) =>
-          (m.tools || []).some(
-            (t) =>
-              t.name.includes('exit_and_ingest') ||
-              t.name.includes('ingest_source') ||
-              t.name === 'exitAndIngestNote' ||
-              t.name === 'ingestSource',
-          ),
-        )
-
+      // When `floatingQuickSave` is explicitly disabled in settings, ask confirmation before saving a plain note!
+      if (
+        !appSettingsRef.current.floatingQuickSave &&
+        !trimmed.startsWith('/') &&
+        !isLikelyUrl(trimmed) &&
+        fallbackClassifyIntent(trimmed, vault.getIndex().items.map((x) => x.title)).intent === 'note'
+      ) {
+        const preview = fallbackClassifyIntent(trimmed, vault.getIndex().items.map((x) => x.title))
         setResponse({
-          status: 'done',
-          title: usedIngestTool ? '已处理并同步知识库' : '随记助手',
-          text: res.replyText || '已完成。',
+          status: 'confirm',
+          title: `确认入库：${preview.title || '随手记'}`,
+          text: trimmed,
           onDismiss: resetPanel,
           actions: [
             {
-              id: 'continue-main',
-              label: '在主界面继续',
+              id: 'confirm-save',
+              label: '确认写入笔记',
               primary: true,
-              onClick: () => openMainWorkspace(res.sessionId),
+              onClick: () => {
+                void vault
+                  .createNote({
+                    title: preview.title || '随手记',
+                    topic: '',
+                    tags: appSettingsRef.current.autoTag ? ['随手记'] : [],
+                    markdown: trimmed,
+                    sourceRef: '随记悬浮胶囊',
+                  })
+                  .then(({ item }) => {
+                    bumpVault()
+                    broadcastVaultSync()
+                    setResponse({
+                      status: 'done',
+                      title: '已存入随记知识库',
+                      text: `已保存笔记 **[[${item.title}]]**。`,
+                      onDismiss: resetPanel,
+                      actions: [
+                        { id: 'view-main', label: '在主界面查看', primary: true, onClick: () => openMainWorkspace() },
+                        { id: 'dismiss', label: '收起', onClick: resetPanel },
+                      ],
+                    })
+                  })
+                  .catch((err) => {
+                    setResponse({
+                      status: 'error',
+                      title: '写入失败',
+                      text: err instanceof Error ? err.message : String(err),
+                      onDismiss: resetPanel,
+                    })
+                  })
+              },
             },
-            ...(!usedIngestTool && res.replyText.trim()
-              ? [
-                  {
-                    id: 'save-qa-note',
-                    label: '存为笔记',
-                    onClick: () => {
-                      void vault
-                        .createNote({
-                          title: trimmed.slice(0, 26),
-                          topic: '',
-                          tags: ['胶囊问答'],
-                          markdown: res.replyText,
-                          sourceRef: '随记悬浮胶囊对话',
-                        })
-                        .then(() => {
-                          bumpVault()
-                          setResponse({
-                            status: 'confirm',
-                            title: '已存入随记知识库',
-                            text: `已保存笔记 **[[${trimmed.slice(0, 26)}]]**。`,
-                            onDismiss: resetPanel,
-                          })
-                        })
-                    },
-                  },
-                ]
-              : []),
             {
-              id: 'dismiss',
-              label: '收起',
+              id: 'ask-ai',
+              label: '交由 AI 处理',
+              onClick: () => void runAgentSubmit(trimmed),
+            },
+            {
+              id: 'cancel',
+              label: '取消',
               onClick: resetPanel,
             },
           ],
         })
-      } catch (err) {
-        setResponse({
-          status: 'error',
-          title: '处理失败',
-          text: err instanceof Error ? err.message : String(err),
-          onDismiss: resetPanel,
-        })
-      } finally {
-        setBusy(false)
-        setQueuedCount(0)
+        return
       }
+
+      await runAgentSubmit(trimmed)
     },
-    [bumpVault, busy, resetPanel],
+    [bumpVault, busy, resetPanel, runAgentSubmit],
   )
 
   const renderVisualBlock = useCallback(

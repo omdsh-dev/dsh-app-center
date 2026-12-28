@@ -12,6 +12,7 @@
  *   browser-only fallback when `DSHApp.system.listDir` is unavailable).
  */
 import type { BacklinkIndex, ExportRecord, FolderTreeNode, KnowledgeItem, VaultDescriptor, VaultIndex } from './types'
+import { broadcastVaultSync } from './capability-handlers'
 import {
   buildBacklinkIndex,
   extractInlineTags,
@@ -694,17 +695,18 @@ export class KnowledgeVault {
 
   private async writeRawTextFile(relPath: string, content: string): Promise<string | null> {
     const sys = window.DSHApp?.system
-    if (sys?.writeFile) {
+    if (sys?.writeFile && this.fsAvailable) {
       try {
         const res = await sys.writeFile({
           path: this.resolvePath(relPath),
           content,
           encoding: 'utf8',
         })
-        this.fsAvailable = true
         return res.path || this.resolvePath(relPath)
-      } catch {
-        this.fsAvailable = false
+      } catch (err) {
+        // Do NOT permanently flip `this.fsAvailable = false` on a transient write failure!
+        console.error('[suiji:vault] writeFile failed:', relPath, err)
+        throw err instanceof Error ? err : new Error(String(err))
       }
     }
     if (!this.fsAvailable) {
@@ -717,17 +719,17 @@ export class KnowledgeVault {
 
   async writeBinaryFile(relPath: string, bytes: Uint8Array): Promise<string | null> {
     const sys = window.DSHApp?.system
-    if (sys?.writeFile) {
+    if (sys?.writeFile && this.fsAvailable) {
       try {
         const res = await sys.writeFile({
           path: this.resolvePath(relPath),
           content: this.bytesToBase64(bytes),
           encoding: 'base64',
         })
-        this.fsAvailable = true
         return res.path || this.resolvePath(relPath)
-      } catch {
-        this.fsAvailable = false
+      } catch (err) {
+        console.error('[suiji:vault] writeBinaryFile failed:', relPath, err)
+        throw err instanceof Error ? err : new Error(String(err))
       }
     }
     return null
@@ -1178,11 +1180,7 @@ export class KnowledgeVault {
   }
 
   private notifyStorageSync(): void {
-    try {
-      localStorage.setItem('suiji.vault.syncTick.v2', String(Date.now()))
-    } catch {
-      // ignore
-    }
+    broadcastVaultSync()
   }
 
   searchItems(query: string, opts?: { topic?: string; tag?: string }): KnowledgeItem[] {

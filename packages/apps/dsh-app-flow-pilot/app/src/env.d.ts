@@ -203,6 +203,7 @@ export interface DshAppClientLike {
       opts: { text: string; attachments?: unknown[]; mode?: 'queue' | 'steer' | string },
     ): Promise<Record<string, unknown>>
     cancel(sessionId: string): Promise<Record<string, unknown>>
+    deleteSession?(sessionId: string): Promise<Record<string, unknown>>
     wait(
       sessionId: string,
       opts?: { timeoutMs?: number; afterSeq?: number; maxMessages?: number },
@@ -344,6 +345,15 @@ export interface DshAppClientLike {
       transcript?: string
     }>
     recordCancel?(): Promise<{ ok?: boolean }>
+  }
+  settings?: {
+    get(): Promise<Record<string, unknown>>
+    get<T = unknown>(key: string): Promise<T | undefined>
+    getSchema?(): Promise<unknown[]>
+    set?(patch: Record<string, unknown>): Promise<Record<string, unknown>>
+    onChange?(
+      cb: (values: Record<string, unknown>, meta: { changedKeys: string[]; updatedAt?: string }) => void,
+    ): () => void
   }
 }
 

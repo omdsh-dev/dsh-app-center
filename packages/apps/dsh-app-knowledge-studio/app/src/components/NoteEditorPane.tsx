@@ -23,6 +23,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { UiSelect } from '@deepseek-ai/dsh-app-ui'
 import type { BacklinkEntry, ExportRecord, KnowledgeItem, NoteViewMode } from '../types'
 import { detectActiveTagTrigger } from '../markdown-roundtrip'
 import { detectActiveWikilinkTrigger, extractWikilinks, findWikilinkMatches } from '../wikilinks'
@@ -565,7 +566,7 @@ export function NoteEditorPane({
       onMouseUp={handleSourceMouseUp}
       onContextMenu={(e) => {
         const target = e.target as HTMLElement | null
-        if (target?.closest('.sj-ctx-bar input, .sj-ctx-bar select')) return
+        if (target?.closest('.sj-ctx-bar input, .sj-ctx-bar .dui-ui-select')) return
         e.preventDefault()
         setCtxMenu({ x: e.clientX, y: e.clientY, selectedText: readCurrentSelection() })
       }}
@@ -587,21 +588,17 @@ export function NoteEditorPane({
             主页
           </button>
           <span className="sj-crumb-sep">/</span>
-          <select
+          <UiSelect
+            size="sm"
             className="sj-crumb-select"
             value={draftFolder}
-            aria-label="所属目录"
-            onChange={(e) => {
-              setDraftFolder(e.target.value)
-              commitSave({ topic: e.target.value })
+            ariaLabel="所属目录"
+            options={folderOptions.map((f) => ({ value: f, label: f || '根目录' }))}
+            onChange={(nextFolder) => {
+              setDraftFolder(nextFolder)
+              commitSave({ topic: nextFolder })
             }}
-          >
-            {folderOptions.map((f) => (
-              <option key={f || '__root'} value={f}>
-                {f || '根目录'}
-              </option>
-            ))}
-          </select>
+          />
           <span className="sj-crumb-sep">/</span>
           <span className="sj-crumb-title" title={draftTitle || item.title}>
             {draftTitle || item.title}

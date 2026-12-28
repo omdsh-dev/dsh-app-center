@@ -1,7 +1,8 @@
 /**
  * Live Multi-Session Timeline hook for 执行悬浮窗 (`live-island`).
- * Subscribes to real-time WS push (`DSHApp.dsh.subscribeLiveSessions`) with
- * graceful 2.5s fallback polling when WS is unavailable, plus delta callbacks.
+ * Subscribes to real-time WS push (`DSHApp.dsh.subscribeLiveSessions`), which
+ * already manages automatic disconnected fallback polling — ZERO redundant
+ * competing polling loops! Refreshes gently on window focus / visibility restore.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -11,8 +12,8 @@ import {
 } from './island-state'
 import type { LiveSession, LiveSessionsSnapshot, PeekNotice } from './types'
 
-const FALLBACK_POLL_MS = 2500
-const WS_SAFETY_RECONCILE_MS = 9000
+const SDK_FALLBACK_POLL_MS = 4000
+const NO_WS_FALLBACK_POLL_MS = 5000
 const WS_DEBOUNCE_MS = 140
 
 export interface UseLiveSessionsOptions {
@@ -99,8 +100,17 @@ export function useLiveSessions({
   useEffect(() => {
     const subFn = window.DSHApp?.dsh?.subscribeLiveSessions
     let debounceTimer: number | null = null
+    let fallbackPollTimer: number | null = null
     let unsub: (() => void) | undefined
-    let hasWs = false
+    let subscribed = false
+
+    const scheduleRefresh = () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer)
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null
+        void refresh(false)
+      }, WS_DEBOUNCE_MS)
+    }
 
     if (typeof subFn === 'function') {
       try {
@@ -109,41 +119,54 @@ export function useLiveSessions({
             if (ev?.reason && ev.reason !== 'poll') {
               setWsConnected(true)
             }
-            if (debounceTimer !== null) window.clearTimeout(debounceTimer)
-            debounceTimer = window.setTimeout(() => {
-              debounceTimer = null
-              void refresh(false)
-            }, WS_DEBOUNCE_MS)
+            scheduleRefresh()
           },
           {
             fallbackPoll: true,
-            fallbackPollMs: FALLBACK_POLL_MS,
-            onOpen: () => setWsConnected(true),
+            fallbackPollMs: SDK_FALLBACK_POLL_MS,
+            onOpen: () => {
+              setWsConnected(true)
+              scheduleRefresh()
+            },
             onClose: () => setWsConnected(false),
           },
         ) as unknown as (() => void) | { unsubscribe?: () => void; close?: () => void } | undefined
-        hasWs = true
+        subscribed = true
         unsub = () => {
           if (typeof handle === 'function') handle()
           else if (handle?.unsubscribe) handle.unsubscribe()
           else handle?.close?.()
         }
       } catch {
-        hasWs = false
+        subscribed = false
         setWsConnected(false)
       }
     } else {
       setWsConnected(false)
     }
 
-    const intervalMs = hasWs ? WS_SAFETY_RECONCILE_MS : FALLBACK_POLL_MS
-    const pollTimer = window.setInterval(() => {
+    // Only install a local fallback timer if `subscribeLiveSessions` itself is unavailable
+    // (when `subscribeLiveSessions` is active, it owns both WS push and disconnected fallback polling).
+    if (!subscribed) {
+      fallbackPollTimer = window.setInterval(() => {
+        if (document.visibilityState === 'hidden') return
+        void refresh(false)
+      }, NO_WS_FALLBACK_POLL_MS)
+    }
+
+    // Single gentle safety refresh whenever the window regains focus or becomes visible
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'hidden') return
       void refresh(false)
-    }, intervalMs)
+    }
+    window.addEventListener('focus', onFocusOrVisible)
+    document.addEventListener('visibilitychange', onFocusOrVisible)
 
     return () => {
       if (debounceTimer !== null) window.clearTimeout(debounceTimer)
-      window.clearInterval(pollTimer)
+      if (fallbackPollTimer !== null) window.clearInterval(fallbackPollTimer)
+      window.removeEventListener('focus', onFocusOrVisible)
+      document.removeEventListener('visibilitychange', onFocusOrVisible)
       unsub?.()
     }
   }, [refresh])

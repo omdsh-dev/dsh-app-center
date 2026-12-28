@@ -53,6 +53,24 @@ function nextAttId(): string {
   return `att_${Date.now()}_${attCounter}`
 }
 
+function normalizeModelPayload(
+  model: DuiModelSelection | null | undefined,
+): DuiModelSelection | undefined {
+  if (!model || typeof model !== 'object') return undefined
+  const provider = typeof model.provider === 'string' ? model.provider.trim() : ''
+  const modelId = typeof model.model === 'string' ? model.model.trim() : ''
+  if (!provider || !modelId) return undefined
+  const reasoningEffort =
+    typeof model.reasoningEffort === 'string' && model.reasoningEffort.trim()
+      ? model.reasoningEffort.trim()
+      : undefined
+  return {
+    provider,
+    model: modelId,
+    ...(reasoningEffort ? { reasoningEffort } : {}),
+  }
+}
+
 export function QuickComposer({
   target,
   sessions,
@@ -211,6 +229,7 @@ export function QuickComposer({
 
     setOpenPicker('none')
     setSending(true)
+    const normalizedModel = normalizeModelPayload(plan.model)
     try {
       if (plan.action === 'prompt' && plan.sessionId) {
         const promptFn = window.DSHApp?.dsh?.promptSession
@@ -219,7 +238,7 @@ export function QuickComposer({
           text: plan.prompt,
           mode: plan.mode ?? 'steer',
           attachments: plan.attachments.length > 0 ? plan.attachments : undefined,
-          model: plan.model ?? undefined,
+          ...(normalizedModel ? { model: normalizedModel } : {}),
         })
         if (!res.ok) throw new Error(res.error || '发送指令失败')
         setText('')
@@ -240,7 +259,7 @@ export function QuickComposer({
           prompt: plan.prompt,
           ...(plan.cwd ? { cwd: plan.cwd } : {}),
           contextSummary: plan.contextSummary,
-          ...(plan.model ? { model: plan.model } : {}),
+          ...(normalizedModel ? { model: normalizedModel } : {}),
           preset: 'ptc',
           autoOpen: false,
         })

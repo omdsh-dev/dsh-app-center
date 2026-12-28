@@ -151,6 +151,27 @@ export interface DshDelegatedSession {
   updatedAt?: string
 }
 
+export interface DshOcrRecognizeOptions {
+  filePath?: string
+  base64?: string
+  dataUrl?: string
+  fileName?: string
+  mimeType?: string
+  purpose?: 'text_recognition' | 'rich_layout_recognition'
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+export interface DshOcrRecognizeResult {
+  ok: boolean
+  id?: string
+  purpose?: string
+  pageCount?: number
+  pages?: Array<{ index: number; text: string; finishReason?: string }>
+  fullText?: string
+  usage?: Record<string, unknown>
+}
+
 export interface DshAppBridgeGlobal {
   readonly isNativeShell?: boolean
   readonly isEmbedded?: boolean
@@ -180,6 +201,17 @@ export interface DshAppBridgeGlobal {
       onChunk?: (chunk: { type: string; text?: string; error?: string }) => void,
     ) => Promise<DshLlmCompleteResult>
     getModels?: () => Promise<Record<string, unknown>>
+  }
+  ocr?: {
+    recognize: (opts: DshOcrRecognizeOptions) => Promise<DshOcrRecognizeResult>
+  }
+  settings?: {
+    get: () => Promise<Record<string, unknown>>
+    getSchema?: () => Promise<unknown[]>
+    set?: (patch: Record<string, unknown>) => Promise<Record<string, unknown>>
+    onChange?: (
+      cb: (values: Record<string, unknown>, meta: { changedKeys: string[]; updatedAt?: string }) => void,
+    ) => () => void
   }
   agent?: {
     createSession: (opts?: {
@@ -256,6 +288,7 @@ export interface DshAppBridgeGlobal {
       contextSummary?: string
       metadata?: Record<string, unknown>
       autoOpen?: boolean
+      model?: DshModelSelection
     }) => Promise<{ ok: boolean; session: DshDelegatedSession }>
     openSession: (sessionId: string) => Promise<{ ok: boolean; sessionId: string }>
     listDelegatedSessions: () => Promise<{ ok: boolean; sessions: DshDelegatedSession[] }>
@@ -290,6 +323,7 @@ export interface DshAppBridgeGlobal {
       title?: string
       buttonLabel?: string
       defaultName?: string
+      defaultDir?: string
       allowedExtensions?: string[]
     }) => Promise<{ canceled: boolean; path: string }>
     readFile: (opts: string | { path: string; encoding?: 'utf8' | 'base64'; maxBytes?: number }) => Promise<{

@@ -51,6 +51,7 @@ const {
   extractRawTextItemsFromPdf,
 } = await import(join(ROOT, 'src', 'pdf-graphics.ts'))
 const {
+  TRANSLATION_JSON_SCHEMA,
   collectBookshelfTags,
   computeUniformScale,
   filterBookshelfPapers,
@@ -58,17 +59,39 @@ const {
   getVlmCapabilityState,
   parseTranslationResponse,
   refinePageLayoutWithVlm,
+  refinePageLayoutWithVlmDetailed,
   renderTranslatedBlockHtml,
   resetVlmCapabilityCache,
   sanitizeFormulaConditionNote,
   translatePageBlocksPureLlm,
 } = await import(join(ROOT, 'src', 'pure-llm.ts'))
 const {
+  getCustomLibraryDir,
   loadLibraryIndex,
+  loadOcrCache,
   loadQaHistory,
   loadTranslationStore,
+  resolvePaperPdfFilePath,
+  saveOcrCache,
   saveTranslationStore,
+  setCustomLibraryDir,
 } = await import(join(ROOT, 'src', 'library.ts'))
+const {
+  assessPdfTextQuality,
+  buildLayoutFromOcrText,
+  getOcrCapabilityState,
+  isDocumentLikelyScanned,
+  normalizeOcrPages,
+  recognizeDocumentWithOcr,
+  recognizePageWithOcr,
+  resetOcrCapabilityCache,
+} = await import(join(ROOT, 'src', 'ocr.ts'))
+const {
+  DEFAULT_PAPER_READER_SETTINGS,
+  loadPaperReaderSettings,
+  normalizePaperReaderSettings,
+  subscribePaperReaderSettings,
+} = await import(join(ROOT, 'src', 'settings.ts'))
 const {
   buildDefaultDelegationPrompt,
   buildDefaultDelegationTitle,
@@ -1946,4 +1969,387 @@ test('Fast on-demand Q&A preset routing, delta turn-1-only prompt builder, slash
     assert.ok(src.includes('>复制<'), `${label} must have 复制 popover button`)
   }
   assert.ok(mainSrc.includes("registerHandler") && mainSrc.includes("'openPaper'"), 'main.tsx must register openPaper ui-rpc handler')
+})
+
+test('DeepSeek Official OCR: scanned/garbled detection, rich-layout Markdown blocks, document-level coalescing & persistent cache', async () => {
+  // 1. Clean born-digital page needs ZERO OCR
+  const cleanLayout = {
+    width: 612,
+    height: 792,
+    blocks: [
+      {
+        id: 'p1-b1',
+        page: 1,
+        column: 0,
+        kind: 'paragraph',
+        x: 54,
+        y: 120,
+        width: 500,
+        height: 40,
+        columnLeft: 54,
+        columnWidth: 500,
+        fontSize: 10,
+        lineHeight: 14,
+        text: 'We introduce a clean born-digital transformer architecture that achieves strong accuracy on standard benchmarks across multiple languages.',
+        mathRatio: 0,
+        translatable: true,
+        lineCount: 2,
+      },
+    ],
+  }
+  const cleanQ = assessPdfTextQuality([], cleanLayout)
+  assert.equal(cleanQ.needsOcr, false)
+
+  // 2. Empty / scanned page triggers OCR
+  const scannedQ = assessPdfTextQuality([], { width: 612, height: 792, blocks: [] })
+  assert.equal(scannedQ.needsOcr, true)
+  assert.equal(scannedQ.isSparse, true)
+  assert.equal(isDocumentLikelyScanned([scannedQ]), true)
+  assert.equal(isDocumentLikelyScanned([cleanQ, cleanQ]), false)
+
+  // 3. Garbled CMap / (cid:N) page triggers OCR
+  const garbledQ = assessPdfTextQuality([], {
+    width: 612,
+    height: 792,
+    blocks: [
+      {
+        ...cleanLayout.blocks[0],
+        text: '(cid:12)(cid:45)(cid:89)(cid:90)(cid:101)(cid:102) \uFFFD\uFFFD\uFFFD\uFFFD\uFFFD abc',
+      },
+    ],
+  })
+  assert.equal(garbledQ.needsOcr, true)
+  assert.equal(garbledQ.isGarbled, true)
+
+  // 4. Rich-layout Markdown -> structured PageLayout blocks (title, heading, paragraph, display formula, table, caption)
+  const ocrMd = [
+    '# DeepSeek-OCR Paper Title',
+    '',
+    '## 1 Introduction',
+    '',
+    'This is a scanned paragraph with inline math $O(n)$.',
+    '',
+    '$$E = mc^2$$',
+    '',
+    '| Model | Score |',
+    '| --- | --- |',
+    '| Baseline | 81.2 |',
+    '| Ours | 94.5 |',
+    '',
+    'Figure 1: Architecture overview.',
+  ].join('\n')
+
+  const ocrLayout = buildLayoutFromOcrText(ocrMd, 1, 612, 792)
+  assert.equal(ocrLayout.ocrSourced, true)
+  assert.equal(ocrLayout.blocks.some((b) => b.kind === 'title'), true)
+  assert.equal(ocrLayout.blocks.some((b) => b.kind === 'heading'), true)
+  assert.equal(ocrLayout.blocks.some((b) => b.kind === 'paragraph'), true)
+  assert.equal(ocrLayout.blocks.some((b) => b.kind === 'formula' && b.text.includes('mc^2')), true)
+  assert.equal(ocrLayout.blocks.some((b) => b.kind === 'table' && b.text.includes('94.5')), true)
+  assert.equal(ocrLayout.blocks.some((b) => b.kind === 'caption'), true)
+
+  // 5. normalizeOcrPages handles both 0-based and 1-based page indices
+  const zeroBased = normalizeOcrPages({
+    ok: true,
+    purpose: 'rich_layout_recognition',
+    pageCount: 2,
+    pages: [
+      { index: 0, text: 'Page one text' },
+      { index: 1, text: 'Page two text' },
+    ],
+    fullText: 'Page one text\nPage two text',
+  })
+  assert.equal(zeroBased.get(1)?.text, 'Page one text')
+  assert.equal(zeroBased.get(2)?.text, 'Page two text')
+
+  const oneBased = normalizeOcrPages({
+    ok: true,
+    purpose: 'rich_layout_recognition',
+    pageCount: 2,
+    pages: [
+      { index: 1, text: 'First page' },
+      { index: 2, text: 'Second page' },
+    ],
+    fullText: 'First page\nSecond page',
+  })
+  assert.equal(oneBased.get(1)?.text, 'First page')
+  assert.equal(oneBased.get(2)?.text, 'Second page')
+
+  // 6. Document-level OCR coalescing, disk cache persistence, and graceful unavailable fallback
+  const prevWindow = globalThis.window
+  const prevLocalStorage = globalThis.localStorage
+  const lsMap = new Map()
+  const diskFiles = new Map()
+  try {
+    resetOcrCapabilityCache()
+    globalThis.localStorage = {
+      getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+      setItem: (k, v) => lsMap.set(k, String(v)),
+      removeItem: (k) => lsMap.delete(k),
+    }
+
+    let ocrCalls = 0
+    globalThis.window = {
+      DSHApp: {
+        ocr: {
+          async recognize(opts) {
+            ocrCalls += 1
+            assert.equal(opts.purpose, 'rich_layout_recognition')
+            return {
+              ok: true,
+              purpose: 'rich_layout_recognition',
+              pageCount: 2,
+              pages: [
+                { index: 0, text: '# Scanned Page 1\nHello scanned world.' },
+                { index: 1, text: '## Page 2\nSecond page OCR content.' },
+              ],
+              fullText: '# Scanned Page 1',
+            }
+          },
+        },
+        system: {
+          async readFile({ path }) {
+            const content = diskFiles.get(path)
+            return content !== undefined
+              ? { ok: true, path, name: path, size: content.length, encoding: 'utf8', content }
+              : { ok: false, path, name: path, size: 0, encoding: 'utf8', content: '' }
+          },
+          async writeFile({ path, content }) {
+            diskFiles.set(path, content)
+            return { ok: true, path, bytes: content.length }
+          },
+        },
+      },
+    }
+
+    // Two concurrent document OCR requests coalesce into 1 API call!
+    const [docRes1, docRes2] = await Promise.all([
+      recognizeDocumentWithOcr({ paperId: 'scan-1', filePath: 'library/scan-1/paper.pdf' }),
+      recognizeDocumentWithOcr({ paperId: 'scan-1', filePath: 'library/scan-1/paper.pdf' }),
+    ])
+    assert.equal(ocrCalls, 1, 'concurrent document OCR calls must coalesce into 1 call')
+    assert.equal(getOcrCapabilityState(), 'supported')
+    assert.equal(docRes1?.size, 2)
+    assert.equal(docRes2?.get(2)?.text, '## Page 2\nSecond page OCR content.')
+
+    // Persist & reload OCR cache (never re-runs on revisit)
+    const cache = await loadOcrCache('scan-1')
+    cache.documentScanned = true
+    cache.documentRecognizedAt = new Date().toISOString()
+    cache.pages[1] = {
+      page: 1,
+      text: docRes1.get(1).text,
+      source: 'document',
+      purpose: 'rich_layout_recognition',
+      recognizedAt: cache.documentRecognizedAt,
+    }
+    await saveOcrCache(cache)
+    const reloaded = await loadOcrCache('scan-1')
+    assert.equal(reloaded.documentScanned, true)
+    assert.equal(reloaded.pages[1]?.text, '# Scanned Page 1\nHello scanned world.')
+
+    // Non-DeepSeek / missing credential error marks OCR unsupported and skips future calls in 0ms
+    resetOcrCapabilityCache()
+    let failCalls = 0
+    globalThis.window = {
+      DSHApp: {
+        ocr: {
+          async recognize() {
+            failCalls += 1
+            const err = new Error('DeepSeek API key is not configured')
+            err.code = 'MISSING_CREDENTIAL'
+            err.status = 503
+            throw err
+          },
+        },
+      },
+    }
+    const unavailable1 = await recognizePageWithOcr({
+      paperId: 'p-1',
+      page: 1,
+      dataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+    })
+    assert.equal(unavailable1, null)
+    assert.equal(getOcrCapabilityState(), 'unsupported')
+    const unavailable2 = await recognizePageWithOcr({
+      paperId: 'p-1',
+      page: 2,
+      dataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+    })
+    assert.equal(unavailable2, null)
+    assert.equal(failCalls, 1, 'cached unsupported OCR must skip subsequent calls with 0 requests')
+  } finally {
+    resetOcrCapabilityCache()
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+    if (prevLocalStorage === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = prevLocalStorage
+  }
+})
+
+test('Strict TRANSLATION_JSON_SCHEMA, targetLanguage support, VLM per-page error cache, settings wiring & stream tracker invariants', async () => {
+  // 1. Strict JSON Schema compatibility (no conflicting additionalProperties object map!)
+  assert.equal(TRANSLATION_JSON_SCHEMA.strict, true)
+  const rootSchema = TRANSLATION_JSON_SCHEMA.schema
+  assert.equal(rootSchema.additionalProperties, false)
+  assert.equal(rootSchema.properties.translations.type, 'array')
+  assert.equal(rootSchema.properties.translations.items.additionalProperties, false)
+  assert.deepEqual(rootSchema.properties.translations.items.required, ['id', 'text'])
+
+  // 2. Both new array format AND legacy object map format parse cleanly
+  const arrParsed = parseTranslationResponse(
+    JSON.stringify({ translations: [{ id: 'p1-b1', text: '数组格式译文' }] }),
+  )
+  assert.equal(arrParsed['p1-b1'], '数组格式译文')
+
+  const prevWindow = globalThis.window
+  try {
+    let seenPrompt = ''
+    globalThis.window = {
+      DSHApp: {
+        llm: {
+          async complete(opts) {
+            seenPrompt = `${opts.system}\n${opts.prompt}`
+            return {
+              ok: true,
+              text: '',
+              parsedJson: {
+                translations: [{ id: 'p1-b1', text: '日本語の翻訳テキスト' }],
+              },
+            }
+          },
+        },
+      },
+    }
+    const jaBlocks = [
+      {
+        id: 'p1-b1',
+        page: 1,
+        column: 0,
+        kind: 'paragraph',
+        x: 70,
+        y: 100,
+        width: 400,
+        height: 14,
+        columnLeft: 70,
+        columnWidth: 400,
+        fontSize: 11,
+        lineHeight: 14,
+        text: 'Attention mechanisms improve sequence modeling.',
+        mathRatio: 0,
+        translatable: true,
+        lineCount: 1,
+      },
+    ]
+    const jaRes = await translatePageBlocksPureLlm('Test Paper', 1, jaBlocks, undefined, 'ja')
+    assert.equal(jaRes['p1-b1'], '日本語の翻訳テキスト')
+    assert.ok(seenPrompt.includes('日本語'), 'targetLanguage="ja" must be forwarded into translation prompt')
+
+    // 3. VLM per-page transient failure cache prevents retry spam on revisit while keeping capability unknown
+    resetVlmCapabilityCache()
+    let vlmCalls = 0
+    globalThis.window = {
+      DSHApp: {
+        llm: {
+          async complete() {
+            vlmCalls += 1
+            throw new Error('502 Bad Gateway')
+          },
+        },
+      },
+    }
+    const dummyLayout = {
+      page: 4,
+      width: 600,
+      height: 800,
+      columnCount: 1,
+      columnBounds: { full: { left: 70, right: 530, width: 460 }, col0: { left: 70, right: 530, width: 460 } },
+      medianFontSize: 11,
+      blocks: jaBlocks,
+      nonTextRegions: [],
+    }
+    const v1 = await refinePageLayoutWithVlmDetailed({
+      page: 4,
+      paperTitle: 'Retry Guard Paper',
+      layout: dummyLayout,
+      pageImageDataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+    })
+    const v2 = await refinePageLayoutWithVlmDetailed({
+      page: 4,
+      paperTitle: 'Retry Guard Paper',
+      layout: dummyLayout,
+      pageImageDataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+    })
+    assert.equal(v1.status, 'error')
+    assert.equal(v2.status, 'error')
+    assert.equal(vlmCalls, 1, 'revisiting a failed page in the same session must NOT spam VLM retries')
+    assert.equal(getVlmCapabilityState(), 'unknown')
+
+    // 4. Settings normalizer, loader, subscriber & custom libraryDir wiring
+    assert.deepEqual(normalizePaperReaderSettings(null), DEFAULT_PAPER_READER_SETTINGS)
+    const norm = normalizePaperReaderSettings({
+      libraryDir: '/Users/alice/Papers/',
+      targetLanguage: 'zh-TW',
+      translateConcurrency: 99,
+      autoSummarize: false,
+    })
+    assert.equal(norm.libraryDir, '/Users/alice/Papers')
+    assert.equal(norm.targetLanguage, 'zh-TW')
+    assert.equal(norm.translateConcurrency, 6)
+    assert.equal(norm.autoSummarize, false)
+
+    let settingsListener = null
+    globalThis.window = {
+      DSHApp: {
+        settings: {
+          async get() {
+            return { targetLanguage: 'en', translateConcurrency: 2, autoSummarize: false, libraryDir: '/tmp/my-papers' }
+          },
+          onChange(cb) {
+            settingsListener = cb
+            return () => {
+              settingsListener = null
+            }
+          },
+        },
+      },
+    }
+    const loadedSettings = await loadPaperReaderSettings()
+    assert.equal(loadedSettings.targetLanguage, 'en')
+    assert.equal(loadedSettings.translateConcurrency, 2)
+    assert.equal(loadedSettings.autoSummarize, false)
+    assert.equal(loadedSettings.libraryDir, '/tmp/my-papers')
+
+    let receivedChange = null
+    const unsub = subscribePaperReaderSettings((next, keys) => {
+      receivedChange = { next, keys }
+    })
+    settingsListener?.({ targetLanguage: 'ja', translateConcurrency: 4 }, { changedKeys: ['targetLanguage'] })
+    assert.equal(receivedChange?.next.targetLanguage, 'ja')
+    assert.deepEqual(receivedChange?.keys, ['targetLanguage'])
+    unsub()
+
+    setCustomLibraryDir('/tmp/my-papers')
+    assert.equal(getCustomLibraryDir(), '/tmp/my-papers')
+    assert.equal(
+      await resolvePaperPdfFilePath({ id: 'p1', pdfRelPath: 'library/p1/paper.pdf' }),
+      '/tmp/my-papers/p1/paper.pdf',
+    )
+    setCustomLibraryDir('')
+  } finally {
+    resetVlmCapabilityCache()
+    setCustomLibraryDir('')
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
+
+  // 5. Static architectural invariants
+  const qaSrc = readFileSync(join(ROOT, 'src/VisualQaSidebar.tsx'), 'utf8')
+  const pdfLayoutSrc = readFileSync(join(ROOT, 'src/pdf-layout.ts'), 'utf8')
+  const ocrSrc = readFileSync(join(ROOT, 'src/ocr.ts'), 'utf8')
+  const mainSrc = readFileSync(join(ROOT, 'src/main.tsx'), 'utf8')
+  assert.ok(qaSrc.includes('createBridgeStreamTracker'), 'VisualQaSidebar.tsx must use createBridgeStreamTracker')
+  assert.ok(pdfLayoutSrc.includes('reportTranslationErrorToast'), 'pdf-layout.ts must deduplicate translation error toasts')
+  assert.ok(!ocrSrc.replace(/\/\*[\s\S]*?\*\//g, '').includes('DSHApp.agent'), 'ocr.ts must never touch DSHApp.agent')
+  assert.ok(mainSrc.includes('loadPaperReaderSettings'), 'main.tsx must wire DSHApp.settings via loadPaperReaderSettings')
 })

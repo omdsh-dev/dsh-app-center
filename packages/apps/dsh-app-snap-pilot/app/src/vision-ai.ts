@@ -1,26 +1,55 @@
 /**
  * Ephemeral Two-Tier AI Engine + 1-Click Save-to-DSH for 智能截图 (`snap-pilot`):
- * - Tier 1 (Zero-Session Pure-LLM Vision via `DSHApp.llm.complete`):
- *   OCR, Structured Table -> CSV extraction, Bilingual Visual Translation.
+ * - Tier 1 (Zero-Session OCR & Auxiliary VLM):
+ *   - OCR via DeepSeek Official OCR (`DSHApp.ocr.recognize` with `rich_layout_recognition`),
+ *     with clean `role: 'auxiliary'` VLM fallback ONLY if the OCR endpoint is unavailable.
+ *   - Structured Table -> CSV extraction & Bilingual Visual Translation via `role: 'auxiliary'`.
  * - Tier 2 (Ephemeral Hidden-Tag `ptc` Agent Session via `DSHApp.agent.*`):
  *   Feishu tasks via MCP/Skills, Code debugging, CUA continuation, and inline prompts.
+ *   Uses `createBridgeStreamTracker` for normalized Bridge WS streaming and sends clean image
+ *   attachments materialized by Bridge `ctx.attachments.saveImage`.
  *   Session is automatically deleted via `DSHApp.agent.deleteSession` on close / recapture!
  * - Explicit Promotion (`saveToDshMainSession` via `DSHApp.dsh.delegateSession`):
  *   Promotes the screenshot + Q&A context into a visible DSH main session ONLY when the user clicks
  *   「保存到 DSH 主会话」!
  */
-import { liveToolDetail } from '@deepseek-ai/dsh-app-ui'
+import { createBridgeStreamTracker } from '@deepseek-ai/dsh-app-ui'
 import { getBuiltinQuickAction } from './action-hub.ts'
-import type { DshDelegatedSession } from './env.d.ts'
+import type { DshDelegatedSession, DshModelSelection } from './env.d.ts'
 import { parseVisionTableResponse } from './table-utils.ts'
 import type { EphemeralCapture, ExtractedTable } from './types.ts'
 
-export async function runVisionOcr(dataUrl: string): Promise<string> {
+export async function runVisionOcr(dataUrl: string, filePath?: string): Promise<string> {
+  const ocr = window.DSHApp?.ocr
+  if (typeof ocr?.recognize === 'function') {
+    try {
+      const ocrRes = await ocr.recognize({
+        ...(dataUrl ? { dataUrl } : {}),
+        ...(filePath ? { filePath } : {}),
+        fileName: 'screenshot.png',
+        mimeType: 'image/png',
+        purpose: 'rich_layout_recognition',
+      })
+      const recognized = (
+        ocrRes?.fullText ||
+        (Array.isArray(ocrRes?.pages) ? ocrRes.pages.map((p) => p?.text || '').join('\n\n') : '')
+      ).trim()
+      if (ocrRes?.ok && recognized) {
+        return recognized
+      }
+      if (ocrRes?.ok && !recognized) {
+        return ''
+      }
+    } catch {
+      // Fall through cleanly to auxiliary VLM fallback when OCR endpoint is unavailable
+    }
+  }
+
   const llm = window.DSHApp?.llm
-  if (!llm?.complete) throw new Error('DSH 视觉模型服务不可用，请确认 DSH 正在运行。')
+  if (!llm?.complete) throw new Error('DSH OCR 与视觉模型服务均不可用，请确认 DSH 正在运行。')
   const action = getBuiltinQuickAction('ocr')
   const res = await llm.complete({
-    role: 'primary',
+    role: 'auxiliary',
     images: [dataUrl],
     temperature: 0.1,
     maxTokens: 4096,
@@ -37,7 +66,7 @@ export async function runVisionTableExtract(
   if (!llm?.complete) throw new Error('DSH 视觉模型服务不可用，请确认 DSH 正在运行。')
   const action = getBuiltinQuickAction('table-csv')
   const res = await llm.complete({
-    role: 'primary',
+    role: 'auxiliary',
     json: true,
     images: [dataUrl],
     temperature: 0.1,
@@ -54,7 +83,7 @@ export async function runVisionTranslate(dataUrl: string): Promise<string> {
   if (!llm?.complete) throw new Error('DSH 视觉模型服务不可用，请确认 DSH 正在运行。')
   const action = getBuiltinQuickAction('translate')
   const res = await llm.complete({
-    role: 'primary',
+    role: 'auxiliary',
     images: [dataUrl],
     temperature: 0.2,
     maxTokens: 4096,
@@ -96,6 +125,8 @@ export async function runEphemeralAgentTurn(params: {
   imageDataUrl: string
   hasAnnotations: boolean
   instruction: string
+  role?: 'primary' | 'auxiliary'
+  model?: DshModelSelection
   onSessionCreated: (sessionId: string) => void
   onDelta: (update: { text: string; toolName?: string; detail?: string }) => void
 }): Promise<{ sessionId: string; replyText: string }> {
@@ -111,34 +142,35 @@ export async function runEphemeralAgentTurn(params: {
       hidden: true,
       scopeKey: `ephemeral:${params.capture.id}`,
       title: `临时截图 · ${params.capture.title}`,
+      ...(params.role ? { role: params.role } : {}),
+      ...(params.model ? { model: params.model } : {}),
     })
     sid = created?.sessionId || created?.id || created?.session?.id || ''
     if (!sid) throw new Error('创建临时截图会话失败')
     params.onSessionCreated(sid)
   }
 
-  let streamedText = ''
+  const tracker = createBridgeStreamTracker({
+    messageId: `snap-${params.capture.id}`,
+    initialActivity: { phase: 'thinking' },
+    onUpdate: (snap) => {
+      const activeTool =
+        snap.liveActivity?.phase === 'tool' ? snap.liveActivity.toolName : undefined
+      const detail = snap.liveActivity?.detail
+      if (snap.message.text || activeTool) {
+        params.onDelta({
+          text: snap.message.text,
+          ...(activeTool ? { toolName: activeTool } : {}),
+          ...(detail ? { detail } : {}),
+        })
+      }
+    },
+  })
+
   const unsub = agent.subscribe(
     sid,
     (ev: Record<string, unknown>) => {
-      const rawType = typeof ev.type === 'string' ? ev.type : ''
-      const data =
-        ev.data && typeof ev.data === 'object' ? (ev.data as Record<string, unknown>) : ev
-
-      if (rawType === 'text-delta' || rawType === 'message.delta' || rawType === 'assistant.delta') {
-        const delta =
-          (typeof data.text === 'string' && data.text) ||
-          (typeof data.delta === 'string' && data.delta) ||
-          ''
-        if (delta) {
-          streamedText += delta
-          params.onDelta({ text: streamedText })
-        }
-      } else if (rawType === 'tool-call' || rawType === 'tool.start' || rawType === 'tool_call') {
-        const toolName = String(data.toolName || data.name || 'tool')
-        const detail = liveToolDetail(toolName, data.args ?? data.input)
-        params.onDelta({ text: streamedText, toolName, detail })
-      }
+      tracker.handleEvent(ev)
     },
     { autoReconnect: true },
   )
@@ -159,13 +191,13 @@ export async function runEphemeralAgentTurn(params: {
           name: 'screenshot.png',
           mediaType: 'image/png',
           dataUrl: params.imageDataUrl,
-          path: params.imagePath,
         },
       ],
     })
 
     const waited = await agent.wait(sid, { timeoutMs: 180_000, maxMessages: 30 })
-    const replyText = (waited.replyText || streamedText || '').trim()
+    const settled = tracker.finalize()
+    const replyText = (waited.replyText || settled.message.text || '').trim()
     return { sessionId: sid, replyText }
   } finally {
     try {

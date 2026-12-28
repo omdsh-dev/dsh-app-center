@@ -4,7 +4,7 @@
   "packageName": "dsh-app-paper-reader",
   "name": "论文阅读",
   "description": "arXiv、Hugging Face 与本地 PDF 论文的全屏书架、统一万能输入框与新论文发现、自动中文摘要标签、保留排版与防重叠双语翻译、双侧框选语义问答工作台，并对外暴露论文检索、详情读取、静默入库、打开定位与新论文发现能力。",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "icon": "icon.svg",
   "displayMode": "sidebar",
   "hasMainView": true,

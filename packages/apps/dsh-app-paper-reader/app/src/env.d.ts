@@ -291,6 +291,79 @@ export interface DshDelegateSessionOptions {
   autoOpen?: boolean
 }
 
+export type DshOcrPurpose = 'text_recognition' | 'rich_layout_recognition'
+
+export interface DshOcrRecognizeOptions {
+  filePath?: string
+  base64?: string
+  dataUrl?: string
+  fileName?: string
+  mimeType?: string
+  purpose?: DshOcrPurpose
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+export interface DshOcrPageResult {
+  index: number
+  text: string
+  finishReason?: string
+}
+
+export interface DshOcrRecognizeResult {
+  ok: boolean
+  id?: string
+  purpose: DshOcrPurpose | string
+  pageCount: number
+  pages: DshOcrPageResult[]
+  fullText: string
+  usage?: Record<string, unknown>
+}
+
+export type DshSearchMode = 'text' | 'text_to_image' | 'image_to_image'
+
+export interface DshSearchWebOptions {
+  query: string
+  mode?: DshSearchMode
+  imageUrl?: string
+  maxResults?: number
+  needContent?: boolean
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+export interface DshSearchWebResultItem {
+  title?: string
+  url: string
+  snippet?: string
+  imageUrl?: string
+  publishedAt?: string
+}
+
+export interface DshSearchWebResult {
+  ok: boolean
+  mode: DshSearchMode | string
+  query: string
+  results: DshSearchWebResultItem[]
+  provider?: string
+}
+
+export interface DshSettingsChangeMeta {
+  changedKeys: string[]
+  updatedAt?: string
+}
+
+export interface DshSettingsApi {
+  get(): Promise<Record<string, unknown>>
+  get<T = unknown>(key: string): Promise<T | undefined>
+  getSchema?(): Promise<unknown[]>
+  set?(patch: Record<string, unknown>): Promise<Record<string, unknown>>
+  set?(key: string, value: unknown): Promise<Record<string, unknown>>
+  onChange?(
+    cb: (values: Record<string, unknown>, meta: DshSettingsChangeMeta) => void,
+  ): () => void
+}
+
 export interface DshAppClientLike {
   readonly isNativeShell?: boolean
   readonly isEmbedded?: boolean
@@ -312,6 +385,13 @@ export interface DshAppClientLike {
       onChunk?: (chunk: DshLlmStreamChunk) => void,
     ): Promise<DshLlmCompleteResult>
   }
+  ocr?: {
+    recognize(opts: DshOcrRecognizeOptions): Promise<DshOcrRecognizeResult>
+  }
+  search?: {
+    web(opts: DshSearchWebOptions): Promise<DshSearchWebResult>
+  }
+  settings?: DshSettingsApi
   agent: {
     createSession(opts?: {
       preset?: string

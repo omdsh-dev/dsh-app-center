@@ -318,3 +318,36 @@ export function LayersIcon({ size = 14, className }: IconProps) {
     </svg>
   )
 }
+
+export function MicOffIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <line x1="2.5" y1="2.5" x2="21.5" y2="21.5" />
+      <path d="M9 9v1.5a3 3 0 0 0 5.12 2.12" />
+      <path d="M15 9.34V5.5a3 3 0 0 0-5.94-.6" />
+      <path d="M17 16.95A7 7 0 0 1 5 10.5" />
+      <path d="M19 10.5a7 7 0 0 1-.11 1.23" />
+      <line x1="12" y1="17.5" x2="12" y2="21.5" />
+      <line x1="8.5" y1="21.5" x2="15.5" y2="21.5" />
+    </svg>
+  )
+}
+
+export function PauseIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <rect x="6.5" y="4.5" width="3.8" height="15" rx="1" fill="currentColor" stroke="none" />
+      <rect x="13.7" y="4.5" width="3.8" height="15" rx="1" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+export function HeadphonesIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <path d="M3.5 18v-5.5a8.5 8.5 0 0 1 17 0V18" />
+      <path d="M20.5 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z" />
+      <path d="M3.5 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2h-3z" />
+    </svg>
+  )
+}

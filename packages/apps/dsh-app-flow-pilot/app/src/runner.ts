@@ -37,6 +37,7 @@ export interface RunnerBridge {
     },
   ): Promise<{ replyText: string; messages?: unknown[] }>
   cancelSession(sessionId: string): Promise<void>
+  deleteSession?(sessionId: string): Promise<void>
   invokeCapability(
     appId: string,
     action: string,
@@ -55,6 +56,11 @@ export interface RunnerBridge {
   }>
 }
 
+export interface FlowPilotRunSettings {
+  maxParallelNodes?: number
+  confirmBeforeCua?: boolean
+}
+
 export interface RunExecutionOptions {
   workflow: Partial<WorkflowDefinition>
   trigger: RunRecord['trigger']
@@ -62,6 +68,7 @@ export interface RunExecutionOptions {
   imagePath?: string
   retryFailedOnly?: boolean
   previousBatchRows?: BatchRowRunStatus[]
+  settings?: FlowPilotRunSettings
   bridge: RunnerBridge
   onRunUpdate?: (run: RunRecord) => void
   onLiveSnapshot?: (snapshot: LiveRunSnapshot) => void
@@ -262,6 +269,12 @@ export function startWorkflowRun(options: RunExecutionOptions): WorkflowRunContr
   const activeSessionIds = new Set<string>()
   let sharedSessionId: string | null = null
   let sharedSessionBusy = false
+  const rawMaxParallel = Number(options.settings?.maxParallelNodes)
+  const maxParallelNodes =
+    Number.isFinite(rawMaxParallel) && rawMaxParallel >= 1
+      ? Math.max(1, Math.min(8, Math.floor(rawMaxParallel)))
+      : 3
+  const confirmBeforeCua = options.settings?.confirmBeforeCua === true
   let currentNodeId: string | null = executableNodes[0]?.id ?? null
   let currentRowIdx: number | undefined = undefined
   let pendingConfirm: PendingConfirmState | null = null
@@ -332,42 +345,115 @@ export function startWorkflowRun(options: RunExecutionOptions): WorkflowRunContr
 
   /**
    * Acquires a hidden-tag PTC session:
-   * - Reuses the primary shared session across sequential nodes (preserving context!)
-   * - Spawns an isolated concurrent hidden session when sibling parallel branches
-   *   execute Agent/CUA steps at the exact same time.
+   * - Single-run mode (`rowIdx === undefined`): reuses the primary shared session across
+   *   sequential nodes (preserving context), spawning isolated concurrent sessions only when
+   *   sibling parallel branches run simultaneously.
+   * - CSV batch mode (`rowIdx !== undefined`): creates a clean per-row session scope so every
+   *   batch row starts with fresh context (no unbounded cross-row context growth or hallucination),
+   *   and records all row sessions in `rowSessionIds` for deterministic cleanup when the row finishes.
    */
-  const acquireSession = async (nodeTitle: string): Promise<{ sessionId: string; isShared: boolean }> => {
-    if (!sharedSessionBusy) {
-      sharedSessionBusy = true
-      if (!sharedSessionId) {
+  const createPassSessionPool = (rowIdx?: number) => {
+    const isRowScoped = rowIdx !== undefined
+    let passSharedId: string | null = isRowScoped ? null : sharedSessionId
+    let passSharedBusy = isRowScoped ? false : sharedSessionBusy
+    const passSessionIds = new Set<string>()
+    const rowLabel = isRowScoped ? `行 ${rowIdx + 1}` : ''
+    const scopeKey = isRowScoped ? `flow-pilot:run:${runId}:row:${rowIdx}` : `flow-pilot:run:${runId}`
+
+    return {
+      async acquire(nodeTitle: string): Promise<{ sessionId: string; isShared: boolean }> {
+        const busy = isRowScoped ? passSharedBusy : sharedSessionBusy
+        if (!busy) {
+          if (isRowScoped) passSharedBusy = true
+          else sharedSessionBusy = true
+
+          const existingId = isRowScoped ? passSharedId : sharedSessionId
+          if (!existingId) {
+            const created = await bridge.createSession({
+              preset: 'ptc',
+              title: isRowScoped ? `智流 · ${workflow.name} (${rowLabel})` : `智流 · ${workflow.name}`,
+              scopeKey,
+              hidden: true,
+            })
+            if (isRowScoped) passSharedId = created.sessionId
+            else sharedSessionId = created.sessionId
+            passSessionIds.add(created.sessionId)
+            activeSessionIds.add(created.sessionId)
+            run.sessionId = created.sessionId
+            emitState(isRowScoped ? `已建立第 ${rowIdx + 1} 行独立执行会话` : '已连接 DSH 执行会话')
+            return { sessionId: created.sessionId, isShared: true }
+          }
+          return { sessionId: existingId, isShared: true }
+        }
+
         const created = await bridge.createSession({
           preset: 'ptc',
-          title: `智流 · ${workflow.name}`,
-          scopeKey: `flow-pilot:run:${runId}`,
+          title: isRowScoped ? `智流并行 · ${nodeTitle} (${rowLabel})` : `智流并行 · ${nodeTitle}`,
+          scopeKey,
           hidden: true,
         })
-        sharedSessionId = created.sessionId
-        activeSessionIds.add(sharedSessionId)
-        run.sessionId = sharedSessionId
-        emitState('已连接 DSH 执行会话')
-      }
-      return { sessionId: sharedSessionId, isShared: true }
+        passSessionIds.add(created.sessionId)
+        activeSessionIds.add(created.sessionId)
+        return { sessionId: created.sessionId, isShared: false }
+      },
+      release(isShared: boolean) {
+        if (!isShared) return
+        if (isRowScoped) passSharedBusy = false
+        else sharedSessionBusy = false
+      },
+      async cleanupRowSessions() {
+        if (!isRowScoped || passSessionIds.size === 0) return
+        const toDelete = Array.from(passSessionIds)
+        passSessionIds.clear()
+        passSharedId = null
+        passSharedBusy = false
+        for (const sid of toDelete) {
+          activeSessionIds.delete(sid)
+          if (bridge.deleteSession) {
+            await bridge.deleteSession(sid).catch(() => {})
+          }
+        }
+      },
     }
-
-    const created = await bridge.createSession({
-      preset: 'ptc',
-      title: `智流并行 · ${nodeTitle}`,
-      scopeKey: `flow-pilot:run:${runId}`,
-      hidden: true,
-    })
-    activeSessionIds.add(created.sessionId)
-    return { sessionId: created.sessionId, isShared: false }
   }
 
   const executeSingleDagPass = async (rowIdx?: number): Promise<{ output: string }> => {
     const rowData = rowIdx !== undefined ? parsedCsv.rows[rowIdx] : undefined
     if (rowIdx !== undefined) {
       run.steps = buildInitialSteps(rowIdx)
+    }
+
+    const sessionPool = createPassSessionPool(rowIdx)
+
+    // Bounded concurrency semaphore honoring `maxParallelNodes` setting (1–8)
+    let runningSlots = 0
+    const slotWaiters: Array<() => void> = []
+    const acquireParallelSlot = async () => {
+      if (runningSlots < maxParallelNodes) {
+        runningSlots += 1
+        return
+      }
+      await new Promise<void>((resolve) => {
+        slotWaiters.push(resolve)
+      })
+      runningSlots += 1
+    }
+    const releaseParallelSlot = () => {
+      runningSlots = Math.max(0, runningSlots - 1)
+      const next = slotWaiters.shift()
+      if (next) next()
+    }
+
+    const incomingKindsByNode = new Map<string, Set<FlowNode['kind']>>()
+    for (const edge of workflow.edges) {
+      const parentKind = nodeById.get(edge.from)?.kind
+      if (!parentKind) continue
+      let set = incomingKindsByNode.get(edge.to)
+      if (!set) {
+        set = new Set()
+        incomingKindsByNode.set(edge.to, set)
+      }
+      set.add(parentKind)
     }
 
     const dagGraph: WorkflowDagGraph = {
@@ -387,257 +473,308 @@ export function startWorkflowRun(options: RunExecutionOptions): WorkflowRunContr
 
     const stepRecordById = new Map(run.steps.map((s) => [s.stepId, s]))
 
-    const dagResult = await runWorkflowDag<string>(
-      dagGraph,
-      async ({ node: dagNode, upstreamOutputs, allOutputs }) => {
-        const flowNode = nodeById.get(dagNode.id)
-        if (!flowNode) return ''
+    try {
+      const dagResult = await runWorkflowDag<string>(
+        dagGraph,
+        async ({ node: dagNode, upstreamOutputs, allOutputs }) => {
+          const flowNode = nodeById.get(dagNode.id)
+          if (!flowNode) return ''
 
-        // Trigger root node injects initial input seamlessly
-        if (flowNode.kind === 'trigger') {
-          return inputValues.input || ''
-        }
-
-        currentNodeId = flowNode.id
-        const rec = stepRecordById.get(flowNode.id)
-        const stepStartMs = Date.now()
-        if (rec) {
-          rec.status = 'running'
-          rec.startedAt = new Date(stepStartMs).toISOString()
-        }
-
-        const prevCombined = combineUpstreamOutputs(
-          upstreamOutputs,
-          nodeById,
-          flowNode.mergeStrategy || 'markdown-sections',
-          inputValues.input || '',
-        )
-
-        const indexedOutputs: Record<string, string> = { ...allOutputs }
-        executableNodes.forEach((n, idx) => {
-          if (n.id in allOutputs) indexedOutputs[String(idx)] = allOutputs[n.id]
-        })
-
-        const ctx: TemplateContext = {
-          input: inputValues.input ?? '',
-          prev: prevCombined,
-          imagePath: options.imagePath ?? inputValues.imagePath ?? '',
-          variables: inputValues,
-          row: rowData,
-          rowIndex: rowIdx,
-          rowTotal: rowIdx !== undefined ? parsedCsv.rows.length : undefined,
-          steps: indexedOutputs,
-          nodes: allOutputs,
-        }
-
-        const kindLabel =
-          flowNode.kind === 'cua'
-            ? 'CUA 桌面操作中'
-            : flowNode.kind === 'agent'
-              ? 'Agent 执行中'
-              : flowNode.kind === 'app-action'
-                ? '调用跨应用能力'
-                : flowNode.kind === 'merge'
-                  ? '汇聚并行结果'
-                  : '等待人工确认'
-        emitState(`${flowNode.title} · ${kindLabel}`)
-
-        // Merge node: deterministic fan-in combining parallel upstream outputs
-        if (flowNode.kind === 'merge') {
-          const merged = combineUpstreamOutputs(
-            upstreamOutputs,
-            nodeById,
-            flowNode.mergeStrategy || 'markdown-sections',
-            prevCombined,
-          )
-          if (rec) {
-            rec.output = merged
-            rec.status = 'done'
-            rec.endedAt = new Date().toISOString()
-            rec.durationMs = Date.now() - stepStartMs
-          }
-          emitState(`完成 · ${flowNode.title}`)
-          return merged
-        }
-
-        // Confirm breakpoint gate
-        if (flowNode.kind === 'confirm') {
-          if (rec) rec.status = 'waiting_confirm'
-          run.status = 'awaiting_confirm'
-          const stepIndex = Math.max(0, executableNodes.findIndex((n) => n.id === flowNode.id))
-          const prompt = interpolateTemplate(
-            flowNode.confirmPrompt || '请核对上游输出，确认无误后放行继续。',
-            ctx,
-          )
-          pendingConfirm = {
-            runId,
-            stepId: flowNode.id,
-            stepTitle: flowNode.title,
-            stepIndex,
-            totalSteps: executableNodes.length,
-            prompt,
-            prevOutput: prevCombined,
-            screenshotDataUrl: flowNode.showScreenshot !== false ? latestScreenshot.dataUrl : undefined,
-            screenshotPath: flowNode.showScreenshot !== false ? latestScreenshot.savedPath : undefined,
-            rowIndex: rowIdx,
-            rowTotal: rowIdx !== undefined ? parsedCsv.rows.length : undefined,
-          }
-          emitState(`等待人工确认 · ${flowNode.title}`)
-
-          const decision = await new Promise<{ approved: boolean; note?: string; aborted?: boolean }>((resolve) => {
-            confirmResolver = resolve
-          })
-          confirmResolver = null
-          pendingConfirm = null
-
-          if (decision.aborted || aborted) {
-            throw new Error('RUN_ABORTED')
-          }
-          if (!decision.approved) {
-            throw new Error(decision.note?.trim() || '用户在确认断点终止了执行')
+          // Trigger root node injects initial input seamlessly
+          if (flowNode.kind === 'trigger') {
+            return inputValues.input || ''
           }
 
-          run.status = 'running'
-          const noteSuffix = decision.note?.trim()
-            ? `\n\n【人工确认备注】\n${decision.note.trim()}`
-            : ''
-          const confirmedOutput = `${prevCombined}${noteSuffix}`.trim() || '已确认放行'
-          if (rec) {
-            rec.output = decision.note?.trim() ? `已放行（备注：${decision.note.trim()}）` : '已人工确认放行'
-            rec.status = 'done'
-            rec.endedAt = new Date().toISOString()
-            rec.durationMs = Date.now() - stepStartMs
-          }
-          emitState(`已放行 · ${flowNode.title}`)
-          return confirmedOutput
-        }
+          await acquireParallelSlot()
+          try {
+            if (aborted) throw new Error('RUN_ABORTED')
 
-        // Cross-app deterministic capability invocation
-        if (flowNode.kind === 'app-action') {
-          const appId = (flowNode.appId || '').trim()
-          const action = (flowNode.action || '').trim()
-          if (!appId || !action) {
-            throw new Error('跨应用能力节点未指定 appId 或 action')
-          }
-          let parsedParams: unknown = {}
-          const rawJson = (flowNode.paramsJson || '{}').trim()
-          if (rawJson) {
-            try {
-              parsedParams = JSON.parse(rawJson)
-            } catch (err) {
-              throw new Error(`参数 JSON 格式错误：${err instanceof Error ? err.message : String(err)}`)
+            currentNodeId = flowNode.id
+            const rec = stepRecordById.get(flowNode.id)
+            const stepStartMs = Date.now()
+            if (rec) {
+              rec.status = 'running'
+              rec.startedAt = new Date(stepStartMs).toISOString()
             }
-          }
-          const interpolated = interpolateJsonValue(parsedParams, ctx)
-          const capRes = await bridge.invokeCapability(appId, action, interpolated)
-          if (!capRes.ok) {
-            throw new Error(capRes.error || `调用 ${appId}.${action} 失败`)
-          }
-          const outText = formatNodeOutput(capRes.result ?? capRes)
-          if (rec) {
-            rec.output = outText
-            rec.status = 'done'
-            rec.endedAt = new Date().toISOString()
-            rec.durationMs = capRes.durationMs ?? Date.now() - stepStartMs
-          }
-          emitState(`完成 · ${flowNode.title}`)
-          return outText
-        }
 
-        // CUA or Agent node -> hidden-tag PTC session (+ optional direct CUA action & verification screenshot)
-        let directPreNote = ''
-        if (flowNode.kind === 'cua' && flowNode.directAction && flowNode.directAction.trim() && bridge.cuaRun) {
-          const directRes = await bridge.cuaRun({
-            action: flowNode.directAction.trim(),
-            params: {
-              targetApp: interpolateTemplate(flowNode.targetApp || '', ctx),
-              goal: interpolateTemplate(flowNode.goal || '', ctx),
-            },
-          })
-          directPreNote = formatNodeOutput(directRes)
-        }
+            const prevCombined = combineUpstreamOutputs(
+              upstreamOutputs,
+              nodeById,
+              flowNode.mergeStrategy || 'markdown-sections',
+              inputValues.input || '',
+            )
 
-        const { sessionId, isShared } = await acquireSession(flowNode.title)
-        try {
-          const fullPrompt = buildNodePrompt(flowNode, workflow, ctx)
-          const res = await bridge.askSession(sessionId, fullPrompt, {
-            onEvent: (ev) => onAgentEvent?.(ev, flowNode, rowIdx),
-            timeoutMs: 10 * 60 * 1000,
-          })
-          if (aborted) throw new Error('RUN_ABORTED')
+            const indexedOutputs: Record<string, string> = { ...allOutputs }
+            executableNodes.forEach((n, idx) => {
+              if (n.id in allOutputs) indexedOutputs[String(idx)] = allOutputs[n.id]
+            })
 
-          const reply = [directPreNote, res.replyText || ''].filter(Boolean).join('\n\n').trim() || '节点执行完成'
+            const ctx: TemplateContext = {
+              input: inputValues.input ?? '',
+              prev: prevCombined,
+              imagePath: options.imagePath ?? inputValues.imagePath ?? '',
+              variables: inputValues,
+              row: rowData,
+              rowIndex: rowIdx,
+              rowTotal: rowIdx !== undefined ? parsedCsv.rows.length : undefined,
+              steps: indexedOutputs,
+              nodes: allOutputs,
+            }
 
-          if (flowNode.kind === 'cua' && flowNode.verifyScreenshot && bridge.captureScreen) {
-            try {
-              const cap = await bridge.captureScreen()
-              if (cap.ok && (cap.dataUrl || cap.savedPath)) {
-                if (rec) {
-                  rec.screenshotDataUrl = cap.dataUrl
-                  rec.screenshotPath = cap.savedPath
-                }
-                latestScreenshot = { dataUrl: cap.dataUrl, savedPath: cap.savedPath }
+            const kindLabel =
+              flowNode.kind === 'cua'
+                ? 'CUA 桌面操作中'
+                : flowNode.kind === 'agent'
+                  ? 'Agent 执行中'
+                  : flowNode.kind === 'app-action'
+                    ? '调用跨应用能力'
+                    : flowNode.kind === 'merge'
+                      ? '汇聚并行结果'
+                      : '等待人工确认'
+            emitState(`${flowNode.title} · ${kindLabel}`)
+
+            // Merge node: deterministic fan-in combining parallel upstream outputs
+            if (flowNode.kind === 'merge') {
+              const merged = combineUpstreamOutputs(
+                upstreamOutputs,
+                nodeById,
+                flowNode.mergeStrategy || 'markdown-sections',
+                prevCombined,
+              )
+              if (rec) {
+                rec.output = merged
+                rec.status = 'done'
+                rec.endedAt = new Date().toISOString()
+                rec.durationMs = Date.now() - stepStartMs
               }
-            } catch {
-              // Screenshot verification is best-effort
+              emitState(`完成 · ${flowNode.title}`)
+              return merged
             }
-          }
 
-          if (rec) {
-            rec.output = reply
-            rec.status = 'done'
-            rec.endedAt = new Date().toISOString()
-            rec.durationMs = Date.now() - stepStartMs
-          }
-          emitState(`完成 · ${flowNode.title}`)
-          return reply
-        } finally {
-          if (isShared) sharedSessionBusy = false
-        }
-      },
-      {
-        signal: abortController.signal,
-        waitIfPaused: waitWhilePaused,
-        onNodeStatus(nodeId, status, meta) {
-          const rec = stepRecordById.get(nodeId)
-          if (!rec) return
-          if (status === 'error') {
-            rec.status = 'failed'
-            rec.error = meta?.error
-            rec.endedAt = new Date().toISOString()
-            rec.durationMs = meta?.durationMs ?? rec.durationMs
-            emitState(`节点失败 · ${rec.stepTitle}`)
-          } else if (status === 'skipped') {
-            rec.status = 'skipped'
-            rec.endedAt = new Date().toISOString()
-            rec.durationMs = meta?.durationMs ?? 0
-          } else if (rec.status !== 'waiting_confirm') {
-            rec.status = mapDagStatusToStepStatus(status)
+            // Confirm breakpoint gate
+            if (flowNode.kind === 'confirm') {
+              if (rec) rec.status = 'waiting_confirm'
+              run.status = 'awaiting_confirm'
+              const stepIndex = Math.max(0, executableNodes.findIndex((n) => n.id === flowNode.id))
+              const prompt = interpolateTemplate(
+                flowNode.confirmPrompt || '请核对上游输出，确认无误后放行继续。',
+                ctx,
+              )
+              pendingConfirm = {
+                runId,
+                stepId: flowNode.id,
+                stepTitle: flowNode.title,
+                stepIndex,
+                totalSteps: executableNodes.length,
+                prompt,
+                prevOutput: prevCombined,
+                screenshotDataUrl: flowNode.showScreenshot !== false ? latestScreenshot.dataUrl : undefined,
+                screenshotPath: flowNode.showScreenshot !== false ? latestScreenshot.savedPath : undefined,
+                rowIndex: rowIdx,
+                rowTotal: rowIdx !== undefined ? parsedCsv.rows.length : undefined,
+              }
+              emitState(`等待人工确认 · ${flowNode.title}`)
+
+              const decision = await new Promise<{ approved: boolean; note?: string; aborted?: boolean }>((resolve) => {
+                confirmResolver = resolve
+              })
+              confirmResolver = null
+              pendingConfirm = null
+
+              if (decision.aborted || aborted) {
+                throw new Error('RUN_ABORTED')
+              }
+              if (!decision.approved) {
+                throw new Error(decision.note?.trim() || '用户在确认断点终止了执行')
+              }
+
+              run.status = 'running'
+              const noteSuffix = decision.note?.trim()
+                ? `\n\n【人工确认备注】\n${decision.note.trim()}`
+                : ''
+              const confirmedOutput = `${prevCombined}${noteSuffix}`.trim() || '已确认放行'
+              if (rec) {
+                rec.output = decision.note?.trim() ? `已放行（备注：${decision.note.trim()}）` : '已人工确认放行'
+                rec.status = 'done'
+                rec.endedAt = new Date().toISOString()
+                rec.durationMs = Date.now() - stepStartMs
+              }
+              emitState(`已放行 · ${flowNode.title}`)
+              return confirmedOutput
+            }
+
+            // Cross-app deterministic capability invocation
+            if (flowNode.kind === 'app-action') {
+              const appId = (flowNode.appId || '').trim()
+              const action = (flowNode.action || '').trim()
+              if (!appId || !action) {
+                throw new Error('跨应用能力节点未指定 appId 或 action')
+              }
+              let parsedParams: unknown = {}
+              const rawJson = (flowNode.paramsJson || '{}').trim()
+              if (rawJson) {
+                try {
+                  parsedParams = JSON.parse(rawJson)
+                } catch (err) {
+                  throw new Error(`参数 JSON 格式错误：${err instanceof Error ? err.message : String(err)}`)
+                }
+              }
+              const interpolated = interpolateJsonValue(parsedParams, ctx)
+              const capRes = await bridge.invokeCapability(appId, action, interpolated)
+              if (!capRes.ok) {
+                throw new Error(capRes.error || `调用 ${appId}.${action} 失败`)
+              }
+              const outText = formatNodeOutput(capRes.result ?? capRes)
+              if (rec) {
+                rec.output = outText
+                rec.status = 'done'
+                rec.endedAt = new Date().toISOString()
+                rec.durationMs = capRes.durationMs ?? Date.now() - stepStartMs
+              }
+              emitState(`完成 · ${flowNode.title}`)
+              return outText
+            }
+
+            // Optional CUA pre-execution confirmation gate controlled by `confirmBeforeCua` setting
+            const hasDirectConfirmParent = incomingKindsByNode.get(flowNode.id)?.has('confirm') ?? false
+            if (flowNode.kind === 'cua' && confirmBeforeCua && !hasDirectConfirmParent) {
+              if (rec) rec.status = 'waiting_confirm'
+              run.status = 'awaiting_confirm'
+              const stepIndex = Math.max(0, executableNodes.findIndex((n) => n.id === flowNode.id))
+              const targetAppLabel = interpolateTemplate(flowNode.targetApp || '当前 macOS 桌面', ctx)
+              const goalPreview = interpolateTemplate(flowNode.goal || flowNode.title, ctx)
+              pendingConfirm = {
+                runId,
+                stepId: flowNode.id,
+                stepTitle: `${flowNode.title}（桌面操作前确认）`,
+                stepIndex,
+                totalSteps: executableNodes.length,
+                prompt: `即将执行桌面操控（CUA）步骤「${flowNode.title}」\n目标软件：${targetAppLabel}\n操作目标：${goalPreview}`,
+                prevOutput: prevCombined,
+                screenshotDataUrl: latestScreenshot.dataUrl,
+                screenshotPath: latestScreenshot.savedPath,
+                rowIndex: rowIdx,
+                rowTotal: rowIdx !== undefined ? parsedCsv.rows.length : undefined,
+              }
+              emitState(`等待确认桌面操作 · ${flowNode.title}`)
+
+              const decision = await new Promise<{ approved: boolean; note?: string; aborted?: boolean }>((resolve) => {
+                confirmResolver = resolve
+              })
+              confirmResolver = null
+              pendingConfirm = null
+
+              if (decision.aborted || aborted) {
+                throw new Error('RUN_ABORTED')
+              }
+              if (!decision.approved) {
+                throw new Error(decision.note?.trim() || '用户取消了桌面操控（CUA）步骤')
+              }
+              run.status = 'running'
+              if (rec) rec.status = 'running'
+              emitState(`已放行桌面操作 · ${flowNode.title}`)
+            }
+
+            // CUA or Agent node -> hidden-tag PTC session (+ optional direct CUA action & verification screenshot)
+            let directPreNote = ''
+            if (flowNode.kind === 'cua' && flowNode.directAction && flowNode.directAction.trim() && bridge.cuaRun) {
+              const directRes = await bridge.cuaRun({
+                action: flowNode.directAction.trim(),
+                params: {
+                  targetApp: interpolateTemplate(flowNode.targetApp || '', ctx),
+                  goal: interpolateTemplate(flowNode.goal || '', ctx),
+                },
+              })
+              directPreNote = formatNodeOutput(directRes)
+            }
+
+            const { sessionId, isShared } = await sessionPool.acquire(flowNode.title)
+            try {
+              const fullPrompt = buildNodePrompt(flowNode, workflow, ctx)
+              const res = await bridge.askSession(sessionId, fullPrompt, {
+                onEvent: (ev) => onAgentEvent?.(ev, flowNode, rowIdx),
+                timeoutMs: 10 * 60 * 1000,
+              })
+              if (aborted) throw new Error('RUN_ABORTED')
+
+              const reply = [directPreNote, res.replyText || ''].filter(Boolean).join('\n\n').trim() || '节点执行完成'
+
+              if (flowNode.kind === 'cua' && flowNode.verifyScreenshot && bridge.captureScreen) {
+                try {
+                  const cap = await bridge.captureScreen()
+                  if (cap.ok && (cap.dataUrl || cap.savedPath)) {
+                    if (rec) {
+                      rec.screenshotDataUrl = cap.dataUrl
+                      rec.screenshotPath = cap.savedPath
+                    }
+                    latestScreenshot = { dataUrl: cap.dataUrl, savedPath: cap.savedPath }
+                  }
+                } catch {
+                  // Screenshot verification is best-effort
+                }
+              }
+
+              if (rec) {
+                rec.output = reply
+                rec.status = 'done'
+                rec.endedAt = new Date().toISOString()
+                rec.durationMs = Date.now() - stepStartMs
+              }
+              emitState(`完成 · ${flowNode.title}`)
+              return reply
+            } finally {
+              sessionPool.release(isShared)
+            }
+          } finally {
+            releaseParallelSlot()
           }
         },
-      },
-    )
+        {
+          signal: abortController.signal,
+          waitIfPaused: waitWhilePaused,
+          onNodeStatus(nodeId, status, meta) {
+            const rec = stepRecordById.get(nodeId)
+            if (!rec) return
+            if (status === 'error') {
+              rec.status = 'failed'
+              rec.error = meta?.error
+              rec.endedAt = new Date().toISOString()
+              rec.durationMs = meta?.durationMs ?? rec.durationMs
+              emitState(`节点失败 · ${rec.stepTitle}`)
+            } else if (status === 'skipped') {
+              rec.status = 'skipped'
+              rec.endedAt = new Date().toISOString()
+              rec.durationMs = meta?.durationMs ?? 0
+            } else if (rec.status !== 'waiting_confirm') {
+              rec.status = mapDagStatusToStepStatus(status)
+            }
+          },
+        },
+      )
 
-    if (dagResult.aborted || aborted) {
-      throw new Error('RUN_ABORTED')
+      if (dagResult.aborted || aborted) {
+        throw new Error('RUN_ABORTED')
+      }
+
+      const firstError = Object.values(dagResult.errors)[0]
+      if (!dagResult.ok || firstError) {
+        throw new Error(firstError || '工作流执行失败')
+      }
+
+      // Collect terminal leaf outputs as the pass final output
+      const hasOutgoing = new Set(workflow.edges.map((e) => e.from))
+      const terminalOutputs = executableNodes
+        .filter((n) => !hasOutgoing.has(n.id) && dagResult.outputs[n.id])
+        .map((n) => dagResult.outputs[n.id])
+
+      if (terminalOutputs.length > 0) {
+        return { output: terminalOutputs.join('\n\n') }
+      }
+      const lastId = [...dagResult.order].reverse().find((id) => id !== 'trigger' && dagResult.outputs[id])
+      return { output: lastId ? dagResult.outputs[lastId] : '' }
+    } finally {
+      await sessionPool.cleanupRowSessions()
     }
-
-    const firstError = Object.values(dagResult.errors)[0]
-    if (!dagResult.ok || firstError) {
-      throw new Error(firstError || '工作流执行失败')
-    }
-
-    // Collect terminal leaf outputs as the pass final output
-    const hasOutgoing = new Set(workflow.edges.map((e) => e.from))
-    const terminalOutputs = executableNodes
-      .filter((n) => !hasOutgoing.has(n.id) && dagResult.outputs[n.id])
-      .map((n) => dagResult.outputs[n.id])
-
-    if (terminalOutputs.length > 0) {
-      return { output: terminalOutputs.join('\n\n') }
-    }
-    const lastId = [...dagResult.order].reverse().find((id) => id !== 'trigger' && dagResult.outputs[id])
-    return { output: lastId ? dagResult.outputs[lastId] : '' }
   }
 
   const promise = (async (): Promise<RunRecord> => {

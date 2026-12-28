@@ -7,6 +7,7 @@
  *   condition-word translation), auto Chinese title/summary/highlights/tags — strictly
  *   use `DSHApp.llm.complete({ role: 'auxiliary', ... })`.
  */
+import { getTargetLanguageInstructionName } from './settings.ts'
 import type {
   GeneratedPaperMetadata,
   LayoutBlock,
@@ -14,6 +15,7 @@ import type {
   PageLayout,
   PaperRecord,
   ReadingMode,
+  TargetLanguageCode,
   TextAlign,
   VlmLayoutRefinement,
   ZoomMode,
@@ -21,13 +23,21 @@ import type {
 
 export const TRANSLATION_JSON_SCHEMA: Record<string, unknown> = {
   name: 'paper_page_translations',
-  strict: false,
+  strict: true,
   schema: {
     type: 'object',
     properties: {
       translations: {
-        type: 'object',
-        additionalProperties: { type: 'string' },
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            text: { type: 'string' },
+          },
+          required: ['id', 'text'],
+          additionalProperties: false,
+        },
       },
     },
     required: ['translations'],
@@ -172,6 +182,19 @@ function extractTranslationEntries(parsed: Record<string, unknown>): {
   hasContainer: boolean
   map: Record<string, string>
 } {
+  if (Array.isArray(parsed.translations)) {
+    const out: Record<string, string> = {}
+    for (const item of parsed.translations) {
+      const rec = asPlainRecord(item)
+      if (!rec) continue
+      const id = typeof rec.id === 'string' ? rec.id.trim() : ''
+      const text = typeof rec.text === 'string' ? rec.text.trim() : ''
+      if (id && text) {
+        out[id] = text
+      }
+    }
+    return { hasContainer: true, map: out }
+  }
   const nested = asPlainRecord(parsed.translations)
   const source = nested ?? parsed
   const out: Record<string, string> = {}
@@ -289,6 +312,7 @@ export async function translatePageBlocksPureLlm(
   page: number,
   blocks: LayoutBlock[],
   signal?: AbortSignal,
+  targetLanguage: TargetLanguageCode = 'zh-CN',
 ): Promise<Record<string, string>> {
   const llm = typeof window !== 'undefined' ? window.DSHApp?.llm : undefined
   if (!llm?.complete) {
@@ -301,19 +325,27 @@ export async function translatePageBlocksPureLlm(
     text: b.text,
   }))
 
+  const langLabel = getTargetLanguageInstructionName(targetLanguage)
+  const isZhTarget = targetLanguage === 'zh-CN' || targetLanguage === 'zh-TW'
+
   const systemPrompt = [
-    '你是一位顶尖的学术论文双语排版翻译专家。请将论文页面中的每个英文内容块准确、精炼地翻译为自然流畅的简体中文。',
+    `你是一位顶尖的学术论文双语排版翻译专家。请将论文页面中的每个内容块准确、精炼地翻译为自然流畅的${langLabel}。`,
     '核心规则：',
-    '1. 严格保留所有块 ID（JSON key 完全一致），不可合并、遗漏或改名。',
+    '1. 严格保留所有块 ID（每个对象中的 `id` 字段与输入完全一致），不可合并、遗漏或改名。',
     '2. **行内公式规范**：段落中的行内变量与简短公式使用标准 KaTeX 语法 `$...$` 包裹（如 `$d_k$`、`$O(n^2)$`、`$\\alpha_i$`），确保语法严格合法、无未闭合括号。',
-    '3. **公式条件词翻译（`kind: "formula"`）**：主公式原图已高清保留，对于 `kind: "formula"` 块，**只翻译其中的英文条件说明词句**（不要重复重写或照抄整条公式与公式编号 `(N)`），将 `where` -> `其中`、`subject to` / `s.t.` -> `约束条件为`、`otherwise` -> `否则`、`for all` -> `对任意`、`such that` -> `满足`、`if` -> `若`、`when` -> `当`。若公式块只含公式本身、公式编号或孤立连接词（如单独的 `where,`）而没有真正的解释性条件 prose，请直接返回空字符串 `""`。',
-    '4. **表格标题（`kind: "caption"`）**：自然翻译 `Table N:` / `Figure N:` / `Table N |` 为 `表 N：` / `图 N：`，保留模型名与指标缩写（BLEU, PPL, FLOPs）。',
+    isZhTarget
+      ? '3. **公式条件词翻译（`kind: "formula"`）**：主公式原图已高清保留，对于 `kind: "formula"` 块，**只翻译其中的英文条件说明词句**（不要重复重写或照抄整条公式与公式编号 `(N)`），将 `where` -> `其中`、`subject to` / `s.t.` -> `约束条件为`、`otherwise` -> `否则`、`for all` -> `对任意`、`such that` -> `满足`、`if` -> `若`、`when` -> `当`。若公式块只含公式本身、公式编号或孤立连接词（如单独的 `where,`）而没有真正的解释性条件 prose，请直接返回空字符串 `""`。'
+      : `3. **公式条件词翻译（\`kind: "formula"\`）**：主公式原图已高清保留，对于 \`kind: "formula"\` 块，只翻译其中的条件说明词句为${langLabel}（不要重复重写整条公式与公式编号 \`(N)\`）；若无实质性条件说明则返回空字符串 \`""\`。`,
+    isZhTarget
+      ? '4. **表格标题（`kind: "caption"`）**：自然翻译 `Table N:` / `Figure N:` / `Table N |` 为 `表 N：` / `图 N：`，保留模型名与指标缩写（BLEU, PPL, FLOPs）。'
+      : `4. **表格/图表标题（\`kind: "caption"\`）**：自然翻译为${langLabel}，保留编号、模型名与指标缩写（BLEU, PPL, FLOPs）。`,
     '5. 专业术语保持学术规范，常见模型/框架名（Transformer, Attention, LayerNorm, LoRA）保留英文原名；译文紧凑精炼贴合原栏宽。',
-    '6. 仅输出合法 JSON：`{"translations": {"<blockId>": "中文译文", ...}}`，严禁输出任何多余文字。',
+    `6. 仅输出合法 JSON：{"translations": [{"id": "<blockId>", "text": "${langLabel}译文"}]}，严禁输出任何多余文字。`,
   ].join('\n')
 
   const userPrompt = [
     `论文标题：${paperTitle}`,
+    `目标语言：${langLabel} (${targetLanguage})`,
     `当前页码：第 ${page} 页`,
     '待翻译块 JSON：',
     JSON.stringify(payload),
@@ -345,8 +377,12 @@ export async function translatePageBlocksPureLlm(
   for (const [id, text] of Object.entries(map)) {
     const blk = blockById.get(id)
     if (blk && blk.kind === 'formula') {
-      const cleanNote = sanitizeFormulaConditionNote(text, blk.text)
-      if (cleanNote) sanitized[id] = cleanNote
+      if (isZhTarget) {
+        const cleanNote = sanitizeFormulaConditionNote(text, blk.text)
+        if (cleanNote) sanitized[id] = cleanNote
+      } else if (text.trim() && !UNICODE_MATH_SURROGATE_RE.test(text) && !STANDALONE_EQ_NUMBER_RE.test(text)) {
+        sanitized[id] = text.trim()
+      }
     } else {
       sanitized[id] = text
     }
@@ -454,10 +490,13 @@ export interface VlmLayoutAssistResult {
 }
 
 const AUXILIARY_ROLE_KEY = '__role:auxiliary__'
-const MAX_VLM_FALLBACK_PROBES = 4
+const MAX_VLM_FALLBACK_PROBES = 2
 const MODELS_CATALOG_CACHE_TTL_MS = 60_000
+const VLM_MODEL_ERROR_COOLDOWN_MS = 120_000
 
 const vlmCapabilityByModel = new Map<string, VlmCapabilityState>()
+const vlmModelErrorUntil = new Map<string, number>()
+const vlmFailedPageKeys = new Set<string>()
 let resolvedVisionModel: VlmModelChoice | null | undefined = undefined
 let resolvedVisionUsesAuxiliaryRole = false
 let vlmAllUnsupported = false
@@ -482,6 +521,8 @@ export function getVlmCapabilityState(modelKey?: string): VlmCapabilityState {
 
 export function resetVlmCapabilityCache(): void {
   vlmCapabilityByModel.clear()
+  vlmModelErrorUntil.clear()
+  vlmFailedPageKeys.clear()
   resolvedVisionModel = undefined
   resolvedVisionUsesAuxiliaryRole = false
   vlmAllUnsupported = false
@@ -862,7 +903,12 @@ export async function refinePageLayoutWithVlmDetailed(
   }
 
   const { page, paperTitle, layout, pageImageDataUrl, signal } = opts
-  const timeoutMs = opts.timeoutMs ?? 20000
+  const pageFailureKey = `${paperTitle}::${page}`
+  if (vlmFailedPageKeys.has(pageFailureKey)) {
+    return { refinement: null, status: 'error' }
+  }
+
+  const timeoutMs = opts.timeoutMs ?? 12000
   const timeoutCtrl = new AbortController()
   let timer: ReturnType<typeof setTimeout> | null = null
 
@@ -944,6 +990,12 @@ export async function refinePageLayoutWithVlmDetailed(
       label?: string
     }): Promise<VlmLayoutAssistResult> => {
       if (timeoutCtrl.signal.aborted) {
+        vlmFailedPageKeys.add(pageFailureKey)
+        return { refinement: null, status: 'error', modelName: target.model?.model ?? target.label }
+      }
+      const cooldownUntil = vlmModelErrorUntil.get(target.key)
+      if (cooldownUntil && Date.now() < cooldownUntil) {
+        vlmFailedPageKeys.add(pageFailureKey)
         return { refinement: null, status: 'error', modelName: target.model?.model ?? target.label }
       }
       try {
@@ -970,6 +1022,9 @@ export async function refinePageLayoutWithVlmDetailed(
           return { refinement: null, status: 'unsupported', modelName }
         }
 
+        vlmModelErrorUntil.delete(target.key)
+        vlmModelErrorUntil.delete(actualKey)
+        vlmFailedPageKeys.delete(pageFailureKey)
         vlmCapabilityByModel.set(target.key, 'supported')
         vlmCapabilityByModel.set(actualKey, 'supported')
         if (target.useAuxiliaryRole) {
@@ -995,6 +1050,8 @@ export async function refinePageLayoutWithVlmDetailed(
           vlmCapabilityByModel.set(target.key, 'unsupported')
           return { refinement: null, status: 'unsupported', modelName }
         }
+        vlmModelErrorUntil.set(target.key, Date.now() + VLM_MODEL_ERROR_COOLDOWN_MS)
+        vlmFailedPageKeys.add(pageFailureKey)
         return { refinement: null, status: 'error', modelName }
       }
     }

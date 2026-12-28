@@ -83,6 +83,35 @@ import {
 const STUDIO_W = 760
 const STUDIO_H = 520
 
+interface SnapPilotAppSettings {
+  saveDir: string
+  defaultCaptureMode: 'region' | 'screen'
+  autoCopyClipboard: boolean
+  pinOpacity: number
+}
+
+const DEFAULT_SNAP_SETTINGS: SnapPilotAppSettings = {
+  saveDir: '',
+  defaultCaptureMode: 'region',
+  autoCopyClipboard: true,
+  pinOpacity: 100,
+}
+
+function parseSnapSettings(raw: Record<string, unknown> | undefined): SnapPilotAppSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SNAP_SETTINGS }
+  const saveDir = typeof raw.saveDir === 'string' ? raw.saveDir.trim() : ''
+  const defaultCaptureMode: 'region' | 'screen' =
+    raw.defaultCaptureMode === 'fullscreen' || raw.defaultCaptureMode === 'screen'
+      ? 'screen'
+      : 'region'
+  const autoCopyClipboard =
+    typeof raw.autoCopyClipboard === 'boolean' ? raw.autoCopyClipboard : true
+  const rawOpacity = Number(raw.pinOpacity)
+  const pinOpacity =
+    Number.isFinite(rawOpacity) ? Math.max(50, Math.min(100, Math.round(rawOpacity))) : 100
+  return { saveDir, defaultCaptureMode, autoCopyClipboard, pinOpacity }
+}
+
 const TOOLBAR_ANNOTATION_TOOLS: ReadonlyArray<{
   id: AnnotationTool
   label: string
@@ -208,6 +237,7 @@ export function SnapPilotApp() {
   const promptInputRef = useRef<HTMLInputElement | null>(null)
   const ephemeralSessionIdRef = useRef<string | null>(null)
   const captureRef = useRef<EphemeralCapture | null>(null)
+  const appSettingsRef = useRef<SnapPilotAppSettings>({ ...DEFAULT_SNAP_SETTINGS })
   const toastTimerRef = useRef<number | null>(null)
   const opacityHudTimerRef = useRef<number | null>(null)
 
@@ -253,7 +283,34 @@ export function SnapPilotApp() {
   useEffect(() => {
     initGenuiAssetBase()
     void refreshPluginActions()
+
+    let alive = true
+    let unsubSettings: (() => void) | undefined
+
+    void (async () => {
+      try {
+        const raw = await window.DSHApp?.settings?.get?.()
+        if (alive && raw) {
+          appSettingsRef.current = parseSnapSettings(raw)
+        }
+      } catch {
+        // ignore outside Bridge
+      }
+    })()
+
+    if (typeof window.DSHApp?.settings?.onChange === 'function') {
+      try {
+        unsubSettings = window.DSHApp.settings.onChange((values) => {
+          appSettingsRef.current = parseSnapSettings(values)
+        })
+      } catch {
+        // ignore
+      }
+    }
+
     return () => {
+      alive = false
+      unsubSettings?.()
       disposeEphemeralSession()
     }
   }, [refreshPluginActions, disposeEphemeralSession])
@@ -344,6 +401,9 @@ export function SnapPilotApp() {
           height: res.height,
           savedPath: res.savedPath,
         })
+        if (appSettingsRef.current.autoCopyClipboard) {
+          void copyPngToClipboard(loaded.dataUrl).catch(() => {})
+        }
         if (pinMode || opts?.resizeToFit) {
           const sz = computeStudioWindowSize(loaded.width, loaded.height)
           requestWindowResize(sz.width, sz.height)
@@ -424,23 +484,39 @@ export function SnapPilotApp() {
       if (captureParam === 'latest') {
         const latest = await loadPreCapturedLatest()
         if (latest) {
-          await loadNewImage({
+          const loaded = await loadNewImage({
             dataUrl: latest.dataUrl,
             source: latest.mode,
             width: latest.width,
             height: latest.height,
             savedPath: latest.savedPath,
           })
+          if (appSettingsRef.current.autoCopyClipboard) {
+            void copyPngToClipboard(loaded.dataUrl).catch(() => {})
+          }
           setBootLoading(false)
           return
         }
         setBootLoading(false)
       }
 
-      // Direct fallback open without `?capture=latest`: immediately start native region capture
+      // Load settings first so defaultCaptureMode is honored on direct open
+      try {
+        const rawSettings = await window.DSHApp?.settings?.get?.()
+        if (rawSettings) {
+          appSettingsRef.current = parseSnapSettings(rawSettings)
+        }
+      } catch {
+        // ignore
+      }
+
+      // Direct fallback open without `?capture=latest`: immediately start native capture
       // (quietly closing if user cancels with Esc), unless running outside DSH Bridge.
       if (window.DSHApp?.capture?.screen) {
-        await handleScreenCapture('region', { closeOnCancel: true, resizeToFit: true })
+        await handleScreenCapture(appSettingsRef.current.defaultCaptureMode, {
+          closeOnCancel: true,
+          resizeToFit: true,
+        })
       }
       setBootLoading(false)
     })()
@@ -588,6 +664,7 @@ export function SnapPilotApp() {
     const saved = await savePngWithDialog(
       exported?.dataUrl || cap.dataUrl,
       `${cap.title.replace(/[\\/:*?"<>|]/g, '_')}.png`,
+      appSettingsRef.current.saveDir,
     )
     if (saved) showToast('已保存截图 PNG')
   }, [showToast])
@@ -600,7 +677,8 @@ export function SnapPilotApp() {
     const width = exported?.width || cap.width
     const height = exported?.height || cap.height
     const size = computePinStickerSize(width, height)
-    setPinMode({ dataUrl, width, height, opacity: 1, showOpacityHud: false })
+    const initialOpacity = Math.max(0.5, Math.min(1, appSettingsRef.current.pinOpacity / 100))
+    setPinMode({ dataUrl, width, height, opacity: initialOpacity, showOpacityHud: false })
     requestWindowResize(size.width, size.height)
   }, [])
 
@@ -720,7 +798,7 @@ export function SnapPilotApp() {
 
       try {
         if (actionId === 'ocr') {
-          const text = await runVisionOcr(prepared.pngDataUrl)
+          const text = await runVisionOcr(prepared.pngDataUrl, prepared.imagePath)
           setCapture((prev) => (prev ? { ...prev, ocrText: text } : prev))
           setResult({
             id: resId,
@@ -884,6 +962,7 @@ export function SnapPilotApp() {
       const saved = await saveCsvWithDialog(
         csv,
         `${(table.title || 'table').replace(/[\\/:*?"<>|]/g, '_')}.csv`,
+        appSettingsRef.current.saveDir,
       )
       if (saved) showToast('已导出 CSV 文件')
     },
@@ -898,7 +977,7 @@ export function SnapPilotApp() {
       { mode?: 'region' | 'screen' | 'latest'; action?: string; prompt?: string },
       Record<string, unknown>
     >('captureAndAnalyze', async (input) => {
-      const mode = input?.mode || 'region'
+      const mode = input?.mode || appSettingsRef.current.defaultCaptureMode
       const action = (input?.action || 'ocr') as BuiltinQuickActionId | 'prompt'
       let target = captureRef.current
       if (mode === 'region' || mode === 'screen') {

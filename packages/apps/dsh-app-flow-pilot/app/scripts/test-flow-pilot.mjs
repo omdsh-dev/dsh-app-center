@@ -43,7 +43,7 @@ import {
   normalizeGeneratedWorkflow,
 } from '../src/recipes.ts'
 import { startWorkflowRun } from '../src/runner.ts'
-import { migrateLoadedWorkflows } from '../src/storage.ts'
+import { migrateLoadedWorkflows, pruneRunHistoryByRetentionDays } from '../src/storage.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const APP_ROOT = resolve(__dirname, '..')
@@ -570,6 +570,134 @@ describe('Parallel DAG Runner state machine', () => {
     assert.equal(retry.status, 'completed')
     assert.deepEqual(invokedNames, ['乙'])
     assert.deepEqual(retry.batchRows.map((r) => r.status), ['done', 'done', 'done'])
+  })
+
+  it('isolates CSV batch sessions per row, deletes completed row sessions, and honors maxParallelNodes & confirmBeforeCua settings', async () => {
+    const createdSessions = []
+    const deletedSessions = []
+    const askSessions = []
+
+    const batchWf = {
+      id: 'wf-batch-clean-sessions',
+      name: '批量隔离会话测试',
+      batch: { enabled: true, csvText: '客户\n甲公司\n乙公司\n丙公司' },
+      steps: [
+        { id: 'a1', type: 'agent', title: '处理客户', enabled: true, prompt: '处理 {{row.客户}}' },
+        { id: 'a2', type: 'agent', title: '生成回执', enabled: true, prompt: '总结 {{prev}}' },
+      ],
+    }
+
+    let seq = 0
+    const batchRes = await startWorkflowRun({
+      workflow: batchWf,
+      trigger: 'manual',
+      bridge: {
+        async createSession(opts) {
+          seq += 1
+          const sessionId = `row-sess-${seq}`
+          createdSessions.push({ sessionId, ...opts })
+          return { sessionId }
+        },
+        async askSession(sessionId, prompt) {
+          askSessions.push({ sessionId, prompt })
+          return { replyText: `ok:${sessionId}` }
+        },
+        async cancelSession() {},
+        async deleteSession(sessionId) {
+          deletedSessions.push(sessionId)
+        },
+        async invokeCapability() {
+          return { ok: true }
+        },
+      },
+    }).promise
+
+    assert.equal(batchRes.status, 'completed')
+    assert.equal(createdSessions.length, 3, 'each CSV batch row must get its own clean session')
+    assert.match(createdSessions[0].scopeKey, /:row:0$/)
+    assert.match(createdSessions[1].scopeKey, /:row:1$/)
+    assert.match(createdSessions[2].scopeKey, /:row:2$/)
+    assert.deepEqual(deletedSessions, ['row-sess-1', 'row-sess-2', 'row-sess-3'])
+    // Steps within the same row still share that row's session
+    assert.equal(askSessions[0].sessionId, 'row-sess-1')
+    assert.equal(askSessions[1].sessionId, 'row-sess-1')
+    assert.equal(askSessions[2].sessionId, 'row-sess-2')
+    assert.equal(askSessions[4].sessionId, 'row-sess-3')
+
+    // Verify `maxParallelNodes: 1` caps parallel branches cleanly
+    let activeNow = 0
+    let maxSeen = 0
+    const parWf = {
+      id: 'wf-max-par-1',
+      name: '并行上限测试',
+      nodes: [
+        { id: 'trigger', kind: 'trigger', title: '入口', enabled: true },
+        { id: 'b1', kind: 'app-action', title: 'B1', enabled: true, appId: 'm', action: 'x', paramsJson: '{}' },
+        { id: 'b2', kind: 'app-action', title: 'B2', enabled: true, appId: 'm', action: 'y', paramsJson: '{}' },
+      ],
+      edges: [
+        { id: 'e1', from: 'trigger', to: 'b1' },
+        { id: 'e2', from: 'trigger', to: 'b2' },
+      ],
+    }
+    const parRes = await startWorkflowRun({
+      workflow: parWf,
+      trigger: 'manual',
+      settings: { maxParallelNodes: 1 },
+      bridge: {
+        async createSession() { return { sessionId: 's' } },
+        async askSession() { return { replyText: '' } },
+        async cancelSession() {},
+        async invokeCapability() {
+          activeNow += 1
+          if (activeNow > maxSeen) maxSeen = activeNow
+          await new Promise((r) => setTimeout(r, 20))
+          activeNow -= 1
+          return { ok: true, result: 'ok' }
+        },
+      },
+    }).promise
+    assert.equal(parRes.status, 'completed')
+    assert.equal(maxSeen, 1, 'maxParallelNodes: 1 must cap concurrent branch execution to 1')
+
+    // Verify `confirmBeforeCua: true` pauses before CUA node
+    let sawCuaConfirm = false
+    const cuaCtrl = startWorkflowRun({
+      workflow: {
+        id: 'wf-cua-confirm',
+        name: 'CUA 前确认测试',
+        steps: [{ id: 'c1', type: 'cua', title: '点击提交', enabled: true, targetApp: 'Chrome', goal: '点击确认' }],
+      },
+      trigger: 'manual',
+      settings: { confirmBeforeCua: true },
+      bridge: {
+        async createSession() { return { sessionId: 'cua-s1' } },
+        async askSession() { return { replyText: 'cua done' } },
+        async cancelSession() {},
+        async invokeCapability() { return { ok: true } },
+      },
+      onLiveSnapshot(snap) {
+        if (snap.status === 'awaiting_confirm' && !sawCuaConfirm) {
+          sawCuaConfirm = true
+          queueMicrotask(() => cuaCtrl.approve())
+        }
+      },
+    })
+    const cuaRes = await cuaCtrl.promise
+    assert.equal(sawCuaConfirm, true)
+    assert.equal(cuaRes.status, 'completed')
+
+    // Verify retention pruning helper
+    const nowMs = Date.parse('2026-06-20T00:00:00Z')
+    const pruned = pruneRunHistoryByRetentionDays(
+      [
+        { id: 'new', workflowId: 'w', workflowName: 'w', status: 'completed', trigger: 'manual', inputValues: {}, startedAt: '2026-06-15T00:00:00Z', steps: [] },
+        { id: 'old', workflowId: 'w', workflowName: 'w', status: 'completed', trigger: 'manual', inputValues: {}, startedAt: '2026-05-01T00:00:00Z', steps: [] },
+      ],
+      14,
+      nowMs,
+    )
+    assert.deepEqual(pruned.map((r) => r.id), ['new'])
   })
 })
 

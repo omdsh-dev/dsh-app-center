@@ -43,6 +43,33 @@ import type { ComposerTarget, IslandMode, LiveSession, PeekNotice } from './type
 import { useLiveSessions } from './use-live-sessions'
 
 type ExpandedTab = 'active' | 'visible'
+type DockPosition = 'top-center' | 'top-right' | 'bottom-right'
+
+function applyDockPosition(dock: DockPosition, width: number, height: number): void {
+  const setPos = window.dshFloating?.setPosition
+  if (typeof setPos !== 'function' || typeof window.screen === 'undefined') return
+  const scr = window.screen as Screen & { availLeft?: number; availTop?: number }
+  const left = typeof scr.availLeft === 'number' ? scr.availLeft : 0
+  const top = typeof scr.availTop === 'number' ? scr.availTop : 0
+  const availW = scr.availWidth || 1440
+  const availH = scr.availHeight || 900
+  const margin = 18
+
+  let x = left + Math.round((availW - width) / 2)
+  let y = top + margin
+  if (dock === 'top-right') {
+    x = left + Math.max(margin, availW - width - margin)
+    y = top + margin
+  } else if (dock === 'bottom-right') {
+    x = left + Math.max(margin, availW - width - margin)
+    y = top + Math.max(margin, availH - height - margin)
+  }
+  try {
+    setPos(x, y)
+  } catch {
+    // ignore
+  }
+}
 
 function requestFloatingResize(width: number, height: number): void {
   try {
@@ -83,6 +110,8 @@ export function FloatingIslandApp() {
   const [tab, setTab] = useState<ExpandedTab>(
     initialSettings.filter === 'visible' ? 'visible' : 'active',
   )
+  const [onlyActiveSessions, setOnlyActiveSessions] = useState(false)
+  const [dockPosition, setDockPosition] = useState<DockPosition>('top-center')
   const [selectedModel, setSelectedModel] = useState<DuiModelSelection | null>(
     initialSettings.selectedModel,
   )
@@ -162,8 +191,60 @@ export function FloatingIslandApp() {
     return () => window.clearInterval(timer)
   }, [state.mode])
 
-  // Cross-window settings sync
+  // Cross-window localStorage settings sync + DSHApp.settings wiring (`autoCollapseSec`, `dockPosition`, `onlyActiveSessions`)
   useEffect(() => {
+    let alive = true
+    let unsubSettings: (() => void) | undefined
+
+    const applyHostSettings = (raw: Record<string, unknown> | undefined, reposition: boolean) => {
+      if (!raw || typeof raw !== 'object') return
+      if (typeof raw.autoCollapseSec === 'number' && Number.isFinite(raw.autoCollapseSec)) {
+        const ms = Math.max(3, Math.min(60, Math.round(raw.autoCollapseSec))) * 1000
+        dispatch({ type: 'SET_AUTO_COLLAPSE_MS', ms, nowMs: Date.now() })
+        saveSettings({ autoCollapseMs: ms })
+      }
+      if (
+        raw.dockPosition === 'top-center' ||
+        raw.dockPosition === 'top-right' ||
+        raw.dockPosition === 'bottom-right'
+      ) {
+        setDockPosition(raw.dockPosition)
+        if (reposition) {
+          const dims = lastDimsRef.current ?? getIslandDimensions(stateRef.current.mode, 0)
+          applyDockPosition(raw.dockPosition, dims.width, dims.height)
+        }
+      }
+      if (typeof raw.onlyActiveSessions === 'boolean') {
+        setOnlyActiveSessions(raw.onlyActiveSessions)
+        if (raw.onlyActiveSessions) {
+          setTab('active')
+          saveSettings({ filter: 'active' })
+        }
+      }
+    }
+
+    void (async () => {
+      try {
+        const raw = await window.DSHApp?.settings?.get?.()
+        if (alive && raw) {
+          applyHostSettings(raw, false)
+        }
+      } catch {
+        // ignore outside Bridge
+      }
+    })()
+
+    if (typeof window.DSHApp?.settings?.onChange === 'function') {
+      try {
+        unsubSettings = window.DSHApp.settings.onChange((values, meta) => {
+          const dockChanged = Array.isArray(meta?.changedKeys) && meta.changedKeys.includes('dockPosition')
+          applyHostSettings(values, dockChanged)
+        })
+      } catch {
+        // ignore
+      }
+    }
+
     const onStorage = (ev: StorageEvent) => {
       if (ev.key !== SETTINGS_STORAGE_KEY) return
       const next = loadSettings()
@@ -172,7 +253,11 @@ export function FloatingIslandApp() {
       setSelectedWorkspace(next.selectedWorkspace)
     }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    return () => {
+      alive = false
+      unsubSettings?.()
+      window.removeEventListener('storage', onStorage)
+    }
   }, [])
 
   // Escape collapses expanded/peek -> compact, and closes floating window when already compact
@@ -294,12 +379,14 @@ export function FloatingIslandApp() {
     state.autoCollapseMs > 0 ? Math.max(0, Math.min(1, peekRemainingMs / state.autoCollapseMs)) : 0
   const peekSecLeft = Math.ceil(peekRemainingMs / 1000)
 
-  const expandedList = tab === 'active' ? activeSessions : recentVisibleSessions
+  const effectiveTab: ExpandedTab = onlyActiveSessions ? 'active' : tab
+  const expandedList = effectiveTab === 'active' ? activeSessions : recentVisibleSessions
 
   return (
     <div
       className="li-island-frame dui-root"
       data-mode={state.mode}
+      data-dock={dockPosition}
       onMouseEnter={() => dispatch({ type: 'POINTER_ENTER', nowMs: Date.now() })}
       onMouseLeave={() => dispatch({ type: 'POINTER_LEAVE', nowMs: Date.now() })}
     >
@@ -613,32 +700,34 @@ export function FloatingIslandApp() {
             </div>
 
             <div className="li-exp-head-right">
-              <div className="li-seg li-seg-xs" role="tablist" aria-label="会话范围">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'active'}
-                  className={`li-seg-btn dui-num ${tab === 'active' ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setTab('active')
-                    saveSettings({ filter: 'active' })
-                  }}
-                >
-                  运行中
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'visible'}
-                  className={`li-seg-btn dui-num ${tab === 'visible' ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setTab('visible')
-                    saveSettings({ filter: 'visible' })
-                  }}
-                >
-                  最近
-                </button>
-              </div>
+              {!onlyActiveSessions && (
+                <div className="li-seg li-seg-xs" role="tablist" aria-label="会话范围">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={effectiveTab === 'active'}
+                    className={`li-seg-btn dui-num ${effectiveTab === 'active' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setTab('active')
+                      saveSettings({ filter: 'active' })
+                    }}
+                  >
+                    运行中
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={effectiveTab === 'visible'}
+                    className={`li-seg-btn dui-num ${effectiveTab === 'visible' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setTab('visible')
+                      saveSettings({ filter: 'visible' })
+                    }}
+                  >
+                    最近
+                  </button>
+                </div>
+              )}
 
               <button
                 type="button"
@@ -677,8 +766,8 @@ export function FloatingIslandApp() {
               <div className="li-empty">正在同步 DSH 会话…</div>
             ) : expandedList.length === 0 ? (
               <div className="li-empty">
-                <span>{tab === 'active' ? '当前无运行中的会话' : '暂无最近会话'}</span>
-                {tab === 'active' && recentVisibleSessions.length > 0 && (
+                <span>{effectiveTab === 'active' ? '当前无运行中的会话' : '暂无最近会话'}</span>
+                {effectiveTab === 'active' && !onlyActiveSessions && recentVisibleSessions.length > 0 && (
                   <button
                     type="button"
                     className="li-text-btn"

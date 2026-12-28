@@ -4,7 +4,7 @@ const plugin = defineAppPluginHost({
   packageName: "dsh-app-live-island",
   appId: "live-island",
   appDir: new URL('./app', import.meta.url),
-  version: "1.1.1",
+  version: "1.2.0",
   name: "执行悬浮窗",
 })
 

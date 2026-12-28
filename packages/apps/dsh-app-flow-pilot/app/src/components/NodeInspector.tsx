@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react'
+import { UiSelect, type UiSelectOption } from '@deepseek-ai/dsh-app-ui'
 import type { DshExposedCapability } from '../env.d.ts'
 import type { CuaSafetyLevel, FlowNode, FlowNodeKind, MergeStrategy } from '../types.ts'
 import {
@@ -54,6 +55,26 @@ const AGENT_TOOL_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'Python', label: '数据处理' },
   { id: 'MCP', label: '扩展工具' },
   { id: 'Web', label: '网页检索' },
+]
+
+const NODE_KIND_SELECT_OPTIONS: readonly UiSelectOption[] = [
+  { value: 'cua', label: '操作桌面应用' },
+  { value: 'agent', label: 'AI 处理' },
+  { value: 'app-action', label: '调用已装应用' },
+  { value: 'confirm', label: '人工确认' },
+  { value: 'merge', label: '汇总结果' },
+]
+
+const CUA_SAFETY_OPTIONS: readonly UiSelectOption[] = [
+  { value: 'readonly', label: '仅查看不修改' },
+  { value: 'standard', label: '常规操作' },
+  { value: 'careful', label: '谨慎核对' },
+]
+
+const MERGE_STRATEGY_OPTIONS: readonly UiSelectOption[] = [
+  { value: 'markdown-sections', label: '按步骤标题分段（推荐）' },
+  { value: 'concat', label: '直接按顺序拼接' },
+  { value: 'json-map', label: '结构化汇总' },
 ]
 
 function NodeKindIcon({ kind }: { kind: FlowNodeKind }) {
@@ -130,6 +151,25 @@ export function NodeInspector({
       required: reqSet.has(key),
     }))
   }, [selectedCapability])
+
+  const capabilitySelectOptions = useMemo<UiSelectOption[]>(() => {
+    const opts: UiSelectOption[] = capabilities.map((cap) => ({
+      value: `${cap.appId}::${cap.action}`,
+      label: `${cap.appName} / ${cap.title || cap.action}`,
+      description: cap.description,
+    }))
+    if (
+      node.appId &&
+      node.action &&
+      !capabilities.some((c) => c.appId === node.appId && c.action === node.action)
+    ) {
+      opts.push({
+        value: `${node.appId}::${node.action}`,
+        label: `${node.appId}.${node.action}`,
+      })
+    }
+    return opts
+  }, [capabilities, node.action, node.appId])
 
   const handleSelectCapability = (compositeKey: string) => {
     const [appId, action] = compositeKey.split('::')
@@ -211,22 +251,19 @@ export function NodeInspector({
         </label>
 
         {node.kind !== 'trigger' && (
-          <label className="fp-field">
+          <div className="fp-field">
             <span className="fp-field-label">
               <span className="fp-field-label-text">步骤类型</span>
             </span>
-            <select
-              className="fp-select"
+            <UiSelect
+              fullWidth
+              size="sm"
+              ariaLabel="步骤类型"
               value={node.kind}
-              onChange={(e) => onChange({ kind: e.target.value as FlowNodeKind })}
-            >
-              <option value="cua">操作桌面应用</option>
-              <option value="agent">AI 处理</option>
-              <option value="app-action">调用已装应用</option>
-              <option value="confirm">人工确认</option>
-              <option value="merge">汇总结果</option>
-            </select>
-          </label>
+              options={NODE_KIND_SELECT_OPTIONS}
+              onChange={(val) => onChange({ kind: val as FlowNodeKind })}
+            />
+          </div>
         )}
 
         {upstreamNodes.length > 0 && node.kind !== 'trigger' && (
@@ -262,20 +299,19 @@ export function NodeInspector({
               />
             </label>
 
-            <label className="fp-field">
+            <div className="fp-field">
               <span className="fp-field-label">
                 <span className="fp-field-label-text">操作谨慎度</span>
               </span>
-              <select
-                className="fp-select"
+              <UiSelect
+                fullWidth
+                size="sm"
+                ariaLabel="操作谨慎度"
                 value={node.safetyLevel || 'standard'}
-                onChange={(e) => onChange({ safetyLevel: e.target.value as CuaSafetyLevel })}
-              >
-                <option value="readonly">仅查看不修改</option>
-                <option value="standard">常规操作</option>
-                <option value="careful">谨慎核对</option>
-              </select>
-            </label>
+                options={CUA_SAFETY_OPTIONS}
+                onChange={(val) => onChange({ safetyLevel: val as CuaSafetyLevel })}
+              />
+            </div>
 
             <label className="fp-field">
               <span className="fp-field-label">
@@ -342,30 +378,20 @@ export function NodeInspector({
 
         {node.kind === 'app-action' && (
           <>
-            <label className="fp-field">
+            <div className="fp-field">
               <span className="fp-field-label">
                 <span className="fp-field-label-text">选择要调用的应用功能</span>
               </span>
-              <select
-                className="fp-select"
+              <UiSelect
+                fullWidth
+                size="sm"
+                ariaLabel="选择要调用的应用功能"
+                placeholder="-- 请选择应用功能 --"
                 value={node.appId && node.action ? `${node.appId}::${node.action}` : ''}
-                onChange={(e) => handleSelectCapability(e.target.value)}
-              >
-                <option value="">-- 请选择应用功能 --</option>
-                {capabilities.map((cap) => (
-                  <option key={`${cap.appId}::${cap.action}`} value={`${cap.appId}::${cap.action}`}>
-                    {cap.appName} / {cap.title || cap.action}
-                  </option>
-                ))}
-                {node.appId &&
-                  node.action &&
-                  !capabilities.some((c) => c.appId === node.appId && c.action === node.action) && (
-                    <option value={`${node.appId}::${node.action}`}>
-                      {node.appId}.{node.action}
-                    </option>
-                  )}
-              </select>
-            </label>
+                options={capabilitySelectOptions}
+                onChange={handleSelectCapability}
+              />
+            </div>
 
             {selectedCapability && (
               <div className="fp-cap-meta">
@@ -426,20 +452,19 @@ export function NodeInspector({
         )}
 
         {node.kind === 'merge' && (
-          <label className="fp-field">
+          <div className="fp-field">
             <span className="fp-field-label">
               <span className="fp-field-label-text">结果合并方式</span>
             </span>
-            <select
-              className="fp-select"
+            <UiSelect
+              fullWidth
+              size="sm"
+              ariaLabel="结果合并方式"
               value={node.mergeStrategy || 'markdown-sections'}
-              onChange={(e) => onChange({ mergeStrategy: e.target.value as MergeStrategy })}
-            >
-              <option value="markdown-sections">按步骤标题分段（推荐）</option>
-              <option value="concat">直接按顺序拼接</option>
-              <option value="json-map">结构化汇总</option>
-            </select>
-          </label>
+              options={MERGE_STRATEGY_OPTIONS}
+              onChange={(val) => onChange({ mergeStrategy: val as MergeStrategy })}
+            />
+          </div>
         )}
 
         {/* Quick Step Additions */}

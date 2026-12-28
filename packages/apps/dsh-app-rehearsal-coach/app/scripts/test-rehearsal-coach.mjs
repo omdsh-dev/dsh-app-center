@@ -32,7 +32,16 @@ import {
   updateCoveredTalkingPoints,
 } from '../src/analytics.ts'
 import { buildCoachSystemPrompt } from '../src/coach-engine.ts'
-import { parseDocxBytes, parsePptxBytes } from '../src/pptx-parser.ts'
+import {
+  ocrPagesToSlides,
+  parseDocxBytes,
+  parseDocumentPreferringOcr,
+  parsePptxBytes,
+} from '../src/pptx-parser.ts'
+import {
+  normalizeCoachAppSettings,
+  speechThresholdFromSensitivity,
+} from '../src/storage.ts'
 import {
   cloneStarterDemoProjects,
   createProjectFromDraft,
@@ -625,4 +634,111 @@ test('project-based model seeds 3 built-in starter demos and supports create, se
   const latest = getLatestSessionForProject(customProj, [scoredSession])
   assert.equal(latest?.scorecard?.overallScore, 89)
   assert.equal(getLatestSessionForProject(demos[1], [scoredSession]), null)
+})
+
+test('parseDocumentPreferringOcr prefers DSHApp.ocr.recognize with rich_layout_recognition and falls back cleanly', async () => {
+  const calls = []
+  const mockOcr = {
+    async recognize(opts) {
+      calls.push(opts)
+      return {
+        ok: true,
+        purpose: opts.purpose || 'rich_layout_recognition',
+        pageCount: 2,
+        pages: [
+          { index: 0, text: '# 第一页：产品战略\n- 核心指标提升 42%\n- 全场景落地\n开场 15 秒切入痛点' },
+          { index: 1, text: '## 第二页：架构设计\n1. 原生 VAD 自动聆听\n2. 零弹窗语音体验' },
+        ],
+        fullText: 'fallback',
+      }
+    },
+  }
+
+  // 1. Presentation PDF via filePath uses OCR and converts pages -> SlideCard[]
+  const pdfDeck = await parseDocumentPreferringOcr({
+    fileName: 'keynote-deck.pdf',
+    mode: 'presentation',
+    defaultTargetSec: 50,
+    filePath: '/Users/demo/Desktop/keynote-deck.pdf',
+    ocrApi: mockOcr,
+  })
+  assert.ok(pdfDeck)
+  assert.equal(pdfDeck.usedOcr, true)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].filePath, '/Users/demo/Desktop/keynote-deck.pdf')
+  assert.equal(calls[0].purpose, 'rich_layout_recognition')
+  assert.equal(pdfDeck.slides?.length, 2)
+  assert.equal(pdfDeck.slides?.[0].title, '产品战略')
+  assert.deepEqual(pdfDeck.slides?.[0].bullets, ['核心指标提升 42%', '全场景落地'])
+  assert.equal(pdfDeck.slides?.[0].targetSec, 50)
+
+  // 2. Slide image via raw bytes encodes base64 and calls OCR
+  const imgBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+  const slideImg = await parseDocumentPreferringOcr({
+    fileName: 'slide-03.png',
+    mode: 'interview',
+    data: imgBytes,
+    ocrApi: mockOcr,
+  })
+  assert.ok(slideImg)
+  assert.equal(slideImg.usedOcr, true)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].mimeType, 'image/png')
+  assert.ok(typeof calls[1].base64 === 'string' && calls[1].base64.length > 0)
+
+  // 3. When OCR throws, gracefully falls back to local .docx parser
+  const docxXml = `<?xml version="1.0" encoding="UTF-8"?>
+  <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+    <w:body><w:p><w:r><w:t>本地回退解析简历内容</w:t></w:r></w:p></w:body>
+  </w:document>`
+  const docxBytes = buildTestZip([{ name: 'word/document.xml', content: docxXml, compress: true }])
+  const fallbackDoc = await parseDocumentPreferringOcr({
+    fileName: 'resume.docx',
+    mode: 'interview',
+    filePath: '/tmp/resume.docx',
+    loadFallbackBytes: async () => docxBytes,
+    ocrApi: {
+      async recognize() {
+        throw new Error('OCR offline')
+      },
+    },
+  })
+  assert.ok(fallbackDoc)
+  assert.equal(fallbackDoc.usedOcr, false)
+  assert.ok(fallbackDoc.text.includes('本地回退解析简历内容'))
+
+  // 4. ocrPagesToSlides skips empty pages cleanly
+  const slidesOnly = ocrPagesToSlides([
+    { index: 0, text: '   ' },
+    { index: 1, text: '标题页\n- 要点一' },
+  ])
+  assert.equal(slidesOnly.slides.length, 1)
+  assert.equal(slidesOnly.slides[0].title, '标题页')
+})
+
+test('normalizeCoachAppSettings parses app.json defaults, silenceMs select strings, and bargeIn thresholds', () => {
+  const defaults = normalizeCoachAppSettings(undefined)
+  assert.equal(defaults.autoVoice, true)
+  assert.equal(defaults.headphoneBargeIn, false)
+  assert.equal(defaults.silenceMs, 1500)
+  assert.equal(defaults.bargeInSensitivity, 'medium')
+  assert.equal(defaults.defaultScenario, 'interview')
+
+  const custom = normalizeCoachAppSettings({
+    autoVoice: false,
+    headphoneBargeIn: true,
+    silenceMs: '2200',
+    bargeInSensitivity: 'high',
+    defaultScenario: 'negotiation',
+    autoScorecard: false,
+  })
+  assert.equal(custom.autoVoice, false)
+  assert.equal(custom.headphoneBargeIn, true)
+  assert.equal(custom.silenceMs, 2200)
+  assert.equal(custom.bargeInSensitivity, 'high')
+  assert.equal(custom.defaultScenario, 'pitch')
+  assert.equal(custom.autoScorecard, false)
+
+  assert.ok(speechThresholdFromSensitivity('high') < speechThresholdFromSensitivity('medium'))
+  assert.ok(speechThresholdFromSensitivity('medium') < speechThresholdFromSensitivity('low'))
 })

@@ -189,6 +189,33 @@ export interface VlmLayoutRefinement {
   dropBlockIds?: string[]
 }
 
+export type TargetLanguageCode = 'zh-CN' | 'zh-TW' | 'en' | 'ja'
+
+export interface PaperReaderSettings {
+  libraryDir: string
+  targetLanguage: TargetLanguageCode
+  translateConcurrency: number
+  autoSummarize: boolean
+}
+
+export interface OcrCachedPage {
+  page: number
+  text: string
+  source: 'document' | 'page'
+  purpose: 'rich_layout_recognition' | 'text_recognition' | string
+  recognizedAt: string
+  finishReason?: string
+}
+
+export interface PaperOcrCacheStore {
+  paperId: string
+  version: number
+  documentScanned?: boolean
+  documentRecognizedAt?: string
+  updatedAt: string
+  pages: Record<number, OcrCachedPage>
+}
+
 export interface PageLayout {
   page: number
   width: number
@@ -199,14 +226,20 @@ export interface PageLayout {
   medianFontSize: number
   blocks: LayoutBlock[]
   nonTextRegions: NonTextRegion[]
+  /** True when page layout blocks were reconstructed from DeepSeek Official OCR (e.g. scanned PDF) */
+  ocrSourced?: boolean
+  /** Rich-layout OCR markdown text cached for this page (for Q&A / complex table/formula context) */
+  ocrText?: string
 }
 
 export interface PageTranslationCache {
   page: number
   translatedAt: string
   layoutVersion?: number
+  targetLanguage?: TargetLanguageCode
   vlmRefined?: boolean
   vlmRefinement?: VlmLayoutRefinement
+  ocrEnhanced?: boolean
   blocks: Record<string, string>
 }
 

@@ -1437,38 +1437,21 @@ html, body, #root {
   min-width: 0;
 }
 
-.sj-crumb-select {
-  appearance: none;
-  -webkit-appearance: none;
+.sj-crumb-select .dui-ui-select-trigger {
   height: 28px;
-  padding: 0 24px 0 9px;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  min-width: 84px;
+  padding: 0 8px 0 9px;
+  border-color: transparent;
   background-color: transparent;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 16 16' fill='none' stroke='%23767D8C' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 7px center;
-  background-size: 11px 11px;
   color: var(--sj-ink-2);
-  font: inherit;
   font-size: 12px;
   font-weight: 500;
-  cursor: pointer;
-  outline: none;
-  transition: background-color 110ms var(--sj-ease), color 110ms var(--sj-ease), border-color 110ms var(--sj-ease);
 }
 
-.sj-crumb-select:hover {
+.sj-crumb-select .dui-ui-select-trigger:hover {
   background-color: var(--sj-hover);
   border-color: var(--sj-line-1);
   color: var(--sj-ink-1);
-}
-
-.sj-crumb-select:focus,
-.sj-crumb-select:focus-visible {
-  outline: none;
-  border-color: var(--sj-accent);
-  box-shadow: 0 0 0 2px var(--sj-accent-soft);
 }
 .sj-crumb-sep { color: var(--sj-ink-4); font-size: 12px; }
 .sj-crumb-kind { font-size: 12px; color: var(--sj-ink-3); white-space: nowrap; }

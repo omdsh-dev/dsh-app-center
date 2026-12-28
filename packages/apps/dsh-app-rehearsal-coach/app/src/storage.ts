@@ -18,11 +18,15 @@ import {
   serializeStrategiesPayload,
 } from './strategies.ts'
 import type {
+  BargeInSensitivity,
+  FloatingAckMessage,
   FloatingCommandMessage,
   FloatingSyncState,
+  RehearsalMode,
   RehearsalProject,
   RehearsalSessionRecord,
   RehearsalStrategy,
+  SilenceDurationMs,
 } from './types.ts'
 
 export const LS_PROJECTS_KEY = 'rehearsal-coach.projects.v1'
@@ -30,7 +34,74 @@ export const LS_SESSIONS_KEY = 'rehearsal-coach.sessions.v1'
 export const LS_STRATEGIES_KEY = 'rehearsal-coach.strategies.v1'
 export const LS_FLOATING_STATE_KEY = 'rehearsal-coach.floating-state.v1'
 export const LS_FLOATING_CMD_KEY = 'rehearsal-coach.floating-cmd.v1'
+export const LS_FLOATING_ACK_KEY = 'rehearsal-coach.floating-ack.v1'
 const CHANNEL_NAME = 'rehearsal-coach-live-sync-v1'
+
+export interface CoachAppSettings {
+  autoVoice: boolean
+  headphoneBargeIn: boolean
+  silenceMs: SilenceDurationMs
+  bargeInSensitivity: BargeInSensitivity
+  defaultScenario: RehearsalMode
+  autoScorecard: boolean
+}
+
+export const DEFAULT_COACH_SETTINGS: CoachAppSettings = {
+  autoVoice: true,
+  headphoneBargeIn: false,
+  silenceMs: 1500,
+  bargeInSensitivity: 'medium',
+  defaultScenario: 'interview',
+  autoScorecard: true,
+}
+
+export function speechThresholdFromSensitivity(sensitivity: BargeInSensitivity): number {
+  if (sensitivity === 'high') return 0.024
+  if (sensitivity === 'low') return 0.052
+  return 0.035
+}
+
+export function normalizeCoachAppSettings(
+  raw: Record<string, unknown> | null | undefined,
+): CoachAppSettings {
+  const obj = raw && typeof raw === 'object' ? raw : {}
+  const autoVoice = typeof obj.autoVoice === 'boolean' ? obj.autoVoice : DEFAULT_COACH_SETTINGS.autoVoice
+  const headphoneBargeIn =
+    typeof obj.headphoneBargeIn === 'boolean'
+      ? obj.headphoneBargeIn
+      : DEFAULT_COACH_SETTINGS.headphoneBargeIn
+
+  const rawSilence = Number(obj.silenceMs)
+  const silenceMs: SilenceDurationMs =
+    rawSilence === 1000 || rawSilence === 1500 || rawSilence === 2200
+      ? rawSilence
+      : DEFAULT_COACH_SETTINGS.silenceMs
+
+  const bargeInSensitivity: BargeInSensitivity =
+    obj.bargeInSensitivity === 'low' || obj.bargeInSensitivity === 'high'
+      ? obj.bargeInSensitivity
+      : 'medium'
+
+  const rawScenario = typeof obj.defaultScenario === 'string' ? obj.defaultScenario : ''
+  const defaultScenario: RehearsalMode =
+    rawScenario === 'presentation'
+      ? 'presentation'
+      : rawScenario === 'negotiation' || rawScenario === 'pitch'
+        ? 'pitch'
+        : 'interview'
+
+  const autoScorecard =
+    typeof obj.autoScorecard === 'boolean' ? obj.autoScorecard : DEFAULT_COACH_SETTINGS.autoScorecard
+
+  return {
+    autoVoice,
+    headphoneBargeIn,
+    silenceMs,
+    bargeInSensitivity,
+    defaultScenario,
+    autoScorecard,
+  }
+}
 
 let cachedAppDir: string | null = null
 
@@ -322,6 +393,69 @@ export function subscribeFloatingCommands(cb: (cmd: FloatingCommandMessage) => v
         const msg = ev.data as { kind?: string; cmd?: FloatingCommandMessage } | null
         if (msg?.kind === 'command' && msg.cmd) {
           dispatch(msg.cmd)
+        }
+      }
+    } catch {
+      ch = null
+    }
+  }
+
+  return () => {
+    window.removeEventListener('storage', onStorage)
+    ch?.close()
+  }
+}
+
+export function sendFloatingAck(ack: FloatingAckMessage): void {
+  try {
+    localStorage.setItem(LS_FLOATING_ACK_KEY, JSON.stringify(ack))
+  } catch {
+    // ignore
+  }
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      const ch = new BroadcastChannel(CHANNEL_NAME)
+      ch.postMessage({ kind: 'ack', ack })
+      ch.close()
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function subscribeFloatingAcks(cb: (ack: FloatingAckMessage) => void): () => void {
+  const seen = new Set<string>()
+  const dispatch = (ack: FloatingAckMessage) => {
+    if (!ack || !ack.requestId) return
+    const key = `${ack.requestId}:${ack.status}`
+    if (seen.has(key)) return
+    seen.add(key)
+    if (seen.size > 80) {
+      const first = seen.values().next().value
+      if (first) seen.delete(first)
+    }
+    cb(ack)
+  }
+
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key === LS_FLOATING_ACK_KEY && ev.newValue) {
+      try {
+        dispatch(JSON.parse(ev.newValue) as FloatingAckMessage)
+      } catch {
+        // ignore
+      }
+    }
+  }
+  window.addEventListener('storage', onStorage)
+
+  let ch: BroadcastChannel | null = null
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      ch = new BroadcastChannel(CHANNEL_NAME)
+      ch.onmessage = (ev: MessageEvent) => {
+        const msg = ev.data as { kind?: string; ack?: FloatingAckMessage } | null
+        if (msg?.kind === 'ack' && msg.ack) {
+          dispatch(msg.ack)
         }
       }
     } catch {

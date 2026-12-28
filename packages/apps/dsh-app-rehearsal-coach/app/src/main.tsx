@@ -56,10 +56,9 @@ import {
   PresentationIcon,
 } from './icons.tsx'
 import {
-  base64ToUint8Array,
-  parseDocxBytes,
-  parsePdfBytes,
-  parsePptxBytes,
+  isImageDocument,
+  isOcrSupportedDocument,
+  parseDocumentPreferringOcr,
 } from './pptx-parser.ts'
 import {
   MODE_META,
@@ -70,13 +69,17 @@ import {
   type CreateProjectDraft,
 } from './projects.ts'
 import {
+  DEFAULT_COACH_SETTINGS,
   loadPersistedProjects,
   loadPersistedSessions,
   loadPersistedStrategies,
+  normalizeCoachAppSettings,
   publishFloatingSyncState,
   savePersistedProjects,
   savePersistedSessions,
   savePersistedStrategies,
+  sendFloatingAck,
+  speechThresholdFromSensitivity,
   subscribeFloatingCommands,
   upsertSessionList,
 } from './storage.ts'
@@ -87,12 +90,15 @@ import {
   upsertStrategy,
 } from './strategies.ts'
 import type {
+  AutoListenVisualState,
+  BargeInSensitivity,
   RehearsalLanguage,
   RehearsalMode,
   RehearsalProject,
   RehearsalSessionRecord,
   RehearsalStrategy,
   RehearsalTurn,
+  SilenceDurationMs,
   StrictnessLevel,
   TalkingPointItem,
   TtsRate,
@@ -174,7 +180,19 @@ function RehearsalCoachApp() {
   const [streamingCoachText, setStreamingCoachText] = useState('')
   const [isScoring, setIsScoring] = useState(false)
 
-  // Voice & TTS state
+  // Voice, Auto-Listen VAD & TTS state (synced with `DSHApp.settings`)
+  const [autoVoice, setAutoVoice] = useState<boolean>(DEFAULT_COACH_SETTINGS.autoVoice)
+  const [headphoneBargeIn, setHeadphoneBargeIn] = useState<boolean>(
+    DEFAULT_COACH_SETTINGS.headphoneBargeIn,
+  )
+  const [silenceMs, setSilenceMs] = useState<SilenceDurationMs>(DEFAULT_COACH_SETTINGS.silenceMs)
+  const [bargeInSensitivity, setBargeInSensitivity] = useState<BargeInSensitivity>(
+    DEFAULT_COACH_SETTINGS.bargeInSensitivity,
+  )
+  const [defaultScenario, setDefaultScenario] = useState<RehearsalMode>(
+    DEFAULT_COACH_SETTINGS.defaultScenario,
+  )
+  const [autoListenState, setAutoListenState] = useState<AutoListenVisualState>('off')
   const [autoSpeak, setAutoSpeak] = useState(true)
   const [ttsRate, setTtsRate] = useState<TtsRate>(1.0)
   const [coachSpeaking, setCoachSpeaking] = useState(false)
@@ -212,15 +230,37 @@ function RehearsalCoachApp() {
   autoSpeakRef.current = autoSpeak
   const ttsRateRef = useRef(ttsRate)
   ttsRateRef.current = ttsRate
+  const autoVoiceRef = useRef(autoVoice)
+  autoVoiceRef.current = autoVoice
+  const headphoneBargeInRef = useRef(headphoneBargeIn)
+  headphoneBargeInRef.current = headphoneBargeIn
+  const silenceMsRef = useRef(silenceMs)
+  silenceMsRef.current = silenceMs
+  const bargeInSensitivityRef = useRef(bargeInSensitivity)
+  bargeInSensitivityRef.current = bargeInSensitivity
+  const isRehearsingRef = useRef(isRehearsing)
+  isRehearsingRef.current = isRehearsing
+  const coachSpeakingRef = useRef(coachSpeaking)
+  coachSpeakingRef.current = coachSpeaking
+  const autoListenStateRef = useRef(autoListenState)
+  autoListenStateRef.current = autoListenState
 
   const ttsAbortRef = useRef<AbortController | null>(null)
   const llmAbortRef = useRef<AbortController | null>(null)
   const recordStartedAtRef = useRef<number>(0)
+  const speechStartedAtRef = useRef<number>(0)
   const interruptedNextTurnRef = useRef(false)
   const lastSlideFpRef = useRef<number[] | null>(null)
   const slideSyncBusyRef = useRef(false)
   const isRecordingRef = useRef(isRecording)
   isRecordingRef.current = isRecording
+  const autoListenActiveRef = useRef(false)
+  const autoListenPausedBySystemRef = useRef(false)
+  const userPausedAutoListenRef = useRef(false)
+  const autoListenUnsubRef = useRef<(() => void) | null>(null)
+  const submitUserAnswerRef = useRef<((text: string, durationSec?: number) => Promise<void>) | null>(
+    null,
+  )
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) || null,
@@ -254,7 +294,7 @@ function RehearsalCoachApp() {
     return stamped
   }, [])
 
-  // Initial load: projects (auto-seeding 3 starter demos on first launch), sessions, strategies
+  // Initial load: projects (auto-seeding 3 starter demos on first launch), sessions, strategies & declarative app settings
   useEffect(() => {
     initNativeShellInsets()
     void loadPersistedProjects().then((loaded) => {
@@ -269,6 +309,32 @@ function RehearsalCoachApp() {
       setStrategies(loaded)
       strategiesRef.current = loaded
     })
+
+    const settingsApi = window.DSHApp?.settings
+    if (settingsApi?.get) {
+      const applySettings = (values: Record<string, unknown> | null | undefined) => {
+        const normalized = normalizeCoachAppSettings(values)
+        setAutoVoice(normalized.autoVoice)
+        autoVoiceRef.current = normalized.autoVoice
+        setHeadphoneBargeIn(normalized.headphoneBargeIn)
+        headphoneBargeInRef.current = normalized.headphoneBargeIn
+        setSilenceMs(normalized.silenceMs)
+        silenceMsRef.current = normalized.silenceMs
+        setBargeInSensitivity(normalized.bargeInSensitivity)
+        bargeInSensitivityRef.current = normalized.bargeInSensitivity
+        setDefaultScenario(normalized.defaultScenario)
+      }
+      void settingsApi
+        .get()
+        .then((vals) => applySettings(vals))
+        .catch(() => {})
+      if (typeof settingsApi.onChange === 'function') {
+        return settingsApi.onChange((vals) => {
+          applySettings(vals)
+        })
+      }
+    }
+    return undefined
   }, [])
 
   // Elapsed timer + per-slide active duration ticker while rehearsing
@@ -291,11 +357,14 @@ function RehearsalCoachApp() {
     return () => window.clearInterval(timer)
   }, [isRehearsing])
 
-  // Poll Helper microphone audio level during recording
+  // Poll Helper microphone audio level ONLY during manual click/hold recording
+  // (Auto-listen mode receives real-time `level` events via `onAutoListenEvent` with ZERO polling!)
   useEffect(() => {
     if (!isRecording) {
-      setAudioLevels(new Array<number>(WAVE_BAR_COUNT).fill(0.14))
-      setRecordingSec(0)
+      if (!autoListenActiveRef.current) {
+        setAudioLevels(new Array<number>(WAVE_BAR_COUNT).fill(0.14))
+        setRecordingSec(0)
+      }
       return
     }
     let alive = true
@@ -326,18 +395,247 @@ function RehearsalCoachApp() {
       ttsAbortRef.current.abort()
       ttsAbortRef.current = null
     }
+    coachSpeakingRef.current = false
     setCoachSpeaking(false)
   }, [])
 
+  const pauseAutoListenForAi = useCallback(async () => {
+    if (!autoListenActiveRef.current || headphoneBargeInRef.current) return
+    if (autoListenPausedBySystemRef.current || userPausedAutoListenRef.current) return
+    autoListenPausedBySystemRef.current = true
+    try {
+      await window.DSHApp?.stt?.pauseAutoListen?.()
+    } catch {
+      // ignore transient helper error
+    }
+  }, [])
+
+  const resumeAutoListenAfterAi = useCallback(async () => {
+    if (!autoVoiceRef.current || !isRehearsingRef.current) return
+    if (userPausedAutoListenRef.current) {
+      setAutoListenState('paused')
+      return
+    }
+    if (!autoListenActiveRef.current) return
+    autoListenPausedBySystemRef.current = false
+    try {
+      await window.DSHApp?.stt?.resumeAutoListen?.()
+      if (isRehearsingRef.current && !userPausedAutoListenRef.current) {
+        setAutoListenState('listening')
+        setAudioLevels(new Array<number>(WAVE_BAR_COUNT).fill(0.14))
+        setRecordingSec(0)
+      }
+    } catch (err) {
+      setVoiceError(err instanceof Error ? err.message : '恢复自动语音监听失败')
+      setAutoListenState('error')
+    }
+  }, [])
+
+  const stopAutoListenSession = useCallback(async () => {
+    if (autoListenUnsubRef.current) {
+      try {
+        autoListenUnsubRef.current()
+      } catch {
+        // ignore
+      }
+      autoListenUnsubRef.current = null
+    }
+    const wasActive = autoListenActiveRef.current
+    autoListenActiveRef.current = false
+    autoListenPausedBySystemRef.current = false
+    userPausedAutoListenRef.current = false
+    setAutoListenState('off')
+    setRecordingSec(0)
+    setAudioLevels(new Array<number>(WAVE_BAR_COUNT).fill(0.14))
+    if (wasActive || typeof window.DSHApp?.stt?.stopAutoListen === 'function') {
+      try {
+        await window.DSHApp?.stt?.stopAutoListen?.()
+      } catch {
+        // ignore cleanup errors
+      }
+    }
+  }, [])
+
+  const startAutoListenSession = useCallback(
+    async (opts?: { pauseInitially?: boolean }): Promise<boolean> => {
+      const stt = window.DSHApp?.stt
+      if (!stt?.startAutoListen || !stt?.onAutoListenEvent) {
+        setVoiceError('当前 Helper 版本暂不支持自动语音监听，已可使用手动按住说话或文字输入。')
+        setAutoListenState('error')
+        return false
+      }
+
+      // Tear down any previous listener cleanly before re-subscribing
+      if (autoListenUnsubRef.current) {
+        try {
+          autoListenUnsubRef.current()
+        } catch {
+          // ignore
+        }
+        autoListenUnsubRef.current = null
+      }
+
+      setVoiceError('')
+      userPausedAutoListenRef.current = false
+      autoListenPausedBySystemRef.current = false
+
+      const unsub = stt.onAutoListenEvent((ev) => {
+        if (!ev || ev.type !== 'stt:auto-listen') return
+
+        if (ev.event === 'level') {
+          if (userPausedAutoListenRef.current) return
+          const raw = typeof ev.level === 'number' && Number.isFinite(ev.level) ? ev.level : 0.1
+          const boosted = Math.max(0.14, Math.min(1, raw * 2.1 + 0.12))
+          setAudioLevels((prev) => [...prev.slice(1), boosted])
+          if (autoListenStateRef.current === 'speaking') {
+            const sec =
+              typeof ev.durationMs === 'number' && ev.durationMs > 0
+                ? Math.floor(ev.durationMs / 1000)
+                : Math.max(0, Math.floor((Date.now() - speechStartedAtRef.current) / 1000))
+            setRecordingSec(sec)
+          }
+          return
+        }
+
+        if (ev.event === 'speech-start') {
+          if (!isRehearsingRef.current || userPausedAutoListenRef.current) return
+          if (coachSpeakingRef.current) {
+            if (headphoneBargeInRef.current) {
+              abortActiveTts()
+              interruptedNextTurnRef.current = true
+            } else {
+              // Echo-safe half-duplex guard: ignore stray triggers while AI TTS is speaking
+              return
+            }
+          }
+          speechStartedAtRef.current = Date.now()
+          setVoiceError('')
+          setRecordingSec(0)
+          setAutoListenState('speaking')
+          return
+        }
+
+        if (ev.event === 'speech-end') {
+          if (autoListenStateRef.current === 'speaking') {
+            setAutoListenState('transcribing')
+          }
+          return
+        }
+
+        if (ev.event === 'utterance') {
+          if (!isRehearsingRef.current) return
+          const text = typeof ev.text === 'string' ? ev.text.trim() : ''
+          if (ev.error && !text) {
+            setVoiceError(`语音识别异常：${ev.error}（可直接继续说话或打字输入）`)
+            setAutoListenState(userPausedAutoListenRef.current ? 'paused' : 'listening')
+            setRecordingSec(0)
+            return
+          }
+          if (!text) {
+            if (!userPausedAutoListenRef.current && !coachSpeakingRef.current) {
+              setAutoListenState('listening')
+            }
+            setRecordingSec(0)
+            return
+          }
+          const durationSec =
+            typeof ev.durationMs === 'number' && Number.isFinite(ev.durationMs) && ev.durationMs > 0
+              ? Math.max(1, Math.round(ev.durationMs / 1000))
+              : Math.max(1, Math.round((Date.now() - speechStartedAtRef.current) / 1000))
+
+          setRecordingSec(0)
+          if (!headphoneBargeInRef.current) {
+            void pauseAutoListenForAi()
+          }
+          setAutoListenState('listening')
+          const submit = submitUserAnswerRef.current
+          if (submit) {
+            void submit(text, durationSec)
+          }
+          return
+        }
+
+        if (ev.event === 'error') {
+          const msg = ev.error || '自动语音监听遇到异常，请点击重试、切换手动按住说话或直接打字。'
+          setVoiceError(msg)
+          setAutoListenState('error')
+          setRecordingSec(0)
+        }
+      })
+      autoListenUnsubRef.current = unsub
+
+      try {
+        const lang = sessionRef.current.language === 'en' ? 'en' : 'zh'
+        const res = await stt.startAutoListen({
+          silenceMs: silenceMsRef.current,
+          minSpeechMs: 250,
+          preRollMs: 400,
+          speechThreshold: speechThresholdFromSensitivity(bargeInSensitivityRef.current),
+          transcribe: true,
+          bargeIn: headphoneBargeInRef.current,
+          language: lang,
+        })
+        if (res && res.ok === false) {
+          throw new Error(res.error || '无法启动自动语音监听')
+        }
+        autoListenActiveRef.current = true
+        setAutoListenState('listening')
+        if (opts?.pauseInitially && !headphoneBargeInRef.current) {
+          await pauseAutoListenForAi()
+        }
+        return true
+      } catch (err) {
+        if (autoListenUnsubRef.current === unsub) {
+          unsub()
+          autoListenUnsubRef.current = null
+        }
+        autoListenActiveRef.current = false
+        setVoiceError(
+          err instanceof Error
+            ? `${err.message}（可重试、切换手动说话或使用文字输入）`
+            : '自动语音监听启动失败，请切换手动按住说话或使用文字输入。',
+        )
+        setAutoListenState('error')
+        return false
+      }
+    },
+    [abortActiveTts, pauseAutoListenForAi],
+  )
+
+  // Always stop Helper continuous auto-listen cleanly on unmount / page unload
+  useEffect(() => {
+    const onUnload = () => {
+      if (autoListenActiveRef.current) {
+        void window.DSHApp?.stt?.stopAutoListen?.().catch(() => {})
+      }
+    }
+    window.addEventListener('beforeunload', onUnload)
+    return () => {
+      window.removeEventListener('beforeunload', onUnload)
+      void stopAutoListenSession()
+    }
+  }, [stopAutoListenSession])
+
   const speakCoachText = useCallback(
     async (text: string) => {
-      if (!autoSpeakRef.current || !text.trim()) return
+      if (!autoSpeakRef.current || !text.trim()) {
+        // No TTS playback -> immediately resume auto-listen for the user's turn
+        await resumeAutoListenAfterAi()
+        return
+      }
       const tts = window.DSHApp?.tts
-      if (!tts?.speak) return
+      if (!tts?.speak) {
+        await resumeAutoListenAfterAi()
+        return
+      }
 
       abortActiveTts()
+      if (!headphoneBargeInRef.current) {
+        await pauseAutoListenForAi()
+      }
       const controller = new AbortController()
       ttsAbortRef.current = controller
+      coachSpeakingRef.current = true
       setCoachSpeaking(true)
       try {
         await tts.speak(text, {
@@ -347,13 +645,18 @@ function RehearsalCoachApp() {
       } catch {
         // Aborted or remote TTS temporarily unavailable; text transcript remains visible
       } finally {
-        if (ttsAbortRef.current === controller) {
+        const wasCurrent = ttsAbortRef.current === controller
+        if (wasCurrent) {
           ttsAbortRef.current = null
+          coachSpeakingRef.current = false
           setCoachSpeaking(false)
+          if (!controller.signal.aborted) {
+            await resumeAutoListenAfterAi()
+          }
         }
       }
     },
-    [abortActiveTts],
+    [abortActiveTts, pauseAutoListenForAi, resumeAutoListenAfterAi],
   )
 
   const requestCoachTurn = useCallback(
@@ -414,11 +717,12 @@ function RehearsalCoachApp() {
         setIsThinking(false)
         if ((err as { name?: string })?.name !== 'AbortError') {
           setVoiceError(err instanceof Error ? err.message : 'AI 教练响应失败')
+          void resumeAutoListenAfterAi()
         }
         return ''
       }
     },
-    [commitSession, speakCoachText],
+    [commitSession, resumeAutoListenAfterAi, speakCoachText],
   )
 
   // Enter a Project into Focused Rehearsal Room
@@ -426,6 +730,7 @@ function RehearsalCoachApp() {
     (project: RehearsalProject) => {
       abortActiveTts()
       llmAbortRef.current?.abort()
+      void stopAutoListenSession()
       setIsRehearsing(false)
       setIsThinking(false)
       setStreamingCoachText('')
@@ -445,34 +750,46 @@ function RehearsalCoachApp() {
       setSlideSyncEnabled(false)
       setView('room')
     },
-    [abortActiveTts],
+    [abortActiveTts, stopAutoListenSession],
   )
 
   const handleBackToHub = useCallback(() => {
     abortActiveTts()
     llmAbortRef.current?.abort()
+    void stopAutoListenSession()
     setIsRehearsing(false)
     setSlideSyncEnabled(false)
     setVoiceError('')
     setView('hub')
-  }, [abortActiveTts])
+  }, [abortActiveTts, stopAutoListenSession])
 
   const handleStartRehearsal = useCallback(async () => {
     setVoiceError('')
     setView('room')
     setIsRehearsing(true)
+    isRehearsingRef.current = true
     const cur = sessionRef.current
     const proj = projectsRef.current.find((p) => p.id === cur.projectId)
     if (cur.mode === 'presentation' && proj?.slideSyncDefault) {
       setSlideSyncEnabled(true)
     }
+
+    const willSpeakOpening = cur.turns.length === 0 || (autoSpeakRef.current && cur.turns.some((t) => t.role === 'coach'))
+    if (autoVoiceRef.current) {
+      await startAutoListenSession({ pauseInitially: willSpeakOpening })
+    }
+
     if (cur.turns.length === 0) {
       await requestCoachTurn(cur, true)
     } else {
       const lastCoach = [...cur.turns].reverse().find((t) => t.role === 'coach')
-      if (lastCoach) void speakCoachText(lastCoach.text)
+      if (lastCoach) {
+        void speakCoachText(lastCoach.text)
+      } else {
+        await resumeAutoListenAfterAi()
+      }
     }
-  }, [requestCoachTurn, speakCoachText])
+  }, [requestCoachTurn, resumeAutoListenAfterAi, speakCoachText, startAutoListenSession])
 
   const submitUserAnswer = useCallback(
     async (rawText: string, durationSec?: number) => {
@@ -480,7 +797,11 @@ function RehearsalCoachApp() {
       if (!text) return
       setVoiceError('')
       setIsRehearsing(true)
+      isRehearsingRef.current = true
       abortActiveTts()
+      if (autoVoiceRef.current && !headphoneBargeInRef.current) {
+        await pauseAutoListenForAi()
+      }
 
       const cur = sessionRef.current
       const activeSlide =
@@ -508,8 +829,9 @@ function RehearsalCoachApp() {
 
       await requestCoachTurn(saved, false)
     },
-    [abortActiveTts, commitSession, requestCoachTurn],
+    [abortActiveTts, commitSession, pauseAutoListenForAi, requestCoachTurn],
   )
+  submitUserAnswerRef.current = submitUserAnswer
 
   // Voice recording handlers (Helper zero-TCC mic)
   const handleStartRecording = useCallback(async () => {
@@ -572,81 +894,153 @@ function RehearsalCoachApp() {
   const handleInterruptAndSpeak = useCallback(() => {
     abortActiveTts()
     interruptedNextTurnRef.current = true
-    void handleStartRecording()
-  }, [abortActiveTts, handleStartRecording])
-
-  // CUA Live Keynote/PPT Slide Screen-Sync
-  const captureAndSyncSlide = useCallback(async (opts: { manual?: boolean; initial?: boolean } = {}) => {
-    const manual = Boolean(opts.manual)
-    const initial = Boolean(opts.initial)
-    if (slideSyncBusyRef.current) return
-    const capApi = window.DSHApp?.capture
-    if (!capApi?.screen) {
-      if (manual) toast('当前环境暂不支持屏幕捕获', 'error')
+    if (autoVoiceRef.current) {
+      userPausedAutoListenRef.current = false
+      autoListenPausedBySystemRef.current = false
+      if (autoListenActiveRef.current) {
+        void window.DSHApp?.stt?.resumeAutoListen?.()
+          .then(() => {
+            setAutoListenState('listening')
+          })
+          .catch(() => {
+            void startAutoListenSession()
+          })
+      } else {
+        void startAutoListenSession()
+      }
       return
     }
-    slideSyncBusyRef.current = true
-    setSlideSyncBusy(true)
+    void handleStartRecording()
+  }, [abortActiveTts, handleStartRecording, startAutoListenSession])
+
+  const handlePauseAutoListenByUser = useCallback(async () => {
+    userPausedAutoListenRef.current = true
+    setAutoListenState('paused')
+    setRecordingSec(0)
     try {
-      const cap = await capApi.screen({ mode: 'screen', maxDimension: 1440 })
-      if (!cap?.ok || !cap.dataUrl) {
-        if (manual && !cap?.cancelled) {
-          toast(cap?.error || '未能捕获当前演示画面，请检查屏幕录制权限', 'error')
+      await window.DSHApp?.stt?.pauseAutoListen?.()
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const handleResumeAutoListenByUser = useCallback(async () => {
+    userPausedAutoListenRef.current = false
+    autoListenPausedBySystemRef.current = false
+    setVoiceError('')
+    if (coachSpeakingRef.current) {
+      abortActiveTts()
+      interruptedNextTurnRef.current = true
+    }
+    if (!autoListenActiveRef.current) {
+      await startAutoListenSession()
+      return
+    }
+    try {
+      await window.DSHApp?.stt?.resumeAutoListen?.()
+      setAutoListenState('listening')
+    } catch {
+      await startAutoListenSession()
+    }
+  }, [abortActiveTts, startAutoListenSession])
+
+  const handleToggleAutoListenPause = useCallback(() => {
+    if (userPausedAutoListenRef.current || autoListenStateRef.current === 'paused') {
+      void handleResumeAutoListenByUser()
+    } else if (autoListenStateRef.current === 'error' || !autoListenActiveRef.current) {
+      void startAutoListenSession()
+    } else {
+      void handlePauseAutoListenByUser()
+    }
+  }, [handlePauseAutoListenByUser, handleResumeAutoListenByUser, startAutoListenSession])
+
+  const handleToggleAutoVoice = useCallback(
+    (next: boolean) => {
+      setAutoVoice(next)
+      autoVoiceRef.current = next
+      void window.DSHApp?.settings?.set?.('autoVoice', next).catch(() => {})
+      if (!isRehearsingRef.current) return
+      if (next) {
+        if (isRecordingRef.current) {
+          void handleCancelRecording()
         }
-        return
+        void startAutoListenSession({ pauseInitially: coachSpeakingRef.current })
+      } else {
+        void stopAutoListenSession()
       }
+    },
+    [handleCancelRecording, startAutoListenSession, stopAutoListenSession],
+  )
 
-      const hadPrevFrame = lastSlideFpRef.current !== null
-      const diff = detectSlideChange(lastSlideFpRef.current, cap.dataUrl, 0.2)
-      setLastCaptureDataUrl(cap.dataUrl)
-      if (!manual && !diff.changed) {
-        return
+  const handleToggleHeadphoneBargeIn = useCallback(
+    (next: boolean) => {
+      setHeadphoneBargeIn(next)
+      headphoneBargeInRef.current = next
+      void window.DSHApp?.settings?.set?.('headphoneBargeIn', next).catch(() => {})
+      if (isRehearsingRef.current && autoVoiceRef.current && autoListenActiveRef.current) {
+        void startAutoListenSession({ pauseInitially: !next && coachSpeakingRef.current })
       }
-      lastSlideFpRef.current = diff.fingerprint
+    },
+    [startAutoListenSession],
+  )
 
-      const cur = sessionRef.current
-      const isActualTransition = hadPrevFrame && diff.changed
-      const nextNum =
-        cur.slides.length > 0
-          ? Math.min(cur.slides.length, activeSlideIndexRef.current + (isActualTransition && !manual ? 2 : 1))
-          : 1
-      const vision = await summarizeSlideFrameWithVision(cap.dataUrl, nextNum)
+  const handleChangeSilenceMs = useCallback(
+    (ms: SilenceDurationMs) => {
+      setSilenceMs(ms)
+      silenceMsRef.current = ms
+      void window.DSHApp?.settings?.set?.('silenceMs', String(ms)).catch(() => {})
+      if (isRehearsingRef.current && autoVoiceRef.current && autoListenActiveRef.current) {
+        void startAutoListenSession({
+          pauseInitially: !headphoneBargeInRef.current && coachSpeakingRef.current,
+        })
+      }
+    },
+    [startAutoListenSession],
+  )
 
-      setActiveSession((prev) => {
-        const slides = [...prev.slides]
-        if (slides.length === 0) {
-          slides.push({
-            index: 0,
-            title: vision.title,
-            bullets: vision.bullets,
-            notes: '',
-            targetSec: 60,
-            spentSec: 0,
-            capturedDataUrl: cap.dataUrl,
-            visionSummary: vision.summary,
-          })
-          setActiveSlideIndex(0)
-        } else {
-          const lowerVision = `${vision.title} ${vision.summary}`.toLowerCase()
-          const matchedIdx = slides.findIndex((s) =>
-            s.title
-              .toLowerCase()
-              .split(/[\s：:，,、-]+/)
-              .some((tok) => tok.length >= 2 && lowerVision.includes(tok)),
-          )
-          let targetIdx = activeSlideIndexRef.current
-          if (matchedIdx >= 0) {
-            targetIdx = matchedIdx
-          } else if (isActualTransition && !manual && targetIdx < slides.length - 1) {
-            targetIdx += 1
-          } else if (
-            isActualTransition &&
-            !manual &&
-            targetIdx === slides.length - 1 &&
-            slides[targetIdx]?.capturedDataUrl
-          ) {
+  // CUA Live Keynote/PPT Slide Screen-Sync (returns concise summary for floating pill ack)
+  const captureAndSyncSlide = useCallback(
+    async (opts: { manual?: boolean; initial?: boolean } = {}): Promise<string | null> => {
+      const manual = Boolean(opts.manual)
+      const initial = Boolean(opts.initial)
+      if (slideSyncBusyRef.current) return null
+      const capApi = window.DSHApp?.capture
+      if (!capApi?.screen) {
+        if (manual) toast('当前环境暂不支持屏幕捕获', 'error')
+        return null
+      }
+      slideSyncBusyRef.current = true
+      setSlideSyncBusy(true)
+      try {
+        const cap = await capApi.screen({ mode: 'screen', maxDimension: 1440 })
+        if (!cap?.ok || !cap.dataUrl) {
+          if (manual && !cap?.cancelled) {
+            toast(cap?.error || '未能捕获当前演示画面，请检查屏幕录制权限', 'error')
+          }
+          return null
+        }
+
+        const hadPrevFrame = lastSlideFpRef.current !== null
+        const diff = detectSlideChange(lastSlideFpRef.current, cap.dataUrl, 0.2)
+        setLastCaptureDataUrl(cap.dataUrl)
+        if (!manual && !diff.changed) {
+          return null
+        }
+        lastSlideFpRef.current = diff.fingerprint
+
+        const cur = sessionRef.current
+        const isActualTransition = hadPrevFrame && diff.changed
+        const nextNum =
+          cur.slides.length > 0
+            ? Math.min(cur.slides.length, activeSlideIndexRef.current + (isActualTransition && !manual ? 2 : 1))
+            : 1
+        const vision = await summarizeSlideFrameWithVision(cap.dataUrl, nextNum)
+
+        setActiveSession((prev) => {
+          const slides = [...prev.slides]
+          if (slides.length === 0) {
             slides.push({
-              index: slides.length,
+              index: 0,
               title: vision.title,
               bullets: vision.bullets,
               notes: '',
@@ -655,28 +1049,61 @@ function RehearsalCoachApp() {
               capturedDataUrl: cap.dataUrl,
               visionSummary: vision.summary,
             })
-            targetIdx = slides.length - 1
+            setActiveSlideIndex(0)
+          } else {
+            const lowerVision = `${vision.title} ${vision.summary}`.toLowerCase()
+            const matchedIdx = slides.findIndex((s) =>
+              s.title
+                .toLowerCase()
+                .split(/[\s：:，,、-]+/)
+                .some((tok) => tok.length >= 2 && lowerVision.includes(tok)),
+            )
+            let targetIdx = activeSlideIndexRef.current
+            if (matchedIdx >= 0) {
+              targetIdx = matchedIdx
+            } else if (isActualTransition && !manual && targetIdx < slides.length - 1) {
+              targetIdx += 1
+            } else if (
+              isActualTransition &&
+              !manual &&
+              targetIdx === slides.length - 1 &&
+              slides[targetIdx]?.capturedDataUrl
+            ) {
+              slides.push({
+                index: slides.length,
+                title: vision.title,
+                bullets: vision.bullets,
+                notes: '',
+                targetSec: 60,
+                spentSec: 0,
+                capturedDataUrl: cap.dataUrl,
+                visionSummary: vision.summary,
+              })
+              targetIdx = slides.length - 1
+            }
+            slides[targetIdx] = {
+              ...slides[targetIdx]!,
+              capturedDataUrl: cap.dataUrl,
+              visionSummary: vision.summary,
+            }
+            setActiveSlideIndex(targetIdx)
           }
-          slides[targetIdx] = {
-            ...slides[targetIdx]!,
-            capturedDataUrl: cap.dataUrl,
-            visionSummary: vision.summary,
-          }
-          setActiveSlideIndex(targetIdx)
-        }
-        return { ...prev, slides }
-      })
+          return { ...prev, slides }
+        })
 
-      if (manual) {
-        toast(`已同步画面：${vision.title}`, 'success')
-      } else if (isActualTransition && !initial) {
-        toast(`检测到翻页：${vision.title}`, 'info')
+        if (manual) {
+          toast(`已同步画面：${vision.title}`, 'success')
+        } else if (isActualTransition && !initial) {
+          toast(`检测到翻页：${vision.title}`, 'info')
+        }
+        return `已同步《${vision.title}》· 建议追问：${vision.suggestedQuestion}`
+      } finally {
+        slideSyncBusyRef.current = false
+        setSlideSyncBusy(false)
       }
-    } finally {
-      slideSyncBusyRef.current = false
-      setSlideSyncBusy(false)
-    }
-  }, [])
+    },
+    [],
+  )
 
   // Periodic CUA slide-sync watcher when enabled
   useEffect(() => {
@@ -706,10 +1133,12 @@ function RehearsalCoachApp() {
   const handleFinishAndScore = useCallback(async () => {
     abortActiveTts()
     llmAbortRef.current?.abort()
+    await stopAutoListenSession()
     if (isRecordingRef.current) {
       await handleCancelRecording()
     }
     setIsRehearsing(false)
+    isRehearsingRef.current = false
     setSlideSyncEnabled(false)
     setIsScoring(true)
     try {
@@ -741,12 +1170,19 @@ function RehearsalCoachApp() {
     } finally {
       setIsScoring(false)
     }
-  }, [abortActiveTts, commitSession, handleCancelRecording])
+  }, [abortActiveTts, commitSession, handleCancelRecording, stopAutoListenSession])
 
-  // Shared binary/text document parser (used by Wizard, EditMaterialModal, and Stage Drag-Drop)
+  // Standardized OCR-first document/slide parser (used by Wizard, EditMaterialModal, and Stage Drag-Drop)
   const parseRawDocument = useCallback(
-    async (fileName: string, data: Uint8Array | string, mode: RehearsalMode): Promise<ParsedImportedDocument | null> => {
-      const lower = fileName.toLowerCase()
+    async (
+      fileName: string,
+      mode: RehearsalMode,
+      input: {
+        filePath?: string
+        data?: Uint8Array | string
+        loadFallbackBytes?: () => Promise<Uint8Array | string | null>
+      },
+    ): Promise<ParsedImportedDocument | null> => {
       const activeStrategy = resolveActiveStrategy(
         strategiesRef.current,
         sessionRef.current.strategyId,
@@ -754,47 +1190,48 @@ function RehearsalCoachApp() {
       )
       setImportingFile(true)
       try {
-        if (lower.endsWith('.pptx')) {
-          const bytes = typeof data === 'string' ? base64ToUint8Array(data) : data
-          const parsed = await parsePptxBytes(bytes, activeStrategy.targetSeconds)
-          toast(`已解析 ${fileName}：共 ${parsed.slides.length} 页幻灯片`, 'success')
-          return { fileName, text: parsed.markdown, slides: parsed.slides }
-        }
-
-        if (lower.endsWith('.docx')) {
-          const bytes = typeof data === 'string' ? base64ToUint8Array(data) : data
-          const text = await parseDocxBytes(bytes)
-          if (!text.trim()) {
-            toast('未能从该 Word 文档中提取到正文', 'error')
-            return null
-          }
-          toast(`已导入 Word 文档：${fileName}`, 'success')
-          return { fileName, text }
-        }
-
-        if (lower.endsWith('.pdf')) {
-          const bytes = typeof data === 'string' ? base64ToUint8Array(data) : data
-          const text = await parsePdfBytes(bytes)
-          if (!text.trim()) {
-            toast('该 PDF 可能为纯图片扫描件，建议开启「桌面 PPT 实时跟页」或导入 .pptx / .md', 'info')
-            return null
-          }
-          toast(`已导入 PDF 文档：${fileName}`, 'success')
-          return {
-            fileName,
-            text,
-            slides: mode === 'presentation' ? parseSlideOutline(text) : undefined,
-          }
-        }
-
-        const text =
-          typeof data === 'string' ? data : new TextDecoder('utf-8', { fatal: false }).decode(data)
-        toast(`已加载材料：${fileName}`, 'success')
-        return {
+        const parsed = await parseDocumentPreferringOcr({
           fileName,
-          text,
-          slides: mode === 'presentation' ? parseSlideOutline(text) : undefined,
+          mode,
+          defaultTargetSec: activeStrategy.targetSeconds,
+          filePath: input.filePath,
+          data: input.data,
+          loadFallbackBytes: input.loadFallbackBytes,
+          ocrApi: window.DSHApp?.ocr ?? null,
+        })
+
+        if (!parsed || !parsed.text.trim()) {
+          if (isImageDocument(fileName)) {
+            toast('未能识别该幻灯片图片中的文字，请确认 DeepSeek OCR 可用或尝试更清晰的图片', 'error')
+          } else if (fileName.toLowerCase().endsWith('.pdf')) {
+            toast('未能提取该 PDF 内容，请确认 DeepSeek OCR 可用或开启「桌面 PPT 实时跟页」', 'info')
+          } else {
+            toast(`未能从 ${fileName} 中提取有效正文`, 'error')
+          }
+          return null
         }
+
+        const slides =
+          parsed.slides && parsed.slides.length > 0
+            ? parsed.slides
+            : mode === 'presentation'
+              ? parseSlideOutline(parsed.text, activeStrategy.targetSeconds)
+              : undefined
+
+        if (parsed.usedOcr) {
+          toast(
+            slides && slides.length > 0
+              ? `已通过 DeepSeek OCR 解析 ${fileName}（共 ${slides.length} 页）`
+              : `已通过 DeepSeek OCR 识别文档：${fileName}`,
+            'success',
+          )
+        } else if (slides && slides.length > 0) {
+          toast(`已解析 ${fileName}：共 ${slides.length} 页幻灯片`, 'success')
+        } else {
+          toast(`已加载材料：${fileName}`, 'success')
+        }
+
+        return { fileName, text: parsed.text, slides }
       } catch (err) {
         toast(err instanceof Error ? err.message : `解析 ${fileName} 失败`, 'error')
         return null
@@ -811,26 +1248,42 @@ function RehearsalCoachApp() {
         const isPres = mode === 'presentation'
         const picked = await window.DSHApp?.system?.pickFile?.({
           title: isPres
-            ? '选择演示文稿或演讲大纲 (.pptx / .pdf / .md / .txt)'
-            : '选择简历、方案或参考材料 (.pdf / .docx / .md / .txt)',
+            ? '选择演示文稿、幻灯片图片或大纲 (.pptx / .pdf / .png / .jpg / .md)'
+            : '选择简历、方案或图片文档 (.pdf / .docx / .png / .jpg / .md)',
           files: true,
           directories: false,
           allowedExtensions: isPres
-            ? ['pptx', 'pdf', 'md', 'txt', 'markdown']
-            : ['pdf', 'docx', 'md', 'txt', 'json', 'markdown'],
+            ? ['pptx', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'md', 'txt', 'markdown']
+            : ['pdf', 'docx', 'png', 'jpg', 'jpeg', 'webp', 'md', 'txt', 'json', 'markdown'],
         })
         if (!picked || picked.canceled || !picked.paths[0]) return null
         const filePath = picked.paths[0]
-        const isBinary = /\.(?:pptx|docx|pdf)$/i.test(filePath)
+        const fileName = filePath.split('/').pop() || '材料'
+
+        // For OCR-supported documents (PDF/PPTX/DOCX/images), pass `filePath` directly to `DSHApp.ocr.recognize`
+        // and lazily read local bytes ONLY if OCR falls back.
+        if (isOcrSupportedDocument(fileName)) {
+          return await parseRawDocument(fileName, mode, {
+            filePath,
+            loadFallbackBytes: async () => {
+              const res = await window.DSHApp?.system?.readFile?.({
+                path: filePath,
+                encoding: 'base64',
+              })
+              return res?.ok ? res.content : null
+            },
+          })
+        }
+
         const res = await window.DSHApp?.system?.readFile?.({
           path: filePath,
-          encoding: isBinary ? 'base64' : 'utf8',
+          encoding: 'utf8',
         })
         if (!res?.ok) {
           toast('无法读取所选文件', 'error')
           return null
         }
-        return await parseRawDocument(res.name || filePath.split('/').pop() || '材料', res.content, mode)
+        return await parseRawDocument(res.name || fileName, mode, { data: res.content })
       } catch (err) {
         toast(err instanceof Error ? err.message : '读取文件失败', 'error')
         return null
@@ -841,13 +1294,12 @@ function RehearsalCoachApp() {
 
   const handleParseDroppedFile = useCallback(
     async (file: File, mode: RehearsalMode): Promise<ParsedImportedDocument | null> => {
-      const isBinary = /\.(?:pptx|docx|pdf)$/i.test(file.name)
-      if (isBinary) {
+      if (isOcrSupportedDocument(file.name)) {
         const buf = await file.arrayBuffer()
-        return await parseRawDocument(file.name, new Uint8Array(buf), mode)
+        return await parseRawDocument(file.name, mode, { data: new Uint8Array(buf) })
       }
       const text = await file.text()
-      return await parseRawDocument(file.name, text, mode)
+      return await parseRawDocument(file.name, mode, { data: text })
     },
     [parseRawDocument],
   )
@@ -1186,6 +1638,10 @@ function RehearsalCoachApp() {
       let openingQuestion = ''
       if (input?.autoBegin !== false) {
         setIsRehearsing(true)
+        isRehearsingRef.current = true
+        if (autoVoiceRef.current) {
+          await startAutoListenSession({ pauseInitially: true })
+        }
         openingQuestion = await requestCoachTurn(saved, true)
       }
       return {
@@ -1196,7 +1652,7 @@ function RehearsalCoachApp() {
         openingQuestion,
       }
     })
-  }, [commitProject, commitSession, requestCoachTurn])
+  }, [commitProject, commitSession, requestCoachTurn, startAutoListenSession])
 
   // Compute subtle real-time micro-coach hint
   const microHint = useMemo(() => {
@@ -1227,9 +1683,18 @@ function RehearsalCoachApp() {
       slideSpentSec: curSlide?.spentSec ?? 0,
       slideTargetSec: curSlide?.targetSec ?? 60,
       slideSyncEnabled,
-      currentCue: streamingCoachText || lastCoach?.text || '点击「按住回答」或「同步画面」开始演练',
+      currentCue:
+        streamingCoachText ||
+        lastCoach?.text ||
+        (autoVoice
+          ? '自动聆听已就绪，直接开口说话或点击「同步画面」'
+          : '点击「按住回答」或「同步画面」开始演练'),
       coachSpeaking,
       isRecording,
+      isTranscribing: isTranscribing || autoListenState === 'transcribing',
+      autoVoice,
+      autoListenState,
+      headphoneBargeIn,
       microHint,
       updatedAt: Date.now(),
     })
@@ -1241,6 +1706,10 @@ function RehearsalCoachApp() {
     streamingCoachText,
     coachSpeaking,
     isRecording,
+    isTranscribing,
+    autoVoice,
+    autoListenState,
+    headphoneBargeIn,
     microHint,
   ])
 
@@ -1248,9 +1717,43 @@ function RehearsalCoachApp() {
   useEffect(() => {
     return subscribeFloatingCommands((cmd) => {
       if (cmd.type === 'rc:sync-slide') {
+        const reqId = cmd.requestId
+        if (reqId) {
+          sendFloatingAck({
+            requestId: reqId,
+            type: 'rc:sync-slide',
+            status: 'accepted',
+            timestamp: Date.now(),
+          })
+        }
         void captureAndSyncSlide({ manual: true })
+          .then((summary) => {
+            if (reqId) {
+              sendFloatingAck({
+                requestId: reqId,
+                type: 'rc:sync-slide',
+                status: 'done',
+                summary: summary || undefined,
+                timestamp: Date.now(),
+              })
+            }
+          })
+          .catch(() => {
+            if (reqId) {
+              sendFloatingAck({
+                requestId: reqId,
+                type: 'rc:sync-slide',
+                status: 'error',
+                timestamp: Date.now(),
+              })
+            }
+          })
       } else if (cmd.type === 'rc:interrupt') {
-        abortActiveTts()
+        handleInterruptAndSpeak()
+      } else if (cmd.type === 'rc:pause-auto-listen') {
+        void handlePauseAutoListenByUser()
+      } else if (cmd.type === 'rc:resume-auto-listen') {
+        void handleResumeAutoListenByUser()
       } else if (cmd.type === 'rc:voice-answer' && cmd.text) {
         void submitUserAnswer(cmd.text, cmd.durationSec)
       } else if (cmd.type === 'rc:next-slide') {
@@ -1260,7 +1763,13 @@ function RehearsalCoachApp() {
         void window.DSHApp?.window?.focus?.().catch(() => {})
       }
     })
-  }, [abortActiveTts, captureAndSyncSlide, submitUserAnswer])
+  }, [
+    captureAndSyncSlide,
+    handleInterruptAndSpeak,
+    handlePauseAutoListenByUser,
+    handleResumeAutoListenByUser,
+    submitUserAnswer,
+  ])
 
   const handleDeleteSession = useCallback((sessionId: string) => {
     setSessions((prev) => {
@@ -1274,6 +1783,7 @@ function RehearsalCoachApp() {
   const handleSelectHistorySession = useCallback(
     (record: RehearsalSessionRecord) => {
       abortActiveTts()
+      void stopAutoListenSession()
       setIsRehearsing(false)
       setSlideSyncEnabled(false)
       setActiveSession(record)
@@ -1284,7 +1794,7 @@ function RehearsalCoachApp() {
       setSaveSuijiFeedback(null)
       setView(record.scorecard ? 'scorecard' : 'room')
     },
-    [abortActiveTts],
+    [abortActiveTts, stopAutoListenSession],
   )
 
   const handleStartNewRoundOnCurrentProject = useCallback(() => {
@@ -1469,17 +1979,24 @@ function RehearsalCoachApp() {
                 isThinking={isThinking}
                 isRehearsing={isRehearsing}
                 elapsedSec={activeSession.durationSec}
+                autoVoice={autoVoice}
+                onToggleAutoVoice={handleToggleAutoVoice}
+                headphoneBargeIn={headphoneBargeIn}
+                onToggleHeadphoneBargeIn={handleToggleHeadphoneBargeIn}
+                silenceMs={silenceMs}
+                onChangeSilenceMs={handleChangeSilenceMs}
+                autoListenState={autoListenState}
+                onToggleAutoListenPause={handleToggleAutoListenPause}
+                onRetryAutoListen={() => void startAutoListenSession()}
                 isRecording={isRecording}
                 isTranscribing={isTranscribing}
                 recordingSec={recordingSec}
                 audioLevels={audioLevels}
                 coachSpeaking={coachSpeaking}
                 autoSpeak={autoSpeak}
-                onToggleAutoSpeak={() => {
-                  setAutoSpeak((v) => {
-                    if (v) abortActiveTts()
-                    return !v
-                  })
+                onToggleAutoSpeak={(next) => {
+                  setAutoSpeak(next)
+                  if (!next) abortActiveTts()
                 }}
                 ttsRate={ttsRate}
                 onChangeTtsRate={setTtsRate}
@@ -1507,6 +2024,7 @@ function RehearsalCoachApp() {
       {/* Guided 2-Step New Project Wizard Modal */}
       <NewProjectWizardModal
         open={wizardOpen}
+        defaultScenario={defaultScenario}
         importingFile={importingFile}
         onClose={() => setWizardOpen(false)}
         onPickLocalDocument={handlePickLocalDocument}

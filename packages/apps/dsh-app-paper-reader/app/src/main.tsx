@@ -41,8 +41,10 @@ import {
   loadLibraryIndex,
   loadPaperPdf,
   makePaperId,
+  resolvePaperPdfFilePath,
   saveLibraryIndex,
   savePaperPdf,
+  setCustomLibraryDir,
 } from './library.ts'
 import { extractFirstPagesText, PdfPaperViewer } from './pdf-layout.ts'
 import { generatePaperMetadataPureLlm } from './pure-llm.ts'
@@ -53,10 +55,16 @@ import {
   savePaperModel,
 } from './qa-prompt.ts'
 import { RegionCaptureController } from './region-capture.ts'
+import {
+  DEFAULT_PAPER_READER_SETTINGS,
+  loadPaperReaderSettings,
+  subscribePaperReaderSettings,
+} from './settings.ts'
 import type {
   InteractionMode,
   LayoutBlock,
   PaperDragPayload,
+  PaperReaderSettings,
   PaperRecord,
   QaContextAttachment,
   ReadingMode,
@@ -135,8 +143,13 @@ function PaperReaderApp() {
     active: 0,
     queued: 0,
   })
+  const [settings, setSettings] = useState<PaperReaderSettings>({
+    ...DEFAULT_PAPER_READER_SETTINGS,
+  })
   const [toastState, setToastState] = useState<ToastState | null>(null)
 
+  const settingsRef = useRef<PaperReaderSettings>(settings)
+  settingsRef.current = settings
   const papersRef = useRef<PaperRecord[]>(papers)
   papersRef.current = papers
   const activePaper = papers.find((p) => p.id === activePaperId) ?? null
@@ -203,7 +216,11 @@ function PaperReaderApp() {
         let detectedPageCount = paper.pageCount
         if (bytes) {
           try {
-            const extracted = await extractFirstPagesText(bytes, 2)
+            const pdfFilePath = await resolvePaperPdfFilePath(paper)
+            const extracted = await extractFirstPagesText(bytes, 2, {
+              paperId: paper.id,
+              pdfFilePath,
+            })
             firstPagesText = extracted.text
             if (extracted.pageCount > 0) detectedPageCount = extracted.pageCount
           } catch {
@@ -259,8 +276,9 @@ function PaperReaderApp() {
         return existing ? { ...diskPaper, ...existing, metaStatus: 'generating' as const } : diskPaper
       }
       const needsMeta =
-        diskPaper.metaStatus === 'idle' ||
-        (!diskPaper.summary && diskPaper.metaStatus !== 'done' && diskPaper.metaStatus !== 'error')
+        settingsRef.current.autoSummarize &&
+        (diskPaper.metaStatus === 'idle' ||
+          (!diskPaper.summary && diskPaper.metaStatus !== 'done' && diskPaper.metaStatus !== 'error'))
       if (needsMeta) {
         toEnrich.push(diskPaper)
       }
@@ -276,10 +294,34 @@ function PaperReaderApp() {
     return merged
   }, [runAutoMetadata])
 
-  // Bootstrap saved library on mount + refresh on window focus
+  // Load `app.json` settings (`libraryDir`, `targetLanguage`, `translateConcurrency`, `autoSummarize`)
+  // before initial library sync, and react to live changes from App Center Settings!
   useEffect(() => {
     document.body.classList.toggle('pr-embedded', embedded)
-    void syncLibraryFromDisk()
+    let canceled = false
+
+    const applySettings = (next: PaperReaderSettings, reloadLibrary: boolean) => {
+      const prevLibDir = settingsRef.current.libraryDir
+      settingsRef.current = next
+      setSettings(next)
+      setCustomLibraryDir(next.libraryDir)
+      viewerRef.current?.setTargetLanguage(next.targetLanguage)
+      viewerRef.current?.setTranslateConcurrency(next.translateConcurrency)
+      if (reloadLibrary || prevLibDir !== next.libraryDir) {
+        void syncLibraryFromDisk()
+      }
+    }
+
+    void (async () => {
+      const initial = await loadPaperReaderSettings()
+      if (canceled) return
+      applySettings(initial, true)
+    })()
+
+    const unsubscribeSettings = subscribePaperReaderSettings((next, changedKeys) => {
+      if (canceled) return
+      applySettings(next, changedKeys.includes('libraryDir'))
+    })
 
     const onFocus = () => {
       if (document.visibilityState && document.visibilityState !== 'visible') return
@@ -288,6 +330,8 @@ function PaperReaderApp() {
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onFocus)
     return () => {
+      canceled = true
+      unsubscribeSettings()
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
     }
@@ -442,7 +486,7 @@ function PaperReaderApp() {
           pdfRelPath,
           pageCount: 0,
           translatedPages: [],
-          metaStatus: 'generating',
+          metaStatus: settingsRef.current.autoSummarize ? 'generating' : 'idle',
           published: fetched.metadata.published,
           categories: fetched.metadata.categories,
           addedAt: now,
@@ -452,7 +496,9 @@ function PaperReaderApp() {
 
         mutatePapers((prev) => [record, ...prev])
         showToast(`已导入：${record.title}`, 'success')
-        void runAutoMetadata(record, fetched.pdfBytes)
+        if (settingsRef.current.autoSummarize) {
+          void runAutoMetadata(record, fetched.pdfBytes)
+        }
         return true
       } catch (err) {
         showToast(err instanceof Error ? err.message : String(err), 'error')
@@ -480,14 +526,16 @@ function PaperReaderApp() {
         pdfRelPath,
         pageCount: 0,
         translatedPages: [],
-        metaStatus: 'generating',
+        metaStatus: settingsRef.current.autoSummarize ? 'generating' : 'idle',
         addedAt: now,
         lastOpenedAt: now,
         lastPage: 1,
       }
       mutatePapers((prev) => [record, ...prev])
       showToast(`已导入本地论文：${title}`, 'success')
-      void runAutoMetadata(record, bytes)
+      if (settingsRef.current.autoSummarize) {
+        void runAutoMetadata(record, bytes)
+      }
     },
     [mutatePapers, runAutoMetadata, showToast],
   )
@@ -811,6 +859,8 @@ function PaperReaderApp() {
     )
 
     viewer.setInteractionMode(interactionMode)
+    viewer.setTargetLanguage(settingsRef.current.targetLanguage)
+    viewer.setTranslateConcurrency(settingsRef.current.translateConcurrency)
     viewerRef.current = viewer
     snipRef.current = snipCtrl
 
