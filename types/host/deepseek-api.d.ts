@@ -20,6 +20,7 @@ export interface DeepSeekOcrRequestBody {
 export interface DeepSeekOcrPage {
     index: number;
     text: string;
+    rawText?: string;
     finishReason: string;
 }
 export interface DeepSeekOcrResult {
@@ -67,6 +68,13 @@ export declare class DeepSeekApiError extends Error {
  *  - `process.env.DEEPSEEK_BASE_URL` / default `https://api.deepseek.com`
  */
 export declare function resolveDeepSeekConfig(ctx: DshHostContext): Promise<DeepSeekResolvedConfig>;
+/**
+ * Strips DeepSeek OCR `rich_layout_recognition` grounding markup such as
+ * `<｜ref｜>title<｜/ref｜><｜box｜>[[61,256,567,361]]<｜/box｜>` (both full-width
+ * `｜` U+FF5C and ASCII `|`, plus `<|det|>...</|det|>` variants) while preserving
+ * Markdown headings, tables, lists, indentation, and LaTeX formulas.
+ */
+export declare function stripDeepSeekOcrGroundingTags(text: string): string;
 export declare function runDeepSeekOcr(ctx: DshHostContext, appDir: string, body: DeepSeekOcrRequestBody, options?: {
     signal?: AbortSignal;
     fetchImpl?: typeof fetch;

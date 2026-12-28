@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import {
   existsSync,
@@ -21,6 +21,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { TypertGatewayService } from '@deepseek-ai/dsh-api-gateway'
 import { isTypertRemoteMethod, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry'
+import { stripDeepSeekOcrGroundingTags } from './deepseek-api.ts'
 import { createDSHApp } from '../../sdk/dsh-app-sdk.mjs'
 import {
   AppCapabilitiesManager,
@@ -10116,6 +10117,218 @@ test('Wave 1 Bridge Bug Fixes: delegate-session model selection & agent prompt i
         },
       },
     ])
+  } finally {
+    await bridge.stop()
+    permissions.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('Real-QA Fixes: OCR grounding tag stripping (full-width & ASCII + rawText preservation) & headless handler X-DSH-App-Id Bridge auth', async () => {
+  // 1. Direct unit tests for stripDeepSeekOcrGroundingTags
+  const rawGroundingPage = [
+    '<｜ref｜>title<｜/ref｜><｜box｜>[[61,256,567,361]]<｜/box｜>',
+    '# DeepSeek OCR Test 2026',
+    '',
+    '<｜ref｜>text<｜/ref｜><｜box｜>[[61,400,820,460]]<｜/box｜> Hello World - 随记知识库验证 42',
+    '',
+    '',
+    '<|ref|>table<|/ref|><|det|>[[61,500,900,720]]<|/det|>',
+    '| Col A | Col B |',
+    '| --- | --- |',
+    '| 1 | 2 |',
+    '',
+    '<｜ref｜>equation<｜/ref｜><｜box｜>[[100,750,800,820]]<｜/box｜>',
+    '$$E = mc^2$$',
+    '',
+    '<｜ref｜>image<｜/ref｜><｜box｜>[[0,0,100,100]]<｜/box｜>',
+    '',
+  ].join('\n')
+
+  const cleaned = stripDeepSeekOcrGroundingTags(rawGroundingPage)
+  assert.equal(
+    cleaned,
+    [
+      '# DeepSeek OCR Test 2026',
+      '',
+      'Hello World - 随记知识库验证 42',
+      '',
+      '| Col A | Col B |',
+      '| --- | --- |',
+      '| 1 | 2 |',
+      '',
+      '$$E = mc^2$$',
+    ].join('\n'),
+  )
+  assert.ok(!cleaned.includes('ref'))
+  assert.ok(!cleaned.includes('box'))
+  assert.ok(!cleaned.includes('det'))
+  // Plain text without grounding tags is returned untouched
+  assert.equal(stripDeepSeekOcrGroundingTags('# Plain Heading\n  indented line'), '# Plain Heading\n  indented line')
+
+  // 2. End-to-end Bridge /v1/ocr + real headless handlers sending X-DSH-App-Id
+  const dirs = makeTempDirs('dsh-qa-fixes-')
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const draft = registry.createDraftApp({ idea: 'Knowledge QA', name: 'Knowledge QA' })
+  const appDir = registry.getAppDir(draft.appId)
+  const samplePng = join(appDir, 'ocr-sample.png')
+  writeFileSync(samplePng, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+
+  const ctx = {
+    settings: {
+      get(ns) {
+        if (ns === 'llm-deepseek') {
+          return { baseURL: 'https://mock.deepseek.test', apiKeyEnv: 'DEEPSEEK_API_KEY' }
+        }
+        return undefined
+      },
+    },
+    credentials: {
+      async resolve(ref) {
+        if (ref === 'DEEPSEEK_API_KEY') return { value: 'sk-qa-ocr-key', source: 'file' }
+        return undefined
+      },
+    },
+  }
+
+  const bridge = new CapabilityBridge(ctx, registry, permissions, {
+    fetchImpl: async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url === 'https://mock.deepseek.test/v1/tools/ocr') {
+        return new Response(
+          JSON.stringify({
+            id: 'ocr-grounding-1',
+            purpose: 'rich_layout_recognition',
+            page_count: 2,
+            pages: [
+              { index: 0, text: rawGroundingPage, finish_reason: 'stop' },
+              { index: 1, text: 'Clean page without tags', finish_reason: 'stop' },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response('unexpected', { status: 404 })
+    },
+  })
+
+  const runHeadless = (scriptPath, payload) =>
+    new Promise((resolvePromise, rejectPromise) => {
+      const child = spawn(process.execPath, [scriptPath], { stdio: ['pipe', 'pipe', 'pipe'] })
+      let stdout = ''
+      let stderr = ''
+      child.stdout.on('data', (chunk) => {
+        stdout += chunk.toString('utf8')
+      })
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk.toString('utf8')
+      })
+      child.once('error', rejectPromise)
+      child.once('close', (code) => {
+        resolvePromise({ code, stdout: stdout.trim(), stderr: stderr.trim() })
+      })
+      child.stdin.write(JSON.stringify(payload))
+      child.stdin.end()
+    })
+
+  try {
+    const status = await bridge.start()
+
+    // 2a. Verify /v1/ocr strips grounding tags in text/fullText and preserves rawText only on tagged pages
+    const ocrRes = await fetch(`${status.httpUrl}/v1/ocr`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${draft.appToken}`,
+        'X-DSH-App-Id': draft.appId,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ filePath: 'ocr-sample.png', purpose: 'rich_layout_recognition' }),
+    })
+    assert.equal(ocrRes.status, 200)
+    const ocrJson = await ocrRes.json()
+    assert.equal(ocrJson.ok, true)
+    assert.equal(ocrJson.pages[0].text, cleaned)
+    assert.equal(ocrJson.pages[0].rawText, rawGroundingPage)
+    assert.equal(ocrJson.pages[1].text, 'Clean page without tags')
+    assert.equal(ocrJson.pages[1].rawText, undefined)
+    assert.equal(ocrJson.fullText, `${cleaned}\n\nClean page without tags`)
+
+    // 2b. Verify knowledge-studio extract-source.mjs authenticates with X-DSH-App-Id against live Bridge /v1/ocr
+    const extractScript = join(PLUGIN_ROOT, 'builtin-apps/knowledge-studio/handlers/extract-source.mjs')
+    const extractRun = await runHeadless(extractScript, {
+      appId: draft.appId,
+      appDir,
+      action: 'extractSource',
+      input: { source: samplePng },
+      bridgeUrl: status.httpUrl,
+      appToken: draft.appToken,
+    })
+    assert.equal(extractRun.code, 0, `extract-source failed: ${extractRun.stdout} ${extractRun.stderr}`)
+    const extractParsed = JSON.parse(extractRun.stdout)
+    assert.equal(extractParsed.ok, true)
+    assert.equal(extractParsed.result.extracted, true)
+    assert.equal(extractParsed.result.kind, 'ocr')
+    assert.ok(extractParsed.result.text.includes('# DeepSeek OCR Test 2026'))
+    assert.ok(!extractParsed.result.text.includes('<｜ref｜>'))
+    assert.ok(!extractParsed.result.text.includes('<｜box｜>'))
+
+    // 2c. Verify knowledge-studio save-note.mjs authenticates with X-DSH-App-Id against live Bridge /v1/ocr and writes clean note
+    const vaultDir = join(dirs.dataDir, 'qa-vault')
+    const saveScript = join(PLUGIN_ROOT, 'builtin-apps/knowledge-studio/handlers/save-note.mjs')
+    const saveRun = await runHeadless(saveScript, {
+      appId: draft.appId,
+      appDir,
+      action: 'saveNote',
+      input: { source: samplePng, title: 'OCR Clean Note', vaultPath: vaultDir },
+      bridgeUrl: status.httpUrl,
+      appToken: draft.appToken,
+    })
+    assert.equal(saveRun.code, 0, `save-note failed: ${saveRun.stdout} ${saveRun.stderr}`)
+    const saveParsed = JSON.parse(saveRun.stdout)
+    assert.equal(saveParsed.ok, true)
+    const savedMd = readFileSync(saveParsed.result.absPath, 'utf8')
+    assert.ok(savedMd.includes('# DeepSeek OCR Test 2026'), 'save-note must write OCR output, not placeholder')
+    assert.ok(savedMd.includes('$$E = mc^2$$'))
+    assert.ok(!savedMd.includes('<｜ref｜>'))
+    assert.ok(!savedMd.includes('<｜box｜>'))
+
+    // 2d. Verify paper-reader/handlers/_shared.mjs fetchRemote sends X-DSH-App-Id to Bridge /v1/net/fetch
+    const seenHeaders = []
+    const mockBridgeServer = createServer((req, res) => {
+      seenHeaders.push({ url: req.url, headers: req.headers })
+      if (!req.headers['x-dsh-app-id'] || !req.headers.authorization) {
+        res.writeHead(401, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }))
+        return
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, status: 200, body: 'bridge-ok', contentType: 'text/plain' }))
+    })
+    await new Promise((resolvePromise) => mockBridgeServer.listen(0, '127.0.0.1', resolvePromise))
+    const mockBridgePort = mockBridgeServer.address().port
+    try {
+      const sharedMod = await import(
+        pathToFileURL(join(PLUGIN_ROOT, 'builtin-apps/paper-reader/handlers/_shared.mjs')).href
+      )
+      const remoteRes = await sharedMod.fetchRemote('https://example.org/paper.xml', {
+        bridgeUrl: `http://127.0.0.1:${mockBridgePort}`,
+        appToken: 'test-token-123',
+        appId: 'paper-reader',
+      })
+      assert.equal(remoteRes.ok, true)
+      assert.equal(remoteRes.body, 'bridge-ok')
+      assert.equal(seenHeaders.length, 1)
+      assert.equal(seenHeaders[0].url, '/v1/net/fetch')
+      assert.equal(seenHeaders[0].headers['x-dsh-app-id'], 'paper-reader')
+      assert.equal(seenHeaders[0].headers.authorization, 'Bearer test-token-123')
+    } finally {
+      await new Promise((resolvePromise) => mockBridgeServer.close(resolvePromise))
+    }
   } finally {
     await bridge.stop()
     permissions.dispose()

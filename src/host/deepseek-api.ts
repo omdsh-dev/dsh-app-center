@@ -38,6 +38,7 @@ export interface DeepSeekOcrRequestBody {
 export interface DeepSeekOcrPage {
   index: number
   text: string
+  rawText?: string
   finishReason: string
 }
 
@@ -358,6 +359,34 @@ function createCombinedTimeoutSignal(
   }
 }
 
+const OCR_GROUNDING_DETECT_RE = /<[｜|]\/?(?:ref|box|det)[｜|]>/i
+const OCR_GROUNDING_LINE_START_RE =
+  /^[ \t]*(?:<[｜|](?:ref|box|det)[｜|]>[\s\S]*?<[｜|]\/(?:ref|box|det)[｜|]>[ \t]*)+/gim
+const OCR_GROUNDING_INLINE_RE =
+  /<[｜|](?:ref|box|det)[｜|]>[\s\S]*?<[｜|]\/(?:ref|box|det)[｜|]>/gi
+const OCR_GROUNDING_STRAY_RE = /<[｜|]\/?(?:ref|box|det)[｜|]>/gi
+
+/**
+ * Strips DeepSeek OCR `rich_layout_recognition` grounding markup such as
+ * `<｜ref｜>title<｜/ref｜><｜box｜>[[61,256,567,361]]<｜/box｜>` (both full-width
+ * `｜` U+FF5C and ASCII `|`, plus `<|det|>...</|det|>` variants) while preserving
+ * Markdown headings, tables, lists, indentation, and LaTeX formulas.
+ */
+export function stripDeepSeekOcrGroundingTags(text: string): string {
+  const input = String(text ?? '')
+  if (!input || !OCR_GROUNDING_DETECT_RE.test(input)) {
+    return input
+  }
+  return input
+    .replace(/\r\n/g, '\n')
+    .replace(OCR_GROUNDING_LINE_START_RE, '')
+    .replace(OCR_GROUNDING_INLINE_RE, '')
+    .replace(OCR_GROUNDING_STRAY_RE, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 export async function runDeepSeekOcr(
   ctx: DshHostContext,
   appDir: string,
@@ -454,9 +483,13 @@ export async function runDeepSeekOcr(
           : typeof rec.finishReason === 'string'
             ? rec.finishReason
             : 'stop'
+      const rawPageText = typeof rec.text === 'string' ? rec.text : ''
+      const cleanPageText = stripDeepSeekOcrGroundingTags(rawPageText)
+      const hadGroundingTags = cleanPageText !== rawPageText
       return {
         index: typeof rec.index === 'number' && Number.isFinite(rec.index) ? rec.index : idx,
-        text: typeof rec.text === 'string' ? rec.text : '',
+        text: cleanPageText,
+        ...(hadGroundingTags ? { rawText: rawPageText } : {}),
         finishReason,
       }
     })

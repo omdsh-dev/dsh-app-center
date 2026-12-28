@@ -55,14 +55,14 @@ const { sessionId } = await DSHApp.agent.createSession({
 
 ### 3.1 文档与图像高精度识别：`DSHApp.ocr.recognize`
 - **直接原生支持 PDF、DOC/DOCX、PPT/PPTX、PNG/JPEG/WebP/GIF/BMP/TIFF**（最大 50 MiB），**无需在本地拼装 pdf2image / tesseract / python 脚本**！
-- Host 自动复用 DSH `llm-deepseek` 凭据调用 `/v1/tools/ocr`，已处理流式保活空白与分页归一化：
+- Host 自动复用 DSH `llm-deepseek` 凭据调用 `/v1/tools/ocr`，已处理流式保活空白、分页归一化，并自动清理 `rich_layout_recognition` 返回的 `<｜ref｜>...<｜box｜>...` 定位标记（确保 `pages[i].text` 与 `fullText` 始终是干净可读的 Markdown，原始带标记文本按需保留于 `pages[i].rawText`）：
   ```ts
   const ocr = await DSHApp.ocr.recognize({
     filePath: 'data/captures/shot.png', // 或传 dataUrl / base64（可选 fileName / mimeType）
     purpose: 'rich_layout_recognition', // 'rich_layout_recognition'（默认，保留表格/公式/版式）| 'text_recognition'（纯文本极速）
     timeoutMs: 120_000,
   })
-  // 返回: { ok: true, id, purpose, pageCount, pages: [{ index, text, finishReason }], fullText, usage? }
+  // 返回: { ok: true, id, purpose, pageCount, pages: [{ index, text, rawText?, finishReason }], fullText, usage? }
   ```
 
 ### 3.2 联网与以图搜图：`DSHApp.search.web`
@@ -135,6 +135,7 @@ await DSHApp.stt.stopAutoListen()
 - **单一通用工具 `app_center_call`**：无论装了多少 APP，DSH 全局仅注册 **1 个**通用工具 `app_center_call({ appId, action, input })`，执行时严格校验目标 `allowDsh`（主对话）或 `allowOtherApps` + 2 级白名单（跨 APP 运行时会话），并发安全自动映射 `readOnly`。
 - **执行模式与最佳实践**：
   - **`mode: "headless"`（写盘/查询首选）**：隔离 Node 子进程（`handlers/*.mjs`，stdin 读 `{ appId, appDir, action, input, bridgeUrl, appToken }` JSON，stdout 写 `{ ok, result, error }` JSON，严禁 `import()` 进 Host 进程）。**凡涉及磁盘/数据写入的动作务必优先用 `headless`**，避免侧栏 + 悬浮窗多开时 `ui-rpc` 路由错窗或劫持！
+    - **重要认证约束**：Headless 脚本回连 Bridge HTTP API（如 `/v1/ocr`、`/v1/net/fetch`、`/v1/stt/transcribe`）时，请求头**必须同时携带** `Authorization: Bearer <appToken>` 与 `X-DSH-App-Id: <appId>`（取值 `payload.appId || process.env.DSH_APP_ID`），否则 Bridge `authenticateRequest` 会返回 HTTP `401`。
   - **`mode: "ui-rpc"`（界面跳转/聚焦/弹窗用）**：前端调 `DSHApp.capabilities.registerHandler(action, fn)`，配合 `wakeMode: "auto" | "sidebar" | "floating" | "app" | "none"` 离线自动唤醒。
   - **`exposeToSelfRuntime: true` + `runtimeToolName`**：**严格克制使用**！仅用于某 APP 自己内部隐藏 Agent 会话高频调用的极少数核心专属工具（例如「论文阅读」的 `paper_reader_search_papers`），切勿滥用。
 - **前端跨 APP 互调**：`await DSHApp.capabilities.list()` 与 `await DSHApp.capabilities.invoke(appId, action, input)`（受策略控制，同应用自调用豁免）。

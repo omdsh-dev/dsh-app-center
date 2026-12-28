@@ -9,6 +9,8 @@ import { dirname, join, resolve } from 'node:path'
 const NEW_ID_RE = /^(\d{4}\.\d{4,5})(v\d+)?$/i
 const OLD_ID_RE = /^([a-z-]+(?:\.[a-z-]+)?\/\d{7})(v\d+)?$/i
 
+let cachedAppId = ''
+
 export function readStdin() {
   return new Promise((resolvePromise, rejectPromise) => {
     const chunks = []
@@ -25,6 +27,11 @@ export async function readHandlerPayload() {
     payload && typeof payload.input === 'object' && payload.input !== null && !Array.isArray(payload.input)
       ? payload.input
       : {}
+  const appId =
+    (typeof payload?.appId === 'string' && payload.appId.trim()) ||
+    (typeof process.env.DSH_APP_ID === 'string' && process.env.DSH_APP_ID.trim()) ||
+    'paper-reader'
+  cachedAppId = appId
   const appDir = resolve(
     (typeof payload?.appDir === 'string' && payload.appDir.trim()) ||
       (typeof process.env.DSH_APP_DIR === 'string' && process.env.DSH_APP_DIR.trim()) ||
@@ -38,7 +45,7 @@ export async function readHandlerPayload() {
     (typeof payload?.appToken === 'string' && payload.appToken.trim()) ||
     (typeof process.env.DSH_APP_TOKEN === 'string' && process.env.DSH_APP_TOKEN.trim()) ||
     ''
-  return { payload, input, appDir, bridgeUrl, appToken }
+  return { payload, input, appId, appDir, bridgeUrl, appToken }
 }
 
 export function getLibraryPath(appDir) {
@@ -335,12 +342,19 @@ export function formatPaperSummary(paper, appDir) {
  */
 export async function fetchRemote(url, options = {}) {
   const {
+    appId = '',
     bridgeUrl = '',
     appToken = '',
     responseType = 'text',
     timeoutMs = 25000,
     headers = {},
   } = options
+
+  const resolvedAppId =
+    (typeof appId === 'string' && appId.trim()) ||
+    cachedAppId ||
+    (typeof process.env.DSH_APP_ID === 'string' && process.env.DSH_APP_ID.trim()) ||
+    'paper-reader'
 
   const reqHeaders = {
     'User-Agent': 'DSH-Paper-Reader/2.4 (+https://arxiv.org)',
@@ -356,6 +370,7 @@ export async function fetchRemote(url, options = {}) {
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${appToken}`,
+          'x-dsh-app-id': resolvedAppId,
         },
         body: JSON.stringify({
           url,

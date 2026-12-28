@@ -4944,6 +4944,17 @@ function createCombinedTimeoutSignal(timeoutMs, parentSignal) {
     }
   };
 }
+var OCR_GROUNDING_DETECT_RE = /<[｜|]\/?(?:ref|box|det)[｜|]>/i;
+var OCR_GROUNDING_LINE_START_RE = /^[ \t]*(?:<[｜|](?:ref|box|det)[｜|]>[\s\S]*?<[｜|]\/(?:ref|box|det)[｜|]>[ \t]*)+/gim;
+var OCR_GROUNDING_INLINE_RE = /<[｜|](?:ref|box|det)[｜|]>[\s\S]*?<[｜|]\/(?:ref|box|det)[｜|]>/gi;
+var OCR_GROUNDING_STRAY_RE = /<[｜|]\/?(?:ref|box|det)[｜|]>/gi;
+function stripDeepSeekOcrGroundingTags(text) {
+  const input = String(text ?? "");
+  if (!input || !OCR_GROUNDING_DETECT_RE.test(input)) {
+    return input;
+  }
+  return input.replace(/\r\n/g, "\n").replace(OCR_GROUNDING_LINE_START_RE, "").replace(OCR_GROUNDING_INLINE_RE, "").replace(OCR_GROUNDING_STRAY_RE, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
 async function runDeepSeekOcr(ctx, appDir, body, options) {
   const rawPurpose = body.purpose ?? "rich_layout_recognition";
   if (rawPurpose !== "text_recognition" && rawPurpose !== "rich_layout_recognition") {
@@ -5018,9 +5029,13 @@ async function runDeepSeekOcr(ctx, appDir, body, options) {
     const pages = rawPages.map((p, idx) => {
       const rec = p && typeof p === "object" ? p : {};
       const finishReason = typeof rec.finish_reason === "string" ? rec.finish_reason : typeof rec.finishReason === "string" ? rec.finishReason : "stop";
+      const rawPageText = typeof rec.text === "string" ? rec.text : "";
+      const cleanPageText = stripDeepSeekOcrGroundingTags(rawPageText);
+      const hadGroundingTags = cleanPageText !== rawPageText;
       return {
         index: typeof rec.index === "number" && Number.isFinite(rec.index) ? rec.index : idx,
-        text: typeof rec.text === "string" ? rec.text : "",
+        text: cleanPageText,
+        ...hadGroundingTags ? { rawText: rawPageText } : {},
         finishReason
       };
     });

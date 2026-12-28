@@ -185,14 +185,16 @@ function resolveVaultDir(appDir, requestedVaultPath, appSettings) {
   return join(base, 'vault')
 }
 
-async function fetchUrlSilently(url, bridgeUrl, appToken) {
+async function fetchUrlSilently(url, bridgeUrl, appToken, appId) {
   if (bridgeUrl && appToken) {
+    const resolvedAppId = appId || process.env.DSH_APP_ID || 'knowledge-studio'
     try {
       const resp = await fetch(`${bridgeUrl.replace(/\/+$/, '')}/v1/net/fetch`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${appToken}`,
+          'x-dsh-app-id': resolvedAppId,
         },
         body: JSON.stringify({ url, method: 'GET', responseType: 'text', timeoutMs: 20000 }),
       })
@@ -221,14 +223,16 @@ async function fetchUrlSilently(url, bridgeUrl, appToken) {
   }
 }
 
-async function recognizeViaBridgeOcr(filePath, bridgeUrl, appToken) {
+async function recognizeViaBridgeOcr(filePath, bridgeUrl, appToken, appId) {
   if (!bridgeUrl || !appToken) return ''
+  const resolvedAppId = appId || process.env.DSH_APP_ID || 'knowledge-studio'
   try {
     const resp = await fetch(`${bridgeUrl.replace(/\/+$/, '')}/v1/ocr`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         authorization: `Bearer ${appToken}`,
+        'x-dsh-app-id': resolvedAppId,
       },
       body: JSON.stringify({ filePath, purpose: 'rich_layout_recognition' }),
     })
@@ -283,6 +287,10 @@ function allocateTargetPath(vaultDir, folder, title, append) {
 async function main() {
   const rawStdin = (await readStdin()).trim()
   const payload = rawStdin ? JSON.parse(rawStdin) : {}
+  const appId =
+    (typeof payload.appId === 'string' && payload.appId.trim()) ||
+    (typeof process.env.DSH_APP_ID === 'string' && process.env.DSH_APP_ID.trim()) ||
+    'knowledge-studio'
   const action = typeof payload.action === 'string' ? payload.action : 'saveNote'
   const isExitAndIngest = action === 'exitAndIngestNote'
   const input = payload && typeof payload.input === 'object' && payload.input !== null ? payload.input : {}
@@ -304,7 +312,7 @@ async function main() {
 
   if (!content && source) {
     if (/^https?:\/\/\S+$/i.test(source)) {
-      const fetched = await fetchUrlSilently(source, payload.bridgeUrl, payload.appToken)
+      const fetched = await fetchUrlSilently(source, payload.bridgeUrl, payload.appToken, appId)
       const isHtml =
         /html/i.test(fetched.contentType) || /<html|<body|<article/i.test(fetched.body.slice(0, 500))
       if (isHtml) {
@@ -333,7 +341,7 @@ async function main() {
       }
       const ext = extname(absSource).toLowerCase()
       if (OCR_EXTENSIONS.has(ext)) {
-        const ocrText = await recognizeViaBridgeOcr(absSource, payload.bridgeUrl, payload.appToken)
+        const ocrText = await recognizeViaBridgeOcr(absSource, payload.bridgeUrl, payload.appToken, appId)
         content = ocrText || `> 来源文件：\`${absSource}\`\n`
       } else {
         if (st.size > MAX_SOURCE_FILE_BYTES) {

@@ -105,14 +105,16 @@ function truncateText(text, maxChars) {
   return { text: s.slice(0, maxChars), truncated: true }
 }
 
-async function fetchUrl(url, bridgeUrl, appToken) {
+async function fetchUrl(url, bridgeUrl, appToken, appId) {
   if (bridgeUrl && appToken) {
+    const resolvedAppId = appId || process.env.DSH_APP_ID || 'knowledge-studio'
     try {
       const resp = await fetch(`${bridgeUrl.replace(/\/+$/, '')}/v1/net/fetch`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${appToken}`,
+          'x-dsh-app-id': resolvedAppId,
         },
         body: JSON.stringify({ url, method: 'GET', responseType: 'text', timeoutMs: 25000 }),
       })
@@ -142,15 +144,17 @@ async function fetchUrl(url, bridgeUrl, appToken) {
   }
 }
 
-async function runBridgeOcr(filePath, bridgeUrl, appToken) {
+async function runBridgeOcr(filePath, bridgeUrl, appToken, appId) {
   if (!bridgeUrl || !appToken) {
     throw new Error('DSH Bridge OCR 服务未配置（缺少 bridgeUrl 或 appToken）。')
   }
+  const resolvedAppId = appId || process.env.DSH_APP_ID || 'knowledge-studio'
   const resp = await fetch(`${bridgeUrl.replace(/\/+$/, '')}/v1/ocr`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       authorization: `Bearer ${appToken}`,
+      'x-dsh-app-id': resolvedAppId,
     },
     body: JSON.stringify({ filePath, purpose: 'rich_layout_recognition' }),
   })
@@ -164,7 +168,7 @@ async function runBridgeOcr(filePath, bridgeUrl, appToken) {
   }
 }
 
-async function runBridgeStt(filePath, ext, bridgeUrl, appToken) {
+async function runBridgeStt(filePath, ext, bridgeUrl, appToken, appId) {
   if (!bridgeUrl || !appToken) {
     throw new Error('DSH Bridge 语音转写服务未配置。')
   }
@@ -178,11 +182,13 @@ async function runBridgeStt(filePath, ext, bridgeUrl, appToken) {
   if (buf.length > MAX_AUDIO_FILE_BYTES) {
     throw new Error('音频文件超过 25 MiB 限制。')
   }
+  const resolvedAppId = appId || process.env.DSH_APP_ID || 'knowledge-studio'
   const resp = await fetch(`${bridgeUrl.replace(/\/+$/, '')}/v1/stt/transcribe`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       authorization: `Bearer ${appToken}`,
+      'x-dsh-app-id': resolvedAppId,
     },
     body: JSON.stringify({ wavBase64: buf.toString('base64') }),
   })
@@ -198,6 +204,10 @@ async function main() {
   const rawStdin = (await readStdin()).trim()
   const payload = rawStdin ? JSON.parse(rawStdin) : {}
   const input = payload && typeof payload.input === 'object' && payload.input !== null ? payload.input : {}
+  const appId =
+    (typeof payload.appId === 'string' && payload.appId.trim()) ||
+    (typeof process.env.DSH_APP_ID === 'string' && process.env.DSH_APP_ID.trim()) ||
+    'knowledge-studio'
 
   const source = typeof input.source === 'string' ? input.source.trim() : ''
   if (!source) {
@@ -214,7 +224,7 @@ async function main() {
     } catch {
       // keep raw
     }
-    const fetched = await fetchUrl(source, payload.bridgeUrl, payload.appToken)
+    const fetched = await fetchUrl(source, payload.bridgeUrl, payload.appToken, appId)
     if (!fetched.ok) {
       process.stdout.write(
         JSON.stringify({
@@ -323,7 +333,7 @@ async function main() {
   }
 
   if (OCR_EXTENSIONS.has(ext)) {
-    const ocr = await runBridgeOcr(absPath, payload.bridgeUrl, payload.appToken)
+    const ocr = await runBridgeOcr(absPath, payload.bridgeUrl, payload.appToken, appId)
     const { text, truncated } = truncateText(ocr.text, maxChars)
     process.stdout.write(
       JSON.stringify({
@@ -346,7 +356,7 @@ async function main() {
   }
 
   if (AUDIO_EXTENSIONS.has(ext)) {
-    const stt = await runBridgeStt(absPath, ext, payload.bridgeUrl, payload.appToken)
+    const stt = await runBridgeStt(absPath, ext, payload.bridgeUrl, payload.appToken, appId)
     if (!stt.ok) {
       process.stdout.write(
         JSON.stringify({
