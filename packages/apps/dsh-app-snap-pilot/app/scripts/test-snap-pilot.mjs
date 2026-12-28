@@ -34,6 +34,7 @@ import {
   updateCustomQuickAction,
 } from '../src/action-hub.ts'
 import {
+  applyParallelAppleOcrStage,
   buildPinWindowEntryUrl,
   buildPinWindowOpenOptions,
   computeAnchoredStudioBounds,
@@ -41,6 +42,7 @@ import {
   computeStudioWindowSize,
   makeEphemeralCapture,
   parsePinBootParams,
+  runParallelTwoStageOcr,
   scalePinStickerSize,
 } from '../src/ephemeral-store.ts'
 import {
@@ -152,7 +154,7 @@ test('ephemeral-store: computeAnchoredStudioBounds anchors directly over capture
   assert.equal(banner.x, 108)
   assert.equal(banner.y, 212)
 
-  // Narrow capture (< 740px) expands width to 740px minimum and clamps to right/bottom screen edge
+  // Narrow capture (< 840px) expands width to 840px minimum and clamps to right/bottom screen edge
   const edgeClamped = computeAnchoredStudioBounds(
     600,
     400,
@@ -169,17 +171,37 @@ test('ephemeral-store: computeAnchoredStudioBounds anchors directly over capture
     'region',
   )
   assert.equal(edgeClamped.anchored, true)
-  assert.equal(edgeClamped.width, 740)
+  assert.equal(edgeClamped.width, 840)
   assert.equal(edgeClamped.height, 368)
-  assert.equal(edgeClamped.x, 1440 - 740 - 12)
+  assert.equal(edgeClamped.x, 1440 - 840 - 12)
   assert.equal(edgeClamped.y, 900 - 368 - 12)
+
+  // Tiny display clamps safely to Math.min(840, screenWidth - 24)
+  const tinyDisplay = computeAnchoredStudioBounds(
+    600,
+    400,
+    {
+      x: 120,
+      y: 80,
+      width: 300,
+      height: 200,
+      screenX: 0,
+      screenY: 0,
+      screenWidth: 800,
+      screenHeight: 600,
+    },
+    'region',
+  )
+  assert.equal(tinyDisplay.anchored, true)
+  assert.equal(tinyDisplay.width, 776)
+  assert.equal(tinyDisplay.x, 12)
 
   // Fullscreen or missing region falls back to non-anchored studio sizing
   const fallback = computeAnchoredStudioBounds(1920, 1200, undefined, 'region')
   assert.equal(fallback.anchored, false)
   assert.equal(fallback.x, undefined)
   assert.equal(fallback.y, undefined)
-  assert.ok(fallback.width >= 740 && fallback.width <= 940)
+  assert.ok(fallback.width >= 840 && fallback.width <= 940)
 
   const screenMode = computeAnchoredStudioBounds(
     1920,
@@ -245,7 +267,7 @@ test('ephemeral-store: Pin Sticker sizing, multi-pin URL/options builder & boot 
   assert.deepEqual(scaled, { width: 500, height: 250 })
 
   const studioSz = computeStudioWindowSize(1920, 1200)
-  assert.ok(studioSz.width >= 740 && studioSz.width <= 940)
+  assert.ok(studioSz.width >= 840 && studioSz.width <= 940)
   assert.ok(studioSz.height >= 280 && studioSz.height <= 660)
 
   const cap = makeEphemeralCapture({
@@ -763,4 +785,204 @@ test('vision-ai: two-stage Apple Vision (~100ms) -> DeepSeek OCR refinement & of
     if (prevWindow === undefined) delete globalThis.window
     else globalThis.window = prevWindow
   }
+})
+
+function createDeferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+test('parallel two-stage OCR: cold-ANE race where DeepSeek finishes before Apple Vision renders immediately with zero stall', async () => {
+  const appleDeferred = createDeferred()
+  const deepseekDeferred = createDeferred()
+  let appleStarted = false
+  let deepseekStarted = false
+  let state = createInitialOcrResult('vis_race_cold', '提取文字')
+  const captureWrites = []
+  let firstReadyCount = 0
+  let allSettledCount = 0
+
+  const runPromise = runParallelTwoStageOcr({
+    runApple: () => {
+      appleStarted = true
+      return appleDeferred.promise
+    },
+    runDeepSeek: () => {
+      deepseekStarted = true
+      return deepseekDeferred.promise
+    },
+    isStale: () => false,
+    onStateUpdate: (updater) => {
+      state = updater(state)
+    },
+    onCaptureText: (text, source) => {
+      captureWrites.push({ text, source })
+    },
+    onFirstReady: () => {
+      firstReadyCount += 1
+    },
+    onAllSettled: () => {
+      allSettledCount += 1
+    },
+  })
+
+  // Flush microtask so both engines launch concurrently before either finishes
+  await Promise.resolve()
+  assert.equal(appleStarted, true, 'Apple Vision OCR must start immediately')
+  assert.equal(deepseekStarted, true, 'DeepSeek OCR must start concurrently without waiting for Apple')
+
+  // Cold-ANE path: DeepSeek finishes FIRST at ~2.2s while Apple is still compiling ANE
+  deepseekDeferred.resolve({
+    text: '# DeepSeek 精校结果\n⌥⇧S 区域 / ⌥⇧A 全屏',
+    durationMs: 2180,
+    engine: 'deepseek-ocr',
+  })
+
+  const outcome = await runPromise
+  assert.equal(outcome.firstWinner, 'deepseek')
+  assert.equal(outcome.text, '# DeepSeek 精校结果\n⌥⇧S 区域 / ⌥⇧A 全屏')
+  assert.equal(firstReadyCount, 1)
+  assert.equal(allSettledCount, 0, 'must NOT wait for cold Apple ANE to release UI!')
+
+  // UI immediately displays DeepSeek text with zero refining label
+  assert.equal(state.status, 'done')
+  assert.equal(state.ocrStage, 'done')
+  assert.equal(state.activeOcrView, 'deepseek')
+  assert.equal(state.deepseekText, '# DeepSeek 精校结果\n⌥⇧S 区域 / ⌥⇧A 全屏')
+  assert.equal(state.appleText, undefined)
+  assert.equal(getActiveOcrText(state), '# DeepSeek 精校结果\n⌥⇧S 区域 / ⌥⇧A 全屏')
+
+  // Later (~12s): Apple Vision finishes compiling ANE -> silently populates appleText WITHOUT overwriting DeepSeek view!
+  appleDeferred.resolve({
+    text: 'Apple 本地初稿',
+    durationMs: 12200,
+    engine: 'apple-vision',
+  })
+  await outcome.allDone
+  assert.equal(allSettledCount, 1)
+  assert.equal(state.status, 'done')
+  assert.equal(state.ocrStage, 'done')
+  assert.equal(state.activeOcrView, 'deepseek', 'active tab MUST remain DeepSeek')
+  assert.equal(state.text, '# DeepSeek 精校结果\n⌥⇧S 区域 / ⌥⇧A 全屏', 'visible text MUST NOT be overwritten')
+  assert.equal(state.appleText, 'Apple 本地初稿', 'appleText populated for toggle pill')
+  assert.equal(state.appleDurationMs, 12200)
+  assert.deepEqual(captureWrites, [
+    { text: '# DeepSeek 精校结果\n⌥⇧S 区域 / ⌥⇧A 全屏', source: 'deepseek' },
+  ])
+
+  // Toggle to Apple 本地 and back to DeepSeek 精校 cleanly
+  const onApple = switchOcrResultView(state, 'apple')
+  assert.equal(getActiveOcrText(onApple), 'Apple 本地初稿')
+  assert.equal(onApple.durationMs, 12200)
+  const backToDs = switchOcrResultView(onApple, 'deepseek')
+  assert.equal(getActiveOcrText(backToDs), '# DeepSeek 精校结果\n⌥⇧S 区域 / ⌥⇧A 全屏')
+  assert.equal(backToDs.durationMs, 2180)
+})
+
+test('parallel two-stage OCR: warm path (Apple first -> DeepSeek second), fast DeepSeek failure fallback & stale cancellation', async () => {
+  // 1. Normal warm path: Apple finishes first (~100ms), then DeepSeek (~2s)
+  {
+    const appleD = createDeferred()
+    const dsD = createDeferred()
+    let state = createInitialOcrResult('vis_warm', '提取文字')
+    const p = runParallelTwoStageOcr({
+      runApple: () => appleD.promise,
+      runDeepSeek: () => dsD.promise,
+      isStale: () => false,
+      onStateUpdate: (u) => {
+        state = u(state)
+      },
+    })
+
+    appleD.resolve({ text: 'Apple 100ms', durationMs: 98, engine: 'apple-vision' })
+    const out = await p
+    assert.equal(out.firstWinner, 'apple')
+    assert.equal(state.status, 'done')
+    assert.equal(state.ocrStage, 'apple-ready-refining')
+    assert.equal(state.activeOcrView, 'apple')
+    assert.equal(getActiveOcrText(state), 'Apple 100ms')
+
+    dsD.resolve({ text: 'DeepSeek Refined', durationMs: 2050, engine: 'deepseek-ocr' })
+    await out.allDone
+    assert.equal(state.ocrStage, 'done')
+    assert.equal(state.activeOcrView, 'deepseek')
+    assert.equal(state.appleText, 'Apple 100ms')
+    assert.equal(state.deepseekText, 'DeepSeek Refined')
+    assert.equal(getActiveOcrText(state), 'DeepSeek Refined')
+  }
+
+  // 2. Offline fast-fail: DeepSeek rejects BEFORE Apple finishes -> waits cleanly for Apple without flashing error
+  {
+    const appleD = createDeferred()
+    const dsD = createDeferred()
+    let state = createInitialOcrResult('vis_offline', '提取文字')
+    const p = runParallelTwoStageOcr({
+      runApple: () => appleD.promise,
+      runDeepSeek: () => dsD.promise,
+      isStale: () => false,
+      onStateUpdate: (u) => {
+        state = u(state)
+      },
+    })
+
+    dsD.reject(new Error('Network offline'))
+    await Promise.resolve()
+    await Promise.resolve()
+    assert.equal(state.status, 'running', 'must NOT flash error while Apple Vision is still running')
+
+    appleD.resolve({ text: 'Apple Offline OK', durationMs: 140, engine: 'apple-vision' })
+    const out = await p
+    await out.allDone
+    assert.equal(state.status, 'done')
+    assert.equal(state.ocrStage, 'apple-only')
+    assert.equal(state.deepseekError, 'Network offline')
+    assert.equal(getActiveOcrText(state), 'Apple Offline OK')
+  }
+
+  // 3. Stale guard: recapture / close before completion discards late completions cleanly
+  {
+    const appleD = createDeferred()
+    const dsD = createDeferred()
+    let stale = false
+    let updates = 0
+    let state = createInitialOcrResult('vis_stale', '提取文字')
+    const p = runParallelTwoStageOcr({
+      runApple: () => appleD.promise,
+      runDeepSeek: () => dsD.promise,
+      isStale: () => stale,
+      onStateUpdate: (u) => {
+        updates += 1
+        state = u(state)
+      },
+    })
+
+    stale = true
+    dsD.resolve({ text: 'Late DeepSeek', durationMs: 1500, engine: 'deepseek-ocr' })
+    appleD.resolve({ text: 'Late Apple', durationMs: 4000, engine: 'apple-vision' })
+    const out = await p
+    await out.allDone
+    assert.equal(updates, 0, 'stale completions must NEVER mutate active UI state')
+    assert.equal(state.status, 'running')
+  }
+
+  // 4. Direct helper sanity check for applyParallelAppleOcrStage
+  const alreadyDone = applyDeepSeekOcrStage(createInitialOcrResult('vis_helper'), {
+    text: 'DS Text',
+    durationMs: 1800,
+    engine: 'deepseek-ocr',
+  })
+  const merged = applyParallelAppleOcrStage(
+    alreadyDone,
+    { text: 'Apple Late', durationMs: 9500, engine: 'apple-vision' },
+    { autoRefine: false },
+  )
+  assert.equal(merged.activeOcrView, 'deepseek')
+  assert.equal(merged.text, 'DS Text')
+  assert.equal(merged.appleText, 'Apple Late')
+  assert.equal(merged.appleDurationMs, 9500)
 })

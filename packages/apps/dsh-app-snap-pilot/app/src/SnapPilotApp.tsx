@@ -64,6 +64,7 @@ import {
   normalizeDataUrlToPng,
   parsePinBootParams,
   readFileAsDataUrl,
+  runParallelTwoStageOcr,
   saveCsvWithDialog,
   savePngWithDialog,
   scalePinStickerSize,
@@ -101,7 +102,7 @@ import {
   switchOcrResultView,
 } from './vision-ai.ts'
 
-const STUDIO_W = 760
+const STUDIO_W = 840
 const STUDIO_H = 520
 
 interface SnapPilotAppSettings {
@@ -582,6 +583,7 @@ function SnapPilotStudio() {
 
   const handleCloseCleanly = useCallback(() => {
     ocrRunTokenRef.current += 1
+    setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
     disposeEphemeralSession()
     setResult(null)
     closeFloatingWindow(window.dshFloating?.windowId || 'main')
@@ -649,6 +651,7 @@ function SnapPilotStudio() {
       region?: CaptureRegion
     }): Promise<EphemeralCapture> => {
       ocrRunTokenRef.current += 1
+      setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
       disposeEphemeralSession()
       setResult(null)
       setPermissionErr(null)
@@ -1093,6 +1096,7 @@ function SnapPilotStudio() {
         const openRes = await floatingOpen(openOpts)
         if (openRes?.ok !== false) {
           ocrRunTokenRef.current += 1
+          setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
           disposeEphemeralSession()
           const mainWinId = window.dshFloating?.windowId || 'main'
           if (typeof window.DSHApp?.floating?.close === 'function') {
@@ -1196,18 +1200,23 @@ function SnapPilotStudio() {
     async (
       resId: string,
       token: number,
+      captureId: string,
       pngDataUrl: string,
       imagePath: string,
     ): Promise<string> => {
+      const isStale = () =>
+        ocrRunTokenRef.current !== token || captureRef.current?.id !== captureId
       try {
         const dsRes = await runDeepSeekOcr(pngDataUrl, imagePath)
-        if (ocrRunTokenRef.current !== token) return dsRes.text
-        setCapture((prev) => (prev ? { ...prev, ocrText: dsRes.text || prev.ocrText } : prev))
+        if (isStale()) return dsRes.text
+        setCapture((prev) =>
+          prev && prev.id === captureId ? { ...prev, ocrText: dsRes.text || prev.ocrText } : prev,
+        )
         setResult((prev) => (prev && prev.id === resId ? applyDeepSeekOcrStage(prev, dsRes) : prev))
         return dsRes.text
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        if (ocrRunTokenRef.current !== token) return ''
+        if (isStale()) return ''
         setResult((prev) =>
           prev && prev.id === resId ? applyDeepSeekOcrFailure(prev, msg) : prev,
         )
@@ -1229,7 +1238,13 @@ function SnapPilotStudio() {
         ? { ...prev, ocrStage: 'apple-ready-refining', deepseekError: undefined }
         : prev,
     )
-    await runDeepSeekRefinementOnResult(resId, token, prepared.pngDataUrl, prepared.imagePath)
+    await runDeepSeekRefinementOnResult(
+      resId,
+      token,
+      prepared.capture.id,
+      prepared.pngDataUrl,
+      prepared.imagePath,
+    )
   }, [prepareImageForHandoff, result, runDeepSeekRefinementOnResult])
 
   const handleSwitchOcrView = useCallback((view: OcrViewMode) => {
@@ -1257,13 +1272,16 @@ function SnapPilotStudio() {
         return runAgentInstruction(prompt, { title: def.label, busyId: `builtin:${actionId}` })
       }
 
-      // Two-Stage OCR: Apple Native Vision (~100ms) -> DeepSeek OCR Refinement
+      // Two-Stage OCR: Apple Native Vision (~100ms) + DeepSeek OCR (launched concurrently!)
       if (actionId === 'ocr') {
         const token = ocrRunTokenRef.current + 1
         ocrRunTokenRef.current = token
+        const captureId = prepared.capture.id
         const resId = createEphemeralId('vis')
         const strategy = appSettingsRef.current.ocrStrategy
         const canUseLocal = typeof window.DSHApp?.ocr?.recognizeLocal === 'function'
+        const isStale = () =>
+          ocrRunTokenRef.current !== token || captureRef.current?.id !== captureId
 
         setBusyKey('builtin:ocr')
         setResult(createInitialOcrResult(resId, def.label))
@@ -1273,61 +1291,66 @@ function SnapPilotStudio() {
             const dsText = await runDeepSeekRefinementOnResult(
               resId,
               token,
+              captureId,
               prepared.pngDataUrl,
               prepared.imagePath,
             )
             return dsText
           } finally {
-            setBusyKey(null)
+            setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
           }
         }
 
-        // Stage 1: Apple Vision local OCR
-        let appleText: string | null = null
-        try {
-          const appleRes = await runAppleVisionOcr(prepared.pngDataUrl, prepared.imagePath)
-          if (ocrRunTokenRef.current !== token) {
-            setBusyKey(null)
+        if (strategy === 'apple-only') {
+          try {
+            const appleRes = await runAppleVisionOcr(prepared.pngDataUrl, prepared.imagePath)
+            if (isStale()) return appleRes.text
+            setCapture((prev) =>
+              prev && prev.id === captureId ? { ...prev, ocrText: appleRes.text } : prev,
+            )
+            setResult((prev) =>
+              prev && prev.id === resId ? applyAppleOcrStage(prev, appleRes, false) : prev,
+            )
             return appleRes.text
+          } catch {
+            if (isStale()) return ''
+            return await runDeepSeekRefinementOnResult(
+              resId,
+              token,
+              captureId,
+              prepared.pngDataUrl,
+              prepared.imagePath,
+            )
+          } finally {
+            setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
           }
-          appleText = appleRes.text
-          setCapture((prev) => (prev ? { ...prev, ocrText: appleRes.text } : prev))
-          setResult((prev) =>
-            prev && prev.id === resId
-              ? applyAppleOcrStage(prev, appleRes, strategy === 'apple-then-deepseek')
-              : prev,
-          )
-        } catch {
-          // If Apple local OCR fails, seamlessly fall back to DeepSeek Stage 2
-          appleText = null
         }
 
-        if (strategy === 'apple-only' && appleText !== null) {
-          setBusyKey(null)
-          return appleText
-        }
-
-        // Release main chip lock once Stage 1 is visible so user can copy/interact immediately!
-        if (appleText !== null) {
-          setBusyKey(null)
-        }
-
-        const stage2Promise = runDeepSeekRefinementOnResult(
-          resId,
-          token,
-          prepared.pngDataUrl,
-          prepared.imagePath,
-        ).finally(() => {
-          setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
+        // `apple-then-deepseek`: launch BOTH Apple Vision & DeepSeek OCR concurrently
+        // so cold Apple ANE compilation (~12s) NEVER stalls DeepSeek (~2.2s)!
+        const outcome = await runParallelTwoStageOcr({
+          runApple: () => runAppleVisionOcr(prepared.pngDataUrl, prepared.imagePath),
+          runDeepSeek: () => runDeepSeekOcr(prepared.pngDataUrl, prepared.imagePath),
+          isStale,
+          waitForFullOcr: opts?.waitForFullOcr,
+          onCaptureText: (text) => {
+            setCapture((prev) =>
+              prev && prev.id === captureId ? { ...prev, ocrText: text || prev.ocrText } : prev,
+            )
+          },
+          onStateUpdate: (updater) => {
+            setResult((prev) => (prev && prev.id === resId ? updater(prev) : prev))
+          },
+          onFirstReady: () => {
+            setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
+          },
+          onAllSettled: () => {
+            setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
+          },
         })
 
-        if (opts?.waitForFullOcr || appleText === null) {
-          const dsText = await stage2Promise
-          return dsText || appleText || ''
-        }
-
-        void stage2Promise
-        return appleText
+        void outcome.allDone
+        return outcome.text
       }
 
       // Other Tier-1 Zero-Session Pure-LLM Vision (Table CSV / Translate)
@@ -1736,6 +1759,7 @@ function SnapPilotStudio() {
             onTriggerDeepSeekRefine={handleManualDeepSeekRefine}
             onClose={() => {
               ocrRunTokenRef.current += 1
+              setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
               disposeEphemeralSession()
               setResult(null)
             }}
