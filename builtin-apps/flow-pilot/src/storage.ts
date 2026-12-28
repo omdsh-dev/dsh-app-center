@@ -152,16 +152,31 @@ export async function saveWorkflows(workflows: readonly WorkflowDefinition[]): P
   await writeAppJson(WORKFLOWS_REL_PATH, workflows)
 }
 
-export async function loadRunHistory(): Promise<RunRecord[]> {
+export function pruneRunHistoryByRetentionDays(
+  runs: readonly RunRecord[],
+  retentionDays = 14,
+  nowMs = Date.now(),
+): RunRecord[] {
+  const days = Number.isFinite(retentionDays) ? Math.max(1, Math.min(90, Math.floor(retentionDays))) : 14
+  const cutoffMs = nowMs - days * 24 * 60 * 60 * 1000
+  return runs
+    .filter((r) => {
+      const ts = Date.parse(r.endedAt || r.startedAt || '')
+      return !Number.isFinite(ts) || ts >= cutoffMs
+    })
+    .slice(0, MAX_RUN_HISTORY)
+}
+
+export async function loadRunHistory(retentionDays = 14): Promise<RunRecord[]> {
   const fromDisk = await readAppJson<RunRecord[]>(RUNS_REL_PATH)
   if (Array.isArray(fromDisk)) {
-    return fromDisk.slice(0, MAX_RUN_HISTORY)
+    return pruneRunHistoryByRetentionDays(fromDisk, retentionDays)
   }
   try {
     const raw = window.localStorage.getItem(LS_RUNS_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed)) return parsed.slice(0, MAX_RUN_HISTORY) as RunRecord[]
+      if (Array.isArray(parsed)) return pruneRunHistoryByRetentionDays(parsed as RunRecord[], retentionDays)
     }
   } catch {
     // ignore
@@ -180,8 +195,8 @@ function sanitizeRunForStorage(run: RunRecord): RunRecord {
   }
 }
 
-export async function saveRunHistory(runs: readonly RunRecord[]): Promise<void> {
-  const trimmed = runs.slice(0, MAX_RUN_HISTORY).map(sanitizeRunForStorage)
+export async function saveRunHistory(runs: readonly RunRecord[], retentionDays = 14): Promise<void> {
+  const trimmed = pruneRunHistoryByRetentionDays(runs, retentionDays).map(sanitizeRunForStorage)
   try {
     window.localStorage.setItem(LS_RUNS_KEY, JSON.stringify(trimmed))
   } catch {

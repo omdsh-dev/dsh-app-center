@@ -345,14 +345,20 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   return false
 }
 
-export async function savePngWithDialog(dataUrl: string, defaultName: string): Promise<string | null> {
+export async function savePngWithDialog(
+  dataUrl: string,
+  defaultName: string,
+  defaultDir?: string,
+): Promise<string | null> {
   const safeName = defaultName.endsWith('.png') ? defaultName : `${defaultName}.png`
   const sys = window.DSHApp?.system
   if (sys?.saveFile && sys?.writeFile) {
+    const cleanDir = typeof defaultDir === 'string' && defaultDir.trim() ? defaultDir.trim() : undefined
     const pick = await sys.saveFile({
       title: '保存截图',
       buttonLabel: '保存 PNG',
       defaultName: safeName,
+      ...(cleanDir ? { defaultDir: cleanDir } : {}),
       allowedExtensions: ['png'],
     })
     if (pick.canceled || !pick.path) return null
@@ -367,14 +373,20 @@ export async function savePngWithDialog(dataUrl: string, defaultName: string): P
   return safeName
 }
 
-export async function saveCsvWithDialog(csvContent: string, defaultName: string): Promise<string | null> {
+export async function saveCsvWithDialog(
+  csvContent: string,
+  defaultName: string,
+  defaultDir?: string,
+): Promise<string | null> {
   const safeName = defaultName.endsWith('.csv') ? defaultName : `${defaultName}.csv`
   const sys = window.DSHApp?.system
   if (sys?.saveFile && sys?.writeFile) {
+    const cleanDir = typeof defaultDir === 'string' && defaultDir.trim() ? defaultDir.trim() : undefined
     const pick = await sys.saveFile({
       title: '导出表格 CSV',
       buttonLabel: '导出 CSV',
       defaultName: safeName,
+      ...(cleanDir ? { defaultDir: cleanDir } : {}),
       allowedExtensions: ['csv'],
     })
     if (pick.canceled || !pick.path) return null

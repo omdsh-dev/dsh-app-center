@@ -40,6 +40,12 @@ import {
   serializeTableToCsv,
   serializeTableToTsv,
 } from '../src/table-utils.ts'
+import {
+  runEphemeralAgentTurn,
+  runVisionOcr,
+  runVisionTableExtract,
+  runVisionTranslate,
+} from '../src/vision-ai.ts'
 
 const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -364,5 +370,143 @@ test('handlers/list-captures.mjs executes cleanly via stdin/stdout JSON', () => 
     )
   } finally {
     rmSync(tmpAppDir, { recursive: true, force: true })
+  }
+})
+
+test('vision-ai: uses DeepSeek Official OCR first with auxiliary fallback, auxiliary table/translate, and Bridge WS tracker + clean image attachments', async () => {
+  const prevWindow = globalThis.window
+  try {
+    // 1. Official OCR primary path
+    let ocrOpts = null
+    let llmCalls = []
+    globalThis.window = {
+      DSHApp: {
+        ocr: {
+          async recognize(opts) {
+            ocrOpts = opts
+            return {
+              ok: true,
+              purpose: opts.purpose,
+              pageCount: 1,
+              pages: [{ index: 0, text: 'DeepSeek OCR 识别结果' }],
+              fullText: 'DeepSeek OCR 识别结果',
+            }
+          },
+        },
+        llm: {
+          async complete(opts) {
+            llmCalls.push(opts)
+            if (opts.json) {
+              return {
+                ok: true,
+                text: '{"title":"测试表","headers":["列A"],"rows":[["值1"]]}',
+                parsedJson: { title: '测试表', headers: ['列A'], rows: [['值1']] },
+              }
+            }
+            return { ok: true, text: '辅助模型结果' }
+          },
+        },
+      },
+    }
+
+    const ocrText = await runVisionOcr('data:image/png;base64,AAAA', '/tmp/shot.png')
+    assert.equal(ocrText, 'DeepSeek OCR 识别结果')
+    assert.equal(ocrOpts.purpose, 'rich_layout_recognition')
+    assert.equal(ocrOpts.dataUrl, 'data:image/png;base64,AAAA')
+    assert.equal(ocrOpts.filePath, '/tmp/shot.png')
+    assert.equal(llmCalls.length, 0, 'must NOT call llm.complete when OCR succeeds')
+
+    // 2. Table extraction & translation must use auxiliary role
+    const tbl = await runVisionTableExtract('data:image/png;base64,AAAA')
+    assert.equal(tbl.table?.title, '测试表')
+    const translated = await runVisionTranslate('data:image/png;base64,AAAA')
+    assert.equal(translated, '辅助模型结果')
+    assert.deepEqual(llmCalls.map((c) => c.role), ['auxiliary', 'auxiliary'])
+
+    // 3. OCR fallback uses auxiliary role only when OCR endpoint fails
+    llmCalls = []
+    globalThis.window.DSHApp.ocr = {
+      async recognize() {
+        throw new Error('OCR service unavailable')
+      },
+    }
+    const fallbackOcr = await runVisionOcr('data:image/png;base64,AAAA')
+    assert.equal(fallbackOcr, '辅助模型结果')
+    assert.equal(llmCalls.length, 1)
+    assert.equal(llmCalls[0].role, 'auxiliary')
+
+    // 4. Ephemeral agent turn uses createBridgeStreamTracker & sends clean image attachment + model/role
+    let createdSessionOpts = null
+    let promptPayload = null
+    let subscribedCb = null
+    const deltas = []
+    globalThis.window.DSHApp.agent = {
+      async createSession(opts) {
+        createdSessionOpts = opts
+        return { ok: true, sessionId: 'ephem-sess-1' }
+      },
+      subscribe(_sid, cb) {
+        subscribedCb = cb
+        return () => {}
+      },
+      async prompt(_sid, opts) {
+        promptPayload = opts
+        subscribedCb?.({
+          type: 'event',
+          event: { type: 'tool/call', data: { callId: 'c1', name: 'feishu_create_task', arguments: { title: '跟进' } } },
+        })
+        subscribedCb?.({
+          type: 'event',
+          event: { type: 'tool/result', data: { callId: 'c1', output: 'ok' } },
+        })
+        subscribedCb?.({ type: 'delta', chunk: { type: 'text-delta', text: '已创建' } })
+        subscribedCb?.({ type: 'delta', chunk: { type: 'text-delta', text: '飞书任务' } })
+        return { ok: true, sessionId: 'ephem-sess-1' }
+      },
+      async wait() {
+        return { ok: true, sessionId: 'ephem-sess-1', replyText: '', messages: [] }
+      },
+      async cancel() {
+        return { ok: true }
+      },
+    }
+
+    const turn = await runEphemeralAgentTurn({
+      existingSessionId: null,
+      capture: makeEphemeralCapture({
+        dataUrl: 'data:image/png;base64,BBBB',
+        width: 400,
+        height: 300,
+        source: 'region',
+      }),
+      imagePath: '/tmp/latest.png',
+      imageDataUrl: 'data:image/png;base64,BBBB',
+      hasAnnotations: false,
+      instruction: '创建飞书任务',
+      role: 'auxiliary',
+      model: { provider: 'deepseek', model: 'deepseek-chat' },
+      onSessionCreated() {},
+      onDelta(u) {
+        deltas.push(u)
+      },
+    })
+
+    assert.equal(turn.sessionId, 'ephem-sess-1')
+    assert.equal(turn.replyText, '已创建飞书任务')
+    assert.equal(createdSessionOpts.role, 'auxiliary')
+    assert.deepEqual(createdSessionOpts.model, { provider: 'deepseek', model: 'deepseek-chat' })
+    assert.deepEqual(promptPayload.attachments, [
+      {
+        type: 'image',
+        name: 'screenshot.png',
+        mediaType: 'image/png',
+        dataUrl: 'data:image/png;base64,BBBB',
+      },
+    ])
+    assert.ok(deltas.some((d) => d.toolName === 'feishu_create_task'))
+    assert.equal(deltas[deltas.length - 1].text, '已创建飞书任务')
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
   }
 })

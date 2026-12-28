@@ -4,7 +4,7 @@
   "packageName": "dsh-app-live-island",
   "name": "执行悬浮窗",
   "description": "轻量常驻的 macOS 桌面灵动执行悬浮窗：实时一览所有并行运行中的 DSH 会话进度与待介入提醒，Timeline 节点推进时自动弹出并在 10 秒后自动收起，一键直达对应 DSH 会话，也可随时展开插话、切换工作区并发起新主会话。",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "category": "productivity",
   "icon": "icon.svg",
   "displayMode": "floating",

@@ -1,6 +1,6 @@
 {
   "name": "dsh-app-flow-pilot",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "智流 — macOS 可视化并行 DAG + CUA + Agent 自动化工作台",

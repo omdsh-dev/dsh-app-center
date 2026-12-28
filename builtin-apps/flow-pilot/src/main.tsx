@@ -3,10 +3,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   WorkflowDagCanvas,
+  createBridgeStreamTracker,
   initUnifiedTopbar,
   readUnifiedTopbarState,
+  type BridgeStreamTracker,
   type ChatMessage,
-  type ChatToolTrace,
   type LiveActivityState,
   type WorkflowDagGraph,
   type WorkflowDagNodeStatus,
@@ -49,6 +50,7 @@ import { startWorkflowRun, type RunnerBridge, type WorkflowRunController } from 
 import {
   loadRunHistory,
   loadWorkflows,
+  pruneRunHistoryByRetentionDays,
   publishLiveRunSnapshot,
   saveRunHistory,
   saveWorkflows,
@@ -147,6 +149,9 @@ function buildDshRunnerBridge(): RunnerBridge {
     },
     async cancelSession(sessionId) {
       await window.DSHApp?.agent?.cancel?.(sessionId)
+    },
+    async deleteSession(sessionId) {
+      await window.DSHApp?.agent?.deleteSession?.(sessionId)
     },
     async invokeCapability(appId, action, input) {
       const caps = window.DSHApp?.capabilities
@@ -261,6 +266,17 @@ function FlowPilotApp() {
   const [liveMessages, setLiveMessages] = useState<ChatMessage[]>([])
   const [liveActivity, setLiveActivity] = useState<LiveActivityState | null>(null)
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmState | null>(null)
+  const [appSettings, setAppSettings] = useState<{
+    maxParallelNodes: number
+    confirmBeforeCua: boolean
+    logRetentionDays: number
+  }>({
+    maxParallelNodes: 3,
+    confirmBeforeCua: true,
+    logRetentionDays: 14,
+  })
+  const appSettingsRef = useRef(appSettings)
+  appSettingsRef.current = appSettings
 
   const controllerRef = useRef<WorkflowRunController | null>(null)
   const workflowsRef = useRef<WorkflowDefinition[]>(workflows)
@@ -349,17 +365,58 @@ function FlowPilotApp() {
     return () => window.cancelAnimationFrame(raf)
   }, [viewMode, selectedId])
 
-  // Initial load
+  // Initial load + DSHApp.settings wiring
   useEffect(() => {
     let alive = true
-    void loadWorkflows().then((list) => {
+    let unsubSettings: (() => void) | undefined
+
+    const parseAppSettings = (raw: Record<string, unknown> | undefined) => {
+      if (!raw || typeof raw !== 'object') return null
+      const maxParallelNodes =
+        typeof raw.maxParallelNodes === 'number' && Number.isFinite(raw.maxParallelNodes)
+          ? Math.max(1, Math.min(8, Math.floor(raw.maxParallelNodes)))
+          : 3
+      const confirmBeforeCua =
+        typeof raw.confirmBeforeCua === 'boolean' ? raw.confirmBeforeCua : true
+      const logRetentionDays =
+        typeof raw.logRetentionDays === 'number' && Number.isFinite(raw.logRetentionDays)
+          ? Math.max(1, Math.min(90, Math.floor(raw.logRetentionDays)))
+          : 14
+      return { maxParallelNodes, confirmBeforeCua, logRetentionDays }
+    }
+
+    void (async () => {
+      let retentionDays = appSettingsRef.current.logRetentionDays
+      try {
+        const rawSettings = await window.DSHApp?.settings?.get?.()
+        const parsed = parseAppSettings(rawSettings)
+        if (alive && parsed) {
+          retentionDays = parsed.logRetentionDays
+          setAppSettings(parsed)
+        }
+      } catch {
+        // ignore outside Bridge
+      }
+
+      const [list, hist] = await Promise.all([loadWorkflows(), loadRunHistory(retentionDays)])
       if (!alive) return
       setWorkflows(list)
       setSelectedId((prev) => prev || list[0]?.id || null)
-    })
-    void loadRunHistory().then((hist) => {
-      if (alive) setRunHistory(hist)
-    })
+      setRunHistory(hist)
+    })()
+
+    if (typeof window.DSHApp?.settings?.onChange === 'function') {
+      try {
+        unsubSettings = window.DSHApp.settings.onChange((values) => {
+          const parsed = parseAppSettings(values)
+          if (!parsed) return
+          setAppSettings(parsed)
+          setRunHistory((prev) => pruneRunHistoryByRetentionDays(prev, parsed.logRetentionDays))
+        })
+      } catch {
+        // ignore
+      }
+    }
 
     const refreshEnv = async () => {
       try {
@@ -423,6 +480,7 @@ function FlowPilotApp() {
     void refreshEnv()
     return () => {
       alive = false
+      unsubSettings?.()
     }
   }, [])
 
@@ -470,6 +528,8 @@ function FlowPilotApp() {
       setPendingConfirm(null)
 
       const nodeMsgIdByKey = new Map<string, string>()
+      const streamTrackersByKey = new Map<string, BridgeStreamTracker>()
+      const currentSettings = appSettingsRef.current
 
       const ctrl = startWorkflowRun({
         workflow: wf,
@@ -478,16 +538,43 @@ function FlowPilotApp() {
         imagePath: effImagePath || undefined,
         retryFailedOnly: opts?.retryFailedOnly,
         previousBatchRows: opts?.previousBatchRows,
+        settings: {
+          maxParallelNodes: currentSettings.maxParallelNodes,
+          confirmBeforeCua: currentSettings.confirmBeforeCua,
+        },
         bridge: buildDshRunnerBridge(),
         onRunUpdate(updatedRun) {
           setActiveRun(updatedRun)
           for (const st of updatedRun.steps) {
+            const key = `${st.stepId}:${st.rowIndex ?? -1}`
+            if (
+              (st.stepType === 'agent' || st.stepType === 'cua') &&
+              (st.status === 'done' || st.status === 'failed')
+            ) {
+              const tracker = streamTrackersByKey.get(key)
+              if (tracker) {
+                const settled = tracker.finalize({
+                  ...(st.output ? { text: st.output } : {}),
+                  ...(st.error ? { error: st.error } : {}),
+                })
+                setLiveMessages((prev) => {
+                  const idx = prev.findIndex((m) => m.id === settled.message.id)
+                  if (idx < 0) return prev
+                  const next = [...prev]
+                  next[idx] = {
+                    ...settled.message,
+                    createdAt: prev[idx].createdAt,
+                    durationMs: st.durationMs ?? settled.message.durationMs,
+                  }
+                  return next
+                })
+              }
+            }
             if (
               (st.stepType === 'app-action' || st.stepType === 'confirm' || st.stepType === 'merge') &&
               (st.status === 'done' || st.status === 'failed') &&
               (st.output || st.error)
             ) {
-              const key = `${st.stepId}:${st.rowIndex ?? -1}`
               const msgId = `det-${key}`
               if (!nodeMsgIdByKey.has(key)) {
                 nodeMsgIdByKey.set(key, msgId)
@@ -513,98 +600,52 @@ function FlowPilotApp() {
           setPendingConfirm(snap.pendingConfirm || null)
           publishLiveRunSnapshot(snap)
           if (snap.status === 'running') {
-            setLiveActivity({ phase: 'thinking', detail: snap.statusLabel })
+            setLiveActivity((prev) =>
+              prev?.phase === 'tool' ? prev : { phase: 'thinking', detail: snap.statusLabel },
+            )
           } else {
             setLiveActivity(null)
           }
         },
         onAgentEvent(ev, node, rowIdx) {
           const msgKey = `${node.id}:${rowIdx ?? -1}`
-          let msgId = nodeMsgIdByKey.get(msgKey)
-          if (!msgId) {
-            msgId = `agent-${msgKey}-${Date.now()}`
-            nodeMsgIdByKey.set(msgKey, msgId)
-          }
-          const evType = String(ev.type || ev.event || '').toLowerCase()
-          const data =
-            ev.data && typeof ev.data === 'object' ? (ev.data as Record<string, unknown>) : ev
-
-          const deltaText =
-            typeof data.delta === 'string'
-              ? data.delta
-              : typeof data.text === 'string' && evType.includes('delta')
-                ? data.text
-                : ''
-          const fullText =
-            !evType.includes('delta') && typeof data.text === 'string' && data.text.trim()
-              ? data.text
-              : ''
-          const toolName =
-            typeof data.toolName === 'string'
-              ? data.toolName
-              : typeof data.name === 'string' && evType.includes('tool')
-                ? data.name
-                : ''
-
-          if (toolName) {
-            const isDone = evType.includes('result') || evType.includes('end') || evType.includes('done')
-            const toolTrace: ChatToolTrace = {
-              id: String(data.callId || data.toolCallId || data.id || `${msgId}-${toolName}`),
-              name: toolName,
-              status: isDone ? (data.error ? 'error' : 'done') : 'running',
-              summary: typeof data.summary === 'string' ? data.summary : undefined,
-              output: typeof data.output === 'string' ? data.output.slice(0, 1200) : undefined,
+          let tracker = streamTrackersByKey.get(msgKey)
+          if (!tracker) {
+            let msgId = nodeMsgIdByKey.get(msgKey)
+            if (!msgId) {
+              msgId = `agent-${msgKey}-${Date.now()}`
+              nodeMsgIdByKey.set(msgKey, msgId)
             }
-            setLiveActivity({ phase: 'tool', toolName, detail: toolTrace.summary || node.title })
-            setLiveMessages((prev) => {
-              const idx = prev.findIndex((m) => m.id === msgId)
-              if (idx < 0) {
-                return [
-                  ...prev,
-                  {
-                    id: msgId!,
-                    role: 'assistant',
-                    text: '',
-                    streaming: true,
-                    tools: [toolTrace],
-                    createdAt: Date.now(),
-                  },
-                ]
-              }
-              const target = prev[idx]
-              const tools = [...(target.tools || [])]
-              const tIdx = tools.findIndex((t) => t.id === toolTrace.id)
-              if (tIdx >= 0) tools[tIdx] = { ...tools[tIdx], ...toolTrace }
-              else tools.push(toolTrace)
-              const next = [...prev]
-              next[idx] = { ...target, tools }
-              return next
+            tracker = createBridgeStreamTracker({
+              messageId: msgId,
+              initialActivity: { phase: 'thinking', detail: node.title },
             })
-            return
+            streamTrackersByKey.set(msgKey, tracker)
           }
 
-          if (deltaText || fullText) {
-            setLiveMessages((prev) => {
-              const idx = prev.findIndex((m) => m.id === msgId)
-              if (idx < 0) {
-                return [
-                  ...prev,
-                  {
-                    id: msgId!,
-                    role: 'assistant',
-                    text: deltaText || fullText,
-                    streaming: true,
-                    createdAt: Date.now(),
-                  },
-                ]
-              }
-              const target = prev[idx]
-              const nextText = deltaText ? target.text + deltaText : fullText
-              const next = [...prev]
-              next[idx] = { ...target, text: nextText, streaming: true }
-              return next
+          const snap = tracker.handleEvent(ev)
+          if (snap.liveActivity) {
+            setLiveActivity({
+              ...snap.liveActivity,
+              detail: snap.liveActivity.detail || node.title,
             })
           }
+
+          const msg = snap.message
+          const hasRenderable = Boolean(
+            msg.text || msg.reasoning || (msg.tools && msg.tools.length > 0) || msg.error,
+          )
+          if (!hasRenderable) return
+
+          setLiveMessages((prev) => {
+            const idx = prev.findIndex((m) => m.id === msg.id)
+            if (idx < 0) {
+              return [...prev, { ...msg, createdAt: Date.now() }]
+            }
+            const next = [...prev]
+            next[idx] = { ...msg, createdAt: prev[idx].createdAt }
+            return next
+          })
         },
       })
 
@@ -613,6 +654,9 @@ function FlowPilotApp() {
       void ctrl.promise.then((finalRun) => {
         if (controllerRef.current?.runId === ctrl.runId) {
           controllerRef.current = null
+        }
+        for (const tracker of streamTrackersByKey.values()) {
+          tracker.finalize()
         }
         setLiveMessages((prev) => {
           const settled = prev.map((m) => (m.streaming ? { ...m, streaming: false } : m))
@@ -630,8 +674,12 @@ function FlowPilotApp() {
         setLiveActivity(null)
         setPendingConfirm(null)
         setRunHistory((prev) => {
-          const next = [finalRun, ...prev.filter((r) => r.id !== finalRun.id)].slice(0, 40)
-          void saveRunHistory(next)
+          const retention = appSettingsRef.current.logRetentionDays
+          const next = pruneRunHistoryByRetentionDays(
+            [finalRun, ...prev.filter((r) => r.id !== finalRun.id)],
+            retention,
+          )
+          void saveRunHistory(next, retention)
           return next
         })
         if (finalRun.status === 'completed') {
@@ -749,6 +797,29 @@ function FlowPilotApp() {
     [launchWorkflow],
   )
 
+  const isRunning = Boolean(
+    activeRun &&
+      (activeRun.status === 'running' ||
+        activeRun.status === 'paused' ||
+        activeRun.status === 'takeover' ||
+        activeRun.status === 'awaiting_confirm'),
+  )
+
+  const checkHudCommandDiskOnce = useCallback(() => {
+    const sys = window.DSHApp?.system
+    if (!sys?.readFile) return
+    void sys
+      .readFile({ path: 'data/hud-cmd.json', encoding: 'utf8' })
+      .then((res) => {
+        if (!res?.ok || !res.content) return
+        const parsed = JSON.parse(res.content) as FloatingCommandMessage
+        if (parsed?.id && Date.now() - (parsed.timestamp || 0) < 15_000) {
+          handleFloatingCommand(parsed)
+        }
+      })
+      .catch(() => {})
+  }, [handleFloatingCommand])
+
   useEffect(() => {
     const unsubBus = subscribeFloatingCommands(handleFloatingCommand)
     const unsubHotkey = window.DSHApp?.hotkey?.onTrigger?.((payload) => {
@@ -757,27 +828,27 @@ function FlowPilotApp() {
       }
     })
 
-    const timer = window.setInterval(() => {
-      const sys = window.DSHApp?.system
-      if (!sys?.readFile) return
-      void sys
-        .readFile({ path: 'data/hud-cmd.json', encoding: 'utf8' })
-        .then((res) => {
-          if (!res?.ok || !res.content) return
-          const parsed = JSON.parse(res.content) as FloatingCommandMessage
-          if (parsed?.id && Date.now() - (parsed.timestamp || 0) < 15_000) {
-            handleFloatingCommand(parsed)
-          }
-        })
-        .catch(() => {})
-    }, 900)
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'hidden') return
+      checkHudCommandDiskOnce()
+    }
+    window.addEventListener('focus', onFocusOrVisible)
+    document.addEventListener('visibilitychange', onFocusOrVisible)
 
     return () => {
       unsubBus()
       unsubHotkey?.()
-      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocusOrVisible)
+      document.removeEventListener('visibilitychange', onFocusOrVisible)
     }
-  }, [handleFloatingCommand])
+  }, [checkHudCommandDiskOnce, handleFloatingCommand])
+
+  // Gentle cross-process HUD command fallback ONLY while actively running (ZERO idle disk polling!)
+  useEffect(() => {
+    if (!isRunning) return undefined
+    const timer = window.setInterval(checkHudCommandDiskOnce, 2500)
+    return () => window.clearInterval(timer)
+  }, [checkHudCommandDiskOnce, isRunning])
 
   // Prompt-First Hero AI Workflow Generator
   const handleGenerateFromHero = async (idea: string) => {
@@ -908,7 +979,7 @@ function FlowPilotApp() {
       name: `智流：${wf.name}`,
       cron: nextSchedule.cron,
       enabled: nextSchedule.enabled,
-      prompt: `请调用跨应用能力 app_flow-pilot__runWorkflow（workflowId: "${wf.id}"）运行工作流「${wf.name}」，并汇总执行结果。`,
+      prompt: `请参考 Skill \`dsh-app-flow-pilot\`，通过通用工具 \`app_center_call\` 调用跨应用能力（参数：{ "appId": "flow-pilot", "action": "runWorkflow", "input": { "workflowId": "${wf.id}" } }）运行工作流「${wf.name}」，并汇总执行结果。`,
       metadata: { appId: 'flow-pilot', workflowId: wf.id },
     }
 
@@ -998,14 +1069,6 @@ function FlowPilotApp() {
       notify(err instanceof Error ? err.message : '委派失败', 'error')
     }
   }
-
-  const isRunning = Boolean(
-    activeRun &&
-      (activeRun.status === 'running' ||
-        activeRun.status === 'paused' ||
-        activeRun.status === 'takeover' ||
-        activeRun.status === 'awaiting_confirm'),
-  )
 
   // Project live run statuses & durations onto WorkflowDagGraph for WorkflowDagCanvas
   const dagGraphForCanvas = useMemo<WorkflowDagGraph>(() => {

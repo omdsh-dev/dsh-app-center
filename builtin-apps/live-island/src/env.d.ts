@@ -131,16 +131,18 @@ export interface LiveIslandDSHApp {
         text: string
         mode?: 'steer' | 'queue'
         attachments?: unknown[]
-        model?: DuiModelSelection | null
+        model?: DuiModelSelection
       },
     ) => Promise<{ ok: boolean; sessionId: string; mode?: string; error?: string }>
     delegateSession?: (opts: {
       title?: string
       prompt: string
       cwd?: string
+      createDir?: boolean
       preset?: 'ptc' | 'standard' | 'minimal'
       contextSummary?: string
-      model?: DuiModelSelection | null
+      metadata?: Record<string, unknown>
+      model?: DuiModelSelection
       autoOpen?: boolean
     }) => Promise<{
       ok: boolean
@@ -209,6 +211,14 @@ export interface LiveIslandDSHApp {
     registerHandler?: <Input = unknown, Output = unknown>(
       action: string,
       fn: (input: Input) => Output | Promise<Output>,
+    ) => () => void
+  }
+  settings?: {
+    get?: () => Promise<Record<string, unknown>>
+    getSchema?: () => Promise<unknown[]>
+    set?: (patch: Record<string, unknown>) => Promise<Record<string, unknown>>
+    onChange?: (
+      cb: (values: Record<string, unknown>, meta: { changedKeys: string[]; updatedAt?: string }) => void,
     ) => () => void
   }
 }

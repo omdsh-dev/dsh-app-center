@@ -8,8 +8,10 @@
  *     Approve / Takeover / Stop controls.
  *   - Idle state: quick-launch selector of favorite/saved workflows + Run & Open Main buttons.
  */
-import React, { useCallback, useEffect, useState } from 'react'
+import '@deepseek-ai/dsh-app-ui/styles.css'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { UiSelect, type UiSelectOption } from '@deepseek-ai/dsh-app-ui'
 import {
   BoltIcon,
   CheckCircleIcon,
@@ -79,7 +81,14 @@ function closeHud(): void {
 
 function dispatchHudCommand(action: FloatingCommandAction, extra?: { workflowId?: string; note?: string }): void {
   sendFloatingCommand(action, extra)
-  // Also write cross-process command file via Bridge for Helper WKWebView <-> Electron iframe sync
+  // For `run-workflow`, invoke our own `runWorkflow` capability directly over Bridge WS
+  // so launching from a separate Helper WKWebView process works immediately with ZERO idle polling!
+  if (action === 'run-workflow' && extra?.workflowId && window.DSHApp?.capabilities?.invoke) {
+    void window.DSHApp.capabilities
+      .invoke('flow-pilot', 'runWorkflow', { workflowId: extra.workflowId, autoRun: true }, { autoWake: true })
+      .catch(() => {})
+  }
+  // Also write cross-process command file via Bridge for active-run Helper WKWebView <-> Electron iframe sync
   const sys = window.DSHApp?.system
   if (sys?.writeFile) {
     void sys
@@ -103,6 +112,47 @@ function FloatingHudApp() {
   const [workflows, setWorkflows] = useState<WorkflowQuickSummary[]>(() => readWorkflowsSummarySync())
   const [pickedWorkflowId, setPickedWorkflowId] = useState<string>(() => readWorkflowsSummarySync()[0]?.id || '')
 
+  const isActiveRun = Boolean(
+    live &&
+      (live.status === 'running' ||
+        live.status === 'paused' ||
+        live.status === 'takeover' ||
+        live.status === 'awaiting_confirm'),
+  )
+
+  const syncFromDisk = useCallback(async () => {
+    const diskLive = await readLiveRunSnapshotDisk()
+    if (diskLive) {
+      setLive((prev) => (!prev || diskLive.updatedAt >= prev.updatedAt ? diskLive : prev))
+    }
+    const sys = window.DSHApp?.system
+    if (sys?.readFile) {
+      try {
+        const wfRes = await sys.readFile({ path: 'data/workflows.json', encoding: 'utf8' })
+        if (wfRes?.ok && wfRes.content) {
+          const parsed = JSON.parse(wfRes.content)
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const summary: WorkflowQuickSummary[] = parsed.map((w: Record<string, unknown>) => ({
+              id: String(w.id || ''),
+              name: String(w.name || '未命名工作流'),
+              category: (w.category as WorkflowQuickSummary['category']) || 'custom',
+              stepCount: Array.isArray(w.nodes)
+                ? w.nodes.filter((n: Record<string, unknown>) => n?.kind !== 'trigger').length
+                : Array.isArray(w.steps)
+                  ? w.steps.length
+                  : 0,
+              pinned: Boolean(w.pinned),
+            }))
+            setWorkflows(summary)
+            setPickedWorkflowId((prev) => prev || summary[0]?.id || '')
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, [])
+
   useEffect(() => {
     try {
       window.dshFloating?.resize?.(HUD_W, HUD_H)
@@ -120,60 +170,41 @@ function FloatingHudApp() {
       },
     })
 
-    // Sync initial state + cross-process disk snapshot fallback
-    const syncFromDisk = async () => {
-      const diskLive = await readLiveRunSnapshotDisk()
-      if (diskLive) {
-        setLive((prev) => (!prev || diskLive.updatedAt >= prev.updatedAt ? diskLive : prev))
-      }
-      const sys = window.DSHApp?.system
-      if (sys?.readFile) {
-        try {
-          const wfRes = await sys.readFile({ path: 'data/workflows.json', encoding: 'utf8' })
-          if (wfRes?.ok && wfRes.content) {
-            const parsed = JSON.parse(wfRes.content)
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              const summary: WorkflowQuickSummary[] = parsed.map((w: Record<string, unknown>) => ({
-                id: String(w.id || ''),
-                name: String(w.name || '未命名工作流'),
-                category: (w.category as WorkflowQuickSummary['category']) || 'custom',
-                stepCount: Array.isArray(w.nodes)
-                  ? w.nodes.filter((n: Record<string, unknown>) => n?.kind !== 'trigger').length
-                  : Array.isArray(w.steps)
-                    ? w.steps.length
-                    : 0,
-                pinned: Boolean(w.pinned),
-              }))
-              setWorkflows(summary)
-              setPickedWorkflowId((prev) => prev || summary[0]?.id || '')
-            }
-          }
-        } catch {
-          // ignore
-        }
-      }
-    }
-
+    // Sync once on mount + on window focus/visibility restore (ZERO idle polling!)
     void syncFromDisk()
-    const poll = window.setInterval(() => {
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'hidden') return
+      void syncFromDisk()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeHud()
+    }
+    window.addEventListener('focus', onFocusOrVisible)
+    document.addEventListener('visibilitychange', onFocusOrVisible)
+    window.addEventListener('keydown', onKey)
+
+    return () => {
+      unsub()
+      window.removeEventListener('focus', onFocusOrVisible)
+      document.removeEventListener('visibilitychange', onFocusOrVisible)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [syncFromDisk])
+
+  // Gentle cross-process disk fallback ONLY while a workflow run is actively in progress
+  useEffect(() => {
+    if (!isActiveRun) return undefined
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return
       void readLiveRunSnapshotDisk().then((diskLive) => {
         if (diskLive) {
           setLive((prev) => (!prev || diskLive.updatedAt >= prev.updatedAt ? diskLive : prev))
         }
       })
-    }, 1000)
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeHud()
-    }
-    window.addEventListener('keydown', onKey)
-
-    return () => {
-      unsub()
-      window.clearInterval(poll)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [])
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [isActiveRun])
 
   const openMain = useCallback(() => {
     dispatchHudCommand('focus-main')
@@ -182,12 +213,13 @@ function FloatingHudApp() {
     }
   }, [])
 
-  const isActiveRun = Boolean(
-    live &&
-      (live.status === 'running' ||
-        live.status === 'paused' ||
-        live.status === 'takeover' ||
-        live.status === 'awaiting_confirm'),
+  const workflowOptions = useMemo<UiSelectOption[]>(
+    () =>
+      workflows.map((wf) => ({
+        value: wf.id,
+        label: `${wf.name} (${wf.stepCount} 步)`,
+      })),
+    [workflows],
   )
 
   const isConfirm = live?.status === 'awaiting_confirm'
@@ -196,15 +228,16 @@ function FloatingHudApp() {
 
   return (
     <div
-      className={`fp-hud ${isConfirm ? 'is-confirm' : ''} ${isActiveRun ? 'is-active' : ''}`}
+      className={`fp-hud dui-root ${isConfirm ? 'is-confirm' : ''} ${isActiveRun ? 'is-active' : ''}`}
       onMouseDown={(e) => {
-        const tag = (e.target as HTMLElement)?.tagName
-        if (tag !== 'BUTTON' && tag !== 'SELECT' && tag !== 'OPTION' && tag !== 'INPUT') {
-          try {
-            window.dshFloating?.startDrag?.()
-          } catch {
-            // ignore
-          }
+        const el = e.target as HTMLElement | null
+        if (el?.closest('button, input, textarea, [role="combobox"], [role="listbox"], .dui-ui-select')) {
+          return
+        }
+        try {
+          window.dshFloating?.startDrag?.()
+        } catch {
+          // ignore
         }
       }}
     >
@@ -362,18 +395,16 @@ function FloatingHudApp() {
                 : '选择常用流程一键启动，运行中可随时暂停或接管'}
           </div>
           <div className="fp-hud-idle-bar">
-            <select
-              className="fp-hud-select"
+            <UiSelect
+              className="fp-hud-select-wrap"
+              fullWidth
+              size="sm"
+              ariaLabel="选择要运行的流程"
+              placeholder="选择要运行的流程"
               value={pickedWorkflowId}
-              onChange={(e) => setPickedWorkflowId(e.target.value)}
-              aria-label="选择要运行的流程"
-            >
-              {workflows.map((wf) => (
-                <option key={wf.id} value={wf.id}>
-                  {wf.name} ({wf.stepCount} 步)
-                </option>
-              ))}
-            </select>
+              options={workflowOptions}
+              onChange={setPickedWorkflowId}
+            />
             <button
               type="button"
               className="fp-hud-btn fp-hud-btn--primary"
