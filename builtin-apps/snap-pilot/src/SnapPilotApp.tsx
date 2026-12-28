@@ -20,7 +20,11 @@ import {
   getBuiltinQuickAction,
   normalizePluginActions,
 } from './action-hub.ts'
-import { ANNOTATION_COLORS, STROKE_WIDTHS } from './annotation-engine.ts'
+import {
+  ANNOTATION_COLORS,
+  STROKE_WIDTHS,
+  STROKE_WIDTH_OPTIONS,
+} from './annotation-engine.ts'
 import { EphemeralResultSheet } from './components/EphemeralResultSheet.tsx'
 import { initGenuiAssetBase } from './components/GenuiVisualBlock.tsx'
 import {
@@ -46,38 +50,55 @@ import {
 } from './components/Icons.tsx'
 import { SnapCanvas, type SnapCanvasHandle } from './components/SnapCanvas.tsx'
 import {
+  buildPinWindowOpenOptions,
   cleanupEphemeralAgentSession,
+  computeAnchoredStudioBounds,
   computePinStickerSize,
   computeStudioWindowSize,
   copyPngToClipboard,
   createEphemeralId,
   guessMimeTypeFromPath,
+  loadImageElement,
   loadPreCapturedLatest,
   makeEphemeralCapture,
   normalizeDataUrlToPng,
+  parsePinBootParams,
   readFileAsDataUrl,
   saveCsvWithDialog,
   savePngWithDialog,
+  scalePinStickerSize,
+  stripDataUrlPrefix,
   syncTempCaptureToDisk,
   toDataUrl,
+  type AnchoredStudioBounds,
 } from './ephemeral-store.ts'
 import { serializeTableToCsv } from './table-utils.ts'
 import type {
   AnnotationTool,
   BuiltinQuickActionId,
+  CaptureRegion,
   CaptureSource,
   EphemeralCapture,
   EphemeralResultState,
   ExtractedTable,
+  OcrStrategy,
+  OcrViewMode,
   PermissionErrorState,
   PluginScreenshotAction,
 } from './types.ts'
 import {
+  applyAppleOcrStage,
+  applyDeepSeekOcrFailure,
+  applyDeepSeekOcrStage,
+  createInitialOcrResult,
+  getActiveOcrText,
+  runAppleVisionOcr,
+  runDeepSeekOcr,
   runEphemeralAgentTurn,
-  runVisionOcr,
   runVisionTableExtract,
   runVisionTranslate,
   saveToDshMainSession,
+  switchOcrResultView,
 } from './vision-ai.ts'
 
 const STUDIO_W = 760
@@ -88,6 +109,7 @@ interface SnapPilotAppSettings {
   defaultCaptureMode: 'region' | 'screen'
   autoCopyClipboard: boolean
   pinOpacity: number
+  ocrStrategy: OcrStrategy
 }
 
 const DEFAULT_SNAP_SETTINGS: SnapPilotAppSettings = {
@@ -95,6 +117,7 @@ const DEFAULT_SNAP_SETTINGS: SnapPilotAppSettings = {
   defaultCaptureMode: 'region',
   autoCopyClipboard: true,
   pinOpacity: 100,
+  ocrStrategy: 'apple-then-deepseek',
 }
 
 function parseSnapSettings(raw: Record<string, unknown> | undefined): SnapPilotAppSettings {
@@ -109,42 +132,76 @@ function parseSnapSettings(raw: Record<string, unknown> | undefined): SnapPilotA
   const rawOpacity = Number(raw.pinOpacity)
   const pinOpacity =
     Number.isFinite(rawOpacity) ? Math.max(50, Math.min(100, Math.round(rawOpacity))) : 100
-  return { saveDir, defaultCaptureMode, autoCopyClipboard, pinOpacity }
+  const ocrStrategy: OcrStrategy =
+    raw.ocrStrategy === 'apple-only' || raw.ocrStrategy === 'deepseek-only'
+      ? raw.ocrStrategy
+      : 'apple-then-deepseek'
+  return { saveDir, defaultCaptureMode, autoCopyClipboard, pinOpacity, ocrStrategy }
 }
 
 const TOOLBAR_ANNOTATION_TOOLS: ReadonlyArray<{
   id: AnnotationTool
   label: string
   shortcut: string
+  tooltip?: string
   icon: React.FC<{ size?: number }>
 }> = [
   { id: 'rect', label: '矩形', shortcut: 'R', icon: RectToolIcon },
   { id: 'arrow', label: '箭头', shortcut: 'A', icon: ArrowToolIcon },
-  { id: 'highlight', label: '荧光笔', shortcut: 'H', icon: HighlightToolIcon },
+  {
+    id: 'highlight',
+    label: '高亮',
+    shortcut: 'H',
+    tooltip: '荧光笔高亮 (H)，按住 Shift 画水平直线',
+    icon: HighlightToolIcon,
+  },
   { id: 'mosaic', label: '马赛克', shortcut: 'M', icon: MosaicToolIcon },
   { id: 'text', label: '文字', shortcut: 'T', icon: TextToolIcon },
   { id: 'crop', label: '裁切', shortcut: 'C', icon: CropIcon },
   { id: 'select', label: '选择', shortcut: 'V', icon: PointerSelectIcon },
 ]
 
-function requestWindowResize(width: number, height: number): void {
-  const w = Math.max(200, Math.min(1160, Math.round(width)))
-  const h = Math.max(140, Math.min(820, Math.round(height)))
+function requestWindowBounds(
+  bounds: { width: number; height: number; x?: number; y?: number },
+  opts?: { animate?: boolean; windowId?: string },
+): Promise<void> {
+  const w = Math.max(80, Math.round(bounds.width))
+  const h = Math.max(60, Math.round(bounds.height))
+  const hasPos = typeof bounds.x === 'number' && typeof bounds.y === 'number'
+  const resizeApi = window.DSHApp?.floating?.resize
+  if (typeof resizeApi === 'function') {
+    return resizeApi(w, h, {
+      animate: opts?.animate ?? false,
+      ...(opts?.windowId ? { windowId: opts.windowId } : {}),
+      ...(hasPos ? { x: Math.round(bounds.x!), y: Math.round(bounds.y!) } : {}),
+    })
+      .then(() => {})
+      .catch(() => {})
+  }
   try {
+    if (hasPos) window.dshFloating?.setPosition?.(Math.round(bounds.x!), Math.round(bounds.y!))
     window.dshFloating?.resize?.(w, h)
   } catch {
     // ignore
   }
-  void window.DSHApp?.floating?.resize?.(w, h, { animate: true }).catch(() => {})
+  return Promise.resolve()
 }
 
-function closeFloatingWindow(): void {
-  try {
-    window.dshFloating?.close?.()
-  } catch {
-    // ignore
+function requestWindowResize(width: number, height: number): void {
+  requestWindowBounds({ width, height }, { animate: true })
+}
+
+function closeFloatingWindow(windowId?: string): void {
+  const targetId = windowId || window.dshFloating?.windowId
+  if (typeof window.dshFloating?.close === 'function') {
+    try {
+      window.dshFloating.close()
+      return
+    } catch {
+      // fall through
+    }
   }
-  void window.DSHApp?.floating?.close?.().catch(() => {})
+  void window.DSHApp?.floating?.close?.(targetId ? { windowId: targetId } : undefined).catch(() => {})
 }
 
 function startWindowDrag(): void {
@@ -190,7 +247,264 @@ export function syncSnapPilotTheme(): void {
   })
 }
 
+/**
+ * Independent Multi-Pin Desktop Sticker Window (`?pinId=<pinId>`):
+ * - Completely isolated from main editor: never registers `captureAndAnalyze` or `hotkey` handlers.
+ * - Drag anywhere, scroll adjusts opacity, ⌘+Scroll scales proportionally, double-click / Esc / × closes
+ *   ONLY this sticker instance and cleans up `data/pins/<pinId>.png`.
+ */
+function IndependentPinSticker({
+  pinId,
+  initialWidth,
+  initialHeight,
+}: {
+  pinId: string
+  initialWidth?: number
+  initialHeight?: number
+}) {
+  const [dataUrl, setDataUrl] = useState<string | null>(null)
+  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number }>({
+    w: initialWidth || 320,
+    h: initialHeight || 220,
+  })
+  const [opacity, setOpacity] = useState<number>(1)
+  const [hudText, setHudText] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const [loadErr, setLoadErr] = useState<string | null>(null)
+
+  const currentWinSizeRef = useRef<{ w: number; h: number }>({
+    w: initialWidth || (typeof window !== 'undefined' ? window.innerWidth : 320),
+    h: initialHeight || (typeof window !== 'undefined' ? window.innerHeight : 220),
+  })
+  const hudTimerRef = useRef<number | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+
+  const showHud = useCallback((text: string) => {
+    setHudText(text)
+    if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current)
+    hudTimerRef.current = window.setTimeout(() => setHudText(null), 1100)
+  }, [])
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg)
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 1800)
+  }, [])
+
+  const closeOwnSticker = useCallback(() => {
+    void window.DSHApp?.system
+      ?.deleteFile?.({ path: `data/pins/${pinId}.png` })
+      .catch(() => {})
+    if (typeof window.dshFloating?.close === 'function') {
+      try {
+        window.dshFloating.close()
+        return
+      } catch {
+        // fallback below
+      }
+    }
+    void window.DSHApp?.floating?.close?.({ windowId: pinId }).catch(() => {})
+  }, [pinId])
+
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const rawSettings = await window.DSHApp?.settings?.get?.()
+        if (alive && rawSettings) {
+          const parsed = parseSnapSettings(rawSettings)
+          setOpacity(Math.max(0.5, Math.min(1, parsed.pinOpacity / 100)))
+        }
+      } catch {
+        // ignore
+      }
+
+      const sys = window.DSHApp?.system
+      if (!sys?.readFile) {
+        if (alive) setLoadErr('无法读取贴图文件')
+        return
+      }
+      try {
+        const res = await sys.readFile({
+          path: `data/pins/${pinId}.png`,
+          encoding: 'base64',
+          maxBytes: 30 * 1024 * 1024,
+        })
+        if (!alive) return
+        if (!res?.ok || !res.content) {
+          setLoadErr('贴图文件不存在或已被清理')
+          return
+        }
+        const url = toDataUrl(res.content, 'image/png')
+        setDataUrl(url)
+        try {
+          const img = await loadImageElement(url)
+          if (alive) {
+            setNaturalSize({
+              w: img.naturalWidth || img.width || initialWidth || 320,
+              h: img.naturalHeight || img.height || initialHeight || 220,
+            })
+          }
+        } catch {
+          // ignore
+        }
+      } catch (err) {
+        if (alive) setLoadErr(err instanceof Error ? err.message : '载入贴图失败')
+      }
+    })()
+
+    const onResize = () => {
+      if (window.innerWidth >= 80 && window.innerHeight >= 60) {
+        currentWinSizeRef.current = { w: window.innerWidth, h: window.innerHeight }
+      }
+    }
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        closeOwnSticker()
+      }
+    }
+    window.addEventListener('resize', onResize)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      alive = false
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [pinId, initialWidth, initialHeight, closeOwnSticker])
+
+  const handleReEditInMain = useCallback(async () => {
+    if (!dataUrl) return
+    const cap = makeEphemeralCapture({
+      dataUrl,
+      width: naturalSize.w,
+      height: naturalSize.h,
+      source: 'file',
+      title: '桌面贴图',
+    })
+    await syncTempCaptureToDisk({
+      capture: cap,
+      pngDataUrl: dataUrl,
+      width: naturalSize.w,
+      height: naturalSize.h,
+    })
+    const sz = computeStudioWindowSize(naturalSize.w, naturalSize.h)
+    await window.DSHApp?.floating
+      ?.open?.({
+        windowId: 'main',
+        entry: `ui/floating.html?capture=latest&t=${Date.now()}`,
+        width: sz.width,
+        height: sz.height,
+        alwaysOnTop: true,
+        mode: 'panel',
+        title: '智能截图',
+      })
+      .catch(() => {})
+    closeOwnSticker()
+  }, [dataUrl, naturalSize, closeOwnSticker])
+
+  return (
+    <div
+      className="sp-sticker-root"
+      style={{ opacity }}
+      onMouseDown={(e) => {
+        if ((e.target as HTMLElement).closest('button')) return
+        startWindowDrag()
+      }}
+      onDoubleClick={(e) => {
+        if ((e.target as HTMLElement).closest('button')) return
+        closeOwnSticker()
+      }}
+      onWheel={(e) => {
+        e.preventDefault()
+        if (e.metaKey || e.ctrlKey) {
+          const factor = e.deltaY < 0 ? 1.08 : 0.92
+          const cur = currentWinSizeRef.current
+          const aspect = naturalSize.w / Math.max(1, naturalSize.h)
+          const next = scalePinStickerSize(cur.w, cur.h, factor, aspect)
+          currentWinSizeRef.current = { w: next.width, h: next.height }
+          if (typeof window.dshFloating?.resize === 'function') {
+            try {
+              window.dshFloating.resize(next.width, next.height)
+            } catch {
+              // ignore
+            }
+          } else {
+            void window.DSHApp?.floating
+              ?.resize?.(next.width, next.height, { animate: false, windowId: pinId })
+              .catch(() => {})
+          }
+          showHud(`${next.width} × ${next.height}`)
+          return
+        }
+        const delta = e.deltaY < 0 ? 0.06 : -0.06
+        setOpacity((prev) => {
+          const next = Math.max(0.35, Math.min(1, Number((prev + delta).toFixed(2))))
+          showHud(`${Math.round(next * 100)}%`)
+          return next
+        })
+      }}
+    >
+      {dataUrl ? (
+        <img src={dataUrl} alt="桌面贴图" className="sp-sticker-img" draggable={false} />
+      ) : (
+        <div className="sp-sticker-loading">{loadErr || '载入贴图…'}</div>
+      )}
+
+      <div className="sp-sticker-pill">
+        {dataUrl && (
+          <>
+            <button
+              type="button"
+              className="sp-sticker-btn"
+              title="复制 PNG"
+              onClick={() => void copyPngToClipboard(dataUrl).then(() => showToast('已复制 PNG'))}
+            >
+              <CopySmallIcon size={12} />
+              <span>复制</span>
+            </button>
+            <button
+              type="button"
+              className="sp-sticker-btn"
+              title="加载到主标注窗口继续编辑"
+              onClick={() => void handleReEditInMain()}
+            >
+              <span>重新标注</span>
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className="sp-sticker-btn is-icon"
+          title="关闭贴图 (Esc / 双击)"
+          aria-label="关闭贴图"
+          onClick={closeOwnSticker}
+        >
+          <CloseSmallIcon size={12} />
+        </button>
+      </div>
+
+      {hudText && <div className="sp-sticker-opacity dsh-num">{hudText}</div>}
+      {toast && <div className="sp-toast">{toast}</div>}
+    </div>
+  )
+}
+
 export function SnapPilotApp() {
+  const pinBoot = parsePinBootParams(typeof window !== 'undefined' ? window.location.search : '')
+  if (pinBoot.pinId) {
+    return (
+      <IndependentPinSticker
+        pinId={pinBoot.pinId}
+        initialWidth={pinBoot.width}
+        initialHeight={pinBoot.height}
+      />
+    )
+  }
+  return <SnapPilotStudio />
+}
+
+function SnapPilotStudio() {
   const [capture, setCapture] = useState<EphemeralCapture | null>(null)
   const [bootLoading, setBootLoading] = useState<boolean>(() => {
     try {
@@ -238,11 +552,19 @@ export function SnapPilotApp() {
   const ephemeralSessionIdRef = useRef<string | null>(null)
   const captureRef = useRef<EphemeralCapture | null>(null)
   const appSettingsRef = useRef<SnapPilotAppSettings>({ ...DEFAULT_SNAP_SETTINGS })
+  const ocrRunTokenRef = useRef<number>(0)
   const toastTimerRef = useRef<number | null>(null)
   const opacityHudTimerRef = useRef<number | null>(null)
 
   captureRef.current = capture
   const strokeWidth = STROKE_WIDTHS[strokeIdx] ?? 4
+
+  const selectTool = useCallback((nextTool: AnnotationTool) => {
+    setTool(nextTool)
+    if (nextTool === 'highlight') {
+      setColor((cur) => (cur === '#1A1D24' || cur === '#FFFFFF' ? '#FACC15' : cur))
+    }
+  }, [])
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -259,9 +581,10 @@ export function SnapPilotApp() {
   }, [])
 
   const handleCloseCleanly = useCallback(() => {
+    ocrRunTokenRef.current += 1
     disposeEphemeralSession()
     setResult(null)
-    closeFloatingWindow()
+    closeFloatingWindow(window.dshFloating?.windowId || 'main')
   }, [disposeEphemeralSession])
 
   const refreshPluginActions = useCallback(async () => {
@@ -323,7 +646,9 @@ export function SnapPilotApp() {
       width?: number
       height?: number
       savedPath?: string
+      region?: CaptureRegion
     }): Promise<EphemeralCapture> => {
+      ocrRunTokenRef.current += 1
       disposeEphemeralSession()
       setResult(null)
       setPermissionErr(null)
@@ -337,12 +662,32 @@ export function SnapPilotApp() {
         source: params.source,
         title: params.title,
         filePath: params.savedPath,
+        region: params.region,
       })
       setCapture(next)
       captureRef.current = next
       return next
     },
     [disposeEphemeralSession],
+  )
+
+  const snapWindowToCapture = useCallback(
+    async (loaded: EphemeralCapture, forceResize = false): Promise<AnchoredStudioBounds> => {
+      const bounds: AnchoredStudioBounds = computeAnchoredStudioBounds(
+        loaded.width,
+        loaded.height,
+        loaded.region,
+        loaded.source,
+      )
+      if (bounds.anchored || forceResize) {
+        await requestWindowBounds(bounds, {
+          animate: false,
+          windowId: window.dshFloating?.windowId || 'main',
+        })
+      }
+      return bounds
+    },
+    [],
   )
 
   const handleScreenCapture = useCallback(
@@ -355,13 +700,14 @@ export function SnapPilotApp() {
         showToast('未连接截屏服务，可按 ⌘V 粘贴或拖入图片')
         return null
       }
+      const mainWinId = window.dshFloating?.windowId || 'main'
       setCapturing(true)
       setPermissionErr(null)
       let hidFloating = false
       let shouldStayHidden = false
       try {
         if (window.DSHApp?.floating?.hide) {
-          await window.DSHApp.floating.hide().catch(() => {})
+          await window.DSHApp.floating.hide({ windowId: mainWinId }).catch(() => {})
           hidFloating = true
           await new Promise((r) => window.setTimeout(r, 150))
         }
@@ -369,15 +715,15 @@ export function SnapPilotApp() {
         if (res.cancelled) {
           if (opts?.closeOnCancel && !captureRef.current) {
             shouldStayHidden = true
-            closeFloatingWindow()
+            closeFloatingWindow(mainWinId)
           }
           return null
         }
-        if (hidFloating && window.DSHApp?.floating?.show) {
-          await window.DSHApp.floating.show().catch(() => {})
-          hidFloating = false
-        }
         if (!res.ok) {
+          if (hidFloating && window.DSHApp?.floating?.show) {
+            await window.DSHApp.floating.show({ windowId: mainWinId }).catch(() => {})
+            hidFloating = false
+          }
           if (res.code === 'PERMISSION_DENIED') {
             setPermissionErr({
               code: res.code,
@@ -391,6 +737,10 @@ export function SnapPilotApp() {
           return null
         }
         if (!res.dataUrl) {
+          if (hidFloating && window.DSHApp?.floating?.show) {
+            await window.DSHApp.floating.show({ windowId: mainWinId }).catch(() => {})
+            hidFloating = false
+          }
           showToast('未获取到截图图像')
           return null
         }
@@ -400,13 +750,25 @@ export function SnapPilotApp() {
           width: res.width,
           height: res.height,
           savedPath: res.savedPath,
+          region: res.region,
         })
         if (appSettingsRef.current.autoCopyClipboard) {
           void copyPngToClipboard(loaded.dataUrl).catch(() => {})
         }
-        if (pinMode || opts?.resizeToFit) {
-          const sz = computeStudioWindowSize(loaded.width, loaded.height)
-          requestWindowResize(sz.width, sz.height)
+        // Position BEFORE showing so the editor snaps right over the newly captured region with zero jump!
+        const bounds = await snapWindowToCapture(loaded, Boolean(pinMode || opts?.resizeToFit))
+        if (hidFloating && window.DSHApp?.floating?.show) {
+          await window.DSHApp.floating
+            .show({
+              windowId: mainWinId,
+              width: bounds.width,
+              height: bounds.height,
+              ...(typeof bounds.x === 'number' && typeof bounds.y === 'number'
+                ? { x: bounds.x, y: bounds.y }
+                : {}),
+            })
+            .catch(() => {})
+          hidFloating = false
         }
         return loaded
       } catch (err) {
@@ -414,12 +776,12 @@ export function SnapPilotApp() {
         return null
       } finally {
         if (hidFloating && !shouldStayHidden && window.DSHApp?.floating?.show) {
-          await window.DSHApp.floating.show().catch(() => {})
+          await window.DSHApp.floating.show({ windowId: mainWinId }).catch(() => {})
         }
         setCapturing(false)
       }
     },
-    [loadNewImage, pinMode, showToast],
+    [loadNewImage, pinMode, showToast, snapWindowToCapture],
   )
 
   const handlePasteClipboard = useCallback(async () => {
@@ -490,7 +852,9 @@ export function SnapPilotApp() {
             width: latest.width,
             height: latest.height,
             savedPath: latest.savedPath,
+            region: latest.region,
           })
+          snapWindowToCapture(loaded, false)
           if (appSettingsRef.current.autoCopyClipboard) {
             void copyPngToClipboard(loaded.dataUrl).catch(() => {})
           }
@@ -520,7 +884,7 @@ export function SnapPilotApp() {
       }
       setBootLoading(false)
     })()
-  }, [handleScreenCapture, loadNewImage])
+  }, [handleScreenCapture, loadNewImage, snapWindowToCapture])
 
   // Global hotkeys (`Alt+Shift+S` region, `Alt+Shift+A` fullscreen)
   useEffect(() => {
@@ -534,6 +898,9 @@ export function SnapPilotApp() {
               width: latest.width,
               height: latest.height,
               savedPath: latest.savedPath,
+              region: latest.region,
+            }).then((loaded) => {
+              snapWindowToCapture(loaded, true)
             })
           }
         })
@@ -546,7 +913,7 @@ export function SnapPilotApp() {
       }
     })
     return () => unsub?.()
-  }, [handleScreenCapture, loadNewImage])
+  }, [handleScreenCapture, loadNewImage, snapWindowToCapture])
 
   // Native drag-drop file paths
   useEffect(() => {
@@ -613,7 +980,7 @@ export function SnapPilotApp() {
       const k = ev.key.toLowerCase()
       if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && captureRef.current && !pinMode) {
         const matched = TOOLBAR_ANNOTATION_TOOLS.find((t) => t.shortcut.toLowerCase() === k)
-        if (matched) setTool(matched.id)
+        if (matched) selectTool(matched.id)
       }
     }
 
@@ -623,7 +990,16 @@ export function SnapPilotApp() {
       window.removeEventListener('paste', onPaste)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [handlePasteClipboard, loadNewImage, showToast, pinMode, result, disposeEphemeralSession, handleCloseCleanly])
+  }, [
+    handlePasteClipboard,
+    loadNewImage,
+    showToast,
+    pinMode,
+    result,
+    disposeEphemeralSession,
+    handleCloseCleanly,
+    selectTool,
+  ])
 
   // Export composited PNG & sync single temp PNG to disk for plugin/Agent/DSH handoff
   const prepareImageForHandoff = useCallback(async () => {
@@ -669,18 +1045,73 @@ export function SnapPilotApp() {
     if (saved) showToast('已保存截图 PNG')
   }, [showToast])
 
-  const enterPinStickerMode = useCallback(() => {
+  const enterPinStickerMode = useCallback(async () => {
     const cap = captureRef.current
     if (!cap) return
     const exported = canvasRef.current?.exportAnnotatedPng()
     const dataUrl = exported?.dataUrl || cap.dataUrl
     const width = exported?.width || cap.width
     const height = exported?.height || cap.height
-    const size = computePinStickerSize(width, height)
     const initialOpacity = Math.max(0.5, Math.min(1, appSettingsRef.current.pinOpacity / 100))
+
+    // Adjust captured region size proportionally if the user cropped the image
+    let pinRegion: CaptureRegion | undefined = cap.region
+    if (
+      cap.region &&
+      cap.width > 0 &&
+      cap.height > 0 &&
+      (width !== cap.width || height !== cap.height)
+    ) {
+      const sx = cap.region.width / cap.width
+      const sy = cap.region.height / cap.height
+      pinRegion = {
+        ...cap.region,
+        width: Math.max(80, Math.round(width * sx)),
+        height: Math.max(60, Math.round(height * sy)),
+      }
+    }
+
+    const floatingOpen = window.DSHApp?.floating?.open
+    const sys = window.DSHApp?.system
+    if (typeof floatingOpen === 'function' && typeof sys?.writeFile === 'function') {
+      try {
+        const pinId = createEphemeralId('pin')
+        await sys.mkdir?.({ path: 'data/pins', recursive: true }).catch(() => {})
+        const { base64 } = stripDataUrlPrefix(dataUrl)
+        await sys.writeFile({
+          path: `data/pins/${pinId}.png`,
+          content: base64,
+          encoding: 'base64',
+        })
+        const openOpts = buildPinWindowOpenOptions({
+          pinId,
+          width,
+          height,
+          region: pinRegion,
+          opacity: initialOpacity,
+        })
+        const openRes = await floatingOpen(openOpts)
+        if (openRes?.ok !== false) {
+          ocrRunTokenRef.current += 1
+          disposeEphemeralSession()
+          const mainWinId = window.dshFloating?.windowId || 'main'
+          if (typeof window.DSHApp?.floating?.close === 'function') {
+            await window.DSHApp.floating.close({ windowId: mainWinId }).catch(() => {})
+          } else {
+            closeFloatingWindow(mainWinId)
+          }
+          return
+        }
+      } catch {
+        // Fall through cleanly to single-window inline sticker fallback
+      }
+    }
+
+    // Fallback ONLY when multi-window `DSHApp.floating.open` is unavailable (e.g. standalone browser)
+    const size = computePinStickerSize(width, height, pinRegion)
     setPinMode({ dataUrl, width, height, opacity: initialOpacity, showOpacityHud: false })
     requestWindowResize(size.width, size.height)
-  }, [])
+  }, [disposeEphemeralSession])
 
   const exitPinStickerMode = useCallback(() => {
     setPinMode(null)
@@ -761,8 +1192,56 @@ export function SnapPilotApp() {
     [prepareImageForHandoff, showToast],
   )
 
+  const runDeepSeekRefinementOnResult = useCallback(
+    async (
+      resId: string,
+      token: number,
+      pngDataUrl: string,
+      imagePath: string,
+    ): Promise<string> => {
+      try {
+        const dsRes = await runDeepSeekOcr(pngDataUrl, imagePath)
+        if (ocrRunTokenRef.current !== token) return dsRes.text
+        setCapture((prev) => (prev ? { ...prev, ocrText: dsRes.text || prev.ocrText } : prev))
+        setResult((prev) => (prev && prev.id === resId ? applyDeepSeekOcrStage(prev, dsRes) : prev))
+        return dsRes.text
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (ocrRunTokenRef.current !== token) return ''
+        setResult((prev) =>
+          prev && prev.id === resId ? applyDeepSeekOcrFailure(prev, msg) : prev,
+        )
+        return ''
+      }
+    },
+    [],
+  )
+
+  const handleManualDeepSeekRefine = useCallback(async () => {
+    if (!result || result.kind !== 'vision-ocr') return
+    const prepared = await prepareImageForHandoff()
+    if (!prepared) return
+    const token = ocrRunTokenRef.current + 1
+    ocrRunTokenRef.current = token
+    const resId = result.id
+    setResult((prev) =>
+      prev && prev.id === resId
+        ? { ...prev, ocrStage: 'apple-ready-refining', deepseekError: undefined }
+        : prev,
+    )
+    await runDeepSeekRefinementOnResult(resId, token, prepared.pngDataUrl, prepared.imagePath)
+  }, [prepareImageForHandoff, result, runDeepSeekRefinementOnResult])
+
+  const handleSwitchOcrView = useCallback((view: OcrViewMode) => {
+    setResult((prev) => (prev ? switchOcrResultView(prev, view) : prev))
+  }, [])
+
   const handleRunBuiltinAction = useCallback(
-    async (actionId: BuiltinQuickActionId, extraPrompt?: string): Promise<string> => {
+    async (
+      actionId: BuiltinQuickActionId,
+      extraPrompt?: string,
+      opts?: { waitForFullOcr?: boolean },
+    ): Promise<string> => {
       const def = getBuiltinQuickAction(actionId)
       const prepared = await prepareImageForHandoff()
       if (!prepared) {
@@ -771,17 +1250,91 @@ export function SnapPilotApp() {
       }
 
       if (def.tier === 'agent-ptc') {
+        ocrRunTokenRef.current += 1
         const prompt = extraPrompt?.trim()
           ? `${def.promptTemplate}\n\n用户补充：${extraPrompt.trim()}`
           : def.promptTemplate
         return runAgentInstruction(prompt, { title: def.label, busyId: `builtin:${actionId}` })
       }
 
-      // Tier-1 Zero-Session Pure-LLM Vision
+      // Two-Stage OCR: Apple Native Vision (~100ms) -> DeepSeek OCR Refinement
+      if (actionId === 'ocr') {
+        const token = ocrRunTokenRef.current + 1
+        ocrRunTokenRef.current = token
+        const resId = createEphemeralId('vis')
+        const strategy = appSettingsRef.current.ocrStrategy
+        const canUseLocal = typeof window.DSHApp?.ocr?.recognizeLocal === 'function'
+
+        setBusyKey('builtin:ocr')
+        setResult(createInitialOcrResult(resId, def.label))
+
+        if (strategy === 'deepseek-only' || !canUseLocal) {
+          try {
+            const dsText = await runDeepSeekRefinementOnResult(
+              resId,
+              token,
+              prepared.pngDataUrl,
+              prepared.imagePath,
+            )
+            return dsText
+          } finally {
+            setBusyKey(null)
+          }
+        }
+
+        // Stage 1: Apple Vision local OCR
+        let appleText: string | null = null
+        try {
+          const appleRes = await runAppleVisionOcr(prepared.pngDataUrl, prepared.imagePath)
+          if (ocrRunTokenRef.current !== token) {
+            setBusyKey(null)
+            return appleRes.text
+          }
+          appleText = appleRes.text
+          setCapture((prev) => (prev ? { ...prev, ocrText: appleRes.text } : prev))
+          setResult((prev) =>
+            prev && prev.id === resId
+              ? applyAppleOcrStage(prev, appleRes, strategy === 'apple-then-deepseek')
+              : prev,
+          )
+        } catch {
+          // If Apple local OCR fails, seamlessly fall back to DeepSeek Stage 2
+          appleText = null
+        }
+
+        if (strategy === 'apple-only' && appleText !== null) {
+          setBusyKey(null)
+          return appleText
+        }
+
+        // Release main chip lock once Stage 1 is visible so user can copy/interact immediately!
+        if (appleText !== null) {
+          setBusyKey(null)
+        }
+
+        const stage2Promise = runDeepSeekRefinementOnResult(
+          resId,
+          token,
+          prepared.pngDataUrl,
+          prepared.imagePath,
+        ).finally(() => {
+          setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
+        })
+
+        if (opts?.waitForFullOcr || appleText === null) {
+          const dsText = await stage2Promise
+          return dsText || appleText || ''
+        }
+
+        void stage2Promise
+        return appleText
+      }
+
+      // Other Tier-1 Zero-Session Pure-LLM Vision (Table CSV / Translate)
+      ocrRunTokenRef.current += 1
       const started = Date.now()
       const resId = createEphemeralId('vis')
       const kindMap: Record<string, EphemeralResultState['kind']> = {
-        ocr: 'vision-ocr',
         'table-csv': 'vision-table',
         translate: 'vision-translate',
       }
@@ -797,21 +1350,6 @@ export function SnapPilotApp() {
       })
 
       try {
-        if (actionId === 'ocr') {
-          const text = await runVisionOcr(prepared.pngDataUrl, prepared.imagePath)
-          setCapture((prev) => (prev ? { ...prev, ocrText: text } : prev))
-          setResult({
-            id: resId,
-            kind: 'vision-ocr',
-            sourceLabel: '提取文字',
-            title: def.label,
-            status: 'done',
-            promptUsed: '识别截图中的全部文字',
-            text,
-            durationMs: Date.now() - started,
-          })
-          return text
-        }
         if (actionId === 'table-csv') {
           const { table, rawText } = await runVisionTableExtract(prepared.pngDataUrl)
           const text = table ? serializeTableToCsv(table) : rawText
@@ -857,7 +1395,7 @@ export function SnapPilotApp() {
         setBusyKey(null)
       }
     },
-    [prepareImageForHandoff, runAgentInstruction, showToast],
+    [prepareImageForHandoff, runAgentInstruction, runDeepSeekRefinementOnResult, showToast],
   )
 
   const handleRunPluginAction = useCallback(
@@ -936,7 +1474,7 @@ export function SnapPilotApp() {
         capture: prepared.capture,
         imagePath: prepared.imagePath,
         promptUsed: result.promptUsed,
-        resultText: result.text,
+        resultText: getActiveOcrText(result),
         resultTitle: result.title,
       })
       setResult((prev) =>
@@ -1001,7 +1539,7 @@ export function SnapPilotApp() {
       const analysisText =
         action === 'prompt'
           ? await runAgentInstruction(input?.prompt?.trim() || '请分析这张截图的核心内容。')
-          : await handleRunBuiltinAction(action, input?.prompt)
+          : await handleRunBuiltinAction(action, input?.prompt, { waitForFullOcr: true })
       return {
         captureId: target.id,
         title: target.title,
@@ -1191,10 +1729,13 @@ export function SnapPilotApp() {
             onSaveToDsh={handleSaveToDsh}
             onOpenSavedDshSession={async (sid) => {
               await window.DSHApp?.dsh?.openSession?.(sid)
-              closeFloatingWindow()
+              closeFloatingWindow(window.dshFloating?.windowId || 'main')
             }}
             onExportCsv={handleExportCsv}
+            onSwitchOcrView={handleSwitchOcrView}
+            onTriggerDeepSeekRefine={handleManualDeepSeekRefine}
             onClose={() => {
+              ocrRunTokenRef.current += 1
               disposeEphemeralSession()
               setResult(null)
             }}
@@ -1213,21 +1754,22 @@ export function SnapPilotApp() {
           startWindowDrag()
         }}
       >
-        {/* Left: Snipaste-style compact icon-only annotation tools (fits 1 single row at 760px!) */}
+        {/* Left: Snipaste-style compact icon-only annotation tools (fits 1 single row!) */}
         <div className="sp-tb-group">
           {TOOLBAR_ANNOTATION_TOOLS.map((t) => {
             const Icon = t.icon
             const active = Boolean(capture) && tool === t.id
+            const titleText = t.tooltip || `${t.label} (${t.shortcut})`
             return (
               <button
                 key={t.id}
                 type="button"
                 className={`sp-tb-icon sp-tb-tool-icon ${active ? 'is-active' : ''}`}
                 disabled={!capture}
-                title={`${t.label} (${t.shortcut})`}
+                title={titleText}
                 aria-label={`${t.label} (${t.shortcut})`}
                 aria-pressed={active}
-                onClick={() => setTool(t.id)}
+                onClick={() => selectTool(t.id)}
               >
                 <Icon size={15} />
               </button>
@@ -1248,31 +1790,45 @@ export function SnapPilotApp() {
           {capture && showDrawStyleControls && (
             <>
               <span className="sp-tb-sep" aria-hidden="true" />
-              <div className="sp-tb-swatches" role="group" aria-label="颜色与线宽">
-                {ANNOTATION_COLORS.slice(0, 5).map((sw) => (
+              <div className="sp-tb-swatches" role="group" aria-label="标注颜色">
+                {ANNOTATION_COLORS.map((sw) => (
                   <button
                     key={sw.id}
                     type="button"
                     className={`sp-swatch-btn ${color === sw.value ? 'is-active' : ''}`}
                     title={sw.label}
                     aria-label={sw.label}
+                    aria-pressed={color === sw.value}
                     onClick={() => setColor(sw.value)}
                   >
-                    <span className="sp-swatch-dot" style={{ backgroundColor: sw.value }} />
+                    <span
+                      className={`sp-swatch-dot${sw.ring === 'light' ? ' is-dark-swatch' : ''}${sw.ring === 'dark' ? ' is-light-swatch' : ''}`}
+                      style={{ backgroundColor: sw.value }}
+                    />
                   </button>
                 ))}
-                <button
-                  type="button"
-                  className="sp-tb-icon"
-                  title={`切换线宽（当前 ${strokeWidth}px）`}
-                  aria-label={`线宽 ${strokeWidth}px`}
-                  onClick={() => setStrokeIdx((i) => (i + 1) % STROKE_WIDTHS.length)}
-                >
-                  <span
-                    className="sp-stroke-dot"
-                    style={{ width: `${strokeWidth + 3}px`, height: `${strokeWidth + 3}px` }}
-                  />
-                </button>
+              </div>
+              <span className="sp-tb-sep" aria-hidden="true" />
+              <div className="sp-tb-strokes" role="group" aria-label="线条粗细">
+                {STROKE_WIDTH_OPTIONS.map((opt, idx) => {
+                  const active = strokeIdx === idx
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`sp-stroke-btn ${active ? 'is-active' : ''}`}
+                      title={`${opt.label} (${opt.width}px)`}
+                      aria-label={`线宽 ${opt.label} ${opt.width}px`}
+                      aria-pressed={active}
+                      onClick={() => setStrokeIdx(idx)}
+                    >
+                      <span
+                        className="sp-stroke-dot"
+                        style={{ width: `${opt.dotSize}px`, height: `${opt.dotSize}px` }}
+                      />
+                    </button>
+                  )
+                })}
               </div>
             </>
           )}
@@ -1288,8 +1844,8 @@ export function SnapPilotApp() {
             type="button"
             className="sp-tb-btn"
             disabled={!capture}
-            title="无边框置顶贴图到桌面"
-            onClick={enterPinStickerMode}
+            title="无边框置顶贴图到桌面（支持同时贴多张）"
+            onClick={() => void enterPinStickerMode()}
           >
             <PinIcon size={14} />
             <span>贴图置顶</span>

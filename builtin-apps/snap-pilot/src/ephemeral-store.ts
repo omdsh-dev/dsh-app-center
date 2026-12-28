@@ -7,11 +7,56 @@
  * - Provides image decoding, PNG clipboard copy, PNG/CSV export dialogs, and ephemeral
  *   Agent session cleanup (`cleanupEphemeralAgentSession`).
  */
-import type { CaptureSource, EphemeralCapture } from './types.ts'
+import type { CaptureRegion, CaptureSource, EphemeralCapture } from './types.ts'
+import type { DshFloatingOpenOptions } from './env.d.ts'
 
 const LATEST_PNG_REL = 'data/captures/latest.png'
-const LATEST_META_REL = 'data/captures/latest.json'
+const LATEST_META_REL = 'data/captures/latest.meta.json'
+const LATEST_LEGACY_META_REL = 'data/captures/latest.json'
 const INDEX_REL = 'data/index.json'
+
+function clamp(value: number, min: number, max: number): number {
+  if (max < min) return min
+  return Math.max(min, Math.min(max, value))
+}
+
+export function parseCaptureRegion(raw: unknown): CaptureRegion | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const rec = raw as Record<string, unknown>
+  const x = Number(rec.x)
+  const y = Number(rec.y)
+  const width = Number(rec.width)
+  const height = Number(rec.height)
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return undefined
+  }
+  const region: CaptureRegion = {
+    x: Math.round(x),
+    y: Math.round(y),
+    width: Math.round(width),
+    height: Math.round(height),
+  }
+  const scaleFactor = Number(rec.scaleFactor)
+  if (Number.isFinite(scaleFactor) && scaleFactor > 0) region.scaleFactor = scaleFactor
+  const screenX = Number(rec.screenX)
+  if (Number.isFinite(screenX)) region.screenX = Math.round(screenX)
+  const screenY = Number(rec.screenY)
+  if (Number.isFinite(screenY)) region.screenY = Math.round(screenY)
+  const screenWidth = Number(rec.screenWidth)
+  if (Number.isFinite(screenWidth) && screenWidth > 0) region.screenWidth = Math.round(screenWidth)
+  const screenHeight = Number(rec.screenHeight)
+  if (Number.isFinite(screenHeight) && screenHeight > 0) {
+    region.screenHeight = Math.round(screenHeight)
+  }
+  return region
+}
 
 let cachedAppDir: string | null = null
 
@@ -104,6 +149,7 @@ export function makeEphemeralCapture(params: {
   source: CaptureSource
   title?: string
   filePath?: string
+  region?: CaptureRegion
 }): EphemeralCapture {
   const sourceLabels: Record<CaptureSource, string> = {
     region: '区域截图',
@@ -114,6 +160,7 @@ export function makeEphemeralCapture(params: {
   }
   const now = new Date()
   const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  const parsedRegion = parseCaptureRegion(params.region)
   return {
     id: createEphemeralId('cap'),
     title: params.title?.trim() || `${sourceLabels[params.source]} ${hhmm}`,
@@ -122,6 +169,7 @@ export function makeEphemeralCapture(params: {
     width: params.width,
     height: params.height,
     filePath: params.filePath,
+    ...(parsedRegion ? { region: parsedRegion } : {}),
     createdAt: now.toISOString(),
   }
 }
@@ -131,6 +179,7 @@ export interface PreCapturedLatestPayload {
   width: number
   height: number
   mode: 'region' | 'screen'
+  region?: CaptureRegion
   savedPath?: string
   relativePath: string
   capturedAt?: string
@@ -138,24 +187,29 @@ export interface PreCapturedLatestPayload {
 
 /**
  * Loads the pre-captured screenshot written by Host `preCapture` (`data/captures/latest.png`
- * + `data/captures/latest.json`) so the floating window opens directly onto the canvas
- * with ZERO empty placeholder step!
+ * + `data/captures/latest.meta.json`, with fallback to `latest.json`) so the floating window
+ * opens directly onto the canvas right over the captured region with ZERO empty placeholder step!
  */
 export async function loadPreCapturedLatest(): Promise<PreCapturedLatestPayload | null> {
   const sys = window.DSHApp?.system
   if (!sys?.readFile) return null
 
   try {
-    const [imgRes, metaRes] = await Promise.all([
+    const [imgRes, primaryMetaRes, legacyMetaRes] = await Promise.all([
       sys.readFile({ path: LATEST_PNG_REL, encoding: 'base64', maxBytes: 30 * 1024 * 1024 }),
       sys.readFile({ path: LATEST_META_REL, encoding: 'utf8' }).catch(() => null),
+      sys.readFile({ path: LATEST_LEGACY_META_REL, encoding: 'utf8' }).catch(() => null),
     ])
     if (!imgRes?.ok || !imgRes.content) return null
 
     let meta: Record<string, unknown> = {}
-    if (metaRes?.ok && metaRes.content) {
+    const metaContent =
+      (primaryMetaRes?.ok && primaryMetaRes.content) ||
+      (legacyMetaRes?.ok && legacyMetaRes.content) ||
+      ''
+    if (metaContent) {
       try {
-        meta = JSON.parse(metaRes.content) as Record<string, unknown>
+        meta = JSON.parse(metaContent) as Record<string, unknown>
       } catch {
         meta = {}
       }
@@ -163,6 +217,7 @@ export async function loadPreCapturedLatest(): Promise<PreCapturedLatestPayload 
 
     const dataUrl = toDataUrl(imgRes.content, 'image/png')
     const mode: 'region' | 'screen' = meta.mode === 'screen' ? 'screen' : 'region'
+    const region = parseCaptureRegion(meta.region)
     let width = typeof meta.width === 'number' && meta.width > 0 ? Math.round(meta.width) : 0
     let height = typeof meta.height === 'number' && meta.height > 0 ? Math.round(meta.height) : 0
 
@@ -177,6 +232,7 @@ export async function loadPreCapturedLatest(): Promise<PreCapturedLatestPayload 
       width,
       height,
       mode,
+      ...(region ? { region } : {}),
       savedPath:
         (typeof meta.savedPath === 'string' && meta.savedPath.trim()) || imgRes.path || undefined,
       relativePath:
@@ -190,7 +246,7 @@ export async function loadPreCapturedLatest(): Promise<PreCapturedLatestPayload 
 
 /**
  * Computes clean floating studio window bounds fitting a captured screenshot's aspect ratio
- * plus toolbar & compact AI bar chrome (matches Host preCapture sizing: 680..940 × 400..660).
+ * plus toolbar & compact AI bar chrome (fallback when no desktop `region` is available).
  */
 export function computeStudioWindowSize(
   imageWidth: number,
@@ -199,12 +255,73 @@ export function computeStudioWindowSize(
   const w = Math.max(1, imageWidth || 760)
   const h = Math.max(1, imageHeight || 420)
   const aspect = w / h
-  const chromeH = 128
+  const chromeH = 168
   const desiredCanvasW = Math.min(900, Math.max(640, Math.round(w * 0.65)))
   const desiredCanvasH = Math.round(desiredCanvasW / aspect)
-  const width = Math.max(680, Math.min(940, desiredCanvasW + 24))
-  const height = Math.max(400, Math.min(660, desiredCanvasH + chromeH))
+  const width = Math.max(740, Math.min(940, desiredCanvasW + 24))
+  const height = Math.max(280, Math.min(660, desiredCanvasH + chromeH))
   return { width, height }
+}
+
+export interface AnchoredStudioBounds {
+  width: number
+  height: number
+  x?: number
+  y?: number
+  anchored: boolean
+}
+
+/**
+ * Anchors the floating editor directly over the user's captured desktop region (zero center jump!).
+ * - `width = clamp(max(region.width + 24, 740), 740, screenWidth - 24)`
+ * - `height = clamp(region.height + 168, 280, screenHeight - 40)`
+ * - `x` aligned near `region.x - 12`, clamped inside screen bounds
+ * - `y` aligned near `region.y - 8`, clamped inside screen bounds
+ */
+export function computeAnchoredStudioBounds(
+  imageWidth: number,
+  imageHeight: number,
+  region?: CaptureRegion | null,
+  source: CaptureSource = 'region',
+): AnchoredStudioBounds {
+  const validRegion = parseCaptureRegion(region)
+  if (!validRegion || source !== 'region') {
+    return {
+      ...computeStudioWindowSize(imageWidth, imageHeight),
+      anchored: false,
+    }
+  }
+
+  const screenX = typeof validRegion.screenX === 'number' ? validRegion.screenX : 0
+  const screenY = typeof validRegion.screenY === 'number' ? validRegion.screenY : 0
+  const fallbackScreenW =
+    typeof window !== 'undefined' && window.screen?.availWidth > 0 ? window.screen.availWidth : 1440
+  const fallbackScreenH =
+    typeof window !== 'undefined' && window.screen?.availHeight > 0 ? window.screen.availHeight : 900
+  const screenWidth =
+    typeof validRegion.screenWidth === 'number' && validRegion.screenWidth > 0
+      ? validRegion.screenWidth
+      : fallbackScreenW
+  const screenHeight =
+    typeof validRegion.screenHeight === 'number' && validRegion.screenHeight > 0
+      ? validRegion.screenHeight
+      : fallbackScreenH
+
+  const maxW = Math.max(740, Math.round(screenWidth - 24))
+  const maxH = Math.max(280, Math.round(screenHeight - 40))
+
+  const width = clamp(Math.max(Math.round(validRegion.width) + 24, 740), 740, maxW)
+  const height = clamp(Math.round(validRegion.height) + 168, 280, maxH)
+
+  const minX = Math.round(screenX + 12)
+  const maxX = Math.max(minX, Math.round(screenX + screenWidth - width - 12))
+  const x = clamp(Math.round(validRegion.x - 12), minX, maxX)
+
+  const minY = Math.round(screenY + 8)
+  const maxY = Math.max(minY, Math.round(screenY + screenHeight - height - 12))
+  const y = clamp(Math.round(validRegion.y - 8), minY, maxY)
+
+  return { width, height, x, y, anchored: true }
 }
 
 /**
@@ -234,24 +351,35 @@ export async function syncTempCaptureToDisk(params: {
       encoding: 'base64',
     })
     const absPath = writeRes?.path || fallbackPath
-    await sys
-      .writeFile({
-        path: LATEST_META_REL,
-        content: JSON.stringify(
-          {
-            width: params.width,
-            height: params.height,
-            mode: params.capture.source === 'screen' ? 'screen' : 'region',
-            capturedAt: params.capture.createdAt,
-            savedPath: absPath,
-            relativePath: LATEST_PNG_REL,
-          },
-          null,
-          2,
-        ),
-        encoding: 'utf8',
-      })
-      .catch(() => {})
+    const metaJson = JSON.stringify(
+      {
+        width: params.width,
+        height: params.height,
+        mode: params.capture.source === 'screen' ? 'screen' : 'region',
+        ...(params.capture.region ? { region: params.capture.region } : {}),
+        capturedAt: params.capture.createdAt,
+        savedPath: absPath,
+        relativePath: LATEST_PNG_REL,
+      },
+      null,
+      2,
+    )
+    await Promise.all([
+      sys
+        .writeFile({
+          path: LATEST_META_REL,
+          content: metaJson,
+          encoding: 'utf8',
+        })
+        .catch(() => {}),
+      sys
+        .writeFile({
+          path: LATEST_LEGACY_META_REL,
+          content: metaJson,
+          encoding: 'utf8',
+        })
+        .catch(() => {}),
+    ])
     await sys
       .writeFile({
         path: INDEX_REL,
@@ -404,24 +532,121 @@ export async function saveCsvWithDialog(
 }
 
 /**
- * Computes crisp proportional Pin Sticker window dimensions clamped nicely for macOS desktop.
+ * Computes crisp proportional Pin Sticker window dimensions clamped neatly for macOS desktop.
+ * Honors exact logical captured `region.width × region.height` when available, otherwise falls
+ * back to HiDPI logical size (`width / 2 × height / 2`) clamped to comfortable desktop bounds.
  */
 export function computePinStickerSize(
   imageWidth: number,
   imageHeight: number,
+  region?: CaptureRegion | null,
 ): { width: number; height: number } {
+  const validRegion = parseCaptureRegion(region)
+  if (validRegion) {
+    const maxW =
+      validRegion.screenWidth && validRegion.screenWidth > 200
+        ? Math.round(validRegion.screenWidth - 40)
+        : 1280
+    const maxH =
+      validRegion.screenHeight && validRegion.screenHeight > 200
+        ? Math.round(validRegion.screenHeight - 60)
+        : 820
+    const scale = Math.min(1, maxW / validRegion.width, maxH / validRegion.height)
+    return {
+      width: Math.max(80, Math.round(validRegion.width * scale)),
+      height: Math.max(60, Math.round(validRegion.height * scale)),
+    }
+  }
+
   const w = Math.max(1, imageWidth || 640)
   const h = Math.max(1, imageHeight || 400)
-  const aspect = w / h
-  let targetW = Math.min(560, Math.max(240, Math.round(w * 0.55)))
+  const logicalW = w / 2
+  const logicalH = h / 2
+  const aspect = logicalW / logicalH
+
+  let targetW = clamp(Math.round(logicalW), 120, 800)
   let targetH = Math.round(targetW / aspect)
-  if (targetH > 520) {
-    targetH = 520
-    targetW = Math.max(200, Math.round(targetH * aspect))
+  if (targetH > 620) {
+    targetH = 620
+    targetW = Math.max(80, Math.round(targetH * aspect))
   }
-  if (targetH < 140) {
-    targetH = 140
-    targetW = Math.min(640, Math.max(200, Math.round(targetH * aspect)))
+  if (targetH < 60) {
+    targetH = 60
+    targetW = clamp(Math.round(targetH * aspect), 80, 960)
   }
   return { width: targetW, height: targetH }
+}
+
+export function buildPinWindowEntryUrl(pinId: string, width: number, height: number): string {
+  return `ui/floating.html?pinId=${encodeURIComponent(pinId)}&w=${Math.max(80, Math.round(width))}&h=${Math.max(60, Math.round(height))}`
+}
+
+export function buildPinWindowOpenOptions(params: {
+  pinId: string
+  width: number
+  height: number
+  region?: CaptureRegion | null
+  opacity?: number
+}): DshFloatingOpenOptions {
+  const validRegion = parseCaptureRegion(params.region)
+  const size = computePinStickerSize(params.width, params.height, validRegion)
+  return {
+    windowId: params.pinId,
+    entry: buildPinWindowEntryUrl(params.pinId, size.width, size.height),
+    ...(validRegion ? { x: validRegion.x, y: validRegion.y } : {}),
+    width: size.width,
+    height: size.height,
+    minWidth: 80,
+    minHeight: 60,
+    alwaysOnTop: true,
+    ...(typeof params.opacity === 'number' ? { opacity: params.opacity } : {}),
+    mode: 'panel',
+    title: '桌面贴图',
+  }
+}
+
+export interface PinBootParams {
+  pinId: string | null
+  width?: number
+  height?: number
+}
+
+export function parsePinBootParams(search: string): PinBootParams {
+  try {
+    const qs = new URLSearchParams(search)
+    const rawId = qs.get('pinId')?.trim() || ''
+    if (!rawId) return { pinId: null }
+    const w = Number(qs.get('w'))
+    const h = Number(qs.get('h'))
+    return {
+      pinId: rawId,
+      ...(Number.isFinite(w) && w >= 80 ? { width: Math.round(w) } : {}),
+      ...(Number.isFinite(h) && h >= 60 ? { height: Math.round(h) } : {}),
+    }
+  } catch {
+    return { pinId: null }
+  }
+}
+
+export function scalePinStickerSize(
+  currentWidth: number,
+  currentHeight: number,
+  factor: number,
+  aspectRatio?: number,
+): { width: number; height: number } {
+  const ratio =
+    aspectRatio && Number.isFinite(aspectRatio) && aspectRatio > 0
+      ? aspectRatio
+      : Math.max(0.1, currentWidth / Math.max(1, currentHeight))
+  let nextW = clamp(Math.round(currentWidth * factor), 80, 1600)
+  let nextH = Math.max(60, Math.round(nextW / ratio))
+  if (nextH > 1000) {
+    nextH = 1000
+    nextW = clamp(Math.round(nextH * ratio), 80, 1600)
+  }
+  if (nextH < 60) {
+    nextH = 60
+    nextW = clamp(Math.round(nextH * ratio), 80, 1600)
+  }
+  return { width: nextW, height: nextH }
 }

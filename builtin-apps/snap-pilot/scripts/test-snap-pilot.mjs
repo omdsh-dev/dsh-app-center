@@ -7,6 +7,9 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
+  ANNOTATION_COLORS,
+  STROKE_WIDTHS,
+  STROKE_WIDTH_OPTIONS,
   clampCropRect,
   commitAnnotationState,
   createAnnotationHistory,
@@ -15,6 +18,7 @@ import {
   pixelateRgbaBuffer,
   redoAnnotationHistory,
   resetAnnotationHistory,
+  snapHighlightPoint,
   translateAnnotation,
   undoAnnotationHistory,
 } from '../src/annotation-engine.ts'
@@ -30,9 +34,14 @@ import {
   updateCustomQuickAction,
 } from '../src/action-hub.ts'
 import {
+  buildPinWindowEntryUrl,
+  buildPinWindowOpenOptions,
+  computeAnchoredStudioBounds,
   computePinStickerSize,
   computeStudioWindowSize,
   makeEphemeralCapture,
+  parsePinBootParams,
+  scalePinStickerSize,
 } from '../src/ephemeral-store.ts'
 import {
   escapeCsvCell,
@@ -41,17 +50,28 @@ import {
   serializeTableToTsv,
 } from '../src/table-utils.ts'
 import {
+  applyAppleOcrStage,
+  applyDeepSeekOcrFailure,
+  applyDeepSeekOcrStage,
+  createInitialOcrResult,
+  getActiveOcrText,
+  runAppleVisionOcr,
+  runDeepSeekOcr,
   runEphemeralAgentTurn,
   runVisionOcr,
   runVisionTableExtract,
   runVisionTranslate,
+  switchOcrResultView,
 } from '../src/vision-ai.ts'
 
 const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-test('app.json v2 manifest is floating-only with dual hotkeys and CUA allow_always', () => {
+test('app.json v2 manifest (v1.3.0) is floating-only with dual hotkeys, ocrStrategy, and CUA allow_always', () => {
   const manifest = JSON.parse(readFileSync(join(APP_ROOT, 'app.json'), 'utf8'))
+  const pkg = JSON.parse(readFileSync(join(APP_ROOT, 'package.json'), 'utf8'))
   assert.equal(manifest.schemaVersion, 2)
+  assert.equal(manifest.version, '1.3.0')
+  assert.equal(pkg.version, '1.3.0')
   assert.equal(manifest.id, 'snap-pilot')
   assert.equal(manifest.name, '智能截图')
   assert.equal(manifest.displayMode, 'floating')
@@ -65,6 +85,14 @@ test('app.json v2 manifest is floating-only with dual hotkeys and CUA allow_alwa
   assert.equal(manifest.runtime?.floating?.shortcut, 'Alt+Shift+S')
   assert.equal(manifest.runtime?.floating?.width, 760)
   assert.equal(manifest.runtime?.floating?.height, 520)
+
+  const ocrSetting = (manifest.settings || []).find((s) => s.key === 'ocrStrategy')
+  assert.ok(ocrSetting, 'ocrStrategy setting declared')
+  assert.equal(ocrSetting.default, 'apple-then-deepseek')
+  assert.deepEqual(
+    ocrSetting.options.map((o) => o.value),
+    ['apple-then-deepseek', 'apple-only', 'deepseek-only'],
+  )
 
   const hotkeys = manifest.runtime?.hotkeys || []
   assert.ok(
@@ -100,28 +128,162 @@ test('app.json v2 manifest is floating-only with dual hotkeys and CUA allow_alwa
   assert.ok(analyzeAction.inputSchema && analyzeAction.outputSchema)
 })
 
-test('ephemeral-store: Pin Sticker proportional sizing & ephemeral capture factory', () => {
+test('ephemeral-store: computeAnchoredStudioBounds anchors directly over captured desktop region', () => {
+  // Short/wide 1042×180 banner capture on 1512×982 display -> stays compact right over region!
+  const banner = computeAnchoredStudioBounds(
+    2084,
+    360,
+    {
+      x: 120,
+      y: 220,
+      width: 1042,
+      height: 180,
+      scaleFactor: 2,
+      screenX: 0,
+      screenY: 0,
+      screenWidth: 1512,
+      screenHeight: 982,
+    },
+    'region',
+  )
+  assert.equal(banner.anchored, true)
+  assert.equal(banner.width, 1066)
+  assert.equal(banner.height, 348)
+  assert.equal(banner.x, 108)
+  assert.equal(banner.y, 212)
+
+  // Narrow capture (< 740px) expands width to 740px minimum and clamps to right/bottom screen edge
+  const edgeClamped = computeAnchoredStudioBounds(
+    600,
+    400,
+    {
+      x: 1300,
+      y: 800,
+      width: 300,
+      height: 200,
+      screenX: 0,
+      screenY: 0,
+      screenWidth: 1440,
+      screenHeight: 900,
+    },
+    'region',
+  )
+  assert.equal(edgeClamped.anchored, true)
+  assert.equal(edgeClamped.width, 740)
+  assert.equal(edgeClamped.height, 368)
+  assert.equal(edgeClamped.x, 1440 - 740 - 12)
+  assert.equal(edgeClamped.y, 900 - 368 - 12)
+
+  // Fullscreen or missing region falls back to non-anchored studio sizing
+  const fallback = computeAnchoredStudioBounds(1920, 1200, undefined, 'region')
+  assert.equal(fallback.anchored, false)
+  assert.equal(fallback.x, undefined)
+  assert.equal(fallback.y, undefined)
+  assert.ok(fallback.width >= 740 && fallback.width <= 940)
+
+  const screenMode = computeAnchoredStudioBounds(
+    1920,
+    1080,
+    { x: 0, y: 0, width: 1440, height: 900, screenWidth: 1440, screenHeight: 900 },
+    'screen',
+  )
+  assert.equal(screenMode.anchored, false)
+})
+
+test('ephemeral-store: Pin Sticker sizing, multi-pin URL/options builder & boot parser', () => {
+  // Exact logical region size honored
+  const regionPin = computePinStickerSize(2084, 360, {
+    x: 100,
+    y: 200,
+    width: 1042,
+    height: 180,
+    screenWidth: 1512,
+    screenHeight: 982,
+  })
+  assert.deepEqual(regionPin, { width: 1042, height: 180 })
+
+  // HiDPI width/2 × height/2 fallback when no region provided
   const wide = computePinStickerSize(1600, 800)
-  assert.ok(wide.width <= 560 && wide.width >= 240)
+  assert.equal(wide.width, 800)
+  assert.equal(wide.height, 400)
   assert.ok(Math.abs(wide.width / wide.height - 2) < 0.05)
 
   const tall = computePinStickerSize(400, 1400)
-  assert.ok(tall.height <= 520)
-  assert.ok(tall.width >= 200)
+  assert.ok(tall.height <= 620)
+  assert.ok(tall.width >= 80)
+
+  const url = buildPinWindowEntryUrl('pin_abc123', 420, 260)
+  assert.equal(url, 'ui/floating.html?pinId=pin_abc123&w=420&h=260')
+
+  const openOpts = buildPinWindowOpenOptions({
+    pinId: 'pin_multi_1',
+    width: 840,
+    height: 520,
+    region: { x: 240, y: 180, width: 420, height: 260, screenWidth: 1512, screenHeight: 982 },
+    opacity: 0.9,
+  })
+  assert.equal(openOpts.windowId, 'pin_multi_1')
+  assert.equal(openOpts.entry, 'ui/floating.html?pinId=pin_multi_1&w=420&h=260')
+  assert.equal(openOpts.x, 240)
+  assert.equal(openOpts.y, 180)
+  assert.equal(openOpts.width, 420)
+  assert.equal(openOpts.height, 260)
+  assert.equal(openOpts.minWidth, 80)
+  assert.equal(openOpts.minHeight, 60)
+  assert.equal(openOpts.alwaysOnTop, true)
+  assert.equal(openOpts.mode, 'panel')
+  assert.equal(openOpts.title, '桌面贴图')
+
+  assert.deepEqual(parsePinBootParams('?pinId=pin_multi_1&w=420&h=260'), {
+    pinId: 'pin_multi_1',
+    width: 420,
+    height: 260,
+  })
+  assert.deepEqual(parsePinBootParams('?capture=latest'), { pinId: null })
+
+  const scaled = scalePinStickerSize(400, 200, 1.25, 2)
+  assert.deepEqual(scaled, { width: 500, height: 250 })
 
   const studioSz = computeStudioWindowSize(1920, 1200)
-  assert.ok(studioSz.width >= 680 && studioSz.width <= 940)
-  assert.ok(studioSz.height >= 400 && studioSz.height <= 660)
+  assert.ok(studioSz.width >= 740 && studioSz.width <= 940)
+  assert.ok(studioSz.height >= 280 && studioSz.height <= 660)
 
   const cap = makeEphemeralCapture({
     dataUrl: 'data:image/png;base64,AAA',
     width: 800,
     height: 600,
     source: 'region',
+    region: { x: 50, y: 60, width: 400, height: 300 },
   })
   assert.ok(cap.id.startsWith('cap_'))
   assert.equal(cap.width, 800)
   assert.equal(cap.source, 'region')
+  assert.deepEqual(cap.region, { x: 50, y: 60, width: 400, height: 300 })
+})
+
+test('annotation engine: 6 circular swatches, 3 direct stroke widths & Shift-snapped highlighter', () => {
+  assert.equal(ANNOTATION_COLORS.length, 6)
+  assert.deepEqual(
+    ANNOTATION_COLORS.map((c) => c.value),
+    ['#E0434C', '#4176E6', '#FACC15', '#22C55E', '#1A1D24', '#FFFFFF'],
+  )
+  assert.equal(ANNOTATION_COLORS.find((c) => c.value === '#1A1D24')?.ring, 'light')
+  assert.equal(ANNOTATION_COLORS.find((c) => c.value === '#FFFFFF')?.ring, 'dark')
+
+  assert.deepEqual(STROKE_WIDTHS, [2, 4, 7])
+  assert.equal(STROKE_WIDTH_OPTIONS.length, 3)
+  assert.deepEqual(
+    STROKE_WIDTH_OPTIONS.map((o) => ({ label: o.label, width: o.width, dotSize: o.dotSize })),
+    [
+      { label: '细', width: 2, dotSize: 5 },
+      { label: '中', width: 4, dotSize: 8 },
+      { label: '粗', width: 7, dotSize: 12 },
+    ],
+  )
+
+  // Shift-constrained highlighter snaps horizontal when |dx| >= |dy|, vertical otherwise
+  assert.deepEqual(snapHighlightPoint({ x: 100, y: 50 }, { x: 320, y: 68 }), { x: 320, y: 50 })
+  assert.deepEqual(snapHighlightPoint({ x: 100, y: 50 }, { x: 112, y: 240 }), { x: 100, y: 240 })
 })
 
 test('annotation engine: geometry, crop clamping, hit-testing, translation & undo/redo/reset', () => {
@@ -505,6 +667,98 @@ test('vision-ai: uses DeepSeek Official OCR first with auxiliary fallback, auxil
     ])
     assert.ok(deltas.some((d) => d.toolName === 'feishu_create_task'))
     assert.equal(deltas[deltas.length - 1].text, '已创建飞书任务')
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
+})
+
+test('vision-ai: two-stage Apple Vision (~100ms) -> DeepSeek OCR refinement & offline fallback', async () => {
+  const prevWindow = globalThis.window
+  try {
+    let localOpts = null
+    let deepseekOpts = null
+    globalThis.window = {
+      DSHApp: {
+        ocr: {
+          async recognizeLocal(opts) {
+            localOpts = opts
+            return {
+              ok: true,
+              engine: 'apple-vision',
+              text: 'Apple 本地初稿',
+              fullText: 'Apple 本地初稿',
+              durationMs: 92,
+            }
+          },
+          async recognize(opts) {
+            deepseekOpts = opts
+            return {
+              ok: true,
+              purpose: opts.purpose,
+              fullText: '# DeepSeek 精校结果\n\n排版更准确',
+            }
+          },
+        },
+      },
+    }
+
+    // Stage 1: Apple Vision local OCR
+    const appleRes = await runAppleVisionOcr('data:image/png;base64,AAAA', '/tmp/latest.png')
+    assert.equal(appleRes.engine, 'apple-vision')
+    assert.equal(appleRes.text, 'Apple 本地初稿')
+    assert.equal(appleRes.durationMs, 92)
+    assert.equal(localOpts.filePath, '/tmp/latest.png')
+    assert.equal(localOpts.dataUrl, undefined)
+
+    // Stage 2: DeepSeek OCR refinement
+    const dsRes = await runDeepSeekOcr('data:image/png;base64,AAAA', '/tmp/latest.png')
+    assert.equal(dsRes.engine, 'deepseek-ocr')
+    assert.equal(dsRes.text, '# DeepSeek 精校结果\n\n排版更准确')
+    assert.equal(deepseekOpts.purpose, 'rich_layout_recognition')
+
+    // Pure two-stage state transitions: initial -> apple ready & refining -> deepseek done -> switch tab
+    let st = createInitialOcrResult('vis_1', '提取文字')
+    assert.equal(st.status, 'running')
+    assert.equal(st.ocrStage, 'apple-running')
+
+    st = applyAppleOcrStage(st, appleRes, true)
+    assert.equal(st.status, 'done')
+    assert.equal(st.ocrStage, 'apple-ready-refining')
+    assert.equal(st.appleText, 'Apple 本地初稿')
+    assert.equal(st.appleDurationMs, 92)
+    assert.equal(st.activeOcrView, 'apple')
+    assert.equal(getActiveOcrText(st), 'Apple 本地初稿')
+
+    st = applyDeepSeekOcrStage(st, dsRes)
+    assert.equal(st.status, 'done')
+    assert.equal(st.ocrStage, 'done')
+    assert.equal(st.activeOcrView, 'deepseek')
+    assert.equal(st.appleText, 'Apple 本地初稿')
+    assert.equal(st.deepseekText, '# DeepSeek 精校结果\n\n排版更准确')
+    assert.equal(getActiveOcrText(st), '# DeepSeek 精校结果\n\n排版更准确')
+
+    // User toggles segmented switch back to Apple 本地 and then back to DeepSeek 精校
+    st = switchOcrResultView(st, 'apple')
+    assert.equal(st.activeOcrView, 'apple')
+    assert.equal(getActiveOcrText(st), 'Apple 本地初稿')
+    st = switchOcrResultView(st, 'deepseek')
+    assert.equal(st.activeOcrView, 'deepseek')
+    assert.equal(getActiveOcrText(st), '# DeepSeek 精校结果\n\n排版更准确')
+
+    // Offline / failure during Stage 2 keeps Stage 1 Apple text cleanly!
+    const appleFirst = applyAppleOcrStage(createInitialOcrResult('vis_2'), appleRes, true)
+    const offlineFallback = applyDeepSeekOcrFailure(appleFirst, 'Network offline')
+    assert.equal(offlineFallback.status, 'done')
+    assert.equal(offlineFallback.ocrStage, 'apple-only')
+    assert.equal(offlineFallback.error, undefined)
+    assert.equal(offlineFallback.deepseekError, 'Network offline')
+    assert.equal(getActiveOcrText(offlineFallback), 'Apple 本地初稿')
+
+    // Failure with no Apple text surfaces error state
+    const hardError = applyDeepSeekOcrFailure(createInitialOcrResult('vis_3'), 'Service down')
+    assert.equal(hardError.status, 'error')
+    assert.equal(hardError.error, 'Service down')
   } finally {
     if (prevWindow === undefined) delete globalThis.window
     else globalThis.window = prevWindow

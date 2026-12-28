@@ -6,16 +6,42 @@ import type {
   RectBox,
 } from './types.ts'
 
-export const ANNOTATION_COLORS: ReadonlyArray<{ id: string; label: string; value: string }> = [
+export interface AnnotationColorOption {
+  id: string
+  label: string
+  value: string
+  ring?: 'light' | 'dark'
+}
+
+export const ANNOTATION_COLORS: ReadonlyArray<AnnotationColorOption> = [
   { id: 'crimson', label: '标红', value: '#E0434C' },
   { id: 'blue', label: '主蓝', value: '#4176E6' },
-  { id: 'amber', label: '琥珀', value: '#D9820B' },
-  { id: 'emerald', label: '翠绿', value: '#188754' },
-  { id: 'ink', label: '墨黑', value: '#1A1D24' },
-  { id: 'white', label: '纯白', value: '#FFFFFF' },
+  { id: 'yellow', label: '高亮黄', value: '#FACC15' },
+  { id: 'emerald', label: '翠绿', value: '#22C55E' },
+  { id: 'ink', label: '墨黑', value: '#1A1D24', ring: 'light' },
+  { id: 'white', label: '纯白', value: '#FFFFFF', ring: 'dark' },
 ]
 
 export const STROKE_WIDTHS: ReadonlyArray<number> = [2, 4, 7]
+
+export interface StrokeWidthOption {
+  id: 'thin' | 'medium' | 'thick'
+  label: string
+  width: number
+  dotSize: number
+}
+
+export const STROKE_WIDTH_OPTIONS: ReadonlyArray<StrokeWidthOption> = [
+  { id: 'thin', label: '细', width: 2, dotSize: 5 },
+  { id: 'medium', label: '中', width: 4, dotSize: 8 },
+  { id: 'thick', label: '粗', width: 7, dotSize: 12 },
+]
+
+export function snapHighlightPoint(start: Point2D, current: Point2D): Point2D {
+  const dx = Math.abs(current.x - start.x)
+  const dy = Math.abs(current.y - start.y)
+  return dx >= dy ? { x: current.x, y: start.y } : { x: start.x, y: current.y }
+}
 
 const MAX_HISTORY_DEPTH = 60
 

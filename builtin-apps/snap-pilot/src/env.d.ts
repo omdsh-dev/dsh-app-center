@@ -5,6 +5,18 @@ export interface DshCaptureScreenOptions {
   filename?: string
 }
 
+export interface DshCaptureRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+  scaleFactor?: number
+  screenX?: number
+  screenY?: number
+  screenWidth?: number
+  screenHeight?: number
+}
+
 export interface DshCaptureScreenResult {
   ok: boolean
   cancelled?: boolean
@@ -12,6 +24,7 @@ export interface DshCaptureScreenResult {
   mimeType?: string
   width?: number
   height?: number
+  region?: DshCaptureRegion
   savedPath?: string
   relativePath?: string
   code?: string
@@ -172,6 +185,47 @@ export interface DshOcrRecognizeResult {
   usage?: Record<string, unknown>
 }
 
+export interface DshOcrRecognizeLocalOptions {
+  filePath?: string
+  base64?: string
+  dataUrl?: string
+  languages?: string[]
+  recognitionLevel?: 'accurate' | 'fast'
+}
+
+export interface DshOcrRecognizeLocalLine {
+  text: string
+  confidence: number
+  box: { x: number; y: number; w: number; h: number }
+}
+
+export interface DshOcrRecognizeLocalResult {
+  ok: boolean
+  engine: 'apple-vision'
+  text: string
+  fullText: string
+  lines?: DshOcrRecognizeLocalLine[]
+  durationMs?: number
+  error?: string
+}
+
+export interface DshFloatingOpenOptions {
+  windowId?: string
+  entry?: string
+  query?: Record<string, string>
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  minWidth?: number
+  minHeight?: number
+  alwaysOnTop?: boolean
+  opacity?: number
+  mode?: string
+  title?: string
+  [key: string]: unknown
+}
+
 export interface DshAppBridgeGlobal {
   readonly isNativeShell?: boolean
   readonly isEmbedded?: boolean
@@ -204,6 +258,7 @@ export interface DshAppBridgeGlobal {
   }
   ocr?: {
     recognize: (opts: DshOcrRecognizeOptions) => Promise<DshOcrRecognizeResult>
+    recognizeLocal?: (opts: DshOcrRecognizeLocalOptions) => Promise<DshOcrRecognizeLocalResult>
   }
   settings?: {
     get: () => Promise<Record<string, unknown>>
@@ -366,13 +421,17 @@ export interface DshAppBridgeGlobal {
     transcribe?: (opts: { wavBase64?: string; audioBase64?: string }) => Promise<{ text?: string; transcript?: string }>
   }
   floating?: {
-    open?: (opts?: Record<string, unknown>) => Promise<{ ok: boolean; visible?: boolean }>
-    show?: (opts?: Record<string, unknown>) => Promise<{ ok: boolean; visible?: boolean }>
-    hide?: () => Promise<{ ok: boolean }>
-    toggle?: (opts?: Record<string, unknown>) => Promise<{ ok: boolean; visible?: boolean }>
-    resize?: (width: number, height: number, opts?: { animate?: boolean }) => Promise<{ ok: boolean }>
-    close?: () => Promise<{ ok: boolean }>
-    setAlwaysOnTop?: (alwaysOnTop: boolean) => Promise<{ ok: boolean }>
+    open?: (opts?: DshFloatingOpenOptions) => Promise<{ ok: boolean; visible?: boolean; windowId?: string }>
+    show?: (opts?: DshFloatingOpenOptions) => Promise<{ ok: boolean; visible?: boolean }>
+    hide?: (opts?: { windowId?: string }) => Promise<{ ok: boolean }>
+    toggle?: (opts?: DshFloatingOpenOptions) => Promise<{ ok: boolean; visible?: boolean }>
+    resize?: (
+      width: number,
+      height: number,
+      opts?: { animate?: boolean; windowId?: string; x?: number; y?: number },
+    ) => Promise<{ ok: boolean }>
+    close?: (opts?: { windowId?: string; closeAll?: boolean }) => Promise<{ ok: boolean }>
+    setAlwaysOnTop?: (alwaysOnTop: boolean, opts?: { windowId?: string }) => Promise<{ ok: boolean }>
   }
   window?: {
     show?: () => Promise<{ ok: boolean }>
@@ -390,7 +449,9 @@ declare global {
   interface Window {
     DSHApp?: DshAppBridgeGlobal
     dshFloating?: {
+      windowId?: string
       resize?: (width: number, height: number) => void
+      setPosition?: (x: number, y: number) => void
       close?: () => void
       startDrag?: () => void
       setTheme?: (theme: 'light' | 'dark') => void

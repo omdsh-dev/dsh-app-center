@@ -11,6 +11,7 @@ import {
   redoAnnotationHistory,
   renderAnnotatedImageToDataUrl,
   resetAnnotationHistory,
+  snapHighlightPoint,
   translateAnnotation,
   undoAnnotationHistory,
 } from '../annotation-engine.ts'
@@ -156,9 +157,10 @@ export const SnapCanvas = React.forwardRef<SnapCanvasHandle, SnapCanvasProps>(fu
     if (activeRegion.w <= 0 || activeRegion.h <= 0) {
       return { cssW: 0, cssH: 0, scale: 1 }
     }
-    const pad = 20
-    const availW = Math.max(120, viewportSize.w - pad)
-    const availH = Math.max(100, viewportSize.h - pad)
+    const padX = 12
+    const padY = 10
+    const availW = Math.max(120, viewportSize.w - padX)
+    const availH = Math.max(80, viewportSize.h - padY)
     const scale = Math.min(1, availW / activeRegion.w, availH / activeRegion.h)
     return {
       cssW: Math.max(1, Math.round(activeRegion.w * scale)),
@@ -498,6 +500,10 @@ export const SnapCanvas = React.forwardRef<SnapCanvasHandle, SnapCanvasProps>(fu
           return { ...prev, x2: pt.x, y2: pt.y }
         }
         if (prev.type === 'highlight') {
+          if (ev.shiftKey) {
+            const snapped = snapHighlightPoint(drag.startImg, pt)
+            return { ...prev, points: [drag.startImg, snapped] }
+          }
           const last = prev.points[prev.points.length - 1]
           if (last && Math.hypot(pt.x - last.x, pt.y - last.y) < 3) return prev
           return { ...prev, points: [...prev.points, pt] }
