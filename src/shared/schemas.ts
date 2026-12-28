@@ -352,7 +352,14 @@ export const ExposedCapabilityInfoSchema = z
     inputSchema: z.record(z.string(), z.unknown()),
     outputSchema: z.record(z.string(), z.unknown()).optional(),
     exposure: ActionExposureFlagsSchema,
-    dshToolName: z.string().optional().describe('Registered DSH Agent tool name when allowDsh is enabled.'),
+    dshSkillName: z
+      .string()
+      .optional()
+      .describe('Dynamic DSH Skill name (dsh-app-<appId>) exposing this app’s capabilities.'),
+    dshToolName: z
+      .string()
+      .optional()
+      .describe('Universal DSH tool name (app_center_call) when allowDsh is enabled.'),
     exposeToSelfRuntime: z
       .boolean()
       .optional()

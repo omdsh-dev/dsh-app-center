@@ -195,8 +195,71 @@ export interface DshTextToSpeechService {
     synthesize(spec: unknown, signal: AbortSignal): Promise<unknown> | AsyncIterable<unknown>;
     [key: string]: unknown;
 }
+export interface DshSettingsDescriptor {
+    ns: string;
+    schema?: unknown;
+    value: unknown;
+    revision?: number;
+    base?: unknown;
+    user?: unknown;
+    applies?: 'live' | 'restart';
+    [key: string]: unknown;
+}
 export interface DshSettingsService {
+    get?(ns: string): unknown;
+    describe?(options?: {
+        redactSecrets?: boolean;
+    }): DshSettingsDescriptor[];
     update?(entryId: string, patch: Record<string, unknown>): Promise<unknown> | unknown;
+    [key: string]: unknown;
+}
+export interface DshResolvedCredential {
+    value: string;
+    source?: string;
+}
+export interface DshCredentialsService {
+    resolve?(ref: string): Promise<DshResolvedCredential | undefined>;
+    get?(ref: string): Promise<DshResolvedCredential | string | undefined> | DshResolvedCredential | string | undefined;
+    describe?(ref: string): Promise<{
+        configured: boolean;
+        source?: string;
+        writable: boolean;
+    }>;
+    [key: string]: unknown;
+}
+export interface DshWebSearchRequest {
+    readonly query: string;
+    readonly maxResults?: number;
+}
+export interface DshWebSearchSource {
+    readonly url: string;
+    readonly title?: string;
+    readonly snippet?: string;
+    readonly publishedAt?: string;
+}
+export interface DshWebSearchResult {
+    readonly content?: string;
+    readonly sources: readonly DshWebSearchSource[];
+    readonly truncated: boolean;
+}
+export interface DshWebFetchRequest {
+    readonly url: string;
+}
+export interface DshWebFetchResult {
+    readonly url: string;
+    readonly statusCode: number;
+    readonly body: {
+        readonly kind: 'html';
+        readonly content: string;
+    } | {
+        readonly kind: 'text';
+        readonly content: string;
+    };
+    readonly truncated: boolean;
+}
+export interface DshWebService {
+    search?(request: DshWebSearchRequest, signal?: AbortSignal): Promise<DshWebSearchResult>;
+    fetch?(request: DshWebFetchRequest, signal?: AbortSignal): Promise<DshWebFetchResult>;
     [key: string]: unknown;
 }
 export interface DshScheduleService {
@@ -222,9 +285,68 @@ export interface DshMcpManagerService {
     callTool?(server: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
     [key: string]: unknown;
 }
+export interface DshSkillInvocationPolicy {
+    readonly modelInvocable: boolean;
+    readonly userInvocable: boolean;
+}
+export type DshSkillResourceBase = {
+    readonly kind: 'directory';
+    readonly path: string;
+} | {
+    readonly kind: 'url';
+    readonly url: string;
+} | {
+    readonly kind: 'opaque';
+    readonly description: string;
+};
+export interface DshSkillSummary {
+    readonly name: string;
+    readonly description: string;
+    readonly whenToUse?: string;
+    readonly invocation: DshSkillInvocationPolicy;
+    readonly source: string;
+    readonly provider: string;
+    readonly resourceBase?: DshSkillResourceBase;
+}
+export interface DshSkillCandidate extends DshSkillSummary {
+    readonly rank: number;
+    readonly locator: unknown;
+    readonly path?: string;
+    readonly metadata?: Readonly<Record<string, unknown>>;
+}
+export interface DshSkillDefinition extends DshSkillSummary {
+    readonly content: string;
+    readonly path?: string;
+    readonly metadata?: Readonly<Record<string, unknown>>;
+}
+export interface DshSkillLookupOptions {
+    readonly cwd?: string | undefined;
+    readonly signal?: AbortSignal | undefined;
+}
+export interface DshSkillProviderObservation {
+    readonly candidates: readonly DshSkillCandidate[];
+    readonly complete: boolean;
+}
+export interface DshSkillProvider {
+    readonly name: string;
+    readonly list: (options: DshSkillLookupOptions) => Promise<readonly DshSkillCandidate[] | DshSkillProviderObservation>;
+    readonly get: (candidate: DshSkillCandidate, options: DshSkillLookupOptions) => Promise<DshSkillDefinition | undefined>;
+}
+export interface DshSkillProviderControl {
+    readonly signal: AbortSignal;
+    readonly invalidate: () => void;
+}
 export interface DshSkillService {
-    list?(): unknown;
-    snapshot?(): unknown;
+    registerProvider?(create: (control: DshSkillProviderControl) => DshSkillProvider): () => void;
+    list?(options?: DshSkillLookupOptions & {
+        scope?: unknown;
+    }): Promise<DshSkillSummary[]> | unknown;
+    snapshot?(options?: DshSkillLookupOptions & {
+        scope?: unknown;
+    }): unknown;
+    get?(name: string, options?: DshSkillLookupOptions & {
+        scope?: unknown;
+    }): Promise<DshSkillDefinition | undefined> | unknown;
     [key: string]: unknown;
 }
 export interface DshLlmStreamChunk {
@@ -372,6 +494,9 @@ export interface DshHostContext {
     mcpManager?: DshMcpManagerService;
     skill?: DshSkillService;
     skills?: DshSkillService;
+    web?: DshWebService;
+    credentials?: DshCredentialsService;
+    settings?: DshSettingsService;
     tools?: DshToolsService;
     agentPresets?: {
         has?(id: string): boolean;

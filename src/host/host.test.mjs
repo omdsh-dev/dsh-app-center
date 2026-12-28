@@ -6015,41 +6015,47 @@ test('v0.9 Capability Governance: allowPlugins, dynamic DSH tools (allowDsh), 2-
     assert.equal(ksPolicy0.policy.allowDshDelegation, true)
 
     // ZERO DSH capability tools registered when allowDsh is false (zero prompt token cost!)
-    assert.equal(registeredTools.size, 0, 'zero DSH tools should be registered when allowDsh is false')
+    assert.equal(registeredTools.size, 0, 'zero legacy per-action DSH tools should be registered')
+    assert.equal(mockTools.get('app_center_call'), undefined, 'universal app_center_call hidden in DSH main scope when allowDsh is false')
 
-    // 2. Toggle allowDsh=true on searchNotes -> immediately registers independent DSH tool
+    // 2. Toggle allowDsh=true on searchNotes -> exposes single universal app_center_call (ZERO app_<id>__<action> global tools)
     const updatedDsh = await runtime.capabilitiesService.updatePolicy({
       appId: 'knowledge-studio',
       actions: { searchNotes: { allowDsh: true } },
     })
     assert.equal(updatedDsh.policy.actions.searchNotes.allowDsh, true)
-    assert.equal(registeredTools.size, 1)
-    const dshToolName = 'app_knowledge-studio__searchNotes'
-    const dshTool = registeredTools.get(dshToolName)
-    assert.ok(dshTool, `expected DSH tool "${dshToolName}" to be registered`)
-    assert.equal(dshTool.host, 'independent')
-    assert.equal(dshTool.isConcurrencySafe({}), true)
+    assert.equal(registeredTools.size, 0, 'legacy per-action app_<appId>__<action> global tools must stay retired')
+    assert.equal(mockTools.get('app_knowledge-studio__searchNotes'), undefined)
+    const universalTool = mockTools.get('app_center_call')
+    assert.ok(universalTool, 'expected universal tool "app_center_call" to be exposed when allowDsh is true')
+    assert.equal(universalTool.host, 'independent')
+    assert.equal(
+      universalTool.isConcurrencySafe({ appId: 'knowledge-studio', action: 'searchNotes' }),
+      true,
+    )
 
-    // Direct execution of registered DSH tool (no secondary approval popup!)
+    // Direct execution via universal app_center_call (no secondary approval popup!)
     const vaultDir = join(dirs.base, 'gov-vault')
     mkdirSync(vaultDir, { recursive: true })
     writeFileSync(join(vaultDir, 'alpha.md'), '# Alpha Note\nGovernance policy test.\n', 'utf8')
-    const dshToolOut = await dshTool.execute(
-      { query: 'Governance', vaultPath: vaultDir },
-      { callId: 'c1', name: dshToolName, arguments: {}, signal: new AbortController().signal },
+    const dshToolOut = await universalTool.execute(
+      { appId: 'knowledge-studio', action: 'searchNotes', input: { query: 'Governance', vaultPath: vaultDir } },
+      { callId: 'c1', name: 'app_center_call', arguments: {}, signal: new AbortController().signal },
     )
     assert.equal(dshToolOut.ok, true)
+    assert.equal(dshToolOut.appId, 'knowledge-studio')
+    assert.equal(dshToolOut.action, 'searchNotes')
     assert.equal(dshToolOut.result.notes.length, 1)
-    const renderedBlocks = dshTool.output.render({}, dshToolOut)
+    const renderedBlocks = universalTool.output.render({}, dshToolOut)
     assert.equal(renderedBlocks[0].type, 'text')
     assert.ok(renderedBlocks[0].text.includes('alpha.md'))
 
-    // Toggle allowDsh=false -> immediately disposes from ctx.tools!
+    // Toggle allowDsh=false -> immediately hides app_center_call from DSH main session scope!
     await runtime.capabilitiesService.updatePolicy({
       appId: 'knowledge-studio',
       actions: { searchNotes: { allowDsh: false } },
     })
-    assert.equal(registeredTools.size, 0, 'toggling allowDsh OFF must immediately unregister tool')
+    assert.equal(mockTools.get('app_center_call'), undefined, 'toggling allowDsh OFF must hide app_center_call in DSH scope')
 
     // 3. allowPlugins=false blocks appCenterCapabilities/invokeCapability & hides from plugin catalog
     await runtime.capabilitiesService.updatePolicy({
@@ -7013,15 +7019,18 @@ process.stdin.on('end', () => {
     const delegatedNames = mockTools.getAll({ id: 'sess-a-delegated' }).map((t) => t.name)
     assert.deepEqual(delegatedNames, [])
 
-    // 5. App B's runtime session sees delegate_to_dsh ONLY (ZERO tools from App A!)
-    const appBNames = mockTools.getAll({ id: 'sess-b-runtime' }).map((t) => t.name)
-    assert.deepEqual(appBNames, [DELEGATE_TO_DSH_TOOL_NAME])
+    // 5. App B's runtime session sees delegate_to_dsh + universal app_center_call (ZERO self-runtime tools from App A!)
+    const appBNames = mockTools.getAll({ id: 'sess-b-runtime' }).map((t) => t.name).sort()
+    assert.deepEqual(appBNames, ['app_center_call', DELEGATE_TO_DSH_TOOL_NAME].sort())
     assert.equal(mockTools.get('suiji_ingest_source', { id: 'sess-b-runtime' }), undefined)
 
-    // 6. App A's own runtime session sees delegate_to_dsh + suiji_ingest_source + default-named ui-rpc tool (NOT internalOnly)
+    // 6. App A's own runtime session sees delegate_to_dsh + app_center_call + suiji_ingest_source + default-named ui-rpc tool (NOT internalOnly)
     const defaultUiToolName = `app_${appA.appId}__exitAndIngest`
     const appANames = mockTools.getAll({ id: 'sess-a-runtime' }).map((t) => t.name).sort()
-    assert.deepEqual(appANames, [DELEGATE_TO_DSH_TOOL_NAME, defaultUiToolName, 'suiji_ingest_source'].sort())
+    assert.deepEqual(
+      appANames,
+      ['app_center_call', DELEGATE_TO_DSH_TOOL_NAME, defaultUiToolName, 'suiji_ingest_source'].sort(),
+    )
 
     // 7. Execute headless self-runtime tool -> routes through invokeCapability
     const ingestTool = mockTools.get('suiji_ingest_source', { id: 'sess-a-runtime' })
@@ -9214,6 +9223,882 @@ test('v0.11 Smooth Upgrade & Independent Plugin Sync: clean fast-forward, custom
     if (runtime) await runtime.dispose()
     await cordisCtx.fiber.dispose()
     rmSync(upstreamRoot, { recursive: true, force: true })
+    dirs.cleanup()
+  }
+})
+
+test('Wave 1 Skill-Based Capability Exposure: ctx.skills.registerProvider + universal app_center_call authorization & zero per-action tool sprawl', async () => {
+  const dirs = makeTempDirs('dsh-skill-cap-')
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+
+  const registeredGlobal = new Map()
+  const includedSources = new Set()
+  const mockTools = {
+    register(tool) {
+      registeredGlobal.set(tool.name, tool)
+      return () => {
+        registeredGlobal.delete(tool.name)
+      }
+    },
+    include(source) {
+      includedSources.add(source)
+      return () => {
+        includedSources.delete(source)
+      }
+    },
+    getAll(scope) {
+      const out = [...registeredGlobal.values()]
+      for (const src of includedSources) out.push(...src.getAll(scope))
+      return out
+    },
+    get(name, scope) {
+      if (registeredGlobal.has(name)) return registeredGlobal.get(name)
+      for (const src of includedSources) {
+        const hit = src.get(name, scope)
+        if (hit) return hit
+      }
+      return undefined
+    },
+  }
+
+  let skillProvider = null
+  let invalidateCount = 0
+  let providerDisposed = false
+  const mockSkills = {
+    registerProvider(create) {
+      const ac = new AbortController()
+      skillProvider = create({
+        signal: ac.signal,
+        invalidate() {
+          invalidateCount += 1
+        },
+      })
+      return () => {
+        providerDisposed = true
+        ac.abort()
+        skillProvider = null
+      }
+    },
+  }
+
+  // Create target app (notes-app) with a headless handler + caller app (reader-app)
+  const targetApp = registry.createDraftApp({ idea: 'Notes App', name: 'Notes App' })
+  const callerApp = registry.createDraftApp({ idea: 'Reader App', name: 'Reader App' })
+  const targetDir = registry.getAppDir(targetApp.appId)
+  mkdirSync(join(targetDir, 'handlers'), { recursive: true })
+  writeFileSync(
+    join(targetDir, 'handlers', 'echo.mjs'),
+    [
+      'let raw = ""',
+      'for await (const chunk of process.stdin) raw += chunk',
+      'const req = JSON.parse(raw)',
+      'process.stdout.write(JSON.stringify({ ok: true, result: { echoed: req.input?.query ?? "", action: req.action } }))',
+    ].join('\n'),
+    'utf8',
+  )
+
+  const targetManifestPath = join(targetDir, 'app.json')
+  const targetManifest = JSON.parse(readFileSync(targetManifestPath, 'utf8'))
+  targetManifest.provides = {
+    actions: [
+      {
+        name: 'searchNotes',
+        title: 'Search Notes',
+        description: 'Search markdown notes',
+        mode: 'headless',
+        handler: 'handlers/echo.mjs',
+        readOnly: true,
+        allowOtherApps: true,
+        allowDsh: false,
+        allowPlugins: true,
+        inputSchema: {
+          type: 'object',
+          properties: { query: { type: 'string' } },
+          required: ['query'],
+        },
+        outputSchema: {
+          type: 'object',
+          properties: { echoed: { type: 'string' } },
+        },
+      },
+      {
+        name: 'deleteNote',
+        title: 'Delete Note',
+        description: 'Delete a note by id',
+        mode: 'headless',
+        handler: 'handlers/echo.mjs',
+        readOnly: false,
+        allowOtherApps: true,
+        allowDsh: false,
+        allowPlugins: true,
+        inputSchema: {
+          type: 'object',
+          properties: { query: { type: 'string' } },
+        },
+      },
+    ],
+  }
+  writeFileSync(targetManifestPath, JSON.stringify(targetManifest, null, 2), 'utf8')
+
+  registry.tagSession('sess-caller-runtime', callerApp.appId, 'runtime', { hidden: true })
+  registry.tagSession('sess-target-runtime', targetApp.appId, 'runtime', { hidden: true })
+
+  const mockBridge = {
+    getStatus: () => ({ httpUrl: 'http://127.0.0.1:0', wsUrl: 'ws://127.0.0.1:0' }),
+    hasAppWsClient: () => false,
+    waitForAppWsClient: async () => false,
+    invokeAppUiCapability: async () => ({ ok: true, result: {} }),
+    openAppFloating: async () => ({ ok: true, visible: true }),
+  }
+
+  const manager = new AppCapabilitiesManager({
+    ctx: { tools: mockTools, skills: mockSkills },
+    registry,
+    bridge: mockBridge,
+  })
+
+  try {
+    // 1. Dynamic ctx.skills provider is registered with expected metadata
+    assert.ok(skillProvider, 'expected ctx.skills.registerProvider to be called')
+    assert.equal(skillProvider.name, 'dsh-app-center-apps')
+
+    const candidates = await skillProvider.list({})
+    assert.equal(candidates.length, 1)
+    const cand = candidates[0]
+    assert.equal(cand.name, `dsh-app-${targetApp.appId}`)
+    assert.equal(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cand.name), true, 'skill name must be valid kebab-case')
+    assert.equal(cand.rank, 550)
+    assert.equal(cand.source, 'runtime')
+    assert.deepEqual(cand.invocation, { modelInvocable: true, userInvocable: false })
+    assert.ok(cand.description.includes('Notes App'))
+    assert.ok(cand.description.includes('Search Notes'))
+
+    const def = await skillProvider.get(cand, {})
+    assert.ok(def)
+    assert.ok(def.content.includes('app_center_call'))
+    assert.ok(def.content.includes('searchNotes'))
+    assert.ok(def.content.includes('deleteNote'))
+    assert.ok(def.content.includes('"query"'))
+    assert.ok(def.content.includes('"echoed"'))
+
+    // 2. ZERO per-action global DSH tools (`app_<appId>__<action>`)
+    assert.equal(registeredGlobal.size, 0)
+    assert.equal(mockTools.get(`app_${targetApp.appId}__searchNotes`), undefined)
+    assert.equal(mockTools.get('app_center_call'), undefined, 'hidden in DSH scope while allowDsh is false')
+
+    // 3. ExposedCapabilityInfo includes dshSkillName, and dshToolName only when allowDsh is true
+    const infoBefore = manager.getCapabilitySchema(targetApp.appId, 'searchNotes', { includeDisabled: true })
+    assert.equal(infoBefore?.dshSkillName, `dsh-app-${targetApp.appId}`)
+    assert.equal(infoBefore?.dshToolName, undefined)
+
+    // 4. syncAll / syncApp / updatePolicy call control.invalidate()
+    const inv0 = invalidateCount
+    await manager.syncAll()
+    assert.equal(invalidateCount, inv0 + 1)
+    await manager.syncApp(targetApp.appId)
+    assert.equal(invalidateCount, inv0 + 2)
+
+    // Enable allowDsh on searchNotes only
+    await manager.updatePolicy({
+      appId: targetApp.appId,
+      actions: { searchNotes: { allowDsh: true } },
+    })
+    assert.equal(invalidateCount, inv0 + 3)
+
+    const infoAfter = manager.getCapabilitySchema(targetApp.appId, 'searchNotes', { includeDisabled: true })
+    assert.equal(infoAfter?.dshSkillName, `dsh-app-${targetApp.appId}`)
+    assert.equal(infoAfter?.dshToolName, 'app_center_call')
+
+    // STILL zero app_<appId>__<action> tools!
+    assert.equal(registeredGlobal.size, 0)
+    assert.equal(mockTools.get(`app_${targetApp.appId}__searchNotes`), undefined)
+
+    // 5. Universal app_center_call execution from DSH main session:
+    const callToolDsh = mockTools.get('app_center_call')
+    assert.ok(callToolDsh)
+    const dshOk = await callToolDsh.execute(
+      { appId: targetApp.appId, action: 'searchNotes', input: { query: 'hello-dsh' } },
+      { callId: 'c-dsh-1', name: 'app_center_call', arguments: {}, signal: new AbortController().signal },
+    )
+    assert.deepEqual(dshOk, {
+      ok: true,
+      appId: targetApp.appId,
+      action: 'searchNotes',
+      result: { echoed: 'hello-dsh', action: 'searchNotes' },
+    })
+    // deleteNote still has allowDsh=false -> MUST reject from DSH main session!
+    await assert.rejects(
+      () =>
+        callToolDsh.execute(
+          { appId: targetApp.appId, action: 'deleteNote', input: { query: 'x' } },
+          { callId: 'c-dsh-2', name: 'app_center_call', arguments: {}, signal: new AbortController().signal },
+        ),
+      /disabled for DSH Agent calls/,
+    )
+
+    // 6. Cross-app runtime session authorization (allowOtherApps + 2-level allowlist)
+    const callToolCaller = mockTools.get('app_center_call', { id: 'sess-caller-runtime' })
+    assert.ok(callToolCaller)
+    const crossOk = await callToolCaller.execute(
+      { appId: targetApp.appId, action: 'deleteNote', input: { query: 'allowed-cross' } },
+      {
+        callId: 'c-app-1',
+        name: 'app_center_call',
+        arguments: {},
+        agent: { id: 'sess-caller-runtime' },
+        signal: new AbortController().signal,
+      },
+    )
+    assert.equal(crossOk.ok, true)
+    assert.equal(crossOk.result.echoed, 'allowed-cross')
+
+    // Restrict callerApp to selected allowlist -> ONLY searchNotes on targetApp
+    await manager.updatePolicy({
+      appId: callerApp.appId,
+      allowCallOtherApps: true,
+      callOtherAppsScope: 'selected',
+      allowedTargets: [{ appId: targetApp.appId, actions: ['searchNotes'] }],
+    })
+    const crossAllowed = await callToolCaller.execute(
+      { appId: targetApp.appId, action: 'searchNotes', input: { query: 'listed' } },
+      {
+        callId: 'c-app-2',
+        name: 'app_center_call',
+        arguments: {},
+        agent: { id: 'sess-caller-runtime' },
+        signal: new AbortController().signal,
+      },
+    )
+    assert.equal(crossAllowed.ok, true)
+    await assert.rejects(
+      () =>
+        callToolCaller.execute(
+          { appId: targetApp.appId, action: 'deleteNote', input: { query: 'blocked' } },
+          {
+            callId: 'c-app-3',
+            name: 'app_center_call',
+            arguments: {},
+            agent: { id: 'sess-caller-runtime' },
+            signal: new AbortController().signal,
+          },
+        ),
+      /not permitted to invoke/,
+    )
+
+    // 7. Disable BOTH allowDsh and allowOtherApps on all targetApp actions -> Skill disappears, self-call STILL works!
+    await manager.updatePolicy({
+      appId: targetApp.appId,
+      actions: {
+        searchNotes: { allowDsh: false, allowOtherApps: false },
+        deleteNote: { allowDsh: false, allowOtherApps: false },
+      },
+    })
+    assert.deepEqual(await skillProvider.list({}), [])
+    assert.equal(await skillProvider.get(cand, {}), undefined)
+
+    const callToolSelf = mockTools.get('app_center_call', { id: 'sess-target-runtime' })
+    assert.ok(callToolSelf, 'self-call must remain available even when allowOtherApps & allowDsh are false')
+    const selfRes = await callToolSelf.execute(
+      { appId: targetApp.appId, action: 'searchNotes', input: { query: 'self-ok' } },
+      {
+        callId: 'c-self-1',
+        name: 'app_center_call',
+        arguments: {},
+        agent: { id: 'sess-target-runtime' },
+        signal: new AbortController().signal,
+      },
+    )
+    assert.equal(selfRes.ok, true)
+    assert.equal(selfRes.result.echoed, 'self-ok')
+
+    // unregisterApp also invalidates skills
+    const beforeUnreg = invalidateCount
+    await manager.unregisterApp(targetApp.appId)
+    assert.equal(invalidateCount, beforeUnreg + 1)
+  } finally {
+    await manager.dispose()
+    assert.equal(providerDisposed, true)
+    dirs.cleanup()
+  }
+})
+
+test('Wave 1 DeepSeek Official Tool APIs: POST /v1/ocr (keep-alive newlines + filePath boundary) & POST /v1/search (direct + ctx.web fallback)', async () => {
+  const dirs = makeTempDirs('dsh-deepseek-tools-')
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const draft = registry.createDraftApp({ idea: 'OCR Search App', name: 'OCR Search App' })
+  const appDir = registry.getAppDir(draft.appId)
+  const samplePdf = join(appDir, 'sample.pdf')
+  writeFileSync(samplePdf, '%PDF-1.4 fake pdf bytes', 'utf8')
+
+  let currentApiKey = 'sk-test-deepseek-secret'
+  let currentBaseUrl = 'https://mock.deepseek.test'
+  const fetchCalls = []
+  let mockFetchHandler = async () => new Response('{}', { status: 200 })
+
+  const webSearchCalls = []
+  const ctx = {
+    settings: {
+      get(ns) {
+        if (ns === 'llm-deepseek') {
+          return { baseURL: currentBaseUrl, apiKeyEnv: 'DEEPSEEK_API_KEY' }
+        }
+        return undefined
+      },
+    },
+    credentials: {
+      async resolve(ref) {
+        if (ref === 'DEEPSEEK_API_KEY' && currentApiKey) {
+          return { value: currentApiKey, source: 'file' }
+        }
+        return undefined
+      },
+    },
+    web: {
+      async search(req) {
+        webSearchCalls.push(req)
+        return {
+          sources: [
+            {
+              url: 'https://fallback.example/1',
+              title: 'Fallback Result 1',
+              snippet: 'Snippet from ctx.web',
+              publishedAt: '2026-12-28',
+            },
+          ],
+          truncated: false,
+        }
+      },
+    },
+  }
+
+  const bridge = new CapabilityBridge(ctx, registry, permissions, {
+    fetchImpl: async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      fetchCalls.push({ url, init })
+      return await mockFetchHandler(url, init)
+    },
+  })
+
+  const prevEnvKey = process.env.DEEPSEEK_API_KEY
+  delete process.env.DEEPSEEK_API_KEY
+
+  try {
+    const status = await bridge.start()
+    const headers = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+
+    // 1. POST /v1/ocr via filePath with leading keep-alive newlines before JSON
+    mockFetchHandler = async (url, init) => {
+      assert.equal(url, 'https://mock.deepseek.test/v1/tools/ocr')
+      assert.equal(init.headers.Authorization, 'Bearer sk-test-deepseek-secret')
+      assert.ok(init.body instanceof FormData)
+      assert.equal(init.body.get('purpose'), 'rich_layout_recognition')
+      const uploaded = init.body.get('file')
+      assert.ok(uploaded)
+      return new Response(
+        '\n\n   \n\n' +
+          JSON.stringify({
+            id: 'ocr-12345',
+            object: 'ocr.result',
+            purpose: 'rich_layout_recognition',
+            page_count: 2,
+            pages: [
+              { index: 0, text: '# Page 1\nHello OCR', finish_reason: 'stop' },
+              { index: 1, text: 'Page 2 table', finish_reason: 'stop' },
+            ],
+            usage: { input_tokens: 100, output_tokens: 55 },
+          }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+
+    const ocrRes = await fetch(`${status.httpUrl}/v1/ocr`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ filePath: 'sample.pdf' }),
+    })
+    assert.equal(ocrRes.status, 200)
+    const ocrJson = await ocrRes.json()
+    assert.equal(ocrJson.ok, true)
+    assert.equal(ocrJson.id, 'ocr-12345')
+    assert.equal(ocrJson.purpose, 'rich_layout_recognition')
+    assert.equal(ocrJson.pageCount, 2)
+    assert.deepEqual(ocrJson.pages, [
+      { index: 0, text: '# Page 1\nHello OCR', finishReason: 'stop' },
+      { index: 1, text: 'Page 2 table', finishReason: 'stop' },
+    ])
+    assert.equal(ocrJson.fullText, '# Page 1\nHello OCR\n\nPage 2 table')
+    assert.deepEqual(ocrJson.usage, { input_tokens: 100, output_tokens: 55 })
+
+    // 2. POST /v1/ocr rejects protected path (~/.ssh)
+    const blockedOcr = await fetch(`${status.httpUrl}/v1/ocr`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ filePath: '~/.ssh/id_rsa' }),
+    })
+    assert.equal(blockedOcr.status, 403)
+
+    // 3. POST /v1/ocr via dataUrl + upstream 500 -> structured 502
+    mockFetchHandler = async () =>
+      new Response(JSON.stringify({ error: { message: 'OCR engine overloaded' } }), { status: 500 })
+    const ocrErr = await fetch(`${status.httpUrl}/v1/ocr`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        dataUrl: `data:image/png;base64,${Buffer.from('pngdata').toString('base64')}`,
+        purpose: 'text_recognition',
+      }),
+    })
+    assert.equal(ocrErr.status, 502)
+    const ocrErrJson = await ocrErr.json()
+    assert.equal(ocrErrJson.ok, false)
+    assert.equal(ocrErrJson.code, 'UPSTREAM_ERROR')
+    assert.ok(ocrErrJson.error.includes('OCR engine overloaded'))
+
+    // 4. POST /v1/search direct DeepSeek endpoint
+    mockFetchHandler = async (url, init) => {
+      assert.equal(url, 'https://mock.deepseek.test/v1/tools/search')
+      assert.equal(init.headers.Authorization, 'Bearer sk-test-deepseek-secret')
+      const reqBody = JSON.parse(init.body)
+      assert.equal(reqBody.type, 'text_to_image')
+      assert.equal(reqBody.query, 'deepseek architecture diagram')
+      assert.equal(reqBody.count, 3)
+      return new Response(
+        JSON.stringify({
+          results: [
+            {
+              title: 'Arch Diagram',
+              url: 'https://deepseek.com/arch',
+              snippet: 'Overview diagram',
+              date: '2026-12-20',
+              image: { url: 'https://deepseek.com/arch.png' },
+            },
+          ],
+        }),
+        { status: 200 },
+      )
+    }
+
+    const searchDirect = await fetch(`${status.httpUrl}/v1/search`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        query: 'deepseek architecture diagram',
+        mode: 'text_to_image',
+        maxResults: 3,
+      }),
+    })
+    assert.equal(searchDirect.status, 200)
+    const searchDirectJson = await searchDirect.json()
+    assert.equal(searchDirectJson.ok, true)
+    assert.equal(searchDirectJson.provider, 'deepseek-tools-search')
+    assert.equal(searchDirectJson.mode, 'text_to_image')
+    assert.deepEqual(searchDirectJson.results, [
+      {
+        title: 'Arch Diagram',
+        url: 'https://deepseek.com/arch',
+        snippet: 'Overview diagram',
+        imageUrl: 'https://deepseek.com/arch.png',
+        publishedAt: '2026-12-20',
+      },
+    ])
+
+    // 5. POST /v1/search falls back to ctx.web.search on 404 when mode === 'text'
+    mockFetchHandler = async () => new Response('Not Found', { status: 404 })
+    const searchFallback404 = await fetch(`${status.httpUrl}/v1/search`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query: 'DSH 0.4 release', mode: 'text', maxResults: 5 }),
+    })
+    assert.equal(searchFallback404.status, 200)
+    const fb404Json = await searchFallback404.json()
+    assert.equal(fb404Json.ok, true)
+    assert.equal(fb404Json.provider, 'dsh-web')
+    assert.equal(fb404Json.results.length, 1)
+    assert.equal(fb404Json.results[0].url, 'https://fallback.example/1')
+
+    // 6. Missing credential -> /v1/ocr returns 503, while /v1/search (mode=text) still falls back to ctx.web.search!
+    currentApiKey = ''
+    const ocrNoKey = await fetch(`${status.httpUrl}/v1/ocr`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ base64: Buffer.from('abc').toString('base64') }),
+    })
+    assert.equal(ocrNoKey.status, 503)
+    const ocrNoKeyJson = await ocrNoKey.json()
+    assert.equal(ocrNoKeyJson.code, 'MISSING_CREDENTIAL')
+
+    const searchNoKey = await fetch(`${status.httpUrl}/v1/search`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query: 'fallback without key', maxResults: 2 }),
+    })
+    assert.equal(searchNoKey.status, 200)
+    const searchNoKeyJson = await searchNoKey.json()
+    assert.equal(searchNoKeyJson.provider, 'dsh-web')
+    assert.equal(webSearchCalls.length, 2)
+  } finally {
+    if (prevEnvKey !== undefined) process.env.DEEPSEEK_API_KEY = prevEnvKey
+    await bridge.stop()
+    permissions.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('Wave 1 Helper Continuous Auto-Listen (/v1/stt/auto-listen/*) & mic-utterance webhook -> async STT -> WS push', async () => {
+  const dirs = makeTempDirs('dsh-auto-listen-')
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const draft = registry.createDraftApp({ idea: 'Voice Coach', name: 'Voice Coach' })
+  registry.updateCapabilities(draft.appId, { stt: true })
+
+  // Start mock Helper HTTP server recording /helper/mic/auto-listen/* calls
+  const helperCalls = []
+  const mockHelperToken = 'helper-auto-listen-secret-token-1234'
+  const helperServer = createServer((req, res) => {
+    let raw = ''
+    req.on('data', (c) => {
+      raw += c
+    })
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) : {}
+      helperCalls.push({ method: req.method, url: req.url, body })
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, listenId: 'listen-42', state: req.url }))
+    })
+  })
+  await new Promise((resolve) => helperServer.listen(0, '127.0.0.1', resolve))
+  const helperPort = helperServer.address().port
+
+  const helperManager = new HelperManager({
+    dataDir: dirs.dataDir,
+    pluginRoot: PLUGIN_ROOT,
+    mockControlBaseUrl: `http://127.0.0.1:${helperPort}`,
+    mockToken: mockHelperToken,
+  })
+
+  const sttCalls = []
+  let sttFinished = false
+  const ctx = {
+    speechController: {
+      catalog: () => ({ providers: [{ id: 'deepseek-asr' }] }),
+      async transcribe(req) {
+        sttCalls.push(req)
+        await new Promise((r) => setTimeout(r, 60))
+        sttFinished = true
+        return { text: '你好，这是实时自动听写内容' }
+      },
+    },
+  }
+
+  const bridge = new CapabilityBridge(ctx, registry, permissions, { helperManager })
+
+  try {
+    const status = await bridge.start()
+    const authHeaders = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+
+    // Connect a WS client for this app to observe stt:auto-listen events
+    const wsEvents = []
+    const ws = new WebSocket(
+      `${status.wsUrl}?appId=${encodeURIComponent(draft.appId)}&token=${encodeURIComponent(draft.appToken)}`,
+    )
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', () => resolve(), { once: true })
+      ws.addEventListener('error', (err) => reject(err), { once: true })
+    })
+    ws.addEventListener('message', (ev) => {
+      try {
+        wsEvents.push(JSON.parse(String(ev.data)))
+      } catch {
+        // ignore non-json frames
+      }
+    })
+
+    // 1. Start / pause / resume auto-listen via Bridge
+    const startRes = await fetch(`${status.httpUrl}/v1/stt/auto-listen/start`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        vadThreshold: 0.02,
+        silenceMs: 700,
+        language: 'zh',
+        provider: 'deepseek-asr',
+        transcribe: true,
+      }),
+    })
+    assert.equal(startRes.status, 200)
+    const startJson = await startRes.json()
+    assert.equal(startJson.ok, true)
+    assert.equal(helperCalls[0].url, '/helper/mic/auto-listen/start')
+    assert.equal(helperCalls[0].body.appId, draft.appId)
+    assert.equal(helperCalls[0].body.vadThreshold, 0.02)
+    assert.equal(helperCalls[0].body.silenceMs, 700)
+
+    const pauseRes = await fetch(`${status.httpUrl}/v1/stt/auto-listen/pause`, {
+      method: 'POST',
+      headers: authHeaders,
+    })
+    assert.equal(pauseRes.status, 200)
+    assert.equal(helperCalls[1].url, '/helper/mic/auto-listen/pause')
+
+    const resumeRes = await fetch(`${status.httpUrl}/v1/stt/auto-listen/resume`, {
+      method: 'POST',
+      headers: authHeaders,
+    })
+    assert.equal(resumeRes.status, 200)
+    assert.equal(helperCalls[2].url, '/helper/mic/auto-listen/resume')
+
+    // 2. Helper forwards mic-speech-start, mic-level, mic-speech-end, mic-error -> WS receives stt:auto-listen
+    const webhookHeaders = {
+      'Content-Type': 'application/json',
+      'X-DSH-Helper-Token': mockHelperToken,
+    }
+    for (const evPayload of [
+      { type: 'mic-speech-start', appId: draft.appId, listenId: 'listen-42', ts: 1001 },
+      { type: 'mic-level', appId: draft.appId, listenId: 'listen-42', level: 0.65, speaking: true, ts: 1002 },
+      { type: 'mic-speech-end', appId: draft.appId, listenId: 'listen-42', durationMs: 1450, ts: 1003 },
+      { type: 'mic-error', appId: draft.appId, listenId: 'listen-42', error: 'mic hiccup', ts: 1004 },
+    ]) {
+      const r = await fetch(`${status.httpUrl}/v1/internal/helper/event`, {
+        method: 'POST',
+        headers: webhookHeaders,
+        body: JSON.stringify(evPayload),
+      })
+      assert.equal(r.status, 200)
+    }
+
+    await new Promise((r) => setTimeout(r, 40))
+    const forwardedEvents = wsEvents.filter((e) => e.type === 'stt:auto-listen').map((e) => e.event)
+    assert.deepEqual(forwardedEvents, ['speech-start', 'level', 'speech-end', 'error'])
+
+    // 3. Helper posts mic-utterance -> HTTP responds immediately (non-blocking) AND async STT pushes utterance over WS!
+    sttFinished = false
+    const wavB64 = Buffer.from('RIFFfakewav').toString('base64')
+    const uttRes = await fetch(`${status.httpUrl}/v1/internal/helper/event`, {
+      method: 'POST',
+      headers: webhookHeaders,
+      body: JSON.stringify({
+        type: 'mic-utterance',
+        appId: draft.appId,
+        listenId: 'listen-42',
+        wavBase64: wavB64,
+        durationMs: 1450,
+        ts: 1005,
+      }),
+    })
+    assert.equal(uttRes.status, 200)
+    const uttHttpJson = await uttRes.json()
+    assert.equal(uttHttpJson.ok, true)
+    assert.equal(uttHttpJson.accepted, true)
+    assert.equal(sttFinished, false, 'mic-utterance webhook MUST NOT block on STT transcription')
+
+    // Wait for async STT + WS push
+    const deadline = Date.now() + 2000
+    while (
+      Date.now() < deadline &&
+      !wsEvents.some((e) => e.type === 'stt:auto-listen' && e.event === 'utterance')
+    ) {
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    const uttWs = wsEvents.find((e) => e.type === 'stt:auto-listen' && e.event === 'utterance')
+    assert.ok(uttWs, 'expected WS stt:auto-listen utterance event')
+    assert.equal(uttWs.listenId, 'listen-42')
+    assert.equal(uttWs.text, '你好，这是实时自动听写内容')
+    assert.equal(uttWs.durationMs, 1450)
+    assert.equal(uttWs.wavBase64, undefined, 'includeAudio defaults to false')
+    assert.equal(sttCalls.length, 1)
+    assert.equal(sttCalls[0].language, 'zh')
+    assert.equal(sttCalls[0].provider, 'deepseek-asr')
+
+    // 4. Stop auto-listen
+    const stopRes = await fetch(`${status.httpUrl}/v1/stt/auto-listen/stop`, {
+      method: 'POST',
+      headers: authHeaders,
+    })
+    assert.equal(stopRes.status, 200)
+    assert.equal(helperCalls[3].url, '/helper/mic/auto-listen/stop')
+
+    ws.close()
+  } finally {
+    await bridge.stop()
+    helperManager.dispose()
+    permissions.dispose()
+    await new Promise((resolve) => helperServer.close(resolve))
+    dirs.cleanup()
+  }
+})
+
+test('Wave 1 Bridge Bug Fixes: delegate-session model selection & agent prompt image attachment materialization', async () => {
+  const dirs = makeTempDirs('dsh-bridge-fixes-')
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const draft = registry.createDraftApp({ idea: 'Snap Pilot Fix', name: 'Snap Pilot Fix' })
+  registry.updateCapabilities(draft.appId, { agent: true })
+
+  const selectModelCalls = []
+  const promptCalls = []
+  const savedImages = []
+  let seqId = 1
+
+  const ctx = {
+    sessionController: {
+      async create(req) {
+        return { sessionId: `sess-fix-${seqId++}`, cwd: req.cwd }
+      },
+      async list() {
+        return []
+      },
+      async selectModel(req) {
+        selectModelCalls.push(req)
+        return { ok: true }
+      },
+      async prompt(req) {
+        promptCalls.push(req)
+        return { ok: true }
+      },
+      async cancel() {
+        return { ok: true }
+      },
+      async state() {
+        return { running: false }
+      },
+    },
+    attachments: {
+      async saveImage(input) {
+        savedImages.push(input)
+        return {
+          attachmentId: `att-${savedImages.length}`,
+          mediaType: input.mediaType,
+          bytes: input.data.byteLength,
+          name: input.name,
+        }
+      },
+    },
+  }
+
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  try {
+    const status = await bridge.start()
+    const headers = {
+      Authorization: `Bearer ${draft.appToken}`,
+      'X-DSH-App-Id': draft.appId,
+      'Content-Type': 'application/json',
+    }
+
+    // 1. POST /v1/dsh/delegate-session forwards optional body.model to controller.selectModel
+    const delRes = await fetch(`${status.httpUrl}/v1/dsh/delegate-session`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        title: 'Deep Research With Pro Model',
+        prompt: 'Analyze benchmark regression',
+        model: {
+          provider: 'deepseek-official',
+          model: 'deepseek-v4-pro',
+          reasoningEffort: 'high',
+        },
+      }),
+    })
+    assert.equal(delRes.status, 200)
+    const delJson = await delRes.json()
+    assert.equal(delJson.ok, true)
+    assert.equal(selectModelCalls.length, 1)
+    assert.deepEqual(selectModelCalls[0], {
+      sessionId: delJson.session.sessionId,
+      provider: 'deepseek-official',
+      model: 'deepseek-v4-pro',
+      reasoningEffort: 'high',
+    })
+
+    // 2. POST /v1/agent/sessions/:id/prompt materializes dataUrl / base64 image attachments via ctx.attachments.saveImage
+    const createRes = await fetch(`${status.httpUrl}/v1/agent/sessions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ title: 'Snap Analysis', hidden: true }),
+    })
+    assert.equal(createRes.status, 200)
+    const { sessionId } = await createRes.json()
+
+    const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+    const jpgBytes = Buffer.from([255, 216, 255, 224])
+    const promptRes = await fetch(`${status.httpUrl}/v1/agent/sessions/${encodeURIComponent(sessionId)}/prompt`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        text: 'Explain this screenshot',
+        attachments: [
+          {
+            type: 'image',
+            dataUrl: `data:image/png;base64,${pngBytes.toString('base64')}`,
+            name: 'capture.png',
+          },
+          {
+            type: 'image',
+            base64: jpgBytes.toString('base64'),
+            mimeType: 'image/jpeg',
+            name: 'crop.jpg',
+          },
+        ],
+      }),
+    })
+    assert.equal(promptRes.status, 200)
+    assert.equal(savedImages.length, 2)
+    assert.equal(savedImages[0].mediaType, 'image/png')
+    assert.equal(savedImages[0].name, 'capture.png')
+    assert.equal(savedImages[1].mediaType, 'image/jpeg')
+    assert.equal(savedImages[1].name, 'crop.jpg')
+
+    const lastPrompt = promptCalls.at(-1)
+    assert.equal(lastPrompt.sessionId, sessionId)
+    assert.deepEqual(lastPrompt.content, [
+      { type: 'text', text: 'Explain this screenshot' },
+      {
+        type: 'image',
+        attachment: {
+          attachmentId: 'att-1',
+          mediaType: 'image/png',
+          bytes: pngBytes.byteLength,
+          name: 'capture.png',
+        },
+      },
+      {
+        type: 'image',
+        attachment: {
+          attachmentId: 'att-2',
+          mediaType: 'image/jpeg',
+          bytes: jpgBytes.byteLength,
+          name: 'crop.jpg',
+        },
+      },
+    ])
+  } finally {
+    await bridge.stop()
+    permissions.dispose()
     dirs.cleanup()
   }
 })

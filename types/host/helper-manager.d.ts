@@ -70,6 +70,18 @@ export interface FloatingResizeRequest {
     height: number;
     animate?: boolean;
 }
+export interface HelperAutoListenStartRequest {
+    appId: string;
+    speechThreshold?: number;
+    vadThreshold?: number;
+    preRollMs?: number;
+    silenceMs?: number;
+    minSpeechMs?: number;
+    maxUtteranceMs?: number;
+    levelIntervalMs?: number;
+    bargeIn?: boolean;
+    [key: string]: unknown;
+}
 export interface HelperManagerOptions {
     dataDir: string;
     pluginRoot: string;
@@ -148,6 +160,10 @@ export declare class HelperManager {
     micCancel(): Promise<{
         ok: boolean;
     }>;
+    startAutoListen(params: HelperAutoListenStartRequest): Promise<Record<string, unknown>>;
+    pauseAutoListen(): Promise<Record<string, unknown>>;
+    resumeAutoListen(): Promise<Record<string, unknown>>;
+    stopAutoListen(): Promise<Record<string, unknown>>;
     syncHotkeys(bindings: GlobalHotkeyBinding[]): Promise<{
         ok: boolean;
         registered: string[];

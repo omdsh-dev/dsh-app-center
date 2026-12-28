@@ -106,6 +106,19 @@ export interface FloatingResizeRequest {
   animate?: boolean
 }
 
+export interface HelperAutoListenStartRequest {
+  appId: string
+  speechThreshold?: number
+  vadThreshold?: number
+  preRollMs?: number
+  silenceMs?: number
+  minSpeechMs?: number
+  maxUtteranceMs?: number
+  levelIntervalMs?: number
+  bargeIn?: boolean
+  [key: string]: unknown
+}
+
 export interface HelperManagerOptions {
   dataDir: string
   pluginRoot: string
@@ -727,6 +740,22 @@ export class HelperManager {
 
   async micCancel(): Promise<{ ok: boolean }> {
     return await this.requestHelper('POST', '/helper/mic/cancel', {})
+  }
+
+  async startAutoListen(params: HelperAutoListenStartRequest): Promise<Record<string, unknown>> {
+    return await this.requestHelper('POST', '/helper/mic/auto-listen/start', { ...params })
+  }
+
+  async pauseAutoListen(): Promise<Record<string, unknown>> {
+    return await this.requestHelper('POST', '/helper/mic/auto-listen/pause', {})
+  }
+
+  async resumeAutoListen(): Promise<Record<string, unknown>> {
+    return await this.requestHelper('POST', '/helper/mic/auto-listen/resume', {})
+  }
+
+  async stopAutoListen(): Promise<Record<string, unknown>> {
+    return await this.requestHelper('POST', '/helper/mic/auto-listen/stop', {})
   }
 
   async syncHotkeys(bindings: GlobalHotkeyBinding[]): Promise<{

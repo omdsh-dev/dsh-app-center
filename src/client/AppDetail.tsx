@@ -1655,13 +1655,14 @@ export function AppDetail({
                                           <span className="dsh-app-center-pill dsh-app-center-mono">
                                             {cap.action}
                                           </span>
-                                          {flags.allowDsh && cap.dshToolName && (
+                                          {flags.allowDsh && (cap.dshSkillName || cap.dshToolName) && (
                                             <span
                                               className="dsh-app-center-pill dsh-app-center-mono"
                                               data-tone="business"
                                             >
                                               {formatText(t, 'detailInteropDshToolLabel', {
-                                                name: cap.dshToolName,
+                                                skill: cap.dshSkillName || `dsh-app-${cap.appId}`,
+                                                tool: cap.dshToolName || 'app_center_call',
                                               })}
                                             </span>
                                           )}
@@ -2212,13 +2213,14 @@ export function AppDetail({
                                   ? t('detailCapabilityReadOnly')
                                   : t('detailCapabilityMutating')}
                               </span>
-                              {cap.exposure.allowDsh && cap.dshToolName && (
+                              {cap.exposure.allowDsh && (cap.dshSkillName || cap.dshToolName) && (
                                 <span
                                   className="dsh-app-center-pill dsh-app-center-mono"
                                   data-tone="business"
                                 >
                                   {formatText(t, 'detailInteropDshToolLabel', {
-                                    name: cap.dshToolName,
+                                    skill: cap.dshSkillName || `dsh-app-${cap.appId}`,
+                                    tool: cap.dshToolName || 'app_center_call',
                                   })}
                                 </span>
                               )}

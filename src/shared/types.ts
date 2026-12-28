@@ -471,6 +471,9 @@ export interface ExposedCapabilityInfo {
   inputSchema: Record<string, unknown>
   outputSchema?: Record<string, unknown>
   exposure: ActionExposureFlags
+  /** Dynamic DSH Skill name (`dsh-app-<appId>`) exposing this app's callable actions. */
+  dshSkillName?: string
+  /** Universal DSH tool name (`app_center_call`) when `exposure.allowDsh` is enabled. */
   dshToolName?: string
   exposeToSelfRuntime?: boolean
   runtimeToolName?: string
@@ -1710,6 +1713,21 @@ function shortStableHash(input: string): string {
     h = Math.imul(h, 16777619)
   }
   return (h >>> 0).toString(36).padStart(7, '0').slice(0, 7)
+}
+
+export const APP_CENTER_CALL_TOOL_NAME = 'app_center_call'
+
+/**
+ * Builds a deterministic, valid kebab-case DSH Skill name (`dsh-app-<slug>`)
+ * matching `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`.
+ */
+export function buildAppSkillName(appId: string): string {
+  const slug = String(appId || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/-+/g, '-')
+  return `dsh-app-${slug || 'app'}`
 }
 
 /**

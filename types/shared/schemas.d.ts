@@ -414,6 +414,7 @@ export declare const ExposedCapabilityInfoSchema: z.ZodObject<{
         allowDsh: z.ZodBoolean;
         allowPlugins: z.ZodBoolean;
     }, z.core.$strip>;
+    dshSkillName: z.ZodOptional<z.ZodString>;
     dshToolName: z.ZodOptional<z.ZodString>;
     exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
     runtimeToolName: z.ZodOptional<z.ZodString>;
@@ -465,6 +466,7 @@ export declare const AppCapabilityCatalogEntrySchema: z.ZodObject<{
             allowDsh: z.ZodBoolean;
             allowPlugins: z.ZodBoolean;
         }, z.core.$strip>;
+        dshSkillName: z.ZodOptional<z.ZodString>;
         dshToolName: z.ZodOptional<z.ZodString>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
@@ -1928,6 +1930,7 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
             allowDsh: z.ZodBoolean;
             allowPlugins: z.ZodBoolean;
         }, z.core.$strip>;
+        dshSkillName: z.ZodOptional<z.ZodString>;
         dshToolName: z.ZodOptional<z.ZodString>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
@@ -2103,6 +2106,7 @@ export declare const AppCenterStreamEventSchema: z.ZodDiscriminatedUnion<[z.ZodO
             allowDsh: z.ZodBoolean;
             allowPlugins: z.ZodBoolean;
         }, z.core.$strip>;
+        dshSkillName: z.ZodOptional<z.ZodString>;
         dshToolName: z.ZodOptional<z.ZodString>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
@@ -2907,6 +2911,7 @@ export declare const ListCapabilityCatalogResultSchema: z.ZodObject<{
                 allowDsh: z.ZodBoolean;
                 allowPlugins: z.ZodBoolean;
             }, z.core.$strip>;
+            dshSkillName: z.ZodOptional<z.ZodString>;
             dshToolName: z.ZodOptional<z.ZodString>;
             exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
             runtimeToolName: z.ZodOptional<z.ZodString>;
@@ -2957,6 +2962,7 @@ export declare const ListCapabilitiesResultSchema: z.ZodObject<{
             allowDsh: z.ZodBoolean;
             allowPlugins: z.ZodBoolean;
         }, z.core.$strip>;
+        dshSkillName: z.ZodOptional<z.ZodString>;
         dshToolName: z.ZodOptional<z.ZodString>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;
@@ -3006,6 +3012,7 @@ export declare const GetCapabilitySchemaResultSchema: z.ZodObject<{
             allowDsh: z.ZodBoolean;
             allowPlugins: z.ZodBoolean;
         }, z.core.$strip>;
+        dshSkillName: z.ZodOptional<z.ZodString>;
         dshToolName: z.ZodOptional<z.ZodString>;
         exposeToSelfRuntime: z.ZodOptional<z.ZodBoolean>;
         runtimeToolName: z.ZodOptional<z.ZodString>;

@@ -1,5 +1,5 @@
 /**
- * Per-APP Capability Governance, DSH Tool Sync & Execution Engine (`src/host/app-capabilities.ts`).
+ * Per-APP Capability Governance, Skill-Based DSH Exposure & Execution Engine (`src/host/app-capabilities.ts`).
  *
  * Architecture:
  *   - Unified plugin-facing catalog & invocation via `appCenterCapabilities` (NO per-APP
@@ -7,8 +7,10 @@
  *   - Per-action 3-way exposure controls (`allowOtherApps`, `allowDsh`, `allowPlugins`) +
  *     per-APP outbound controls (`allowCallOtherApps`, `callOtherAppsScope`, `allowedTargets`,
  *     `allowDshDelegation`), persisted in `state.json` overlay so app updates never lose user settings.
- *   - Dynamic DSH Agent tool registration (`ctx.tools.register`) ONLY when `allowDsh === true`
- *     (default `false`, zero prompt token overhead when off).
+ *   - Skill-based DSH & cross-app discovery via `ctx.skills.registerProvider` (`dsh-app-center-apps`),
+ *     exposing one dynamic Skill per installed APP (`dsh-app-<appId>`) whenever >= 1 action has
+ *     `allowDsh === true` or `allowOtherApps === true`, paired with ONE single universal tool
+ *     `app_center_call({ appId, action, input })` (zero per-action global tool sprawl).
  *   - Scoped `delegate_to_dsh` tool (`ctx.tools.include`) visible ONLY to APP runtime sessions
  *     whose owning APP has `allowDshDelegation === true`.
  *   - Execution modes:
@@ -23,6 +25,8 @@ import { isAbsolute, join, resolve, sep } from 'node:path'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { jsonSchemaToZod, sanitizeJsonSchema } from '../shared/json-schema-zod.ts'
 import {
+  APP_CENTER_CALL_TOOL_NAME,
+  buildAppSkillName,
   buildDshToolName,
   buildSelfRuntimeToolName,
   resolveDisplayMode,
@@ -33,6 +37,7 @@ import {
   type CapabilityInvokeResult,
   type DelegatedSessionInfo,
   type ExposedCapabilityInfo,
+  type ModelSelectionChoice,
   type ResolvedAppCapabilityPolicy,
   type UpdateCapabilityPolicyRequest,
 } from '../shared/types.ts'
@@ -41,6 +46,11 @@ import type { AppRegistry } from './registry.ts'
 import {
   getHostService,
   type DshHostContext,
+  type DshSkillCandidate,
+  type DshSkillDefinition,
+  type DshSkillLookupOptions,
+  type DshSkillProviderControl,
+  type DshSkillService,
   type DshToolDefinition,
   type DshToolRunContext,
   type DshToolsService,
@@ -53,6 +63,9 @@ const MAX_HEADLESS_STDOUT_BYTES = 2 * 1024 * 1024
 const MAX_HEADLESS_STDERR_BYTES = 256 * 1024
 
 export const DELEGATE_TO_DSH_TOOL_NAME = 'delegate_to_dsh'
+export const APP_CENTER_SKILLS_PROVIDER_NAME = 'dsh-app-center-apps'
+export const APP_CENTER_SKILL_RANK = 550
+export { APP_CENTER_CALL_TOOL_NAME, buildAppSkillName }
 
 export interface DelegateSessionInput {
   title?: string
@@ -60,6 +73,7 @@ export interface DelegateSessionInput {
   cwd?: string
   createDir?: boolean
   preset?: 'ptc' | 'standard' | 'minimal'
+  model?: ModelSelectionChoice
   contextSummary?: string
   metadata?: Record<string, unknown>
   autoOpen?: boolean
@@ -91,13 +105,6 @@ export interface AppCapabilitiesManagerOptions {
   shellBinaryPath?: string
   skipCodesign?: boolean
   wakeTimeoutMs?: number
-}
-
-interface RegisteredDshToolEntry {
-  appId: string
-  action: string
-  toolName: string
-  dispose: () => void
 }
 
 function toLosslessJson(value: unknown): unknown {
@@ -332,12 +339,17 @@ export class AppCapabilitiesManager {
   private readonly registry: AppRegistry
   private readonly bridge: CapabilityBridgeAdapter
   private readonly options: AppCapabilitiesManagerOptions
-  private readonly registeredDshTools = new Map<string, RegisteredDshToolEntry>()
   private readonly selfRuntimeToolsCache = new Map<
     string,
     { mtimeMs: number; tools: DshToolDefinition[] }
   >()
+  private readonly universalCallTool: DshToolDefinition
   private activeToolsService: DshToolsService | null = null
+  private activeSkillsService: DshSkillService | null = null
+  private skillProviderControl: DshSkillProviderControl | null = null
+  private disposeSkillProvider: (() => void) | null = null
+  private disposeUniversalCallInclusion: (() => void) | null = null
+  private disposeUniversalCallRegistration: (() => void) | null = null
   private disposeDelegateInclusion: (() => void) | null = null
   private disposeSelfRuntimeInclusion: (() => void) | null = null
   private disposed = false
@@ -347,8 +359,10 @@ export class AppCapabilitiesManager {
     this.registry = options.registry
     this.bridge = options.bridge
     this.options = options
+    this.universalCallTool = this.buildUniversalCallTool()
 
     this.bindToolsService()
+    this.bindSkillsService()
   }
 
   /* ---------------- DSH Tools Reactive Binding ---------------- */
@@ -359,9 +373,10 @@ export class AppCapabilitiesManager {
       if (this.activeToolsService === tools) return
       this.detachToolsService()
       this.activeToolsService = tools
+      this.registerUniversalCallTool(tools)
       this.registerDelegateToDshInclusion(tools)
       this.registerSelfRuntimeToolsInclusion(tools)
-      this.syncAllDshTools()
+      this.syncUniversalCallFallbackRegistration()
     }
 
     if (typeof this.ctx.inject === 'function') {
@@ -393,15 +408,23 @@ export class AppCapabilitiesManager {
   }
 
   private detachToolsService(): void {
-    for (const entry of this.registeredDshTools.values()) {
+    this.selfRuntimeToolsCache.clear()
+    if (this.disposeUniversalCallInclusion) {
       try {
-        entry.dispose()
+        this.disposeUniversalCallInclusion()
       } catch {
         // ignore
       }
+      this.disposeUniversalCallInclusion = null
     }
-    this.registeredDshTools.clear()
-    this.selfRuntimeToolsCache.clear()
+    if (this.disposeUniversalCallRegistration) {
+      try {
+        this.disposeUniversalCallRegistration()
+      } catch {
+        // ignore
+      }
+      this.disposeUniversalCallRegistration = null
+    }
     if (this.disposeDelegateInclusion) {
       try {
         this.disposeDelegateInclusion()
@@ -419,6 +442,435 @@ export class AppCapabilitiesManager {
       this.disposeSelfRuntimeInclusion = null
     }
     this.activeToolsService = null
+  }
+
+  /* ---------------- DSH Skills Reactive Binding (`ctx.skills.registerProvider`) ---------------- */
+
+  private bindSkillsService(): void {
+    const attach = (skills: DshSkillService) => {
+      if (this.disposed) return
+      if (this.activeSkillsService === skills) return
+      if (typeof skills.registerProvider !== 'function') return
+      this.detachSkillsService()
+      this.activeSkillsService = skills
+      try {
+        this.disposeSkillProvider = skills.registerProvider((control) => {
+          this.skillProviderControl = control
+          return {
+            name: APP_CENTER_SKILLS_PROVIDER_NAME,
+            list: (options: DshSkillLookupOptions) => this.listAppSkillCandidates(options),
+            get: (candidate: DshSkillCandidate, options: DshSkillLookupOptions) =>
+              this.getAppSkillDefinition(candidate, options),
+          }
+        })
+      } catch (err) {
+        console.warn('[dsh-app-center] failed to register dynamic ctx.skills provider:', err)
+        this.activeSkillsService = null
+        this.skillProviderControl = null
+        this.disposeSkillProvider = null
+      }
+    }
+
+    if (typeof this.ctx.inject === 'function') {
+      try {
+        this.ctx.inject(['skills'], (skillsCtx) => {
+          const svc = getHostService<DshSkillService>(skillsCtx, 'skills')
+          if (!svc) return
+          attach(svc)
+          const effectHost = skillsCtx as unknown as {
+            effect?: (fn: () => () => void, label?: string) => void
+          }
+          if (typeof effectHost.effect === 'function') {
+            effectHost.effect(() => () => {
+              if (this.activeSkillsService === svc) {
+                this.detachSkillsService()
+              }
+            }, 'app-center:dsh-skills-provider')
+          }
+        })
+      } catch {
+        // Fallback below for non-Cordis test contexts
+      }
+    }
+
+    const immediate =
+      getHostService<DshSkillService>(this.ctx, 'skills') ??
+      getHostService<DshSkillService>(this.ctx, 'skill')
+    if (immediate) {
+      attach(immediate)
+    }
+  }
+
+  private detachSkillsService(): void {
+    if (this.disposeSkillProvider) {
+      try {
+        this.disposeSkillProvider()
+      } catch {
+        // ignore
+      }
+      this.disposeSkillProvider = null
+    }
+    this.skillProviderControl = null
+    this.activeSkillsService = null
+  }
+
+  private invalidateSkillsCatalog(): void {
+    try {
+      this.skillProviderControl?.invalidate()
+    } catch {
+      // ignore
+    }
+  }
+
+  private getSkillCallableActions(
+    manifest: AppManifestV2,
+    policy: ResolvedAppCapabilityPolicy,
+  ): Array<{ action: AppProvidedAction; allowDsh: boolean; allowOtherApps: boolean }> {
+    const actions = manifest.provides?.actions ?? []
+    const enabled: Array<{ action: AppProvidedAction; allowDsh: boolean; allowOtherApps: boolean }> = []
+    for (const action of actions) {
+      const flags = policy.actions[action.name]
+      const allowDsh = flags?.allowDsh === true
+      const allowOtherApps = flags?.allowOtherApps === true
+      if (!allowDsh && !allowOtherApps) continue
+      enabled.push({ action, allowDsh, allowOtherApps })
+    }
+    return enabled
+  }
+
+  private async listAppSkillCandidates(
+    options: DshSkillLookupOptions,
+  ): Promise<readonly DshSkillCandidate[]> {
+    if (this.disposed || options?.signal?.aborted) return []
+    const candidates: DshSkillCandidate[] = []
+    const usedNames = new Set<string>()
+
+    for (const appId of this.registry.listAppIds()) {
+      if (options?.signal?.aborted) return []
+      const manifest = this.registry.readManifest(appId)
+      if (!manifest) continue
+      const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest)
+      const enabled = this.getSkillCallableActions(manifest, policy)
+      if (enabled.length === 0) continue
+
+      let skillName = buildAppSkillName(manifest.id)
+      if (usedNames.has(skillName)) {
+        let suffix = 2
+        while (usedNames.has(`${skillName}-${suffix}`)) suffix += 1
+        skillName = `${skillName}-${suffix}`
+      }
+      usedNames.add(skillName)
+
+      const actionTitles = enabled
+        .map(({ action }) => action.title || action.name)
+        .slice(0, 6)
+      const extraCount = enabled.length > 6 ? ` (+${enabled.length - 6} more)` : ''
+      const summaryDesc = manifest.description
+        ? `${manifest.name}: ${manifest.description} Actions: ${actionTitles.join(', ')}${extraCount}.`
+        : `${manifest.name} App Center actions: ${actionTitles.join(', ')}${extraCount}.`
+
+      candidates.push({
+        name: skillName,
+        description: summaryDesc,
+        whenToUse: `Load when you need to invoke ${manifest.name} (${manifest.id}) capabilities via ${APP_CENTER_CALL_TOOL_NAME}.`,
+        invocation: { modelInvocable: true, userInvocable: false },
+        source: 'runtime',
+        provider: APP_CENTER_SKILLS_PROVIDER_NAME,
+        rank: APP_CENTER_SKILL_RANK,
+        locator: { appId: manifest.id },
+      })
+    }
+
+    return candidates
+  }
+
+  private async getAppSkillDefinition(
+    candidate: DshSkillCandidate,
+    options: DshSkillLookupOptions,
+  ): Promise<DshSkillDefinition | undefined> {
+    if (this.disposed || options?.signal?.aborted) return undefined
+    const locatorObj =
+      candidate?.locator && typeof candidate.locator === 'object'
+        ? (candidate.locator as { appId?: unknown })
+        : undefined
+    let appId = typeof locatorObj?.appId === 'string' ? locatorObj.appId : ''
+    if (!appId) {
+      appId =
+        this.registry
+          .listAppIds()
+          .find((id) => buildAppSkillName(id) === candidate.name) ?? ''
+    }
+    if (!appId) return undefined
+
+    const manifest = this.registry.readManifest(appId)
+    if (!manifest) return undefined
+    const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest)
+    const enabled = this.getSkillCallableActions(manifest, policy)
+    if (enabled.length === 0) return undefined
+
+    const lines: string[] = [
+      `# ${manifest.name} (\`${manifest.id}\`)`,
+      '',
+    ]
+    if (manifest.description) {
+      lines.push(manifest.description, '')
+    }
+    lines.push(
+      `Invoke any enabled action below with the universal tool \`${APP_CENTER_CALL_TOOL_NAME}\`:`,
+      '',
+      '```json',
+      JSON.stringify({ appId: manifest.id, action: '<actionName>', input: {} }, null, 2),
+      '```',
+      '',
+      '## Available Actions',
+      '',
+    )
+
+    for (const { action, allowDsh, allowOtherApps } of enabled) {
+      const heading = action.title ? `### \`${action.name}\` — ${action.title}` : `### \`${action.name}\``
+      const audiences: string[] = []
+      if (allowDsh) audiences.push('DSH main chat')
+      if (allowOtherApps) audiences.push('other App Center apps')
+      lines.push(
+        heading,
+        '',
+        action.description,
+        '',
+        `- **Mode**: \`${action.mode}\`${action.readOnly ? ' (read-only)' : ''}`,
+        `- **Callable from**: ${audiences.join(', ')}`,
+        '- **Input Schema**:',
+        '```json',
+        JSON.stringify(sanitizeJsonSchema(action.inputSchema), null, 2),
+        '```',
+      )
+      if (action.outputSchema) {
+        lines.push(
+          '- **Output Schema**:',
+          '```json',
+          JSON.stringify(sanitizeJsonSchema(action.outputSchema), null, 2),
+          '```',
+        )
+      }
+      lines.push('')
+    }
+
+    return {
+      name: candidate.name,
+      description: candidate.description,
+      ...(candidate.whenToUse ? { whenToUse: candidate.whenToUse } : {}),
+      invocation: { modelInvocable: true, userInvocable: false },
+      source: 'runtime',
+      provider: APP_CENTER_SKILLS_PROVIDER_NAME,
+      content: lines.join('\n').trimEnd(),
+    }
+  }
+
+  /** Lists currently exposed dynamic Skill names (for diagnostics & tests). */
+  listRegisteredSkillNames(): string[] {
+    if (this.disposed) return []
+    const names: string[] = []
+    for (const appId of this.registry.listAppIds()) {
+      const manifest = this.registry.readManifest(appId)
+      if (!manifest) continue
+      const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest)
+      if (this.getSkillCallableActions(manifest, policy).length > 0) {
+        names.push(buildAppSkillName(manifest.id))
+      }
+    }
+    return names.sort()
+  }
+
+  private hasAnyDshEnabledAction(): boolean {
+    if (this.disposed) return false
+    for (const appId of this.registry.listAppIds()) {
+      const manifest = this.registry.readManifest(appId)
+      if (!manifest) continue
+      const actions = manifest.provides?.actions ?? []
+      if (actions.length === 0) continue
+      const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest)
+      if (actions.some((a) => policy.actions[a.name]?.allowDsh === true)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private hasAnySkillCallableAction(): boolean {
+    if (this.disposed) return false
+    for (const appId of this.registry.listAppIds()) {
+      const manifest = this.registry.readManifest(appId)
+      if (!manifest) continue
+      const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest)
+      if (this.getSkillCallableActions(manifest, policy).length > 0) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private canScopeUseUniversalCall(scope: unknown): boolean {
+    if (this.disposed) return false
+    const callerAppId = this.resolveRuntimeAppIdFromScope(scope)
+    if (callerAppId) {
+      return this.listCapabilitiesForApp(callerAppId).length > 0
+    }
+    return this.hasAnyDshEnabledAction()
+  }
+
+  private buildUniversalCallTool(): DshToolDefinition {
+    return {
+      name: APP_CENTER_CALL_TOOL_NAME,
+      description:
+        'Invoke an exposed capability action on an installed App Center app. Read the app’s dynamic Skill (`dsh-app-<appId>`) first to inspect available actions and their input schemas.',
+      parameters: toDshToolJsonSchema(
+        {
+          type: 'object',
+          properties: {
+            appId: {
+              type: 'string',
+              description: 'Target installed App Center app identifier (e.g. "knowledge-studio").',
+            },
+            action: {
+              type: 'string',
+              description: 'Declared capability action name exposed by the target app.',
+            },
+            input: {
+              type: 'object',
+              description: 'Optional structured JSON input object matching the action’s inputSchema.',
+              properties: {},
+              additionalProperties: true,
+            },
+          },
+          required: ['appId', 'action'],
+          additionalProperties: false,
+        },
+        { requireObjectRoot: true },
+      ),
+      host: 'independent',
+      timeoutMs: MAX_CAPABILITY_TIMEOUT_MS,
+      isConcurrencySafe: (rawArgs: unknown) => {
+        if (!rawArgs || typeof rawArgs !== 'object' || Array.isArray(rawArgs)) return false
+        const rec = rawArgs as Record<string, unknown>
+        const appId = typeof rec.appId === 'string' ? rec.appId.trim() : ''
+        const actionName = typeof rec.action === 'string' ? rec.action.trim() : ''
+        if (!appId || !actionName) return false
+        const manifest = this.registry.readManifest(appId)
+        const act = manifest?.provides?.actions?.find((a) => a.name === actionName)
+        return act?.readOnly === true
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            appId: { type: 'string' },
+            action: { type: 'string' },
+            result: { description: 'Structured JSON result returned by the APP capability.' },
+            error: { type: 'string' },
+          },
+          required: ['ok', 'appId', 'action'],
+          additionalProperties: true,
+        },
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      execute: async (rawArgs: unknown, exec: DshToolRunContext) => {
+        const args =
+          rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
+            ? (rawArgs as Record<string, unknown>)
+            : {}
+        const appId = typeof args.appId === 'string' ? args.appId.trim() : ''
+        const actionName = typeof args.action === 'string' ? args.action.trim() : ''
+        if (!appId) {
+          throw new Error(`${APP_CENTER_CALL_TOOL_NAME} requires a non-empty appId.`)
+        }
+        if (!actionName) {
+          throw new Error(`${APP_CENTER_CALL_TOOL_NAME} requires a non-empty action.`)
+        }
+
+        const callerAppId = this.resolveRuntimeAppIdFromScope(exec?.agent)
+        if (callerAppId) {
+          const authz = this.canAppInvoke(callerAppId, appId, actionName)
+          if (!authz.allowed) {
+            throw new Error(
+              authz.reason ||
+                `App "${callerAppId}" is not authorized to invoke "${appId}/${actionName}".`,
+            )
+          }
+        } else {
+          const livePolicy = this.getPolicy(appId)
+          if (livePolicy.actions[actionName]?.allowDsh !== true) {
+            throw new Error(
+              `Capability "${appId}/${actionName}" is disabled for DSH Agent calls.`,
+            )
+          }
+        }
+
+        const outcome = await this.invokeCapability(
+          appId,
+          actionName,
+          args.input,
+          undefined,
+          exec?.signal,
+        )
+        if (!outcome.ok) {
+          throw new Error(outcome.error || `Capability "${appId}/${actionName}" failed.`)
+        }
+        return toLosslessJson({
+          ok: true,
+          appId: outcome.appId,
+          action: outcome.action,
+          ...(outcome.result !== undefined ? { result: outcome.result } : {}),
+        })
+      },
+    }
+  }
+
+  private registerUniversalCallTool(tools: DshToolsService): void {
+    if (this.disposeUniversalCallInclusion) {
+      try {
+        this.disposeUniversalCallInclusion()
+      } catch {
+        // ignore
+      }
+      this.disposeUniversalCallInclusion = null
+    }
+    if (typeof tools.include === 'function') {
+      try {
+        this.disposeUniversalCallInclusion = tools.include({
+          get: (name, scope) => {
+            if (name !== APP_CENTER_CALL_TOOL_NAME) return undefined
+            return this.canScopeUseUniversalCall(scope) ? this.universalCallTool : undefined
+          },
+          getAll: (scope) => {
+            return this.canScopeUseUniversalCall(scope) ? [this.universalCallTool] : []
+          },
+        })
+      } catch (err) {
+        console.warn('[dsh-app-center] failed to include universal app_center_call tool:', err)
+      }
+    }
+  }
+
+  private syncUniversalCallFallbackRegistration(): void {
+    // Only used when a minimal `tools` mock implements `register()` without `include()`.
+    if (this.disposeUniversalCallInclusion) return
+    const tools = this.activeToolsService ?? getHostService<DshToolsService>(this.ctx, 'tools')
+    if (!tools || typeof tools.register !== 'function') return
+    const shouldRegister = !this.disposed && this.hasAnySkillCallableAction()
+    if (shouldRegister && !this.disposeUniversalCallRegistration) {
+      try {
+        this.disposeUniversalCallRegistration = tools.register(this.universalCallTool)
+      } catch (err) {
+        console.warn('[dsh-app-center] failed to register fallback app_center_call tool:', err)
+      }
+    } else if (!shouldRegister && this.disposeUniversalCallRegistration) {
+      try {
+        this.disposeUniversalCallRegistration()
+      } catch {
+        // ignore
+      }
+      this.disposeUniversalCallRegistration = null
+    }
   }
 
   private resolveRuntimeAppIdFromScope(scope: unknown): string | null {
@@ -656,9 +1108,6 @@ export class AppCapabilitiesManager {
         toolName = buildDshToolName(appId, action.name)
       }
       if (usedNames.has(toolName)) continue
-      // Avoid duplicating an identical tool name already registered globally via allowDsh
-      const globalEntry = this.registeredDshTools.get(`${appId}:${action.name}`)
-      if (globalEntry && globalEntry.toolName === toolName) continue
       usedNames.add(toolName)
       out.push(this.buildSelfRuntimeCapabilityTool(manifest, action, toolName))
     }
@@ -722,143 +1171,32 @@ export class AppCapabilitiesManager {
     }
   }
 
-  private buildCapabilityDshTool(
-    manifest: AppManifestV2,
-    action: AppProvidedAction,
-    toolName: string,
-  ): DshToolDefinition {
-    const label = action.title ? `${action.title} — ` : ''
-    const parameters = toDshToolJsonSchema(action.inputSchema, { requireObjectRoot: true })
-    const timeoutMs = Math.min(
-      MAX_CAPABILITY_TIMEOUT_MS,
-      Math.max(500, Math.floor(action.timeoutMs ?? DEFAULT_CAPABILITY_TIMEOUT_MS)),
-    )
-    return {
-      name: toolName,
-      description: `[${manifest.name}] ${label}${action.description}`,
-      parameters,
-      host: 'independent',
-      timeoutMs,
-      isConcurrencySafe: () => action.readOnly === true,
-      output: {
-        schema: {
-          type: 'object',
-          properties: {
-            ok: { type: 'boolean' },
-            appId: { type: 'string' },
-            action: { type: 'string' },
-            result: { description: 'Structured JSON result returned by the APP capability.' },
-            error: { type: 'string' },
-          },
-          required: ['ok', 'appId', 'action'],
-          additionalProperties: true,
-        },
-        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
-      },
-      execute: async (args: unknown, exec: DshToolRunContext) => {
-        const livePolicy = this.getPolicy(manifest.id)
-        if (!livePolicy.actions[action.name]?.allowDsh) {
-          throw new Error(
-            `Capability "${manifest.id}/${action.name}" is disabled for DSH Agent calls.`,
-          )
-        }
-        const outcome = await this.invokeCapability(
-          manifest.id,
-          action.name,
-          args,
-          undefined,
-          exec?.signal,
-        )
-        if (!outcome.ok) {
-          throw new Error(outcome.error || `Capability "${manifest.id}/${action.name}" failed.`)
-        }
-        return toLosslessJson({
-          ok: true,
-          appId: outcome.appId,
-          action: outcome.action,
-          ...(outcome.result !== undefined ? { result: outcome.result } : {}),
-        })
-      },
-    }
-  }
-
-  private disposeDshToolsForApp(appId: string): void {
-    this.invalidateSelfRuntimeToolsCache(appId)
-    for (const [key, entry] of [...this.registeredDshTools.entries()]) {
-      if (entry.appId !== appId) continue
-      this.registeredDshTools.delete(key)
-      try {
-        entry.dispose()
-      } catch {
-        // ignore
-      }
-    }
-  }
-
-  private syncDshToolsForApp(appId: string): void {
-    this.disposeDshToolsForApp(appId)
-    if (this.disposed) return
-    const tools = this.activeToolsService ?? getHostService<DshToolsService>(this.ctx, 'tools')
-    if (!tools || typeof tools.register !== 'function') return
-
-    const manifest = this.registry.readManifest(appId)
-    const actions = manifest?.provides?.actions ?? []
-    if (!manifest || actions.length === 0) return
-
-    const policy = this.registry.resolveAppCapabilityPolicy(appId, manifest)
-    for (const action of actions) {
-      const exposure = policy.actions[action.name]
-      if (!exposure?.allowDsh) continue
-      const toolName = buildDshToolName(appId, action.name)
-      const toolDef = this.buildCapabilityDshTool(manifest, action, toolName)
-      try {
-        const dispose = tools.register(toolDef)
-        this.registeredDshTools.set(`${appId}:${action.name}`, {
-          appId,
-          action: action.name,
-          toolName,
-          dispose,
-        })
-      } catch (err) {
-        console.warn(
-          `[dsh-app-center] failed to register DSH tool "${toolName}" for ${appId}/${action.name}:`,
-          err,
-        )
-      }
-    }
-    this.invalidateSelfRuntimeToolsCache(appId)
-  }
-
-  private syncAllDshTools(): void {
-    if (this.disposed) return
-    this.invalidateSelfRuntimeToolsCache()
-    const installedIds = new Set(this.registry.listAppIds())
-    for (const entry of [...this.registeredDshTools.values()]) {
-      if (!installedIds.has(entry.appId)) {
-        this.disposeDshToolsForApp(entry.appId)
-      }
-    }
-    for (const appId of installedIds) {
-      this.syncDshToolsForApp(appId)
-    }
-  }
-
-  /** Returns the currently registered DSH tool names (for diagnostics & tests). */
+  /** Returns the currently active universal DSH tool names (for diagnostics & tests). */
   listRegisteredDshToolNames(): string[] {
-    return [...this.registeredDshTools.values()].map((e) => e.toolName).sort()
+    if (this.disposed || !this.activeToolsService) return []
+    return this.hasAnyDshEnabledAction() ? [APP_CENTER_CALL_TOOL_NAME] : []
   }
 
   /* ---------------- Lifecycle Sync ---------------- */
 
   async syncAll(): Promise<void> {
     if (this.disposed) return
-    this.syncAllDshTools()
+    this.invalidateSelfRuntimeToolsCache()
+    this.syncUniversalCallFallbackRegistration()
+    this.invalidateSkillsCatalog()
+    try {
+      this.activeToolsService?.notifyChange?.()
+    } catch {
+      // ignore
+    }
     this.notifyChanged(undefined)
   }
 
   async syncApp(appId: string, emitEvent = true): Promise<void> {
     if (this.disposed) return
-    this.syncDshToolsForApp(appId)
+    this.invalidateSelfRuntimeToolsCache(appId)
+    this.syncUniversalCallFallbackRegistration()
+    this.invalidateSkillsCatalog()
     try {
       this.activeToolsService?.notifyChange?.()
     } catch {
@@ -868,12 +1206,20 @@ export class AppCapabilitiesManager {
   }
 
   async unregisterApp(appId: string, emitEvent = true): Promise<void> {
-    this.disposeDshToolsForApp(appId)
+    this.invalidateSelfRuntimeToolsCache(appId)
+    this.syncUniversalCallFallbackRegistration()
+    this.invalidateSkillsCatalog()
+    try {
+      this.activeToolsService?.notifyChange?.()
+    } catch {
+      // ignore
+    }
     if (emitEvent) this.notifyChanged(appId)
   }
 
   async dispose(): Promise<void> {
     this.disposed = true
+    this.detachSkillsService()
     this.detachToolsService()
   }
 
@@ -906,7 +1252,9 @@ export class AppCapabilitiesManager {
         ? { allowDshDelegation: request.allowDshDelegation }
         : {}),
     })
-    this.syncDshToolsForApp(appId)
+    this.invalidateSelfRuntimeToolsCache(appId)
+    this.syncUniversalCallFallbackRegistration()
+    this.invalidateSkillsCatalog()
     try {
       this.activeToolsService?.notifyChange?.()
     } catch {
@@ -1011,7 +1359,10 @@ export class AppCapabilitiesManager {
       inputSchema: sanitizeJsonSchema(action.inputSchema),
       ...(action.outputSchema ? { outputSchema: sanitizeJsonSchema(action.outputSchema) } : {}),
       exposure,
-      ...(exposure.allowDsh ? { dshToolName: buildDshToolName(manifest.id, action.name) } : {}),
+      ...(exposure.allowDsh || exposure.allowOtherApps
+        ? { dshSkillName: buildAppSkillName(manifest.id) }
+        : {}),
+      ...(exposure.allowDsh ? { dshToolName: APP_CENTER_CALL_TOOL_NAME } : {}),
       ...(action.exposeToSelfRuntime === true
         ? {
             exposeToSelfRuntime: true,

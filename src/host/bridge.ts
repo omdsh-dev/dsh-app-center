@@ -62,6 +62,11 @@ import {
   type UserMode,
 } from '../shared/types.ts'
 import type { DelegateSessionInput } from './app-capabilities.ts'
+import {
+  DeepSeekApiError,
+  runDeepSeekOcr,
+  runDeepSeekSearch,
+} from './deepseek-api.ts'
 import { appendLiveStreamDraft, type LiveActivityTracker } from './live-activity.ts'
 import type { HelperManager } from './helper-manager.ts'
 import { getBundlePath, launchBundle, SDK_SYNC_FILES } from './packager.ts'
@@ -2585,6 +2590,89 @@ async function materializeLlmImageParts<T extends { messages: Array<Record<strin
   return changed ? { ...genOpts, messages: nextMessages } : genOpts
 }
 
+function tryExtractInlinePromptImagePart(
+  part: Record<string, unknown>,
+): { type: 'image'; mediaType: DshLlmImageMediaType; data: string; name?: string } | null {
+  if (part.type === 'image' && part.attachment && typeof part.attachment === 'object') {
+    return null
+  }
+  const typeStr = typeof part.type === 'string' ? part.type.trim().toLowerCase() : ''
+  const rawDataUrl = typeof part.dataUrl === 'string' ? part.dataUrl.trim() : ''
+  const rawData = typeof part.data === 'string' ? part.data.trim() : ''
+  const rawBase64 = typeof part.base64 === 'string' ? part.base64.trim() : ''
+  const rawImageUrl =
+    typeof part.image_url === 'string'
+      ? part.image_url.trim()
+      : part.image_url && typeof part.image_url === 'object' && !Array.isArray(part.image_url)
+        ? typeof (part.image_url as Record<string, unknown>).url === 'string'
+          ? String((part.image_url as Record<string, unknown>).url).trim()
+          : ''
+        : ''
+  const mimeRaw = part.mediaType ?? part.mimeType
+  const hasImageMime = typeof mimeRaw === 'string' && /^image\//i.test(mimeRaw.trim())
+
+  const looksLikeImage =
+    typeStr === 'image' ||
+    typeStr === 'image_url' ||
+    /^data:image\//i.test(rawDataUrl) ||
+    /^data:image\//i.test(rawData) ||
+    /^data:image\//i.test(rawBase64) ||
+    /^data:image\//i.test(rawImageUrl) ||
+    (hasImageMime && Boolean(rawDataUrl || rawData || rawBase64))
+
+  if (!looksLikeImage) return null
+  const payload = rawDataUrl || rawImageUrl || rawData || rawBase64
+  if (!payload) return null
+  const normalized = validateAndNormalizeImagePart(mimeRaw, payload, part.name)
+  return isInlineImageContentPart(normalized) ? normalized : null
+}
+
+async function materializePromptContentParts(
+  ctx: DshHostContext,
+  parts: Array<{ type: string; text?: string; [key: string]: unknown }>,
+): Promise<Array<{ type: string; text?: string; [key: string]: unknown }>> {
+  const attachments = getHostService<DshAttachmentsService>(ctx, 'attachments')
+  const out: Array<{ type: string; text?: string; [key: string]: unknown }> = []
+
+  for (const part of parts) {
+    if (!part || typeof part !== 'object') continue
+    const inlineImg = tryExtractInlinePromptImagePart(part)
+    if (!inlineImg) {
+      out.push(part)
+      continue
+    }
+    if (typeof attachments?.saveImage !== 'function') {
+      out.push(inlineImg as { type: string; [key: string]: unknown })
+      continue
+    }
+    const buf = Buffer.from(inlineImg.data, 'base64')
+    const ext = imageExtensionForMediaType(inlineImg.mediaType)
+    const ref = await attachments.saveImage({
+      data: buf,
+      mediaType: inlineImg.mediaType,
+      name: inlineImg.name || `attachment.${ext}`,
+    })
+    if (!ref || typeof ref.attachmentId !== 'string' || !ref.attachmentId) {
+      throw new Error('DSH attachments.saveImage() returned an invalid attachment reference.')
+    }
+    const resolvedName = ref.name || inlineImg.name
+    const attachment: DshAttachmentRef = {
+      attachmentId: ref.attachmentId,
+      mediaType: ref.mediaType ?? inlineImg.mediaType,
+      bytes: ref.bytes ?? buf.byteLength,
+      ...(typeof ref.width === 'number' ? { width: ref.width } : {}),
+      ...(typeof ref.height === 'number' ? { height: ref.height } : {}),
+      ...(resolvedName ? { name: resolvedName } : {}),
+    }
+    out.push({
+      type: 'image',
+      attachment,
+    })
+  }
+
+  return out
+}
+
 function appendStrongJsonSystemPrompt(
   existingSystem: string | undefined,
   jsonSchema?: Record<string, unknown>,
@@ -3306,6 +3394,7 @@ export interface CapabilityBridgeOptions {
   wsPollIntervalMs?: number
   liveActivity?: LiveActivityTracker
   helperManager?: HelperManager
+  fetchImpl?: typeof fetch
   onPendingNav?: (nav: PendingNavIntent) => void
   onHotkeyTriggered?: (payload: {
     bindingId: string
@@ -3340,6 +3429,7 @@ export class CapabilityBridge {
   private readonly permissions: PermissionManager
   private readonly liveActivity?: LiveActivityTracker
   private readonly helperManager?: HelperManager
+  private readonly fetchImpl?: typeof fetch
   private readonly llmQueue: AsyncConcurrencyQueue
   private readonly host: string
   private readonly requestedPort: number
@@ -3347,6 +3437,15 @@ export class CapabilityBridge {
   private readonly runtimeFilePath: string
   private readonly wsClients = new Set<WsClient>()
   private readonly wsAppWaiters = new Map<string, Set<() => void>>()
+  private readonly autoListenOptions = new Map<
+    string,
+    {
+      transcribe: boolean
+      includeAudio: boolean
+      language?: string
+      provider?: string
+    }
+  >()
   private readonly pendingUiCapabilities = new Map<
     string,
     {
@@ -3402,6 +3501,7 @@ export class CapabilityBridge {
     this.permissions = permissions
     this.liveActivity = options?.liveActivity
     this.helperManager = options?.helperManager
+    this.fetchImpl = options?.fetchImpl
     this.llmQueue = new AsyncConcurrencyQueue(registry.getLlmMaxConcurrency())
     this.host = options?.host ?? '127.0.0.1'
     this.requestedPort = options?.port ?? 0
@@ -4460,6 +4560,19 @@ export class CapabilityBridge {
         await controller.rename({ sessionId, title })
       } catch {
         // best-effort rename
+      }
+    }
+
+    if (opts.model && typeof controller.selectModel === 'function') {
+      try {
+        await controller.selectModel({
+          sessionId,
+          provider: opts.model.provider,
+          model: opts.model.model,
+          ...(opts.model.reasoningEffort ? { reasoningEffort: opts.model.reasoningEffort } : {}),
+        })
+      } catch {
+        // non-fatal best-effort model switch
       }
     }
 
@@ -7330,6 +7443,143 @@ export class CapabilityBridge {
               appId: targetAppId,
             })
           }
+        } else if (
+          (evType === 'mic-speech-start' ||
+            evType === 'mic-speech-end' ||
+            evType === 'mic-level' ||
+            evType === 'mic-error') &&
+          targetAppId
+        ) {
+          const eventName = evType.slice('mic-'.length) as
+            | 'speech-start'
+            | 'speech-end'
+            | 'level'
+            | 'error'
+          this.broadcastToApp(targetAppId, {
+            type: 'stt:auto-listen',
+            event: eventName,
+            appId: targetAppId,
+            ...(typeof body.listenId === 'string' ? { listenId: body.listenId } : {}),
+            ...(typeof body.level === 'number' ? { level: body.level } : {}),
+            ...(typeof body.speaking === 'boolean' ? { speaking: body.speaking } : {}),
+            ...(typeof body.durationMs === 'number' ? { durationMs: body.durationMs } : {}),
+            ...(typeof body.error === 'string' ? { error: body.error } : {}),
+            ...(typeof body.code === 'string' ? { code: body.code } : {}),
+            ts: typeof body.ts === 'number' ? body.ts : Date.now(),
+          })
+          this.sendJson(res, 200, { ok: true, type: evType, forwarded: true })
+          return
+        } else if (evType === 'mic-utterance' && targetAppId) {
+          const listenId = typeof body.listenId === 'string' ? body.listenId : undefined
+          const wavBase64 =
+            typeof body.wavBase64 === 'string'
+              ? body.wavBase64
+              : typeof body.audioBase64 === 'string'
+                ? body.audioBase64
+                : ''
+          const durationMs =
+            typeof body.durationMs === 'number' && Number.isFinite(body.durationMs)
+              ? body.durationMs
+              : 0
+          const ts = typeof body.ts === 'number' ? body.ts : Date.now()
+          const opts = this.autoListenOptions.get(targetAppId) ?? {
+            transcribe: true,
+            includeAudio: false,
+          }
+
+          // Respond immediately so Helper's webhook HTTP client is never blocked by STT latency.
+          this.sendJson(res, 200, { ok: true, type: evType, accepted: true })
+
+          void (async () => {
+            if (opts.transcribe === false) {
+              this.broadcastToApp(targetAppId, {
+                type: 'stt:auto-listen',
+                event: 'utterance',
+                appId: targetAppId,
+                ...(listenId ? { listenId } : {}),
+                text: '',
+                durationMs,
+                ts,
+                ...(wavBase64 ? { wavBase64 } : {}),
+              })
+              return
+            }
+
+            if (!wavBase64) {
+              this.broadcastToApp(targetAppId, {
+                type: 'stt:auto-listen',
+                event: 'utterance',
+                appId: targetAppId,
+                ...(listenId ? { listenId } : {}),
+                text: '',
+                durationMs,
+                ts,
+                error: 'Empty utterance audio payload.',
+              })
+              return
+            }
+
+            const speech = getHostService<DshSpeechController>(this.ctx, 'speechController')
+            if (!speech) {
+              this.broadcastToApp(targetAppId, {
+                type: 'stt:auto-listen',
+                event: 'utterance',
+                appId: targetAppId,
+                ...(listenId ? { listenId } : {}),
+                text: '',
+                durationMs,
+                ts,
+                ...(opts.includeAudio ? { wavBase64 } : {}),
+                error: 'DSH speechController (STT) is not available.',
+              })
+              return
+            }
+
+            const ac = new AbortController()
+            const timer = setTimeout(() => ac.abort(), 60_000)
+            if (typeof timer.unref === 'function') timer.unref()
+            try {
+              const tr = await speech.transcribe(
+                {
+                  audioBase64: wavBase64,
+                  ...(opts.language ? { language: opts.language } : {}),
+                  ...(opts.provider ? { provider: opts.provider } : {}),
+                },
+                ac.signal,
+              )
+              const text =
+                typeof tr?.text === 'string'
+                  ? tr.text
+                  : typeof tr?.transcript === 'string'
+                    ? tr.transcript
+                    : ''
+              this.broadcastToApp(targetAppId, {
+                type: 'stt:auto-listen',
+                event: 'utterance',
+                appId: targetAppId,
+                ...(listenId ? { listenId } : {}),
+                text,
+                durationMs,
+                ts,
+                ...(opts.includeAudio ? { wavBase64 } : {}),
+              })
+            } catch (err) {
+              this.broadcastToApp(targetAppId, {
+                type: 'stt:auto-listen',
+                event: 'utterance',
+                appId: targetAppId,
+                ...(listenId ? { listenId } : {}),
+                text: '',
+                durationMs,
+                ts,
+                ...(opts.includeAudio ? { wavBase64 } : {}),
+                error: err instanceof Error ? err.message : String(err),
+              })
+            } finally {
+              clearTimeout(timer)
+            }
+          })()
+          return
         }
 
         this.sendJson(res, 200, { ok: true, type: evType, handledAction })
@@ -7539,6 +7789,7 @@ export class CapabilityBridge {
       if (method === 'POST' && pathname === '/v1/dsh/delegate-session') {
         const body = await this.readJsonBody(req)
         try {
+          const parsedModel = parseModelSelection(body.model)
           const session = await this.delegateSessionForApp(appId, {
             title: typeof body.title === 'string' ? body.title : undefined,
             prompt: typeof body.prompt === 'string' ? body.prompt : '',
@@ -7548,6 +7799,7 @@ export class CapabilityBridge {
               body.preset === 'standard' || body.preset === 'minimal' || body.preset === 'ptc'
                 ? body.preset
                 : 'ptc',
+            ...(parsedModel ? { model: parsedModel } : {}),
             contextSummary:
               typeof body.contextSummary === 'string' ? body.contextSummary : undefined,
             metadata:
@@ -7635,7 +7887,7 @@ export class CapabilityBridge {
         if (!(await this.checkCapability(res, appId, 'agent', 'dsh.promptSession', 'Send prompt to DSH session'))) {
           return
         }
-        const body = await this.readJsonBody(req)
+        const body = await this.readJsonBody(req, MAX_LLM_BODY_BYTES)
         const targetSessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
         const rawText = typeof body.text === 'string' ? body.text.trim() : ''
         if (!targetSessionId) {
@@ -7694,13 +7946,25 @@ export class CapabilityBridge {
           }
         }
 
+        let finalizedContent: Array<{ type: string; text?: string; [key: string]: unknown }>
+        try {
+          finalizedContent = await materializePromptContentParts(this.ctx, content)
+        } catch (err) {
+          this.sendJson(res, 400, {
+            ok: false,
+            code: 'INVALID_ATTACHMENT',
+            error: err instanceof Error ? err.message : String(err),
+          })
+          return
+        }
+
         const mode: 'steer' | 'queue' = body.mode === 'steer' ? 'steer' : 'queue'
         try {
           await controller.prompt(
             {
               sessionId: targetSessionId,
               requestId: randomUUID(),
-              content,
+              content: finalizedContent,
               mode,
             },
             signal,
@@ -7711,6 +7975,86 @@ export class CapabilityBridge {
           this.sendJson(res, 500, {
             ok: false,
             code: 'PROMPT_FAILED',
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+        return
+      }
+
+      /* -------- DeepSeek Official Tool APIs (`/v1/ocr` & `/v1/search`) -------- */
+      if (method === 'POST' && pathname === '/v1/ocr') {
+        const body = await this.readJsonBody(req, MAX_WRITE_BODY_BYTES)
+        const appDir = this.registry.getAppDir(appId)
+        try {
+          const result = await runDeepSeekOcr(
+            this.ctx,
+            appDir,
+            {
+              filePath: typeof body.filePath === 'string' ? body.filePath : undefined,
+              base64: typeof body.base64 === 'string' ? body.base64 : undefined,
+              dataUrl: typeof body.dataUrl === 'string' ? body.dataUrl : undefined,
+              fileName: typeof body.fileName === 'string' ? body.fileName : undefined,
+              mimeType: typeof body.mimeType === 'string' ? body.mimeType : undefined,
+              purpose:
+                body.purpose !== undefined
+                  ? (body.purpose as 'text_recognition' | 'rich_layout_recognition')
+                  : undefined,
+              timeoutMs: typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined,
+            },
+            { signal, fetchImpl: this.fetchImpl },
+          )
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          if (err instanceof DeepSeekApiError) {
+            this.sendJson(res, err.status, {
+              ok: false,
+              code: err.code,
+              ...(err.upstreamStatus !== undefined ? { upstreamStatus: err.upstreamStatus } : {}),
+              error: err.message,
+            })
+            return
+          }
+          this.sendJson(res, 502, {
+            ok: false,
+            code: 'OCR_FAILED',
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+        return
+      }
+
+      if (method === 'POST' && pathname === '/v1/search') {
+        const body = await this.readJsonBody(req)
+        try {
+          const result = await runDeepSeekSearch(
+            this.ctx,
+            {
+              query: typeof body.query === 'string' ? body.query : undefined,
+              mode:
+                body.mode !== undefined
+                  ? (body.mode as 'text' | 'text_to_image' | 'image_to_image')
+                  : undefined,
+              imageUrl: typeof body.imageUrl === 'string' ? body.imageUrl : undefined,
+              maxResults: typeof body.maxResults === 'number' ? body.maxResults : undefined,
+              needContent: body.needContent === true,
+              timeoutMs: typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined,
+            },
+            { signal, fetchImpl: this.fetchImpl },
+          )
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          if (err instanceof DeepSeekApiError) {
+            this.sendJson(res, err.status, {
+              ok: false,
+              code: err.code,
+              ...(err.upstreamStatus !== undefined ? { upstreamStatus: err.upstreamStatus } : {}),
+              error: err.message,
+            })
+            return
+          }
+          this.sendJson(res, 502, {
+            ok: false,
+            code: 'SEARCH_FAILED',
             error: err instanceof Error ? err.message : String(err),
           })
         }
@@ -8650,7 +8994,7 @@ export class CapabilityBridge {
         }
 
         if (action === 'prompt' && method === 'POST') {
-          const body = await this.readJsonBody(req)
+          const body = await this.readJsonBody(req, MAX_LLM_BODY_BYTES)
           let content: Array<{ type: string; text?: string; [key: string]: unknown }> = []
           if (Array.isArray(body.content)) {
             content = [...(body.content as Array<{ type: string; text?: string }>)]
@@ -8673,6 +9017,15 @@ export class CapabilityBridge {
           }
           if (content.length === 0) {
             this.sendJson(res, 400, { ok: false, error: 'Prompt requires non-empty text, content, or attachments.' })
+            return
+          }
+          try {
+            content = await materializePromptContentParts(this.ctx, content)
+          } catch (err) {
+            this.sendJson(res, 400, {
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            })
             return
           }
           const requestId =
@@ -9474,6 +9827,150 @@ export class CapabilityBridge {
         try {
           const canceled = await this.helperManager.micCancel()
           this.sendJson(res, 200, canceled)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      /* -------- Helper Continuous Auto-Listen (`/v1/stt/auto-listen/*`) -------- */
+      if (pathname === '/v1/stt/auto-listen/start' && method === 'POST') {
+        if (
+          !(await this.checkCapability(
+            res,
+            appId,
+            'stt',
+            'stt.autoListenStart',
+            'Start Helper continuous auto-listen',
+          ))
+        ) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const transcribe = body.transcribe !== false
+        const includeAudio = body.includeAudio === true
+        const language =
+          typeof body.language === 'string' && body.language.trim()
+            ? body.language.trim()
+            : undefined
+        const provider =
+          typeof body.provider === 'string' && body.provider.trim()
+            ? body.provider.trim()
+            : undefined
+        this.autoListenOptions.set(appId, {
+          transcribe,
+          includeAudio,
+          ...(language ? { language } : {}),
+          ...(provider ? { provider } : {}),
+        })
+
+        const helperParams: Record<string, unknown> = { appId }
+        for (const key of [
+          'speechThreshold',
+          'vadThreshold',
+          'preRollMs',
+          'silenceMs',
+          'minSpeechMs',
+          'maxUtteranceMs',
+          'levelIntervalMs',
+        ]) {
+          if (typeof body[key] === 'number' && Number.isFinite(body[key])) {
+            helperParams[key] = body[key]
+          }
+        }
+        if (helperParams.speechThreshold === undefined && typeof helperParams.vadThreshold === 'number') {
+          helperParams.speechThreshold = helperParams.vadThreshold
+        }
+        if (typeof body.bargeIn === 'boolean') {
+          helperParams.bargeIn = body.bargeIn
+        }
+
+        try {
+          const started = await this.helperManager.startAutoListen(
+            helperParams as { appId: string; [key: string]: unknown },
+          )
+          this.sendJson(res, 200, { ok: true, ...started })
+        } catch (err) {
+          this.autoListenOptions.delete(appId)
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/stt/auto-listen/pause' && method === 'POST') {
+        if (
+          !(await this.checkCapability(
+            res,
+            appId,
+            'stt',
+            'stt.autoListenPause',
+            'Pause Helper continuous auto-listen',
+          ))
+        ) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const paused = await this.helperManager.pauseAutoListen()
+          this.sendJson(res, 200, { ok: true, ...paused })
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/stt/auto-listen/resume' && method === 'POST') {
+        if (
+          !(await this.checkCapability(
+            res,
+            appId,
+            'stt',
+            'stt.autoListenResume',
+            'Resume Helper continuous auto-listen',
+          ))
+        ) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const resumed = await this.helperManager.resumeAutoListen()
+          this.sendJson(res, 200, { ok: true, ...resumed })
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/stt/auto-listen/stop' && method === 'POST') {
+        if (
+          !(await this.checkCapability(
+            res,
+            appId,
+            'stt',
+            'stt.autoListenStop',
+            'Stop Helper continuous auto-listen',
+          ))
+        ) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        this.autoListenOptions.delete(appId)
+        try {
+          const stopped = await this.helperManager.stopAutoListen()
+          this.sendJson(res, 200, { ok: true, ...stopped })
         } catch (err) {
           this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
         }

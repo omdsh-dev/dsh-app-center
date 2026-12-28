@@ -134,6 +134,7 @@ export interface CapabilityBridgeOptions {
     wsPollIntervalMs?: number;
     liveActivity?: LiveActivityTracker;
     helperManager?: HelperManager;
+    fetchImpl?: typeof fetch;
     onPendingNav?: (nav: PendingNavIntent) => void;
     onHotkeyTriggered?: (payload: {
         bindingId: string;
@@ -156,6 +157,7 @@ export declare class CapabilityBridge {
     private readonly permissions;
     private readonly liveActivity?;
     private readonly helperManager?;
+    private readonly fetchImpl?;
     private readonly llmQueue;
     private readonly host;
     private readonly requestedPort;
@@ -163,6 +165,7 @@ export declare class CapabilityBridge {
     private readonly runtimeFilePath;
     private readonly wsClients;
     private readonly wsAppWaiters;
+    private readonly autoListenOptions;
     private readonly pendingUiCapabilities;
     private capabilitiesProvider;
     private readonly onPendingNav?;

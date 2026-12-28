@@ -118,6 +118,11 @@ function shortStableHash(input) {
   }
   return (h >>> 0).toString(36).padStart(7, "0").slice(0, 7);
 }
+var APP_CENTER_CALL_TOOL_NAME = "app_center_call";
+function buildAppSkillName(appId) {
+  const slug = String(appId || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/-+/g, "-");
+  return `dsh-app-${slug || "app"}`;
+}
 function buildDshToolName(appId, actionName) {
   const appPart = sanitizeToolToken(appId);
   const actionPart = sanitizeToolToken(actionName);
@@ -275,6 +280,7 @@ export {
   ALL_APP_CAPABILITIES,
   ALL_HOTKEY_INPUT_SOURCES,
   APP_CENTER_AUTO_VERIFY_STORAGE_KEY,
+  APP_CENTER_CALL_TOOL_NAME,
   APP_CENTER_MODE_STORAGE_KEY,
   APP_CENTER_ONBOARDING_VERSION_STORAGE_KEY,
   APP_CENTER_SKIP_VERIFY_STORAGE_KEY,
@@ -289,6 +295,7 @@ export {
   PRESET_ORDINARY_ID,
   PRESET_PROFESSIONAL_ID,
   SYSTEM_HOTKEY_APP_ID,
+  buildAppSkillName,
   buildDshToolName,
   buildSelfRuntimeToolName,
   deriveHasMainView,

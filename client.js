@@ -43,7 +43,7 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 var import_react42 = __toESM(require("react"), 1);
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/external.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand,
@@ -306,7 +306,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/index.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/index.js
 var core_exports2 = {};
 __export(core_exports2, {
   $ZodAny: () => $ZodAny,
@@ -623,7 +623,7 @@ __export(core_exports2, {
   withParser: () => withParser
 });
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/util.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -1479,7 +1479,7 @@ function constantCatch(value) {
   return fn;
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/core.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -1601,7 +1601,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/errors.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -1793,7 +1793,7 @@ function prettifyError(error62) {
   return lines.join("\n");
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/parse.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -1953,7 +1953,7 @@ var _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
 };
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync($ZodRealError);
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/regexes.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/regexes.js
 var regexes_exports = {};
 __export(regexes_exports, {
   anyString: () => anyString,
@@ -2125,7 +2125,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/checks.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a3;
   inst._zod ?? (inst._zod = {});
@@ -2601,7 +2601,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/doc.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -2642,14 +2642,14 @@ ${content.join("\n")}
   }
 };
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/versions.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/versions.js
 var version = {
   major: 4,
   minor: 6,
   patch: 6
 };
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/schemas.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a3;
   inst ?? (inst = {});
@@ -5091,7 +5091,7 @@ function handleRefineResult(result, payload, input2, inst) {
   }
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/memoizer.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -5368,7 +5368,7 @@ function isBackEdge(ctx, value) {
   return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/index.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/index.js
 var locales_exports = {};
 __export(locales_exports, {
   ar: () => ar_default,
@@ -5436,7 +5436,7 @@ __export(locales_exports, {
   zhTW: () => zh_TW_default
 });
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ar.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ar.js
 var error = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0641", verb: "\u0623\u0646 \u064A\u062D\u0648\u064A" },
@@ -5548,7 +5548,7 @@ function ar_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/az.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/az.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmal\u0131d\u0131r" },
@@ -5659,7 +5659,7 @@ function az_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/be.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -5828,7 +5828,7 @@ function be_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/bg.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/bg.js
 var error4 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0430", verb: "\u0434\u0430 \u0441\u044A\u0434\u044A\u0440\u0436\u0430" },
@@ -5954,7 +5954,7 @@ function bg_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/bn.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/bn.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "\u0985\u0995\u09CD\u09B7\u09B0", verb: "\u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7" },
@@ -6068,7 +6068,7 @@ function bn_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ca.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ca.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "car\xE0cters", verb: "contenir" },
@@ -6182,7 +6182,7 @@ function ca_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ckb.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ckb.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "\u067E\u06CC\u062A", verb: "\u0628\u06CE\u062A" },
@@ -6315,7 +6315,7 @@ function ckb_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/cs.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/cs.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "znak\u016F", verb: "m\xEDt" },
@@ -6432,7 +6432,7 @@ function cs_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/da.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/da.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -6553,7 +6553,7 @@ function da_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/de.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/de.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -6667,7 +6667,7 @@ function de_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/el.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/el.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "\u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2", verb: "\u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9" },
@@ -6780,7 +6780,7 @@ function el_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/en.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/en.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -6905,7 +6905,7 @@ function en_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/eo.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/eo.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -7020,7 +7020,7 @@ function eo_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/es.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/es.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -7157,7 +7157,7 @@ function es_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fa.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fa.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "\u06A9\u0627\u0631\u0627\u06A9\u062A\u0631", verb: "\u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F" },
@@ -7277,7 +7277,7 @@ function fa_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fi.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fi.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "merkki\xE4", subject: "merkkijonon" },
@@ -7395,7 +7395,7 @@ function fi_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fr.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fr.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -7525,7 +7525,7 @@ function fr_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fr-CA.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fr-CA.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -7638,7 +7638,7 @@ function fr_CA_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/gu.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/gu.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "\u0A85\u0A95\u0ACD\u0AB7\u0AB0", verb: "\u0AB9\u0ACB\u0AB5\u0ABE \u0A9C\u0ACB\u0A88\u0A8F" },
@@ -7752,7 +7752,7 @@ function gu_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/he.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/he.js
 var error20 = () => {
   const TypeNames = {
     string: { label: "\u05DE\u05D7\u05E8\u05D5\u05D6\u05EA", gender: "f" },
@@ -7954,7 +7954,7 @@ function he_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hi.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hi.js
 var error21 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F" },
@@ -8066,7 +8066,7 @@ function hi_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hr.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hr.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -8193,7 +8193,7 @@ function hr_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hu.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hu.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -8307,7 +8307,7 @@ function hu_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hy.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count, one, many) {
   return Math.abs(count) === 1 ? one : many;
 }
@@ -8466,7 +8466,7 @@ function hy_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/id.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/id.js
 var error25 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -8578,7 +8578,7 @@ function id_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/is.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/is.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "a\xF0 hafa" },
@@ -8693,7 +8693,7 @@ function is_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/it.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/it.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -8807,7 +8807,7 @@ function it_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ja.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ja.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "\u6587\u5B57", verb: "\u3067\u3042\u308B" },
@@ -8920,7 +8920,7 @@ function ja_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ka.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ka.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "\u10E1\u10D8\u10DB\u10D1\u10DD\u10DA\u10DD", verb: "\u10E3\u10DC\u10D3\u10D0 \u10E8\u10D4\u10D8\u10EA\u10D0\u10D5\u10D3\u10D4\u10E1" },
@@ -9038,7 +9038,7 @@ function ka_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/km.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/km.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "\u178F\u17BD\u17A2\u1780\u17D2\u179F\u179A", verb: "\u1782\u17BD\u179A\u1798\u17B6\u1793" },
@@ -9154,12 +9154,12 @@ function km_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/kh.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/kn.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/kn.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "\u0C85\u0C95\u0CCD\u0CB7\u0CB0\u0C97\u0CB3\u0CC1", verb: "\u0CB9\u0CCA\u0C82\u0CA6\u0CB2\u0CC1" },
@@ -9275,7 +9275,7 @@ function kn_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ko.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ko.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "\uBB38\uC790", verb: "to have" },
@@ -9392,7 +9392,7 @@ function ko_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/lt.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/lt.js
 var capitalizeFirstCharacter = (text) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
@@ -9600,7 +9600,7 @@ function lt_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/mk.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/mk.js
 var error34 = () => {
   const Sizable = {
     string: { unit: "\u0437\u043D\u0430\u0446\u0438", verb: "\u0434\u0430 \u0438\u043C\u0430\u0430\u0442" },
@@ -9715,7 +9715,7 @@ function mk_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ms.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ms.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -9828,7 +9828,7 @@ function ms_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ne.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ne.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0939\u0941\u0928\u0941\u092A\u0930\u094D\u091B" },
@@ -9940,7 +9940,7 @@ function ne_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/nl.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/nl.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -10056,7 +10056,7 @@ function nl_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/nn.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/nn.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "\xE5 ha" },
@@ -10170,7 +10170,7 @@ function nn_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/no.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/no.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "\xE5 ha" },
@@ -10284,7 +10284,7 @@ function no_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ota.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ota.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmal\u0131d\u0131r" },
@@ -10399,7 +10399,7 @@ function ota_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ps.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ps.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "\u062A\u0648\u06A9\u064A", verb: "\u0648\u0644\u0631\u064A" },
@@ -10519,7 +10519,7 @@ function ps_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pl.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pl.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "znak\xF3w", verb: "mie\u0107" },
@@ -10634,7 +10634,7 @@ function pl_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pt.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pt.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -10778,7 +10778,7 @@ function pt_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pt-BR.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pt-BR.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -10923,7 +10923,7 @@ function pt_BR_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ro.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ro.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "s\u0103 aib\u0103" },
@@ -11046,7 +11046,7 @@ function ro_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ru.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -11215,7 +11215,7 @@ function ru_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sk.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sk.js
 var error47 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "ma\u0165" },
@@ -11332,7 +11332,7 @@ function sk_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sl.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sl.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -11447,7 +11447,7 @@ function sl_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sv.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sv.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -11563,7 +11563,7 @@ function sv_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ta.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ta.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "\u0B8E\u0BB4\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BCD\u0B95\u0BB3\u0BCD", verb: "\u0B95\u0BCA\u0BA3\u0BCD\u0B9F\u0BBF\u0BB0\u0BC1\u0B95\u0BCD\u0B95 \u0BB5\u0BC7\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD" },
@@ -11679,7 +11679,7 @@ function ta_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tg.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tg.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "\u0430\u043B\u043E\u043C\u0430\u0442", verb: "\u0434\u043E\u0448\u0442\u0430 \u0431\u043E\u0448\u0430\u0434" },
@@ -11796,7 +11796,7 @@ function tg_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/th.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/th.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23", verb: "\u0E04\u0E27\u0E23\u0E21\u0E35" },
@@ -11912,7 +11912,7 @@ function th_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tk.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tk.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -12020,7 +12020,7 @@ function tk_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tr.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tr.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmal\u0131" },
@@ -12131,7 +12131,7 @@ function tr_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/uk.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/uk.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432", verb: "\u043C\u0430\u0442\u0438\u043C\u0435" },
@@ -12245,12 +12245,12 @@ function uk_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ua.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ur.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ur.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0648\u0641", verb: "\u06C1\u0648\u0646\u0627" },
@@ -12366,7 +12366,7 @@ function ur_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/uz.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/uz.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo\u2018lishi kerak" },
@@ -12480,7 +12480,7 @@ function uz_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/vi.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/vi.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "k\xFD t\u1EF1", verb: "c\xF3" },
@@ -12594,7 +12594,7 @@ function vi_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/zh-CN.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/zh-CN.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u7B26", verb: "\u5305\u542B" },
@@ -12709,7 +12709,7 @@ function zh_CN_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/zh-TW.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/zh-TW.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u5143", verb: "\u64C1\u6709" },
@@ -12822,7 +12822,7 @@ function zh_TW_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/yo.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/yo.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "\xE0mi", verb: "n\xED" },
@@ -12935,7 +12935,7 @@ function yo_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/registries.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/registries.js
 var _a2;
 var $output = /* @__PURE__ */ Symbol("ZodOutput");
 var $input = /* @__PURE__ */ Symbol("ZodInput");
@@ -12985,7 +12985,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/compile.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/compile.js
 var INVALID = Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
@@ -14595,7 +14595,7 @@ function generateTransformCheck(doc, ctx, schema, accessor) {
   return accessor;
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/api.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -15654,7 +15654,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/to-json-schema.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -16184,7 +16184,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
   return finalize(ctx, schema);
 };
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema-processors.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value) => {
   if (agg[key] === void 0 || value > agg[key])
     agg[key] = value;
@@ -16932,7 +16932,7 @@ function toJSONSchema(input2, params) {
   return finalize(ctx, input2);
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema-generator.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -17010,10 +17010,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema.js
 var json_schema_exports = {};
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/schemas.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/schemas.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -17194,7 +17194,7 @@ __export(schemas_exports2, {
   xor: () => xor
 });
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/checks.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/checks.js
 var checks_exports2 = {};
 __export(checks_exports2, {
   endsWith: () => _endsWith,
@@ -17229,7 +17229,7 @@ __export(checks_exports2, {
   uppercase: () => _uppercase
 });
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/errors.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key, make) {
   Object.defineProperty(proto, key, {
@@ -17275,7 +17275,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
   Parent: Error
 });
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/parse.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/parse.js
 var parse2 = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync2 = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse2 = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -17289,7 +17289,7 @@ var safeDecode2 = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync2 = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/schemas.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
     config(en_default());
@@ -18754,7 +18754,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/compat.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/compat.js
 var ZodIssueCode = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -18780,7 +18780,7 @@ var ZodFirstPartyTypeKind;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind2) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/iso.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -18805,7 +18805,7 @@ function duration2(params) {
   return _isoDuration(ZodISODuration, params);
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/from-json-schema.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/from-json-schema.js
 var z = {
   ...schemas_exports2,
   ...checks_exports2,
@@ -19538,7 +19538,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/visit.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/visit.js
 var RESOLVING = Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
@@ -19693,7 +19693,7 @@ function visit(schema, fnOrHandlers) {
   return run(schema);
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/deep-partial.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/deep-partial.js
 function deepPartial(schema) {
   return visit(schema, {
     object: (s) => s.partial(),
@@ -19705,7 +19705,7 @@ function deepPartial(schema) {
   });
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/in-out.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -19735,7 +19735,7 @@ function output(schema) {
   });
 }
 
-// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/coerce.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint3,
@@ -19760,7 +19760,7 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// node_modules/.pnpm/@deepseek-ai+dsh-typert-protocol@0.4.0-rc.1_@deepseek-ai+cordis@4.3.0_@deepseek-ai+dsh-_72de41e6001c700da15354b2118f44c1/node_modules/@deepseek-ai/dsh-typert-protocol/lib/types/remote-info.js
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/@deepseek-ai+dsh-typert-protocol@0.4.0-rc.1_@deepseek-ai+cordis@4.3.0_@deepseek-ai+dsh-_72de41e6001c700da15354b2118f44c1/node_modules/@deepseek-ai/dsh-typert-protocol/lib/types/remote-info.js
 function createTypertRemoteInfo(spec, zod) {
   return new RemoteInfo(spec, zod);
 }
@@ -20087,7 +20087,8 @@ var ExposedCapabilityInfoSchema = external_exports.object({
   inputSchema: external_exports.record(external_exports.string(), external_exports.unknown()),
   outputSchema: external_exports.record(external_exports.string(), external_exports.unknown()).optional(),
   exposure: ActionExposureFlagsSchema,
-  dshToolName: external_exports.string().optional().describe("Registered DSH Agent tool name when allowDsh is enabled."),
+  dshSkillName: external_exports.string().optional().describe("Dynamic DSH Skill name (dsh-app-<appId>) exposing this app\u2019s capabilities."),
+  dshToolName: external_exports.string().optional().describe("Universal DSH tool name (app_center_call) when allowDsh is enabled."),
   exposeToSelfRuntime: external_exports.boolean().optional().describe("True when exposed as a scoped tool to the owning app\u2019s own runtime sessions."),
   runtimeToolName: external_exports.string().optional().describe("Scoped self-runtime tool name when exposeToSelfRuntime is enabled."),
   uiContexts: external_exports.array(AppProvidedActionUiContextSchema).optional().describe("Contextual UI surfaces where this capability is presented."),
@@ -21457,16 +21458,16 @@ var import_react6 = require("react");
 // src/client/AppSettingsForm.tsx
 var import_react5 = require("react");
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 var import_react3 = require("react");
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
 var toKebabCase = (value) => {
   if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) return value;
   return (value.match(/\d+[xX]\d+|[A-Z]?[a-z]+|[A-Z]|\d+/g) ?? []).join("-").toLowerCase();
 };
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
 function toLucideIconData(iconName, iconNode, aliases = []) {
   if (iconNode == null) {
     throw new Error("[lucide]: iconNode is required when icon name is used");
@@ -21479,7 +21480,7 @@ function toLucideIconData(iconName, iconNode, aliases = []) {
   };
 }
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
 var toCamelCase = (string4) => {
   let out = "";
   let upperNext = false;
@@ -21498,16 +21499,16 @@ var toCamelCase = (string4) => {
   return out;
 };
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
 var toPascalCase = (string4) => {
   const camelCase = toCamelCase(string4);
   return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
 };
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/Icon.mjs
 var import_react2 = require("react");
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
 var mergeClasses = (...classes) => {
   const tokens = /* @__PURE__ */ new Set();
   for (const cls of classes) {
@@ -21519,7 +21520,7 @@ var mergeClasses = (...classes) => {
   return [...tokens].join(" ");
 };
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
 var defaultAttributes = {
   xmlns: "http://www.w3.org/2000/svg",
   width: 24,
@@ -21532,7 +21533,7 @@ var defaultAttributes = {
   "stroke-linejoin": "round"
 };
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
 function isDefined(value) {
   return value !== null && value !== void 0;
 }
@@ -21589,7 +21590,7 @@ function buildLucideIconNode(icon, params = {}) {
   ];
 }
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
 function buildLucideIconForReact(icon, params = {}) {
   return buildLucideIconNode(icon, {
     ...params,
@@ -21604,7 +21605,7 @@ function buildLucideIconForReact(icon, params = {}) {
   });
 }
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
 var hasA11yProp = (props) => {
   if (props == null || typeof props !== "object") {
     return false;
@@ -21617,12 +21618,12 @@ var hasA11yProp = (props) => {
   return false;
 };
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/context.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/context.mjs
 var import_react = require("react");
 var LucideContext = (0, import_react.createContext)({});
 var useLucideContext = () => (0, import_react.useContext)(LucideContext);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/Icon.mjs
 var Icon = (0, import_react2.forwardRef)(
   ({
     color,
@@ -21676,7 +21677,7 @@ var Icon = (0, import_react2.forwardRef)(
   }
 );
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   const iconData = typeof iconDataOrName === "string" ? toLucideIconData(iconDataOrName, iconNode, aliases) : iconDataOrName;
   const Component = (0, import_react3.forwardRef)(
@@ -21693,7 +21694,7 @@ function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   return Component;
 }
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/app-window.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/app-window.mjs
 var __iconData = {
   name: "app-window",
   size: 24,
@@ -21707,7 +21708,7 @@ var __iconData = {
 __iconData.node;
 var AppWindow = createLucideIcon(__iconData);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/archive.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/archive.mjs
 var __iconData2 = {
   name: "archive",
   size: 24,
@@ -21720,7 +21721,7 @@ var __iconData2 = {
 __iconData2.node;
 var Archive = createLucideIcon(__iconData2);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/arrow-down.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/arrow-down.mjs
 var __iconData3 = {
   name: "arrow-down",
   size: 24,
@@ -21732,7 +21733,7 @@ var __iconData3 = {
 __iconData3.node;
 var ArrowDown = createLucideIcon(__iconData3);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/arrow-left-right.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/arrow-left-right.mjs
 var __iconData4 = {
   name: "arrow-left-right",
   size: 24,
@@ -21746,7 +21747,7 @@ var __iconData4 = {
 __iconData4.node;
 var ArrowLeftRight = createLucideIcon(__iconData4);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/arrow-left.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/arrow-left.mjs
 var __iconData5 = {
   name: "arrow-left",
   size: 24,
@@ -21758,7 +21759,7 @@ var __iconData5 = {
 __iconData5.node;
 var ArrowLeft = createLucideIcon(__iconData5);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/arrow-up.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/arrow-up.mjs
 var __iconData6 = {
   name: "arrow-up",
   size: 24,
@@ -21770,7 +21771,7 @@ var __iconData6 = {
 __iconData6.node;
 var ArrowUp = createLucideIcon(__iconData6);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/box.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/box.mjs
 var __iconData7 = {
   name: "box",
   size: 24,
@@ -21789,7 +21790,7 @@ var __iconData7 = {
 __iconData7.node;
 var Box = createLucideIcon(__iconData7);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/check.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/check.mjs
 var __iconData8 = {
   name: "check",
   size: 24,
@@ -21798,7 +21799,7 @@ var __iconData8 = {
 __iconData8.node;
 var Check = createLucideIcon(__iconData8);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
 var __iconData9 = {
   name: "chevron-down",
   size: 24,
@@ -21807,7 +21808,7 @@ var __iconData9 = {
 __iconData9.node;
 var ChevronDown = createLucideIcon(__iconData9);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
 var __iconData10 = {
   name: "chevron-right",
   size: 24,
@@ -21816,7 +21817,7 @@ var __iconData10 = {
 __iconData10.node;
 var ChevronRight = createLucideIcon(__iconData10);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/circle-arrow-up.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/circle-arrow-up.mjs
 var __iconData11 = {
   name: "circle-arrow-up",
   size: 24,
@@ -21830,7 +21831,7 @@ var __iconData11 = {
 __iconData11.node;
 var CircleArrowUp = createLucideIcon(__iconData11);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/clipboard.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/clipboard.mjs
 var __iconData12 = {
   name: "clipboard",
   size: 24,
@@ -21848,7 +21849,7 @@ var __iconData12 = {
 __iconData12.node;
 var Clipboard = createLucideIcon(__iconData12);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/crop.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/crop.mjs
 var __iconData13 = {
   name: "crop",
   size: 24,
@@ -21860,7 +21861,7 @@ var __iconData13 = {
 __iconData13.node;
 var Crop = createLucideIcon(__iconData13);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/download.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/download.mjs
 var __iconData14 = {
   name: "download",
   size: 24,
@@ -21873,7 +21874,7 @@ var __iconData14 = {
 __iconData14.node;
 var Download = createLucideIcon(__iconData14);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
 var __iconData15 = {
   name: "ellipsis",
   size: 24,
@@ -21887,7 +21888,7 @@ var __iconData15 = {
 __iconData15.node;
 var Ellipsis = createLucideIcon(__iconData15);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/external-link.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/external-link.mjs
 var __iconData16 = {
   name: "external-link",
   size: 24,
@@ -21900,7 +21901,7 @@ var __iconData16 = {
 __iconData16.node;
 var ExternalLink = createLucideIcon(__iconData16);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/folder.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/folder.mjs
 var __iconData17 = {
   name: "folder",
   size: 24,
@@ -21917,7 +21918,7 @@ var __iconData17 = {
 __iconData17.node;
 var Folder = createLucideIcon(__iconData17);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/git-merge.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/git-merge.mjs
 var __iconData18 = {
   name: "git-merge",
   size: 24,
@@ -21930,7 +21931,7 @@ var __iconData18 = {
 __iconData18.node;
 var GitMerge = createLucideIcon(__iconData18);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/globe.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/globe.mjs
 var __iconData19 = {
   name: "globe",
   size: 24,
@@ -21943,7 +21944,7 @@ var __iconData19 = {
 __iconData19.node;
 var Globe = createLucideIcon(__iconData19);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/keyboard.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/keyboard.mjs
 var __iconData20 = {
   name: "keyboard",
   size: 24,
@@ -21962,7 +21963,7 @@ var __iconData20 = {
 __iconData20.node;
 var Keyboard = createLucideIcon(__iconData20);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/layers.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/layers.mjs
 var __iconData21 = {
   name: "layers",
   size: 24,
@@ -21994,7 +21995,7 @@ var __iconData21 = {
 __iconData21.node;
 var Layers = createLucideIcon(__iconData21);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/layout-grid.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/layout-grid.mjs
 var __iconData22 = {
   name: "layout-grid",
   size: 24,
@@ -22008,7 +22009,7 @@ var __iconData22 = {
 __iconData22.node;
 var LayoutGrid = createLucideIcon(__iconData22);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/maximize-2.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/maximize-2.mjs
 var __iconData23 = {
   name: "maximize-2",
   size: 24,
@@ -22022,7 +22023,7 @@ var __iconData23 = {
 __iconData23.node;
 var Maximize2 = createLucideIcon(__iconData23);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/message-square.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/message-square.mjs
 var __iconData24 = {
   name: "message-square",
   size: 24,
@@ -22039,7 +22040,7 @@ var __iconData24 = {
 __iconData24.node;
 var MessageSquare = createLucideIcon(__iconData24);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/mic.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/mic.mjs
 var __iconData25 = {
   name: "mic",
   size: 24,
@@ -22052,7 +22053,7 @@ var __iconData25 = {
 __iconData25.node;
 var Mic = createLucideIcon(__iconData25);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/monitor.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/monitor.mjs
 var __iconData26 = {
   name: "monitor",
   size: 24,
@@ -22065,7 +22066,7 @@ var __iconData26 = {
 __iconData26.node;
 var Monitor = createLucideIcon(__iconData26);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/package.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/package.mjs
 var __iconData27 = {
   name: "package",
   size: 24,
@@ -22085,7 +22086,7 @@ var __iconData27 = {
 __iconData27.node;
 var Package = createLucideIcon(__iconData27);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/panel-left.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/panel-left.mjs
 var __iconData28 = {
   name: "panel-left",
   size: 24,
@@ -22098,7 +22099,7 @@ var __iconData28 = {
 __iconData28.node;
 var PanelLeft = createLucideIcon(__iconData28);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/pause.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/pause.mjs
 var __iconData29 = {
   name: "pause",
   size: 24,
@@ -22110,7 +22111,7 @@ var __iconData29 = {
 __iconData29.node;
 var Pause = createLucideIcon(__iconData29);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/pencil.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/pencil.mjs
 var __iconData30 = {
   name: "pencil",
   size: 24,
@@ -22128,7 +22129,7 @@ var __iconData30 = {
 __iconData30.node;
 var Pencil = createLucideIcon(__iconData30);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/person-wheelchair-mobility.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/person-wheelchair-mobility.mjs
 var __iconData31 = {
   name: "person-wheelchair-mobility",
   size: 24,
@@ -22150,7 +22151,7 @@ var __iconData31 = {
 __iconData31.node;
 var PersonWheelchairMobility = createLucideIcon(__iconData31);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/picture-in-picture-2.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/picture-in-picture-2.mjs
 var __iconData32 = {
   name: "picture-in-picture-2",
   size: 24,
@@ -22162,7 +22163,7 @@ var __iconData32 = {
 __iconData32.node;
 var PictureInPicture2 = createLucideIcon(__iconData32);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/play.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/play.mjs
 var __iconData33 = {
   name: "play",
   size: 24,
@@ -22179,7 +22180,7 @@ var __iconData33 = {
 __iconData33.node;
 var Play = createLucideIcon(__iconData33);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/plug.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/plug.mjs
 var __iconData34 = {
   name: "plug",
   size: 24,
@@ -22196,7 +22197,7 @@ var __iconData34 = {
 __iconData34.node;
 var Plug = createLucideIcon(__iconData34);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/plus.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/plus.mjs
 var __iconData35 = {
   name: "plus",
   size: 24,
@@ -22208,7 +22209,7 @@ var __iconData35 = {
 __iconData35.node;
 var Plus = createLucideIcon(__iconData35);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
 var __iconData36 = {
   name: "refresh-cw",
   size: 24,
@@ -22222,7 +22223,7 @@ var __iconData36 = {
 __iconData36.node;
 var RefreshCw = createLucideIcon(__iconData36);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/rotate-ccw.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/rotate-ccw.mjs
 var __iconData37 = {
   name: "rotate-ccw",
   size: 24,
@@ -22234,7 +22235,7 @@ var __iconData37 = {
 __iconData37.node;
 var RotateCcw = createLucideIcon(__iconData37);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/search.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/search.mjs
 var __iconData38 = {
   name: "search",
   size: 24,
@@ -22246,7 +22247,7 @@ var __iconData38 = {
 __iconData38.node;
 var Search = createLucideIcon(__iconData38);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/settings-2.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/settings-2.mjs
 var __iconData39 = {
   name: "settings-2",
   size: 24,
@@ -22260,7 +22261,7 @@ var __iconData39 = {
 __iconData39.node;
 var Settings2 = createLucideIcon(__iconData39);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/settings.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/settings.mjs
 var __iconData40 = {
   name: "settings",
   size: 24,
@@ -22278,7 +22279,7 @@ var __iconData40 = {
 __iconData40.node;
 var Settings = createLucideIcon(__iconData40);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/shield-check.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/shield-check.mjs
 var __iconData41 = {
   name: "shield-check",
   size: 24,
@@ -22296,7 +22297,7 @@ var __iconData41 = {
 __iconData41.node;
 var ShieldCheck = createLucideIcon(__iconData41);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/shield-exclamation-point.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/shield-exclamation-point.mjs
 var __iconData42 = {
   name: "shield-exclamation-point",
   size: 24,
@@ -22316,7 +22317,7 @@ var __iconData42 = {
 __iconData42.node;
 var ShieldExclamationPoint = createLucideIcon(__iconData42);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/sliders-horizontal.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/sliders-horizontal.mjs
 var __iconData43 = {
   name: "sliders-horizontal",
   size: 24,
@@ -22335,7 +22336,7 @@ var __iconData43 = {
 __iconData43.node;
 var SlidersHorizontal = createLucideIcon(__iconData43);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
 var __iconData44 = {
   name: "sparkles",
   size: 24,
@@ -22356,7 +22357,7 @@ var __iconData44 = {
 __iconData44.node;
 var Sparkles = createLucideIcon(__iconData44);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/square-dashed-text.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/square-dashed-text.mjs
 var __iconData45 = {
   name: "square-dashed-text",
   size: 24,
@@ -22382,7 +22383,7 @@ var __iconData45 = {
 __iconData45.node;
 var SquareDashedText = createLucideIcon(__iconData45);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/square.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/square.mjs
 var __iconData46 = {
   name: "square",
   size: 24,
@@ -22391,7 +22392,7 @@ var __iconData46 = {
 __iconData46.node;
 var Square = createLucideIcon(__iconData46);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/terminal.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/terminal.mjs
 var __iconData47 = {
   name: "terminal",
   size: 24,
@@ -22403,7 +22404,7 @@ var __iconData47 = {
 __iconData47.node;
 var Terminal = createLucideIcon(__iconData47);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/trash.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/trash.mjs
 var __iconData48 = {
   name: "trash",
   size: 24,
@@ -22419,7 +22420,7 @@ var __iconData48 = {
 __iconData48.node;
 var Trash = createLucideIcon(__iconData48);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
 var __iconData49 = {
   name: "triangle-exclamation-point",
   size: 24,
@@ -22439,7 +22440,7 @@ var __iconData49 = {
 __iconData49.node;
 var TriangleExclamationPoint = createLucideIcon(__iconData49);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/upload.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/upload.mjs
 var __iconData50 = {
   name: "upload",
   size: 24,
@@ -22452,7 +22453,7 @@ var __iconData50 = {
 __iconData50.node;
 var Upload = createLucideIcon(__iconData50);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/wand-sparkles.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/wand-sparkles.mjs
 var __iconData51 = {
   name: "wand-sparkles",
   size: 24,
@@ -22477,7 +22478,7 @@ var __iconData51 = {
 __iconData51.node;
 var WandSparkles = createLucideIcon(__iconData51);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/workflow.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/workflow.mjs
 var __iconData52 = {
   name: "workflow",
   size: 24,
@@ -22490,7 +22491,7 @@ var __iconData52 = {
 __iconData52.node;
 var Workflow = createLucideIcon(__iconData52);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/x.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/x.mjs
 var __iconData53 = {
   name: "x",
   size: 24,
@@ -22502,7 +22503,7 @@ var __iconData53 = {
 __iconData53.node;
 var X = createLucideIcon(__iconData53);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/zap.mjs
+// ../../../../../Code/dsh-app-center/node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/zap.mjs
 var __iconData54 = {
   name: "zap",
   size: 24,
@@ -23500,9 +23501,9 @@ var zh = {
   detailCapAudienceNone: "\u672A\u5F00\u653E",
   detailInteropAllowOtherApps: "\u5141\u8BB8\u5176\u4ED6\u5E94\u7528\u8C03\u7528",
   detailInteropAllowDsh: "\u5141\u8BB8 DSH \u5BF9\u8BDD\u8C03\u7528",
-  detailInteropAllowDshHint: "\u5F00\u542F\u540E\u53EF\u5728 DSH \u4E3B\u5BF9\u8BDD\u4E2D\u76F4\u63A5\u8BA9 AI \u8C03\u7528\u6B64\u529F\u80FD",
+  detailInteropAllowDshHint: "\u5F00\u542F\u540E\u901A\u8FC7\u52A8\u6001 Skill \u4E0E\u7EDF\u4E00\u5DE5\u5177 app_center_call \u4F9B DSH \u4E3B\u5BF9\u8BDD\u6309\u9700\u8C03\u7528",
   detailInteropAllowPlugins: "\u5141\u8BB8\u5176\u4ED6\u63D2\u4EF6\u8C03\u7528",
-  detailInteropDshToolLabel: "DSH \u5DE5\u5177\u540D\uFF1A{name}",
+  detailInteropDshToolLabel: "Skill\uFF1A{skill} \xB7 {tool}",
   detailInteropOutboundTitle: "\u6B64\u5E94\u7528\u53EF\u4EE5\u8C03\u7528\u4EC0\u4E48",
   detailInteropCallOtherAppsTitle: "\u8C03\u7528\u5176\u4ED6\u5E94\u7528\u7684\u529F\u80FD",
   detailInteropCallOtherAppsDesc: "\u5141\u8BB8\u6B64\u5E94\u7528\u8C03\u7528\u4F60\u5B89\u88C5\u7684\u5176\u4ED6\u5E94\u7528\u6240\u63D0\u4F9B\u7684\u529F\u80FD\u3002",
@@ -24376,9 +24377,9 @@ var en = {
   detailCapAudienceNone: "Private",
   detailInteropAllowOtherApps: "Allow other apps",
   detailInteropAllowDsh: "Allow DSH Chat",
-  detailInteropAllowDshHint: "Lets DSH main chat call this feature directly on your behalf",
+  detailInteropAllowDshHint: "Exposes this feature to DSH main chat via a dynamic Skill and the universal app_center_call tool",
   detailInteropAllowPlugins: "Allow other plugins",
-  detailInteropDshToolLabel: "DSH Tool: {name}",
+  detailInteropDshToolLabel: "Skill: {skill} \xB7 {tool}",
   detailInteropOutboundTitle: "What This App Can Call",
   detailInteropCallOtherAppsTitle: "Call other apps",
   detailInteropCallOtherAppsDesc: "Allow this app to use features provided by other installed apps.",
@@ -48946,13 +48947,14 @@ function AppDetail({
                           showSchemaDetails && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-interop-schema-panel", children: [
                             /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-cap-name-row", children: [
                               /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-mono", children: cap.action }),
-                              flags.allowDsh && cap.dshToolName && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                              flags.allowDsh && (cap.dshSkillName || cap.dshToolName) && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
                                 "span",
                                 {
                                   className: "dsh-app-center-pill dsh-app-center-mono",
                                   "data-tone": "business",
                                   children: formatText(t, "detailInteropDshToolLabel", {
-                                    name: cap.dshToolName
+                                    skill: cap.dshSkillName || `dsh-app-${cap.appId}`,
+                                    tool: cap.dshToolName || "app_center_call"
                                   })
                                 }
                               ),
@@ -49389,13 +49391,14 @@ function AppDetail({
                       }
                     ),
                     /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-pill", children: cap.readOnly ? t("detailCapabilityReadOnly") : t("detailCapabilityMutating") }),
-                    cap.exposure.allowDsh && cap.dshToolName && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                    cap.exposure.allowDsh && (cap.dshSkillName || cap.dshToolName) && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
                       "span",
                       {
                         className: "dsh-app-center-pill dsh-app-center-mono",
                         "data-tone": "business",
                         children: formatText(t, "detailInteropDshToolLabel", {
-                          name: cap.dshToolName
+                          skill: cap.dshSkillName || `dsh-app-${cap.appId}`,
+                          tool: cap.dshToolName || "app_center_call"
                         })
                       }
                     )

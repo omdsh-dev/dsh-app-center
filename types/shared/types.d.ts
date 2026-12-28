@@ -371,6 +371,9 @@ export interface ExposedCapabilityInfo {
     inputSchema: Record<string, unknown>;
     outputSchema?: Record<string, unknown>;
     exposure: ActionExposureFlags;
+    /** Dynamic DSH Skill name (`dsh-app-<appId>`) exposing this app's callable actions. */
+    dshSkillName?: string;
+    /** Universal DSH tool name (`app_center_call`) when `exposure.allowDsh` is enabled. */
     dshToolName?: string;
     exposeToSelfRuntime?: boolean;
     runtimeToolName?: string;
@@ -1366,6 +1369,12 @@ export declare function resolveDisplayMode(manifest: Pick<AppManifestV2, 'displa
 export declare function normalizeCapabilities(input?: Partial<AppCapabilities> | null): AppCapabilities;
 export declare const DEFAULT_ACTION_EXPOSURE: Readonly<ActionExposureFlags>;
 export declare function resolveActionExposure(action: Pick<AppProvidedAction, 'allowOtherApps' | 'allowDsh' | 'allowPlugins'>, override?: ActionExposurePatch | null): ActionExposureFlags;
+export declare const APP_CENTER_CALL_TOOL_NAME = "app_center_call";
+/**
+ * Builds a deterministic, valid kebab-case DSH Skill name (`dsh-app-<slug>`)
+ * matching `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`.
+ */
+export declare function buildAppSkillName(appId: string): string;
 /**
  * Builds a deterministic DSH Agent tool name matching `[a-zA-Z0-9_-]+` (max 64 chars).
  */

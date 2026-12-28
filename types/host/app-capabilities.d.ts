@@ -1,13 +1,17 @@
-import { type AppCapabilityCatalogEntry, type CapabilityInvokeOptions, type CapabilityInvokeResult, type DelegatedSessionInfo, type ExposedCapabilityInfo, type ResolvedAppCapabilityPolicy, type UpdateCapabilityPolicyRequest } from '../shared/types.js';
+import { APP_CENTER_CALL_TOOL_NAME, buildAppSkillName, type AppCapabilityCatalogEntry, type CapabilityInvokeOptions, type CapabilityInvokeResult, type DelegatedSessionInfo, type ExposedCapabilityInfo, type ModelSelectionChoice, type ResolvedAppCapabilityPolicy, type UpdateCapabilityPolicyRequest } from '../shared/types.js';
 import type { AppRegistry } from './registry.js';
 import { type DshHostContext } from './types-dsh.js';
 export declare const DELEGATE_TO_DSH_TOOL_NAME = "delegate_to_dsh";
+export declare const APP_CENTER_SKILLS_PROVIDER_NAME = "dsh-app-center-apps";
+export declare const APP_CENTER_SKILL_RANK = 550;
+export { APP_CENTER_CALL_TOOL_NAME, buildAppSkillName };
 export interface DelegateSessionInput {
     title?: string;
     prompt: string;
     cwd?: string;
     createDir?: boolean;
     preset?: 'ptc' | 'standard' | 'minimal';
+    model?: ModelSelectionChoice;
     contextSummary?: string;
     metadata?: Record<string, unknown>;
     autoOpen?: boolean;
@@ -60,15 +64,34 @@ export declare class AppCapabilitiesManager {
     private readonly registry;
     private readonly bridge;
     private readonly options;
-    private readonly registeredDshTools;
     private readonly selfRuntimeToolsCache;
+    private readonly universalCallTool;
     private activeToolsService;
+    private activeSkillsService;
+    private skillProviderControl;
+    private disposeSkillProvider;
+    private disposeUniversalCallInclusion;
+    private disposeUniversalCallRegistration;
     private disposeDelegateInclusion;
     private disposeSelfRuntimeInclusion;
     private disposed;
     constructor(options: AppCapabilitiesManagerOptions);
     private bindToolsService;
     private detachToolsService;
+    private bindSkillsService;
+    private detachSkillsService;
+    private invalidateSkillsCatalog;
+    private getSkillCallableActions;
+    private listAppSkillCandidates;
+    private getAppSkillDefinition;
+    /** Lists currently exposed dynamic Skill names (for diagnostics & tests). */
+    listRegisteredSkillNames(): string[];
+    private hasAnyDshEnabledAction;
+    private hasAnySkillCallableAction;
+    private canScopeUseUniversalCall;
+    private buildUniversalCallTool;
+    private registerUniversalCallTool;
+    private syncUniversalCallFallbackRegistration;
     private resolveRuntimeAppIdFromScope;
     private resolveDelegationAppIdFromScope;
     private buildDelegateToDshTool;
@@ -79,11 +102,7 @@ export declare class AppCapabilitiesManager {
     private getSelfRuntimeToolsForApp;
     private invalidateSelfRuntimeToolsCache;
     private registerSelfRuntimeToolsInclusion;
-    private buildCapabilityDshTool;
-    private disposeDshToolsForApp;
-    private syncDshToolsForApp;
-    private syncAllDshTools;
-    /** Returns the currently registered DSH tool names (for diagnostics & tests). */
+    /** Returns the currently active universal DSH tool names (for diagnostics & tests). */
     listRegisteredDshToolNames(): string[];
     syncAll(): Promise<void>;
     syncApp(appId: string, emitEvent?: boolean): Promise<void>;
