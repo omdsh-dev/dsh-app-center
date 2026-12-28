@@ -31,7 +31,7 @@ DSH Desktop (macOS)
 │  │  ├─ AppCapabilitiesManager    src/host/app-capabilities.ts：Skill 渐进式能力暴露（ctx.skills.registerProvider `dsh-app-center-apps` → `dsh-app-<appId>` + 单一通用工具 `app_center_call`）、策略治理、作用域隔离 `delegate_to_dsh` 与精选 `exposeToSelfRuntime`，以及 headless 隔离 Node 子进程 / ui-rpc WS 执行器
 │  │  ├─ DeepSeek Standalone APIs  src/host/deepseek-api.ts：复用 DSH `llm-deepseek` 凭据调用 `/v1/tools/ocr` 与 `/v1/tools/search`（text 模式自动降级 `ctx.web.search`）
 │  │  ├─ HelperManager / AppRegistry / AppInstaller / BuiltinsCatalog / PluginSync / PermissionManager / Packager
-│  │  └─ CapabilityBridge          127.0.0.1:0 HTTP (/v1/* + /v1/ocr + /v1/search + /v1/settings + /v1/stt/auto-listen/* + /v1/llm/* + /v1/capabilities/* + /v1/dsh/* + /v1/capture/* + /v1/screenshot-actions/* + /v1/hotkey-runner/* + /v1/floating/* + /v1/system/* + /v1/net/fetch) + WS (/ws 含 stt:auto-listen / dsh:timeline-update / capability:invoke·result 帧)
+│  │  └─ CapabilityBridge          127.0.0.1:0 HTTP (/v1/* + /v1/ocr + /v1/ocr/local + /v1/search + /v1/settings + /v1/stt/auto-listen/* + /v1/llm/* + /v1/capabilities/* + /v1/dsh/* + /v1/capture/* + /v1/screenshot-actions/* + /v1/hotkey-runner/* + /v1/floating/* + /v1/system/* + /v1/net/fetch) + WS (/ws 含 stt:auto-listen / dsh:timeline-update / capability:invoke·result 帧)
 │  └─ client.js (src/client/) + build-panel.js + hotkey-runner.js + app-plugin-client.js
 │     ├─ Typert Remote + watchEvents 实时推送流 + dsh-client-store + 8 个开放槽位 + plugins.row.config / plugins.bundle.config + SlotFactory 'app-center.embedded-app'
 │     ├─ 统一 44px 单行顶栏握手（dsh-topbar-ready + hostRightInset）+ 2-Tab 首页 + 4-Tab 详情（含声明式 settings 与 CUA 直显开关）+ Onboarding v4 + lucide-react 图标
@@ -74,7 +74,7 @@ DSH Desktop (macOS)
 
 1. **DeepSeek 独立工具代理（`src/host/deepseek-api.ts`）**：
    - 自动从 `ctx.settings.get('llm-deepseek')`、`ctx.credentials.resolve/get` 与环境变量解析 DeepSeek `apiKey` 和 `baseURL`。
-   - **`POST /v1/ocr`（`DSHApp.ocr.recognize`）**：支持 `<appDir>` / 已授权 `filePath`、`dataUrl` 或 `base64`（上限 50 MiB），转发至 DeepSeek `/v1/tools/ocr`（`purpose: 'text_recognition' | 'rich_layout_recognition'`），原生直通 PDF/DOC/DOCX/PPT/PPTX/图片，自动处理前导流式保活空白并返回归一化 `{ ok, id, purpose, pageCount, pages, fullText, usage }`。
+   - **`POST /v1/ocr`（`DSHApp.ocr.recognize`）与 `POST /v1/ocr/local`（`DSHApp.ocr.recognizeLocal`）**：`/v1/ocr/local` 经 Helper 原生 Apple Vision（`POST /helper/ocr/apple`）提供毫秒级离线图像文字识别（支持围栏校验后的 `filePath`、`dataUrl` 或 `base64`）；`/v1/ocr` 默认转发 DeepSeek `/v1/tools/ocr`（原生直通 PDF/DOC/DOCX/PPT/PPTX/图片，支持 `engine: 'deepseek' | 'apple' | 'auto'`，其中 `'auto'` 对图片优先 Apple Vision 并在空文本/不可用时自动回退 DeepSeek）。
    - **`POST /v1/search`（`DSHApp.search.web`）**：转发至 DeepSeek `/v1/tools/search`（`mode: 'text' | 'text_to_image' | 'image_to_image'`）；当 `mode === 'text'` 遇凭据缺失或上游不可用时，**自动无缝回退至 DSH 内置 `ctx.web.search`** 并归一化返回 `{ ok, mode, query, results, provider }`。
 2. **单一常驻 Helper 与原生自适应 VAD 自动监听（`native/AppCenterHelper.swift` + `src/host/helper-manager.ts`）**：
    - Helper 安装于 `~/.dsh/app-center/helper/DSH App Center Helper.app`（唯一声明麦克风 TCC，用户 `.app` 零 TCC）。
@@ -95,15 +95,15 @@ DSH Desktop (macOS)
 | `/v1/health` / `/v1/app/me` | `GET` | 公开 / 鉴权 | 健康探测 / 当前 APP 清单与权限 |
 | `/v1/apps/:appId/t/:token/(ui\|sdk)/*` | `GET` | 路径 token | 托管侧栏 iframe 与 Helper 悬浮窗静态资源及相对子资源（自动注入 `window.__DSH_APP_EMBED__`） |
 | `/v1/settings` | `GET` / `PATCH` | 鉴权 | 读取/更新声明式应用设置（持久化于 `<appDir>/data/settings.json`，变更同步推送前端 `DSHApp.settings.onChange`） |
-| `/v1/ocr` / `/v1/search` | `POST` | 鉴权 | DeepSeek 官方 OCR（PDF/Office/图片直通）与 Search API（text 模式自动降级 `ctx.web.search`） |
+| `/v1/ocr` / `/v1/ocr/local` / `/v1/search` | `POST` | 鉴权 | DeepSeek 官方 OCR（支持 `engine: 'deepseek' \| 'apple' \| 'auto'`）、Helper 原生 Apple Vision 本地 OCR 与 Search API（text 模式自动降级 `ctx.web.search`） |
 | `/v1/stt/auto-listen/{start,pause,resume,stop}` | `POST` | `stt` | Helper 原生自适应 VAD 连续语音监听控制（事件经 `/ws` `stt:auto-listen` 推送） |
 | `/v1/stt/record/{start,level,stop,cancel}` / `/v1/stt/{catalog,transcribe}` / `/v1/tts/synthesize` | `GET` / `POST` | `stt` / `tts` | 零 TCC Helper 手动录音、远程语音转写与合成 |
 | `/v1/llm/models` / `/v1/llm/complete` / `/v1/llm/stream` | `GET` / `POST` | `agent` | 双层模型目录与队列状态 / 全局 FIFO 并发队列直连 LLM（零会话 + JSON 3 次纠偏） |
 | `/v1/agent/sessions` 及 `:id/*` | `GET`/`POST`/`PATCH`/`DELETE` | `agent` | 隐藏标签会话 CRUD、消息历史、提问（`steer`/`queue`）、取消与模型切换 |
 | `/v1/capabilities` / `/v1/capabilities/:appId/:action` | `GET` / `POST` | 鉴权 + 策略校验 | 按跨 APP 白名单过滤的能力列表与调用（自调用豁免，拒绝返回 `403 CAPABILITY_FORBIDDEN`） |
 | `/v1/dsh/{delegate-session,open-session,delegated-sessions,live-sessions,prompt-session}` | `GET` / `POST` | 鉴权 / 策略 | 可见 DSH 主会话委派跳转、实时多会话 Timeline 聚合与跨会话指令发送 |
-| `/v1/capture/{screen,clipboard}` / `/v1/screenshot-actions/*` | `GET` / `POST` | 鉴权 + 策略 | Helper 截屏（围栏落盘 `data/captures/`）、剪贴板与开放截图快捷动作协议 |
-| `/v1/floating/{open,toggle,resize,close}` / `/v1/hotkey-runner/*` / `/v1/internal/helper/event` | `GET` / `POST` | 鉴权 / Helper | Helper 悬浮窗控制、一体化 Spotlight Hotkey Runner 与内部事件回调 |
+| `/v1/capture/{screen,clipboard}` / `/v1/screenshot-actions/*` | `GET` / `POST` | 鉴权 + 策略 | Helper 截屏（返回选区坐标 `region` 并围栏落盘 `data/captures/` + `latest.meta.json`）、剪贴板与开放截图快捷动作协议 |
+| `/v1/floating/{open,toggle,resize,close,hide,show,set-position}` / `/v1/hotkey-runner/*` / `/v1/internal/helper/event` | `GET` / `POST` | 鉴权 / Helper | Helper 多实例悬浮窗控制（按 `windowId` 隔离、`x/y` 选区精确锚定与 `closeAll`）、一体化 Spotlight Hotkey Runner 与内部事件回调 |
 | `/v1/cua/{status,run}` / `/v1/schedule/*` / `/v1/skills/list` / `/v1/mcp/list` | `GET`/`POST`/`PATCH`/`DELETE` | 对应能力 | CUA 高风险分级审批、定时任务、Skills 与 MCP |
 | `/v1/system/{pick-file,save-file,read-file,write-file,list-dir,delete-file,rename-file,mkdir,reveal-in-finder,open-external}` | `POST` | 鉴权 | 作用域安全文件系统（50 MiB 读取上限、过滤点目录、防根目录删除） |
 | `/v1/net/fetch` / `/sdk/genui-assets/:file` | `POST` / `GET` | 鉴权 / 路径 token | 免 CORS 网络代理（拦截私网/元数据 IP）/ GenUI 离线资源代理 |

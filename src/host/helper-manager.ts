@@ -43,7 +43,22 @@ export interface HelperRuntimeRecord {
     capture?: boolean
     clipboard?: boolean
     selection?: boolean
+    appleOcr?: boolean
+    multiWindow?: boolean
+    regionOverlay?: boolean
   }
+}
+
+export interface HelperCaptureRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+  scaleFactor?: number
+  screenX?: number
+  screenY?: number
+  screenWidth?: number
+  screenHeight?: number
 }
 
 export interface HelperCaptureScreenResult {
@@ -51,11 +66,39 @@ export interface HelperCaptureScreenResult {
   cancelled?: boolean
   code?: string
   permission?: HelperPermissionKind
+  path?: string
   dataUrl?: string
   mimeType?: string
   width?: number
   height?: number
   byteLength?: number
+  region?: HelperCaptureRegion
+  error?: string
+}
+
+export interface HelperAppleOcrLine {
+  text: string
+  confidence: number
+  box: { x: number; y: number; w: number; h: number }
+}
+
+export interface HelperAppleOcrRequest {
+  filePath?: string
+  base64?: string
+  dataUrl?: string
+  languages?: string[]
+  recognitionLevel?: 'accurate' | 'fast'
+  usesLanguageCorrection?: boolean
+}
+
+export interface HelperAppleOcrResult {
+  ok: boolean
+  engine: 'apple-vision'
+  text: string
+  fullText: string
+  lines: HelperAppleOcrLine[]
+  durationMs?: number
+  code?: string
   error?: string
 }
 
@@ -80,12 +123,16 @@ export interface HelperCaptureSelectionResult {
 
 export interface FloatingOpenRequest {
   appId: string
+  windowId?: string
   url: string
   title?: string
   width?: number
   height?: number
+  minWidth?: number
+  minHeight?: number
   x?: number
   y?: number
+  opacity?: number
   mode?: 'capsule' | 'panel' | 'spotlight'
   focus?: boolean
   hideOnBlur?: boolean
@@ -101,9 +148,44 @@ export interface FloatingToggleRequest extends Partial<FloatingOpenRequest> {
 
 export interface FloatingResizeRequest {
   appId: string
+  windowId?: string
   width: number
   height: number
+  x?: number
+  y?: number
   animate?: boolean
+}
+
+export interface FloatingCloseRequest {
+  appId: string
+  windowId?: string
+  closeAll?: boolean
+}
+
+export interface FloatingHideRequest {
+  appId: string
+  windowId?: string
+}
+
+export interface FloatingShowRequest {
+  appId: string
+  windowId?: string
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  minWidth?: number
+  minHeight?: number
+  opacity?: number
+  alwaysOnTop?: boolean
+  focus?: boolean
+}
+
+export interface FloatingSetPositionRequest {
+  appId: string
+  windowId?: string
+  x: number
+  y: number
 }
 
 export interface HelperAutoListenStartRequest {
@@ -166,6 +248,45 @@ export function buildHelperInfoPlist(): string {
     '</plist>',
     '',
   ].join('\n')
+}
+
+export function normalizeCaptureRegion(raw: unknown): HelperCaptureRegion | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const obj = raw as Record<string, unknown>
+  const x = typeof obj.x === 'number' && Number.isFinite(obj.x) ? obj.x : undefined
+  const y = typeof obj.y === 'number' && Number.isFinite(obj.y) ? obj.y : undefined
+  const width =
+    typeof obj.width === 'number' && Number.isFinite(obj.width) && obj.width > 0
+      ? obj.width
+      : undefined
+  const height =
+    typeof obj.height === 'number' && Number.isFinite(obj.height) && obj.height > 0
+      ? obj.height
+      : undefined
+  if (x === undefined || y === undefined || width === undefined || height === undefined) {
+    return undefined
+  }
+  const region: HelperCaptureRegion = { x, y, width, height }
+  if (typeof obj.scaleFactor === 'number' && Number.isFinite(obj.scaleFactor) && obj.scaleFactor > 0) {
+    region.scaleFactor = obj.scaleFactor
+  }
+  if (typeof obj.screenX === 'number' && Number.isFinite(obj.screenX)) {
+    region.screenX = obj.screenX
+  }
+  if (typeof obj.screenY === 'number' && Number.isFinite(obj.screenY)) {
+    region.screenY = obj.screenY
+  }
+  if (typeof obj.screenWidth === 'number' && Number.isFinite(obj.screenWidth) && obj.screenWidth > 0) {
+    region.screenWidth = obj.screenWidth
+  }
+  if (
+    typeof obj.screenHeight === 'number' &&
+    Number.isFinite(obj.screenHeight) &&
+    obj.screenHeight > 0
+  ) {
+    region.screenHeight = obj.screenHeight
+  }
+  return region
 }
 
 function isPidAlive(pid: number): boolean {
@@ -798,8 +919,136 @@ export class HelperManager {
     return await this.requestHelper('POST', '/helper/floating/resize', { ...opts })
   }
 
-  async floatingClose(appId: string): Promise<{ ok: boolean; visible?: boolean }> {
-    return await this.requestHelper('POST', '/helper/floating/close', { appId })
+  async floatingClose(
+    appIdOrOpts: string | FloatingCloseRequest,
+  ): Promise<{ ok: boolean; visible?: boolean }> {
+    const payload =
+      typeof appIdOrOpts === 'string' ? { appId: appIdOrOpts } : { ...appIdOrOpts }
+    return await this.requestHelper('POST', '/helper/floating/close', payload)
+  }
+
+  async floatingHide(
+    appIdOrOpts: string | FloatingHideRequest,
+  ): Promise<{ ok: boolean; visible?: boolean }> {
+    const payload =
+      typeof appIdOrOpts === 'string' ? { appId: appIdOrOpts } : { ...appIdOrOpts }
+    return await this.requestHelper('POST', '/helper/floating/hide', payload)
+  }
+
+  async floatingShow(opts: FloatingShowRequest): Promise<{ ok: boolean; visible?: boolean }> {
+    return await this.requestHelper('POST', '/helper/floating/show', { ...opts })
+  }
+
+  async floatingSetPosition(opts: FloatingSetPositionRequest): Promise<{ ok: boolean }> {
+    return await this.requestHelper('POST', '/helper/floating/set-position', { ...opts })
+  }
+
+  async openFloating(opts: FloatingOpenRequest): Promise<{ ok: boolean; visible: boolean }> {
+    return await this.floatingOpen(opts)
+  }
+
+  async resizeFloating(opts: FloatingResizeRequest): Promise<{ ok: boolean }> {
+    return await this.floatingResize(opts)
+  }
+
+  async closeFloating(
+    appIdOrOpts: string | FloatingCloseRequest,
+  ): Promise<{ ok: boolean; visible?: boolean }> {
+    return await this.floatingClose(appIdOrOpts)
+  }
+
+  async hideFloating(
+    appIdOrOpts: string | FloatingHideRequest,
+  ): Promise<{ ok: boolean; visible?: boolean }> {
+    return await this.floatingHide(appIdOrOpts)
+  }
+
+  async showFloating(opts: FloatingShowRequest): Promise<{ ok: boolean; visible?: boolean }> {
+    return await this.floatingShow(opts)
+  }
+
+  async setFloatingPosition(opts: FloatingSetPositionRequest): Promise<{ ok: boolean }> {
+    return await this.floatingSetPosition(opts)
+  }
+
+  async recognizeTextApple(params: HelperAppleOcrRequest): Promise<HelperAppleOcrResult> {
+    const payload: Record<string, unknown> = {}
+    if (typeof params.filePath === 'string' && params.filePath.trim()) {
+      payload.filePath = params.filePath.trim()
+    }
+    if (typeof params.base64 === 'string' && params.base64.trim()) {
+      payload.base64 = params.base64.trim()
+    }
+    if (typeof params.dataUrl === 'string' && params.dataUrl.trim()) {
+      payload.dataUrl = params.dataUrl.trim()
+    }
+    if (Array.isArray(params.languages) && params.languages.length > 0) {
+      payload.languages = params.languages.filter(
+        (l): l is string => typeof l === 'string' && l.trim().length > 0,
+      )
+    }
+    if (params.recognitionLevel === 'accurate' || params.recognitionLevel === 'fast') {
+      payload.recognitionLevel = params.recognitionLevel
+    }
+    if (typeof params.usesLanguageCorrection === 'boolean') {
+      payload.usesLanguageCorrection = params.usesLanguageCorrection
+    }
+
+    const { status, ok, data } = await this.requestHelperRaw<Record<string, unknown>>(
+      'POST',
+      '/helper/ocr/apple',
+      payload,
+    )
+    if (!ok || data.ok === false) {
+      return {
+        ok: false,
+        engine: 'apple-vision',
+        text: '',
+        fullText: '',
+        lines: [],
+        code:
+          typeof data.code === 'string'
+            ? data.code
+            : status === 400
+              ? 'INVALID_INPUT'
+              : 'APPLE_OCR_FAILED',
+        error:
+          typeof data.error === 'string'
+            ? data.error
+            : `Apple Vision OCR failed (HTTP ${status}).`,
+      }
+    }
+    const text = typeof data.text === 'string' ? data.text : typeof data.fullText === 'string' ? data.fullText : ''
+    const rawLines = Array.isArray(data.lines) ? data.lines : []
+    const lines: HelperAppleOcrLine[] = []
+    for (const item of rawLines) {
+      if (!item || typeof item !== 'object') continue
+      const rec = item as Record<string, unknown>
+      const lineText = typeof rec.text === 'string' ? rec.text : ''
+      const confidence =
+        typeof rec.confidence === 'number' && Number.isFinite(rec.confidence)
+          ? rec.confidence
+          : 1
+      const rawBox =
+        rec.box && typeof rec.box === 'object' ? (rec.box as Record<string, unknown>) : {}
+      const box = {
+        x: typeof rawBox.x === 'number' && Number.isFinite(rawBox.x) ? rawBox.x : 0,
+        y: typeof rawBox.y === 'number' && Number.isFinite(rawBox.y) ? rawBox.y : 0,
+        w: typeof rawBox.w === 'number' && Number.isFinite(rawBox.w) ? rawBox.w : 0,
+        h: typeof rawBox.h === 'number' && Number.isFinite(rawBox.h) ? rawBox.h : 0,
+      }
+      lines.push({ text: lineText, confidence, box })
+    }
+    return {
+      ok: true,
+      engine: 'apple-vision',
+      text,
+      fullText: text,
+      lines,
+      ...(typeof data.durationMs === 'number' && Number.isFinite(data.durationMs)
+        ? { durationMs: data.durationMs }
+        : {}),
+    }
   }
 
   async openPermissionSettings(
@@ -843,9 +1092,11 @@ export class HelperManager {
             : `Screen capture failed (HTTP ${status}).`,
       }
     }
+    const region = normalizeCaptureRegion(data.region)
     return {
       ...data,
       ok: Boolean(data.ok ?? true),
+      ...(region ? { region } : {}),
     }
   }
 

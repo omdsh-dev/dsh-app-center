@@ -1,10 +1,24 @@
 import { type AppModelRole, type AppModelsState, type BridgeStatusInfo, type CapabilityInvokeOptions, type CapabilityInvokeResult, type ContextInjectionRecord, type DelegatedSessionInfo, type ExposedCapabilityInfo, type ExtractedPtcSubCall, type ExtractedSessionMessage, type ExtractedToolTrace, type GlobalHotkeyBinding, type HostScreenshotActionSpec, type HotkeyCollectedImage, type HotkeyRunState, type HotkeyWorkflowStepKind, type LlmQueueStats, type ModelCatalogPayload, type ModelSelectionChoice, type PendingNavIntent } from '../shared/types.js';
 import type { DelegateSessionInput } from './app-capabilities.js';
 import { type LiveActivityTracker } from './live-activity.js';
-import type { HelperManager } from './helper-manager.js';
+import { type HelperCaptureRegion, type HelperManager } from './helper-manager.js';
 import { type AppRegistry } from './registry.js';
 import type { PermissionManager } from './permissions.js';
 import { type DshHostContext, type DshSessionController } from './types-dsh.js';
+/**
+ * Computes floating studio window bounds for pre-capture flows.
+ * - When Helper returns a `region` (top-left global logical screen points):
+ *   - `mode === 'region'`: anchors the window right over the captured region so the image
+ *     stays in place instead of jumping to the center of the screen.
+ *   - `mode === 'screen'`: centers a comfortable studio window on the captured display.
+ * - When `region` is absent: falls back to legacy pixel-dimension clamping.
+ */
+export declare function computeRegionAnchoredStudioBounds(mode: 'region' | 'screen', imgWidth?: number, imgHeight?: number, region?: HelperCaptureRegion): {
+    x?: number;
+    y?: number;
+    width: number;
+    height: number;
+};
 export type { ContextInjectionRecord, ExtractedPtcSubCall, ExtractedSessionMessage, ExtractedToolTrace };
 export declare function extractContextInjectionsFromText(text: string, idPrefix?: string): ContextInjectionRecord[];
 export declare function stripInternalReminderMarkup(text: string): string;
@@ -194,6 +208,7 @@ export declare class CapabilityBridge {
     private scheduleLiveTimelineBroadcast;
     private attachLiveTimelineBroadcastListener;
     private saveCapturedImageToApp;
+    private writeCaptureLatestMeta;
     private extractTimelineFromProjection;
     private computeTimelineTaskStats;
     private toIsoStringOrUndefined;
@@ -250,6 +265,8 @@ export declare class CapabilityBridge {
     getStatus(): BridgeStatusInfo | null;
     start(): Promise<BridgeStatusInfo>;
     broadcastToApp(appId: string, payload: Record<string, unknown>): number;
+    private sanitizeWindowId;
+    private validateFloatingEntry;
     private buildFloatingPanelOptions;
     private computePreCaptureWindowBounds;
     private resolvePrimaryAppPreCapture;
@@ -264,10 +281,42 @@ export declare class CapabilityBridge {
         ok: boolean;
         visible: boolean;
     }>;
-    closeAppFloating(appId: string): Promise<{
+    closeAppFloating(appId: string, opts?: {
+        windowId?: string;
+        closeAll?: boolean;
+    }): Promise<{
         ok: boolean;
         visible: boolean;
     }>;
+    hideAppFloating(appId: string, opts?: {
+        windowId?: string;
+    }): Promise<{
+        ok: boolean;
+        visible: boolean;
+    }>;
+    showAppFloating(appId: string, opts?: {
+        windowId?: string;
+        x?: number;
+        y?: number;
+        width?: number;
+        height?: number;
+        minWidth?: number;
+        minHeight?: number;
+        opacity?: number;
+        alwaysOnTop?: boolean;
+        focus?: boolean;
+    }): Promise<{
+        ok: boolean;
+        visible: boolean;
+    }>;
+    setAppFloatingPosition(appId: string, opts: {
+        x: number;
+        y: number;
+        windowId?: string;
+    }): Promise<{
+        ok: boolean;
+    }>;
+    private runLocalAppleOcr;
     private findLiveBuildPanelAppId;
     private handoffPendingPanelQuestion;
     private attachBuildPanelQuestionListener;

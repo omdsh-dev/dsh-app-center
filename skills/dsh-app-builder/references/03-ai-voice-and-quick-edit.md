@@ -53,13 +53,23 @@ const { sessionId } = await DSHApp.agent.createSession({
 
 ## 3. 标准化 DeepSeek 官方工具 API（`DSHApp.ocr` & `DSHApp.search`）
 
-### 3.1 文档与图像高精度识别：`DSHApp.ocr.recognize`
-- **直接原生支持 PDF、DOC/DOCX、PPT/PPTX、PNG/JPEG/WebP/GIF/BMP/TIFF**（最大 50 MiB），**无需在本地拼装 pdf2image / tesseract / python 脚本**！
-- Host 自动复用 DSH `llm-deepseek` 凭据调用 `/v1/tools/ocr`，已处理流式保活空白、分页归一化，并自动清理 `rich_layout_recognition` 返回的 `<｜ref｜>...<｜box｜>...` 定位标记（确保 `pages[i].text` 与 `fullText` 始终是干净可读的 Markdown，原始带标记文本按需保留于 `pages[i].rawText`）：
+### 3.1 文档与图像高精度识别：`DSHApp.ocr.recognize` & 本地极速 `DSHApp.ocr.recognizeLocal`
+- **Apple Vision 本地极速识别（`DSHApp.ocr.recognizeLocal`）**：直连 macOS Helper 原生 `VNRecognizeTextRequest`（~100ms 离线出字，适合截图即时提词、离线兜底或两段式「先本地出字 → 再云端精校」体验）：
+  ```ts
+  const local = await DSHApp.ocr.recognizeLocal({
+    filePath: 'data/captures/latest.png', // 或传 dataUrl / base64
+    languages: ['zh-Hans', 'zh-Hant', 'en-US'],
+    recognitionLevel: 'accurate', // 'accurate'（默认）| 'fast'
+  })
+  // 返回: { ok: true, engine: 'apple-vision', text, fullText, lines: [{ text, confidence, box }], durationMs }
+  ```
+- **DeepSeek 官方云端识别（`DSHApp.ocr.recognize`）**：**直接原生支持 PDF、DOC/DOCX、PPT/PPTX、PNG/JPEG/WebP/GIF/BMP/TIFF**（最大 50 MiB），**无需在本地拼装 pdf2image / tesseract / python 脚本**；也可传 `engine: 'apple' | 'auto'`（默认 `'deepseek'`，`'auto'` 对图片优先尝试 Apple Vision 失败/空文本时无缝降级 DeepSeek）：
+  - Host 自动复用 DSH `llm-deepseek` 凭据调用 `/v1/tools/ocr`，已处理流式保活空白、分页归一化，并自动清理 `rich_layout_recognition` 返回的 `<｜ref｜>...<｜box｜>...` 定位标记（确保 `pages[i].text` 与 `fullText` 始终是干净可读的 Markdown，原始带标记文本按需保留于 `pages[i].rawText`）：
   ```ts
   const ocr = await DSHApp.ocr.recognize({
     filePath: 'data/captures/shot.png', // 或传 dataUrl / base64（可选 fileName / mimeType）
     purpose: 'rich_layout_recognition', // 'rich_layout_recognition'（默认，保留表格/公式/版式）| 'text_recognition'（纯文本极速）
+    engine: 'deepseek', // 可选 'deepseek'（默认）| 'apple' | 'auto'
     timeoutMs: 120_000,
   })
   // 返回: { ok: true, id, purpose, pageCount, pages: [{ index, text, rawText?, finishReason }], fullText, usage? }
@@ -148,4 +158,23 @@ await DSHApp.stt.stopAutoListen()
   - `await DSHApp.dsh.delegateSession({ title, prompt, cwd, createDir: true, contextSummary })` → 拉起**可见 DSH 主会话（`hidden: false`）**，用 `DSHUI.renderDelegationCard(session)` 渲染跳转卡（或调 `DSHApp.dsh.openSession(sessionId)`）；运行时会话自动获得作用域隔离的 `delegate_to_dsh` 工具。关闭策略时抛 `403 DSH_DELEGATION_DISABLED`。
   - **实时多会话监控与指令**：`DSHApp.dsh.listLiveSessions()`、`DSHApp.dsh.promptSession(sessionId, { text, mode: 'steer' | 'queue' })`、`DSHApp.dsh.subscribeLiveSessions(onUpdate)`。
 - **CUA 策略**：若核心功能需桌面控制且用户已确认，在 `app.json` 写 `"capabilities": { "cua": true, ... }` 与 `"permissions": { "cuaPolicy": "allow_always" }`；调用 `await DSHApp.cua.run({ action, code })`。
+- **多实例悬浮窗与精确定位（`DSHApp.floating.*`）**：传 `windowId` 即可并行打开多张互不覆盖的置顶悬浮窗（如多张桌面贴图，传 `windowId` 会自动跳过 `preCapture`），并支持按屏幕左上角逻辑坐标精确锚定 `x / y`、`minWidth / minHeight`、`opacity` 与 `entry / query`：
+  ```ts
+  await DSHApp.floating.open({
+    windowId: `pin-${pinId}`,
+    entry: `ui/floating.html?pinId=${encodeURIComponent(pinId)}`,
+    x: region.x,
+    y: region.y,
+    width: region.width,
+    height: region.height,
+    minWidth: 80,
+    minHeight: 60,
+    alwaysOnTop: true,
+    mode: 'panel',
+  })
+  // resize / close / hide / show / setPosition 默认自动绑定当前窗体的 window.dshFloating?.windowId，也可显式传 { windowId } 或 { closeAll: true }
+  await DSHApp.floating.resize(w, h, { animate: false, x, y })
+  await DSHApp.floating.setPosition(x, y, { windowId: `pin-${pinId}` })
+  await DSHApp.floating.close({ windowId: 'main' })
+  ```
 - **速改唯一入口**：侧栏嵌入由顶栏右侧宿主速改按钮触发原位 `QuickEditOverlay`；独立 `.app` 由标题栏右上角速改按钮拉起 `--build-panel`；**严禁在应用页面内重复自画「速改」按钮**。

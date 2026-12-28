@@ -14,18 +14,62 @@ export interface HelperRuntimeRecord {
         capture?: boolean;
         clipboard?: boolean;
         selection?: boolean;
+        appleOcr?: boolean;
+        multiWindow?: boolean;
+        regionOverlay?: boolean;
     };
+}
+export interface HelperCaptureRegion {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    scaleFactor?: number;
+    screenX?: number;
+    screenY?: number;
+    screenWidth?: number;
+    screenHeight?: number;
 }
 export interface HelperCaptureScreenResult {
     ok: boolean;
     cancelled?: boolean;
     code?: string;
     permission?: HelperPermissionKind;
+    path?: string;
     dataUrl?: string;
     mimeType?: string;
     width?: number;
     height?: number;
     byteLength?: number;
+    region?: HelperCaptureRegion;
+    error?: string;
+}
+export interface HelperAppleOcrLine {
+    text: string;
+    confidence: number;
+    box: {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    };
+}
+export interface HelperAppleOcrRequest {
+    filePath?: string;
+    base64?: string;
+    dataUrl?: string;
+    languages?: string[];
+    recognitionLevel?: 'accurate' | 'fast';
+    usesLanguageCorrection?: boolean;
+}
+export interface HelperAppleOcrResult {
+    ok: boolean;
+    engine: 'apple-vision';
+    text: string;
+    fullText: string;
+    lines: HelperAppleOcrLine[];
+    durationMs?: number;
+    code?: string;
     error?: string;
 }
 export interface HelperClipboardReadResult {
@@ -47,12 +91,16 @@ export interface HelperCaptureSelectionResult {
 }
 export interface FloatingOpenRequest {
     appId: string;
+    windowId?: string;
     url: string;
     title?: string;
     width?: number;
     height?: number;
+    minWidth?: number;
+    minHeight?: number;
     x?: number;
     y?: number;
+    opacity?: number;
     mode?: 'capsule' | 'panel' | 'spotlight';
     focus?: boolean;
     hideOnBlur?: boolean;
@@ -66,9 +114,40 @@ export interface FloatingToggleRequest extends Partial<FloatingOpenRequest> {
 }
 export interface FloatingResizeRequest {
     appId: string;
+    windowId?: string;
     width: number;
     height: number;
+    x?: number;
+    y?: number;
     animate?: boolean;
+}
+export interface FloatingCloseRequest {
+    appId: string;
+    windowId?: string;
+    closeAll?: boolean;
+}
+export interface FloatingHideRequest {
+    appId: string;
+    windowId?: string;
+}
+export interface FloatingShowRequest {
+    appId: string;
+    windowId?: string;
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    minWidth?: number;
+    minHeight?: number;
+    opacity?: number;
+    alwaysOnTop?: boolean;
+    focus?: boolean;
+}
+export interface FloatingSetPositionRequest {
+    appId: string;
+    windowId?: string;
+    x: number;
+    y: number;
 }
 export interface HelperAutoListenStartRequest {
     appId: string;
@@ -93,6 +172,7 @@ export interface HelperManagerOptions {
     mockToken?: string;
 }
 export declare function buildHelperInfoPlist(): string;
+export declare function normalizeCaptureRegion(raw: unknown): HelperCaptureRegion | undefined;
 export declare class HelperManager {
     readonly dataDir: string;
     readonly pluginRoot: string;
@@ -180,10 +260,44 @@ export declare class HelperManager {
     floatingResize(opts: FloatingResizeRequest): Promise<{
         ok: boolean;
     }>;
-    floatingClose(appId: string): Promise<{
+    floatingClose(appIdOrOpts: string | FloatingCloseRequest): Promise<{
         ok: boolean;
         visible?: boolean;
     }>;
+    floatingHide(appIdOrOpts: string | FloatingHideRequest): Promise<{
+        ok: boolean;
+        visible?: boolean;
+    }>;
+    floatingShow(opts: FloatingShowRequest): Promise<{
+        ok: boolean;
+        visible?: boolean;
+    }>;
+    floatingSetPosition(opts: FloatingSetPositionRequest): Promise<{
+        ok: boolean;
+    }>;
+    openFloating(opts: FloatingOpenRequest): Promise<{
+        ok: boolean;
+        visible: boolean;
+    }>;
+    resizeFloating(opts: FloatingResizeRequest): Promise<{
+        ok: boolean;
+    }>;
+    closeFloating(appIdOrOpts: string | FloatingCloseRequest): Promise<{
+        ok: boolean;
+        visible?: boolean;
+    }>;
+    hideFloating(appIdOrOpts: string | FloatingHideRequest): Promise<{
+        ok: boolean;
+        visible?: boolean;
+    }>;
+    showFloating(opts: FloatingShowRequest): Promise<{
+        ok: boolean;
+        visible?: boolean;
+    }>;
+    setFloatingPosition(opts: FloatingSetPositionRequest): Promise<{
+        ok: boolean;
+    }>;
+    recognizeTextApple(params: HelperAppleOcrRequest): Promise<HelperAppleOcrResult>;
     openPermissionSettings(permission: HelperPermissionKind): Promise<{
         ok: boolean;
         permission: HelperPermissionKind;

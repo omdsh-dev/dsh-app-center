@@ -4148,12 +4148,12 @@ var AppCapabilitiesManager = class {
 };
 
 // src/host/bridge.ts
-import { spawn as spawn2 } from "node:child_process";
-import { createHash as createHash2, randomBytes as randomBytes2, randomUUID, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
-import { chmodSync as chmodSync3, existsSync as existsSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync6, realpathSync as realpathSync5, statSync as statSync7, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
+import { spawn as spawn3 } from "node:child_process";
+import { createHash as createHash3, randomBytes as randomBytes3, randomUUID, timingSafeEqual as timingSafeEqual3 } from "node:crypto";
+import { chmodSync as chmodSync4, existsSync as existsSync8, mkdirSync as mkdirSync5, readFileSync as readFileSync7, realpathSync as realpathSync5, statSync as statSync7, unlinkSync, writeFileSync as writeFileSync5 } from "node:fs";
 import { createServer } from "node:http";
 import { homedir as homedir4 } from "node:os";
-import { basename as basename5, dirname as dirname3, join as join6, resolve as resolve6, sep as sep4 } from "node:path";
+import { basename as basename5, dirname as dirname4, join as join7, resolve as resolve7, sep as sep4 } from "node:path";
 
 // src/host/deepseek-api.ts
 import { existsSync as existsSync4, readFileSync as readFileSync3, statSync as statSync4 } from "node:fs";
@@ -5666,8 +5666,765 @@ function appendLiveStreamDraft(messages, draft) {
   return [...messages, draft];
 }
 
+// src/host/helper-manager.ts
+import { spawn as spawn2, spawnSync as spawnSync2 } from "node:child_process";
+import { createHash as createHash2, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  chmodSync as chmodSync2,
+  copyFileSync as copyFileSync2,
+  existsSync as existsSync5,
+  mkdirSync as mkdirSync3,
+  readFileSync as readFileSync4,
+  rmSync as rmSync3,
+  writeFileSync as writeFileSync3
+} from "node:fs";
+import { dirname as dirname2, join as join4, resolve as resolve4 } from "node:path";
+var HELPER_BUNDLE_ID = "com.deepseek.dsh.app-center.helper";
+var HELPER_APP_NAME = "DSH App Center Helper.app";
+var HELPER_EXECUTABLE_NAME = "dsh-app-helper";
+function buildHelperInfoPlist() {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    "<dict>",
+    "  <key>CFBundleDevelopmentRegion</key>",
+    "  <string>zh_CN</string>",
+    "  <key>CFBundleDisplayName</key>",
+    "  <string>DSH App Center Helper</string>",
+    "  <key>CFBundleExecutable</key>",
+    `  <string>${HELPER_EXECUTABLE_NAME}</string>`,
+    "  <key>CFBundleIdentifier</key>",
+    `  <string>${HELPER_BUNDLE_ID}</string>`,
+    "  <key>CFBundleInfoDictionaryVersion</key>",
+    "  <string>6.0</string>",
+    "  <key>CFBundleName</key>",
+    "  <string>DSH App Center Helper</string>",
+    "  <key>CFBundlePackageType</key>",
+    "  <string>APPL</string>",
+    "  <key>CFBundleShortVersionString</key>",
+    "  <string>1.0.0</string>",
+    "  <key>CFBundleVersion</key>",
+    "  <string>1</string>",
+    "  <key>LSMinimumSystemVersion</key>",
+    "  <string>13.0</string>",
+    "  <key>LSUIElement</key>",
+    "  <true/>",
+    "  <key>NSHighResolutionCapable</key>",
+    "  <true/>",
+    "  <key>NSMicrophoneUsageDescription</key>",
+    "  <string>DeepSeek Harness APP \u4E2D\u5FC3\u901A\u8FC7\u5E38\u9A7B\u52A9\u624B\u7EDF\u4E00\u91C7\u96C6\u8BED\u97F3\u8F93\u5165\uFF0C\u6388\u6743\u4E00\u6B21\u5373\u53EF\u4F9B\u6240\u6709 APP \u4F7F\u7528\u3002</string>",
+    "</dict>",
+    "</plist>",
+    ""
+  ].join("\n");
+}
+function normalizeCaptureRegion(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
+  const obj = raw;
+  const x = typeof obj.x === "number" && Number.isFinite(obj.x) ? obj.x : void 0;
+  const y = typeof obj.y === "number" && Number.isFinite(obj.y) ? obj.y : void 0;
+  const width = typeof obj.width === "number" && Number.isFinite(obj.width) && obj.width > 0 ? obj.width : void 0;
+  const height = typeof obj.height === "number" && Number.isFinite(obj.height) && obj.height > 0 ? obj.height : void 0;
+  if (x === void 0 || y === void 0 || width === void 0 || height === void 0) {
+    return void 0;
+  }
+  const region = { x, y, width, height };
+  if (typeof obj.scaleFactor === "number" && Number.isFinite(obj.scaleFactor) && obj.scaleFactor > 0) {
+    region.scaleFactor = obj.scaleFactor;
+  }
+  if (typeof obj.screenX === "number" && Number.isFinite(obj.screenX)) {
+    region.screenX = obj.screenX;
+  }
+  if (typeof obj.screenY === "number" && Number.isFinite(obj.screenY)) {
+    region.screenY = obj.screenY;
+  }
+  if (typeof obj.screenWidth === "number" && Number.isFinite(obj.screenWidth) && obj.screenWidth > 0) {
+    region.screenWidth = obj.screenWidth;
+  }
+  if (typeof obj.screenHeight === "number" && Number.isFinite(obj.screenHeight) && obj.screenHeight > 0) {
+    region.screenHeight = obj.screenHeight;
+  }
+  return region;
+}
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 1) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+var HelperManager = class {
+  dataDir;
+  pluginRoot;
+  helperDir;
+  bundlePath;
+  runtimeFilePath;
+  tokenFilePath;
+  helperBinaryPath;
+  skipCodesign;
+  disabled;
+  fetchImpl;
+  mockControlBaseUrl;
+  mockToken;
+  bridgeUrl = "";
+  child = null;
+  lastConflicts = [];
+  ensureInFlight = null;
+  constructor(options) {
+    this.dataDir = resolve4(options.dataDir);
+    this.pluginRoot = resolve4(options.pluginRoot);
+    this.helperDir = join4(this.dataDir, "helper");
+    this.bundlePath = join4(this.helperDir, HELPER_APP_NAME);
+    this.runtimeFilePath = join4(this.dataDir, "helper-runtime.json");
+    this.tokenFilePath = join4(this.dataDir, "helper-token");
+    this.helperBinaryPath = resolve4(
+      options.helperBinaryPath ?? join4(this.pluginRoot, "native", "bin", HELPER_EXECUTABLE_NAME)
+    );
+    this.skipCodesign = options.skipCodesign === true;
+    this.disabled = options.disabled ?? ((process.env.DSH_APP_CENTER_DISABLE_HELPER === "1" || process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1") && process.env.DSH_APP_CENTER_ENABLE_HELPER !== "1" && !options.mockControlBaseUrl);
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+    this.mockControlBaseUrl = options.mockControlBaseUrl?.replace(/\/+$/, "");
+    this.mockToken = options.mockToken;
+  }
+  setBridgeUrl(url) {
+    this.bridgeUrl = url.replace(/\/+$/, "");
+  }
+  getHelperToken() {
+    if (this.mockToken) return this.mockToken;
+    if (existsSync5(this.tokenFilePath)) {
+      try {
+        const existing = readFileSync4(this.tokenFilePath, "utf8").trim();
+        if (existing.length >= 24) return existing;
+      } catch {
+      }
+    }
+    const token = randomBytes(32).toString("base64url");
+    mkdirSync3(dirname2(this.tokenFilePath), { recursive: true });
+    writeFileSync3(this.tokenFilePath, token + "\n", { encoding: "utf8", mode: 384 });
+    try {
+      chmodSync2(this.tokenFilePath, 384);
+    } catch {
+    }
+    return token;
+  }
+  verifyHelperToken(candidate) {
+    if (typeof candidate !== "string" || !candidate) return false;
+    const expected = this.getHelperToken();
+    const a = Buffer.from(expected, "utf8");
+    const b = Buffer.from(candidate, "utf8");
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
+  }
+  getLastHotkeyConflicts() {
+    return [...this.lastConflicts];
+  }
+  getExpectedBinarySha() {
+    const shaFile = `${this.helperBinaryPath}.sha256`;
+    if (existsSync5(shaFile)) {
+      try {
+        const recorded = readFileSync4(shaFile, "utf8").trim();
+        if (recorded) return recorded;
+      } catch {
+      }
+    }
+    if (!existsSync5(this.helperBinaryPath)) return null;
+    try {
+      return createHash2("sha256").update(readFileSync4(this.helperBinaryPath)).digest("hex");
+    } catch {
+      return null;
+    }
+  }
+  getInstalledBinarySha() {
+    const shaPath = join4(this.bundlePath, "Contents", "Resources", "binary.sha256");
+    if (!existsSync5(shaPath)) return null;
+    try {
+      return readFileSync4(shaPath, "utf8").trim() || null;
+    } catch {
+      return null;
+    }
+  }
+  isInstalled() {
+    if (this.mockControlBaseUrl) return true;
+    return existsSync5(
+      join4(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME)
+    );
+  }
+  /**
+   * Installs or updates `DSH App Center Helper.app` ONLY when missing or when
+   * `dsh-app-helper` SHA-256 changes. Never re-signs an up-to-date Helper bundle.
+   */
+  ensureInstalled(options) {
+    if (this.mockControlBaseUrl) {
+      return { installed: true, updated: false, binarySha: "mock-sha" };
+    }
+    if (process.platform !== "darwin") {
+      return { installed: false, updated: false, error: "Helper App is macOS-only." };
+    }
+    if (!existsSync5(this.helperBinaryPath)) {
+      return {
+        installed: false,
+        updated: false,
+        error: `Helper binary not found at ${this.helperBinaryPath}. Run ./native/build.sh first.`
+      };
+    }
+    const expectedSha = this.getExpectedBinarySha() ?? "";
+    const installedSha = this.getInstalledBinarySha();
+    const execPath = join4(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME);
+    if (!options?.force && existsSync5(execPath) && installedSha && installedSha === expectedSha) {
+      return { installed: true, updated: false, binarySha: installedSha };
+    }
+    this.stopLocalProcess();
+    mkdirSync3(this.helperDir, { recursive: true });
+    if (existsSync5(this.bundlePath)) {
+      rmSync3(this.bundlePath, { recursive: true, force: true });
+    }
+    const contentsDir = join4(this.bundlePath, "Contents");
+    const macosDir = join4(contentsDir, "MacOS");
+    const resourcesDir = join4(contentsDir, "Resources");
+    mkdirSync3(macosDir, { recursive: true });
+    mkdirSync3(resourcesDir, { recursive: true });
+    copyFileSync2(this.helperBinaryPath, execPath);
+    chmodSync2(execPath, 493);
+    writeFileSync3(join4(contentsDir, "Info.plist"), buildHelperInfoPlist(), "utf8");
+    writeFileSync3(join4(resourcesDir, "binary.sha256"), expectedSha + "\n", "utf8");
+    if (!this.skipCodesign && process.platform === "darwin") {
+      const sign = spawnSync2(
+        "/usr/bin/codesign",
+        ["--force", "--deep", "--sign", "-", this.bundlePath],
+        { encoding: "utf8", timeout: 3e4 }
+      );
+      if (sign.status !== 0) {
+        return {
+          installed: false,
+          updated: false,
+          error: `codesign failed for Helper App: ${(sign.stderr || sign.stdout || "unknown").trim()}`
+        };
+      }
+    }
+    return { installed: true, updated: true, binarySha: expectedSha };
+  }
+  readRuntimeFile() {
+    if (!existsSync5(this.runtimeFilePath)) return null;
+    try {
+      const raw = JSON.parse(readFileSync4(this.runtimeFilePath, "utf8"));
+      if (typeof raw.pid === "number" && typeof raw.port === "number" && raw.port > 0 && typeof raw.token === "string" && raw.token.length > 0) {
+        return raw;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+  async probeHealth(baseUrl, token) {
+    try {
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 1500);
+      try {
+        const res = await this.fetchImpl(`${baseUrl}/helper/health`, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}` },
+          signal: ac.signal
+        });
+        if (!res.ok) return null;
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return null;
+    }
+  }
+  stopLocalProcess() {
+    if (this.child && !this.child.killed && this.child.exitCode === null) {
+      try {
+        this.child.kill("SIGTERM");
+      } catch {
+      }
+      this.child = null;
+    }
+    const existing = this.readRuntimeFile();
+    if (existing && isPidAlive(existing.pid)) {
+      try {
+        process.kill(existing.pid, "SIGTERM");
+      } catch {
+      }
+    }
+    if (existsSync5(this.runtimeFilePath)) {
+      try {
+        rmSync3(this.runtimeFilePath, { force: true });
+      } catch {
+      }
+    }
+  }
+  async ensureRunning(options) {
+    if (this.mockControlBaseUrl) {
+      return {
+        pid: process.pid,
+        port: Number(new URL(this.mockControlBaseUrl).port || 80),
+        token: this.getHelperToken(),
+        binarySha: "mock-sha"
+      };
+    }
+    if (this.disabled || process.platform !== "darwin") {
+      return null;
+    }
+    if (this.ensureInFlight && !options?.relaunch) {
+      return this.ensureInFlight;
+    }
+    const work = async () => {
+      const inst = this.ensureInstalled();
+      if (!inst.installed) return null;
+      if (options?.relaunch) {
+        this.stopLocalProcess();
+      } else {
+        const existing = this.readRuntimeFile();
+        if (existing && isPidAlive(existing.pid) && (!inst.binarySha || !existing.binarySha || existing.binarySha === inst.binarySha)) {
+          const health = await this.probeHealth(`http://127.0.0.1:${existing.port}`, existing.token);
+          if (health && health.ok) {
+            return existing;
+          }
+        }
+      }
+      this.stopLocalProcess();
+      const execPath = join4(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME);
+      const helperToken = this.getHelperToken();
+      mkdirSync3(dirname2(this.runtimeFilePath), { recursive: true });
+      const args = [
+        "--control-port",
+        "0",
+        "--bridge-url",
+        this.bridgeUrl || "http://127.0.0.1:0",
+        "--helper-token",
+        helperToken,
+        "--runtime-file",
+        this.runtimeFilePath,
+        ...inst.binarySha ? ["--binary-sha", inst.binarySha] : []
+      ];
+      const child = spawn2(execPath, args, {
+        stdio: ["ignore", "pipe", "ignore"],
+        detached: false
+      });
+      this.child = child;
+      child.once("exit", () => {
+        if (this.child === child) this.child = null;
+      });
+      let stdoutBuf = "";
+      let stdoutReady = null;
+      child.stdout?.on("data", (chunk) => {
+        stdoutBuf += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+        for (const line of stdoutBuf.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) continue;
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (typeof parsed.port === "number" && parsed.port > 0) {
+              stdoutReady = {
+                pid: typeof parsed.pid === "number" ? parsed.pid : child.pid ?? 0,
+                port: parsed.port,
+                token: typeof parsed.token === "string" && parsed.token ? parsed.token : helperToken,
+                binarySha: parsed.binarySha ?? inst.binarySha,
+                capabilities: parsed.capabilities
+              };
+            }
+          } catch {
+          }
+        }
+      });
+      const deadline = Date.now() + 6e3;
+      while (Date.now() < deadline) {
+        if (child.exitCode !== null) break;
+        const candidate = stdoutReady ?? this.readRuntimeFile();
+        if (candidate && candidate.port > 0) {
+          const health = await this.probeHealth(
+            `http://127.0.0.1:${candidate.port}`,
+            candidate.token || helperToken
+          );
+          if (health && health.ok) {
+            return { ...candidate, token: candidate.token || helperToken };
+          }
+        }
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      return null;
+    };
+    this.ensureInFlight = work().finally(() => {
+      this.ensureInFlight = null;
+    });
+    return this.ensureInFlight;
+  }
+  async requestHelperRaw(method, path, body) {
+    let baseUrl = this.mockControlBaseUrl;
+    let token = this.getHelperToken();
+    if (!baseUrl) {
+      const rt = await this.ensureRunning();
+      if (!rt) {
+        throw new Error(
+          this.disabled ? "DSH App Center Helper is disabled in this environment." : "DSH App Center Helper is unavailable. Ensure native/bin/dsh-app-helper is built."
+        );
+      }
+      baseUrl = `http://127.0.0.1:${rt.port}`;
+      token = rt.token || token;
+    }
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json"
+    };
+    let serialized;
+    if (body !== void 0) {
+      headers["Content-Type"] = "application/json";
+      serialized = JSON.stringify(body);
+    }
+    const res = await this.fetchImpl(`${baseUrl}${path}`, {
+      method,
+      headers,
+      body: serialized
+    });
+    const text = await res.text();
+    let parsed = {};
+    if (text) {
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = { raw: text };
+      }
+    }
+    return { status: res.status, ok: res.ok, data: parsed };
+  }
+  async requestHelper(method, path, body) {
+    const { status, ok, data } = await this.requestHelperRaw(
+      method,
+      path,
+      body
+    );
+    if (!ok) {
+      const errMsg = typeof data.error === "string" ? data.error : `Helper HTTP ${status} on ${method} ${path}`;
+      throw new Error(errMsg);
+    }
+    return data;
+  }
+  async getStatus(options) {
+    if (this.mockControlBaseUrl) {
+      try {
+        const h = await this.requestHelper("GET", "/helper/health");
+        return {
+          installed: true,
+          running: Boolean(h.ok),
+          pid: typeof h.pid === "number" ? h.pid : process.pid,
+          port: Number(new URL(this.mockControlBaseUrl).port || 80),
+          bundlePath: this.bundlePath,
+          binarySha: "mock-sha",
+          micPermission: h.micPermission ?? "unknown",
+          ...typeof h.screenRecordingGranted === "boolean" ? { screenRecordingGranted: h.screenRecordingGranted } : {},
+          accessibilityTrusted: Boolean(h.accessibilityTrusted),
+          hotkeys: Array.isArray(h.hotkeys) ? h.hotkeys.map(
+            (item) => item && typeof item === "object" && "id" in item ? String(item.id ?? "") : String(item)
+          ) : [],
+          floatingPanels: Array.isArray(h.floatingPanels) ? h.floatingPanels.map(
+            (item) => item && typeof item === "object" && "appId" in item ? String(item.appId ?? "") : String(item)
+          ) : [],
+          hotkeyConflicts: this.getLastHotkeyConflicts()
+        };
+      } catch (err) {
+        return {
+          installed: true,
+          running: false,
+          bundlePath: this.bundlePath,
+          hotkeyConflicts: this.getLastHotkeyConflicts(),
+          error: err instanceof Error ? err.message : String(err)
+        };
+      }
+    }
+    if (options?.ensure) {
+      const inst = this.ensureInstalled();
+      if (!inst.installed) {
+        return {
+          installed: false,
+          running: false,
+          bundlePath: this.bundlePath,
+          hotkeyConflicts: this.getLastHotkeyConflicts(),
+          error: inst.error
+        };
+      }
+      await this.ensureRunning({ relaunch: options.relaunch });
+    }
+    const installed = this.isInstalled();
+    const installedSha = this.getInstalledBinarySha() ?? void 0;
+    const rt = this.readRuntimeFile();
+    if (!rt || !isPidAlive(rt.pid)) {
+      return {
+        installed,
+        running: false,
+        bundlePath: this.bundlePath,
+        binarySha: installedSha,
+        hotkeyConflicts: this.getLastHotkeyConflicts()
+      };
+    }
+    const health = await this.probeHealth(`http://127.0.0.1:${rt.port}`, rt.token);
+    if (!health || !health.ok) {
+      return {
+        installed,
+        running: false,
+        pid: rt.pid,
+        port: rt.port,
+        bundlePath: this.bundlePath,
+        binarySha: installedSha,
+        hotkeyConflicts: this.getLastHotkeyConflicts()
+      };
+    }
+    return {
+      installed,
+      running: true,
+      pid: typeof health.pid === "number" ? health.pid : rt.pid,
+      port: rt.port,
+      bundlePath: this.bundlePath,
+      binarySha: installedSha ?? rt.binarySha,
+      micPermission: health.micPermission === "authorized" || health.micPermission === "denied" || health.micPermission === "notDetermined" ? health.micPermission : "unknown",
+      ...typeof health.screenRecordingGranted === "boolean" ? { screenRecordingGranted: health.screenRecordingGranted } : {},
+      accessibilityTrusted: Boolean(health.accessibilityTrusted),
+      hotkeys: Array.isArray(health.hotkeys) ? health.hotkeys.map(
+        (item) => item && typeof item === "object" && "id" in item ? String(item.id ?? "") : String(item)
+      ) : [],
+      floatingPanels: Array.isArray(health.floatingPanels) ? health.floatingPanels.map(
+        (item) => item && typeof item === "object" && "appId" in item ? String(item.appId ?? "") : String(item)
+      ) : [],
+      hotkeyConflicts: this.getLastHotkeyConflicts()
+    };
+  }
+  async micStart() {
+    return await this.requestHelper("POST", "/helper/mic/start", {});
+  }
+  async micLevel() {
+    return await this.requestHelper("GET", "/helper/mic/level");
+  }
+  async micStop() {
+    return await this.requestHelper("POST", "/helper/mic/stop", {});
+  }
+  async micCancel() {
+    return await this.requestHelper("POST", "/helper/mic/cancel", {});
+  }
+  async startAutoListen(params) {
+    return await this.requestHelper("POST", "/helper/mic/auto-listen/start", { ...params });
+  }
+  async pauseAutoListen() {
+    return await this.requestHelper("POST", "/helper/mic/auto-listen/pause", {});
+  }
+  async resumeAutoListen() {
+    return await this.requestHelper("POST", "/helper/mic/auto-listen/resume", {});
+  }
+  async stopAutoListen() {
+    return await this.requestHelper("POST", "/helper/mic/auto-listen/stop", {});
+  }
+  async syncHotkeys(bindings) {
+    if (this.disabled && !this.mockControlBaseUrl) {
+      this.lastConflicts = [];
+      return { ok: true, registered: [], conflicts: [] };
+    }
+    try {
+      const res = await this.requestHelper("POST", "/helper/hotkeys/sync", { bindings });
+      const conflicts = Array.isArray(res.conflicts) ? res.conflicts : [];
+      this.lastConflicts = conflicts;
+      return {
+        ok: Boolean(res.ok ?? true),
+        registered: Array.isArray(res.registered) ? res.registered : [],
+        conflicts
+      };
+    } catch {
+      return { ok: false, registered: [], conflicts: this.getLastHotkeyConflicts() };
+    }
+  }
+  async floatingOpen(opts) {
+    return await this.requestHelper("POST", "/helper/floating/open", { ...opts });
+  }
+  async floatingToggle(opts) {
+    return await this.requestHelper("POST", "/helper/floating/toggle", { ...opts });
+  }
+  async floatingResize(opts) {
+    return await this.requestHelper("POST", "/helper/floating/resize", { ...opts });
+  }
+  async floatingClose(appIdOrOpts) {
+    const payload = typeof appIdOrOpts === "string" ? { appId: appIdOrOpts } : { ...appIdOrOpts };
+    return await this.requestHelper("POST", "/helper/floating/close", payload);
+  }
+  async floatingHide(appIdOrOpts) {
+    const payload = typeof appIdOrOpts === "string" ? { appId: appIdOrOpts } : { ...appIdOrOpts };
+    return await this.requestHelper("POST", "/helper/floating/hide", payload);
+  }
+  async floatingShow(opts) {
+    return await this.requestHelper("POST", "/helper/floating/show", { ...opts });
+  }
+  async floatingSetPosition(opts) {
+    return await this.requestHelper("POST", "/helper/floating/set-position", { ...opts });
+  }
+  async openFloating(opts) {
+    return await this.floatingOpen(opts);
+  }
+  async resizeFloating(opts) {
+    return await this.floatingResize(opts);
+  }
+  async closeFloating(appIdOrOpts) {
+    return await this.floatingClose(appIdOrOpts);
+  }
+  async hideFloating(appIdOrOpts) {
+    return await this.floatingHide(appIdOrOpts);
+  }
+  async showFloating(opts) {
+    return await this.floatingShow(opts);
+  }
+  async setFloatingPosition(opts) {
+    return await this.floatingSetPosition(opts);
+  }
+  async recognizeTextApple(params) {
+    const payload = {};
+    if (typeof params.filePath === "string" && params.filePath.trim()) {
+      payload.filePath = params.filePath.trim();
+    }
+    if (typeof params.base64 === "string" && params.base64.trim()) {
+      payload.base64 = params.base64.trim();
+    }
+    if (typeof params.dataUrl === "string" && params.dataUrl.trim()) {
+      payload.dataUrl = params.dataUrl.trim();
+    }
+    if (Array.isArray(params.languages) && params.languages.length > 0) {
+      payload.languages = params.languages.filter(
+        (l) => typeof l === "string" && l.trim().length > 0
+      );
+    }
+    if (params.recognitionLevel === "accurate" || params.recognitionLevel === "fast") {
+      payload.recognitionLevel = params.recognitionLevel;
+    }
+    if (typeof params.usesLanguageCorrection === "boolean") {
+      payload.usesLanguageCorrection = params.usesLanguageCorrection;
+    }
+    const { status, ok, data } = await this.requestHelperRaw(
+      "POST",
+      "/helper/ocr/apple",
+      payload
+    );
+    if (!ok || data.ok === false) {
+      return {
+        ok: false,
+        engine: "apple-vision",
+        text: "",
+        fullText: "",
+        lines: [],
+        code: typeof data.code === "string" ? data.code : status === 400 ? "INVALID_INPUT" : "APPLE_OCR_FAILED",
+        error: typeof data.error === "string" ? data.error : `Apple Vision OCR failed (HTTP ${status}).`
+      };
+    }
+    const text = typeof data.text === "string" ? data.text : typeof data.fullText === "string" ? data.fullText : "";
+    const rawLines = Array.isArray(data.lines) ? data.lines : [];
+    const lines = [];
+    for (const item of rawLines) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item;
+      const lineText = typeof rec.text === "string" ? rec.text : "";
+      const confidence = typeof rec.confidence === "number" && Number.isFinite(rec.confidence) ? rec.confidence : 1;
+      const rawBox = rec.box && typeof rec.box === "object" ? rec.box : {};
+      const box = {
+        x: typeof rawBox.x === "number" && Number.isFinite(rawBox.x) ? rawBox.x : 0,
+        y: typeof rawBox.y === "number" && Number.isFinite(rawBox.y) ? rawBox.y : 0,
+        w: typeof rawBox.w === "number" && Number.isFinite(rawBox.w) ? rawBox.w : 0,
+        h: typeof rawBox.h === "number" && Number.isFinite(rawBox.h) ? rawBox.h : 0
+      };
+      lines.push({ text: lineText, confidence, box });
+    }
+    return {
+      ok: true,
+      engine: "apple-vision",
+      text,
+      fullText: text,
+      lines,
+      ...typeof data.durationMs === "number" && Number.isFinite(data.durationMs) ? { durationMs: data.durationMs } : {}
+    };
+  }
+  async openPermissionSettings(permission) {
+    const res = await this.requestHelper(
+      "POST",
+      "/helper/permissions/open",
+      { permission }
+    );
+    return {
+      ok: Boolean(res.ok ?? true),
+      permission: res.permission ?? permission
+    };
+  }
+  async captureScreen(mode, maxDimension = 1920) {
+    const { status, ok, data } = await this.requestHelperRaw(
+      "POST",
+      "/helper/capture/screen",
+      { mode, maxDimension }
+    );
+    if (!ok) {
+      return {
+        ok: false,
+        code: typeof data.code === "string" ? data.code : status === 403 ? "PERMISSION_DENIED" : "CAPTURE_FAILED",
+        permission: data.permission === "screen-recording" || data.permission === "accessibility" || data.permission === "microphone" ? data.permission : status === 403 ? "screen-recording" : void 0,
+        error: typeof data.error === "string" ? data.error : `Screen capture failed (HTTP ${status}).`
+      };
+    }
+    const region = normalizeCaptureRegion(data.region);
+    return {
+      ...data,
+      ok: Boolean(data.ok ?? true),
+      ...region ? { region } : {}
+    };
+  }
+  async readClipboard() {
+    const data = await this.requestHelper(
+      "GET",
+      "/helper/clipboard/read"
+    );
+    const kind = data.kind === "image" || data.kind === "files" || data.kind === "text" || data.kind === "empty" ? data.kind : "empty";
+    return {
+      ok: Boolean(data.ok ?? true),
+      kind,
+      ...typeof data.text === "string" ? { text: data.text } : {},
+      ...typeof data.imageDataUrl === "string" ? { imageDataUrl: data.imageDataUrl } : {},
+      ...typeof data.imageMimeType === "string" ? { imageMimeType: data.imageMimeType } : {},
+      ...Array.isArray(data.files) ? { files: data.files.filter((f) => typeof f === "string") } : {}
+    };
+  }
+  async writeClipboard(text) {
+    const res = await this.requestHelper("POST", "/helper/clipboard/write", {
+      text: String(text ?? "")
+    });
+    return { ok: Boolean(res.ok ?? true) };
+  }
+  async captureSelection() {
+    const { status, ok, data } = await this.requestHelperRaw(
+      "POST",
+      "/helper/capture/selection",
+      {}
+    );
+    if (!ok) {
+      return {
+        ok: false,
+        code: typeof data.code === "string" ? data.code : status === 403 ? "PERMISSION_DENIED" : "SELECTION_FAILED",
+        permission: data.permission === "accessibility" || data.permission === "screen-recording" || data.permission === "microphone" ? data.permission : status === 403 ? "accessibility" : void 0,
+        error: typeof data.error === "string" ? data.error : `Selection capture failed (HTTP ${status}).`
+      };
+    }
+    return {
+      ...data,
+      ok: Boolean(data.ok ?? true)
+    };
+  }
+  dispose() {
+    if (this.child && !this.child.killed && this.child.exitCode === null) {
+      try {
+        this.child.kill("SIGTERM");
+      } catch {
+      }
+      this.child = null;
+    }
+  }
+};
+
 // src/host/presets.ts
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 function presetIdForMode(mode) {
   return mode === "professional" ? PRESET_PROFESSIONAL_ID : PRESET_ORDINARY_ID;
 }
@@ -5686,8 +6443,8 @@ function buildVerificationPolicyNote(skipSelfVerify) {
   return "\u6821\u9A8C\u7B56\u7565\uFF1A\u8FD0\u884C `npm run check` \u5E76\u6309\u9700\u505A\u8F7B\u91CF\u9A8C\u8BC1\u540E\u4EA4\u4ED8\u3002";
 }
 function buildCreateInitialPrompt(params) {
-  const packageCmd = `node ${JSON.stringify(join4(params.pluginRoot, "scripts", "package-app.mjs"))} ${params.appId}`;
-  const scaffoldCmd = `node ${JSON.stringify(join4(params.pluginRoot, "skills", "dsh-app-builder", "scripts", "init-app.mjs"))} --app-dir ${JSON.stringify(params.appDir)} --archetype <floating-capsule|menubar-popover|desktop-widget|compact-utility|dual-window> --force`;
+  const packageCmd = `node ${JSON.stringify(join5(params.pluginRoot, "scripts", "package-app.mjs"))} ${params.appId}`;
+  const scaffoldCmd = `node ${JSON.stringify(join5(params.pluginRoot, "skills", "dsh-app-builder", "scripts", "init-app.mjs"))} --app-dir ${JSON.stringify(params.appDir)} --archetype <floating-capsule|menubar-popover|desktop-widget|compact-utility|dual-window> --force`;
   const skipSelfVerify = params.skipSelfVerify === true;
   const modeNote = params.mode === "ordinary" ? [
     "\u6A21\u5F0F\uFF1A\u666E\u901A\u7528\u6237\uFF08\u6280\u672F\u9009\u578B\u4E0E\u4F9D\u8D56\u9759\u9ED8\u51B3\u7B56\uFF0C\u4E0D\u8BE2\u95EE\u6280\u672F\u7EC6\u8282\uFF09\u3002",
@@ -5712,7 +6469,7 @@ function buildCreateInitialPrompt(params) {
   ].join("\n");
 }
 function buildIterateInitialPrompt(params) {
-  const packageCmd = `node ${JSON.stringify(join4(params.pluginRoot, "scripts", "package-app.mjs"))} ${params.manifest.id}`;
+  const packageCmd = `node ${JSON.stringify(join5(params.pluginRoot, "scripts", "package-app.mjs"))} ${params.manifest.id}`;
   const trimmedInstruction = params.instruction?.trim();
   const fb = params.feedback;
   const skipSelfVerify = params.skipSelfVerify === true;
@@ -5752,22 +6509,22 @@ function buildIterateInitialPrompt(params) {
 }
 
 // src/host/registry.ts
-import { spawnSync as spawnSync2 } from "node:child_process";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { spawnSync as spawnSync3 } from "node:child_process";
+import { randomBytes as randomBytes2, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 import {
-  chmodSync as chmodSync2,
+  chmodSync as chmodSync3,
   cpSync,
-  existsSync as existsSync5,
-  mkdirSync as mkdirSync3,
+  existsSync as existsSync6,
+  mkdirSync as mkdirSync4,
   readdirSync as readdirSync3,
-  readFileSync as readFileSync4,
+  readFileSync as readFileSync5,
   realpathSync as realpathSync3,
-  rmSync as rmSync3,
+  rmSync as rmSync4,
   statSync as statSync5,
-  writeFileSync as writeFileSync3
+  writeFileSync as writeFileSync4
 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { dirname as dirname2, join as join5, resolve as resolve4, sep as sep3 } from "node:path";
+import { dirname as dirname3, join as join6, resolve as resolve5, sep as sep3 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RemoteError as RemoteError2 } from "@deepseek-ai/dsh-typert-protocol";
 var APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -6059,31 +6816,31 @@ function derivePrimaryShortcut(manifest) {
   return void 0;
 }
 function resolvePluginRoot(startDir) {
-  let current = startDir ? resolve4(startDir) : dirname2(fileURLToPath(import.meta.url));
+  let current = startDir ? resolve5(startDir) : dirname3(fileURLToPath(import.meta.url));
   for (let i = 0; i < 6; i += 1) {
-    const pkgPath = join5(current, "package.json");
-    if (existsSync5(pkgPath)) {
+    const pkgPath = join6(current, "package.json");
+    if (existsSync6(pkgPath)) {
       try {
-        const parsed = JSON.parse(readFileSync4(pkgPath, "utf8"));
+        const parsed = JSON.parse(readFileSync5(pkgPath, "utf8"));
         if (parsed?.name === "dsh-app-center") {
           return current;
         }
       } catch {
       }
     }
-    const parent = dirname2(current);
+    const parent = dirname3(current);
     if (parent === current) break;
     current = parent;
   }
-  return resolve4(dirname2(fileURLToPath(import.meta.url)));
+  return resolve5(dirname3(fileURLToPath(import.meta.url)));
 }
 function isValidAppId(appId) {
   return typeof appId === "string" && APP_ID_PATTERN.test(appId);
 }
 function normalizePathSafe(p) {
-  const abs = resolve4(p);
+  const abs = resolve5(p);
   try {
-    return existsSync5(abs) ? realpathSync3(abs) : abs;
+    return existsSync6(abs) ? realpathSync3(abs) : abs;
   } catch {
     return abs;
   }
@@ -6094,20 +6851,20 @@ function pathMatchesAppDir(cwd, appDirReal) {
   return cwdReal === appDirReal || cwdReal.startsWith(appDirReal + sep3);
 }
 function writeJsonFile(filePath, data, mode) {
-  mkdirSync3(dirname2(filePath), { recursive: true });
+  mkdirSync4(dirname3(filePath), { recursive: true });
   const text = JSON.stringify(data, null, 2) + "\n";
-  writeFileSync3(filePath, text, { encoding: "utf8", mode });
+  writeFileSync4(filePath, text, { encoding: "utf8", mode });
   if (mode !== void 0) {
     try {
-      chmodSync2(filePath, mode);
+      chmodSync3(filePath, mode);
     } catch {
     }
   }
 }
 function readJsonFile(filePath, fallback) {
-  if (!existsSync5(filePath)) return fallback;
+  if (!existsSync6(filePath)) return fallback;
   try {
-    return JSON.parse(readFileSync4(filePath, "utf8"));
+    return JSON.parse(readFileSync5(filePath, "utf8"));
   } catch {
     return fallback;
   }
@@ -6117,7 +6874,7 @@ function slugifyAppId(input) {
   if (ascii.length >= 2 && APP_ID_PATTERN.test(ascii)) {
     return ascii;
   }
-  const suffix = `${Date.now().toString(36)}-${randomBytes(2).toString("hex")}`;
+  const suffix = `${Date.now().toString(36)}-${randomBytes2(2).toString("hex")}`;
   return `app-${suffix}`;
 }
 function deriveAppDisplayName(idea, explicitName) {
@@ -6146,28 +6903,28 @@ var AppRegistry = class {
   pendingNavPath;
   statCache = /* @__PURE__ */ new Map();
   constructor(options) {
-    this.dataDir = resolve4(
-      options?.dataDir ?? process.env.DSH_APP_CENTER_DIR ?? join5(homedir3(), ".dsh", "app-center")
+    this.dataDir = resolve5(
+      options?.dataDir ?? process.env.DSH_APP_CENTER_DIR ?? join6(homedir3(), ".dsh", "app-center")
     );
-    this.appsDir = join5(this.dataDir, "apps");
-    this.applicationsDir = resolve4(
-      options?.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join5(homedir3(), "Applications")
+    this.appsDir = join6(this.dataDir, "apps");
+    this.applicationsDir = resolve5(
+      options?.applicationsDir ?? process.env.DSH_APP_CENTER_APPLICATIONS_DIR ?? join6(homedir3(), "Applications")
     );
-    this.pluginRoot = resolve4(options?.pluginRoot ?? resolvePluginRoot());
-    this.statePath = join5(this.dataDir, "state.json");
-    this.tokensPath = join5(this.dataDir, "tokens.json");
-    this.sessionsPath = join5(this.dataDir, "app-sessions.json");
-    this.pendingNavPath = join5(this.dataDir, "pending-nav.json");
+    this.pluginRoot = resolve5(options?.pluginRoot ?? resolvePluginRoot());
+    this.statePath = join6(this.dataDir, "state.json");
+    this.tokensPath = join6(this.dataDir, "tokens.json");
+    this.sessionsPath = join6(this.dataDir, "app-sessions.json");
+    this.pendingNavPath = join6(this.dataDir, "pending-nav.json");
   }
   ensureDataDirs() {
-    mkdirSync3(this.dataDir, { recursive: true });
-    mkdirSync3(this.appsDir, { recursive: true });
+    mkdirSync4(this.dataDir, { recursive: true });
+    mkdirSync4(this.appsDir, { recursive: true });
   }
   getAppDir(appId) {
     if (!isValidAppId(appId)) {
       throw new Error(`Invalid appId: "${appId}"`);
     }
-    return join5(this.appsDir, appId);
+    return join6(this.appsDir, appId);
   }
   /* ---------------- Mode & Global Policy State ---------------- */
   readHostState() {
@@ -6615,7 +7372,7 @@ var AppRegistry = class {
     const ageMs = Date.now() - toEpochMs(raw.createdAt);
     if (ageMs > 5 * 6e4) {
       try {
-        rmSync3(this.pendingNavPath, { force: true });
+        rmSync4(this.pendingNavPath, { force: true });
       } catch {
       }
       return null;
@@ -6624,9 +7381,9 @@ var AppRegistry = class {
   }
   consumePendingNav() {
     const nav = this.peekPendingNav();
-    if (existsSync5(this.pendingNavPath)) {
+    if (existsSync6(this.pendingNavPath)) {
       try {
-        rmSync3(this.pendingNavPath, { force: true });
+        rmSync4(this.pendingNavPath, { force: true });
       } catch {
       }
     }
@@ -6649,7 +7406,7 @@ var AppRegistry = class {
     if (typeof existing === "string" && existing.length >= 32) {
       return existing;
     }
-    const generated = randomBytes(32).toString("base64url");
+    const generated = randomBytes2(32).toString("base64url");
     tokens[appId] = generated;
     this.writeTokens(tokens);
     return generated;
@@ -6668,15 +7425,15 @@ var AppRegistry = class {
     if (expectedBuf.length !== candidateBuf.length) {
       return false;
     }
-    return timingSafeEqual(expectedBuf, candidateBuf);
+    return timingSafeEqual2(expectedBuf, candidateBuf);
   }
   /* ---------------- Manifest Read / Write ---------------- */
   readManifest(appId) {
     if (!isValidAppId(appId)) return null;
-    const manifestPath = join5(this.appsDir, appId, "app.json");
-    if (!existsSync5(manifestPath)) return null;
+    const manifestPath = join6(this.appsDir, appId, "app.json");
+    if (!existsSync6(manifestPath)) return null;
     try {
-      const raw = JSON.parse(readFileSync4(manifestPath, "utf8"));
+      const raw = JSON.parse(readFileSync5(manifestPath, "utf8"));
       if (!raw || typeof raw !== "object") return null;
       const schemaVersion = raw.schemaVersion === 2 ? 2 : 1;
       const settings = normalizeAppSettingsSchema(raw.settings);
@@ -6717,7 +7474,7 @@ var AppRegistry = class {
   }
   writeManifest(appId, manifest) {
     const appDir = this.getAppDir(appId);
-    mkdirSync3(appDir, { recursive: true });
+    mkdirSync4(appDir, { recursive: true });
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const normalized = {
       ...manifest,
@@ -6730,17 +7487,17 @@ var AppRegistry = class {
       createdAt: manifest.createdAt ?? now,
       updatedAt: now
     };
-    writeJsonFile(join5(appDir, "app.json"), normalized);
+    writeJsonFile(join6(appDir, "app.json"), normalized);
     return normalized;
   }
   listAppIds() {
-    if (!existsSync5(this.appsDir)) return [];
+    if (!existsSync6(this.appsDir)) return [];
     const entries = readdirSync3(this.appsDir, { withFileTypes: true });
     const ids = [];
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       if (!isValidAppId(entry.name)) continue;
-      if (existsSync5(join5(this.appsDir, entry.name, "app.json"))) {
+      if (existsSync6(join6(this.appsDir, entry.name, "app.json"))) {
         ids.push(entry.name);
       }
     }
@@ -6753,14 +7510,14 @@ var AppRegistry = class {
     let baseId = slugifyAppId(params.name?.trim() || displayName);
     let appId = baseId;
     let attempt = 2;
-    while (existsSync5(join5(this.appsDir, appId))) {
+    while (existsSync6(join6(this.appsDir, appId))) {
       appId = `${baseId.slice(0, 50)}-${attempt}`;
       attempt += 1;
     }
     const appDir = this.getAppDir(appId);
-    mkdirSync3(appDir, { recursive: true });
-    const templateDir = join5(this.pluginRoot, "templates", "app");
-    if (existsSync5(templateDir)) {
+    mkdirSync4(appDir, { recursive: true });
+    const templateDir = join6(this.pluginRoot, "templates", "app");
+    if (existsSync6(templateDir)) {
       cpSync(templateDir, appDir, { recursive: true, force: true });
     }
     for (const sdkFile of [
@@ -6771,17 +7528,17 @@ var AppRegistry = class {
       "dsh-ui.js",
       "dsh-quick-edit.js"
     ]) {
-      const sdkSrc = join5(this.pluginRoot, "sdk", sdkFile);
-      if (existsSync5(sdkSrc)) {
-        const sdkDestDir = join5(appDir, "sdk");
-        mkdirSync3(sdkDestDir, { recursive: true });
-        cpSync(sdkSrc, join5(sdkDestDir, sdkFile), { force: true });
+      const sdkSrc = join6(this.pluginRoot, "sdk", sdkFile);
+      if (existsSync6(sdkSrc)) {
+        const sdkDestDir = join6(appDir, "sdk");
+        mkdirSync4(sdkDestDir, { recursive: true });
+        cpSync(sdkSrc, join6(sdkDestDir, sdkFile), { force: true });
       }
     }
-    mkdirSync3(join5(appDir, "src"), { recursive: true });
-    mkdirSync3(join5(appDir, "ui"), { recursive: true });
-    mkdirSync3(join5(appDir, "scripts"), { recursive: true });
-    writeJsonFile(join5(appDir, "tsconfig.json"), {
+    mkdirSync4(join6(appDir, "src"), { recursive: true });
+    mkdirSync4(join6(appDir, "ui"), { recursive: true });
+    mkdirSync4(join6(appDir, "scripts"), { recursive: true });
+    writeJsonFile(join6(appDir, "tsconfig.json"), {
       compilerOptions: {
         target: "ES2022",
         module: "ESNext",
@@ -6796,7 +7553,7 @@ var AppRegistry = class {
       },
       include: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts"]
     });
-    writeJsonFile(join5(appDir, "package.json"), {
+    writeJsonFile(join6(appDir, "package.json"), {
       name: appId,
       version: "0.1.0",
       private: true,
@@ -6878,9 +7635,9 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
   })
 }
 `;
-    writeFileSync3(join5(appDir, "scripts", "build.mjs"), buildScript, "utf8");
-    writeFileSync3(
-      join5(appDir, "src", "types.d.ts"),
+    writeFileSync4(join6(appDir, "scripts", "build.mjs"), buildScript, "utf8");
+    writeFileSync4(
+      join6(appDir, "src", "types.d.ts"),
       `/// <reference path="../sdk/dsh-app-sdk.d.ts" />
 
 export interface DshUiApi {
@@ -6897,8 +7654,8 @@ declare global {
       "utf8"
     );
     const safeHtmlName = displayName.replace(/[<>&"]/g, "");
-    writeFileSync3(
-      join5(appDir, "src", "main.ts"),
+    writeFileSync4(
+      join6(appDir, "src", "main.ts"),
       `/**
  * ${safeHtmlName} \u2014 Main entrypoint (strict TypeScript).
  */
@@ -6921,8 +7678,8 @@ export {}
 `,
       "utf8"
     );
-    writeFileSync3(
-      join5(appDir, "ui", "styles.css"),
+    writeFileSync4(
+      join6(appDir, "ui", "styles.css"),
       `html, body {
   margin: 0;
   padding: 0;
@@ -6947,8 +7704,8 @@ body {
 `,
       "utf8"
     );
-    writeFileSync3(
-      join5(appDir, "ui", "index.html"),
+    writeFileSync4(
+      join6(appDir, "ui", "index.html"),
       `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -6969,8 +7726,8 @@ body {
 `,
       "utf8"
     );
-    writeFileSync3(
-      join5(appDir, ".gitignore"),
+    writeFileSync4(
+      join6(appDir, ".gitignore"),
       `node_modules/
 ui/dist/
 .dsh-feedback/
@@ -7029,11 +7786,11 @@ prototypes/
     };
     const saved = this.writeManifest(appId, manifest);
     const appToken = this.getOrCreateToken(appId);
-    if (!existsSync5(join5(appDir, ".git"))) {
+    if (!existsSync6(join6(appDir, ".git"))) {
       try {
-        const res = spawnSync2("git", ["init", "-b", "main"], { cwd: appDir, encoding: "utf8", timeout: 3e3 });
+        const res = spawnSync3("git", ["init", "-b", "main"], { cwd: appDir, encoding: "utf8", timeout: 3e3 });
         if (res.status !== 0) {
-          spawnSync2("git", ["init"], { cwd: appDir, encoding: "utf8", timeout: 3e3 });
+          spawnSync3("git", ["init"], { cwd: appDir, encoding: "utf8", timeout: 3e3 });
         }
       } catch {
       }
@@ -7049,7 +7806,7 @@ prototypes/
     const appDir = this.getAppDir(params.appId);
     const oldName = manifest.name;
     const oldBundlePath = getBundlePath(oldName, manifest.id, this.applicationsDir);
-    const oldBundleInstalled = existsSync5(oldBundlePath);
+    const oldBundleInstalled = existsSync6(oldBundlePath);
     let nextName = manifest.name;
     if (typeof params.name === "string") {
       const trimmed = params.name.trim().slice(0, 64);
@@ -7072,7 +7829,7 @@ prototypes/
       if (Buffer.byteLength(svg, "utf8") > 128 * 1024) {
         throw new Error("iconSvg exceeds 128 KiB limit.");
       }
-      writeFileSync3(join5(appDir, "icon.svg"), svg, "utf8");
+      writeFileSync4(join6(appDir, "icon.svg"), svg, "utf8");
       nextIcon = "icon.svg";
       iconChanged = true;
     } else if (typeof params.iconDataUrl === "string" && params.iconDataUrl.trim()) {
@@ -7088,7 +7845,7 @@ prototypes/
         throw new Error("iconDataUrl decoded size must be between 1 byte and 1 MiB.");
       }
       const filename = `icon.${ext}`;
-      writeFileSync3(join5(appDir, filename), buf);
+      writeFileSync4(join6(appDir, filename), buf);
       nextIcon = filename;
       iconChanged = true;
     }
@@ -7119,14 +7876,14 @@ prototypes/
     const quitFn = options?.quitRunningApp ?? quitRunningApp;
     const wantsBundle = nextDisplayMode === "app" || nextDisplayMode === "both";
     if (!wantsBundle) {
-      if (existsSync5(oldBundlePath)) {
+      if (existsSync6(oldBundlePath)) {
         try {
           quitFn(saved.id, oldBundlePath);
         } catch {
         }
         uninstallBundle(oldBundlePath, this.applicationsDir);
       }
-      if (newBundlePath !== oldBundlePath && existsSync5(newBundlePath)) {
+      if (newBundlePath !== oldBundlePath && existsSync6(newBundlePath)) {
         try {
           quitFn(saved.id, newBundlePath);
         } catch {
@@ -7135,15 +7892,15 @@ prototypes/
       }
     } else {
       const nameChanged = oldBundlePath !== newBundlePath;
-      if (nameChanged && existsSync5(oldBundlePath)) {
+      if (nameChanged && existsSync6(oldBundlePath)) {
         try {
           quitFn(saved.id, oldBundlePath);
         } catch {
         }
         uninstallBundle(oldBundlePath, this.applicationsDir);
       }
-      if (!existsSync5(newBundlePath) || nameChanged || iconChanged) {
-        if (existsSync5(newBundlePath)) {
+      if (!existsSync6(newBundlePath) || nameChanged || iconChanged) {
+        if (existsSync6(newBundlePath)) {
           try {
             quitFn(saved.id, newBundlePath);
           } catch {
@@ -7163,7 +7920,7 @@ prototypes/
   }
   /* ---------------- Per-App Declarative Settings (`<appDir>/data/settings.json`) ---------------- */
   getAppSettingsPath(appId) {
-    return join5(this.getAppDir(appId), "data", "settings.json");
+    return join6(this.getAppDir(appId), "data", "settings.json");
   }
   getAppSettings(appId) {
     const manifest = this.readManifest(appId);
@@ -7553,12 +8310,12 @@ prototypes/
     const appDirReal = normalizePathSafe(appDir);
     const tryReadSvg = (relPath) => {
       if (!relPath.toLowerCase().endsWith(".svg")) return void 0;
-      const iconPath = resolve4(appDir, relPath);
-      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync5(iconPath)) return void 0;
+      const iconPath = resolve5(appDir, relPath);
+      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync6(iconPath)) return void 0;
       try {
         const st = statSync5(iconPath);
         if (!st.isFile() || st.size > MAX_INLINE_ICON_BYTES) return void 0;
-        const content = readFileSync4(iconPath, "utf8");
+        const content = readFileSync5(iconPath, "utf8");
         if (!content.includes("<svg") || /<script\b/i.test(content)) return void 0;
         return content;
       } catch {
@@ -7572,12 +8329,12 @@ prototypes/
       else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) mime = "image/jpeg";
       else if (lower.endsWith(".webp")) mime = "image/webp";
       if (!mime) return void 0;
-      const iconPath = resolve4(appDir, relPath);
-      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync5(iconPath)) return void 0;
+      const iconPath = resolve5(appDir, relPath);
+      if (!pathMatchesAppDir(iconPath, appDirReal) || !existsSync6(iconPath)) return void 0;
       try {
         const st = statSync5(iconPath);
         if (!st.isFile() || st.size === 0 || st.size > MAX_INLINE_RASTER_ICON_BYTES) return void 0;
-        const b64 = readFileSync4(iconPath).toString("base64");
+        const b64 = readFileSync5(iconPath).toString("base64");
         return `data:${mime};base64,${b64}`;
       } catch {
         return void 0;
@@ -7596,7 +8353,7 @@ prototypes/
   buildSummary(manifest, sessions, bridgeHttpUrl) {
     const appDir = this.getAppDir(manifest.id);
     const bundlePath = getBundlePath(manifest.name, manifest.id, this.applicationsDir);
-    const bundleInstalled = existsSync5(bundlePath);
+    const bundleInstalled = existsSync6(bundlePath);
     const running = bundleInstalled ? findRunningAppPids(manifest.id, bundlePath).length > 0 : false;
     const runningSessionCount = sessions.build.filter((s) => s.running).length + sessions.runtime.filter((s) => s.running).length;
     const hasMainView = deriveHasMainView(manifest);
@@ -7732,8 +8489,8 @@ prototypes/
     this.setPendingUpgrade(appId, null);
     if (options?.removeFiles) {
       const appDir = this.getAppDir(appId);
-      if (existsSync5(appDir)) {
-        rmSync3(appDir, { recursive: true, force: true });
+      if (existsSync6(appDir)) {
+        rmSync4(appDir, { recursive: true, force: true });
       }
     }
     return { bundlePath };
@@ -7741,16 +8498,16 @@ prototypes/
 };
 
 // src/host/visual-files.ts
-import { existsSync as existsSync6, realpathSync as realpathSync4, statSync as statSync6, readFileSync as readFileSync5 } from "node:fs";
-import { extname as extname3, isAbsolute as isAbsolute4, relative as relative3, resolve as resolve5 } from "node:path";
+import { existsSync as existsSync7, realpathSync as realpathSync4, statSync as statSync6, readFileSync as readFileSync6 } from "node:fs";
+import { extname as extname3, isAbsolute as isAbsolute4, relative as relative3, resolve as resolve6 } from "node:path";
 var MAX_VISUAL_FILE_BYTES = 256 * 1024;
 function isContainedIn(targetRealPath, rootPath) {
   if (!rootPath) return false;
   let rootReal;
   try {
-    rootReal = existsSync6(rootPath) ? realpathSync4(rootPath) : resolve5(rootPath);
+    rootReal = existsSync7(rootPath) ? realpathSync4(rootPath) : resolve6(rootPath);
   } catch {
-    rootReal = resolve5(rootPath);
+    rootReal = resolve6(rootPath);
   }
   const rel = relative3(rootReal, targetRealPath);
   return rel === "" || !rel.startsWith("..") && !isAbsolute4(rel);
@@ -7775,12 +8532,12 @@ function readVisualHtmlFile(options) {
   }
   let candidate;
   if (isAbsolute4(raw)) {
-    candidate = resolve5(raw);
+    candidate = resolve6(raw);
   } else {
     const baseDir = options.sessionCwd || options.appDir || options.dataDir;
-    candidate = resolve5(baseDir, raw);
+    candidate = resolve6(baseDir, raw);
   }
-  if (!existsSync6(candidate)) {
+  if (!existsSync7(candidate)) {
     throw new Error(`Visual file not found: ${raw}`);
   }
   const realTarget = realpathSync4(candidate);
@@ -7801,7 +8558,7 @@ function readVisualHtmlFile(options) {
       `Visual file exceeds size limit (${st.size} bytes > ${MAX_VISUAL_FILE_BYTES} bytes)`
     );
   }
-  const html = readFileSync5(realTarget, "utf8");
+  const html = readFileSync6(realTarget, "utf8");
   return {
     html,
     resolvedPath: realTarget
@@ -7822,6 +8579,89 @@ var ALLOWED_IMAGE_MEDIA_TYPES = /* @__PURE__ */ new Set([
   "image/jpeg",
   "image/webp"
 ]);
+var IMAGE_OCR_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|tiff?|heic|heif)$/i;
+var DOC_OCR_EXT_RE = /\.(pdf|docx?|pptx?)$/i;
+function isImageOcrRequest(body) {
+  const mime = typeof body.mimeType === "string" ? body.mimeType.trim().toLowerCase() : "";
+  if (mime) {
+    return mime.startsWith("image/");
+  }
+  const dataUrl = typeof body.dataUrl === "string" ? body.dataUrl.trim().toLowerCase() : "";
+  if (dataUrl.startsWith("data:")) {
+    return dataUrl.startsWith("data:image/");
+  }
+  const fileName = typeof body.fileName === "string" ? body.fileName.trim() : "";
+  if (fileName) {
+    if (IMAGE_OCR_EXT_RE.test(fileName)) return true;
+    if (DOC_OCR_EXT_RE.test(fileName)) return false;
+  }
+  const filePath = typeof body.filePath === "string" ? body.filePath.trim() : "";
+  if (filePath) {
+    if (IMAGE_OCR_EXT_RE.test(filePath)) return true;
+    if (DOC_OCR_EXT_RE.test(filePath)) return false;
+  }
+  const b64 = typeof body.base64 === "string" ? body.base64.trim() : "";
+  if (b64) {
+    if (/^data:image\//i.test(b64)) return true;
+    if (/^data:/i.test(b64)) return false;
+    if (b64.startsWith("iVBOR") || b64.startsWith("/9j/") || b64.startsWith("UklGR") || b64.startsWith("R0lGOD") || b64.startsWith("SUkq") || b64.startsWith("TU0A")) {
+      return true;
+    }
+  }
+  return false;
+}
+function clampNumber(value, min, max) {
+  if (max < min) return min;
+  return Math.min(max, Math.max(min, value));
+}
+function computeRegionAnchoredStudioBounds(mode, imgWidth, imgHeight, region) {
+  const validRegion = normalizeCaptureRegion(region);
+  if (validRegion) {
+    const screenX = validRegion.screenX ?? 0;
+    const screenY = validRegion.screenY ?? 0;
+    const screenWidth = validRegion.screenWidth ?? Math.max(1280, Math.round(validRegion.x + validRegion.width + 48));
+    const screenHeight = validRegion.screenHeight ?? Math.max(800, Math.round(validRegion.y + validRegion.height + 200));
+    if (mode === "screen") {
+      const maxWinW2 = Math.max(740, Math.round(screenWidth - 24));
+      const maxWinH2 = Math.max(280, Math.round(screenHeight - 40));
+      const winWidth2 = clampNumber(Math.min(1040, Math.round(screenWidth - 80)), 740, maxWinW2);
+      const winHeight2 = clampNumber(Math.min(700, Math.round(screenHeight - 80)), 280, maxWinH2);
+      const winX2 = Math.round(screenX + (screenWidth - winWidth2) / 2);
+      const winY2 = Math.round(screenY + (screenHeight - winHeight2) / 2);
+      return { x: winX2, y: winY2, width: winWidth2, height: winHeight2 };
+    }
+    const maxWinW = Math.max(740, Math.round(screenWidth - 24));
+    const winWidth = clampNumber(Math.max(Math.round(validRegion.width) + 24, 740), 740, maxWinW);
+    const maxWinH = Math.max(280, Math.round(screenHeight - 40));
+    const winHeight = clampNumber(Math.round(validRegion.height) + 168, 280, maxWinH);
+    const minX = Math.round(screenX + 12);
+    const maxX = Math.max(minX, Math.round(screenX + screenWidth - winWidth - 12));
+    const centeredX = Math.round(validRegion.x + validRegion.width / 2 - winWidth / 2);
+    const winX = clampNumber(centeredX, minX, maxX);
+    const minY = Math.round(screenY + 12);
+    const maxY = Math.max(minY, Math.round(screenY + screenHeight - winHeight - 12));
+    const winY = clampNumber(Math.round(validRegion.y - 8), minY, maxY);
+    return { x: winX, y: winY, width: winWidth, height: winHeight };
+  }
+  const MIN_W = 680;
+  const MAX_W = 940;
+  const MIN_H = 400;
+  const MAX_H = 660;
+  const CHROME_H = 32;
+  const CHROME_V = 116;
+  if (typeof imgWidth === "number" && Number.isFinite(imgWidth) && imgWidth > 0 && typeof imgHeight === "number" && Number.isFinite(imgHeight) && imgHeight > 0) {
+    const maxCanvasW = MAX_W - CHROME_H;
+    const maxCanvasH = MAX_H - CHROME_V;
+    const scale = Math.min(maxCanvasW / imgWidth, maxCanvasH / imgHeight, 1);
+    const desiredW = Math.round(imgWidth * scale) + CHROME_H;
+    const desiredH = Math.round(imgHeight * scale) + CHROME_V;
+    return {
+      width: Math.max(MIN_W, Math.min(MAX_W, desiredW)),
+      height: Math.max(MIN_H, Math.min(MAX_H, desiredH))
+    };
+  }
+  return { width: 820, height: 560 };
+}
 var MAX_TOOL_INPUT_CHARS = 3e3;
 var MAX_TOOL_CODE_CHARS = 8e3;
 var MAX_TOOL_OUTPUT_CHARS = 4e3;
@@ -10197,7 +11037,7 @@ var CapabilityBridge = class {
     this.onHiddenSessionsChanged = options?.onHiddenSessionsChanged;
     this.onOpenSession = options?.onOpenSession;
     this.onDelegatedSessionCreated = options?.onDelegatedSessionCreated;
-    this.runtimeFilePath = join6(registry.dataDir, "runtime.json");
+    this.runtimeFilePath = join7(registry.dataDir, "runtime.json");
     this.attachBuildPanelQuestionListener();
     this.attachLiveTimelineBroadcastListener();
   }
@@ -10301,13 +11141,13 @@ var CapabilityBridge = class {
       throw new Error("Captured screenshot buffer is empty.");
     }
     const appDir = this.registry.getAppDir(appId);
-    mkdirSync4(appDir, { recursive: true });
+    mkdirSync5(appDir, { recursive: true });
     const realAppDir = realpathSync5(appDir);
-    const capturesDir = resolve6(realAppDir, "data", "captures");
+    const capturesDir = resolve7(realAppDir, "data", "captures");
     if (capturesDir !== realAppDir && !capturesDir.startsWith(realAppDir + sep4)) {
       throw new Error("Captures directory escapes app directory.");
     }
-    mkdirSync4(capturesDir, { recursive: true });
+    mkdirSync5(capturesDir, { recursive: true });
     const realCapturesDir = realpathSync5(capturesDir);
     if (realCapturesDir !== realAppDir && !realCapturesDir.startsWith(realAppDir + sep4)) {
       throw new Error("Captures directory symlink escapes app directory.");
@@ -10320,17 +11160,23 @@ var CapabilityBridge = class {
       }
     }
     if (!safeFilename) {
-      safeFilename = `capture-${Date.now()}-${randomBytes2(3).toString("hex")}.${ext}`;
+      safeFilename = `capture-${Date.now()}-${randomBytes3(3).toString("hex")}.${ext}`;
     }
-    const savedPath = resolve6(realCapturesDir, safeFilename);
+    const savedPath = resolve7(realCapturesDir, safeFilename);
     if (!savedPath.startsWith(realCapturesDir + sep4)) {
       throw new Error("Invalid capture filename.");
     }
-    writeFileSync4(savedPath, buffer);
+    writeFileSync5(savedPath, buffer);
     return {
       savedPath,
       relativePath: `data/captures/${safeFilename}`
     };
+  }
+  writeCaptureLatestMeta(savedPath, meta) {
+    const serialized = JSON.stringify(meta, null, 2) + "\n";
+    const dir = dirname4(savedPath);
+    writeFileSync5(resolve7(dir, "latest.meta.json"), serialized, "utf8");
+    writeFileSync5(resolve7(dir, "latest.json"), serialized, "utf8");
   }
   extractTimelineFromProjection(raw) {
     if (!raw || typeof raw !== "object") return null;
@@ -10927,9 +11773,9 @@ ${ocrStr}` : promptStr || ocrStr;
       if (trimmed === "~") {
         target = homedir4();
       } else if (trimmed.startsWith("~/")) {
-        target = resolve6(homedir4(), trimmed.slice(2));
+        target = resolve7(homedir4(), trimmed.slice(2));
       } else {
-        target = resolve6(fallbackDir, trimmed);
+        target = resolve7(fallbackDir, trimmed);
       }
     }
     const blockedRoots = /* @__PURE__ */ new Set([
@@ -10949,14 +11795,14 @@ ${ocrStr}` : promptStr || ocrStr;
         );
       }
     }
-    if (!existsSync7(target)) {
+    if (!existsSync8(target)) {
       if (!createDir) {
         throw Object.assign(new Error(`Target directory does not exist: "${target}".`), {
           code: "CWD_NOT_FOUND",
           status: 400
         });
       }
-      mkdirSync4(target, { recursive: true });
+      mkdirSync5(target, { recursive: true });
     } else {
       const st = statSync7(target);
       if (!st.isDirectory()) {
@@ -11092,7 +11938,7 @@ ${promptText}` : promptText;
     });
     if (process.platform === "darwin" && process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL !== "1") {
       try {
-        const child = spawn2(
+        const child = spawn3(
           "osascript",
           ["-e", 'tell application "System Events" to set frontmost of (first process whose name contains "DSH" or name contains "DeepSeek") to true'],
           { stdio: "ignore" }
@@ -11296,7 +12142,7 @@ data: ${JSON.stringify({ runId: session.runId })}
     const a = Buffer.from(session.token, "utf8");
     const b = Buffer.from(candidate, "utf8");
     if (a.length !== b.length) return null;
-    if (!timingSafeEqual2(a, b)) return null;
+    if (!timingSafeEqual3(a, b)) return null;
     return session;
   }
   extractRunnerToken(req, url) {
@@ -11349,7 +12195,7 @@ data: ${payload}
   createHotkeyRunSession(binding) {
     this.pruneOldHotkeyRuns();
     const runId = randomUUID();
-    const token = randomBytes2(24).toString("base64url");
+    const token = randomBytes3(24).toString("base64url");
     const scope = resolveHotkeyScope(binding);
     const inputs = Array.isArray(binding.inputs) ? [...binding.inputs] : [];
     const steps = (binding.steps ?? []).map((step, index) => {
@@ -11782,7 +12628,7 @@ ${inputCtx.files.join("\n")}` : ""
             throw new Error(`App not found: "${targetAppId}"`);
           }
           const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir);
-          if (manifest.displayMode === "app" && existsSync7(bundlePath)) {
+          if (manifest.displayMode === "app" && existsSync8(bundlePath)) {
             launchBundle(bundlePath);
           } else {
             const nav = this.registry.writePendingNav({ view: "detail", appId: targetAppId });
@@ -11887,7 +12733,7 @@ ${inputCtx.files.join("\n")}` : ""
         const manifest = this.registry.readManifest(binding.appId);
         if (manifest) {
           const bundlePath = getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir);
-          if (manifest.displayMode === "app" && existsSync7(bundlePath)) {
+          if (manifest.displayMode === "app" && existsSync8(bundlePath)) {
             try {
               launchBundle(bundlePath);
             } catch {
@@ -12064,15 +12910,15 @@ ${inputCtx.files.join("\n")}` : ""
         this.sendJson(res, 401, { ok: false, error: "Unauthorized runner bundle request." });
         return true;
       }
-      const bundlePath = join6(this.registry.pluginRoot, "hotkey-runner.js");
-      if (!existsSync7(bundlePath)) {
+      const bundlePath = join7(this.registry.pluginRoot, "hotkey-runner.js");
+      if (!existsSync8(bundlePath)) {
         this.sendJson(res, 404, {
           ok: false,
           error: "hotkey-runner.js bundle not found. Run npm run build."
         });
         return true;
       }
-      const js = readFileSync6(bundlePath, "utf8");
+      const js = readFileSync7(bundlePath, "utf8");
       this.setCorsHeaders(res);
       res.writeHead(200, {
         "Content-Type": "application/javascript; charset=utf-8",
@@ -12683,14 +13529,14 @@ ${transcript}`);
       wsUrl: `ws://${this.host}:${this.boundPort}/ws`,
       startedAt: this.startedAt
     };
-    mkdirSync4(dirname3(this.runtimeFilePath), { recursive: true });
-    writeFileSync4(
+    mkdirSync5(dirname4(this.runtimeFilePath), { recursive: true });
+    writeFileSync5(
       this.runtimeFilePath,
       JSON.stringify(runtimeRecord, null, 2) + "\n",
       { encoding: "utf8", mode: 384 }
     );
     try {
-      chmodSync3(this.runtimeFilePath, 384);
+      chmodSync4(this.runtimeFilePath, 384);
     } catch {
     }
     this.attachBuildPanelQuestionListener();
@@ -12708,6 +13554,49 @@ ${transcript}`);
     }
     return sent;
   }
+  sanitizeWindowId(raw) {
+    if (typeof raw !== "string") return void 0;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 96) return void 0;
+    if (!/^[A-Za-z0-9._:-]+$/.test(trimmed)) return void 0;
+    return trimmed;
+  }
+  validateFloatingEntry(appId, rawEntry) {
+    const trimmed = rawEntry.trim();
+    if (!trimmed) {
+      throw new Error("Floating entry must not be empty.");
+    }
+    const qIdx = trimmed.indexOf("?");
+    const rawPath = qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed;
+    const rawQuery = qIdx >= 0 ? trimmed.slice(qIdx + 1) : "";
+    if (!rawPath || rawPath.includes("\0") || rawPath.includes("\\") || rawPath.startsWith("//") || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(rawPath)) {
+      throw new Error(`Invalid floating entry path: ${rawEntry}`);
+    }
+    let decodedPath = rawPath;
+    try {
+      decodedPath = decodeURIComponent(rawPath);
+    } catch {
+      throw new Error(`Malformed floating entry path: ${rawEntry}`);
+    }
+    const segments = decodedPath.replace(/^\/+/, "").split("/");
+    if (segments.some((seg) => seg === "..")) {
+      throw new Error(`Floating entry path escapes app directory: ${rawEntry}`);
+    }
+    const appDir = this.registry.getAppDir(appId);
+    const realAppDir = existsSync8(appDir) ? realpathSync5(appDir) : resolve7(appDir);
+    const cleanRel = decodedPath.replace(/^\/+/, "");
+    const candidate = resolve7(realAppDir, cleanRel);
+    if (candidate !== realAppDir && !candidate.startsWith(realAppDir + sep4)) {
+      throw new Error(`Floating entry path escapes app directory: ${rawEntry}`);
+    }
+    if (existsSync8(candidate)) {
+      const realCandidate = realpathSync5(candidate);
+      if (realCandidate !== realAppDir && !realCandidate.startsWith(realAppDir + sep4)) {
+        throw new Error(`Floating entry symlink escapes app directory: ${rawEntry}`);
+      }
+    }
+    return rawQuery ? `${rawPath}?${rawQuery}` : rawPath;
+  }
   buildFloatingPanelOptions(appId, overrides) {
     const manifest = this.registry.readManifest(appId);
     if (!manifest) {
@@ -12718,40 +13607,42 @@ ${transcript}`);
       throw new Error("Capability Bridge is not running.");
     }
     const fl = manifest.runtime?.floating;
-    const url = typeof overrides?.url === "string" && overrides.url.trim() || this.registry.buildFloatingUrl(manifest, status.httpUrl, overrides?.entry);
+    const safeEntry = typeof overrides?.entry === "string" && overrides.entry.trim() ? this.validateFloatingEntry(appId, overrides.entry) : void 0;
+    let url = typeof overrides?.url === "string" && overrides.url.trim() || this.registry.buildFloatingUrl(manifest, status.httpUrl, safeEntry);
+    if (overrides?.query && typeof overrides.query === "object" && !Array.isArray(overrides.query)) {
+      const parsed = new URL(url);
+      for (const [k, v] of Object.entries(overrides.query)) {
+        if (!k || v === void 0 || v === null) continue;
+        parsed.searchParams.set(k, String(v));
+      }
+      url = parsed.toString();
+    }
+    const windowId = this.sanitizeWindowId(overrides?.windowId);
+    const minWidth = typeof overrides?.minWidth === "number" && Number.isFinite(overrides.minWidth) && overrides.minWidth > 0 ? Math.round(overrides.minWidth) : void 0;
+    const minHeight = typeof overrides?.minHeight === "number" && Number.isFinite(overrides.minHeight) && overrides.minHeight > 0 ? Math.round(overrides.minHeight) : void 0;
+    const opacity = typeof overrides?.opacity === "number" && Number.isFinite(overrides.opacity) ? Math.min(1, Math.max(0.2, overrides.opacity)) : void 0;
     return {
       appId,
+      ...windowId ? { windowId } : {},
       url,
       title: overrides?.title ?? fl?.title ?? manifest.name,
       width: overrides?.width ?? fl?.width ?? 440,
       height: overrides?.height ?? fl?.height ?? 72,
-      ...typeof overrides?.x === "number" ? { x: overrides.x } : typeof fl?.x === "number" ? { x: fl.x } : {},
-      ...typeof overrides?.y === "number" ? { y: overrides.y } : typeof fl?.y === "number" ? { y: fl.y } : {},
+      ...minWidth !== void 0 ? { minWidth } : {},
+      ...minHeight !== void 0 ? { minHeight } : {},
+      ...typeof overrides?.x === "number" && Number.isFinite(overrides.x) ? { x: overrides.x } : typeof fl?.x === "number" ? { x: fl.x } : {},
+      ...typeof overrides?.y === "number" && Number.isFinite(overrides.y) ? { y: overrides.y } : typeof fl?.y === "number" ? { y: fl.y } : {},
+      ...opacity !== void 0 ? { opacity } : {},
       mode: overrides?.mode ?? ((fl?.height ?? 72) <= 120 ? "capsule" : "panel"),
       alwaysOnTop: overrides?.alwaysOnTop ?? fl?.alwaysOnTop ?? true,
       resizable: overrides?.resizable ?? false,
-      movable: overrides?.movable ?? fl?.movableByBackground ?? true
+      movable: overrides?.movable ?? fl?.movableByBackground ?? true,
+      ...typeof overrides?.focus === "boolean" ? { focus: overrides.focus } : {},
+      ...typeof overrides?.hideOnBlur === "boolean" ? { hideOnBlur: overrides.hideOnBlur } : {}
     };
   }
-  computePreCaptureWindowBounds(imgWidth, imgHeight) {
-    const MIN_W = 680;
-    const MAX_W = 940;
-    const MIN_H = 400;
-    const MAX_H = 660;
-    const CHROME_H = 32;
-    const CHROME_V = 116;
-    if (typeof imgWidth === "number" && Number.isFinite(imgWidth) && imgWidth > 0 && typeof imgHeight === "number" && Number.isFinite(imgHeight) && imgHeight > 0) {
-      const maxCanvasW = MAX_W - CHROME_H;
-      const maxCanvasH = MAX_H - CHROME_V;
-      const scale = Math.min(maxCanvasW / imgWidth, maxCanvasH / imgHeight, 1);
-      const desiredW = Math.round(imgWidth * scale) + CHROME_H;
-      const desiredH = Math.round(imgHeight * scale) + CHROME_V;
-      return {
-        width: Math.max(MIN_W, Math.min(MAX_W, desiredW)),
-        height: Math.max(MIN_H, Math.min(MAX_H, desiredH))
-      };
-    }
-    return { width: 820, height: 560 };
+  computePreCaptureWindowBounds(mode, imgWidth, imgHeight, region) {
+    return computeRegionAnchoredStudioBounds(mode, imgWidth, imgHeight, region);
   }
   resolvePrimaryAppPreCapture(appId) {
     const manifest = this.registry.readManifest(appId);
@@ -12793,8 +13684,8 @@ ${transcript}`);
         error: cap.error || "Screen capture failed."
       };
     }
+    const region = normalizeCaptureRegion(cap.region);
     const saved = this.saveCapturedImageToApp(appId, cap.dataUrl, "latest.png");
-    const metaPath = resolve6(dirname3(saved.savedPath), "latest.json");
     const meta = {
       ...typeof cap.width === "number" && Number.isFinite(cap.width) ? { width: cap.width } : {},
       ...typeof cap.height === "number" && Number.isFinite(cap.height) ? { height: cap.height } : {},
@@ -12802,17 +13693,20 @@ ${transcript}`);
       mode,
       capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
       savedPath: saved.savedPath,
-      relativePath: saved.relativePath
+      relativePath: saved.relativePath,
+      ...region ? { region } : {}
     };
-    writeFileSync4(metaPath, JSON.stringify(meta, null, 2) + "\n", "utf8");
-    const { width, height } = this.computePreCaptureWindowBounds(cap.width, cap.height);
+    this.writeCaptureLatestMeta(saved.savedPath, meta);
+    const bounds = this.computePreCaptureWindowBounds(mode, cap.width, cap.height, region);
     const baseEntry = manifest.runtime?.floating?.entry || manifest.runtime?.entry || "ui/floating.html";
     const sepChar = baseEntry.includes("?") ? "&" : "?";
     const entry = `${baseEntry}${sepChar}capture=latest&ts=${Date.now()}`;
     const opened = await this.openAppFloating(appId, {
       entry,
-      width,
-      height,
+      ...typeof bounds.x === "number" ? { x: bounds.x } : {},
+      ...typeof bounds.y === "number" ? { y: bounds.y } : {},
+      width: bounds.width,
+      height: bounds.height,
       mode: "panel",
       resizable: true,
       skipPreCapture: true
@@ -12827,7 +13721,8 @@ ${transcript}`);
     if (!this.helperManager) {
       throw new Error("HelperManager is unavailable.");
     }
-    if (!overrides?.skipPreCapture && !overrides?.entry && !overrides?.url) {
+    const hasExplicitWindowId = Boolean(this.sanitizeWindowId(overrides?.windowId));
+    if (!overrides?.skipPreCapture && !hasExplicitWindowId && !overrides?.entry && !overrides?.url) {
       const primaryPreCapture = this.resolvePrimaryAppPreCapture(appId);
       if (primaryPreCapture) {
         const res = await this.runPreCaptureAndOpenFloating(appId, primaryPreCapture);
@@ -12844,12 +13739,174 @@ ${transcript}`);
     const opts = this.buildFloatingPanelOptions(appId, overrides);
     return await this.helperManager.floatingToggle(opts);
   }
-  async closeAppFloating(appId) {
+  async closeAppFloating(appId, opts) {
     if (!this.helperManager) {
       throw new Error("HelperManager is unavailable.");
     }
-    const res = await this.helperManager.floatingClose(appId);
+    const windowId = this.sanitizeWindowId(opts?.windowId);
+    const closeAll = opts?.closeAll === true;
+    const res = windowId || closeAll ? await this.helperManager.floatingClose({
+      appId,
+      ...windowId ? { windowId } : {},
+      ...closeAll ? { closeAll: true } : {}
+    }) : await this.helperManager.floatingClose(appId);
     return { ok: Boolean(res.ok), visible: false };
+  }
+  async hideAppFloating(appId, opts) {
+    if (!this.helperManager) {
+      throw new Error("HelperManager is unavailable.");
+    }
+    const windowId = this.sanitizeWindowId(opts?.windowId);
+    const res = await this.helperManager.floatingHide(
+      windowId ? { appId, windowId } : { appId }
+    );
+    return { ok: Boolean(res.ok), visible: false };
+  }
+  async showAppFloating(appId, opts) {
+    if (!this.helperManager) {
+      throw new Error("HelperManager is unavailable.");
+    }
+    const windowId = this.sanitizeWindowId(opts?.windowId);
+    const opacity = typeof opts?.opacity === "number" && Number.isFinite(opts.opacity) ? Math.min(1, Math.max(0.2, opts.opacity)) : void 0;
+    const res = await this.helperManager.floatingShow({
+      appId,
+      ...windowId ? { windowId } : {},
+      ...typeof opts?.x === "number" && Number.isFinite(opts.x) ? { x: opts.x } : {},
+      ...typeof opts?.y === "number" && Number.isFinite(opts.y) ? { y: opts.y } : {},
+      ...typeof opts?.width === "number" && Number.isFinite(opts.width) && opts.width > 0 ? { width: opts.width } : {},
+      ...typeof opts?.height === "number" && Number.isFinite(opts.height) && opts.height > 0 ? { height: opts.height } : {},
+      ...typeof opts?.minWidth === "number" && Number.isFinite(opts.minWidth) && opts.minWidth > 0 ? { minWidth: Math.round(opts.minWidth) } : {},
+      ...typeof opts?.minHeight === "number" && Number.isFinite(opts.minHeight) && opts.minHeight > 0 ? { minHeight: Math.round(opts.minHeight) } : {},
+      ...opacity !== void 0 ? { opacity } : {},
+      ...typeof opts?.alwaysOnTop === "boolean" ? { alwaysOnTop: opts.alwaysOnTop } : {},
+      ...typeof opts?.focus === "boolean" ? { focus: opts.focus } : {}
+    });
+    return { ok: Boolean(res.ok), visible: res.visible ?? true };
+  }
+  async setAppFloatingPosition(appId, opts) {
+    if (!this.helperManager) {
+      throw new Error("HelperManager is unavailable.");
+    }
+    const windowId = this.sanitizeWindowId(opts.windowId);
+    return await this.helperManager.floatingSetPosition({
+      appId,
+      ...windowId ? { windowId } : {},
+      x: opts.x,
+      y: opts.y
+    });
+  }
+  async runLocalAppleOcr(appId, body) {
+    if (!this.helperManager) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          engine: "apple-vision",
+          code: "HELPER_UNAVAILABLE",
+          error: "DSH App Center Helper is unavailable."
+        }
+      };
+    }
+    const rawFilePath = typeof body.filePath === "string" ? body.filePath.trim() : "";
+    const rawBase64 = typeof body.base64 === "string" ? body.base64.trim() : "";
+    const rawDataUrl = typeof body.dataUrl === "string" ? body.dataUrl.trim() : "";
+    if (!rawFilePath && !rawBase64 && !rawDataUrl) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          engine: "apple-vision",
+          code: "INVALID_INPUT",
+          error: "Local OCR request requires one of filePath, dataUrl, or base64."
+        }
+      };
+    }
+    let safeFilePath;
+    if (rawFilePath) {
+      const appDir = this.registry.getAppDir(appId);
+      try {
+        safeFilePath = resolveAppSystemPath(appDir, rawFilePath);
+      } catch (err) {
+        return {
+          status: 403,
+          body: {
+            ok: false,
+            engine: "apple-vision",
+            code: "PATH_FORBIDDEN",
+            error: err instanceof Error ? err.message : String(err)
+          }
+        };
+      }
+      if (!existsSync8(safeFilePath)) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            engine: "apple-vision",
+            code: "FILE_NOT_FOUND",
+            error: `File not found: ${safeFilePath}`
+          }
+        };
+      }
+      const st = statSync7(safeFilePath);
+      if (!st.isFile()) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            engine: "apple-vision",
+            code: "INVALID_FILE",
+            error: `Not a regular file: ${safeFilePath}`
+          }
+        };
+      }
+    }
+    const languages = Array.isArray(body.languages) ? body.languages.filter((l) => typeof l === "string" && l.trim().length > 0) : void 0;
+    const recognitionLevel = body.recognitionLevel === "accurate" || body.recognitionLevel === "fast" ? body.recognitionLevel : void 0;
+    const usesLanguageCorrection = typeof body.usesLanguageCorrection === "boolean" ? body.usesLanguageCorrection : void 0;
+    try {
+      const result = await this.helperManager.recognizeTextApple({
+        ...safeFilePath ? { filePath: safeFilePath } : {},
+        ...rawBase64 ? { base64: rawBase64 } : {},
+        ...rawDataUrl ? { dataUrl: rawDataUrl } : {},
+        ...languages && languages.length > 0 ? { languages } : {},
+        ...recognitionLevel ? { recognitionLevel } : {},
+        ...usesLanguageCorrection !== void 0 ? { usesLanguageCorrection } : {}
+      });
+      if (!result.ok) {
+        const status = result.code === "INVALID_INPUT" ? 400 : 502;
+        return {
+          status,
+          body: {
+            ok: false,
+            engine: "apple-vision",
+            code: result.code || "APPLE_OCR_FAILED",
+            error: result.error || "Apple Vision OCR failed."
+          }
+        };
+      }
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          engine: "apple-vision",
+          text: result.text,
+          fullText: result.fullText,
+          lines: result.lines,
+          ...result.durationMs !== void 0 ? { durationMs: result.durationMs } : {}
+        }
+      };
+    } catch (err) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          engine: "apple-vision",
+          code: "APPLE_OCR_FAILED",
+          error: err instanceof Error ? err.message : String(err)
+        }
+      };
+    }
   }
   findLiveBuildPanelAppId(sessionId) {
     for (const [panelAppId, entry] of this.buildPanels.entries()) {
@@ -13006,9 +14063,9 @@ ${transcript}`);
         srv.close(() => resolve14());
       });
     }
-    if (existsSync7(this.runtimeFilePath)) {
+    if (existsSync8(this.runtimeFilePath)) {
       try {
-        const parsed = JSON.parse(readFileSync6(this.runtimeFilePath, "utf8"));
+        const parsed = JSON.parse(readFileSync7(this.runtimeFilePath, "utf8"));
         if (parsed.pid === process.pid) {
           unlinkSync(this.runtimeFilePath);
         }
@@ -13158,8 +14215,8 @@ ${transcript}`);
         this.buildPanels.delete(appId);
       }
     }
-    const shellBin = join6(this.registry.pluginRoot, "native", "bin", "dsh-app-shell");
-    if (!existsSync7(shellBin)) return false;
+    const shellBin = join7(this.registry.pluginRoot, "native", "bin", "dsh-app-shell");
+    if (!existsSync8(shellBin)) return false;
     const token = this.registry.getOrCreateToken(appId);
     const panelUrl = `http://${this.host}:${this.boundPort}/v1/ui/build-panel?appId=${encodeURIComponent(appId)}&sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(token)}`;
     const payload = {
@@ -13174,7 +14231,7 @@ ${transcript}`);
     };
     const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
     try {
-      const child = spawn2(shellBin, ["--build-panel", "--build-panel-payload", encoded], {
+      const child = spawn3(shellBin, ["--build-panel", "--build-panel-payload", encoded], {
         stdio: "ignore",
         detached: false
       });
@@ -13277,7 +14334,7 @@ ${transcript}`);
             this.sendJson(res, 404, { ok: false, error: "GenUI asset not found." });
             return;
           }
-          const data2 = readFileSync6(resolvedAsset);
+          const data2 = readFileSync7(resolvedAsset);
           this.setCorsHeaders(res);
           res.writeHead(200, {
             "Content-Type": "application/javascript; charset=utf-8",
@@ -13291,12 +14348,12 @@ ${transcript}`);
           this.sendJson(res, 404, { ok: false, error: "SDK asset not found." });
           return;
         }
-        const resolvedSdk = resolveJailedFile(join6(this.registry.pluginRoot, "sdk"), relFile);
+        const resolvedSdk = resolveJailedFile(join7(this.registry.pluginRoot, "sdk"), relFile);
         if (!resolvedSdk) {
           this.sendJson(res, 404, { ok: false, error: "SDK asset not found." });
           return;
         }
-        const data = readFileSync6(resolvedSdk);
+        const data = readFileSync7(resolvedSdk);
         this.setCorsHeaders(res);
         res.writeHead(200, {
           "Content-Type": getMimeType(resolvedSdk),
@@ -13338,7 +14395,7 @@ ${transcript}`);
               this.sendJson(res, 404, { ok: false, error: "GenUI asset not found." });
               return;
             }
-            const data2 = readFileSync6(resolvedAsset);
+            const data2 = readFileSync7(resolvedAsset);
             this.setCorsHeaders(res);
             res.writeHead(200, {
               "Content-Type": "application/javascript; charset=utf-8",
@@ -13348,12 +14405,12 @@ ${transcript}`);
             res.end(data2);
             return;
           }
-          const resolvedSdk = resolveJailedFile(join6(this.registry.pluginRoot, "sdk"), relAsset);
+          const resolvedSdk = resolveJailedFile(join7(this.registry.pluginRoot, "sdk"), relAsset);
           if (!resolvedSdk) {
             this.sendJson(res, 404, { ok: false, error: "SDK asset not found." });
             return;
           }
-          const data = readFileSync6(resolvedSdk);
+          const data = readFileSync7(resolvedSdk);
           this.setCorsHeaders(res);
           res.writeHead(200, {
             "Content-Type": getMimeType(resolvedSdk),
@@ -13369,7 +14426,7 @@ ${transcript}`);
           return;
         }
         const appDir = this.registry.getAppDir(targetAppId);
-        const uiRoot = join6(appDir, "ui");
+        const uiRoot = join7(appDir, "ui");
         const defaultEntry = (manifest.runtime?.entry ?? "ui/index.html").replace(/^\/+/, "").replace(/^ui\/+/, "") || "index.html";
         const targetRel = relAsset || defaultEntry;
         const resolvedUi = resolveJailedFile(uiRoot, targetRel);
@@ -13388,7 +14445,7 @@ ${transcript}`);
         }
         let payloadBuf;
         if (mime.startsWith("text/html")) {
-          const rawHtml = readFileSync6(resolvedUi, "utf8");
+          const rawHtml = readFileSync7(resolvedUi, "utf8");
           const injected = injectEmbedBootstrapScript(rawHtml, {
             appId: targetAppId,
             token: assetAuth.token,
@@ -13399,7 +14456,7 @@ ${transcript}`);
           });
           payloadBuf = Buffer.from(injected, "utf8");
         } else {
-          payloadBuf = readFileSync6(resolvedUi);
+          payloadBuf = readFileSync7(resolvedUi);
         }
         this.setCorsHeaders(res);
         headers["Content-Length"] = payloadBuf.byteLength;
@@ -13471,7 +14528,8 @@ ${transcript}`);
           } else {
             this.broadcastToApp(targetAppId, {
               type: "floating:closed",
-              appId: targetAppId
+              appId: targetAppId,
+              ...typeof body.windowId === "string" && body.windowId.trim() ? { windowId: body.windowId.trim() } : {}
             });
           }
         } else if ((evType === "mic-speech-start" || evType === "mic-speech-end" || evType === "mic-level" || evType === "mic-error") && targetAppId) {
@@ -13915,8 +14973,44 @@ ${transcript}`);
         }
         return;
       }
+      if (method === "POST" && pathname === "/v1/ocr/local") {
+        const body = await this.readJsonBody(req, MAX_WRITE_BODY_BYTES);
+        const outcome = await this.runLocalAppleOcr(appId, body);
+        this.sendJson(res, outcome.status, outcome.body);
+        return;
+      }
       if (method === "POST" && pathname === "/v1/ocr") {
         const body = await this.readJsonBody(req, MAX_WRITE_BODY_BYTES);
+        const engine = body.engine === "apple" || body.engine === "auto" ? body.engine : "deepseek";
+        if (engine === "apple") {
+          const outcome = await this.runLocalAppleOcr(appId, body);
+          if (outcome.status === 200 && outcome.body.ok === true) {
+            const text = typeof outcome.body.text === "string" ? outcome.body.text : "";
+            this.sendJson(res, 200, {
+              ...outcome.body,
+              purpose: typeof body.purpose === "string" ? body.purpose : "text_recognition",
+              pageCount: 1,
+              pages: [{ index: 0, text, finishReason: "stop" }]
+            });
+            return;
+          }
+          this.sendJson(res, outcome.status, outcome.body);
+          return;
+        }
+        if (engine === "auto" && this.helperManager && isImageOcrRequest(body)) {
+          const localOutcome = await this.runLocalAppleOcr(appId, body);
+          const localText = typeof localOutcome.body.text === "string" ? localOutcome.body.text.trim() : "";
+          if (localOutcome.status === 200 && localOutcome.body.ok === true && localText.length > 0) {
+            const text = typeof localOutcome.body.text === "string" ? localOutcome.body.text : "";
+            this.sendJson(res, 200, {
+              ...localOutcome.body,
+              purpose: typeof body.purpose === "string" ? body.purpose : "text_recognition",
+              pageCount: 1,
+              pages: [{ index: 0, text, finishReason: "stop" }]
+            });
+            return;
+          }
+        }
         const appDir = this.registry.getAppDir(appId);
         try {
           const result = await runDeepSeekOcr(
@@ -14001,6 +15095,7 @@ ${transcript}`);
         const maxDimension = Number.isFinite(rawMaxDim) ? Math.min(4096, Math.max(128, Math.floor(rawMaxDim))) : 1920;
         try {
           const cap = await this.helperManager.captureScreen(mode, maxDimension);
+          const region = normalizeCaptureRegion(cap.region);
           let savedPath;
           let relativePath;
           if (body.save === true && cap.ok && typeof cap.dataUrl === "string" && cap.dataUrl) {
@@ -14011,6 +15106,16 @@ ${transcript}`);
             );
             savedPath = saved.savedPath;
             relativePath = saved.relativePath;
+            this.writeCaptureLatestMeta(saved.savedPath, {
+              ...typeof cap.width === "number" && Number.isFinite(cap.width) ? { width: cap.width } : {},
+              ...typeof cap.height === "number" && Number.isFinite(cap.height) ? { height: cap.height } : {},
+              mimeType: cap.mimeType || "image/png",
+              mode,
+              capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
+              savedPath: saved.savedPath,
+              relativePath: saved.relativePath,
+              ...region ? { region } : {}
+            });
           }
           this.sendJson(res, 200, {
             ok: Boolean(cap.ok),
@@ -14019,6 +15124,7 @@ ${transcript}`);
             ...cap.mimeType ? { mimeType: cap.mimeType } : {},
             ...typeof cap.width === "number" ? { width: cap.width } : {},
             ...typeof cap.height === "number" ? { height: cap.height } : {},
+            ...region ? { region } : {},
             ...savedPath ? { savedPath, relativePath } : {},
             ...cap.code ? { code: cap.code } : {},
             ...cap.permission ? { permission: cap.permission } : {},
@@ -14102,12 +15208,12 @@ ${transcript}`);
         return;
       }
       if (method === "GET" && pathname === "/v1/ui/build-panel.js") {
-        const bundlePath = join6(this.registry.pluginRoot, "build-panel.js");
-        if (!existsSync7(bundlePath)) {
+        const bundlePath = join7(this.registry.pluginRoot, "build-panel.js");
+        if (!existsSync8(bundlePath)) {
           this.sendJson(res, 404, { ok: false, error: "build-panel.js bundle not found. Run npm run build." });
           return;
         }
-        const js = readFileSync6(bundlePath, "utf8");
+        const js = readFileSync7(bundlePath, "utf8");
         this.setCorsHeaders(res);
         res.writeHead(200, {
           "Content-Type": "application/javascript; charset=utf-8",
@@ -14183,9 +15289,9 @@ ${transcript}`);
         }
         let safeImagePath;
         if (typeof body.annotationImagePath === "string" && body.annotationImagePath.trim()) {
-          const absAppDir = resolve6(appDir);
-          const candidate = resolve6(body.annotationImagePath.trim());
-          if ((candidate === absAppDir || candidate.startsWith(absAppDir + "/")) && existsSync7(candidate)) {
+          const absAppDir = resolve7(appDir);
+          const candidate = resolve7(body.annotationImagePath.trim());
+          if ((candidate === absAppDir || candidate.startsWith(absAppDir + "/")) && existsSync8(candidate)) {
             safeImagePath = candidate;
           }
         }
@@ -14219,7 +15325,7 @@ ${transcript}`);
         ];
         if (safeImagePath) {
           try {
-            const imgData = readFileSync6(safeImagePath);
+            const imgData = readFileSync7(safeImagePath);
             if (imgData.length > 0 && imgData.length <= 6 * 1024 * 1024) {
               content.push({
                 type: "image",
@@ -14471,7 +15577,7 @@ ${transcript}`);
         const live = this.liveActivity ? this.liveActivity.snapshot(sessionId, { running, activeSubagents: 0, pendingInput }) : void 0;
         const tag = this.registry.getSessionTag(sessionId);
         const manifest = this.registry.readManifest(appId);
-        const bundleInstalled = manifest ? existsSync7(getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir)) : void 0;
+        const bundleInstalled = manifest ? existsSync8(getBundlePath(manifest.name, manifest.id, this.registry.applicationsDir)) : void 0;
         this.sendJson(res, 200, {
           ok: true,
           sessionId,
@@ -15609,24 +16715,35 @@ ${transcript}`);
           return;
         }
         const body = await this.readJsonBody(req);
+        const windowId = this.sanitizeWindowId(body.windowId);
+        const query = body.query && typeof body.query === "object" && !Array.isArray(body.query) ? body.query : void 0;
         try {
           const result = await this.openAppFloating(appId, {
+            windowId,
             url: typeof body.url === "string" ? body.url : void 0,
             entry: typeof body.entry === "string" ? body.entry : void 0,
+            query,
             title: typeof body.title === "string" ? body.title : void 0,
             width: typeof body.width === "number" ? body.width : void 0,
             height: typeof body.height === "number" ? body.height : void 0,
+            minWidth: typeof body.minWidth === "number" ? body.minWidth : void 0,
+            minHeight: typeof body.minHeight === "number" ? body.minHeight : void 0,
             x: typeof body.x === "number" ? body.x : void 0,
             y: typeof body.y === "number" ? body.y : void 0,
-            mode: body.mode === "capsule" || body.mode === "panel" ? body.mode : void 0,
+            opacity: typeof body.opacity === "number" ? body.opacity : void 0,
+            mode: body.mode === "capsule" || body.mode === "panel" || body.mode === "spotlight" ? body.mode : void 0,
             alwaysOnTop: typeof body.alwaysOnTop === "boolean" ? body.alwaysOnTop : void 0,
             resizable: typeof body.resizable === "boolean" ? body.resizable : void 0,
             movable: typeof body.movable === "boolean" ? body.movable : void 0,
-            skipPreCapture: body.preCapture !== true
+            focus: typeof body.focus === "boolean" ? body.focus : void 0,
+            hideOnBlur: typeof body.hideOnBlur === "boolean" ? body.hideOnBlur : void 0,
+            skipPreCapture: Boolean(windowId) || body.preCapture !== true
           });
           this.sendJson(res, 200, result);
         } catch (err) {
-          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          const msg = err instanceof Error ? err.message : String(err);
+          const status = /Invalid floating entry|escapes app directory|Malformed floating entry/i.test(msg) ? 400 : 503;
+          this.sendJson(res, status, { ok: false, error: msg });
         }
         return;
       }
@@ -15636,23 +16753,33 @@ ${transcript}`);
           return;
         }
         const body = await this.readJsonBody(req);
+        const query = body.query && typeof body.query === "object" && !Array.isArray(body.query) ? body.query : void 0;
         try {
           const result = await this.toggleAppFloating(appId, {
+            windowId: this.sanitizeWindowId(body.windowId),
             url: typeof body.url === "string" ? body.url : void 0,
             entry: typeof body.entry === "string" ? body.entry : void 0,
+            query,
             title: typeof body.title === "string" ? body.title : void 0,
             width: typeof body.width === "number" ? body.width : void 0,
             height: typeof body.height === "number" ? body.height : void 0,
+            minWidth: typeof body.minWidth === "number" ? body.minWidth : void 0,
+            minHeight: typeof body.minHeight === "number" ? body.minHeight : void 0,
             x: typeof body.x === "number" ? body.x : void 0,
             y: typeof body.y === "number" ? body.y : void 0,
-            mode: body.mode === "capsule" || body.mode === "panel" ? body.mode : void 0,
+            opacity: typeof body.opacity === "number" ? body.opacity : void 0,
+            mode: body.mode === "capsule" || body.mode === "panel" || body.mode === "spotlight" ? body.mode : void 0,
             alwaysOnTop: typeof body.alwaysOnTop === "boolean" ? body.alwaysOnTop : void 0,
             resizable: typeof body.resizable === "boolean" ? body.resizable : void 0,
-            movable: typeof body.movable === "boolean" ? body.movable : void 0
+            movable: typeof body.movable === "boolean" ? body.movable : void 0,
+            focus: typeof body.focus === "boolean" ? body.focus : void 0,
+            hideOnBlur: typeof body.hideOnBlur === "boolean" ? body.hideOnBlur : void 0
           });
           this.sendJson(res, 200, result);
         } catch (err) {
-          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          const msg = err instanceof Error ? err.message : String(err);
+          const status = /Invalid floating entry|escapes app directory|Malformed floating entry/i.test(msg) ? 400 : 503;
+          this.sendJson(res, status, { ok: false, error: msg });
         }
         return;
       }
@@ -15668,11 +16795,15 @@ ${transcript}`);
           this.sendJson(res, 400, { ok: false, error: "Valid positive width and height are required." });
           return;
         }
+        const windowId = this.sanitizeWindowId(body.windowId);
         try {
           const result = await this.helperManager.floatingResize({
             appId,
+            ...windowId ? { windowId } : {},
             width,
             height,
+            ...typeof body.x === "number" && Number.isFinite(body.x) ? { x: body.x } : {},
+            ...typeof body.y === "number" && Number.isFinite(body.y) ? { y: body.y } : {},
             animate: typeof body.animate === "boolean" ? body.animate : true
           });
           this.sendJson(res, 200, result);
@@ -15686,8 +16817,77 @@ ${transcript}`);
           this.sendJson(res, 503, { ok: false, error: "DSH App Center Helper is unavailable." });
           return;
         }
+        const body = await this.readJsonBody(req);
         try {
-          const result = await this.closeAppFloating(appId);
+          const result = await this.closeAppFloating(appId, {
+            windowId: this.sanitizeWindowId(body.windowId),
+            closeAll: body.closeAll === true
+          });
+          this.sendJson(res, 200, result);
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) });
+        }
+        return;
+      }
+      if (pathname === "/v1/floating/hide" && method === "POST") {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: "DSH App Center Helper is unavailable." });
+          return;
+        }
+        const body = await this.readJsonBody(req);
+        try {
+          const result = await this.hideAppFloating(appId, {
+            windowId: this.sanitizeWindowId(body.windowId)
+          });
+          this.sendJson(res, 200, result);
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) });
+        }
+        return;
+      }
+      if (pathname === "/v1/floating/show" && method === "POST") {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: "DSH App Center Helper is unavailable." });
+          return;
+        }
+        const body = await this.readJsonBody(req);
+        try {
+          const result = await this.showAppFloating(appId, {
+            windowId: this.sanitizeWindowId(body.windowId),
+            x: typeof body.x === "number" ? body.x : void 0,
+            y: typeof body.y === "number" ? body.y : void 0,
+            width: typeof body.width === "number" ? body.width : void 0,
+            height: typeof body.height === "number" ? body.height : void 0,
+            minWidth: typeof body.minWidth === "number" ? body.minWidth : void 0,
+            minHeight: typeof body.minHeight === "number" ? body.minHeight : void 0,
+            opacity: typeof body.opacity === "number" ? body.opacity : void 0,
+            alwaysOnTop: typeof body.alwaysOnTop === "boolean" ? body.alwaysOnTop : void 0,
+            focus: typeof body.focus === "boolean" ? body.focus : void 0
+          });
+          this.sendJson(res, 200, result);
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) });
+        }
+        return;
+      }
+      if (pathname === "/v1/floating/set-position" && method === "POST") {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: "DSH App Center Helper is unavailable." });
+          return;
+        }
+        const body = await this.readJsonBody(req);
+        const x = Number(body.x);
+        const y = Number(body.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+          this.sendJson(res, 400, { ok: false, error: "Valid finite x and y are required." });
+          return;
+        }
+        try {
+          const result = await this.setAppFloatingPosition(appId, {
+            windowId: this.sanitizeWindowId(body.windowId),
+            x,
+            y
+          });
           this.sendJson(res, 200, result);
         } catch (err) {
           this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -16097,7 +17297,7 @@ ${transcript}`);
       socket.destroy();
       return;
     }
-    const accept = createHash2("sha1").update(wsKey + WS_MAGIC_GUID).digest("base64");
+    const accept = createHash3("sha1").update(wsKey + WS_MAGIC_GUID).digest("base64");
     socket.write(
       [
         "HTTP/1.1 101 Switching Protocols",
@@ -16439,640 +17639,6 @@ ${transcript}`);
           startPollingFallback();
         }
       }
-    }
-  }
-};
-
-// src/host/helper-manager.ts
-import { spawn as spawn3, spawnSync as spawnSync3 } from "node:child_process";
-import { createHash as createHash3, randomBytes as randomBytes3, timingSafeEqual as timingSafeEqual3 } from "node:crypto";
-import {
-  chmodSync as chmodSync4,
-  copyFileSync as copyFileSync2,
-  existsSync as existsSync8,
-  mkdirSync as mkdirSync5,
-  readFileSync as readFileSync7,
-  rmSync as rmSync4,
-  writeFileSync as writeFileSync5
-} from "node:fs";
-import { dirname as dirname4, join as join7, resolve as resolve7 } from "node:path";
-var HELPER_BUNDLE_ID = "com.deepseek.dsh.app-center.helper";
-var HELPER_APP_NAME = "DSH App Center Helper.app";
-var HELPER_EXECUTABLE_NAME = "dsh-app-helper";
-function buildHelperInfoPlist() {
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
-    '<plist version="1.0">',
-    "<dict>",
-    "  <key>CFBundleDevelopmentRegion</key>",
-    "  <string>zh_CN</string>",
-    "  <key>CFBundleDisplayName</key>",
-    "  <string>DSH App Center Helper</string>",
-    "  <key>CFBundleExecutable</key>",
-    `  <string>${HELPER_EXECUTABLE_NAME}</string>`,
-    "  <key>CFBundleIdentifier</key>",
-    `  <string>${HELPER_BUNDLE_ID}</string>`,
-    "  <key>CFBundleInfoDictionaryVersion</key>",
-    "  <string>6.0</string>",
-    "  <key>CFBundleName</key>",
-    "  <string>DSH App Center Helper</string>",
-    "  <key>CFBundlePackageType</key>",
-    "  <string>APPL</string>",
-    "  <key>CFBundleShortVersionString</key>",
-    "  <string>1.0.0</string>",
-    "  <key>CFBundleVersion</key>",
-    "  <string>1</string>",
-    "  <key>LSMinimumSystemVersion</key>",
-    "  <string>13.0</string>",
-    "  <key>LSUIElement</key>",
-    "  <true/>",
-    "  <key>NSHighResolutionCapable</key>",
-    "  <true/>",
-    "  <key>NSMicrophoneUsageDescription</key>",
-    "  <string>DeepSeek Harness APP \u4E2D\u5FC3\u901A\u8FC7\u5E38\u9A7B\u52A9\u624B\u7EDF\u4E00\u91C7\u96C6\u8BED\u97F3\u8F93\u5165\uFF0C\u6388\u6743\u4E00\u6B21\u5373\u53EF\u4F9B\u6240\u6709 APP \u4F7F\u7528\u3002</string>",
-    "</dict>",
-    "</plist>",
-    ""
-  ].join("\n");
-}
-function isPidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 1) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-var HelperManager = class {
-  dataDir;
-  pluginRoot;
-  helperDir;
-  bundlePath;
-  runtimeFilePath;
-  tokenFilePath;
-  helperBinaryPath;
-  skipCodesign;
-  disabled;
-  fetchImpl;
-  mockControlBaseUrl;
-  mockToken;
-  bridgeUrl = "";
-  child = null;
-  lastConflicts = [];
-  ensureInFlight = null;
-  constructor(options) {
-    this.dataDir = resolve7(options.dataDir);
-    this.pluginRoot = resolve7(options.pluginRoot);
-    this.helperDir = join7(this.dataDir, "helper");
-    this.bundlePath = join7(this.helperDir, HELPER_APP_NAME);
-    this.runtimeFilePath = join7(this.dataDir, "helper-runtime.json");
-    this.tokenFilePath = join7(this.dataDir, "helper-token");
-    this.helperBinaryPath = resolve7(
-      options.helperBinaryPath ?? join7(this.pluginRoot, "native", "bin", HELPER_EXECUTABLE_NAME)
-    );
-    this.skipCodesign = options.skipCodesign === true;
-    this.disabled = options.disabled ?? ((process.env.DSH_APP_CENTER_DISABLE_HELPER === "1" || process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1") && process.env.DSH_APP_CENTER_ENABLE_HELPER !== "1" && !options.mockControlBaseUrl);
-    this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
-    this.mockControlBaseUrl = options.mockControlBaseUrl?.replace(/\/+$/, "");
-    this.mockToken = options.mockToken;
-  }
-  setBridgeUrl(url) {
-    this.bridgeUrl = url.replace(/\/+$/, "");
-  }
-  getHelperToken() {
-    if (this.mockToken) return this.mockToken;
-    if (existsSync8(this.tokenFilePath)) {
-      try {
-        const existing = readFileSync7(this.tokenFilePath, "utf8").trim();
-        if (existing.length >= 24) return existing;
-      } catch {
-      }
-    }
-    const token = randomBytes3(32).toString("base64url");
-    mkdirSync5(dirname4(this.tokenFilePath), { recursive: true });
-    writeFileSync5(this.tokenFilePath, token + "\n", { encoding: "utf8", mode: 384 });
-    try {
-      chmodSync4(this.tokenFilePath, 384);
-    } catch {
-    }
-    return token;
-  }
-  verifyHelperToken(candidate) {
-    if (typeof candidate !== "string" || !candidate) return false;
-    const expected = this.getHelperToken();
-    const a = Buffer.from(expected, "utf8");
-    const b = Buffer.from(candidate, "utf8");
-    if (a.length !== b.length) return false;
-    return timingSafeEqual3(a, b);
-  }
-  getLastHotkeyConflicts() {
-    return [...this.lastConflicts];
-  }
-  getExpectedBinarySha() {
-    const shaFile = `${this.helperBinaryPath}.sha256`;
-    if (existsSync8(shaFile)) {
-      try {
-        const recorded = readFileSync7(shaFile, "utf8").trim();
-        if (recorded) return recorded;
-      } catch {
-      }
-    }
-    if (!existsSync8(this.helperBinaryPath)) return null;
-    try {
-      return createHash3("sha256").update(readFileSync7(this.helperBinaryPath)).digest("hex");
-    } catch {
-      return null;
-    }
-  }
-  getInstalledBinarySha() {
-    const shaPath = join7(this.bundlePath, "Contents", "Resources", "binary.sha256");
-    if (!existsSync8(shaPath)) return null;
-    try {
-      return readFileSync7(shaPath, "utf8").trim() || null;
-    } catch {
-      return null;
-    }
-  }
-  isInstalled() {
-    if (this.mockControlBaseUrl) return true;
-    return existsSync8(
-      join7(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME)
-    );
-  }
-  /**
-   * Installs or updates `DSH App Center Helper.app` ONLY when missing or when
-   * `dsh-app-helper` SHA-256 changes. Never re-signs an up-to-date Helper bundle.
-   */
-  ensureInstalled(options) {
-    if (this.mockControlBaseUrl) {
-      return { installed: true, updated: false, binarySha: "mock-sha" };
-    }
-    if (process.platform !== "darwin") {
-      return { installed: false, updated: false, error: "Helper App is macOS-only." };
-    }
-    if (!existsSync8(this.helperBinaryPath)) {
-      return {
-        installed: false,
-        updated: false,
-        error: `Helper binary not found at ${this.helperBinaryPath}. Run ./native/build.sh first.`
-      };
-    }
-    const expectedSha = this.getExpectedBinarySha() ?? "";
-    const installedSha = this.getInstalledBinarySha();
-    const execPath = join7(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME);
-    if (!options?.force && existsSync8(execPath) && installedSha && installedSha === expectedSha) {
-      return { installed: true, updated: false, binarySha: installedSha };
-    }
-    this.stopLocalProcess();
-    mkdirSync5(this.helperDir, { recursive: true });
-    if (existsSync8(this.bundlePath)) {
-      rmSync4(this.bundlePath, { recursive: true, force: true });
-    }
-    const contentsDir = join7(this.bundlePath, "Contents");
-    const macosDir = join7(contentsDir, "MacOS");
-    const resourcesDir = join7(contentsDir, "Resources");
-    mkdirSync5(macosDir, { recursive: true });
-    mkdirSync5(resourcesDir, { recursive: true });
-    copyFileSync2(this.helperBinaryPath, execPath);
-    chmodSync4(execPath, 493);
-    writeFileSync5(join7(contentsDir, "Info.plist"), buildHelperInfoPlist(), "utf8");
-    writeFileSync5(join7(resourcesDir, "binary.sha256"), expectedSha + "\n", "utf8");
-    if (!this.skipCodesign && process.platform === "darwin") {
-      const sign = spawnSync3(
-        "/usr/bin/codesign",
-        ["--force", "--deep", "--sign", "-", this.bundlePath],
-        { encoding: "utf8", timeout: 3e4 }
-      );
-      if (sign.status !== 0) {
-        return {
-          installed: false,
-          updated: false,
-          error: `codesign failed for Helper App: ${(sign.stderr || sign.stdout || "unknown").trim()}`
-        };
-      }
-    }
-    return { installed: true, updated: true, binarySha: expectedSha };
-  }
-  readRuntimeFile() {
-    if (!existsSync8(this.runtimeFilePath)) return null;
-    try {
-      const raw = JSON.parse(readFileSync7(this.runtimeFilePath, "utf8"));
-      if (typeof raw.pid === "number" && typeof raw.port === "number" && raw.port > 0 && typeof raw.token === "string" && raw.token.length > 0) {
-        return raw;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }
-  async probeHealth(baseUrl, token) {
-    try {
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 1500);
-      try {
-        const res = await this.fetchImpl(`${baseUrl}/helper/health`, {
-          method: "GET",
-          headers: { Authorization: `Bearer ${token}` },
-          signal: ac.signal
-        });
-        if (!res.ok) return null;
-        return await res.json();
-      } finally {
-        clearTimeout(timer);
-      }
-    } catch {
-      return null;
-    }
-  }
-  stopLocalProcess() {
-    if (this.child && !this.child.killed && this.child.exitCode === null) {
-      try {
-        this.child.kill("SIGTERM");
-      } catch {
-      }
-      this.child = null;
-    }
-    const existing = this.readRuntimeFile();
-    if (existing && isPidAlive(existing.pid)) {
-      try {
-        process.kill(existing.pid, "SIGTERM");
-      } catch {
-      }
-    }
-    if (existsSync8(this.runtimeFilePath)) {
-      try {
-        rmSync4(this.runtimeFilePath, { force: true });
-      } catch {
-      }
-    }
-  }
-  async ensureRunning(options) {
-    if (this.mockControlBaseUrl) {
-      return {
-        pid: process.pid,
-        port: Number(new URL(this.mockControlBaseUrl).port || 80),
-        token: this.getHelperToken(),
-        binarySha: "mock-sha"
-      };
-    }
-    if (this.disabled || process.platform !== "darwin") {
-      return null;
-    }
-    if (this.ensureInFlight && !options?.relaunch) {
-      return this.ensureInFlight;
-    }
-    const work = async () => {
-      const inst = this.ensureInstalled();
-      if (!inst.installed) return null;
-      if (options?.relaunch) {
-        this.stopLocalProcess();
-      } else {
-        const existing = this.readRuntimeFile();
-        if (existing && isPidAlive(existing.pid) && (!inst.binarySha || !existing.binarySha || existing.binarySha === inst.binarySha)) {
-          const health = await this.probeHealth(`http://127.0.0.1:${existing.port}`, existing.token);
-          if (health && health.ok) {
-            return existing;
-          }
-        }
-      }
-      this.stopLocalProcess();
-      const execPath = join7(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME);
-      const helperToken = this.getHelperToken();
-      mkdirSync5(dirname4(this.runtimeFilePath), { recursive: true });
-      const args = [
-        "--control-port",
-        "0",
-        "--bridge-url",
-        this.bridgeUrl || "http://127.0.0.1:0",
-        "--helper-token",
-        helperToken,
-        "--runtime-file",
-        this.runtimeFilePath,
-        ...inst.binarySha ? ["--binary-sha", inst.binarySha] : []
-      ];
-      const child = spawn3(execPath, args, {
-        stdio: ["ignore", "pipe", "ignore"],
-        detached: false
-      });
-      this.child = child;
-      child.once("exit", () => {
-        if (this.child === child) this.child = null;
-      });
-      let stdoutBuf = "";
-      let stdoutReady = null;
-      child.stdout?.on("data", (chunk) => {
-        stdoutBuf += typeof chunk === "string" ? chunk : chunk.toString("utf8");
-        for (const line of stdoutBuf.split(/\r?\n/)) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) continue;
-          try {
-            const parsed = JSON.parse(trimmed);
-            if (typeof parsed.port === "number" && parsed.port > 0) {
-              stdoutReady = {
-                pid: typeof parsed.pid === "number" ? parsed.pid : child.pid ?? 0,
-                port: parsed.port,
-                token: typeof parsed.token === "string" && parsed.token ? parsed.token : helperToken,
-                binarySha: parsed.binarySha ?? inst.binarySha,
-                capabilities: parsed.capabilities
-              };
-            }
-          } catch {
-          }
-        }
-      });
-      const deadline = Date.now() + 6e3;
-      while (Date.now() < deadline) {
-        if (child.exitCode !== null) break;
-        const candidate = stdoutReady ?? this.readRuntimeFile();
-        if (candidate && candidate.port > 0) {
-          const health = await this.probeHealth(
-            `http://127.0.0.1:${candidate.port}`,
-            candidate.token || helperToken
-          );
-          if (health && health.ok) {
-            return { ...candidate, token: candidate.token || helperToken };
-          }
-        }
-        await new Promise((r) => setTimeout(r, 80));
-      }
-      return null;
-    };
-    this.ensureInFlight = work().finally(() => {
-      this.ensureInFlight = null;
-    });
-    return this.ensureInFlight;
-  }
-  async requestHelperRaw(method, path, body) {
-    let baseUrl = this.mockControlBaseUrl;
-    let token = this.getHelperToken();
-    if (!baseUrl) {
-      const rt = await this.ensureRunning();
-      if (!rt) {
-        throw new Error(
-          this.disabled ? "DSH App Center Helper is disabled in this environment." : "DSH App Center Helper is unavailable. Ensure native/bin/dsh-app-helper is built."
-        );
-      }
-      baseUrl = `http://127.0.0.1:${rt.port}`;
-      token = rt.token || token;
-    }
-    const headers = {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json"
-    };
-    let serialized;
-    if (body !== void 0) {
-      headers["Content-Type"] = "application/json";
-      serialized = JSON.stringify(body);
-    }
-    const res = await this.fetchImpl(`${baseUrl}${path}`, {
-      method,
-      headers,
-      body: serialized
-    });
-    const text = await res.text();
-    let parsed = {};
-    if (text) {
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        parsed = { raw: text };
-      }
-    }
-    return { status: res.status, ok: res.ok, data: parsed };
-  }
-  async requestHelper(method, path, body) {
-    const { status, ok, data } = await this.requestHelperRaw(
-      method,
-      path,
-      body
-    );
-    if (!ok) {
-      const errMsg = typeof data.error === "string" ? data.error : `Helper HTTP ${status} on ${method} ${path}`;
-      throw new Error(errMsg);
-    }
-    return data;
-  }
-  async getStatus(options) {
-    if (this.mockControlBaseUrl) {
-      try {
-        const h = await this.requestHelper("GET", "/helper/health");
-        return {
-          installed: true,
-          running: Boolean(h.ok),
-          pid: typeof h.pid === "number" ? h.pid : process.pid,
-          port: Number(new URL(this.mockControlBaseUrl).port || 80),
-          bundlePath: this.bundlePath,
-          binarySha: "mock-sha",
-          micPermission: h.micPermission ?? "unknown",
-          ...typeof h.screenRecordingGranted === "boolean" ? { screenRecordingGranted: h.screenRecordingGranted } : {},
-          accessibilityTrusted: Boolean(h.accessibilityTrusted),
-          hotkeys: Array.isArray(h.hotkeys) ? h.hotkeys.map(
-            (item) => item && typeof item === "object" && "id" in item ? String(item.id ?? "") : String(item)
-          ) : [],
-          floatingPanels: Array.isArray(h.floatingPanels) ? h.floatingPanels.map(
-            (item) => item && typeof item === "object" && "appId" in item ? String(item.appId ?? "") : String(item)
-          ) : [],
-          hotkeyConflicts: this.getLastHotkeyConflicts()
-        };
-      } catch (err) {
-        return {
-          installed: true,
-          running: false,
-          bundlePath: this.bundlePath,
-          hotkeyConflicts: this.getLastHotkeyConflicts(),
-          error: err instanceof Error ? err.message : String(err)
-        };
-      }
-    }
-    if (options?.ensure) {
-      const inst = this.ensureInstalled();
-      if (!inst.installed) {
-        return {
-          installed: false,
-          running: false,
-          bundlePath: this.bundlePath,
-          hotkeyConflicts: this.getLastHotkeyConflicts(),
-          error: inst.error
-        };
-      }
-      await this.ensureRunning({ relaunch: options.relaunch });
-    }
-    const installed = this.isInstalled();
-    const installedSha = this.getInstalledBinarySha() ?? void 0;
-    const rt = this.readRuntimeFile();
-    if (!rt || !isPidAlive(rt.pid)) {
-      return {
-        installed,
-        running: false,
-        bundlePath: this.bundlePath,
-        binarySha: installedSha,
-        hotkeyConflicts: this.getLastHotkeyConflicts()
-      };
-    }
-    const health = await this.probeHealth(`http://127.0.0.1:${rt.port}`, rt.token);
-    if (!health || !health.ok) {
-      return {
-        installed,
-        running: false,
-        pid: rt.pid,
-        port: rt.port,
-        bundlePath: this.bundlePath,
-        binarySha: installedSha,
-        hotkeyConflicts: this.getLastHotkeyConflicts()
-      };
-    }
-    return {
-      installed,
-      running: true,
-      pid: typeof health.pid === "number" ? health.pid : rt.pid,
-      port: rt.port,
-      bundlePath: this.bundlePath,
-      binarySha: installedSha ?? rt.binarySha,
-      micPermission: health.micPermission === "authorized" || health.micPermission === "denied" || health.micPermission === "notDetermined" ? health.micPermission : "unknown",
-      ...typeof health.screenRecordingGranted === "boolean" ? { screenRecordingGranted: health.screenRecordingGranted } : {},
-      accessibilityTrusted: Boolean(health.accessibilityTrusted),
-      hotkeys: Array.isArray(health.hotkeys) ? health.hotkeys.map(
-        (item) => item && typeof item === "object" && "id" in item ? String(item.id ?? "") : String(item)
-      ) : [],
-      floatingPanels: Array.isArray(health.floatingPanels) ? health.floatingPanels.map(
-        (item) => item && typeof item === "object" && "appId" in item ? String(item.appId ?? "") : String(item)
-      ) : [],
-      hotkeyConflicts: this.getLastHotkeyConflicts()
-    };
-  }
-  async micStart() {
-    return await this.requestHelper("POST", "/helper/mic/start", {});
-  }
-  async micLevel() {
-    return await this.requestHelper("GET", "/helper/mic/level");
-  }
-  async micStop() {
-    return await this.requestHelper("POST", "/helper/mic/stop", {});
-  }
-  async micCancel() {
-    return await this.requestHelper("POST", "/helper/mic/cancel", {});
-  }
-  async startAutoListen(params) {
-    return await this.requestHelper("POST", "/helper/mic/auto-listen/start", { ...params });
-  }
-  async pauseAutoListen() {
-    return await this.requestHelper("POST", "/helper/mic/auto-listen/pause", {});
-  }
-  async resumeAutoListen() {
-    return await this.requestHelper("POST", "/helper/mic/auto-listen/resume", {});
-  }
-  async stopAutoListen() {
-    return await this.requestHelper("POST", "/helper/mic/auto-listen/stop", {});
-  }
-  async syncHotkeys(bindings) {
-    if (this.disabled && !this.mockControlBaseUrl) {
-      this.lastConflicts = [];
-      return { ok: true, registered: [], conflicts: [] };
-    }
-    try {
-      const res = await this.requestHelper("POST", "/helper/hotkeys/sync", { bindings });
-      const conflicts = Array.isArray(res.conflicts) ? res.conflicts : [];
-      this.lastConflicts = conflicts;
-      return {
-        ok: Boolean(res.ok ?? true),
-        registered: Array.isArray(res.registered) ? res.registered : [],
-        conflicts
-      };
-    } catch {
-      return { ok: false, registered: [], conflicts: this.getLastHotkeyConflicts() };
-    }
-  }
-  async floatingOpen(opts) {
-    return await this.requestHelper("POST", "/helper/floating/open", { ...opts });
-  }
-  async floatingToggle(opts) {
-    return await this.requestHelper("POST", "/helper/floating/toggle", { ...opts });
-  }
-  async floatingResize(opts) {
-    return await this.requestHelper("POST", "/helper/floating/resize", { ...opts });
-  }
-  async floatingClose(appId) {
-    return await this.requestHelper("POST", "/helper/floating/close", { appId });
-  }
-  async openPermissionSettings(permission) {
-    const res = await this.requestHelper(
-      "POST",
-      "/helper/permissions/open",
-      { permission }
-    );
-    return {
-      ok: Boolean(res.ok ?? true),
-      permission: res.permission ?? permission
-    };
-  }
-  async captureScreen(mode, maxDimension = 1920) {
-    const { status, ok, data } = await this.requestHelperRaw(
-      "POST",
-      "/helper/capture/screen",
-      { mode, maxDimension }
-    );
-    if (!ok) {
-      return {
-        ok: false,
-        code: typeof data.code === "string" ? data.code : status === 403 ? "PERMISSION_DENIED" : "CAPTURE_FAILED",
-        permission: data.permission === "screen-recording" || data.permission === "accessibility" || data.permission === "microphone" ? data.permission : status === 403 ? "screen-recording" : void 0,
-        error: typeof data.error === "string" ? data.error : `Screen capture failed (HTTP ${status}).`
-      };
-    }
-    return {
-      ...data,
-      ok: Boolean(data.ok ?? true)
-    };
-  }
-  async readClipboard() {
-    const data = await this.requestHelper(
-      "GET",
-      "/helper/clipboard/read"
-    );
-    const kind = data.kind === "image" || data.kind === "files" || data.kind === "text" || data.kind === "empty" ? data.kind : "empty";
-    return {
-      ok: Boolean(data.ok ?? true),
-      kind,
-      ...typeof data.text === "string" ? { text: data.text } : {},
-      ...typeof data.imageDataUrl === "string" ? { imageDataUrl: data.imageDataUrl } : {},
-      ...typeof data.imageMimeType === "string" ? { imageMimeType: data.imageMimeType } : {},
-      ...Array.isArray(data.files) ? { files: data.files.filter((f) => typeof f === "string") } : {}
-    };
-  }
-  async writeClipboard(text) {
-    const res = await this.requestHelper("POST", "/helper/clipboard/write", {
-      text: String(text ?? "")
-    });
-    return { ok: Boolean(res.ok ?? true) };
-  }
-  async captureSelection() {
-    const { status, ok, data } = await this.requestHelperRaw(
-      "POST",
-      "/helper/capture/selection",
-      {}
-    );
-    if (!ok) {
-      return {
-        ok: false,
-        code: typeof data.code === "string" ? data.code : status === 403 ? "PERMISSION_DENIED" : "SELECTION_FAILED",
-        permission: data.permission === "accessibility" || data.permission === "screen-recording" || data.permission === "microphone" ? data.permission : status === 403 ? "accessibility" : void 0,
-        error: typeof data.error === "string" ? data.error : `Selection capture failed (HTTP ${status}).`
-      };
-    }
-    return {
-      ...data,
-      ok: Boolean(data.ok ?? true)
-    };
-  }
-  dispose() {
-    if (this.child && !this.child.killed && this.child.exitCode === null) {
-      try {
-        this.child.kill("SIGTERM");
-      } catch {
-      }
-      this.child = null;
     }
   }
 };

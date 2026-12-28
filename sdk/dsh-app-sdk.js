@@ -1363,16 +1363,54 @@
       return null
     }
 
+    const resolveFloatingWindowId = (explicitWindowId) => {
+      if (typeof explicitWindowId === 'string' && explicitWindowId.trim()) {
+        return explicitWindowId.trim()
+      }
+      const hf = getHelperFloating()
+      if (typeof hf?.windowId === 'string' && hf.windowId.trim()) {
+        return hf.windowId.trim()
+      }
+      return undefined
+    }
+
     const floatingApi = {
       open: (opts = {}) => request('POST', '/v1/floating/open', { body: opts || {} }),
-      show: (opts) => {
-        if (getNative()?.floating?.show) return callNative('floating', 'show', [opts])
-        return request('POST', '/v1/floating/open', { body: opts || {} })
+      show: (opts = {}) => {
+        const hasExplicitWinId =
+          typeof opts?.windowId === 'string' && opts.windowId.trim().length > 0
+        if (!hasExplicitWinId && getNative()?.floating?.show) {
+          return callNative('floating', 'show', [opts])
+        }
+        if (opts && (opts.entry || opts.url)) {
+          return request('POST', '/v1/floating/open', { body: opts })
+        }
+        const targetWindowId = resolveFloatingWindowId(opts?.windowId)
+        return request('POST', '/v1/floating/show', {
+          body: {
+            ...(opts && typeof opts === 'object' ? opts : {}),
+            ...(targetWindowId ? { windowId: targetWindowId } : {}),
+          },
+        })
       },
-      hide: () => {
-        if (getHelperFloating()?.close) return Promise.resolve(getHelperFloating().close())
-        if (getNative()?.floating?.hide) return callNative('floating', 'hide', [])
-        return request('POST', '/v1/floating/close', { body: {} })
+      hide: (opts = {}) => {
+        const explicitWinId =
+          typeof opts?.windowId === 'string' && opts.windowId.trim()
+            ? opts.windowId.trim()
+            : undefined
+        const hf = getHelperFloating()
+        if (hf?.hide && (!explicitWinId || explicitWinId === hf.windowId)) {
+          return Promise.resolve(hf.hide())
+        }
+        if (!explicitWinId && getNative()?.floating?.hide) {
+          return callNative('floating', 'hide', [])
+        }
+        const targetWindowId = resolveFloatingWindowId(explicitWinId)
+        return request('POST', '/v1/floating/hide', {
+          body: {
+            ...(targetWindowId ? { windowId: targetWindowId } : {}),
+          },
+        })
       },
       toggle: (opts) => {
         if (opts === undefined && getNative()?.floating?.toggle) {
@@ -1381,18 +1419,78 @@
         return request('POST', '/v1/floating/toggle', { body: opts || {} })
       },
       resize: (width, height, opts = {}) => {
-        if (getHelperFloating()?.resize) {
-          return Promise.resolve(getHelperFloating().resize(width, height))
+        const explicitWinId =
+          typeof opts?.windowId === 'string' && opts.windowId.trim()
+            ? opts.windowId.trim()
+            : undefined
+        const hasPosition =
+          (typeof opts?.x === 'number' && Number.isFinite(opts.x)) ||
+          (typeof opts?.y === 'number' && Number.isFinite(opts.y))
+        const hf = getHelperFloating()
+        if (
+          hf?.resize &&
+          !hasPosition &&
+          (!explicitWinId || explicitWinId === hf.windowId)
+        ) {
+          return Promise.resolve(hf.resize(width, height))
         }
+        const targetWindowId = resolveFloatingWindowId(explicitWinId)
         return request('POST', '/v1/floating/resize', {
-          body: { width, height, animate: opts?.animate !== false },
+          body: {
+            width,
+            height,
+            animate: opts?.animate !== false,
+            ...(targetWindowId ? { windowId: targetWindowId } : {}),
+            ...(typeof opts?.x === 'number' && Number.isFinite(opts.x) ? { x: opts.x } : {}),
+            ...(typeof opts?.y === 'number' && Number.isFinite(opts.y) ? { y: opts.y } : {}),
+          },
         })
       },
-      close: () => {
-        if (getHelperFloating()?.close) {
-          return Promise.resolve(getHelperFloating().close())
+      close: (opts = {}) => {
+        const closeAll = opts?.closeAll === true
+        const explicitWinId =
+          typeof opts?.windowId === 'string' && opts.windowId.trim()
+            ? opts.windowId.trim()
+            : undefined
+        const hf = getHelperFloating()
+        if (!closeAll && hf?.close && (!explicitWinId || explicitWinId === hf.windowId)) {
+          return Promise.resolve(hf.close())
         }
-        return request('POST', '/v1/floating/close', { body: {} })
+        const targetWindowId = closeAll ? undefined : resolveFloatingWindowId(explicitWinId)
+        return request('POST', '/v1/floating/close', {
+          body: {
+            ...(targetWindowId ? { windowId: targetWindowId } : {}),
+            ...(closeAll ? { closeAll: true } : {}),
+          },
+        })
+      },
+      setPosition: (x, y, opts = {}) => {
+        if (
+          typeof x !== 'number' ||
+          !Number.isFinite(x) ||
+          typeof y !== 'number' ||
+          !Number.isFinite(y)
+        ) {
+          return Promise.reject(
+            new DSHBridgeError('INVALID_ARG', 'Valid finite x and y are required for floating.setPosition'),
+          )
+        }
+        const explicitWinId =
+          typeof opts?.windowId === 'string' && opts.windowId.trim()
+            ? opts.windowId.trim()
+            : undefined
+        const hf = getHelperFloating()
+        if (hf?.setPosition && (!explicitWinId || explicitWinId === hf.windowId)) {
+          return Promise.resolve(hf.setPosition(x, y))
+        }
+        const targetWindowId = resolveFloatingWindowId(explicitWinId)
+        return request('POST', '/v1/floating/set-position', {
+          body: {
+            x,
+            y,
+            ...(targetWindowId ? { windowId: targetWindowId } : {}),
+          },
+        })
       },
       setFrame: (frame) => callNative('floating', 'setFrame', [frame]),
       setAlwaysOnTop: (flag) => callNative('floating', 'setAlwaysOnTop', [flag]),
@@ -1831,11 +1929,53 @@
           ...(typeof opts.purpose === 'string' && opts.purpose.trim()
             ? { purpose: opts.purpose.trim() }
             : {}),
+          ...(opts.engine === 'deepseek' || opts.engine === 'apple' || opts.engine === 'auto'
+            ? { engine: opts.engine }
+            : {}),
+          ...(Array.isArray(opts.languages)
+            ? { languages: opts.languages.filter((l) => typeof l === 'string' && l.trim()) }
+            : {}),
+          ...(opts.recognitionLevel === 'accurate' || opts.recognitionLevel === 'fast'
+            ? { recognitionLevel: opts.recognitionLevel }
+            : {}),
+          ...(typeof opts.usesLanguageCorrection === 'boolean'
+            ? { usesLanguageCorrection: opts.usesLanguageCorrection }
+            : {}),
           ...(typeof opts.timeoutMs === 'number' && Number.isFinite(opts.timeoutMs)
             ? { timeoutMs: opts.timeoutMs }
             : {}),
         }
         return await request('POST', '/v1/ocr', {
+          body,
+          signal: opts.signal,
+        })
+      },
+
+      async recognizeLocal(opts = {}) {
+        const filePath = typeof opts?.filePath === 'string' ? opts.filePath.trim() : ''
+        const base64 = typeof opts?.base64 === 'string' ? opts.base64.trim() : ''
+        const dataUrl = typeof opts?.dataUrl === 'string' ? opts.dataUrl.trim() : ''
+        if (!filePath && !base64 && !dataUrl) {
+          throw new DSHBridgeError(
+            'INVALID_ARG',
+            'One of filePath, base64, or dataUrl is required for ocr.recognizeLocal',
+          )
+        }
+        const body = {
+          ...(filePath ? { filePath } : {}),
+          ...(base64 ? { base64 } : {}),
+          ...(dataUrl ? { dataUrl } : {}),
+          ...(Array.isArray(opts.languages)
+            ? { languages: opts.languages.filter((l) => typeof l === 'string' && l.trim()) }
+            : {}),
+          ...(opts.recognitionLevel === 'accurate' || opts.recognitionLevel === 'fast'
+            ? { recognitionLevel: opts.recognitionLevel }
+            : {}),
+          ...(typeof opts.usesLanguageCorrection === 'boolean'
+            ? { usesLanguageCorrection: opts.usesLanguageCorrection }
+            : {}),
+        }
+        return await request('POST', '/v1/ocr/local', {
           body,
           signal: opts.signal,
         })

@@ -397,10 +397,24 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
     if (req.method === 'POST' && url.pathname === '/v1/stt/auto-listen/stop') {
       return sendJson(200, { ok: true, listening: false })
     }
+    if (req.method === 'POST' && url.pathname === '/v1/ocr/local') {
+      return sendJson(200, {
+        ok: true,
+        engine: 'apple-vision',
+        text: 'Local Apple Vision OCR',
+        fullText: 'Local Apple Vision OCR',
+        lines: [
+          { text: 'Local Apple Vision OCR', confidence: 0.99, box: { x: 0.1, y: 0.2, w: 0.6, h: 0.1 } },
+        ],
+        durationMs: 65,
+        received: jsonBody,
+      })
+    }
     if (req.method === 'POST' && url.pathname === '/v1/ocr') {
       return sendJson(200, {
         ok: true,
         id: 'ocr-req-1',
+        engine: jsonBody?.engine === 'apple' ? 'apple-vision' : 'deepseek',
         purpose: jsonBody?.purpose || 'text_recognition',
         pageCount: 2,
         pages: [
@@ -431,16 +445,25 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
       })
     }
     if (req.method === 'POST' && url.pathname === '/v1/floating/open') {
-      return sendJson(200, { ok: true, visible: true })
+      return sendJson(200, { ok: true, visible: true, received: jsonBody })
     }
     if (req.method === 'POST' && url.pathname === '/v1/floating/toggle') {
-      return sendJson(200, { ok: true, visible: true })
+      return sendJson(200, { ok: true, visible: true, received: jsonBody })
     }
     if (req.method === 'POST' && url.pathname === '/v1/floating/resize') {
-      return sendJson(200, { ok: true })
+      return sendJson(200, { ok: true, received: jsonBody })
     }
     if (req.method === 'POST' && url.pathname === '/v1/floating/close') {
-      return sendJson(200, { ok: true, visible: false })
+      return sendJson(200, { ok: true, visible: false, received: jsonBody })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/floating/hide') {
+      return sendJson(200, { ok: true, visible: false, received: jsonBody })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/floating/show') {
+      return sendJson(200, { ok: true, visible: true, received: jsonBody })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/floating/set-position') {
+      return sendJson(200, { ok: true, received: jsonBody })
     }
 
     if (req.method === 'POST' && url.pathname === '/v1/tts/synthesize') {
@@ -2162,5 +2185,158 @@ describe('DSH App SDK & CLI', () => {
       () => client.stt.onAutoListenEvent(null),
       (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
     )
+  })
+
+  it('supports DSHApp.ocr.recognizeLocal, engine option, and multi-window DSHApp.floating APIs', async () => {
+    const client = createDSHApp({
+      httpUrl: bridge.httpUrl,
+      wsUrl: bridge.wsUrl,
+      appId: 'demo-app',
+      appToken: 'secret-tok-123',
+    })
+
+    // 1. DSHApp.ocr.recognizeLocal & engine option
+    const localOcr = await client.ocr.recognizeLocal({
+      filePath: 'data/captures/latest.png',
+      languages: ['zh-Hans', 'en-US'],
+      recognitionLevel: 'fast',
+      usesLanguageCorrection: false,
+    })
+    assert.equal(localOcr.ok, true)
+    assert.equal(localOcr.engine, 'apple-vision')
+    assert.equal(localOcr.text, 'Local Apple Vision OCR')
+    assert.equal(localOcr.fullText, 'Local Apple Vision OCR')
+    assert.equal(localOcr.lines.length, 1)
+    assert.equal(localOcr.received.recognitionLevel, 'fast')
+    assert.equal(localOcr.received.usesLanguageCorrection, false)
+
+    await assert.rejects(
+      () => client.ocr.recognizeLocal({}),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
+
+    const ocrWithEngine = await client.ocr.recognize({
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      engine: 'apple',
+    })
+    assert.equal(ocrWithEngine.ok, true)
+    assert.equal(ocrWithEngine.received.engine, 'apple')
+
+    // 2. Multi-window floating APIs without window.dshFloating
+    const opened = await client.floating.open({
+      windowId: 'pin-99',
+      entry: 'ui/floating.html?pinId=pin-99',
+      query: { scale: '1' },
+      x: 120,
+      y: 200,
+      width: 300,
+      height: 220,
+      minWidth: 80,
+      minHeight: 60,
+      opacity: 0.9,
+      alwaysOnTop: true,
+      mode: 'panel',
+      title: 'Pin 99',
+    })
+    assert.equal(opened.ok, true)
+    assert.equal(opened.received.windowId, 'pin-99')
+    assert.equal(opened.received.x, 120)
+    assert.equal(opened.received.y, 200)
+    assert.equal(opened.received.minWidth, 80)
+    assert.equal(opened.received.opacity, 0.9)
+
+    const resized = await client.floating.resize(740, 280, {
+      animate: false,
+      windowId: 'pin-99',
+      x: 111,
+      y: 302,
+    })
+    assert.equal(resized.ok, true)
+    assert.deepEqual(resized.received, {
+      width: 740,
+      height: 280,
+      animate: false,
+      windowId: 'pin-99',
+      x: 111,
+      y: 302,
+    })
+
+    const moved = await client.floating.setPosition(150, 260, { windowId: 'pin-99' })
+    assert.equal(moved.ok, true)
+    assert.deepEqual(moved.received, { x: 150, y: 260, windowId: 'pin-99' })
+
+    const hidden = await client.floating.hide({ windowId: 'pin-99' })
+    assert.equal(hidden.ok, true)
+    assert.deepEqual(hidden.received, { windowId: 'pin-99' })
+
+    const shown = await client.floating.show({ windowId: 'pin-99', opacity: 1 })
+    assert.equal(shown.ok, true)
+    assert.equal(shown.received.windowId, 'pin-99')
+    assert.equal(shown.received.opacity, 1)
+
+    const closedAll = await client.floating.close({ closeAll: true })
+    assert.equal(closedAll.ok, true)
+    assert.deepEqual(closedAll.received, { closeAll: true })
+
+    // 3. Automatic windowId defaulting from globalThis.dshFloating.windowId
+    const prevHelperFloating = globalThis.dshFloating
+    const nativeCalls = []
+    globalThis.dshFloating = {
+      windowId: 'pin-local-7',
+      resize: (w, h) => {
+        nativeCalls.push(['resize', w, h])
+        return { ok: true }
+      },
+      close: () => {
+        nativeCalls.push(['close'])
+        return { ok: true }
+      },
+      setPosition: (x, y) => {
+        nativeCalls.push(['setPosition', x, y])
+        return { ok: true }
+      },
+    }
+    try {
+      // Pure resize without x/y uses direct window.dshFloating.resize
+      await client.floating.resize(320, 240)
+      assert.deepEqual(nativeCalls[0], ['resize', 320, 240])
+
+      // Resize WITH x/y routes to Bridge /v1/floating/resize AND automatically defaults windowId to 'pin-local-7'
+      const anchoredResize = await client.floating.resize(740, 320, { animate: false, x: 80, y: 90 })
+      assert.deepEqual(anchoredResize.received, {
+        width: 740,
+        height: 320,
+        animate: false,
+        windowId: 'pin-local-7',
+        x: 80,
+        y: 90,
+      })
+
+      // Hide defaults windowId to 'pin-local-7' when window.dshFloating.hide is absent
+      const autoHide = await client.floating.hide()
+      assert.deepEqual(autoHide.received, { windowId: 'pin-local-7' })
+
+      // Close targeting a DIFFERENT windowId routes via Bridge instead of closing current window
+      const closeMain = await client.floating.close({ windowId: 'main' })
+      assert.deepEqual(closeMain.received, { windowId: 'main' })
+
+      // Close without args targets current window via window.dshFloating.close
+      await client.floating.close()
+      assert.deepEqual(nativeCalls[1], ['close'])
+
+      // setPosition targeting another windowId routes via Bridge
+      const moveMain = await client.floating.setPosition(40, 50, { windowId: 'main' })
+      assert.deepEqual(moveMain.received, { x: 40, y: 50, windowId: 'main' })
+
+      // setPosition without windowId uses current window's direct bridge
+      await client.floating.setPosition(10, 20)
+      assert.deepEqual(nativeCalls[2], ['setPosition', 10, 20])
+    } finally {
+      if (prevHelperFloating === undefined) {
+        delete globalThis.dshFloating
+      } else {
+        globalThis.dshFloating = prevHelperFloating
+      }
+    }
   })
 })

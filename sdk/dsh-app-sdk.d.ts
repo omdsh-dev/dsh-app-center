@@ -40,18 +40,41 @@ export interface TrayMenuItem {
 }
 
 export interface FloatingShowOptions {
+  windowId?: string
   url?: string
   entry?: string
+  query?: Record<string, string | number | boolean>
   title?: string
   x?: number
   y?: number
   width?: number
   height?: number
-  mode?: 'capsule' | 'panel'
+  minWidth?: number
+  minHeight?: number
+  opacity?: number
+  mode?: 'capsule' | 'panel' | 'spotlight'
+  focus?: boolean
+  hideOnBlur?: boolean
   alwaysOnTop?: boolean
   nonActivating?: boolean
   resizable?: boolean
   movable?: boolean
+}
+
+export interface FloatingResizeOptions {
+  animate?: boolean
+  windowId?: string
+  x?: number
+  y?: number
+}
+
+export interface FloatingCloseOptions {
+  windowId?: string
+  closeAll?: boolean
+}
+
+export interface FloatingWindowTargetOptions {
+  windowId?: string
 }
 
 export interface NotifyOptions {
@@ -233,6 +256,18 @@ export interface CaptureScreenOptions {
   filename?: string
 }
 
+export interface CaptureScreenRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+  scaleFactor?: number
+  screenX?: number
+  screenY?: number
+  screenWidth?: number
+  screenHeight?: number
+}
+
 export interface CaptureScreenResult {
   ok: boolean
   cancelled?: boolean
@@ -240,6 +275,7 @@ export interface CaptureScreenResult {
   mimeType?: string
   width?: number
   height?: number
+  region?: CaptureScreenRegion
   savedPath?: string
   relativePath?: string
   code?: string
@@ -698,10 +734,11 @@ export interface DSHNativeWindowAPI {
 export interface DSHNativeFloatingAPI {
   open(opts?: FloatingShowOptions): Promise<{ ok: boolean; visible?: boolean }>
   show(opts?: FloatingShowOptions): Promise<{ ok: boolean; visible?: boolean }>
-  hide(): Promise<{ ok: boolean; visible?: boolean }>
+  hide(opts?: FloatingWindowTargetOptions): Promise<{ ok: boolean; visible?: boolean }>
   toggle(opts?: FloatingShowOptions): Promise<{ ok: boolean; visible?: boolean }>
-  resize(width: number, height: number, opts?: { animate?: boolean }): Promise<{ ok: boolean }>
-  close(): Promise<{ ok: boolean; visible?: boolean }>
+  resize(width: number, height: number, opts?: FloatingResizeOptions): Promise<{ ok: boolean }>
+  close(opts?: FloatingCloseOptions): Promise<{ ok: boolean; visible?: boolean }>
+  setPosition(x: number, y: number, opts?: FloatingWindowTargetOptions): Promise<{ ok: boolean }>
   setFrame(frame: { x?: number; y?: number; width?: number; height?: number }): Promise<{ ok: boolean }>
   setAlwaysOnTop(alwaysOnTop: boolean): Promise<{ ok: boolean }>
   load(relPath: string): Promise<{ ok: boolean }>
@@ -1096,6 +1133,34 @@ export interface DSHAutoListenEvent {
 export type AutoListenEvent = DSHAutoListenEvent
 
 export type OcrPurpose = 'text_recognition' | 'rich_layout_recognition'
+export type OcrEngine = 'deepseek' | 'apple' | 'auto'
+
+export interface OcrLocalLine {
+  text: string
+  confidence: number
+  box: { x: number; y: number; w: number; h: number }
+}
+
+export interface OcrLocalRecognizeOptions {
+  filePath?: string
+  base64?: string
+  dataUrl?: string
+  languages?: string[]
+  recognitionLevel?: 'accurate' | 'fast'
+  usesLanguageCorrection?: boolean
+  signal?: AbortSignal
+}
+
+export interface OcrLocalRecognizeResult {
+  ok: boolean
+  engine: 'apple-vision'
+  text: string
+  fullText: string
+  lines: OcrLocalLine[]
+  durationMs?: number
+  code?: string
+  error?: string
+}
 
 export interface OcrRecognizeOptions {
   filePath?: string
@@ -1104,6 +1169,10 @@ export interface OcrRecognizeOptions {
   fileName?: string
   mimeType?: string
   purpose?: OcrPurpose
+  engine?: OcrEngine
+  languages?: string[]
+  recognitionLevel?: 'accurate' | 'fast'
+  usesLanguageCorrection?: boolean
   timeoutMs?: number
   signal?: AbortSignal
 }
@@ -1117,15 +1186,20 @@ export interface OcrPageResult {
 export interface OcrRecognizeResult {
   ok: boolean
   id?: string
+  engine?: string
   purpose: OcrPurpose | string
   pageCount: number
   pages: OcrPageResult[]
+  text?: string
   fullText: string
+  lines?: OcrLocalLine[]
+  durationMs?: number
   usage?: Record<string, unknown>
 }
 
 export interface DSHOcrAPI {
   recognize(opts: OcrRecognizeOptions): Promise<OcrRecognizeResult>
+  recognizeLocal(opts: OcrLocalRecognizeOptions): Promise<OcrLocalRecognizeResult>
 }
 
 export type SearchMode = 'text' | 'text_to_image' | 'image_to_image'
@@ -1311,8 +1385,10 @@ declare global {
     DSHApp: DSHAppClient
     dshNative?: DSHNativeBridge
     dshFloating?: {
+      windowId?: string
       resize(width: number, height: number): void
       close(): void
+      hide?(): void
       setPosition?(x: number, y: number): void
       startDrag?(): void
       onFilesDropped?(cb: (paths: string[]) => void): () => void

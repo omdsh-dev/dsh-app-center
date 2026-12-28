@@ -68,7 +68,12 @@ import {
   runDeepSeekSearch,
 } from './deepseek-api.ts'
 import { appendLiveStreamDraft, type LiveActivityTracker } from './live-activity.ts'
-import type { HelperManager } from './helper-manager.ts'
+import {
+  normalizeCaptureRegion,
+  type HelperAppleOcrResult,
+  type HelperCaptureRegion,
+  type HelperManager,
+} from './helper-manager.ts'
 import { getBundlePath, launchBundle, SDK_SYNC_FILES } from './packager.ts'
 import { buildIterateInitialPrompt, presetIdForMode } from './presets.ts'
 import { cleanSessionTitle, type AppRegistry } from './registry.ts'
@@ -78,6 +83,7 @@ import {
   getMimeType,
   injectEmbedBootstrapScript,
   netFetchProxy,
+  resolveAppSystemPath,
   resolveGenuiAssetFile,
   resolveJailedFile,
   systemDeleteFile,
@@ -123,6 +129,128 @@ const ALLOWED_IMAGE_MEDIA_TYPES = new Set<DshLlmImageMediaType>([
   'image/jpeg',
   'image/webp',
 ])
+
+const IMAGE_OCR_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|tiff?|heic|heif)$/i
+const DOC_OCR_EXT_RE = /\.(pdf|docx?|pptx?)$/i
+
+function isImageOcrRequest(body: Record<string, unknown>): boolean {
+  const mime = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : ''
+  if (mime) {
+    return mime.startsWith('image/')
+  }
+  const dataUrl = typeof body.dataUrl === 'string' ? body.dataUrl.trim().toLowerCase() : ''
+  if (dataUrl.startsWith('data:')) {
+    return dataUrl.startsWith('data:image/')
+  }
+  const fileName = typeof body.fileName === 'string' ? body.fileName.trim() : ''
+  if (fileName) {
+    if (IMAGE_OCR_EXT_RE.test(fileName)) return true
+    if (DOC_OCR_EXT_RE.test(fileName)) return false
+  }
+  const filePath = typeof body.filePath === 'string' ? body.filePath.trim() : ''
+  if (filePath) {
+    if (IMAGE_OCR_EXT_RE.test(filePath)) return true
+    if (DOC_OCR_EXT_RE.test(filePath)) return false
+  }
+  const b64 = typeof body.base64 === 'string' ? body.base64.trim() : ''
+  if (b64) {
+    if (/^data:image\//i.test(b64)) return true
+    if (/^data:/i.test(b64)) return false
+    if (
+      b64.startsWith('iVBOR') ||
+      b64.startsWith('/9j/') ||
+      b64.startsWith('UklGR') ||
+      b64.startsWith('R0lGOD') ||
+      b64.startsWith('SUkq') ||
+      b64.startsWith('TU0A')
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+function clampNumber(value: number, min: number, max: number): number {
+  if (max < min) return min
+  return Math.min(max, Math.max(min, value))
+}
+
+/**
+ * Computes floating studio window bounds for pre-capture flows.
+ * - When Helper returns a `region` (top-left global logical screen points):
+ *   - `mode === 'region'`: anchors the window right over the captured region so the image
+ *     stays in place instead of jumping to the center of the screen.
+ *   - `mode === 'screen'`: centers a comfortable studio window on the captured display.
+ * - When `region` is absent: falls back to legacy pixel-dimension clamping.
+ */
+export function computeRegionAnchoredStudioBounds(
+  mode: 'region' | 'screen',
+  imgWidth?: number,
+  imgHeight?: number,
+  region?: HelperCaptureRegion,
+): { x?: number; y?: number; width: number; height: number } {
+  const validRegion = normalizeCaptureRegion(region)
+  if (validRegion) {
+    const screenX = validRegion.screenX ?? 0
+    const screenY = validRegion.screenY ?? 0
+    const screenWidth =
+      validRegion.screenWidth ?? Math.max(1280, Math.round(validRegion.x + validRegion.width + 48))
+    const screenHeight =
+      validRegion.screenHeight ?? Math.max(800, Math.round(validRegion.y + validRegion.height + 200))
+
+    if (mode === 'screen') {
+      const maxWinW = Math.max(740, Math.round(screenWidth - 24))
+      const maxWinH = Math.max(280, Math.round(screenHeight - 40))
+      const winWidth = clampNumber(Math.min(1040, Math.round(screenWidth - 80)), 740, maxWinW)
+      const winHeight = clampNumber(Math.min(700, Math.round(screenHeight - 80)), 280, maxWinH)
+      const winX = Math.round(screenX + (screenWidth - winWidth) / 2)
+      const winY = Math.round(screenY + (screenHeight - winHeight) / 2)
+      return { x: winX, y: winY, width: winWidth, height: winHeight }
+    }
+
+    const maxWinW = Math.max(740, Math.round(screenWidth - 24))
+    const winWidth = clampNumber(Math.max(Math.round(validRegion.width) + 24, 740), 740, maxWinW)
+    const maxWinH = Math.max(280, Math.round(screenHeight - 40))
+    const winHeight = clampNumber(Math.round(validRegion.height) + 168, 280, maxWinH)
+
+    const minX = Math.round(screenX + 12)
+    const maxX = Math.max(minX, Math.round(screenX + screenWidth - winWidth - 12))
+    const centeredX = Math.round(validRegion.x + validRegion.width / 2 - winWidth / 2)
+    const winX = clampNumber(centeredX, minX, maxX)
+
+    const minY = Math.round(screenY + 12)
+    const maxY = Math.max(minY, Math.round(screenY + screenHeight - winHeight - 12))
+    const winY = clampNumber(Math.round(validRegion.y - 8), minY, maxY)
+
+    return { x: winX, y: winY, width: winWidth, height: winHeight }
+  }
+
+  const MIN_W = 680
+  const MAX_W = 940
+  const MIN_H = 400
+  const MAX_H = 660
+  const CHROME_H = 32
+  const CHROME_V = 116
+  if (
+    typeof imgWidth === 'number' &&
+    Number.isFinite(imgWidth) &&
+    imgWidth > 0 &&
+    typeof imgHeight === 'number' &&
+    Number.isFinite(imgHeight) &&
+    imgHeight > 0
+  ) {
+    const maxCanvasW = MAX_W - CHROME_H
+    const maxCanvasH = MAX_H - CHROME_V
+    const scale = Math.min(maxCanvasW / imgWidth, maxCanvasH / imgHeight, 1)
+    const desiredW = Math.round(imgWidth * scale) + CHROME_H
+    const desiredH = Math.round(imgHeight * scale) + CHROME_V
+    return {
+      width: Math.max(MIN_W, Math.min(MAX_W, desiredW)),
+      height: Math.max(MIN_H, Math.min(MAX_H, desiredH)),
+    }
+  }
+  return { width: 820, height: 560 }
+}
 
 /* ---------------- Session Message & Stream Extraction Helpers ---------------- */
 
@@ -3684,6 +3812,16 @@ export class CapabilityBridge {
     }
   }
 
+  private writeCaptureLatestMeta(
+    savedPath: string,
+    meta: Record<string, unknown>,
+  ): void {
+    const serialized = JSON.stringify(meta, null, 2) + '\n'
+    const dir = dirname(savedPath)
+    writeFileSync(resolve(dir, 'latest.meta.json'), serialized, 'utf8')
+    writeFileSync(resolve(dir, 'latest.json'), serialized, 'utf8')
+  }
+
   private extractTimelineFromProjection(raw: unknown): TimelineView | null {
     if (!raw || typeof raw !== 'object') return null
     const obj = raw as Record<string, unknown>
@@ -6505,17 +6643,75 @@ export class CapabilityBridge {
     return sent
   }
 
+  private sanitizeWindowId(raw: unknown): string | undefined {
+    if (typeof raw !== 'string') return undefined
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed.length > 96) return undefined
+    if (!/^[A-Za-z0-9._:-]+$/.test(trimmed)) return undefined
+    return trimmed
+  }
+
+  private validateFloatingEntry(appId: string, rawEntry: string): string {
+    const trimmed = rawEntry.trim()
+    if (!trimmed) {
+      throw new Error('Floating entry must not be empty.')
+    }
+    const qIdx = trimmed.indexOf('?')
+    const rawPath = qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed
+    const rawQuery = qIdx >= 0 ? trimmed.slice(qIdx + 1) : ''
+    if (
+      !rawPath ||
+      rawPath.includes('\0') ||
+      rawPath.includes('\\') ||
+      rawPath.startsWith('//') ||
+      /^[A-Za-z][A-Za-z0-9+.-]*:/.test(rawPath)
+    ) {
+      throw new Error(`Invalid floating entry path: ${rawEntry}`)
+    }
+    let decodedPath = rawPath
+    try {
+      decodedPath = decodeURIComponent(rawPath)
+    } catch {
+      throw new Error(`Malformed floating entry path: ${rawEntry}`)
+    }
+    const segments = decodedPath.replace(/^\/+/, '').split('/')
+    if (segments.some((seg) => seg === '..')) {
+      throw new Error(`Floating entry path escapes app directory: ${rawEntry}`)
+    }
+    const appDir = this.registry.getAppDir(appId)
+    const realAppDir = existsSync(appDir) ? realpathSync(appDir) : resolve(appDir)
+    const cleanRel = decodedPath.replace(/^\/+/, '')
+    const candidate = resolve(realAppDir, cleanRel)
+    if (candidate !== realAppDir && !candidate.startsWith(realAppDir + sep)) {
+      throw new Error(`Floating entry path escapes app directory: ${rawEntry}`)
+    }
+    if (existsSync(candidate)) {
+      const realCandidate = realpathSync(candidate)
+      if (realCandidate !== realAppDir && !realCandidate.startsWith(realAppDir + sep)) {
+        throw new Error(`Floating entry symlink escapes app directory: ${rawEntry}`)
+      }
+    }
+    return rawQuery ? `${rawPath}?${rawQuery}` : rawPath
+  }
+
   private buildFloatingPanelOptions(
     appId: string,
     overrides?: {
+      windowId?: string
       url?: string
       entry?: string
+      query?: Record<string, string | number | boolean | null | undefined>
       title?: string
       width?: number
       height?: number
+      minWidth?: number
+      minHeight?: number
       x?: number
       y?: number
+      opacity?: number
       mode?: 'capsule' | 'panel' | 'spotlight'
+      focus?: boolean
+      hideOnBlur?: boolean
       alwaysOnTop?: boolean
       resizable?: boolean
       movable?: boolean
@@ -6530,53 +6726,70 @@ export class CapabilityBridge {
       throw new Error('Capability Bridge is not running.')
     }
     const fl = manifest.runtime?.floating
-    const url =
+    const safeEntry =
+      typeof overrides?.entry === 'string' && overrides.entry.trim()
+        ? this.validateFloatingEntry(appId, overrides.entry)
+        : undefined
+    let url =
       (typeof overrides?.url === 'string' && overrides.url.trim()) ||
-      this.registry.buildFloatingUrl(manifest, status.httpUrl, overrides?.entry)
+      this.registry.buildFloatingUrl(manifest, status.httpUrl, safeEntry)
+    if (overrides?.query && typeof overrides.query === 'object' && !Array.isArray(overrides.query)) {
+      const parsed = new URL(url)
+      for (const [k, v] of Object.entries(overrides.query)) {
+        if (!k || v === undefined || v === null) continue
+        parsed.searchParams.set(k, String(v))
+      }
+      url = parsed.toString()
+    }
+    const windowId = this.sanitizeWindowId(overrides?.windowId)
+    const minWidth =
+      typeof overrides?.minWidth === 'number' && Number.isFinite(overrides.minWidth) && overrides.minWidth > 0
+        ? Math.round(overrides.minWidth)
+        : undefined
+    const minHeight =
+      typeof overrides?.minHeight === 'number' && Number.isFinite(overrides.minHeight) && overrides.minHeight > 0
+        ? Math.round(overrides.minHeight)
+        : undefined
+    const opacity =
+      typeof overrides?.opacity === 'number' && Number.isFinite(overrides.opacity)
+        ? Math.min(1, Math.max(0.2, overrides.opacity))
+        : undefined
     return {
       appId,
+      ...(windowId ? { windowId } : {}),
       url,
       title: overrides?.title ?? fl?.title ?? manifest.name,
       width: overrides?.width ?? fl?.width ?? 440,
       height: overrides?.height ?? fl?.height ?? 72,
-      ...(typeof overrides?.x === 'number' ? { x: overrides.x } : typeof fl?.x === 'number' ? { x: fl.x } : {}),
-      ...(typeof overrides?.y === 'number' ? { y: overrides.y } : typeof fl?.y === 'number' ? { y: fl.y } : {}),
+      ...(minWidth !== undefined ? { minWidth } : {}),
+      ...(minHeight !== undefined ? { minHeight } : {}),
+      ...(typeof overrides?.x === 'number' && Number.isFinite(overrides.x)
+        ? { x: overrides.x }
+        : typeof fl?.x === 'number'
+          ? { x: fl.x }
+          : {}),
+      ...(typeof overrides?.y === 'number' && Number.isFinite(overrides.y)
+        ? { y: overrides.y }
+        : typeof fl?.y === 'number'
+          ? { y: fl.y }
+          : {}),
+      ...(opacity !== undefined ? { opacity } : {}),
       mode: overrides?.mode ?? ((fl?.height ?? 72) <= 120 ? ('capsule' as const) : ('panel' as const)),
       alwaysOnTop: overrides?.alwaysOnTop ?? fl?.alwaysOnTop ?? true,
       resizable: overrides?.resizable ?? false,
       movable: overrides?.movable ?? fl?.movableByBackground ?? true,
+      ...(typeof overrides?.focus === 'boolean' ? { focus: overrides.focus } : {}),
+      ...(typeof overrides?.hideOnBlur === 'boolean' ? { hideOnBlur: overrides.hideOnBlur } : {}),
     }
   }
 
   private computePreCaptureWindowBounds(
+    mode: 'region' | 'screen',
     imgWidth?: number,
     imgHeight?: number,
-  ): { width: number; height: number } {
-    const MIN_W = 680
-    const MAX_W = 940
-    const MIN_H = 400
-    const MAX_H = 660
-    const CHROME_H = 32
-    const CHROME_V = 116
-    if (
-      typeof imgWidth === 'number' &&
-      Number.isFinite(imgWidth) &&
-      imgWidth > 0 &&
-      typeof imgHeight === 'number' &&
-      Number.isFinite(imgHeight) &&
-      imgHeight > 0
-    ) {
-      const maxCanvasW = MAX_W - CHROME_H
-      const maxCanvasH = MAX_H - CHROME_V
-      const scale = Math.min(maxCanvasW / imgWidth, maxCanvasH / imgHeight, 1)
-      const desiredW = Math.round(imgWidth * scale) + CHROME_H
-      const desiredH = Math.round(imgHeight * scale) + CHROME_V
-      return {
-        width: Math.max(MIN_W, Math.min(MAX_W, desiredW)),
-        height: Math.max(MIN_H, Math.min(MAX_H, desiredH)),
-      }
-    }
-    return { width: 820, height: 560 }
+    region?: HelperCaptureRegion,
+  ): { x?: number; y?: number; width: number; height: number } {
+    return computeRegionAnchoredStudioBounds(mode, imgWidth, imgHeight, region)
   }
 
   private resolvePrimaryAppPreCapture(appId: string): 'region' | 'screen' | undefined {
@@ -6628,8 +6841,8 @@ export class CapabilityBridge {
         error: cap.error || 'Screen capture failed.',
       }
     }
+    const region = normalizeCaptureRegion(cap.region)
     const saved = this.saveCapturedImageToApp(appId, cap.dataUrl, 'latest.png')
-    const metaPath = resolve(dirname(saved.savedPath), 'latest.json')
     const meta = {
       ...(typeof cap.width === 'number' && Number.isFinite(cap.width) ? { width: cap.width } : {}),
       ...(typeof cap.height === 'number' && Number.isFinite(cap.height) ? { height: cap.height } : {}),
@@ -6638,10 +6851,11 @@ export class CapabilityBridge {
       capturedAt: new Date().toISOString(),
       savedPath: saved.savedPath,
       relativePath: saved.relativePath,
+      ...(region ? { region } : {}),
     }
-    writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8')
+    this.writeCaptureLatestMeta(saved.savedPath, meta)
 
-    const { width, height } = this.computePreCaptureWindowBounds(cap.width, cap.height)
+    const bounds = this.computePreCaptureWindowBounds(mode, cap.width, cap.height, region)
     const baseEntry =
       manifest.runtime?.floating?.entry || manifest.runtime?.entry || 'ui/floating.html'
     const sepChar = baseEntry.includes('?') ? '&' : '?'
@@ -6649,8 +6863,10 @@ export class CapabilityBridge {
 
     const opened = await this.openAppFloating(appId, {
       entry,
-      width,
-      height,
+      ...(typeof bounds.x === 'number' ? { x: bounds.x } : {}),
+      ...(typeof bounds.y === 'number' ? { y: bounds.y } : {}),
+      width: bounds.width,
+      height: bounds.height,
       mode: 'panel',
       resizable: true,
       skipPreCapture: true,
@@ -6671,7 +6887,8 @@ export class CapabilityBridge {
     if (!this.helperManager) {
       throw new Error('HelperManager is unavailable.')
     }
-    if (!overrides?.skipPreCapture && !overrides?.entry && !overrides?.url) {
+    const hasExplicitWindowId = Boolean(this.sanitizeWindowId(overrides?.windowId))
+    if (!overrides?.skipPreCapture && !hasExplicitWindowId && !overrides?.entry && !overrides?.url) {
       const primaryPreCapture = this.resolvePrimaryAppPreCapture(appId)
       if (primaryPreCapture) {
         const res = await this.runPreCaptureAndOpenFloating(appId, primaryPreCapture)
@@ -6693,12 +6910,227 @@ export class CapabilityBridge {
     return await this.helperManager.floatingToggle(opts)
   }
 
-  async closeAppFloating(appId: string): Promise<{ ok: boolean; visible: boolean }> {
+  async closeAppFloating(
+    appId: string,
+    opts?: { windowId?: string; closeAll?: boolean },
+  ): Promise<{ ok: boolean; visible: boolean }> {
     if (!this.helperManager) {
       throw new Error('HelperManager is unavailable.')
     }
-    const res = await this.helperManager.floatingClose(appId)
+    const windowId = this.sanitizeWindowId(opts?.windowId)
+    const closeAll = opts?.closeAll === true
+    const res =
+      windowId || closeAll
+        ? await this.helperManager.floatingClose({
+            appId,
+            ...(windowId ? { windowId } : {}),
+            ...(closeAll ? { closeAll: true } : {}),
+          })
+        : await this.helperManager.floatingClose(appId)
     return { ok: Boolean(res.ok), visible: false }
+  }
+
+  async hideAppFloating(
+    appId: string,
+    opts?: { windowId?: string },
+  ): Promise<{ ok: boolean; visible: boolean }> {
+    if (!this.helperManager) {
+      throw new Error('HelperManager is unavailable.')
+    }
+    const windowId = this.sanitizeWindowId(opts?.windowId)
+    const res = await this.helperManager.floatingHide(
+      windowId ? { appId, windowId } : { appId },
+    )
+    return { ok: Boolean(res.ok), visible: false }
+  }
+
+  async showAppFloating(
+    appId: string,
+    opts?: {
+      windowId?: string
+      x?: number
+      y?: number
+      width?: number
+      height?: number
+      minWidth?: number
+      minHeight?: number
+      opacity?: number
+      alwaysOnTop?: boolean
+      focus?: boolean
+    },
+  ): Promise<{ ok: boolean; visible: boolean }> {
+    if (!this.helperManager) {
+      throw new Error('HelperManager is unavailable.')
+    }
+    const windowId = this.sanitizeWindowId(opts?.windowId)
+    const opacity =
+      typeof opts?.opacity === 'number' && Number.isFinite(opts.opacity)
+        ? Math.min(1, Math.max(0.2, opts.opacity))
+        : undefined
+    const res = await this.helperManager.floatingShow({
+      appId,
+      ...(windowId ? { windowId } : {}),
+      ...(typeof opts?.x === 'number' && Number.isFinite(opts.x) ? { x: opts.x } : {}),
+      ...(typeof opts?.y === 'number' && Number.isFinite(opts.y) ? { y: opts.y } : {}),
+      ...(typeof opts?.width === 'number' && Number.isFinite(opts.width) && opts.width > 0
+        ? { width: opts.width }
+        : {}),
+      ...(typeof opts?.height === 'number' && Number.isFinite(opts.height) && opts.height > 0
+        ? { height: opts.height }
+        : {}),
+      ...(typeof opts?.minWidth === 'number' && Number.isFinite(opts.minWidth) && opts.minWidth > 0
+        ? { minWidth: Math.round(opts.minWidth) }
+        : {}),
+      ...(typeof opts?.minHeight === 'number' && Number.isFinite(opts.minHeight) && opts.minHeight > 0
+        ? { minHeight: Math.round(opts.minHeight) }
+        : {}),
+      ...(opacity !== undefined ? { opacity } : {}),
+      ...(typeof opts?.alwaysOnTop === 'boolean' ? { alwaysOnTop: opts.alwaysOnTop } : {}),
+      ...(typeof opts?.focus === 'boolean' ? { focus: opts.focus } : {}),
+    })
+    return { ok: Boolean(res.ok), visible: res.visible ?? true }
+  }
+
+  async setAppFloatingPosition(
+    appId: string,
+    opts: { x: number; y: number; windowId?: string },
+  ): Promise<{ ok: boolean }> {
+    if (!this.helperManager) {
+      throw new Error('HelperManager is unavailable.')
+    }
+    const windowId = this.sanitizeWindowId(opts.windowId)
+    return await this.helperManager.floatingSetPosition({
+      appId,
+      ...(windowId ? { windowId } : {}),
+      x: opts.x,
+      y: opts.y,
+    })
+  }
+
+  private async runLocalAppleOcr(
+    appId: string,
+    body: Record<string, unknown>,
+  ): Promise<{ status: number; body: Record<string, unknown> }> {
+    if (!this.helperManager) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          engine: 'apple-vision',
+          code: 'HELPER_UNAVAILABLE',
+          error: 'DSH App Center Helper is unavailable.',
+        },
+      }
+    }
+    const rawFilePath = typeof body.filePath === 'string' ? body.filePath.trim() : ''
+    const rawBase64 = typeof body.base64 === 'string' ? body.base64.trim() : ''
+    const rawDataUrl = typeof body.dataUrl === 'string' ? body.dataUrl.trim() : ''
+    if (!rawFilePath && !rawBase64 && !rawDataUrl) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          engine: 'apple-vision',
+          code: 'INVALID_INPUT',
+          error: 'Local OCR request requires one of filePath, dataUrl, or base64.',
+        },
+      }
+    }
+
+    let safeFilePath: string | undefined
+    if (rawFilePath) {
+      const appDir = this.registry.getAppDir(appId)
+      try {
+        safeFilePath = resolveAppSystemPath(appDir, rawFilePath)
+      } catch (err) {
+        return {
+          status: 403,
+          body: {
+            ok: false,
+            engine: 'apple-vision',
+            code: 'PATH_FORBIDDEN',
+            error: err instanceof Error ? err.message : String(err),
+          },
+        }
+      }
+      if (!existsSync(safeFilePath)) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            engine: 'apple-vision',
+            code: 'FILE_NOT_FOUND',
+            error: `File not found: ${safeFilePath}`,
+          },
+        }
+      }
+      const st = statSync(safeFilePath)
+      if (!st.isFile()) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            engine: 'apple-vision',
+            code: 'INVALID_FILE',
+            error: `Not a regular file: ${safeFilePath}`,
+          },
+        }
+      }
+    }
+
+    const languages = Array.isArray(body.languages)
+      ? body.languages.filter((l): l is string => typeof l === 'string' && l.trim().length > 0)
+      : undefined
+    const recognitionLevel =
+      body.recognitionLevel === 'accurate' || body.recognitionLevel === 'fast'
+        ? body.recognitionLevel
+        : undefined
+    const usesLanguageCorrection =
+      typeof body.usesLanguageCorrection === 'boolean' ? body.usesLanguageCorrection : undefined
+
+    try {
+      const result: HelperAppleOcrResult = await this.helperManager.recognizeTextApple({
+        ...(safeFilePath ? { filePath: safeFilePath } : {}),
+        ...(rawBase64 ? { base64: rawBase64 } : {}),
+        ...(rawDataUrl ? { dataUrl: rawDataUrl } : {}),
+        ...(languages && languages.length > 0 ? { languages } : {}),
+        ...(recognitionLevel ? { recognitionLevel } : {}),
+        ...(usesLanguageCorrection !== undefined ? { usesLanguageCorrection } : {}),
+      })
+      if (!result.ok) {
+        const status = result.code === 'INVALID_INPUT' ? 400 : 502
+        return {
+          status,
+          body: {
+            ok: false,
+            engine: 'apple-vision',
+            code: result.code || 'APPLE_OCR_FAILED',
+            error: result.error || 'Apple Vision OCR failed.',
+          },
+        }
+      }
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          engine: 'apple-vision',
+          text: result.text,
+          fullText: result.fullText,
+          lines: result.lines,
+          ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
+        },
+      }
+    } catch (err) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          engine: 'apple-vision',
+          code: 'APPLE_OCR_FAILED',
+          error: err instanceof Error ? err.message : String(err),
+        },
+      }
+    }
   }
 
   private findLiveBuildPanelAppId(sessionId: string): string | undefined {
@@ -7441,6 +7873,9 @@ export class CapabilityBridge {
             this.broadcastToApp(targetAppId, {
               type: 'floating:closed',
               appId: targetAppId,
+              ...(typeof body.windowId === 'string' && body.windowId.trim()
+                ? { windowId: body.windowId.trim() }
+                : {}),
             })
           }
         } else if (
@@ -7989,9 +8424,53 @@ export class CapabilityBridge {
         return
       }
 
-      /* -------- DeepSeek Official Tool APIs (`/v1/ocr` & `/v1/search`) -------- */
+      /* -------- DeepSeek Official & Apple Vision OCR / Search APIs (`/v1/ocr`, `/v1/ocr/local`, `/v1/search`) -------- */
+      if (method === 'POST' && pathname === '/v1/ocr/local') {
+        const body = await this.readJsonBody(req, MAX_WRITE_BODY_BYTES)
+        const outcome = await this.runLocalAppleOcr(appId, body)
+        this.sendJson(res, outcome.status, outcome.body)
+        return
+      }
+
       if (method === 'POST' && pathname === '/v1/ocr') {
         const body = await this.readJsonBody(req, MAX_WRITE_BODY_BYTES)
+        const engine =
+          body.engine === 'apple' || body.engine === 'auto' ? body.engine : 'deepseek'
+
+        if (engine === 'apple') {
+          const outcome = await this.runLocalAppleOcr(appId, body)
+          if (outcome.status === 200 && outcome.body.ok === true) {
+            const text = typeof outcome.body.text === 'string' ? outcome.body.text : ''
+            this.sendJson(res, 200, {
+              ...outcome.body,
+              purpose:
+                typeof body.purpose === 'string' ? body.purpose : 'text_recognition',
+              pageCount: 1,
+              pages: [{ index: 0, text, finishReason: 'stop' }],
+            })
+            return
+          }
+          this.sendJson(res, outcome.status, outcome.body)
+          return
+        }
+
+        if (engine === 'auto' && this.helperManager && isImageOcrRequest(body)) {
+          const localOutcome = await this.runLocalAppleOcr(appId, body)
+          const localText =
+            typeof localOutcome.body.text === 'string' ? localOutcome.body.text.trim() : ''
+          if (localOutcome.status === 200 && localOutcome.body.ok === true && localText.length > 0) {
+            const text = typeof localOutcome.body.text === 'string' ? localOutcome.body.text : ''
+            this.sendJson(res, 200, {
+              ...localOutcome.body,
+              purpose:
+                typeof body.purpose === 'string' ? body.purpose : 'text_recognition',
+              pageCount: 1,
+              pages: [{ index: 0, text, finishReason: 'stop' }],
+            })
+            return
+          }
+        }
+
         const appDir = this.registry.getAppDir(appId)
         try {
           const result = await runDeepSeekOcr(
@@ -8087,6 +8566,7 @@ export class CapabilityBridge {
           : 1920
         try {
           const cap = await this.helperManager.captureScreen(mode, maxDimension)
+          const region = normalizeCaptureRegion(cap.region)
           let savedPath: string | undefined
           let relativePath: string | undefined
           if (body.save === true && cap.ok && typeof cap.dataUrl === 'string' && cap.dataUrl) {
@@ -8097,6 +8577,20 @@ export class CapabilityBridge {
             )
             savedPath = saved.savedPath
             relativePath = saved.relativePath
+            this.writeCaptureLatestMeta(saved.savedPath, {
+              ...(typeof cap.width === 'number' && Number.isFinite(cap.width)
+                ? { width: cap.width }
+                : {}),
+              ...(typeof cap.height === 'number' && Number.isFinite(cap.height)
+                ? { height: cap.height }
+                : {}),
+              mimeType: cap.mimeType || 'image/png',
+              mode,
+              capturedAt: new Date().toISOString(),
+              savedPath: saved.savedPath,
+              relativePath: saved.relativePath,
+              ...(region ? { region } : {}),
+            })
           }
           this.sendJson(res, 200, {
             ok: Boolean(cap.ok),
@@ -8105,6 +8599,7 @@ export class CapabilityBridge {
             ...(cap.mimeType ? { mimeType: cap.mimeType } : {}),
             ...(typeof cap.width === 'number' ? { width: cap.width } : {}),
             ...(typeof cap.height === 'number' ? { height: cap.height } : {}),
+            ...(region ? { region } : {}),
             ...(savedPath ? { savedPath, relativePath } : {}),
             ...(cap.code ? { code: cap.code } : {}),
             ...(cap.permission ? { permission: cap.permission } : {}),
@@ -9992,24 +10487,43 @@ export class CapabilityBridge {
           return
         }
         const body = await this.readJsonBody(req)
+        const windowId = this.sanitizeWindowId(body.windowId)
+        const query =
+          body.query && typeof body.query === 'object' && !Array.isArray(body.query)
+            ? (body.query as Record<string, string | number | boolean | null | undefined>)
+            : undefined
         try {
           const result = await this.openAppFloating(appId, {
+            windowId,
             url: typeof body.url === 'string' ? body.url : undefined,
             entry: typeof body.entry === 'string' ? body.entry : undefined,
+            query,
             title: typeof body.title === 'string' ? body.title : undefined,
             width: typeof body.width === 'number' ? body.width : undefined,
             height: typeof body.height === 'number' ? body.height : undefined,
+            minWidth: typeof body.minWidth === 'number' ? body.minWidth : undefined,
+            minHeight: typeof body.minHeight === 'number' ? body.minHeight : undefined,
             x: typeof body.x === 'number' ? body.x : undefined,
             y: typeof body.y === 'number' ? body.y : undefined,
-            mode: body.mode === 'capsule' || body.mode === 'panel' ? body.mode : undefined,
+            opacity: typeof body.opacity === 'number' ? body.opacity : undefined,
+            mode:
+              body.mode === 'capsule' || body.mode === 'panel' || body.mode === 'spotlight'
+                ? body.mode
+                : undefined,
             alwaysOnTop: typeof body.alwaysOnTop === 'boolean' ? body.alwaysOnTop : undefined,
             resizable: typeof body.resizable === 'boolean' ? body.resizable : undefined,
             movable: typeof body.movable === 'boolean' ? body.movable : undefined,
-            skipPreCapture: body.preCapture !== true,
+            focus: typeof body.focus === 'boolean' ? body.focus : undefined,
+            hideOnBlur: typeof body.hideOnBlur === 'boolean' ? body.hideOnBlur : undefined,
+            skipPreCapture: Boolean(windowId) || body.preCapture !== true,
           })
           this.sendJson(res, 200, result)
         } catch (err) {
-          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+          const msg = err instanceof Error ? err.message : String(err)
+          const status = /Invalid floating entry|escapes app directory|Malformed floating entry/i.test(msg)
+            ? 400
+            : 503
+          this.sendJson(res, status, { ok: false, error: msg })
         }
         return
       }
@@ -10020,23 +10534,41 @@ export class CapabilityBridge {
           return
         }
         const body = await this.readJsonBody(req)
+        const query =
+          body.query && typeof body.query === 'object' && !Array.isArray(body.query)
+            ? (body.query as Record<string, string | number | boolean | null | undefined>)
+            : undefined
         try {
           const result = await this.toggleAppFloating(appId, {
+            windowId: this.sanitizeWindowId(body.windowId),
             url: typeof body.url === 'string' ? body.url : undefined,
             entry: typeof body.entry === 'string' ? body.entry : undefined,
+            query,
             title: typeof body.title === 'string' ? body.title : undefined,
             width: typeof body.width === 'number' ? body.width : undefined,
             height: typeof body.height === 'number' ? body.height : undefined,
+            minWidth: typeof body.minWidth === 'number' ? body.minWidth : undefined,
+            minHeight: typeof body.minHeight === 'number' ? body.minHeight : undefined,
             x: typeof body.x === 'number' ? body.x : undefined,
             y: typeof body.y === 'number' ? body.y : undefined,
-            mode: body.mode === 'capsule' || body.mode === 'panel' ? body.mode : undefined,
+            opacity: typeof body.opacity === 'number' ? body.opacity : undefined,
+            mode:
+              body.mode === 'capsule' || body.mode === 'panel' || body.mode === 'spotlight'
+                ? body.mode
+                : undefined,
             alwaysOnTop: typeof body.alwaysOnTop === 'boolean' ? body.alwaysOnTop : undefined,
             resizable: typeof body.resizable === 'boolean' ? body.resizable : undefined,
             movable: typeof body.movable === 'boolean' ? body.movable : undefined,
+            focus: typeof body.focus === 'boolean' ? body.focus : undefined,
+            hideOnBlur: typeof body.hideOnBlur === 'boolean' ? body.hideOnBlur : undefined,
           })
           this.sendJson(res, 200, result)
         } catch (err) {
-          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+          const msg = err instanceof Error ? err.message : String(err)
+          const status = /Invalid floating entry|escapes app directory|Malformed floating entry/i.test(msg)
+            ? 400
+            : 503
+          this.sendJson(res, status, { ok: false, error: msg })
         }
         return
       }
@@ -10053,11 +10585,15 @@ export class CapabilityBridge {
           this.sendJson(res, 400, { ok: false, error: 'Valid positive width and height are required.' })
           return
         }
+        const windowId = this.sanitizeWindowId(body.windowId)
         try {
           const result = await this.helperManager.floatingResize({
             appId,
+            ...(windowId ? { windowId } : {}),
             width,
             height,
+            ...(typeof body.x === 'number' && Number.isFinite(body.x) ? { x: body.x } : {}),
+            ...(typeof body.y === 'number' && Number.isFinite(body.y) ? { y: body.y } : {}),
             animate: typeof body.animate === 'boolean' ? body.animate : true,
           })
           this.sendJson(res, 200, result)
@@ -10072,8 +10608,80 @@ export class CapabilityBridge {
           this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
           return
         }
+        const body = await this.readJsonBody(req)
         try {
-          const result = await this.closeAppFloating(appId)
+          const result = await this.closeAppFloating(appId, {
+            windowId: this.sanitizeWindowId(body.windowId),
+            closeAll: body.closeAll === true,
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/floating/hide' && method === 'POST') {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        try {
+          const result = await this.hideAppFloating(appId, {
+            windowId: this.sanitizeWindowId(body.windowId),
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/floating/show' && method === 'POST') {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        try {
+          const result = await this.showAppFloating(appId, {
+            windowId: this.sanitizeWindowId(body.windowId),
+            x: typeof body.x === 'number' ? body.x : undefined,
+            y: typeof body.y === 'number' ? body.y : undefined,
+            width: typeof body.width === 'number' ? body.width : undefined,
+            height: typeof body.height === 'number' ? body.height : undefined,
+            minWidth: typeof body.minWidth === 'number' ? body.minWidth : undefined,
+            minHeight: typeof body.minHeight === 'number' ? body.minHeight : undefined,
+            opacity: typeof body.opacity === 'number' ? body.opacity : undefined,
+            alwaysOnTop: typeof body.alwaysOnTop === 'boolean' ? body.alwaysOnTop : undefined,
+            focus: typeof body.focus === 'boolean' ? body.focus : undefined,
+          })
+          this.sendJson(res, 200, result)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/floating/set-position' && method === 'POST') {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const x = Number(body.x)
+        const y = Number(body.y)
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+          this.sendJson(res, 400, { ok: false, error: 'Valid finite x and y are required.' })
+          return
+        }
+        try {
+          const result = await this.setAppFloatingPosition(appId, {
+            windowId: this.sanitizeWindowId(body.windowId),
+            x,
+            y,
+          })
           this.sendJson(res, 200, result)
         } catch (err) {
           this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })

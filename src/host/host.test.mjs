@@ -21,6 +21,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { TypertGatewayService } from '@deepseek-ai/dsh-api-gateway'
 import { isTypertRemoteMethod, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry'
+import { computeRegionAnchoredStudioBounds } from './bridge.ts'
 import { stripDeepSeekOcrGroundingTags } from './deepseek-api.ts'
 import { createDSHApp } from '../../sdk/dsh-app-sdk.mjs'
 import {
@@ -10332,6 +10333,501 @@ test('Real-QA Fixes: OCR grounding tag stripping (full-width & ASCII + rawText p
   } finally {
     await bridge.stop()
     permissions.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('snap-pilot Wave A: Apple Vision /v1/ocr/local + /v1/ocr engine modes, multi-window floating windowId/x/y, and region-anchored preCapture', async () => {
+  const dirs = makeTempDirs('dsh-snap-wave-a-')
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const draft = registry.createDraftApp({ idea: 'Snap Wave A', name: 'Snap Wave A' })
+  const appId = draft.appId
+  const appToken = draft.appToken
+  const appDir = registry.getAppDir(appId)
+  const samplePng = join(appDir, 'snap-ocr.png')
+  writeFileSync(samplePng, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  const samplePdf = join(appDir, 'paper.pdf')
+  writeFileSync(samplePdf, Buffer.from('%PDF-1.4\n%%EOF\n'))
+
+  // Register primary preCapture hotkey via manifest to verify windowId skips preCapture while hotkey triggers anchored preCapture
+  const baseManifest = registry.readManifest(appId)
+  registry.writeManifest(appId, {
+    ...baseManifest,
+    displayMode: 'floating',
+    hasMainView: false,
+    runtime: {
+      ...baseManifest.runtime,
+      floating: {
+        entry: 'ui/floating.html',
+        width: 740,
+        height: 480,
+        title: 'Snap Wave A',
+      },
+      hotkeys: [
+        {
+          id: 'capture-region',
+          shortcut: 'Command+Shift+7',
+          action: 'toggle-floating',
+          label: 'Region Capture',
+          preCapture: 'region',
+        },
+        {
+          id: 'capture-screen',
+          shortcut: 'Command+Shift+8',
+          action: 'toggle-floating',
+          label: 'Screen Capture',
+          preCapture: 'screen',
+        },
+      ],
+    },
+  })
+  const syncedHotkeys = registry.registerDefaultHotkeysForApp(registry.readManifest(appId))
+  const regionHk = syncedHotkeys.hotkeys.find((h) => h.id === `${appId}:capture-region`)
+  const screenHk = syncedHotkeys.hotkeys.find((h) => h.id === `${appId}:capture-screen`)
+  assert.ok(regionHk && screenHk)
+
+  const helperCalls = []
+  let nextAppleOcrResponse = {
+    ok: true,
+    engine: 'apple-vision',
+    text: 'Apple Vision Hello 2026',
+    lines: [
+      {
+        text: 'Apple Vision Hello 2026',
+        confidence: 0.98,
+        box: { x: 0.1, y: 0.2, w: 0.5, h: 0.08 },
+      },
+    ],
+    durationMs: 74,
+  }
+  let nextCaptureRegion = {
+    x: 220,
+    y: 310,
+    width: 521,
+    height: 90,
+    scaleFactor: 2,
+    screenX: 0,
+    screenY: 0,
+    screenWidth: 1512,
+    screenHeight: 982,
+  }
+
+  const mockHelperServer = createServer((req, res) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8')
+      const body = raw ? JSON.parse(raw) : {}
+      helperCalls.push({ method: req.method, url: req.url, body })
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      if (req.url === '/helper/health') {
+        res.end(
+          JSON.stringify({
+            ok: true,
+            pid: process.pid,
+            capabilities: { appleOcr: true, multiWindow: true, regionOverlay: true },
+          }),
+        )
+        return
+      }
+      if (req.url === '/helper/ocr/apple') {
+        res.end(JSON.stringify(nextAppleOcrResponse))
+        return
+      }
+      if (req.url === '/helper/capture/screen') {
+        res.end(
+          JSON.stringify({
+            ok: true,
+            cancelled: false,
+            dataUrl:
+              'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+            mimeType: 'image/png',
+            width: Math.round(nextCaptureRegion.width * (nextCaptureRegion.scaleFactor || 2)),
+            height: Math.round(nextCaptureRegion.height * (nextCaptureRegion.scaleFactor || 2)),
+            region: nextCaptureRegion,
+          }),
+        )
+        return
+      }
+      if (req.url === '/helper/floating/open' || req.url === '/helper/floating/show') {
+        res.end(JSON.stringify({ ok: true, visible: true }))
+        return
+      }
+      if (req.url === '/helper/floating/close' || req.url === '/helper/floating/hide') {
+        res.end(JSON.stringify({ ok: true, visible: false }))
+        return
+      }
+      if (req.url === '/helper/floating/resize' || req.url === '/helper/floating/set-position') {
+        res.end(JSON.stringify({ ok: true }))
+        return
+      }
+      res.end(JSON.stringify({ ok: true }))
+    })
+  })
+  await new Promise((r) => mockHelperServer.listen(0, '127.0.0.1', r))
+  const mockHelperPort = mockHelperServer.address().port
+
+  const helperManager = new HelperManager({
+    dataDir: dirs.dataDir,
+    pluginRoot: PLUGIN_ROOT,
+    mockControlBaseUrl: `http://127.0.0.1:${mockHelperPort}`,
+    mockToken: 'mock-helper-tok-wave-a',
+  })
+
+  let deepseekOcrCalls = 0
+  const ctx = {
+    settings: {
+      get(ns) {
+        if (ns === 'llm-deepseek') {
+          return { baseURL: 'https://mock.deepseek.test', apiKeyEnv: 'DEEPSEEK_API_KEY' }
+        }
+        return undefined
+      },
+    },
+    credentials: {
+      async resolve(ref) {
+        if (ref === 'DEEPSEEK_API_KEY') return { value: 'sk-wave-a-key', source: 'file' }
+        return undefined
+      },
+    },
+  }
+
+  const bridge = new CapabilityBridge(ctx, registry, permissions, {
+    helperManager,
+    fetchImpl: async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url === 'https://mock.deepseek.test/v1/tools/ocr') {
+        deepseekOcrCalls += 1
+        return new Response(
+          JSON.stringify({
+            id: `ds-ocr-${deepseekOcrCalls}`,
+            purpose: 'rich_layout_recognition',
+            page_count: 1,
+            pages: [{ index: 0, text: 'DeepSeek Cloud OCR Result', finish_reason: 'stop' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response('unexpected', { status: 404 })
+    },
+  })
+
+  try {
+    const status = await bridge.start()
+    const authHeaders = {
+      Authorization: `Bearer ${appToken}`,
+      'X-DSH-App-Id': appId,
+      'Content-Type': 'application/json',
+    }
+
+    // 1. Pure bounds calculation sanity checks (narrow region, wide region, edge clamping, fullscreen)
+    const narrowAnchored = computeRegionAnchoredStudioBounds('region', 1042, 180, {
+      x: 220,
+      y: 310,
+      width: 521,
+      height: 90,
+      scaleFactor: 2,
+      screenX: 0,
+      screenY: 0,
+      screenWidth: 1512,
+      screenHeight: 982,
+    })
+    assert.deepEqual(narrowAnchored, { x: 111, y: 302, width: 740, height: 280 })
+
+    const wideAnchored = computeRegionAnchoredStudioBounds('region', 1800, 1000, {
+      x: 100,
+      y: 120,
+      width: 900,
+      height: 500,
+      scaleFactor: 2,
+      screenX: 0,
+      screenY: 0,
+      screenWidth: 1512,
+      screenHeight: 982,
+    })
+    assert.deepEqual(wideAnchored, { x: 88, y: 112, width: 924, height: 668 })
+
+    const clampedEdge = computeRegionAnchoredStudioBounds('region', 600, 300, {
+      x: 1300,
+      y: 860,
+      width: 200,
+      height: 100,
+      scaleFactor: 2,
+      screenX: 0,
+      screenY: 0,
+      screenWidth: 1512,
+      screenHeight: 982,
+    })
+    assert.equal(clampedEdge.x, 1512 - 740 - 12)
+    assert.equal(clampedEdge.y, 982 - 280 - 12)
+
+    const screenBounds = computeRegionAnchoredStudioBounds('screen', 3024, 1964, {
+      x: 0,
+      y: 0,
+      width: 1512,
+      height: 982,
+      scaleFactor: 2,
+      screenX: 0,
+      screenY: 0,
+      screenWidth: 1512,
+      screenHeight: 982,
+    })
+    assert.deepEqual(screenBounds, { x: 236, y: 141, width: 1040, height: 700 })
+
+    // 2. POST /v1/ocr/local with jailed relative filePath & forbidden sensitive path
+    const localOcrRes = await fetch(`${status.httpUrl}/v1/ocr/local`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        filePath: 'snap-ocr.png',
+        languages: ['zh-Hans', 'en-US'],
+        recognitionLevel: 'accurate',
+        usesLanguageCorrection: true,
+      }),
+    })
+    assert.equal(localOcrRes.status, 200)
+    const localOcrJson = await localOcrRes.json()
+    assert.equal(localOcrJson.ok, true)
+    assert.equal(localOcrJson.engine, 'apple-vision')
+    assert.equal(localOcrJson.text, 'Apple Vision Hello 2026')
+    assert.equal(localOcrJson.fullText, 'Apple Vision Hello 2026')
+    assert.equal(localOcrJson.lines.length, 1)
+    assert.equal(localOcrJson.durationMs, 74)
+    const lastAppleCall = helperCalls.filter((c) => c.url === '/helper/ocr/apple').at(-1)
+    assert.equal(lastAppleCall.body.filePath, resolve(samplePng))
+    assert.deepEqual(lastAppleCall.body.languages, ['zh-Hans', 'en-US'])
+
+    const forbiddenOcr = await fetch(`${status.httpUrl}/v1/ocr/local`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ filePath: '~/.ssh/id_rsa' }),
+    })
+    assert.equal(forbiddenOcr.status, 403)
+    const forbiddenJson = await forbiddenOcr.json()
+    assert.equal(forbiddenJson.code, 'PATH_FORBIDDEN')
+
+    // 3. POST /v1/ocr engine: 'apple' / 'auto' / fallback / PDF skips apple
+    const engineApple = await fetch(`${status.httpUrl}/v1/ocr`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ dataUrl: 'data:image/png;base64,iVBORw0KGgo=', engine: 'apple' }),
+    }).then((r) => r.json())
+    assert.equal(engineApple.ok, true)
+    assert.equal(engineApple.engine, 'apple-vision')
+    assert.equal(engineApple.fullText, 'Apple Vision Hello 2026')
+    assert.equal(deepseekOcrCalls, 0)
+
+    const engineAutoHit = await fetch(`${status.httpUrl}/v1/ocr`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ filePath: 'snap-ocr.png', engine: 'auto' }),
+    }).then((r) => r.json())
+    assert.equal(engineAutoHit.ok, true)
+    assert.equal(engineAutoHit.engine, 'apple-vision')
+    assert.equal(deepseekOcrCalls, 0)
+
+    // Auto fallback to DeepSeek when Apple returns empty text
+    nextAppleOcrResponse = { ok: true, engine: 'apple-vision', text: '   ', lines: [], durationMs: 12 }
+    const engineAutoFallback = await fetch(`${status.httpUrl}/v1/ocr`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ filePath: 'snap-ocr.png', engine: 'auto' }),
+    }).then((r) => r.json())
+    assert.equal(engineAutoFallback.ok, true)
+    assert.equal(engineAutoFallback.fullText, 'DeepSeek Cloud OCR Result')
+    assert.equal(deepseekOcrCalls, 1)
+
+    // Auto on PDF skips Apple completely and calls DeepSeek directly
+    const appleCountBeforePdf = helperCalls.filter((c) => c.url === '/helper/ocr/apple').length
+    const engineAutoPdf = await fetch(`${status.httpUrl}/v1/ocr`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ filePath: 'paper.pdf', engine: 'auto' }),
+    }).then((r) => r.json())
+    assert.equal(engineAutoPdf.ok, true)
+    assert.equal(engineAutoPdf.fullText, 'DeepSeek Cloud OCR Result')
+    assert.equal(helperCalls.filter((c) => c.url === '/helper/ocr/apple').length, appleCountBeforePdf)
+    assert.equal(deepseekOcrCalls, 2)
+
+    // 4. POST /v1/capture/screen returns region AND writes latest.meta.json
+    const capRes = await fetch(`${status.httpUrl}/v1/capture/screen`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ mode: 'region', save: true, filename: 'custom-shot.png' }),
+    }).then((r) => r.json())
+    assert.equal(capRes.ok, true)
+    assert.deepEqual(capRes.region, nextCaptureRegion)
+    const metaFromCapture = JSON.parse(
+      readFileSync(join(appDir, 'data', 'captures', 'latest.meta.json'), 'utf8'),
+    )
+    assert.deepEqual(metaFromCapture.region, nextCaptureRegion)
+    assert.equal(metaFromCapture.mode, 'region')
+    assert.equal(metaFromCapture.relativePath, 'data/captures/custom-shot.png')
+
+    // 5. executeHotkeyBinding preCapture: 'region' anchors floating window at region & persists latest.meta.json
+    const hkRes = await bridge.executeHotkeyBinding(regionHk)
+    assert.equal(hkRes.ok, true)
+    const openCallsAfterRegion = helperCalls.filter((c) => c.url === '/helper/floating/open')
+    assert.equal(openCallsAfterRegion.length, 1)
+    assert.equal(openCallsAfterRegion[0].body.x, 111)
+    assert.equal(openCallsAfterRegion[0].body.y, 302)
+    assert.equal(openCallsAfterRegion[0].body.width, 740)
+    assert.equal(openCallsAfterRegion[0].body.height, 280)
+    const preCaptureMeta = JSON.parse(
+      readFileSync(join(appDir, 'data', 'captures', 'latest.meta.json'), 'utf8'),
+    )
+    assert.deepEqual(preCaptureMeta.region, nextCaptureRegion)
+    assert.equal(preCaptureMeta.relativePath, 'data/captures/latest.png')
+
+    // Fullscreen preCapture centers comfortable studio window
+    nextCaptureRegion = {
+      x: 0,
+      y: 0,
+      width: 1512,
+      height: 982,
+      scaleFactor: 2,
+      screenX: 0,
+      screenY: 0,
+      screenWidth: 1512,
+      screenHeight: 982,
+    }
+    const hkScreenRes = await bridge.executeHotkeyBinding(screenHk)
+    assert.equal(hkScreenRes.ok, true)
+    const openCallsAfterScreen = helperCalls.filter((c) => c.url === '/helper/floating/open')
+    assert.equal(openCallsAfterScreen.length, 2)
+    assert.equal(openCallsAfterScreen[1].body.x, 236)
+    assert.equal(openCallsAfterScreen[1].body.y, 141)
+    assert.equal(openCallsAfterScreen[1].body.width, 1040)
+    assert.equal(openCallsAfterScreen[1].body.height, 700)
+
+    // 6. Multi-window floating (/v1/floating/*) with windowId, x/y, entry+query, opacity, minWidth/minHeight, closeAll
+    const captureCountBeforePin = helperCalls.filter((c) => c.url === '/helper/capture/screen').length
+    const pinOpenRes = await fetch(`${status.httpUrl}/v1/floating/open`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        windowId: 'pin-abc123',
+        entry: 'ui/floating.html?pinId=pin-abc123&w=320&h=240',
+        query: { from: 'editor' },
+        x: 220,
+        y: 310,
+        width: 320,
+        height: 240,
+        minWidth: 80,
+        minHeight: 60,
+        opacity: 0.92,
+        alwaysOnTop: true,
+        mode: 'panel',
+        title: '桌面贴图',
+      }),
+    }).then((r) => r.json())
+    assert.equal(pinOpenRes.ok, true)
+    assert.equal(
+      helperCalls.filter((c) => c.url === '/helper/capture/screen').length,
+      captureCountBeforePin,
+      'opening with windowId must skip preCapture',
+    )
+    const pinOpenCall = helperCalls.filter((c) => c.url === '/helper/floating/open').at(-1)
+    assert.equal(pinOpenCall.body.windowId, 'pin-abc123')
+    assert.equal(pinOpenCall.body.x, 220)
+    assert.equal(pinOpenCall.body.y, 310)
+    assert.equal(pinOpenCall.body.width, 320)
+    assert.equal(pinOpenCall.body.height, 240)
+    assert.equal(pinOpenCall.body.minWidth, 80)
+    assert.equal(pinOpenCall.body.minHeight, 60)
+    assert.equal(pinOpenCall.body.opacity, 0.92)
+    const pinUrl = new URL(pinOpenCall.body.url)
+    assert.equal(pinUrl.searchParams.get('pinId'), 'pin-abc123')
+    assert.equal(pinUrl.searchParams.get('w'), '320')
+    assert.equal(pinUrl.searchParams.get('h'), '240')
+    assert.equal(pinUrl.searchParams.get('from'), 'editor')
+    assert.equal(pinUrl.searchParams.get('floating'), '1')
+
+    // Reject path traversal in floating entry
+    const badEntry = await fetch(`${status.httpUrl}/v1/floating/open`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ windowId: 'pin-bad', entry: '../secrets.html' }),
+    })
+    assert.equal(badEntry.status, 400)
+
+    // Resize, set-position, hide, show, close (single & closeAll)
+    await fetch(`${status.httpUrl}/v1/floating/resize`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ windowId: 'pin-abc123', width: 400, height: 300, x: 250, y: 340, animate: false }),
+    })
+    const resizeCall = helperCalls.filter((c) => c.url === '/helper/floating/resize').at(-1)
+    assert.deepEqual(resizeCall.body, {
+      appId,
+      windowId: 'pin-abc123',
+      width: 400,
+      height: 300,
+      x: 250,
+      y: 340,
+      animate: false,
+    })
+
+    await fetch(`${status.httpUrl}/v1/floating/set-position`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ windowId: 'pin-abc123', x: 180, y: 260 }),
+    })
+    const posCall = helperCalls.filter((c) => c.url === '/helper/floating/set-position').at(-1)
+    assert.deepEqual(posCall.body, { appId, windowId: 'pin-abc123', x: 180, y: 260 })
+
+    await fetch(`${status.httpUrl}/v1/floating/hide`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ windowId: 'pin-abc123' }),
+    })
+    assert.deepEqual(helperCalls.filter((c) => c.url === '/helper/floating/hide').at(-1).body, {
+      appId,
+      windowId: 'pin-abc123',
+    })
+
+    await fetch(`${status.httpUrl}/v1/floating/show`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ windowId: 'pin-abc123', x: 180, y: 260, opacity: 0.85 }),
+    })
+    assert.deepEqual(helperCalls.filter((c) => c.url === '/helper/floating/show').at(-1).body, {
+      appId,
+      windowId: 'pin-abc123',
+      x: 180,
+      y: 260,
+      opacity: 0.85,
+    })
+
+    await fetch(`${status.httpUrl}/v1/floating/close`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ windowId: 'pin-abc123' }),
+    })
+    assert.deepEqual(helperCalls.filter((c) => c.url === '/helper/floating/close').at(-1).body, {
+      appId,
+      windowId: 'pin-abc123',
+    })
+
+    await fetch(`${status.httpUrl}/v1/floating/close`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ closeAll: true }),
+    })
+    assert.deepEqual(helperCalls.filter((c) => c.url === '/helper/floating/close').at(-1).body, {
+      appId,
+      closeAll: true,
+    })
+  } finally {
+    await bridge.stop()
+    permissions.dispose()
+    mockHelperServer.closeAllConnections?.()
+    await new Promise((r) => mockHelperServer.close(r))
     dirs.cleanup()
   }
 })
