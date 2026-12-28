@@ -8621,17 +8621,21 @@ function computeRegionAnchoredStudioBounds(mode, imgWidth, imgHeight, region) {
     const screenY = validRegion.screenY ?? 0;
     const screenWidth = validRegion.screenWidth ?? Math.max(1280, Math.round(validRegion.x + validRegion.width + 48));
     const screenHeight = validRegion.screenHeight ?? Math.max(800, Math.round(validRegion.y + validRegion.height + 200));
+    const maxWinW = Math.max(320, Math.round(screenWidth - 24));
+    const minWinW = Math.min(840, maxWinW);
     if (mode === "screen") {
-      const maxWinW2 = Math.max(740, Math.round(screenWidth - 24));
       const maxWinH2 = Math.max(280, Math.round(screenHeight - 40));
-      const winWidth2 = clampNumber(Math.min(1040, Math.round(screenWidth - 80)), 740, maxWinW2);
+      const winWidth2 = clampNumber(Math.min(1040, Math.round(screenWidth - 80)), minWinW, maxWinW);
       const winHeight2 = clampNumber(Math.min(700, Math.round(screenHeight - 80)), 280, maxWinH2);
       const winX2 = Math.round(screenX + (screenWidth - winWidth2) / 2);
       const winY2 = Math.round(screenY + (screenHeight - winHeight2) / 2);
       return { x: winX2, y: winY2, width: winWidth2, height: winHeight2 };
     }
-    const maxWinW = Math.max(740, Math.round(screenWidth - 24));
-    const winWidth = clampNumber(Math.max(Math.round(validRegion.width) + 24, 740), 740, maxWinW);
+    const winWidth = clampNumber(
+      Math.max(Math.round(validRegion.width) + 24, minWinW),
+      minWinW,
+      maxWinW
+    );
     const maxWinH = Math.max(280, Math.round(screenHeight - 40));
     const winHeight = clampNumber(Math.round(validRegion.height) + 168, 280, maxWinH);
     const minX = Math.round(screenX + 12);

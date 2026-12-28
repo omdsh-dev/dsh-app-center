@@ -10364,7 +10364,7 @@ test('snap-pilot Wave A: Apple Vision /v1/ocr/local + /v1/ocr engine modes, mult
       ...baseManifest.runtime,
       floating: {
         entry: 'ui/floating.html',
-        width: 740,
+        width: 840,
         height: 480,
         title: 'Snap Wave A',
       },
@@ -10537,7 +10537,7 @@ test('snap-pilot Wave A: Apple Vision /v1/ocr/local + /v1/ocr engine modes, mult
       screenWidth: 1512,
       screenHeight: 982,
     })
-    assert.deepEqual(narrowAnchored, { x: 111, y: 302, width: 740, height: 280 })
+    assert.deepEqual(narrowAnchored, { x: 61, y: 302, width: 840, height: 280 })
 
     const wideAnchored = computeRegionAnchoredStudioBounds('region', 1800, 1000, {
       x: 100,
@@ -10563,8 +10563,22 @@ test('snap-pilot Wave A: Apple Vision /v1/ocr/local + /v1/ocr engine modes, mult
       screenWidth: 1512,
       screenHeight: 982,
     })
-    assert.equal(clampedEdge.x, 1512 - 740 - 12)
+    assert.equal(clampedEdge.x, 1512 - 840 - 12)
     assert.equal(clampedEdge.y, 982 - 280 - 12)
+
+    const tinyDisplay = computeRegionAnchoredStudioBounds('region', 600, 300, {
+      x: 100,
+      y: 100,
+      width: 300,
+      height: 150,
+      scaleFactor: 2,
+      screenX: 0,
+      screenY: 0,
+      screenWidth: 800,
+      screenHeight: 600,
+    })
+    assert.equal(tinyDisplay.width, 776)
+    assert.equal(tinyDisplay.x, 12)
 
     const screenBounds = computeRegionAnchoredStudioBounds('screen', 3024, 1964, {
       x: 0,
@@ -10674,9 +10688,9 @@ test('snap-pilot Wave A: Apple Vision /v1/ocr/local + /v1/ocr engine modes, mult
     assert.equal(hkRes.ok, true)
     const openCallsAfterRegion = helperCalls.filter((c) => c.url === '/helper/floating/open')
     assert.equal(openCallsAfterRegion.length, 1)
-    assert.equal(openCallsAfterRegion[0].body.x, 111)
+    assert.equal(openCallsAfterRegion[0].body.x, 61)
     assert.equal(openCallsAfterRegion[0].body.y, 302)
-    assert.equal(openCallsAfterRegion[0].body.width, 740)
+    assert.equal(openCallsAfterRegion[0].body.width, 840)
     assert.equal(openCallsAfterRegion[0].body.height, 280)
     const preCaptureMeta = JSON.parse(
       readFileSync(join(appDir, 'data', 'captures', 'latest.meta.json'), 'utf8'),

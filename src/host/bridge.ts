@@ -198,18 +198,23 @@ export function computeRegionAnchoredStudioBounds(
     const screenHeight =
       validRegion.screenHeight ?? Math.max(800, Math.round(validRegion.y + validRegion.height + 200))
 
+    const maxWinW = Math.max(320, Math.round(screenWidth - 24))
+    const minWinW = Math.min(840, maxWinW)
+
     if (mode === 'screen') {
-      const maxWinW = Math.max(740, Math.round(screenWidth - 24))
       const maxWinH = Math.max(280, Math.round(screenHeight - 40))
-      const winWidth = clampNumber(Math.min(1040, Math.round(screenWidth - 80)), 740, maxWinW)
+      const winWidth = clampNumber(Math.min(1040, Math.round(screenWidth - 80)), minWinW, maxWinW)
       const winHeight = clampNumber(Math.min(700, Math.round(screenHeight - 80)), 280, maxWinH)
       const winX = Math.round(screenX + (screenWidth - winWidth) / 2)
       const winY = Math.round(screenY + (screenHeight - winHeight) / 2)
       return { x: winX, y: winY, width: winWidth, height: winHeight }
     }
 
-    const maxWinW = Math.max(740, Math.round(screenWidth - 24))
-    const winWidth = clampNumber(Math.max(Math.round(validRegion.width) + 24, 740), 740, maxWinW)
+    const winWidth = clampNumber(
+      Math.max(Math.round(validRegion.width) + 24, minWinW),
+      minWinW,
+      maxWinW,
+    )
     const maxWinH = Math.max(280, Math.round(screenHeight - 40))
     const winHeight = clampNumber(Math.round(validRegion.height) + 168, 280, maxWinH)
 

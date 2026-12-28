@@ -462,11 +462,11 @@ button {
 .sp-main-toolbar {
   flex: none;
   min-height: 38px;
-  padding: 5px 8px;
+  padding: 5px 10px;
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  gap: 3px;
+  gap: 4px;
   background: var(--ui-bg-base);
   border-top: 1px solid var(--ui-line-1);
   user-select: none;
@@ -496,7 +496,7 @@ button {
   width: 1px;
   height: 16px;
   background: var(--ui-line-1);
-  margin: 0 3px;
+  margin: 0 2px;
 }
 
 .sp-tb-btn {
@@ -504,7 +504,7 @@ button {
   -webkit-appearance: none;
   flex-shrink: 0;
   height: 27px;
-  padding: 0 6px;
+  padding: 0 7px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -515,7 +515,7 @@ button {
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 3.5px;
+  gap: 3px;
   cursor: pointer;
   transition: background 110ms var(--ui-ease), color 110ms var(--ui-ease);
 }
@@ -531,7 +531,7 @@ button {
 }
 
 .sp-tb-btn.is-primary {
-  padding: 0 10px;
+  padding: 0 9px;
   background: var(--ui-accent-btn-bg);
   color: var(--ui-accent-btn-fg);
 }
@@ -606,7 +606,7 @@ button {
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  padding: 3px 4px;
+  padding: 2px 3px;
 }
 
 .sp-swatch-btn {
@@ -661,7 +661,7 @@ button {
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  padding: 3px 4px;
+  padding: 2px 3px;
 }
 
 .sp-stroke-btn {

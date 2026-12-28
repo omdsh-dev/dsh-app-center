@@ -7,8 +7,14 @@
  * - Provides image decoding, PNG clipboard copy, PNG/CSV export dialogs, and ephemeral
  *   Agent session cleanup (`cleanupEphemeralAgentSession`).
  */
-import type { CaptureRegion, CaptureSource, EphemeralCapture } from './types.ts'
+import type { CaptureRegion, CaptureSource, EphemeralCapture, EphemeralResultState } from './types.ts'
 import type { DshFloatingOpenOptions } from './env.d.ts'
+import {
+  applyAppleOcrStage,
+  applyDeepSeekOcrFailure,
+  applyDeepSeekOcrStage,
+  type OcrRunResult,
+} from './vision-ai.ts'
 
 const LATEST_PNG_REL = 'data/captures/latest.png'
 const LATEST_META_REL = 'data/captures/latest.meta.json'
@@ -252,13 +258,13 @@ export function computeStudioWindowSize(
   imageWidth: number,
   imageHeight: number,
 ): { width: number; height: number } {
-  const w = Math.max(1, imageWidth || 760)
+  const w = Math.max(1, imageWidth || 840)
   const h = Math.max(1, imageHeight || 420)
   const aspect = w / h
   const chromeH = 168
   const desiredCanvasW = Math.min(900, Math.max(640, Math.round(w * 0.65)))
   const desiredCanvasH = Math.round(desiredCanvasW / aspect)
-  const width = Math.max(740, Math.min(940, desiredCanvasW + 24))
+  const width = Math.max(840, Math.min(940, desiredCanvasW + 24))
   const height = Math.max(280, Math.min(660, desiredCanvasH + chromeH))
   return { width, height }
 }
@@ -273,7 +279,8 @@ export interface AnchoredStudioBounds {
 
 /**
  * Anchors the floating editor directly over the user's captured desktop region (zero center jump!).
- * - `width = clamp(max(region.width + 24, 740), 740, screenWidth - 24)`
+ * - `minW = Math.min(840, Math.max(320, screenWidth - 24))`
+ * - `width = clamp(max(region.width + 24, minW), minW, screenWidth - 24)`
  * - `height = clamp(region.height + 168, 280, screenHeight - 40)`
  * - `x` aligned near `region.x - 12`, clamped inside screen bounds
  * - `y` aligned near `region.y - 8`, clamped inside screen bounds
@@ -307,10 +314,11 @@ export function computeAnchoredStudioBounds(
       ? validRegion.screenHeight
       : fallbackScreenH
 
-  const maxW = Math.max(740, Math.round(screenWidth - 24))
+  const maxW = Math.max(320, Math.round(screenWidth - 24))
+  const minW = Math.min(840, maxW)
   const maxH = Math.max(280, Math.round(screenHeight - 40))
 
-  const width = clamp(Math.max(Math.round(validRegion.width) + 24, 740), 740, maxW)
+  const width = clamp(Math.max(Math.round(validRegion.width) + 24, minW), minW, maxW)
   const height = clamp(Math.round(validRegion.height) + 168, 280, maxH)
 
   const minX = Math.round(screenX + 12)
@@ -649,4 +657,176 @@ export function scalePinStickerSize(
     nextW = clamp(Math.round(nextH * ratio), 80, 1600)
   }
   return { width: nextW, height: nextH }
+}
+
+/**
+ * Merges a completed Apple Vision OCR result into the current OCR result state.
+ * - If DeepSeek OCR already completed first (cold-ANE compile race), silently populates
+ *   `appleText` / `appleDurationMs` so the `DeepSeek 精校 | Apple 本地` toggle appears
+ *   WITHOUT overwriting the active DeepSeek text, view tab, or completion stage.
+ * - Otherwise renders Apple text immediately (with refining indicator when `autoRefine` is true).
+ */
+export function applyParallelAppleOcrStage(
+  prev: EphemeralResultState,
+  appleRes: OcrRunResult,
+  opts: { autoRefine: boolean; deepseekError?: string },
+): EphemeralResultState {
+  if (typeof prev.deepseekText === 'string') {
+    return {
+      ...prev,
+      appleText: appleRes.text,
+      appleDurationMs: appleRes.durationMs,
+    }
+  }
+  const next = applyAppleOcrStage(prev, appleRes, opts.autoRefine)
+  if (!opts.autoRefine && opts.deepseekError) {
+    return {
+      ...next,
+      deepseekError: opts.deepseekError,
+    }
+  }
+  return next
+}
+
+export interface ParallelOcrRunOptions {
+  runApple: () => Promise<OcrRunResult>
+  runDeepSeek: () => Promise<OcrRunResult>
+  isStale: () => boolean
+  waitForFullOcr?: boolean
+  onStateUpdate: (updater: (prev: EphemeralResultState) => EphemeralResultState) => void
+  onCaptureText?: (text: string, source: 'apple' | 'deepseek') => void
+  onFirstReady?: () => void
+  onAllSettled?: () => void
+}
+
+export interface ParallelOcrRunOutcome {
+  text: string
+  appleText: string | null
+  deepseekText: string | null
+  firstWinner: 'apple' | 'deepseek' | null
+  allDone: Promise<void>
+}
+
+/**
+ * Runs Apple Vision OCR and DeepSeek OCR concurrently in `apple-then-deepseek` mode.
+ * Whichever finishes first renders immediately:
+ * - Warm path (Apple ~100ms < DeepSeek ~2s): shows Apple immediately + refining badge;
+ *   when DeepSeek finishes, updates `deepseekText`, switches active tab to `'deepseek'`,
+ *   clears refining badge, and keeps `'apple'` toggleable.
+ * - Cold-ANE path (DeepSeek ~2.2s < Apple ~12s): shows DeepSeek immediately with zero stall;
+ *   when Apple finishes later, silently populates `appleText` so the segmented toggle appears
+ *   without overwriting the DeepSeek view.
+ */
+export async function runParallelTwoStageOcr(
+  opts: ParallelOcrRunOptions,
+): Promise<ParallelOcrRunOutcome> {
+  let appleText: string | null = null
+  let deepseekText: string | null = null
+  let appleSettled = false
+  let deepseekSettled = false
+  let appleError: string | null = null
+  let deepseekError: string | null = null
+  let firstWinner: 'apple' | 'deepseek' | null = null
+  let firstReadyFired = false
+
+  let resolveFirst!: () => void
+  const firstReadyPromise = new Promise<void>((r) => {
+    resolveFirst = r
+  })
+
+  const notifyFirstReady = () => {
+    if (firstReadyFired) return
+    firstReadyFired = true
+    if (!opts.isStale()) opts.onFirstReady?.()
+    resolveFirst()
+  }
+
+  const maybeFinalizeBothFailed = () => {
+    if (!appleSettled || !deepseekSettled) return
+    if (appleText === null && deepseekText === null) {
+      if (!opts.isStale()) {
+        const msg = deepseekError || appleError || '文字识别失败'
+        opts.onStateUpdate((prev) => applyDeepSeekOcrFailure(prev, msg))
+      }
+      notifyFirstReady()
+    }
+  }
+
+  const applePromise = Promise.resolve()
+    .then(() => opts.runApple())
+    .then((appleRes) => {
+      appleSettled = true
+      appleText = appleRes.text
+      if (!firstWinner) firstWinner = 'apple'
+      if (!opts.isStale()) {
+        if (deepseekText === null) {
+          opts.onCaptureText?.(appleRes.text, 'apple')
+        }
+        opts.onStateUpdate((prev) =>
+          applyParallelAppleOcrStage(prev, appleRes, {
+            autoRefine: !deepseekSettled,
+            deepseekError: deepseekError ?? undefined,
+          }),
+        )
+      }
+      notifyFirstReady()
+      return appleRes
+    })
+    .catch((err) => {
+      appleSettled = true
+      appleError = err instanceof Error ? err.message : String(err)
+      maybeFinalizeBothFailed()
+      return null
+    })
+
+  const deepseekPromise = Promise.resolve()
+    .then(() => opts.runDeepSeek())
+    .then((dsRes) => {
+      deepseekSettled = true
+      deepseekText = dsRes.text
+      if (!firstWinner) firstWinner = 'deepseek'
+      if (!opts.isStale()) {
+        opts.onCaptureText?.(dsRes.text, 'deepseek')
+        opts.onStateUpdate((prev) => applyDeepSeekOcrStage(prev, dsRes))
+      }
+      notifyFirstReady()
+      return dsRes
+    })
+    .catch((err) => {
+      deepseekSettled = true
+      deepseekError = err instanceof Error ? err.message : String(err)
+      if (!opts.isStale() && appleText !== null) {
+        opts.onStateUpdate((prev) => applyDeepSeekOcrFailure(prev, deepseekError!))
+      }
+      maybeFinalizeBothFailed()
+      return null
+    })
+
+  const allDone = Promise.allSettled([applePromise, deepseekPromise]).then(() => {
+    if (!opts.isStale()) opts.onAllSettled?.()
+    resolveFirst()
+  })
+
+  if (opts.waitForFullOcr) {
+    await deepseekPromise
+    if (deepseekText === null) {
+      await applePromise
+    }
+    return {
+      text: deepseekText ?? appleText ?? '',
+      appleText,
+      deepseekText,
+      firstWinner,
+      allDone,
+    }
+  }
+
+  await firstReadyPromise
+  return {
+    text: deepseekText ?? appleText ?? '',
+    appleText,
+    deepseekText,
+    firstWinner,
+    allDone,
+  }
 }
