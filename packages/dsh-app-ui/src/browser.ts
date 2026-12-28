@@ -65,6 +65,19 @@ import {
   removeNodeFromDag,
   runWorkflowDag,
 } from './workflow-dag'
+import { createBridgeStreamTracker } from './bridge-stream'
+import {
+  UiInput,
+  UiNumberInput,
+  UiSelect,
+  UiSwitch,
+  computeUiSelectMenuPosition,
+  type UiInputProps,
+  type UiNumberInputProps,
+  type UiSelectProps,
+  type UiSwitchProps,
+} from './UiControls'
+import { createVersionedAppStore, scopedStorageKey } from './app-storage'
 
 export interface MountedWidgetHandle<P> {
   update: (nextProps: P) => void
@@ -158,6 +171,34 @@ export function mountWorkflowDagCanvas(
   return mountComponent(container, WorkflowDagCanvas, props)
 }
 
+export function mountUiSelect(
+  container: HTMLElement,
+  props: UiSelectProps,
+): MountedWidgetHandle<UiSelectProps> {
+  return mountComponent(container, UiSelect, props)
+}
+
+export function mountUiSwitch(
+  container: HTMLElement,
+  props: UiSwitchProps,
+): MountedWidgetHandle<UiSwitchProps> {
+  return mountComponent(container, UiSwitch, props)
+}
+
+export function mountUiInput(
+  container: HTMLElement,
+  props: UiInputProps,
+): MountedWidgetHandle<UiInputProps> {
+  return mountComponent(container, UiInput, props)
+}
+
+export function mountUiNumberInput(
+  container: HTMLElement,
+  props: UiNumberInputProps,
+): MountedWidgetHandle<UiNumberInputProps> {
+  return mountComponent(container, UiNumberInput, props)
+}
+
 export function injectStyles(cssText: string, id = 'dsh-app-ui-styles'): HTMLStyleElement | null {
   if (typeof document === 'undefined') return null
   const existing = document.getElementById(id) as HTMLStyleElement | null
@@ -186,7 +227,15 @@ export const DSHAppUI = {
   mountVoiceButton,
   mountResizablePanel,
   mountWorkflowDagCanvas,
+  mountUiSelect,
+  mountUiSwitch,
+  mountUiInput,
+  mountUiNumberInput,
   injectStyles,
+  createBridgeStreamTracker,
+  createVersionedAppStore,
+  scopedStorageKey,
+  computeUiSelectMenuPosition,
   computeDagLayout,
   runWorkflowDag,
   linearStepsToDagGraph,
@@ -232,6 +281,10 @@ export const DSHAppUI = {
     ResizablePanel,
     ResizeHandle,
     WorkflowDagCanvas,
+    UiSelect,
+    UiSwitch,
+    UiInput,
+    UiNumberInput,
   },
 }
 

@@ -812,6 +812,103 @@
       },
     }
 
+    // --- STT Continuous Auto-Listen WebSocket Listener Pool ---
+    const autoListenListeners = new Set()
+    let autoListenWs = null
+    let autoListenWsConnecting = false
+    let autoListenWsReconnectTimer = null
+    let autoListenWsAttempt = 0
+
+    function closeAutoListenWs() {
+      if (autoListenWsReconnectTimer) {
+        clearTimeout(autoListenWsReconnectTimer)
+        autoListenWsReconnectTimer = null
+      }
+      autoListenWsConnecting = false
+      autoListenWsAttempt = 0
+      if (autoListenWs) {
+        const old = autoListenWs
+        autoListenWs = null
+        try {
+          old.close()
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    async function ensureAutoListenWs() {
+      if (autoListenListeners.size === 0) return
+      if (autoListenWs && (autoListenWs.readyState === 0 || autoListenWs.readyState === 1)) return
+      if (autoListenWsConnecting) return
+      autoListenWsConnecting = true
+      try {
+        const cfg = await resolveConfig(false)
+        if (!cfg.wsUrl && !cfg.httpUrl) {
+          autoListenWsConnecting = false
+          return
+        }
+        const WS = getWebSocketCtor()
+        const url = buildWsUrl(cfg.wsUrl, cfg.httpUrl, {
+          appId: cfg.appId,
+          token: cfg.appToken,
+        })
+        const ws = new WS(url)
+        autoListenWs = ws
+        autoListenWsConnecting = false
+
+        const handleOpen = () => {
+          autoListenWsAttempt = 0
+        }
+
+        const handleMessage = (ev) => {
+          const raw = typeof ev === 'string' ? ev : ev?.data
+          let msg = raw
+          if (typeof raw === 'string') {
+            try {
+              msg = JSON.parse(raw)
+            } catch {
+              return
+            }
+          }
+          if (!msg || typeof msg !== 'object' || msg.type !== 'stt:auto-listen') return
+          for (const listener of Array.from(autoListenListeners)) {
+            try {
+              listener(msg)
+            } catch {
+              // isolate listener errors
+            }
+          }
+        }
+
+        const handleClose = () => {
+          if (autoListenWs === ws) autoListenWs = null
+          if (autoListenListeners.size > 0 && !autoListenWsReconnectTimer) {
+            const delay = Math.min(10000, 400 * Math.pow(2, autoListenWsAttempt))
+            autoListenWsAttempt += 1
+            autoListenWsReconnectTimer = setTimeout(() => {
+              autoListenWsReconnectTimer = null
+              void ensureAutoListenWs()
+            }, delay)
+          }
+        }
+
+        if (typeof ws.addEventListener === 'function') {
+          ws.addEventListener('open', handleOpen)
+          ws.addEventListener('message', handleMessage)
+          ws.addEventListener('close', handleClose)
+          ws.addEventListener('error', () => {})
+        } else {
+          ws.onopen = handleOpen
+          ws.onmessage = handleMessage
+          ws.onclose = handleClose
+          ws.onerror = () => {}
+        }
+      } catch {
+        autoListenWsConnecting = false
+      }
+    }
+
     // --- STT Namespace ---
     const stt = {
       async catalog() {
@@ -834,6 +931,64 @@
       },
       async recordCancel() {
         return await request('POST', '/v1/stt/record/cancel', { body: {} })
+      },
+      async startAutoListen(opts = {}) {
+        const body = {}
+        if (opts && typeof opts === 'object') {
+          if (typeof opts.silenceMs === 'number' && Number.isFinite(opts.silenceMs)) {
+            body.silenceMs = opts.silenceMs
+          }
+          if (typeof opts.minSpeechMs === 'number' && Number.isFinite(opts.minSpeechMs)) {
+            body.minSpeechMs = opts.minSpeechMs
+          }
+          if (typeof opts.preRollMs === 'number' && Number.isFinite(opts.preRollMs)) {
+            body.preRollMs = opts.preRollMs
+          }
+          if (typeof opts.speechThreshold === 'number' && Number.isFinite(opts.speechThreshold)) {
+            body.speechThreshold = opts.speechThreshold
+          }
+          if (typeof opts.maxUtteranceMs === 'number' && Number.isFinite(opts.maxUtteranceMs)) {
+            body.maxUtteranceMs = opts.maxUtteranceMs
+          }
+          if (typeof opts.bargeIn === 'boolean') {
+            body.bargeIn = opts.bargeIn
+          }
+          if (typeof opts.transcribe === 'boolean') {
+            body.transcribe = opts.transcribe
+          }
+          if (typeof opts.language === 'string' && opts.language.trim()) {
+            body.language = opts.language.trim()
+          }
+          if (typeof opts.provider === 'string' && opts.provider.trim()) {
+            body.provider = opts.provider.trim()
+          }
+        }
+        return await request('POST', '/v1/stt/auto-listen/start', { body })
+      },
+      async pauseAutoListen() {
+        return await request('POST', '/v1/stt/auto-listen/pause', { body: {} })
+      },
+      async resumeAutoListen() {
+        return await request('POST', '/v1/stt/auto-listen/resume', { body: {} })
+      },
+      async stopAutoListen() {
+        return await request('POST', '/v1/stt/auto-listen/stop', { body: {} })
+      },
+      onAutoListenEvent(listener) {
+        if (typeof listener !== 'function') {
+          throw new DSHBridgeError('INVALID_ARG', 'listener function is required for stt.onAutoListenEvent')
+        }
+        autoListenListeners.add(listener)
+        void ensureAutoListenWs()
+        const unsub = () => {
+          autoListenListeners.delete(listener)
+          if (autoListenListeners.size === 0) {
+            closeAutoListenWs()
+          }
+        }
+        unsub.close = unsub
+        unsub.unsubscribe = unsub
+        return unsub
       },
       async transcribe({ wavBase64, audioBase64, language, provider } = {}) {
         const payloadBase64 = wavBase64 || audioBase64
@@ -1645,6 +1800,72 @@
       },
     }
 
+    // --- OCR Namespace ---
+    const ocrApi = {
+      async recognize(opts = {}) {
+        const filePath = typeof opts?.filePath === 'string' ? opts.filePath.trim() : ''
+        const base64 = typeof opts?.base64 === 'string' ? opts.base64.trim() : ''
+        const dataUrl = typeof opts?.dataUrl === 'string' ? opts.dataUrl.trim() : ''
+        if (!filePath && !base64 && !dataUrl) {
+          throw new DSHBridgeError(
+            'INVALID_ARG',
+            'One of filePath, base64, or dataUrl is required for ocr.recognize',
+          )
+        }
+        const body = {
+          ...(filePath ? { filePath } : {}),
+          ...(base64 ? { base64 } : {}),
+          ...(dataUrl ? { dataUrl } : {}),
+          ...(typeof opts.fileName === 'string' && opts.fileName.trim()
+            ? { fileName: opts.fileName.trim() }
+            : {}),
+          ...(typeof opts.mimeType === 'string' && opts.mimeType.trim()
+            ? { mimeType: opts.mimeType.trim() }
+            : {}),
+          ...(typeof opts.purpose === 'string' && opts.purpose.trim()
+            ? { purpose: opts.purpose.trim() }
+            : {}),
+          ...(typeof opts.timeoutMs === 'number' && Number.isFinite(opts.timeoutMs)
+            ? { timeoutMs: opts.timeoutMs }
+            : {}),
+        }
+        return await request('POST', '/v1/ocr', {
+          body,
+          signal: opts.signal,
+        })
+      },
+    }
+
+    // --- Web Search Namespace ---
+    const searchApi = {
+      async web(opts = {}) {
+        const query = typeof opts?.query === 'string' ? opts.query.trim() : ''
+        const mode = typeof opts?.mode === 'string' && opts.mode.trim() ? opts.mode.trim() : undefined
+        const imageUrl = typeof opts?.imageUrl === 'string' ? opts.imageUrl.trim() : ''
+        if (!query && !(mode === 'image_to_image' && imageUrl)) {
+          throw new DSHBridgeError(
+            'INVALID_ARG',
+            'query is required for search.web (or imageUrl when mode is image_to_image)',
+          )
+        }
+        const body = {
+          query,
+          ...(mode ? { mode } : {}),
+          ...(imageUrl ? { imageUrl } : {}),
+          ...(typeof opts.maxResults === 'number' && Number.isFinite(opts.maxResults)
+            ? { maxResults: opts.maxResults }
+            : {}),
+          ...(typeof opts.timeoutMs === 'number' && Number.isFinite(opts.timeoutMs)
+            ? { timeoutMs: opts.timeoutMs }
+            : {}),
+        }
+        return await request('POST', '/v1/search', {
+          body,
+          signal: opts.signal,
+        })
+      },
+    }
+
     // --- Network Proxy Namespace (CORS-free authenticated fetch via local Bridge) ---
     const netApi = {
       async fetch(url, opts = {}) {
@@ -1880,6 +2101,7 @@
             ...(typeof opts.contextSummary === 'string' ? { contextSummary: opts.contextSummary } : {}),
             ...(opts.metadata && typeof opts.metadata === 'object' ? { metadata: opts.metadata } : {}),
             ...(opts.autoOpen === true ? { autoOpen: true } : {}),
+            ...(opts.model && typeof opts.model === 'object' ? { model: opts.model } : {}),
           },
         })
       },
@@ -2316,6 +2538,8 @@
       skills,
       mcp,
       llm: llmApi,
+      ocr: ocrApi,
+      search: searchApi,
       net: netApi,
       capabilities: capabilitiesApi,
       capture: captureApi,

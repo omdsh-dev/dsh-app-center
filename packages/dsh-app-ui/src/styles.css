@@ -192,6 +192,8 @@
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   outline: none;
   transition: border-color var(--dui-dur-fast) var(--dui-ease), background-color var(--dui-dur-fast) var(--dui-ease), box-shadow var(--dui-dur-fast) var(--dui-ease);
 }
@@ -276,6 +278,8 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
   transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease), opacity var(--dui-dur-fast) var(--dui-ease);
 }
 
@@ -343,6 +347,8 @@
   background: transparent;
   color: var(--dui-ink-2);
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   transition: background-color var(--dui-dur-fast) var(--dui-ease), color var(--dui-dur-fast) var(--dui-ease);
 }
 
@@ -4709,6 +4715,428 @@ button.dui-dag-compact-chip:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---------- Unified Custom Form Controls (`UiControls.tsx`) ---------- */
+
+.dui-ui-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dui-ui-select-full {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.dui-ui-select-trigger {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--dui-control-h);
+  padding: 0 10px 0 11px;
+  border-radius: var(--dui-radius-sm);
+  border: 1px solid var(--dui-line-1);
+  background: var(--dui-bg-subtle);
+  color: var(--dui-ink-1);
+  font: inherit;
+  font-size: 13px;
+  line-height: 19px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  transition:
+    background-color var(--dui-dur-fast) var(--dui-ease),
+    border-color var(--dui-dur-fast) var(--dui-ease),
+    box-shadow var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-ui-select-sm .dui-ui-select-trigger {
+  height: var(--dui-control-sm-h);
+  padding: 0 8px 0 9px;
+  font-size: 12.5px;
+}
+
+.dui-ui-select-trigger[data-placeholder="true"] {
+  color: var(--dui-ink-3);
+}
+
+.dui-ui-select-trigger:focus,
+.dui-ui-select-trigger:focus-visible,
+.dui-root .dui-ui-select-trigger:focus-visible {
+  outline: none;
+  background: var(--dui-bg-base);
+  border-color: var(--dui-accent);
+  box-shadow: 0 0 0 2px var(--dui-accent-soft);
+}
+
+.dui-ui-select-trigger[data-open="true"] {
+  background: var(--dui-bg-base);
+  border-color: var(--dui-accent);
+  box-shadow: 0 0 0 2px var(--dui-accent-soft);
+}
+
+.dui-ui-select-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .dui-ui-select-trigger:hover:not(:disabled):not([data-open="true"]) {
+    background: var(--dui-bg-base);
+    border-color: var(--dui-line-2);
+  }
+}
+
+.dui-ui-select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-ui-select-chevron {
+  flex: none;
+  color: var(--dui-ink-3);
+  transition:
+    transform var(--dui-dur-fast) var(--dui-ease),
+    color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-ui-select-chevron-open {
+  transform: rotate(180deg);
+  color: var(--dui-accent);
+}
+
+.dui-ui-select-menu {
+  position: fixed;
+  z-index: 200;
+  box-sizing: border-box;
+  max-width: min(340px, calc(100vw - 16px));
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: var(--dui-radius-md);
+  border: 1px solid var(--dui-line-1);
+  background: var(--dui-bg-base);
+  box-shadow: var(--dui-shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dui-ui-select-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dui-ui-select-group + .dui-ui-select-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--dui-line-hairline);
+}
+
+.dui-ui-select-group-label {
+  padding: 4px 8px 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dui-ink-3);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dui-ui-select-option {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dui-ink-1);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  transition: background-color var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-ui-select-option:focus,
+.dui-ui-select-option:focus-visible,
+.dui-root .dui-ui-select-option:focus-visible {
+  outline: none;
+  background: var(--dui-bg-hover);
+}
+
+.dui-ui-select-option[data-active="true"] {
+  background: var(--dui-bg-hover);
+}
+
+.dui-ui-select-option[data-selected="true"] {
+  background: var(--dui-bg-selected);
+  font-weight: 500;
+}
+
+.dui-ui-select-option:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.dui-ui-select-option-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dui-ui-select-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-ui-select-option-desc {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--dui-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-ui-select-option-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  color: var(--dui-accent);
+}
+
+/* Unified Toggle Switch (`UiSwitch`) */
+.dui-ui-switch-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.dui-ui-switch-field[data-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.dui-ui-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  position: relative;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dui-line-2);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  transition:
+    background-color var(--dui-dur-fast) var(--dui-ease),
+    box-shadow var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-ui-switch[aria-checked="true"] {
+  background: var(--dui-accent);
+}
+
+.dui-ui-switch:focus-visible,
+.dui-root .dui-ui-switch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--dui-accent-soft);
+}
+
+.dui-ui-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.dui-ui-switch-thumb {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--dui-bg-base);
+  box-shadow: var(--dui-shadow-xs);
+  transition: transform var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-ui-switch[aria-checked="true"] .dui-ui-switch-thumb {
+  background: var(--dui-on-solid);
+  transform: translateX(14px);
+}
+
+.dui-ui-switch-label {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dui-ink-2);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Unified Composite Input & Number Input (`UiInput`, `UiNumberInput`) */
+/* Single subtle :focus-within border on outer wrapper ONLY — ZERO inner focus ring */
+.dui-ui-input-wrap {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: var(--dui-control-h);
+  padding: 0 10px;
+  border-radius: var(--dui-radius-sm);
+  border: 1px solid var(--dui-line-1);
+  background: var(--dui-bg-subtle);
+  color: var(--dui-ink-1);
+  transition:
+    background-color var(--dui-dur-fast) var(--dui-ease),
+    border-color var(--dui-dur-fast) var(--dui-ease),
+    box-shadow var(--dui-dur-fast) var(--dui-ease);
+}
+
+.dui-ui-input-wrap-full {
+  display: flex;
+  width: 100%;
+}
+
+.dui-ui-input-wrap-sm {
+  height: var(--dui-control-sm-h);
+  padding: 0 8px;
+}
+
+.dui-ui-input-wrap:hover:not([data-disabled="true"]):not(:focus-within) {
+  background: var(--dui-bg-base);
+  border-color: var(--dui-line-2);
+}
+
+.dui-ui-input-wrap:focus-within {
+  background: var(--dui-bg-base);
+  border-color: var(--dui-accent);
+  box-shadow: 0 0 0 2px var(--dui-accent-soft);
+}
+
+.dui-ui-input-wrap[data-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dui-ui-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--dui-ink-1);
+  font: inherit;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.dui-ui-input-wrap-sm .dui-ui-input {
+  font-size: 12.5px;
+}
+
+.dui-ui-input:focus,
+.dui-ui-input:focus-visible,
+.dui-root .dui-ui-input:focus,
+.dui-root .dui-ui-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.dui-ui-input::placeholder {
+  color: var(--dui-ink-4);
+}
+
+.dui-ui-input:disabled {
+  cursor: not-allowed;
+}
+
+.dui-ui-input-affix {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--dui-ink-3);
+  font-size: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dui-ui-number-wrap {
+  width: 96px;
+}
+
+.dui-ui-number-wrap.dui-ui-input-wrap-full {
+  width: 100%;
+}
+
+.dui-ui-number-input {
+  font-variant-numeric: tabular-nums;
+}
+
+.dui-ui-number-unit {
+  font-size: 11.5px;
+  color: var(--dui-ink-3);
+}
+
+/* Composite input focus-ring hygiene: inner fields inside styled wrappers never draw focus rings */
+.dui-composer-card :is(input, textarea):focus,
+.dui-composer-card :is(input, textarea):focus-visible,
+.dui-dock-shell :is(input, textarea):focus,
+.dui-dock-shell :is(input, textarea):focus-visible,
+.dui-history-search-box :is(input, textarea):focus,
+.dui-history-search-box :is(input, textarea):focus-visible,
+.dui-model-search-wrap :is(input, textarea):focus,
+.dui-model-search-wrap :is(input, textarea):focus-visible,
+.dui-ui-input-wrap :is(input, textarea):focus,
+.dui-ui-input-wrap :is(input, textarea):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 /* ---------- Reduced Motion ---------- */

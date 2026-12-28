@@ -93,6 +93,14 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
       'extractContextInjectionsFromText',
       'useStableLiveProcessTitle',
       'TextShimmer',
+      'createBridgeStreamTracker',
+      'UiSelect',
+      'UiSwitch',
+      'UiInput',
+      'UiNumberInput',
+      'computeUiSelectMenuPosition',
+      'createVersionedAppStore',
+      'scopedStorageKey',
       'ContextInjectIcon',
       'ThinkingIcon',
       'TerminalIcon',
@@ -139,6 +147,14 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
     assert.equal(typeof api.Components.ResizablePanel, 'function')
     assert.equal(typeof api.Components.ResizeHandle, 'function')
     assert.equal(typeof api.Components.ComposerTriggerPopover, 'function')
+    assert.equal(typeof api.Components.UiSelect, 'function')
+    assert.equal(typeof api.Components.UiSwitch, 'function')
+    assert.equal(typeof api.Components.UiInput, 'function')
+    assert.equal(typeof api.Components.UiNumberInput, 'function')
+    assert.equal(typeof api.createBridgeStreamTracker, 'function')
+    assert.equal(typeof api.createVersionedAppStore, 'function')
+    assert.equal(typeof api.scopedStorageKey, 'function')
+    assert.equal(typeof api.computeUiSelectMenuPosition, 'function')
     assert.equal(typeof api.extractVisualFences, 'function')
     assert.equal(typeof api.extractCitations, 'function')
     assert.equal(typeof api.buildSelectionQuoteChip, 'function')
@@ -1602,6 +1618,10 @@ describe('/uiux-design CSS static guardrails', () => {
     assert.match(css, /\.dui-user-attachments\s*\{/)
     assert.match(css, /\.dui-selection-popover\s*\{/)
     assert.match(css, /\.dui-selection-popover-btn\s*\{/)
+    assert.match(css, /\.dui-ui-select-menu\s*\{/)
+    assert.match(css, /\.dui-ui-switch\s*\{/)
+    assert.match(css, /\.dui-ui-input-wrap:focus-within\s*\{/)
+    assert.match(css, /\.dui-ui-input-wrap\s+:is\(input,\s*textarea\):focus/)
   })
 
   it('contains zero hardcoded #hex or rgb()/rgba() color literals in dist/index.js', async () => {
@@ -2289,5 +2309,390 @@ describe('Global AgentOutputView Selection-to-Chat (Item 5)', () => {
     )
     assert.equal(typeof ui.ChatComposer, 'function')
     assert.match(composerHtml, /Draft text/)
+  })
+})
+
+describe('Unified Bridge Stream Tracker (createBridgeStreamTracker)', () => {
+  it('parses all Bridge WS envelopes (event/tool/ptc/turn/step/assistant, delta, text-delta, reasoning-delta, message, snapshot)', () => {
+    let clock = 10_000
+    const updates = []
+    const tracker = ui.createBridgeStreamTracker({
+      messageId: 'assistant-1',
+      now: () => clock,
+      onUpdate: (u) => updates.push(u),
+    })
+
+    // 1. turn/start + step/start
+    tracker.handleEvent({ type: 'event', event: { type: 'turn/start', time: 10_000, data: {} } })
+    tracker.handleEvent({ type: 'event', event: { type: 'step/start', time: 10_050, data: {} } })
+
+    // 2. reasoning via delta chunk + standalone reasoning-delta
+    clock = 10_100
+    tracker.handleEvent({ type: 'delta', chunk: { type: 'reasoning-delta', delta: 'First ' } })
+    tracker.handleEvent({ type: 'reasoning-delta', delta: 'plan.' })
+    assert.equal(tracker.getSnapshot().message.reasoning, 'First plan.')
+
+    // 3. tool/call (PTC run_code) + nested tool/ptc-dispatch-start & tool/ptc-dispatch + tool/result
+    clock = 10_500
+    tracker.handleEvent({
+      type: 'event',
+      event: {
+        type: 'tool/call',
+        data: {
+          toolCallId: 'call-ptc-1',
+          toolName: 'run_code',
+          arguments: JSON.stringify({
+            description: 'Scan vault files',
+            code: 'const list = await tools.glob({ pattern: "*.md" })',
+          }),
+        },
+      },
+    })
+    let snap = tracker.getSnapshot()
+    assert.equal(snap.liveActivity.phase, 'tool')
+    assert.equal(snap.liveActivity.toolName, 'run_code')
+    assert.equal(snap.message.reasoningDurationMs, 450)
+    assert.equal(snap.message.tools.length, 1)
+    assert.equal(snap.message.tools[0].summary, 'Scan vault files')
+    assert.match(snap.message.tools[0].code, /tools\.glob/)
+
+    tracker.handleEvent({
+      type: 'event',
+      event: {
+        type: 'tool/ptc-dispatch-start',
+        time: 10_600,
+        data: {
+          rootCallId: 'call-ptc-1',
+          subCallId: 'sub-1',
+          name: 'glob',
+          args: { pattern: '*.md' },
+        },
+      },
+    })
+    assert.equal(tracker.getSnapshot().liveActivity.toolName, 'glob')
+    assert.equal(tracker.getSnapshot().message.tools[0].subCalls.length, 1)
+    assert.equal(tracker.getSnapshot().message.tools[0].subCalls[0].status, 'running')
+
+    tracker.handleEvent({
+      type: 'event',
+      event: {
+        type: 'tool/ptc-dispatch',
+        time: 10_820,
+        data: {
+          rootCallId: 'call-ptc-1',
+          subCallId: 'sub-1',
+          name: 'glob',
+          output: ['a.md', 'b.md'],
+        },
+      },
+    })
+    assert.equal(tracker.getSnapshot().message.tools[0].subCalls[0].status, 'done')
+    assert.equal(tracker.getSnapshot().message.tools[0].subCalls[0].durationMs, 220)
+
+    clock = 11_000
+    tracker.handleEvent({
+      type: 'event',
+      event: {
+        type: 'tool/result',
+        data: { toolCallId: 'call-ptc-1', output: 'Found 2 notes', durationMs: 500 },
+      },
+    })
+    assert.equal(tracker.getSnapshot().message.tools[0].status, 'done')
+    assert.equal(tracker.getSnapshot().message.tools[0].durationMs, 500)
+    assert.equal(tracker.getSnapshot().liveActivity.phase, 'thinking')
+
+    // 4. delta chunk text + standalone text-delta
+    tracker.handleEvent({ type: 'delta', chunk: { type: 'text-delta', delta: 'Found ' } })
+    tracker.handleEvent({ type: 'text-delta', delta: '2 notes.' })
+    assert.equal(tracker.getSnapshot().message.text, 'Found 2 notes.')
+
+    // 5. snapshot timeline projection
+    const timeline = { trees: [{ id: 't1', tasks: [] }], activeTreeId: 't1', error: null }
+    tracker.handleEvent({ type: 'snapshot', projections: { timeline } })
+    assert.deepEqual(tracker.getSnapshot().timeline, timeline)
+
+    // 6. step/end + turn/end computes turn duration
+    tracker.handleEvent({ type: 'event', event: { type: 'step/end', time: 12_100, data: {} } })
+    tracker.handleEvent({ type: 'event', event: { type: 'turn/end', time: 12_400, data: {} } })
+    snap = tracker.getSnapshot()
+    assert.equal(snap.done, true)
+    assert.equal(snap.message.turnDurationMs, 2400)
+    assert.equal(snap.message.durationMs, 2400)
+
+    // 7. finalize settles streaming flag
+    const finalSnap = tracker.finalize()
+    assert.equal(finalSnap.message.streaming, false)
+    assert.equal(finalSnap.liveActivity, null)
+    assert.ok(updates.length >= 8)
+
+    // 8. Positional signature & assistant/message + message envelope support
+    const posUpdates = []
+    const posTracker = ui.createBridgeStreamTracker('msg-pos', (u) => posUpdates.push(u))
+    posTracker.handleEvent({
+      type: 'event',
+      event: {
+        event: {
+          type: 'assistant/message',
+          data: {
+            message: {
+              content: [
+                { type: 'thinking', thinking: 'Block reasoning' },
+                { type: 'text', text: 'Block answer' },
+              ],
+            },
+          },
+        },
+      },
+    })
+    assert.equal(posTracker.getSnapshot().message.id, 'msg-pos')
+    assert.equal(posTracker.getSnapshot().message.reasoning, 'Block reasoning')
+    assert.equal(posTracker.getSnapshot().message.text, 'Block answer')
+
+    posTracker.handleEvent({
+      type: 'message',
+      text: 'Overridden final text',
+      contextInjections: [{ id: 'c1', label: 'AGENTS.md', content: 'rules' }],
+    })
+    assert.equal(posTracker.getSnapshot().message.text, 'Overridden final text')
+    assert.equal(posTracker.getSnapshot().message.contextInjections.length, 1)
+
+    posTracker.reset('msg-next')
+    assert.equal(posTracker.getSnapshot().message.id, 'msg-next')
+    assert.equal(posTracker.getSnapshot().message.text, '')
+    assert.equal(posTracker.getSnapshot().message.tools, undefined)
+  })
+})
+
+describe('Unified Custom Form Controls (UiSelect, UiSwitch, UiInput, UiNumberInput)', () => {
+  it('renders custom controls with zero native <select> and outer-wrapper focus hygiene', () => {
+    const selectHtml = renderToStaticMarkup(
+      React.createElement(ui.UiSelect, {
+        value: 'fast',
+        ariaLabel: 'Execution mode',
+        options: [
+          { value: 'fast', label: 'Fast Mode', group: 'Presets', description: 'Low latency' },
+          { value: 'deep', label: 'Deep Mode', group: 'Presets' },
+        ],
+        onChange: () => {},
+      }),
+    )
+    assert.doesNotMatch(selectHtml, /<select\b/i)
+    assert.match(selectHtml, /role="combobox"/)
+    assert.match(selectHtml, /aria-haspopup="listbox"/)
+    assert.match(selectHtml, /Fast Mode/)
+
+    const switchHtml = renderToStaticMarkup(
+      React.createElement(ui.UiSwitch, {
+        checked: true,
+        ariaLabel: 'Auto save',
+        label: 'Auto save',
+        onChange: () => {},
+      }),
+    )
+    assert.match(switchHtml, /role="switch"/)
+    assert.match(switchHtml, /aria-checked="true"/)
+    assert.match(switchHtml, /dui-ui-switch-field/)
+
+    const inputHtml = renderToStaticMarkup(
+      React.createElement(ui.UiInput, {
+        value: 'hello',
+        mono: true,
+        prefix: '@',
+        onChange: () => {},
+      }),
+    )
+    assert.match(inputHtml, /dui-ui-input-wrap/)
+    assert.match(inputHtml, /<input[^>]*class="dui-ui-input dui-mono"/)
+
+    const numHtml = renderToStaticMarkup(
+      React.createElement(ui.UiNumberInput, {
+        value: 20,
+        min: 1,
+        max: 100,
+        unit: 'ms',
+        onChange: () => {},
+      }),
+    )
+    assert.match(numHtml, /dui-ui-number-wrap/)
+    assert.match(numHtml, /type="number"/)
+    assert.match(numHtml, /dui-num/)
+    assert.match(numHtml, />ms</)
+  })
+
+  it('computeUiSelectMenuPosition flips upward near the bottom of floating windows and clamps horizontally', () => {
+    // Near bottom of a 320px tall floating window -> must flip above!
+    const flipped = ui.computeUiSelectMenuPosition({
+      triggerRect: { top: 268, bottom: 300, left: 210, right: 330, width: 120 },
+      viewportWidth: 360,
+      viewportHeight: 320,
+      optionCount: 5,
+    })
+    assert.equal(flipped.placement, 'above')
+    assert.equal(flipped.top, undefined)
+    assert.equal(flipped.bottom, 320 - 268 + 4)
+    assert.ok(flipped.maxHeight <= 268 - 12)
+    // Clamped inside 360px viewport with 8px right margin
+    assert.ok(flipped.left + flipped.minWidth <= 360 - 8)
+    assert.ok(flipped.left >= 8)
+
+    // Near top of window -> opens below cleanly
+    const below = ui.computeUiSelectMenuPosition({
+      triggerRect: { top: 48, bottom: 80, left: 16, right: 196, width: 180 },
+      viewportWidth: 800,
+      viewportHeight: 600,
+      optionCount: 4,
+    })
+    assert.equal(below.placement, 'below')
+    assert.equal(below.top, 84)
+    assert.equal(below.bottom, undefined)
+    assert.equal(below.left, 16)
+  })
+})
+
+describe('Conflict-Free Versioned App Storage (createVersionedAppStore + scopedStorageKey)', () => {
+  it('scopedStorageKey enforces <appId>.<key> namespace isolation', () => {
+    assert.equal(ui.scopedStorageKey('flow-pilot', 'sidebarWidth'), 'flow-pilot.sidebarWidth')
+    assert.equal(ui.scopedStorageKey('flow-pilot.', '.theme'), 'flow-pilot.theme')
+    assert.throws(() => ui.scopedStorageKey('', 'k'))
+    assert.throws(() => ui.scopedStorageKey('app', '   '))
+  })
+
+  it('persists versioned JSON via Bridge, runs schema migrations, serializes concurrent writes, and syncs across windows without storms', async () => {
+    const files = new Map()
+    const writeLog = []
+    let activeWrites = 0
+    let maxConcurrentWrites = 0
+
+    const mockBridge = {
+      system: {
+        async readFile({ path }) {
+          if (!files.has(path)) {
+            const err = new Error(`ENOENT: ${path}`)
+            err.code = 'ENOENT'
+            throw err
+          }
+          return { ok: true, content: files.get(path) }
+        },
+        async writeFile({ path, content }) {
+          activeWrites += 1
+          maxConcurrentWrites = Math.max(maxConcurrentWrites, activeWrites)
+          await new Promise((r) => setTimeout(r, 15))
+          files.set(path, content)
+          writeLog.push({ path, parsed: JSON.parse(content) })
+          activeWrites -= 1
+          return { ok: true, bytes: content.length }
+        },
+      },
+    }
+
+    const lsMap = new Map()
+    const storageListeners = new Set()
+    const mockStorage = {
+      getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+      setItem: (k, v) => {
+        lsMap.set(k, String(v))
+      },
+      removeItem: (k) => {
+        lsMap.delete(k)
+      },
+    }
+    const mockEventTarget = {
+      addEventListener(type, fn) {
+        if (type === 'storage') storageListeners.add(fn)
+      },
+      removeEventListener(type, fn) {
+        if (type === 'storage') storageListeners.delete(fn)
+      },
+      emitStorage(key, newValue) {
+        for (const fn of Array.from(storageListeners)) {
+          fn({ key, newValue })
+        }
+      },
+    }
+
+    // 1. Migration from legacy v0 raw JSON to schemaVersion 2
+    files.set('data/workflows.json', JSON.stringify({ items: ['alpha'] }))
+    const storeA = ui.createVersionedAppStore({
+      appId: 'flow-pilot',
+      name: 'workflows',
+      schemaVersion: 2,
+      defaultValue: () => ({ items: [], counter: 0 }),
+      migrate: (raw, fromVersion) => {
+        if (fromVersion === 0 && raw && typeof raw === 'object') {
+          return { items: Array.isArray(raw.items) ? raw.items : [], counter: 1 }
+        }
+        return { items: [], counter: 0 }
+      },
+      bridge: mockBridge,
+      storage: mockStorage,
+      eventTarget: mockEventTarget,
+      syncDebounceMs: 25,
+    })
+
+    assert.equal(storeA.filePath, 'data/workflows.json')
+    assert.equal(storeA.syncKey, 'flow-pilot.sync.workflows')
+
+    const loadedMigrated = await storeA.load()
+    assert.deepEqual(loadedMigrated, { items: ['alpha'], counter: 1 })
+
+    // 2. Concurrent updates are strictly serialized (maxConcurrentWrites === 1, zero lost updates)
+    await Promise.all([
+      storeA.update((cur) => ({ ...cur, counter: cur.counter + 1 })),
+      storeA.update((cur) => ({ ...cur, counter: cur.counter + 1 })),
+      storeA.update((cur) => ({ ...cur, items: [...cur.items, 'beta'], counter: cur.counter + 1 })),
+    ])
+    assert.equal(maxConcurrentWrites, 1, 'concurrent writes must be strictly serialized')
+    const afterConcurrent = await storeA.load()
+    assert.deepEqual(afterConcurrent, { items: ['alpha', 'beta'], counter: 4 })
+    assert.equal(JSON.parse(files.get('data/workflows.json')).schemaVersion, 2)
+    assert.ok(lsMap.has('flow-pilot.sync.workflows'), 'writes must broadcast namespaced sync tick')
+
+    // 3. Cross-window sync coalesces bursts & ignores self-origin ticks
+    const receivedSyncs = []
+    const unsub = storeA.subscribe((data, meta) => {
+      receivedSyncs.push({ data, meta })
+    })
+    // Self-origin tick must be ignored
+    mockEventTarget.emitStorage('flow-pilot.sync.workflows', lsMap.get('flow-pilot.sync.workflows'))
+    await new Promise((r) => setTimeout(r, 45))
+    assert.equal(receivedSyncs.length, 0, 'self-origin sync ticks must not trigger reload')
+
+    // Burst of 5 remote ticks from sibling window -> coalesced into a single reload
+    files.set(
+      'data/workflows.json',
+      JSON.stringify({
+        schemaVersion: 2,
+        updatedAt: new Date().toISOString(),
+        data: { items: ['alpha', 'beta', 'gamma'], counter: 9 },
+      }),
+    )
+    for (let seq = 1; seq <= 5; seq += 1) {
+      mockEventTarget.emitStorage(
+        'flow-pilot.sync.workflows',
+        JSON.stringify({ seq, ts: Date.now(), origin: 'sibling-floating', schemaVersion: 2 }),
+      )
+    }
+    await new Promise((r) => setTimeout(r, 60))
+    assert.equal(receivedSyncs.length, 1, 'rapid remote sync ticks must coalesce to avoid reload storms')
+    assert.equal(receivedSyncs[0].data.counter, 9)
+    assert.equal(receivedSyncs[0].meta.seq, 5)
+    assert.equal(receivedSyncs[0].meta.origin, 'sibling-floating')
+    unsub()
+    assert.equal(storageListeners.size, 0, 'unsubscribing last listener must detach storage listener')
+
+    // 4. Graceful localStorage fallback ONLY when running outside Bridge
+    const fallbackStore = ui.createVersionedAppStore({
+      appId: 'snap-pilot',
+      name: 'prefs',
+      schemaVersion: 1,
+      defaultValue: { pinned: false },
+      bridge: null,
+      storage: mockStorage,
+      eventTarget: mockEventTarget,
+    })
+    assert.deepEqual(await fallbackStore.load(), { pinned: false })
+    await fallbackStore.save({ pinned: true })
+    assert.deepEqual(await fallbackStore.load(), { pinned: true })
+    assert.ok(lsMap.has('snap-pilot.data.prefs'))
   })
 })

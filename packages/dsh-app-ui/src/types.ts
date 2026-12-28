@@ -325,6 +325,16 @@ export interface DshAppGlobalLike {
   }
   system?: {
     copyText?: (text: string) => Promise<unknown> | unknown
+    readFile?: (opts: string | { path: string; encoding?: 'utf8' | 'base64' }) => Promise<{
+      ok?: boolean
+      content?: string
+    }>
+    writeFile?: (opts: {
+      path: string
+      content: string
+      encoding?: 'utf8' | 'base64'
+    }) => Promise<{ ok?: boolean; bytes?: number }>
+    mkdir?: (opts: string | { path: string; recursive?: boolean }) => Promise<{ ok?: boolean }>
   }
   window?: {
     setMovable?: (movable: boolean) => Promise<unknown>

@@ -176,5 +176,41 @@ export {
   type UnifiedTopbarState,
 } from './unified-topbar'
 
+export {
+  createBridgeStreamTracker,
+  type BridgeStreamTracker,
+  type BridgeStreamTrackerOptions,
+  type BridgeStreamUpdate,
+} from './bridge-stream'
+
+export {
+  UiInput,
+  UiNumberInput,
+  UiSelect,
+  UiSwitch,
+  computeUiSelectMenuPosition,
+  type ComputeUiSelectMenuPositionInput,
+  type UiInputProps,
+  type UiNumberInputProps,
+  type UiSelectMenuPosition,
+  type UiSelectOption,
+  type UiSelectProps,
+  type UiSwitchProps,
+} from './UiControls'
+
+export {
+  createVersionedAppStore,
+  scopedStorageKey,
+  type AppStorageBridgeLike,
+  type AppStorageBridgeSystemLike,
+  type AppStorageLike,
+  type StorageEventLike,
+  type StorageEventTargetLike,
+  type VersionedAppStore,
+  type VersionedAppStoreOptions,
+  type VersionedStorageEnvelope,
+  type VersionedStorageSyncMeta,
+} from './app-storage'
+
 export * from './icons'
 export * from './types'

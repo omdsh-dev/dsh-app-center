@@ -331,6 +331,72 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
     if (req.method === 'POST' && url.pathname === '/v1/stt/record/cancel') {
       return sendJson(200, { ok: true })
     }
+    if (req.method === 'POST' && url.pathname === '/v1/stt/auto-listen/start') {
+      const broadcast = (payload) => {
+        const frame = encodeWsTextFrame(JSON.stringify(payload))
+        for (const sock of wsSockets) {
+          try {
+            sock.write(frame)
+          } catch {}
+        }
+      }
+      setTimeout(() => {
+        broadcast({ type: 'stt:auto-listen', event: 'speech-start', sessionId: 'vad-1', bargeIn: Boolean(jsonBody?.bargeIn) })
+        broadcast({ type: 'stt:auto-listen', event: 'level', sessionId: 'vad-1', level: 0.72 })
+        broadcast({ type: 'stt:auto-listen', event: 'speech-end', sessionId: 'vad-1', durationMs: 1120 })
+        broadcast({
+          type: 'stt:auto-listen',
+          event: 'utterance',
+          sessionId: 'vad-1',
+          utteranceId: 'utt-1',
+          text: 'Hello continuous voice',
+          durationMs: 1120,
+        })
+      }, 20)
+      return sendJson(200, { ok: true, sessionId: 'vad-1', active: true, received: jsonBody })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/stt/auto-listen/pause') {
+      return sendJson(200, { ok: true, paused: true })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/stt/auto-listen/resume') {
+      return sendJson(200, { ok: true, paused: false })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/stt/auto-listen/stop') {
+      return sendJson(200, { ok: true, active: false })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/ocr') {
+      return sendJson(200, {
+        ok: true,
+        id: 'ocr-req-1',
+        purpose: jsonBody?.purpose || 'text_recognition',
+        pageCount: 2,
+        pages: [
+          { index: 0, text: 'Page 1 content', finishReason: 'stop' },
+          { index: 1, text: 'Page 2 content', finishReason: 'stop' },
+        ],
+        fullText: 'Page 1 content\n\nPage 2 content',
+        usage: { pages: 2, inputTokens: 120, outputTokens: 48 },
+        received: jsonBody,
+      })
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/search') {
+      return sendJson(200, {
+        ok: true,
+        mode: jsonBody?.mode || 'text',
+        query: jsonBody?.query || '',
+        provider: 'mock-search',
+        results: [
+          {
+            title: 'DeepSeek Docs',
+            url: 'https://deepseek.com/docs',
+            snippet: 'Official documentation',
+            ...(jsonBody?.mode !== 'text' ? { imageUrl: 'https://deepseek.com/img.png' } : {}),
+            publishedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+        received: jsonBody,
+      })
+    }
     if (req.method === 'POST' && url.pathname === '/v1/floating/open') {
       return sendJson(200, { ok: true, visible: true })
     }
@@ -449,6 +515,7 @@ function startMockBridgeServer({ validAppId = 'demo-app', validToken = 'secret-t
           cwd: jsonBody?.cwd || '/Users/demo/Research',
           preset: jsonBody?.preset || 'ptc',
           prompt: jsonBody?.prompt,
+          ...(jsonBody?.model ? { model: jsonBody.model } : {}),
           running: true,
           createdAt: '2026-12-26T00:00:00.000Z',
         },
@@ -1490,10 +1557,16 @@ describe('DSH App SDK & CLI', () => {
       prompt: '搭建训练脚本并跑通验证集',
       cwd: '/Users/demo/Research/paper-1',
       createDir: true,
+      model: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'high' },
     })
     assert.equal(delegated.ok, true)
     assert.equal(delegated.session.sessionId, 'dsh-del-42')
     assert.equal(delegated.session.title, '复现论文实验')
+    assert.deepEqual(delegated.session.model, {
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      reasoningEffort: 'high',
+    })
 
     const opened = await client.dsh.openSession('dsh-del-42')
     assert.equal(opened.ok, true)
@@ -1923,6 +1996,122 @@ describe('DSH App SDK & CLI', () => {
     )
     assert.throws(
       () => client.settings.onChange('not-a-fn'),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
+  })
+
+  it('supports DSHApp.ocr.recognize, DSHApp.search.web, and DSHApp.stt continuous auto-listen (VAD)', async () => {
+    const client = createDSHApp({
+      httpUrl: bridge.httpUrl,
+      wsUrl: bridge.wsUrl,
+      appId: 'demo-app',
+      appToken: 'secret-tok-123',
+    })
+
+    // 1. DSHApp.ocr.recognize
+    const ocrRes = await client.ocr.recognize({
+      filePath: '/tmp/paper.pdf',
+      fileName: 'paper.pdf',
+      mimeType: 'application/pdf',
+      purpose: 'rich_layout_recognition',
+      timeoutMs: 15000,
+    })
+    assert.equal(ocrRes.ok, true)
+    assert.equal(ocrRes.id, 'ocr-req-1')
+    assert.equal(ocrRes.purpose, 'rich_layout_recognition')
+    assert.equal(ocrRes.pageCount, 2)
+    assert.equal(ocrRes.pages.length, 2)
+    assert.equal(ocrRes.fullText, 'Page 1 content\n\nPage 2 content')
+    assert.equal(ocrRes.usage.pages, 2)
+
+    const ocrDataUrl = await client.ocr.recognize({
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      purpose: 'text_recognition',
+    })
+    assert.equal(ocrDataUrl.ok, true)
+    assert.equal(ocrDataUrl.purpose, 'text_recognition')
+
+    await assert.rejects(
+      () => client.ocr.recognize({}),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
+
+    // 2. DSHApp.search.web
+    const textSearch = await client.search.web({
+      query: 'deepseek harness sdk',
+      mode: 'text',
+      maxResults: 5,
+      timeoutMs: 8000,
+    })
+    assert.equal(textSearch.ok, true)
+    assert.equal(textSearch.mode, 'text')
+    assert.equal(textSearch.query, 'deepseek harness sdk')
+    assert.equal(textSearch.provider, 'mock-search')
+    assert.equal(textSearch.results.length, 1)
+    assert.equal(textSearch.results[0].url, 'https://deepseek.com/docs')
+
+    const imgSearch = await client.search.web({
+      query: '',
+      mode: 'image_to_image',
+      imageUrl: 'https://example.com/chart.png',
+      maxResults: 3,
+    })
+    assert.equal(imgSearch.ok, true)
+    assert.equal(imgSearch.mode, 'image_to_image')
+    assert.equal(imgSearch.results[0].imageUrl, 'https://deepseek.com/img.png')
+
+    await assert.rejects(
+      () => client.search.web({ query: '   ' }),
+      (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
+    )
+
+    // 3. DSHApp.stt continuous auto-listen (VAD) HTTP + WS stream
+    const vadEvents = []
+    const gotUtterance = new Promise((resolveDone, rejectDone) => {
+      const timer = setTimeout(() => rejectDone(new Error('stt.onAutoListenEvent timed out')), 3000)
+      const unsub = client.stt.onAutoListenEvent((ev) => {
+        vadEvents.push(ev)
+        if (ev.event === 'utterance') {
+          clearTimeout(timer)
+          unsub()
+          resolveDone()
+        }
+      })
+    })
+    // Wait briefly for WS socket to connect before triggering mock broadcast
+    await new Promise((r) => setTimeout(r, 80))
+
+    const started = await client.stt.startAutoListen({
+      silenceMs: 750,
+      minSpeechMs: 250,
+      preRollMs: 300,
+      speechThreshold: 0.025,
+      maxUtteranceMs: 25000,
+      bargeIn: true,
+      transcribe: true,
+      language: 'zh',
+      provider: 'deepseek-asr',
+    })
+    assert.equal(started.ok, true)
+    assert.equal(started.sessionId, 'vad-1')
+    assert.equal(started.received.silenceMs, 750)
+    assert.equal(started.received.bargeIn, true)
+    assert.equal(started.received.language, 'zh')
+
+    await gotUtterance
+    assert.deepEqual(
+      vadEvents.map((e) => e.event),
+      ['speech-start', 'level', 'speech-end', 'utterance'],
+    )
+    assert.equal(vadEvents[0].bargeIn, true)
+    assert.equal(vadEvents[3].text, 'Hello continuous voice')
+
+    assert.equal((await client.stt.pauseAutoListen()).paused, true)
+    assert.equal((await client.stt.resumeAutoListen()).paused, false)
+    assert.equal((await client.stt.stopAutoListen()).active, false)
+
+    assert.throws(
+      () => client.stt.onAutoListenEvent(null),
       (err) => err instanceof DSHBridgeError && err.code === 'INVALID_ARG',
     )
   })

@@ -457,6 +457,7 @@ export interface DSHDelegateSessionOptions {
   contextSummary?: string
   metadata?: Record<string, unknown>
   autoOpen?: boolean
+  model?: ModelSelection
 }
 
 export interface DSHDelegateSessionResult {
@@ -1030,6 +1031,100 @@ export interface STTTranscribeOptions {
   provider?: string
 }
 
+export interface STTAutoListenOptions {
+  silenceMs?: number
+  minSpeechMs?: number
+  preRollMs?: number
+  speechThreshold?: number
+  maxUtteranceMs?: number
+  bargeIn?: boolean
+  transcribe?: boolean
+  language?: string
+  provider?: string
+}
+
+export type AutoListenEventKind = 'speech-start' | 'speech-end' | 'utterance' | 'level' | 'error'
+
+export interface AutoListenEvent {
+  type: 'stt:auto-listen'
+  event: AutoListenEventKind
+  sessionId?: string
+  utteranceId?: string
+  text?: string
+  wavBase64?: string
+  level?: number
+  durationMs?: number
+  bargeIn?: boolean
+  error?: string
+  code?: string
+  timestamp?: string | number
+  [key: string]: unknown
+}
+
+export type OcrPurpose = 'text_recognition' | 'rich_layout_recognition'
+
+export interface OcrRecognizeOptions {
+  filePath?: string
+  base64?: string
+  dataUrl?: string
+  fileName?: string
+  mimeType?: string
+  purpose?: OcrPurpose
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+export interface OcrPageResult {
+  index: number
+  text: string
+  finishReason?: string
+}
+
+export interface OcrRecognizeResult {
+  ok: boolean
+  id?: string
+  purpose: OcrPurpose | string
+  pageCount: number
+  pages: OcrPageResult[]
+  fullText: string
+  usage?: Record<string, unknown>
+}
+
+export interface DSHOcrAPI {
+  recognize(opts: OcrRecognizeOptions): Promise<OcrRecognizeResult>
+}
+
+export type SearchMode = 'text' | 'text_to_image' | 'image_to_image'
+
+export interface SearchWebOptions {
+  query: string
+  mode?: SearchMode
+  imageUrl?: string
+  maxResults?: number
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+export interface SearchWebResultItem {
+  title?: string
+  url: string
+  snippet?: string
+  imageUrl?: string
+  publishedAt?: string
+}
+
+export interface SearchWebResult {
+  ok: boolean
+  mode: SearchMode | string
+  query: string
+  results: SearchWebResultItem[]
+  provider?: string
+}
+
+export interface DSHSearchAPI {
+  web(opts: SearchWebOptions): Promise<SearchWebResult>
+}
+
 export interface STTRecordOptions {
   durationMs?: number
   signal?: AbortSignal
@@ -1107,6 +1202,11 @@ export interface DSHAppClient {
     recordLevel(): Promise<{ ok: boolean; recording: boolean; level: number; durationMs: number }>
     recordStop(opts?: { transcribe?: boolean; language?: string; provider?: string }): Promise<{ ok: boolean; wavBase64: string; durationMs: number; text?: string; [k: string]: unknown }>
     recordCancel(): Promise<{ ok: boolean }>
+    startAutoListen(opts?: STTAutoListenOptions): Promise<{ ok: boolean; sessionId?: string; active?: boolean; [k: string]: unknown }>
+    pauseAutoListen(): Promise<{ ok: boolean; paused?: boolean; [k: string]: unknown }>
+    resumeAutoListen(): Promise<{ ok: boolean; paused?: boolean; [k: string]: unknown }>
+    stopAutoListen(): Promise<{ ok: boolean; active?: boolean; [k: string]: unknown }>
+    onAutoListenEvent(listener: (ev: AutoListenEvent) => void): Unsubscribe
     transcribe(opts: STTTranscribeOptions): Promise<Record<string, unknown>>
     transcribeWav(wavDataOrBase64: Uint8Array | ArrayBuffer | string, opts?: { language?: string; provider?: string }): Promise<Record<string, unknown>>
     startRecording(opts?: STTRecordOptions): Promise<STTRecordingHandle>
@@ -1137,6 +1237,8 @@ export interface DSHAppClient {
     complete(opts: LlmCompleteOptions): Promise<LlmCompleteResult>
     stream(opts: LlmCompleteOptions, onChunk?: (chunk: LlmStreamChunk) => void): Promise<LlmCompleteResult>
   }
+  ocr: DSHOcrAPI
+  search: DSHSearchAPI
   net: {
     fetch(url: string, opts?: NetFetchOptions): Promise<NetFetchResult>
   }
