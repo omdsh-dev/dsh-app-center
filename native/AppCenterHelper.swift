@@ -6,10 +6,12 @@ import ApplicationServices
 import CryptoKit
 import UniformTypeIdentifiers
 import ImageIO
+import Vision
+import CoreText
 import Foundation
 import Darwin
 
-let HELPER_VERSION = "1.2.0"
+let HELPER_VERSION = "1.3.0"
 
 let HELPER_CAPABILITIES: [String: Bool] = [
     "mic": true,
@@ -18,8 +20,121 @@ let HELPER_CAPABILITIES: [String: Bool] = [
     "floating": true,
     "capture": true,
     "clipboard": true,
-    "selection": true
+    "selection": true,
+    "appleOcr": true,
+    "multiWindow": true,
+    "regionOverlay": true
 ]
+
+struct ScreenRectInfo {
+    let x: Double
+    let y: Double
+    let width: Double
+    let height: Double
+    let scaleFactor: Double
+    let screenX: Double
+    let screenY: Double
+    let screenWidth: Double
+    let screenHeight: Double
+
+    func toDict() -> [String: Any] {
+        return [
+            "x": round(x * 100.0) / 100.0,
+            "y": round(y * 100.0) / 100.0,
+            "width": round(width * 100.0) / 100.0,
+            "height": round(height * 100.0) / 100.0,
+            "scaleFactor": scaleFactor,
+            "screenX": round(screenX * 100.0) / 100.0,
+            "screenY": round(screenY * 100.0) / 100.0,
+            "screenWidth": round(screenWidth * 100.0) / 100.0,
+            "screenHeight": round(screenHeight * 100.0) / 100.0
+        ]
+    }
+}
+
+enum ScreenCoordinateConverter {
+    static func primaryScreenMaxY(screenFrames: [NSRect]) -> CGFloat {
+        return screenFrames.first?.maxY ?? 900.0
+    }
+
+    static func livePrimaryScreenMaxY() -> CGFloat {
+        return NSScreen.screens.first?.frame.maxY ?? NSScreen.main?.frame.maxY ?? 900.0
+    }
+
+    static func liveScreenFrames() -> [(frame: NSRect, visibleFrame: NSRect)] {
+        return NSScreen.screens.map { (frame: $0.frame, visibleFrame: $0.visibleFrame) }
+    }
+
+    /// Convert AppKit bottom-left global rect -> Top-left global rect (logical points).
+    static func cocoaToTopLeft(_ rect: NSRect, primaryMaxY: CGFloat) -> NSRect {
+        let topLeftY = primaryMaxY - (rect.origin.y + rect.size.height)
+        return NSRect(x: rect.origin.x, y: topLeftY, width: rect.size.width, height: rect.size.height)
+    }
+
+    /// Convert Top-left global rect (logical points) -> AppKit bottom-left global rect.
+    static func topLeftToCocoa(_ rect: NSRect, primaryMaxY: CGFloat) -> NSRect {
+        let cocoaY = primaryMaxY - rect.origin.y - rect.size.height
+        return NSRect(x: rect.origin.x, y: cocoaY, width: rect.size.width, height: rect.size.height)
+    }
+
+    /// Select the best target screen visibleFrame (AppKit Cocoa coords) for a desired Cocoa rect.
+    static func bestVisibleFrame(
+        for cocoaRect: NSRect,
+        screenFrames: [(frame: NSRect, visibleFrame: NSRect)]
+    ) -> NSRect? {
+        guard !screenFrames.isEmpty else { return nil }
+        let center = NSPoint(x: cocoaRect.midX, y: cocoaRect.midY)
+        if let containing = screenFrames.first(where: { $0.frame.contains(center) }) {
+            return containing.visibleFrame
+        }
+        var bestIntersect: (area: CGFloat, visible: NSRect)? = nil
+        for sf in screenFrames {
+            let inter = sf.frame.intersection(cocoaRect)
+            if !inter.isNull && !inter.isEmpty {
+                let area = inter.width * inter.height
+                if bestIntersect == nil || area > bestIntersect!.area {
+                    bestIntersect = (area, sf.visibleFrame)
+                }
+            }
+        }
+        if let hit = bestIntersect {
+            return hit.visible
+        }
+        var nearest = screenFrames[0].visibleFrame
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for sf in screenFrames {
+            let dx = max(0, max(sf.frame.minX - center.x, center.x - sf.frame.maxX))
+            let dy = max(0, max(sf.frame.minY - center.y, center.y - sf.frame.maxY))
+            let d2 = dx * dx + dy * dy
+            if d2 < bestDist {
+                bestDist = d2
+                nearest = sf.visibleFrame
+            }
+        }
+        return nearest
+    }
+
+    static func regionInfo(
+        cocoaSelectionRect: NSRect,
+        screenCocoaFrame: NSRect,
+        scaleFactor: CGFloat,
+        primaryMaxY: CGFloat
+    ) -> ScreenRectInfo {
+        let selTL = cocoaToTopLeft(cocoaSelectionRect, primaryMaxY: primaryMaxY)
+        let scrTL = cocoaToTopLeft(screenCocoaFrame, primaryMaxY: primaryMaxY)
+        return ScreenRectInfo(
+            x: Double(selTL.origin.x),
+            y: Double(selTL.origin.y),
+            width: Double(selTL.size.width),
+            height: Double(selTL.size.height),
+            scaleFactor: Double(scaleFactor),
+            screenX: Double(scrTL.origin.x),
+            screenY: Double(scrTL.origin.y),
+            screenWidth: Double(scrTL.size.width),
+            screenHeight: Double(scrTL.size.height)
+        )
+    }
+}
 
 func runOnMainSync<T>(_ block: () -> T) -> T {
     if Thread.isMainThread {
@@ -1426,9 +1541,33 @@ struct EncodedImageResult {
     let width: Int
     let height: Int
     let byteLength: Int
+    let pngData: Data
 }
 
 enum ImageCaptureHelper {
+    /// Crop a view-local AppKit (bottom-left origin) selection rect from a display's top-left CGImage.
+    static func cropDisplayCGImage(
+        _ cgImage: CGImage,
+        viewSelectionRect: NSRect,
+        viewBoundsSize: NSSize
+    ) -> CGImage? {
+        guard viewBoundsSize.width > 0, viewBoundsSize.height > 0,
+              viewSelectionRect.width > 0, viewSelectionRect.height > 0,
+              cgImage.width > 0, cgImage.height > 0 else {
+            return nil
+        }
+        let scaleX = CGFloat(cgImage.width) / viewBoundsSize.width
+        let scaleY = CGFloat(cgImage.height) / viewBoundsSize.height
+        let localTopLeftX = max(0, min(viewBoundsSize.width, viewSelectionRect.origin.x))
+        let localTopLeftY = max(0, min(viewBoundsSize.height, viewBoundsSize.height - viewSelectionRect.maxY))
+
+        let cropX = max(0, min(cgImage.width - 1, Int(round(localTopLeftX * scaleX))))
+        let cropY = max(0, min(cgImage.height - 1, Int(round(localTopLeftY * scaleY))))
+        let cropW = max(1, min(cgImage.width - cropX, Int(round(viewSelectionRect.width * scaleX))))
+        let cropH = max(1, min(cgImage.height - cropY, Int(round(viewSelectionRect.height * scaleY))))
+        return cgImage.cropping(to: CGRect(x: cropX, y: cropY, width: cropW, height: cropH))
+    }
+
     static func encodeCGImageToPNG(_ cgImage: CGImage, maxDimension: Int = 1920) -> EncodedImageResult? {
         let clampedMax = max(64, min(8192, maxDimension))
         let srcW = cgImage.width
@@ -1483,7 +1622,8 @@ enum ImageCaptureHelper {
             mimeType: "image/png",
             width: finalW,
             height: finalH,
-            byteLength: pngData.count
+            byteLength: pngData.count,
+            pngData: pngData
         )
     }
 
@@ -1504,7 +1644,8 @@ enum ImageCaptureHelper {
                 mimeType: "image/png",
                 width: cgImage.width,
                 height: cgImage.height,
-                byteLength: data.count
+                byteLength: data.count,
+                pngData: data
             )
         }
         return encodeCGImageToPNG(cgImage, maxDimension: clampedMax)
@@ -1553,7 +1694,340 @@ enum PermissionSettingsHelper {
     }
 }
 
+// MARK: - Native Freeze-Frame Multi-Display Region Capture Overlay
+
+struct DisplayFreezeSnapshot {
+    let displayIndex: Int
+    let frame: NSRect
+    let scaleFactor: CGFloat
+    let cgImage: CGImage
+}
+
+struct RegionOverlaySelection {
+    let snapshot: DisplayFreezeSnapshot
+    let viewSelectionRect: NSRect
+}
+
+final class RegionOverlayPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        return frameRect
+    }
+}
+
+final class RegionOverlayView: NSView {
+    let snapshot: DisplayFreezeSnapshot
+    var onSelectionStart: (() -> Void)?
+    var onSelectionComplete: ((RegionOverlaySelection) -> Void)?
+    var onCancel: (() -> Void)?
+
+    private var dragStart: NSPoint? = nil
+    private var selectionRect: NSRect? = nil
+
+    private static let scrimColor = NSColor(srgbRed: 0.0, green: 0.0, blue: 0.0, alpha: 0.35)
+    private static let borderColor = NSColor(srgbRed: 0x41 / 255.0, green: 0x76 / 255.0, blue: 0xE6 / 255.0, alpha: 1.0)
+    private static let pillBgColor = NSColor(srgbRed: 0.08, green: 0.09, blue: 0.12, alpha: 0.88)
+    private static let pillStrokeColor = NSColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 0.18)
+
+    init(frame: NSRect, snapshot: DisplayFreezeSnapshot) {
+        self.snapshot = snapshot
+        super.init(frame: frame)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        return true
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .crosshair)
+    }
+
+    func clearSelection() {
+        dragStart = nil
+        selectionRect = nil
+        needsDisplay = true
+    }
+
+    private func clampPoint(_ pt: NSPoint) -> NSPoint {
+        return NSPoint(
+            x: max(bounds.minX, min(bounds.maxX, pt.x)),
+            y: max(bounds.minY, min(bounds.maxY, pt.y))
+        )
+    }
+
+    private func normalizedRect(from a: NSPoint, to b: NSPoint) -> NSRect {
+        let minX = min(a.x, b.x)
+        let minY = min(a.y, b.y)
+        let maxX = max(a.x, b.x)
+        let maxY = max(a.y, b.y)
+        return NSRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let pt = clampPoint(convert(event.locationInWindow, from: nil))
+        dragStart = pt
+        selectionRect = NSRect(origin: pt, size: .zero)
+        onSelectionStart?()
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = dragStart else { return }
+        let cur = clampPoint(convert(event.locationInWindow, from: nil))
+        selectionRect = normalizedRect(from: start, to: cur)
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let start = dragStart else { return }
+        let cur = clampPoint(convert(event.locationInWindow, from: nil))
+        let rawRect = normalizedRect(from: start, to: cur)
+        dragStart = nil
+
+        if rawRect.width >= 6.0 && rawRect.height >= 6.0 {
+            let x1 = max(bounds.minX, floor(rawRect.minX))
+            let y1 = max(bounds.minY, floor(rawRect.minY))
+            let x2 = min(bounds.maxX, ceil(rawRect.maxX))
+            let y2 = min(bounds.maxY, ceil(rawRect.maxY))
+            let snapped = NSRect(x: x1, y: y1, width: max(1.0, x2 - x1), height: max(1.0, y2 - y1))
+            selectionRect = snapped
+            needsDisplay = true
+            onSelectionComplete?(RegionOverlaySelection(snapshot: snapshot, viewSelectionRect: snapped))
+        } else {
+            selectionRect = nil
+            needsDisplay = true
+        }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        onCancel?()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { // Escape
+            onCancel?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+
+        // 1. Frozen desktop image
+        ctx.saveGState()
+        ctx.interpolationQuality = .none
+        ctx.draw(snapshot.cgImage, in: bounds)
+        ctx.restoreGState()
+
+        // 2. 35% dark scrim mask (cut out selection rectangle via even-odd fill)
+        ctx.saveGState()
+        ctx.setFillColor(Self.scrimColor.cgColor)
+        if let sel = selectionRect, sel.width >= 1.0 && sel.height >= 1.0 {
+            let maskPath = CGMutablePath()
+            maskPath.addRect(bounds)
+            maskPath.addRect(sel)
+            ctx.addPath(maskPath)
+            ctx.fillPath(using: .evenOdd)
+
+            // 3. Crisp 1.5pt #4176E6 selection border
+            ctx.setStrokeColor(Self.borderColor.cgColor)
+            ctx.setLineWidth(1.5)
+            ctx.stroke(sel.insetBy(dx: 0.75, dy: 0.75))
+
+            // 4. Subtle floating dimension pill (W × H px, tabular-nums)
+            let scaleX = bounds.width > 0 ? CGFloat(snapshot.cgImage.width) / bounds.width : snapshot.scaleFactor
+            let scaleY = bounds.height > 0 ? CGFloat(snapshot.cgImage.height) / bounds.height : snapshot.scaleFactor
+            let pxW = max(1, Int(round(sel.width * scaleX)))
+            let pxH = max(1, Int(round(sel.height * scaleY)))
+            let label = "\(pxW) × \(pxH) px"
+
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12.0, weight: .medium),
+                .foregroundColor: NSColor.white
+            ]
+            let attrStr = NSAttributedString(string: label, attributes: attrs)
+            let textSize = attrStr.size()
+            let padX: CGFloat = 9.0
+            let padY: CGFloat = 4.0
+            let pillW = ceil(textSize.width) + padX * 2.0
+            let pillH = ceil(textSize.height) + padY * 2.0
+
+            var pillX = sel.minX
+            if pillX + pillW > bounds.maxX - 8.0 {
+                pillX = max(bounds.minX + 8.0, bounds.maxX - pillW - 8.0)
+            }
+            var pillY = sel.maxY + 8.0
+            if pillY + pillH > bounds.maxY - 8.0 {
+                let belowY = sel.minY - pillH - 8.0
+                if belowY >= bounds.minY + 8.0 {
+                    pillY = belowY
+                } else {
+                    pillY = max(bounds.minY + 8.0, sel.maxY - pillH - 8.0)
+                }
+            }
+
+            let pillRect = NSRect(x: pillX, y: pillY, width: pillW, height: pillH)
+            let pillPath = CGPath(roundedRect: pillRect, cornerWidth: 6.0, cornerHeight: 6.0, transform: nil)
+            ctx.setFillColor(Self.pillBgColor.cgColor)
+            ctx.addPath(pillPath)
+            ctx.fillPath()
+            ctx.setStrokeColor(Self.pillStrokeColor.cgColor)
+            ctx.setLineWidth(1.0)
+            ctx.addPath(pillPath)
+            ctx.strokePath()
+
+            let textOrigin = NSPoint(
+                x: pillRect.minX + padX,
+                y: pillRect.minY + (pillH - textSize.height) / 2.0
+            )
+            attrStr.draw(at: textOrigin)
+        } else {
+            ctx.fill(bounds)
+        }
+        ctx.restoreGState()
+    }
+}
+
+final class RegionCaptureOverlaySession {
+    private var panels: [RegionOverlayPanel] = []
+    private var views: [RegionOverlayView] = []
+    private var localEventMonitor: Any? = nil
+    private var globalEventMonitor: Any? = nil
+    private var finished = false
+    private let completion: (RegionOverlaySelection?) -> Void
+
+    init(snapshots: [DisplayFreezeSnapshot], completion: @escaping (RegionOverlaySelection?) -> Void) {
+        self.completion = completion
+        present(snapshots: snapshots)
+    }
+
+    private func present(snapshots: [DisplayFreezeSnapshot]) {
+        NSCursor.crosshair.push()
+
+        var createdViews: [RegionOverlayView] = []
+        var panelUnderMouse: RegionOverlayPanel? = nil
+        let mouseLoc = NSEvent.mouseLocation
+
+        for snap in snapshots {
+            let panel = RegionOverlayPanel(
+                contentRect: snap.frame,
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false
+            )
+            panel.level = .screenSaver
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            panel.isOpaque = true
+            panel.hasShadow = false
+            panel.hidesOnDeactivate = false
+            panel.backgroundColor = .black
+            panel.ignoresMouseEvents = false
+            panel.acceptsMouseMovedEvents = true
+            panel.isReleasedWhenClosed = false
+
+            let overlayView = RegionOverlayView(
+                frame: NSRect(origin: .zero, size: snap.frame.size),
+                snapshot: snap
+            )
+            overlayView.autoresizingMask = [.width, .height]
+            overlayView.onSelectionStart = { [weak self, weak overlayView] in
+                guard let self = self else { return }
+                for v in self.views where v !== overlayView {
+                    v.clearSelection()
+                }
+            }
+            overlayView.onSelectionComplete = { [weak self] selection in
+                self?.finish(with: selection)
+            }
+            overlayView.onCancel = { [weak self] in
+                self?.finish(with: nil)
+            }
+
+            panel.contentView = overlayView
+            panel.setFrame(snap.frame, display: true)
+            panel.invalidateCursorRects(for: overlayView)
+            panels.append(panel)
+            createdViews.append(overlayView)
+
+            if NSMouseInRect(mouseLoc, snap.frame, false) {
+                panelUnderMouse = panel
+            }
+        }
+        self.views = createdViews
+
+        for panel in panels {
+            panel.orderFrontRegardless()
+        }
+        if let targetPanel = panelUnderMouse ?? panels.first {
+            targetPanel.makeKeyAndOrderFront(nil)
+            if let content = targetPanel.contentView {
+                targetPanel.makeFirstResponder(content)
+            }
+        }
+
+        localEventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .rightMouseDown]) { [weak self] event in
+            if event.type == .rightMouseDown {
+                self?.finish(with: nil)
+                return nil
+            }
+            if event.type == .keyDown && event.keyCode == 53 {
+                self?.finish(with: nil)
+                return nil
+            }
+            return event
+        }
+
+        globalEventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
+            if event.keyCode == 53 {
+                DispatchQueue.main.async {
+                    self?.finish(with: nil)
+                }
+            }
+        }
+    }
+
+    func cancel() {
+        finish(with: nil)
+    }
+
+    private func finish(with selection: RegionOverlaySelection?) {
+        guard !finished else { return }
+        finished = true
+
+        if let lm = localEventMonitor {
+            NSEvent.removeMonitor(lm)
+            localEventMonitor = nil
+        }
+        if let gm = globalEventMonitor {
+            NSEvent.removeMonitor(gm)
+            globalEventMonitor = nil
+        }
+        for panel in panels {
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
+        panels.removeAll()
+        views.removeAll()
+        NSCursor.pop()
+
+        completion(selection)
+    }
+}
+
 enum ScreenCaptureCollector {
+    private static let overlayLock = NSLock()
+    private static var activeOverlaySession: RegionCaptureOverlaySession? = nil
+
     private static func runScreencapture(arguments: [String], timeoutSeconds: TimeInterval) -> (terminated: Bool, exitCode: Int32, errorMessage: String?) {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -1586,6 +2060,135 @@ enum ScreenCaptureCollector {
         return (true, proc.terminationStatus, (errStr?.isEmpty == false) ? errStr : nil)
     }
 
+    private static func writeOptionalOutputPNG(_ pngData: Data, outputPath rawPath: String?) -> String? {
+        guard let raw = rawPath?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        let resolved = expandTilde(raw)
+        let url = URL(fileURLWithPath: resolved)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try pngData.write(to: url, options: .atomic)
+            return url.path
+        } catch {
+            return nil
+        }
+    }
+
+    private static func captureAllDisplayFreezeFrames() -> (snapshots: [DisplayFreezeSnapshot], primaryMaxY: CGFloat) {
+        struct DisplaySpec {
+            let displayIndex: Int
+            let frame: NSRect
+            let scaleFactor: CGFloat
+        }
+
+        let (specs, primaryMaxY): ([DisplaySpec], CGFloat) = runOnMainSync {
+            let screens = NSScreen.screens
+            let pMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+            let list = screens.map { scr in
+                DisplaySpec(
+                    displayIndex: activeDisplayIndex(for: scr),
+                    frame: scr.frame,
+                    scaleFactor: scr.backingScaleFactor
+                )
+            }
+            return (list, pMaxY)
+        }
+
+        guard !specs.isEmpty else { return ([], primaryMaxY) }
+
+        let group = DispatchGroup()
+        let collectLock = NSLock()
+        var results: [Int: DisplayFreezeSnapshot] = [:]
+        let parallelQueue = DispatchQueue(label: "com.deepseek.dsh.helper.freeze-capture", qos: .userInteractive, attributes: .concurrent)
+
+        for (idx, spec) in specs.enumerated() {
+            group.enter()
+            parallelQueue.async {
+                defer { group.leave() }
+                let tmpUrl = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("dsh-helper-freeze-\(spec.displayIndex)-\(UUID().uuidString).png")
+                defer { try? FileManager.default.removeItem(at: tmpUrl) }
+
+                let res = runScreencapture(
+                    arguments: ["-x", "-t", "png", "-D", "\(spec.displayIndex)", tmpUrl.path],
+                    timeoutSeconds: 10.0
+                )
+                guard res.terminated, res.exitCode == 0,
+                      let data = try? Data(contentsOf: tmpUrl), !data.isEmpty,
+                      let src = CGImageSourceCreateWithData(data as CFData, nil),
+                      let cgImg = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+                    return
+                }
+                let snap = DisplayFreezeSnapshot(
+                    displayIndex: spec.displayIndex,
+                    frame: spec.frame,
+                    scaleFactor: spec.scaleFactor,
+                    cgImage: cgImg
+                )
+                collectLock.lock()
+                results[idx] = snap
+                collectLock.unlock()
+            }
+        }
+
+        _ = group.wait(timeout: .now() + 12.0)
+        var ordered: [DisplayFreezeSnapshot] = []
+        for idx in 0..<specs.count {
+            if let snap = results[idx] {
+                ordered.append(snap)
+            }
+        }
+        return (ordered, primaryMaxY)
+    }
+
+    private static func captureRegionFallback(
+        maxDim: Int,
+        outputPath: String?
+    ) -> (status: Int, body: [String: Any]) {
+        let tmpUrl = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dsh-helper-capture-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: tmpUrl) }
+
+        let result = runScreencapture(
+            arguments: ["-i", "-x", "-t", "png", tmpUrl.path],
+            timeoutSeconds: 60.0
+        )
+        guard result.terminated else {
+            return (408, ["ok": false, "error": result.errorMessage ?? "Region capture timed out."])
+        }
+        guard result.exitCode == 0 else {
+            return (500, [
+                "ok": false,
+                "error": result.errorMessage ?? "Region capture failed with exit code \(result.exitCode)."
+            ])
+        }
+        guard FileManager.default.fileExists(atPath: tmpUrl.path),
+              let rawData = try? Data(contentsOf: tmpUrl), !rawData.isEmpty else {
+            return (200, ["ok": true, "cancelled": true])
+        }
+        guard let encoded = ImageCaptureHelper.encodeImageDataToPNG(
+            rawData,
+            maxDimension: maxDim,
+            preserveIfAlreadyPNG: true
+        ) else {
+            return (500, ["ok": false, "error": "Failed to decode or encode captured screenshot."])
+        }
+        var resp: [String: Any] = [
+            "ok": true,
+            "cancelled": false,
+            "dataUrl": encoded.dataUrl,
+            "mimeType": encoded.mimeType,
+            "width": encoded.width,
+            "height": encoded.height,
+            "byteLength": encoded.byteLength
+        ]
+        if let writtenPath = writeOptionalOutputPNG(encoded.pngData, outputPath: outputPath) {
+            resp["path"] = writtenPath
+        }
+        return (200, resp)
+    }
+
     static func capture(params: [String: Any]) -> (status: Int, body: [String: Any]) {
         let mode = (params["mode"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "screen"
         guard mode == "screen" || mode == "region" else {
@@ -1605,16 +2208,22 @@ enum ScreenCaptureCollector {
         }
 
         let maxDim = Int(numberValue(params["maxDimension"]) ?? 1920)
-        let tmpUrl = FileManager.default.temporaryDirectory
-            .appendingPathComponent("dsh-helper-capture-\(UUID().uuidString).png")
-        defer {
-            try? FileManager.default.removeItem(at: tmpUrl)
-        }
+        let outputPath = params["outputPath"] as? String
 
         if mode == "screen" {
-            let displayIndex = runOnMainSync {
-                activeDisplayIndex(for: screenContainingMouse())
+            let tmpUrl = FileManager.default.temporaryDirectory
+                .appendingPathComponent("dsh-helper-capture-\(UUID().uuidString).png")
+            defer { try? FileManager.default.removeItem(at: tmpUrl) }
+
+            let (displayIndex, screenFrame, scaleFactor, primaryMaxY): (Int, NSRect, CGFloat, CGFloat) = runOnMainSync {
+                let scr = screenContainingMouse() ?? NSScreen.main ?? NSScreen.screens.first
+                let idx = activeDisplayIndex(for: scr)
+                let frm = scr?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+                let scale = scr?.backingScaleFactor ?? 2.0
+                let pMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+                return (idx, frm, scale, pMaxY)
             }
+
             let result = runScreencapture(
                 arguments: ["-x", "-t", "png", "-D", "\(displayIndex)", tmpUrl.path],
                 timeoutSeconds: 15.0
@@ -1628,53 +2237,374 @@ enum ScreenCaptureCollector {
                     "error": result.errorMessage ?? "Screen capture failed with exit code \(result.exitCode)."
                 ])
             }
-        } else {
-            let result = runScreencapture(
-                arguments: ["-i", "-x", "-t", "png", tmpUrl.path],
-                timeoutSeconds: 60.0
+            guard let rawData = try? Data(contentsOf: tmpUrl), !rawData.isEmpty else {
+                return (500, ["ok": false, "error": "Captured screenshot file is empty or missing."])
+            }
+            guard let encoded = ImageCaptureHelper.encodeImageDataToPNG(
+                rawData,
+                maxDimension: maxDim,
+                preserveIfAlreadyPNG: true
+            ) else {
+                return (500, ["ok": false, "error": "Failed to decode or encode captured screenshot."])
+            }
+
+            let regionInfo = ScreenCoordinateConverter.regionInfo(
+                cocoaSelectionRect: screenFrame,
+                screenCocoaFrame: screenFrame,
+                scaleFactor: scaleFactor,
+                primaryMaxY: primaryMaxY
             )
-            guard result.terminated else {
-                return (408, ["ok": false, "error": result.errorMessage ?? "Region capture timed out."])
+            var resp: [String: Any] = [
+                "ok": true,
+                "cancelled": false,
+                "dataUrl": encoded.dataUrl,
+                "mimeType": encoded.mimeType,
+                "width": encoded.width,
+                "height": encoded.height,
+                "byteLength": encoded.byteLength,
+                "region": regionInfo.toDict()
+            ]
+            if let writtenPath = writeOptionalOutputPNG(encoded.pngData, outputPath: outputPath) {
+                resp["path"] = writtenPath
             }
-            if result.exitCode == 0 {
-                if !FileManager.default.fileExists(atPath: tmpUrl.path) {
-                    return (200, ["ok": true, "cancelled": true])
-                }
-                if let attrs = try? FileManager.default.attributesOfItem(atPath: tmpUrl.path),
-                   let size = attrs[.size] as? NSNumber,
-                   size.intValue == 0 {
-                    return (200, ["ok": true, "cancelled": true])
-                }
-            } else {
-                return (500, [
-                    "ok": false,
-                    "error": result.errorMessage ?? "Region capture failed with exit code \(result.exitCode)."
-                ])
+            return (200, resp)
+        }
+
+        // mode == "region": native freeze-frame multi-display selection overlay
+        let (snapshots, primaryMaxY) = captureAllDisplayFreezeFrames()
+        guard !snapshots.isEmpty else {
+            // Fallback ONLY if freeze-frame capture fails
+            return captureRegionFallback(maxDim: maxDim, outputPath: outputPath)
+        }
+
+        // Cancel any lingering previous overlay session before opening a new one
+        overlayLock.lock()
+        let prevSession = activeOverlaySession
+        activeOverlaySession = nil
+        overlayLock.unlock()
+        if let prev = prevSession {
+            DispatchQueue.main.async {
+                prev.cancel()
             }
         }
 
-        guard let rawData = try? Data(contentsOf: tmpUrl), !rawData.isEmpty else {
-            if mode == "region" {
-                return (200, ["ok": true, "cancelled": true])
+        let sem = DispatchSemaphore(value: 0)
+        var pickedSelection: RegionOverlaySelection? = nil
+        var createdSession: RegionCaptureOverlaySession? = nil
+
+        DispatchQueue.main.async {
+            let session = RegionCaptureOverlaySession(snapshots: snapshots) { sel in
+                pickedSelection = sel
+                overlayLock.lock()
+                if activeOverlaySession === createdSession {
+                    activeOverlaySession = nil
+                }
+                overlayLock.unlock()
+                sem.signal()
             }
-            return (500, ["ok": false, "error": "Captured screenshot file is empty or missing."])
+            createdSession = session
+            overlayLock.lock()
+            activeOverlaySession = session
+            overlayLock.unlock()
         }
 
-        guard let encoded = ImageCaptureHelper.encodeImageDataToPNG(
-            rawData,
-            maxDimension: maxDim,
-            preserveIfAlreadyPNG: true
+        let waitResult = sem.wait(timeout: .now() + 180.0)
+        if waitResult == .timedOut {
+            DispatchQueue.main.async {
+                createdSession?.cancel()
+            }
+            return (408, ["ok": false, "error": "Region capture timed out."])
+        }
+
+        guard let selection = pickedSelection else {
+            return (200, ["ok": true, "cancelled": true])
+        }
+
+        guard let cropped = ImageCaptureHelper.cropDisplayCGImage(
+            selection.snapshot.cgImage,
+            viewSelectionRect: selection.viewSelectionRect,
+            viewBoundsSize: selection.snapshot.frame.size
         ) else {
-            return (500, ["ok": false, "error": "Failed to decode or encode captured screenshot."])
+            return (500, ["ok": false, "error": "Failed to crop captured region."])
         }
 
-        return (200, [
+        let effectiveMaxDim = (outputPath != nil && params["maxDimension"] == nil) ? 8192 : maxDim
+        guard let encoded = ImageCaptureHelper.encodeCGImageToPNG(cropped, maxDimension: effectiveMaxDim) else {
+            return (500, ["ok": false, "error": "Failed to encode cropped region as PNG."])
+        }
+
+        let globalCocoaRect = NSRect(
+            x: selection.snapshot.frame.origin.x + selection.viewSelectionRect.origin.x,
+            y: selection.snapshot.frame.origin.y + selection.viewSelectionRect.origin.y,
+            width: selection.viewSelectionRect.size.width,
+            height: selection.viewSelectionRect.size.height
+        )
+        let regionInfo = ScreenCoordinateConverter.regionInfo(
+            cocoaSelectionRect: globalCocoaRect,
+            screenCocoaFrame: selection.snapshot.frame,
+            scaleFactor: selection.snapshot.scaleFactor,
+            primaryMaxY: primaryMaxY
+        )
+
+        var resp: [String: Any] = [
             "ok": true,
+            "cancelled": false,
             "dataUrl": encoded.dataUrl,
             "mimeType": encoded.mimeType,
             "width": encoded.width,
             "height": encoded.height,
-            "byteLength": encoded.byteLength
+            "byteLength": encoded.byteLength,
+            "region": regionInfo.toDict()
+        ]
+        if let writtenPath = writeOptionalOutputPNG(encoded.pngData, outputPath: outputPath) {
+            resp["path"] = writtenPath
+        }
+        return (200, resp)
+    }
+}
+
+// MARK: - Native Apple Vision OCR (VNRecognizeTextRequest)
+
+enum AppleVisionOcrEngine {
+    private static let ocrQueue = DispatchQueue(
+        label: "com.deepseek.dsh.helper.apple-vision-ocr",
+        qos: .userInitiated,
+        attributes: .concurrent
+    )
+
+    private struct LineItem {
+        let text: String
+        let confidence: Double
+        let x: Double
+        let y: Double
+        let w: Double
+        let h: Double
+        var midY: Double { y + h * 0.5 }
+    }
+
+    private static func decodeImage(params: [String: Any]) -> (cgImage: CGImage?, orientation: CGImagePropertyOrientation, status: Int, error: String?) {
+        var imageData: Data? = nil
+
+        if let rawPath = params["filePath"] as? String, !rawPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let path = expandTilde(rawPath.trimmingCharacters(in: .whitespacesAndNewlines))
+            guard FileManager.default.fileExists(atPath: path) else {
+                return (nil, .up, 404, "Image file not found: \(path)")
+            }
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), !data.isEmpty else {
+                return (nil, .up, 400, "Failed to read image file: \(path)")
+            }
+            imageData = data
+        } else if let rawDataUrl = params["dataUrl"] as? String, !rawDataUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let trimmed = rawDataUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+            let b64Part: String
+            if trimmed.lowercased().hasPrefix("data:"), let commaIdx = trimmed.firstIndex(of: ",") {
+                b64Part = String(trimmed[trimmed.index(after: commaIdx)...])
+            } else {
+                b64Part = trimmed
+            }
+            guard let decoded = Data(base64Encoded: b64Part, options: .ignoreUnknownCharacters), !decoded.isEmpty else {
+                return (nil, .up, 400, "Invalid base64 data in dataUrl")
+            }
+            imageData = decoded
+        } else if let rawB64 = params["base64"] as? String, !rawB64.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let trimmed = rawB64.trimmingCharacters(in: .whitespacesAndNewlines)
+            let b64Part: String
+            if trimmed.lowercased().hasPrefix("data:"), let commaIdx = trimmed.firstIndex(of: ",") {
+                b64Part = String(trimmed[trimmed.index(after: commaIdx)...])
+            } else {
+                b64Part = trimmed
+            }
+            guard let decoded = Data(base64Encoded: b64Part, options: .ignoreUnknownCharacters), !decoded.isEmpty else {
+                return (nil, .up, 400, "Invalid base64 image data")
+            }
+            imageData = decoded
+        } else {
+            return (nil, .up, 400, "filePath, base64, or dataUrl is required")
+        }
+
+        guard let data = imageData,
+              let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+            return (nil, .up, 400, "Unsupported or corrupted image data")
+        }
+
+        var orientation: CGImagePropertyOrientation = .up
+        if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+           let rawOri = props[kCGImagePropertyOrientation] as? UInt32,
+           let parsedOri = CGImagePropertyOrientation(rawValue: rawOri) {
+            orientation = parsedOri
+        }
+
+        return (cgImage, orientation, 200, nil)
+    }
+
+    static func recognize(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        let decoded = decodeImage(params: params)
+        guard let cgImage = decoded.cgImage else {
+            return (decoded.status, ["ok": false, "error": decoded.error ?? "Failed to load image"])
+        }
+
+        let languages = (params["languages"] as? [String])?.map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }.filter { !$0.isEmpty }
+        let levelStr = (params["recognitionLevel"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "accurate"
+        let usesCorrection = (params["usesLanguageCorrection"] as? Bool) ?? true
+
+        return recognizeCGImage(
+            cgImage,
+            orientation: decoded.orientation,
+            languages: languages,
+            recognitionLevel: levelStr,
+            usesLanguageCorrection: usesCorrection
+        )
+    }
+
+    static func recognizeCGImage(
+        _ cgImage: CGImage,
+        orientation: CGImagePropertyOrientation = .up,
+        languages: [String]? = nil,
+        recognitionLevel: String = "accurate",
+        usesLanguageCorrection: Bool = true
+    ) -> (status: Int, body: [String: Any]) {
+        let startNs = DispatchTime.now().uptimeNanoseconds
+
+        let sem = DispatchSemaphore(value: 0)
+        var observations: [VNRecognizedTextObservation] = []
+        var visionError: Error? = nil
+
+        ocrQueue.async {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = (recognitionLevel == "fast") ? .fast : .accurate
+            request.usesLanguageCorrection = usesLanguageCorrection
+            if let langs = languages, !langs.isEmpty {
+                request.recognitionLanguages = langs
+            } else {
+                request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
+            }
+            if #available(macOS 13.0, *) {
+                request.automaticallyDetectsLanguage = true
+            }
+
+            let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
+            do {
+                try handler.perform([request])
+                observations = request.results ?? []
+            } catch {
+                visionError = error
+            }
+            sem.signal()
+        }
+
+        let waitRes = sem.wait(timeout: .now() + 45.0)
+        if waitRes == .timedOut {
+            return (408, [
+                "ok": false,
+                "engine": "apple-vision",
+                "error": "Apple Vision OCR timed out"
+            ])
+        }
+
+        if let err = visionError {
+            return (500, [
+                "ok": false,
+                "engine": "apple-vision",
+                "error": "Apple Vision OCR failed: \(err.localizedDescription)"
+            ])
+        }
+
+        var items: [LineItem] = []
+        items.reserveCapacity(observations.count)
+        for obs in observations {
+            guard let candidate = obs.topCandidates(1).first else { continue }
+            let trimmed = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let bbox = obs.boundingBox
+            let tlX = max(0.0, min(1.0, Double(bbox.origin.x)))
+            let tlY = max(0.0, min(1.0, 1.0 - Double(bbox.origin.y + bbox.size.height)))
+            let tlW = max(0.0, min(1.0 - tlX, Double(bbox.size.width)))
+            let tlH = max(0.0, min(1.0 - tlY, Double(bbox.size.height)))
+            items.append(LineItem(
+                text: trimmed,
+                confidence: Double(candidate.confidence),
+                x: tlX,
+                y: tlY,
+                w: tlW,
+                h: tlH
+            ))
+        }
+
+        // Natural reading order: top-to-bottom rows grouped by vertical overlap, then left-to-right
+        items.sort { a, b in
+            if abs(a.midY - b.midY) > 0.0001 {
+                return a.midY < b.midY
+            }
+            return a.x < b.x
+        }
+
+        var rows: [[LineItem]] = []
+        for item in items {
+            var placed = false
+            if !rows.isEmpty {
+                let lastIdx = rows.count - 1
+                let row = rows[lastIdx]
+                let rowMinY = row.map { $0.y }.min() ?? item.y
+                let rowMaxY = row.map { $0.y + $0.h }.max() ?? (item.y + item.h)
+                let rowAvgMidY = row.map { $0.midY }.reduce(0.0, +) / Double(row.count)
+                let rowAvgH = row.map { $0.h }.reduce(0.0, +) / Double(row.count)
+
+                let overlap = min(rowMaxY, item.y + item.h) - max(rowMinY, item.y)
+                let minH = max(0.001, min(rowMaxY - rowMinY, item.h))
+                let sameRow = (overlap >= minH * 0.45) || (abs(item.midY - rowAvgMidY) <= max(rowAvgH, item.h) * 0.5)
+                if sameRow {
+                    rows[lastIdx].append(item)
+                    placed = true
+                }
+            }
+            if !placed {
+                rows.append([item])
+            }
+        }
+
+        var rowTexts: [String] = []
+        var linesArray: [[String: Any]] = []
+        rowTexts.reserveCapacity(rows.count)
+        linesArray.reserveCapacity(items.count)
+
+        for var row in rows {
+            row.sort { $0.x < $1.x }
+            var lineStr = ""
+            for (idx, seg) in row.enumerated() {
+                if idx > 0 {
+                    let prev = row[idx - 1]
+                    let gap = seg.x - (prev.x + prev.w)
+                    let refH = max(0.005, max(prev.h, seg.h))
+                    lineStr += (gap > refH * 1.8) ? "\t" : " "
+                }
+                lineStr += seg.text
+
+                linesArray.append([
+                    "text": seg.text,
+                    "confidence": round(seg.confidence * 10000.0) / 10000.0,
+                    "box": [
+                        "x": round(seg.x * 10000.0) / 10000.0,
+                        "y": round(seg.y * 10000.0) / 10000.0,
+                        "w": round(seg.w * 10000.0) / 10000.0,
+                        "h": round(seg.h * 10000.0) / 10000.0
+                    ]
+                ])
+            }
+            rowTexts.append(lineStr)
+        }
+
+        let fullText = rowTexts.joined(separator: "\n")
+        let elapsedMs = Int((DispatchTime.now().uptimeNanoseconds - startNs) / 1_000_000)
+
+        return (200, [
+            "ok": true,
+            "engine": "apple-vision",
+            "text": fullText,
+            "lines": linesArray,
+            "durationMs": elapsedMs
         ])
     }
 }
@@ -2049,6 +2979,20 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
     static let spotlightMinHeight: CGFloat = 56
     static let spotlightCornerRadius: CGFloat = 14
 
+    static func normalizeWindowId(_ raw: Any?) -> String {
+        if let s = raw as? String {
+            let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        return "main"
+    }
+
+    static func panelKey(appId: String, windowId: String) -> String {
+        return "\(appId)::\(windowId)"
+    }
+
     static func minSize(for mode: String) -> NSSize {
         if mode == "capsule" {
             return NSSize(width: capsuleMinWidth, height: capsuleMinHeight)
@@ -2057,6 +3001,21 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             return NSSize(width: spotlightMinWidth, height: spotlightMinHeight)
         }
         return NSSize(width: panelMinWidth, height: panelMinHeight)
+    }
+
+    static func effectiveMinSize(
+        for mode: String,
+        customMinWidth: CGFloat? = nil,
+        customMinHeight: CGFloat? = nil
+    ) -> NSSize {
+        let base = minSize(for: mode)
+        let w = customMinWidth.map { max(40.0, $0) } ?? base.width
+        let h = customMinHeight.map { max(40.0, $0) } ?? base.height
+        return NSSize(width: w, height: h)
+    }
+
+    static func clampOpacity(_ raw: Double) -> CGFloat {
+        return CGFloat(max(0.2, min(1.0, raw)))
     }
 
     static func computeSpotlightFrame(width: CGFloat, height: CGFloat, visibleFrame visible: NSRect) -> NSRect {
@@ -2078,19 +3037,55 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         )
     }
 
-    static func computeClampedFrame(_ frame: NSRect, visibleFrame visible: NSRect, mode: String) -> NSRect {
-        let minSz = minSize(for: mode)
-        let maxW = max(minSz.width, visible.width - 16)
-        let maxH = max(minSz.height, visible.height - 16)
+    static func computeClampedFrame(
+        _ frame: NSRect,
+        visibleFrame visible: NSRect,
+        mode: String,
+        minSize overrideMin: NSSize? = nil,
+        margin: CGFloat = 8
+    ) -> NSRect {
+        let minSz = overrideMin ?? minSize(for: mode)
+        let inset = max(0, margin)
+        let maxW = max(minSz.width, visible.width - inset * 2.0)
+        let maxH = max(minSz.height, visible.height - inset * 2.0)
         let w = min(maxW, max(minSz.width, frame.size.width))
         let h = min(maxH, max(minSz.height, frame.size.height))
-        let minX = visible.minX + 8
-        let maxX = max(minX, visible.maxX - w - 8)
-        let minY = visible.minY + 8
-        let maxY = max(minY, visible.maxY - h - 8)
+        let minX = visible.minX + inset
+        let maxX = max(minX, visible.maxX - w - inset)
+        let minY = visible.minY + inset
+        let maxY = max(minY, visible.maxY - h - inset)
         let x = max(minX, min(frame.origin.x, maxX))
         let y = max(minY, min(frame.origin.y, maxY))
         return NSRect(x: x, y: y, width: w, height: h)
+    }
+
+    static func computePositionedFrame(
+        topLeftX: CGFloat,
+        topLeftY: CGFloat,
+        width: CGFloat,
+        height: CGFloat,
+        primaryMaxY: CGFloat,
+        screenFrames: [(frame: NSRect, visibleFrame: NSRect)],
+        mode: String,
+        minSize overrideMin: NSSize? = nil,
+        margin: CGFloat = 0
+    ) -> NSRect {
+        let minSz = overrideMin ?? minSize(for: mode)
+        let targetW = max(minSz.width, width)
+        let targetH = max(minSz.height, height)
+        let desiredCocoa = ScreenCoordinateConverter.topLeftToCocoa(
+            NSRect(x: topLeftX, y: topLeftY, width: targetW, height: targetH),
+            primaryMaxY: primaryMaxY
+        )
+        let visible = ScreenCoordinateConverter.bestVisibleFrame(for: desiredCocoa, screenFrames: screenFrames)
+            ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        return computeClampedFrame(
+            desiredCocoa,
+            visibleFrame: visible,
+            mode: mode,
+            minSize: minSz,
+            margin: margin
+        )
     }
 
     static func computeResizedFrame(
@@ -2099,9 +3094,10 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         height: CGFloat,
         visibleFrame visible: NSRect,
         mode: String,
-        anchor: String
+        anchor: String,
+        minSize overrideMin: NSSize? = nil
     ) -> NSRect {
-        let minSz = minSize(for: mode)
+        let minSz = overrideMin ?? minSize(for: mode)
         let maxW = max(minSz.width, visible.width - 16)
         let maxH = max(minSz.height, visible.height - 16)
         let targetW = min(maxW, max(minSz.width, width))
@@ -2121,12 +3117,15 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         return computeClampedFrame(
             NSRect(x: rawX, y: rawY, width: targetW, height: targetH),
             visibleFrame: visible,
-            mode: mode
+            mode: mode,
+            minSize: minSz
         )
     }
 
     private final class PanelEntry {
+        let key: String
         let appId: String
+        let windowId: String
         let panel: FloatingNSPanel
         let containerView: FloatingContainerView
         let webView: DragAwareWKWebView
@@ -2138,10 +3137,15 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         var resizable: Bool
         var focus: Bool
         var hideOnBlur: Bool
+        var customMinWidth: CGFloat?
+        var customMinHeight: CGFloat?
+        var opacity: CGFloat
         var lastFocusedAt: Date?
 
         init(
+            key: String,
             appId: String,
+            windowId: String,
             panel: FloatingNSPanel,
             containerView: FloatingContainerView,
             webView: DragAwareWKWebView,
@@ -2152,9 +3156,14 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             alwaysOnTop: Bool,
             resizable: Bool,
             focus: Bool,
-            hideOnBlur: Bool
+            hideOnBlur: Bool,
+            customMinWidth: CGFloat?,
+            customMinHeight: CGFloat?,
+            opacity: CGFloat
         ) {
+            self.key = key
             self.appId = appId
+            self.windowId = windowId
             self.panel = panel
             self.containerView = containerView
             self.webView = webView
@@ -2166,13 +3175,24 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             self.resizable = resizable
             self.focus = focus
             self.hideOnBlur = hideOnBlur
+            self.customMinWidth = customMinWidth
+            self.customMinHeight = customMinHeight
+            self.opacity = opacity
             self.lastFocusedAt = nil
+        }
+
+        func effectiveMinSize() -> NSSize {
+            return FloatingPanelManager.effectiveMinSize(
+                for: mode,
+                customMinWidth: customMinWidth,
+                customMinHeight: customMinHeight
+            )
         }
     }
 
     private var panels: [String: PanelEntry] = [:]
-    private var appIdByWebView: [ObjectIdentifier: String] = [:]
-    var onPanelClosed: ((String) -> Void)?
+    private var keyByWebView: [ObjectIdentifier: String] = [:]
+    var onPanelClosed: ((String, String) -> Void)?
 
     private func resolveAppearance(params: [String: Any], url: URL?) -> NSAppearance? {
         var themeStr = (params["theme"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -2191,8 +3211,9 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         }
     }
 
-    func buildInjectedScript(appId: String, mode: String) -> String {
+    func buildInjectedScript(appId: String, windowId: String = "main", mode: String) -> String {
         let appIdJson = jsonStringify(appId)
+        let windowIdJson = jsonStringify(windowId)
         let modeJson = jsonStringify(mode)
         return """
         (function() {
@@ -2391,6 +3412,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
           window.dshFloating = {
             __injected: true,
             appId: \(appIdJson),
+            windowId: \(windowIdJson),
             mode: \(modeJson),
             resize: function(w, h, opts) {
               var payload = Object.assign({ width: Number(w), height: Number(h) }, opts || {});
@@ -2401,6 +3423,9 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             },
             setPosition: function(x, y) {
               return invoke('setPosition', { x: Number(x), y: Number(y) });
+            },
+            setOpacity: function(opacity) {
+              return invoke('setOpacity', { opacity: Number(opacity) });
             },
             startDrag: function() {
               return invoke('startDrag', {});
@@ -2447,6 +3472,9 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             return (400, ["ok": false, "error": "valid url is required"])
         }
 
+        let windowId = FloatingPanelManager.normalizeWindowId(params["windowId"])
+        let key = FloatingPanelManager.panelKey(appId: appId, windowId: windowId)
+
         let mode = normalizeMode(params["mode"])
         let title = (params["title"] as? String) ?? appId
         let alwaysOnTop = (params["alwaysOnTop"] as? Bool) ?? true
@@ -2455,8 +3483,15 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         let focus = (params["focus"] as? Bool) ?? (mode == "spotlight")
         let centerOnMouseScreen = (params["centerOnMouseScreen"] as? Bool) ?? (mode == "spotlight")
         let hideOnBlur = (params["hideOnBlur"] as? Bool) ?? false
+        let customMinW = numberValue(params["minWidth"]).map { CGFloat(max(40.0, $0)) }
+        let customMinH = numberValue(params["minHeight"]).map { CGFloat(max(40.0, $0)) }
+        let opacity = numberValue(params["opacity"]).map { FloatingPanelManager.clampOpacity($0) }
 
-        let minSz = FloatingPanelManager.minSize(for: mode)
+        let minSz = FloatingPanelManager.effectiveMinSize(
+            for: mode,
+            customMinWidth: customMinW,
+            customMinHeight: customMinH
+        )
         let defaultW: Double
         let defaultH: Double
         switch mode {
@@ -2477,8 +3512,10 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             ? (screenContainingMouse() ?? NSScreen.main)
             : NSScreen.main
         let screenFrame = targetScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let primaryMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+        let liveScreens = ScreenCoordinateConverter.liveScreenFrames()
 
-        if let existing = panels[appId] {
+        if let existing = panels[key] {
             let modeChanged = existing.mode != mode
             existing.title = title
             existing.mode = mode
@@ -2487,10 +3524,17 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             existing.resizable = resizable
             existing.focus = focus
             existing.hideOnBlur = hideOnBlur
+            if customMinW != nil { existing.customMinWidth = customMinW }
+            if customMinH != nil { existing.customMinHeight = customMinH }
+            if let op = opacity {
+                existing.opacity = op
+                existing.panel.alphaValue = op
+            }
+            let effectiveMin = existing.effectiveMinSize()
             existing.panel.title = title
             existing.panel.level = alwaysOnTop ? .floating : .normal
             existing.panel.isMovable = movable
-            existing.panel.minSize = minSz
+            existing.panel.minSize = effectiveMin
             if let appearance = resolveAppearance(params: params, url: targetURL) {
                 existing.panel.appearance = appearance
             }
@@ -2512,9 +3556,9 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             }
 
             if centerOnMouseScreen && params["x"] == nil && params["y"] == nil {
-                let targetW = numberValue(params["width"]).map { CGFloat(max(Double(minSz.width), $0)) }
+                let targetW = numberValue(params["width"]).map { CGFloat(max(Double(effectiveMin.width), $0)) }
                     ?? (modeChanged ? width : existing.panel.frame.size.width)
-                let targetH = numberValue(params["height"]).map { CGFloat(max(Double(minSz.height), $0)) }
+                let targetH = numberValue(params["height"]).map { CGFloat(max(Double(effectiveMin.height), $0)) }
                     ?? (modeChanged ? height : existing.panel.frame.size.height)
                 let nextRect = FloatingPanelManager.computeSpotlightFrame(
                     width: targetW,
@@ -2523,24 +3567,26 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                 )
                 existing.panel.setFrame(nextRect, display: true)
             } else if params["width"] != nil || params["height"] != nil || params["x"] != nil || params["y"] != nil {
-                var frame = existing.panel.frame
-                let targetW = numberValue(params["width"]).map { CGFloat(max(Double(minSz.width), $0)) } ?? frame.size.width
-                let targetH = numberValue(params["height"]).map { CGFloat(max(Double(minSz.height), $0)) } ?? frame.size.height
-                if let x = numberValue(params["x"]) {
-                    frame.origin.x = CGFloat(x)
-                } else if mode == "capsule" || mode == "spotlight" {
-                    frame.origin.x = frame.midX - targetW / 2.0
-                }
-                if let y = numberValue(params["y"]) {
-                    frame.origin.y = CGFloat(y)
-                } else {
-                    frame.origin.y = frame.maxY - targetH
-                }
-                frame.size = NSSize(width: targetW, height: targetH)
-                existing.panel.setFrame(
-                    clampFrame(frame, to: existing.panel.screen ?? NSScreen.main, mode: mode),
-                    display: true
+                let curTL = ScreenCoordinateConverter.cocoaToTopLeft(existing.panel.frame, primaryMaxY: primaryMaxY)
+                let targetW = numberValue(params["width"]).map { CGFloat(max(Double(effectiveMin.width), $0)) } ?? curTL.size.width
+                let targetH = numberValue(params["height"]).map { CGFloat(max(Double(effectiveMin.height), $0)) } ?? curTL.size.height
+                let hasExplicitPos = params["x"] != nil || params["y"] != nil
+                let nextX = numberValue(params["x"]).map { CGFloat($0) }
+                    ?? ((mode == "capsule" || mode == "spotlight") ? (curTL.midX - targetW / 2.0) : curTL.origin.x)
+                let nextY = numberValue(params["y"]).map { CGFloat($0) } ?? curTL.origin.y
+
+                let nextRect = FloatingPanelManager.computePositionedFrame(
+                    topLeftX: nextX,
+                    topLeftY: nextY,
+                    width: targetW,
+                    height: targetH,
+                    primaryMaxY: primaryMaxY,
+                    screenFrames: liveScreens,
+                    mode: mode,
+                    minSize: effectiveMin,
+                    margin: hasExplicitPos ? 0 : 8
                 )
+                existing.panel.setFrame(nextRect, display: true)
             }
 
             if existing.url != urlStr {
@@ -2555,7 +3601,18 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                 existing.panel.orderFrontRegardless()
             }
             existing.panel.invalidateShadow()
-            return (200, ["ok": true, "visible": true, "appId": appId])
+            let finalTL = ScreenCoordinateConverter.cocoaToTopLeft(existing.panel.frame, primaryMaxY: primaryMaxY)
+            return (200, [
+                "ok": true,
+                "visible": true,
+                "appId": appId,
+                "windowId": windowId,
+                "key": key,
+                "x": Int(round(finalTL.origin.x)),
+                "y": Int(round(finalTL.origin.y)),
+                "width": Int(round(finalTL.size.width)),
+                "height": Int(round(finalTL.size.height))
+            ])
         }
 
         // Compute initial rect
@@ -2566,6 +3623,28 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                 height: height,
                 visibleFrame: screenFrame
             )
+        } else if params["x"] != nil || params["y"] != nil {
+            let screenTL = ScreenCoordinateConverter.cocoaToTopLeft(screenFrame, primaryMaxY: primaryMaxY)
+            let defaultTopLeftX: CGFloat = (mode == "capsule")
+                ? (screenTL.midX - width / 2.0)
+                : (screenTL.maxX - width - 24.0)
+            let defaultTopLeftY: CGFloat = (mode == "capsule")
+                ? (screenTL.minY + 20.0)
+                : (screenTL.minY + 48.0)
+
+            let targetX = CGFloat(numberValue(params["x"]) ?? Double(defaultTopLeftX))
+            let targetY = CGFloat(numberValue(params["y"]) ?? Double(defaultTopLeftY))
+            initialRect = FloatingPanelManager.computePositionedFrame(
+                topLeftX: targetX,
+                topLeftY: targetY,
+                width: width,
+                height: height,
+                primaryMaxY: primaryMaxY,
+                screenFrames: liveScreens,
+                mode: mode,
+                minSize: minSz,
+                margin: 0
+            )
         } else {
             let defaultX: CGFloat = (mode == "capsule")
                 ? (screenFrame.midX - width / 2.0)
@@ -2574,12 +3653,11 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                 ? (screenFrame.maxY - height - 20.0)
                 : (screenFrame.maxY - height - 48.0)
 
-            let originX = CGFloat(numberValue(params["x"]) ?? Double(defaultX))
-            let originY = CGFloat(numberValue(params["y"]) ?? Double(defaultY))
             initialRect = clampFrame(
-                NSRect(x: originX, y: originY, width: width, height: height),
+                NSRect(x: defaultX, y: defaultY, width: width, height: height),
                 to: targetScreen,
-                mode: mode
+                mode: mode,
+                minSize: minSz
             )
         }
 
@@ -2591,6 +3669,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             styleMask.insert(.resizable)
         }
 
+        let initialOpacity = opacity ?? 1.0
         let panel = FloatingNSPanel(
             contentRect: initialRect,
             styleMask: styleMask,
@@ -2604,6 +3683,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         panel.hidesOnDeactivate = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        panel.alphaValue = initialOpacity
         panel.hasShadow = true
         panel.isMovable = movable
         panel.isMovableByWindowBackground = false
@@ -2616,7 +3696,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
 
         let ucc = WKUserContentController()
         let script = WKUserScript(
-            source: buildInjectedScript(appId: appId, mode: mode),
+            source: buildInjectedScript(appId: appId, windowId: windowId, mode: mode),
             injectionTime: .atDocumentStart,
             forMainFrameOnly: false
         )
@@ -2657,7 +3737,9 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         webView.load(URLRequest(url: targetURL))
 
         let entry = PanelEntry(
+            key: key,
             appId: appId,
+            windowId: windowId,
             panel: panel,
             containerView: containerView,
             webView: webView,
@@ -2668,10 +3750,13 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             alwaysOnTop: alwaysOnTop,
             resizable: resizable,
             focus: focus,
-            hideOnBlur: hideOnBlur
+            hideOnBlur: hideOnBlur,
+            customMinWidth: customMinW,
+            customMinHeight: customMinH,
+            opacity: initialOpacity
         )
-        panels[appId] = entry
-        appIdByWebView[ObjectIdentifier(webView)] = appId
+        panels[key] = entry
+        keyByWebView[ObjectIdentifier(webView)] = key
 
         if focus {
             entry.lastFocusedAt = Date()
@@ -2680,7 +3765,18 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             panel.orderFrontRegardless()
         }
         panel.invalidateShadow()
-        return (200, ["ok": true, "visible": true, "appId": appId])
+        let finalTL = ScreenCoordinateConverter.cocoaToTopLeft(panel.frame, primaryMaxY: primaryMaxY)
+        return (200, [
+            "ok": true,
+            "visible": true,
+            "appId": appId,
+            "windowId": windowId,
+            "key": key,
+            "x": Int(round(finalTL.origin.x)),
+            "y": Int(round(finalTL.origin.y)),
+            "width": Int(round(finalTL.size.width)),
+            "height": Int(round(finalTL.size.height))
+        ])
     }
 
     /// Must be called on the main thread.
@@ -2688,23 +3784,37 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         guard let appId = params["appId"] as? String, !appId.isEmpty else {
             return (400, ["ok": false, "error": "appId is required"])
         }
+        let windowId = FloatingPanelManager.normalizeWindowId(params["windowId"])
+        let key = FloatingPanelManager.panelKey(appId: appId, windowId: windowId)
 
-        if let existing = panels[appId] {
+        if let existing = panels[key] {
             if existing.panel.isVisible {
                 existing.panel.orderOut(nil)
-                onPanelClosed?(appId)
-                return (200, ["ok": true, "visible": false, "appId": appId])
+                onPanelClosed?(existing.appId, existing.windowId)
+                return (200, ["ok": true, "visible": false, "appId": appId, "windowId": windowId])
             } else {
                 if params["mode"] != nil {
                     let nextMode = normalizeMode(params["mode"])
                     if existing.mode != nextMode {
                         existing.mode = nextMode
-                        existing.panel.minSize = FloatingPanelManager.minSize(for: nextMode)
+                        existing.panel.minSize = existing.effectiveMinSize()
                         existing.containerView.mode = nextMode
                         existing.containerView.applyChrome()
                         let js = "if (window.dshFloating) { window.dshFloating.mode = \(jsonStringify(nextMode)); }"
                         existing.webView.evaluateJavaScript(js, completionHandler: nil)
                     }
+                }
+                if let customMinW = numberValue(params["minWidth"]) {
+                    existing.customMinWidth = CGFloat(max(40.0, customMinW))
+                    existing.panel.minSize = existing.effectiveMinSize()
+                }
+                if let customMinH = numberValue(params["minHeight"]) {
+                    existing.customMinHeight = CGFloat(max(40.0, customMinH))
+                    existing.panel.minSize = existing.effectiveMinSize()
+                }
+                if let op = numberValue(params["opacity"]) {
+                    existing.opacity = FloatingPanelManager.clampOpacity(op)
+                    existing.panel.alphaValue = existing.opacity
                 }
                 if let urlStr = params["url"] as? String, !urlStr.isEmpty,
                    urlStr != existing.url, let targetURL = URL(string: urlStr) {
@@ -2731,14 +3841,14 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                     existing.panel.styleMask.insert(.nonactivatingPanel)
                 }
 
+                let effectiveMin = existing.effectiveMinSize()
                 let shouldCenterOnMouse = (params["centerOnMouseScreen"] as? Bool) ?? (existing.mode == "spotlight")
                 if shouldCenterOnMouse && params["x"] == nil && params["y"] == nil {
                     let screenFrame = (screenContainingMouse() ?? existing.panel.screen ?? NSScreen.main)?.visibleFrame
                         ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-                    let minSz = FloatingPanelManager.minSize(for: existing.mode)
-                    let targetW = numberValue(params["width"]).map { CGFloat(max(Double(minSz.width), $0)) }
+                    let targetW = numberValue(params["width"]).map { CGFloat(max(Double(effectiveMin.width), $0)) }
                         ?? existing.panel.frame.size.width
-                    let targetH = numberValue(params["height"]).map { CGFloat(max(Double(minSz.height), $0)) }
+                    let targetH = numberValue(params["height"]).map { CGFloat(max(Double(effectiveMin.height), $0)) }
                         ?? existing.panel.frame.size.height
                     let nextRect = FloatingPanelManager.computeSpotlightFrame(
                         width: targetW,
@@ -2747,25 +3857,27 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                     )
                     existing.panel.setFrame(nextRect, display: true)
                 } else if params["x"] != nil || params["y"] != nil || params["width"] != nil || params["height"] != nil {
-                    let minSz = FloatingPanelManager.minSize(for: existing.mode)
-                    var frame = existing.panel.frame
-                    let targetW = numberValue(params["width"]).map { CGFloat(max(Double(minSz.width), $0)) } ?? frame.size.width
-                    let targetH = numberValue(params["height"]).map { CGFloat(max(Double(minSz.height), $0)) } ?? frame.size.height
-                    if let x = numberValue(params["x"]) {
-                        frame.origin.x = CGFloat(x)
-                    } else if existing.mode == "capsule" || existing.mode == "spotlight" {
-                        frame.origin.x = frame.midX - targetW / 2.0
-                    }
-                    if let y = numberValue(params["y"]) {
-                        frame.origin.y = CGFloat(y)
-                    } else {
-                        frame.origin.y = frame.maxY - targetH
-                    }
-                    frame.size = NSSize(width: targetW, height: targetH)
-                    existing.panel.setFrame(
-                        clampFrame(frame, to: existing.panel.screen ?? NSScreen.main, mode: existing.mode),
-                        display: true
+                    let primaryMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+                    let liveScreens = ScreenCoordinateConverter.liveScreenFrames()
+                    let curTL = ScreenCoordinateConverter.cocoaToTopLeft(existing.panel.frame, primaryMaxY: primaryMaxY)
+                    let targetW = numberValue(params["width"]).map { CGFloat(max(Double(effectiveMin.width), $0)) } ?? curTL.size.width
+                    let targetH = numberValue(params["height"]).map { CGFloat(max(Double(effectiveMin.height), $0)) } ?? curTL.size.height
+                    let hasExplicitPos = params["x"] != nil || params["y"] != nil
+                    let nextX = numberValue(params["x"]).map { CGFloat($0) }
+                        ?? ((existing.mode == "capsule" || existing.mode == "spotlight") ? (curTL.midX - targetW / 2.0) : curTL.origin.x)
+                    let nextY = numberValue(params["y"]).map { CGFloat($0) } ?? curTL.origin.y
+                    let nextRect = FloatingPanelManager.computePositionedFrame(
+                        topLeftX: nextX,
+                        topLeftY: nextY,
+                        width: targetW,
+                        height: targetH,
+                        primaryMaxY: primaryMaxY,
+                        screenFrames: liveScreens,
+                        mode: existing.mode,
+                        minSize: effectiveMin,
+                        margin: hasExplicitPos ? 0 : 8
                     )
+                    existing.panel.setFrame(nextRect, display: true)
                 }
 
                 if shouldFocus {
@@ -2775,7 +3887,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
                     existing.panel.orderFrontRegardless()
                 }
                 existing.panel.invalidateShadow()
-                return (200, ["ok": true, "visible": true, "appId": appId])
+                return (200, ["ok": true, "visible": true, "appId": appId, "windowId": windowId])
             }
         }
 
@@ -2783,7 +3895,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             return open(params: params)
         }
 
-        return (400, ["ok": false, "visible": false, "error": "Floating panel for '\(appId)' not created and no url provided"])
+        return (400, ["ok": false, "visible": false, "error": "Floating panel for '\(key)' not created and no url provided"])
     }
 
     /// Must be called on the main thread.
@@ -2791,31 +3903,175 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         guard let appId = params["appId"] as? String, !appId.isEmpty else {
             return (400, ["ok": false, "error": "appId is required"])
         }
+        let windowId = FloatingPanelManager.normalizeWindowId(params["windowId"])
+        let key = FloatingPanelManager.panelKey(appId: appId, windowId: windowId)
+        guard let entry = panels[key] else {
+            return (404, ["ok": false, "error": "No floating panel found for '\(key)'"])
+        }
         guard let w = numberValue(params["width"]), let h = numberValue(params["height"]) else {
             return (400, ["ok": false, "error": "width and height are required"])
         }
-        guard let entry = panels[appId] else {
-            return (404, ["ok": false, "error": "No floating panel found for appId '\(appId)'"])
+
+        if let customMinW = numberValue(params["minWidth"]) {
+            entry.customMinWidth = CGFloat(max(40.0, customMinW))
+            entry.panel.minSize = entry.effectiveMinSize()
+        }
+        if let customMinH = numberValue(params["minHeight"]) {
+            entry.customMinHeight = CGFloat(max(40.0, customMinH))
+            entry.panel.minSize = entry.effectiveMinSize()
+        }
+        if let op = numberValue(params["opacity"]) {
+            entry.opacity = FloatingPanelManager.clampOpacity(op)
+            entry.panel.alphaValue = entry.opacity
         }
 
         let animate = (params["animate"] as? Bool) ?? true
         let anchor = (params["anchor"] as? String)?.lowercased()
             ?? ((entry.mode == "capsule" || entry.mode == "spotlight") ? "top-center" : "top-left")
+        let optX = numberValue(params["x"]).map { CGFloat($0) }
+        let optY = numberValue(params["y"]).map { CGFloat($0) }
 
         let nextFrame = applyResize(
-            panel: entry.panel,
+            entry: entry,
             width: CGFloat(w),
             height: CGFloat(h),
             animate: animate,
             anchor: anchor,
-            mode: entry.mode
+            topLeftX: optX,
+            topLeftY: optY
         )
+        let primaryMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+        let tl = ScreenCoordinateConverter.cocoaToTopLeft(nextFrame, primaryMaxY: primaryMaxY)
         return (200, [
             "ok": true,
             "appId": appId,
-            "width": Int(round(nextFrame.size.width)),
-            "height": Int(round(nextFrame.size.height))
+            "windowId": windowId,
+            "x": Int(round(tl.origin.x)),
+            "y": Int(round(tl.origin.y)),
+            "width": Int(round(tl.size.width)),
+            "height": Int(round(tl.size.height))
         ])
+    }
+
+    /// Must be called on the main thread.
+    func setPosition(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        guard let appId = params["appId"] as? String, !appId.isEmpty else {
+            return (400, ["ok": false, "error": "appId is required"])
+        }
+        guard let x = numberValue(params["x"]), let y = numberValue(params["y"]) else {
+            return (400, ["ok": false, "error": "x and y are required"])
+        }
+        let windowId = FloatingPanelManager.normalizeWindowId(params["windowId"])
+        let key = FloatingPanelManager.panelKey(appId: appId, windowId: windowId)
+        guard let entry = panels[key] else {
+            return (404, ["ok": false, "error": "No floating panel found for '\(key)'"])
+        }
+
+        let primaryMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+        let liveScreens = ScreenCoordinateConverter.liveScreenFrames()
+        let curSize = entry.panel.frame.size
+        let nextFrame = FloatingPanelManager.computePositionedFrame(
+            topLeftX: CGFloat(x),
+            topLeftY: CGFloat(y),
+            width: curSize.width,
+            height: curSize.height,
+            primaryMaxY: primaryMaxY,
+            screenFrames: liveScreens,
+            mode: entry.mode,
+            minSize: entry.effectiveMinSize(),
+            margin: 0
+        )
+        entry.panel.setFrameOrigin(nextFrame.origin)
+        entry.panel.invalidateShadow()
+        let finalTL = ScreenCoordinateConverter.cocoaToTopLeft(entry.panel.frame, primaryMaxY: primaryMaxY)
+        return (200, [
+            "ok": true,
+            "appId": appId,
+            "windowId": windowId,
+            "x": Int(round(finalTL.origin.x)),
+            "y": Int(round(finalTL.origin.y))
+        ])
+    }
+
+    /// Must be called on the main thread.
+    func hide(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        guard let appId = params["appId"] as? String, !appId.isEmpty else {
+            return (400, ["ok": false, "error": "appId is required"])
+        }
+        let hideAll = (params["closeAll"] as? Bool) ?? (params["hideAll"] as? Bool) ?? false
+        if hideAll {
+            let matching = panels.values.filter { $0.appId == appId }
+            var hiddenIds: [String] = []
+            for entry in matching {
+                let wasVisible = entry.panel.isVisible
+                entry.panel.orderOut(nil)
+                hiddenIds.append(entry.windowId)
+                if wasVisible {
+                    onPanelClosed?(entry.appId, entry.windowId)
+                }
+            }
+            return (200, ["ok": true, "visible": false, "appId": appId, "windowIds": hiddenIds])
+        }
+        let windowId = FloatingPanelManager.normalizeWindowId(params["windowId"])
+        let key = FloatingPanelManager.panelKey(appId: appId, windowId: windowId)
+        if let entry = panels[key] {
+            let wasVisible = entry.panel.isVisible
+            entry.panel.orderOut(nil)
+            if wasVisible {
+                onPanelClosed?(entry.appId, entry.windowId)
+            }
+        }
+        return (200, ["ok": true, "visible": false, "appId": appId, "windowId": windowId])
+    }
+
+    /// Must be called on the main thread.
+    func show(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        guard let appId = params["appId"] as? String, !appId.isEmpty else {
+            return (400, ["ok": false, "error": "appId is required"])
+        }
+        let windowId = FloatingPanelManager.normalizeWindowId(params["windowId"])
+        let key = FloatingPanelManager.panelKey(appId: appId, windowId: windowId)
+        guard let entry = panels[key] else {
+            return (404, ["ok": false, "error": "No floating panel found for '\(key)'"])
+        }
+
+        if let op = numberValue(params["opacity"]) {
+            entry.opacity = FloatingPanelManager.clampOpacity(op)
+            entry.panel.alphaValue = entry.opacity
+        }
+        if params["x"] != nil || params["y"] != nil || params["width"] != nil || params["height"] != nil {
+            let primaryMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+            let liveScreens = ScreenCoordinateConverter.liveScreenFrames()
+            let curTL = ScreenCoordinateConverter.cocoaToTopLeft(entry.panel.frame, primaryMaxY: primaryMaxY)
+            let effectiveMin = entry.effectiveMinSize()
+            let targetW = numberValue(params["width"]).map { CGFloat(max(Double(effectiveMin.width), $0)) } ?? curTL.size.width
+            let targetH = numberValue(params["height"]).map { CGFloat(max(Double(effectiveMin.height), $0)) } ?? curTL.size.height
+            let targetX = numberValue(params["x"]).map { CGFloat($0) } ?? curTL.origin.x
+            let targetY = numberValue(params["y"]).map { CGFloat($0) } ?? curTL.origin.y
+            let nextRect = FloatingPanelManager.computePositionedFrame(
+                topLeftX: targetX,
+                topLeftY: targetY,
+                width: targetW,
+                height: targetH,
+                primaryMaxY: primaryMaxY,
+                screenFrames: liveScreens,
+                mode: entry.mode,
+                minSize: effectiveMin,
+                margin: 0
+            )
+            entry.panel.setFrame(nextRect, display: true)
+        }
+
+        let shouldFocus = (params["focus"] as? Bool) ?? entry.focus
+        if shouldFocus {
+            entry.panel.styleMask.remove(.nonactivatingPanel)
+            entry.lastFocusedAt = Date()
+            activateAndFocus(panel: entry.panel, webView: entry.webView)
+        } else {
+            entry.panel.orderFrontRegardless()
+        }
+        entry.panel.invalidateShadow()
+        return (200, ["ok": true, "visible": true, "appId": appId, "windowId": windowId])
     }
 
     /// Must be called on the main thread.
@@ -2823,66 +4079,151 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
         guard let appId = params["appId"] as? String, !appId.isEmpty else {
             return (400, ["ok": false, "error": "appId is required"])
         }
-        let destroy = (params["destroy"] as? Bool) ?? false
-        if let entry = panels[appId] {
+        let closeAllForApp = (params["closeAll"] as? Bool) ?? false
+        let explicitDestroy = params["destroy"] as? Bool
+
+        if closeAllForApp {
+            let matching = panels.values.filter { $0.appId == appId }
+            var closedIds: [String] = []
+            for entry in matching {
+                let wasVisible = entry.panel.isVisible
+                entry.panel.orderOut(nil)
+                let shouldDestroy = explicitDestroy ?? (entry.windowId != "main")
+                if shouldDestroy {
+                    keyByWebView.removeValue(forKey: ObjectIdentifier(entry.webView))
+                    panels.removeValue(forKey: entry.key)
+                    entry.panel.contentView = nil
+                }
+                closedIds.append(entry.windowId)
+                if wasVisible {
+                    onPanelClosed?(entry.appId, entry.windowId)
+                }
+            }
+            return (200, [
+                "ok": true,
+                "visible": false,
+                "appId": appId,
+                "closedCount": closedIds.count,
+                "closedWindowIds": closedIds
+            ])
+        }
+
+        let windowId = FloatingPanelManager.normalizeWindowId(params["windowId"])
+        let key = FloatingPanelManager.panelKey(appId: appId, windowId: windowId)
+        if let entry = panels[key] {
             let wasVisible = entry.panel.isVisible
             entry.panel.orderOut(nil)
-            if destroy {
-                appIdByWebView.removeValue(forKey: ObjectIdentifier(entry.webView))
-                panels.removeValue(forKey: appId)
+            let shouldDestroy = explicitDestroy ?? (entry.windowId != "main")
+            if shouldDestroy {
+                keyByWebView.removeValue(forKey: ObjectIdentifier(entry.webView))
+                panels.removeValue(forKey: key)
+                entry.panel.contentView = nil
             }
             if wasVisible {
-                onPanelClosed?(appId)
+                onPanelClosed?(entry.appId, entry.windowId)
             }
         }
-        return (200, ["ok": true, "visible": false, "appId": appId])
+        return (200, ["ok": true, "visible": false, "appId": appId, "windowId": windowId])
     }
 
     /// Must be called on the main thread.
-    func listDescriptors() -> [[String: Any]] {
-        return panels.values
-            .sorted { $0.appId < $1.appId }
-            .map { [
-                "appId": $0.appId,
-                "visible": $0.panel.isVisible,
-                "mode": $0.mode,
-                "title": $0.title,
-                "url": $0.url
-            ] }
+    func listDescriptors(appIdFilter: String? = nil) -> [[String: Any]] {
+        let primaryMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+        let filtered = panels.values.filter { entry in
+            guard let f = appIdFilter, !f.isEmpty else { return true }
+            return entry.appId == f
+        }
+        return filtered
+            .sorted { $0.key < $1.key }
+            .map { entry in
+                let tl = ScreenCoordinateConverter.cocoaToTopLeft(entry.panel.frame, primaryMaxY: primaryMaxY)
+                return [
+                    "key": entry.key,
+                    "appId": entry.appId,
+                    "windowId": entry.windowId,
+                    "visible": entry.panel.isVisible,
+                    "mode": entry.mode,
+                    "title": entry.title,
+                    "url": entry.url,
+                    "x": Int(round(tl.origin.x)),
+                    "y": Int(round(tl.origin.y)),
+                    "width": Int(round(tl.size.width)),
+                    "height": Int(round(tl.size.height)),
+                    "opacity": Double(entry.opacity)
+                ]
+            }
     }
 
     func closeAll() {
         for (_, entry) in panels {
             entry.panel.orderOut(nil)
+            entry.panel.contentView = nil
         }
         panels.removeAll()
-        appIdByWebView.removeAll()
+        keyByWebView.removeAll()
     }
 
-    private func clampFrame(_ frame: NSRect, to screen: NSScreen?, mode: String) -> NSRect {
+    private func clampFrame(
+        _ frame: NSRect,
+        to screen: NSScreen?,
+        mode: String,
+        minSize overrideMin: NSSize? = nil,
+        margin: CGFloat = 8
+    ) -> NSRect {
         let visible = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-        return FloatingPanelManager.computeClampedFrame(frame, visibleFrame: visible, mode: mode)
+        return FloatingPanelManager.computeClampedFrame(
+            frame,
+            visibleFrame: visible,
+            mode: mode,
+            minSize: overrideMin,
+            margin: margin
+        )
     }
 
     @discardableResult
     private func applyResize(
-        panel: NSPanel,
+        entry: PanelEntry,
         width: CGFloat,
         height: CGFloat,
         animate: Bool,
         anchor: String,
-        mode: String
+        topLeftX: CGFloat? = nil,
+        topLeftY: CGFloat? = nil
     ) -> NSRect {
-        let screen = panel.screen ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-        let nextFrame = FloatingPanelManager.computeResizedFrame(
-            currentFrame: panel.frame,
-            width: width,
-            height: height,
-            visibleFrame: visible,
-            mode: mode,
-            anchor: anchor
-        )
+        let panel = entry.panel
+        let effectiveMin = entry.effectiveMinSize()
+        let nextFrame: NSRect
+
+        if topLeftX != nil || topLeftY != nil {
+            let primaryMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+            let liveScreens = ScreenCoordinateConverter.liveScreenFrames()
+            let curTL = ScreenCoordinateConverter.cocoaToTopLeft(panel.frame, primaryMaxY: primaryMaxY)
+            let targetX = topLeftX ?? curTL.origin.x
+            let targetY = topLeftY ?? curTL.origin.y
+            nextFrame = FloatingPanelManager.computePositionedFrame(
+                topLeftX: targetX,
+                topLeftY: targetY,
+                width: width,
+                height: height,
+                primaryMaxY: primaryMaxY,
+                screenFrames: liveScreens,
+                mode: entry.mode,
+                minSize: effectiveMin,
+                margin: 0
+            )
+        } else {
+            let screen = panel.screen ?? NSScreen.main
+            let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+            nextFrame = FloatingPanelManager.computeResizedFrame(
+                currentFrame: panel.frame,
+                width: width,
+                height: height,
+                visibleFrame: visible,
+                mode: entry.mode,
+                anchor: anchor,
+                minSize: effectiveMin
+            )
+        }
 
         if animate {
             NSAnimationContext.runAnimationGroup({ ctx in
@@ -2912,7 +4253,14 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         sender.orderOut(nil)
         if let match = panels.values.first(where: { $0.panel === sender }) {
-            onPanelClosed?(match.appId)
+            let appId = match.appId
+            let windowId = match.windowId
+            if windowId != "main" {
+                keyByWebView.removeValue(forKey: ObjectIdentifier(match.webView))
+                panels.removeValue(forKey: match.key)
+                match.panel.contentView = nil
+            }
+            onPanelClosed?(appId, windowId)
         }
         return false
     }
@@ -2927,14 +4275,14 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             return
         }
         entry.panel.orderOut(nil)
-        onPanelClosed?(entry.appId)
+        onPanelClosed?(entry.appId, entry.windowId)
     }
 
     // MARK: WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if let appId = appIdByWebView[ObjectIdentifier(webView)],
-           let entry = panels[appId] {
+        if let key = keyByWebView[ObjectIdentifier(webView)],
+           let entry = panels[key] {
             entry.containerView.applyChrome()
             entry.panel.invalidateShadow()
         }
@@ -2948,8 +4296,8 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
               let id = body["id"] as? Int,
               let method = body["method"] as? String,
               let wv = message.webView,
-              let appId = appIdByWebView[ObjectIdentifier(wv)],
-              let entry = panels[appId] else {
+              let key = keyByWebView[ObjectIdentifier(wv)],
+              let entry = panels[key] else {
             return
         }
         let params = body["params"] as? [String: Any] ?? [:]
@@ -2970,36 +4318,82 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
             let animate = (params["animate"] as? Bool) ?? true
             let anchor = (params["anchor"] as? String)?.lowercased()
                 ?? ((entry.mode == "capsule" || entry.mode == "spotlight") ? "top-center" : "top-left")
+            let optX = numberValue(params["x"]).map { CGFloat($0) }
+            let optY = numberValue(params["y"]).map { CGFloat($0) }
             let next = applyResize(
-                panel: entry.panel,
+                entry: entry,
                 width: CGFloat(w),
                 height: CGFloat(h),
                 animate: animate,
                 anchor: anchor,
-                mode: entry.mode
+                topLeftX: optX,
+                topLeftY: optY
             )
+            let primaryMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+            let tl = ScreenCoordinateConverter.cocoaToTopLeft(next, primaryMaxY: primaryMaxY)
             resolve(true, [
                 "ok": true,
-                "width": Int(round(next.size.width)),
-                "height": Int(round(next.size.height))
+                "windowId": entry.windowId,
+                "x": Int(round(tl.origin.x)),
+                "y": Int(round(tl.origin.y)),
+                "width": Int(round(tl.size.width)),
+                "height": Int(round(tl.size.height))
             ])
 
         case "close":
+            let appId = entry.appId
+            let windowId = entry.windowId
             entry.panel.orderOut(nil)
-            onPanelClosed?(appId)
-            resolve(true, ["ok": true])
+            onPanelClosed?(appId, windowId)
+            resolve(true, ["ok": true, "windowId": windowId])
+            if windowId != "main" {
+                let webViewId = ObjectIdentifier(wv)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                    guard let self = self, let current = self.panels[key], current === entry else { return }
+                    self.keyByWebView.removeValue(forKey: webViewId)
+                    self.panels.removeValue(forKey: key)
+                    current.panel.contentView = nil
+                }
+            }
 
         case "setPosition":
             guard let x = numberValue(params["x"]), let y = numberValue(params["y"]) else {
                 resolve(false, ["message": "x and y are required"])
                 return
             }
-            var frame = entry.panel.frame
-            frame.origin = NSPoint(x: CGFloat(x), y: CGFloat(y))
-            let clamped = clampFrame(frame, to: entry.panel.screen ?? NSScreen.main, mode: entry.mode)
-            entry.panel.setFrameOrigin(clamped.origin)
+            let primaryMaxY = ScreenCoordinateConverter.livePrimaryScreenMaxY()
+            let liveScreens = ScreenCoordinateConverter.liveScreenFrames()
+            let curSize = entry.panel.frame.size
+            let nextFrame = FloatingPanelManager.computePositionedFrame(
+                topLeftX: CGFloat(x),
+                topLeftY: CGFloat(y),
+                width: curSize.width,
+                height: curSize.height,
+                primaryMaxY: primaryMaxY,
+                screenFrames: liveScreens,
+                mode: entry.mode,
+                minSize: entry.effectiveMinSize(),
+                margin: 0
+            )
+            entry.panel.setFrameOrigin(nextFrame.origin)
             entry.panel.invalidateShadow()
-            resolve(true, ["ok": true, "x": Int(round(clamped.origin.x)), "y": Int(round(clamped.origin.y))])
+            let finalTL = ScreenCoordinateConverter.cocoaToTopLeft(entry.panel.frame, primaryMaxY: primaryMaxY)
+            resolve(true, [
+                "ok": true,
+                "windowId": entry.windowId,
+                "x": Int(round(finalTL.origin.x)),
+                "y": Int(round(finalTL.origin.y))
+            ])
+
+        case "setOpacity":
+            guard let rawOpacity = numberValue(params["opacity"]) else {
+                resolve(false, ["message": "opacity is required"])
+                return
+            }
+            let clamped = FloatingPanelManager.clampOpacity(rawOpacity)
+            entry.opacity = clamped
+            entry.panel.alphaValue = clamped
+            resolve(true, ["ok": true, "windowId": entry.windowId, "opacity": Double(clamped)])
 
         case "setTheme":
             let theme = (params["theme"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
@@ -3091,6 +4485,7 @@ final class FloatingPanelManager: NSObject, NSWindowDelegate, WKScriptMessageHan
 struct HTTPControlRequest {
     let method: String
     let path: String
+    let query: [String: String]
     let headers: [String: String]
     let body: Data
 }
@@ -3252,7 +4647,15 @@ final class HelperHTTPServer {
 
         let method = String(parts[0]).uppercased()
         let rawTarget = String(parts[1])
-        let pathOnly = rawTarget.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
+        let targetParts = rawTarget.split(separator: "?", maxSplits: 1)
+        let pathOnly = targetParts.first.map(String.init) ?? "/"
+        var queryMap: [String: String] = [:]
+        if targetParts.count > 1,
+           let comps = URLComponents(string: "http://127.0.0.1\(rawTarget)") {
+            for item in comps.queryItems ?? [] {
+                queryMap[item.name] = item.value ?? ""
+            }
+        }
 
         var headers: [String: String] = [:]
         for line in headerStr.components(separatedBy: "\r\n").dropFirst() {
@@ -3287,7 +4690,7 @@ final class HelperHTTPServer {
         }
 
         let contentLength = Int(headers["content-length"] ?? "0") ?? 0
-        let maxBodyBytes = 16 * 1024 * 1024
+        let maxBodyBytes = 32 * 1024 * 1024
         if contentLength < 0 || contentLength > maxBodyBytes {
             sendResponse(fd: fd, response: .json(400, ["ok": false, "error": "Invalid Content-Length"]))
             return
@@ -3305,7 +4708,7 @@ final class HelperHTTPServer {
             bodyData = bodyData.prefix(contentLength)
         }
 
-        let req = HTTPControlRequest(method: method, path: pathOnly, headers: headers, body: bodyData)
+        let req = HTTPControlRequest(method: method, path: pathOnly, query: queryMap, headers: headers, body: bodyData)
         let resp = handler(req)
         sendResponse(fd: fd, response: resp)
     }
@@ -3380,10 +4783,11 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
             ])
         }
 
-        floatingManager.onPanelClosed = { [weak self] appId in
+        floatingManager.onPanelClosed = { [weak self] appId, windowId in
             self?.eventPoster.postEvent([
                 "type": "floating:closed",
-                "appId": appId
+                "appId": appId,
+                "windowId": windowId
             ])
         }
 
@@ -3514,6 +4918,13 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
             let res = ScreenCaptureCollector.capture(params: body)
             return .json(res.status, res.body)
 
+        case ("POST", "/helper/ocr/apple"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = AppleVisionOcrEngine.recognize(params: body)
+            return .json(res.status, res.body)
+
         case ("GET", "/helper/clipboard/read"):
             return .json(200, ClipboardManager.read())
 
@@ -3630,6 +5041,44 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
                 self.floatingManager.close(params: body)
             }
             return .json(res.status, res.body)
+
+        case ("POST", "/helper/floating/hide"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = DispatchQueue.main.sync {
+                self.floatingManager.hide(params: body)
+            }
+            return .json(res.status, res.body)
+
+        case ("POST", "/helper/floating/show"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = DispatchQueue.main.sync {
+                self.floatingManager.show(params: body)
+            }
+            return .json(res.status, res.body)
+
+        case ("POST", "/helper/floating/set-position"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = DispatchQueue.main.sync {
+                self.floatingManager.setPosition(params: body)
+            }
+            return .json(res.status, res.body)
+
+        case ("GET", "/helper/floating/list"):
+            let appIdFilter = req.query["appId"]
+            let windows = DispatchQueue.main.sync {
+                self.floatingManager.listDescriptors(appIdFilter: appIdFilter)
+            }
+            return .json(200, [
+                "ok": true,
+                "windows": windows,
+                "floatingPanels": windows
+            ])
 
         default:
             return .json(404, ["ok": false, "error": "Not found: \(req.method) \(req.path)"])
@@ -3784,6 +5233,14 @@ func runHelperSelfTests() -> Int32 {
         case ("POST", "/helper/capture/selection"):
             let res = SelectionCaptureCollector.capture()
             return .json(res.status, res.body)
+        case ("POST", "/helper/ocr/apple"):
+            guard let body = parsedBody else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let res = AppleVisionOcrEngine.recognize(params: body)
+            return .json(res.status, res.body)
+        case ("GET", "/helper/floating/list"):
+            return .json(200, ["ok": true, "windows": [], "floatingPanels": []])
         case ("POST", "/helper/echo"):
             let obj = parsedBody ?? [:]
             return .json(200, ["ok": true, "echo": obj["msg"] ?? ""])
@@ -3797,9 +5254,9 @@ func runHelperSelfTests() -> Int32 {
         defer { server.stop() }
         assertCheck("http.server.bound_ephemeral", port > 0, "port=\(port)")
 
-        func httpCall(method: String, path: String, token: String?, body: [String: Any]? = nil) -> (Int, [String: Any]?) {
+        func httpCall(method: String, path: String, token: String?, body: [String: Any]? = nil, timeout: TimeInterval = 4.0) -> (Int, [String: Any]?) {
             let url = URL(string: "http://127.0.0.1:\(port)\(path)")!
-            var req = URLRequest(url: url, timeoutInterval: 3.0)
+            var req = URLRequest(url: url, timeoutInterval: timeout)
             req.httpMethod = method
             if let tok = token {
                 req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
@@ -3812,7 +5269,10 @@ func runHelperSelfTests() -> Int32 {
             var done = false
             var status = 0
             var parsed: [String: Any]? = nil
-            let session = URLSession(configuration: .ephemeral)
+            let cfg = URLSessionConfiguration.ephemeral
+            cfg.timeoutIntervalForRequest = timeout
+            cfg.timeoutIntervalForResource = timeout + 5.0
+            let session = URLSession(configuration: cfg)
             session.dataTask(with: req) { data, resp, _ in
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 let jsonObj = data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
@@ -3822,7 +5282,7 @@ func runHelperSelfTests() -> Int32 {
                 done = true
                 lock.unlock()
             }.resume()
-            let deadline = Date(timeIntervalSinceNow: 4.0)
+            let deadline = Date(timeIntervalSinceNow: timeout + 2.0)
             while Date() < deadline {
                 lock.lock()
                 let finished = done
@@ -3860,7 +5320,10 @@ func runHelperSelfTests() -> Int32 {
             (caps["floating"] as? Bool) == true &&
             (caps["capture"] as? Bool) == true &&
             (caps["clipboard"] as? Bool) == true &&
-            (caps["selection"] as? Bool) == true,
+            (caps["selection"] as? Bool) == true &&
+            (caps["appleOcr"] as? Bool) == true &&
+            (caps["multiWindow"] as? Bool) == true &&
+            (caps["regionOverlay"] as? Bool) == true,
             "status=\(sHealth), mic=\(micPerm), caps=\(caps.keys.sorted())"
         )
 
@@ -3972,6 +5435,113 @@ func runHelperSelfTests() -> Int32 {
             sEcho == 200 && (jEcho?["echo"] as? String) == "hello-helper"
         )
 
+        let (sFloatList, jFloatList) = httpCall(method: "GET", path: "/helper/floating/list", token: testToken)
+        assertCheck(
+            "http.floating.list",
+            sFloatList == 200 && (jFloatList?["ok"] as? Bool) == true && (jFloatList?["windows"] as? [Any]) != nil,
+            "status=\(sFloatList)"
+        )
+
+        let (sOcrBad, _) = httpCall(method: "POST", path: "/helper/ocr/apple", token: testToken, body: [:])
+        assertCheck("http.ocr.apple_reject_missing_input", sOcrBad == 400, "status=\(sOcrBad)")
+
+        // Render synthetic "DSH OCR 2026" image and test real Apple Vision OCR over HTTP
+        do {
+            let ocrW = 640
+            let ocrH = 160
+            let ocrCs = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+            if let ctx = CGContext(
+                data: nil,
+                width: ocrW,
+                height: ocrH,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: ocrCs,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) {
+                ctx.setFillColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
+                ctx.fill(CGRect(x: 0, y: 0, width: ocrW, height: ocrH))
+
+                let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 56.0, nil)
+                let attrs: [NSAttributedString.Key: Any] = [
+                    NSAttributedString.Key(kCTFontAttributeName as String): font,
+                    NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 0.05, green: 0.05, blue: 0.05, alpha: 1.0)
+                ]
+                let attrStr = NSAttributedString(string: "DSH OCR 2026", attributes: attrs)
+                let line = CTLineCreateWithAttributedString(attrStr)
+                ctx.textMatrix = .identity
+                ctx.textPosition = CGPoint(x: 60.0, y: 58.0)
+                CTLineDraw(line, ctx)
+
+                if let rendered = ctx.makeImage(),
+                   let encoded = ImageCaptureHelper.encodeCGImageToPNG(rendered, maxDimension: 1920) {
+                    let (sOcr, jOcr) = httpCall(
+                        method: "POST",
+                        path: "/helper/ocr/apple",
+                        token: testToken,
+                        body: [
+                            "dataUrl": encoded.dataUrl,
+                            "languages": ["en-US"],
+                            "recognitionLevel": "accurate",
+                            "usesLanguageCorrection": true
+                        ],
+                        timeout: 45.0
+                    )
+                    let recognizedText = (jOcr?["text"] as? String) ?? ""
+                    let engine = (jOcr?["engine"] as? String) ?? ""
+                    let lines = (jOcr?["lines"] as? [[String: Any]]) ?? []
+                    let firstBox = lines.first?["box"] as? [String: Any]
+                    let boxValid = firstBox != nil &&
+                        (numberValue(firstBox?["x"]) ?? -1) >= 0 &&
+                        (numberValue(firstBox?["y"]) ?? -1) >= 0 &&
+                        (numberValue(firstBox?["w"]) ?? 0) > 0 &&
+                        (numberValue(firstBox?["h"]) ?? 0) > 0
+                    let upper = recognizedText.uppercased()
+                    assertCheck(
+                        "ocr.apple_vision.smoke",
+                        sOcr == 200 &&
+                        (jOcr?["ok"] as? Bool) == true &&
+                        engine == "apple-vision" &&
+                        upper.contains("DSH") &&
+                        upper.contains("OCR") &&
+                        upper.contains("2026") &&
+                        !lines.isEmpty &&
+                        boxValid &&
+                        (numberValue(jOcr?["durationMs"]) ?? -1) >= 0,
+                        "status=\(sOcr), text='\(recognizedText)', lines=\(lines.count)"
+                    )
+
+                    // Also verify filePath input path on POST /helper/ocr/apple
+                    let ocrPngUrl = tmpDir.appendingPathComponent("ocr-smoke.png")
+                    try? encoded.pngData.write(to: ocrPngUrl)
+                    let (sOcrFile, jOcrFile) = httpCall(
+                        method: "POST",
+                        path: "/helper/ocr/apple",
+                        token: testToken,
+                        body: [
+                            "filePath": ocrPngUrl.path,
+                            "languages": ["en-US"],
+                            "recognitionLevel": "fast"
+                        ],
+                        timeout: 20.0
+                    )
+                    let fileText = ((jOcrFile?["text"] as? String) ?? "").uppercased()
+                    assertCheck(
+                        "ocr.apple_vision.file_path",
+                        sOcrFile == 200 &&
+                        (jOcrFile?["ok"] as? Bool) == true &&
+                        fileText.contains("DSH") &&
+                        fileText.contains("2026"),
+                        "status=\(sOcrFile), text='\(jOcrFile?["text"] ?? "")'"
+                    )
+                } else {
+                    assertCheck("ocr.apple_vision.smoke", false, "Failed to render synthetic OCR image")
+                }
+            } else {
+                assertCheck("ocr.apple_vision.smoke", false, "Failed to create CGContext for OCR test")
+            }
+        }
+
         let (s404, _) = httpCall(method: "GET", path: "/helper/nope", token: testToken)
         assertCheck("http.404_unknown", s404 == 404)
     } catch {
@@ -4012,7 +5582,147 @@ func runHelperSelfTests() -> Int32 {
         assertCheck("image.encode_and_resize", false, "CGContext init failed")
     }
 
-    // 7. Floating capsule default geometry, top-edge resize anchoring, clamping & injected script
+    // 6c. Screen coordinate conversion (top-left <-> AppKit Cocoa) & multi-screen clamp & display crop Y-flip
+    do {
+        let primaryFrame = NSRect(x: 0, y: 0, width: 1512, height: 982)
+        let primaryVisible = NSRect(x: 0, y: 40, width: 1512, height: 905)
+        let rightFrame = NSRect(x: 1512, y: -98, width: 1920, height: 1080)
+        let rightVisible = NSRect(x: 1512, y: -98, width: 1920, height: 1055)
+        let topFrame = NSRect(x: 0, y: 982, width: 1920, height: 1080)
+        let topVisible = NSRect(x: 0, y: 982, width: 1920, height: 1055)
+        let pMaxY = ScreenCoordinateConverter.primaryScreenMaxY(screenFrames: [primaryFrame, rightFrame, topFrame])
+        let mockScreens: [(frame: NSRect, visibleFrame: NSRect)] = [
+            (primaryFrame, primaryVisible),
+            (rightFrame, rightVisible),
+            (topFrame, topVisible)
+        ]
+
+        let tlPrimary = NSRect(x: 220, y: 310, width: 521, height: 90)
+        let cocoaPrimary = ScreenCoordinateConverter.topLeftToCocoa(tlPrimary, primaryMaxY: pMaxY)
+        let backPrimary = ScreenCoordinateConverter.cocoaToTopLeft(cocoaPrimary, primaryMaxY: pMaxY)
+        assertCheck(
+            "coords.top_left_roundtrip",
+            abs(pMaxY - 982) < 0.01 &&
+            abs(cocoaPrimary.origin.x - 220) < 0.01 &&
+            abs(cocoaPrimary.origin.y - 582) < 0.01 &&
+            abs(backPrimary.origin.x - 220) < 0.01 &&
+            abs(backPrimary.origin.y - 310) < 0.01 &&
+            abs(backPrimary.size.width - 521) < 0.01 &&
+            abs(backPrimary.size.height - 90) < 0.01,
+            "cocoa=\(cocoaPrimary), back=\(backPrimary)"
+        )
+
+        let reg = ScreenCoordinateConverter.regionInfo(
+            cocoaSelectionRect: cocoaPrimary,
+            screenCocoaFrame: primaryFrame,
+            scaleFactor: 2.0,
+            primaryMaxY: pMaxY
+        )
+        assertCheck(
+            "coords.region_info",
+            reg.x == 220 && reg.y == 310 && reg.width == 521 && reg.height == 90 &&
+            reg.scaleFactor == 2.0 &&
+            reg.screenX == 0 && reg.screenY == 0 && reg.screenWidth == 1512 && reg.screenHeight == 982
+        )
+
+        // Multi-screen placement & clamping on secondary right screen (top-left x=3300 pushes past right edge -> clamped inside rightVisible)
+        let clampedRight = FloatingPanelManager.computePositionedFrame(
+            topLeftX: 3300,
+            topLeftY: 100,
+            width: 300,
+            height: 200,
+            primaryMaxY: pMaxY,
+            screenFrames: mockScreens,
+            mode: "panel",
+            minSize: NSSize(width: 80, height: 60),
+            margin: 0
+        )
+        // Secondary top screen (top-left y = -500 -> cocoaY = 982 - (-500) - 200 = 1282, inside topVisible)
+        let clampedTop = FloatingPanelManager.computePositionedFrame(
+            topLeftX: 120,
+            topLeftY: -500,
+            width: 300,
+            height: 200,
+            primaryMaxY: pMaxY,
+            screenFrames: mockScreens,
+            mode: "panel",
+            minSize: NSSize(width: 80, height: 60),
+            margin: 0
+        )
+        assertCheck(
+            "coords.multi_screen_clamp",
+            clampedRight.minX >= rightVisible.minX &&
+            clampedRight.maxX <= rightVisible.maxX &&
+            clampedRight.minY >= rightVisible.minY &&
+            clampedRight.maxY <= rightVisible.maxY &&
+            abs(clampedRight.maxX - rightVisible.maxX) < 0.5 &&
+            clampedTop.minX == 120 &&
+            abs(clampedTop.origin.y - 1282) < 0.5 &&
+            clampedTop.minY >= topVisible.minY &&
+            clampedTop.maxY <= topVisible.maxY,
+            "right=\(clampedRight), top=\(clampedTop)"
+        )
+
+        // Display crop Y-flip check: 200x100 CGImage where TOP-LEFT quarter is RED and BOTTOM-RIGHT quarter is BLUE
+        let cropCs = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        if let cropCtx = CGContext(
+            data: nil,
+            width: 200,
+            height: 100,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: cropCs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) {
+            // In CGContext (bottom-left origin): y=50..100 is TOP half, y=0..50 is BOTTOM half
+            cropCtx.setFillColor(red: 0.0, green: 0.0, blue: 1.0, alpha: 1.0)
+            cropCtx.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+            cropCtx.setFillColor(red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0)
+            cropCtx.fill(CGRect(x: 0, y: 50, width: 100, height: 50))
+            if let fullImg = cropCtx.makeImage(),
+               let croppedTopLeft = ImageCaptureHelper.cropDisplayCGImage(
+                fullImg,
+                viewSelectionRect: NSRect(x: 0, y: 25, width: 50, height: 25),
+                viewBoundsSize: NSSize(width: 100, height: 50)
+               ) {
+                var pixel: [UInt8] = [0, 0, 0, 0]
+                if let sampleCtx = CGContext(
+                    data: &pixel,
+                    width: 1,
+                    height: 1,
+                    bitsPerComponent: 8,
+                    bytesPerRow: 4,
+                    space: cropCs,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                ) {
+                    sampleCtx.draw(croppedTopLeft, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                }
+                assertCheck(
+                    "capture.region_crop_math",
+                    croppedTopLeft.width == 100 &&
+                    croppedTopLeft.height == 50 &&
+                    pixel[0] > 200 && pixel[2] < 30,
+                    "size=\(croppedTopLeft.width)x\(croppedTopLeft.height), rgba=\(pixel)"
+                )
+            } else {
+                assertCheck("capture.region_crop_math", false, "cropDisplayCGImage returned nil")
+            }
+        }
+    }
+    // 7. Floating capsule default geometry, top-edge resize anchoring, clamping, multi-window keys & injected script
+    assertCheck(
+        "floating.multi_window.key_scoping",
+        FloatingPanelManager.normalizeWindowId(nil) == "main" &&
+        FloatingPanelManager.normalizeWindowId("   ") == "main" &&
+        FloatingPanelManager.normalizeWindowId("pin-abc") == "pin-abc" &&
+        FloatingPanelManager.panelKey(appId: "snap-pilot", windowId: "main") == "snap-pilot::main" &&
+        FloatingPanelManager.panelKey(appId: "snap-pilot", windowId: "pin-1") == "snap-pilot::pin-1" &&
+        FloatingPanelManager.panelKey(appId: "snap-pilot", windowId: "pin-1") != FloatingPanelManager.panelKey(appId: "snap-pilot", windowId: "pin-2") &&
+        FloatingPanelManager.effectiveMinSize(for: "panel", customMinWidth: 80, customMinHeight: 60) == NSSize(width: 80, height: 60) &&
+        FloatingPanelManager.clampOpacity(0.05) == 0.2 &&
+        FloatingPanelManager.clampOpacity(1.5) == 1.0
+    )
+
     assertCheck(
         "floating.capsule.defaults",
         FloatingPanelManager.capsuleDefaultWidth == 360 &&
@@ -4074,7 +5784,7 @@ func runHelperSelfTests() -> Int32 {
     )
 
     let floatingMgr = FloatingPanelManager()
-    let injected = floatingMgr.buildInjectedScript(appId: "test-app", mode: "capsule")
+    let injected = floatingMgr.buildInjectedScript(appId: "test-app", windowId: "pin-42", mode: "capsule")
     assertCheck(
         "floating.capsule.injected_drag_script",
         injected.contains("INTERACTIVE_SELECTOR") &&
@@ -4082,7 +5792,9 @@ func runHelperSelfTests() -> Int32 {
         injected.contains("data-dsh-no-drag") &&
         injected.contains("triggerNativeDrag") &&
         injected.contains("setTheme") &&
-        injected.contains("setHideOnBlur")
+        injected.contains("setHideOnBlur") &&
+        injected.contains("windowId: \"pin-42\"") &&
+        injected.contains("setOpacity")
     )
 
     let spotlightFrame = FloatingPanelManager.computeSpotlightFrame(

@@ -52,6 +52,7 @@ echo "[build] Compiling ${HELPER_SRC} -> ${HELPER_BIN} (${TARGET_TRIPLE})"
   -framework ApplicationServices \
   -framework CryptoKit \
   -framework UniformTypeIdentifiers \
+  -framework Vision \
   -framework Foundation \
   "${HELPER_SRC}" \
   -o "${HELPER_BIN}"
