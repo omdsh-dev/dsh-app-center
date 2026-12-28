@@ -22,7 +22,21 @@ import {
   shouldUseVlmLayoutAssist,
   type VerticalFlowItem,
 } from './layout-engine.ts'
-import { loadTranslationStore, saveTranslationStore } from './library.ts'
+import {
+  loadOcrCache,
+  loadTranslationStore,
+  resolvePaperPdfFilePath,
+  saveOcrCache,
+  saveTranslationStore,
+} from './library.ts'
+import {
+  assessPdfTextQuality,
+  buildLayoutFromOcrText,
+  isDocumentLikelyScanned,
+  isOcrApiAvailable,
+  recognizeDocumentWithOcr,
+  recognizePageWithOcr,
+} from './ocr.ts'
 import {
   extractPageGraphics,
   extractRawTextItemsFromPdf,
@@ -45,10 +59,12 @@ import type {
   PageGraphicsData,
   PageLayout,
   PageTranslateStatus,
+  PaperOcrCacheStore,
   PaperRecord,
   PaperTranslationStore,
   ReadingMode,
   SelectionPopoverAction,
+  TargetLanguageCode,
   TextSelectionContext,
   VlmLayoutRefinement,
   ZoomMode,
@@ -129,11 +145,13 @@ async function loadPdfJs(): Promise<PdfJsModule> {
 
 /**
  * Extracts raw text & page count from the first N pages of a PDF using offline PDF.js,
- * used immediately on import for pure-LLM auto-summary & auto-tagging on the Bookshelf!
+ * automatically falling back to a single document-level DeepSeek Official OCR call
+ * (`DSHApp.ocr.recognize`) when the PDF is scanned/garbled (and caching all OCR pages on disk!).
  */
 export async function extractFirstPagesText(
   pdfBytes: Uint8Array,
   maxPages = 2,
+  opts?: { paperId?: string; pdfFilePath?: string | null },
 ): Promise<{ pageCount: number; text: string }> {
   const pdfjs = await loadPdfJs()
   const dataCopy = new Uint8Array(pdfBytes.byteLength)
@@ -148,6 +166,8 @@ export async function extractFirstPagesText(
     const pageCount = doc.numPages
     const limit = Math.min(pageCount, Math.max(1, maxPages))
     const parts: string[] = []
+    const assessments = []
+
     for (let p = 1; p <= limit; p += 1) {
       const page = await doc.getPage(p)
       const vp = page.getViewport({ scale: 1.0 })
@@ -162,9 +182,58 @@ export async function extractFirstPagesText(
         // gracefully degrade when operator list is unavailable
       }
       const layout = analyzePageLayout(rawItems, vp.width, vp.height, p, graphics)
+      assessments.push(assessPdfTextQuality(rawItems, layout, graphics))
       const joined = layout.blocks.map((b) => b.text).join('\n')
       if (joined) parts.push(`--- Page ${p} ---\n${joined}`)
     }
+
+    if (isDocumentLikelyScanned(assessments)) {
+      const cacheKey = opts?.paperId || `anon-${pdfBytes.byteLength}`
+      const existingCache = opts?.paperId ? await loadOcrCache(opts.paperId) : null
+      const ocrParts: string[] = []
+
+      if (existingCache && Object.keys(existingCache.pages).length > 0) {
+        for (let p = 1; p <= limit; p += 1) {
+          const cachedText = existingCache.pages[p]?.text
+          if (cachedText) ocrParts.push(`--- Page ${p} ---\n${cachedText}`)
+        }
+      }
+
+      if (ocrParts.length === 0 && isOcrApiAvailable()) {
+        const recognized = await recognizeDocumentWithOcr({
+          paperId: cacheKey,
+          filePath: opts?.pdfFilePath ?? null,
+          pdfBytes,
+        })
+        if (recognized && recognized.size > 0) {
+          if (existingCache) {
+            const nowIso = new Date().toISOString()
+            existingCache.documentScanned = true
+            existingCache.documentRecognizedAt = nowIso
+            for (const [pNum, entry] of recognized.entries()) {
+              existingCache.pages[pNum] = {
+                page: pNum,
+                text: entry.text,
+                source: 'document',
+                purpose: 'rich_layout_recognition',
+                recognizedAt: nowIso,
+                ...(entry.finishReason ? { finishReason: entry.finishReason } : {}),
+              }
+            }
+            await saveOcrCache(existingCache)
+          }
+          for (let p = 1; p <= limit; p += 1) {
+            const text = recognized.get(p)?.text
+            if (text) ocrParts.push(`--- Page ${p} ---\n${text}`)
+          }
+        }
+      }
+
+      if (ocrParts.length > 0) {
+        return { pageCount, text: ocrParts.join('\n\n') }
+      }
+    }
+
     return { pageCount, text: parts.join('\n\n') }
   } finally {
     try {
@@ -373,21 +442,38 @@ export class PdfPaperViewer {
   private pageGraphics = new Map<number, PageGraphicsData>()
   private pageVlmRefinements = new Map<number, VlmLayoutRefinement>()
   private vlmRefinedPages = new Set<number>()
+  private vlmAttemptedPages = new Set<number>()
   private vlmActivePages = new Set<number>()
   private vlmModelByPage = new Map<number, string>()
+  private ocrCache: PaperOcrCacheStore | null = null
+  private ocrActivePages = new Set<number>()
+  private ocrEnhancedPages = new Set<number>()
+  private documentScanned = false
+  private documentOcrAttempted = false
+  private documentOcrPromise: Promise<boolean> | null = null
+  private currentPdfBytes: Uint8Array | null = null
+  private ocrSaveChainPromise: Promise<void> = Promise.resolve()
+  private ocrSavePending = false
   private translationStore: PaperTranslationStore | null = null
   private translationVersions = new Map<number, number>()
   private pageStatuses = new Map<number, PageTranslateStatus>()
   private pageErrors = new Map<number, string>()
   private translateQueue: number[] = []
   private inFlightPages = new Set<number>()
-  private maxTranslateConcurrency = 20
+  private bridgeMaxConcurrency = 20
+  private configuredTranslateConcurrency: number | null = null
+  private targetLanguage: TargetLanguageCode = 'zh-CN'
   private concurrencySynced = false
   private concurrencySyncPromise: Promise<void> | null = null
   private translateGeneration = 0
   private saveChainPromise: Promise<void> = Promise.resolve()
   private savePending = false
   private zoomRenderTimer: ReturnType<typeof setTimeout> | null = null
+  private pendingErrorToastPages = new Set<number>()
+  private pendingErrorToastMsg = ''
+  private errorToastTimer: ReturnType<typeof setTimeout> | null = null
+  private lastErrorToastAt = 0
+  private lastErrorToastKey = ''
 
   private observer: IntersectionObserver | null = null
   private scrollRafId: number | null = null
@@ -527,10 +613,37 @@ export class PdfPaperViewer {
     }
   }
 
+  public setTargetLanguage(lang: TargetLanguageCode): void {
+    this.targetLanguage = lang
+  }
+
+  public setTranslateConcurrency(limit: number): void {
+    if (typeof limit === 'number' && Number.isFinite(limit) && limit >= 1) {
+      this.configuredTranslateConcurrency = Math.max(1, Math.min(6, Math.round(limit)))
+    } else {
+      this.configuredTranslateConcurrency = null
+    }
+    if (this.translateQueue.length > 0 && this.inFlightPages.size < this.getEffectiveConcurrency()) {
+      this.drainTranslationQueue()
+    }
+  }
+
+  private getEffectiveConcurrency(): number {
+    if (this.configuredTranslateConcurrency !== null) {
+      return Math.max(1, Math.min(this.configuredTranslateConcurrency, this.bridgeMaxConcurrency))
+    }
+    return this.bridgeMaxConcurrency
+  }
+
   public async getPagePlainText(page: number): Promise<string> {
     const layout = await this.ensurePageLayout(page)
     if (!layout) return ''
-    return layout.blocks.map((b) => b.text).join('\n\n')
+    if (layout.ocrSourced && layout.ocrText) return layout.ocrText
+    const blockText = layout.blocks.map((b) => b.text).join('\n\n')
+    if (layout.ocrText && layout.ocrText.length > blockText.length * 1.25) {
+      return layout.ocrText
+    }
+    return blockText || layout.ocrText || ''
   }
 
   public async getDocumentOutlineContext(maxPages = 4): Promise<string> {
@@ -551,8 +664,16 @@ export class PdfPaperViewer {
     this.translateQueue = []
     this.inFlightPages.clear()
     this.pageVlmRefinements.clear()
+    this.vlmAttemptedPages.clear()
     this.vlmActivePages.clear()
     this.vlmModelByPage.clear()
+    this.ocrActivePages.clear()
+    this.ocrEnhancedPages.clear()
+    this.documentScanned = false
+    this.documentOcrAttempted = false
+    this.documentOcrPromise = null
+    this.currentPdfBytes = pdfBytes
+    this.clearErrorToastState()
     this.notifyTranslatingCount()
     this.hideSelectionPopover()
 
@@ -598,7 +719,17 @@ export class PdfPaperViewer {
     this.pdfDoc = doc
     this.numPages = doc.numPages
     this.currentPage = Math.max(1, Math.min(paper.lastPage || 1, doc.numPages))
-    this.translationStore = await loadTranslationStore(paper.id)
+    const [loadedTrans, loadedOcr] = await Promise.all([
+      loadTranslationStore(paper.id),
+      loadOcrCache(paper.id),
+    ])
+    this.translationStore = loadedTrans
+    this.ocrCache = loadedOcr
+    this.documentScanned = Boolean(loadedOcr.documentScanned)
+    for (const pStr of Object.keys(loadedOcr.pages)) {
+      const pNum = Number(pStr)
+      if (Number.isFinite(pNum) && pNum > 0) this.ocrEnhancedPages.add(pNum)
+    }
 
     const translatedPages: number[] = []
     for (const [pageStr, entry] of Object.entries(this.translationStore.pages)) {
@@ -609,6 +740,9 @@ export class PdfPaperViewer {
           this.vlmRefinedPages.add(pNum)
         } else if (entry.vlmRefined) {
           this.vlmRefinedPages.add(pNum)
+        }
+        if (entry.ocrEnhanced) {
+          this.ocrEnhancedPages.add(pNum)
         }
         if (Object.keys(entry.blocks).length > 0) {
           this.pageStatuses.set(pNum, 'done')
@@ -629,6 +763,11 @@ export class PdfPaperViewer {
     this.pageDims.set(1, { width: vp1.width, height: vp1.height })
     this.scale = this.computeCurrentFitScale()
     this.callbacks.onScaleChange?.(this.scale, this.zoomMode)
+
+    // Probe first 1-2 pages offline to detect scanned/image-only PDFs cleanly
+    if (!this.documentScanned) {
+      await this.detectScannedDocument(pdfjs, doc)
+    }
 
     const frag = document.createDocumentFragment()
     for (let p = 1; p <= doc.numPages; p += 1) {
@@ -844,6 +983,7 @@ export class PdfPaperViewer {
       }
       this.pageVlmRefinements.delete(clamped)
       this.vlmRefinedPages.delete(clamped)
+      this.vlmAttemptedPages.delete(clamped)
       this.vlmActivePages.delete(clamped)
       this.vlmModelByPage.delete(clamped)
       this.layouts.delete(clamped)
@@ -890,7 +1030,11 @@ export class PdfPaperViewer {
     this.translateQueue = []
     this.inFlightPages.clear()
     this.pageVlmRefinements.clear()
+    this.vlmAttemptedPages.clear()
     this.vlmActivePages.clear()
+    this.ocrActivePages.clear()
+    this.currentPdfBytes = null
+    this.clearErrorToastState()
     this.notifyTranslatingCount()
     if (this.zoomRenderTimer) clearTimeout(this.zoomRenderTimer)
     if (this.scrollRafId !== null) {
@@ -1042,6 +1186,110 @@ export class PdfPaperViewer {
     await Promise.all(pages.map((p) => this.renderPage(p, true)))
   }
 
+  private enqueueSaveOcrCache(): Promise<void> {
+    const store = this.ocrCache
+    if (!store) return Promise.resolve()
+    if (this.ocrSavePending) {
+      return this.ocrSaveChainPromise
+    }
+    this.ocrSavePending = true
+    const targetPaperId = store.paperId
+    const nextSave = this.ocrSaveChainPromise
+      .catch(() => {})
+      .then(async () => {
+        this.ocrSavePending = false
+        if (!this.ocrCache || this.ocrCache.paperId !== targetPaperId) return
+        await saveOcrCache(this.ocrCache)
+      })
+    this.ocrSaveChainPromise = nextSave
+    return nextSave
+  }
+
+  private async detectScannedDocument(pdfjs: PdfJsModule, doc: PdfDocumentProxy): Promise<void> {
+    try {
+      const probeCount = Math.min(doc.numPages, 2)
+      const assessments = []
+      for (let p = 1; p <= probeCount; p += 1) {
+        const pdfPage = await doc.getPage(p)
+        const vp = pdfPage.getViewport({ scale: 1.0 })
+        const tc = await pdfPage.getTextContent()
+        const rawItems = extractRawTextItemsFromPdf(pdfjs, vp, tc.items)
+        let graphics: PageGraphicsData | undefined
+        try {
+          if (pdfjs.OPS && typeof pdfPage.getOperatorList === 'function') {
+            graphics = await extractPageGraphics(pdfjs, pdfPage, vp, p)
+            this.pageGraphics.set(p, graphics)
+          }
+        } catch {
+          // ignore
+        }
+        const layout = analyzePageLayout(rawItems, vp.width, vp.height, p, graphics)
+        assessments.push(assessPdfTextQuality(rawItems, layout, graphics))
+      }
+      if (isDocumentLikelyScanned(assessments)) {
+        this.documentScanned = true
+        if (this.ocrCache && !this.ocrCache.documentScanned) {
+          this.ocrCache.documentScanned = true
+          void this.enqueueSaveOcrCache()
+        }
+      }
+    } catch {
+      // non-fatal probe failure
+    }
+  }
+
+  private async ensureDocumentOcr(gen: number): Promise<boolean> {
+    if (!this.currentPaper || !this.ocrCache) return false
+    if (this.ocrCache.documentRecognizedAt && Object.keys(this.ocrCache.pages).length > 0) {
+      return true
+    }
+    if (this.documentOcrAttempted || !isOcrApiAvailable()) return false
+    if (this.documentOcrPromise) return this.documentOcrPromise
+
+    const paper = this.currentPaper
+    const promise = (async (): Promise<boolean> => {
+      this.documentOcrAttempted = true
+      try {
+        const filePath = await resolvePaperPdfFilePath(paper)
+        const recognized = await recognizeDocumentWithOcr({
+          paperId: paper.id,
+          filePath,
+          pdfBytes: this.currentPdfBytes,
+        })
+        if (gen !== this.translateGeneration || !this.ocrCache || this.ocrCache.paperId !== paper.id) {
+          return false
+        }
+        if (!recognized || recognized.size === 0) return false
+        const nowIso = new Date().toISOString()
+        this.ocrCache.documentScanned = true
+        this.ocrCache.documentRecognizedAt = nowIso
+        for (const [pNum, entry] of recognized.entries()) {
+          this.ocrCache.pages[pNum] = {
+            page: pNum,
+            text: entry.text,
+            source: 'document',
+            purpose: 'rich_layout_recognition',
+            recognizedAt: nowIso,
+            ...(entry.finishReason ? { finishReason: entry.finishReason } : {}),
+          }
+          this.ocrEnhancedPages.add(pNum)
+          // Clear any empty pdf.js layout so next access rebuilds from cached OCR text
+          const existingLayout = this.layouts.get(pNum)
+          if (existingLayout && !existingLayout.ocrSourced) {
+            this.layouts.delete(pNum)
+          }
+        }
+        await this.enqueueSaveOcrCache()
+        return true
+      } finally {
+        this.documentOcrPromise = null
+      }
+    })()
+
+    this.documentOcrPromise = promise
+    return promise
+  }
+
   private async ensurePageLayout(pageNum: number): Promise<PageLayout | null> {
     const cached = this.layouts.get(pageNum)
     if (cached) return cached
@@ -1067,6 +1315,57 @@ export class PdfPaperViewer {
     }
 
     let layout = analyzePageLayout(rawItems, viewport.width, viewport.height, pageNum, graphics)
+    const quality = assessPdfTextQuality(rawItems, layout, graphics)
+    const cachedOcr = this.ocrCache?.pages[pageNum]
+
+    if (cachedOcr?.text) {
+      this.ocrEnhancedPages.add(pageNum)
+      if (quality.needsOcr || this.documentScanned) {
+        layout = buildLayoutFromOcrText(cachedOcr.text, pageNum, viewport.width, viewport.height)
+        this.layouts.set(pageNum, layout)
+        return layout
+      }
+      layout.ocrText = cachedOcr.text
+    } else if (quality.needsOcr && this.currentPaper && isOcrApiAvailable()) {
+      const gen = this.translateGeneration
+      this.ocrActivePages.add(pageNum)
+      this.updateSlotStatusBadge(pageNum)
+      try {
+        // Prefer single document-level OCR for scanned PDFs (1 call returns all pages!)
+        if (this.documentScanned) {
+          await this.ensureDocumentOcr(gen)
+        }
+        let ocrText = this.ocrCache?.pages[pageNum]?.text
+        if (!ocrText && gen === this.translateGeneration && this.currentPaper) {
+          const pageJpeg = await this.capturePageJpegForVlm(pageNum)
+          if (pageJpeg && gen === this.translateGeneration && this.currentPaper) {
+            const pageOcr = await recognizePageWithOcr({
+              paperId: this.currentPaper.id,
+              page: pageNum,
+              dataUrl: pageJpeg,
+            })
+            if (pageOcr && this.ocrCache && gen === this.translateGeneration) {
+              this.ocrCache.pages[pageNum] = pageOcr
+              this.ocrEnhancedPages.add(pageNum)
+              ocrText = pageOcr.text
+              await this.enqueueSaveOcrCache()
+            }
+          }
+        }
+        if (ocrText && gen === this.translateGeneration) {
+          this.ocrEnhancedPages.add(pageNum)
+          layout = buildLayoutFromOcrText(ocrText, pageNum, viewport.width, viewport.height)
+          this.layouts.set(pageNum, layout)
+          return layout
+        }
+      } finally {
+        this.ocrActivePages.delete(pageNum)
+        if (gen === this.translateGeneration) {
+          this.updateSlotStatusBadge(pageNum)
+        }
+      }
+    }
+
     const savedRefinement =
       this.pageVlmRefinements.get(pageNum) ?? this.translationStore?.pages[pageNum]?.vlmRefinement
     if (savedRefinement) {
@@ -1678,14 +1977,25 @@ export class PdfPaperViewer {
     }
 
     // 2. Place translated prose, headings, captions, footnotes at true column/aligned/indented/boxed rect
+    // (Also render OCR-reconstructed formulas/tables that don't have a cropped NonTextRegion!)
+    const croppedBlockIds = new Set<string>()
+    for (const region of layout.nonTextRegions) {
+      if (region.blockId) croppedBlockIds.add(region.blockId)
+    }
     for (const block of layout.blocks) {
-      if (block.kind === 'header-footer' || block.kind === 'table' || block.kind === 'formula') {
+      if (block.kind === 'header-footer') {
+        continue
+      }
+      if ((block.kind === 'table' || block.kind === 'formula') && (croppedBlockIds.has(block.id) || !layout.ocrSourced)) {
         continue
       }
 
       const zh = translations[block.id]
       const isFallbackOriginal = !zh
-      if (isFallbackOriginal && (!block.translatable || !block.text.trim())) {
+      if (isFallbackOriginal && !block.text.trim()) {
+        continue
+      }
+      if (isFallbackOriginal && !block.translatable && !layout.ocrSourced) {
         continue
       }
       const displayText = zh || block.text
@@ -1882,6 +2192,53 @@ export class PdfPaperViewer {
 
   /* ---------------- 100% Pure Direct LLM Concurrent Translation Pool (ZERO DSH SESSIONS!) ---------------- */
 
+  private clearErrorToastState(): void {
+    if (this.errorToastTimer) {
+      clearTimeout(this.errorToastTimer)
+      this.errorToastTimer = null
+    }
+    this.pendingErrorToastPages.clear()
+    this.pendingErrorToastMsg = ''
+  }
+
+  /**
+   * Coalesces burst translation failures across concurrent pages into a single deduplicated toast
+   * instead of flooding up to 8 identical error toasts at once.
+   */
+  private reportTranslationErrorToast(page: number, errMsg: string): void {
+    this.pendingErrorToastPages.add(page)
+    this.pendingErrorToastMsg = errMsg
+    if (this.errorToastTimer) return
+
+    this.errorToastTimer = setTimeout(() => {
+      this.errorToastTimer = null
+      const pages = Array.from(this.pendingErrorToastPages).sort((a, b) => a - b)
+      const msg = this.pendingErrorToastMsg
+      this.pendingErrorToastPages.clear()
+      this.pendingErrorToastMsg = ''
+      if (pages.length === 0) return
+
+      const now = Date.now()
+      const toastKey = msg.slice(0, 120)
+      if (toastKey === this.lastErrorToastKey && now - this.lastErrorToastAt < 4000) {
+        return
+      }
+      this.lastErrorToastAt = now
+      this.lastErrorToastKey = toastKey
+
+      if (pages.length === 1) {
+        this.callbacks.onToast?.(`第 ${pages[0]} 页翻译失败：${msg}`, 'error')
+      } else {
+        const preview = pages.slice(0, 3).join('、')
+        const label =
+          pages.length <= 3
+            ? `第 ${preview} 页翻译失败：${msg}`
+            : `第 ${preview} 等 ${pages.length} 页翻译失败：${msg}`
+        this.callbacks.onToast?.(label, 'error')
+      }
+    }, 260)
+  }
+
   private async syncMaxConcurrencyFromBridge(force = false): Promise<void> {
     if (!force && this.concurrencySynced) return
     if (this.concurrencySyncPromise) return this.concurrencySyncPromise
@@ -1890,14 +2247,17 @@ export class PdfPaperViewer {
         const res = await window.DSHApp?.llm?.getModels?.()
         const bridgeMax = res?.llmQueue?.maxConcurrency
         if (typeof bridgeMax === 'number' && Number.isFinite(bridgeMax) && bridgeMax > 0) {
-          this.maxTranslateConcurrency = Math.max(1, Math.min(100, Math.floor(bridgeMax)))
+          this.bridgeMaxConcurrency = Math.max(1, Math.min(100, Math.floor(bridgeMax)))
         }
         this.concurrencySynced = true
-        if (this.translateQueue.length > 0 && this.inFlightPages.size < this.maxTranslateConcurrency) {
+        if (
+          this.translateQueue.length > 0 &&
+          this.inFlightPages.size < this.getEffectiveConcurrency()
+        ) {
           this.drainTranslationQueue()
         }
       } catch {
-        // Keep current maxTranslateConcurrency (defaults to 20, matching App Center's llmMaxConcurrency)
+        // Keep current bridgeMaxConcurrency (defaults to 20, matching App Center's llmMaxConcurrency)
       }
     })()
     this.concurrencySyncPromise = pending
@@ -1949,7 +2309,7 @@ export class PdfPaperViewer {
 
   private schedulePageTranslation(page: number): void {
     if (!this.currentPaper || !this.translationStore) return
-    const prefetchLimit = Math.max(1, Math.min(this.maxTranslateConcurrency, 8))
+    const prefetchLimit = Math.max(1, Math.min(this.getEffectiveConcurrency(), 8))
     const candidateOffsets = [0, 1, 2, 3, 4, 5, -1, 6, 7]
     const windowPages: number[] = []
     for (const offset of candidateOffsets) {
@@ -2051,9 +2411,10 @@ export class PdfPaperViewer {
 
   private drainTranslationQueue(): void {
     const gen = this.translateGeneration
+    const limit = this.getEffectiveConcurrency()
     while (
       gen === this.translateGeneration &&
-      this.inFlightPages.size < this.maxTranslateConcurrency &&
+      this.inFlightPages.size < limit &&
       this.translateQueue.length > 0
     ) {
       const page = this.translateQueue.shift()!
@@ -2088,13 +2449,63 @@ export class PdfPaperViewer {
         return
       }
 
-      // On-demand Hybrid VLM Layout Assist (ONLY on genuinely complex/ambiguous pages!)
+      // Complex / scanned page enhancement:
+      // 1. If OCR already succeeded for this page (document-level or cached), skip VLM probing completely!
+      // 2. Otherwise on complex pages (`shouldUseVlmLayoutAssist`), prefer cached DeepSeek Official OCR
+      //    (`DSHApp.ocr.recognize({ purpose: 'rich_layout_recognition' })`) first.
+      // 3. Only fall back to `refinePageLayoutWithVlmDetailed` if OCR is unavailable, and cache per-page
+      //    attempts in `vlmAttemptedPages` so revisiting a page NEVER spams timeout retries!
       let vlmRefined = this.vlmRefinedPages.has(page)
       let vlmRefinement =
         this.pageVlmRefinements.get(page) ?? this.translationStore.pages[page]?.vlmRefinement
+      let ocrSucceeded = Boolean(layout.ocrSourced || this.ocrEnhancedPages.has(page))
       const graphics = this.pageGraphics.get(page)
       const assist = shouldUseVlmLayoutAssist(layout, graphics)
-      if (assist.needed && getVlmCapabilityState() !== 'unsupported' && !vlmRefined) {
+
+      if (assist.needed && !ocrSucceeded && isOcrApiAvailable() && this.ocrCache) {
+        const cachedOcr = this.ocrCache.pages[page]
+        if (cachedOcr?.text) {
+          layout.ocrText = cachedOcr.text
+          this.ocrEnhancedPages.add(page)
+          ocrSucceeded = true
+        } else {
+          this.ocrActivePages.add(page)
+          this.updateSlotStatusBadge(page)
+          try {
+            const pageJpeg = await this.capturePageJpegForVlm(page)
+            if (gen !== this.translateGeneration || !this.currentPaper) return
+            if (pageJpeg) {
+              const pageOcr = await recognizePageWithOcr({
+                paperId: this.currentPaper.id,
+                page,
+                dataUrl: pageJpeg,
+              })
+              if (gen !== this.translateGeneration) return
+              if (pageOcr && this.ocrCache) {
+                this.ocrCache.pages[page] = pageOcr
+                layout.ocrText = pageOcr.text
+                this.ocrEnhancedPages.add(page)
+                ocrSucceeded = true
+                await this.enqueueSaveOcrCache()
+              }
+            }
+          } finally {
+            this.ocrActivePages.delete(page)
+            if (gen === this.translateGeneration) {
+              this.updateSlotStatusBadge(page)
+            }
+          }
+        }
+      }
+
+      if (
+        assist.needed &&
+        !ocrSucceeded &&
+        getVlmCapabilityState() !== 'unsupported' &&
+        !vlmRefined &&
+        !this.vlmAttemptedPages.has(page)
+      ) {
+        this.vlmAttemptedPages.add(page)
         this.vlmActivePages.add(page)
         this.updateSlotStatusBadge(page)
         try {
@@ -2132,13 +2543,15 @@ export class PdfPaperViewer {
 
       const targets = layout.blocks.filter((b) => b.translatable && b.text.length >= 3)
       if (targets.length === 0) {
-        if (vlmRefinement || vlmRefined) {
+        if (vlmRefinement || vlmRefined || ocrSucceeded) {
           this.translationStore.pages[page] = {
             page,
             translatedAt: new Date().toISOString(),
             layoutVersion: CURRENT_LAYOUT_VERSION,
+            targetLanguage: this.targetLanguage,
             ...(vlmRefined ? { vlmRefined: true } : {}),
             ...(vlmRefinement ? { vlmRefinement } : {}),
+            ...(ocrSucceeded ? { ocrEnhanced: true } : {}),
             blocks: {},
           }
           await this.enqueueSaveTranslationStore()
@@ -2159,6 +2572,8 @@ export class PdfPaperViewer {
         this.currentPaper.title,
         page,
         targets,
+        undefined,
+        this.targetLanguage,
       )
       if (gen !== this.translateGeneration || !this.translationStore) return
 
@@ -2166,8 +2581,10 @@ export class PdfPaperViewer {
         page,
         translatedAt: new Date().toISOString(),
         layoutVersion: CURRENT_LAYOUT_VERSION,
+        targetLanguage: this.targetLanguage,
         ...(vlmRefined ? { vlmRefined: true } : {}),
         ...(vlmRefinement ? { vlmRefinement } : {}),
+        ...(ocrSucceeded ? { ocrEnhanced: true } : {}),
         blocks: parsedMap,
       }
       await this.enqueueSaveTranslationStore()
@@ -2195,9 +2612,10 @@ export class PdfPaperViewer {
       this.pageStatuses.set(page, 'error')
       this.callbacks.onTranslateStatusChange?.(page, 'error')
       this.updateSlotStatusBadge(page)
-      this.callbacks.onToast?.(`第 ${page} 页翻译失败：${errMsg}`, 'error')
+      this.reportTranslationErrorToast(page, errMsg)
     } finally {
       this.vlmActivePages.delete(page)
+      this.ocrActivePages.delete(page)
       if (gen === this.translateGeneration) {
         this.inFlightPages.delete(page)
         this.notifyTranslatingCount()
@@ -2207,8 +2625,14 @@ export class PdfPaperViewer {
   }
 
   private renderVlmBadgeHtml(pageNum: number): string {
+    if (this.ocrActivePages.has(pageNum)) {
+      return '<span class="pr-meta-pill pr-vlm-pill is-running" data-vlm-pill="1" title="DeepSeek 官方 OCR 正在识别本页版面与公式">OCR 识别中…</span>'
+    }
     if (this.vlmActivePages.has(pageNum)) {
       return '<span class="pr-meta-pill pr-vlm-pill is-running" data-vlm-pill="1" title="视觉模型正在核对本页图表、算法框与公式边界">视觉排版中…</span>'
+    }
+    if (this.ocrEnhancedPages.has(pageNum)) {
+      return '<span class="pr-meta-pill pr-vlm-pill is-done" data-vlm-pill="1" title="已通过 DeepSeek 官方 OCR 识别并本地缓存">OCR 已校</span>'
     }
     if (this.vlmRefinedPages.has(pageNum)) {
       const modelName = this.vlmModelByPage.get(pageNum)
@@ -2221,6 +2645,15 @@ export class PdfPaperViewer {
   }
 
   private renderSheetEmptyStateHtml(page: number, status: PageTranslateStatus): string {
+    if (this.ocrActivePages.has(page)) {
+      return `
+        <div class="pr-sheet-state-badge">
+          <span class="pr-dot-pulse"></span>
+          <span>DeepSeek OCR 识别第 ${page} 页…</span>
+        </div>
+        <p class="pr-sheet-state-hint">正在识别扫描件与复杂版面（表格/公式），识别结果将永久缓存到本地以加速后续阅读。</p>
+      `
+    }
     if (this.vlmActivePages.has(page)) {
       return `
         <div class="pr-sheet-state-badge">
