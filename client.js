@@ -57790,7 +57790,55 @@ function apply(ctx) {
   };
   const HIDDEN_SESSIONS_STYLE_ID = "dsh-app-center-hidden-sessions";
   let lastHiddenKey = "";
+  let workspacesServiceRef;
+  let sessionsServiceRef;
+  const archivingInFlight = /* @__PURE__ */ new Set();
+  const archiveSkipped = /* @__PURE__ */ new Set();
+  const archiveRetries = /* @__PURE__ */ new Map();
+  const syncHiddenSessionsWithWorkspaces = () => {
+    const ws = workspacesServiceRef ?? getClientService(ctx, "workspaces");
+    if (!ws || typeof ws.archiveSession !== "function") return;
+    const wsSnap = ws.list?.getSnapshot?.();
+    if (wsSnap?.phase !== void 0 && wsSnap.phase !== "ready") return;
+    const archivedSet = new Set(wsSnap?.archivedSessionIds ?? []);
+    const sess = sessionsServiceRef ?? getClientService(ctx, "sessions");
+    const sessSnap = sess?.list?.getSnapshot?.();
+    if (sessSnap?.phase !== void 0 && sessSnap.phase !== "ready") return;
+    const knownById = sessSnap?.byId;
+    const hiddenIds = store.getSnapshot().hiddenSessionIds;
+    if (!Array.isArray(hiddenIds) || hiddenIds.length === 0) return;
+    const activeHiddenSet = new Set(hiddenIds);
+    for (const id of archiveSkipped) {
+      if (!activeHiddenSet.has(id)) archiveSkipped.delete(id);
+    }
+    for (const id of archiveRetries.keys()) {
+      if (!activeHiddenSet.has(id)) archiveRetries.delete(id);
+    }
+    for (const rawId of hiddenIds) {
+      if (typeof rawId !== "string" || rawId.length === 0) continue;
+      if (archivedSet.has(rawId) || archivingInFlight.has(rawId) || archiveSkipped.has(rawId)) {
+        continue;
+      }
+      if (knownById && !Object.prototype.hasOwnProperty.call(knownById, rawId)) {
+        continue;
+      }
+      archivingInFlight.add(rawId);
+      void ws.archiveSession(rawId).then(() => {
+        archiveRetries.delete(rawId);
+      }).catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err ?? "");
+        const retries = (archiveRetries.get(rawId) ?? 0) + 1;
+        archiveRetries.set(rawId, retries);
+        if (/unknown session|no such session|not.?found/i.test(msg) || retries >= 3) {
+          archiveSkipped.add(rawId);
+        }
+      }).finally(() => {
+        archivingInFlight.delete(rawId);
+      });
+    }
+  };
   const applyHiddenSessionCss = (sessionIds) => {
+    syncHiddenSessionsWithWorkspaces();
     if (typeof document === "undefined" || !document.head) return;
     const safeIds = sessionIds.filter((id) => typeof id === "string" && /^[a-zA-Z0-9._:-]+$/.test(id)).slice(0, 500);
     const nextKey = safeIds.join(",");
@@ -57813,7 +57861,10 @@ function apply(ctx) {
       `[class*="sidebar"] [data-session-id="${id}"]`,
       `[class*="Sidebar"] [data-session-id="${id}"]`,
       `[class*="session-list"] [data-session-id="${id}"]`,
-      `[class*="SessionList"] [data-session-id="${id}"]`
+      `[class*="SessionList"] [data-session-id="${id}"]`,
+      `[role="tree"] [role="treeitem"][data-session-id="${id}"]`,
+      `[role="tree"] [role="treeitem"][data-key="${id}"]`,
+      `[role="tree"] [role="treeitem"][data-node-id="${id}"]`
     ]);
     styleEl.textContent = `${selectors.join(",\n")} { display: none !important; }`;
   };
@@ -58397,6 +58448,8 @@ function apply(ctx) {
       }
     };
     const disposeResetListener = typeof ctx.on === "function" ? ctx.on("connection/reset", () => {
+      archiveSkipped.clear();
+      archiveRetries.clear();
       restartWatchStream();
     }) : void 0;
     return () => {
@@ -58497,6 +58550,42 @@ function apply(ctx) {
           () => registerInjectedRemoteNamespace(ctx, "userQuestions", uqRemote),
           "app-center: userQuestions remote capture"
         );
+      }
+    });
+    ctx.inject(["workspaces"], (wsCtx) => {
+      const ws = getClientService(wsCtx, "workspaces");
+      if (ws) {
+        wsCtx.effect(() => {
+          workspacesServiceRef = ws;
+          const unsub = ws.list?.subscribe?.(() => {
+            syncHiddenSessionsWithWorkspaces();
+          });
+          syncHiddenSessionsWithWorkspaces();
+          return () => {
+            unsub?.();
+            if (workspacesServiceRef === ws) {
+              workspacesServiceRef = void 0;
+            }
+          };
+        }, "app-center: workspaces hidden-session archive sync");
+      }
+    });
+    ctx.inject(["sessions"], (sessCtx) => {
+      const sess = getClientService(sessCtx, "sessions");
+      if (sess) {
+        sessCtx.effect(() => {
+          sessionsServiceRef = sess;
+          const unsub = sess.list?.subscribe?.(() => {
+            syncHiddenSessionsWithWorkspaces();
+          });
+          syncHiddenSessionsWithWorkspaces();
+          return () => {
+            unsub?.();
+            if (sessionsServiceRef === sess) {
+              sessionsServiceRef = void 0;
+            }
+          };
+        }, "app-center: sessions hidden-session archive sync");
       }
     });
     ctx.inject(["layout"], (layoutCtx) => {
