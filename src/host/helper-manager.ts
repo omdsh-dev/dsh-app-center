@@ -318,6 +318,8 @@ export class HelperManager {
   private child: ChildProcess | null = null
   private lastConflicts: HotkeyConflictInfo[] = []
   private ensureInFlight: Promise<HelperRuntimeRecord | null> | null = null
+  private disposed = false
+  private readonly disposeController = new AbortController()
 
   constructor(options: HelperManagerOptions) {
     this.dataDir = resolve(options.dataDir)
@@ -502,20 +504,56 @@ export class HelperManager {
     }
   }
 
-  private async probeHealth(baseUrl: string, token: string): Promise<Record<string, unknown> | null> {
+  private buildRequestSignal(timeoutMs: number, callerSignal?: AbortSignal): {
+    signal: AbortSignal
+    cleanup: () => void
+  } {
+    const timeoutController = new AbortController()
+    const timer = setTimeout(() => timeoutController.abort(new Error('Helper request timed out')), timeoutMs)
+    if (typeof timer.unref === 'function') timer.unref()
+    const signals: AbortSignal[] = [this.disposeController.signal, timeoutController.signal]
+    if (callerSignal) signals.push(callerSignal)
+    const signal = AbortSignal.any(signals)
+    return {
+      signal,
+      cleanup: () => clearTimeout(timer),
+    }
+  }
+
+  private sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+    if (this.disposed || signal?.aborted) return Promise.resolve()
+    return new Promise<void>((resolvePromise) => {
+      const onAbort = () => {
+        clearTimeout(timer)
+        resolvePromise()
+      }
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort)
+        resolvePromise()
+      }, ms)
+      if (typeof timer.unref === 'function') timer.unref()
+      signal?.addEventListener('abort', onAbort, { once: true })
+    })
+  }
+
+  private async probeHealth(
+    baseUrl: string,
+    token: string,
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown> | null> {
+    if (this.disposed || signal?.aborted) return null
     try {
-      const ac = new AbortController()
-      const timer = setTimeout(() => ac.abort(), 1_500)
+      const { signal: reqSignal, cleanup } = this.buildRequestSignal(1_500, signal)
       try {
         const res = await this.fetchImpl(`${baseUrl}/helper/health`, {
           method: 'GET',
           headers: { Authorization: `Bearer ${token}` },
-          signal: ac.signal,
+          signal: reqSignal,
         })
         if (!res.ok) return null
         return (await res.json()) as Record<string, unknown>
       } finally {
-        clearTimeout(timer)
+        cleanup()
       }
     } catch {
       return null
@@ -548,7 +586,13 @@ export class HelperManager {
     }
   }
 
-  async ensureRunning(options?: { relaunch?: boolean }): Promise<HelperRuntimeRecord | null> {
+  async ensureRunning(options?: {
+    relaunch?: boolean
+    signal?: AbortSignal
+  }): Promise<HelperRuntimeRecord | null> {
+    if (this.disposed || options?.signal?.aborted) {
+      return null
+    }
     if (this.mockControlBaseUrl) {
       return {
         pid: process.pid,
@@ -561,12 +605,36 @@ export class HelperManager {
       return null
     }
     if (this.ensureInFlight && !options?.relaunch) {
-      return this.ensureInFlight
+      if (!options?.signal) return this.ensureInFlight
+      return await new Promise<HelperRuntimeRecord | null>((resolvePromise, rejectPromise) => {
+        const sig = options.signal!
+        if (sig.aborted || this.disposed) {
+          resolvePromise(null)
+          return
+        }
+        const onAbort = () => resolvePromise(null)
+        sig.addEventListener('abort', onAbort, { once: true })
+        this.ensureInFlight!.then(
+          (res) => {
+            sig.removeEventListener('abort', onAbort)
+            resolvePromise(res)
+          },
+          (err) => {
+            sig.removeEventListener('abort', onAbort)
+            rejectPromise(err)
+          },
+        )
+      })
     }
 
+    const opSignal = options?.signal
+      ? AbortSignal.any([this.disposeController.signal, options.signal])
+      : this.disposeController.signal
+
     const work = async (): Promise<HelperRuntimeRecord | null> => {
+      if (this.disposed || opSignal.aborted) return null
       const inst = this.ensureInstalled()
-      if (!inst.installed) return null
+      if (!inst.installed || this.disposed || opSignal.aborted) return null
 
       if (options?.relaunch) {
         this.stopLocalProcess()
@@ -577,12 +645,19 @@ export class HelperManager {
           isPidAlive(existing.pid) &&
           (!inst.binarySha || !existing.binarySha || existing.binarySha === inst.binarySha)
         ) {
-          const health = await this.probeHealth(`http://127.0.0.1:${existing.port}`, existing.token)
+          const health = await this.probeHealth(
+            `http://127.0.0.1:${existing.port}`,
+            existing.token,
+            opSignal,
+          )
           if (health && health.ok) {
             return existing
           }
+          if (this.disposed || opSignal.aborted) return null
         }
       }
+
+      if (this.disposed || opSignal.aborted) return null
 
       // Clean stale runtime file before spawning fresh Helper
       this.stopLocalProcess()
@@ -638,18 +713,29 @@ export class HelperManager {
 
       const deadline = Date.now() + 6_000
       while (Date.now() < deadline) {
+        if (this.disposed || opSignal.aborted) {
+          if (!child.killed && child.exitCode === null) {
+            try {
+              child.kill('SIGTERM')
+            } catch {
+              // ignore
+            }
+          }
+          return null
+        }
         if (child.exitCode !== null) break
         const candidate = stdoutReady ?? this.readRuntimeFile()
         if (candidate && candidate.port > 0) {
           const health = await this.probeHealth(
             `http://127.0.0.1:${candidate.port}`,
             candidate.token || helperToken,
+            opSignal,
           )
           if (health && health.ok) {
             return { ...candidate, token: candidate.token || helperToken }
           }
         }
-        await new Promise((r) => setTimeout(r, 80))
+        await this.sleepAbortable(80, opSignal)
       }
 
       return null
@@ -665,12 +751,16 @@ export class HelperManager {
     method: 'GET' | 'POST',
     path: string,
     body?: Record<string, unknown>,
+    options?: { timeoutMs?: number; signal?: AbortSignal },
   ): Promise<{ status: number; ok: boolean; data: T }> {
+    if (this.disposed || options?.signal?.aborted) {
+      throw new Error('DSH App Center Helper request aborted.')
+    }
     let baseUrl = this.mockControlBaseUrl
     let token = this.getHelperToken()
 
     if (!baseUrl) {
-      const rt = await this.ensureRunning()
+      const rt = await this.ensureRunning({ signal: options?.signal })
       if (!rt) {
         throw new Error(
           this.disabled
@@ -692,32 +782,43 @@ export class HelperManager {
       serialized = JSON.stringify(body)
     }
 
-    const res = await this.fetchImpl(`${baseUrl}${path}`, {
-      method,
-      headers,
-      body: serialized,
-    })
-    const text = await res.text()
-    let parsed: Record<string, unknown> = {}
-    if (text) {
-      try {
-        parsed = JSON.parse(text) as Record<string, unknown>
-      } catch {
-        parsed = { raw: text }
+    const { signal: reqSignal, cleanup } = this.buildRequestSignal(
+      options?.timeoutMs ?? 10_000,
+      options?.signal,
+    )
+    try {
+      const res = await this.fetchImpl(`${baseUrl}${path}`, {
+        method,
+        headers,
+        body: serialized,
+        signal: reqSignal,
+      })
+      const text = await res.text()
+      let parsed: Record<string, unknown> = {}
+      if (text) {
+        try {
+          parsed = JSON.parse(text) as Record<string, unknown>
+        } catch {
+          parsed = { raw: text }
+        }
       }
+      return { status: res.status, ok: res.ok, data: parsed as T }
+    } finally {
+      cleanup()
     }
-    return { status: res.status, ok: res.ok, data: parsed as T }
   }
 
   private async requestHelper<T = Record<string, unknown>>(
     method: 'GET' | 'POST',
     path: string,
     body?: Record<string, unknown>,
+    options?: { timeoutMs?: number; signal?: AbortSignal },
   ): Promise<T> {
     const { status, ok, data } = await this.requestHelperRaw<Record<string, unknown>>(
       method,
       path,
       body,
+      options,
     )
     if (!ok) {
       const errMsg =
@@ -879,11 +980,17 @@ export class HelperManager {
     return await this.requestHelper('POST', '/helper/mic/auto-listen/stop', {})
   }
 
-  async syncHotkeys(bindings: GlobalHotkeyBinding[]): Promise<{
+  async syncHotkeys(
+    bindings: GlobalHotkeyBinding[],
+    options?: { signal?: AbortSignal },
+  ): Promise<{
     ok: boolean
     registered: string[]
     conflicts: HotkeyConflictInfo[]
   }> {
+    if (this.disposed || options?.signal?.aborted) {
+      return { ok: false, registered: [], conflicts: this.getLastHotkeyConflicts() }
+    }
     if (this.disabled && !this.mockControlBaseUrl) {
       this.lastConflicts = []
       return { ok: true, registered: [], conflicts: [] }
@@ -893,7 +1000,10 @@ export class HelperManager {
         ok?: boolean
         registered?: string[]
         conflicts?: HotkeyConflictInfo[]
-      }>('POST', '/helper/hotkeys/sync', { bindings })
+      }>('POST', '/helper/hotkeys/sync', { bindings }, {
+        timeoutMs: 5_000,
+        signal: options?.signal,
+      })
       const conflicts = Array.isArray(res.conflicts) ? res.conflicts : []
       this.lastConflicts = conflicts
       return {
@@ -1162,6 +1272,10 @@ export class HelperManager {
   }
 
   dispose(): void {
+    this.disposed = true
+    if (!this.disposeController.signal.aborted) {
+      this.disposeController.abort()
+    }
     if (this.child && !this.child.killed && this.child.exitCode === null) {
       try {
         this.child.kill('SIGTERM')

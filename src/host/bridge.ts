@@ -3569,7 +3569,7 @@ export class CapabilityBridge {
   private readonly wsPollIntervalMs: number
   private readonly runtimeFilePath: string
   private readonly wsClients = new Set<WsClient>()
-  private readonly wsAppWaiters = new Map<string, Set<() => void>>()
+  private readonly wsAppWaiters = new Map<string, Set<(connected: boolean) => void>>()
   private readonly autoListenOptions = new Map<
     string,
     {
@@ -6342,7 +6342,7 @@ export class CapabilityBridge {
         }
         resolvePromise(connected)
       }
-      const onConnect = () => done(true)
+      const onConnect = (connected: boolean) => done(connected)
       const onAbort = () => done(false)
       const timer = setTimeout(() => done(false), Math.max(200, timeoutMs))
       if (typeof timer.unref === 'function') timer.unref()
@@ -6361,7 +6361,7 @@ export class CapabilityBridge {
     if (!set || set.size === 0) return
     for (const cb of [...set]) {
       try {
-        cb()
+        cb(true)
       } catch {
         // ignore
       }
@@ -6561,7 +6561,18 @@ export class CapabilityBridge {
     }
   }
 
-  async start(): Promise<BridgeStatusInfo> {
+  async start(signal?: AbortSignal): Promise<BridgeStatusInfo> {
+    if (signal?.aborted) {
+      return {
+        running: false,
+        host: this.host,
+        port: 0,
+        httpUrl: '',
+        wsUrl: '',
+        startedAt: '',
+        runtimeFile: this.runtimeFilePath,
+      }
+    }
     this.stopped = false
     if (this.server && this.boundPort !== 0) {
       return this.getStatus()!
@@ -6578,20 +6589,48 @@ export class CapabilityBridge {
     this.server = server
 
     await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(this.requestedPort, this.host, () => {
-        server.removeListener('error', reject)
-        resolve()
-      })
+      let settled = false
+      const finish = (err?: Error) => {
+        if (settled) return
+        settled = true
+        server.removeListener('error', onError)
+        server.removeListener('close', onClose)
+        signal?.removeEventListener('abort', onAbort)
+        if (err) reject(err)
+        else resolve()
+      }
+      const onError = (err: Error) => finish(err)
+      const onClose = () => finish()
+      const onAbort = () => {
+        this.stopped = true
+        finish()
+      }
+      server.once('error', onError)
+      server.once('close', onClose)
+      signal?.addEventListener('abort', onAbort, { once: true })
+      server.listen(this.requestedPort, this.host, () => finish())
     })
 
-    // Handle race where stop() was called while listen() was still pending
-    if (this.stopped) {
-      this.server = null
-      this.boundPort = 0
+    // Handle race where stop() or abort signal fired while listen() was still pending
+    if (this.stopped || signal?.aborted) {
+      if (this.server === server) {
+        this.server = null
+        this.boundPort = 0
+      }
+      server.closeIdleConnections?.()
       server.closeAllConnections?.()
       await new Promise<void>((resolve) => {
-        server.close(() => resolve())
+        const timer = setTimeout(resolve, 1_500)
+        if (typeof timer.unref === 'function') timer.unref()
+        try {
+          server.close(() => {
+            clearTimeout(timer)
+            resolve()
+          })
+        } catch {
+          clearTimeout(timer)
+          resolve()
+        }
       })
       return {
         running: false,
@@ -7293,6 +7332,15 @@ export class CapabilityBridge {
       entry.resolve({ ok: false, error: 'Capability Bridge is stopping.' })
     }
     this.pendingUiCapabilities.clear()
+    for (const set of [...this.wsAppWaiters.values()]) {
+      for (const cb of [...set]) {
+        try {
+          cb(false)
+        } catch {
+          // ignore
+        }
+      }
+    }
     this.wsAppWaiters.clear()
     for (const client of [...this.wsClients]) {
       client.close(1001)
@@ -7315,9 +7363,20 @@ export class CapabilityBridge {
       const srv = this.server
       this.server = null
       this.boundPort = 0
+      srv.closeIdleConnections?.()
       srv.closeAllConnections?.()
       await new Promise<void>((resolve) => {
-        srv.close(() => resolve())
+        const timer = setTimeout(resolve, 2_000)
+        if (typeof timer.unref === 'function') timer.unref()
+        try {
+          srv.close(() => {
+            clearTimeout(timer)
+            resolve()
+          })
+        } catch {
+          clearTimeout(timer)
+          resolve()
+        }
       })
     }
 

@@ -10845,3 +10845,156 @@ test('snap-pilot Wave A: Apple Vision /v1/ocr/local + /v1/ocr engine modes, mult
     dirs.cleanup()
   }
 })
+
+test('Cordis 4.3 unload: plugin fiber.dispose() settles immediately without self-deadlock when startup/helper I/O is in flight', async () => {
+  const dirs = makeTempDirs()
+  const rootCtx = new Context()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+
+  // Simulate a hung Helper HTTP endpoint that NEVER responds unless aborted via AbortSignal
+  let helperFetchStartedResolve
+  const helperFetchStarted = new Promise((r) => {
+    helperFetchStartedResolve = r
+  })
+  let helperFetchAborted = false
+  const hangingFetch = (_url, init) => {
+    helperFetchStartedResolve()
+    return new Promise((_resolve, reject) => {
+      const sig = init?.signal
+      if (sig?.aborted) {
+        helperFetchAborted = true
+        reject(new Error('aborted'))
+        return
+      }
+      sig?.addEventListener(
+        'abort',
+        () => {
+          helperFetchAborted = true
+          reject(new Error('aborted'))
+        },
+        { once: true },
+      )
+    })
+  }
+
+  const helperManager = new HelperManager({
+    dataDir: dirs.dataDir,
+    pluginRoot: PLUGIN_ROOT,
+    mockControlBaseUrl: 'http://127.0.0.1:19999',
+    mockToken: 'test-token',
+    fetchImpl: hangingFetch,
+  })
+
+  try {
+    let runtime
+    let wsWaitPromise
+    const pluginFiber = rootCtx.plugin({
+      name: 'test-unload-no-deadlock',
+      apply(ctx) {
+        runtime = mountAppCenterServices(ctx, { registry, helperManager })
+        const bootstrapAbort = new AbortController()
+        const fiberSig = ctx.fiber?.signal
+        const onFiberAbort = () => bootstrapAbort.abort()
+        fiberSig?.addEventListener('abort', onFiberAbort, { once: true })
+
+        // Start Bridge + hanging Helper hotkey sync + a long pending WS waiter
+        void (async () => {
+          await runtime.bridge.start(bootstrapAbort.signal)
+          if (bootstrapAbort.signal.aborted) return
+          await runtime.helperManager
+            .syncHotkeys(
+              [{ appId: 'demo', hotkeyId: 'toggle', accelerator: 'Alt+Space', action: 'toggle-floating' }],
+              { signal: bootstrapAbort.signal },
+            )
+            .catch(() => {})
+        })()
+
+        wsWaitPromise = runtime.bridge.waitForAppWsClient('demo-app', 30_000)
+
+        ctx.effect(() => async () => {
+          fiberSig?.removeEventListener('abort', onFiberAbort)
+          bootstrapAbort.abort()
+          await runtime.dispose()
+        }, 'test:lifecycle')
+      },
+    })
+
+    await pluginFiber
+    await Promise.race([
+      helperFetchStarted,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Helper fetch did not start')), 2_000)),
+    ])
+    assert.ok(runtime.bridge.getStatus()?.running, 'Bridge should be running before dispose')
+
+    // Dispose MUST settle promptly (not deadlock in UNLOADING waiting on in-flight startup!)
+    const startMs = Date.now()
+    await Promise.race([
+      pluginFiber.dispose(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Cordis fiber.dispose() deadlocked in UNLOADING!')), 1_500),
+      ),
+    ])
+    assert.ok(Date.now() - startMs < 1_500)
+    assert.equal(helperFetchAborted, true, 'Hanging Helper fetch must be aborted on unload')
+    assert.equal(runtime.bridge.getStatus(), null, 'Bridge must be stopped on unload')
+
+    // Pending waitForAppWsClient must resolve false immediately on bridge.stop() instead of hanging 30s
+    const wsConnected = await Promise.race([
+      wsWaitPromise,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('waitForAppWsClient hung after bridge.stop()')), 500),
+      ),
+    ])
+    assert.equal(wsConnected, false)
+  } finally {
+    dirs.cleanup()
+  }
+})
+
+test('Cordis 4.3 unload: real dsh-app-center plugin apply() mounts and disposes cleanly without stalling in UNLOADING', async () => {
+  if (process.platform !== 'darwin') return
+  const dirs = makeTempDirs()
+  const prevDataDir = process.env.DSH_APP_CENTER_DIR
+  const prevAppsDir = process.env.DSH_APP_CENTER_APPLICATIONS_DIR
+  const prevDisableNative = process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL
+  process.env.DSH_APP_CENTER_DIR = dirs.dataDir
+  process.env.DSH_APP_CENTER_APPLICATIONS_DIR = dirs.applicationsDir
+  process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL = '1'
+
+  try {
+    const { apply: applyPlugin } = await import('../../index.js')
+    const rootCtx = new Context()
+    const fiber = rootCtx.plugin({ name: 'dsh-app-center', apply: applyPlugin })
+    await fiber
+    // Dispose immediately while async bridge.start() / capabilities.syncAll() are still settling
+    await Promise.race([
+      fiber.dispose(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Real dsh-app-center apply() deadlocked on immediate dispose!')), 2_000),
+      ),
+    ])
+    // Also verify disposing after bridge has fully started settles cleanly
+    const fiber2 = rootCtx.plugin({ name: 'dsh-app-center', apply: applyPlugin })
+    await fiber2
+    await new Promise((r) => setTimeout(r, 80))
+    await Promise.race([
+      fiber2.dispose(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Real dsh-app-center apply() deadlocked after startup!')), 2_000),
+      ),
+    ])
+    assert.equal(existsSync(join(dirs.dataDir, 'runtime.json')), false, 'runtime.json must be cleaned up on dispose')
+  } finally {
+    if (prevDataDir === undefined) delete process.env.DSH_APP_CENTER_DIR
+    else process.env.DSH_APP_CENTER_DIR = prevDataDir
+    if (prevAppsDir === undefined) delete process.env.DSH_APP_CENTER_APPLICATIONS_DIR
+    else process.env.DSH_APP_CENTER_APPLICATIONS_DIR = prevAppsDir
+    if (prevDisableNative === undefined) delete process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL
+    else process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL = prevDisableNative
+    dirs.cleanup()
+  }
+})

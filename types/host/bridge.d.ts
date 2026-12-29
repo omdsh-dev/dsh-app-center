@@ -263,7 +263,7 @@ export declare class CapabilityBridge {
     getLlmQueueStats(): LlmQueueStats;
     setLlmMaxConcurrency(limit: number): LlmQueueStats;
     getStatus(): BridgeStatusInfo | null;
-    start(): Promise<BridgeStatusInfo>;
+    start(signal?: AbortSignal): Promise<BridgeStatusInfo>;
     broadcastToApp(appId: string, payload: Record<string, unknown>): number;
     private sanitizeWindowId;
     private validateFloatingEntry;

@@ -5773,6 +5773,8 @@ var HelperManager = class {
   child = null;
   lastConflicts = [];
   ensureInFlight = null;
+  disposed = false;
+  disposeController = new AbortController();
   constructor(options) {
     this.dataDir = resolve4(options.dataDir);
     this.pluginRoot = resolve4(options.pluginRoot);
@@ -5918,20 +5920,47 @@ var HelperManager = class {
       return null;
     }
   }
-  async probeHealth(baseUrl, token) {
+  buildRequestSignal(timeoutMs, callerSignal) {
+    const timeoutController = new AbortController();
+    const timer = setTimeout(() => timeoutController.abort(new Error("Helper request timed out")), timeoutMs);
+    if (typeof timer.unref === "function") timer.unref();
+    const signals = [this.disposeController.signal, timeoutController.signal];
+    if (callerSignal) signals.push(callerSignal);
+    const signal = AbortSignal.any(signals);
+    return {
+      signal,
+      cleanup: () => clearTimeout(timer)
+    };
+  }
+  sleepAbortable(ms, signal) {
+    if (this.disposed || signal?.aborted) return Promise.resolve();
+    return new Promise((resolvePromise) => {
+      const onAbort = () => {
+        clearTimeout(timer);
+        resolvePromise();
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolvePromise();
+      }, ms);
+      if (typeof timer.unref === "function") timer.unref();
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+  async probeHealth(baseUrl, token, signal) {
+    if (this.disposed || signal?.aborted) return null;
     try {
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 1500);
+      const { signal: reqSignal, cleanup } = this.buildRequestSignal(1500, signal);
       try {
         const res = await this.fetchImpl(`${baseUrl}/helper/health`, {
           method: "GET",
           headers: { Authorization: `Bearer ${token}` },
-          signal: ac.signal
+          signal: reqSignal
         });
         if (!res.ok) return null;
         return await res.json();
       } finally {
-        clearTimeout(timer);
+        cleanup();
       }
     } catch {
       return null;
@@ -5960,6 +5989,9 @@ var HelperManager = class {
     }
   }
   async ensureRunning(options) {
+    if (this.disposed || options?.signal?.aborted) {
+      return null;
+    }
     if (this.mockControlBaseUrl) {
       return {
         pid: process.pid,
@@ -5972,22 +6004,49 @@ var HelperManager = class {
       return null;
     }
     if (this.ensureInFlight && !options?.relaunch) {
-      return this.ensureInFlight;
+      if (!options?.signal) return this.ensureInFlight;
+      return await new Promise((resolvePromise, rejectPromise) => {
+        const sig = options.signal;
+        if (sig.aborted || this.disposed) {
+          resolvePromise(null);
+          return;
+        }
+        const onAbort = () => resolvePromise(null);
+        sig.addEventListener("abort", onAbort, { once: true });
+        this.ensureInFlight.then(
+          (res) => {
+            sig.removeEventListener("abort", onAbort);
+            resolvePromise(res);
+          },
+          (err) => {
+            sig.removeEventListener("abort", onAbort);
+            rejectPromise(err);
+          }
+        );
+      });
     }
+    const opSignal = options?.signal ? AbortSignal.any([this.disposeController.signal, options.signal]) : this.disposeController.signal;
     const work = async () => {
+      if (this.disposed || opSignal.aborted) return null;
       const inst = this.ensureInstalled();
-      if (!inst.installed) return null;
+      if (!inst.installed || this.disposed || opSignal.aborted) return null;
       if (options?.relaunch) {
         this.stopLocalProcess();
       } else {
         const existing = this.readRuntimeFile();
         if (existing && isPidAlive(existing.pid) && (!inst.binarySha || !existing.binarySha || existing.binarySha === inst.binarySha)) {
-          const health = await this.probeHealth(`http://127.0.0.1:${existing.port}`, existing.token);
+          const health = await this.probeHealth(
+            `http://127.0.0.1:${existing.port}`,
+            existing.token,
+            opSignal
+          );
           if (health && health.ok) {
             return existing;
           }
+          if (this.disposed || opSignal.aborted) return null;
         }
       }
+      if (this.disposed || opSignal.aborted) return null;
       this.stopLocalProcess();
       const execPath = join4(this.bundlePath, "Contents", "MacOS", HELPER_EXECUTABLE_NAME);
       const helperToken = this.getHelperToken();
@@ -6035,18 +6094,28 @@ var HelperManager = class {
       });
       const deadline = Date.now() + 6e3;
       while (Date.now() < deadline) {
+        if (this.disposed || opSignal.aborted) {
+          if (!child.killed && child.exitCode === null) {
+            try {
+              child.kill("SIGTERM");
+            } catch {
+            }
+          }
+          return null;
+        }
         if (child.exitCode !== null) break;
         const candidate = stdoutReady ?? this.readRuntimeFile();
         if (candidate && candidate.port > 0) {
           const health = await this.probeHealth(
             `http://127.0.0.1:${candidate.port}`,
-            candidate.token || helperToken
+            candidate.token || helperToken,
+            opSignal
           );
           if (health && health.ok) {
             return { ...candidate, token: candidate.token || helperToken };
           }
         }
-        await new Promise((r) => setTimeout(r, 80));
+        await this.sleepAbortable(80, opSignal);
       }
       return null;
     };
@@ -6055,11 +6124,14 @@ var HelperManager = class {
     });
     return this.ensureInFlight;
   }
-  async requestHelperRaw(method, path, body) {
+  async requestHelperRaw(method, path, body, options) {
+    if (this.disposed || options?.signal?.aborted) {
+      throw new Error("DSH App Center Helper request aborted.");
+    }
     let baseUrl = this.mockControlBaseUrl;
     let token = this.getHelperToken();
     if (!baseUrl) {
-      const rt = await this.ensureRunning();
+      const rt = await this.ensureRunning({ signal: options?.signal });
       if (!rt) {
         throw new Error(
           this.disabled ? "DSH App Center Helper is disabled in this environment." : "DSH App Center Helper is unavailable. Ensure native/bin/dsh-app-helper is built."
@@ -6077,27 +6149,37 @@ var HelperManager = class {
       headers["Content-Type"] = "application/json";
       serialized = JSON.stringify(body);
     }
-    const res = await this.fetchImpl(`${baseUrl}${path}`, {
-      method,
-      headers,
-      body: serialized
-    });
-    const text = await res.text();
-    let parsed = {};
-    if (text) {
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        parsed = { raw: text };
+    const { signal: reqSignal, cleanup } = this.buildRequestSignal(
+      options?.timeoutMs ?? 1e4,
+      options?.signal
+    );
+    try {
+      const res = await this.fetchImpl(`${baseUrl}${path}`, {
+        method,
+        headers,
+        body: serialized,
+        signal: reqSignal
+      });
+      const text = await res.text();
+      let parsed = {};
+      if (text) {
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          parsed = { raw: text };
+        }
       }
+      return { status: res.status, ok: res.ok, data: parsed };
+    } finally {
+      cleanup();
     }
-    return { status: res.status, ok: res.ok, data: parsed };
   }
-  async requestHelper(method, path, body) {
+  async requestHelper(method, path, body, options) {
     const { status, ok, data } = await this.requestHelperRaw(
       method,
       path,
-      body
+      body,
+      options
     );
     if (!ok) {
       const errMsg = typeof data.error === "string" ? data.error : `Helper HTTP ${status} on ${method} ${path}`;
@@ -6217,13 +6299,19 @@ var HelperManager = class {
   async stopAutoListen() {
     return await this.requestHelper("POST", "/helper/mic/auto-listen/stop", {});
   }
-  async syncHotkeys(bindings) {
+  async syncHotkeys(bindings, options) {
+    if (this.disposed || options?.signal?.aborted) {
+      return { ok: false, registered: [], conflicts: this.getLastHotkeyConflicts() };
+    }
     if (this.disabled && !this.mockControlBaseUrl) {
       this.lastConflicts = [];
       return { ok: true, registered: [], conflicts: [] };
     }
     try {
-      const res = await this.requestHelper("POST", "/helper/hotkeys/sync", { bindings });
+      const res = await this.requestHelper("POST", "/helper/hotkeys/sync", { bindings }, {
+        timeoutMs: 5e3,
+        signal: options?.signal
+      });
       const conflicts = Array.isArray(res.conflicts) ? res.conflicts : [];
       this.lastConflicts = conflicts;
       return {
@@ -6413,6 +6501,10 @@ var HelperManager = class {
     };
   }
   dispose() {
+    this.disposed = true;
+    if (!this.disposeController.signal.aborted) {
+      this.disposeController.abort();
+    }
     if (this.child && !this.child.killed && this.child.exitCode === null) {
       try {
         this.child.kill("SIGTERM");
@@ -13299,7 +13391,7 @@ ${transcript}`);
         }
         resolvePromise(connected);
       };
-      const onConnect = () => done(true);
+      const onConnect = (connected) => done(connected);
       const onAbort = () => done(false);
       const timer = setTimeout(() => done(false), Math.max(200, timeoutMs));
       if (typeof timer.unref === "function") timer.unref();
@@ -13317,7 +13409,7 @@ ${transcript}`);
     if (!set || set.size === 0) return;
     for (const cb of [...set]) {
       try {
-        cb();
+        cb(true);
       } catch {
       }
     }
@@ -13485,7 +13577,18 @@ ${transcript}`);
       runtimeFile: this.runtimeFilePath
     };
   }
-  async start() {
+  async start(signal) {
+    if (signal?.aborted) {
+      return {
+        running: false,
+        host: this.host,
+        port: 0,
+        httpUrl: "",
+        wsUrl: "",
+        startedAt: "",
+        runtimeFile: this.runtimeFilePath
+      };
+    }
     this.stopped = false;
     if (this.server && this.boundPort !== 0) {
       return this.getStatus();
@@ -13498,18 +13601,46 @@ ${transcript}`);
     });
     this.server = server;
     await new Promise((resolve14, reject) => {
-      server.once("error", reject);
-      server.listen(this.requestedPort, this.host, () => {
-        server.removeListener("error", reject);
-        resolve14();
-      });
+      let settled = false;
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        server.removeListener("error", onError);
+        server.removeListener("close", onClose);
+        signal?.removeEventListener("abort", onAbort);
+        if (err) reject(err);
+        else resolve14();
+      };
+      const onError = (err) => finish(err);
+      const onClose = () => finish();
+      const onAbort = () => {
+        this.stopped = true;
+        finish();
+      };
+      server.once("error", onError);
+      server.once("close", onClose);
+      signal?.addEventListener("abort", onAbort, { once: true });
+      server.listen(this.requestedPort, this.host, () => finish());
     });
-    if (this.stopped) {
-      this.server = null;
-      this.boundPort = 0;
+    if (this.stopped || signal?.aborted) {
+      if (this.server === server) {
+        this.server = null;
+        this.boundPort = 0;
+      }
+      server.closeIdleConnections?.();
       server.closeAllConnections?.();
       await new Promise((resolve14) => {
-        server.close(() => resolve14());
+        const timer = setTimeout(resolve14, 1500);
+        if (typeof timer.unref === "function") timer.unref();
+        try {
+          server.close(() => {
+            clearTimeout(timer);
+            resolve14();
+          });
+        } catch {
+          clearTimeout(timer);
+          resolve14();
+        }
       });
       return {
         running: false,
@@ -14042,6 +14173,14 @@ ${transcript}`);
       entry.resolve({ ok: false, error: "Capability Bridge is stopping." });
     }
     this.pendingUiCapabilities.clear();
+    for (const set of [...this.wsAppWaiters.values()]) {
+      for (const cb of [...set]) {
+        try {
+          cb(false);
+        } catch {
+        }
+      }
+    }
     this.wsAppWaiters.clear();
     for (const client of [...this.wsClients]) {
       client.close(1001);
@@ -14062,9 +14201,20 @@ ${transcript}`);
       const srv = this.server;
       this.server = null;
       this.boundPort = 0;
+      srv.closeIdleConnections?.();
       srv.closeAllConnections?.();
       await new Promise((resolve14) => {
-        srv.close(() => resolve14());
+        const timer = setTimeout(resolve14, 2e3);
+        if (typeof timer.unref === "function") timer.unref();
+        try {
+          srv.close(() => {
+            clearTimeout(timer);
+            resolve14();
+          });
+        } catch {
+          clearTimeout(timer);
+          resolve14();
+        }
       });
     }
     if (existsSync8(this.runtimeFilePath)) {
@@ -22482,18 +22632,26 @@ function createNativeApprovalPrompter(pluginRoot) {
     };
   };
 }
-function runFiberTask(ctx, fn) {
-  const fiber = ctx.fiber;
-  const signal = fiber?.signal;
-  if (signal?.aborted) return Promise.resolve();
-  if (typeof fiber?.task === "function") {
-    try {
-      return fiber.task(() => fn(signal));
-    } catch {
-      return Promise.resolve();
-    }
+function createLifecycleAbortController(ctx) {
+  const controller = new AbortController();
+  const fiberSignal = ctx.fiber?.signal;
+  if (fiberSignal?.aborted) {
+    controller.abort(fiberSignal.reason);
+    return { controller, detach: () => {
+    } };
   }
-  return fn(signal);
+  const onAbort = () => {
+    if (!controller.signal.aborted) {
+      controller.abort(fiberSignal?.reason);
+    }
+  };
+  fiberSignal?.addEventListener("abort", onAbort, { once: true });
+  return {
+    controller,
+    detach: () => {
+      fiberSignal?.removeEventListener("abort", onAbort);
+    }
+  };
 }
 function emitCordisEvent2(ctx, event, ...args) {
   const emitter = ctx.emit;
@@ -22625,22 +22783,34 @@ function mountAppCenterServices(ctx, options = {}) {
     }
     typert.register(TYPERT);
   });
-  void runFiberTask(ctx, async (signal) => {
-    if (signal?.aborted) return;
+  const startupLifecycle = createLifecycleAbortController(ctx);
+  void (async () => {
+    if (startupLifecycle.controller.signal.aborted) return;
     await capabilities.syncAll();
-  }).catch((err) => {
-    console.error("[dsh-app-center] failed to sync per-app capabilities:", err);
+  })().catch((err) => {
+    if (!startupLifecycle.controller.signal.aborted) {
+      console.error("[dsh-app-center] failed to sync per-app capabilities:", err);
+    }
   });
-  const dispose = async () => {
-    unsubApprovalChange();
-    unsubApprovalReq();
-    events.dispose();
-    disposeActivity();
-    installer.dispose();
-    helperManager.dispose();
-    permissions.dispose();
-    await capabilities.dispose();
-    await bridge.stop();
+  let disposePromise = null;
+  const dispose = () => {
+    if (disposePromise) return disposePromise;
+    disposePromise = (async () => {
+      startupLifecycle.detach();
+      if (!startupLifecycle.controller.signal.aborted) {
+        startupLifecycle.controller.abort();
+      }
+      unsubApprovalChange();
+      unsubApprovalReq();
+      events.dispose();
+      disposeActivity();
+      installer.dispose();
+      helperManager.dispose();
+      permissions.dispose();
+      await capabilities.dispose();
+      await bridge.stop();
+    })();
+    return disposePromise;
   };
   return {
     registry,
@@ -22745,21 +22915,29 @@ function apply(ctx) {
     }, "app-center:betterPtc-scope");
   });
   bindRemoteVoiceSetup(hostCtx);
-  void runFiberTask(ctx, async (signal) => {
-    if (signal?.aborted) return;
-    const status = await runtime.bridge.start();
-    if (!status?.running || signal?.aborted) return;
+  const bootstrapLifecycle = createLifecycleAbortController(ctx);
+  const bootstrapSignal = bootstrapLifecycle.controller.signal;
+  void (async () => {
+    if (bootstrapSignal.aborted) return;
+    const status = await runtime.bridge.start(bootstrapSignal);
+    if (!status?.running || bootstrapSignal.aborted) return;
     const { hotkeys } = runtime.registry.syncAllAppDefaultHotkeys();
-    if (process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1" || signal?.aborted) return;
-    const rt = await runtime.helperManager.ensureRunning().catch(() => null);
-    if (rt && hotkeys.length > 0 && !signal?.aborted) {
-      await runtime.helperManager.syncHotkeys(hotkeys).catch(() => {
+    if (process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === "1" || bootstrapSignal.aborted) return;
+    const rt = await runtime.helperManager.ensureRunning({ signal: bootstrapSignal }).catch(() => null);
+    if (rt && hotkeys.length > 0 && !bootstrapSignal.aborted) {
+      await runtime.helperManager.syncHotkeys(hotkeys, { signal: bootstrapSignal }).catch(() => {
       });
     }
-  }).catch((err) => {
-    console.error("[dsh-app-center] failed to start capability bridge:", err);
+  })().catch((err) => {
+    if (!bootstrapSignal.aborted) {
+      console.error("[dsh-app-center] failed to start capability bridge:", err);
+    }
   });
   ctx.effect(() => async () => {
+    bootstrapLifecycle.detach();
+    if (!bootstrapLifecycle.controller.signal.aborted) {
+      bootstrapLifecycle.controller.abort();
+    }
     try {
       activeBetterAskSvc?.setSessionScopeFilter?.(null);
     } catch {

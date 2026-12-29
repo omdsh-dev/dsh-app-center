@@ -2,7 +2,7 @@
 
 ## 整体分层（已实现 · v0.10.0）
 
-环境：macOS（`darwin`），DSH Desktop `^0.4.0-rc.1`，Node.js `>=22`，Cordis `4.3.0`（冒号关联服务键 `remote:<ns>`、`fiber.signal` / `fiber.task()`、`EventOptions`）+ 原生 DSH Typert (`@deepseek-ai/dsh-typert-protocol` / `@deepseek-ai/dsh-typert-registry`) + `dsh-client-ui-slots` + `dsh-client-store`。
+环境：macOS（`darwin`），DSH Desktop `^0.4.0-rc.1`，Node.js `>=22`，Cordis `4.3.0`（冒号关联服务键 `remote:<ns>`、`fiber.signal`、`EventOptions`；启动类任务不进 `fiber.task()` 防卸载自锁）+ 原生 DSH Typert (`@deepseek-ai/dsh-typert-protocol` / `@deepseek-ai/dsh-typert-registry`) + `dsh-client-ui-slots` + `dsh-client-store`。
 
 ```text
 DSH Desktop (macOS)
@@ -49,7 +49,7 @@ DSH Desktop (macOS)
    - **`appCenterSettings`**：模式、Onboarding v4、子模块动态作用域、双层模型/并发上限、默认 CUA 策略、审批、排障与 `@Remote({ mode: 'stream' }) watchEvents` 实时推送流。
    - **`appCenterCapabilities`**：统一插件能力目录、Schema、策略治理与调用（`listCatalog` / `listCapabilities` / `getCapabilitySchema` / `invokeCapability` / `getPolicy` / `updatePolicy`）。
 3. **聚合门面 `ctx.appCenter` 与 Cordis 4.3 约束**：
-   - 开放 `completeLlm` / `streamLlm`、`registerInstallSourceProvider`、`registerLifecycleHook` 与 `registerScreenshotAction(spec)`；Client/Host 全量遵循冒号关联服务键（`remote:<ns>`）、`EventOptions` 对象、`ctx.fiber.task()` / `ctx.fiber.signal`。
+   - 开放 `completeLlm` / `streamLlm`、`registerInstallSourceProvider`、`registerLifecycleHook` 与 `registerScreenshotAction(spec)`；Client/Host 全量遵循冒号关联服务键（`remote:<ns>`）、`EventOptions` 对象与 `ctx.fiber.signal` 取消联动（启动类 I/O 不包进 `ctx.fiber.task()`，避免阻塞 `ctx.effect` disposer 中的 `runtime.dispose()` 导致卸载自锁）。
 
 ## Skill 渐进式能力暴露、权限治理与 DSH 委派（`src/host/app-capabilities.ts`）
 

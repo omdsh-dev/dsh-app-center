@@ -190,6 +190,8 @@ export declare class HelperManager {
     private child;
     private lastConflicts;
     private ensureInFlight;
+    private disposed;
+    private readonly disposeController;
     constructor(options: HelperManagerOptions);
     setBridgeUrl(url: string): void;
     getHelperToken(): string;
@@ -211,10 +213,13 @@ export declare class HelperManager {
         error?: string;
     };
     private readRuntimeFile;
+    private buildRequestSignal;
+    private sleepAbortable;
     private probeHealth;
     private stopLocalProcess;
     ensureRunning(options?: {
         relaunch?: boolean;
+        signal?: AbortSignal;
     }): Promise<HelperRuntimeRecord | null>;
     private requestHelperRaw;
     private requestHelper;
@@ -244,7 +249,9 @@ export declare class HelperManager {
     pauseAutoListen(): Promise<Record<string, unknown>>;
     resumeAutoListen(): Promise<Record<string, unknown>>;
     stopAutoListen(): Promise<Record<string, unknown>>;
-    syncHotkeys(bindings: GlobalHotkeyBinding[]): Promise<{
+    syncHotkeys(bindings: GlobalHotkeyBinding[], options?: {
+        signal?: AbortSignal;
+    }): Promise<{
         ok: boolean;
         registered: string[];
         conflicts: HotkeyConflictInfo[];

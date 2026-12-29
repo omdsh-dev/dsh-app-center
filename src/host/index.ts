@@ -273,20 +273,28 @@ function createNativeApprovalPrompter(pluginRoot: string): ExternalApprovalPromp
   }
 }
 
-function runFiberTask(ctx: Context, fn: (signal?: AbortSignal) => Promise<void>): Promise<void> {
-  const fiber = (ctx as unknown as {
-    fiber?: { signal?: AbortSignal; task?: <T>(cb: () => Promise<T> | T) => Promise<T> }
-  }).fiber
-  const signal = fiber?.signal
-  if (signal?.aborted) return Promise.resolve()
-  if (typeof fiber?.task === 'function') {
-    try {
-      return fiber.task(() => fn(signal))
-    } catch {
-      return Promise.resolve()
+function createLifecycleAbortController(ctx: Context): {
+  controller: AbortController
+  detach: () => void
+} {
+  const controller = new AbortController()
+  const fiberSignal = (ctx as unknown as { fiber?: { signal?: AbortSignal } }).fiber?.signal
+  if (fiberSignal?.aborted) {
+    controller.abort(fiberSignal.reason)
+    return { controller, detach: () => {} }
+  }
+  const onAbort = () => {
+    if (!controller.signal.aborted) {
+      controller.abort(fiberSignal?.reason)
     }
   }
-  return fn(signal)
+  fiberSignal?.addEventListener('abort', onAbort, { once: true })
+  return {
+    controller,
+    detach: () => {
+      fiberSignal?.removeEventListener('abort', onAbort)
+    },
+  }
 }
 
 function emitCordisEvent(ctx: DshHostContext, event: string, ...args: unknown[]): void {
@@ -479,24 +487,42 @@ export function mountAppCenterServices(
     typert.register(TYPERT)
   })
 
-  // Synchronize all installed apps' exposed capabilities (`app.<appId>/*`) within the Cordis 4.3 fiber task
-  void runFiberTask(ctx, async (signal) => {
-    if (signal?.aborted) return
+  // NOTE: Do NOT wrap startup/bootstrap work in `ctx.fiber.task()`.
+  // Cordis 4.3 `_unload()` awaits every `fiber.task` BEFORE running `ctx.effect` disposers
+  // (`runtime.dispose()`), so wrapping startup I/O in `fiber.task` while tearing down resources
+  // in the disposer creates a self-deadlock that leaves the fiber stuck in `UNLOADING`.
+  // Instead, bind startup to an AbortController linked to `ctx.fiber.signal` and abort it
+  // immediately in `dispose()`.
+  const startupLifecycle = createLifecycleAbortController(ctx)
+
+  void (async () => {
+    if (startupLifecycle.controller.signal.aborted) return
     await capabilities.syncAll()
-  }).catch((err) => {
-    console.error('[dsh-app-center] failed to sync per-app capabilities:', err)
+  })().catch((err) => {
+    if (!startupLifecycle.controller.signal.aborted) {
+      console.error('[dsh-app-center] failed to sync per-app capabilities:', err)
+    }
   })
 
-  const dispose = async () => {
-    unsubApprovalChange()
-    unsubApprovalReq()
-    events.dispose()
-    disposeActivity()
-    installer.dispose()
-    helperManager.dispose()
-    permissions.dispose()
-    await capabilities.dispose()
-    await bridge.stop()
+  let disposePromise: Promise<void> | null = null
+  const dispose = () => {
+    if (disposePromise) return disposePromise
+    disposePromise = (async () => {
+      startupLifecycle.detach()
+      if (!startupLifecycle.controller.signal.aborted) {
+        startupLifecycle.controller.abort()
+      }
+      unsubApprovalChange()
+      unsubApprovalReq()
+      events.dispose()
+      disposeActivity()
+      installer.dispose()
+      helperManager.dispose()
+      permissions.dispose()
+      await capabilities.dispose()
+      await bridge.stop()
+    })()
+    return disposePromise
   }
 
   return {
@@ -630,24 +656,34 @@ export function apply(ctx: Context): void {
   // Auto-configure Voice Input (STT -> deepseek-asr) and Read Aloud (TTS -> deepseek-tts)
   bindRemoteVoiceSetup(hostCtx)
 
-  // Start the local Capability Bridge asynchronously inside a Cordis 4.3 fiber task
-  // so plugin mount never blocks while unload awaits clean settlement, then lazily
-  // bootstrap the persistent Helper App and sync centralized hotkeys.
-  void runFiberTask(ctx, async (signal) => {
-    if (signal?.aborted) return
-    const status = await runtime.bridge.start()
-    if (!status?.running || signal?.aborted) return
+  // Start the local Capability Bridge asynchronously outside `ctx.fiber.task()` and
+  // coupled to an AbortController linked to `ctx.fiber.signal` + the `ctx.effect` disposer.
+  // This guarantees `fiber.dispose()` NEVER deadlocks waiting on startup I/O (bridge listen,
+  // Helper spawn/health probe, or hotkey sync) before `runtime.dispose()` can run.
+  const bootstrapLifecycle = createLifecycleAbortController(ctx)
+  const bootstrapSignal = bootstrapLifecycle.controller.signal
+
+  void (async () => {
+    if (bootstrapSignal.aborted) return
+    const status = await runtime.bridge.start(bootstrapSignal)
+    if (!status?.running || bootstrapSignal.aborted) return
     const { hotkeys } = runtime.registry.syncAllAppDefaultHotkeys()
-    if (process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === '1' || signal?.aborted) return
-    const rt = await runtime.helperManager.ensureRunning().catch(() => null)
-    if (rt && hotkeys.length > 0 && !signal?.aborted) {
-      await runtime.helperManager.syncHotkeys(hotkeys).catch(() => {})
+    if (process.env.DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL === '1' || bootstrapSignal.aborted) return
+    const rt = await runtime.helperManager.ensureRunning({ signal: bootstrapSignal }).catch(() => null)
+    if (rt && hotkeys.length > 0 && !bootstrapSignal.aborted) {
+      await runtime.helperManager.syncHotkeys(hotkeys, { signal: bootstrapSignal }).catch(() => {})
     }
-  }).catch((err) => {
-    console.error('[dsh-app-center] failed to start capability bridge:', err)
+  })().catch((err) => {
+    if (!bootstrapSignal.aborted) {
+      console.error('[dsh-app-center] failed to start capability bridge:', err)
+    }
   })
 
   ctx.effect(() => async () => {
+    bootstrapLifecycle.detach()
+    if (!bootstrapLifecycle.controller.signal.aborted) {
+      bootstrapLifecycle.controller.abort()
+    }
     try {
       activeBetterAskSvc?.setSessionScopeFilter?.(null)
     } catch {
