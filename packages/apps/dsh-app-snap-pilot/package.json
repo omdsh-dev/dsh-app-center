@@ -1,10 +1,10 @@
 {
   "name": "dsh-app-snap-pilot",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "type": "module",
   "description": "轻量原生 macOS 快捷截图、画布标注贴图与即用即弃 AI 动作浮窗：支持 OCR、表格提 CSV、翻译与跨插件生态动作。",
   "license": "MIT",
-  "homepage": "https://github.com/omdsh-dev/dsh-app-center#readme",
+  "homepage": "https://github.com/omdsh-dev/dsh-app-center/tree/main/packages/apps/dsh-app-snap-pilot#readme",
   "bugs": {
     "url": "https://github.com/omdsh-dev/dsh-app-center/issues"
   },
@@ -31,6 +31,12 @@
     "node": ">=22",
     "dsh": "^0.4.0-rc.1"
   },
+  "scripts": {
+    "build": "node app/scripts/build.mjs",
+    "typecheck": "node app/scripts/build.mjs --typecheck-only",
+    "check": "node app/scripts/build.mjs --check",
+    "test": "node --test app/scripts/test-snap-pilot.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -44,7 +50,8 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
-    "app"
+    "app",
+    "app/ui/dist"
   ],
   "dsh": {
     "manifestVersion": 1,

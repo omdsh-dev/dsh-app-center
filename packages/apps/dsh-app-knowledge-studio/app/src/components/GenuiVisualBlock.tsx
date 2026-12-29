@@ -15,7 +15,7 @@
  * so charts/diagrams render reliably on the very first try.
  */
 import React, { useMemo } from 'react'
-import type { VisualBlockPayload } from '@deepseek-ai/dsh-app-ui'
+import type { VisualBlockPayload } from 'dsh-app-center-ui'
 import {
   ErrorBoundary,
   GenuiBlock,

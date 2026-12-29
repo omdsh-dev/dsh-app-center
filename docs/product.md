@@ -20,17 +20,17 @@ APP 中心是 macOS DSH Desktop 的左侧栏插件，用来发现、创建、安
   - **标准化 DeepSeek 官方工具**：内置 `DSHApp.ocr.recognize`（原生直通 PDF / DOC / DOCX / PPT / PPTX / 常见图片，免本地转换脚本）与 `DSHApp.search.web`（文本 / 文搜图 / 图搜图 + `ctx.web.search` 自动降级）。
   - **Tier 2 多轮交互对话与工具型 Agent**：统一采用**隐藏标签 DSH 会话**（`hidden: true` + `scopeKey`，常规 Q&A 用 `standard` preset，需工具/代码才用 `ptc`），自动从 DSH 主侧栏隐藏；重度研究/代码复现则通过 `DSHApp.dsh.delegateSession` 拉起**可见 DSH 主会话（`hidden: false`）**。
 - **独立可发布 npm 应用插件与平滑升级**：
-  - 6 款旗舰应用同步打包为独立 npm DSH 插件（`packages/apps/dsh-app-*`），自动依赖 `dsh-app-center` 基座；采用 Git 驱动的双层 `upstream` 与 **3-Way AI 平滑升级**，升级与「还原官方版本」始终安全保留 `<appDir>/data/` 用户数据。
+  - 6 款旗舰应用作为唯一源码真源独立维护于 `packages/apps/dsh-app-*`，分别作为独立 npm DSH 插件发布并自动依赖 `dsh-app-center` 基座；采用 Git 驱动的双层 `upstream` 与 **3-Way AI 平滑升级**，升级与「还原官方版本」始终安全保留 `<appDir>/data/` 用户数据。
 - **「积木架 + 示范样本」创作体系**：
-  - 结合 `@deepseek-ai/dsh-app-ui` 全套生产积木（`ChatComposer`、`AgentOutputView`、`UiSelect`/`UiSwitch`/`UiInput`、无上限 `ResizablePanel`、`WorkflowDagCanvas`、`createBridgeStreamTracker`、`createVersionedAppStore`、`initUnifiedTopbar`）、声明式 `app.json` `settings` 与 6 大内置示范样本按需索引，让 AI 快速交付高一致性、新手友好的生产级 APP。
+  - 结合 `dsh-app-center-ui` 全套生产积木（`ChatComposer`、`AgentOutputView`、`UiSelect`/`UiSwitch`/`UiInput`、无上限 `ResizablePanel`、`WorkflowDagCanvas`、`createBridgeStreamTracker`、`createVersionedAppStore`、`initUnifiedTopbar`）、声明式 `app.json` `settings` 与 6 大内置源码示范样本按需索引（主包仅打入轻量源码样本，不含 `ui/dist`），让 AI 快速交付高一致性、新手友好的生产级 APP。
 
 ## APP 中心负责什么（已实现）
 
-- **2-Tab 首页（我的应用 / 发现）与显式安装模式确认**：
-  - 首页收敛为干净的「我的应用」与「发现」双视图，安装任何内置或外部应用均弹出清晰的安装形态确认（含纯悬浮工具提示），内置推荐区为 6 款旗舰应用提供纯主题令牌微缩预览。
+- **单视图首页与显式安装模式确认**：
+  - 首页收敛为简洁单视图（已安装应用卡片网格 + 空态即时创作与 4 大场景起点），已移除内置「发现」标签页；旗舰应用通过 DSH 插件市场或「安装应用」直接按独立 npm 插件安装。
 - **Onboarding v4（`CURRENT_ONBOARDING_VERSION = 4`）**：
   - 首次进入或版本升级自动触发：支持默认/自定义复选框配置、对齐 60 秒 PTC 时间线展示、高保真 Better Ask 视觉预览、窄窗口粘性底栏，以及 Better PTC / Better Ask 运行时作用域热切换与官方 `@changfenhuang/dsh-genui` 说明。
-- **内置 6 款旗舰应用（`builtin-apps/`）**：
+- **6 款独立 NPM 旗舰应用（`packages/apps/dsh-app-*`，主包内置其源码示范样本）**：
   - **随记（`knowledge-studio`，v2.4.0）**：100% 原生 Obsidian Markdown Vault + TipTap 所见即所得编辑器、独立关系图谱页、统一 `ChatComposer`、单 Loop 入库 + `DSHApp.ocr` + headless `extractSource`/`saveNote`（接入截图栏「一键入随记」）、纯 TS `.docx`/`.pptx` 导出与 Helper 悬浮胶囊（`Alt+Space`）。
   - **论文阅读（`paper-reader`，v2.6.0）**：全屏书架 + 发现新论文、100% 纯直连 LLM 双语翻译（高分表格/公式无碰撞排布）、`DSHApp.ocr` 复杂版式/扫描件识别、双栏默认框选语义问答（增量上下文保 Prefix Cache）、`DSHApp.dsh.delegateSession` 深度研究委派与 `addPaper`（接入截图栏「识别论文入书架」）。
   - **执行悬浮窗（`live-island`，v1.2.0，`displayMode: "floating"`）**：三态灵动悬浮窗（`compact` / `peek` 悬停暂停 10 秒收起 / `expanded` 多会话 Timeline 任务树 + DSH 快捷指令栏，过滤构建会话）与 `Alt+Shift+I`。
@@ -53,7 +53,7 @@ APP 中心是 macOS DSH Desktop 的左侧栏插件，用来发现、创建、安
 
 ## 当前范围边界
 
-- **已实现**：macOS（`darwin`）DSH Desktop `^0.4.0-rc.1` 完整链路、单一常驻 Helper（麦克风/自适应 VAD 自动监听/截屏/剪贴板/划词/全局热键/悬浮窗）与零 TCC 用户 `.app`、Skill 渐进式能力暴露（`dsh-app-<appId>` + `app_center_call`）、DeepSeek 官方 `DSHApp.ocr` / `DSHApp.search`、声明式 `app.json` `settings` 与 `DSHApp.settings`、独立 npm 应用插件与 Git 3-Way AI 平滑升级、统一 `44px` 融合顶栏、全套 `@deepseek-ai/dsh-app-ui` 积木与 `@changfenhuang/dsh-genui` 集成、Onboarding v4、6 款旗舰内置应用、双语 UI（简体中文 / English）。
+- **已实现**：macOS（`darwin`）DSH Desktop `^0.4.0-rc.1` 完整链路、单一常驻 Helper（麦克风/自适应 VAD 自动监听/截屏/剪贴板/划词/全局热键/悬浮窗）与零 TCC 用户 `.app`、Skill 渐进式能力暴露（`dsh-app-<appId>` + `app_center_call`）、DeepSeek 官方 `DSHApp.ocr` / `DSHApp.search`、声明式 `app.json` `settings` 与 `DSHApp.settings`、6 款独立 npm 应用插件与 Git 3-Way AI 平滑升级、统一 `44px` 融合顶栏、全套 `dsh-app-center-ui` 积木与 `@changfenhuang/dsh-genui` 集成、Onboarding v4、双语 UI（简体中文 / English）。
 - **暂不包含**：Windows / Linux / 普通 Web 客户端、Developer ID 正式签名与 Apple 公证、在线公开商店索引、跨设备云同步。
 
 ## 名称与语言

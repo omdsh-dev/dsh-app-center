@@ -1,6 +1,6 @@
 {
   "name": "dsh-app-center",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "type": "module",
   "description": "APP 中心：用于发现、创建和管理 DSH 原生桌面 APP 的 DSH Desktop 插件。",
   "license": "MIT",
@@ -33,10 +33,16 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:native": "bash native/build.sh",
+    "build:ui": "pnpm --filter dsh-app-center-ui run build",
+    "build:apps": "node scripts/apps.mjs build",
     "typecheck": "tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "check": "node scripts/check.mjs",
+    "check:apps": "node scripts/apps.mjs check",
     "test": "node --test src/host/*.test.mjs sdk/*.test.mjs",
-    "test:host": "node --test src/host/*.test.mjs"
+    "test:host": "node --test src/host/*.test.mjs",
+    "test:ui": "pnpm --filter dsh-app-center-ui test",
+    "test:apps": "node scripts/apps.mjs test",
+    "pack:all": "node scripts/apps.mjs pack-dry-run"
   },
   "exports": {
     ".": {
@@ -90,7 +96,14 @@
     "native/bin/dsh-app-shell.sha256",
     "native/bin/dsh-app-helper",
     "native/bin/dsh-app-helper.sha256",
-    "builtin-apps",
+    "packages/apps/dsh-app-*/app/app.json",
+    "packages/apps/dsh-app-*/app/icon.svg",
+    "packages/apps/dsh-app-*/app/tsconfig.json",
+    "packages/apps/dsh-app-*/app/src/**",
+    "packages/apps/dsh-app-*/app/handlers/**",
+    "packages/apps/dsh-app-*/app/ui/*.html",
+    "packages/apps/dsh-app-*/app/ui/*.css",
+    "packages/apps/dsh-app-*/app/scripts/**",
     "sdk",
     "skills",
     "docs",

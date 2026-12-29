@@ -1,6 +1,6 @@
 {
   "name": "dsh-app-knowledge-studio",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "test": "node scripts/test-ooxml.mjs && node scripts/test-suiji.mjs"
   },
   "dependencies": {
+    "@tiptap/core": "^3.35.3",
     "@tiptap/extension-code-block": "^3.35.3",
     "@tiptap/extension-link": "^3.35.3",
     "@tiptap/extension-placeholder": "^3.35.3",

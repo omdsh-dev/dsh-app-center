@@ -7,7 +7,7 @@
  *  - Clean storage split: namespaced `<appId>.*` localStorage for UI preferences ONLY,
  *    and versioned JSON under `<appDir>/data/app-state.json` via `DSHApp.system` for durable
  *    user data (React apps should use `createVersionedAppStore` + `scopedStorageKey` from
- *    `@deepseek-ai/dsh-app-ui`).
+ *    `dsh-app-center-ui`).
  *  - Declarative `settings` loaded via `DSHApp.settings.get()` + live `onChange`.
  *  - Strict two-tier AI split: `DSHApp.llm.complete/stream` for stateless transforms,
  *    hidden-tag `DSHApp.agent.*` (`preset: 'standard'` for routine Q&A, `'ptc'` only when

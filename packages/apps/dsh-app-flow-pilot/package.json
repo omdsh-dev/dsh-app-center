@@ -1,10 +1,10 @@
 {
   "name": "dsh-app-flow-pilot",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "description": "面向 macOS 的可视化并行 DAG 自动化工作台：一句话生成工作流，融合 CUA 桌面操控、Agent 执行、定时巡检与批处理。",
   "license": "MIT",
-  "homepage": "https://github.com/omdsh-dev/dsh-app-center#readme",
+  "homepage": "https://github.com/omdsh-dev/dsh-app-center/tree/main/packages/apps/dsh-app-flow-pilot#readme",
   "bugs": {
     "url": "https://github.com/omdsh-dev/dsh-app-center/issues"
   },
@@ -31,6 +31,12 @@
     "node": ">=22",
     "dsh": "^0.4.0-rc.1"
   },
+  "scripts": {
+    "build": "node app/scripts/build.mjs",
+    "typecheck": "node app/scripts/build.mjs --typecheck-only",
+    "check": "node app/scripts/build.mjs --check",
+    "test": "node --test app/scripts/test-flow-pilot.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -44,7 +50,8 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
-    "app"
+    "app",
+    "app/ui/dist"
   ],
   "dsh": {
     "manifestVersion": 1,

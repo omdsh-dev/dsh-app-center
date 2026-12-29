@@ -15,7 +15,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const CANDIDATE_ROOTS = [ROOT, resolve(ROOT, '..', '..'), resolve(ROOT, '..', '..', '..')]
+const CANDIDATE_ROOTS = [ROOT, resolve(ROOT, '..'), resolve(ROOT, '..', '..', '..', '..'), resolve(ROOT, '..', '..'), resolve(ROOT, '..', '..', '..')]
 
 function resolveEsbuild() {
   for (const base of CANDIDATE_ROOTS) {

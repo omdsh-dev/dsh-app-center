@@ -1,7 +1,7 @@
 /**
  * 「主页」Hub (`HomeHub.tsx`) — Calm, Focused Unified Omnibox + Recent Notes:
  *   1. Clean 44px Unified Topbar: clear `主页` title on left + single quiet `AI 助手` toggle on right.
- *   2. Centered Hero `<ChatComposer variant="hero" />` from `@deepseek-ai/dsh-app-ui`:
+ *   2. Centered Hero `<ChatComposer variant="hero" />` from `dsh-app-center-ui`:
  *      - NEVER disabled while `chatRunning` is true — users can always launch a brand-new
  *        parallel session from HomeHub without interrupting running background sessions!
  *      - Includes global `ModelSelectorPopover`, `#`/`@`/`/` triggers, context chips,
@@ -15,7 +15,7 @@ import {
   type ComposerTriggerConfig,
   type ContextChipItem,
   type DuiModelSelection,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import type { KnowledgeItem } from '../types'
 
 export interface HomeHubProps {

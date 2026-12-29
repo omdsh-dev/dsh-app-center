@@ -214,7 +214,7 @@ export function injectStyles(cssText: string, id = 'dsh-app-ui-styles'): HTMLSty
 }
 
 export const DSHAppUI = {
-  version: '0.1.0',
+  version: '0.1.1',
   ChatComposer,
   ModelSelectorPopover,
   mountAgentOutputView,

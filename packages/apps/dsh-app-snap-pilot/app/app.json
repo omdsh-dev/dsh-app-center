@@ -4,7 +4,7 @@
   "packageName": "dsh-app-snap-pilot",
   "name": "智能截图",
   "description": "轻量原生 macOS 快捷截图、标注贴图与即用即弃 AI 动作浮窗：快捷键秒呼区域/全屏截屏、画布标注打码、无边框置顶贴图，底部直达 OCR/表格提 CSV/翻译/一句话指令与跨插件生态动作，需要深入处理时一键保存到 DSH 主会话。",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "category": "productivity",
   "icon": "icon.svg",
   "displayMode": "floating",

@@ -2,6 +2,8 @@ import { type AppDisplayMode, type AppManifestV2, type BuiltinAppCatalogItem } f
 import { type AppRegistry } from './registry.js';
 export declare function compareSemver(a: string, b: string): number;
 export declare function getBuiltinAppsRoot(pluginRoot: string): string;
+export declare function getPackageAppsRoot(pluginRoot: string): string;
+export declare function resolveBuiltinAppDir(pluginRoot: string, builtinId: string): string | null;
 export declare function readBuiltinAppManifest(pluginRoot: string, builtinId: string): {
     dir: string;
     manifest: AppManifestV2;

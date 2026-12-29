@@ -1,5 +1,5 @@
 /**
- * Shared TypeScript contracts for `@deepseek-ai/dsh-app-ui`.
+ * Shared TypeScript contracts for `dsh-app-center-ui`.
  * Zero coupling to Cordis or DSH internal client primitives.
  */
 import type { ReactNode } from 'react'

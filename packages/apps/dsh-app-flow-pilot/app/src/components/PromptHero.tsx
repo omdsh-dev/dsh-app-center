@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { VoiceButton } from '@deepseek-ai/dsh-app-ui'
+import { VoiceButton } from 'dsh-app-center-ui'
 import type { WorkflowDefinition } from '../types.ts'
 import { ClockIcon, FolderIcon, MonitorIcon, PlusIcon, SparkleIcon, TableIcon } from './Icons.tsx'
 

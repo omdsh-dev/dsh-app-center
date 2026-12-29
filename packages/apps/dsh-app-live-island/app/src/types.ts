@@ -1,7 +1,7 @@
 /**
  * Shared domain types for 执行悬浮窗 (`live-island`).
  */
-import type { DuiModelSelection, TimelineData, TimelineTask } from '@deepseek-ai/dsh-app-ui'
+import type { DuiModelSelection, TimelineData, TimelineTask } from 'dsh-app-center-ui'
 
 export type SessionFilter = 'active' | 'visible' | 'all'
 

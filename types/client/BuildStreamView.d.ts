@@ -1,7 +1,7 @@
 /**
  * Shared DSH-Native Responsive Build Stream View (`BuildStreamView.tsx`).
  *
- * Wraps the unified `AgentOutputView` (`mode="build"`) from `@deepseek-ai/dsh-app-ui`
+ * Wraps the unified `AgentOutputView` (`mode="build"`) from `dsh-app-center-ui`
  * (`packages/dsh-app-ui/src/AgentOutputView.tsx`) so CreateStudio Stage 2,
  * EmbeddedAppView's in-place Quick-Edit drawer, and Swift `--build-panel` all share
  * ONE single-source-of-truth build stream UI while keeping full DSH-native

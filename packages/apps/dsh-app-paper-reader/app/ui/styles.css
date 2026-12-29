@@ -49,7 +49,7 @@
   --ui-font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
   --ui-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
-  /* SDK & dsh-app-ui compatible token bridges */
+  /* SDK & dsh-app-center-ui compatible token bridges */
   --ui-canvas: var(--ui-bg-canvas);
   --ui-surface: var(--ui-bg-base);
   --ui-tray: var(--ui-bg-subtle);

@@ -11,7 +11,7 @@
  *   - `suiji.msgAttachments.v1.<sessionId>`: preserves sent user attachment chips on
  *     user message bubbles across session switches and reloads.
  */
-import type { ChatMessage, ContextChipItem, DuiModelSelection } from '@deepseek-ai/dsh-app-ui'
+import type { ChatMessage, ContextChipItem, DuiModelSelection } from 'dsh-app-center-ui'
 import type { ActiveCenterView, ContextAttachment, NoteViewMode } from './types'
 
 export const LS_UI_STATE_KEY = 'suiji.uiState.v1'

@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react'
-import { MarkdownRich, type VisualBlockPayload } from '@deepseek-ai/dsh-app-ui'
+import { MarkdownRich, type VisualBlockPayload } from 'dsh-app-center-ui'
 import { copyTextToClipboard } from '../ephemeral-store.ts'
 import { serializeTableToCsv, serializeTableToTsv } from '../table-utils.ts'
 import type { EphemeralResultState, ExtractedTable, OcrViewMode } from '../types.ts'

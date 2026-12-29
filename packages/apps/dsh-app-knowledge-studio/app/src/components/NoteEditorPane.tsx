@@ -23,7 +23,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { UiSelect } from '@deepseek-ai/dsh-app-ui'
+import { UiSelect } from 'dsh-app-center-ui'
 import type { BacklinkEntry, ExportRecord, KnowledgeItem, NoteViewMode } from '../types'
 import { detectActiveTagTrigger } from '../markdown-roundtrip'
 import { detectActiveWikilinkTrigger, extractWikilinks, findWikilinkMatches } from '../wikilinks'

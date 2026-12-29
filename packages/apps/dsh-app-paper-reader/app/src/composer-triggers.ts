@@ -10,7 +10,7 @@
  * `secondaryLabel`, and right-aligned `description`.
  */
 import React from 'react'
-import type { ComposerTriggerConfig, ComposerTriggerItem } from '@deepseek-ai/dsh-app-ui'
+import type { ComposerTriggerConfig, ComposerTriggerItem } from 'dsh-app-center-ui'
 import { collectBookshelfTags } from './pure-llm.ts'
 import { formatPaperAttachmentContext } from './qa-prompt.ts'
 import type { PaperRecord } from './types.ts'

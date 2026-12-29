@@ -13,7 +13,7 @@
  *   Promotes the screenshot + Q&A context into a visible DSH main session ONLY when the user clicks
  *   「保存到 DSH 主会话」!
  */
-import { createBridgeStreamTracker } from '@deepseek-ai/dsh-app-ui'
+import { createBridgeStreamTracker } from 'dsh-app-center-ui'
 import { getBuiltinQuickAction } from './action-hub.ts'
 import type { DshDelegatedSession, DshModelSelection } from './env.d.ts'
 import { parseVisionTableResponse } from './table-utils.ts'

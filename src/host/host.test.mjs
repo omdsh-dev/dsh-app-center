@@ -6356,11 +6356,11 @@ test('v0.7 E2E regressions: typert-loader coexistence (no duplicate registration
     writeFileSync(join(fakePluginRoot, 'package.json'), JSON.stringify({ name: 'dsh-app-center', version: '0.7.0' }))
     writeFileSync(
       join(fakeBuiltinDir, 'app.json'),
-      readFileSync(join(PLUGIN_ROOT, 'builtin-apps', 'knowledge-studio', 'app.json'), 'utf8'),
+      readFileSync(join(PLUGIN_ROOT, 'packages', 'apps', 'dsh-app-knowledge-studio', 'app', 'app.json'), 'utf8'),
     )
     writeFileSync(
       join(fakeBuiltinDir, 'handlers', 'search-notes.mjs'),
-      readFileSync(join(PLUGIN_ROOT, 'builtin-apps', 'knowledge-studio', 'handlers', 'search-notes.mjs'), 'utf8'),
+      readFileSync(join(PLUGIN_ROOT, 'packages', 'apps', 'dsh-app-knowledge-studio', 'app', 'handlers', 'search-notes.mjs'), 'utf8'),
     )
     writeFileSync(join(fakeBuiltinDir, 'ui', 'index.html'), '<!doctype html><html><body>OK</body></html>')
     writeFileSync(join(fakeBuiltinDir, 'ui', 'dist', 'main.js'), 'console.log("ok")')
@@ -8275,15 +8275,15 @@ test('Capture Bridge (/v1/capture/screen & clipboard), Live Multi-Session Timeli
     const actionsAfterDispose = await sdk.screenshotActions.list()
     assert.equal(actionsAfterDispose.actions.some((a) => a.id === 'lark-create-task'), false)
 
-    // 7. Verify built-in knowledge-studio & paper-reader screenshot quick action declarations
-    const ksRaw = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'builtin-apps/knowledge-studio/app.json'), 'utf8'))
+    // 7. Verify flagship knowledge-studio & paper-reader screenshot quick action declarations
+    const ksRaw = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'packages/apps/dsh-app-knowledge-studio/app/app.json'), 'utf8'))
     const ksSave = ksRaw.provides.actions.find((a) => a.name === 'saveNote')
     assert.deepEqual(ksSave.uiContexts, ['screenshot'])
     assert.equal(ksSave.screenshotMeta.label, '一键入随记')
     assert.equal(ksSave.screenshotMeta.imageParam, 'source')
     assert.equal(ksSave.screenshotMeta.textParam, 'content')
 
-    const prRaw = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'builtin-apps/paper-reader/app.json'), 'utf8'))
+    const prRaw = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'packages/apps/dsh-app-paper-reader/app/app.json'), 'utf8'))
     const prAdd = prRaw.provides.actions.find((a) => a.name === 'addPaper')
     assert.deepEqual(prAdd.uiContexts, ['screenshot'])
     assert.equal(prAdd.screenshotMeta.label, '识别论文入书架')
@@ -10260,7 +10260,7 @@ test('Real-QA Fixes: OCR grounding tag stripping (full-width & ASCII + rawText p
     assert.equal(ocrJson.fullText, `${cleaned}\n\nClean page without tags`)
 
     // 2b. Verify knowledge-studio extract-source.mjs authenticates with X-DSH-App-Id against live Bridge /v1/ocr
-    const extractScript = join(PLUGIN_ROOT, 'builtin-apps/knowledge-studio/handlers/extract-source.mjs')
+    const extractScript = join(PLUGIN_ROOT, 'packages/apps/dsh-app-knowledge-studio/app/handlers/extract-source.mjs')
     const extractRun = await runHeadless(extractScript, {
       appId: draft.appId,
       appDir,
@@ -10280,7 +10280,7 @@ test('Real-QA Fixes: OCR grounding tag stripping (full-width & ASCII + rawText p
 
     // 2c. Verify knowledge-studio save-note.mjs authenticates with X-DSH-App-Id against live Bridge /v1/ocr and writes clean note
     const vaultDir = join(dirs.dataDir, 'qa-vault')
-    const saveScript = join(PLUGIN_ROOT, 'builtin-apps/knowledge-studio/handlers/save-note.mjs')
+    const saveScript = join(PLUGIN_ROOT, 'packages/apps/dsh-app-knowledge-studio/app/handlers/save-note.mjs')
     const saveRun = await runHeadless(saveScript, {
       appId: draft.appId,
       appDir,
@@ -10314,7 +10314,7 @@ test('Real-QA Fixes: OCR grounding tag stripping (full-width & ASCII + rawText p
     const mockBridgePort = mockBridgeServer.address().port
     try {
       const sharedMod = await import(
-        pathToFileURL(join(PLUGIN_ROOT, 'builtin-apps/paper-reader/handlers/_shared.mjs')).href
+        pathToFileURL(join(PLUGIN_ROOT, 'packages/apps/dsh-app-paper-reader/app/handlers/_shared.mjs')).href
       )
       const remoteRes = await sharedMod.fetchRemote('https://example.org/paper.xml', {
         bridgeUrl: `http://127.0.0.1:${mockBridgePort}`,

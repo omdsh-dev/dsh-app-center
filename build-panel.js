@@ -7494,7 +7494,7 @@ ${h.content}
   gap: 22px;
 }
 
-/* ---- Unified @deepseek-ai/dsh-app-ui (.dui-*) Mapped Purely to DSH Host Tokens ---- */
+/* ---- Unified dsh-app-center-ui (.dui-*) Mapped Purely to DSH Host Tokens ---- */
 
 .dsh-app-center-page .dui-root {
   --dui-font-sans: var(--dsw-font-family, inherit);
@@ -9286,7 +9286,7 @@ ${h.content}
   -webkit-user-select: none;
 }
 
-/* Shared @deepseek-ai/dsh-app-ui WorkflowDagCanvas compact mode (100% theme tokens) */
+/* Shared dsh-app-center-ui WorkflowDagCanvas compact mode (100% theme tokens) */
 .dsh-app-center-hotkey-dag-wrap {
   display: inline-flex;
   align-items: center;

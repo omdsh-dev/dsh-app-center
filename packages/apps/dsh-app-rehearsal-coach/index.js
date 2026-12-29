@@ -4,7 +4,7 @@ const plugin = defineAppPluginHost({
   packageName: "dsh-app-rehearsal-coach",
   appId: "rehearsal-coach",
   appDir: new URL('./app', import.meta.url),
-  version: "1.2.0",
+  version: "1.2.1",
   name: "实战演练",
 })
 

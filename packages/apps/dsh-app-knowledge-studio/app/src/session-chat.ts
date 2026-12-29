@@ -2,7 +2,7 @@
  * Unified Hidden-Tag DSH Session Chat & Document/Deck Artifact Generator (`src/session-chat.ts`).
  *
  * Wave 2 Upgrades:
- *   - Uses shared `createBridgeStreamTracker` from `@deepseek-ai/dsh-app-ui` (zero duplicated stream state machine).
+ *   - Uses shared `createBridgeStreamTracker` from `dsh-app-center-ui` (zero duplicated stream state machine).
  *   - Single-Loop Headless Agent Tool guidance (`suiji_extract_source` + `suiji_exit_and_ingest`):
  *     ZERO nested Agent/LLM loops, ZERO dual-window `ui-rpc` hijacking!
  *   - Prefix-cache-friendly `composeGroundedPrompt()`: injects the full vault catalog & agent rules
@@ -19,7 +19,7 @@ import {
   type ChatMessage,
   type DuiModelSelection,
   type HistorySessionItem,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import type { AgentMessageRecord, AgentSessionSummary } from './dsh-bridge'
 import { markdownToPptSpec, markdownToWordSpec } from './ooxml'
 import type { ContextAttachment, PptDeckSpec, PptSlide, WordDocumentSpec } from './types'

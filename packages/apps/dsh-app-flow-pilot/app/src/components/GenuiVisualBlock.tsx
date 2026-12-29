@@ -4,7 +4,7 @@
  * never race an async bridge lookup.
  */
 import React, { useMemo } from 'react'
-import type { VisualBlockPayload } from '@deepseek-ai/dsh-app-ui'
+import type { VisualBlockPayload } from 'dsh-app-center-ui'
 import {
   ErrorBoundary,
   GenuiBlock,

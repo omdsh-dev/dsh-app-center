@@ -1,5 +1,5 @@
 /**
- * `@deepseek-ai/dsh-app-ui` — Unified Production UI Package Entry (`src/index.ts`).
+ * `dsh-app-center-ui` — Unified Production UI Package Entry (`src/index.ts`).
  */
 
 export {

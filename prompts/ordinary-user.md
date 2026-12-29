@@ -28,7 +28,7 @@
 
 - **新手友好冷静首屏**：右侧 AI/检查器抽屉默认收起、每视图仅 1 个实心主 CTA、主页零双竞争输入框、用自然语言替代内部黑话（`CUA`/`DAG`/`Playbook`/`/hf`）。
 - **统一 `44px` 顶栏 & 干净控件**：主视图唯一 `44px` `.dsh-topbar`（适配 `--dsh-host-right-inset` 与 `--dsh-safe-top-left`/`--dsh-safe-top-right`）；浮窗内层填满 `100% × 100%`、`border-radius: 10px; border: 0; box-shadow: none` 并每态留 `×` 与 `Esc`；**零原生 `<select>`**（用 `UiSelect`）、零输入框内层焦点环（仅外层 `:focus-within`）、交互控件加 `user-select: none`、图标用 `lucide-react`（描边 SVG 必写 `fill="none"`）；严禁左侧彩条、弹簧过冲或「已连接 DSH」状态条。
-- **优先复用 `@deepseek-ai/dsh-app-ui` 积木**：流式监听用 `createBridgeStreamTracker`（严禁手写 WS 解析）、持久存储用 `createVersionedAppStore` + `scopedStorageKey`、分栏用无上限 `ResizablePanel`、对话用 `ChatComposer` + `AgentOutputView`。
+- **优先复用 `dsh-app-center-ui` 积木**：流式监听用 `createBridgeStreamTracker`（严禁手写 WS 解析）、持久存储用 `createVersionedAppStore` + `scopedStorageKey`、分栏用无上限 `ResizablePanel`、对话用 `ChatComposer` + `AgentOutputView`。
 - **强制 TypeScript + Git & 权限**：业务全写 `src/*.ts`（`npm run check` 编译至 `ui/dist/*.js` 并 `git commit`）；在 `app.json` 声明最小 `capabilities`（确认需 `cua` 写 `cuaPolicy: "allow_always"`）；维护 4–6 步通俗 `todo` 里程碑，独立任务并行派发 `subagent`。
 
 ## 4. 交付方式

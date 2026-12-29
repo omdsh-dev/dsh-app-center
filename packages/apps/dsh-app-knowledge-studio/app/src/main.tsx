@@ -11,7 +11,7 @@
  *   - Clean `lucide-react` icons, distraction-free BubbleMenu editor, custom right-click Context Menus,
  *     and `/` slash-converged Word/PPT artifact compilation
  */
-import '@deepseek-ai/dsh-app-ui/styles.css'
+import 'dsh-app-center-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { PanelLeft, PanelRight } from 'lucide-react'
@@ -26,7 +26,7 @@ import {
   type DuiModelSelection,
   type HistorySessionItem,
   type LiveActivityState,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import {
   DEFAULT_SUIJI_SETTINGS,
   buildNoteFromTemplate,

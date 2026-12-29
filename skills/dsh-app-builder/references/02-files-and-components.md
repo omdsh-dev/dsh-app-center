@@ -1,12 +1,12 @@
 # UI 积木库、流式跟踪器、版本化存储、声明式设置与开放截图协议 (`02-files-and-components.md`)
 
-所有 APP（无论运行在 **DSH 侧栏嵌入 iframe**、**Helper 悬浮窗** 还是 **独立 `.app`**）均可加载托管的 `/sdk/dsh-ui.css`、`/sdk/dsh-app-sdk.js` 与 `/sdk/dsh-ui.js`。**React + TypeScript 应用强烈推荐直接复用 `@deepseek-ai/dsh-app-ui`（`packages/dsh-app-ui`）的全部标准积木**，避免重复造轮子与跨应用行为漂移。
+所有 APP（无论运行在 **DSH 侧栏嵌入 iframe**、**Helper 悬浮窗** 还是 **独立 `.app`**）均可加载托管的 `/sdk/dsh-ui.css`、`/sdk/dsh-app-sdk.js` 与 `/sdk/dsh-ui.js`。**React + TypeScript 应用强烈推荐直接复用 `dsh-app-center-ui`（`packages/dsh-app-ui`）的全部标准积木**，避免重复造轮子与跨应用行为漂移。
 
 ---
 
-## 1. `@deepseek-ai/dsh-app-ui` 积木总览
+## 1. `dsh-app-center-ui` 积木总览
 
-导入样式：`import '@deepseek-ai/dsh-app-ui/styles.css'`（或加载零构建浏览器包 `./browser` → `window.DSHAppUI`）。
+导入样式：`import 'dsh-app-center-ui/styles.css'`（或加载零构建浏览器包 `./browser` → `window.DSHAppUI`）。
 
 | 积木 / 工具 | 用途与关键特性 |
 |---|---|
@@ -29,7 +29,7 @@
 Bridge WebSocket 会按阶段推送多种封装帧（`{ type: 'event', event: { type: 'tool/call' | 'tool/result' | 'tool/ptc-dispatch*' | 'turn/*' | 'step/*' | 'assistant/message' } }`、`delta`、`text-delta`、`reasoning-delta`、`message`、`snapshot`、`error`）。**严禁自己写 `if (ev.type === ...)` 碎片解析器**，直接复用 `createBridgeStreamTracker`：
 
 ```ts
-import { createBridgeStreamTracker } from '@deepseek-ai/dsh-app-ui'
+import { createBridgeStreamTracker } from 'dsh-app-center-ui'
 
 const tracker = createBridgeStreamTracker({
   messageId: `assistant-${Date.now()}`,
@@ -62,7 +62,7 @@ const off = DSHApp.agent.subscribe(sessionId, (ev) => {
 3. **平滑升级边界（Dual-Layer `upstream`）**：独立 npm 发布的 APP 插件在升级时采用代码层 Git 3-Way AI 合并，而用户数据一律隔离在 `<appDir>/data/`（被 `.gitignore` 忽略），升级或一键「还原官方版本」永远安全保留用户数据。
 
 ```ts
-import { createVersionedAppStore, scopedStorageKey } from '@deepseek-ai/dsh-app-ui'
+import { createVersionedAppStore, scopedStorageKey } from 'dsh-app-center-ui'
 
 const projectsStore = createVersionedAppStore<ProjectState>({
   appId: 'my-app',

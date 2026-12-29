@@ -1,9 +1,9 @@
 /**
  * React + TypeScript build & typecheck script for Paper Reader v2.1.0 (builtin DSH App).
- * Compiles `src/main.tsx` (with `@deepseek-ai/dsh-app-ui` + `@changfenhuang/dsh-genui/embed`)
+ * Compiles `src/main.tsx` (with `dsh-app-center-ui` + `@changfenhuang/dsh-genui/embed`)
  * into self-contained `ui/dist/main.js` and `ui/dist/main.css` via esbuild.
  *
- * Resolves esbuild/tsc/react/dsh-genui/dsh-app-ui from local dir, `DSH_APP_CENTER_PLUGIN_ROOT`,
+ * Resolves esbuild/tsc/react/dsh-genui/dsh-app-center-ui from local dir, `DSH_APP_CENTER_PLUGIN_ROOT`,
  * or parent plugin root. Gracefully reuses prebuilt `ui/dist/main.{js,css}` when packaging
  * isolated app copies without esbuild/workspace packages.
  */
@@ -14,11 +14,14 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const PLUGIN_ROOT = resolve(ROOT, '..', '..')
+const PKG_ROOT = resolve(ROOT, '..')
+const MONOREPO_ROOT = resolve(ROOT, '..', '..', '..', '..')
 const ENV_PLUGIN_ROOT = process.env.DSH_APP_CENTER_PLUGIN_ROOT
   ? resolve(process.env.DSH_APP_CENTER_PLUGIN_ROOT)
   : null
-const SEARCH_ROOTS = [ROOT, ENV_PLUGIN_ROOT, PLUGIN_ROOT].filter(Boolean)
+const SEARCH_ROOTS = Array.from(
+  new Set([ROOT, PKG_ROOT, ENV_PLUGIN_ROOT, MONOREPO_ROOT, resolve(ROOT, '..', '..')].filter(Boolean)),
+)
 const args = new Set(process.argv.slice(2))
 const runCheck = args.has('--check') || args.has('--typecheck-only')
 const typecheckOnly = args.has('--typecheck-only')
@@ -72,7 +75,11 @@ const outFile = join(outDir, 'main.js')
 const outCssFile = join(outDir, 'main.css')
 
 const esbuildPath = resolvePackage('esbuild')
-const appUiDir = resolveWorkspaceDir('packages/dsh-app-ui')
+const appUiPkgPath = resolvePackage('dsh-app-center-ui/package.json')
+const appUiDir = resolveWorkspaceDir('packages/dsh-app-ui') || (appUiPkgPath ? dirname(appUiPkgPath) : null)
+const appUiEntry = appUiDir
+  ? (existsSync(join(appUiDir, 'src', 'index.ts')) ? join(appUiDir, 'src', 'index.ts') : join(appUiDir, 'dist', 'index.js'))
+  : null
 const genuiPkgPath = resolvePackage('@changfenhuang/dsh-genui/package.json')
 const genuiDir = genuiPkgPath ? dirname(genuiPkgPath) : resolveWorkspaceDir('node_modules/@changfenhuang/dsh-genui')
 
@@ -95,7 +102,7 @@ const nodePaths = [
 
 mkdirSync(outDir, { recursive: true })
 
-// Ensure React resolves to a single copy across app + dsh-app-ui + dsh-genui
+// Ensure React resolves to a single copy across app + dsh-app-center-ui + dsh-genui
 const reactPath = resolvePackage('react')
 const reactDomPath = resolvePackage('react-dom')
 const reactRoot = reactPath ? dirname(reactPath) : null
@@ -230,9 +237,15 @@ export default function parseTweet(text, options = {}) {
 }
 `
 
+const appUiStylesPath = existsSync(join(appUiDir, 'dist', 'styles.css'))
+  ? join(appUiDir, 'dist', 'styles.css')
+  : join(appUiDir, 'src', 'styles.css')
+
 const genuiEmbedCompatPlugin = {
   name: 'paper-reader-genui-embed-compat',
   setup(build) {
+    build.onResolve({ filter: /^dsh-app-center-ui$/ }, () => ({ path: appUiEntry }))
+    build.onResolve({ filter: /^dsh-app-center-ui\/styles\.css$/ }, () => ({ path: appUiStylesPath }))
     // 1. Redirect GenUI's DSH primitive adapter to its official standalone browser adapter
     build.onResolve({ filter: /primitive-adapter(\.ts)?$/ }, (args) => {
       if (!args.importer) return null
@@ -285,7 +298,6 @@ await esbuild.build({
     '.css': 'css',
   },
   alias: {
-    '@deepseek-ai/dsh-app-ui': join(appUiDir, 'src', 'index.ts'),
     '@changfenhuang/dsh-genui/embed': join(genuiDir, 'src', 'client', 'embed.ts'),
     ...(reactRoot ? { react: reactRoot } : {}),
     ...(reactDomRoot ? { 'react-dom': reactDomRoot } : {}),
@@ -297,14 +309,14 @@ await esbuild.build({
   minify: false,
 })
 
-// Prepend @deepseek-ai/dsh-app-ui styles before esbuild's emitted GenUI module CSS in ui/dist/main.css
+// Prepend dsh-app-center-ui styles before esbuild's emitted GenUI module CSS in ui/dist/main.css
 const cssParts = []
 const appUiCss = join(appUiDir, 'dist', 'styles.css')
 const appUiCssFallback = join(appUiDir, 'src', 'styles.css')
 if (existsSync(appUiCss)) {
-  cssParts.push('/* @deepseek-ai/dsh-app-ui/styles.css */\n' + readFileSync(appUiCss, 'utf8'))
+  cssParts.push('/* dsh-app-center-ui/styles.css */\n' + readFileSync(appUiCss, 'utf8'))
 } else if (existsSync(appUiCssFallback)) {
-  cssParts.push('/* @deepseek-ai/dsh-app-ui/src/styles.css */\n' + readFileSync(appUiCssFallback, 'utf8'))
+  cssParts.push('/* dsh-app-center-ui/src/styles.css */\n' + readFileSync(appUiCssFallback, 'utf8'))
 }
 if (existsSync(outCssFile)) {
   cssParts.push('/* @changfenhuang/dsh-genui bundled CSS */\n' + readFileSync(outCssFile, 'utf8'))

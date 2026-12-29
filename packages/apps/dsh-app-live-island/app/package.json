@@ -1,0 +1,13 @@
+{
+  "name": "live-island",
+  "version": "1.2.1",
+  "private": true,
+  "type": "module",
+  "description": "执行悬浮窗 — macOS 轻量桌面灵动任务总控与多会话 Timeline 监控浮窗",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "node scripts/build.mjs --typecheck-only",
+    "check": "node scripts/build.mjs --check",
+    "test": "node --test scripts/test-live-island.mjs"
+  }
+}

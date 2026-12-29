@@ -8,10 +8,10 @@
  *     Approve / Takeover / Stop controls.
  *   - Idle state: quick-launch selector of favorite/saved workflows + Run & Open Main buttons.
  */
-import '@deepseek-ai/dsh-app-ui/styles.css'
+import 'dsh-app-center-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { UiSelect, type UiSelectOption } from '@deepseek-ai/dsh-app-ui'
+import { UiSelect, type UiSelectOption } from 'dsh-app-center-ui'
 import {
   BoltIcon,
   CheckCircleIcon,

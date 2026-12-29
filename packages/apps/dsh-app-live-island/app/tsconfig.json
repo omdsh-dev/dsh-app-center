@@ -14,8 +14,8 @@
     "verbatimModuleSyntax": true,
     "baseUrl": ".",
     "paths": {
-      "@deepseek-ai/dsh-app-ui": ["../../packages/dsh-app-ui/src/index.ts"],
-      "@deepseek-ai/dsh-app-ui/styles.css": ["../../packages/dsh-app-ui/src/styles.css"]
+      "dsh-app-center-ui": ["./node_modules/dsh-app-center-ui/dist/index.d.ts", "../../../dsh-app-ui/src/index.ts"],
+      "dsh-app-center-ui/styles.css": ["./node_modules/dsh-app-center-ui/dist/styles.css", "../../../dsh-app-ui/src/styles.css"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts"]

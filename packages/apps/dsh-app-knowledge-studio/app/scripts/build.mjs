@@ -17,15 +17,23 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const PKG_ROOT = resolve(ROOT, '..')
+const MONOREPO_ROOT = resolve(ROOT, '..', '..', '..', '..')
 const ENV_PLUGIN_ROOT = process.env.DSH_APP_CENTER_PLUGIN_ROOT
   ? resolve(process.env.DSH_APP_CENTER_PLUGIN_ROOT)
   : null
 const CANDIDATE_ROOTS = Array.from(
   new Set([
     ROOT,
+    PKG_ROOT,
     ...(ENV_PLUGIN_ROOT
-      ? [ENV_PLUGIN_ROOT, join(ENV_PLUGIN_ROOT, 'builtin-apps', 'knowledge-studio')]
+      ? [
+          ENV_PLUGIN_ROOT,
+          join(ENV_PLUGIN_ROOT, 'packages', 'apps', 'dsh-app-knowledge-studio'),
+          join(ENV_PLUGIN_ROOT, 'packages', 'apps', 'dsh-app-knowledge-studio', 'app'),
+        ]
       : []),
+    MONOREPO_ROOT,
     resolve(ROOT, '..', '..'),
     resolve(ROOT, '..', '..', '..'),
   ]),
@@ -71,10 +79,16 @@ const mainOutFile = join(outDir, 'main.js')
 const floatingOutFile = join(outDir, 'floating.js')
 
 const pluginRoot = findPluginRoot()
+const appUiPkgPath = resolvePackage('dsh-app-center-ui/package.json')
+const appUiDir = pluginRoot
+  ? join(pluginRoot, 'packages', 'dsh-app-ui')
+  : appUiPkgPath
+    ? dirname(appUiPkgPath)
+    : null
 if (pluginRoot) {
-  const builtinAppDir = join(pluginRoot, 'builtin-apps', 'knowledge-studio')
-  if (!CANDIDATE_ROOTS.includes(builtinAppDir)) {
-    CANDIDATE_ROOTS.push(builtinAppDir)
+  const pkgAppRoot = join(pluginRoot, 'packages', 'apps', 'dsh-app-knowledge-studio')
+  if (!CANDIDATE_ROOTS.includes(pkgAppRoot)) {
+    CANDIDATE_ROOTS.push(pkgAppRoot)
   }
 }
 const esbuildPath = resolvePackage('esbuild')
@@ -84,7 +98,7 @@ const hasTiptap = Boolean(resolvePackage('@tiptap/react'))
 const hasLucide = Boolean(resolvePackage('lucide-react'))
 
 if (runCheck) {
-  if ((!pluginRoot || !genuiRoot || !hasTiptap || !hasLucide) && !args.has('--force-rebuild') && existsSync(mainOutFile) && existsSync(floatingOutFile)) {
+  if ((!appUiDir || !genuiRoot || !hasTiptap || !hasLucide) && !args.has('--force-rebuild') && existsSync(mainOutFile) && existsSync(floatingOutFile)) {
     console.log('[knowledge-studio] Workspace/TipTap/lucide-react packages unavailable in isolated copy; skipping tsc check.')
   } else {
     const tscBin = resolveTscBin()
@@ -100,12 +114,12 @@ if (runCheck) {
   if (typecheckOnly) process.exit(0)
 }
 
-if (!esbuildPath || !pluginRoot || !genuiRoot || !hasTiptap || !hasLucide) {
+if (!esbuildPath || !appUiDir || !genuiRoot || !hasTiptap || !hasLucide) {
   if (!args.has('--force-rebuild') && existsSync(mainOutFile) && existsSync(floatingOutFile)) {
     console.log('[knowledge-studio] esbuild/workspace/tiptap/lucide-react packages not found; reusing prebuilt ui/dist/{main,floating}.js')
     process.exit(0)
   }
-  console.error('[knowledge-studio] Could not resolve esbuild, packages/dsh-app-ui, @changfenhuang/dsh-genui, @tiptap/react, or lucide-react.')
+  console.error('[knowledge-studio] Could not resolve esbuild, dsh-app-center-ui, @changfenhuang/dsh-genui, @tiptap/react, or lucide-react.')
   process.exit(1)
 }
 
@@ -114,8 +128,12 @@ const esbuild = req(esbuildPath)
 
 mkdirSync(outDir, { recursive: true })
 
-const appUiEntry = join(pluginRoot, 'packages', 'dsh-app-ui', 'src', 'index.ts')
-const appUiCss = join(pluginRoot, 'packages', 'dsh-app-ui', 'src', 'styles.css')
+const appUiEntry = existsSync(join(appUiDir, 'src', 'index.ts'))
+  ? join(appUiDir, 'src', 'index.ts')
+  : join(appUiDir, 'dist', 'index.js')
+const appUiCss = existsSync(join(appUiDir, 'dist', 'styles.css'))
+  ? join(appUiDir, 'dist', 'styles.css')
+  : join(appUiDir, 'src', 'styles.css')
 const genuiEmbedEntry = join(genuiRoot, 'src', 'client', 'embed.ts')
 
 /**
@@ -406,8 +424,8 @@ const workspaceAndGenuiPlugin = {
     if (resolvedReactDom) build.onResolve({ filter: /^react-dom$/ }, () => ({ path: resolvedReactDom }))
     if (resolvedReactDomClient) build.onResolve({ filter: /^react-dom\/client$/ }, () => ({ path: resolvedReactDomClient }))
 
-    build.onResolve({ filter: /^@deepseek-ai\/dsh-app-ui$/ }, () => ({ path: appUiEntry }))
-    build.onResolve({ filter: /^@deepseek-ai\/dsh-app-ui\/styles\.css$/ }, () => ({ path: appUiCss }))
+    build.onResolve({ filter: /^dsh-app-center-ui$/ }, () => ({ path: appUiEntry }))
+    build.onResolve({ filter: /^dsh-app-center-ui\/styles\.css$/ }, () => ({ path: appUiCss }))
     build.onResolve({ filter: /^@changfenhuang\/dsh-genui\/embed$/ }, () => ({ path: genuiEmbedEntry }))
 
     if (!hasFloatingUi) {
@@ -435,7 +453,7 @@ const workspaceAndGenuiPlugin = {
     }))
 
     build.onLoad({ filter: /.*/, namespace: 'genui-shim' }, (largs) => {
-      if (largs.path === '@floating-ui/react') return { contents: FLOATING_UI_SHIM, loader: 'js', resolveDir: pluginRoot }
+      if (largs.path === '@floating-ui/react') return { contents: FLOATING_UI_SHIM, loader: 'js', resolveDir: pluginRoot || PKG_ROOT }
       if (largs.path.endsWith('configs.js')) return { contents: TWITTER_CONFIGS_SHIM, loader: 'js' }
       if (largs.path.endsWith('extractUrlsWithIndices.js')) return { contents: TWITTER_URLS_SHIM, loader: 'js' }
       if (largs.path.endsWith('parseTweet.js')) return { contents: TWITTER_PARSE_SHIM, loader: 'js' }
@@ -464,10 +482,21 @@ const nodePaths = Array.from(
   new Set(
     [
       join(ROOT, 'node_modules'),
-      ...(ENV_PLUGIN_ROOT ? [join(ENV_PLUGIN_ROOT, 'builtin-apps', 'knowledge-studio', 'node_modules')] : []),
-      join(pluginRoot, 'builtin-apps', 'knowledge-studio', 'node_modules'),
-      join(pluginRoot, 'node_modules'),
-      join(pluginRoot, 'packages', 'dsh-app-ui', 'node_modules'),
+      join(PKG_ROOT, 'node_modules'),
+      ...(ENV_PLUGIN_ROOT
+        ? [
+            join(ENV_PLUGIN_ROOT, 'packages', 'apps', 'dsh-app-knowledge-studio', 'node_modules'),
+            join(ENV_PLUGIN_ROOT, 'node_modules'),
+          ]
+        : []),
+      ...(pluginRoot
+        ? [
+            join(pluginRoot, 'packages', 'apps', 'dsh-app-knowledge-studio', 'node_modules'),
+            join(pluginRoot, 'node_modules'),
+            join(pluginRoot, 'packages', 'dsh-app-ui', 'node_modules'),
+          ]
+        : []),
+      join(appUiDir, 'node_modules'),
       join(genuiRoot, 'node_modules'),
       resolve(genuiRoot, '..'),
     ].filter((p) => existsSync(p)),

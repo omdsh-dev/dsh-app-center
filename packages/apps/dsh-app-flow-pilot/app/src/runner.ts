@@ -2,7 +2,7 @@ import {
   runWorkflowDag,
   type WorkflowDagGraph,
   type WorkflowDagNodeStatus,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import { ensureWorkflowDag } from './recipes.ts'
 import {
   interpolateJsonValue,

@@ -1,5 +1,5 @@
 /**
- * Unit tests for `@deepseek-ai/dsh-app-ui`.
+ * Unit tests for `dsh-app-center-ui`.
  * Verifies:
  *   1. ESM & standalone browser exports + `.d.ts` artifacts
  *   2. Markdown, display/inline math, citation (`[p.N]`, `[第N页]`, `[[note]]`), and visual-fence parsing
@@ -23,7 +23,7 @@ const distDir = join(pkgRoot, 'dist')
 
 const ui = await import(join(distDir, 'index.js'))
 
-describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
+describe('dsh-app-center-ui exports & build artifacts', () => {
   it('emits dist/index.js, dist/index.d.ts, dist/browser.js, dist/browser.d.ts, dist/styles.css', () => {
     for (const file of ['index.js', 'index.d.ts', 'browser.js', 'browser.d.ts', 'styles.css']) {
       assert.ok(existsSync(join(distDir, file)), `missing build artifact dist/${file}`)
@@ -123,7 +123,7 @@ describe('@deepseek-ai/dsh-app-ui exports & build artifacts', () => {
     fn()
     const api = globalThis.DSHAppUI
     assert.ok(api, 'globalThis.DSHAppUI should be attached')
-    assert.equal(api.version, '0.1.0')
+    assert.equal(api.version, '0.1.1')
     assert.equal(typeof api.ChatComposer, 'function')
     assert.equal(typeof api.ModelSelectorPopover, 'function')
     assert.equal(typeof api.mountAgentOutputView, 'function')

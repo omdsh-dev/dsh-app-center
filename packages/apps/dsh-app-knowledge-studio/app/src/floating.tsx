@@ -9,7 +9,7 @@
  *   - Debounced cross-window Obsidian vault sync (`BroadcastChannel` + `suiji.vault.syncTick.v2`)
  *     & selected model sync (`suiji.selectedModel.v1`).
  */
-import '@deepseek-ai/dsh-app-ui/styles.css'
+import 'dsh-app-center-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { X } from 'lucide-react'
@@ -19,7 +19,7 @@ import {
   type CompactDockResponse,
   type DuiModelSelection,
   type VisualBlockPayload,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import {
   DEFAULT_SUIJI_SETTINGS,
   loadSuijiSettings,

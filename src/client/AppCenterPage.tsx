@@ -27,9 +27,7 @@ import { TroubleshootView } from './TroubleshootView'
 import {
   normalizePluginScopes,
   type ActiveBuildSummary,
-  type AppDisplayMode,
   type AppSummary,
-  type BuiltinAppCatalogItem,
   type CapabilityApprovalDecision,
   type PluginScopes,
   type UserMode,
@@ -70,7 +68,6 @@ export function AppCenterPage({
   const hotkeys = useStore((s) => s.hotkeys)
   const view = useStore((s) => s.activeView)
   const apps = useStore((s) => s.apps)
-  const builtins = useStore((s) => s.builtinApps)
   const activeBuilds = useStore((s) => s.activeBuilds)
   const bridge = useStore((s) => s.bridge)
   const voice = useStore((s) => s.voice)
@@ -96,7 +93,6 @@ export function AppCenterPage({
 
   const [onboardingSubmitting, setOnboardingSubmitting] = useState(false)
   const [onboardingError, setOnboardingError] = useState<string | null>(null)
-  const [busyBuiltinId, setBusyBuiltinId] = useState<string | null>(null)
 
   const headingRef = useRef<HTMLHeadingElement | null>(null)
   const focusHeadingRef = useRef(false)
@@ -336,37 +332,6 @@ export function AppCenterPage({
     [actions],
   )
 
-  const handleInstallBuiltin = useCallback(
-    async (builtin: BuiltinAppCatalogItem, displayMode: AppDisplayMode, overwrite = false) => {
-      if (busyBuiltinId !== null) return
-      setBusyBuiltinId(builtin.id)
-      actions.setNotice(null)
-      try {
-        const res = await api.installBuiltinApp({
-          builtinId: builtin.id,
-          displayMode,
-          overwrite,
-        })
-        actions.setNotice({
-          kind: 'status',
-          text: formatText(t, overwrite ? 'builtinUpdateSuccess' : 'builtinInstallSuccess', {
-            name: res.app.name,
-          }),
-        })
-        await api.refreshState(true)
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        actions.setNotice({
-          kind: 'error',
-          text: formatText(t, 'builtinInstallError', { error: msg }),
-        })
-      } finally {
-        setBusyBuiltinId(null)
-      }
-    },
-    [api, actions, busyBuiltinId, t],
-  )
-
   const handleResolveApproval = useCallback(
     async (approvalId: string, decision: CapabilityApprovalDecision) => {
       try {
@@ -437,8 +402,6 @@ export function AppCenterPage({
           headingId={headingId}
           headingRef={headingRef}
           apps={apps}
-          builtins={builtins}
-          busyBuiltinId={busyBuiltinId}
           activeBuilds={activeBuilds}
           loading={loading}
           speechAvailable={speechAvailable}
@@ -458,8 +421,6 @@ export function AppCenterPage({
           onQuitApp={handleQuitApp}
           onEditApp={(target) => actions.setEditingApp(target)}
           onIterateApp={handleIterateApp}
-          onInstallBuiltin={handleInstallBuiltin}
-          onOpenSmartApp={handleOpenSmartApp}
           onResolveApproval={handleResolveApproval}
         />
       )}

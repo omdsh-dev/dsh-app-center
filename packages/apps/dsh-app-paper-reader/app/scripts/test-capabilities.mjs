@@ -13,11 +13,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { buildSelfRuntimeToolName, normalizeProvidesConfig } from '../../../src/shared/types.ts'
+import { buildSelfRuntimeToolName, normalizeProvidesConfig } from '../../../../../src/shared/types.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const APP_ROOT = resolve(__dirname, '..')
-const REPO_ROOT = resolve(APP_ROOT, '../..')
+const REPO_ROOT = resolve(APP_ROOT, '../../../..')
 
 const HANDLERS = {
   searchPapers: join(APP_ROOT, 'handlers/search-papers.mjs'),

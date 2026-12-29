@@ -1,10 +1,10 @@
 {
   "name": "dsh-app-paper-reader",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "type": "module",
   "description": "arXiv、Hugging Face 与本地 PDF 论文的全屏书架、保留排版双语翻译与双侧框选语义问答工作台，支持一键委派 DSH 深度研究。",
   "license": "MIT",
-  "homepage": "https://github.com/omdsh-dev/dsh-app-center#readme",
+  "homepage": "https://github.com/omdsh-dev/dsh-app-center/tree/main/packages/apps/dsh-app-paper-reader#readme",
   "bugs": {
     "url": "https://github.com/omdsh-dev/dsh-app-center/issues"
   },
@@ -31,6 +31,12 @@
     "node": ">=22",
     "dsh": "^0.4.0-rc.1"
   },
+  "scripts": {
+    "build": "node app/scripts/build.mjs",
+    "typecheck": "node app/scripts/build.mjs --typecheck-only",
+    "check": "node app/scripts/build.mjs --check",
+    "test": "node --test app/scripts/test-layout.mjs app/scripts/test-capabilities.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -44,7 +50,8 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
-    "app"
+    "app",
+    "app/ui/dist"
   ],
   "dsh": {
     "manifestVersion": 1,

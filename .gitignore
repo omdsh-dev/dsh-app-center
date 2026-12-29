@@ -3,6 +3,7 @@
 .client.tmp.cjs
 .tmp-*/
 *.app/
+demos/
 
 logs
 *.log
@@ -86,7 +87,7 @@ out
 # Nuxt.js build / generate output
 .nuxt
 dist
-builtin-apps/*/ui/dist/
+packages/apps/*/app/ui/dist/
 .output
 
 # NitroJS

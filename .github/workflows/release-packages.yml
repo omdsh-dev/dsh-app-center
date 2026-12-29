@@ -1,0 +1,182 @@
+name: Release Packages
+
+# Publishes decoupled standalone packages (`dsh-app-center-ui` and `packages/apps/dsh-app-*`)
+# to npm via npm Trusted Publishing (OIDC) — no NPM_TOKEN secret required.
+#
+# Triggers:
+#   1. Independent per-package git tag:
+#        - `dsh-app-center-ui@X.Y.Z`               -> publishes `packages/dsh-app-ui`
+#        - `dsh-app-<appId>@X.Y.Z`          -> publishes `packages/apps/dsh-app-<appId>`
+#      Example:
+#        git tag dsh-app-snap-pilot@1.3.0 && git push origin dsh-app-snap-pilot@1.3.0
+#        git tag dsh-app-center-ui@0.1.0 && git push origin dsh-app-center-ui@0.1.0
+#      The tag version MUST match the package's `package.json` `version` (and `app/app.json` for APPs).
+#
+#   2. Manual `workflow_dispatch`:
+#        - Choose `target` (`all`, `dsh-app-center-ui`, or a single `dsh-app-*`)
+#        - `dry_run: true` (default) validates build, tests, and `npm pack --dry-run` without publishing.
+#        - `dry_run: false` publishes the selected target(s) (skipping versions already on npm).
+#
+# Dist-tag policy:
+#   - Prerelease versions (containing `-`, e.g. `1.3.0-alpha.1`) -> `alpha`
+#   - Stable versions (e.g. `1.3.0`)                             -> `latest`
+#
+# One-time setup on npmjs.com (for each package after its first manual/bootstrap publish,
+# or via npm Trusted Publisher setup):
+#   1. Package `<pkg>` -> Settings -> Publishing access -> Trusted Publishers -> GitHub Actions
+#   2. Organization or user: omdsh-dev
+#      Repository:           dsh-app-center
+#      Workflow filename:    release-packages.yml
+#      Environment:          (blank)
+
+on:
+  push:
+    tags:
+      - 'dsh-app-center-ui@*'
+      - 'dsh-app-*@*'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Package to verify or publish
+        type: choice
+        default: all
+        options:
+          - all
+          - dsh-app-center-ui
+          - dsh-app-knowledge-studio
+          - dsh-app-paper-reader
+          - dsh-app-live-island
+          - dsh-app-snap-pilot
+          - dsh-app-flow-pilot
+          - dsh-app-rehearsal-coach
+      dry_run:
+        description: Build, test, and pack without publishing (default)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write  # create GitHub Release for pushed package tags
+  id-token: write  # mint OIDC token for npm Trusted Publishing
+
+concurrency:
+  group: release-packages-${{ github.ref }}-${{ github.event.inputs.target || 'tag' }}
+  cancel-in-progress: false
+
+jobs:
+  release-packages:
+    name: macOS · verify · publish standalone package(s)
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      # Node 24.22.3 ships npm >= 11.5.1, required for npm Trusted Publishing (OIDC).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+
+      - name: Resolve target package(s)
+        id: resolve
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            tag="${GITHUB_REF_NAME}"
+            pkg="${tag%@*}"
+            tag_ver="${tag##*@}"
+            if [ -z "$pkg" ] || [ -z "$tag_ver" ] || [ "$pkg" = "$tag" ]; then
+              echo "::error::Invalid package tag format: ${tag} (expected <pkg>@<version>)"
+              exit 1
+            fi
+            if [ "$pkg" = "dsh-app-center-ui" ]; then
+              pkg_dir="packages/dsh-app-ui"
+            else
+              pkg_dir="packages/apps/${pkg}"
+            fi
+            if [ ! -f "${pkg_dir}/package.json" ]; then
+              echo "::error::Package directory not found for tag ${tag}: ${pkg_dir}"
+              exit 1
+            fi
+            actual_ver="$(node -p "require('./${pkg_dir}/package.json').version")"
+            if [ "$actual_ver" != "$tag_ver" ]; then
+              echo "::error::Tag ${tag} does not match ${pkg_dir}/package.json version ${actual_ver}."
+              exit 1
+            fi
+            echo "target=${pkg}" >> "$GITHUB_OUTPUT"
+            echo "tag_mode=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "target=${{ github.event.inputs.target }}" >> "$GITHUB_OUTPUT"
+            echo "tag_mode=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and test dsh-app-center-ui
+        run: pnpm run test:ui
+
+      - name: Build, check, and test target APP package(s)
+        if: steps.resolve.outputs.target != 'dsh-app-center-ui'
+        run: |
+          target="${{ steps.resolve.outputs.target }}"
+          node scripts/apps.mjs check --app="${target}"
+          node scripts/apps.mjs test --app="${target}"
+
+      - name: Verify tarball packaging (npm pack --dry-run)
+        run: node scripts/apps.mjs pack-dry-run --target="${{ steps.resolve.outputs.target }}"
+
+      - name: Publish package(s) to npm
+        if: github.event_name == 'push' || github.event.inputs.dry_run == 'false'
+        run: |
+          publish_one() {
+            local dir="$1"
+            local pkg_name version dist_tag existing
+            pkg_name="$(node -p "require('./${dir}/package.json').name")"
+            version="$(node -p "require('./${dir}/package.json').version")"
+            case "$version" in
+              *-*) dist_tag="alpha" ;;
+              *) dist_tag="latest" ;;
+            esac
+
+            existing="$(npm view "${pkg_name}@${version}" version --registry=https://registry.npmjs.org 2>/dev/null || true)"
+            if [ "$existing" = "$version" ]; then
+              echo "::notice::${pkg_name}@${version} is already published on npm; skipping."
+              return 0
+            fi
+
+            echo "Publishing ${pkg_name}@${version} from ${dir} (dist-tag: ${dist_tag})..."
+            (cd "$dir" && npm publish --provenance --access public --tag "$dist_tag")
+          }
+
+          target="${{ steps.resolve.outputs.target }}"
+          if [ "$target" = "all" ]; then
+            publish_one "packages/dsh-app-ui"
+            for dir in packages/apps/dsh-app-*; do
+              [ -f "${dir}/package.json" ] && publish_one "$dir"
+            done
+          elif [ "$target" = "dsh-app-center-ui" ]; then
+            publish_one "packages/dsh-app-ui"
+          else
+            publish_one "packages/apps/${target}"
+          fi
+
+      - name: Create GitHub Release for package tag
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          ver="${tag##*@}"
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            echo "::notice::GitHub Release ${tag} already exists."
+            exit 0
+          fi
+          flags=(--title "${tag}" --generate-notes)
+          case "$ver" in
+            *-*) flags+=(--prerelease) ;;
+          esac
+          gh release create "${tag}" "${flags[@]}"

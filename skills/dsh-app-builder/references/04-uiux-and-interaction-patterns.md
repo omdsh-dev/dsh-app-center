@@ -24,7 +24,7 @@
 
 ## 3. 表单控件、焦点环与图标硬约束
 
-1. **零原生 `<select>`**：macOS WKWebView 里的原生 `<select>` 在深浅主题与窄浮窗中违和且无视令牌，**一律使用 `@deepseek-ai/dsh-app-ui` 的 `UiSelect`**（自带键盘导航与向上翻转防截断）。
+1. **零原生 `<select>`**：macOS WKWebView 里的原生 `<select>` 在深浅主题与窄浮窗中违和且无视令牌，**一律使用 `dsh-app-center-ui` 的 `UiSelect`**（自带键盘导航与向上翻转防截断）。
 2. **零内层输入框焦点环（仅外层 `:focus-within`）**：凡包裹在复合容器（搜索框、Composer、表单壳）内的 `<input>` / `<textarea>`，必须清除内层浏览器默认焦点环，只在**外层容器**用 `:focus-within` 画单一细描边：
    ```css
    input:focus, input:focus-visible,
@@ -46,7 +46,7 @@
 
 ## 4. 无上限可拖拽分栏与语义交互
 
-- **侧栏与右侧 Agent 面板默认可拖拽调宽**：复用 `@deepseek-ai/dsh-app-ui` 的 `ResizablePanel`（默认左 `280px` / 右 `440px`，**不传硬编码窄 `maxWidth`**，由容器宽度减去 `minSiblingWidth` 动态限位），宽度持久化用 `scopedStorageKey(appId, 'panelWidth')`，`onResizeEnd` 联动中间画布重算自适应尺寸。
+- **侧栏与右侧 Agent 面板默认可拖拽调宽**：复用 `dsh-app-center-ui` 的 `ResizablePanel`（默认左 `280px` / 右 `440px`，**不传硬编码窄 `maxWidth`**，由容器宽度减去 `minSiblingWidth` 动态限位），宽度持久化用 `scopedStorageKey(appId, 'panelWidth')`，`onResizeEnd` 联动中间画布重算自适应尺寸。
 - **统一对话上下文（零「当前页/全局」Tab 割裂）**：主页自动全局上下文，进入具体对象自动带入该对象并支持拖拽/划词引用追加芯片；`AgentOutputView` 已内置划词 Quote-to-Chat 浮条。
 - **双栏文档语义框选 & 浮条清场**：文档/双栏阅读优先提供一致的「框选 / 选择」双模式（默认框选做归一化坐标→语义块匹配，仅纯图形才附高分裁切图）；悬浮浮条在滚动 ≥ 8px、翻页、缩放或切模式时自动销毁。
 - **防 macOS `AXPress` 误删铁律**：**严禁在 `<article role="button">` 或 `<button>` 内嵌套删除/重命名子按钮**！改为卡片内平级透明打开遮罩按钮（`z-index: 1`）+ 平级操作按钮组（`z-index: 2`）+ 破坏性操作二次确认。

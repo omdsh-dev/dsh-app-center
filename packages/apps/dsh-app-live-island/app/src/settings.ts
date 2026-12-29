@@ -2,7 +2,7 @@
  * Settings & theme synchronization for 执行悬浮窗 (`live-island`).
  * Persists `autoCollapseMs`, `filter`, `selectedModel`, and `selectedWorkspace`.
  */
-import type { DuiModelSelection } from '@deepseek-ai/dsh-app-ui'
+import type { DuiModelSelection } from 'dsh-app-center-ui'
 import { clampAutoCollapseMs, DEFAULT_AUTO_COLLAPSE_MS } from './island-state'
 import type { LiveIslandSettings, SessionFilter } from './types'
 

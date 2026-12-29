@@ -3,7 +3,7 @@
  * Configures `setGenuiAssetBase` synchronously at module load to avoid any race in embedded iframes.
  */
 import React, { useMemo } from 'react'
-import type { VisualBlockPayload } from '@deepseek-ai/dsh-app-ui'
+import type { VisualBlockPayload } from 'dsh-app-center-ui'
 import {
   ErrorBoundary,
   GenuiBlock,

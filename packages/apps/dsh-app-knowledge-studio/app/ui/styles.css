@@ -33,7 +33,7 @@
   --sj-shadow-popover: 0 0 0 1px var(--sj-line-2), 0 10px 28px -4px rgba(15, 23, 42, 0.14);
   --sj-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Sync dsh-app-ui & dsh-ui tokens */
+  /* Sync dsh-app-center-ui & dsh-ui tokens */
   --dui-bg-canvas: var(--sj-canvas);
   --dui-bg-base: var(--sj-panel);
   --dui-bg-subtle: var(--sj-subtle);

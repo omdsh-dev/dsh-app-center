@@ -1,4 +1,4 @@
-import '@deepseek-ai/dsh-app-ui/styles.css'
+import 'dsh-app-center-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -11,7 +11,7 @@ import {
   type LiveActivityState,
   type WorkflowDagGraph,
   type WorkflowDagNodeStatus,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import { BatchTableEditor } from './components/BatchTableEditor.tsx'
 import { initGenuiAssetBase } from './components/GenuiVisualBlock.tsx'
 import {

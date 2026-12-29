@@ -119,12 +119,27 @@ export function getBuiltinAppsRoot(pluginRoot: string): string {
   return join(resolve(pluginRoot), 'builtin-apps')
 }
 
+export function getPackageAppsRoot(pluginRoot: string): string {
+  return join(resolve(pluginRoot), 'packages', 'apps')
+}
+
+export function resolveBuiltinAppDir(pluginRoot: string, builtinId: string): string | null {
+  if (!isValidAppId(builtinId)) return null
+  const legacyDir = join(getBuiltinAppsRoot(pluginRoot), builtinId)
+  if (existsSync(join(legacyDir, 'app.json'))) return legacyDir
+  const pkgAppDir = join(getPackageAppsRoot(pluginRoot), `dsh-app-${builtinId}`, 'app')
+  if (existsSync(join(pkgAppDir, 'app.json'))) return pkgAppDir
+  const directPkgDir = join(getPackageAppsRoot(pluginRoot), builtinId, 'app')
+  if (existsSync(join(directPkgDir, 'app.json'))) return directPkgDir
+  return null
+}
+
 export function readBuiltinAppManifest(
   pluginRoot: string,
   builtinId: string,
 ): { dir: string; manifest: AppManifestV2 } | null {
-  if (!isValidAppId(builtinId)) return null
-  const dir = join(getBuiltinAppsRoot(pluginRoot), builtinId)
+  const dir = resolveBuiltinAppDir(pluginRoot, builtinId)
+  if (!dir) return null
   const manifestPath = join(dir, 'app.json')
   if (!existsSync(manifestPath)) return null
   try {
@@ -182,8 +197,26 @@ export function readBuiltinAppManifest(
 }
 
 export function listBuiltinApps(registry: AppRegistry): BuiltinAppCatalogItem[] {
+  const candidateIds = new Set<string>()
   const builtinsRoot = getBuiltinAppsRoot(registry.pluginRoot)
-  if (!existsSync(builtinsRoot)) return []
+  if (existsSync(builtinsRoot)) {
+    for (const entry of readdirSync(builtinsRoot, { withFileTypes: true })) {
+      if (entry.isDirectory() && isValidAppId(entry.name)) {
+        candidateIds.add(entry.name)
+      }
+    }
+  }
+  const pkgAppsRoot = getPackageAppsRoot(registry.pluginRoot)
+  if (existsSync(pkgAppsRoot)) {
+    for (const entry of readdirSync(pkgAppsRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const appId = entry.name.startsWith('dsh-app-') ? entry.name.slice('dsh-app-'.length) : entry.name
+      if (isValidAppId(appId) && existsSync(join(pkgAppsRoot, entry.name, 'app', 'app.json'))) {
+        candidateIds.add(appId)
+      }
+    }
+  }
+  if (candidateIds.size === 0) return []
 
   const installedIds = registry.listAppIds()
   const installedByBuiltinId = new Map<string, AppManifestV2>()
@@ -198,12 +231,11 @@ export function listBuiltinApps(registry: AppRegistry): BuiltinAppCatalogItem[] 
   }
 
   const items: BuiltinAppCatalogItem[] = []
-  for (const entry of readdirSync(builtinsRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !isValidAppId(entry.name)) continue
-    const loaded = readBuiltinAppManifest(registry.pluginRoot, entry.name)
+  for (const builtinId of candidateIds) {
+    const loaded = readBuiltinAppManifest(registry.pluginRoot, builtinId)
     if (!loaded) continue
     const { dir, manifest } = loaded
-    const installedManifest = installedByBuiltinId.get(entry.name) ?? installedByBuiltinId.get(manifest.id)
+    const installedManifest = installedByBuiltinId.get(builtinId) ?? installedByBuiltinId.get(manifest.id)
     const hasMainView = deriveHasMainView(manifest)
     const suggestedDisplayMode = resolveDisplayMode(manifest, false)
     const { iconSvg, iconDataUrl } = readBuiltinIconPreview(dir, manifest.icon)
@@ -223,7 +255,7 @@ export function listBuiltinApps(registry: AppRegistry): BuiltinAppCatalogItem[] 
     )
 
     items.push({
-      id: entry.name,
+      id: builtinId,
       name: manifest.name,
       description: manifest.description,
       version: manifest.version,

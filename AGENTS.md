@@ -18,19 +18,19 @@
    - `src/host/deepseek-api.ts` + Bridge `POST /v1/ocr` / `POST /v1/search` + SDK **`DSHApp.ocr.recognize`**（直通 PDF/DOC/DOCX/PPT/PPTX/图片，支持 `text_recognition` / `rich_layout_recognition`，免本地 PDF 转换）与 **`DSHApp.search.web`**（`text` / `text_to_image` / `image_to_image`，`text` 模式自动降级 `ctx.web.search`）。
    - `native/AppCenterHelper.swift` `MicCaptureManager` 新增持续自适应噪声基线 VAD + 400ms pre-roll 缓冲，Bridge 新增 `POST /v1/stt/auto-listen/{start,pause,resume,stop}` 与 WS `stt:auto-listen` 广播，SDK 提供 **`DSHApp.stt.{startAutoListen,pauseAutoListen,resumeAutoListen,stopAutoListen,onAutoListenEvent}`**（支持 TTS 期间 pause/resume 防回声与可选耳机 `bargeIn`）。
 4. **前端 `dsh-client-ui-slots` + `dsh-client-store`、统一 `44px` 顶栏、声明式设置与独立 npm 应用插件**：
-   - Client 通过 `ctx.remote.$mount(TYPERT_REMOTE)` 挂载 5 域服务并监听 `watchEvents` 流；首页收敛为 2-Tab（我的应用 / 发现）+ 通用安装模式确认；Onboarding 升级为 **v4**（`CURRENT_ONBOARDING_VERSION = 4`）；UI 图标统一迁移至 `lucide-react`；
-   - 4 种展示形态（`sidebar` / `floating` / `app` / `both`）：侧栏与独立 `.app` 统一单行 **`44px` 顶栏**（`initUnifiedTopbar` + `--dsh-host-right-inset` / `--dsh-safe-top-left: 78px` / `--dsh-safe-top-right: 48px`，零双层顶栏）；支持 `app.json` 声明式 `settings` + 可选 `settingsEntry` + `DSHApp.settings.*`（Bridge `GET/PATCH /v1/settings`）与 DSH 原生 `plugins.bundle.config` / `plugins.row.config` 融合；6 款旗舰应用同步打包为独立可发布 npm 插件（`packages/apps/dsh-app-*`）并支持 Git 双层 `upstream` 3-Way AI 平滑升级。
-5. **「积木架 + 示范样本」创作知识体系与 `@deepseek-ai/dsh-app-ui` 共享积木库**：
-   - `packages/dsh-app-ui` 完整提供 `ChatComposer`、`AgentOutputView`（内置 Quote-to-Chat 与 GenUI）、`CompactChatDock`、`QuickEditOverlay`、无上限 `ResizablePanel`（默认 `280px`/`440px`）、`UiSelect`/`UiSwitch`/`UiInput`/`UiNumberInput`、`WorkflowDagCanvas`/`runWorkflowDag`、**`createBridgeStreamTracker`**、**`createVersionedAppStore` + `scopedStorageKey`** 与 **`initUnifiedTopbar`**；官方 `@changfenhuang/dsh-genui` 挂载于 `cordis.patch.yml`（`id: genui`）。
-   - `templates/app/`、`skills/dsh-app-builder/{SKILL.md,references/01~05,scripts/init-app.mjs}` 与 `prompts/*.md` 沉淀全套单 Loop AI 铁律、新手友好冷静首屏、浮窗零双重描边与 6 大内置示范样本精确文件索引（`05-builtin-reference-samples.md`）。
+   - Client 通过 `ctx.remote.$mount(TYPERT_REMOTE)` 挂载 5 域服务并监听 `watchEvents` 流；首页收敛为简洁单视图（已安装应用管理 + 空态即时创作），已移除内置「发现」页；Onboarding 升级为 **v4**（`CURRENT_ONBOARDING_VERSION = 4`）；UI 图标统一迁移至 `lucide-react`；
+   - 4 种展示形态（`sidebar` / `floating` / `app` / `both`）：侧栏与独立 `.app` 统一单行 **`44px` 顶栏**（`initUnifiedTopbar` + `--dsh-host-right-inset` / `--dsh-safe-top-left: 78px` / `--dsh-safe-top-right: 48px`，零双层顶栏）；支持 `app.json` 声明式 `settings` + 可选 `settingsEntry` + `DSHApp.settings.*`（Bridge `GET/PATCH /v1/settings`）与 DSH 原生 `plugins.bundle.config` / `plugins.row.config` 融合；6 款旗舰应用以 `packages/apps/dsh-app-*` 作为唯一源码真源独立打包发布为 npm DSH 插件（通过 `.github/workflows/release-packages.yml` 按 `<pkg>@<version>` tag 独立发版），支持 Git 双层 `upstream` 3-Way AI 平滑升级。
+5. **「积木架 + 示范样本」创作知识体系与 `dsh-app-center-ui` 共享积木库**：
+   - `packages/dsh-app-ui`（npm 包名 `dsh-app-center-ui`）完整提供 `ChatComposer`、`AgentOutputView`（内置 Quote-to-Chat 与 GenUI）、`CompactChatDock`、`QuickEditOverlay`、无上限 `ResizablePanel`（默认 `280px`/`440px`）、`UiSelect`/`UiSwitch`/`UiInput`/`UiNumberInput`、`WorkflowDagCanvas`/`runWorkflowDag`、**`createBridgeStreamTracker`**、**`createVersionedAppStore` + `scopedStorageKey`** 与 **`initUnifiedTopbar`**；官方 `@changfenhuang/dsh-genui` 挂载于 `cordis.patch.yml`（`id: genui`）。
+   - `templates/app/`、`skills/dsh-app-builder/{SKILL.md,references/01~05,scripts/init-app.mjs}` 与 `prompts/*.md` 沉淀全套单 Loop AI 铁律、新手友好冷静首屏、浮窗零双重描边与 6 大示范样本精确文件索引（`05-builtin-reference-samples.md`，指向 `packages/apps/dsh-app-<id>/app/`，主包仅打包其源码样本、不含 `ui/dist`）。
 6. **单一常驻 Helper、零 TCC 用户 `.app` 与两层快捷键**：`native/AppCenterHelper.swift`（`native/bin/dsh-app-helper` + `.sha256`）与 `src/host/helper-manager.ts` 管理唯一常驻 `~/.dsh/app-center/helper/DSH App Center Helper.app`（`LSUIElement = true`）；用户 `.app` `Info.plist` 严禁包含 `NSMicrophoneUsageDescription`（`npm run check` 静态守护）。
-7. **内置 6 款旗舰应用（`builtin-apps/`）**：
-   - `knowledge-studio`（「随记」v2.4.0）：原生 Obsidian Vault + TipTap + 独立图谱页 + 单 Loop 入库/`DSHApp.ocr`/headless `extractSource` & `saveNote` + `.docx`/`.pptx` + 悬浮胶囊 + `searchNotes`/`openNote`/`saveNote`；
-   - `paper-reader`（「论文阅读」v2.6.0）：书架 + 纯直连翻译 + `DSHApp.ocr` + 双栏框选语义问答（增量上下文保 Prefix Cache）+ DSH 委派研究 + `addPaper`；
-   - `live-island`（「执行悬浮窗」v1.2.0，`displayMode: "floating"`）：三态灵动悬浮窗 + 多会话 Timeline 任务树 + DSH 快捷指令栏；
-   - `snap-pilot`（「智能截图」v1.2.0，`displayMode: "floating"`，`cuaPolicy: "allow_always"`）：声明式 `preCapture` 零闪屏截屏 + Canvas 标注贴图 + `DSHApp.ocr` + 开放截图快捷动作栏 + 临时 AI 转存 DSH 主会话；
-   - `flow-pilot`（「智流」v1.2.0，`cuaPolicy: "allow_always"`）：共享 `WorkflowDagCanvas` / `runWorkflowDag` 去黑话编排 + 定时巡检 + 逐行隔离批处理 + 悬浮接管条；
-   - `rehearsal-coach`（「实战演练」v1.2.0，`cuaPolicy: "allow_always"`）：向导式项目 + `DSHApp.stt.startAutoListen` 免手动 VAD 连续语音 + TTS 防回声轮转 + GenUI 五维评分卡 + 悬浮提词条。
+7. **6 款独立 NPM 旗舰应用（唯一源码真源：`packages/apps/dsh-app-*`）**：
+   - `dsh-app-knowledge-studio`（「随记」v2.4.0）：原生 Obsidian Vault + TipTap + 独立图谱页 + 单 Loop 入库/`DSHApp.ocr`/headless `extractSource` & `saveNote` + `.docx`/`.pptx` + 悬浮胶囊 + `searchNotes`/`openNote`/`saveNote`；
+   - `dsh-app-paper-reader`（「论文阅读」v2.6.0）：书架 + 纯直连翻译 + `DSHApp.ocr` + 双栏框选语义问答（增量上下文保 Prefix Cache）+ DSH 委派研究 + `addPaper`；
+   - `dsh-app-live-island`（「执行悬浮窗」v1.2.0，`displayMode: "floating"`）：三态灵动悬浮窗 + 多会话 Timeline 任务树 + DSH 快捷指令栏；
+   - `dsh-app-snap-pilot`（「智能截图」v1.3.0，`displayMode: "floating"`，`cuaPolicy: "allow_always"`）：声明式 `preCapture` 零闪屏区域锚定截屏 + Canvas 标注多贴图 + Apple Vision → DeepSeek 两阶段 OCR + 开放截图快捷动作栏 + 临时 AI 转存 DSH 主会话；
+   - `dsh-app-flow-pilot`（「智流」v1.2.0，`cuaPolicy: "allow_always"`）：共享 `WorkflowDagCanvas` / `runWorkflowDag` 去黑话编排 + 定时巡检 + 逐行隔离批处理 + 悬浮接管条；
+   - `dsh-app-rehearsal-coach`（「实战演练」v1.2.0，`cuaPolicy: "allow_always"`）：向导式项目 + `DSHApp.stt.startAutoListen` 免手动 VAD 连续语音 + TTS 防回声轮转 + GenUI 五维评分卡 + 悬浮提词条。
 
 ## 先读什么
 
@@ -74,9 +74,8 @@
 - `package.json`、`cordis.patch.yml`、`.gitmodules`：DSH bundle 清单（导出 `.` / `./client` / `./app-plugin` / `./app-plugin-client` / `./types` / `./typert` / `./remote`）、子模块与插件挂载配置。
 - `packages/`：
   - Git Submodules：`packages/dsh-better-ptc`、`packages/dsh-better-ask-user`。
-  - 独立 UI 积木包：`packages/dsh-app-ui`（`@deepseek-ai/dsh-app-ui`）。
-  - 独立 npm 应用插件：`packages/apps/dsh-app-*`。
-- `builtin-apps/`：6 款预构建内置旗舰示范应用（`knowledge-studio`、`paper-reader`、`live-island`、`snap-pilot`、`flow-pilot`、`rehearsal-coach`）。
+  - 独立 UI 积木包：`packages/dsh-app-ui`（`dsh-app-center-ui`）。
+  - 独立 npm 应用插件（唯一源码真源，已移除重复 `builtin-apps/` 目录）：`packages/apps/dsh-app-*`（`dsh-app-knowledge-studio`、`dsh-app-paper-reader`、`dsh-app-live-island`、`dsh-app-snap-pilot`、`dsh-app-flow-pilot`、`dsh-app-rehearsal-coach`；主包 `dsh-app-center` 仅打包其源码样本供创作 Agent 参考，不含 `ui/dist`）。
 - `skills/uiux-design/`、`skills/dsh-app-builder/`：设计总纲与「积木架 + 示范样本」按需参考配方（`references/01~05`）+ 脚手架 `scripts/init-app.mjs`。
 - `src/shared/`：`types.ts`、`json-schema-zod.ts`、`schemas.ts`、`typert.ts`。
 - `src/host/`：`index.ts`、`services.ts`、`app-capabilities.ts`、`deepseek-api.ts`、`plugin-sync.ts`、`app-plugin.ts`、`helper-manager.ts`、`registry.ts`、`installer.ts`、`builtins.ts`、`packager.ts`、`bridge.ts`、`bridge-system.ts`、`permissions.ts`、`presets.ts`、`voice-setup.ts`、`visual-files.ts`、`live-activity.ts`、`diagnostics.ts`、`types-dsh.ts`、`host.test.mjs`。
@@ -84,7 +83,7 @@
 - `native/`：`AppCenterShell.swift`、`AppCenterHelper.swift`、`build.sh`、预编译产物 `native/bin/dsh-app-shell` 与 `native/bin/dsh-app-helper` 及双 `.sha256` 指纹。
 - **双 Swift 编译强约束（防漏编）**：每次修改 `native/AppCenterShell.swift` **或** `native/AppCenterHelper.swift` 后**必须运行 `./native/build.sh`**，`npm run check` 自动校验两份指纹一致性。
 - `sdk/`：`dsh-app-sdk.{js,mjs,d.ts}`、`dsh-ui.{css,js}`、`dsh-quick-edit.js`、`dsh-app-cli.mjs`、`sdk.test.mjs`。
-- `scripts/`：`build.mjs`、`check.mjs`、`package-app.mjs`。
+- `scripts/`：`build.mjs`、`check.mjs`、`package-app.mjs`、`apps.mjs`（统一管理 `dsh-app-center-ui` 与 6 款子 APP 的构建、校验、测试、元数据同步与 `npm pack --dry-run`）。
 - `templates/app/`：新建 APP 的 schemaVersion 2 预置 TS + Git + 统一 `44px` 顶栏 + 声明式 `settings` + `data/` 持久层骨架。
 - **Cordis 4.3 严格注入与生命周期约束**：Host 与 Client 均禁止直接读取未声明 `inject` 的 `ctx.<service>`；关联服务键统一冒号分隔（`remote:<namespace>`、`std:timer` 等），监听器选项必须传 `EventOptions` 对象，异步任务接入 `ctx.fiber.task()` / `ctx.fiber.signal`。
 - 界面遵循 `/uiux-design` 与 DSH 宿主令牌映射：只能使用 DSH 主题 token（`--dsw-alias-*` 等），禁止写死 hex / rgb 颜色；统一 `lucide-react` 图标、自定义 `UiSelect`/`UiSwitch`/`UiInput`、零左侧彩条、零回弹过冲、标准密度（`13.5px/20px`、`tabular-nums`）；class 加 `dsh-app-center-` 前缀；禁止导入 DSH Client UI primitives 或修改 DSH 本体。
@@ -94,7 +93,11 @@
 ```sh
 npm run build         # esbuild 构建 index.js / app-plugin*.js / typert.*.js / client.js / build-panel.js / hotkey-runner.js 与类型声明
 npm run typecheck     # tsc 分别校验 tsconfig.host.json 与 tsconfig.client.json
-npm run check         # 静态一致性与约束校验（Typert/Slots 导出、内置应用校验、双 Swift SHA-256、零 TCC 与 node --check）
+npm run check         # 静态一致性与约束校验（Typert/Slots 导出、独立子包校验、双 Swift SHA-256、零 TCC 与 node --check）
+npm run test:ui       # 构建并测试独立 UI 积木包 dsh-app-center-ui
+npm run check:apps    # 类型检查、构建并校验全部 6 款独立 APP 包
+npm run test:apps     # 运行全部 6 款独立 APP 单测
+npm run pack:all      # 校验主包、dsh-app-center-ui 与 6 款子 APP 的 npm pack --dry-run 产物边界
 DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL=1 npm test   # 运行 src/host/*.test.mjs 与 sdk/*.test.mjs 单测
 ./native/build.sh     # 编译、ad-hoc 签名、刷新双 .sha256 并自测 dsh-app-shell 与 dsh-app-helper
 node scripts/package-app.mjs <appId>   # 将指定 APP 组装并签名到 ~/Applications
@@ -102,9 +105,9 @@ node scripts/package-app.mjs <appId>   # 将指定 APP 组装并签名到 ~/Appl
 
 ## CI 与 Tag 自动发版（npm Trusted Publishing / OIDC）
 
-1. 若 `packages/*`（`dsh-better-ask-user` / `dsh-better-ptc` / `dsh-app-ui`）有新改动，**先发布对应依赖包到 npm**，并在本仓库执行 `pnpm install --registry=https://registry.npmjs.org` 刷新 `pnpm-lock.yaml`；禁止向 npm 发布含 `link:` / `file:` / `workspace:` 的依赖。
-2. 更新 `package.json` 中的 `version`，确保 `src/` / `native/` / `packages/` / `builtin-apps/` 构建产物已同步且本地全量检查通过。
-3. 提交并推送到 `main`，等待 CI 变绿后打 `v<version>` tag 并推送即可自动发布到 npm 并创建 GitHub Release。
+1. 若 `packages/*`（`dsh-better-ask-user` / `dsh-better-ptc` / `dsh-app-center-ui`）有新改动，**先发布对应依赖包到 npm**，并在本仓库执行 `pnpm install --registry=https://registry.npmjs.org` 刷新 `pnpm-lock.yaml`；禁止向 npm 发布含 `link:` / `file:` / `workspace:` 的依赖。
+2. **主包 `dsh-app-center`**：更新根 `package.json` 中的 `version`，推送 `v<version>` tag 触发 `.github/workflows/release.yml`。
+3. **独立 UI 包与 6 款子 APP**：更新对应 `packages/dsh-app-ui/package.json` 或 `packages/apps/dsh-app-<id>/app/app.json`（运行 `node scripts/apps.mjs sync-meta` 同步版本与入口），推送 `<pkgName>@<version>` tag（如 `dsh-app-center-ui@0.1.0`、`dsh-app-snap-pilot@1.3.0`）或在 GitHub Actions 手动运行 `.github/workflows/release-packages.yml` 自动校验并发布到 npm。
 
 ## 修改之后
 

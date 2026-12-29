@@ -17749,9 +17749,22 @@ function readBuiltinIconPreview(dir, iconFile) {
 function getBuiltinAppsRoot(pluginRoot) {
   return join8(resolve8(pluginRoot), "builtin-apps");
 }
-function readBuiltinAppManifest(pluginRoot, builtinId) {
+function getPackageAppsRoot(pluginRoot) {
+  return join8(resolve8(pluginRoot), "packages", "apps");
+}
+function resolveBuiltinAppDir(pluginRoot, builtinId) {
   if (!isValidAppId(builtinId)) return null;
-  const dir = join8(getBuiltinAppsRoot(pluginRoot), builtinId);
+  const legacyDir = join8(getBuiltinAppsRoot(pluginRoot), builtinId);
+  if (existsSync9(join8(legacyDir, "app.json"))) return legacyDir;
+  const pkgAppDir = join8(getPackageAppsRoot(pluginRoot), `dsh-app-${builtinId}`, "app");
+  if (existsSync9(join8(pkgAppDir, "app.json"))) return pkgAppDir;
+  const directPkgDir = join8(getPackageAppsRoot(pluginRoot), builtinId, "app");
+  if (existsSync9(join8(directPkgDir, "app.json"))) return directPkgDir;
+  return null;
+}
+function readBuiltinAppManifest(pluginRoot, builtinId) {
+  const dir = resolveBuiltinAppDir(pluginRoot, builtinId);
+  if (!dir) return null;
   const manifestPath = join8(dir, "app.json");
   if (!existsSync9(manifestPath)) return null;
   try {
@@ -17792,8 +17805,26 @@ function readBuiltinAppManifest(pluginRoot, builtinId) {
   }
 }
 function listBuiltinApps(registry) {
+  const candidateIds = /* @__PURE__ */ new Set();
   const builtinsRoot = getBuiltinAppsRoot(registry.pluginRoot);
-  if (!existsSync9(builtinsRoot)) return [];
+  if (existsSync9(builtinsRoot)) {
+    for (const entry of readdirSync4(builtinsRoot, { withFileTypes: true })) {
+      if (entry.isDirectory() && isValidAppId(entry.name)) {
+        candidateIds.add(entry.name);
+      }
+    }
+  }
+  const pkgAppsRoot = getPackageAppsRoot(registry.pluginRoot);
+  if (existsSync9(pkgAppsRoot)) {
+    for (const entry of readdirSync4(pkgAppsRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const appId = entry.name.startsWith("dsh-app-") ? entry.name.slice("dsh-app-".length) : entry.name;
+      if (isValidAppId(appId) && existsSync9(join8(pkgAppsRoot, entry.name, "app", "app.json"))) {
+        candidateIds.add(appId);
+      }
+    }
+  }
+  if (candidateIds.size === 0) return [];
   const installedIds = registry.listAppIds();
   const installedByBuiltinId = /* @__PURE__ */ new Map();
   for (const appId of installedIds) {
@@ -17806,12 +17837,11 @@ function listBuiltinApps(registry) {
     }
   }
   const items = [];
-  for (const entry of readdirSync4(builtinsRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !isValidAppId(entry.name)) continue;
-    const loaded = readBuiltinAppManifest(registry.pluginRoot, entry.name);
+  for (const builtinId of candidateIds) {
+    const loaded = readBuiltinAppManifest(registry.pluginRoot, builtinId);
     if (!loaded) continue;
     const { dir, manifest } = loaded;
-    const installedManifest = installedByBuiltinId.get(entry.name) ?? installedByBuiltinId.get(manifest.id);
+    const installedManifest = installedByBuiltinId.get(builtinId) ?? installedByBuiltinId.get(manifest.id);
     const hasMainView = deriveHasMainView(manifest);
     const suggestedDisplayMode = resolveDisplayMode(manifest, false);
     const { iconSvg, iconDataUrl } = readBuiltinIconPreview(dir, manifest.icon);
@@ -17824,7 +17854,7 @@ function listBuiltinApps(registry) {
       installedManifest && (compareSemver(manifest.version, installedVersion ?? "0.0.0") > 0 || missingBundledMeta)
     );
     items.push({
-      id: entry.name,
+      id: builtinId,
       name: manifest.name,
       description: manifest.description,
       version: manifest.version,

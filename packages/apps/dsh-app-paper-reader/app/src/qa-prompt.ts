@@ -9,7 +9,7 @@
  *     delta page text when `currentPage` actually changed or when attachments exist.
  *   - Explicit anti-bloat & opt-in GenUI rules (never re-parse local PDF via Python/Shell).
  */
-import type { DuiModelSelection } from '@deepseek-ai/dsh-app-ui'
+import type { DuiModelSelection } from 'dsh-app-center-ui'
 import { parseArxivIdentifier } from './arxiv.ts'
 import type { PaperRecord, QaContextAttachment } from './types.ts'
 

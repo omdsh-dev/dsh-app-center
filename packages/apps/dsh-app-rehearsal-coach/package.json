@@ -1,10 +1,10 @@
 {
   "name": "dsh-app-rehearsal-coach",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "description": "面向模拟面试、PPT 演讲彩排与汇报谈判的全场景语音教练：支持实时语音打断、CUA 幻灯片跟随与演后 GenUI 五维评分卡。",
   "license": "MIT",
-  "homepage": "https://github.com/omdsh-dev/dsh-app-center#readme",
+  "homepage": "https://github.com/omdsh-dev/dsh-app-center/tree/main/packages/apps/dsh-app-rehearsal-coach#readme",
   "bugs": {
     "url": "https://github.com/omdsh-dev/dsh-app-center/issues"
   },
@@ -31,6 +31,12 @@
     "node": ">=22",
     "dsh": "^0.4.0-rc.1"
   },
+  "scripts": {
+    "build": "node app/scripts/build.mjs",
+    "typecheck": "node app/scripts/build.mjs --typecheck-only",
+    "check": "node app/scripts/build.mjs --check",
+    "test": "node --test app/scripts/test-rehearsal-coach.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -44,7 +50,8 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
-    "app"
+    "app",
+    "app/ui/dist"
   ],
   "dsh": {
     "manifestVersion": 1,

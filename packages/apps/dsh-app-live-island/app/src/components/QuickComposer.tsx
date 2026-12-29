@@ -15,7 +15,7 @@ import {
   QuietSpinner,
   VoiceButton,
   type DuiModelSelection,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import { resolveComposerDispatch } from '../island-state'
 import type {
   ComposerAttachment,

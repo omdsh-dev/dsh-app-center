@@ -1,5 +1,5 @@
 /**
- * Build script for `@deepseek-ai/dsh-app-ui`:
+ * Build script for `dsh-app-center-ui`:
  *   1. esbuild ESM bundle -> `dist/index.js` (external react/react-dom)
  *   2. esbuild standalone browser bundle -> `dist/browser.js` (bundles React+ReactDOM, exposes `window.DSHAppUI`)
  *   3. copy `src/styles.css` -> `dist/styles.css`
@@ -40,7 +40,7 @@ await esbuildBuild({
   jsx: 'automatic',
   external: ['react', 'react-dom', 'react/jsx-runtime', 'react-dom/client'],
   banner: {
-    js: '/* @deepseek-ai/dsh-app-ui — built from src/index.ts */',
+    js: '/* dsh-app-center-ui — built from src/index.ts */',
   },
   logLevel: 'info',
 })
@@ -59,7 +59,7 @@ await esbuildBuild({
     'process.env.NODE_ENV': '"production"',
   },
   banner: {
-    js: '/* @deepseek-ai/dsh-app-ui standalone browser mount bundle (window.DSHAppUI) */',
+    js: '/* dsh-app-center-ui standalone browser mount bundle (window.DSHAppUI) */',
   },
   logLevel: 'info',
 })
@@ -74,4 +74,4 @@ execFileSync(tscBin, ['-p', join(pkgRoot, 'tsconfig.build.json')], {
   stdio: 'inherit',
 })
 
-console.log('[dsh-app-ui] built dist/index.js, dist/index.d.ts, dist/browser.js, dist/browser.d.ts, dist/styles.css')
+console.log('[dsh-app-center-ui] built dist/index.js, dist/index.d.ts, dist/browser.js, dist/browser.d.ts, dist/styles.css')

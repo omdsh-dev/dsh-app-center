@@ -195,9 +195,9 @@
 - **`capabilities` / `capture` / `screenshotActions`**：`registerHandler`, `unregisterHandler`, `list`, `invoke`；`capture.{screen,clipboard}`；`screenshotActions.{list,invoke}`
 - **`tts` / `cua` / `schedule` / `skills` / `mcp` / `net` / `system` / `floating` / `hotkey` / `window` / `tray` / `notify` / `app` / `quickEdit`**
 
-### 2. 共享 UI 积木包 `@deepseek-ai/dsh-app-ui`（`packages/dsh-app-ui`）与 `@changfenhuang/dsh-genui/embed`
+### 2. 共享 UI 积木包 `dsh-app-center-ui`（`packages/dsh-app-ui`）与 `@changfenhuang/dsh-genui/embed`
 
-- **`@deepseek-ai/dsh-app-ui`**：`ChatComposer`、`ComposerTriggers`、`AgentOutputView`、`SessionHistoryPanel`、`ModelSelectorPopover`、`CompactChatDock`、`QuickEditOverlay`、`ResizablePanel` / `ResizeHandle` / `useResizableWidth`、`UiSelect` / `UiSwitch` / `UiInput` / `UiNumberInput`、`WorkflowDagCanvas` / `runWorkflowDag`、`createBridgeStreamTracker`、`createVersionedAppStore` / `scopedStorageKey`、`initUnifiedTopbar`、`MarkdownRich`、`TimelineView`、`VoiceButton`（导出 `.`、`./styles.css`、`./browser`）。
+- **`dsh-app-center-ui`**：`ChatComposer`、`ComposerTriggers`、`AgentOutputView`、`SessionHistoryPanel`、`ModelSelectorPopover`、`CompactChatDock`、`QuickEditOverlay`、`ResizablePanel` / `ResizeHandle` / `useResizableWidth`、`UiSelect` / `UiSwitch` / `UiInput` / `UiNumberInput`、`WorkflowDagCanvas` / `runWorkflowDag`、`createBridgeStreamTracker`、`createVersionedAppStore` / `scopedStorageKey`、`initUnifiedTopbar`、`MarkdownRich`、`TimelineView`、`VoiceButton`（导出 `.`、`./styles.css`、`./browser`）。
 - **`@changfenhuang/dsh-genui/embed`**：`GenuiBlock`、`ErrorBoundary`、`processGenuiSpec`、`setGenuiAssetBase`（指向 Bridge `/sdk/genui-assets/`）。
 
 ### 3. `sdk/dsh-app-cli.mjs`（语言无关 CLI）

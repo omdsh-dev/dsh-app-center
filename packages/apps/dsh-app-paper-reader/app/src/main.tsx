@@ -23,7 +23,7 @@ import {
   readUnifiedTopbarState,
   type ContextChipItem,
   type DuiModelSelection,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import {
   base64ToUint8Array,
   fetchArxivPaper,

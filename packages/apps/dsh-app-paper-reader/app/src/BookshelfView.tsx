@@ -18,7 +18,7 @@ import {
   type ComposerTriggerConfig,
   type ContextChipItem,
   type DuiModelSelection,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import { PAPER_DRAG_MIME } from './composer-triggers.ts'
 import { collectBookshelfTags, filterBookshelfPapers } from './pure-llm.ts'
 import type { PaperDragPayload, PaperRecord } from './types.ts'

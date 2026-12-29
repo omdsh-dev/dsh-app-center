@@ -14,7 +14,7 @@
 
 ## 存储与设置分层
 
-- **UI 偏好**：仅使用带命名空间的 `<appId>.*` `localStorage` 键（React 应用用 `@deepseek-ai/dsh-app-ui` `scopedStorageKey(appId, key)`）。
+- **UI 偏好**：仅使用带命名空间的 `<appId>.*` `localStorage` 键（React 应用用 `dsh-app-center-ui` `scopedStorageKey(appId, key)`）。
 - **持久化业务数据**：写入 `<appDir>/data/*.json` 版本化信封（含 `schemaVersion` + 串行写队列；React 应用优先用 `createVersionedAppStore`），并在 `.gitignore` 忽略 `data/`。
 - **用户设置**：在 `app.json` 声明 `settings` schema，通过 `DSHApp.settings.get()` / `onChange` 读取，自动接入 DSH 与 APP 中心设置页。
 

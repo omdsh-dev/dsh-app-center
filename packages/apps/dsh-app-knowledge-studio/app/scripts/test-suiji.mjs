@@ -18,7 +18,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const CANDIDATE_ROOTS = [ROOT, resolve(ROOT, '..', '..'), resolve(ROOT, '..', '..', '..')]
+const CANDIDATE_ROOTS = [ROOT, resolve(ROOT, '..'), resolve(ROOT, '..', '..', '..', '..'), resolve(ROOT, '..', '..'), resolve(ROOT, '..', '..', '..')]
 
 function resolveEsbuild() {
   for (const base of CANDIDATE_ROOTS) {
@@ -70,7 +70,7 @@ try {
             {
               name: 'resolve-workspace-ui',
               setup(build) {
-                build.onResolve({ filter: /^@deepseek-ai\/dsh-app-ui$/ }, () => ({
+                build.onResolve({ filter: /^dsh-app-center-ui$/ }, () => ({
                   path: join(pluginRoot, 'packages', 'dsh-app-ui', 'src', 'index.ts'),
                 }))
               },
@@ -647,7 +647,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.id, 'knowledge-studio')
   assert.equal(manifest.name, '随记')
-  assert.equal(manifest.version, '2.4.0')
+  assert.equal(manifest.version, '2.4.1')
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
   assert.equal(manifest.runtime.floating.entry, 'ui/floating.html')
@@ -1013,7 +1013,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
 
   const buildScriptSrc = readFileSync(join(ROOT, 'scripts', 'build.mjs'), 'utf8')
   assert.ok(buildScriptSrc.includes("resolvePackage('lucide-react')"), 'scripts/build.mjs must check resolvePackage(lucide-react)')
-  assert.ok(buildScriptSrc.includes("join(ENV_PLUGIN_ROOT, 'builtin-apps', 'knowledge-studio', 'node_modules')"), 'scripts/build.mjs must include isolated plugin-root node_modules in nodePaths')
+  assert.ok(buildScriptSrc.includes("join(PKG_ROOT, 'node_modules')"), 'scripts/build.mjs must include package node_modules in nodePaths')
 
   const floatingCss = readFileSync(join(ROOT, 'ui', 'floating.css'), 'utf8')
   assert.equal(/padding:\s*6px/.test(floatingCss), false, 'ui/floating.css must remove outer padding: 6px')
@@ -1026,7 +1026,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.ok(mainCss.includes('.sj-ctx-menu'), 'ui/styles.css must define custom ContextMenu styles')
 
   const sessionChatSrc = readFileSync(join(ROOT, 'src', 'session-chat.ts'), 'utf8')
-  assert.ok(sessionChatSrc.includes('createBridgeStreamTracker'), 'session-chat.ts must use shared createBridgeStreamTracker from dsh-app-ui')
+  assert.ok(sessionChatSrc.includes('createBridgeStreamTracker'), 'session-chat.ts must use shared createBridgeStreamTracker from dsh-app-center-ui')
   assert.equal(sessionChatSrc.includes('createLiveSessionStreamTracker'), false, 'session-chat.ts must remove legacy custom createLiveSessionStreamTracker')
   assert.ok(sessionChatSrc.includes('suiji_exit_and_ingest'), 'session-chat.ts must instruct suiji_exit_and_ingest')
   assert.ok(sessionChatSrc.includes('suiji_extract_source'), 'session-chat.ts must instruct suiji_extract_source')

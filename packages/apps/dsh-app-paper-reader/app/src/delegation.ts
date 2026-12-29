@@ -9,7 +9,7 @@
  *  - Persisting the user's preferred working folder & paper-to-session links in `localStorage`
  *  - Formatting friendly `~/...` folder paths and detecting `DSH_DELEGATION_DISABLED` (403)
  */
-import type { ChatMessage } from '@deepseek-ai/dsh-app-ui'
+import type { ChatMessage } from 'dsh-app-center-ui'
 import type { DshDelegatedSession } from './env.d.ts'
 import type { PaperRecord, QaContextAttachment } from './types.ts'
 

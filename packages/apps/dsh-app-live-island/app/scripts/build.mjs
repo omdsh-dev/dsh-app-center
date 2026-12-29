@@ -15,11 +15,14 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const PLUGIN_ROOT = resolve(ROOT, '..', '..')
+const PKG_ROOT = resolve(ROOT, '..')
+const MONOREPO_ROOT = resolve(ROOT, '..', '..', '..', '..')
 const ENV_PLUGIN_ROOT = process.env.DSH_APP_CENTER_PLUGIN_ROOT
   ? resolve(process.env.DSH_APP_CENTER_PLUGIN_ROOT)
   : null
-const SEARCH_ROOTS = Array.from(new Set([ROOT, ENV_PLUGIN_ROOT, PLUGIN_ROOT].filter(Boolean)))
+const SEARCH_ROOTS = Array.from(
+  new Set([ROOT, PKG_ROOT, ENV_PLUGIN_ROOT, MONOREPO_ROOT, resolve(ROOT, '..', '..')].filter(Boolean)),
+)
 
 const args = new Set(process.argv.slice(2))
 const runCheck = args.has('--check') || args.has('--typecheck-only')
@@ -63,7 +66,8 @@ const floatOutJs = join(outDir, 'floating.js')
 const floatOutCss = join(outDir, 'floating.css')
 
 const esbuildPath = resolvePackage('esbuild')
-const appUiDir = resolveWorkspaceDir('packages/dsh-app-ui')
+const appUiPkgPath = resolvePackage('dsh-app-center-ui/package.json')
+const appUiDir = resolveWorkspaceDir('packages/dsh-app-ui') || (appUiPkgPath ? dirname(appUiPkgPath) : null)
 
 if (runCheck) {
   if (!appUiDir && !forceBuild && existsSync(mainOutJs) && existsSync(floatOutJs)) {
@@ -103,7 +107,9 @@ const resolvedReactJsxDev = resolvePackage('react/jsx-dev-runtime')
 const resolvedReactDom = resolvePackage('react-dom')
 const resolvedReactDomClient = resolvePackage('react-dom/client')
 
-const appUiEntry = join(appUiDir, 'src', 'index.ts')
+const appUiEntry = existsSync(join(appUiDir, 'src', 'index.ts'))
+  ? join(appUiDir, 'src', 'index.ts')
+  : join(appUiDir, 'dist', 'index.js')
 const appUiCss = existsSync(join(appUiDir, 'dist', 'styles.css'))
   ? join(appUiDir, 'dist', 'styles.css')
   : join(appUiDir, 'src', 'styles.css')
@@ -116,8 +122,8 @@ const workspaceResolvePlugin = {
     if (resolvedReactJsxDev) build.onResolve({ filter: /^react\/jsx-dev-runtime$/ }, () => ({ path: resolvedReactJsxDev }))
     if (resolvedReactDom) build.onResolve({ filter: /^react-dom$/ }, () => ({ path: resolvedReactDom }))
     if (resolvedReactDomClient) build.onResolve({ filter: /^react-dom\/client$/ }, () => ({ path: resolvedReactDomClient }))
-    build.onResolve({ filter: /^@deepseek-ai\/dsh-app-ui$/ }, () => ({ path: appUiEntry }))
-    build.onResolve({ filter: /^@deepseek-ai\/dsh-app-ui\/styles\.css$/ }, () => ({ path: appUiCss }))
+    build.onResolve({ filter: /^dsh-app-center-ui$/ }, () => ({ path: appUiEntry }))
+    build.onResolve({ filter: /^dsh-app-center-ui\/styles\.css$/ }, () => ({ path: appUiCss }))
   },
 }
 
@@ -147,11 +153,11 @@ async function buildBundle(entryRel, outJs, outCss, label) {
     entryPoints: [join(ROOT, entryRel)],
     outfile: outJs,
   })
-  // Ensure emitted CSS always exists and contains @deepseek-ai/dsh-app-ui styles
+  // Ensure emitted CSS always exists and contains dsh-app-center-ui styles
   const emittedCss = existsSync(outCss) ? readFileSync(outCss, 'utf8') : ''
   if (!emittedCss.includes('--dui-bg-canvas') && appUiCssText) {
     const merged = [
-      '/* @deepseek-ai/dsh-app-ui/styles.css */',
+      '/* dsh-app-center-ui/styles.css */',
       appUiCssText,
       emittedCss ? `/* ${label} bundled CSS */\n${emittedCss}` : '',
     ]

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { UiSelect, type UiSelectOption } from '@deepseek-ai/dsh-app-ui'
+import { UiSelect, type UiSelectOption } from 'dsh-app-center-ui'
 import type { DshExposedCapability } from '../env.d.ts'
 import type { CuaSafetyLevel, FlowNode, FlowNodeKind, MergeStrategy } from '../types.ts'
 import {

@@ -11,7 +11,7 @@
  *     session on close/Esc/recapture; user explicitly promotes to DSH only via 「保存到 DSH 主会话」!
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { VoiceButton } from '@deepseek-ai/dsh-app-ui'
+import { VoiceButton } from 'dsh-app-center-ui'
 import {
   BUILTIN_QUICK_ACTIONS,
   buildScreenshotActionInvokePayload,

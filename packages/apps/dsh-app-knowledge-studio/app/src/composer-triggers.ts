@@ -24,7 +24,7 @@ import {
   Presentation,
   Sparkles,
 } from 'lucide-react'
-import type { ComposerTriggerConfig, ComposerTriggerItem } from '@deepseek-ai/dsh-app-ui'
+import type { ComposerTriggerConfig, ComposerTriggerItem } from 'dsh-app-center-ui'
 import type { KnowledgeItem } from './types'
 
 export type SuijiSlashActionId = 'import-file' | 'new-note' | 'export-word' | 'export-ppt'

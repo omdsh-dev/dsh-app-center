@@ -121,6 +121,7 @@ const requiredFiles = [
   'scripts/build.mjs',
   'scripts/check.mjs',
   'scripts/package-app.mjs',
+  'scripts/apps.mjs',
 ]
 for (const file of requiredFiles) {
   check(existsSync(join(root, file)), 'missing required file: ' + file)
@@ -188,7 +189,9 @@ if (pkg !== undefined) {
     'native/bin/dsh-app-shell.sha256',
     'native/bin/dsh-app-helper',
     'native/bin/dsh-app-helper.sha256',
-    'builtin-apps',
+    'packages/apps/dsh-app-*/app/app.json',
+    'packages/apps/dsh-app-*/app/src/**',
+    'packages/apps/dsh-app-*/app/handlers/**',
     'sdk',
     'skills',
     'docs',
@@ -242,22 +245,63 @@ check(
   'cordis.patch.yml must disable base ui-user-questions (avoiding duplicate slot registration & FIFO starvation; dsh-better-ask-user handles out-of-scope vanilla fallback)',
 )
 
-/* ---------------- Submodules (.gitmodules) & Built-in Apps ---------------- */
+/* ---------------- Submodules (.gitmodules), dsh-app-center-ui & Standalone App Packages ---------------- */
 if (existsSync(join(root, '.gitmodules'))) {
   const gm = read('.gitmodules')
   check(gm.includes('packages/dsh-better-ptc'), '.gitmodules must declare packages/dsh-better-ptc')
   check(gm.includes('packages/dsh-better-ask-user'), '.gitmodules must declare packages/dsh-better-ask-user')
 }
-const builtinAppsRoot = join(root, 'builtin-apps')
-if (existsSync(builtinAppsRoot)) {
-  for (const entry of readdirSync(builtinAppsRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
-    const relDir = `builtin-apps/${entry.name}`
-    const mPath = join(builtinAppsRoot, entry.name, 'app.json')
-    if (!existsSync(mPath)) continue
+check(!existsSync(join(root, 'builtin-apps')), 'duplicate builtin-apps/ directory must be removed (packages/apps/dsh-app-* is the single source of truth)')
+{
+  const uiPkg = readJson('packages/dsh-app-ui/package.json')
+  if (uiPkg) {
+    check(uiPkg.name === 'dsh-app-center-ui', 'packages/dsh-app-ui/package.json name must be dsh-app-center-ui')
+    check(uiPkg.publishConfig?.access === 'public', 'packages/dsh-app-ui publishConfig.access must be public')
+  }
+}
+
+const packageAppsRoot = join(root, 'packages/apps')
+if (existsSync(packageAppsRoot)) {
+  for (const entry of readdirSync(packageAppsRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.startsWith('.') || !entry.name.startsWith('dsh-app-')) continue
+    const pkgRel = `packages/apps/${entry.name}`
+    const relDir = `${pkgRel}/app`
+    const appDirAbs = join(root, relDir)
+    const pkgJson = readJson(`${pkgRel}/package.json`)
+    if (pkgJson) {
+      check(pkgJson.name === entry.name, `${pkgRel}/package.json name must equal directory name "${entry.name}"`)
+      check(pkgJson.dsh?.manifestVersion === 1, `${pkgRel}/package.json must declare dsh.manifestVersion: 1`)
+      check(
+        JSON.stringify(pkgJson.dsh?.bundle?.platforms) === JSON.stringify(['darwin']),
+        `${pkgRel}/package.json dsh.bundle.platforms must be ["darwin"]`,
+      )
+      check(
+        typeof pkgJson.dependencies?.['dsh-app-center'] === 'string' &&
+          !/^(workspace:|file:|link:)/.test(pkgJson.dependencies['dsh-app-center']),
+        `${pkgRel}/package.json must depend on published semver dsh-app-center (no workspace:/file:/link:)`,
+      )
+      for (const reqFile of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'locale/zh.json', 'locale/en.json']) {
+        check(existsSync(join(root, pkgRel, reqFile)), `${pkgRel} missing required file ${reqFile}`)
+      }
+      for (const jsFile of ['index.js', 'client.js']) {
+        const abs = join(root, pkgRel, jsFile)
+        if (!existsSync(abs)) continue
+        const res = spawnSync(process.execPath, ['--check', abs], { encoding: 'utf8' })
+        check(res.status === 0, `node --check failed for ${pkgRel}/${jsFile}: ${(res.stderr || res.stdout || '').trim()}`)
+      }
+    }
+    const mPath = join(appDirAbs, 'app.json')
+    if (!existsSync(mPath)) {
+      check(false, `missing ${relDir}/app.json`)
+      continue
+    }
     const bm = readJson(`${relDir}/app.json`)
     if (bm) {
       check(bm.schemaVersion === 2, `${relDir}/app.json must be schemaVersion 2`)
+      check(bm.packageName === entry.name, `${relDir}/app.json packageName must be "${entry.name}"`)
+      if (pkgJson) {
+        check(pkgJson.version === bm.version, `${pkgRel}/package.json version (${pkgJson.version}) must match ${relDir}/app.json (${bm.version})`)
+      }
       check(
         bm.displayMode === 'sidebar' ||
           bm.displayMode === 'app' ||
@@ -266,11 +310,11 @@ if (existsSync(builtinAppsRoot)) {
         `${relDir}/app.json must declare a valid displayMode`,
       )
       check(typeof bm.hasMainView === 'boolean', `${relDir}/app.json must declare boolean hasMainView`)
-      check(existsSync(join(builtinAppsRoot, entry.name, bm.icon || 'icon.svg')), `${relDir} icon must exist`)
-      check(existsSync(join(builtinAppsRoot, entry.name, 'src')), `${relDir}/src directory must exist`)
+      check(existsSync(join(appDirAbs, bm.icon || 'icon.svg')), `${relDir} icon must exist`)
+      check(existsSync(join(appDirAbs, 'src')), `${relDir}/src directory must exist`)
       const hasHtmlEntry =
-        existsSync(join(builtinAppsRoot, entry.name, 'ui/index.html')) ||
-        existsSync(join(builtinAppsRoot, entry.name, 'ui/floating.html'))
+        existsSync(join(appDirAbs, 'ui/index.html')) ||
+        existsSync(join(appDirAbs, 'ui/floating.html'))
       check(hasHtmlEntry, `${relDir} must include ui/index.html or ui/floating.html`)
     }
   }
@@ -278,9 +322,9 @@ if (existsSync(builtinAppsRoot)) {
 
 /* ---------------- Reference Per-APP Capabilities (knowledge-studio) ---------------- */
 {
-  const ksManifest = readJson('builtin-apps/knowledge-studio/app.json')
+  const ksManifest = readJson('packages/apps/dsh-app-knowledge-studio/app/app.json')
   const actions = Array.isArray(ksManifest?.provides?.actions) ? ksManifest.provides.actions : []
-  check(actions.length >= 2, 'builtin-apps/knowledge-studio/app.json must declare provides.actions (searchNotes & openNote)')
+  check(actions.length >= 2, 'packages/apps/dsh-app-knowledge-studio/app/app.json must declare provides.actions (searchNotes & openNote)')
   const searchNotes = actions.find((a) => a?.name === 'searchNotes')
   const openNote = actions.find((a) => a?.name === 'openNote')
   check(
@@ -297,7 +341,7 @@ if (existsSync(builtinAppsRoot)) {
       typeof openNote?.inputSchema === 'object',
     'knowledge-studio openNote must be ui-rpc, wakeMode: auto, readOnly: false, with inputSchema',
   )
-  const searchHandlerRel = 'builtin-apps/knowledge-studio/handlers/search-notes.mjs'
+  const searchHandlerRel = 'packages/apps/dsh-app-knowledge-studio/app/handlers/search-notes.mjs'
   check(existsSync(join(root, searchHandlerRel)), 'missing headless handler: ' + searchHandlerRel)
   if (existsSync(join(root, searchHandlerRel))) {
     const res = spawnSync(process.execPath, ['--check', join(root, searchHandlerRel)], { encoding: 'utf8' })
@@ -317,11 +361,11 @@ if (existsSync(builtinAppsRoot)) {
 
 /* ---------------- Reference Per-APP Capabilities (paper-reader) ---------------- */
 {
-  const prManifest = readJson('builtin-apps/paper-reader/app.json')
+  const prManifest = readJson('packages/apps/dsh-app-paper-reader/app/app.json')
   const actions = Array.isArray(prManifest?.provides?.actions) ? prManifest.provides.actions : []
   check(
     actions.length >= 5,
-    'builtin-apps/paper-reader/app.json must declare provides.actions (searchPapers, getPaperDetails, addPaper, openPaper, discoverPapers)',
+    'packages/apps/dsh-app-paper-reader/app/app.json must declare provides.actions (searchPapers, getPaperDetails, addPaper, openPaper, discoverPapers)',
   )
 
   const expectedPaperActions = [
@@ -379,7 +423,7 @@ if (existsSync(builtinAppsRoot)) {
       `paper-reader ${spec.name} capability declaration must match expected mode/flags/handler/schema`,
     )
     if (spec.handler) {
-      const handlerRel = `builtin-apps/paper-reader/${spec.handler}`
+      const handlerRel = `packages/apps/dsh-app-paper-reader/app/${spec.handler}`
       check(existsSync(join(root, handlerRel)), 'missing headless handler: ' + handlerRel)
       if (existsSync(join(root, handlerRel))) {
         const res = spawnSync(process.execPath, ['--check', join(root, handlerRel)], { encoding: 'utf8' })
@@ -388,7 +432,7 @@ if (existsSync(builtinAppsRoot)) {
     }
   }
 
-  const sharedHelperRel = 'builtin-apps/paper-reader/handlers/_shared.mjs'
+  const sharedHelperRel = 'packages/apps/dsh-app-paper-reader/app/handlers/_shared.mjs'
   if (existsSync(join(root, sharedHelperRel))) {
     const res = spawnSync(process.execPath, ['--check', join(root, sharedHelperRel)], { encoding: 'utf8' })
     check(res.status === 0, 'node --check failed for ' + sharedHelperRel + ': ' + (res.stderr || res.stdout || 'unknown error'))
@@ -405,7 +449,7 @@ if (existsSync(builtinAppsRoot)) {
   )
 }
 
-/* ---------------- 4 New Built-in Apps (live-island, snap-pilot, flow-pilot, rehearsal-coach) ---------------- */
+/* ---------------- 4 Flagship Apps (live-island, snap-pilot, flow-pilot, rehearsal-coach) ---------------- */
 {
   const newBuiltins = [
     {
@@ -452,7 +496,7 @@ if (existsSync(builtinAppsRoot)) {
   ]
 
   for (const appSpec of newBuiltins) {
-    const relDir = `builtin-apps/${appSpec.id}`
+    const relDir = `packages/apps/dsh-app-${appSpec.id}/app`
     const manifest = readJson(`${relDir}/app.json`)
     check(Boolean(manifest), `missing or invalid ${relDir}/app.json`)
     if (!manifest) continue
@@ -808,9 +852,9 @@ for (const token of [
   )
 }
 
-/* ---------------- Built-in Apps Build Output Untracked in Git ---------------- */
+/* ---------------- Standalone App Build Output Untracked in Git ---------------- */
 if (existsSync(join(root, '.git'))) {
-  const lsRes = spawnSync('git', ['ls-files', 'builtin-apps/*/ui/dist'], {
+  const lsRes = spawnSync('git', ['ls-files', 'packages/apps/*/app/ui/dist'], {
     cwd: root,
     encoding: 'utf8',
   })
@@ -821,7 +865,7 @@ if (existsSync(join(root, '.git'))) {
       .filter(Boolean)
     check(
       trackedDist.length === 0,
-      `builtin-apps/*/ui/dist/ must not be tracked in Git (found ${trackedDist.length} files)`,
+      `packages/apps/*/app/ui/dist/ must not be tracked in Git (found ${trackedDist.length} files)`,
     )
   }
 }
@@ -861,6 +905,7 @@ for (const file of [
   'scripts/build.mjs',
   'scripts/check.mjs',
   'scripts/package-app.mjs',
+  'scripts/apps.mjs',
 ]) {
   if (!existsSync(join(root, file))) continue
   const result = spawnSync(process.execPath, ['--check', join(root, file)], { encoding: 'utf8' })

@@ -10,7 +10,7 @@
   - **需求清晰单一**：一次简洁对齐——简述范围、展示形态（默认 `displayMode: "sidebar"`，或 `floating` / `app` / `both`）、技术选型与 `capabilities`，按需附 1 份轻量 `prototypes/*.html` 草图通过 `ask_user_question`（携带 `visualPath`）确认；若方案已完全明确或用户指定「由 AI 自主决定，不再询问」，直接构建。
   - **存在明显架构或 UX 分歧**：生成 **2 份** `prototypes/*.html` 分别绑定到各自 `option.visualPath`（选项即第一级切换 Tab，**单选项 HTML 内严禁再画方案切换 Tab 或确认按钮**）。
   - 技术选型两条主线：
-    - **选项 A（默认推荐）**：预设 Swift/AppKit + WKWebView 外壳（`runtime.type: "native-shell"`，`src/*.ts` → `ui/dist/*.js`，`window.DSHApp` + `@deepseek-ai/dsh-app-ui` + `@changfenhuang/dsh-genui/embed`，统一兼容 DSH 侧栏、Helper 悬浮窗与独立 `.app`）。
+    - **选项 A（默认推荐）**：预设 Swift/AppKit + WKWebView 外壳（`runtime.type: "native-shell"`，`src/*.ts` → `ui/dist/*.js`，`window.DSHApp` + `dsh-app-center-ui` + `@changfenhuang/dsh-genui/embed`，统一兼容 DSH 侧栏、Helper 悬浮窗与独立 `.app`）。
     - **选项 B（自定义原生/跨端栈）**：SwiftUI / AppKit / Tauri / Electron / Python 等（`runtime.type: "custom"` + `runtime.executable`），通过 `~/.dsh/app-center/runtime.json` 本地 HTTP/WS Bridge 或 `sdk/dsh-app-cli.mjs` 接入 DSH。
 - **迭代现有 APP**：
   - 未说明改动：先用纯文本 `ask_user_question`（`allowTextOnly: true`）直接问清，严禁猜方向画原型。
@@ -27,7 +27,7 @@
 
 ## 3. 积木复用、UI/UX 与边界铁律
 
-- **优先复用 `@deepseek-ai/dsh-app-ui`**：`initUnifiedTopbar`、`createBridgeStreamTracker`（严禁手写 WS 解析）、`createVersionedAppStore` + `scopedStorageKey`（`<appDir>/data/*.json` 持久层 vs `<appId>.*` UI 偏好）、`UiSelect`/`UiSwitch`/`UiInput`、`ResizablePanel`（无硬上限拖拽）、`ChatComposer`、`AgentOutputView`、`WorkflowDagCanvas`。用户可配项声明在 `app.json` `settings` + `DSHApp.settings.get()`。
+- **优先复用 `dsh-app-center-ui`**：`initUnifiedTopbar`、`createBridgeStreamTracker`（严禁手写 WS 解析）、`createVersionedAppStore` + `scopedStorageKey`（`<appDir>/data/*.json` 持久层 vs `<appId>.*` UI 偏好）、`UiSelect`/`UiSwitch`/`UiInput`、`ResizablePanel`（无硬上限拖拽）、`ChatComposer`、`AgentOutputView`、`WorkflowDagCanvas`。用户可配项声明在 `app.json` `settings` + `DSHApp.settings.get()`。
 - **新手友好 UI/UX 基线（`/uiux-design` + `04-uiux-and-interaction-patterns.md`）**：单行唯一 `44px` 顶栏（`--dsh-host-right-inset` / `--dsh-safe-top-left` / `--dsh-safe-top-right`）、首屏右抽屉默认收起、每视图 1 个实心主 CTA、浮窗 `100% × 100%` 零双重描边 + `×` + `Esc`、零原生 `<select>`、零内层输入框焦点环、交互 chrome `user-select: none`、`lucide-react` 图标（描边 SVG 写 `fill="none"`）、双态主题（`prefers-color-scheme` + `[data-theme]`）。
 - **强制 TypeScript + Git & 平台边界**：`native-shell` 业务全写 `src/*.ts`（`strict: true`），经 `npm run check` 编译到 `ui/dist/*.js` 并 `git commit`；源码在 `~/.dsh/app-center/apps/<appId>/`，`.app` 在 `~/Applications/<Name>.app`；在 `app.json` 声明最小 `capabilities`（`cua` 确认后写 `cuaPolicy: "allow_always"`）。维护 4–6 步 `todo` 里程碑，独立子任务并行派发 `subagent`。
 

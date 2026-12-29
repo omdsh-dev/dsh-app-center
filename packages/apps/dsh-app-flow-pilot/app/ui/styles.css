@@ -35,7 +35,7 @@
   --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
   --ui-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Bridge for SDK & dsh-app-ui */
+  /* Bridge for SDK & dsh-app-center-ui */
   --ui-canvas: var(--ui-bg-canvas);
   --ui-surface: var(--ui-bg-base);
   --ui-tray: var(--ui-bg-subtle);

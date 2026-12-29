@@ -1,6 +1,6 @@
 ---
 name: dsh-app-builder
-description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本）的精简实战入口与按需配方库。覆盖 Fast-Track 智能闸门、统一 44px 顶栏、单 Loop 与两层 AI 分流、DeepSeek OCR/Search API、免手动 VAD 语音、Skill 渐进式能力暴露（dsh-app-<appId> + app_center_call）、@deepseek-ai/dsh-app-ui 积木库、版本化存储、新手友好 UI/UX 铁律及 6 大内置示范样本路由索引。
+description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本）的精简实战入口与按需配方库。覆盖 Fast-Track 智能闸门、统一 44px 顶栏、单 Loop 与两层 AI 分流、DeepSeek OCR/Search API、免手动 VAD 语音、Skill 渐进式能力暴露（dsh-app-<appId> + app_center_call）、dsh-app-center-ui 积木库、版本化存储、新手友好 UI/UX 铁律及 6 大内置示范样本路由索引。
 ---
 
 # DSH App Builder 实战速查（积木架 + 示范样本）
@@ -29,7 +29,7 @@ description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本
 | 参考文件 | 何时读取 | 核心内容 |
 |---|---|---|
 | `references/01-windows-and-frameless.md` | 做统一顶栏、独立窗、悬浮窗、托盘、桌面组件或 `preCapture` 热键时 | 单行 `44px` 顶栏与安全边距、`displayMode: "floating"`、浮窗零双重描边铁律、越界弹窗裁剪 |
-| `references/02-files-and-components.md` | 选 `@deepseek-ai/dsh-app-ui` 积木、做流式对话、持久存储、设置或截图动作时 | 全部 UI 积木目录、`createBridgeStreamTracker`、`createVersionedAppStore`、声明式 `settings`、开放截图协议、文件/网络/GenUI |
+| `references/02-files-and-components.md` | 选 `dsh-app-center-ui` 积木、做流式对话、持久存储、设置或截图动作时 | 全部 UI 积木目录、`createBridgeStreamTracker`、`createVersionedAppStore`、声明式 `settings`、开放截图协议、文件/网络/GenUI |
 | `references/03-ai-voice-and-quick-edit.md` | 接 AI、DeepSeek OCR/Search、免手动 VAD 语音、对外能力暴露或 DSH 委派时 | **单 Loop 反模式清单**、两层 AI、DeepSeek `ocr`/`search`、Auto-VAD `stt.*AutoListen`、Skill 化能力暴露（`dsh-app-<appId>` + `app_center_call`） |
 | `references/04-uiux-and-interaction-patterns.md` | 设计首屏布局、表单控件、图标、分栏、画布或做交付前自检时 | 新手友好冷静首屏、零原生 `<select>` / 内层焦点环、`lucide-react` 图标、可拖拽分栏、防误触与视觉 QA |
 | `references/05-builtin-reference-samples.md` | 构建与内置 6 大旗舰应用相似的新 APP 时 | **6 大内置示范样本精确文件索引**（随记/论文阅读/实战演练/智流/智能截图/执行悬浮窗） |

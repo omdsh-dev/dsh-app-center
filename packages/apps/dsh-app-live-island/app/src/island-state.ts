@@ -3,7 +3,7 @@
  * for 执行悬浮窗 (`live-island`).
  * Zero React or DOM dependencies — directly unit-tested via `scripts/test-live-island.mjs`.
  */
-import type { DuiModelSelection, TimelineData, TimelineTask, TimelineTree } from '@deepseek-ai/dsh-app-ui'
+import type { DuiModelSelection, TimelineData, TimelineTask, TimelineTree } from 'dsh-app-center-ui'
 import type {
   BridgeLiveSessionItem,
   BridgeLiveSessionsResult,

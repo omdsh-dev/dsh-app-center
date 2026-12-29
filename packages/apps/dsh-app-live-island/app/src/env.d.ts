@@ -3,7 +3,7 @@
  * Keeps `tsc --noEmit` self-contained and forward-compatible with the
  * `platform-infra` Bridge & SDK live-session, workspace, and capture contracts.
  */
-import type { DuiModelCatalogPayload, DuiModelSelection, TimelineData } from '@deepseek-ai/dsh-app-ui'
+import type { DuiModelCatalogPayload, DuiModelSelection, TimelineData } from 'dsh-app-center-ui'
 
 declare module '*.css' {}
 

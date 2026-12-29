@@ -9,10 +9,10 @@
  *   2. `peek` (auto on Timeline delta):    350 × 86  (10s auto-shrink, pauses on hover, 1-click jump, `×` close)
  *   3. `expanded` (Linear/Raycast panel):  380 × 420 (all concurrent running pinned at top + flat hairline list + in-bounds Model & Workspace pickers + `×` close)
  */
-import '@deepseek-ai/dsh-app-ui/styles.css'
+import 'dsh-app-center-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CloseIcon, type DuiModelSelection } from '@deepseek-ai/dsh-app-ui'
+import { CloseIcon, type DuiModelSelection } from 'dsh-app-center-ui'
 import {
   CollapseIcon,
   ExpandIcon,

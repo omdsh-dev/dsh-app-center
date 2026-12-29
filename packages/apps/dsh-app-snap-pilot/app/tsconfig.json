@@ -14,7 +14,7 @@
     "verbatimModuleSyntax": true,
     "baseUrl": ".",
     "paths": {
-      "@deepseek-ai/dsh-app-ui": ["../../packages/dsh-app-ui/src/index.ts"],
+      "dsh-app-center-ui": ["./node_modules/dsh-app-center-ui/dist/index.d.ts", "../../../dsh-app-ui/src/index.ts"],
       "@changfenhuang/dsh-genui/embed": ["./src/genui-embed.d.ts"]
     }
   },

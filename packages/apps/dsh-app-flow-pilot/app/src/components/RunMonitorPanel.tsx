@@ -5,7 +5,7 @@ import {
   type ChatMessage,
   type LiveActivityState,
   type VisualBlockPayload,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import type { DshDelegatedSession } from '../env.d.ts'
 import type { PendingConfirmState, RunRecord } from '../types.ts'
 import { renderGenuiVisualBlock } from './GenuiVisualBlock.tsx'

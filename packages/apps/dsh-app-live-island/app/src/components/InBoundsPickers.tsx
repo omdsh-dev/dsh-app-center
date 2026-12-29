@@ -18,7 +18,7 @@ import {
   resolveActiveModelDisplay,
   type DuiModelCatalogPayload,
   type DuiModelSelection,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import { getPathBasename } from '../island-state'
 import type { WorkspaceOption } from '../types'
 import { FolderIcon } from './Icons'

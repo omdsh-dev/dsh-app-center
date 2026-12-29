@@ -307,7 +307,7 @@ async function buildHotkeyRunner() {
  */
 function ensureLocalSubpackageLinks() {
   const links = [
-    { pkgName: '@deepseek-ai/dsh-app-ui', sourceDir: join(root, 'packages', 'dsh-app-ui') },
+    { pkgName: 'dsh-app-center-ui', sourceDir: join(root, 'packages', 'dsh-app-ui') },
   ]
   for (const { pkgName, sourceDir } of links) {
     if (!existsSync(join(sourceDir, 'package.json'))) continue

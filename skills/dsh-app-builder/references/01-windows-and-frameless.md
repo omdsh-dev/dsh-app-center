@@ -10,7 +10,7 @@ DSH APP 支持 **DSH 侧栏嵌入主视图**、**统一 Helper 托管的全局�
 
 - **React 应用推荐直接调用 `packages/dsh-app-ui` 的 `initUnifiedTopbar()`**：
   ```ts
-  import { initUnifiedTopbar } from '@deepseek-ai/dsh-app-ui'
+  import { initUnifiedTopbar } from 'dsh-app-center-ui'
 
   // 自动完成：
   // 1) 读取 ?embedded=1&unifiedTopbar=1&topbarHeight=44&hostRightInset=<px>

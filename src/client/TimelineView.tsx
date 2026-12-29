@@ -3,7 +3,7 @@
  * - Subscribes live to `ctx.sessions` projection `'timeline'`
  *   (`binding(sessionId)?.session.projections.faceOf('timeline')` + `sessions.list` snapshot)
  *   with Host RPC `fallbackTimeline` from `getCreationPromptStatus`.
- * - Delegates rendering to the unified `@deepseek-ai/dsh-app-ui` `TimelineView`
+ * - Delegates rendering to the unified `dsh-app-center-ui` `TimelineView`
  *   (`packages/dsh-app-ui/src/TimelineView.tsx`), forwarding `collapsible`,
  *   `defaultCollapsed`, and `autoCollapseOnComplete` so active builds remain
  *   prominent while completed builds auto-collapse into a compact expandable bar.

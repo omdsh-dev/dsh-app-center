@@ -14,7 +14,7 @@
  *     - Always includes quiet ghost-border-free text fallback input
  */
 import React, { useEffect, useRef, useState } from 'react'
-import { UiSelect, UiSwitch, type UiSelectOption } from '@deepseek-ai/dsh-app-ui'
+import { UiSelect, UiSwitch, type UiSelectOption } from 'dsh-app-center-ui'
 import { formatSecondsMmSs, splitFillerHighlights } from '../analytics.ts'
 import {
   ChartRadarIcon,

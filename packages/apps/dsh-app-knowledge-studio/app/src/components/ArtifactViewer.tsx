@@ -11,7 +11,7 @@ import {
   PanelLeftOpen,
   Sparkles,
 } from 'lucide-react'
-import { MarkdownRich, UiSelect } from '@deepseek-ai/dsh-app-ui'
+import { MarkdownRich, UiSelect } from 'dsh-app-center-ui'
 import type { ExportRecord, PptDeckSpec, PptSlide, PptThemeId, WordBlock, WordDocumentSpec } from '../types'
 
 export interface ArtifactViewerProps {

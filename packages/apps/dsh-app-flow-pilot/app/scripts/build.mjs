@@ -4,7 +4,7 @@
  *   - `src/main.tsx`     -> `ui/dist/main.js` + `ui/dist/main.css`
  *   - `src/floating.tsx` -> `ui/dist/floating.js` + `ui/dist/floating.css`
  *
- * Resolves esbuild/tsc/react/dsh-genui/dsh-app-ui from local dir, `DSH_APP_CENTER_PLUGIN_ROOT`,
+ * Resolves esbuild/tsc/react/dsh-genui/dsh-app-center-ui from local dir, `DSH_APP_CENTER_PLUGIN_ROOT`,
  * or parent plugin root. Gracefully reuses prebuilt `ui/dist/*` when packaging isolated copies.
  */
 import { spawnSync } from 'node:child_process'
@@ -14,11 +14,14 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const PLUGIN_ROOT = resolve(ROOT, '..', '..')
+const PKG_ROOT = resolve(ROOT, '..')
+const MONOREPO_ROOT = resolve(ROOT, '..', '..', '..', '..')
 const ENV_PLUGIN_ROOT = process.env.DSH_APP_CENTER_PLUGIN_ROOT
   ? resolve(process.env.DSH_APP_CENTER_PLUGIN_ROOT)
   : null
-const SEARCH_ROOTS = [ROOT, ENV_PLUGIN_ROOT, PLUGIN_ROOT].filter(Boolean)
+const SEARCH_ROOTS = Array.from(
+  new Set([ROOT, PKG_ROOT, ENV_PLUGIN_ROOT, MONOREPO_ROOT, resolve(ROOT, '..', '..')].filter(Boolean)),
+)
 const args = new Set(process.argv.slice(2))
 const runCheck = args.has('--check') || args.has('--typecheck-only')
 const typecheckOnly = args.has('--typecheck-only')
@@ -61,7 +64,11 @@ const floatingOutFile = join(outDir, 'floating.js')
 const floatingOutCss = join(outDir, 'floating.css')
 
 const esbuildPath = resolvePackage('esbuild')
-const appUiDir = resolveWorkspaceDir('packages/dsh-app-ui')
+const appUiPkgPath = resolvePackage('dsh-app-center-ui/package.json')
+const appUiDir = resolveWorkspaceDir('packages/dsh-app-ui') || (appUiPkgPath ? dirname(appUiPkgPath) : null)
+const appUiEntry = appUiDir
+  ? (existsSync(join(appUiDir, 'src', 'index.ts')) ? join(appUiDir, 'src', 'index.ts') : join(appUiDir, 'dist', 'index.js'))
+  : null
 const genuiPkgPath = resolvePackage('@changfenhuang/dsh-genui/package.json')
 const genuiDir = genuiPkgPath ? dirname(genuiPkgPath) : resolveWorkspaceDir('node_modules/@changfenhuang/dsh-genui')
 
@@ -238,7 +245,10 @@ const appUiCssPath = existsSync(join(appUiDir, 'dist', 'styles.css'))
 const genuiEmbedCompatPlugin = {
   name: 'flow-pilot-genui-embed-compat',
   setup(build) {
-    build.onResolve({ filter: /^@deepseek-ai\/dsh-app-ui\/styles\.css$/ }, () => ({
+    build.onResolve({ filter: /^dsh-app-center-ui$/ }, () => ({
+      path: appUiEntry,
+    }))
+    build.onResolve({ filter: /^dsh-app-center-ui\/styles\.css$/ }, () => ({
       path: appUiCssPath,
     }))
     build.onResolve({ filter: /primitive-adapter(\.ts)?$/ }, (rargs) => {
@@ -281,7 +291,6 @@ const sharedOpts = {
     '.css': 'css',
   },
   alias: {
-    '@deepseek-ai/dsh-app-ui': join(appUiDir, 'src', 'index.ts'),
     '@changfenhuang/dsh-genui/embed': join(genuiDir, 'src', 'client', 'embed.ts'),
     ...(reactRoot ? { react: reactRoot } : {}),
     ...(reactDomRoot ? { 'react-dom': reactDomRoot } : {}),

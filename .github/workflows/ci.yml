@@ -48,5 +48,14 @@ jobs:
           DSH_APP_CENTER_DISABLE_NATIVE_APPROVAL: '1'
         run: pnpm test
 
-      - name: Dry-run npm pack
-        run: npm pack --dry-run
+      - name: Test standalone UI package (dsh-app-center-ui)
+        run: pnpm run test:ui
+
+      - name: Build, typecheck, and verify standalone APP packages
+        run: pnpm run check:apps
+
+      - name: Test standalone APP packages
+        run: pnpm run test:apps
+
+      - name: Dry-run npm pack (root, dsh-app-center-ui, and all 6 APPs)
+        run: pnpm run pack:all

@@ -40,7 +40,7 @@
   --rc-font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   --rc-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Bridge tokens for @deepseek-ai/dsh-app-ui & @changfenhuang/dsh-genui */
+  /* Bridge tokens for dsh-app-center-ui & @changfenhuang/dsh-genui */
   --ui-bg-canvas: var(--rc-bg-canvas);
   --ui-bg-base: var(--rc-bg-surface);
   --ui-bg-subtle: var(--rc-bg-subtle);

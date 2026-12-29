@@ -8,7 +8,7 @@
  *   - 1-click jump to DSH (`↗`) + subtle 「插话」 icon button
  */
 import React from 'react'
-import { CheckIcon, ChevronRightIcon, QuietSpinner } from '@deepseek-ai/dsh-app-ui'
+import { CheckIcon, ChevronRightIcon, QuietSpinner } from 'dsh-app-center-ui'
 import {
   formatPhaseLabel,
   formatSessionStepSummary,

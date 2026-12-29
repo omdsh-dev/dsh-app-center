@@ -38,7 +38,7 @@ import {
   type LiveActivityState,
   type QuickPromptItem,
   type VisualBlockPayload,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import {
   ErrorBoundary,
   GenuiBlock,

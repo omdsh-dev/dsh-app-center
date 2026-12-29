@@ -9,12 +9,12 @@
   - 新增 `POST /v1/search` → **`DSHApp.search.web`**（调用 `/v1/tools/search`，支持 `text` / `text_to_image` / `image_to_image`，`text` 模式自动降级至 `ctx.web.search`）。
 - **Helper 原生自适应 VAD 免手动连续语音监听**：
   - `native/AppCenterHelper.swift` `MicCaptureManager` 新增持续自适应噪声基线 VAD + 400ms pre-roll 缓冲，Bridge 新增 `POST /v1/stt/auto-listen/{start,pause,resume,stop}` 与 WS `stt:auto-listen` 实时事件推送，SDK 新增 **`DSHApp.stt.{startAutoListen,pauseAutoListen,resumeAutoListen,stopAutoListen,onAutoListenEvent}`**（支持 TTS 播报防回声 pause/resume 与可选耳机 `bargeIn`）。
-- **`@deepseek-ai/dsh-app-ui` 核心生产积木补齐**：
+- **`dsh-app-center-ui` 核心生产积木补齐**：
   - 新增 **`UiSelect` / `UiSwitch` / `UiInput` / `UiNumberInput`**（100% 令牌、零原生 `<select>`、向上翻转防截断、零内层焦点环）、**`createBridgeStreamTracker`**（统一 WS 流式状态机，禁止手写帧解析）、**`createVersionedAppStore` + `scopedStorageKey`**（`<appDir>/data/*.json` 版本化信封 + 串行写队列 + 防抖跨窗同步）与 **`initUnifiedTopbar`**（单行 `44px` 顶栏与宿主题/安全区握手）；`ResizablePanel` 默认左 `280px` / 右 `440px` 且支持无硬上限拖拽。
-- **独立可发布 npm 应用插件、声明式 `settings` 与 Onboarding v4**：
-  - 6 款旗舰应用全部封装为独立 npm 插件（`packages/apps/dsh-app-*`），自动依赖 `dsh-app-center` 基座并支持 Git 双层 `upstream` + **3-Way AI 平滑升级**；
+- **独立可发布 npm 应用插件单源解耦、声明式 `settings` 与 Onboarding v4**：
+  - 6 款旗舰应用彻底移除重复的 `builtin-apps/` 副本，以 `packages/apps/dsh-app-*` 作为唯一源码真源独立打包发布为 npm DSH 插件（`scripts/apps.mjs` + `.github/workflows/release-packages.yml` OIDC 独立发版），自动依赖 `dsh-app-center` 基座并支持 Git 双层 `upstream` + **3-Way AI 平滑升级**；主包 `dsh-app-center` 仅保留轻量源码样本供创作 Agent 参考（不含 `ui/dist`）；
   - 支持 `app.json` 声明式 `settings` 与自定义 `settingsEntry`、`GET/PATCH /v1/settings`、`DSHApp.settings.*` 及 DSH 原生 `plugins.bundle.config` / `plugins.row.config` 融合；
-  - 首页重构为 2-Tab（我的应用 / 发现）+ 通用安装模式确认；Onboarding 升级至 v4（`CURRENT_ONBOARDING_VERSION = 4`）；UI 图标全面迁移至 `lucide-react`；统一侧栏与独立 `.app` 为单行 `44px` 顶栏；
+  - 首页精简为简洁单视图（移除内置「发现」标签页）；Onboarding 升级至 v4（`CURRENT_ONBOARDING_VERSION = 4`）；UI 图标全面迁移至 `lucide-react`；统一侧栏与独立 `.app` 为单行 `44px` 顶栏；
   - 全面升级 **「积木架 + 示范样本」创作知识体系**（`templates/app/`、`init-app.mjs`、`skills/dsh-app-builder/references/01~05`、`prompts/`、`cordis.patch.yml` 与全套文档）。
 
 ## 已完成（`0.10.0` 四大新旗舰内置应用 + 截图/剪贴板与实时多会话底座 + 开放截图快捷动作协议）
@@ -41,7 +41,7 @@
 ## 后续候选路线图（规划）
 
 - **正式分发与签名**：Developer ID 正式签名、Apple 公证（notarization）、更丰富的签名信任校验。
-- **独立发布子包与旗舰应用 npm 包**：随主线发布 `@deepseek-ai/dsh-app-ui` 与 6 款 `dsh-app-*` 独立插件包至 npm。
+- **独立发布子包与旗舰应用 npm 包**：随主线发布 `dsh-app-center-ui` 与 6 款 `dsh-app-*` 独立插件包至 npm。
 - **更多行业精品示范应用**：面向代码评审、数据分析、语音会议纪要等场景的官方开箱即用应用。
 - **跨平台评估**：如用户提出需求，再评估 Windows / Linux 桌面端的原生外壳与打包方案（当前严格限定 macOS）。
 

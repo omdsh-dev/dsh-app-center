@@ -1,5 +1,5 @@
 /**
- * Right AI Panel powered by unified `AgentOutputView` (`mode="chat"`) from `@deepseek-ai/dsh-app-ui`
+ * Right AI Panel powered by unified `AgentOutputView` (`mode="chat"`) from `dsh-app-center-ui`
  * + official `@changfenhuang/dsh-genui/embed` for `dsh-ui` interactive visuals!
  *
  * - Unified `ChatComposer` with `showModelSelector`, Steer/Queue (`onSend(text, mode)`),
@@ -29,7 +29,7 @@ import {
   type LiveActivityState,
   type QuickPromptItem,
   type VisualBlockPayload,
-} from '@deepseek-ai/dsh-app-ui'
+} from 'dsh-app-center-ui'
 import type { ActiveCenterView, ContextAttachment } from '../types'
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
 import { renderGenuiVisualBlock } from './GenuiVisualBlock'
